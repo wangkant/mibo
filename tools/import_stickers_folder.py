@@ -1,12 +1,13 @@
-"""tools/import_stickers_folder.py — 批量把文件夹里的图片导入 sticker 库 + 立刻打 tag。
+"""tools/import_stickers_folder.py — bulk-import images from a folder into the sticker library and tag them immediately.
 
-不依赖群上下文,直接 OCR 文字 + GLM-4V vision 推语义打 tag,适合 cold start。
+Does not need group context: OCR + vision model infer semantics directly,
+which makes this good for cold-starting the library.
 
 Usage:
     python tools/import_stickers_folder.py <src_folder>
     python tools/import_stickers_folder.py "<your sticker folder>"
-    python tools/import_stickers_folder.py --limit 50 <src_folder>     # 只导前 N 张
-    python tools/import_stickers_folder.py --no-tag <src_folder>       # 只复制不 tag
+    python tools/import_stickers_folder.py --limit 50 <src_folder>     # import first N only
+    python tools/import_stickers_folder.py --no-tag <src_folder>       # copy without tagging
 """
 from __future__ import annotations
 
@@ -41,7 +42,6 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(message)s",
                     datefmt="%H:%M:%S")
 logger = logging.getLogger("import")
 
-
 VISION_PROMPT = (
     "这张图是 QQ/微信群里用的**表情包**（不是真照片）。\n"
     "**任务：给它打 tag，严格按 JSON 一行输出。**\n"
@@ -62,7 +62,6 @@ VISION_PROMPT = (
     '{"meaning":"求抱抱委屈","tags":["委屈","抱抱","求安慰"]}'
 )
 
-
 def guess_ext(b: bytes) -> str | None:
     if b[:8] == b"\x89PNG\r\n\x1a\n": return "png"
     if b[:3] == b"\xff\xd8\xff":      return "jpg"
@@ -70,10 +69,8 @@ def guess_ext(b: bytes) -> str | None:
     if b[:4] == b"RIFF" and b[8:12] == b"WEBP": return "webp"
     return None
 
-
 def guess_mime(ext: str) -> str:
     return {"png":"image/png","jpg":"image/jpeg","gif":"image/gif","webp":"image/webp"}.get(ext, "image/jpeg")
-
 
 async def tag_image(client: httpx.AsyncClient, img_bytes: bytes, ext: str) -> dict | None:
     if len(img_bytes) > 5_000_000:
@@ -119,20 +116,18 @@ async def tag_image(client: httpx.AsyncClient, img_bytes: bytes, ext: str) -> di
         logger.debug("tag failed: %s: %s", type(e).__name__, e)
         return None
 
-
 async def main():
     p = argparse.ArgumentParser()
-    p.add_argument("src", help="源图片文件夹")
-    p.add_argument("--limit", type=int, default=0, help="只导前 N 张 (0=全部)")
-    p.add_argument("--no-tag", action="store_true", help="只复制，不打 tag")
+    p.add_argument("src", help="source image folder")
+    p.add_argument("--limit", type=int, default=0, help="import first N only (0 = all)")
+    p.add_argument("--no-tag", action="store_true", help="copy only; skip tagging")
     args = p.parse_args()
 
     src = Path(args.src)
     if not src.is_dir():
-        logger.error("不是文件夹: %s", src)
+        logger.error("not a directory: %s", src)
         return 1
 
-    # Load existing library
     STICKERS_DIR.mkdir(parents=True, exist_ok=True)
     if STICKERS_JSON.exists():
         entries = json.loads(STICKERS_JSON.read_text(encoding="utf-8"))
@@ -140,14 +135,13 @@ async def main():
         entries = {}
     md5_index = {v.get("md5"): k for k, v in entries.items() if isinstance(v, dict) and v.get("md5")}
 
-    # Enumerate source files
     files = sorted([p for p in src.iterdir() if p.is_file()])
     if args.limit:
         files = files[:args.limit]
-    logger.info("源文件夹 %s: %d 张", src.name, len(files))
+    logger.info("source %s: %d files", src.name, len(files))
 
     if not args.no_tag and not GLM_API_KEY:
-        logger.error("GLM_API_KEY 未配置,无法 tag。用 --no-tag 跳过 tagging 或先配 .env")
+        logger.error("GLM_API_KEY not configured; cannot tag. Use --no-tag or fill in .env first")
         return 1
 
     new_count = 0
@@ -205,10 +199,9 @@ async def main():
                                 i + 1, len(files), md5[:8],
                                 tagged["meaning"], tagged["tags"])
                 else:
-                    logger.info("[%d/%d] %s: 入库未 tag",
+                    logger.info("[%d/%d] %s: imported (untagged)",
                                 i + 1, len(files), md5[:8])
 
-            # Save every 20 stickers to avoid losing progress
             if new_count % 20 == 0:
                 STICKERS_JSON.write_text(
                     json.dumps(entries, ensure_ascii=False, indent=2),
@@ -219,10 +212,9 @@ async def main():
         json.dumps(entries, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
-    logger.info("完成: 新增 %d, 已 tag %d, 重复跳过 %d, 不支持 %d, 库总量 %d",
+    logger.info("done: %d new, %d tagged, %d dup skipped, %d unsupported, %d total in library",
                 new_count, tagged_count, skipped_dup, skipped_unsupported, len(entries))
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(asyncio.run(main()))
