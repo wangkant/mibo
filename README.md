@@ -1,5 +1,7 @@
 # qq-persona-agent
 
+**English** | [中文](README.zh-CN.md)
+
 A template for building a **persona-driven LLM agent on QQ groups** — designed to send messages that read like a real person rather than a customer-service bot.
 
 > **Read [DISCLAIMER.md](DISCLAIMER.md) before deploying.** Third-party QQ protocol clients are unsanctioned by Tencent; use a secondary account and run from a residential IP.
@@ -78,7 +80,7 @@ observe failure
   ↓
 locate which block owns it (STYLE_GUIDE / REASONING_PROTOCOL / INTENT_RULES)
   ↓
-add a hard constraint with a 反例 example next to similar rules
+add a hard constraint with a counter-example next to similar rules
   ↓
 write a BAD/OK pair into feedback.jsonl
   ↓
