@@ -1,11 +1,11 @@
-# qq-persona-agent
+# onebot-llm-agent
 
 [English](README.md) | **中文**
 
-一个用来在 QQ 群里跑**人设型 LLM agent** 的模板 —— 目标是发出来的消息像真人闲聊，而不是客服机器人。
+一个**人设型 LLM agent 在 OneBot v11 群聊上的模板** —— 目标是发出来的消息像真人闲聊，而不是客服机器人。本仓库的主要价值在于 LLM agent / prompt engineering 的设计模式实践；接 OneBot 平台只是演示载体，仓库内不包含任何 IM 协议实现。
 
-> **教育/研究用途。本项目与腾讯无任何关联，未获腾讯授权或赞助。**
-> 部署之前先看 [DISCLAIMER.md](DISCLAIMER.md)。第三方 QQ 协议端没有腾讯背书，建议用小号 + 家庭/居民 IP 跑。
+> **教育/研究用途。本项目与任何 IM 平台厂商无关联，未获任何平台授权或赞助。**
+> 部署之前先看 [DISCLAIMER.md](DISCLAIMER.md)。第三方 OneBot 协议端 (例如 QQ 的 NapCat) 没有上游 IM 平台背书；如果你选择部署到 QQ，建议用小号 + 家庭/居民 IP 跑。仓库作者不对你选择的协议端承担任何责任。
 
 ## 这个项目想解决什么
 
@@ -29,6 +29,11 @@
 | `tools/import_stickers_folder.py` | 从本地文件夹批量导入表情包，自动调视觉模型打标 |
 
 ## 架构图
+
+![onebot-llm-agent 架构](docs/onebot_llm_agent_architecture.zh-CN.svg)
+
+<details>
+<summary>实现细节（handler 调用链）</summary>
 
 ```
 NapCat (QQ ↔ OneBot)
@@ -65,6 +70,7 @@ NapCat (QQ ↔ OneBot)
     ▼
 NapCat → QQ
 ```
+</details>
 
 ## 快速开始
 
@@ -117,6 +123,8 @@ python main.py
 }
 ```
 
+![JSON 与 XML 输出协议对比](docs/json_vs_xml_protocol_comparison.zh-CN.svg)
+
 为什么不用 `<reasoning>...</reasoning><intent>...</intent><reply>...</reply>` XML：
 
 - **字段隔离。** 模型截断、标签拼错、吐出厂商内部 token 时，JSON 解析直接失败 — 整条不发。原 XML 形式的兜底分支会把 reasoning 漏到 reply。
@@ -129,20 +137,20 @@ python main.py
 
 "像真人"在实际对话里的样子 (示例已脱敏 / 改写)：
 
-> 群友: `{bot_name}是傻子吗?` (用谐音骂人)
-> Bot: `啥子在四川话里是"什么"的意思，你这方言学得不太行啊`
-> — 把谐音梗当字面意义化解, 不升级也不承认.
+> 群友 *(挑刺)*: `今天又做天才发明家了?`
+> Bot: `对啊 一直在敲键盘碰运气 等哪个 feature 自己掉出来`
+> — 顺着对方的话演下去, 不防御也不道歉.
 
 > 群友: `(只发了一张表情包, 无文字)`
-> Bot: `又来一张，你这是要把我表情包文件夹塞爆啊 [STICKER:翻白眼]`
+> Bot: `又开始用表情包代替说话 经典 [STICKER:翻白眼]`
 > — 反应"对方发表情"这个**动作**, 不复述图里画的啥.
 
-> 群友: `(吐槽游戏匹配太烂)`
-> Bot: `匹配机制制裁局, 手抡断了也架不住队友送 [STICKER:无奈]`
+> 群友: `匹配机制烂死了 连跪 4 把 队友疯狂送`
+> Bot: `匹配系统觉得你今天该长长教训 [STICKER:无奈]`
 > — 加入吐槽, 配合表情, 不问"怎么了"也不给方案.
 
-> Owner: `所以这个{owner_name}到底是啥意思`
-> Bot: `哥你这记忆堪比金鱼 刚说完呢 [STICKER:嘲讽]`
+> Owner: `等等 刚才说的那个 那个梗叫啥来着`
+> Bot: `哥 两分钟前的事 这记忆堪比金鱼 [STICKER:嘲讽]`
 > — 对熟人 (owner) 可以小调侃, 留台阶.
 
 风格规律：agent 先推理谁说啥给谁(旁观者位敏感)、选 intent、用对应子风格写 reply ——不列点、不分析腔、不客服腔。
@@ -167,6 +175,8 @@ python main.py
 
 ## 迭代循环
 
+![热加载迭代闭环](docs/hot_reload_iteration_loop.zh-CN.svg)
+
 prompt 的分块结构是为了让 bug 好定位：
 
 ```
@@ -187,6 +197,8 @@ prompt 的分块结构是为了让 bug 好定位：
 `output_filter.json` 是**热加载**的，改完不用重启。`lorebook.json`（SillyTavern World Info 风格的关键词触发上下文注入）也一样。
 
 ## 表情包质量机制
+
+![表情包库七步过滤](docs/sticker_seven_step_filter.zh-CN.svg)
 
 表情包在能被选用之前要过多层门：
 

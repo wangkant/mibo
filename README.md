@@ -1,11 +1,11 @@
-# qq-persona-agent
+# onebot-llm-agent
 
 **English** | [中文](README.zh-CN.md)
 
-A template for building a **persona-driven LLM agent on QQ groups** — designed to send messages that read like a real person rather than a customer-service bot.
+A **template for building persona-driven LLM agents on OneBot v11 group chats** — designed to send messages that read like a real person rather than a customer-service bot. This repo is primarily a study in LLM agent / prompt engineering design patterns; the OneBot platform integration is a demonstration carrier and contains no proprietary IM protocol code.
 
-> **Educational / research project. Not affiliated with, endorsed by, or sponsored by Tencent.**
-> Read [DISCLAIMER.md](DISCLAIMER.md) before deploying. Third-party QQ protocol clients are unsanctioned by Tencent; use a secondary account and run from a residential IP.
+> **Educational / research project. Not affiliated with, endorsed by, or sponsored by any IM platform vendor.**
+> Read [DISCLAIMER.md](DISCLAIMER.md) before deploying. Third-party OneBot protocol clients (such as NapCat for QQ) are not sanctioned by their upstream IM platforms; if you choose to deploy against QQ, use a secondary account and run from a residential IP. Repo authors take no responsibility for downstream protocol-client choices.
 
 ## Why this exists
 
@@ -29,6 +29,11 @@ Most "LLM in a group chat" projects end up sounding like a chatbot stuck in cust
 | `tools/import_stickers_folder.py` | Bulk-import stickers from a local folder, auto-tag via vision model |
 
 ## Architecture sketch
+
+![onebot-llm-agent architecture](docs/onebot_llm_agent_architecture.svg)
+
+<details>
+<summary>Implementation detail (handler call chain)</summary>
 
 ```
 NapCat (QQ ↔ OneBot)
@@ -65,6 +70,7 @@ NapCat (QQ ↔ OneBot)
     ▼
 NapCat → QQ
 ```
+</details>
 
 ## Quick start
 
@@ -117,6 +123,8 @@ The model is required to emit a single JSON object per reply:
 }
 ```
 
+![JSON vs XML output protocol](docs/json_vs_xml_protocol_comparison.svg)
+
 Why JSON instead of `<reasoning>...</reasoning><intent>...</intent><reply>...</reply>`:
 
 - **Field isolation.** If the model truncates, malforms tags, or emits provider-specific tokens, JSON parsing fails closed — nothing gets sent. The XML form had fallback branches that could leak the reasoning channel into the visible reply.
@@ -167,6 +175,8 @@ See `.env.example` for the full list.
 
 ## Iteration loop
 
+![Hot-reload iteration loop](docs/hot_reload_iteration_loop.svg)
+
 The agent's prompt is structured to make failures debuggable:
 
 ```
@@ -187,6 +197,8 @@ The retrieval over `examples.jsonl` + `feedback.jsonl` uses 2-char Chinese ngram
 `output_filter.json` is hot-reloaded — edit it without restarting. Same for `lorebook.json` (keyword-triggered context injection à la SillyTavern World Info).
 
 ## Sticker quality machinery
+
+![Sticker library seven-step filter](docs/sticker_seven_step_filter.svg)
 
 Stickers go through several gates before being eligible for selection:
 
