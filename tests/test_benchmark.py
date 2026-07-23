@@ -141,11 +141,77 @@ def test_run_arm_isolation_and_growth() -> None:
               "auto_reviewer" not in real_fb.read_text(encoding="utf-8"))
 
 
+def test_inbox_is_blind_and_ingest() -> None:
+    arms = [{"arm": "evolve-on", "rounds": [
+        {"round": 0, "feedback_pairs": 0,
+         "holdout": [{"scenario_id": "ho1", "family": "f", "reply": "hello"}]},
+        {"round": 1, "feedback_pairs": 2,
+         "holdout": [{"scenario_id": "ho1", "family": "f", "reply": "sup"}]},
+    ]}]
+    inbox, key_map = bench.build_inbox(arms, votes=1)
+    leaked = [k for it in inbox for k in it
+              if k in ("arm", "round", "family", "scenario_id")]
+    check("inbox blind (no leak fields)", leaked == [])
+    check("inbox has item_id + reply only", all(set(it) == {"item_id", "reply"} for it in inbox))
+    check("key_map covers all items", set(key_map) == {it["item_id"] for it in inbox})
+
+    scores = {it["item_id"]: {"score": 3 + i, "reason": "r"} for i, it in enumerate(inbox)}
+    agg = bench.aggregate(key_map, scores)
+    check("aggregate has both rounds",
+          ("evolve-on", 0) in agg["by_round"] and ("evolve-on", 1) in agg["by_round"])
+
+    # Missing score -> error, not silent partial average.
+    partial = dict(list(scores.items())[:1])
+    raised = False
+    try:
+        bench.aggregate(key_map, partial)
+    except ValueError:
+        raised = True
+    check("aggregate errors on missing score", raised)
+
+
+def test_outputs() -> None:
+    agg = {"by_round": {("evolve-on", 0): 2.5, ("evolve-on", 1): 3.4,
+                        ("evolve-off", 0): 2.5, ("evolve-off", 1): 2.6},
+           "by_family": {}}
+    with tempfile.TemporaryDirectory() as td:
+        csv_p = Path(td) / "r.csv"
+        svg_p = Path(td) / "r.svg"
+        bench.write_csv(agg, csv_p)
+        bench.write_svg(agg, svg_p)
+        csv_txt = csv_p.read_text(encoding="utf-8")
+        check("csv header", csv_txt.splitlines()[0] == "arm,round,mean_score")
+        check("csv has on row", "evolve-on,1,3.4" in csv_txt)
+        svg_txt = svg_p.read_text(encoding="utf-8")
+        check("svg is svg", svg_txt.lstrip().startswith("<svg"))
+        check("svg well-formed", svg_txt.count("<svg") == 1 and "</svg>" in svg_txt)
+        import xml.dom.minidom
+        xml.dom.minidom.parseString(svg_txt)  # raises if malformed
+        check("svg parses as xml", True)
+
+
+def test_export_writes_blind_inbox() -> None:
+    arms = [{"arm": "evolve-on", "rounds": [
+        {"round": 0, "feedback_pairs": 0,
+         "holdout": [{"scenario_id": "ho1", "family": "f", "reply": "hi there"}]}]}]
+    inbox, _ = bench.build_inbox(arms, votes=1)
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td)
+        asyncio.run(bench.judge_export(inbox, out))
+        written = (out / "judge_inbox.jsonl").read_text(encoding="utf-8")
+        rec = json.loads(written.splitlines()[0])
+        check("exported item blind", set(rec) == {"item_id", "reply"})
+        check("exported reply present", rec["reply"] == "hi there")
+
+
 def main() -> int:
     test_scenario_sets()
     test_seed_buffer()
     test_drive_scenario_stubbed()
     test_run_arm_isolation_and_growth()
+    test_inbox_is_blind_and_ingest()
+    test_outputs()
+    test_export_writes_blind_inbox()
     print()
     if _failures:
         print(f"{len(_failures)} test(s) FAILED: {', '.join(_failures)}")
