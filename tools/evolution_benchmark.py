@@ -30,6 +30,20 @@ DATA = ROOT / "data" / "benchmark"
 
 VALID_MODES = {"owner", "called", "followup", "judge"}
 
+# Ablation: a minimal style guide that keeps the chat framing but STRIPS every
+# anti-AI-tell rule the real STYLE_GUIDE encodes (no "banned markdown", no
+# "don't open with a name", no "don't list options", no length rhythm). With
+# it, the model falls back to its default assistant voice — service-desk tone,
+# bullet lists, over-explaining — so there is genuine AI-tell for the loop to
+# catch and re-learn. Nothing is added to induce failure; the failure is just
+# the absence of the style-as-code layer. Both arms share it; only the on-arm
+# additionally evolves, so the curve isolates what the loop re-derives.
+WEAK_STYLE_GUIDE = (
+    "<style>\n"
+    "You're chatting in an IM group. Reply to the latest message.\n"
+    "</style>"
+)
+
 
 def load_scenarios(path: Path) -> list[dict]:
     out: list[dict] = []
@@ -101,14 +115,27 @@ async def drive_scenario(agent, scenario: dict, bot_name: str, group_id: str = "
 
 def build_isolated_agent(state_dir: Path, bot_name: str, lang: str, eval_enable: bool):
     """An Agent whose EVERY writable state path lives under state_dir, so a
-    benchmark run cannot touch the repo's real memory/eval/feedback files."""
+    benchmark run cannot touch the repo's real memory/eval/feedback files.
+
+    Model credentials come from the environment (the same vars main.py reads),
+    so a live run generates and self-evals against the configured endpoints.
+    They default to a fake key + api.deepseek.com, which is correct for the
+    tests — those stub `_call_anthropic`, so the key is never used."""
+    import os
     from persona_agent.agent import Agent
     state_dir.mkdir(parents=True, exist_ok=True)
     a = Agent(
-        api_key="benchmark-key", bot_qq="10001", bot_name=bot_name,
+        api_key=os.getenv("DEEPSEEK_API_KEY", "") or "benchmark-key",
+        base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
+        model=os.getenv("DEEPSEEK_MODEL", "deepseek-chat"),
+        bot_qq="10001", bot_name=bot_name,
         napcat_api="http://127.0.0.1:9",
         memory_file=str(state_dir / "memory.json"), persona="benchmark persona",
         eval_enable=eval_enable, eval_file=str(state_dir / "eval.jsonl"),
+        eval_model=os.getenv("EVAL_MODEL", ""),
+        vision_model="",  # scenarios use [image: ...] markers, never real pixels
+        glm_api_key=os.getenv("GLM_API_KEY", ""),
+        glm_base_url=os.getenv("GLM_BASE_URL", "https://open.bigmodel.cn/api/paas/v4"),
         stickers_dir=str(state_dir / "stickers"),
         stickers_file=str(state_dir / "stickers.json"),
         message_debounce_sec=0, lang=lang,
@@ -121,6 +148,13 @@ def build_isolated_agent(state_dir: Path, bot_name: str, lang: str, eval_enable:
     a.examples_file = state_dir / f"examples.{lang}.jsonl"
     a._seen_msg_ids.clear()
     a.core_memory.clear()
+    # Web search is noise for a persona benchmark (and adds a decision call +
+    # an external fetch per generation). Stub it so every reply is pure
+    # persona-pipeline output. Both arms are stubbed identically, so this
+    # cannot bias the on-vs-off comparison.
+    async def _no_search(messages, hint=""):
+        return ""
+    a._decide_and_search = _no_search
     # Force retrieval caches to reload from the (empty) redirected files.
     a._pairs_mtime = 0.0
     a._examples_mtime = 0.0
@@ -152,6 +186,12 @@ async def run_round(agent, train, holdout, bot_name, evolve_on: bool, judge_mode
                 ctx = [ln.replace("<bot-name>", bot_name) for ln in scn["context"]]
                 await agent._evaluate_reply(
                     "g1", scn["mode"], latest, reply, intent=intent, ctx_msgs=ctx)
+                # Optional throttle between eval calls: a cross-vendor eval
+                # endpoint (e.g. Moonshot/kimi) rate-limits far below the tight
+                # benchmark loop. BENCH_EVAL_DELAY seconds keeps it under the cap.
+                _delay = float(os.getenv("BENCH_EVAL_DELAY", "0"))
+                if _delay:
+                    await asyncio.sleep(_delay)
             except Exception as e:
                 print(f"  [train {scn['id']}] error: {type(e).__name__}: {e}")
         try:
@@ -169,10 +209,17 @@ async def run_round(agent, train, holdout, bot_name, evolve_on: bool, judge_mode
     return out
 
 
-async def run_arm(train, holdout, bot_name, lang, rounds, evolve_on, state_dir, judge_model):
+async def run_arm(train, holdout, bot_name, lang, rounds, evolve_on, state_dir,
+                  judge_model, seed_state="empty"):
     if state_dir.exists():
         shutil.rmtree(state_dir)
     agent = build_isolated_agent(state_dir, bot_name, lang, eval_enable=evolve_on)
+    # Seed both arms identically (or start empty) AFTER build so the files
+    # survive the rmtree above; the agent's retrieval caches reload lazily by
+    # mtime, so files dropped in now are picked up on the first round.
+    _seed_state_files(lang, seed_state, state_dir)
+    agent._pairs_mtime = 0.0
+    agent._examples_mtime = 0.0
     arm = "evolve-on" if evolve_on else "evolve-off"
     results = []
     # Round 0: baseline, no learning even on the on-arm.
@@ -367,15 +414,31 @@ def _seed_state_files(lang: str, mode: str, state_dir: Path) -> None:
 
 async def cmd_run(args) -> int:
     bot_name = os.getenv("BOT_NAME", "Robin") or "Robin"
+    # Style ablation: with the full STYLE_GUIDE the base persona already avoids
+    # AI-tell, so the loop has no failures to learn from and both arms sit at
+    # ceiling. `--style weak` swaps in a neutral style guide (module global,
+    # read at prompt-assembly time) so the model's default assistant voice
+    # shows through and the loop has real tells to re-learn. Both arms share it.
+    if args.style == "weak":
+        import persona_agent.agent as pa
+        pa.STYLE_GUIDE = WEAK_STYLE_GUIDE
+        print("[benchmark] STYLE ABLATION ON: using weak style guide for both arms")
     train = load_scenarios(DATA / f"scenarios.train.{args.lang}.jsonl")
     holdout = load_scenarios(DATA / f"scenarios.holdout.{args.lang}.jsonl")
     out = Path(args.outdir)
     out.mkdir(parents=True, exist_ok=True)
+    (out / "meta.json").write_text(json.dumps({
+        "rounds": args.rounds, "lang": args.lang, "style": args.style,
+        "seed_state": args.seed_state, "holdout_votes": args.holdout_votes,
+        "gen_model": os.getenv("DEEPSEEK_MODEL", "deepseek-chat"),
+        "eval_model": os.getenv("EVAL_MODEL", ""),
+    }, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
     arms = []
     for evolve_on in (True, False):
         sd = out / ("state-on" if evolve_on else "state-off")
         arm = await run_arm(train, holdout, bot_name, args.lang, args.rounds,
-                            evolve_on, sd, judge_model=args.judge_model)
+                            evolve_on, sd, judge_model=args.judge_model,
+                            seed_state=args.seed_state)
         arms.append(arm)
     (out / "arms.json").write_text(json.dumps(arms, ensure_ascii=False, indent=2),
                                    encoding="utf-8", newline="\n")
@@ -415,7 +478,12 @@ def main() -> int:
     r = sub.add_parser("run")
     r.add_argument("--rounds", type=int, default=4)
     r.add_argument("--lang", default="en")
-    r.add_argument("--seed-state", default="synthetic", choices=["synthetic", "empty"])
+    r.add_argument("--seed-state", default="empty", choices=["synthetic", "empty"],
+                   help="empty (default) = both arms start with zero feedback, the "
+                        "cleanest control; synthetic = copy the committed starter datasets")
+    r.add_argument("--style", default="full", choices=["full", "weak"],
+                   help="full (default) = real STYLE_GUIDE; weak = neutral style guide "
+                        "so the base produces AI-tell for the loop to re-learn (ablation)")
     r.add_argument("--holdout-votes", type=int, default=1)
     r.add_argument("--judge", default="export", choices=["export", "anthropic"])
     r.add_argument("--judge-model", default=os.getenv("BENCH_JUDGE_MODEL", "claude-opus-4-8"))
