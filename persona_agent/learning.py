@@ -24,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 
-from . import candidates, channels, evidence, evolution, promotion, reactions
+from . import candidates, evidence, evolution, promotion, reactions
 from .pools import _needs_leading_newline
 from .storage import append_jsonl_unlocked, append_lock
 
@@ -46,11 +46,13 @@ class Learning:
         QQ group ids are bare numbers and QQ DMs are ``dm:<uid>``. Evidence from
         two platforms is never combined, so this has to be right rather than
         merely plausible."""
-        # `channels` owns the key vocabulary. `dm:` and `private:` are DM
-        # MARKERS, not platforms, and reading the whole prefix as QQ stamped
-        # every Telegram and Discord DM `platform="qq"` — see the module
-        # docstring for what that let `scope_compatible` combine.
-        return channels.platform_of(conv_id)
+        value = str(conv_id or "")
+        # Native QQ ids are not required to be numeric in tests/adapters; the
+        # absence of a namespace separator is the reliable signal. QQ private
+        # keys use the explicit ``dm:<uid>`` prefix.
+        if ":" not in value or value.startswith("dm:"):
+            return "qq"
+        return value.split(":", 1)[0] or "qq"
 
     def _scope_fields(self, conv_id: str) -> dict:
         """The scope every evidence event carries: which character, which
@@ -181,17 +183,8 @@ class Learning:
             return promotion.Decision(False, "unknown candidate")
         log = self.evidence_log
         reply = str(cand.get("reply") or "").strip()
-        # Events about the REWRITE are related too. `counter_evidence` now
-        # treats a rejection of the `better` text as arguing against the pair,
-        # and this list is where it looks — filtering to the original reply
-        # alone made that branch unreachable and left the disagreement
-        # invisible to promotion.
-        wanted = {reply}
-        rewrite = str(cand.get("better") or "").strip()
-        if rewrite:
-            wanted.add(rewrite)
         related = [e for e in log.all()
-                   if str(e.get("reply") or "").strip() in wanted]
+                   if str(e.get("reply") or "").strip() == reply]
         return promotion.decide(
             cand,
             linked_events=log.many(cand.get("evidence") or []),

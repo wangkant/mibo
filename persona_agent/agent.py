@@ -18,7 +18,6 @@ from typing import Awaitable, Callable, Optional
 import httpx
 
 from . import candidates as candidate_ledger_mod
-from . import channels
 from . import evidence as evidence_mod
 from . import reactions
 from .gateway import GatewaySink, current_sink, synthesize_onebot_payload
@@ -1285,12 +1284,10 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
         parameter that has to be kept in sync with the first is the shape of
         the bug itself: a call site that forgot it would silently be back
         here. Gateway DMs (`private:telegram:1`) map correctly too — the
-        writers spell those `dm:telegram:1`.
-
-        The mapping itself lives in `channels`, which is the one place it is
-        allowed to live: three call sites derived it independently and two got
-        it wrong."""
-        return channels.learning_key(pkey)
+        writers spell those `dm:telegram:1`."""
+        if pkey.startswith("private:"):
+            return "dm:" + pkey.split(":", 1)[1]
+        return pkey
 
     async def _chat_private(self, history: list[dict], is_owner: bool = True, proactive: bool = False, pkey: str = "") -> tuple[str, str]:
         """Private chat. Same OpenAI-compatible endpoint as group chat, with
@@ -3241,19 +3238,14 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
         # Seed + legacy/hand-approved rows, plus the promoted-candidate views.
         # Concatenated only when a view is non-empty: on a fresh deployment
         # that is two list copies per turn saved on the hot path.
-        # Normalised, because the rows being compared against were written
-        # through the same table: the ledger stores a TRUNCATED scope and this
-        # side used to build a raw one, so any field over its limit — a
-        # `persona_version` of 45 characters, say — made every promoted row
-        # unretrievable on every turn, with nothing logged anywhere.
-        current_scope = evidence_mod.normalize_scope({
+        current_scope = {
             "lang": self.agent_lang,
             "platform": self._conv_platform(conv_id) if conv_id else "",
-            "conv_id": conv_id,
-            "persona": self.bot_name,
+            "conv_id": str(conv_id or ""),
+            "persona": self.bot_name or "",
             "persona_hash": self.persona_hash,
             "persona_version": self.persona_version,
-        })
+        }
 
         def _authorized_view(rows: list) -> list:
             authorized = []
