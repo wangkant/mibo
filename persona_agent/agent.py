@@ -38,10 +38,14 @@ from . import promotion
 from .prompts import (
     DEFAULT_PERSONA,
     INTENT_RULES,
+    PRIVATE_TOOL_GUIDE,
     REASONING_PROTOCOL,
     STYLE_GUIDE,
     TOOL_GUIDE,
     parse_persona_style,
+    private_intent_rules,
+    private_output_protocol,
+    private_style_guide,
 )
 from .stickers import StickerLibrary
 from .storage import atomic_write_text
@@ -1184,112 +1188,6 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
 
         return send_result.success
 
-    async def _handle_private_legacy(self, user_id: str, payload: dict,
-                                     is_owner: bool = True) -> bool:
-        # Private path has no name-call/memory-command control plane; just
-        # drop the web-desc sentinel chars before the text reaches the prompt.
-        text = _unwrap_web_desc(await self._extract_text(payload))
-        if not text:
-            return False
-
-        # Reaction learning: in a 1:1 chat the interlocutor's next message IS
-        # the reaction to the bot's last reply (no ambiguity). Runs off-path.
-        if self.react_learn:
-            _r_entry = self.pending_reactions.match(
-                f"dm:{user_id}", sender_uid=user_id, is_private=True,
-                now=time.time())
-            if _r_entry:
-                self._spawn(self._process_reaction(
-                    _r_entry, text, "owner" if is_owner else "friend",
-                    user_id, is_owner, conv_id=f"dm:{user_id}",
-                    is_private=True))
-
-        pkey = f"private:{user_id}"
-        async with self.locks[pkey]:
-            self.last_dm_activity_at[user_id] = time.time()  # silence tracking for the proactive loop
-            history = list(self.private_history.get(user_id, []))
-            history.append({"role": "user", "content": text})
-            history = history[-40:]
-
-            try:
-                reply, auto_mem = await self._chat_private(
-                    history, is_owner=is_owner, pkey=f"private:{user_id}")
-            except Exception as e:
-                logger.warning("[Agent] private-chat LLM failed: %s", e)
-                return False
-
-            if not reply:
-                return False
-
-            # Full post-processing chain — mirror group handle() so protocol
-            # markers ([CORE_UPDATE]/MEM:) and AI-tell regex don't leak as text.
-            # Namespace core_memory/auto_memory under "private:{user_id}" so
-            # private chat memory doesn't collide with group keys.
-            pkey = f"private:{user_id}"
-            reply, _pending_core = self._extract_core_update(reply)
-            filtered, blocked = self._apply_output_filter(reply)
-            if blocked:
-                logger.warning("[Agent] output_filter blocked (private user=%s): %s | original=%s",
-                               user_id, blocked, reply[:120])
-                return False
-            reply = filtered
-            had_visible_candidate = bool(reply.strip())
-
-            # Sanitize/validate before committing the assistant turn — a
-            # fail-closed rejection inside _send_private_qq would otherwise
-            # leave an unsent reply in private_history (phantom turn).
-            reply = self._sanitize_reply(reply, self._validator_lang(), self.reply_style)
-            reply = reply.strip().strip('"').strip("「」")
-            reply = re.sub(r'\[AT:[^\]\s]+\]', '', reply).strip()
-
-            if had_visible_candidate and not reply:
-                return False
-
-            # Same as the group path: word-boundary match so real replies
-            # starting with "pass" aren't swallowed.
-            if not reply or re.match(r"PASS\b", reply, re.IGNORECASE):
-                logger.info("[Agent] PASS (private user=%s)", user_id)
-                return False
-
-            await self.send_locks[pkey].acquire()
-            self._private_send_owners[pkey] = asyncio.current_task()
-            # Preserve the async-with invariant by re-acquiring this lock
-            # before leaving the block; only delivery happens while it is free.
-            self.locks[pkey].release()
-            try:
-                send_result = await self._send_private_qq(user_id, reply)
-            except BaseException:
-                await self.locks[pkey].acquire()
-                if self._private_send_owners.get(pkey) is asyncio.current_task():
-                    self._private_send_owners.pop(pkey, None)
-                self.send_locks[pkey].release()
-                raise
-            await self.locks[pkey].acquire()
-            try:
-                if not send_result.success:
-                    logger.warning(
-                        "[Agent] private delivery failed (user=%s, partial=%s)",
-                        user_id, send_result.partial)
-                    return send_result.partial
-                history.append({"role": "assistant", "content": reply})
-                self.private_history[user_id] = history[-40:]
-                self._commit_core_memory(pkey, _pending_core)
-                if auto_mem:
-                    self._save_auto_memory(pkey, auto_mem)
-                if self.react_learn:
-                    self.pending_reactions.record(
-                        f"dm:{user_id}", reply=reply,
-                        ctx_lines=[f"user: {text[:100]}"],
-                        mode="owner" if is_owner else "called",
-                        target_uid=user_id, mids=send_result.message_ids,
-                        ts=time.time())
-                logger.info("[Agent] private (%s): %s", user_id, reply[:80])
-                return True
-            finally:
-                if self._private_send_owners.get(pkey) is asyncio.current_task():
-                    self._private_send_owners.pop(pkey, None)
-                self.send_locks[pkey].release()
-
     async def _handle_private(self, user_id: str, payload: dict,
                               is_owner: bool = True) -> bool:
         """Run one private turn in send/commit order without blocking intake."""
@@ -1451,21 +1349,34 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
         # prefix is billed at ~10% on cache hits. _call_llm accepts a
         # list system and flattens it back to a string if the endpoint doesn't
         # support cache_control.
-        # - static_block (cache): persona + STYLE_GUIDE + INTENT_RULES +
-        #     TOOL_GUIDE + rules — process-wide constants.
+        # - static_block (cache): persona + the PRIVATE style guide, intent
+        #     rules and tool guide + rules. Constant per Agent, which is what
+        #     the cache prefix needs: `private_style_guide` interpolates the
+        #     persona's declared knobs but no persona-specific STRING, so the
+        #     prefix stays byte-identical across every turn of this persona.
         # - semi_static_block (cache): sticker guide — only changes when new
         #     stickers get tagged.
         # - dynamic_block (no cache): private_overrides + few-shot examples +
-        #     time line + REASONING_PROTOCOL. The output contract stays at the
-        #     very end of the prompt (same ordering as before) so it's the last
-        #     thing the model reads before generating.
+        #     time line + the private output protocol. The output contract
+        #     stays at the very end of the prompt so it's the last thing the
+        #     model reads before generating.
+        #
+        # THE PRIVATE VARIANTS, not the group constants. `prompts.py` grew a
+        # full 1:1 set — and the `[style]` block a persona document may end
+        # with is parsed into `self.persona_style` for them — but this path
+        # kept assembling itself from the GROUP constants, so every knob a
+        # persona declared was stripped from its prose and then ignored. It
+        # also meant a DM was reading the group PASS list: `private_output_
+        # protocol` exists partly because that list "produced a read receipt
+        # on perfectly ordinary turns ('ok', 'night', a one-word follow-up)".
+        # There is no PASS in a chat with one person in it.
         static_block = (
             f"<persona>\n{self.persona}\n"
             f"{persona_extra}"
             f"</persona>\n\n"
-            f"{STYLE_GUIDE}\n\n"
-            f"{INTENT_RULES}\n\n"
-            f"{TOOL_GUIDE}"
+            f"{private_style_guide(self.persona_style)}\n\n"
+            f"{private_intent_rules(self.persona_style)}\n\n"
+            f"{PRIVATE_TOOL_GUIDE}"
             f"<rules>\n"
             f"- Don't reveal you're an AI, don't mention your model name / version.\n"
             f"- Even when the answer carries a lot of info, write it in chat voice paragraph-by-paragraph, never as a document.\n"
@@ -1498,7 +1409,7 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
             f"{self._examples_for_prompt(focus_text=last_user, conv_id=self._dm_scope_key(pkey))}"
             f"{memory_blocks}\n\n"
             f"[Current local time] {self._current_time_str()}\n\n"
-            f"{REASONING_PROTOCOL}"
+            f"{private_output_protocol(self.persona_style)}"
         )
         system = [
             {"type": "text", "text": static_block,
