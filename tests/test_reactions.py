@@ -10,6 +10,7 @@ import asyncio
 import json
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -452,6 +453,79 @@ async def integration_retry_and_elicit(tmp: Path) -> None:
           "dismissed" in a4.teacher_stats.history_line("99", "en"))
 
 
+def test_teacher_forgiveness_window(tmp: Path) -> None:
+    """`hard_block` was an ABSORBING state: the gate is consulted before
+    `update()` runs, so `accepted` — whose only writer is that `update()` —
+    could never rise again. Five dismissals during a prompt-tuning session
+    muted someone for the life of the file.
+
+    Forgiveness is keyed on SILENCE, not on a decaying count, and the
+    difference is the whole design. A half-life discounts the total that
+    `hard_block` thresholds on, so it walks the block off almost immediately
+    (measured: 4.56 days for five dismissals) and a teacher pacing one
+    dismissal every five days is never blocked at all, because each one lands
+    on counts the decay has already eaten. A window has neither failure."""
+    path = tmp / "teacher_stats.json"
+    # A record from before `ts` existed, written by an already-blocked teacher.
+    path.write_text(json.dumps({"u1": {"accepted": 0, "dismissed": 5,
+                                       "name": "mallory"}}), encoding="utf-8")
+    stats = reactions.TeacherStats(path)
+    check("teacher: a legacy record is still blocked on load",
+          stats.hard_block("u1"))
+    stamped = json.loads(path.read_text(encoding="utf-8"))["u1"]
+    check("teacher: ...and its clock is stamped, and PERSISTED",
+          isinstance(stamped.get("ts"), (int, float)), repr(stamped))
+    reactions.TeacherStats(path)
+    check("teacher: a restart does not reset that clock",
+          json.loads(path.read_text(encoding="utf-8"))["u1"].get("ts")
+          == stamped.get("ts"))
+
+    real = time.time
+    day = 86400.0
+    try:
+        time.time = lambda: real() + (reactions.TEACHER_FORGIVENESS_DAYS + 1) * day
+        check("teacher: silence past the window forgives",
+              not stats.hard_block("u1"))
+        stats.update("u1", "mallory", accepted=False)
+        rec = json.loads(path.read_text(encoding="utf-8"))["u1"]
+        check("teacher: and the next dismissal starts from zero",
+              (rec["accepted"], rec["dismissed"]) == (0, 1), repr(rec))
+
+        # The cadence a half-life could not catch AT ALL: there, each
+        # dismissal landed on counts the decay had already eaten, so the total
+        # never reached the threshold and the teacher was never blocked once
+        # in 400 days. A window counts what actually happened, so five paced
+        # dismissals reach it like any other five.
+        #
+        # What is asserted is that the block ENGAGES and HOLDS, not that it is
+        # permanent — a teacher who stops for a month is forgiven, deliberately
+        # and by the same rule that unmutes the legacy record above. Sampling
+        # stays clear of `ts + FORGIVENESS_DAYS` itself: `real()` is re-read on
+        # every call, so at the exact boundary the age is the window plus this
+        # test's own runtime, and which side of the comparison that lands on is
+        # a fact about the machine.
+        pace = tmp / "pace.json"
+        pace.write_text("{}", encoding="utf-8")
+        paced = reactions.TeacherStats(pace)
+        for offset in (0, 5, 10, 15, 20):
+            time.time = lambda o=offset: real() + o * day
+            paced.update("u2", "slow", accepted=False)
+        for offset in (21, 30, 45):
+            time.time = lambda o=offset: real() + o * day
+            check(f"teacher: a five-day cadence is blocked on day {offset}",
+                  paced.hard_block("u2"), repr(paced._d.get("u2")))
+
+        # json.loads accepts a bare NaN, and a NaN timestamp must not raise
+        # out of a gate that runs before every adjudication.
+        nan_path = tmp / "nan.json"
+        nan_path.write_text('{"u3": {"accepted": 2, "dismissed": 9, "ts": NaN}}',
+                            encoding="utf-8")
+        check("teacher: a NaN timestamp degrades instead of raising",
+              reactions.TeacherStats(nan_path).hard_block("u3") in (True, False))
+    finally:
+        time.time = real
+
+
 def main() -> int:
     test_pending_replies()
     test_pending_replies_survive_restart_bounded()
@@ -459,6 +533,8 @@ def main() -> int:
     test_retry_and_elicited()
     with tempfile.TemporaryDirectory() as td:
         test_teacher_stats(Path(td))
+    with tempfile.TemporaryDirectory() as td:
+        test_teacher_forgiveness_window(Path(td))
     with tempfile.TemporaryDirectory() as td:
         asyncio.run(integration_process_reaction(Path(td)))
     with tempfile.TemporaryDirectory() as td:
