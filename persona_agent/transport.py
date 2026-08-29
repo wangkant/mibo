@@ -250,14 +250,6 @@ class Transport:
         target_key = group_id
         self._sent_mids[target_key] = []
         text = self._sanitize_reply(text, self._validator_lang(), self.reply_style)
-        # The other half of the fix documented in _send_private_qq_unlocked:
-        # behind a sink these sleeps are not the pause anybody sees. The sink
-        # collects every chunk and hands the finished list back, so the waiting
-        # happens BEFORE the caller has anything to show, and the caller then
-        # emits the whole burst at once having already paced it itself. On the
-        # group path that cost is paid inside a held HTTP request — and this is
-        # the path that carries the volume once a forwarder brings QQ groups in.
-        collected = current_sink.get() is not None
         sent_stickers: list[str] = []
         if not text:
             return SendResult()
@@ -281,8 +273,7 @@ class Transport:
                 if not file_path or not file_path.exists():
                     logger.info("[Agent] sticker tag %r → no match, skipping", value)
                     continue
-                if not collected:
-                    await asyncio.sleep(random.uniform(0.6, 1.4))
+                await asyncio.sleep(random.uniform(0.6, 1.4))
                 try:
                     img_b64 = base64.b64encode(file_path.read_bytes()).decode()
                 except Exception as e:
@@ -314,8 +305,7 @@ class Transport:
                 # Delay before every chunk including the first — feels like typing
                 # rather than instant emit. Already had debounce + _think latency
                 # upstream, so an extra ~1-3s on first chunk reads natural.
-                if not collected:
-                    await asyncio.sleep(self._typing_delay(chunk))
+                await asyncio.sleep(self._typing_delay(chunk))
                 if is_first and at_user_id:
                     message = [
                         {"type": "at", "data": {"qq": str(at_user_id)}},
@@ -355,7 +345,7 @@ class Transport:
             # Gateway capture: hand the reply back over HTTP instead of
             # posting to NapCat (gateway ids aren't ints anyway).
             return sink.add(message)
-        if not await self._throttle_send(channels.dm_routing_key(user_id)):
+        if not await self._throttle_send(f"private:{user_id}"):
             return False
         attempts = 3  # 1 initial + 2 retries
         for attempt in range(attempts):
@@ -372,8 +362,7 @@ class Transport:
                         _mid = ((r.json() or {}).get("data") or {}).get("message_id")
                         if _mid is not None:
                             self._sent_mids.setdefault(
-                                channels.dm_routing_key(user_id),
-                                []).append(str(_mid))
+                                f"private:{user_id}", []).append(str(_mid))
                     except Exception:
                         pass
                     return True
@@ -404,7 +393,7 @@ class Transport:
         and state commit and call ``_send_private_qq_unlocked`` directly.
         Background callers (for example delayed elicitation) use this wrapper.
         """
-        key = channels.dm_routing_key(user_id)
+        key = f"private:{user_id}"
         if self._private_send_owners.get(key) is asyncio.current_task():
             return await self._send_private_qq_unlocked(user_id, text)
         async with self.send_locks[key]:
@@ -412,7 +401,7 @@ class Transport:
 
     async def _send_private_qq_unlocked(
             self, user_id: str, text: str) -> SendResult:
-        target_key = channels.dm_routing_key(user_id)
+        target_key = f"private:{user_id}"
         self._sent_mids[target_key] = []
         text = self._sanitize_reply(text, self._validator_lang(), self.reply_style)
         # Private chat is 1:1 — there's no "target someone" semantics. The
