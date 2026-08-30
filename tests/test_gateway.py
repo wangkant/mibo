@@ -211,6 +211,85 @@ def test_synthesize_mid_namespacing() -> None:
           pv["message_id"] == "telegram:42:700", repr(pv["message_id"]))
 
 
+def test_a_native_platform_mints_the_ids_napcat_would() -> None:
+    """QQ forwarded by a gateway must land on the SAME keys as QQ from NapCat.
+
+    This is what lets one forwarder carry every platform. Namespace the QQ ids
+    and the agent addresses a conversation that does not exist: memory, history
+    and every candidate scope are keyed bare, and the ledgers content-address
+    their rows over conv_id, so the rename cannot be undone by rewriting a
+    field — every id derived from it moves too.
+
+    The last two checks are the ones that keep this safe rather than merely
+    working. A bare id is the spelling OWNER_QQ / QQ_GROUPS /
+    PRIVATE_ALLOWED_QQS are written in, so minting one is a claim of QQ
+    authority: it is the operator's to grant, and a forwarder that has not
+    been granted it must not reach that spelling by naming itself "qq"."""
+    base = {
+        "platform": "aiocqhttp",
+        "user_id": "10001",
+        "sender_name": "Alice",
+        "self_id": BOT_QQ,
+        "message_id": 700,
+        "is_at_me": False,
+        "segments": [{"type": "mention", "user_id": "10002", "name": "Bob"},
+                     {"type": "text", "text": "hi"}],
+        "raw_text": "hi",
+    }
+    group = dict(base, message_type="group", conversation_id="220000")
+    native = synthesize_onebot_payload(group, BOT_QQ, ("aiocqhttp",))
+
+    check("native: the sender id is bare",
+          native["user_id"] == "10001", repr(native["user_id"]))
+    check("native: the group id is bare",
+          native["group_id"] == "220000", repr(native["group_id"]))
+    check("native: a third-party mention is bare",
+          native["message"][0] == {"type": "at", "data": {"qq": "10002"}},
+          repr(native["message"][0]))
+    # Not merely "unprefixed" — the conversation must not be folded in either.
+    # The dedupe ring already holds NapCat's bare mids, so a namespaced one
+    # would read as a second, unseen message and get answered twice.
+    check("native: the message id is the bare mid",
+          native["message_id"] == "700", repr(native["message_id"]))
+
+    private = synthesize_onebot_payload(
+        dict(base, message_type="private"), BOT_QQ, ("aiocqhttp",))
+    check("native: a DM keeps the bare sender id",
+          private["user_id"] == "10001" and private["message_id"] == "700",
+          f"{private['user_id']!r} {private['message_id']!r}")
+
+    # The whitelists are what these ids are measured against, so the agent has
+    # to read them as native — that check is the reason it is safe for a
+    # gateway request to carry them at all.
+    check("native: the minted ids read as native authority",
+          channels.is_native(native["user_id"])
+          and channels.is_native(native["group_id"]))
+
+    # Default: unchanged. Every deployment that names no native platform sees
+    # exactly the behaviour it saw before this existed.
+    namespaced = synthesize_onebot_payload(group, BOT_QQ)
+    check("default: the same event is still namespaced",
+          namespaced["user_id"] == "aiocqhttp:10001"
+          and namespaced["group_id"] == "aiocqhttp:220000"
+          and namespaced["message_id"] == "aiocqhttp:220000:700",
+          repr(namespaced["user_id"]))
+    check("default: namespaced ids do not read as native authority",
+          not channels.is_native(namespaced["user_id"])
+          and not channels.is_native(namespaced["group_id"]))
+
+    # A forwarder that calls itself "qq" without being granted native status
+    # must gain nothing by it. "qq:10001" is not bare, but platform_of() reads
+    # the segment before the colon, so left alone it would report the NATIVE
+    # platform and this event's evidence would compare compatible with real QQ.
+    impostor = synthesize_onebot_payload(dict(group, platform="qq"), BOT_QQ)
+    check("impostor: naming yourself qq does not confer native authority",
+          not channels.is_native(impostor["user_id"]),
+          repr(impostor["user_id"]))
+    check("impostor: nor does the evidence land on the native platform",
+          channels.platform_of(impostor["user_id"]) != channels.NATIVE_PLATFORM,
+          channels.platform_of(impostor["user_id"]))
+
+
 def test_synthesize_image_segments() -> None:
     event = {
         "platform": "slack",
@@ -678,7 +757,7 @@ async def regression_forged_gateway_flag_rejected(tmp: Path) -> None:
     agent.private_allowed_qqs = set()
     reached: list[str] = []
 
-    async def fake_private(user_id, payload, is_owner=False):
+    async def fake_private(user_id, payload, is_owner=False, proactive=False):
         reached.append(user_id)
         return True
 
@@ -1060,6 +1139,276 @@ async def regression_group_whitelist_gateway_bypass(tmp: Path) -> None:
     handled = await agent.handle(qq_payload)
     check("group whitelist: unlisted QQ group rejected",
           handled is False, repr(handled))
+
+
+async def regression_a_proactive_turn_keeps_its_cue_transient(tmp: Path) -> None:
+    """A forwarder-only platform gets proactive turns by inverting them.
+
+    The agent cannot open a conversation on such a platform — the reply sink
+    closes when the request returns, so there is no channel to speak into
+    between requests. So the caller issues the request instead, marked
+    `proactive`, and the reply comes back through the sink like any other.
+
+    What the flag has to buy is that the cue stays out of the transcript.
+    Appended, the caller's own directive becomes something the reader
+    supposedly said: it sits in `private_history` for 40 turns, can be quoted
+    back at them, and can be promoted into a memory about them.
+
+    The last check is why it is an ARGUMENT and not a field on the payload.
+    `/webhook/qq` accepts arbitrary JSON, so a payload flag would let a forged
+    request tell the engine "this text is mine, do not write it down"."""
+    agent = make_agent(tmp)
+    agent.private_allowed_qqs = {"777"}
+    seen: list = []
+
+    async def fake_chat_private(history, is_owner=False, pkey="",
+                                proactive=False):
+        seen.append(([dict(m) for m in history], proactive))
+        return "hey, been a while", ""
+
+    async def fake_send(user_id, message):
+        return True
+
+    # NOT stubbed for the gateway call below: the sink diversion lives inside
+    # _napcat_send_private, so replacing it is what would make the reply
+    # vanish from `replies`. Stubbed only for the QQ leg further down.
+    agent._chat_private = fake_chat_private
+
+    cue = "they have been quiet for a day"
+    result = await agent.handle_gateway({
+        "platform": "telegram", "message_type": "private",
+        "conversation_id": "42", "user_id": "42", "sender_name": "Alice",
+        "self_id": "999000", "message_id": 940, "is_at_me": False,
+        "segments": [{"type": "text", "text": cue}], "raw_text": cue,
+        "proactive": True,
+    })
+    check("proactive: the persona still gets to answer",
+          result["handled"] is True and len(result["replies"]) >= 1,
+          repr(result))
+    check("proactive: the private path was told",
+          bool(seen) and seen[0][1] is True, repr(seen[:1]))
+    check("proactive: the cue never reaches the model as the reader's words",
+          bool(seen) and not any(m.get("role") == "user" for m in seen[0][0]),
+          repr(seen[0][0] if seen else None))
+    stored = agent.private_history.get("telegram:42", [])
+    check("proactive: and it is not written down afterwards",
+          all(m.get("content") != cue for m in stored), repr(stored))
+
+    # A forged flag on the QQ payload must change nothing: that path accepts
+    # arbitrary JSON from anyone who can reach the port.
+    seen.clear()
+    agent._napcat_send_private = fake_send
+    await agent.handle({
+        "post_type": "message", "message_type": "private",
+        "user_id": "777", "sender": {"user_id": "777", "nickname": "Bob"},
+        "raw_message": cue, "message_id": 941,
+        "message": [{"type": "text", "data": {"text": cue}}],
+        "proactive": True,
+    })
+    check("forged proactive: a payload flag does not make a turn proactive",
+          bool(seen) and seen[0][1] is False, repr(seen[:1]))
+    check("forged proactive: so the text is kept as the reader's words",
+          bool(seen) and any(m.get("content") == cue for m in seen[0][0]),
+          repr(seen[0][0] if seen else None))
+
+
+async def regression_a_collected_turn_does_not_simulate_typing(tmp: Path) -> None:
+    """Typing simulation is a pause the reader sees — but only on QQ, where
+    this coroutine and the chat window are the same timeline. Behind a sink
+    they are not: every chunk is collected and handed back as a finished list,
+    so the waiting happens before the caller has anything to show, and the
+    caller then emits the burst it already paced itself.
+
+    So the sleeps buy nothing there and are paid inside a held HTTP request,
+    against an admission slot held for the whole turn. Measured at 7.0s of a
+    12.3s turn when this was found on the private path. The group path kept
+    sleeping — and it is the one that carries the volume once a forwarder
+    brings QQ groups in.
+
+    Asserted by recording the calls rather than by timing the turn: a wall
+    clock would make this a test that fails on a slow machine instead of on a
+    regression."""
+    typed: list = []
+
+    def make(tmp_dir):
+        a = make_agent(tmp_dir)
+        a.allowed_groups = set()
+        a._typing_delay = lambda chunk: typed.append(chunk) or 0.0
+
+        async def fake_think(group_id, mode, text="", caller_override=None):
+            return "one thing. and another.", "called", ""
+
+        a._think = fake_think
+        return a
+
+    agent = make(tmp)
+    result = await agent.handle_gateway({
+        "platform": "telegram", "message_type": "group",
+        "conversation_id": "-100777", "user_id": "42", "sender_name": "Alice",
+        "self_id": "999000", "message_id": 930, "is_at_me": True,
+        "segments": [{"type": "mention", "user_id": "999000", "name": "Bot"},
+                     {"type": "text", "text": " hi"}],
+        "raw_text": "@Bot hi",
+    })
+    check("collected turn: the reply is still produced",
+          result["handled"] is True and len(result["replies"]) >= 1,
+          repr(result))
+    check("collected turn: no typing simulation is paid for",
+          typed == [], repr(typed))
+
+    # The QQ path must still pace itself — there the sleep IS the pause, and
+    # deleting it would make the bot answer like a machine.
+    typed.clear()
+    qq = make(tmp / "qq")
+
+    async def fake_send(group_id, message):
+        return True
+
+    qq._napcat_send_group = fake_send
+    await qq.handle({
+        "post_type": "message", "message_type": "group",
+        "group_id": "123456", "user_id": "777",
+        "sender": {"user_id": "777", "nickname": "Bob"},
+        "raw_message": "@TestBot hi",
+        "message": [{"type": "at", "data": {"qq": BOT_QQ}},
+                    {"type": "text", "data": {"text": " hi"}}],
+        "message_id": 931,
+    })
+    check("QQ turn: typing simulation still runs", typed != [], repr(typed))
+
+
+async def regression_silence_still_claims_the_conversation(tmp: Path) -> None:
+    """Choosing not to speak is an answer, and the forwarder has to hear it.
+
+    The forwarder suppresses its own model only for conversations the agent
+    owns, and the response is all it has to go on. If "no reply" meant "not
+    mine", then every PASS — the most common outcome by design, plus the
+    debounce merge and the rhythm gate — would hand the room to a different
+    model, which would answer in it as someone else. Worse than not replying:
+    the persona's restraint is exactly what the forwarder would override."""
+    agent = make_agent(tmp)
+    agent.allowed_groups = set()
+
+    async def pass_think(group_id, mode, text="", caller_override=None):
+        return "PASS", "called", ""
+
+    agent._think = pass_think
+
+    quiet = await agent.handle_gateway({
+        "platform": "telegram", "message_type": "group",
+        "conversation_id": "-100777", "user_id": "42", "sender_name": "Alice",
+        "self_id": "999000", "message_id": 920, "is_at_me": True,
+        "segments": [{"type": "mention", "user_id": "999000", "name": "Bot"},
+                     {"type": "text", "text": " hi"}],
+        "raw_text": "@Bot hi",
+    })
+    check("silence: a PASS produces no reply",
+          quiet["handled"] is False and not quiet["replies"], repr(quiet))
+    check("silence: but it still claims the conversation",
+          quiet["owned"] is True, repr(quiet))
+
+    # And the other half: a conversation the agent turned away must NOT be
+    # claimed, or the forwarder would silence its own model on behalf of an
+    # agent that never accepted the room.
+    agent.gateway_native_platforms = {"aiocqhttp"}
+    agent.allowed_groups = {"123456"}
+    refused = await agent.handle_gateway({
+        "platform": "aiocqhttp", "message_type": "group",
+        "conversation_id": "999999", "user_id": "777", "sender_name": "Bob",
+        "self_id": BOT_QQ, "message_id": 921, "is_at_me": True,
+        "segments": [{"type": "mention", "user_id": BOT_QQ, "name": "Bot"},
+                     {"type": "text", "text": " hi"}],
+        "raw_text": "@Bot hi",
+    })
+    check("silence: a refused conversation is not claimed",
+          refused["owned"] is False and refused["handled"] is False,
+          repr(refused))
+
+
+async def regression_native_gateway_obeys_the_qq_whitelists(tmp: Path) -> None:
+    """A forwarder allowed to mint native ids does NOT thereby escape the
+    whitelists those ids are written in.
+
+    The gateway skips QQ_GROUPS and PRIVATE_ALLOWED_QQS because a namespaced
+    id like "telegram:-100" can never appear in either, so the forwarder's own
+    allowlist is the only filter that could apply. A native forwarder breaks
+    that reasoning: it mints exactly the spelling the QQ whitelists are in. Let
+    it skip them and holding the gateway token would be enough to DM as any QQ
+    the agent can reach — OWNER_QQ included, which is the closer persona and
+    the one that can write core memory."""
+    agent = make_agent(tmp)
+    agent.gateway_native_platforms = {"aiocqhttp"}
+    agent.allowed_groups = {"123456"}
+    agent.private_allowed_qqs = {"888"}
+    agent.owner_qq = "10000"
+
+    async def fake_think(group_id, mode, text="", caller_override=None):
+        return "on my way", "called", ""
+
+    # Both, or the DM half of this test proves nothing: without a stubbed
+    # private path a rejected DM and a DM that merely failed to reach a model
+    # are the same empty result, and the assertion passes either way. Caught
+    # by mutation — the pre-change gate survived until this was added.
+    async def fake_chat_private(history, is_owner=False, pkey="",
+                                proactive=False):
+        return "hi back", ""
+
+    agent._think = fake_think
+    agent._chat_private = fake_chat_private
+
+    def native_group(gid):
+        return {
+            "platform": "aiocqhttp", "message_type": "group",
+            "conversation_id": gid, "user_id": "777", "sender_name": "Bob",
+            "self_id": BOT_QQ, "message_id": f"90{gid}", "is_at_me": True,
+            "segments": [{"type": "mention", "user_id": BOT_QQ, "name": "Bot"},
+                         {"type": "text", "text": " hi"}],
+            "raw_text": "@Bot hi",
+        }
+
+    unlisted = await agent.handle_gateway(native_group("999999"))
+    check("native gateway: an unlisted QQ group is rejected",
+          unlisted["handled"] is False and not unlisted["replies"],
+          repr(unlisted))
+
+    listed = await agent.handle_gateway(native_group("123456"))
+    check("native gateway: a listed QQ group is still served",
+          listed["handled"] is True and len(listed["replies"]) >= 1,
+          repr(listed))
+
+    def native_dm(uid, mid):
+        return {
+            "platform": "aiocqhttp", "message_type": "private",
+            "conversation_id": uid, "user_id": uid, "sender_name": "Someone",
+            "self_id": BOT_QQ, "message_id": mid, "is_at_me": False,
+            "segments": [{"type": "text", "text": "hi"}], "raw_text": "hi",
+        }
+
+    # The positive case first: it is what makes the rejection below evidence
+    # of the whitelist rather than of a broken private path.
+    allowed = await agent.handle_gateway(native_dm("888", 909))
+    check("native gateway: a whitelisted QQ DM is served",
+          allowed["handled"] is True and len(allowed["replies"]) >= 1,
+          repr(allowed))
+
+    stranger = await agent.handle_gateway(native_dm("555", 910))
+    check("native gateway: a non-whitelisted QQ DM is rejected",
+          stranger["handled"] is False and not stranger["replies"],
+          repr(stranger))
+
+    # Unchanged for everyone else: a namespaced platform still relies on the
+    # forwarder's allowlist, because QQ_GROUPS could never describe it.
+    foreign = await agent.handle_gateway({
+        "platform": "telegram", "message_type": "group",
+        "conversation_id": "-100777", "user_id": "42", "sender_name": "Alice",
+        "self_id": "999000", "message_id": 911, "is_at_me": True,
+        "segments": [{"type": "mention", "user_id": "999000", "name": "Bot"},
+                     {"type": "text", "text": " hi"}],
+        "raw_text": "@Bot hi",
+    })
+    check("namespaced gateway: still bypasses QQ_GROUPS as before",
+          foreign["handled"] is True and len(foreign["replies"]) >= 1,
+          repr(foreign))
 
 
 async def regression_think_full_path_search_hint(tmp: Path) -> None:
@@ -2281,6 +2630,24 @@ def test_the_channel_key_table_is_one_table() -> None:
           all(Learning._conv_platform(r) == channels.platform_of(r)
               for r, _, _ in rows))
 
+    # The wire format itself, pinned against literals rather than against the
+    # prefix constants — comparing a constant to itself would pass no matter
+    # what it said. Twelve call sites used to spell these by hand, and that
+    # redundancy is what made the format hard to change by accident; it is
+    # minted in one place now, so the pin has to live here instead. `dm:` is
+    # in the scope of every DM candidate in a live ledger and renaming it
+    # orphans all of them.
+    for routing, learning, _ in rows:
+        if not routing.startswith("private:"):
+            continue
+        uid = routing[len("private:"):]
+        check(f"channels: mints the routing key {routing!r} from {uid!r}",
+              channels.dm_routing_key(uid) == routing,
+              repr(channels.dm_routing_key(uid)))
+        check(f"channels: mints the learning key {learning!r} from {uid!r}",
+              channels.dm_learning_key(uid) == learning,
+              repr(channels.dm_learning_key(uid)))
+
 
 def test_every_napcat_call_goes_through_local_http() -> None:
     """The bridge is a LOCAL service, and httpx — unlike requests — has no
@@ -2383,6 +2750,10 @@ async def main_async() -> None:
         await regression_send_retry_only_pre_send_failures(tmp / "mmmmm")
         await regression_agent_aclose_owns_resources(tmp / "mmmmmm")
         await regression_group_whitelist_gateway_bypass(tmp / "n")
+        await regression_native_gateway_obeys_the_qq_whitelists(tmp / "n2")
+        await regression_silence_still_claims_the_conversation(tmp / "n3")
+        await regression_a_collected_turn_does_not_simulate_typing(tmp / "n4")
+        await regression_a_proactive_turn_keeps_its_cue_transient(tmp / "n5")
         await regression_think_full_path_search_hint(tmp / "o")
         await regression_eval_auto_append_examples(tmp / "p")
         await regression_proactive_group_postprocessing(tmp / "q")
@@ -2413,6 +2784,7 @@ def main() -> int:
     test_synthesize_private()
     test_synthesize_reply_keeps_namespaced_id()
     test_synthesize_mid_namespacing()
+    test_a_native_platform_mints_the_ids_napcat_would()
     test_synthesize_image_segments()
     test_message_to_reply_item()
     test_sink_closed_drop()

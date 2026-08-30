@@ -88,6 +88,75 @@ If (1) fails, the agent can never send. If (1) works and (2) never logs
 anything, the bridge's webhook is not configured or is pointed elsewhere. Both
 failures look identical from the outside — a bot that is running and silent.
 
+## More than one platform
+
+Everything above is the QQ path. For Telegram, Discord, Slack and the rest,
+the agent does not connect to the platform at all — a forwarder does, and
+POSTs a platform-neutral event to `POST /webhook/gateway`. The one in this
+repo is an [AstrBot](https://github.com/AstrBotDevs/AstrBot) plugin at
+`integrations/astrbot/astrbot_plugin_llm_persona_gateway/`; copy it into
+AstrBot's `data/plugins/`, and configure the platforms in AstrBot's own UI.
+The persona, memory, learning and typing simulation stay here.
+
+Two settings and one decision:
+
+- `GATEWAY_TOKEN` — shared with the plugin. Required off-host, and the
+  request carries an HMAC-SHA256 envelope over `timestamp.nonce.body` with a
+  replay guard, so a token seen in a log is not enough on its own.
+- `GATEWAY_OWNER_IDS` — platform-prefixed ids (`telegram:12345`) that get the
+  owner branch in DMs. Gateway identities are namespaced `<platform>:<id>` so
+  they can never collide with a QQ number.
+- The decision: **does QQ go through the forwarder too?**
+
+Leave QQ on NapCat and you have two inbound paths but nothing to reconcile.
+Route it through the forwarder and there is one door and one place to
+configure platforms — but then set `GATEWAY_NATIVE_PLATFORMS` to the
+forwarder's QQ adapter name (`aiocqhttp` for AstrBot), or every QQ
+conversation arrives under a namespaced name it has never had before. Memory,
+history and every learned example are keyed the bare way, and the evidence and
+candidate ledgers content-address their rows over the conversation id — so the
+rename changes every id derived from it and cannot be undone by rewriting a
+field. `GATEWAY_NATIVE_PLATFORMS` keeps the ids identical to NapCat's.
+
+Naming a platform there grants its forwarder QQ authority, since bare ids are
+what `OWNER_QQ`, `QQ_GROUPS` and `PRIVATE_ALLOWED_QQS` are compared against.
+Which is why those whitelists then apply to it, unlike to a namespaced
+platform — the forwarder's own allowlist is not the only filter any more.
+
+Do not run both doors for QQ at once; the same message would arrive twice.
+
+**Keep NapCat's HTTP server on either way.** AstrBot talks to NapCat over a
+reverse WebSocket, which covers inbound and replies — but it is not the
+channel this agent uses. Everything the agent does on its own initiative goes
+out through `NAPCAT_API` directly: proactive messages, the catch-up sweep for
+`@`s it missed while offline, resolving an old quoted message, and OCR. Turn
+the HTTP server off because "AstrBot handles QQ now" and the bot keeps
+answering while quietly losing all four, with nothing in the log to say so.
+
+That direct channel is also why QQ loses nothing by moving inbound: the
+outbound path never depended on where the message came from.
+
+**Other platforms have no such channel** — the agent can only speak inside the
+request that brought a message, because the reply sink closes when that
+request returns. The proactive loops skip any conversation whose id is
+namespaced, for want of anywhere to send.
+
+For proactive turns that is worked around rather than solved, by inverting
+them: POST an ordinary gateway event with `"proactive": true`, and the text on
+it is read as a cue to the persona ("they have been quiet a while, say
+something if you genuinely have something to say") instead of as the other
+person's words. If it decides to speak, the reply comes back in the response
+like any other, and the caller relays it. Anything scheduling those requests
+works — AstrBot plugins can hold a background task or a cron entry.
+
+The flag is what keeps the cue out of the transcript. Without it the caller's
+own directive lands in the conversation history as something the reader said,
+stays for 40 turns, can be quoted back at them, and can be promoted into a
+memory about them.
+
+Delayed elicitation and the LLM-failure excuse are still lost on those
+platforms; both are fire-and-forget sends with no request to ride back on.
+
 ## Exposing the webhook
 
 Keep the default loopback binding when the bridge and the agent share a

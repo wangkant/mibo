@@ -21,6 +21,32 @@ before it was changed and is covered by a test that fails without the fix.
   that is not a directory, an empty `BOT_NAME`, and any key `.env.example`
   does not list. Reported, never fatal — a deployment that is 90% configured
   should start and say what the other 10% is.
+- **`GATEWAY_NATIVE_PLATFORMS` — one forwarder can carry QQ too.** The gateway
+  namespaces every id as `<platform>:<raw>` so a forwarded identity can never
+  collide with a real QQ number. Right for Telegram, exactly wrong for QQ
+  itself: routing QQ through the same door renamed every conversation, so
+  memory, history and every candidate scope pointed at rooms and people that
+  do not exist — and not repairably, because the ledgers content-address their
+  rows over `conv_id`, so the rename moves every id derived from it. Naming a
+  platform here makes its ids arrive bare, identical to NapCat's. Empty by
+  default. It is an operator setting rather than something the forwarder
+  asserts, because a bare id is the spelling `OWNER_QQ`, `QQ_GROUPS` and
+  `PRIVATE_ALLOWED_QQS` are written in — and for the same reason those
+  whitelists now gate on the id's shape rather than on the sink, so a native
+  forwarder cannot both claim QQ authority and skip the QQ gate.
+- **A proactive turn over the gateway (`"proactive": true`).** A platform
+  reached only through a forwarder could never be spoken to first: the reply
+  sink closes when the request returns, so there is no channel between
+  requests, and the proactive loops skip any namespaced conversation for want
+  of anywhere to send. Inverting the turn removes the problem instead of
+  solving it — the caller issues the request on a schedule of its own, and the
+  reply comes back in the response like any other. The flag marks the event's
+  text as a cue the caller wrote rather than the reader's words, which is what
+  keeps it out of `private_history`, out of the reaction store's `ctx_lines`,
+  and out of anything promotable. Read off the event and threaded as an
+  argument, never carried on the payload: `/webhook/qq` accepts arbitrary
+  JSON, so a payload field would let a forged request tell the engine "this
+  text is mine, do not write it down". Ported from the sibling engine.
 - **`.env.example` is checked against the code.** The typo check treats the
   template as the authority on what a key may be called, so a test scans every
   `os.getenv` / `os.environ.get` in the package and asserts the template
@@ -174,12 +200,64 @@ before it was changed and is covered by a test that fails without the fix.
   change something observable: `run_checks` has a ledger-size probe. Both
   knobs were documented, both were computed by a `health_metadata` with no
   caller outside the test suite.
+- **The DM key prefixes are minted in `channels`, not spelled at twelve call
+  sites.** The derivations already went through that module; what was left was
+  twelve hand-written `f"private:{uid}"` / `f"dm:{uid}"` literals in `agent.py`
+  and `transport.py`. Each was audited before it was replaced and each was
+  correct, so this changes no behaviour — but the prefixes are frozen (`dm:` is
+  in the scope of every DM candidate in a live ledger), and the warning saying
+  so now sits where the format is decided. Those twelve literals were also the
+  only thing pinning the wire format, so a test pins it explicitly instead.
 - `httpcore` is a direct dependency — `ingestion.py` imports a private module
   of it for the SSRF guard's per-hop DNS pinning, and `httpx` pins only the
   major version.
-- CI gates on `ruff --select F401,F811,F821`, and a `dev` extra installs it.
+- CI gates on `ruff --select F401,F811,F821,F841`, and a `dev` extra installs it.
 - `.env.example` documents `AGENT_HOME`, `LLM_TIMEOUT`, `LLM_MAX_RETRIES`,
   `MAX_INFLIGHT_GATEWAY` and the two ledger warn-byte settings.
+
+- **A gateway reply of silence no longer reads as "not my conversation".**
+  The response said only whether a reply came back, and the forwarder used
+  that to decide whether to suppress its own model. But this agent stays quiet
+  on purpose far more often than it speaks — a PASS, several messages merged
+  into one answer, the rhythm gate — so AstrBot's built-in model answered in
+  rooms the persona had deliberately sat out, as someone else. The response
+  now carries `owned` alongside `handled`, set once the turn clears admission;
+  the plugin gates on that and falls back to `handled` against an older agent.
+
+- **A failed log rotation no longer swallows the log line.** Windows refuses
+  `os.rename` on a file another handle holds open, and a leftover uvicorn is a
+  normal state on this platform. `RotatingFileHandler.emit` calls `doRollover`
+  inside its own try, so the failure is not "rotation skipped" — it is
+  `handleError`, and the record is never written. The log would start losing
+  exactly the lines it exists to keep, at the moment the file grew big enough
+  to be worth rotating. A rollover that cannot happen is now one that did not
+  happen: the file grows past `maxBytes` until a later attempt succeeds. Only
+  affects deployments that set `LOG_FILE`. Ported from the sibling engine,
+  where it was measured.
+- **The group send no longer simulates typing into a sink.** On QQ the sleep
+  IS the pause the reader sees — this coroutine and the chat window are one
+  timeline. Behind a gateway sink they are not: every chunk is collected and
+  handed back as a finished list, so the waiting happens before the caller has
+  anything to show, and the caller then emits the burst it already paced. The
+  private path was fixed when this was measured at 7.0s of a 12.3s turn; the
+  group path kept sleeping, inside a held HTTP request holding an admission
+  slot — and it is the path that carries the volume once a forwarder brings QQ
+  groups in. Asserted by recording the calls, not by timing the turn.
+
+### Performance
+
+Both items were measured before and after; the two that an audit also flagged
+but measurement found to be 4% of the time were left alone.
+
+- **The candidate ledger no longer replays the whole log on every write.** It
+  kept an in-memory projection and then dropped it after each append, so a
+  write cost a full re-parse of the file it had just appended one line to.
+  Ten proposals against a 2,000-row ledger: 0 full-file replays, was 10. The
+  invalidation is a `(size, mtime_ns)` stamp read INSIDE the append's own
+  lock, so a second writer's rows are still picked up — the projection is only
+  kept when the file is exactly what this process last left.
+- **`EvidenceLog.append` re-reads only when the file moved**, not on every
+  call. 10.9× at 20,000 rows.
 
 ### Removed
 
@@ -187,6 +265,15 @@ before it was changed and is covered by a test that fails without the fix.
   carrying a hand-rolled lock protocol the live path no longer uses.
 - 114 unused imports: one header copied into six modules by the split that
   produced this package.
+- `EvidenceLog.reload` and `CandidateLedger.reload`, `_ends_with_newline`, and
+  `transition`'s `supersedes` / `superseded_by` keyword arguments — all
+  unreachable once the projection above became the single read path. The
+  schema-1 READ path for those two fields is kept.
+- The unused `httpx.AsyncClient` in `tools/bootstrap_from_history.py`, which
+  was opened per run and never issued a request. Note that passing it to
+  `download_sticker` would have been a regression, not a fix: that function
+  builds its own DNS-pinned client when `client=None`, which is the SSRF
+  guard.
 
 ## [0.2.0] — 2026-08-11
 

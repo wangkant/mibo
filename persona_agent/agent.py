@@ -231,6 +231,7 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
         message_debounce_sec: float = 2.5,
         lang: str = "",
         gateway_owner_ids: tuple = (),
+        gateway_native_platforms: tuple = (),
     ):
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
@@ -367,6 +368,17 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
         # access filter); this set only selects the closer owner persona.
         self.gateway_owner_ids: set = {
             str(i).strip() for i in (gateway_owner_ids or ()) if str(i).strip()
+        }
+
+        # Forwarder platforms whose ids are minted BARE instead of namespaced,
+        # so a QQ message relayed by a gateway lands on the same keys NapCat
+        # would have produced. Empty by default: a bare id carries QQ
+        # authority — it is what OWNER_QQ, QQ_GROUPS and PRIVATE_ALLOWED_QQS
+        # are compared against — so which forwarder may claim it is the
+        # operator's call, never the forwarder's.
+        self.gateway_native_platforms: set = {
+            str(p).strip() for p in (gateway_native_platforms or ())
+            if str(p).strip()
         }
 
         # Proactive mechanism: a background loop that occasionally self-initiates
@@ -673,11 +685,13 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
         t.add_done_callback(self._bg_tasks.discard)
         return t
 
-    async def handle(self, payload: dict) -> bool:
+    async def handle(self, payload: dict, *, proactive: bool = False) -> bool:
+        # `proactive`: this turn's text is a cue its CALLER wrote, not a
+        # message from the person on the other end. See _handle_private.
         # Top-level guard so any failure in the message pipeline is logged
         # loudly instead of silently dying as an unretrieved-task warning.
         try:
-            return await self._handle_inner(payload)
+            return await self._handle_inner(payload, proactive=proactive)
         except Exception:
             logger.exception("[Agent] handle failed")
             return False
@@ -722,9 +736,10 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
         the NapCat send funnels divert their messages into it, then the normal
         pipeline runs to completion and the collected replies go back in the
         HTTP response (the forwarder relays them to the source platform)."""
-        payload = synthesize_onebot_payload(event, self.bot_qq)
+        payload = synthesize_onebot_payload(
+            event, self.bot_qq, self.gateway_native_platforms)
         if payload.get("message_type") == "private":
-            gateway_key = f"private:{payload.get('user_id', '')}"
+            gateway_key = channels.dm_routing_key(payload.get("user_id", ""))
         else:
             gateway_key = str(payload.get("group_id", ""))
         if gateway_key:
@@ -732,8 +747,19 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
             self._touch_gateway_conv(gateway_key)
         sink = GatewaySink()
         tok = current_sink.set(sink)
+        # READ OFF `event`, never off `payload`: synthesize_onebot_payload
+        # builds a fixed set of OneBot keys and would drop it.
+        #
+        # THREADED AS AN ARGUMENT, and that is a trust decision rather than a
+        # style one. `/webhook/qq` accepts arbitrary JSON, so a payload field
+        # would let a forged request tell the engine "this text is mine, do
+        # not write it down" — the same forgery `_handle_inner` refuses for
+        # `"_gateway": true` by gating on the sink instead. An argument can
+        # only be set here, and this method is only reachable through the
+        # signed gateway envelope.
+        proactive = bool(event.get("proactive"))
         try:
-            handled = await self.handle(payload)
+            handled = await self.handle(payload, proactive=proactive)
         finally:
             # Close before reset: background tasks spawned during handling
             # inherit a context that still references this sink, and a send
@@ -746,9 +772,25 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
                     self._gateway_inflight[gateway_key] = remaining
                 else:
                     self._gateway_inflight.pop(gateway_key, None)
-        return {"handled": bool(handled), "replies": sink.items}
+        # `owned` is not `handled`. See GatewaySink: a forwarder needs to know
+        # whether to suppress its own model, and "produced no reply" is the
+        # wrong signal for that — silence is frequently the persona's answer.
+        return {"handled": bool(handled), "owned": sink.owned,
+                "replies": sink.items}
 
-    async def _handle_inner(self, payload: dict) -> bool:
+    def _claim_gateway_turn(self) -> None:
+        """Mark the current gateway turn as ours, whatever it decides to say.
+
+        Called once the admission gates pass, which is the moment the answer
+        to "is this conversation mine" is known — everything after it is about
+        what to say, including saying nothing.
+        """
+        sink = current_sink.get()
+        if sink is not None:
+            sink.owned = True
+
+    async def _handle_inner(self, payload: dict, *,
+                            proactive: bool = False) -> bool:
         if not self.enabled:
             return False
         if payload.get("post_type") and payload.get("post_type") != "message":
@@ -781,31 +823,46 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
         # contextvar — set only inside handle_gateway, unforgeable from the
         # network — never on payload flags: /webhook/qq accepts arbitrary
         # JSON, so a crafted "_gateway": true must not skip the whitelist.
+        # It also requires the id to be NAMESPACED. A forwarder in
+        # GATEWAY_NATIVE_PLATFORMS mints bare ids, and a bare id is exactly
+        # what this whitelist is written in — so letting it skip the check
+        # would let the forwarder DM as any QQ the agent can reach, including
+        # OWNER_QQ. Both conditions, or the pair of them lets an id claim QQ
+        # authority and dodge the QQ gate in one move.
         if message_type == "private":
             is_owner = (bool(self.owner_qq) and user_id == self.owner_qq) \
                 or user_id in self.gateway_owner_ids
-            if current_sink.get() is None:
+            if current_sink.get() is None or channels.is_native(user_id):
                 if not is_owner and user_id not in self.private_allowed_qqs:
                     return False
+            self._claim_gateway_turn()
             if mid is not None:
                 self._remember_msg_id(mid)
             # Gateway DM keys are forwarder-chosen → register in the LRU so an
             # over-the-cap flood evicts the least-recently-active conversation.
             if current_sink.get() is not None:
-                self._touch_gateway_conv(f"private:{user_id}")
-            return await self._handle_private(user_id, payload, is_owner=is_owner)
+                self._touch_gateway_conv(channels.dm_routing_key(user_id))
+            # `proactive` reaches the private path only. A group turn has no
+            # equivalent: _maybe_proactive_groups composes and sends its own,
+            # and it needs no cue to discard.
+            return await self._handle_private(user_id, payload,
+                                              is_owner=is_owner,
+                                              proactive=proactive)
 
         group_id = str(payload.get("group_id", "")).strip()
         if not group_id:
             return False
-        # QQ group whitelist (QQ_GROUPS) applies to the QQ path only: gateway
-        # groups carry ids like "telegram:-100..." that can never appear in
-        # QQ_GROUPS, and the forwarder plugin's own group_whitelist is the
-        # access filter for gateway conversations. Gate on the sink, which is
-        # set only inside handle_gateway.
-        if self.allowed_groups and current_sink.get() is None \
+        # QQ group whitelist (QQ_GROUPS) applies to every BARE group id, from
+        # either door. A namespaced gateway group like "telegram:-100..." can
+        # never appear in QQ_GROUPS, so the forwarder plugin's own
+        # group_whitelist is the access filter for those. But a forwarder in
+        # GATEWAY_NATIVE_PLATFORMS mints bare ids, and those are spelled the
+        # way QQ_GROUPS is — so they get measured against it like any other.
+        if self.allowed_groups \
+                and (current_sink.get() is None or channels.is_native(group_id)) \
                 and group_id not in self.allowed_groups:
             return False
+        self._claim_gateway_turn()
         if mid is not None:
             self._remember_msg_id(mid)
         # Gateway group keys are forwarder-chosen → register in the LRU.
@@ -1190,9 +1247,24 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
         return send_result.success
 
     async def _handle_private(self, user_id: str, payload: dict,
-                              is_owner: bool = True) -> bool:
-        """Run one private turn in send/commit order without blocking intake."""
-        pkey = f"private:{user_id}"
+                              is_owner: bool = True,
+                              proactive: bool = False) -> bool:
+        """Run one private turn in send/commit order without blocking intake.
+
+        `proactive` means NOBODY SENT THIS TURN. The text is a cue its caller
+        wrote to brief the persona — "they have been quiet a while, speak if
+        you genuinely have something to say" — and treating it as the other
+        person's words is how a caller's own directive ends up quoted back at
+        somebody who never wrote it, or promoted into a memory about them.
+
+        `_maybe_proactive_dms` has always kept its cue transient by never
+        going through here at all. This is how a gateway caller says the same
+        thing, which is what lets a platform reached only through a forwarder
+        have proactive turns: the caller issues the request, so the reply
+        comes back through the sink like any other. The request/response shape
+        is not the obstacle it looks like — it just has to be inverted.
+        """
+        pkey = channels.dm_routing_key(user_id)
         async with self.send_locks[pkey]:
             self._private_send_owners[pkey] = asyncio.current_task()
             try:
@@ -1200,25 +1272,36 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
                 if not text:
                     return False
 
-                if self.react_learn:
+                # Nothing to react TO on a proactive turn: the text is the
+                # caller's cue, so matching it against a pending reaction
+                # would attribute the caller's words to the reader.
+                if self.react_learn and not proactive:
                     entry = self.pending_reactions.match(
-                        f"dm:{user_id}", sender_uid=user_id, is_private=True,
-                        now=time.time())
+                        channels.dm_learning_key(user_id),
+                        sender_uid=user_id, is_private=True, now=time.time())
                     if entry:
                         self._spawn(self._process_reaction(
                             entry, text, "owner" if is_owner else "friend",
-                            user_id, is_owner, conv_id=f"dm:{user_id}",
+                            user_id, is_owner,
+                            conv_id=channels.dm_learning_key(user_id),
                             is_private=True))
 
                 async with self.locks[pkey]:
                     self.last_dm_activity_at[user_id] = time.time()
                     history = list(self.private_history.get(user_id, []))
-                    history.append({"role": "user", "content": text})
+                    # The one line this flag is about. Appended, the cue stays
+                    # for 40 turns as something the reader supposedly said.
+                    # Left out, _chat_private's own internal cue applies —
+                    # it fires only when the last turn is not a user message,
+                    # so the two halves depend on each other.
+                    if not proactive:
+                        history.append({"role": "user", "content": text})
                     history = history[-40:]
 
                 try:
                     reply, auto_mem = await self._chat_private(
-                        history, is_owner=is_owner, pkey=pkey)
+                        history, is_owner=is_owner, pkey=pkey,
+                        proactive=proactive)
                 except Exception as e:
                     logger.warning("[Agent] private-chat LLM failed: %s", e)
                     return False
@@ -1255,9 +1338,13 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
                     self._commit_core_memory(pkey, pending_core)
                     if auto_mem:
                         self._save_auto_memory(pkey, auto_mem)
-                    if self.react_learn:
+                    # Same leak as the history append, one file over:
+                    # `ctx_lines` would store the caller's cue as a line the
+                    # reader wrote. And what a proactive reply answers is not
+                    # a message at all, so there is nothing to attribute.
+                    if self.react_learn and not proactive:
                         self.pending_reactions.record(
-                            f"dm:{user_id}", reply=reply,
+                            channels.dm_learning_key(user_id), reply=reply,
                             ctx_lines=[f"user: {text[:100]}"],
                             mode="owner" if is_owner else "called",
                             target_uid=user_id, mids=send_result.message_ids,
@@ -1321,11 +1408,23 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
                 + (f" ({self.owner_relationship})" if self.owner_relationship else "")
                 + ". In private chat you can be more relaxed and direct, but keep the persona.\n"
             )
+            # WHAT THIS BLOCK IS FOR, now that the guides above it are the
+            # private ones. It used to open by correcting them — "STYLE_GUIDE /
+            # INTENT_RULES above are written for group-chat scenarios" — and
+            # then list the group moves that do not apply. Both halves became
+            # wrong when `_chat_private` switched to `private_style_guide` /
+            # `private_intent_rules`: the model was being told about two blocks
+            # that are not in its prompt, and the group PASS vocabulary was
+            # re-injected by the correction itself, into a prompt whose
+            # `private_output_protocol` exists precisely to remove it.
+            #
+            # What is left is the only thing the private renderers cannot
+            # carry: WHO this person is. Those blocks are persona-agnostic on
+            # purpose — they open the cached prefix — so the relationship has
+            # to be stated here or nowhere.
             private_overrides = (
                 f"<private_overrides>\n"
-                f"STYLE_GUIDE / INTENT_RULES above are written for group-chat scenarios. This is a **one-on-one private chat with {owner_ref}** — completely different:\n"
                 f"- {owner_ref} = someone you know 100%. No need for 'pretend not to recognize' defenses.\n"
-                f"- The group-chat anti-troll / identity-attack moves ('quit interrogating me' / 'you guess' / 'play dumb' / 'lazy-mode' / 'eyeroll' / 'PASS') **don't apply here** — they're not attacking, they're just talking to you.\n"
                 f"- If they ask 'who am I / do you know me / remember me' → answer warmly with their name/relationship. **DO NOT** play dumb / deflect / interrogate.\n"
                 f"- If they ask you to do something / look something up / chat about a topic → engage directly, none of the 'can't be bothered / not interested' attitude.\n"
                 f"- Tone: familiar, gentle, default-trust what they say; occasional light pushback is fine but **no venom, no cold-shoulder, no defensive posture**.\n"
@@ -1337,12 +1436,15 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
                 "You're now in a one-on-one private chat with a friend "
                 "(less close than the owner).\n"
             )
+            # Same reason as the owner branch above: this states the
+            # RELATIONSHIP, which the persona-agnostic private guides cannot,
+            # and no longer corrects blocks that are not in the prompt or
+            # names the PASS vocabulary they were written to leave out.
             private_overrides = (
                 "<private_overrides>\n"
-                "STYLE_GUIDE / INTENT_RULES above are written for group-chat scenarios. This is a **one-on-one private chat**, with a few differences from group:\n"
-                "- This is a friend, not an attacker. The group-chat anti-troll PASS signals ('quit interrogating me' / 'you guess' / 'play dumb') **shouldn't be overused** — most DMs are just normal conversation.\n"
+                "- This is a friend, not an attacker — most DMs are just ordinary conversation.\n"
                 "- If they ask 'who am I / do you know me' → **don't pretend to recognize them**, just say 'not super familiar / don't have you placed' in a relaxed tone, not cold.\n"
-                "- PASS probability is much lower here than in group chat — somebody DMing you is almost always expecting a response; silence reads as cold.\n"
+                "- Somebody who opened a DM is expecting an answer; silence reads as cold.\n"
                 "- Tone: a notch looser than group chat (more direct, slightly longer is OK), but **don't immediately default to close-friend vibe** — keep some normal-stranger distance.\n"
                 "- Still hold the persona: don't get cutesy, don't get clingy, don't switch into document mode; don't repeat their name every line either.\n"
                 "</private_overrides>\n\n"
@@ -2650,13 +2752,15 @@ class Agent(TextProcessing, ContentIngestion, Transport, Learning):
             # Don't cold-DM someone who never messaged the bot.
             if not last_act or now - last_act < self.proactive_dm_min_silence:
                 continue
-            key = f"dm:{uid}"
+            # The learning spelling on purpose: `transport._evict_conversation`
+            # pops `last_proactive_at` under the learning key.
+            key = channels.dm_learning_key(uid)
             if now - self.last_proactive_at.get(key, 0.0) < self.proactive_dm_cooldown:
                 continue
             if random.random() > self.proactive_dm_prob:
                 continue
             is_owner = bool(self.owner_qq) and uid == self.owner_qq
-            pkey = f"private:{uid}"
+            pkey = channels.dm_routing_key(uid)
             try:
                 async with self.locks[pkey]:
                     history = list(self.private_history.get(uid, []))[-10:]
