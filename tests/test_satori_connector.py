@@ -7,9 +7,10 @@ import base64
 import json
 import sys
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 import httpx
 
@@ -123,6 +124,10 @@ def config(**overrides) -> sc.Config:
     for key, value in overrides.items():
         setattr(base, key, value)
     return base
+
+
+#: The key the default test bridge signs its reply handles with.
+KEY = sc.handle_key(config())
 
 
 def bridge(cfg=None, agent=None, accounts=()) -> sc.SatoriBridge:
@@ -395,8 +400,8 @@ async def test_outbox_deliveries_follow_the_reply_handle() -> None:
     acc = account()
     other = account(self_id="7001")
     b = bridge(accounts=[other, acc])
-    handle = sc.encode_handle(platform="telegram", self_id="7000", channel_id="-100",
-                              guild_id="-100", type="group")
+    handle = sc.encode_handle(key=KEY, platform="telegram", self_id="7000",
+                              channel_id="-100", guild_id="-100", type="group")
     delivery = {"delivery_id": "d1", "reply_handle": handle, "message_type": "group",
                 "items": [{"type": "text", "text": "anyone still up?",
                            "at_user_id": "telegram:42"},
@@ -419,9 +424,22 @@ async def test_outbox_deliveries_follow_the_reply_handle() -> None:
     check("a handle this connector did not write is unsupported",
           await b.deliver(dict(delivery, reply_handle="tg-bot:GroupMessage:-1")) ==
           ("unsupported", 0))
+    # The agent keeps a handle as an event gave it: an allowed DM user paired
+    # with a group channel must not reach that channel.
+    forged = sc.encode_handle(key=sc.handle_key(config(gateway_token="other")),
+                              platform="telegram", self_id="7000", channel_id="-999",
+                              user_id="42", type="private")
+    sent_before = list(acc.protocol.sent)
+    check("a handle signed with another key is refused",
+          await b.deliver(dict(delivery, reply_handle=forged)) == ("refused", 0)
+          and acc.protocol.sent == sent_before, str(acc.protocol.sent))
+    edited = json.loads(handle)
+    edited["channel_id"] = "-999"
+    check("so is a signed handle with a field changed",
+          await b.deliver(dict(delivery, reply_handle=json.dumps(edited))) == ("refused", 0))
 
     dm = {"delivery_id": "d2", "items": [{"type": "text", "text": "morning"}],
-          "reply_handle": sc.encode_handle(platform="telegram", self_id="7000",
+          "reply_handle": sc.encode_handle(key=KEY, platform="telegram", self_id="7000",
                                            channel_id="private:42", user_id="42",
                                            type="private")}
     dm_acc = account()
@@ -433,8 +451,8 @@ async def test_the_sdk_outbox_loop_drives_deliver() -> None:
     import asyncio
 
     acc = account()
-    handle = sc.encode_handle(platform="telegram", self_id="7000", channel_id="-100",
-                              guild_id="-100", type="group")
+    handle = sc.encode_handle(key=KEY, platform="telegram", self_id="7000",
+                              channel_id="-100", guild_id="-100", type="group")
     pulls = [{"deliveries": [{"delivery_id": "d9", "reply_handle": handle, "expires_in_s": 60,
                               "items": [{"type": "text", "text": "hi"}]}]}]
     seen: list[dict] = []
@@ -487,6 +505,86 @@ def test_settings_from_the_environment() -> None:
           default.forwarder_id == sc.Config.from_env({}).forwarder_id
           and default.forwarder_id != cfg.forwarder_id
           and default.forwarder_id.startswith("satori-"))
+
+
+def fake_satori(monkeypatch) -> SimpleNamespace:
+    """satori-python's client as serve() uses it. Like the real App, it finds
+    the network by the config's exact class, and logs the config as-is when
+    the server reports no login."""
+    @dataclass
+    class WebsocketsInfo:
+        host: str = "localhost"
+        port: int = 5140
+        path: str = ""
+        token: str | None = None
+        secure: bool = False
+        timeout: float | None = None
+
+    class App:
+        mapping: dict = {WebsocketsInfo: "WsNetwork"}
+        instances: list = []
+
+        @classmethod
+        def register_config(cls, tc, tn) -> None:
+            cls.mapping[tc] = tn
+
+        def __init__(self, *configs):
+            for config in configs:
+                if config.__class__ not in self.mapping:
+                    raise TypeError(f"Unknown config type: {config}")
+            self.configs, self.accounts, self.logged = configs, {}, []
+            App.instances.append(self)
+
+        def register_on(self, event_type):
+            return lambda func: func
+
+        def lifecycle(self, callback) -> None:
+            pass
+
+        async def run_async(self) -> None:
+            self.logged.append(f"No account available for {self.configs[0]}")
+
+    fake = SimpleNamespace(App=App, WebsocketsInfo=WebsocketsInfo)
+    satori = ModuleType("satori")
+    satori.EventType = SimpleNamespace(MESSAGE_CREATED="message-created")
+    client = ModuleType("satori.client")
+    client.App, client.WebsocketsInfo = App, WebsocketsInfo
+    websocket = ModuleType("satori.client.network.websocket")
+    websocket.WsNetwork = "WsNetwork"
+    for name, module in (("satori", satori), ("satori.client", client),
+                         ("satori.client.network", ModuleType("satori.client.network")),
+                         ("satori.client.network.websocket", websocket)):
+        monkeypatch.setitem(sys.modules, name, module)
+    return fake
+
+
+async def test_the_satori_token_stays_out_of_the_log(monkeypatch) -> None:
+    fake = fake_satori(monkeypatch)
+    cfg = sc.Config.from_env({"SATORI_TOKEN": "s3cret", "GATEWAY_TOKEN": "g4te",
+                              "SATORI_OUTBOX": "false"})
+    await sc.serve(cfg)
+    app = fake.App.instances[0]
+    check("the network still gets the token", app.configs[0].token == "s3cret"
+          and isinstance(app.configs[0], fake.WebsocketsInfo))
+    check("the line satori-python logs without a login leaves it out",
+          "s3cret" not in app.logged[0] and "127.0.0.1" in app.logged[0], app.logged[0])
+    check("so does the connector's own config", "s3cret" not in repr(cfg)
+          and "g4te" not in repr(cfg), repr(cfg))
+
+
+def test_the_default_timeout_outlasts_the_agents_default_turn() -> None:
+    from persona_agent.settings import AgentSettings
+
+    agent = AgentSettings.from_env(env={})
+    turn = agent.llm_timeout * (1 + agent.api_max_retries) + agent.message_debounce_sec
+    default = sc.Config.from_env({}).timeout_s
+    check("longer than a turn with the agent's defaults", default > turn, f"{default} vs {turn}")
+    check("the field agrees", sc.Config().timeout_s == default)
+    satori = Path(sc.__file__).parent
+    template = (satori / ".env.example").read_text(encoding="utf-8")
+    readme = (satori / "README.md").read_text(encoding="utf-8")
+    check(".env.example agrees", f"SATORI_TIMEOUT_S={default:.0f}\n" in template)
+    check("the README agrees", f"| `SATORI_TIMEOUT_S` | `{default:.0f}` |" in readme)
 
 
 def test_a_config_file_under_the_environment(tmp: Path, monkeypatch) -> None:

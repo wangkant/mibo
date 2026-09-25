@@ -82,7 +82,7 @@ for signing and the outbox loop.
 | `SATORI_PLATFORM_NAMES` | `qq=qqbot` | rename platforms as the agent sees them: `satori_name=name, ...` |
 | `SATORI_OUTBOX` | `true` | pull the agent's outbox |
 | `SATORI_FORWARDER_ID` | from the endpoint | this connector's id at the agent; keep it stable |
-| `SATORI_TIMEOUT_S` | `180` | how long one turn may take; keep `LLM_TIMEOUT × (1 + LLM_MAX_RETRIES)` under it |
+| `SATORI_TIMEOUT_S` | `420` | how long one turn may take; keep it above the agent's `LLM_TIMEOUT × (1 + LLM_MAX_RETRIES)` |
 | `SATORI_INLINE_IMAGES` | `false` | download public image URLs here instead of passing the URL to the agent |
 | `SATORI_LOG_LEVEL` | `INFO` | |
 
@@ -136,7 +136,7 @@ it). Two cases need a thought:
 | Voice, video, files | Described in words: `(sent a voice message)`, `(sent a video)`, `(sent a file: deck.pdf)` |
 | Replies | Text, and images as `data:` URIs, each as its own message with a short gap. A mention the agent asks for is an `<at>` in groups |
 | Passive-reply platforms | Replies carry the event's `referrer`, which the official QQ bot API needs to answer a message |
-| Outbox | Scheduled openers, follow-ups and excuses go to the channel through the login that received the conversation. An agent older than the outbox answers 404; the connector asks again every 10 minutes |
+| Outbox | Scheduled openers, follow-ups and excuses go to the channel through the login that received the conversation. The connector signs each reply handle with a key derived from `SATORI_TOKEN` and `GATEWAY_TOKEN` and sends only to handles it signed, so after changing either token a conversation is reachable again once it has spoken. An agent older than the outbox answers 404; the connector asks again every 10 minutes |
 | Typing indicator | No: Satori has no typing API |
 | `owned` | Honoured by never sending anything else; other Koishi plugins are not stopped (see step 1) |
 

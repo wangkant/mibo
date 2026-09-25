@@ -239,6 +239,8 @@ class _Delivery:
     ttl: float
     future: asyncio.Future
     handed_out: float = 0.0
+    #: Which pull handed it out (Outbox._pulls); 0 while queued.
+    handed_by: int = 0
     expires_in: int = 0
 
     @property
@@ -266,6 +268,7 @@ class Outbox:
         self._handed: dict[str, _Delivery] = {}
         self._last_pull: dict[str, float] = {}
         self._seq = 0
+        self._pulls = 0
         self._cond: Optional[asyncio.Condition] = None
         self._closed = False
 
@@ -386,13 +389,14 @@ class Outbox:
              and now < d.created + d.ttl),
             key=lambda d: d.seq)
 
-    def _hand_out(self, d: _Delivery) -> dict:
+    def _hand_out(self, d: _Delivery, pull_no: int) -> dict:
         now = time.monotonic()
         self._queues[d.key].remove(d)
         self._queued -= 1
         if not self._queues[d.key]:
             self._queues.pop(d.key, None)
         d.handed_out = now
+        d.handed_by = pull_no
         d.expires_in = max(1, int(d.created + d.ttl - now))
         self._handed[d.delivery_id] = d
         h = d.handle
@@ -423,7 +427,7 @@ class Outbox:
         elif status == "partial":
             try:
                 sent = min(max(int(ack.get("sent_items") or 0), 0), total)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):  # Infinity parses
                 sent = 0
             status = ("sent" if sent >= total
                       else "partial" if sent else "failed")
@@ -437,12 +441,28 @@ class Outbox:
         self._resolve(d, status, sent)
 
     async def pull(self, forwarder_id: str, *, wait_s: float = DEFAULT_WAIT_S,
-                   max_deliveries: int = 10, acks=()) -> dict:
+                   max_deliveries: int = 10, acks=(), disconnected=None) -> dict:
         """Settle `acks`, then hand out what is queued for this connector,
-        holding the request up to `wait_s` seconds until something is."""
+        holding the request up to `wait_s` seconds until something is.
+
+        `disconnected`, when given, is awaited before handing anything out:
+        a caller that has hung up gets nothing, and its deliveries wait for
+        the next pull instead of being lost with the socket."""
+        # Numbered rather than timed: a clock can give two pulls one tick.
+        self._pulls += 1
+        pull_no = self._pulls
         self._stamp(forwarder_id)
         for ack in acks or ():
             self.ack(forwarder_id, ack)
+        # Acks come on the next pull, so what this connector was handed
+        # before it and has not acked went to a pull that never got through:
+        # a restarted connector's abandoned long-poll, or a lost response.
+        # Settling it here frees the conversation's send lock now rather
+        # than after expires_in plus the grace.
+        for d in list(self._handed.values()):
+            if d.forwarder_id == forwarder_id and d.handed_by < pull_no:
+                self._handed.pop(d.delivery_id, None)
+                self._resolve(d, "no_ack")
         wait_s = min(max(float(wait_s), 0.0), MAX_WAIT_S)
         limit = min(max(int(max_deliveries), 1), MAX_DELIVERIES_PER_PULL)
         cond = self._condition()
@@ -455,8 +475,9 @@ class Outbox:
                         wait_s)
                 except asyncio.TimeoutError:
                     pass
-            deliveries = [self._hand_out(d)
-                          for d in self._ready(forwarder_id)[:limit]]
+            gone = disconnected is not None and await disconnected()
+            deliveries = [] if gone else [
+                self._hand_out(d, pull_no) for d in self._ready(forwarder_id)[:limit]]
         self._stamp(forwarder_id)
         return {"deliveries": deliveries, "next_wait_s": DEFAULT_WAIT_S}
 

@@ -24,6 +24,17 @@ class DeploymentTests(unittest.TestCase):
         self.assertIsNone(results[0]['ok'])
         self.assertFalse(results[0]['critical'])
 
+    def test_qq_through_a_connector_does_not_require_onebot(self):
+        from persona_agent import health
+        env = {'BOT_QQ': '10000', 'GATEWAY_NATIVE_PLATFORMS': 'aiocqhttp'}
+        with patch.dict(os.environ, env), \
+                patch.object(health, 'CHECKS', [('OneBot bridge', health.check_onebot, True)]), \
+                patch.object(health, '_get', side_effect=OSError('connection refused')):
+            results = health.run_checks()
+        self.assertFalse(results[0]['ok'])
+        self.assertFalse(results[0]['critical'])
+        self.assertTrue(health.all_critical_ok(results))
+
     def test_endpoint_spellings(self):
         for base in ("https://example.org", "https://example.org/",
                      "https://example.org/v1", "https://example.org/v1/",
@@ -40,7 +51,8 @@ class DeploymentTests(unittest.TestCase):
             shutil.copyfile(ROOT / 'main.py', root / 'main.py')
             (root / '.env').write_text('HOST=127.0.0.2\nPORT=8129\n', encoding='utf-8')
             code = ("import runpy, uvicorn, json; "
-                    "uvicorn.run=lambda *a, **k: print(json.dumps(k)); "
+                    "uvicorn.Server.run=lambda self, *a, **k: print(json.dumps("
+                    "{'host': self.config.host, 'port': self.config.port})); "
                     "runpy.run_path('main.py', run_name='__main__')")
             env = {**os.environ, 'PYTHONPATH': str(ROOT), 'AGENT_HOME': temp}
             for key in ('HOST', 'PORT', 'PYTHON_DOTENV_DISABLED'):

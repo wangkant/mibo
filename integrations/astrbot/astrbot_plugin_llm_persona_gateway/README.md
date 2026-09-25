@@ -108,7 +108,7 @@ and see [Troubleshooting](#troubleshooting).
 | `private_enabled` | bool | `false` | Forward private messages from senders in `private_whitelist`. |
 | `private_whitelist` | list | `[]` | Sender IDs allowed in private chat. Empty allows none. |
 | `block_default` | bool | `true` | Stop AstrBot's pipeline when the agent claims the conversation. |
-| `forward_quoted_text` | bool | `true` | Send a quoted message's text and author along with its id, where the platform provides them. |
+| `forward_quoted_text` | bool | `true` | Send a quoted message's text and author along with its id, where the platform provides them. While on (and `quote_max_chars` is above 0), every event declares the `quote_text` capability. |
 | `quote_max_chars` | int | `200` | Longest quoted text sent; longer quotes are cut. |
 | `max_inline_image_bytes` | int | `4000000` | Largest image sent inline. Images the agent cannot fetch itself (Telegram, local files, private addresses) are inlined; a bigger one arrives as the note `(sent an image)`. Keep it under the agent's `MAX_IMAGE_BYTES`. |
 | `outbox_enabled` | bool | `true` | Pull and deliver the agent's outbox. See [Outbox](#outbox). |
@@ -191,7 +191,7 @@ relayed by AstrBot lands on the same ids NapCat would have produced.
 
 Because QQ ids stay plain, the agent's own QQ settings still apply to them:
 the QQ entries of `ALLOWED_GROUPS` (none means every QQ group), and private
-chats only from an owner in `OWNER_IDS` or from `ALLOWED_DM_USERS`. The wizard
+chats only from the admin in `ADMIN_IDS` or from `ALLOWED_DM_USERS`. The wizard
 writes the QQ groups you give it to the agent's `.env`, so to add a QQ group
 later, add it to both `group_whitelist` and `ALLOWED_GROUPS` (or list no QQ
 groups there). The old names `QQ_GROUPS`, `OWNER_QQ` and `PRIVATE_ALLOWED_QQS`
@@ -224,7 +224,8 @@ On every platform:
   them (`forward_quoted_text`).
 - The message's time is the platform's own, not when AstrBot received it,
   wherever the adapter keeps it.
-- Replies are split below the platform's length limit, never become a
+- Replies are split below the platform's length limit, counted with the
+  mention and the escapes as the platform counts them, never become a
   text-to-image picture, and name people the way the platform does.
 - The outbox is used only where the platform can send unprompted.
 
@@ -259,6 +260,10 @@ never has to reach AstrBot. It is on by default (`outbox_enabled`).
 
 - A delivery goes out through the conversation's own AstrBot session,
   in order, each message at most once.
+- It goes only to a session the plugin itself took from a message in that
+  same conversation (kept in AstrBot's plugin store, so a reload keeps them).
+  Anything else that posts an event to the agent cannot point the outbox at
+  another chat; such a delivery is refused.
 - The allowlists and `excluded_platforms` are checked again at send time;
   a conversation removed since is refused.
 - Platforms that cannot speak first (see the table) never get one: the
@@ -295,8 +300,8 @@ adapter gives no valid timestamp is not forwarded; AstrBot handles it as usual.
 The agent prefixes every gateway id with its platform, as `<platform>:<raw id>`
 (for example `telegram:12345`), so ids from different platforms never collide.
 Platforms listed in `GATEWAY_NATIVE_PLATFORMS` keep plain ids. The agent's
-`OWNER_IDS`, `ALLOWED_GROUPS` and `ALLOWED_DM_USERS` take ids in the same form:
-`OWNER_IDS=telegram:12345` makes that account the owner on Telegram, in groups
+`ADMIN_IDS`, `ALLOWED_GROUPS` and `ALLOWED_DM_USERS` take ids in the same form:
+`ADMIN_IDS=telegram:12345` makes that account the admin on Telegram, in groups
 and DMs. A platform with entries in `ALLOWED_GROUPS` or `ALLOWED_DM_USERS` is
 gated by the agent as well as by this plugin's allowlists.
 

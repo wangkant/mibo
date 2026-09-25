@@ -11,7 +11,6 @@ import base64
 import json
 import os
 import socket
-import sys
 import tempfile
 import time
 from pathlib import Path
@@ -498,85 +497,16 @@ def test_validator_accepts_prefixed_at_marker() -> None:
 # ---------------------------------------------------------------------------
 
 def _import_plugin_module():
-    """Import the AstrBot forwarder plugin with stubbed astrbot modules so
-    its pure helpers can be tested without an AstrBot install."""
-    import enum
+    """The plugin, loaded by its own suite with that suite's astrbot stubs, so
+    its pure helpers are tested here without an AstrBot install and without a
+    second copy of the stubs to fall behind."""
     import importlib.util
-    import logging
-    import types
 
-    if "astrbot" not in sys.modules:
-        def _register(name: str) -> types.ModuleType:
-            m = types.ModuleType(name)
-            sys.modules[name] = m
-            return m
-
-        astrbot_pkg = _register("astrbot")
-        api = _register("astrbot.api")
-        astrbot_pkg.api = api
-        api.AstrBotConfig = dict
-        api.logger = logging.getLogger("plugin-test")
-
-        event_mod = _register("astrbot.api.event")
-
-        class _EventMessageType(enum.Flag):
-            GROUP_MESSAGE = enum.auto()
-            PRIVATE_MESSAGE = enum.auto()
-            OTHER_MESSAGE = enum.auto()
-            ALL = GROUP_MESSAGE | PRIVATE_MESSAGE | OTHER_MESSAGE
-
-        class _Filter:
-            EventMessageType = _EventMessageType
-
-            @staticmethod
-            def event_message_type(_t):
-                def deco(fn):
-                    return fn
-                return deco
-
-        event_mod.AstrMessageEvent = object
-        event_mod.filter = _Filter
-        api.event = event_mod
-
-        star_mod = _register("astrbot.api.star")
-        star_mod.Context = object
-        star_mod.Star = object
-        api.star = star_mod
-
-        platform_mod = _register("astrbot.api.platform")
-
-        class _MessageType(enum.Enum):
-            GROUP_MESSAGE = "GroupMessage"
-            FRIEND_MESSAGE = "FriendMessage"
-            OTHER_MESSAGE = "OtherMessage"
-
-        platform_mod.MessageType = _MessageType
-        api.platform = platform_mod
-
-        comp_mod = _register("astrbot.api.message_components")
-
-        class _Seg:
-            def __init__(self, *args, **kwargs):
-                self.__dict__.update(kwargs)
-
-        for seg_name in ("Plain", "At", "Image", "Face", "Reply"):
-            setattr(comp_mod, seg_name, type(seg_name, (_Seg,), {}))
-        comp_mod.Image.fromBase64 = staticmethod(lambda b64: b64)
-        api.message_components = comp_mod
-
-    plugin_dir = (Path(__file__).resolve().parents[1] / "integrations" / "astrbot"
-                  / "astrbot_plugin_llm_persona_gateway")
-    # A module of the plugin's package, as AstrBot imports it, so its
-    # relative imports resolve.
-    package = types.ModuleType("llm_persona_gateway_plugin")
-    package.__path__ = [str(plugin_dir)]
-    sys.modules["llm_persona_gateway_plugin"] = package
-    spec = importlib.util.spec_from_file_location(
-        "llm_persona_gateway_plugin.main", str(plugin_dir / "main.py"))
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    path = Path(__file__).resolve().parent / "test_astrbot_plugin.py"
+    spec = importlib.util.spec_from_file_location("_astrbot_plugin_suite", path)
+    suite = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(suite)
+    return suite._import_plugin()
 
 
 def test_plugin_reply_id_strip() -> None:
@@ -2291,7 +2221,7 @@ async def test_the_qq_webhook_refuses_namespaced_ids(tmp: Path) -> None:
     passed the DM gate through the owner bypass, and a namespaced group
     skipped QQ_GROUPS; both now stop at the door."""
     agent, served = _serving_agent(tmp)
-    agent.owner_ids = {"telegram:1"}
+    agent.admin_ids = {"telegram:1"}
 
     forged_owner = await agent.handle(_qq_dm("telegram:1", 1101))
     check("forged: an owner's namespaced id is not an owner on /webhook/qq",
@@ -2302,6 +2232,9 @@ async def test_the_qq_webhook_refuses_namespaced_ids(tmp: Path) -> None:
     spelled_qq = await agent.handle(_qq_group("qq:4242", "777", 1103))
     check("forged: so is a group spelled qq:, which NapCat never sends",
           spelled_qq is False and served == [], repr(served))
+    forged_sender = await agent.handle(_qq_group("4242", "telegram:1", 1105))
+    check("forged: an admin's namespaced id speaking in a QQ group is refused",
+          forged_sender is False and served == [], repr((forged_sender, served)))
     genuine = await agent.handle_gateway(_gw_dm("telegram", "1", 1104))
     check("forged: the same owner through the gateway is the owner",
           genuine["owned"] and served == [("private:telegram:1", "owner")],
@@ -2309,7 +2242,7 @@ async def test_the_qq_webhook_refuses_namespaced_ids(tmp: Path) -> None:
 
 
 async def test_an_owner_on_any_platform_is_the_owner(tmp: Path) -> None:
-    """Every account in OWNER_IDS gets what OWNER_QQ gets.
+    """Every account in ADMIN_IDS gets what OWNER_QQ gets.
 
     GATEWAY_OWNER_IDS used to reach only the DM branch: in a Telegram group
     the owner ran as an ordinary caller, could not manage members' memories,
@@ -2317,7 +2250,7 @@ async def test_an_owner_on_any_platform_is_the_owner(tmp: Path) -> None:
     agent, served = _serving_agent(tmp)
     agent.owner_qq = ""
     agent.gateway_owner_ids = set()
-    agent.owner_ids = {"telegram:1", "10000"}
+    agent.admin_ids = {"telegram:1", "10000"}
 
     await agent.handle_gateway(_gw_group("telegram", "-100", "1", 1201))
     await agent.handle_gateway(_gw_group("telegram", "-100", "42", 1202))
@@ -2392,7 +2325,7 @@ async def test_the_owner_block_needs_an_owner_not_a_qq_number(
     was only on Telegram never had it on any platform."""
     agent = make_agent(tmp)
     agent.owner_qq, agent.gateway_owner_ids = "", set()
-    agent.owner_ids, agent.owner_name = {"telegram:1"}, "Kay"
+    agent.admin_ids, agent.owner_name = {"telegram:1"}, "Kay"
     agent._append_buffer("telegram:-100", "Alice", "anyone around", "telegram:42")
     systems: list = []
 
@@ -2402,7 +2335,7 @@ async def test_the_owner_block_needs_an_owner_not_a_qq_number(
 
     agent._call_llm = fake_call
     await agent._think("telegram:-100", "called", latest_text="anyone around")
-    agent.owner_ids = set()
+    agent.admin_ids = set()
     await agent._think("telegram:-100", "called", latest_text="anyone around")
     check("owner block: present for a Telegram-only owner",
           "[Special person]" in systems[0] and "Kay" in systems[0])
@@ -2417,7 +2350,7 @@ async def test_proactive_dms_go_only_where_napcat_can_send(
     POSTed to NapCat's send_private_msg."""
     agent, served = _serving_agent(tmp)
     agent.owner_qq, agent.gateway_owner_ids = "", set()
-    agent.owner_ids = {"10000", "telegram:1"}
+    agent.admin_ids = {"10000", "telegram:1"}
     agent.allowed_dm_users = {"telegram:42"}
     agent.private_allowed_qqs = {"888"}
     agent.proactive_dm_prob = 1.0
@@ -2438,19 +2371,19 @@ async def test_proactive_dms_go_only_where_napcat_can_send(
 
 
 async def test_a_native_owner_keeps_the_qq_keys(tmp: Path) -> None:
-    """OWNER_IDS=aiocqhttp:10000 with aiocqhttp native is the bare QQ owner,
+    """ADMIN_IDS=aiocqhttp:10000 with aiocqhttp native is the bare QQ owner,
     and the turn lands on the keys NapCat would have used, so what was
     learned about them stays theirs."""
     from persona_agent.settings import AgentSettings
 
     settings = AgentSettings.from_env(env={
-        "LLM_API_KEY": "k", "OWNER_IDS": "aiocqhttp:10000",
+        "LLM_API_KEY": "k", "ADMIN_IDS": "aiocqhttp:10000",
         "GATEWAY_NATIVE_PLATFORMS": "aiocqhttp"})
     check("native owner: read as the bare QQ id",
           settings.owners == {"10000"}, repr(settings.owners))
     agent, served = _serving_agent(tmp)
     agent.owner_qq, agent.gateway_owner_ids = "", set()
-    agent.owner_ids = set(settings.owner_ids)
+    agent.admin_ids = set(settings.admin_ids)
     agent.gateway_native_platforms = {"aiocqhttp"}
     result = await agent.handle_gateway(_gw_dm("aiocqhttp", "10000", 1301))
     check("native owner: served as the owner under the bare DM key",
