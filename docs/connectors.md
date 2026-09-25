@@ -131,6 +131,8 @@ question after a rejection, the excuse when the model is down. The agent
 queues those per conversation, and a connector that declared `outbox` pulls
 them. Pull rather than push means the agent never needs to reach the
 connector, so a connector behind NAT or a firewall works the same.
+Conversations stored under bare QQ ids (see Addressing) are the exception:
+theirs still go to NapCat's HTTP API (`NAPCAT_API`), as they always have.
 
 Request:
 
@@ -169,7 +171,11 @@ something is queued, then answers:
 ```
 
 `items` uses the same shape as `replies`. `reason` is `proactive`,
-`follow_up` or `excuse`.
+`follow_up` or `excuse`. `conversation_key` is the agent's name for the
+conversation (`private:telegram:42` for a DM); `conversation_id` is the raw
+id the event carried (the user id for a DM). The agent remembers
+`reply_handle`, `forwarder_id` and `caps` from the latest admitted event in
+each conversation, so a conversation becomes reachable once it has sent one.
 
 Report each delivery on the next pull, in `acks`:
 
@@ -190,14 +196,22 @@ Rules:
 - **In order.** Send one conversation's deliveries in the order received;
   different conversations may go in parallel.
 - **Only what is acked counts.** The agent treats an unacked delivery as not
-  sent, and remembers only what was acked as sent.
+  sent, and remembers only what was acked as sent. It waits for the ack until
+  `expires_in_s` plus 60 seconds after handing the delivery out.
 - **Liveness.** A connector that has not pulled for 90 seconds is treated as
-  gone: nothing is queued for its conversations until it pulls again.
+  gone: nothing is queued for its conversations until it pulls again, and
+  what was queued for it or handed to it without an ack yet ends as not sent.
+  Pull again as soon as a batch is delivered, which is also when its acks go.
+- **`unsupported` sticks.** After that ack the agent stops queueing for the
+  conversation until an event brings a different `reply_handle`.
 - **Body kinds.** The signature does not cover the URL path, so the agent
   refuses an event body on the outbox endpoint and an `outbox.pull` body on the
-  event endpoint.
+  event endpoint (`400`, code `invalid_schema`). An event may say
+  `"kind": "event"`; one with any other `kind` is refused.
 
-A 404 means the agent is older than the outbox; pull again after a long pause.
+A 404 without a `code` means the agent is older than the outbox; `404` with
+code `outbox_disabled` means the operator turned it off (`GATEWAY_OUTBOX`).
+Either way, pull again after a long pause.
 
 ## Speaking first without the outbox
 
@@ -206,13 +220,14 @@ event with `"proactive": true`. Its text is read as a cue to the persona
 ("they have been quiet a day; their exam was this morning"), cut at 500
 characters, and never stored as the person's words. If the persona decides to
 speak, the reply comes back in the response. A group event with the flag is
-claimed and dropped.
+claimed and dropped. The cue counts against the same DM cooldown as the
+agent's own openers, and not as the person's activity.
 
 ## Capabilities and what degrades
 
 | Missing | Effect |
 |---|---|
-| `outbox` | no scheduled openers, no follow-up question, no excuse for a failed model call in that conversation |
+| `outbox` | no scheduled openers, no follow-up question, no excuse for a failed model call in that conversation (QQ ids from a `GATEWAY_NATIVE_PLATFORMS` connector still get them through NapCat) |
 | `quote_text` | a quoted message is understood only if the agent saw it itself |
 | `reply_handle` | same as no `outbox` |
 | `is_at_me` wrong | the persona treats addressed messages as background chatter |

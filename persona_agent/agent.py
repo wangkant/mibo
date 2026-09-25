@@ -24,9 +24,11 @@ from . import candidates as candidate_ledger_mod
 from . import channels
 from . import evidence as evidence_mod
 from . import lineage as lineage_mod
+from . import outbox as outbox_mod
 from . import reactions
 from .gateway import (GATEWAY_SELF_ID, GatewaySink, current_sink,
-                      event_prefiltered, synthesize_onebot_payload)
+                      event_forwarder, event_prefiltered,
+                      synthesize_onebot_payload)
 from .paths import (
     ROOT,
     read_jsonl,
@@ -310,6 +312,7 @@ class Agent(ContentIngestion, Transport, Learning):
         self.private_allowed_qqs: set = set(s.private_allowed_qqs)
         self.gateway_owner_ids: set = set(s.gateway_owner_ids)
         self.gateway_native_platforms: set = set(s.gateway_native_platforms)
+        self.gateway_outbox = s.gateway_outbox
 
         self.memory_file = resolve_runtime_state_file(s.memory_file)
         self.memory_max = s.memory_max_per_group
@@ -331,6 +334,7 @@ class Agent(ContentIngestion, Transport, Learning):
         self.proactive_dm_min_silence = s.proactive_dm_min_silence
         self.proactive_dm_cooldown = s.proactive_dm_cooldown
         self.proactive_dm_prob = s.proactive_dm_prob
+        self.proactive_platforms: set = set(s.proactive_platforms)
 
         self.evolve_auto = s.evolve_auto
         self.evolve_interval = s.evolve_interval
@@ -397,6 +401,8 @@ class Agent(ContentIngestion, Transport, Learning):
         self._gateway_inflight: dict[str, int] = defaultdict(int)
         # Admission refusals already logged; see _log_refusal.
         self._refusals_logged: dict[str, None] = {}
+        # Conversations already reported as unreachable; see _log_no_route.
+        self._no_route_logged: dict[str, None] = {}
 
         # Bound at construction, like the rest of the buffer's shape: a later
         # change to self.context_len must not silently give new conversations
@@ -474,6 +480,12 @@ class Agent(ContentIngestion, Transport, Learning):
         # is replying to → wrong-person / crossed-thread replies (off-topic).
         self._msg_index: dict[str, str] = {}
         self._msg_index_cap = 1000
+
+        # How to reach each gateway conversation unprompted, and the queue
+        # its connector pulls from (outbox.py). Loaded on first use.
+        self.gateway_handles = outbox_mod.HandleStore(
+            resolve_runtime_state_file("gateway_handles.json"))
+        self.outbox = outbox_mod.Outbox(self.gateway_handles)
 
     def _load_seen_msg_ids(self) -> None:
         """Refill the de-dup ring from disk; a missing or broken file is fine."""
@@ -778,6 +790,19 @@ class Agent(ContentIngestion, Transport, Learning):
                 else:
                     self._gateway_inflight.pop(gateway_key, None)
                 self._trim_gateway_convs()
+        # Only an admitted turn may leave an address behind: a forwarder must
+        # not plant handles for conversations the agent refuses.
+        forwarder = event_forwarder(event)
+        if (gateway_key and sink.owned
+                and (forwarder["reply_handle"] or forwarder["forwarder_id"])):
+            private = payload.get("message_type") == "private"
+            self.gateway_handles.record(
+                gateway_key, **forwarder, platform=sink.platform,
+                native=sink.native,
+                message_type="private" if private else "group",
+                conversation_id=str(event.get(
+                    "user_id" if private else "conversation_id") or ""),
+                prefiltered=sink.prefiltered)
         # `owned` is not `handled`. See GatewaySink: a forwarder needs to know
         # whether to suppress its own model, and "produced no reply" is the
         # wrong signal for that — silence is frequently the persona's answer.
@@ -1136,11 +1161,16 @@ class Agent(ContentIngestion, Transport, Learning):
                         "signal weird rn, gimme a min",
                     ])
 
+                    # The task outlives a gateway turn's response, so it goes
+                    # out the way unprompted messages do (_send_background).
                     async def _send_fallback() -> None:
                         try:
                             async with self.send_locks[group_id]:
-                                result = await self._send_qq(
-                                    group_id, fallback, user_id)
+                                result = await self._send_background(
+                                    group_id,
+                                    lambda: self._send_qq(
+                                        group_id, fallback, user_id),
+                                    reason="excuse")
                             if result.success:
                                 async with self.locks[group_id]:
                                     self.last_reply_at[group_id] = time.time()
@@ -1289,7 +1319,13 @@ class Agent(ContentIngestion, Transport, Learning):
                             is_private=True))
 
                 async with self.locks[pkey]:
-                    self.last_dm_activity_at[user_id] = time.time()
+                    if proactive:
+                        # The reader said nothing. The connector's scheduler
+                        # and the agent's own loop share one DM cooldown.
+                        self.last_proactive_at[
+                            channels.dm_learning_key(user_id)] = time.time()
+                    else:
+                        self.last_dm_activity_at[user_id] = time.time()
                     history = list(self.private_history.get(user_id, []))
                     # The one line this flag is about. Appended, the cue stays
                     # for 40 turns as something the reader supposedly said.
@@ -1656,8 +1692,11 @@ class Agent(ContentIngestion, Transport, Learning):
             elif t == "image":
                 url = d.get("url") or d.get("file", "")
                 file_field = d.get("file", "")
+                # A forwarder marks a sticker sent as an image; the focus
+                # block and the prompt treat [sticker] and [image] alike.
+                kind = "sticker" if d.get("sticker") is True else "image"
                 if not url:
-                    parts.append("[image]")
+                    parts.append(f"[{kind}]")
                     continue
                 entry = self.stickers.lookup_by_file_field(file_field)
                 if entry and entry.get("auto_tagged") and entry.get("meaning"):
@@ -1667,7 +1706,7 @@ class Agent(ContentIngestion, Transport, Learning):
                     ))
                     continue
                 desc = await self._describe_image(url)
-                parts.append(_fence(f"[image: {desc}]") if desc else "[image]")
+                parts.append(_fence(f"[{kind}: {desc}]") if desc else f"[{kind}]")
                 # Sticker stealing is a QQ-path feature: gateway images must
                 # not get cataloged into the QQ sticker library or burn
                 # tagging calls, so skip the spawn while the gateway sink is
@@ -1680,7 +1719,10 @@ class Agent(ContentIngestion, Transport, Learning):
                         group_id=group_id,
                     ))
             elif t == "face":
-                parts.append("[face]")
+                # A forwarded platform emoji carries its name; fenced because
+                # whoever named a custom emoji is not the sender.
+                name = _clean_prompt_source(d.get("name")).strip()[:40]
+                parts.append(_fence(f"[emoji: {name}]") if name else "[face]")
             elif t == "reply":
                 # QQ quote-reply: data.id is the quoted message's id. Resolve it
                 # to the original text so the model knows what's being replied to;
@@ -1688,7 +1730,9 @@ class Agent(ContentIngestion, Transport, Learning):
                 # what → wrong-person / crossed-thread replies. Falls back to a
                 # bare "[reply]" if it can't be fetched (never blocks / drops).
                 qid = d.get("id")
-                quoted = await self._resolve_quote(qid, group_id) if qid else ""
+                hint = self._quote_hint(d)
+                quoted = (await self._resolve_quote(qid, group_id, hint=hint)
+                          if qid or hint else "")
                 parts.append(_fence(f"[reply {quoted}]") if quoted else "[reply]")
             elif t == "record":
                 # Voice message — no ASR pipeline; show a clean placeholder
@@ -1744,20 +1788,37 @@ class Agent(ContentIngestion, Transport, Learning):
         if len(self._msg_index) > self._msg_index_cap:
             del self._msg_index[next(iter(self._msg_index))]
 
-    async def _resolve_quote(self, mid, group_id: str) -> str:
+    def _quote_hint(self, data: dict) -> str:
+        """The forwarder's copy of a quoted message as 'speaker: text', in
+        the shape _index_msg stores, or ''."""
+        text = " ".join(
+            _clean_prompt_source(data.get("quote_text")).split())[:60]
+        if not text:
+            return ""
+        if data.get("quote_self") is True:
+            name = self.bot_name
+        else:
+            name = _clean_prompt_source(data.get("quote_name")).strip()[:8]
+        return f"{name}: {text}" if name else text
+
+    async def _resolve_quote(self, mid, group_id: str, hint: str = "") -> str:
         """Resolve a quoted (引用回复) message_id to 'speaker: text' so the model
         understands the referent. Layer A: local _msg_index (zero cost, hits most
-        recent messages). Layer B: NapCat get_msg (one call, only on a miss). Any
-        failure returns '' — the caller degrades to a bare '[reply]', never
-        blocking or dropping the message."""
-        if mid is None:
-            return ""
-        key = str(mid)
-        hit = self._msg_index.get(key)
-        if hit:
-            return hit
+        recent messages). Then the forwarder's own copy (`hint`), which covers
+        the bot's replies and anything older than the index. Layer B: NapCat
+        get_msg (one call, only on a miss). Any failure returns '' — the caller
+        degrades to a bare '[reply]', never blocking or dropping the message."""
+        key = "" if mid is None or mid == "" else str(mid)
+        if key:
+            hit = self._msg_index.get(key)
+            if hit:
+                return hit
+        if hint:
+            if key:
+                self._index_msg(key, hint)
+            return hint
         # Gateway path has no NapCat to query; skip the API call.
-        if current_sink.get() is not None:
+        if not key or current_sink.get() is not None:
             return ""
         try:
             async with self._local_http(timeout=4) as client:
@@ -2726,6 +2787,7 @@ class Agent(ContentIngestion, Transport, Learning):
         lost across a restart. Called from the lifespan shutdown hook."""
         self._persist_seen(force=True)
         self.pending_reactions.flush()
+        self.gateway_handles.flush(force=True)
         try:
             self.stickers._save(force=True)
         except Exception as e:
@@ -2745,6 +2807,8 @@ class Agent(ContentIngestion, Transport, Learning):
         below makes both say so once.
         """
         self._closed = True
+        # Waiting deliveries end as not sent, and open long-polls return.
+        await self.outbox.aclose()
         tasks = [task for task in self._bg_tasks
                  if task is not asyncio.current_task()]
         for task in tasks:
@@ -2789,15 +2853,23 @@ class Agent(ContentIngestion, Transport, Learning):
             except Exception as e:
                 logger.warning("[Agent] proactive loop iteration failed: %s", e)
 
+    def _proactive_platform_ok(self, key: str) -> bool:
+        """Whether PROACTIVE_PLATFORMS lets the loop speak first on the
+        platform of `key` (a routing key or a user id); empty allows all."""
+        return (not self.proactive_platforms
+                or channels.platform_of(key) in self.proactive_platforms)
+
     async def _maybe_proactive_groups(self) -> bool:
         """At most one proactive group message per tick. Returns True if sent."""
         now = time.time()
         groups = list(self.buffers.keys()) or list(self._group_allowlist())
         random.shuffle(groups)
         for gid in groups:
-            # Gateway conversations ("<platform>:<id>") are inbound-only;
-            # there is no NapCat send channel to cold-open them through.
-            if ":" in gid:
+            # A DM key is the DM pass's. A room nothing can deliver to
+            # unprompted (a connector that does not pull the outbox) is
+            # skipped before a model call is spent on it.
+            if (channels.is_dm(gid) or not self._proactive_platform_ok(gid)
+                    or self._background_route(gid) is None):
                 continue
             last_act = self.last_activity_at.get(gid, 0.0)
             # Never cold-open a group we've observed no activity in this run, and
@@ -2834,12 +2906,18 @@ class Agent(ContentIngestion, Transport, Learning):
             # NapCat doesn't webhook the bot's own messages, so without this a
             # followup to the opener has no record and reads as off-topic.
             async with self.send_locks[gid]:
-                result = await self._send_qq(gid, reply, at_uid)
+                result = await self._send_background(
+                    gid, lambda: self._send_qq(gid, reply, at_uid),
+                    reason="proactive")
             if not result.success:
                 logger.warning(
                     "[Agent] proactive group delivery failed (%s, partial=%s)",
                     gid, result.partial)
                 if result.partial:
+                    # The room read the delivered part, so it is on record.
+                    if result.delivered:
+                        self.last_reply_at[gid] = now
+                        self._append_buffer(gid, self.bot_name, result.delivered)
                     return True
                 continue
             self.last_reply_at[gid] = now
@@ -2852,15 +2930,29 @@ class Agent(ContentIngestion, Transport, Learning):
         return False
 
     async def _maybe_proactive_dms(self) -> bool:
-        """At most one proactive DM per tick, to an owner or an allowed DM user
-        on QQ who has DMed the bot before this run. Returns True if sent."""
+        """At most one proactive DM per tick, to someone who has DMed the bot
+        before this run: an owner or an allowed user on QQ, or anyone the
+        agent admitted through a connector that pulls the outbox. Returns
+        True if sent."""
         now = time.time()
         owners = self._owners()
-        # QQ only: NapCat is the one channel that can open a DM unprompted.
-        targets = [uid for uid in self._dm_allowlist() | owners
-                   if channels.is_native(uid)]
+        allowed = self._dm_allowlist()
+        # On QQ the lists name who may be DMed; elsewhere the connector
+        # filtered who reached the DM, and admission is checked again below.
+        targets = {uid for uid in allowed | owners if channels.is_native(uid)}
+        targets.update(uid for uid in list(self.last_dm_activity_at)
+                       if not channels.is_native(uid))
+        targets = [uid for uid in targets if self._proactive_platform_ok(uid)]
         random.shuffle(targets)
         for uid in targets:
+            pkey = channels.dm_routing_key(uid)
+            route = self._background_route(pkey)
+            if route is None:
+                continue
+            if route != "onebot" and access.dm_refusal(
+                    uid, owners, allowed, via_forwarder=True,
+                    prefiltered=route.get("prefiltered", True)):
+                continue
             last_act = self.last_dm_activity_at.get(uid, 0.0)
             # Don't cold-DM someone who never messaged the bot.
             if not last_act or now - last_act < self.proactive_dm_min_silence:
@@ -2873,7 +2965,6 @@ class Agent(ContentIngestion, Transport, Learning):
             if random.random() > self.proactive_dm_prob:
                 continue
             is_owner = access.is_owner(uid, owners)
-            pkey = channels.dm_routing_key(uid)
             try:
                 async with self.locks[pkey]:
                     history = list(self.private_history.get(uid, []))[-10:]
@@ -2896,11 +2987,19 @@ class Agent(ContentIngestion, Transport, Learning):
             async with self.send_locks[pkey]:
                 self._private_send_owners[pkey] = asyncio.current_task()
                 try:
-                    result = await self._send_private_qq(uid, reply)
+                    result = await self._send_background(
+                        pkey, lambda: self._send_private_qq(uid, reply),
+                        reason="proactive")
                     if not result.success:
                         logger.warning("[Agent] proactive DM delivery failed (%s, partial=%s)",
                                        uid, result.partial)
                         if result.partial:
+                            # They read the delivered part; keep it on record.
+                            if result.delivered:
+                                async with self.locks[pkey]:
+                                    self.private_history.setdefault(uid, []).append(
+                                        {"role": "assistant",
+                                         "content": result.delivered})
                             return True
                         continue
                     async with self.locks[pkey]:
