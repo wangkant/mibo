@@ -1,6 +1,6 @@
 """Learn from real user reactions — the primary self-evolution signal.
 
-The LLM self-eval channel (eval.jsonl -> EVOLVE_AUTO) scores generously, so
+The LLM self-eval channel (eval.jsonl -> EVOLVE_AUTO_ENABLED) scores generously, so
 its negative half rarely fires. Real users, by contrast, tell the bot
 directly: "no, I meant X" is a correction with the right answer inside it;
 laughing and riffing is proof a reply landed. Reading a *reaction relative to
@@ -16,7 +16,7 @@ knowing before you reach for them: ``PendingReplies`` persists to
                         replies awaiting a reaction (record / match / expire,
                         one-shot pop so each reply learns at most once)
 - prompt builders       single adjudicator call: classify the reaction,
-                        judge genuineness (owner-weighted), draft the rewrite
+                        judge genuineness (admin-weighted), draft the rewrite
 - ``parse_adjudication``fail-closed JSON parse
 - ``to_feedback_pair`` / ``to_example``  write-shapes for the existing
                         feedback / examples pipelines
@@ -311,7 +311,7 @@ class PendingReplies:
         return entry
 
     def match(self, conv_id: str, *, sender_uid: str, quote_mid: str = "",
-              at_bot: bool = False, is_private: bool = False,
+              at_bot: bool = False, is_dm: bool = False,
               now: float = 0.0) -> dict | None:
         """Attribute an incoming message to a pending bot reply, or None.
 
@@ -336,7 +336,7 @@ class PendingReplies:
             # reaction to anything we track — do NOT fall through to @-logic:
             # the quote already names its target.
             return None
-        if at_bot or (is_private and str(sender_uid) == q[-1]["target_uid"]):
+        if at_bot or (is_dm and str(sender_uid) == q[-1]["target_uid"]):
             return self._take(conv_id, q, -1, "at" if at_bot else "dm")
         # Elicited exception: the bot just asked THIS user what they meant, so
         # their next message counts even without an @ (short window).
@@ -349,7 +349,7 @@ class PendingReplies:
 
 
 def build_adjudicator_prompt(entry: dict, reaction_text: str, reactor_name: str,
-                             is_owner: bool, bot_name: str, lang: str,
+                             is_admin: bool, persona_name: str, lang: str,
                              reactor_history: str = "") -> str:
     """The adjudicator's prompt, every chat-authored span fenced.
 
@@ -360,12 +360,12 @@ def build_adjudicator_prompt(entry: dict, reaction_text: str, reactor_name: str,
     module's own words and stay unfenced."""
     tmpl = ADJUDICATOR_PROMPTS.get(lang, ADJUDICATOR_PROMPTS["en"])
     if lang == "zh":
-        role = "owner(bot 最信任的人)" if is_owner else "普通群友"
+        role = "owner(bot 最信任的人)" if is_admin else "普通群友"
     else:
-        role = ("the OWNER (the person the bot trusts most)" if is_owner
+        role = ("the OWNER (the person the bot trusts most)" if is_admin
                 else "a regular group member")
     return tmpl.format(
-        bot_name=bot_name or "bot",
+        bot_name=persona_name or "bot",
         context=_fence_user_data(
             "\n".join(entry.get("ctx_lines") or []) or "(none)"),
         reply=_fence_user_data(entry.get("reply", "")),
@@ -483,7 +483,8 @@ class TeacherStats:
     wild is adversarial). Counts how often a user's corrections/rejections
     were adopted vs dismissed; the adjudicator sees the track record, and
     users with a consistently bad one are hard-blocked without an LLM call.
-    Owner is never tracked (already top priority). Persisted as a small JSON."""
+    The admin is never tracked (already top priority). Persisted as a small
+    JSON."""
 
     def __init__(self, path):
         self.path = path

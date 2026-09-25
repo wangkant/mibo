@@ -43,8 +43,8 @@ from persona_agent.paths import resolve_runtime_lang_file
 AGENT_LANG = os.getenv("AGENT_LANG", "en").strip().lower()
 # Same caps the agent applies when it rebuilds a view (see
 # candidates.rebuild_views), so both writers converge on one pool size.
-EXAMPLES_MAX_AUTO = int(os.getenv("EXAMPLES_MAX_AUTO", 500) or 0)
-FEEDBACK_MAX_AUTO = int(os.getenv("FEEDBACK_MAX_AUTO", 500) or 0)
+PROMOTE_MAX_EXAMPLES = int(os.getenv("PROMOTE_MAX_EXAMPLES", 500) or 0)
+PROMOTE_MAX_FEEDBACK = int(os.getenv("PROMOTE_MAX_FEEDBACK", 500) or 0)
 
 for _stream in (sys.stdout, sys.stderr):
     try:
@@ -80,22 +80,20 @@ def _resolve_id(ledger: candidates.CandidateLedger, wanted: str) -> str | None:
     return None
 
 
-def _decide(ledger, log, cand, policy, owner_id: str = "") -> promotion.Decision:
+def _decide(ledger, log, cand, policy) -> promotion.Decision:
     """What the policy would say, using the SAME inputs the agent uses.
 
     This built its own `related_events` and filtered to the candidate's reply
     alone, so `counter_evidence`'s rewrite branch was unreachable from here:
     `list` printed `why not:` and `show` printed `would promote` for a pair
     whose rewrite the user had rejected, next to an unconditional `promote`.
-    `owner_id` likewise defaulted to empty, so with `PROMOTE_MIN_SPEAKERS>=2`
-    the CLI reported a speaker shortfall for candidates the agent itself would
-    promote under the owner exemption. The owners come from the agent's own
-    reader, so every account in ADMIN_IDS is exempt here as it is there."""
+    The admins come from the agent's own reader, so every account in ADMIN_IDS
+    is exempt here as it is there."""
     return promotion.decide(
         cand, linked_events=log.many(cand.get("evidence") or []),
         related_events=promotion.related_events(cand, log.all()),
         peers=ledger.all(), now=time.time(), policy=policy,
-        owner_id=owner_id, owner_ids=access.identity_from_env().owners)
+        admin_ids=access.identity_from_env().admins)
 
 
 def _short(text, width: int = 60) -> str:
@@ -216,7 +214,7 @@ def cmd_show(args, ledger, log, policy) -> int:
 def _rebuild(paths: dict, ledger) -> None:
     n_ex, n_fb = candidates.rebuild_views(
         ledger, paths["examples_view"], paths["feedback_view"],
-        max_examples=EXAMPLES_MAX_AUTO, max_pairs=FEEDBACK_MAX_AUTO)
+        max_examples=PROMOTE_MAX_EXAMPLES, max_pairs=PROMOTE_MAX_FEEDBACK)
     print(f"views rebuilt: {n_ex} example row(s) -> {paths['examples_view'].name}, "
           f"{n_fb} pair(s) -> {paths['feedback_view'].name}")
 

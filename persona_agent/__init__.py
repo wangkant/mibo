@@ -12,7 +12,7 @@ its own:
 - pools      append-aware JSONL loading for the retrieval datasets
 - ingestion  links, share cards, images, OCR, vision — with the SSRF guard
 - transport  throttling, chunking, typing simulation, sends, conversation LRU
-- learning   self-eval, reaction adjudication, the EVOLVE_AUTO loop
+- learning   self-eval, reaction adjudication, the EVOLVE_AUTO_ENABLED loop
 
 The learning path is three layers on purpose, so that recording something and
 being changed by it are separate acts:
@@ -26,7 +26,7 @@ Supporting modules, all pure logic with no agent state:
 - reactions  reaction attribution + adjudicator prompts
 - evolution  eval -> feedback conversion, dedup, pool trimming
 - endpoints  which endpoint serves a model name (the fallback may have its own)
-- gateway    platform-neutral inbound event schema + reply sink
+- connector  platform-neutral inbound event schema + reply sink
 - channels   the one place conversation / memory / learning keys are derived from an event
 - stickers   sticker library: steal -> tag -> persona-fit gates -> feedback
 - lineage    which persona-document hashes count as one character, so an edit doesn't orphan what was learned

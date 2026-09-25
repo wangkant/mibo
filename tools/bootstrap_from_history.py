@@ -1,7 +1,7 @@
 """tools/bootstrap_from_history.py — one-shot bootstrap from NapCat group history.
 
 Does two things:
-  1) owner_profile.json: owner's sticker-send rate, text-length distribution, top stickers
+  1) owner_profile.json (a stored name): the admin's sticker-send rate, text-length distribution, top stickers
   2) Downloads every sub_type=1 sticker seen in history to stickers/auto/<md5>.<ext>,
      capturing surrounding messages as seen_contexts (StickerLibrary tags them
      asynchronously once it has MIN_CONTEXTS_TO_TAG samples).
@@ -39,18 +39,19 @@ from persona_agent.stickers import _IMAGE_EXT
 from persona_agent.storage import atomic_write_text
 from persona_agent.textproc import _detect_image_mime
 
-NAPCAT_API = os.getenv("NAPCAT_API", "http://127.0.0.1:3000").rstrip("/")
-BOT_QQ = os.getenv("BOT_QQ", "")
+QQ_ONEBOT_URL = os.getenv("QQ_ONEBOT_URL", "http://127.0.0.1:3000").rstrip("/")
+QQ_BOT_ID = os.getenv("QQ_BOT_ID", "")
 # NapCat history is QQ's, so only the QQ entries of the shared settings apply.
 _IDENTITY = access.identity_from_env()
-OWNER_QQS = frozenset(o for o in _IDENTITY.owners if channels.is_native(o))
-QQ_GROUPS = sorted(g for g in _IDENTITY.groups if channels.is_native(g))
+ADMIN_QQ_IDS = frozenset(o for o in _IDENTITY.admins if channels.is_native(o))
+QQ_GROUP_IDS = sorted(g for g in _IDENTITY.groups if channels.is_native(g))
 
 # Sticker binaries remain under stickers/auto so existing libraries and file
 # allowlists keep working. Their PII-bearing text metadata lives in runtime/.
 STICKERS_DIR = ROOT / "stickers" / "auto"
 STICKERS_JSON = resolve_runtime_state_file("stickers.json")
-OWNER_PROFILE = resolve_runtime_state_file("owner_profile.json")
+# A stored name: the agent reads the profile back under it.
+ADMIN_PROFILE = resolve_runtime_state_file("owner_profile.json")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(message)s",
                     datefmt="%H:%M:%S")
@@ -70,7 +71,7 @@ async def fetch_page(client: httpx.AsyncClient, group_id: str,
     payload = {"group_id": int(group_id), "count": count}
     if message_seq:
         payload["message_seq"] = message_seq
-    r = await client.post(f"{NAPCAT_API}/get_group_msg_history", json=payload)
+    r = await client.post(f"{QQ_ONEBOT_URL}/get_group_msg_history", json=payload)
     r.raise_for_status()
     data = r.json().get("data") or {}
     return data.get("messages") or []
@@ -154,20 +155,20 @@ def classify_message(msg: dict) -> dict:
         "msg_id": msg.get("message_id", 0),
     }
 
-# ============ Owner profile ============
-def compute_owner_profile(classified: list[dict]) -> dict:
-    owner_msgs = [c for c in classified if c["user_id"] in OWNER_QQS]
-    total = len(owner_msgs)
+# ============ Admin profile ============
+def compute_admin_profile(classified: list[dict]) -> dict:
+    admin_msgs = [c for c in classified if c["user_id"] in ADMIN_QQ_IDS]
+    total = len(admin_msgs)
     if total == 0:
         return {"total_msgs": 0}
 
-    with_image = sum(1 for c in owner_msgs if c["has_image"])
-    sticker_only = sum(1 for c in owner_msgs if c["sticker_only"])
-    text_only = [c["text_len"] for c in owner_msgs if not c["has_image"]]
-    text_w_sticker = [c["text_len"] for c in owner_msgs if c["has_image"] and c["text_len"] > 0]
+    with_image = sum(1 for c in admin_msgs if c["has_image"])
+    sticker_only = sum(1 for c in admin_msgs if c["sticker_only"])
+    text_only = [c["text_len"] for c in admin_msgs if not c["has_image"]]
+    text_w_sticker = [c["text_len"] for c in admin_msgs if c["has_image"] and c["text_len"] > 0]
 
     sticker_md5s: Counter = Counter()
-    for c in owner_msgs:
+    for c in admin_msgs:
         for s in c["image_segs"]:
             m = re.match(r"^([a-fA-F0-9]{32})\.", s.get("file") or "")
             if m:
@@ -251,12 +252,12 @@ async def seed_stickers(messages: list[dict], classified: list[dict]) -> dict:
     for i, c in enumerate(classified):
         if not c["has_image"]:
             continue
-        if c["user_id"] == BOT_QQ:
+        if c["user_id"] == QQ_BOT_ID:
             continue
         ctx_before = [
             format_ctx_line(messages[j])
             for j in range(max(0, i - 6), i)
-            if messages[j].get("user_id") != int(BOT_QQ or 0)
+            if messages[j].get("user_id") != int(QQ_BOT_ID or 0)
         ][-5:]
 
         for seg in c["image_segs"]:
@@ -335,19 +336,19 @@ async def main():
                    help="messages to pull per group (default 2000)")
     p.add_argument("--group", default="",
                    help="only process this group; defaults to the QQ "
-                        "entries of ALLOWED_GROUPS")
+                        "entries of ACCESS_GROUPS")
     p.add_argument("--no-stickers", action="store_true",
-                   help="compute owner profile only, skip sticker download")
+                   help="compute admin profile only, skip sticker download")
     p.add_argument("--no-profile", action="store_true",
                    help="download stickers only, skip profile")
     args = p.parse_args()
 
-    if not OWNER_QQS:
+    if not ADMIN_QQ_IDS:
         logger.error("no QQ admin: set ADMIN_IDS=qq:<number>")
         return 1
-    groups = [args.group] if args.group else QQ_GROUPS
+    groups = [args.group] if args.group else QQ_GROUP_IDS
     if not groups:
-        logger.error("no QQ groups: pass --group or set ALLOWED_GROUPS")
+        logger.error("no QQ groups: pass --group or set ACCESS_GROUPS")
         return 1
 
     all_messages: list[dict] = []
@@ -358,14 +359,14 @@ async def main():
         all_messages.extend(msgs)
 
     classified = [classify_message(m) for m in all_messages]
-    owner_count = sum(1 for c in classified if c["user_id"] in OWNER_QQS)
-    logger.info("total %d messages, of which owner (%s) sent %d", len(classified),
-                ",".join(sorted(OWNER_QQS)), owner_count)
+    admin_count = sum(1 for c in classified if c["user_id"] in ADMIN_QQ_IDS)
+    logger.info("total %d messages, of which admin (%s) sent %d", len(classified),
+                ",".join(sorted(ADMIN_QQ_IDS)), admin_count)
 
     if not args.no_profile:
-        profile = compute_owner_profile(classified)
-        _atomic_write_json(OWNER_PROFILE, profile)
-        logger.info("owner profile written to %s", OWNER_PROFILE.name)
+        profile = compute_admin_profile(classified)
+        _atomic_write_json(ADMIN_PROFILE, profile)
+        logger.info("admin profile written to %s", ADMIN_PROFILE.name)
         if profile.get("total_msgs", 0):
             logger.info("  image rate: %.1f%% (1 image per %d msgs)",
                         profile["ratio_image"] * 100,

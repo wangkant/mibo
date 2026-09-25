@@ -2,7 +2,7 @@
 
 It speaks the connector protocol in docs/connectors.md of the agent repo.
 Each message AstrBot receives becomes the neutral inbound event, POSTed to
-the agent's /webhook/gateway; the reply items that come back are sent as
+the agent's /v1/events; the reply items that come back are sent as
 AstrBot message chains. Messages nobody asked for (openers, follow-ups, the
 excuse after a failed model call) wait in the agent's outbox, which this
 plugin pulls and delivers through context.send_message.
@@ -10,9 +10,9 @@ plugin pulls and delivers through context.send_message.
 What each adapter can and cannot do is in platforms.py. The signing and the
 outbox loop are the connector SDK, vendored as personagent_connector.py.
 
-Reply items: {"type": "text", "text", "at_user_id"?, "reply_to_message_id"?}
-or {"type": "image", "b64", ...}. at_user_id is "<platform>:<raw id>";
-reply_to_message_id is "<platform>:<conversation>:<raw mid>", the gateway's
+Reply items: {"type": "text", "text", "mention_user_id"?, "reply_to_message_id"?}
+or {"type": "image", "b64", ...}. mention_user_id is "<platform>:<raw id>";
+reply_to_message_id is "<platform>:<conversation>:<raw mid>", the agent's
 own spelling of inbound message ids.
 """
 
@@ -52,11 +52,11 @@ from .platforms import (
     native_message_id,
     rules_for,
     seconds,
-    source_timestamp,
+    sent_at,
     split_text,
 )
 
-DEFAULT_AGENT_URL = "http://127.0.0.1:8080/webhook/gateway"
+DEFAULT_PERSONAGENT_URL = "http://127.0.0.1:8080"
 DEFAULT_TIMEOUT_S = 180
 DEFAULT_FORWARD_THRESHOLD = 1500
 DEFAULT_QUOTE_MAX_CHARS = 200
@@ -71,18 +71,18 @@ _HANDLES_KEY = "reply_handles"
 
 # Retry policy for _post_to_agent. Only statuses where resending the exact
 # same bytes is safe get a retry: 500 is the agent failing after accepting
-# the envelope, and 429 is the gateway's admission gate, which runs before
-# envelope verification (see gateway_webhook in the agent's main.py), so a
+# the envelope, and 429 is the agent's admission gate, which runs before
+# envelope verification (see connector_events in the agent's main.py), so a
 # 429 never burns a nonce and is always safe to resend. 400/403/413 mean the
 # envelope or body itself is the problem -- resending unchanged bytes would
 # just fail the same way again.
 _RETRYABLE_STATUSES = frozenset({429, 500})
 _RETRY_BACKOFFS_S = (0.3, 0.8)
 # The agent rejects a signed envelope once its timestamp is older than this
-# (ReplayGuard / _gateway_event_is_fresh in the agent's main.py). A retry
-# reuses the original signed timestamp rather than re-signing, so each retry
-# must START well inside this window (the age is checked on arrival).
-_GATEWAY_REPLAY_WINDOW_S = 300
+# (ReplayGuard in the agent's main.py). A retry reuses the original signed
+# timestamp rather than re-signing, so each retry must START well inside this
+# window (the age is checked on arrival).
+_REPLAY_WINDOW_S = 300
 _RETRY_WINDOW_SAFETY_MARGIN_S = 20
 
 # Discord leaves mentions, channels and custom emoji as raw markup in the text
@@ -101,7 +101,7 @@ _IMAGE_NOTE = "(sent an image)"
 
 class _Prefixed(logging.LoggerAdapter):
     def process(self, msg, kwargs):
-        return f"llm_persona_gateway: outbox: {msg}", kwargs
+        return f"personagent: outbox: {msg}", kwargs
 
 
 # The SDK's pull loop reports into AstrBot's log, under this plugin's name.
@@ -263,17 +263,17 @@ class _Handles:
         while len(self._bound) > self._size:
             self._bound.popitem(last=False)
 
-    def mint(self, handle: str, platform: str, message_type: str,
+    def mint(self, handle: str, platform: str, conversation_type: str,
              conversation_id: str) -> bool:
         """Bind a handle; True when that changed what should be stored."""
-        entry = (str(platform), str(message_type), str(conversation_id))
+        entry = (str(platform), str(conversation_type), str(conversation_id))
         changed = self._bound.pop(handle, None) != entry
         self._bound[handle] = entry
         self._trim()
         return changed
 
     def bound(self, handle: str):
-        """(platform, message_type, conversation_id), or None."""
+        """(platform, conversation_type, conversation_id), or None."""
         return self._bound.get(handle)
 
     def load(self, rows) -> None:
@@ -293,7 +293,7 @@ class _Handles:
         return [[handle, *entry] for handle, entry in self._bound.items()]
 
 
-class LLMPersonaGateway(Star):
+class PersonagentConnector(Star):
     """Forward all eligible messages to the persona agent, relay its replies,
     and deliver what it queues in its outbox."""
 
@@ -304,7 +304,7 @@ class LLMPersonaGateway(Star):
         # One shared client, made on first use; the timeout is applied per
         # request so config changes take effect without a reload.
         self._client = None
-        self._forwarder_id = str(config.get("forwarder_id") or "").strip()
+        self._connector_id = str(config.get("connector_id") or "").strip()
         self._people = _People()
         self._handles = _Handles()
         self._outbox_task = None
@@ -314,7 +314,7 @@ class LLMPersonaGateway(Star):
         self._starting_until = None
 
     async def initialize(self):
-        await self._ensure_forwarder_id()
+        await self._ensure_connector_id()
         self._starting_until = time.monotonic() + _PLATFORM_WAIT_S
         if self.config.get("outbox_enabled", True) and self._outbox_task is None:
             self._outbox_task = asyncio.create_task(self._run_outbox())
@@ -333,24 +333,24 @@ class LLMPersonaGateway(Star):
             with contextlib.suppress(Exception):
                 await client.aclose()
 
-    async def _ensure_forwarder_id(self) -> str:
+    async def _ensure_connector_id(self) -> str:
         """A stable id for this AstrBot, kept across restarts in AstrBot's
         plugin store: the agent queues outbox deliveries by it."""
-        if self._forwarder_id:
-            return self._forwarder_id
+        if self._connector_id:
+            return self._connector_id
         stored = None
         with contextlib.suppress(Exception):
-            stored = await self.get_kv_data("forwarder_id", None)
+            stored = await self.get_kv_data("connector_id", None)
         if not stored:
             stored = "astrbot-" + secrets.token_hex(6)
             try:
-                await self.put_kv_data("forwarder_id", stored)
+                await self.put_kv_data("connector_id", stored)
             except Exception as e:
                 logger.warning(
-                    "llm_persona_gateway: could not store forwarder_id; the "
+                    "personagent: could not store connector_id; the "
                     f"agent will see a new connector after a restart: {e}")
-        self._forwarder_id = str(stored)
-        return self._forwarder_id
+        self._connector_id = str(stored)
+        return self._connector_id
 
     async def _load_handles(self) -> None:
         if self._handles.loaded:
@@ -359,21 +359,21 @@ class LLMPersonaGateway(Star):
         try:
             rows = await self.get_kv_data(_HANDLES_KEY, None)
         except Exception as e:
-            logger.warning(f"llm_persona_gateway: could not read the stored reply handles: {e}")
+            logger.warning(f"personagent: could not read the stored reply handles: {e}")
         self._handles.load(rows)
 
-    async def _mint_handle(self, handle: str, platform: str, message_type: str,
+    async def _mint_handle(self, handle: str, platform: str, conversation_type: str,
                            conversation_id: str) -> None:
         """Bind a handle the outbox may later send to, before the agent can
         hand it back, and keep it across reloads."""
         await self._load_handles()
-        if not self._handles.mint(handle, platform, message_type, conversation_id):
+        if not self._handles.mint(handle, platform, conversation_type, conversation_id):
             return
         try:
             await self.put_kv_data(_HANDLES_KEY, self._handles.rows())
         except Exception as e:
             logger.warning(
-                "llm_persona_gateway: could not store a reply handle; after a "
+                "personagent: could not store a reply handle; after a "
                 f"reload the outbox waits for that conversation to write again: {e}")
 
     def _outbox_running(self) -> bool:
@@ -386,7 +386,7 @@ class LLMPersonaGateway(Star):
     async def forward_to_agent(self, event: AstrMessageEvent):
         # EventMessageType.ALL also matches OTHER_MESSAGE (system/channel
         # events). Those report is_private_chat() False with an empty group
-        # id, so the group/private split below would misclassify them as
+        # id, so the group/DM split below would misclassify them as
         # DMs and run the agent's DM persona on them — skip them outright.
         msg_type = getattr(event.message_obj, "type", None)
         if msg_type not in (MessageType.GROUP_MESSAGE, MessageType.FRIEND_MESSAGE):
@@ -399,9 +399,9 @@ class LLMPersonaGateway(Star):
         if not self._is_chat_message(platform, raw):
             return
 
-        self_id = str(event.get_self_id())
+        bot_id = str(event.get_self_id())
         sender_id = str(event.get_sender_id())
-        if sender_id and sender_id == self_id:
+        if sender_id and sender_id == bot_id:
             return  # never forward the bot's own messages
 
         group_id = "" if event.is_private_chat() else str(event.get_group_id() or "")
@@ -413,81 +413,84 @@ class LLMPersonaGateway(Star):
         is_group = bool(group_id)
         if not self._allowed(platform, is_group, group_id, sender_id):
             return
+        # "*" forwards everything of that kind, so the agent's lists decide.
+        prefiltered = "*" not in self._listed("groups" if is_group else "dm_users")
 
         self._remember_people(platform, event, raw)
-        segments, is_at_me = await self._map_segments(event, self_id, platform)
-        raw_text = event.message_str or ""
-        if self._plain_note(platform, raw, raw_text.strip()) is not None:
+        segments, addressed = await self._map_segments(event, bot_id, platform)
+        text = event.message_str or ""
+        if self._plain_note(platform, raw, text.strip()) is not None:
             # "Sticker: X", "[voice消息]": the adapter's words, not the person's.
-            raw_text = ""
+            text = ""
         if platform == "telegram":
             # The Telegram adapter encodes "reply to the bot" as a wake-prefix
             # hack prepended to the text ("/@<bot> ", restored to "/ " by its
             # own command handling). AstrBot's wake stage cleans message_str
             # but not the component chain — strip the artifact from both so
             # the agent never sees it as user text.
-            raw_text = self._strip_tg_wake_artifact(raw_text, self_id)
+            text = self._strip_tg_wake_artifact(text, bot_id)
             stripped = False
             for seg in segments:
                 if seg.get("type") == "text":
                     before = seg.get("text") or ""
-                    seg["text"] = self._strip_tg_wake_artifact(before, self_id)
+                    seg["text"] = self._strip_tg_wake_artifact(before, bot_id)
                     stripped = seg["text"] != before
                     break
             # That artifact, next to a quote, is the only sign a Telegram
             # reply-to-bot carries in the component chain: the Reply's
-            # sender_id is numeric while self_id is the username, and no At
+            # sender_id is numeric while bot_id is the username, and no At
             # is emitted. AstrBot's is_at_or_wake_command is NOT used for
             # this — it is also set by any "/" wake-prefix text and by every
             # @all. The raw update below covers photos and voice too.
             if is_group and stripped and any(
                     seg.get("type") == "reply" for seg in segments):
-                is_at_me = True
-        if is_group and not is_at_me:
-            is_at_me = self._addressed(platform, event, raw, self_id, raw_text)
+                addressed = True
+        if is_group and not addressed:
+            addressed = self._addressed(platform, event, raw, bot_id, text)
 
         conversation_id = group_id if is_group else sender_id
-        source_ts = source_timestamp(platform, raw)
-        if source_ts is None:
-            source_ts = (getattr(event.message_obj, "timestamp", None)
-                         or getattr(event.message_obj, "time", None))
+        stamped = sent_at(platform, raw)
+        if stamped is None:
+            stamped = (getattr(event.message_obj, "timestamp", None)
+                       or getattr(event.message_obj, "time", None))
         try:
-            source_ts = seconds(int(source_ts))
+            stamped = seconds(int(stamped))
         except (TypeError, ValueError, OverflowError):
             logger.warning(
-                "llm_persona_gateway: dropping event without a valid "
-                "authoritative source timestamp"
+                "personagent: dropping event without a valid "
+                "time the platform sent it"
             )
             return
-        caps = []
+        capabilities = []
         if self._outbox_running() and self._can_speak_first(platform, raw):
-            caps.append("outbox")
+            capabilities.append("outbox")
         # By configuration, not by whether this message quoted: the agent
-        # rewrites its handles file whenever a conversation's caps change.
+        # rewrites its handles file whenever a conversation's capabilities change.
         if self._quote_chars():
-            caps.append("quote_text")
+            capabilities.append("quote_text")
         neutral_event = {
             "platform": platform,
-            "message_type": "group" if is_group else "private",
+            "conversation_type": "group" if is_group else "dm",
             "conversation_id": conversation_id,
-            "user_id": sender_id,
+            "sender_id": sender_id,
             "sender_name": event.get_sender_name() or sender_id,
-            "self_id": self_id,
+            "bot_id": bot_id,
             "message_id": (native_message_id(platform, raw)
                            or getattr(event.message_obj, "message_id", None)),
-            "source_timestamp": source_ts,
-            "is_at_me": is_at_me,
+            "sent_at": stamped,
+            "addressed": addressed,
             "segments": segments,
-            "raw_text": raw_text,
-            "forwarder_id": await self._ensure_forwarder_id(),
+            "text": text,
+            "prefiltered": prefiltered,
+            "connector_id": await self._ensure_connector_id(),
             "reply_handle": self._reply_handle(event),
-            "caps": caps,
+            "capabilities": capabilities,
         }
         if not neutral_event["reply_handle"]:
             del neutral_event["reply_handle"]
-        elif "outbox" in caps:
+        elif "outbox" in capabilities:
             await self._mint_handle(neutral_event["reply_handle"], platform,
-                                    neutral_event["message_type"], conversation_id)
+                                    neutral_event["conversation_type"], conversation_id)
 
         rules = rules_for(platform)
         temps: list = []
@@ -521,22 +524,21 @@ class LLMPersonaGateway(Star):
             # answers as someone else in a room this persona chose to sit out.
             event.stop_event()
 
+    def _listed(self, key: str) -> list:
+        return [str(v) for v in (self.config.get(key) or [])]
+
     def _excluded(self) -> list:
-        return [str(p) for p in (self.config.get("excluded_platforms") or [])]
+        return self._listed("excluded_platforms")
 
     def _allowed(self, platform: str, is_group: bool, conversation_id: str,
                  sender_id: str) -> bool:
         """The plugin's own filter, for an incoming message and again for an
-        outbox delivery: the lists may have changed since it was queued."""
+        outbox delivery: the lists may have changed since it was queued.
+        An empty list forwards nothing of its kind; "*" forwards all of it."""
         if platform in self._excluded():
             return False
-        if is_group:
-            whitelist = [str(g) for g in (self.config.get("group_whitelist") or [])]
-            return conversation_id in whitelist
-        if not self.config.get("private_enabled", False):
-            return False
-        whitelist = [str(u) for u in (self.config.get("private_whitelist") or [])]
-        return sender_id in whitelist
+        allow = self._listed("groups" if is_group else "dm_users")
+        return "*" in allow or (conversation_id if is_group else sender_id) in allow
 
     @staticmethod
     def _is_chat_message(platform: str, raw) -> bool:
@@ -621,29 +623,29 @@ class LLMPersonaGateway(Star):
                                  f"{username}@{host}" if host else username,
                                  _get(user, "name") or username)
 
-    def _addressed(self, platform: str, event, raw, self_id: str,
+    def _addressed(self, platform: str, event, raw, bot_id: str,
                    text: str) -> bool:
         """The platform's own ways of addressing the bot that leave no At or
         Reply in the chain."""
         if platform == "telegram":
             replied = _get(raw, "message", "reply_to_message", "from_user", "username")
-            return bool(replied and self_id and str(replied).lower() == self_id.lower())
+            return bool(replied and bot_id and str(replied).lower() == bot_id.lower())
         if platform == "discord":
-            if any(str(_get(m, "id")) == self_id for m in _get(raw, "mentions") or []):
+            if any(str(_get(m, "id")) == bot_id for m in _get(raw, "mentions") or []):
                 return True  # the adapter strips a leading <@bot> from the text
             bot_roles = {str(_get(r, "id")) for r in _get(raw, "guild", "me", "roles") or []}
             if any(str(_get(r, "id")) in bot_roles for r in _get(raw, "role_mentions") or []):
                 return True
             author = _get(raw, "reference", "resolved", "author", "id")
-            return author is not None and str(author) == self_id
+            return author is not None and str(author) == bot_id
         if platform == "slack":
-            return bool(self_id) and _get(raw, "parent_user_id") == self_id
+            return bool(bot_id) and _get(raw, "parent_user_id") == bot_id
         if platform == "kook":
             author = _get(raw, "extra", "quote", "author", "id")
-            return author is not None and str(author) == self_id
+            return author is not None and str(author) == bot_id
         if platform == "satori":
             quoted = _get(raw, "message", "quote", "user", "id")
-            return quoted is not None and str(quoted) == self_id
+            return quoted is not None and str(quoted) == bot_id
         if platform == "line":
             mentionees = _get(raw, "message", "mention", "mentionees") or []
             return any(isinstance(m, dict) and m.get("isSelf") for m in mentionees)
@@ -666,7 +668,7 @@ class LLMPersonaGateway(Star):
         try:
             await fn()
         except Exception as e:  # an indicator must never cost a reply
-            logger.debug(f"llm_persona_gateway: typing indicator failed: {e}")
+            logger.debug(f"personagent: typing indicator failed: {e}")
 
     def _quote_chars(self) -> int:
         if not self.config.get("forward_quoted_text", True):
@@ -695,10 +697,10 @@ class LLMPersonaGateway(Star):
             seg["sender_name"] = name
         return seg
 
-    async def _map_segments(self, event: AstrMessageEvent, self_id: str, platform: str = ""):
+    async def _map_segments(self, event: AstrMessageEvent, bot_id: str, platform: str = ""):
         """Map AstrBot message components to neutral segments."""
         segments = []
-        is_at_me = False
+        addressed = False
         obj = event.message_obj
         raw = getattr(obj, "raw_message", None)
         components = getattr(obj, "message", None) or []
@@ -739,12 +741,12 @@ class LLMPersonaGateway(Star):
                 name = str(getattr(comp, "name", "") or "")
                 # Mentions arrive as typed (e.g. Telegram usernames are
                 # case-insensitive), so compare case-insensitively, and emit
-                # the canonical self_id on a match: the agent-side
-                # synthesize_onebot_payload normalizes self-mentions with an
-                # exact compare against the event's self_id.
-                if self_id and target.lower() == self_id.lower():
-                    is_at_me = True
-                    target = self_id
+                # the canonical bot_id on a match: the agent normalizes
+                # self-mentions with an exact compare against the event's
+                # bot_id.
+                if bot_id and target.lower() == bot_id.lower():
+                    addressed = True
+                    target = bot_id
                 elif platform == "telegram":
                     # Telegram mentions by username but sends by numeric id;
                     # one person should be one id to the agent.
@@ -771,7 +773,7 @@ class LLMPersonaGateway(Star):
             elif isinstance(comp, Comp.Reply):
                 # Quoting one of the bot's own messages addresses the bot,
                 # even on platforms that emit no At component for it. (On
-                # Telegram sender_id is numeric while self_id is the bot
+                # Telegram sender_id is numeric while bot_id is the bot
                 # username, so this match never fires there — forward_to_agent
                 # reads the adapter's reply-to-bot text artifact instead.)
                 sender = str(getattr(comp, "sender_id", "") or "")
@@ -790,17 +792,17 @@ class LLMPersonaGateway(Star):
                         name = ""
                     if text == "[引用消息]":
                         text = _outline(getattr(comp, "chain", None))
-                if sender and (sender == self_id or (appid and sender == appid)):
-                    is_at_me = True
+                if sender and (sender == bot_id or (appid and sender == appid)):
+                    addressed = True
                 segments.append(self._reply_segment(
                     getattr(comp, "id", None), text, sender, name))
             # Any other component type carries nothing the agent understands.
 
         if onebot:
-            if not is_at_me and any(
-                    s.get("type") == "at" and str((s.get("data") or {}).get("qq")) == self_id
+            if not addressed and any(
+                    s.get("type") == "at" and str((s.get("data") or {}).get("qq")) == bot_id
                     for s in onebot):
-                is_at_me = True  # the adapter drops an At it cannot look up
+                addressed = True  # the adapter drops an At it cannot look up
             for s in onebot:
                 if s.get("type") == "mface":
                     data = s.get("data") or {}
@@ -813,7 +815,7 @@ class LLMPersonaGateway(Star):
             reply = self._raw_reply(platform, raw)
             if reply is not None:
                 segments.insert(0, reply)
-        return segments, is_at_me
+        return segments, addressed
 
     def _plain_note(self, platform: str, raw, text: str):
         """Segments for a text the adapter wrote in place of something it
@@ -894,7 +896,7 @@ class LLMPersonaGateway(Star):
                     try:
                         b64 = await comp.convert_to_base64()
                     except Exception as e:
-                        logger.debug(f"llm_persona_gateway: could not read an image: {e}")
+                        logger.debug(f"personagent: could not read an image: {e}")
         if not b64:
             return {"type": "text", "text": _IMAGE_NOTE}
         try:
@@ -915,7 +917,7 @@ class LLMPersonaGateway(Star):
             data = await bot.request.retrieve(url)
             return base64.b64encode(bytes(data)).decode()
         except Exception as e:
-            logger.debug(f"llm_persona_gateway: telegram download failed: {e}")
+            logger.debug(f"personagent: telegram download failed: {e}")
             return None
 
     @staticmethod
@@ -993,15 +995,15 @@ class LLMPersonaGateway(Star):
         return None
 
     @staticmethod
-    def _strip_tg_wake_artifact(text: str, self_id: str) -> str:
+    def _strip_tg_wake_artifact(text: str, bot_id: str) -> str:
         """Remove the Telegram adapter's reply-to-bot wake hack from the
         start of a text. The adapter prepends "/@<bot username> " (its own
         command restoration turns that into "/ ") purely to trip AstrBot's
         wake stage; neither form is something the user typed."""
         if not text:
             return text
-        if self_id:
-            marker = f"/@{self_id.lower()}"
+        if bot_id:
+            marker = f"/@{bot_id.lower()}"
             low = text.lower()
             if low.startswith(marker + " "):
                 return text[len(marker) + 1:]
@@ -1019,29 +1021,29 @@ class LLMPersonaGateway(Star):
         try:
             parsed = urlsplit(url)
         except ValueError:
-            return False, "agent_url must be an absolute HTTP(S) URL"
+            return False, "personagent_url must be an absolute HTTP(S) URL"
         host = (parsed.hostname or "").lower()
         if not host or parsed.scheme not in ("http", "https"):
-            return False, "agent_url must be an absolute HTTP(S) URL"
+            return False, "personagent_url must be an absolute HTTP(S) URL"
         if host in ("localhost", "127.0.0.1", "::1"):
             return True, ""
         if parsed.scheme != "https":
             return False, (
-                "off-host agent_url must use HTTPS (or a private tunnel "
+                "off-host personagent_url must use HTTPS (or a private tunnel "
                 "terminating at a loopback URL)"
             )
         if not token:
-            return False, "off-host agent_url requires a non-empty gateway_token"
+            return False, "off-host personagent_url requires a non-empty connector_token"
         return True, ""
 
     @staticmethod
     def _log_http_failure(exc, status: int) -> None:
         """Report one failed agent call at a level that matches its cause.
 
-        403 in particular must carry the agent's own words: the gateway
+        403 in particular must carry the agent's own words: the agent
         answers 403 for a peer that is not on the allowlist, for an envelope
-        that failed HMAC or replayed, and for a source event outside the
-        freshness window. Reporting all three as "bad token" sends the
+        that failed HMAC or replayed, and for an event whose sent_at is
+        outside the freshness window. Reporting all three as "bad token" sends the
         operator to rotate a key when the real fault is a drifting clock.
         """
         detail = ""
@@ -1053,26 +1055,26 @@ class LLMPersonaGateway(Star):
             detail = ""
         if status == 403:
             logger.error(
-                "llm_persona_gateway: agent refused the request (403): "
-                + (detail or "check gateway_token, the peer allowlist, and "
+                "personagent: agent refused the request (403): "
+                + (detail or "check connector_token, the peer allowlist, and "
                              "this host's clock"))
         elif status == 413:
             logger.warning(
-                "llm_persona_gateway: agent rejected the body as too large "
+                "personagent: agent rejected the body as too large "
                 f"(413){': ' + detail if detail else ''} -- usually an "
                 "oversized inline image")
         elif status == 429:
             logger.info(
-                "llm_persona_gateway: agent at capacity (429); this turn was "
+                "personagent: agent at capacity (429); this turn was "
                 "dropped. Expected backpressure, not a fault.")
         elif status == 400:
             logger.warning(
-                "llm_persona_gateway: agent rejected the event schema (400)"
+                "personagent: agent rejected the event schema (400)"
                 f"{': ' + detail if detail else ''} -- this is a bug in this "
                 "plugin, not a configuration problem")
         else:
             logger.warning(
-                f"llm_persona_gateway: agent request failed ({status})"
+                f"personagent: agent request failed ({status})"
                 f"{': ' + detail if detail else ''}")
 
     @staticmethod
@@ -1089,8 +1091,9 @@ class LLMPersonaGateway(Star):
                 return wait
         return _RETRY_BACKOFFS_S[attempt]
 
-    def _agent_url(self) -> str:
-        return str(self.config.get("agent_url") or DEFAULT_AGENT_URL)
+    def _base_url(self) -> str:
+        """The agent's base URL; the endpoint paths are appended to it."""
+        return str(self.config.get("personagent_url") or DEFAULT_PERSONAGENT_URL)
 
     def _timeout(self) -> float:
         return float(self.config.get("timeout_s") or DEFAULT_TIMEOUT_S)
@@ -1105,17 +1108,18 @@ class LLMPersonaGateway(Star):
         Falling back to `handled` keeps an older agent — one that does not send
         the field — behaving exactly as it does today.
         """
-        url = self._agent_url()
+        base = self._base_url()
         timeout = self._timeout()
-        token = str(self.config.get("gateway_token") or "")
-        allowed, reason = self._endpoint_is_allowed(url, token)
+        token = str(self.config.get("connector_token") or "")
+        allowed, reason = self._endpoint_is_allowed(base, token)
         if not allowed:
-            logger.warning(f"llm_persona_gateway: refusing unsafe agent_url: {reason}")
+            logger.warning(f"personagent: refusing unsafe personagent_url: {reason}")
             return False, False, []
+        url = sdk.endpoint_url(base, sdk.EVENTS_PATH)
 
         body = sdk.canonical_body(neutral_event)
         headers = sdk.signed_headers(body, token)
-        signed_ts = int(headers["X-Gateway-Timestamp"]) if token else None
+        signed_ts = int(headers["X-Personagent-Timestamp"]) if token else None
         # The signed timestamp above is minted ONCE and every retry resends it
         # unchanged -- that is deliberate (the agent un-burns a nonce when its
         # own write fails, precisely so a correct client can resend the same
@@ -1141,12 +1145,12 @@ class LLMPersonaGateway(Star):
                 if status in _RETRYABLE_STATUSES and attempt < attempts - 1:
                     wait = self._retry_wait(e.response, status, attempt)
                     if signed_ts is None or time.time() + wait < (
-                            signed_ts + _GATEWAY_REPLAY_WINDOW_S
+                            signed_ts + _REPLAY_WINDOW_S
                             - _RETRY_WINDOW_SAFETY_MARGIN_S):
                         await asyncio.sleep(wait)
                         continue
                     logger.warning(
-                        f"llm_persona_gateway: not retrying ({status}): the "
+                        f"personagent: not retrying ({status}): the "
                         "signed envelope would be too old for the agent by "
                         "the time the retry arrived")
                 self._log_http_failure(e, status)
@@ -1156,20 +1160,20 @@ class LLMPersonaGateway(Star):
                 # and PoolTimeout, which happen before the request reaches the
                 # agent, where the warning below would simply be false.
                 logger.error(
-                    "llm_persona_gateway: timed out waiting for the agent "
+                    "personagent: timed out waiting for the agent "
                     f"(timeout_s={timeout:.0f}). The agent does not check "
                     "whether the caller is still connected, so it is finishing "
                     "this turn and committing the reply, the debounce state "
                     "and the learning evidence for a message nobody will see "
                     "-- and AstrBot's own model is about to answer the same "
                     "turn in a different voice. If this recurs, raise "
-                    "timeout_s or lower the agent's LLM_TIMEOUT / "
-                    "LLM_MAX_RETRIES: keep LLM_TIMEOUT x (1 + LLM_MAX_RETRIES) "
+                    "timeout_s or lower the agent's LLM_TIMEOUT_S / "
+                    "LLM_MAX_RETRIES: keep LLM_TIMEOUT_S x (1 + LLM_MAX_RETRIES) "
                     "under timeout_s."
                 )
                 return False, False, []
             except Exception as e:
-                logger.warning(f"llm_persona_gateway: agent request failed: {e}")
+                logger.warning(f"personagent: agent request failed: {e}")
                 return False, False, []
         if data is None:
             return False, False, []
@@ -1184,17 +1188,17 @@ class LLMPersonaGateway(Star):
     # ---------- outbox: messages nobody asked for ----------
 
     async def _run_outbox(self) -> None:
-        url = self._agent_url()
-        token = str(self.config.get("gateway_token") or "")
+        url = self._base_url()
+        token = str(self.config.get("connector_token") or "")
         allowed, reason = self._endpoint_is_allowed(url, token)
         if not allowed:
-            logger.warning(f"llm_persona_gateway: outbox off: {reason}")
+            logger.warning(f"personagent: outbox off: {reason}")
             return
         try:
             wait_s = min(30, max(1, int(self.config.get("outbox_wait_s") or 25)))
         except (TypeError, ValueError):
             wait_s = 25
-        connector = sdk.Connector(url, token, forwarder_id=await self._ensure_forwarder_id(),
+        connector = sdk.Connector(url, token, connector_id=await self._ensure_connector_id(),
                                   timeout_s=self._timeout())
         try:
             await connector.run_outbox(self._deliver, wait_s=wait_s, stop=self._outbox_stop)
@@ -1225,25 +1229,25 @@ class LLMPersonaGateway(Star):
         platform_id = session.platform_id
         if not platform_id:
             return "unsupported", 0
-        message_type = str(delivery.get("message_type") or "")
-        is_group = message_type == "group"
+        conversation_type = str(delivery.get("conversation_type") or "")
+        is_group = conversation_type == "group"
         conversation_id = str(delivery.get("conversation_id") or "")
         await self._load_handles()
         bound = self._handles.bound(handle)
         # The agent hands back whatever handle an admitted event carried, and
         # the lists below name only the conversation: the handle must be one
         # this plugin took from that very conversation.
-        if bound is None or bound[1:] != (message_type, conversation_id) or (
+        if bound is None or bound[1:] != (conversation_type, conversation_id) or (
                 session.message_type != (MessageType.GROUP_MESSAGE if is_group
                                          else MessageType.FRIEND_MESSAGE)):
             logger.warning(
-                f"llm_persona_gateway: outbox: {handle!r} is not an address of "
-                f"{message_type} {conversation_id!r}; refused")
+                f"personagent: outbox: {handle!r} is not an address of "
+                f"{conversation_type} {conversation_id!r}; refused")
             return "refused", 0
         inst = await self._platform_inst(platform_id)
         if inst is None:
             logger.warning(
-                f"llm_persona_gateway: outbox: no running platform {platform_id!r}")
+                f"personagent: outbox: no running platform {platform_id!r}")
             return "failed", 0
         try:
             platform = str(inst.meta().name)
@@ -1254,7 +1258,7 @@ class LLMPersonaGateway(Star):
         if platform != bound[0] or (wanted and wanted != platform
                                     and not (wanted == "qq" and platform == "aiocqhttp")):
             logger.warning(
-                f"llm_persona_gateway: outbox: {platform_id!r} is {platform}, "
+                f"personagent: outbox: {platform_id!r} is {platform}, "
                 f"not {wanted or bound[0]}; refused")
             return "refused", 0
         if not self._allowed(platform, is_group, conversation_id, conversation_id):
@@ -1275,7 +1279,7 @@ class LLMPersonaGateway(Star):
                 try:
                     ok = await self.context.send_message(handle, MessageChain(chain=chain))
                 except Exception as e:
-                    logger.warning(f"llm_persona_gateway: outbox send failed: {e}")
+                    logger.warning(f"personagent: outbox send failed: {e}")
                     ok = False
                 if not ok:
                     return ("partial", sent) if sent else ("failed", 0)
@@ -1341,7 +1345,7 @@ class LLMPersonaGateway(Star):
     def _item_bubbles(self, item: dict, platform: str, rules: Rules, is_group: bool,
                       conversation_id: str, max_chars: int, temps: list) -> list:
         """One reply item as the messages it takes on this platform."""
-        at = self._resolve_at(item.get("at_user_id"), platform) if is_group else None
+        at = self._resolve_at(item.get("mention_user_id"), platform) if is_group else None
         reply_id = self._resolve_reply_id(
             item.get("reply_to_message_id"), platform, conversation_id
         ) if rules.quote else None
@@ -1371,7 +1375,7 @@ class LLMPersonaGateway(Star):
                 chain.append(Comp.At(qq=at, name=at))
             chain.append(self._outbound_image(b64, platform, temps))
             return [chain]
-        logger.warning(f"llm_persona_gateway: dropping unknown reply type {rtype!r}")
+        logger.warning(f"personagent: dropping unknown reply type {rtype!r}")
         return []
 
     @staticmethod
@@ -1433,27 +1437,27 @@ class LLMPersonaGateway(Star):
                 temps.append(path)
                 return Comp.Image.fromFileSystem(path)
             except Exception as e:
-                logger.warning(f"llm_persona_gateway: could not stage an image for KOOK: {e}")
+                logger.warning(f"personagent: could not stage an image for KOOK: {e}")
         return Comp.Image.fromBase64(b64)
 
     @staticmethod
-    def _resolve_at(at_user_id, platform: str):
-        """Recover the raw platform id from a gateway-prefixed mention target.
+    def _resolve_at(mention_user_id, platform: str):
+        """Recover the raw platform id from a platform-prefixed mention target.
 
-        Gateway user ids are "<platform>:<raw id>". A bare value without a
+        The agent spells user ids "<platform>:<raw id>". A bare value without a
         platform prefix is the agent's QQ-side bot id (or a hallucinated
         marker) and is never addressable here, so it is dropped.
         """
-        if not at_user_id:
+        if not mention_user_id:
             return None
-        target = str(at_user_id)
+        target = str(mention_user_id)
         prefix = f"{platform}:"
         if target.startswith(prefix):
             raw = target[len(prefix):]
             return raw or None
         if ":" in target:
             logger.warning(
-                f"llm_persona_gateway: mention target {target!r} is not on "
+                f"personagent: mention target {target!r} is not on "
                 f"platform {platform!r}, sending without at"
             )
         return None

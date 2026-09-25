@@ -116,18 +116,18 @@ def test_numeric_config_parser_is_bounded() -> None:
         return env_int(name, default, env={name: raw}, **kw)
 
     check("numeric config: invalid value uses default",
-          parser("PORT", "not-a-number", 8080, minimum=1, maximum=65535) == 8080)
+          parser("SERVER_PORT", "not-a-number", 8080, minimum=1, maximum=65535) == 8080)
     check("numeric config: out-of-range value uses default",
-          parser("PORT", "70000", 8080, minimum=1, maximum=65535) == 8080)
+          parser("SERVER_PORT", "70000", 8080, minimum=1, maximum=65535) == 8080)
     check("numeric config: valid value accepted",
-          parser("PORT", "9000", 8080, minimum=1, maximum=65535) == 9000)
+          parser("SERVER_PORT", "9000", 8080, minimum=1, maximum=65535) == 9000)
     check("numeric config: main.py no longer has a second copy",
           not hasattr(main_module, "_parse_int_config"))
 
 
 def test_error_bodies_carry_a_stable_code() -> None:
     """`error` is prose for a human and free to be reworded; `code` is the
-    half a client may branch on. /webhook/gateway answers 403 for three
+    half a client may branch on. /v1/events answers 403 for three
     unrelated causes whose fixes differ (allowlist / token / clock), so the
     status alone is not actionable."""
     builder = getattr(main_module, "_error", None)
@@ -162,16 +162,16 @@ def test_error_bodies_carry_a_stable_code() -> None:
 def test_webhook_routes_are_documented_for_openapi() -> None:
     """FastAPI builds each route's OpenAPI description from the decorated
     function's docstring. Both POST routes were bare, so the one asymmetry a
-    third-party integrator most needs — /webhook/qq is fire-and-forget while
-    /webhook/gateway answers synchronously — appeared nowhere in /docs."""
-    for name in ("qq_webhook", "gateway_webhook"):
+    third-party integrator most needs — /v1/onebot is fire-and-forget while
+    /v1/events answers synchronously — appeared nowhere in /docs."""
+    for name in ("onebot_webhook", "connector_events"):
         fn = getattr(main_module, name, None)
         doc = (getattr(fn, "__doc__", "") or "").strip()
         check(f"{name} has a docstring for OpenAPI", bool(doc), repr(doc[:40]))
-    gw_doc = (getattr(main_module, "gateway_webhook").__doc__ or "").lower()
-    check("the gateway docstring states the synchronous contract",
+    gw_doc = (getattr(main_module, "connector_events").__doc__ or "").lower()
+    check("the connector docstring states the synchronous contract",
           "synchronous" in gw_doc, repr(gw_doc[:80]))
-    qq_doc = (getattr(main_module, "qq_webhook").__doc__ or "").lower()
+    qq_doc = (getattr(main_module, "onebot_webhook").__doc__ or "").lower()
     check("the qq docstring states the deprecation",
           "deprecated" in qq_doc, repr(qq_doc[:80]))
 
@@ -247,14 +247,14 @@ def test_a_skipped_critical_probe_is_not_a_pass() -> None:
 
 
 async def test_asgi_webhook_auth_and_schema() -> None:
-    original_secret = main_module.WEBHOOK_SECRET
-    original_token = main_module.GATEWAY_TOKEN
+    original_secret = main_module.QQ_ONEBOT_SECRET
+    original_token = main_module.CONNECTOR_TOKEN
     original_agent = main_module.agent
-    original_replay = main_module._gateway_replay
-    main_module.WEBHOOK_SECRET = "qq-secret"
-    main_module.GATEWAY_TOKEN = "gateway-secret"
+    original_replay = main_module._connector_replay
+    main_module.QQ_ONEBOT_SECRET = "qq-secret"
+    main_module.CONNECTOR_TOKEN = "connector-secret"
     main_module.agent = None
-    main_module._gateway_replay = main_module.ReplayGuard()
+    main_module._connector_replay = main_module.ReplayGuard()
     transport = httpx.ASGITransport(app=main_module.app)
     try:
         async with httpx.AsyncClient(
@@ -267,53 +267,75 @@ async def test_asgi_webhook_auth_and_schema() -> None:
             qq_body = json.dumps(
                 qq_event, separators=(",", ":")).encode()
             bad = await client.post(
-                "/webhook/qq", content=qq_body,
+                "/v1/onebot", content=qq_body,
                 headers={"x-signature": "sha1=bad"})
             qq_sig = "sha1=" + hmac.new(
                 b"qq-secret", qq_body, hashlib.sha1).hexdigest()
             good = await client.post(
-                "/webhook/qq", content=qq_body,
+                "/v1/onebot", content=qq_body,
                 headers={"x-signature": qq_sig})
 
-            gateway_event = {
-                "platform": "telegram", "message_type": "group",
-                "conversation_id": "g", "user_id": "u",
+            connector_event = {
+                "platform": "telegram", "conversation_type": "group",
+                "conversation_id": "g", "sender_id": "u",
                 "message_id": "m2", "segments": [],
-                "source_timestamp": int(time.time()),
+                "sent_at": int(time.time()),
             }
-            gateway_body = json.dumps(
-                gateway_event, separators=(",", ":")).encode()
+            connector_body = json.dumps(
+                connector_event, separators=(",", ":")).encode()
             stamp = str(int(time.time()))
             nonce = "asgi-nonce"
-            gateway_sig = "sha256=" + hmac.new(
-                b"gateway-secret",
-                stamp.encode() + b"." + nonce.encode() + b"." + gateway_body,
+            connector_sig = "sha256=" + hmac.new(
+                b"connector-secret",
+                stamp.encode() + b"." + nonce.encode() + b"." + connector_body,
                 hashlib.sha256,
             ).hexdigest()
             gw = await client.post(
-                "/webhook/gateway", content=gateway_body,
+                "/v1/events", content=connector_body,
                 headers={
-                    "x-gateway-token": "gateway-secret",
-                    "x-gateway-timestamp": stamp,
-                    "x-gateway-nonce": nonce,
-                    "x-gateway-signature": gateway_sig,
+                    "x-personagent-token": "connector-secret",
+                    "x-personagent-timestamp": stamp,
+                    "x-personagent-nonce": nonce,
+                    "x-personagent-signature": connector_sig,
+                })
+
+            # A fresh envelope around an event the platform sent long ago.
+            old_body = json.dumps(
+                dict(connector_event, message_id="m3",
+                     sent_at=int(time.time()) - 10 * 86_400),
+                separators=(",", ":")).encode()
+            old_sig = "sha256=" + hmac.new(
+                b"connector-secret",
+                stamp.encode() + b".old-nonce." + old_body,
+                hashlib.sha256,
+            ).hexdigest()
+            old = await client.post(
+                "/v1/events", content=old_body,
+                headers={
+                    "x-personagent-token": "connector-secret",
+                    "x-personagent-timestamp": stamp,
+                    "x-personagent-nonce": "old-nonce",
+                    "x-personagent-signature": old_sig,
                 })
         check("ASGI auth: invalid QQ signature rejected", bad.status_code == 403)
         check("ASGI auth: valid QQ envelope accepted", good.status_code == 200)
-        check("ASGI auth: valid gateway envelope accepted",
+        check("ASGI auth: valid connector envelope accepted",
               gw.status_code == 200 and gw.json() == {
                   "handled": False, "replies": []}, repr(gw.text))
+        check("ASGI: an old sent_at is refused as stale_event",
+              old.status_code == 403 and old.json()["code"] == "stale_event",
+              repr(old.text))
     finally:
-        main_module.WEBHOOK_SECRET = original_secret
-        main_module.GATEWAY_TOKEN = original_token
+        main_module.QQ_ONEBOT_SECRET = original_secret
+        main_module.CONNECTOR_TOKEN = original_token
         main_module.agent = original_agent
-        main_module._gateway_replay = original_replay
+        main_module._connector_replay = original_replay
 
 
-def test_gateway_envelope_rejects_replay_and_stale_requests() -> None:
-    verifier = getattr(main_module, "_verify_gateway_envelope", None)
+def test_connector_envelope_rejects_replay_and_stale_requests() -> None:
+    verifier = getattr(main_module, "_verify_envelope", None)
     guard_cls = getattr(main_module, "ReplayGuard", None)
-    check("gateway signed-envelope verifier exists",
+    check("connector signed-envelope verifier exists",
           callable(verifier) and guard_cls is not None)
     if not callable(verifier) or guard_cls is None:
         return
@@ -328,29 +350,29 @@ def test_gateway_envelope_rejects_replay_and_stale_requests() -> None:
         hashlib.sha256,
     ).hexdigest()
     headers = {
-        "x-gateway-token": token,
-        "x-gateway-timestamp": stamp,
-        "x-gateway-nonce": nonce,
-        "x-gateway-signature": "sha256=" + digest,
+        "x-personagent-token": token,
+        "x-personagent-timestamp": stamp,
+        "x-personagent-nonce": nonce,
+        "x-personagent-signature": "sha256=" + digest,
     }
     replay = guard_cls(ttl_seconds=300, max_entries=16)
     first = verifier(body, headers, token, now=now, replay_guard=replay)
     second = verifier(body, headers, token, now=now, replay_guard=replay)
     stale_headers = dict(headers)
-    stale_headers["x-gateway-nonce"] = "nonce-2"
-    stale_headers["x-gateway-timestamp"] = str(now - 301)
+    stale_headers["x-personagent-nonce"] = "nonce-2"
+    stale_headers["x-personagent-timestamp"] = str(now - 301)
     stale_digest = hmac.new(
         token.encode(),
-        stale_headers["x-gateway-timestamp"].encode()
-        + b"." + stale_headers["x-gateway-nonce"].encode() + b"." + body,
+        stale_headers["x-personagent-timestamp"].encode()
+        + b"." + stale_headers["x-personagent-nonce"].encode() + b"." + body,
         hashlib.sha256,
     ).hexdigest()
-    stale_headers["x-gateway-signature"] = "sha256=" + stale_digest
+    stale_headers["x-personagent-signature"] = "sha256=" + stale_digest
     stale = verifier(
         body, stale_headers, token, now=now, replay_guard=replay)
-    check("gateway signed envelope: first request accepted", first is True, repr(first))
-    check("gateway signed envelope: nonce replay rejected", second is False, repr(second))
-    check("gateway signed envelope: stale request rejected", stale is False, repr(stale))
+    check("connector signed envelope: first request accepted", first is True, repr(first))
+    check("connector signed envelope: nonce replay rejected", second is False, repr(second))
+    check("connector signed envelope: stale request rejected", stale is False, repr(stale))
 
     with tempfile.TemporaryDirectory() as td:
         state_file = Path(td) / "gateway_nonces.json"
@@ -362,40 +384,25 @@ def test_gateway_envelope_rejects_replay_and_stale_requests() -> None:
             ttl_seconds=300, max_entries=2, state_file=state_file)
         after_restart = verifier(
             body, headers, token, now=now, replay_guard=reloaded)
-        check("gateway replay cache persists across restart",
+        check("connector replay cache persists across restart",
               first_persisted is True and after_restart is False,
               repr((first_persisted, after_restart)))
 
         full = guard_cls(ttl_seconds=300, max_entries=1)
         first_full = verifier(body, headers, token, now=now, replay_guard=full)
         second_headers = dict(headers)
-        second_headers["x-gateway-nonce"] = "nonce-full-2"
+        second_headers["x-personagent-nonce"] = "nonce-full-2"
         second_digest = hmac.new(
             token.encode(),
             stamp.encode() + b"." + b"nonce-full-2" + b"." + body,
             hashlib.sha256,
         ).hexdigest()
-        second_headers["x-gateway-signature"] = "sha256=" + second_digest
+        second_headers["x-personagent-signature"] = "sha256=" + second_digest
         second_full = verifier(
             body, second_headers, token, now=now, replay_guard=full)
-        check("gateway replay cache sheds new work instead of evicting fresh nonce",
+        check("connector replay cache sheds new work instead of evicting fresh nonce",
               first_full is True and second_full is False,
               repr((first_full, second_full)))
-
-
-#: Read by the code on purpose and kept OUT of the template. Every entry
-#: weakens the typo check, so each one states why it is worth that.
-_UNDOCUMENTED_SETTINGS = {
-    # A pre-0.1.2 alias kept working for existing deployments and
-    # deliberately not advertised to new ones.
-    "ANTHROPIC_PRIVATE_MODEL",
-    # The vision endpoint's pre-rename names, for the same reason.
-    "GLM_API_KEY", "GLM_BASE_URL",
-    # The identity settings' QQ-only names (access.IDENTITY_SETTINGS), too.
-    "OWNER_QQ", "GATEWAY_OWNER_IDS", "QQ_GROUPS", "PRIVATE_ALLOWED_QQS",
-    # ADMIN_NAME and ADMIN_RELATIONSHIP's old names.
-    "OWNER_NAME", "OWNER_RELATIONSHIP",
-}
 
 
 def test_every_setting_the_code_reads_is_in_the_template() -> None:
@@ -419,7 +426,7 @@ def test_every_setting_the_code_reads_is_in_the_template() -> None:
 
     # `tools/` AND the root entry points, not just the package. Scanning only
     # `main.py` and `persona_agent/` left nine real settings undocumented —
-    # `ANTHROPIC_API_KEY` and `PROMPT_LAB_MODEL` among them, which
+    # `ANTHROPIC_API_KEY` and `LAB_MODEL` among them, which
     # `tools/prompt_lab.py` explicitly tells the operator to put in `.env` —
     # and the preflight then reported every one of them as a misspelling.
     root = Path(__file__).resolve().parents[1]
@@ -464,7 +471,7 @@ def test_every_setting_the_code_reads_is_in_the_template() -> None:
     # access.identity_from_env reads its names in a loop, out of reach of the
     # scan; they are settings all the same.
     from persona_agent import access
-    for name in access.ALL_NAMES:
+    for name in access.IDENTITY_SETTINGS:
         read.setdefault(name, "access.py")
 
     template = (root / ".env.example").read_text(encoding="utf-8")
@@ -475,13 +482,13 @@ def test_every_setting_the_code_reads_is_in_the_template() -> None:
     }
     missing = sorted(
         f"{key} ({where})" for key, where in read.items()
-        if key not in documented and key not in _UNDOCUMENTED_SETTINGS)
+        if key not in documented)
     check("every setting the code reads is documented in .env.example",
           not missing,
           "; ".join(missing))
 
 
-def test_preflight_reports_the_right_deployments() -> None:
+def test_preflight_reports_the_right_deployments(monkeypatch) -> None:
     """134 lines wired into `lifespan` had no behavioural test at all.
 
     The thing it has to get right is not the true positives — those are easy —
@@ -492,6 +499,11 @@ def test_preflight_reports_the_right_deployments() -> None:
     BOM on the template."""
     from persona_agent import preflight
 
+    # Without an explicit env the check reads the process environment for
+    # retired names; a PORT in the runner's shell is not what this tests.
+    for old in preflight.RENAMED:
+        monkeypatch.delenv(old, raising=False)
+
     def levels(**kwargs):
         return {(f.level, f.key) for f in preflight.check_config(**kwargs)}
 
@@ -500,9 +512,8 @@ def test_preflight_reports_the_right_deployments() -> None:
           not levels(env={"LLM_API_KEY": "sk-x"}))
     check("preflight: settings the offline tools read are not typos",
           not levels(env={"LLM_API_KEY": "sk-x", "ANTHROPIC_API_KEY": "y",
-                          "PROMPT_LAB_MODEL": "m", "REVIEWER_MODEL": "r",
-                          "BENCH_JUDGE_MODEL": "b", "BENCH_EVAL_DELAY": "1",
-                          "ANTHROPIC_PRIVATE_MODEL": "p"}))
+                          "LAB_MODEL": "m", "REVIEWER_MODEL": "r",
+                          "BENCH_JUDGE_MODEL": "b", "BENCH_EVAL_DELAY_S": "1"}))
     check("preflight: proxy variables are not typos",
           not levels(env={"LLM_API_KEY": "sk-x", "HTTP_PROXY": "p",
                           "HTTPS_PROXY": "p", "NO_PROXY": "localhost"}))
@@ -523,9 +534,9 @@ def test_preflight_reports_the_right_deployments() -> None:
           ("ERROR", "LLM_API_KEY") in levels(env={}))
     check("preflight: a misspelling is named as one",
           ("ERROR", "DEEPSEK_API_KEY") in levels(env={"DEEPSEK_API_KEY": "x"}))
-    check("preflight: an empty BOT_QQ on a QQ config is a warning",
-          ("WARN", "BOT_QQ") in levels(env={
-              "LLM_API_KEY": "x", "NAPCAT_API": "http://127.0.0.1:3000"}))
+    check("preflight: an empty QQ_BOT_ID on a QQ config is a warning",
+          ("WARN", "QQ_BOT_ID") in levels(env={
+              "LLM_API_KEY": "x", "QQ_ONEBOT_URL": "http://127.0.0.1:3000"}))
 
     # --- and it must never raise, which is its own docstring's promise -----
     for hostile in ({"AGENT_HOME": "~nosuchuser/x"}, {"AGENT_HOME": "\x00"},
@@ -539,7 +550,7 @@ def test_preflight_reports_the_right_deployments() -> None:
 
     with tempfile.TemporaryDirectory() as d:
         home = Path(d)
-        (home / ".env").write_text("LLM_API_KEY=x\nBOT_NAME=Mira\n",
+        (home / ".env").write_text("LLM_API_KEY=x\nPERSONA_NAME=Mira\n",
                                    encoding="utf-8")
         # The multi-persona layout `.env.example` itself recommends: a home
         # with its own `.env` and no template. This used to report EVERY
@@ -570,12 +581,67 @@ def test_preflight_reports_the_right_deployments() -> None:
               not levels(root=home), repr(levels(root=home)))
 
 
+def test_preflight_names_what_a_retired_setting_became(
+        monkeypatch, tmp_path) -> None:
+    """0.5 renamed most settings and reads none of the old names. One left in
+    `.env` or the environment would otherwise be silently ignored, or called a
+    typo when it is a setting that moved: it is a WARN naming its new name."""
+    from persona_agent import preflight
+    from persona_agent.settings import AgentSettings
+
+    for old in preflight.RENAMED:
+        monkeypatch.delenv(old, raising=False)
+
+    found = preflight.check_config(
+        env={"LLM_API_KEY": "x", "PORT": "9000", "OWNER_QQ": "42"})
+    check("retired: a WARN naming the new name, and nothing else",
+          {(f.level, f.key, f.detail) for f in found}
+          == {("WARN", "PORT",
+               "was renamed to SERVER_PORT in 0.5 and is no longer read"),
+              ("WARN", "OWNER_QQ",
+               "was renamed to ADMIN_IDS in 0.5 and is no longer read")},
+          repr(found))
+    every = preflight.check_config(
+        env={"LLM_API_KEY": "x", **{old: "1" for old in preflight.RENAMED}})
+    check("retired: every name in the table, each once, never as a typo",
+          sorted((f.level, f.key) for f in every)
+          == sorted(("WARN", old) for old in preflight.RENAMED), repr(every))
+
+    template = (Path(__file__).resolve().parents[1] / ".env.example").read_text(
+        encoding="utf-8")
+    keys = {line.split("=", 1)[0].strip() for line in template.splitlines()
+            if "=" in line and not line.lstrip().startswith("#")}
+    check("retired: every new name is a setting the template lists",
+          set(preflight.RENAMED.values()) <= keys,
+          repr(set(preflight.RENAMED.values()) - keys))
+    check("retired: no old name is still in the template",
+          not keys & preflight.RENAMED.keys(), repr(keys & preflight.RENAMED.keys()))
+
+    (tmp_path / ".env.example").write_text(template, encoding="utf-8")
+    (tmp_path / ".env").write_text("LLM_API_KEY=x\nBOT_NAME=Mira\n",
+                                   encoding="utf-8")
+    monkeypatch.setenv("REACT_TTL_SEC", "60")
+    found = {(f.level, f.key) for f in preflight.check_config(root=tmp_path)}
+    check("retired: found in .env and in the process environment",
+          found == {("WARN", "BOT_NAME"), ("WARN", "REACT_TTL_SEC")}, repr(found))
+    found = {(f.level, f.key) for f in preflight.check_config(
+        root=tmp_path, env={"LLM_API_KEY": "x"})}
+    check("retired: an explicit env is the only place looked", not found,
+          repr(found))
+
+    s = AgentSettings.from_env(env={"LLM_API_KEY": "k", "BOT_NAME": "Mira",
+                                    "OWNER_QQ": "42", "REACT_TTL_SEC": "60"})
+    check("retired: the value under an old name is not used",
+          (s.persona_name, s.admin_ids, s.react_ttl_s) == ("", (), 900.0),
+          repr((s.persona_name, s.admin_ids, s.react_ttl_s)))
+
+
 def test_preflight_reads_the_identity_settings_as_the_agent_does() -> None:
-    """ADMIN_IDS, ALLOWED_GROUPS and ALLOWED_DM_USERS replaced four QQ-only
-    names that still work, and the ways to get the new ones wrong are silent:
+    """ADMIN_IDS, ACCESS_GROUPS and ACCESS_DM_USERS take ids on every
+    platform, and the ways to get them wrong are silent:
     another platform's id pasted without its prefix reads as a QQ id (and in
-    ALLOWED_GROUPS closes every QQ group), a capitalised platform never
-    matches, and one entry takes a whole platform away from the forwarder."""
+    ACCESS_GROUPS closes every QQ group), a capitalised platform never
+    matches, and one entry takes a whole platform away from the connector."""
     from persona_agent import preflight
 
     def findings(**env):
@@ -585,57 +651,43 @@ def test_preflight_reads_the_identity_settings_as_the_agent_does() -> None:
         return {(f.level, f.key) for f in findings(**env)}
 
     check("identity: the new names are settings",
-          not levels(ADMIN_IDS="telegram:1,10000", ALLOWED_GROUPS="123",
-                     ALLOWED_DM_USERS="456", BOT_QQ="9"),
-          repr(levels(ADMIN_IDS="telegram:1,10000", ALLOWED_GROUPS="123",
-                      ALLOWED_DM_USERS="456", BOT_QQ="9")))
-    legacy = levels(OWNER_QQ="42", GATEWAY_OWNER_IDS="telegram:1",
-                    QQ_GROUPS="1,2", PRIVATE_ALLOWED_QQS="3", BOT_QQ="9")
-    check("identity: the old names are not typos, and say what they became",
-          legacy == {("INFO", "OWNER_QQ"), ("INFO", "GATEWAY_OWNER_IDS"),
-                     ("INFO", "QQ_GROUPS"), ("INFO", "PRIVATE_ALLOWED_QQS")},
-          repr(legacy))
-    check("identity: ...including that removing an id means clearing it there",
-          any("delete it here" in f.detail
-              for f in findings(QQ_GROUPS="1", BOT_QQ="9")))
-
-    pasted = findings(ALLOWED_GROUPS="-1001234,telegram:-100")
+          not levels(ADMIN_IDS="telegram:1,10000", ACCESS_GROUPS="123",
+                     ACCESS_DM_USERS="456", QQ_BOT_ID="9"),
+          repr(levels(ADMIN_IDS="telegram:1,10000", ACCESS_GROUPS="123",
+                      ACCESS_DM_USERS="456", QQ_BOT_ID="9")))
+    pasted = findings(ACCESS_GROUPS="-1001234,telegram:-100")
     check("identity: an id pasted without its prefix is a warning",
-          any(f.level == "WARN" and f.key == "ALLOWED_GROUPS"
+          any(f.level == "WARN" and f.key == "ACCESS_GROUPS"
               and "-1001234" in f.detail and "closes every QQ group" in f.detail
               for f in pasted), repr(pasted))
-    check("identity: ...in any of the lists, old names included",
+    check("identity: ...in any of the lists",
           ("WARN", "ADMIN_IDS") in levels(ADMIN_IDS="U0ABC")
-          and ("WARN", "GATEWAY_OWNER_IDS") in levels(GATEWAY_OWNER_IDS="alice"))
+          and ("WARN", "ACCESS_DM_USERS") in levels(ACCESS_DM_USERS="alice"))
     check("identity: qq: and bare QQ numbers are fine",
-          not levels(ALLOWED_GROUPS="qq:123,456", BOT_QQ="9"))
+          not levels(ACCESS_GROUPS="qq:123,456", QQ_BOT_ID="9"))
     check("identity: an entry naming no platform or no id is a warning",
-          ("WARN", "ALLOWED_DM_USERS") in levels(ALLOWED_DM_USERS=":42")
-          and ("WARN", "ALLOWED_DM_USERS") in levels(ALLOWED_DM_USERS="slack:"))
+          ("WARN", "ACCESS_DM_USERS") in levels(ACCESS_DM_USERS=":42")
+          and ("WARN", "ACCESS_DM_USERS") in levels(ACCESS_DM_USERS="slack:"))
     check("identity: a capitalised platform never matches, and says so",
           ("WARN", "ADMIN_IDS") in levels(ADMIN_IDS="Telegram:1"))
 
-    moved = findings(QQ_GROUPS="telegram:-100")
-    check("identity: another platform in a QQ-only name changed meaning",
-          any(f.level == "WARN" and f.key == "QQ_GROUPS"
-              and "ALLOWED_GROUPS" in f.detail for f in moved), repr(moved))
-    opted = findings(ALLOWED_GROUPS="telegram:-100", ALLOWED_DM_USERS="slack:U1")
+    opted = findings(ACCESS_GROUPS="telegram:-100", ACCESS_DM_USERS="slack:U1")
     check("identity: one entry gating a whole platform is pointed out",
           {(f.level, f.key) for f in opted if "only the listed" in f.detail}
-          == {("INFO", "ALLOWED_GROUPS"), ("INFO", "ALLOWED_DM_USERS")},
+          == {("INFO", "ACCESS_GROUPS"), ("INFO", "ACCESS_DM_USERS")},
           repr(opted))
     check("identity: ...and only when a forwarded platform has entries",
-          not levels(ALLOWED_GROUPS="123", BOT_QQ="9"))
+          not levels(ACCESS_GROUPS="123", QQ_BOT_ID="9"))
 
-    check("identity: a bare QQ owner is a QQ config that needs BOT_QQ",
-          ("WARN", "BOT_QQ") in levels(ADMIN_IDS="42"))
-    check("identity: a Telegram-only owner is not",
+    check("identity: a bare QQ admin is a QQ config that needs QQ_BOT_ID",
+          ("WARN", "QQ_BOT_ID") in levels(ADMIN_IDS="42"))
+    check("identity: a Telegram-only admin is not",
           not levels(ADMIN_IDS="telegram:42"))
     check("identity: QQ's own adapter is the native platform to name",
-          not levels(GATEWAY_NATIVE_PLATFORMS="aiocqhttp"))
+          not levels(CONNECTOR_QQ_PLATFORMS="aiocqhttp"))
     check("identity: another native platform would read its ids as QQ ones",
-          ("WARN", "GATEWAY_NATIVE_PLATFORMS") in levels(
-              GATEWAY_NATIVE_PLATFORMS="aiocqhttp,wecom"))
+          ("WARN", "CONNECTOR_QQ_PLATFORMS") in levels(
+              CONNECTOR_QQ_PLATFORMS="aiocqhttp,wecom"))
 
 
 def test_preflight_names_a_fallback_endpoint_that_cannot_work_as_meant() -> None:
@@ -650,26 +702,26 @@ def test_preflight_names_a_fallback_endpoint_that_cannot_work_as_meant() -> None
             env={"LLM_API_KEY": "sk-x", **env})}
 
     check("fallback endpoint: a complete one is silent",
-          not levels(FALLBACK_MODEL="cheap", FALLBACK_API_KEY="sk-o",
-                     FALLBACK_BASE_URL="https://other.example/v1"))
+          not levels(LLM_FALLBACK_MODEL="cheap", LLM_FALLBACK_API_KEY="sk-o",
+                     LLM_FALLBACK_BASE_URL="https://other.example/v1"))
     check("fallback endpoint: the primary's host sharing its key is silent",
-          not levels(FALLBACK_MODEL="cheap",
-                     FALLBACK_BASE_URL=DEFAULT_LLM_BASE_URL + "/beta"))
+          not levels(LLM_FALLBACK_MODEL="cheap",
+                     LLM_FALLBACK_BASE_URL=DEFAULT_LLM_BASE_URL + "/beta"))
     check("fallback endpoint: another host handed the primary's key is named",
-          ("WARN", "FALLBACK_API_KEY") in levels(
-              FALLBACK_MODEL="cheap", FALLBACK_BASE_URL="https://other.example/v1"))
-    found = levels(FALLBACK_BASE_URL="https://other.example/v1",
-                   FALLBACK_API_KEY="sk-o")
-    check("fallback endpoint: without a distinct FALLBACK_MODEL it says it does nothing",
-          found == {("WARN", "FALLBACK_BASE_URL")}, repr(found))
+          ("WARN", "LLM_FALLBACK_API_KEY") in levels(
+              LLM_FALLBACK_MODEL="cheap", LLM_FALLBACK_BASE_URL="https://other.example/v1"))
+    found = levels(LLM_FALLBACK_BASE_URL="https://other.example/v1",
+                   LLM_FALLBACK_API_KEY="sk-o")
+    check("fallback endpoint: without a distinct LLM_FALLBACK_MODEL it says it does nothing",
+          found == {("WARN", "LLM_FALLBACK_BASE_URL")}, repr(found))
     check("fallback endpoint: a custom version path is named like the primary's",
-          ("WARN", "FALLBACK_BASE_URL") in levels(
-              FALLBACK_MODEL="cheap", FALLBACK_API_KEY="k",
-              FALLBACK_BASE_URL="https://llm.example/api/v4"))
+          ("WARN", "LLM_FALLBACK_BASE_URL") in levels(
+              LLM_FALLBACK_MODEL="cheap", LLM_FALLBACK_API_KEY="k",
+              LLM_FALLBACK_BASE_URL="https://llm.example/api/v4"))
 
 
 def test_the_health_probes_follow_the_fallback_to_its_endpoint(monkeypatch) -> None:
-    """The tools probe asks for FALLBACK_MODEL and the eval probe for
+    """The tools probe asks for LLM_FALLBACK_MODEL and the eval probe for
     EVAL_MODEL. With a fallback endpoint configured, the agent sends that
     model there; a probe that still asked the primary for it would report
     an outage that is not happening, and miss the one that is."""
@@ -682,12 +734,12 @@ def test_the_health_probes_follow_the_fallback_to_its_endpoint(monkeypatch) -> N
         return {"choices": [{"message": {"content": "ok"}}]}
 
     monkeypatch.setattr(health, "_post_json", fake_post)
-    for name in ("FALLBACK_BASE_URL", "FALLBACK_API_KEY", "VISION_API_KEY",
-                 "VISION_BASE_URL", "GLM_API_KEY", "GLM_BASE_URL"):
+    for name in ("LLM_FALLBACK_BASE_URL", "LLM_FALLBACK_API_KEY", "VISION_API_KEY",
+                 "VISION_BASE_URL"):
         monkeypatch.delenv(name, raising=False)
     for name, value in (("LLM_API_KEY", "sk-primary"), ("LLM_MODEL", "main"),
                         ("LLM_BASE_URL", "https://primary.example"),
-                        ("FALLBACK_MODEL", "cheap"), ("EVAL_MODEL", "cheap")):
+                        ("LLM_FALLBACK_MODEL", "cheap"), ("EVAL_MODEL", "cheap")):
         monkeypatch.setenv(name, value)
 
     health.check_primary_chat_tools()
@@ -696,8 +748,8 @@ def test_the_health_probes_follow_the_fallback_to_its_endpoint(monkeypatch) -> N
     check("health: unset, the fallback is probed on the primary's endpoint",
           posted == [primary, primary], repr(posted))
 
-    monkeypatch.setenv("FALLBACK_BASE_URL", "https://fallback.example/v1")
-    monkeypatch.setenv("FALLBACK_API_KEY", "sk-fallback")
+    monkeypatch.setenv("LLM_FALLBACK_BASE_URL", "https://fallback.example/v1")
+    monkeypatch.setenv("LLM_FALLBACK_API_KEY", "sk-fallback")
     posted.clear()
     health.check_primary_chat_tools()
     health.check_eval()
@@ -706,23 +758,22 @@ def test_the_health_probes_follow_the_fallback_to_its_endpoint(monkeypatch) -> N
     check("health: set, both probes follow the fallback model to its endpoint",
           posted == [fallback, fallback], repr(posted))
 
-    # PRIVATE_MODEL is routed by name like every other: the fallback's name
+    # LLM_DM_MODEL is routed by name like every other: the fallback's name
     # sends DMs to the fallback's endpoint, so that is where it is probed.
-    monkeypatch.delenv("ANTHROPIC_PRIVATE_MODEL", raising=False)
-    monkeypatch.setenv("PRIVATE_MODEL", "cheap")
+    monkeypatch.setenv("LLM_DM_MODEL", "cheap")
     posted.clear()
-    health.check_private_chat()
+    health.check_dm_chat()
     check("health: a private model that is the fallback's is probed where DMs go",
           posted == [fallback], repr(posted))
-    monkeypatch.setenv("PRIVATE_MODEL", "dm-model")
+    monkeypatch.setenv("LLM_DM_MODEL", "dm-model")
     posted.clear()
-    health.check_private_chat()
+    health.check_dm_chat()
     check("health: any other private model is probed on the primary's endpoint",
           posted == [("https://primary.example/v1/chat/completions",
                       "Bearer sk-primary", "dm-model")], repr(posted))
 
 
-def test_the_private_chat_probe_uses_the_agents_default_model(monkeypatch) -> None:
+def test_the_dm_chat_probe_uses_the_agents_default_model(monkeypatch) -> None:
     """With LLM_MODEL unset the agent runs its default model; the probe must
     too, or a skipped critical probe fails /health on a working agent. An
     explicit blank stays blank, as it does for the agent."""
@@ -735,23 +786,23 @@ def test_the_private_chat_probe_uses_the_agents_default_model(monkeypatch) -> No
         return {"choices": [{"message": {"content": "ok"}}]}
 
     monkeypatch.setattr(health, "_post_json", fake_post)
-    for name in ("LLM_MODEL", "PRIVATE_MODEL", "ANTHROPIC_PRIVATE_MODEL",
-                 "FALLBACK_MODEL", "FALLBACK_BASE_URL", "FALLBACK_API_KEY"):
+    for name in ("LLM_MODEL", "LLM_DM_MODEL",
+                 "LLM_FALLBACK_MODEL", "LLM_FALLBACK_BASE_URL", "LLM_FALLBACK_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("LLM_API_KEY", "k")
-    ok, detail = health.check_private_chat()
+    ok, detail = health.check_dm_chat()
     check("health: the private probe runs with LLM_MODEL unset", ok is True, detail)
     check("health: the private probe asks for the agent's default model",
           sent == [DEFAULT_LLM_MODEL], repr(sent))
 
     monkeypatch.setenv("LLM_MODEL", "")
     sent.clear()
-    ok, detail = health.check_private_chat()
+    ok, detail = health.check_dm_chat()
     check("health: an explicit blank LLM_MODEL is still not configured",
           ok is None and sent == [], f"{ok} {detail} {sent}")
 
 
-def test_gateway_envelope_refuses_a_bad_signature() -> None:
+def test_connector_envelope_refuses_a_bad_signature() -> None:
     """The signature is what binds the BODY to the token. Nothing tested it.
 
     Every other envelope test supplies a correctly computed signature and
@@ -767,7 +818,7 @@ def test_gateway_envelope_refuses_a_bad_signature() -> None:
     proves why that matters: reuse either and the refusal comes from the
     replay guard instead, which is a test that passes for the wrong reason —
     the failure mode this suite has already been bitten by twice."""
-    verifier = main_module._verify_gateway_envelope
+    verifier = main_module._verify_envelope
     guard_cls = main_module.ReplayGuard
     token = "shared-secret"
     body = b'{"message_id":"m1","text":"hello"}'
@@ -782,10 +833,10 @@ def test_gateway_envelope_refuses_a_bad_signature() -> None:
     def envelope(nonce: str, *, sig: str | None = None, stamp: str | None = None):
         stamp = stamp or str(now)
         return {
-            "x-gateway-token": token,
-            "x-gateway-timestamp": stamp,
-            "x-gateway-nonce": nonce,
-            "x-gateway-signature": (sign(body, nonce, stamp) if sig is None
+            "x-personagent-token": token,
+            "x-personagent-timestamp": stamp,
+            "x-personagent-nonce": nonce,
+            "x-personagent-signature": (sign(body, nonce, stamp) if sig is None
                                     else sig),
         }
 
@@ -796,13 +847,13 @@ def test_gateway_envelope_refuses_a_bad_signature() -> None:
                         replay_guard=guard_cls(ttl_seconds=300, max_entries=16))
 
     # The control. If this is not True the rest proves nothing.
-    check("gateway signature: a correct envelope is accepted",
+    check("connector signature: a correct envelope is accepted",
           verdict(envelope("ctl")) is True)
 
     cases = {
         "a forged signature": envelope("n1", sig="sha256=" + "0" * 64),
         "an absent signature": {k: v for k, v in envelope("n2").items()
-                                if k != "x-gateway-signature"},
+                                if k != "x-personagent-signature"},
         "an empty signature": envelope("n3", sig=""),
         "the digest without its prefix":
             envelope("n4", sig=sign(body, "n4", str(now))[len("sha256="):]),
@@ -810,29 +861,29 @@ def test_gateway_envelope_refuses_a_bad_signature() -> None:
             envelope("n5", sig=sign(body, "n5", str(now), key="not-the-token")),
     }
     for label, headers in cases.items():
-        check(f"gateway signature: {label} is refused",
-              verdict(headers) is False, repr(headers.get("x-gateway-signature")))
+        check(f"connector signature: {label} is refused",
+              verdict(headers) is False, repr(headers.get("x-personagent-signature")))
 
     # The BINDING, one field at a time: a signature that is valid for some
     # other request must not travel. These are the shapes an attacker who can
     # see one signed request actually has.
-    check("gateway signature: does not travel to a different body",
+    check("connector signature: does not travel to a different body",
           verdict(envelope("n6"), payload=b'{"message_id":"m1","text":"drop table"}')
           is False)
     tampered_nonce = envelope("n7")
-    tampered_nonce["x-gateway-nonce"] = "n7-swapped"
-    check("gateway signature: does not survive a swapped nonce",
+    tampered_nonce["x-personagent-nonce"] = "n7-swapped"
+    check("connector signature: does not survive a swapped nonce",
           verdict(tampered_nonce) is False)
     tampered_stamp = envelope("n8")
-    tampered_stamp["x-gateway-timestamp"] = str(now - 1)
-    check("gateway signature: does not survive a swapped timestamp",
+    tampered_stamp["x-personagent-timestamp"] = str(now - 1)
+    check("connector signature: does not survive a swapped timestamp",
           verdict(tampered_stamp) is False)
 
     # And the token check is still its own gate, not a side effect of the
     # signature matching.
     wrong_token = envelope("n9")
-    wrong_token["x-gateway-token"] = "wrong"
-    check("gateway signature: the bearer token is checked separately",
+    wrong_token["x-personagent-token"] = "wrong"
+    check("connector signature: the bearer token is checked separately",
           verdict(wrong_token) is False)
 
 
@@ -846,36 +897,43 @@ def test_event_schema_requires_stable_message_ids() -> None:
         "group_id": "1", "user_id": "2", "message": [],
     }
     qq_valid = dict(qq_missing, message_id="m1")
-    gateway_missing = {
-        "platform": "telegram", "message_type": "group",
-        "conversation_id": "g", "user_id": "u", "segments": [],
+    connector_missing = {
+        "platform": "telegram", "conversation_type": "group",
+        "conversation_id": "g", "sender_id": "u", "segments": [],
     }
-    gateway_valid = dict(
-        gateway_missing, message_id="m2", source_timestamp=int(time.time()))
+    connector_valid = dict(
+        connector_missing, message_id="m2", sent_at=int(time.time()))
     check("event schema: QQ message without id rejected",
-          validator(qq_missing, gateway=False) is False)
+          validator(qq_missing, connector=False) is False)
     check("event schema: QQ message with id accepted",
-          validator(qq_valid, gateway=False) is True)
-    check("event schema: gateway message without id rejected",
-          validator(gateway_missing, gateway=True) is False)
-    check("event schema: gateway message with id accepted",
-          validator(gateway_valid, gateway=True) is True)
-    check("event schema: gateway source timestamp required",
-          validator(dict(gateway_valid, source_timestamp=None), gateway=True)
+          validator(qq_valid, connector=False) is True)
+    check("event schema: connector message without id rejected",
+          validator(connector_missing, connector=True) is False)
+    check("event schema: connector message with id accepted",
+          validator(connector_valid, connector=True) is True)
+    check("event schema: sent_at required",
+          validator(dict(connector_valid, sent_at=None), connector=True)
           is False)
-    gateway_freshness = getattr(
-        main_module, "_gateway_event_is_fresh", None)
-    check("gateway source freshness validator exists",
-          callable(gateway_freshness))
-    if callable(gateway_freshness):
+    dm = dict(connector_valid, conversation_type="dm", conversation_id=None)
+    check("event schema: a DM needs no conversation_id",
+          validator(dm, connector=True) is True)
+    for kind in ("private", "Group", "", None):
+        check(f"event schema: conversation_type {kind!r} rejected",
+              validator(dict(connector_valid, conversation_type=kind),
+                        connector=True) is False)
+    connector_freshness = getattr(
+        main_module, "_connector_event_is_fresh", None)
+    check("sent_at freshness validator exists",
+          callable(connector_freshness))
+    if callable(connector_freshness):
         now = int(time.time())
-        check("gateway source freshness: current event accepted",
-              gateway_freshness(
-                  {"source_timestamp": now}, now=now,
+        check("sent_at freshness: current event accepted",
+              connector_freshness(
+                  {"sent_at": now}, now=now,
                   max_age_seconds=300) is True)
-        check("gateway source freshness: stale event rejected",
-              gateway_freshness(
-                  {"source_timestamp": now - 301}, now=now,
+        check("sent_at freshness: stale event rejected",
+              connector_freshness(
+                  {"sent_at": now - 301}, now=now,
                   max_age_seconds=300) is False)
     freshness = getattr(main_module, "_onebot_event_is_fresh", None)
     check("OneBot freshness validator exists", callable(freshness))
@@ -894,8 +952,8 @@ def test_startup_view_rebuild_can_fail_closed() -> None:
         candidate_ledger=object(),
         promoted_examples_file=Path("unused-examples"),
         promoted_feedback_file=Path("unused-feedback"),
-        examples_max_auto=10,
-        feedback_max_auto=10,
+        promote_max_examples=10,
+        promote_max_feedback=10,
     )
     original = learning_module.candidates.rebuild_views
 
@@ -979,40 +1037,40 @@ def _loopback_client(**kwargs) -> httpx.AsyncClient:
 async def test_a_caller_without_the_token_cannot_hold_an_admission_slot() -> None:
     """The token is checked before a slot is taken, so a peer that has none
     is refused as unauthenticated instead of filling the slots and 429ing
-    the real forwarder for as long as it keeps its sockets open."""
-    original_token = main_module.GATEWAY_TOKEN
-    main_module.GATEWAY_TOKEN = "abc"
-    limiter = main_module._gateway_admission
+    the real connector for as long as it keeps its sockets open."""
+    original_token = main_module.CONNECTOR_TOKEN
+    main_module.CONNECTOR_TOKEN = "abc"
+    limiter = main_module._connector_admission
     taken = 0
     try:
         while await limiter.try_acquire():
             taken += 1
         async with _loopback_client() as client:
             response = await client.post(
-                "/webhook/gateway", content=b"{}",
+                "/v1/events", content=b"{}",
                 headers={"content-type": "application/json"})
     finally:
         for _ in range(taken):
             await limiter.release()
-        main_module.GATEWAY_TOKEN = original_token
+        main_module.CONNECTOR_TOKEN = original_token
     check("admission: a tokenless caller is refused before admission",
           response.status_code == 403, repr((response.status_code, response.text)))
 
 
 async def test_a_non_ascii_token_header_is_refused_not_a_crash() -> None:
-    original_token = main_module.GATEWAY_TOKEN
-    main_module.GATEWAY_TOKEN = "abc"
+    original_token = main_module.CONNECTOR_TOKEN
+    main_module.CONNECTOR_TOKEN = "abc"
     try:
         async with _loopback_client(raise_app_exceptions=False) as client:
-            gateway = await client.post(
-                "/webhook/gateway", content=b"{}",
-                headers={"x-gateway-token": b"\xff"})
+            connector = await client.post(
+                "/v1/events", content=b"{}",
+                headers={"x-personagent-token": b"\xff"})
             details = await client.get(
-                "/health/details", headers={"x-gateway-token": b"\xff"})
+                "/health/details", headers={"x-personagent-token": b"\xff"})
     finally:
-        main_module.GATEWAY_TOKEN = original_token
-    check("auth: a non-ASCII token on the gateway is a 403",
-          gateway.status_code == 403, repr(gateway.status_code))
+        main_module.CONNECTOR_TOKEN = original_token
+    check("auth: a non-ASCII token on the connector is a 403",
+          connector.status_code == 403, repr(connector.status_code))
     check("auth: a non-ASCII token on health details is a 403",
           details.status_code == 403, repr(details.status_code))
     check("auth: a non-ASCII configured secret compares instead of raising",
@@ -1020,8 +1078,8 @@ async def test_a_non_ascii_token_header_is_refused_not_a_crash() -> None:
           and not main_module._ct_equal("é", "é"))
 
 
-async def _drive_gateway(receive) -> list[dict]:
-    """Run one raw ASGI request against /webhook/gateway and collect what
+async def _drive_events(receive) -> list[dict]:
+    """Run one raw ASGI request against /v1/events and collect what
     the app sends. The token is set and supplied so the request gets past
     every check that runs before the body is read."""
     sent: list[dict] = []
@@ -1031,22 +1089,22 @@ async def _drive_gateway(receive) -> list[dict]:
 
     scope = {
         "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
-        "method": "POST", "scheme": "http", "path": "/webhook/gateway",
-        "raw_path": b"/webhook/gateway", "root_path": "", "query_string": b"",
+        "method": "POST", "scheme": "http", "path": "/v1/events",
+        "raw_path": b"/v1/events", "root_path": "", "query_string": b"",
         "headers": [
             (b"host", b"127.0.0.1:8080"),
             (b"content-type", b"application/json"),
             (b"content-length", b"100"),
-            (b"x-gateway-token", b"abc"),
+            (b"x-personagent-token", b"abc"),
         ],
         "client": ("127.0.0.1", 1234), "server": ("127.0.0.1", 8080),
     }
-    original_token = main_module.GATEWAY_TOKEN
-    main_module.GATEWAY_TOKEN = "abc"
+    original_token = main_module.CONNECTOR_TOKEN
+    main_module.CONNECTOR_TOKEN = "abc"
     try:
         await main_module.app(scope, receive, send)
     finally:
-        main_module.GATEWAY_TOKEN = original_token
+        main_module.CONNECTOR_TOKEN = original_token
     return sent
 
 
@@ -1065,15 +1123,15 @@ async def test_a_stalled_body_times_out_and_frees_its_slot() -> None:
     original_timeout = getattr(main_module, "BODY_READ_TIMEOUT_S", None)
     main_module.BODY_READ_TIMEOUT_S = 0.1
     try:
-        sent = await asyncio.wait_for(_drive_gateway(receive), 3)
+        sent = await asyncio.wait_for(_drive_events(receive), 3)
     finally:
         main_module.BODY_READ_TIMEOUT_S = original_timeout
     start = next((m for m in sent if m["type"] == "http.response.start"), {})
     check("body read: a stalled body is answered 408",
           start.get("status") == 408, repr(sent[:1]))
     check("body read: the admission slot is released",
-          main_module._gateway_admission.inflight == 0,
-          repr(main_module._gateway_admission.inflight))
+          main_module._connector_admission.inflight == 0,
+          repr(main_module._connector_admission.inflight))
 
 
 async def test_a_client_that_hangs_up_mid_body_raises_nothing() -> None:
@@ -1087,20 +1145,20 @@ async def test_a_client_that_hangs_up_mid_body_raises_nothing() -> None:
 
     error = None
     try:
-        await _drive_gateway(receive)
+        await _drive_events(receive)
     except Exception as exc:  # the property is that nothing escapes
         error = exc
     check("body read: a mid-body disconnect is not an app exception",
           error is None, repr(error))
     check("body read: the admission slot is released after a disconnect",
-          main_module._gateway_admission.inflight == 0)
+          main_module._connector_admission.inflight == 0)
 
 
-def _gateway_event_body(message_id: str) -> bytes:
+def _event_body(message_id: str) -> bytes:
     return json.dumps({
-        "platform": "telegram", "message_type": "group",
-        "conversation_id": "g", "user_id": "u", "message_id": message_id,
-        "segments": [], "source_timestamp": int(time.time()),
+        "platform": "telegram", "conversation_type": "group",
+        "conversation_id": "g", "sender_id": "u", "message_id": message_id,
+        "segments": [], "sent_at": int(time.time()),
     }, separators=(",", ":")).encode()
 
 
@@ -1116,12 +1174,12 @@ async def test_without_a_credential_only_local_programs_are_accepted() -> None:
     """With no secret set, a loopback peer alone is not enough: a browser
     tab (Origin, Sec-Fetch-Site), a rebound host name (Host) and a tunnel on
     the same machine (X-Forwarded-For) all arrive from 127.0.0.1 too, and
-    each would otherwise post events as anyone, the owner included."""
-    saved = (main_module.WEBHOOK_SECRET, main_module.GATEWAY_TOKEN,
+    each would otherwise post events as anyone, the admin included."""
+    saved = (main_module.QQ_ONEBOT_SECRET, main_module.CONNECTOR_TOKEN,
              main_module.agent, main_module.run_checks,
              dict(main_module._health_cache))
-    main_module.WEBHOOK_SECRET = ""
-    main_module.GATEWAY_TOKEN = ""
+    main_module.QQ_ONEBOT_SECRET = ""
+    main_module.CONNECTOR_TOKEN = ""
     main_module.agent = None
     main_module.run_checks = lambda: []
     main_module._health_cache.update({"ts": 0.0, "data": None})
@@ -1135,30 +1193,30 @@ async def test_without_a_credential_only_local_programs_are_accepted() -> None:
     try:
         async with _loopback_client() as client:
             plain_gw = await client.post(
-                "/webhook/gateway", content=_gateway_event_body("ok-1"),
+                "/v1/events", content=_event_body("ok-1"),
                 headers=json_type)
             plain_qq = await client.post(
-                "/webhook/qq", content=_qq_event_body("ok-2"),
+                "/v1/onebot", content=_qq_event_body("ok-2"),
                 headers=json_type)
             plain_details = await client.get("/health/details")
             refused = {}
             for name, extra in browser_like.items():
                 refused[name] = (
                     await client.post(
-                        "/webhook/gateway",
-                        content=_gateway_event_body("x-" + name),
+                        "/v1/events",
+                        content=_event_body("x-" + name),
                         headers={**json_type, **extra}),
                     await client.post(
-                        "/webhook/qq", content=_qq_event_body("x-" + name),
+                        "/v1/onebot", content=_qq_event_body("x-" + name),
                         headers={"content-type": "text/plain", **extra}),
                     await client.get("/health/details", headers=extra),
                 )
     finally:
-        (main_module.WEBHOOK_SECRET, main_module.GATEWAY_TOKEN,
+        (main_module.QQ_ONEBOT_SECRET, main_module.CONNECTOR_TOKEN,
          main_module.agent, main_module.run_checks) = saved[:4]
         main_module._health_cache.clear()
         main_module._health_cache.update(saved[4])
-    check("local: a plain loopback gateway POST is accepted",
+    check("local: a plain loopback connector POST is accepted",
           plain_gw.status_code == 200, repr(plain_gw.text))
     check("local: a plain loopback QQ POST is accepted",
           plain_qq.status_code == 200, repr(plain_qq.text))
@@ -1166,7 +1224,7 @@ async def test_without_a_credential_only_local_programs_are_accepted() -> None:
           plain_details.status_code in (200, 503), repr(plain_details.text))
     for name, responses in refused.items():
         for route, response in zip(
-                ("gateway", "qq", "health/details"), responses):
+                ("connector", "qq", "health/details"), responses):
             check(f"local: {name} is refused on {route}",
                   response.status_code == 403
                   and response.json().get("code") == "non_local_request",
@@ -1176,31 +1234,31 @@ async def test_without_a_credential_only_local_programs_are_accepted() -> None:
 async def test_a_signed_request_with_an_origin_is_unaffected() -> None:
     """The locality rule stands in for a credential; with a token set, the
     envelope is the check and a browser-shaped header changes nothing."""
-    saved = (main_module.GATEWAY_TOKEN, main_module.agent,
-             main_module._gateway_replay)
-    main_module.GATEWAY_TOKEN = "gateway-secret"
+    saved = (main_module.CONNECTOR_TOKEN, main_module.agent,
+             main_module._connector_replay)
+    main_module.CONNECTOR_TOKEN = "connector-secret"
     main_module.agent = None
-    main_module._gateway_replay = main_module.ReplayGuard()
-    body = _gateway_event_body("signed-origin")
+    main_module._connector_replay = main_module.ReplayGuard()
+    body = _event_body("signed-origin")
     stamp = str(int(time.time()))
     nonce = "origin-nonce"
     signature = "sha256=" + hmac.new(
-        b"gateway-secret", stamp.encode() + b"." + nonce.encode() + b"." + body,
+        b"connector-secret", stamp.encode() + b"." + nonce.encode() + b"." + body,
         hashlib.sha256).hexdigest()
     try:
         async with _loopback_client() as client:
             response = await client.post(
-                "/webhook/gateway", content=body, headers={
+                "/v1/events", content=body, headers={
                     "origin": "https://evil.example",
-                    "x-gateway-token": "gateway-secret",
-                    "x-gateway-timestamp": stamp,
-                    "x-gateway-nonce": nonce,
-                    "x-gateway-signature": signature,
+                    "x-personagent-token": "connector-secret",
+                    "x-personagent-timestamp": stamp,
+                    "x-personagent-nonce": nonce,
+                    "x-personagent-signature": signature,
                 })
     finally:
-        (main_module.GATEWAY_TOKEN, main_module.agent,
-         main_module._gateway_replay) = saved
-    check("local: a signed gateway request is not judged by its headers",
+        (main_module.CONNECTOR_TOKEN, main_module.agent,
+         main_module._connector_replay) = saved
+    check("local: a signed connector request is not judged by its headers",
           response.status_code == 200, repr(response.text))
 
 

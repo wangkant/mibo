@@ -43,10 +43,10 @@ def test_scenario_sets() -> None:
 
 def _make_agent(tmp: Path) -> Agent:
     a = Agent(
-        api_key="test-key", bot_qq="10001", bot_name="Robin",
-        napcat_api="http://127.0.0.1:9",
+        api_key="test-key", qq_bot_id="10001", persona_name="Robin",
+        qq_onebot_url="http://127.0.0.1:9",
         memory_file=str(tmp / "memory.json"), persona="test persona",
-        eval_enable=False, eval_file=str(tmp / "eval.jsonl"),
+        eval_enabled=False, eval_file=str(tmp / "eval.jsonl"),
         stickers_dir=str(tmp / "stickers"), stickers_file=str(tmp / "stickers.json"),
         message_debounce_sec=0, lang="en",
     )
@@ -69,7 +69,7 @@ def test_seed_buffer() -> None:
               and "Robin" in buf[0]["text"])
         check("name parsed", buf[0]["name"] == "alex" and buf[1]["name"] == "jordan")
         check("latest is last text", latest == buf[-1]["text"])
-        check("caller is last speaker", caller == ("jordan", bench.NAME_QQ["jordan"]))
+        check("caller is last speaker", caller == ("jordan", bench.NAME_UID["jordan"]))
 
 
 def test_drive_scenario_stubbed() -> None:
@@ -99,7 +99,7 @@ def test_isolated_agent_state_stays_in_one_tree() -> None:
         os.chdir(td)
         try:
             a = bench.build_isolated_agent(Path("rel-out") / "state-on",
-                                           "Robin", "en", eval_enable=True)
+                                           "Robin", "en", eval_enabled=True)
             base = (Path(td) / "rel-out" / "state-on").resolve()
             for name in ("eval_file", "candidates_file", "feedback_file",
                          "examples_file", "memory_file", "core_memory_file"):
@@ -122,8 +122,8 @@ def test_run_arm_isolation_and_growth() -> None:
         # Patch the Agent factory to stub the model + self-eval so no network.
         orig = bench.build_isolated_agent
 
-        def patched(state_dir, bot_name, lang, eval_enable):
-            a = orig(state_dir, bot_name, lang, eval_enable)
+        def patched(state_dir, persona_name, lang, eval_enabled):
+            a = orig(state_dir, persona_name, lang, eval_enabled)
 
             async def fake_call(system, messages, model, **kw):
                 return json.dumps({"reasoning": "x", "intent": "chat",
@@ -227,7 +227,7 @@ def test_real_evolution_pipeline_with_external_calls_stubbed() -> None:
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         agent = bench.build_isolated_agent(
-            tmp / "state", "Robin", "en", eval_enable=True)
+            tmp / "state", "Robin", "en", eval_enabled=True)
         _install_external_llm_fakes(agent)
         train = [{
             "id": "tr-real",
@@ -345,7 +345,7 @@ def test_inbox_is_blind_and_ingest() -> None:
 def test_pass_sentinel_is_protocol_not_text() -> None:
     """The PASS sentinel must never reach the evaluator or the judge.
 
-    The production gateway swallows PASS-prefixed replies before anything
+    The production pipeline swallows PASS-prefixed replies before anything
     downstream sees them. The harness calls _think directly, and used to feed
     the raw string onward: the self-eval graded the literal word PASS as a
     reply (observed live: 'too terse and robotic', 2/5), the evolve tick got

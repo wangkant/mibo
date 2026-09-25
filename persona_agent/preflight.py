@@ -33,18 +33,14 @@ REQUIRED = ("LLM_API_KEY",)
 #: Set, but empty, is a different thing from unset for these: the agent runs
 #: and behaves oddly rather than not running.
 WANTED = {
-    "BOT_NAME": "the persona has no name, so it cannot notice being called",
+    "PERSONA_NAME": "the persona has no name, so it cannot notice being called",
     # Emptied rather than unset is the whole point: `os.getenv` only applies
     # its default when the key is ABSENT, so `LLM_MODEL=` in a hand-edited
     # `.env` sends `{"model": ""}` on every completion — a guaranteed 400 that
-    # also arms the fallback cooldown. `PRIVATE_MODEL` was given a runtime
+    # also arms the fallback cooldown. `LLM_DM_MODEL` was given a runtime
     # fallback for exactly this (see settings.py); the primary model has none.
     "LLM_MODEL": "every chat completion will be sent with model='' and fail",
 }
-
-#: Single-value settings renamed in 0.5, old name -> new; the new one wins.
-_RENAMED = (("OWNER_NAME", "ADMIN_NAME"),
-            ("OWNER_RELATIONSHIP", "ADMIN_RELATIONSHIP"))
 
 #: Names a live `.env` may legitimately carry that the template does not.
 #: Deliberately tiny — every entry is a hole in the typo check.
@@ -58,22 +54,81 @@ TEMPLATE_EXEMPT = frozenset({
     # operator their working proxy setting was being ignored.
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY",
     "http_proxy", "https_proxy", "no_proxy", "all_proxy",
-    # A pre-0.1.2 alias kept working for existing deployments and deliberately
-    # not advertised to new ones. `tests/test_http.py` exempts it from the
-    # template scan for the same reason; both lists have to agree or a
-    # deployment that legitimately sets it gets told it is a typo.
-    "ANTHROPIC_PRIVATE_MODEL",
-    # The vision endpoint's pre-rename names, likewise still honoured
-    # (config_env.vision_endpoint_from_env) and not advertised.
-    "GLM_API_KEY", "GLM_BASE_URL",
-    # The identity settings' QQ-only names, folded into ADMIN_IDS,
-    # ALLOWED_GROUPS and ALLOWED_DM_USERS (access.IDENTITY_SETTINGS).
-    *access.LEGACY_SETTINGS,
-    # ADMIN_NAME and ADMIN_RELATIONSHIP's names before 0.5 (_RENAMED).
-    *(old for old, _new in _RENAMED),
 })
 
-#: The one forwarder platform whose ids are QQ numbers (AstrBot's OneBot
+#: Every setting name retired in 0.5 -> the name that replaced it. A hint and
+#: nothing more: none of these is read, so a value under one is ignored.
+RENAMED = {
+    "LLM_TIMEOUT": "LLM_TIMEOUT_S",
+    "PRIVATE_MODEL": "LLM_DM_MODEL",
+    "JUDGE_MODEL": "LLM_JUDGE_MODEL",
+    "FALLBACK_MODEL": "LLM_FALLBACK_MODEL",
+    "FALLBACK_BASE_URL": "LLM_FALLBACK_BASE_URL",
+    "FALLBACK_API_KEY": "LLM_FALLBACK_API_KEY",
+    "FALLBACK_THINKING": "LLM_FALLBACK_THINKING",
+    "FALLBACK_DURATION": "LLM_FALLBACK_DURATION_S",
+    "RATE_WINDOW": "LLM_RATE_WINDOW_S",
+    "RATE_THRESHOLD": "LLM_RATE_THRESHOLD",
+    "RATE_LIMIT_COOLDOWN": "LLM_RATE_LIMIT_COOLDOWN_S",
+    "MAX_IMAGE_BYTES": "VISION_MAX_IMAGE_BYTES",
+    "BOT_NAME": "PERSONA_NAME",
+    "TZ_OFFSET_HOURS": "PERSONA_TZ_OFFSET_HOURS",
+    "ALLOWED_GROUPS": "ACCESS_GROUPS",
+    "ALLOWED_DM_USERS": "ACCESS_DM_USERS",
+    "AGENT_TRIGGER_COUNT": "CHAT_TRIGGER_COUNT",
+    "AGENT_CONTEXT_LEN": "CHAT_CONTEXT_MESSAGES",
+    "AGENT_FOLLOWUP_WINDOW": "CHAT_FOLLOWUP_WINDOW_S",
+    "AGENT_MEMORY_FILE": "MEMORY_FILE",
+    "AGENT_MEMORY_MAX": "MEMORY_MAX_PER_CONVERSATION",
+    "AGENT_ENABLE": "AGENT_ENABLED",
+    "HOST": "SERVER_HOST",
+    "PORT": "SERVER_PORT",
+    "MAX_WEBHOOK_BODY_BYTES": "SERVER_MAX_BODY_BYTES",
+    "LOG_FILE": "SERVER_LOG_FILE",
+    "GATEWAY_TOKEN": "CONNECTOR_TOKEN",
+    "GATEWAY_SOURCE_MAX_AGE_SECONDS": "CONNECTOR_MAX_EVENT_AGE_S",
+    "GATEWAY_NATIVE_PLATFORMS": "CONNECTOR_QQ_PLATFORMS",
+    "GATEWAY_OUTBOX": "CONNECTOR_OUTBOX_ENABLED",
+    "MAX_INFLIGHT_GATEWAY": "CONNECTOR_MAX_INFLIGHT",
+    "BOT_QQ": "QQ_BOT_ID",
+    "NAPCAT_API": "QQ_ONEBOT_URL",
+    "NAPCAT_IMAGE_DIR": "QQ_ONEBOT_IMAGE_DIR",
+    "WEBHOOK_SECRET": "QQ_ONEBOT_SECRET",
+    "MAX_INFLIGHT_WEBHOOKS": "QQ_ONEBOT_MAX_INFLIGHT",
+    "PROACTIVE_ENABLE": "PROACTIVE_ENABLED",
+    "PROACTIVE_INTERVAL": "PROACTIVE_INTERVAL_S",
+    "PROACTIVE_MIN_SILENCE": "PROACTIVE_MIN_SILENCE_S",
+    "PROACTIVE_COOLDOWN": "PROACTIVE_COOLDOWN_S",
+    "PROACTIVE_DM_MIN_SILENCE": "PROACTIVE_DM_MIN_SILENCE_S",
+    "PROACTIVE_DM_COOLDOWN": "PROACTIVE_DM_COOLDOWN_S",
+    "REACT_LEARN": "REACT_LEARN_ENABLED",
+    "REACT_TTL_SEC": "REACT_TTL_S",
+    "REACT_FIX_WINDOW": "REACT_FIX_WINDOW_S",
+    "REACT_ELICIT": "REACT_ELICIT_ENABLED",
+    "REACT_ELICIT_DELAY": "REACT_ELICIT_DELAY_S",
+    "REACT_ELICIT_COOLDOWN": "REACT_ELICIT_COOLDOWN_S",
+    "PROMOTE_AUTO": "PROMOTE_AUTO_ENABLED",
+    "EXAMPLES_MAX_AUTO": "PROMOTE_MAX_EXAMPLES",
+    "FEEDBACK_MAX_AUTO": "PROMOTE_MAX_FEEDBACK",
+    "EVOLVE_AUTO": "EVOLVE_AUTO_ENABLED",
+    "EVAL_ENABLE": "EVAL_ENABLED",
+    "AGENT_EVIDENCE_WARN_BYTES": "LEDGER_EVIDENCE_WARN_BYTES",
+    "AGENT_CANDIDATE_LEDGER_WARN_BYTES": "LEDGER_CANDIDATES_WARN_BYTES",
+    "PROMPT_LAB_MODEL": "LAB_MODEL",
+    "BENCH_EVAL_DELAY": "BENCH_EVAL_DELAY_S",
+    # Aliases that kept even older names working until 0.5.
+    "GLM_API_KEY": "VISION_API_KEY",
+    "GLM_BASE_URL": "VISION_BASE_URL",
+    "ANTHROPIC_PRIVATE_MODEL": "LLM_DM_MODEL",
+    "OWNER_QQ": "ADMIN_IDS",
+    "GATEWAY_OWNER_IDS": "ADMIN_IDS",
+    "OWNER_NAME": "ADMIN_NAME",
+    "OWNER_RELATIONSHIP": "ADMIN_RELATIONSHIP",
+    "QQ_GROUPS": "ACCESS_GROUPS",
+    "PRIVATE_ALLOWED_QQS": "ACCESS_DM_USERS",
+}
+
+#: The one connector platform whose ids are QQ numbers (AstrBot's OneBot
 #: adapter). Any other native platform mints bare ids the agent reads as QQ.
 _QQ_ADAPTER = "aiocqhttp"
 
@@ -92,7 +147,7 @@ def _identity_findings(identity: access.Identity) -> list["Finding"]:
     natives = identity.native_platforms
     findings: list[Finding] = []
 
-    for name in access.ALL_NAMES:
+    for name in access.IDENTITY_SETTINGS:
         written = identity.written[name]
         malformed = [e for e in written if access.is_malformed(e)]
         if malformed:
@@ -108,7 +163,7 @@ def _identity_findings(identity: access.Identity) -> list["Finding"]:
         bare = [i for i in ids if ":" not in i and not i.isdigit()]
         if bare:
             closes = (", and as a QQ entry it closes every QQ group not listed"
-                      if name in ("ALLOWED_GROUPS", "QQ_GROUPS") else "")
+                      if name == "ACCESS_GROUPS" else "")
             findings.append(Finding(
                 "WARN", name,
                 f"has {_shown(bare)} with no platform prefix, so it is read as "
@@ -123,33 +178,10 @@ def _identity_findings(identity: access.Identity) -> list["Finding"]:
                 f"lowercase (telegram, discord, ...), so these entries never "
                 f"match"))
 
-    # The old QQ-only lists are read per platform now. A namespaced entry in
-    # one used to close every QQ group (QQ_GROUPS) or do nothing at all
-    # (PRIVATE_ALLOWED_QQS); it now restricts its own platform instead.
-    for old, new in (("QQ_GROUPS", "ALLOWED_GROUPS"),
-                     ("PRIVATE_ALLOWED_QQS", "ALLOWED_DM_USERS")):
-        foreign = [i for i in access.canonical_ids(
-            identity.written[old], native_platforms=natives) if ":" in i]
-        if foreign:
-            findings.append(Finding(
-                "WARN", old,
-                f"holds {_shown(foreign)}, which are not QQ ids. They now "
-                f"restrict {_shown(sorted({channels.platform_of(i) for i in foreign}))}"
-                f" to the ids listed and no longer affect QQ; move them to "
-                f"{new}, or remove them if that is not what you want"))
-
-    for new, olds in access.IDENTITY_SETTINGS.items():
-        for old in olds:
-            if identity.written[old]:
-                findings.append(Finding(
-                    "INFO", old,
-                    f"is the old name of {new} and still works. Its ids count "
-                    f"together with {new}'s, so to remove one, delete it here"))
-
     # Listing one entry for a platform takes that platform away from the
-    # forwarder's allowlist. Documented, but easy to trip over.
-    for name, what in (("ALLOWED_GROUPS", "groups"),
-                       ("ALLOWED_DM_USERS", "users besides the admin")):
+    # connector's allowlist. Documented, but easy to trip over.
+    for name, what in (("ACCESS_GROUPS", "groups"),
+                       ("ACCESS_DM_USERS", "users besides the admin")):
         platforms = sorted({channels.platform_of(i) for i in identity.ids(name)
                             if channels.platform_of(i).islower()}
                            - {channels.NATIVE_PLATFORM})
@@ -158,13 +190,13 @@ def _identity_findings(identity: access.Identity) -> list["Finding"]:
                 "INFO", name,
                 f"lists {_shown(platforms)} entries, so only the listed "
                 f"{what} there are answered and the rest are refused; the "
-                f"forwarder's own model may answer those. Platforms without "
+                f"connector's own model may answer those. Platforms without "
                 f"entries, QQ included, are not affected"))
 
     odd = [p for p in natives if p != _QQ_ADAPTER]
     if odd:
         findings.append(Finding(
-            "WARN", "GATEWAY_NATIVE_PLATFORMS",
+            "WARN", "CONNECTOR_QQ_PLATFORMS",
             f"names {_shown(odd)}. A native platform's ids are stored bare, "
             f"which is how QQ numbers are stored, so they are compared against "
             f"the QQ admins and allowlists. Only {_QQ_ADAPTER} carries QQ ids"))
@@ -186,7 +218,7 @@ def _base_url_needs_full_path(base: str) -> bool:
 
     Deliberately narrow: only a trailing `/vN` segment that is not `/v1`. The
     general fallback branch exists to serve multi-segment provider roots
-    behind a reverse proxy (`https://gateway.corp/llm-proxy`), so segment
+    behind a reverse proxy (`https://proxy.corp/llm-proxy`), so segment
     counting would report those as broken when they are fine.
     """
     if not base:
@@ -197,12 +229,6 @@ def _base_url_needs_full_path(base: str) -> bool:
     last = path.rsplit("/", 1)[-1]
     return (len(last) > 1 and last[0] == "v" and last[1:].isdigit()
             and last != "v1")
-
-
-def private_model_from_env(env=None) -> str:
-    """PRIVATE_MODEL, honouring the pre-0.1.2 ANTHROPIC_PRIVATE_MODEL alias."""
-    env = os.environ if env is None else env
-    return env.get("PRIVATE_MODEL", "") or env.get("ANTHROPIC_PRIVATE_MODEL", "")
 
 
 class Finding:
@@ -260,7 +286,9 @@ def check_config(root: Path | None = None, env: dict | None = None) -> list[Find
 
     `env` defaults to the parsed `.env`, not to `os.environ`, because the
     question is "what did the operator write down" — a value exported in the
-    shell is not a typo anyone is hunting for."""
+    shell is not a typo anyone is hunting for. A retired name is the
+    exception: a container passes its settings in the environment, so without
+    an explicit `env` that is searched for them too."""
     base = Path(root) if root is not None else ROOT
     template = _parse(base / ".env.example", strip_bom=True)
     configured = _parse(base / ".env") if env is None else dict(env)
@@ -301,13 +329,20 @@ def check_config(root: Path | None = None, env: dict | None = None) -> list[Find
     else:
         unknown = sorted(
             key for key in configured
-            if key not in template and key not in TEMPLATE_EXEMPT)
+            if key not in template and key not in TEMPLATE_EXEMPT
+            and key not in RENAMED)
         for key in unknown:
             findings.append(Finding(
                 "ERROR", key,
                 "is not a setting this project reads. A misspelled key is "
                 "silent: the value is ignored and the default is used "
                 "instead. Check it against .env.example"))
+
+    retired = set(configured) | (set(os.environ) if env is None else set())
+    for old in sorted(retired & RENAMED.keys()):
+        findings.append(Finding(
+            "WARN", old,
+            f"was renamed to {RENAMED[old]} in 0.5 and is no longer read"))
 
     for key, why in WANTED.items():
         if key in configured and not str(configured.get(key) or "").strip():
@@ -337,36 +372,30 @@ def check_config(root: Path | None = None, env: dict | None = None) -> list[Find
 
     identity = access.identity_from_env(configured)
     findings.extend(_identity_findings(identity))
-    for old, new in _RENAMED:
-        if str(configured.get(old) or "").strip():
-            findings.append(Finding(
-                "INFO", old, f"is the old name of {new} and still works; "
-                f"{new} wins when both are set"))
-    qq_ids = {i for i in identity.owners | identity.groups | identity.dm_users
+    qq_ids = {i for i in identity.admins | identity.groups | identity.dm_users
               if i.isdigit()}
 
-    bot_qq = str(configured.get("BOT_QQ") or "").strip()
-    if bot_qq and not any(name in configured
-                          for name in ("ALLOWED_GROUPS", "QQ_GROUPS")):
+    qq_bot_id = str(configured.get("QQ_BOT_ID") or "").strip()
+    if qq_bot_id and "ACCESS_GROUPS" not in configured:
         findings.append(Finding(
-            "INFO", "ALLOWED_GROUPS",
+            "INFO", "ACCESS_GROUPS",
             "is unset, so the bot listens in every QQ group it is a member of"))
-    # BOT_QQ is silently load-bearing on QQ: a QQ @ carries the account's
+    # QQ_BOT_ID is silently load-bearing on QQ: a QQ @ carries the account's
     # number and `_is_at_me` has nothing else to match it against, so a QQ
     # deployment that is otherwise complete starts cleanly, logs nothing, and
     # never answers a mention. Exactly the failure class this module exists
     # for — and only a warning, because `try_chat.py` supplies its own
     # placeholder and needs none of this.
-    looks_like_qq = (bool(str(configured.get("NAPCAT_API") or "").strip())
+    looks_like_qq = (bool(str(configured.get("QQ_ONEBOT_URL") or "").strip())
                      or bool(qq_ids))
-    if looks_like_qq and not bot_qq:
+    if looks_like_qq and not qq_bot_id:
         findings.append(Finding(
-            "WARN", "BOT_QQ",
+            "WARN", "QQ_BOT_ID",
             "is empty while the rest of the QQ configuration is set — the bot "
             "cannot recognise being @-mentioned and will never reply in a "
             "group, without logging anything"))
 
-    for key in ("LLM_BASE_URL", "FALLBACK_BASE_URL"):
+    for key in ("LLM_BASE_URL", "LLM_FALLBACK_BASE_URL"):
         url = str(configured.get(key) or "").strip()
         if _base_url_needs_full_path(url):
             findings.append(Finding(
@@ -380,14 +409,14 @@ def check_config(root: Path | None = None, env: dict | None = None) -> list[Find
     # so both of its failure modes are silent: configured for a fallback that
     # is the primary's own name, it is never called; pointed at another host
     # without its own key, it is handed the primary's.
-    fallback_url = str(configured.get("FALLBACK_BASE_URL") or "").strip()
-    fallback_key = str(configured.get("FALLBACK_API_KEY") or "").strip()
-    fallback_model = str(configured.get("FALLBACK_MODEL") or "").strip()
+    fallback_url = str(configured.get("LLM_FALLBACK_BASE_URL") or "").strip()
+    fallback_key = str(configured.get("LLM_FALLBACK_API_KEY") or "").strip()
+    fallback_model = str(configured.get("LLM_FALLBACK_MODEL") or "").strip()
     primary_model = str(configured.get("LLM_MODEL") or DEFAULT_LLM_MODEL).strip()
     if (fallback_url or fallback_key) and fallback_model in ("", primary_model):
         findings.append(Finding(
-            "WARN", "FALLBACK_BASE_URL" if fallback_url else "FALLBACK_API_KEY",
-            "is set, but FALLBACK_MODEL is blank or the same as LLM_MODEL — only"
+            "WARN", "LLM_FALLBACK_BASE_URL" if fallback_url else "LLM_FALLBACK_API_KEY",
+            "is set, but LLM_FALLBACK_MODEL is blank or the same as LLM_MODEL — only"
             " a distinct fallback model is sent to the fallback endpoint, so"
             " this has no effect"))
     elif fallback_url and not fallback_key:
@@ -395,8 +424,8 @@ def check_config(root: Path | None = None, env: dict | None = None) -> list[Find
         primary_url = str(configured.get("LLM_BASE_URL") or "").strip()
         if fallback_host != urlsplit(primary_url or DEFAULT_LLM_BASE_URL).hostname:
             findings.append(Finding(
-                "WARN", "FALLBACK_API_KEY",
-                f"is blank while FALLBACK_BASE_URL points at another host"
+                "WARN", "LLM_FALLBACK_API_KEY",
+                f"is blank while LLM_FALLBACK_BASE_URL points at another host"
                 f" ({fallback_host}), so LLM_API_KEY is sent there. Give the"
                 " fallback provider its own key"))
 

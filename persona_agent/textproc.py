@@ -498,14 +498,14 @@ def apply_k2_quirks(payload: dict, model: str, base_url: str) -> dict:
 # Tolerant of stray whitespace inside the marker ("[STICKER: doge]"): a
 # non-match leaves the literal text in place and the validator drops the
 # WHOLE reply, so `_REPLY_MARKER_RE` must keep mirroring this. AT targets
-# are gateway ids like "telegram:12345", hence anything bracket-safe.
+# are connector ids like "telegram:12345", hence anything bracket-safe.
 _STICKER_MARKER_RE = re.compile(r"\[STICKER:\s*([^\]]+?)\s*\]")
 _REPLY_MARKER_RE = re.compile(r"\[(?:STICKER:|AT:)[^\[\]]*\]")
 
 # Layer B/C: natural-rhythm pacing for spontaneous (non-@) reply paths.
 # Sleep window suppresses most spontaneous replies at night so the bot isn't
 # 24/7 online. Sub-trigger pass simulates "saw it, didn't feel like replying".
-# Both only apply to judge/followup; called/owner always go through.
+# Both only apply to judge/followup; called/admin always go through.
 SLEEP_HOUR_START = 2          # 02:00 (inclusive)
 
 SLEEP_HOUR_END = 7            # 07:00 (exclusive)
@@ -516,9 +516,9 @@ SUB_TRIGGER_PASS_PROB = 0.35  # spontaneous skip on judge-mode triggers
 
 
 def _env_tz_offset() -> float:
-    """TZ_OFFSET_HOURS as hours (default UTC+8). Read on every call, never
+    """PERSONA_TZ_OFFSET_HOURS as hours (default UTC+8). Read on every call, never
     cached, so a reload or a test can change it between turns."""
-    return env_float("TZ_OFFSET_HOURS", 8.0)
+    return env_float("PERSONA_TZ_OFFSET_HOURS", 8.0)
 
 
 # ===========================================================================
@@ -2274,7 +2274,7 @@ class TextProcessing:
     @staticmethod
     def _is_sleep_hour() -> bool:
         """True if the current hour falls in the sleep window (default
-        02:00-07:00). Uses the TZ_OFFSET_HOURS timezone — the same clock
+        02:00-07:00). Uses the PERSONA_TZ_OFFSET_HOURS timezone — the same clock
         _current_time_str shows the model — not the server's local time:
         on e.g. a UTC host the bot would otherwise "sleep" through the
         persona's morning and chat freely at persona 3 a.m. Handles
@@ -2288,7 +2288,7 @@ class TextProcessing:
     def _parse_sticker_markers(text: str) -> list[tuple[str, str]]:
         """Split on [STICKER:tag] markers. Returns ordered (kind, value) where
         kind is 'text' or 'sticker'. Empty text segments dropped. Used by
-        _send_qq to send mixed text/image messages."""
+        _send_group to send mixed text/image messages."""
         out: list[tuple[str, str]] = []
         pos = 0
         for m in _STICKER_MARKER_RE.finditer(text):
@@ -2313,14 +2313,14 @@ class TextProcessing:
 
         THE USER'S local time, not the server's, when the caller supplies one:
         `current_tz_offset_h` may be set per turn by an embedder that knows
-        the user's timezone. A single deployment-wide TZ_OFFSET_HOURS is
-        correct for a QQ bot with one owner and wrong for a multi-user
+        the user's timezone. A single deployment-wide PERSONA_TZ_OFFSET_HOURS is
+        correct for a QQ bot with one admin and wrong for a multi-user
         deployment — it tells every user what time it is where the server
         happens to be running.
 
-        TZ_OFFSET_HOURS (default UTC+8) remains the fallback for callers with
+        PERSONA_TZ_OFFSET_HOURS (default UTC+8) remains the fallback for callers with
         no per-user notion of "local"."""
-        from .gateway import current_tz_offset_h
+        from .connector import current_tz_offset_h
         tz_hours = current_tz_offset_h.get()
         if tz_hours is None:
             tz_hours = _env_tz_offset()
@@ -2576,7 +2576,7 @@ class TextProcessing:
             # residents authored at lang=zh that fired constantly: an English
             # sentence, a name, a line of dialogue the model chose to answer in
             # the reader's language — each one silently became "No reply came
-            # back", which is the intermittent failure the owner was hitting.
+            # back", which is the intermittent failure the admin was hitting.
             # It also mistook a MODEL LIMITATION for a policy: a modern model
             # writes whatever language the conversation is in without being
             # told, so the build's language is not evidence about the reply's.
@@ -2601,7 +2601,7 @@ class TextProcessing:
         actually read (bare image/voice/video/file/forward/unresolved-quote),
         with no readable text and no usable [image: caption] / [sticker: meaning]
         / [reply X: text]. Used to tell the model not to fabricate — the @-forced
-        called/owner paths otherwise answer media they never saw."""
+        called/admin paths otherwise answer media they never saw."""
         if not text:
             return False
         had_blind = bool(re.search(r"\[(image|voice|video|file|face|reply)\]|\[forwarded-chat", text))

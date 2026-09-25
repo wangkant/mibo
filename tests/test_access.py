@@ -1,7 +1,7 @@
 """Tests for access.py: whose ids mean what, and who is admitted where.
 
 The module is pure, so the admission matrix is tested here without an agent;
-tests/test_gateway.py drives the same rules through the real one."""
+tests/test_connector.py drives the same rules through the real one."""
 from __future__ import annotations
 
 from persona_agent import access
@@ -16,7 +16,7 @@ def test_ids_are_canonicalised_to_the_keys_events_carry() -> None:
     natives = ("aiocqhttp",)
     check("a bare id is QQ and stays bare", access.canonical_id("123") == "123")
     check("qq: is the same QQ id", access.canonical_id("qq:123") == "123")
-    check("a native forwarder's prefix is dropped, as its events are minted",
+    check("a native connector's prefix is dropped, as its events are minted",
           access.canonical_id("aiocqhttp:10000", natives) == "10000")
     check("the same prefix is kept when that platform is not native",
           access.canonical_id("aiocqhttp:10000") == "aiocqhttp:10000")
@@ -41,39 +41,38 @@ def test_ids_are_canonicalised_to_the_keys_events_carry() -> None:
           access.parse_ids(("1,2",)) == {"1,2"})
 
 
-def test_owners_are_found_on_their_platform() -> None:
-    owners = access.parse_ids("10000,telegram:1,discord:2")
-    check("is_owner by exact key", access.is_owner("telegram:1", owners))
-    check("an empty id is nobody's owner", not access.is_owner("", {""}))
-    check("the owner's account on the conversation's platform",
-          access.owner_on("telegram", owners) == "telegram:1")
+def test_admins_are_found_on_their_platform() -> None:
+    admins = access.parse_ids("10000,telegram:1,discord:2")
+    check("is_admin by exact key", access.is_admin("telegram:1", admins))
+    check("an empty id is nobody's admin", not access.is_admin("", {""}))
+    check("the admin's account on the conversation's platform",
+          access.admin_on("telegram", admins) == "telegram:1")
     check("else their QQ one, which every room used before",
-          access.owner_on("slack", owners) == "10000")
+          access.admin_on("slack", admins) == "10000")
     check("else no one",
-          access.owner_on("slack", {"telegram:1"}) == "")
+          access.admin_on("slack", {"telegram:1"}) == "")
     check("entries_on partitions by platform",
-          access.entries_on("qq", owners) == {"10000"}
-          and access.entries_on("discord", owners) == {"discord:2"})
+          access.entries_on("qq", admins) == {"10000"}
+          and access.entries_on("discord", admins) == {"discord:2"})
 
 
 def test_group_admission_is_partitioned_per_platform() -> None:
-    def refusal(gid, allowed, *, fwd=True, pre=True):
+    def refusal(gid, allowed, *, connector=True, pre=True):
         return access.group_refusal(gid, access.parse_ids(allowed),
-                                    via_forwarder=fwd, prefiltered=pre)
+                                    via_connector=connector, prefiltered=pre)
 
     # QQ: empty means every group, entries mean only those.
-    check("QQ, no entries: every group", refusal("555", "", fwd=False) == "")
-    check("QQ, listed", refusal("123", "123", fwd=False) == "")
-    check("QQ, not listed: refused naming ALLOWED_GROUPS and its old name",
-          "ALLOWED_GROUPS" in refusal("555", "123", fwd=False)
-          and "QQ_GROUPS" in refusal("555", "123", fwd=False))
-    check("QQ entries apply to a native forwarder's bare ids too",
+    check("QQ, no entries: every group", refusal("555", "", connector=False) == "")
+    check("QQ, listed", refusal("123", "123", connector=False) == "")
+    check("QQ, not listed: refused naming ACCESS_GROUPS",
+          "ACCESS_GROUPS" in refusal("555", "123", connector=False))
+    check("QQ entries apply to a native connector's bare ids too",
           refusal("555", "123") != "" and refusal("123", "123") == "")
     check("a Telegram entry does not close QQ",
-          refusal("555", "telegram:-100", fwd=False) == "")
+          refusal("555", "telegram:-100", connector=False) == "")
 
-    # A forwarded platform: the forwarder's list until it has entries.
-    check("Telegram, no entries: left to the forwarder",
+    # A forwarded platform: the connector's list until it has entries.
+    check("Telegram, no entries: left to the connector",
           refusal("telegram:-200", "123") == "")
     check("Telegram, listed", refusal("telegram:-100", "telegram:-100") == "")
     check("Telegram, entries but not this one",
@@ -88,77 +87,59 @@ def test_group_admission_is_partitioned_per_platform() -> None:
           refusal("555", "", pre=False) == "")
 
     check("the QQ webhook refuses a namespaced group outright",
-          refusal("telegram:-100", "telegram:-100", fwd=False)
+          refusal("telegram:-100", "telegram:-100", connector=False)
           == access.QQ_DOOR_REFUSAL)
     check("even one spelled qq:, which NapCat never sends",
-          refusal("qq:123", "", fwd=False) == access.QQ_DOOR_REFUSAL)
+          refusal("qq:123", "", connector=False) == access.QQ_DOOR_REFUSAL)
 
 
 def test_dm_admission_is_partitioned_per_platform() -> None:
-    owners = access.parse_ids("10000,telegram:1")
+    admins = access.parse_ids("10000,telegram:1")
 
-    def refusal(uid, allowed, *, fwd=True, pre=True):
-        return access.dm_refusal(uid, owners, access.parse_ids(allowed),
-                                 via_forwarder=fwd, prefiltered=pre)
+    def refusal(uid, allowed, *, connector=True, pre=True):
+        return access.dm_refusal(uid, admins, access.parse_ids(allowed),
+                                 via_connector=connector, prefiltered=pre)
 
-    check("QQ: the owner", refusal("10000", "", fwd=False) == "")
-    check("QQ: a listed user", refusal("888", "888", fwd=False) == "")
-    check("QQ: an empty list still means owner only",
-          "ALLOWED_DM_USERS" in refusal("555", "", fwd=False)
-          and "PRIVATE_ALLOWED_QQS" in refusal("555", "", fwd=False))
-    check("QQ: same through a native forwarder", refusal("555", "") != "")
+    check("QQ: the admin", refusal("10000", "", connector=False) == "")
+    check("QQ: a listed user", refusal("888", "888", connector=False) == "")
+    check("QQ: an empty list still means admin only",
+          "ACCESS_DM_USERS" in refusal("555", "", connector=False))
+    check("QQ: same through a native connector", refusal("555", "") != "")
 
-    check("Telegram, no entries: left to the forwarder",
+    check("Telegram, no entries: left to the connector",
           refusal("telegram:43", "") == "")
     check("Telegram, listed", refusal("telegram:42", "telegram:42") == "")
     check("Telegram, entries but not this one: refused",
           "telegram" in refusal("telegram:43", "telegram:42"))
-    check("Telegram owner: admitted whatever the list says",
+    check("Telegram admin: admitted whatever the list says",
           refusal("telegram:1", "telegram:42", pre=False) == "")
-    check("an owner on Telegram does not by itself opt Telegram in",
+    check("an admin on Telegram does not by itself opt Telegram in",
           refusal("telegram:43", "888") == "")
     check("prefiltered=false with no entries: refused",
           "prefiltered=false" in refusal("telegram:43", "", pre=False))
 
-    check("the QQ webhook refuses a namespaced owner: it is forged",
-          refusal("telegram:1", "", fwd=False) == access.QQ_DOOR_REFUSAL)
-    check("a Telegram refusal names only the new setting",
-          "PRIVATE_ALLOWED_QQS" not in refusal("telegram:43", "telegram:42"))
+    check("the QQ webhook refuses a namespaced admin: it is forged",
+          refusal("telegram:1", "", connector=False) == access.QQ_DOOR_REFUSAL)
 
 
-def test_the_identity_reader_folds_the_old_names_in_by_union() -> None:
+def test_the_identity_reader_reads_one_list_per_setting() -> None:
     env = {
-        "ADMIN_IDS": "telegram:1, qq:5", "OWNER_QQ": " 10000 ",
-        "GATEWAY_OWNER_IDS": "discord:2,aiocqhttp:7",
-        "GATEWAY_NATIVE_PLATFORMS": "aiocqhttp",
-        "ALLOWED_GROUPS": "telegram:-100", "QQ_GROUPS": "1,2",
-        "ALLOWED_DM_USERS": "slack:U1", "PRIVATE_ALLOWED_QQS": "8",
+        "ADMIN_IDS": "telegram:1, qq:5,aiocqhttp:7",
+        "CONNECTOR_QQ_PLATFORMS": "aiocqhttp",
+        "ACCESS_GROUPS": "telegram:-100,1", "ACCESS_DM_USERS": "slack:U1,8",
     }
     ident = access.identity_from_env(env)
-    check("owners: every name, canonical",
-          ident.owners == {"telegram:1", "5", "10000", "discord:2", "7"},
-          repr(ident.owners))
-    check("groups: new and old together",
-          ident.groups == {"telegram:-100", "1", "2"}, repr(ident.groups))
-    check("DM users: new and old together",
-          ident.dm_users == {"slack:U1", "8"}, repr(ident.dm_users))
-    check("merged keeps the order written, new name first",
-          ident.merged("ALLOWED_GROUPS") == ("telegram:-100", "1", "2"))
+    check("admins: canonical",
+          ident.admins == {"telegram:1", "5", "7"}, repr(ident.admins))
+    check("groups", ident.groups == {"telegram:-100", "1"}, repr(ident.groups))
+    check("DM users", ident.dm_users == {"slack:U1", "8"}, repr(ident.dm_users))
     check("what was written is kept per name, for preflight",
-          ident.written["QQ_GROUPS"] == ("1", "2")
-          and ident.written["OWNER_QQ"] == ("10000",))
-
-    old = access.identity_from_env({"OWNER_QQ": "42", "QQ_GROUPS": "g1",
-                                    "PRIVATE_ALLOWED_QQS": "p1"})
-    check("an .env with only the old names means what it always did",
-          (old.owners, old.groups, old.dm_users)
-          == ({"42"}, {"g1"}, {"p1"}))
-    check("OWNER_QQ is one id, as it always was",
-          access.identity_from_env({"OWNER_QQ": "1,2"}).owners == {"1,2"})
+          ident.written["ACCESS_GROUPS"] == ("telegram:-100", "1"))
     check("nothing set is nobody",
-          not access.identity_from_env({}).owners
+          not access.identity_from_env({}).admins
           and not access.identity_from_env({}).groups)
-    half = access.identity_from_env({"ADMIN_IDS": "telegram:1",
-                                     "OWNER_QQ": "10000"})
-    check("a half-migrated .env keeps its QQ owner",
-          half.owners == {"telegram:1", "10000"}, repr(half.owners))
+    old = access.identity_from_env({
+        "OWNER_QQ": "42", "QQ_GROUPS": "g1", "PRIVATE_ALLOWED_QQS": "p1",
+        "GATEWAY_OWNER_IDS": "telegram:1"})
+    check("the names before 0.5 are not read",
+          not any(old.written.values()), repr(old.written))

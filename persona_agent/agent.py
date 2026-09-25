@@ -26,8 +26,8 @@ from . import evidence as evidence_mod
 from . import lineage as lineage_mod
 from . import outbox as outbox_mod
 from . import reactions
-from .gateway import (GATEWAY_SELF_ID, GatewaySink, current_sink,
-                      event_forwarder, event_prefiltered,
+from .connector import (CONNECTOR_BOT_ID, ConnectorSink, current_sink,
+                      event_connector, event_prefiltered,
                       synthesize_onebot_payload)
 from .paths import (
     ROOT,
@@ -47,14 +47,14 @@ from .prompts import (
     DEFAULT_PERSONA,
     HONEST_DISCLOSURE,
     INTENT_RULES,
-    PRIVATE_TOOL_GUIDE,
+    DM_TOOL_GUIDE,
     REASONING_PROTOCOL,
     STYLE_GUIDE,
     TOOL_GUIDE,
     parse_persona_style,
-    private_intent_rules,
-    private_output_protocol,
-    private_style_guide,
+    dm_intent_rules,
+    dm_output_protocol,
+    dm_style_guide,
 )
 from .settings import AgentSettings
 from .stickers import StickerLibrary
@@ -81,7 +81,7 @@ from .textproc import (
     _truncate_framed,
 )
 from .transport import (
-    _MAX_GATEWAY_CONVS,
+    _MAX_CONNECTOR_CONVS,
     Transport,
     # Re-exports: tests import these from `persona_agent.agent`. Keep the noqa.
     _SEND_MAX_PER_MIN,  # noqa: F401
@@ -161,10 +161,10 @@ class _PooledHTTP:
 
 
 # What the private-chat retry appends to the system prompt (see
-# `Agent._chat_private`). The dominant cause of an empty 1:1 turn is
+# `Agent._chat_dm`). The dominant cause of an empty 1:1 turn is
 # deterministic, an emoji-only draft the sanitizer eats, so the second prompt
 # has to differ from the first. It amends the output contract rather than
-# replacing it: it lands right after `private_output_protocol`, and "reply in
+# replacing it: it lands right after `dm_output_protocol`, and "reply in
 # plain text" from that last position would talk the model out of the JSON
 # the fail-closed parser needs, turning one empty turn into two.
 _EMPTY_DRAFT_RETRY_NOTE = (
@@ -173,7 +173,7 @@ _EMPTY_DRAFT_RETRY_NOTE = (
     "and no emoji or markup inside it."
 )
 
-# How much of a gateway caller's proactive cue reaches the model. The cue is
+# How much of a connector caller's proactive cue reaches the model. The cue is
 # a scheduler's briefing ("their exam was today"), not a document, and it is
 # handed over as external material beside the engine's own proactive note.
 _PROACTIVE_CUE_MAX_CHARS = 500
@@ -195,8 +195,12 @@ _MEMORY_MERGE_WINDOW_S = 6 * 3600.0
 # prompt line (see _at_example).
 _PLATFORM_NAME_RE = re.compile(r"[a-z0-9_-]{1,32}")
 
+#: The admin's reply mode, spelled as the eval, evidence and ledger rows store
+#: it, so the rows already written keep matching.
+ADMIN_MODE = "owner"
+
 # Conversations whose refusal has been logged, kept bounded: forwarded ids are
-# chosen by the forwarder, so an unbounded set would grow with every room.
+# chosen by the connector, so an unbounded set would grow with every room.
 _MAX_REFUSALS_LOGGED = 4096
 
 
@@ -205,7 +209,7 @@ class Agent(ContentIngestion, Transport, Learning):
         """Wire one agent from one settings record.
 
         ``Agent(settings)`` is how the bot process builds it — see
-        ``AgentSettings.from_env``. ``Agent(api_key=..., bot_qq=...)`` is the
+        ``AgentSettings.from_env``. ``Agent(api_key=..., qq_bot_id=...)`` is the
         same act spelled shorter, for embedders, tools and the test suites:
         those keywords ARE the settings fields, and they build the record here.
 
@@ -239,18 +243,18 @@ class Agent(ContentIngestion, Transport, Learning):
         self.enabled = bool(self.api_key)
         if not self.enabled:
             logger.warning("[Agent] LLM_API_KEY not configured; %s disabled",
-                           self.bot_name)
-        if self.enabled and not self.bot_name:
-            logger.warning("[Agent] BOT_NAME is empty; the bot will only respond to "
-                           "explicit @-mentions (set BOT_NAME so it answers to its name)")
+                           self.persona_name)
+        if self.enabled and not self.persona_name:
+            logger.warning("[Agent] PERSONA_NAME is empty; the bot will only respond to "
+                           "explicit @-mentions (set PERSONA_NAME so it answers to its name)")
 
     def _apply_settings(self, s: AgentSettings) -> None:
         """Put the configuration on the agent, one field per attribute.
 
         A flat copy on purpose rather than reads through ``self.settings``:
         every layer of this package and every tool reads ``self.model``,
-        ``self.judge_model``, ``self.proactive_enable`` and the rest directly,
-        and a test that assigns one of them expects the agent to behave
+        ``self.llm_judge_model``, ``self.proactive_enabled`` and the rest
+        directly, and a test that assigns one of them expects the agent to behave
         differently from the next call on.
         """
         self.api_key = s.api_key
@@ -261,30 +265,29 @@ class Agent(ContentIngestion, Transport, Learning):
         # per-language data files, and the control-flow lexicons. Single
         # source of truth — everything language-dependent reads self.agent_lang.
         self.agent_lang = s.agent_lang
-        self.fallback_model = s.fallback_model
-        self.fallback_base_url = s.fallback_base_url
-        self.fallback_api_key = s.fallback_api_key
-        self.fallback_thinking = s.fallback_thinking
-        self.judge_model = s.judge_model
-        self.private_model = s.private_model
+        self.llm_fallback_model = s.llm_fallback_model
+        self.llm_fallback_base_url = s.llm_fallback_base_url
+        self.llm_fallback_api_key = s.llm_fallback_api_key
+        self.llm_fallback_thinking = s.llm_fallback_thinking
+        self.llm_judge_model = s.llm_judge_model
+        self.llm_dm_model = s.llm_dm_model
         self.api_max_retries = s.api_max_retries
-        self.llm_timeout = s.llm_timeout
-        self.rate_window = s.rate_window
-        self.rate_threshold = s.rate_threshold
-        self.fallback_duration = s.fallback_duration
-        self.rate_limit_cooldown = s.rate_limit_cooldown
+        self.llm_timeout_s = s.llm_timeout_s
+        self.llm_rate_window_s = s.llm_rate_window_s
+        self.llm_rate_threshold = s.llm_rate_threshold
+        self.llm_fallback_duration_s = s.llm_fallback_duration_s
+        self.llm_rate_limit_cooldown_s = s.llm_rate_limit_cooldown_s
 
-        self.bot_qq = s.bot_qq
-        self.bot_name = s.bot_name
-        self.napcat_api = s.napcat_api
-        self.owner_qq = s.owner_qq
-        self.owner_name = s.owner_name
-        self.owner_relationship = s.owner_relationship
+        self.qq_bot_id = s.qq_bot_id
+        self.persona_name = s.persona_name
+        self.qq_onebot_url = s.qq_onebot_url
+        self.admin_name = s.admin_name
+        self.admin_relationship = s.admin_relationship
         self.on_reply = s.on_reply
 
-        self.trigger_count = s.trigger_count
-        self.context_len = s.context_len
-        self.followup_window = s.followup_window
+        self.chat_trigger_count = s.chat_trigger_count
+        self.chat_context_messages = s.chat_context_messages
+        self.chat_followup_window_s = s.chat_followup_window_s
         self.message_debounce_sec = s.message_debounce_sec
 
         raw_persona = (
@@ -307,17 +310,15 @@ class Agent(ContentIngestion, Transport, Learning):
         # Sets, not the settings' tuples: these are read on every inbound
         # message and edited in place by the tests and the admin paths.
         self.admin_ids: set = set(s.admin_ids)
-        self.allowed_groups: set = set(s.allowed_groups)
-        self.allowed_dm_users: set = set(s.allowed_dm_users)
-        self.private_allowed_qqs: set = set(s.private_allowed_qqs)
-        self.gateway_owner_ids: set = set(s.gateway_owner_ids)
-        self.gateway_native_platforms: set = set(s.gateway_native_platforms)
-        self.gateway_outbox = s.gateway_outbox
+        self.access_groups: set = set(s.access_groups)
+        self.access_dm_users: set = set(s.access_dm_users)
+        self.connector_qq_platforms: set = set(s.connector_qq_platforms)
+        self.connector_outbox_enabled = s.connector_outbox_enabled
 
         self.memory_file = resolve_runtime_state_file(s.memory_file)
-        self.memory_max = s.memory_max_per_group
+        self.memory_max_per_conversation = s.memory_max_per_conversation
 
-        self.eval_enable = s.eval_enable
+        self.eval_enabled = s.eval_enabled
         self.eval_model = s.eval_model
         self.eval_file = resolve_runtime_state_file(s.eval_file)
 
@@ -326,30 +327,30 @@ class Agent(ContentIngestion, Transport, Learning):
         self.vision_base_url = s.vision_base_url
         self.tavily_key = s.tavily_key
 
-        self.proactive_enable = s.proactive_enable
-        self.proactive_interval = s.proactive_interval
-        self.proactive_min_silence = s.proactive_min_silence
-        self.proactive_cooldown = s.proactive_cooldown
+        self.proactive_enabled = s.proactive_enabled
+        self.proactive_interval_s = s.proactive_interval_s
+        self.proactive_min_silence_s = s.proactive_min_silence_s
+        self.proactive_cooldown_s = s.proactive_cooldown_s
         self.proactive_prob = s.proactive_prob
-        self.proactive_dm_min_silence = s.proactive_dm_min_silence
-        self.proactive_dm_cooldown = s.proactive_dm_cooldown
+        self.proactive_dm_min_silence_s = s.proactive_dm_min_silence_s
+        self.proactive_dm_cooldown_s = s.proactive_dm_cooldown_s
         self.proactive_dm_prob = s.proactive_dm_prob
         self.proactive_platforms: set = set(s.proactive_platforms)
 
-        self.evolve_auto = s.evolve_auto
+        self.evolve_auto_enabled = s.evolve_auto_enabled
         self.evolve_interval = s.evolve_interval
         self.evolve_threshold = s.evolve_threshold
         self.evolve_batch = s.evolve_batch
         self.evolve_model = s.evolve_model
 
-        self.react_learn = s.react_learn
+        self.react_learn_enabled = s.react_learn_enabled
         self.react_model = s.react_model
-        self.react_elicit = s.react_elicit
-        self.react_elicit_delay = s.react_elicit_delay
-        self.react_elicit_cooldown = s.react_elicit_cooldown
+        self.react_elicit_enabled = s.react_elicit_enabled
+        self.react_elicit_delay_s = s.react_elicit_delay_s
+        self.react_elicit_cooldown_s = s.react_elicit_cooldown_s
 
-        self.examples_max_auto = s.examples_max_auto
-        self.feedback_max_auto = s.feedback_max_auto
+        self.promote_max_examples = s.promote_max_examples
+        self.promote_max_feedback = s.promote_max_feedback
         # Evidence -> candidate -> promotion. A reaction is recorded as
         # evidence (append-only, immutable); adjudicating it proposes a
         # versioned candidate; only a promoted candidate is materialized into
@@ -374,7 +375,7 @@ class Agent(ContentIngestion, Transport, Learning):
         # every group reply to the fallback; with one configured model it is
         # a single entry and behaves like the scalar clock it replaced.
         # _freq_fallback_until = frequency-driven self-throttle, applies only
-        # to self-initiated modes — called/owner are exempt. One per agent:
+        # to self-initiated modes — called/admin are exempt. One per agent:
         # it throttles the persona's own chatter, not a model.
         self._fallback_until: dict[str, float] = {}
         self._freq_fallback_until: float = 0.0
@@ -395,25 +396,25 @@ class Agent(ContentIngestion, Transport, Learning):
         self._send_gate = asyncio.Lock()
         self._last_send_mono: float = 0.0
         self._send_window: dict = defaultdict(deque)
-        # Gateway conversation LRU (key -> last-touch monotonic). See
-        # _touch_gateway_conv.
-        self._gateway_conv_lru: dict[str, float] = {}
-        self._gateway_inflight: dict[str, int] = defaultdict(int)
+        # Connector conversation LRU (key -> last-touch monotonic). See
+        # _touch_connector_conv.
+        self._connector_conv_lru: dict[str, float] = {}
+        self._connector_inflight: dict[str, int] = defaultdict(int)
         # Admission refusals already logged; see _log_refusal.
         self._refusals_logged: dict[str, None] = {}
         # Conversations already reported as unreachable; see _log_no_route.
         self._no_route_logged: dict[str, None] = {}
 
         # Bound at construction, like the rest of the buffer's shape: a later
-        # change to self.context_len must not silently give new conversations
-        # a different depth from the ones already running.
-        context_len = self.context_len
+        # change to self.chat_context_messages must not silently give new
+        # conversations a different depth from the ones already running.
+        chat_context_messages = self.chat_context_messages
         self.buffers: dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=context_len))
+            lambda: deque(maxlen=chat_context_messages))
         self.counters: dict[str, int] = defaultdict(int)
         self.last_reply_at: dict[str, float] = defaultdict(float)
         self.locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
-        # Separate per-group send locks: _send_qq sleeps through its typing
+        # Separate per-group send locks: _send_group sleeps through its typing
         # simulation, so it runs OUTSIDE the group lock (which would otherwise
         # block message intake for the whole send). The send lock still
         # serializes same-group sends so two replies can't interleave.
@@ -425,7 +426,7 @@ class Agent(ContentIngestion, Transport, Learning):
         # Private send locks are deliberately re-used by Transport's public
         # standalone-send wrapper. This task marker makes that lock re-entrant
         # for conversation paths which hold it through state commit.
-        self._private_send_owners: dict[str, asyncio.Task] = {}
+        self._dm_send_tasks: dict[str, asyncio.Task] = {}
         self.active_users: dict[str, deque] = defaultdict(lambda: deque(maxlen=20))
 
         self.image_caption_cache: dict[str, str] = {}
@@ -438,12 +439,12 @@ class Agent(ContentIngestion, Transport, Learning):
         self.url_info_cache: dict[str, str] = {}
         self._wbi_keys: tuple[str, str] = ("", "")
         self._wbi_keys_ts: float = 0.0
-        self.private_history: dict[str, list[dict]] = {}
+        self.dm_history: dict[str, list[dict]] = {}
         # A DM message whose turn committed nothing (the model failed or
         # PASSed, the reply was blocked or never delivered), per user, the
-        # last three. Kept out of private_history, where a lone user turn
+        # last three. Kept out of dm_history, where a lone user turn
         # would break role alternation and silence the proactive cue, and
-        # merged into the reader's next turn instead. See _handle_private.
+        # merged into the reader's next turn instead. See _handle_dm.
         self._dm_unanswered: dict[str, list[str]] = {}
 
         # Last time any human message landed in a group / DM (silence tracking),
@@ -452,7 +453,7 @@ class Agent(ContentIngestion, Transport, Learning):
         self.last_dm_activity_at: dict[str, float] = defaultdict(float)
         self.last_proactive_at: dict[str, float] = defaultdict(float)
         self._last_elicit_at: dict[str, float] = defaultdict(float)
-        # Outbound message_ids of the current _send_qq call, per group —
+        # Outbound message_ids of the current _send_group call, per group —
         # written under the per-group send lock, consumed right after it.
         self._sent_mids: dict[str, list[str]] = {}
 
@@ -481,11 +482,11 @@ class Agent(ContentIngestion, Transport, Learning):
         self._msg_index: dict[str, str] = {}
         self._msg_index_cap = 1000
 
-        # How to reach each gateway conversation unprompted, and the queue
+        # How to reach each connector conversation unprompted, and the queue
         # its connector pulls from (outbox.py). Loaded on first use.
-        self.gateway_handles = outbox_mod.HandleStore(
-            resolve_runtime_state_file("gateway_handles.json"))
-        self.outbox = outbox_mod.Outbox(self.gateway_handles)
+        self.connector_handles = outbox_mod.HandleStore(
+            resolve_runtime_state_file("connector_handles.json"))
+        self.outbox = outbox_mod.Outbox(self.connector_handles)
 
     def _load_seen_msg_ids(self) -> None:
         """Refill the de-dup ring from disk; a missing or broken file is fine."""
@@ -519,12 +520,12 @@ class Agent(ContentIngestion, Transport, Learning):
 
         self.pending_reactions = reactions.PendingReplies(
             max_per_conv=self.settings.react_max_pending,
-            ttl_sec=self.settings.react_ttl_sec,
-            fix_window_sec=self.settings.react_fix_window,
-            max_conversations=_MAX_GATEWAY_CONVS,
+            ttl_sec=self.settings.react_ttl_s,
+            fix_window_sec=self.settings.react_fix_window_s,
+            max_conversations=_MAX_CONNECTOR_CONVS,
             state_file=self.memory_file.with_name("pending_reactions.json"),
         )
-        # Per-user teaching reputation (never the owner); consistently bad
+        # Per-user teaching reputation (never the admin); consistently bad
         # teachers are hard-blocked before any adjudicator call.
         self.teacher_stats = reactions.TeacherStats(
             resolve_runtime_state_file("teacher_stats.json"))
@@ -547,7 +548,7 @@ class Agent(ContentIngestion, Transport, Learning):
             llm_caller=self._call_llm,
             # Cheap judgment model configured for THIS endpoint — a hardcoded
             # model name here would 404 on every other provider.
-            tagger_model=self.judge_model,
+            tagger_model=self.llm_judge_model,
             persona_brief=persona_brief,
         )
 
@@ -701,9 +702,12 @@ class Agent(ContentIngestion, Transport, Learning):
         t.add_done_callback(self._bg_tasks.discard)
         return t
 
-    async def handle(self, payload: dict, *, proactive: bool = False) -> bool:
+    async def handle_onebot(self, payload: dict, *,
+                            proactive: bool = False) -> bool:
+        # One OneBot-shaped payload: from /v1/onebot, the catch-up sweep, or
+        # handle_event after synthesize_onebot_payload.
         # `proactive`: this turn's text is a cue its CALLER wrote, not a
-        # message from the person on the other end. See _handle_private.
+        # message from the person on the other end. See _handle_dm.
         # Top-level guard so any failure in the message pipeline is logged
         # loudly instead of silently dying as an unretrieved-task warning.
         try:
@@ -745,72 +749,72 @@ class Agent(ContentIngestion, Transport, Learning):
         zh rule only where persona and reader language agree."""
         return self.agent_lang
 
-    async def handle_gateway(self, event: dict) -> dict:
-        """Handle one platform-neutral event forwarded by a gateway plugin.
+    async def handle_event(self, event: dict) -> dict:
+        """Handle one platform-neutral event posted by a connector.
 
-        Synchronous round-trip: a GatewaySink is installed as a contextvar so
+        Synchronous round-trip: a ConnectorSink is installed as a contextvar so
         the NapCat send funnels divert their messages into it, then the normal
         pipeline runs to completion and the collected replies go back in the
-        HTTP response (the forwarder relays them to the source platform)."""
+        HTTP response (the connector relays them to the source platform)."""
         payload = synthesize_onebot_payload(
-            event, self._self_mention_id(), self.gateway_native_platforms)
+            event, self._self_mention_id(), self.connector_qq_platforms)
         if payload.get("message_type") == "private":
-            gateway_key = channels.dm_routing_key(payload.get("user_id", ""))
+            route_key = channels.dm_routing_key(payload.get("user_id", ""))
         else:
-            gateway_key = str(payload.get("group_id", ""))
-        if gateway_key:
-            self._gateway_inflight[gateway_key] += 1
+            route_key = str(payload.get("group_id", ""))
+        if route_key:
+            self._connector_inflight[route_key] += 1
         # The sink needs to know which platform this turn came from: on a
         # native platform `_ns` mints ids BARE for the ledgers, and an
-        # outbound mention has to be handed back namespaced or the forwarder
+        # outbound mention has to be handed back namespaced or the connector
         # cannot resolve it (see message_to_reply_item).
         sink_platform = str(payload.get("_platform", "") or "")
-        sink = GatewaySink(
+        sink = ConnectorSink(
             platform=sink_platform,
-            native=sink_platform in (self.gateway_native_platforms or ()),
+            native=sink_platform in (self.connector_qq_platforms or ()),
             bot_id=self._self_mention_id(),
             prefiltered=event_prefiltered(event),
         )
         tok = current_sink.set(sink)
         # Read off `event` (synthesize drops unknown keys) and passed as an
-        # argument, not a payload flag: /webhook/qq accepts arbitrary JSON.
+        # argument, not a payload flag: /v1/onebot accepts arbitrary JSON.
         proactive = bool(event.get("proactive"))
         try:
-            handled = await self.handle(payload, proactive=proactive)
+            handled = await self.handle_onebot(payload, proactive=proactive)
         finally:
             # Close before reset: background tasks spawned during handling
             # inherit a context that still references this sink, and a send
             # after the response is gone should be dropped, not collected.
             sink.closed = True
             current_sink.reset(tok)
-            if gateway_key:
-                remaining = self._gateway_inflight.get(gateway_key, 0) - 1
+            if route_key:
+                remaining = self._connector_inflight.get(route_key, 0) - 1
                 if remaining > 0:
-                    self._gateway_inflight[gateway_key] = remaining
+                    self._connector_inflight[route_key] = remaining
                 else:
-                    self._gateway_inflight.pop(gateway_key, None)
-                self._trim_gateway_convs()
-        # Only an admitted turn may leave an address behind: a forwarder must
+                    self._connector_inflight.pop(route_key, None)
+                self._trim_connector_convs()
+        # Only an admitted turn may leave an address behind: a connector must
         # not plant handles for conversations the agent refuses.
-        forwarder = event_forwarder(event)
-        if (gateway_key and sink.owned
-                and (forwarder["reply_handle"] or forwarder["forwarder_id"])):
-            private = payload.get("message_type") == "private"
-            self.gateway_handles.record(
-                gateway_key, **forwarder, platform=sink.platform,
+        connector = event_connector(event)
+        if (route_key and sink.owned
+                and (connector["reply_handle"] or connector["connector_id"])):
+            dm = payload.get("message_type") == "private"
+            self.connector_handles.record(
+                route_key, **connector, platform=sink.platform,
                 native=sink.native,
-                message_type="private" if private else "group",
+                conversation_type="dm" if dm else "group",
                 conversation_id=str(event.get(
-                    "user_id" if private else "conversation_id") or ""),
+                    "sender_id" if dm else "conversation_id") or ""),
                 prefiltered=sink.prefiltered)
-        # `owned` is not `handled`. See GatewaySink: a forwarder needs to know
+        # `owned` is not `handled`. See ConnectorSink: a connector needs to know
         # whether to suppress its own model, and "produced no reply" is the
         # wrong signal for that — silence is frequently the persona's answer.
         return {"handled": bool(handled), "owned": sink.owned,
                 "replies": sink.items}
 
-    def _claim_gateway_turn(self) -> None:
-        """Mark the current gateway turn as ours, whatever it decides to say.
+    def _claim_connector_turn(self) -> None:
+        """Mark the current connector turn as ours, whatever it decides to say.
 
         Called once the admission gates pass, which is the moment the answer
         to "is this conversation mine" is known — everything after it is about
@@ -820,24 +824,23 @@ class Agent(ContentIngestion, Transport, Learning):
         if sink is not None:
             sink.owned = True
 
-    def _owners(self) -> frozenset[str]:
-        """Every owner account, canonical: ADMIN_IDS and its old names.
-        Re-read on each call because the parts are live attributes the tests
-        and admin paths edit; the sets are tiny."""
+    def _admins(self) -> frozenset[str]:
+        """Every admin account (ADMIN_IDS), canonical. Re-read on each call
+        because it is a live attribute the tests and admin paths edit; the
+        set is tiny."""
         return access.parse_ids(
-            self.admin_ids, (self.owner_qq,), self.gateway_owner_ids,
-            native_platforms=self.gateway_native_platforms)
+            self.admin_ids, native_platforms=self.connector_qq_platforms)
 
     def _dm_allowlist(self) -> frozenset[str]:
-        """ALLOWED_DM_USERS and PRIVATE_ALLOWED_QQS, canonical."""
+        """ACCESS_DM_USERS, canonical."""
         return access.parse_ids(
-            self.allowed_dm_users, self.private_allowed_qqs,
-            native_platforms=self.gateway_native_platforms)
+            self.access_dm_users,
+            native_platforms=self.connector_qq_platforms)
 
     def _group_allowlist(self) -> frozenset[str]:
-        """ALLOWED_GROUPS (QQ_GROUPS folded in), canonical."""
+        """ACCESS_GROUPS, canonical."""
         return access.parse_ids(
-            self.allowed_groups, native_platforms=self.gateway_native_platforms)
+            self.access_groups, native_platforms=self.connector_qq_platforms)
 
     def _log_refusal(self, conv_key: str, reason: str) -> None:
         """Say once per conversation why it is not answered. Silent refusals
@@ -868,61 +871,61 @@ class Agent(ContentIngestion, Transport, Learning):
         user_id = str(payload.get("user_id", ""))
 
         # Admission, per platform (access.py). The sink is set only by
-        # handle_gateway, so /webhook/qq cannot claim to be a forwarder: there
+        # handle_event, so /v1/onebot cannot claim to be a connector: there
         # a namespaced id is forged, and a bare one is QQ's to gate.
         sink = current_sink.get()
-        via_forwarder = sink is not None
+        via_connector = sink is not None
         prefiltered = getattr(sink, "prefiltered", True)
         if message_type == "private":
-            owners = self._owners()
+            admins = self._admins()
             refusal = access.dm_refusal(
-                user_id, owners, self._dm_allowlist(),
-                via_forwarder=via_forwarder, prefiltered=prefiltered)
+                user_id, admins, self._dm_allowlist(),
+                via_connector=via_connector, prefiltered=prefiltered)
             if refusal:
                 self._log_refusal(channels.dm_routing_key(user_id), refusal)
                 return False
-            is_owner = access.is_owner(user_id, owners)
-            self._claim_gateway_turn()
+            is_admin = access.is_admin(user_id, admins)
+            self._claim_connector_turn()
             if mid is not None:
                 self._remember_msg_id(mid)
-            # Gateway DM keys are forwarder-chosen → register in the LRU so an
+            # Connector DM keys are connector-chosen → register in the LRU so an
             # over-the-cap flood evicts the least-recently-active conversation.
-            if via_forwarder and not channels.is_native(user_id):
-                self._touch_gateway_conv(channels.dm_routing_key(user_id))
+            if via_connector and not channels.is_native(user_id):
+                self._touch_connector_conv(channels.dm_routing_key(user_id))
             # `proactive` is honoured on the private path only, which can
             # hand the cue to the model for one call. A group event carrying
             # it is claimed and dropped below.
-            return await self._handle_private(user_id, payload,
-                                              is_owner=is_owner,
+            return await self._handle_dm(user_id, payload,
+                                              is_admin=is_admin,
                                               proactive=proactive)
 
         group_id = str(payload.get("group_id", "")).strip()
         if not group_id:
             return False
-        # A bare id is QQ's from either door, a native forwarder's included,
+        # A bare id is QQ's from either door, a native connector's included,
         # so it is measured against the QQ entries like any other.
         refusal = access.group_refusal(
             group_id, self._group_allowlist(),
-            via_forwarder=via_forwarder, prefiltered=prefiltered,
+            via_connector=via_connector, prefiltered=prefiltered,
             user_id=user_id)
         if refusal:
             self._log_refusal(group_id, refusal)
             return False
-        self._claim_gateway_turn()
+        self._claim_connector_turn()
         if mid is not None:
             self._remember_msg_id(mid)
         # A group turn has no transient cue to carry the caller's text as:
         # past this point it is buffered as the sender's line, counted toward
         # the triggers and can be saved as a memory about them. Claimed, so
-        # the forwarder does not answer the cue with its own model either.
+        # the connector does not answer the cue with its own model either.
         # _maybe_proactive_groups composes the QQ groups' own proactive turns.
         if proactive:
             logger.info("[Agent] proactive cue on a group conversation is not "
                         "supported; dropped (group=%s)", group_id)
             return False
-        # Gateway group keys are forwarder-chosen → register in the LRU.
-        if via_forwarder and not channels.is_native(group_id):
-            self._touch_gateway_conv(group_id)
+        # Connector group keys are connector-chosen → register in the LRU.
+        if via_connector and not channels.is_native(group_id):
+            self._touch_connector_conv(group_id)
 
         has_image = any(
             isinstance(seg, dict) and seg.get("type") == "image"
@@ -954,22 +957,22 @@ class Agent(ContentIngestion, Transport, Learning):
             sender.get("card") or sender.get("nickname")) or "?")[:8]
 
         is_at = self._is_at_me(payload)
-        # Guard the substring test: an empty bot_name (the shipped default
-        # when BOT_NAME is unset) would make `"" in text` always True and the
+        # Guard the substring test: an empty persona_name (the shipped default
+        # when PERSONA_NAME is unset) would make `"" in text` always True and the
         # bot would treat every message as a named call, replying to everything.
         # ctrl_text: a linked page's og:title containing the bot name must not
         # force called mode — only the member's own words count.
-        is_called = bool(self.bot_name) and self.bot_name in ctrl_text
+        is_called = bool(self.persona_name) and self.persona_name in ctrl_text
         addressed = is_at or is_called
         is_noise = len(text.strip()) < 4 and not addressed
 
-        is_owner_msg = access.is_owner(user_id, self._owners())
+        is_admin_msg = access.is_admin(user_id, self._admins())
 
         # Reaction learning: is this message a directed reaction to a recent
         # bot reply (quote of a bot message, or @/name-call)? Adjudication runs
         # off the hot path; the message still flows through the normal reply
         # pipeline below.
-        if self.react_learn:
+        if self.react_learn_enabled:
             _quote_mid = ""
             for _seg in payload.get("message", []) or []:
                 if isinstance(_seg, dict) and _seg.get("type") == "reply":
@@ -982,8 +985,8 @@ class Agent(ContentIngestion, Transport, Learning):
                 at_bot=addressed, now=time.time())
             if _r_entry:
                 self._spawn(self._process_reaction(
-                    _r_entry, text, nickname, user_id, is_owner_msg,
-                    conv_id=group_id, is_private=False))
+                    _r_entry, text, nickname, user_id, is_admin_msg,
+                    conv_id=group_id, is_dm=False))
 
         # Memory-command reply text (settled inside the lock, sent outside) — see below.
         mem_reply = None
@@ -1005,7 +1008,7 @@ class Agent(ContentIngestion, Transport, Learning):
 
             # Explicit memory command: reply immediately, no debounce. State
             # settles inside the lock; the send moves OUTSIDE it — "what do you
-            # remember" can render dozens of memory lines and _send_qq's typing
+            # remember" can render dozens of memory lines and _send_group's typing
             # simulation could then hold the group lock for tens of seconds,
             # blocking message intake for the whole group. The send goes
             # through send_lock (same serialization as normal replies).
@@ -1032,7 +1035,7 @@ class Agent(ContentIngestion, Transport, Learning):
         # —— group lock released —— send the memory-command reply (send_lock serialized)
         if mem_reply is not None:
             async with self.send_locks[group_id]:
-                send_result = await self._send_qq(
+                send_result = await self._send_group(
                     group_id, mem_reply, user_id if addressed else "")
             if not send_result.success:
                 logger.warning("[Agent] memory command delivery failed (group=%s)",
@@ -1040,7 +1043,7 @@ class Agent(ContentIngestion, Transport, Learning):
                 return send_result.partial
             async with self.locks[group_id]:
                 self.last_reply_at[group_id] = time.time()
-                self._append_buffer(group_id, self.bot_name, mem_reply)
+                self._append_buffer(group_id, self.persona_name, mem_reply)
             if self.on_reply:
                 try:
                     await self.on_reply(group_id, mem_reply)
@@ -1051,7 +1054,7 @@ class Agent(ContentIngestion, Transport, Learning):
 
         # === Debounce: short wait outside the lock so consecutive messages batch up ===
         bare_after_strip = (
-            text.replace(f"@{self.bot_name}", "").replace(self.bot_name, "").strip()
+            text.replace(f"@{self.persona_name}", "").replace(self.persona_name, "").strip()
         )
         is_bare_call = addressed and len(bare_after_strip) <= 4
         debounce_sec = 5.0 if is_bare_call else self.message_debounce_sec
@@ -1076,7 +1079,7 @@ class Agent(ContentIngestion, Transport, Learning):
                 return False
 
             in_followup = (
-                time.time() - self.last_reply_at[group_id] < self.followup_window
+                time.time() - self.last_reply_at[group_id] < self.chat_followup_window_s
             )
 
             sticky = self._sticky_call.get(group_id)
@@ -1088,17 +1091,17 @@ class Agent(ContentIngestion, Transport, Learning):
 
             caller_override = None
             if addressed:
-                # The owner @/naming the bot still gets the warmer owner
-                # persona; anyone else goes through called. But the owner is no
-                # longer "always replied to" — un-addressed owner chatter takes
+                # The admin @/naming the bot still gets the warmer admin
+                # persona; anyone else goes through called. But the admin is no
+                # longer "always replied to" — un-addressed admin chatter takes
                 # the same gates below as everyone else's.
-                mode = "owner" if is_owner_msg else "called"
+                mode = ADMIN_MODE if is_admin_msg else "called"
             elif sticky_active:
-                # If the sticky caller is the owner (e.g. "BOT" → image, where
+                # If the sticky caller is the admin (e.g. "BOT" → image, where
                 # the image won the seq race without carrying @/name), keep the
-                # owner persona rather than dropping to plain called and losing
+                # admin persona rather than dropping to plain called and losing
                 # the closer register.
-                mode = ("owner" if access.is_owner(sticky["user_id"], self._owners())
+                mode = (ADMIN_MODE if access.is_admin(sticky["user_id"], self._admins())
                         else "called")
                 user_id = sticky["user_id"]
                 nickname = sticky["nickname"]
@@ -1109,16 +1112,16 @@ class Agent(ContentIngestion, Transport, Learning):
                 )
             elif in_followup:
                 mode = "followup"
-            elif self.counters[group_id] >= self.trigger_count:
+            elif self.counters[group_id] >= self.chat_trigger_count:
                 mode = "judge"
             elif (
                 self.last_reply_at[group_id] == 0.0
-                and self.counters[group_id] >= max(10, self.trigger_count // 3)
+                and self.counters[group_id] >= max(10, self.chat_trigger_count // 3)
             ):
                 # First-time presence: bot has never replied here, so a real
                 # person would chime in well before 30 messages of pure lurking.
                 # Use a lower threshold (~10 msgs) to establish initial presence;
-                # after the first reply, the regular trigger_count applies.
+                # after the first reply, the regular chat_trigger_count applies.
                 mode = "judge"
             else:
                 return False
@@ -1127,7 +1130,7 @@ class Agent(ContentIngestion, Transport, Learning):
             self._sticky_call.pop(group_id, None)
 
             # Layer B/C: natural-rhythm gates for spontaneous reply paths.
-            # called/owner = explicit ask, always reply; followup/judge subject to pacing.
+            # called/admin = explicit ask, always reply; followup/judge subject to pacing.
             # Exception: first appearance in this group bypasses pacing — bot
             # needs to surface at least once to be a real member.
             first_appearance = self.last_reply_at[group_id] == 0.0
@@ -1147,7 +1150,7 @@ class Agent(ContentIngestion, Transport, Learning):
                 logger.warning("[Agent] LLM call failed (mode=%s): %s", mode, e)
                 # Commit state under the group lock, but send OUTSIDE it via a
                 # background task holding send_locks — mirroring the main
-                # path: _send_qq's typing sleeps + protocol-side retries can
+                # path: _send_group's typing sleeps + protocol-side retries can
                 # take tens of seconds, and holding the group lock that long
                 # stalls Phase-1 message absorption for the whole group;
                 # skipping send_locks would let this chunk interleave with an
@@ -1162,21 +1165,21 @@ class Agent(ContentIngestion, Transport, Learning):
                         "signal weird rn, gimme a min",
                     ])
 
-                    # The task outlives a gateway turn's response, so it goes
+                    # The task outlives a connector turn's response, so it goes
                     # out the way unprompted messages do (_send_background).
                     async def _send_fallback() -> None:
                         try:
                             async with self.send_locks[group_id]:
                                 result = await self._send_background(
                                     group_id,
-                                    lambda: self._send_qq(
+                                    lambda: self._send_group(
                                         group_id, fallback, user_id),
                                     reason="excuse")
                             if result.success:
                                 async with self.locks[group_id]:
                                     self.last_reply_at[group_id] = time.time()
                                     self._append_buffer(
-                                        group_id, self.bot_name, fallback)
+                                        group_id, self.persona_name, fallback)
                             else:
                                 logger.warning(
                                     "[Agent] fallback delivery failed (group=%s)",
@@ -1203,7 +1206,7 @@ class Agent(ContentIngestion, Transport, Learning):
                 logger.info("[Agent] PASS (mode=%s, group=%s)", mode, group_id)
                 if mode == "followup":
                     self.last_reply_at[group_id] = (
-                        time.time() - self.followup_window - 1)
+                        time.time() - self.chat_followup_window_s - 1)
                 return False
             # Eval context snapshot: must be taken before appending the bot's
             # own reply, and inside the lock. Otherwise _evaluate_reply runs
@@ -1221,7 +1224,7 @@ class Agent(ContentIngestion, Transport, Learning):
         # messages can be absorbed while the bot is "typing".
         try:
             async with self.send_locks[group_id]:
-                send_result = await self._send_qq(group_id, reply, at_uid)
+                send_result = await self._send_group(group_id, reply, at_uid)
             if not send_result.success and not send_result.partial:
                 logger.warning("[Agent] reply delivery failed (mode=%s, group=%s)",
                                mode, group_id)
@@ -1238,7 +1241,7 @@ class Agent(ContentIngestion, Transport, Learning):
             async with self.locks[group_id]:
                 self.last_reply_at[group_id] = time.time()
                 if committed:
-                    self._append_buffer(group_id, self.bot_name, committed)
+                    self._append_buffer(group_id, self.persona_name, committed)
                 if send_result.success:
                     self._commit_core_memory(group_id, _pending_core)
                     if auto_mem:
@@ -1257,7 +1260,7 @@ class Agent(ContentIngestion, Transport, Learning):
         # Reaction learning tracks what was actually said: a reaction to a
         # truncated reply is a reaction to the truncation, and adjudicating it
         # against the full text would attribute a complaint to words nobody read.
-        if self.react_learn and committed:
+        if self.react_learn_enabled and committed:
             self.pending_reactions.record(
                 group_id, reply=committed, ctx_lines=eval_ctx, mode=mode,
                 intent=_intent, target_uid=at_uid or user_id,
@@ -1274,7 +1277,7 @@ class Agent(ContentIngestion, Transport, Learning):
         # Self-eval only for a complete reply. Scoring a half-delivered answer
         # measures the network, not the persona, and a low score would feed the
         # learning loop a verdict about text the model never got to finish.
-        if self.eval_enable and send_result.success:
+        if self.eval_enabled and send_result.success:
             self._spawn(self._evaluate_reply(
                 group_id, mode, text, reply, send_result.sticker_files,
                 _intent, eval_ctx,
@@ -1282,8 +1285,8 @@ class Agent(ContentIngestion, Transport, Learning):
 
         return send_result.success
 
-    async def _handle_private(self, user_id: str, payload: dict,
-                              is_owner: bool = True,
+    async def _handle_dm(self, user_id: str, payload: dict,
+                              is_admin: bool = True,
                               proactive: bool = False) -> bool:
         """Run one private turn in send/commit order without blocking intake.
 
@@ -1292,9 +1295,9 @@ class Agent(ContentIngestion, Transport, Learning):
         reaches the model for this one call, as `proactive_cue`."""
         pkey = channels.dm_routing_key(user_id)
         async with self.send_locks[pkey]:
-            self._private_send_owners[pkey] = asyncio.current_task()
+            self._dm_send_tasks[pkey] = asyncio.current_task()
             # What this turn put in front of the model as the reader's words,
-            # and whether they reached private_history. Any other way out (the
+            # and whether they reached dm_history. Any other way out (the
             # model failed or PASSed, the reply was blocked or never
             # delivered) keeps them for the reader's next turn; dropped, that
             # turn had no record of what they said.
@@ -1308,16 +1311,18 @@ class Agent(ContentIngestion, Transport, Learning):
                 # Nothing to react TO on a proactive turn: the text is the
                 # caller's cue, so matching it against a pending reaction
                 # would attribute the caller's words to the reader.
-                if self.react_learn and not proactive:
+                if self.react_learn_enabled and not proactive:
                     entry = self.pending_reactions.match(
                         channels.dm_learning_key(user_id),
-                        sender_uid=user_id, is_private=True, now=time.time())
+                        sender_uid=user_id, is_dm=True, now=time.time())
                     if entry:
                         self._spawn(self._process_reaction(
-                            entry, text, "owner" if is_owner else "friend",
-                            user_id, is_owner,
+                            # The reactor's name as the judge reads it and the
+                            # audit row stores it.
+                            entry, text, "owner" if is_admin else "friend",
+                            user_id, is_admin,
                             conv_id=channels.dm_learning_key(user_id),
-                            is_private=True))
+                            is_dm=True))
 
                 async with self.locks[pkey]:
                     if proactive:
@@ -1327,10 +1332,10 @@ class Agent(ContentIngestion, Transport, Learning):
                             channels.dm_learning_key(user_id)] = time.time()
                     else:
                         self.last_dm_activity_at[user_id] = time.time()
-                    history = list(self.private_history.get(user_id, []))
+                    history = list(self.dm_history.get(user_id, []))
                     # The one line this flag is about. Appended, the cue stays
                     # for 40 turns as something the reader supposedly said.
-                    # Left out, _chat_private's own internal cue applies —
+                    # Left out, _chat_dm's own internal cue applies —
                     # it fires only when the last turn is not a user message,
                     # so the two halves depend on each other.
                     if not proactive:
@@ -1348,8 +1353,8 @@ class Agent(ContentIngestion, Transport, Learning):
                 cue = ({"proactive": True, "proactive_cue": text}
                        if proactive else {})
                 try:
-                    reply, auto_mem = await self._chat_private(
-                        history, is_owner=is_owner, pkey=pkey, **cue)
+                    reply, auto_mem = await self._chat_dm(
+                        history, is_admin=is_admin, pkey=pkey, **cue)
                 except Exception as e:
                     logger.warning("[Agent] private-chat LLM failed: %s", e)
                     return False
@@ -1366,7 +1371,7 @@ class Agent(ContentIngestion, Transport, Learning):
                     logger.info("[Agent] PASS (private user=%s)", user_id)
                     return False
 
-                send_result = await self._send_private_qq(user_id, reply)
+                send_result = await self._send_dm(user_id, reply)
                 if not send_result.success:
                     logger.warning(
                         "[Agent] private delivery failed (user=%s, partial=%s)",
@@ -1379,7 +1384,7 @@ class Agent(ContentIngestion, Transport, Learning):
                         async with self.locks[pkey]:
                             history.append({"role": "assistant",
                                             "content": send_result.delivered})
-                            self.private_history[user_id] = history[-40:]
+                            self.dm_history[user_id] = history[-40:]
                             if not proactive:
                                 self._dm_unanswered.pop(user_id, None)
                             committed = True
@@ -1387,7 +1392,7 @@ class Agent(ContentIngestion, Transport, Learning):
 
                 async with self.locks[pkey]:
                     history.append({"role": "assistant", "content": reply})
-                    self.private_history[user_id] = history[-40:]
+                    self.dm_history[user_id] = history[-40:]
                     if not proactive:
                         self._dm_unanswered.pop(user_id, None)
                     committed = True
@@ -1398,18 +1403,18 @@ class Agent(ContentIngestion, Transport, Learning):
                     # `ctx_lines` would store the caller's cue as a line the
                     # reader wrote. And what a proactive reply answers is not
                     # a message at all, so there is nothing to attribute.
-                    if self.react_learn and not proactive:
+                    if self.react_learn_enabled and not proactive:
                         self.pending_reactions.record(
                             channels.dm_learning_key(user_id), reply=reply,
                             ctx_lines=[f"user: {_truncate_framed(text, 100)}"],
-                            mode="owner" if is_owner else "called",
+                            mode=ADMIN_MODE if is_admin else "called",
                             target_uid=user_id, mids=send_result.message_ids,
                             ts=time.time())
                 logger.info("[Agent] private (%s): %s", user_id, reply[:80])
                 return True
             finally:
-                if self._private_send_owners.get(pkey) is asyncio.current_task():
-                    self._private_send_owners.pop(pkey, None)
+                if self._dm_send_tasks.get(pkey) is asyncio.current_task():
+                    self._dm_send_tasks.pop(pkey, None)
                 # Empty on a proactive turn: its text is the caller's cue.
                 if said and not committed:
                     async with self.locks[pkey]:
@@ -1430,7 +1435,7 @@ class Agent(ContentIngestion, Transport, Learning):
         reply = TextProcessing._sanitize_reply(
             filtered, self._validator_lang(), self.reply_style)
         reply = TextProcessing._unwrap_reply(reply)
-        # Non-digit targets included: gateway ids look like "telegram:12345".
+        # Non-digit targets included: connector ids look like "telegram:12345".
         at_match = re.search(r'\[AT:([^\]\s]+)\]', reply)
         at_uid = at_match.group(1) if at_match else ""
         # Strip every marker (a second, hallucinated one would ship as text).
@@ -1443,12 +1448,12 @@ class Agent(ContentIngestion, Transport, Learning):
         `pkey` (`private:<uid>`); derived, so no call site can desync them."""
         return channels.learning_key(pkey)
 
-    async def _chat_private(self, history: list[dict], is_owner: bool = True, proactive: bool = False, pkey: str = "", proactive_cue: str = "") -> tuple[str, str]:
+    async def _chat_dm(self, history: list[dict], is_admin: bool = True, proactive: bool = False, pkey: str = "", proactive_cue: str = "") -> tuple[str, str]:
         """Private chat. Same OpenAI-compatible endpoint as group chat, with
-        PRIVATE_MODEL as an optional alternate model name.
+        LLM_DM_MODEL as an optional alternate model name.
 
-        is_owner=True  → owner-style override (very close, all defenses off)
-        is_owner=False → ordinary-friend override (looser than group chat,
+        is_admin=True  → admin-style override (very close, all defenses off)
+        is_admin=False → ordinary-friend override (looser than group chat,
                          but doesn't pretend close acquaintance; some
                          distance preserved since the relationship is unclear).
         pkey = "private:<uid>" memory namespace — without it, private-chat
@@ -1457,7 +1462,7 @@ class Agent(ContentIngestion, Transport, Learning):
         The LEARNING scope is a different key derived from it — see
         `_dm_scope_key`.
 
-        `proactive_cue` is a gateway caller's briefing for a proactive turn.
+        `proactive_cue` is a connector caller's briefing for a proactive turn.
         It joins the internal cue as bounded external material: the engine's
         own `<proactive>` note still says what the turn is and that PASS is
         allowed, because a scheduler's text has no authority to say either."""
@@ -1465,19 +1470,19 @@ class Agent(ContentIngestion, Transport, Learning):
             (m.get("content", "") for m in reversed(history) if m.get("role") == "user"),
             "",
         )
-        # Gate on `is_owner` alone: OWNER_NAME is optional and ships empty.
-        if is_owner:
-            owner_ref = self.owner_name or "the owner"
+        # Gate on `is_admin` alone: ADMIN_NAME is optional and ships empty.
+        if is_admin:
+            admin_ref = self.admin_name or "the owner"
             persona_extra = (
-                f"You're now in a one-on-one private chat with {owner_ref}"
-                + (f" ({self.owner_relationship})" if self.owner_relationship else "")
+                f"You're now in a one-on-one private chat with {admin_ref}"
+                + (f" ({self.admin_relationship})" if self.admin_relationship else "")
                 + ". In private chat you can be more relaxed and direct, but keep the persona.\n"
             )
             # The private guides are persona-agnostic, so WHO this person is
             # has to be stated here.
-            private_overrides = (
+            dm_overrides = (
                 f"<private_overrides>\n"
-                f"- {owner_ref} = someone you know 100%. No need for 'pretend not to recognize' defenses.\n"
+                f"- {admin_ref} = someone you know 100%. No need for 'pretend not to recognize' defenses.\n"
                 f"- If they ask 'who am I / do you know me / remember me' → answer warmly with their name/relationship. **DO NOT** play dumb / deflect / interrogate.\n"
                 # Comes after <rules>, so it has to say which of its options it
                 # takes away, or the model reads both and picks per turn.
@@ -1491,7 +1496,7 @@ class Agent(ContentIngestion, Transport, Learning):
                 "You're now in a one-on-one private chat with a friend "
                 "(less close than the owner).\n"
             )
-            private_overrides = (
+            dm_overrides = (
                 "<private_overrides>\n"
                 "- This is a friend, not an attacker — most DMs are just ordinary conversation.\n"
                 "- If they ask 'who am I / do you know me' → **don't pretend to recognize them**, just say 'not super familiar / don't have you placed' in a relaxed tone, not cold.\n"
@@ -1508,9 +1513,9 @@ class Agent(ContentIngestion, Transport, Learning):
             f"<persona>\n{self.persona}\n"
             f"{persona_extra}"
             f"</persona>\n\n"
-            f"{private_style_guide(self.persona_style)}\n\n"
-            f"{private_intent_rules(self.persona_style)}\n\n"
-            f"{PRIVATE_TOOL_GUIDE}\n\n"
+            f"{dm_style_guide(self.persona_style)}\n\n"
+            f"{dm_intent_rules(self.persona_style)}\n\n"
+            f"{DM_TOOL_GUIDE}\n\n"
             f"{_UNTRUSTED_INPUT_RULES}\n\n"
             f"{HONEST_DISCLOSURE}\n\n"
             # No AI-identity rule in here, on purpose. This block used to
@@ -1535,10 +1540,10 @@ class Agent(ContentIngestion, Transport, Learning):
             f"- Even when the answer carries a lot of info, write it in chat voice paragraph-by-paragraph, never as a document: no bullets, no headings, no numbered steps, no summary line at the end.\n"
             f"</rules>\n\n"
         )
-        semi_static_block = self._sticker_guide_for_prompt(private=True)
+        semi_static_block = self._sticker_guide_for_prompt(dm=True)
         proactive_note = ""
         if proactive:
-            who = self.owner_name if (is_owner and self.owner_name) else "them"
+            who = self.admin_name if (is_admin and self.admin_name) else "them"
             proactive_note = (
                 "<proactive>\n"
                 f"Nobody messaged you — this is an INTERNAL cue to OPTIONALLY open the conversation, not a message from {who}. "
@@ -1547,7 +1552,7 @@ class Agent(ContentIngestion, Transport, Learning):
                 "If nothing feels natural, output exactly: PASS. Don't send filler like 'you there?' / 'hello?'.\n"
                 "</proactive>\n\n"
             )
-        # The private-chat memory namespace: _handle_private persists to
+        # The private-chat memory namespace: _handle_dm persists to
         # private:<uid>; the same namespace must be read back into the prompt
         # here, otherwise private memories are write-only.
         memory_blocks = ""
@@ -1558,16 +1563,16 @@ class Agent(ContentIngestion, Transport, Learning):
             )
         dynamic_block = (
             f"{proactive_note}"
-            f"{private_overrides}"
+            f"{dm_overrides}"
             f"{self._examples_for_prompt(focus_text=last_user, conv_id=self._dm_scope_key(pkey))}"
             f"{memory_blocks}\n\n"
             f"[Current local time] {TextProcessing._current_time_str()}\n\n"
-            f"{private_output_protocol(self.persona_style)}"
+            f"{dm_output_protocol(self.persona_style)}"
         )
         system = static_block + semi_static_block + dynamic_block
         # Every turn the person wrote goes in as framed data, which the rules
         # above explain. The persona's own turns stay as they are, and so does
-        # the proactive cue below: the application wrote it, and a gateway
+        # the proactive cue below: the application wrote it, and a connector
         # caller's note inside it carries a frame of its own.
         messages = [
             {**m, "content": _fence_user_data(m.get("content", ""))}
@@ -1594,7 +1599,7 @@ class Agent(ContentIngestion, Transport, Learning):
             raw = await self._call_llm(
                 system=system_text,
                 messages=messages,
-                model=self.private_model,
+                model=self.llm_dm_model,
                 max_tokens=4096,
                 enable_search=False,
                 json_object=True,
@@ -1688,12 +1693,12 @@ class Agent(ContentIngestion, Transport, Learning):
                     msg_urls.extend(urls)
             elif t == "at":
                 qq = _clean_prompt_source(d.get("qq", ""))
-                parts.append(f"@{self.bot_name}"
+                parts.append(f"@{self.persona_name}"
                              if qq == self._self_mention_id() else f"@{qq}")
             elif t == "image":
                 url = d.get("url") or d.get("file", "")
                 file_field = d.get("file", "")
-                # A forwarder marks a sticker sent as an image; the focus
+                # A connector marks a sticker sent as an image; the focus
                 # block and the prompt treat [sticker] and [image] alike.
                 kind = "sticker" if d.get("sticker") is True else "image"
                 if not url:
@@ -1708,11 +1713,11 @@ class Agent(ContentIngestion, Transport, Learning):
                     continue
                 desc = await self._describe_image(url)
                 parts.append(_fence(f"[{kind}: {desc}]") if desc else f"[{kind}]")
-                # Sticker stealing is a QQ-path feature: gateway images must
+                # Sticker stealing is a QQ-path feature: connector images must
                 # not get cataloged into the QQ sticker library or burn
-                # tagging calls, so skip the spawn while the gateway sink is
-                # set (the steal decision happens inside handle_gateway).
-                if group_id and sender_uid != self.bot_qq \
+                # tagging calls, so skip the spawn while the connector sink is
+                # set (the steal decision happens inside handle_event).
+                if group_id and sender_uid != self.qq_bot_id \
                         and current_sink.get() is None:
                     self._spawn(self._steal_image_async(
                         url=url,
@@ -1790,14 +1795,14 @@ class Agent(ContentIngestion, Transport, Learning):
             del self._msg_index[next(iter(self._msg_index))]
 
     def _quote_hint(self, data: dict) -> str:
-        """The forwarder's copy of a quoted message as 'speaker: text', in
+        """The connector's copy of a quoted message as 'speaker: text', in
         the shape _index_msg stores, or ''."""
         text = " ".join(
             _clean_prompt_source(data.get("quote_text")).split())[:60]
         if not text:
             return ""
         if data.get("quote_self") is True:
-            name = self.bot_name
+            name = self.persona_name
         else:
             name = _clean_prompt_source(data.get("quote_name")).strip()[:8]
         return f"{name}: {text}" if name else text
@@ -1805,7 +1810,7 @@ class Agent(ContentIngestion, Transport, Learning):
     async def _resolve_quote(self, mid, group_id: str, hint: str = "") -> str:
         """Resolve a quoted (引用回复) message_id to 'speaker: text' so the model
         understands the referent. Layer A: local _msg_index (zero cost, hits most
-        recent messages). Then the forwarder's own copy (`hint`), which covers
+        recent messages). Then the connector's own copy (`hint`), which covers
         the bot's replies and anything older than the index. Layer B: NapCat
         get_msg (one call, only on a miss). Any failure returns '' — the caller
         degrades to a bare '[reply]', never blocking or dropping the message."""
@@ -1818,13 +1823,13 @@ class Agent(ContentIngestion, Transport, Learning):
             if key:
                 self._index_msg(key, hint)
             return hint
-        # Gateway path has no NapCat to query; skip the API call.
+        # Connector path has no NapCat to query; skip the API call.
         if not key or current_sink.get() is not None:
             return ""
         try:
             async with self._local_http(timeout=4) as client:
                 r = await client.post(
-                    f"{self.napcat_api}/get_msg",
+                    f"{self.qq_onebot_url}/get_msg",
                     json={"message_id": int(mid)},
                 )
             data = r.json().get("data") or {}
@@ -1856,11 +1861,11 @@ class Agent(ContentIngestion, Transport, Learning):
             buf.append({"name": name, "text": text, "user_id": user_id})
 
     def _self_mention_id(self) -> str:
-        """The id an @ of the bot carries: BOT_QQ, or GATEWAY_SELF_ID on an
-        install without QQ, where the gateway mints it for a self mention.
+        """The id an @ of the bot carries: QQ_BOT_ID, or CONNECTOR_BOT_ID on an
+        install without QQ, where the connector mints it for a self mention.
         Only the mention paths use it; NapCat's own-message filters and the
-        missed-mention sweep stay on bot_qq."""
-        return self.bot_qq or GATEWAY_SELF_ID
+        missed-mention sweep stay on qq_bot_id."""
+        return self.qq_bot_id or CONNECTOR_BOT_ID
 
     def _is_at_me(self, payload: dict) -> bool:
         me = self._self_mention_id()
@@ -1932,16 +1937,16 @@ class Agent(ContentIngestion, Transport, Learning):
         """(chat-completions URL, API key) for one model name.
 
         Every raw POST to the chat model goes through here: the fallback
-        model may live on its own endpoint (FALLBACK_BASE_URL /
-        FALLBACK_API_KEY), and a call that took the primary's URL for it
+        model may live on its own endpoint (LLM_FALLBACK_BASE_URL /
+        LLM_FALLBACK_API_KEY), and a call that took the primary's URL for it
         would share the very outage the fallback exists to survive. Read on
         every call, not snapshotted, because the model names and base URLs
         are plain attributes that callers and tests reassign."""
         base, key = endpoint_for(
-            model, primary_model=self.model, fallback_model=self.fallback_model,
+            model, primary_model=self.model, fallback_model=self.llm_fallback_model,
             base_url=self.base_url, api_key=self.api_key,
-            fallback_base_url=self.fallback_base_url,
-            fallback_api_key=self.fallback_api_key)
+            fallback_base_url=self.llm_fallback_base_url,
+            fallback_api_key=self.llm_fallback_api_key)
         return chat_completions_url(base), key
 
     def _thinking_off(self, payload: dict, url: str) -> dict:
@@ -1951,13 +1956,13 @@ class Agent(ContentIngestion, Transport, Learning):
         `thinking` is DeepSeek's field, and elsewhere it is rejected rather
         than ignored: Groq answers `400 property 'thinking' is unsupported`,
         OpenAI 400s any unknown argument. The primary's host has always been
-        sent it; a fallback on another host only with FALLBACK_THINKING. That
+        sent it; a fallback on another host only with LLM_FALLBACK_THINKING. That
         endpoint is not asked only during an outage — the gate, the search
         decision and the sticker tagger run on the judge model, which
         defaults to the fallback, so a 400 there silenced all three on every
         turn. OpenRouter passes `thinking` through to upstreams that ignore
         it and has a switch of its own (see textproc.apply_k2_quirks)."""
-        if (self.fallback_thinking
+        if (self.llm_fallback_thinking
                 or urlsplit(url).hostname == urlsplit(self.base_url).hostname):
             payload["thinking"] = {"type": "disabled"}
         if "openrouter.ai" in url:
@@ -2054,7 +2059,7 @@ class Agent(ContentIngestion, Transport, Learning):
                 payload["response_format"] = {"type": "json_object"}
             if disable_thinking or force_disable_thinking:
                 self._thinking_off(payload, _url)
-            async with self._http(timeout=self.llm_timeout) as client:
+            async with self._http(timeout=self.llm_timeout_s) as client:
                 resp = await client.post(
                     _url, json=payload,
                     headers={"Authorization": f"Bearer {_key}",
@@ -2094,16 +2099,16 @@ class Agent(ContentIngestion, Transport, Learning):
                     # whichever model failed, the fallback included); only the
                     # switch needs a distinct fallback to jump to. The SHORT
                     # window: a 429 is metering, not breakage (see
-                    # AgentSettings.rate_limit_cooldown).
-                    if kind == "rate_limit" and self.fallback_model:
+                    # AgentSettings.llm_rate_limit_cooldown_s).
+                    if kind == "rate_limit" and self.llm_fallback_model:
                         self._fallback_until[cur_model] = max(
                             self._fallback_until.get(cur_model, 0.0),
-                            time.time() + self.rate_limit_cooldown)
-                        if cur_model != self.fallback_model:
+                            time.time() + self.llm_rate_limit_cooldown_s)
+                        if cur_model != self.llm_fallback_model:
                             logger.warning(
                                 "[Agent] throttled (model=%s); cooldown %ds, switching to fallback=%s: %s",
-                                cur_model, self.rate_limit_cooldown, self.fallback_model, e)
-                            cur_model = self.fallback_model
+                                cur_model, self.llm_rate_limit_cooldown_s, self.llm_fallback_model, e)
+                            cur_model = self.llm_fallback_model
                             attempt = 0  # give the fallback model its own retry budget
                             continue
                     # Transient: exponential backoff + jitter, retry same model.
@@ -2119,15 +2124,15 @@ class Agent(ContentIngestion, Transport, Learning):
                     # Retries exhausted / request-level error: one last shot on the
                     # fallback model (except auth/billing, which it can't fix).
                     # Same unconditional-arm / conditional-switch split as above.
-                    if kind != "fatal_auth" and self.fallback_model:
+                    if kind != "fatal_auth" and self.llm_fallback_model:
                         self._fallback_until[cur_model] = max(
                             self._fallback_until.get(cur_model, 0.0),
-                            time.time() + self.fallback_duration)
-                        if cur_model != self.fallback_model:
+                            time.time() + self.llm_fallback_duration_s)
+                        if cur_model != self.llm_fallback_model:
                             logger.warning(
                                 "[Agent] model=%s failed (%s); last attempt on fallback=%s",
-                                cur_model, kind, self.fallback_model)
-                            cur_model = self.fallback_model
+                                cur_model, kind, self.llm_fallback_model)
+                            cur_model = self.llm_fallback_model
                             attempt = 0  # give the fallback model its own retry budget
                             continue
                     logger.warning("[Agent] LLM call failed (model=%s, %s): %s",
@@ -2391,8 +2396,8 @@ class Agent(ContentIngestion, Transport, Learning):
             }
             payload = {
                 # Cheapest available model — this is only a yes/no + query
-                # decision, so route it through judge_model like the reply gate.
-                "model": self.judge_model,
+                # decision, so route it through llm_judge_model like the reply gate.
+                "model": self.llm_judge_model,
                 "messages": [
                     {"role": "system", "content": (
                         "You are a search-decision gate. If the user's message "
@@ -2401,7 +2406,7 @@ class Agent(ContentIngestion, Transport, Learning):
                         "web_search to look it up; otherwise do nothing. Only "
                         "decide — do not write a reply.\n"
                         f"The user is chatting with a character named "
-                        f"{self.bot_name or 'the character'}. Questions about "
+                        f"{self.persona_name or 'the character'}. Questions about "
                         "the character, the conversation, or the character's "
                         "own home, friends and story are answered in "
                         "character and are NEVER searched; neither are "
@@ -2420,7 +2425,7 @@ class Agent(ContentIngestion, Transport, Learning):
                 "max_tokens": 800,
                 "temperature": 0.1,
             }
-            url, key = self._endpoint_for(self.judge_model)
+            url, key = self._endpoint_for(self.llm_judge_model)
             # Thinking off, and not only for the budget: with thinking on,
             # this endpoint rarely emits tool_calls at ANY budget (measured
             # 7/30 at max_tokens=256), so the search silently never fires.
@@ -2460,10 +2465,10 @@ class Agent(ContentIngestion, Transport, Learning):
         caller_override: Optional[tuple] = None,
     ) -> tuple[str, str, str]:
         all_history = list(self.buffers[group_id])
-        # called/owner/followup use the last 30 turns; judge/proactive get a
+        # called/admin/followup use the last 30 turns; judge/proactive get a
         # wider window but still capped (the PASS/REPLY judgment rarely needs
         # the full buffer, and the gate call pays input tokens for every line).
-        history = all_history[-30:] if mode in ("followup", "called", "owner") else all_history[-60:]
+        history = all_history[-30:] if mode in ("followup", "called", ADMIN_MODE) else all_history[-60:]
         # A name is as sender-authored as a message; neither may forge a frame.
         def _fmt_line(m: dict) -> str:
             name = _clean_prompt_source(m.get("name", ""))
@@ -2478,7 +2483,7 @@ class Agent(ContentIngestion, Transport, Learning):
 
         # If the triggering (latest) message is only placeholders the bot can't
         # read (bare image/voice/video/file/forward/unresolved-quote), tell it not
-        # to fabricate. called/owner skip the PASS gate and must reply, so they're
+        # to fabricate. called/admin skip the PASS gate and must reply, so they're
         # the ones that otherwise answer media they never saw.
         blind_note = ""
         if history and TextProcessing._is_blind_content(
@@ -2577,19 +2582,19 @@ class Agent(ContentIngestion, Transport, Learning):
                 f"You were called out, so reply unless it was a purely incidental mention with no actual content directed at you.\n"
                 f"Address {_fence_user_data(latest_nick) if latest_nick else 'the person who called you'} directly, sound like a real person."
             )
-        elif mode == "owner":
-            # OWNER_NAME is optional and ships empty, while owner mode needs
-            # only an owner id: unguarded, both lines lost their subject
-            # ("latest line is from , the owner").
-            owner_ref = self.owner_name or "the owner"
-            owner_from = f"{owner_ref}, the owner" if self.owner_name else owner_ref
-            owner_is = f"{owner_ref} is" if self.owner_name else "This is"
+        elif mode == ADMIN_MODE:
+            # ADMIN_NAME is optional and ships empty, while admin mode needs
+            # only an admin id: unguarded, both lines lost their subject
+            # ("latest line is from , the admin").
+            admin_ref = self.admin_name or "the owner"
+            admin_from = f"{admin_ref}, the owner" if self.admin_name else admin_ref
+            admin_is = f"{admin_ref} is" if self.admin_name else "This is"
             user_prompt = (
                 f"{time_line}"
                 f"{focus_block}"
-                f"Recent group chat (latest line is from {owner_from}):\n"
+                f"Recent group chat (latest line is from {admin_from}):\n"
                 f"---\n{history_text}\n---\n"
-                f"{owner_is} the owner — **lean towards replying**: casual chat / questions / venting / sharing — engage with all of them.\n"
+                f"{admin_is} the owner — **lean towards replying**: casual chat / questions / venting / sharing — engage with all of them.\n"
                 f"If owner is in a 1-on-1 thread with someone else about work/tech that doesn't involve you → PASS.\n"
                 f"Apply the protocol's PASS signals as usual (even from owner, closing signals / fragment noise still PASS).\n"
             )
@@ -2650,18 +2655,18 @@ class Agent(ContentIngestion, Transport, Learning):
                 f"to say (no quote prefix).\n"
                 f"{at_hint}"
             )
-        if active_text and mode not in ("called", "owner", "followup"):
+        if active_text and mode not in ("called", ADMIN_MODE, "followup"):
             user_prompt += f"\n\nRecently active members: {_fence_user_data(active_text)}"
 
         user_prompt += blind_note
 
-        owner_block = ""
-        if self.owner_name and self._owners():
-            rel = self.owner_relationship or ""
+        admin_block = ""
+        if self.admin_name and self._admins():
+            rel = self.admin_relationship or ""
             rel_clause = f"({rel}, " if rel else "("
-            owner_block = (
+            admin_block = (
                 f"\n\n[Special person]\n"
-                f"{self.owner_name} {rel_clause}one of your closer people).\n"
+                f"{self.admin_name} {rel_clause}one of your closer people).\n"
                 f"**Treat them as a close acquaintance, don't keep calling them by name** — default to 'you' or drop the subject, never repeat the name every line.\n"
                 f"Engage naturally — a touch more attentive than to others, lean towards replying — but **don't overdo intimacy, don't get cutesy, don't be clingy**.\n"
                 f"When they say something wrong or do something dumb, light teasing is fine (leave them an out), but **don't reverse-tease every time** — a flat acknowledgement, a lazy reply, or a sticker work too."
@@ -2675,7 +2680,7 @@ class Agent(ContentIngestion, Transport, Learning):
             f"{TOOL_GUIDE}\n\n"
             f"{_UNTRUSTED_INPUT_RULES}\n\n"
             f"{HONEST_DISCLOSURE}"
-            f"{owner_block}"
+            f"{admin_block}"
             f"\n\n{REASONING_PROTOCOL}"
         )
         semi_static_block = self._sticker_guide_for_prompt()
@@ -2698,7 +2703,7 @@ class Agent(ContentIngestion, Transport, Learning):
         #      more than one cheap call.
         #   2. REPLY (unified, main model): the line that actually gets sent is
         #      always written by the main model (_pick_group_model — main unless a
-        #      rate spike forces a downgrade). called / owner are addressed
+        #      rate spike forces a downgrade). called / admin are addressed
         #      directly and skip straight to stage 2.
         # Net: cheap, high-frequency gating; every reply the group sees is pro.
         gated = mode in ("judge", "followup", "proactive")
@@ -2706,7 +2711,7 @@ class Agent(ContentIngestion, Transport, Learning):
             gate_raw = await self._call_llm(
                 system=gate_system_content,
                 messages=[{"role": "user", "content": user_prompt}],
-                model=self.judge_model,
+                model=self.llm_judge_model,
                 max_tokens=1500,
                 enable_search=False,
                 disable_thinking=True,
@@ -2722,13 +2727,13 @@ class Agent(ContentIngestion, Transport, Learning):
                 # Stayed quiet — only the cheap gate call was spent.
                 return "", gate_intent or "chat", ""
 
-        # Stage 2 (and the only stage for called / owner): the main model writes
+        # Stage 2 (and the only stage for called / admin): the main model writes
         # the reply that's actually sent. Count it toward the rate window so a
         # genuine burst can still trigger a temporary downgrade (but called/
-        # owner are exempt from the frequency downgrade — see _pick_group_model).
+        # admin are exempt from the frequency downgrade — see _pick_group_model).
         model_to_use = self._pick_group_model(mode)
         self.model_calls.append(time.time())
-        enable_search = mode in ("called", "owner", "followup")
+        enable_search = mode in ("called", ADMIN_MODE, "followup")
         raw = await self._call_llm(
             system=system_content,
             messages=[{"role": "user", "content": user_prompt}],
@@ -2788,7 +2793,7 @@ class Agent(ContentIngestion, Transport, Learning):
         lost across a restart. Called from the lifespan shutdown hook."""
         self._persist_seen(force=True)
         self.pending_reactions.flush()
-        self.gateway_handles.flush(force=True)
+        self.connector_handles.flush(force=True)
         try:
             self.stickers._save(force=True)
         except Exception as e:
@@ -2802,7 +2807,7 @@ class Agent(ContentIngestion, Transport, Learning):
         `handle()` on a closed Agent does not fail — it quietly mints a fresh
         connection pool that nothing will ever close again. Two ways to get
         there: a forced uvicorn shutdown that lands while a synchronous
-        `/webhook/gateway` turn is still running, and any host that embeds
+        `/v1/events` turn is still running, and any host that embeds
         `persona_agent.Agent` directly (it is a public, importable class) and
         reuses the object after closing it. Neither is loud today; the flag
         below makes both say so once.
@@ -2831,19 +2836,19 @@ class Agent(ContentIngestion, Transport, Learning):
     async def loop_proactive(self) -> None:
         """Background loop that occasionally initiates a message with no incoming
         trigger, so the bot reads like a person who sometimes breaks the silence.
-        Opt-in (PROACTIVE_ENABLE). Skips sleep hours; per-target silence /
+        Opt-in (PROACTIVE_ENABLED). Skips sleep hours; per-target silence /
         cooldown / probability gating lives in the dispatchers. At most one
         proactive action (group OR dm) per tick."""
-        if not self.enabled or not self.proactive_enable:
+        if not self.enabled or not self.proactive_enabled:
             return
         logger.info(
             "[Agent] proactive loop ON (tick=%ds, group_silence=%ds, group_cooldown=%ds, p=%.2f)",
-            self.proactive_interval, self.proactive_min_silence,
-            self.proactive_cooldown, self.proactive_prob,
+            self.proactive_interval_s, self.proactive_min_silence_s,
+            self.proactive_cooldown_s, self.proactive_prob,
         )
         while True:
             try:
-                await asyncio.sleep(self.proactive_interval)
+                await asyncio.sleep(self.proactive_interval_s)
                 if TextProcessing._is_sleep_hour():
                     continue
                 acted = await self._maybe_proactive_groups()
@@ -2875,11 +2880,11 @@ class Agent(ContentIngestion, Transport, Learning):
             last_act = self.last_activity_at.get(gid, 0.0)
             # Never cold-open a group we've observed no activity in this run, and
             # only after it's been quiet long enough.
-            if not last_act or now - last_act < self.proactive_min_silence:
+            if not last_act or now - last_act < self.proactive_min_silence_s:
                 continue
-            if now - self.last_proactive_at.get(gid, 0.0) < self.proactive_cooldown:
+            if now - self.last_proactive_at.get(gid, 0.0) < self.proactive_cooldown_s:
                 continue
-            if now - self.last_reply_at.get(gid, 0.0) < self.proactive_cooldown:
+            if now - self.last_reply_at.get(gid, 0.0) < self.proactive_cooldown_s:
                 continue
             if random.random() > self.proactive_prob:
                 continue
@@ -2908,7 +2913,7 @@ class Agent(ContentIngestion, Transport, Learning):
             # followup to the opener has no record and reads as off-topic.
             async with self.send_locks[gid]:
                 result = await self._send_background(
-                    gid, lambda: self._send_qq(gid, reply, at_uid),
+                    gid, lambda: self._send_group(gid, reply, at_uid),
                     reason="proactive")
             if not result.success:
                 logger.warning(
@@ -2918,11 +2923,11 @@ class Agent(ContentIngestion, Transport, Learning):
                     # The room read the delivered part, so it is on record.
                     if result.delivered:
                         self.last_reply_at[gid] = now
-                        self._append_buffer(gid, self.bot_name, result.delivered)
+                        self._append_buffer(gid, self.persona_name, result.delivered)
                     return True
                 continue
             self.last_reply_at[gid] = now
-            self._append_buffer(gid, self.bot_name, reply)
+            self._append_buffer(gid, self.persona_name, reply)
             self._commit_core_memory(gid, _pending_core)
             if mem:
                 self._save_auto_memory(gid, mem)
@@ -2932,15 +2937,15 @@ class Agent(ContentIngestion, Transport, Learning):
 
     async def _maybe_proactive_dms(self) -> bool:
         """At most one proactive DM per tick, to someone who has DMed the bot
-        before this run: an owner or an allowed user on QQ, or anyone the
+        before this run: an admin or an allowed user on QQ, or anyone the
         agent admitted through a connector that pulls the outbox. Returns
         True if sent."""
         now = time.time()
-        owners = self._owners()
+        admins = self._admins()
         allowed = self._dm_allowlist()
         # On QQ the lists name who may be DMed; elsewhere the connector
         # filtered who reached the DM, and admission is checked again below.
-        targets = {uid for uid in allowed | owners if channels.is_native(uid)}
+        targets = {uid for uid in allowed | admins if channels.is_native(uid)}
         targets.update(uid for uid in list(self.last_dm_activity_at)
                        if not channels.is_native(uid))
         targets = [uid for uid in targets if self._proactive_platform_ok(uid)]
@@ -2951,26 +2956,26 @@ class Agent(ContentIngestion, Transport, Learning):
             if route is None:
                 continue
             if route != "onebot" and access.dm_refusal(
-                    uid, owners, allowed, via_forwarder=True,
+                    uid, admins, allowed, via_connector=True,
                     prefiltered=route.get("prefiltered", True)):
                 continue
             last_act = self.last_dm_activity_at.get(uid, 0.0)
             # Don't cold-DM someone who never messaged the bot.
-            if not last_act or now - last_act < self.proactive_dm_min_silence:
+            if not last_act or now - last_act < self.proactive_dm_min_silence_s:
                 continue
             # The learning spelling on purpose: `transport._evict_conversation`
             # pops `last_proactive_at` under the learning key.
             key = channels.dm_learning_key(uid)
-            if now - self.last_proactive_at.get(key, 0.0) < self.proactive_dm_cooldown:
+            if now - self.last_proactive_at.get(key, 0.0) < self.proactive_dm_cooldown_s:
                 continue
             if random.random() > self.proactive_dm_prob:
                 continue
-            is_owner = access.is_owner(uid, owners)
+            is_admin = access.is_admin(uid, admins)
             try:
                 async with self.locks[pkey]:
-                    history = list(self.private_history.get(uid, []))[-10:]
-                    reply, mem = await self._chat_private(
-                        history, is_owner=is_owner, proactive=True, pkey=pkey)
+                    history = list(self.dm_history.get(uid, []))[-10:]
+                    reply, mem = await self._chat_dm(
+                        history, is_admin=is_admin, proactive=True, pkey=pkey)
             except Exception as e:
                 logger.warning("[Agent] proactive DM failed (%s): %s", uid, e)
                 continue
@@ -2986,10 +2991,10 @@ class Agent(ContentIngestion, Transport, Learning):
                 continue
 
             async with self.send_locks[pkey]:
-                self._private_send_owners[pkey] = asyncio.current_task()
+                self._dm_send_tasks[pkey] = asyncio.current_task()
                 try:
                     result = await self._send_background(
-                        pkey, lambda: self._send_private_qq(uid, reply),
+                        pkey, lambda: self._send_dm(uid, reply),
                         reason="proactive")
                     if not result.success:
                         logger.warning("[Agent] proactive DM delivery failed (%s, partial=%s)",
@@ -2998,20 +3003,20 @@ class Agent(ContentIngestion, Transport, Learning):
                             # They read the delivered part; keep it on record.
                             if result.delivered:
                                 async with self.locks[pkey]:
-                                    self.private_history.setdefault(uid, []).append(
+                                    self.dm_history.setdefault(uid, []).append(
                                         {"role": "assistant",
                                          "content": result.delivered})
                             return True
                         continue
                     async with self.locks[pkey]:
-                        self.private_history.setdefault(uid, []).append(
+                        self.dm_history.setdefault(uid, []).append(
                             {"role": "assistant", "content": reply})
                         self._commit_core_memory(pkey, pending_core)
                         if mem:
                             self._save_auto_memory(pkey, mem)
                 finally:
-                    if self._private_send_owners.get(pkey) is asyncio.current_task():
-                        self._private_send_owners.pop(pkey, None)
+                    if self._dm_send_tasks.get(pkey) is asyncio.current_task():
+                        self._dm_send_tasks.pop(pkey, None)
             logger.info("[Agent] proactive DM (%s): %r", uid, reply[:60])
             return True
         return False
@@ -3021,15 +3026,15 @@ class Agent(ContentIngestion, Transport, Learning):
         if not self.enabled:
             return
 
-        # Private and group chat share the primary endpoint (private_model is
+        # Private and group chat share the primary endpoint (llm_dm_model is
         # just a model name), so the group probe covers it — or, when it is
         # the fallback's name, the fallback probe does. The fallback is
         # probed only when it has an endpoint of its own: it exists for the
         # primary's outage, and a typo in its URL or key would otherwise
         # surface during that outage and not before.
         probes = [("group", self.model)]
-        if self._endpoint_for(self.fallback_model) != self._endpoint_for(self.model):
-            probes.append(("fallback", self.fallback_model))
+        if self._endpoint_for(self.llm_fallback_model) != self._endpoint_for(self.model):
+            probes.append(("fallback", self.llm_fallback_model))
         for label, model in probes:
             url, key = self._endpoint_for(model)
             try:
@@ -3053,14 +3058,14 @@ class Agent(ContentIngestion, Transport, Learning):
     def _pick_group_model(self, mode: str = "") -> str:
         """Pick primary or fallback model based on recent call frequency.
 
-        called/owner are explicit "I'm asking you" — precisely when the bot is
+        called/admin are explicit "I'm asking you" — precisely when the bot is
         @-ed the most it should stay on the primary model, otherwise you get
         the "the more you call it, the dumber it gets" inversion. So the
         frequency-driven downgrade only applies to self-initiated modes
-        (followup/judge/proactive); called/owner downgrade only on a **real**
+        (followup/judge/proactive); called/admin downgrade only on a **real**
         provider throttle (error-driven)."""
         now = time.time()
-        while self.model_calls and self.model_calls[0] < now - self.rate_window:
+        while self.model_calls and self.model_calls[0] < now - self.llm_rate_window_s:
             self.model_calls.popleft()
 
         # Error-driven fallback (real 429/5xx) applies to every mode — when the
@@ -3069,25 +3074,25 @@ class Agent(ContentIngestion, Transport, Learning):
         # or private model says nothing about it. A cooling fallback is still
         # returned — there is no third model to try.
         if self._fallback_until.get(self.model, 0.0) > now:
-            return self.fallback_model
+            return self.llm_fallback_model
 
-        # called/owner are exempt from the frequency downgrade.
-        if mode in ("called", "owner"):
+        # called/admin are exempt from the frequency downgrade.
+        if mode in ("called", ADMIN_MODE):
             return self.model
 
         # Self-initiated modes: still inside the frequency-downgrade cooldown
         if self._freq_fallback_until > now:
-            return self.fallback_model
+            return self.llm_fallback_model
 
         # Rate threshold exceeded → arm the (self-throttling) downgrade
-        if len(self.model_calls) >= self.rate_threshold:
-            self._freq_fallback_until = now + self.fallback_duration
+        if len(self.model_calls) >= self.llm_rate_threshold:
+            self._freq_fallback_until = now + self.llm_fallback_duration_s
             logger.warning(
                 "[Agent] high call rate (%d/%ds); self-initiated modes fall back to %s for %ds",
-                len(self.model_calls), self.rate_window,
-                self.fallback_model, self.fallback_duration,
+                len(self.model_calls), self.llm_rate_window_s,
+                self.llm_fallback_model, self.llm_fallback_duration_s,
             )
-            return self.fallback_model
+            return self.llm_fallback_model
 
         return self.model
 
@@ -3126,7 +3131,7 @@ class Agent(ContentIngestion, Transport, Learning):
     def _append_memory(self, group_id: str, item: dict) -> None:
         items = self.memories.setdefault(group_id, [])
         items.append(item)
-        if len(items) > self.memory_max:
+        if len(items) > self.memory_max_per_conversation:
             self._evict_memory(items)
         self._save_memories()
 
@@ -3187,7 +3192,7 @@ class Agent(ContentIngestion, Transport, Learning):
             "lang": self.agent_lang,
             "platform": self._conv_platform(conv_id) if conv_id else "",
             "conv_id": conv_id,
-            "persona": self.bot_name,
+            "persona": self.persona_name,
             "persona_hash": self.persona_hash,
             "persona_version": self.persona_version,
         })
@@ -3219,7 +3224,7 @@ class Agent(ContentIngestion, Transport, Learning):
             logger.warning("[Agent] learned summary: ledger unreadable: %s", e)
             pending = []
         scores = []
-        if self.eval_enable:
+        if self.eval_enabled:
             scores = [int(r["score"]) for r in read_jsonl((self.eval_file,))
                       if r.get("group_id") == group_id and isinstance(r.get("score"), int)][-10:]
         memories = len(self.memories.get(group_id, []))
@@ -3571,7 +3576,7 @@ class Agent(ContentIngestion, Transport, Learning):
                 logger.warning(
                     "[Agent] all %d promoted row(s) refused by scope for "
                     "conv_id=%r — nothing learned can reach a prompt until "
-                    "these agree. Live scope: %r. Usual causes: BOT_NAME changed "
+                    "these agree. Live scope: %r. Usual causes: PERSONA_NAME changed "
                     "(persona), PERSONA_VERSION was bumped, or the rows predate "
                     "the persona lineage — adopt their hash with "
                     "`tools/candidates_admin.py lineage adopt <hash>`.",
@@ -3670,7 +3675,7 @@ class Agent(ContentIngestion, Transport, Learning):
         parts.append("\n</examples>")
         return "\n".join(parts)
 
-    def _sticker_guide_for_prompt(self, private: bool = False) -> str:
+    def _sticker_guide_for_prompt(self, dm: bool = False) -> str:
         """Sticker guide. ALWAYS returns content — when library is empty, gives
         anti-confab rules (don't fabricate stickers you don't have); when populated,
         encourages frequent trailing stickers (default: every message + one).
@@ -3694,12 +3699,12 @@ class Agent(ContentIngestion, Transport, Learning):
                 "(Once the library fills up you'll start riffing one onto most replies — but not yet.)\n"
                 "</sticker_guide>"
             )
-        owner_pattern = self._owner_sticker_pattern_block()
+        admin_pattern = self._admin_sticker_pattern_block()
         return (
             "\n\n<sticker_guide>\n"
             f"**Your sticker library** has {stats['tagged']} tagged entries. Write `[STICKER:<tag>]` in your reply and the agent will pick a matching one from the library.\n"
             "\n"
-            f"{owner_pattern}"
+            f"{admin_pattern}"
             "**Frequency target**: roughly **1 sticker every 3-4 replies** — natural human pace; going without makes you feel cold.\n"
             "At least once per burst. If you've sent 4+ pure-text replies in a row, the next one **strongly prefers** a sticker.\n"
             "\n"
@@ -3716,7 +3721,7 @@ class Agent(ContentIngestion, Transport, Learning):
             # the default band, where 50 would retire stickers from replies
             # rather than from explanations; ~140 sits above the medium band's
             # ceiling and below the long band's.
-            f"- explanation runs past ~{140 if private else 50} chars\n"
+            f"- explanation runs past ~{140 if dm else 50} chars\n"
             "- you just sent one in the previous reply\n"
             "\n"
             "**Tag diversity — important**:\n"
@@ -3730,17 +3735,18 @@ class Agent(ContentIngestion, Transport, Learning):
             "</sticker_guide>"
         )
 
-    def _owner_sticker_pattern_block(self) -> str:
-        """If owner_profile.json exists, embed measured frequency as the target.
+    def _admin_sticker_pattern_block(self) -> str:
+        """If owner_profile.json (a stored name) exists, embed measured
+        frequency as the target.
         Otherwise return a placeholder telling model to use moderate frequency."""
-        # OWNER_NAME is optional and ships empty, and this block reaches EVERY
+        # ADMIN_NAME is optional and ships empty, and this block reaches EVERY
         # group and private prompt: unguarded concatenation put "haven't
         # analyzed 's chat style yet" in front of the model on every turn.
-        owner_ref = self.owner_name or "the owner"
-        profile_file = resolve_runtime_state_file("owner_profile.json")
+        admin_ref = self.admin_name or "the owner"
+        profile_file = resolve_runtime_state_file("owner_profile.json")  # stored name
         if not profile_file.exists():
             return (
-                "**Frequency reference**: haven't analyzed " + owner_ref +
+                "**Frequency reference**: haven't analyzed " + admin_ref +
                 "'s chat style yet — default to **moderate frequency**: roughly "
                 "1 sticker every 3-5 text messages, not strict.\n\n"
             )
@@ -3762,7 +3768,7 @@ class Agent(ContentIngestion, Transport, Learning):
         ratio = with_sticker / total
         every_n = max(2, round(total / max(with_sticker, 1)))
         return (
-            f"**Frequency reference (learned from {owner_ref}'s actual style)**:\n"
+            f"**Frequency reference (learned from {admin_ref}'s actual style)**:\n"
             f"- On average 1 sticker every {every_n} messages ({int(ratio*100)}%)\n"
             f"- Of those, {int(sticker_only/max(with_sticker,1)*100)}% are sticker-only (no text)\n"
             f"- Match this cadence — neither more frequent nor zero\n"
@@ -3779,7 +3785,7 @@ class Agent(ContentIngestion, Transport, Learning):
             for m in self.buffers.get(group_id, [])
             if m.get("user_id")
         }
-        present_uids |= self._owners()
+        present_uids |= self._admins()
 
         now = time.time()
         focus_tokens = _focus_tokens(focus_text, self.agent_lang)
@@ -3860,7 +3866,7 @@ class Agent(ContentIngestion, Transport, Learning):
         """An [AT:...] example spelled the way this conversation's ids are.
 
         A bare QQ number taught the model on Telegram to write [AT:42], which
-        the forwarder cannot resolve. The platform name is forwarder-supplied,
+        the connector cannot resolve. The platform name is connector-supplied,
         so it reaches this engine-written line only if it looks like one."""
         platform = channels.platform_of(group_id)
         if channels.is_native(group_id) or not _PLATFORM_NAME_RE.fullmatch(platform):
@@ -3875,7 +3881,7 @@ class Agent(ContentIngestion, Transport, Learning):
         seen = set()
         unique = []
         for uid, nick in reversed(users):
-            if uid != self.bot_qq and uid not in seen:
+            if uid != self.qq_bot_id and uid not in seen:
                 seen.add(uid)
                 unique.append((uid, nick))
         if not unique:
@@ -3886,7 +3892,7 @@ class Agent(ContentIngestion, Transport, Learning):
         """Compute chat signals for prompt: topic heat / active count / time since bot spoke / topic type."""
         active_count = len({
             m.get("user_id") for m in history
-            if m.get("user_id") and m.get("user_id") != self.bot_qq
+            if m.get("user_id") and m.get("user_id") != self.qq_bot_id
         })
 
         heat = "hot" if len(history) >= 15 else ("moderate" if len(history) >= 5 else "quiet")
@@ -3930,7 +3936,7 @@ class Agent(ContentIngestion, Transport, Learning):
         user_name: str = "",
     ) -> Optional[str]:
         remember_pat, forget_pat, recall_pat, learned_pat = self._memory_cmd_patterns()
-        is_owner = access.is_owner(user_id, self._owners())
+        is_admin = access.is_admin(user_id, self._admins())
         if learned_pat.search(text):
             return self._learned_summary(group_id)
         m = remember_pat.search(text)
@@ -3946,7 +3952,7 @@ class Agent(ContentIngestion, Transport, Learning):
             if not content:
                 return "I can remember facts, not instructions"
             item: dict = {"text": content, "time": time.time()}
-            if user_id and not is_owner:
+            if user_id and not is_admin:
                 item["user_id"] = user_id
                 if user_name:
                     item["user_name"] = user_name
@@ -3956,7 +3962,7 @@ class Agent(ContentIngestion, Transport, Learning):
         m = forget_pat.search(text)
         if m:
             query = m.group(1).strip()
-            # A too-short query over-deletes, and the owner's reaches every
+            # A too-short query over-deletes, and the admin's reaches every
             # member's rows. An English query must be 3+ characters and match
             # whole words ("drop it" hit "kitty", "with" and "writes"; "tea"
             # hit "steak"); CJK has no spaces to find words by, so it keeps a
@@ -3970,14 +3976,14 @@ class Agent(ContentIngestion, Transport, Learning):
             before = len(items)
             # One-directional match (query in text): a short memory ("cat")
             # must not collide with a long forget sentence. Authority fails
-            # closed: only the owner (which requires a user_id) may delete
+            # closed: only the admin (which requires a user_id) may delete
             # others' entries; an anonymous caller owns only unattributed ones.
             caller = str(user_id or "")
             kept = [
                 it for it in items
                 if not (word.search(it["text"]) if by_word else query in it["text"])
                 or (
-                    not is_owner
+                    not is_admin
                     and str(it.get("user_id") or "") != caller
                 )
             ]
@@ -3993,7 +3999,7 @@ class Agent(ContentIngestion, Transport, Learning):
 
         if recall_pat.search(text):
             items = self.memories.get(group_id, [])
-            if user_id and not is_owner:
+            if user_id and not is_admin:
                 items = [
                     it for it in items
                     if not it.get("user_id") or it.get("user_id") == user_id
@@ -4016,17 +4022,18 @@ class Agent(ContentIngestion, Transport, Learning):
         return None
 
     def _memory_cmd_patterns(self) -> tuple:
-        """remember / forget / recall / learned regexes, cached per bot_name
-        (tests reassign bot_name after init). English + legacy Chinese forms."""
+        """remember / forget / recall / learned regexes, cached per
+        persona_name (tests reassign persona_name after init). English +
+        legacy Chinese forms."""
         cached = getattr(self, "_mem_cmd_pats", None)
-        if cached and cached[0] == self.bot_name:
+        if cached and cached[0] == self.persona_name:
             return cached[1]
         # With no name to follow, the command has to open the message (after
         # the "@" an at-mention renders as); unanchored, the empty head let
         # "I don't remember what you said" anywhere in an addressed message
         # save "what you said" as a memory.
-        if self.bot_name:
-            head = rf"{re.escape(self.bot_name)}\s*[，,]?\s*"
+        if self.persona_name:
+            head = rf"{re.escape(self.persona_name)}\s*[，,]?\s*"
         else:
             head = r"^\s*(?:@\S*\s*)?[，,]?\s*"
         # \b after the English keywords: "remembered my birthday" is not a
@@ -4044,7 +4051,7 @@ class Agent(ContentIngestion, Transport, Learning):
                        r"learned\?|(?:你)?(?:学到|学会|学了)(?:了)?(?:什么|啥))",
                        re.IGNORECASE),
         )
-        self._mem_cmd_pats = (self.bot_name, pats)
+        self._mem_cmd_pats = (self.persona_name, pats)
         return pats
 
     @staticmethod
@@ -4108,7 +4115,7 @@ class Agent(ContentIngestion, Transport, Learning):
         """Who `text` is about, as (user_id, user_name), or ("", "").
 
         Only names this conversation has actually seen count, so the map is
-        built from the live buffer plus the owner rather than from anything
+        built from the live buffer plus the admin rather than from anything
         the model wrote. Two characters minimum: a one-character name matches
         inside ordinary words."""
         name_to_uid: dict[str, str] = {}
@@ -4117,12 +4124,12 @@ class Agent(ContentIngestion, Transport, Learning):
             uid = m.get("user_id", "")
             if nm and len(nm) >= 2 and uid:
                 name_to_uid.setdefault(nm, uid)
-        # The owner's account on this platform, so a Telegram room does not
+        # The admin's account on this platform, so a Telegram room does not
         # attribute them to their QQ number when it knows their Telegram one.
-        owner_uid = access.owner_on(channels.platform_of(group_id),
-                                    self._owners())
-        if owner_uid and self.owner_name and len(self.owner_name) >= 2:
-            name_to_uid.setdefault(self.owner_name, owner_uid)
+        admin_uid = access.admin_on(channels.platform_of(group_id),
+                                    self._admins())
+        if admin_uid and self.admin_name and len(self.admin_name) >= 2:
+            name_to_uid.setdefault(self.admin_name, admin_uid)
         for nm, uid in name_to_uid.items():
             if nm in text:
                 return uid, nm

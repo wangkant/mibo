@@ -25,7 +25,7 @@ from starlette.requests import ClientDisconnect
 from persona_agent import __version__, preflight
 from persona_agent.agent import Agent
 from persona_agent.config_env import env_bool, env_int, env_str
-from persona_agent.gateway import EVENT_KIND
+from persona_agent.connector import CONVERSATION_TYPES, EVENT_KIND
 from persona_agent.health import run_checks, all_critical_ok
 from persona_agent.outbox import parse_pull
 from persona_agent.paths import ROOT, runtime_dir
@@ -45,7 +45,7 @@ class RollingLogThatSurvivesAFailedRotation(RotatingFileHandler):
 
     Downgraded to a rollover that did not happen — the current file stays open
     and grows past `maxBytes` until some later attempt succeeds. An oversized
-    log is a nuisance; a missing one is why anyone set LOG_FILE.
+    log is a nuisance; a missing one is why anyone set SERVER_LOG_FILE.
     """
 
     def doRollover(self) -> None:
@@ -83,21 +83,21 @@ def _is_loopback_host(host: str) -> bool:
 
 def _validate_exposure_config(
     host: str,
-    webhook_secret: str,
-    gateway_token: str,
+    onebot_secret: str,
+    connector_token: str,
 ) -> None:
     """Refuse a network bind whose two event endpoints are not authenticated."""
     if _is_loopback_host(host):
         return
     missing = []
-    if not webhook_secret:
-        missing.append("WEBHOOK_SECRET")
-    if not gateway_token:
-        missing.append("GATEWAY_TOKEN")
+    if not onebot_secret:
+        missing.append("QQ_ONEBOT_SECRET")
+    if not connector_token:
+        missing.append("CONNECTOR_TOKEN")
     if missing:
         raise ValueError(
-            f"HOST={host!r} is not loopback; set {', '.join(missing)} "
-            "before exposing webhook endpoints"
+            f"SERVER_HOST={host!r} is not loopback; set {', '.join(missing)} "
+            "before exposing the event endpoints"
         )
 
 
@@ -126,7 +126,7 @@ def _credentialless_request_is_local(request) -> tuple[bool, str]:
 
     A loopback peer is not enough. A text/plain POST is a CORS "simple
     request", so any page the operator opens can send one to 127.0.0.1 with
-    no preflight and forge an event as OWNER_QQ; DNS rebinding lets such a
+    no preflight and forge an event as the admin; DNS rebinding lets such a
     page read the replies too; and a tunnel (cloudflared, frp, nginx) on the
     same host forwards the whole internet from 127.0.0.1. Each of those
     leaves a header that NapCat and the AstrBot plugin never send.
@@ -150,7 +150,7 @@ def _credentialless_request_is_local(request) -> tuple[bool, str]:
             "[main] refused a request to %s with no credential configured: "
             "its %s header says it came from a browser, another host name or "
             "a proxy. Local programs should call http://127.0.0.1; anything "
-            "else needs WEBHOOK_SECRET / GATEWAY_TOKEN set",
+            "else needs QQ_ONEBOT_SECRET / CONNECTOR_TOKEN set",
             request.url.path, reason)
     return False, reason
 
@@ -187,46 +187,46 @@ def _ct_equal(supplied: str, expected: str) -> bool:
 # where a new knob used to get lost.
 #
 # Bind loopback by default: NapCat posts events from localhost
-# (NAPCAT_API=http://127.0.0.1:3000), so the webhook never needs to be
-# world-exposed. Set HOST=0.0.0.0 only for a split deployment, and then set
-# WEBHOOK_SECRET so forged OneBot payloads (impersonating OWNER_QQ, poisoning
-# memory, burning tokens) can't reach /webhook/qq.
-HOST = env_str("HOST", "127.0.0.1")
-PORT = env_int("PORT", 8080, minimum=1, maximum=65535)
+# (QQ_ONEBOT_URL=http://127.0.0.1:3000), so the webhook never needs to be
+# world-exposed. Set SERVER_HOST=0.0.0.0 only for a split deployment, and then set
+# QQ_ONEBOT_SECRET so forged OneBot payloads (impersonating the admin, poisoning
+# memory, burning tokens) can't reach /v1/onebot.
+SERVER_HOST = env_str("SERVER_HOST", "127.0.0.1")
+SERVER_PORT = env_int("SERVER_PORT", 8080, minimum=1, maximum=65535)
 # Optional OneBot HMAC secret (NapCat httpClient `secret`). When set, every
-# /webhook/qq body must carry a matching `x-signature: sha1=<hex>` header.
-WEBHOOK_SECRET = env_str("WEBHOOK_SECRET")
-MAX_WEBHOOK_BODY_BYTES = env_int(
-    "MAX_WEBHOOK_BODY_BYTES", 8_000_000, minimum=1, maximum=64_000_000)
+# /v1/onebot body must carry a matching `x-signature: sha1=<hex>` header.
+QQ_ONEBOT_SECRET = env_str("QQ_ONEBOT_SECRET")
+SERVER_MAX_BODY_BYTES = env_int(
+    "SERVER_MAX_BODY_BYTES", 8_000_000, minimum=1, maximum=64_000_000)
 # uvicorn has no body-read timeout, and a webhook holds an admission slot
 # while it reads. Without a deadline, a peer that sends a Content-Length and
 # then one byte keeps that slot forever, and a few of them 429 every real
-# event. A forwarder on the same host sends its body in milliseconds.
+# event. A connector on the same host sends its body in milliseconds.
 BODY_READ_TIMEOUT_S = 30
-MAX_INFLIGHT_WEBHOOKS = env_int(
-    "MAX_INFLIGHT_WEBHOOKS", 64, minimum=1, maximum=4096)
+QQ_ONEBOT_MAX_INFLIGHT = env_int(
+    "QQ_ONEBOT_MAX_INFLIGHT", 64, minimum=1, maximum=4096)
 # A SEPARATE budget, because the two endpoints hold their slot for wildly
-# different spans. /webhook/qq hands its slot to a background task within
-# milliseconds; /webhook/gateway answers synchronously and holds one for the
+# different spans. /v1/onebot hands its slot to a background task within
+# milliseconds; /v1/events answers synchronously and holds one for the
 # entire turn (~12s, see transport.py). Sharing one counter meant a burst of
-# gateway turns 429'd the cheap, non-blocking QQ webhooks alongside them.
-# Defaults to MAX_INFLIGHT_WEBHOOKS, so an existing deployment keeps its
+# connector turns 429'd the cheap, non-blocking OneBot webhooks alongside them.
+# Defaults to QQ_ONEBOT_MAX_INFLIGHT, so an existing deployment keeps its
 # capacity and a blank line in .env means "same as above" — what changes is
 # that the two can no longer starve each other.
-MAX_INFLIGHT_GATEWAY = env_int(
-    "MAX_INFLIGHT_GATEWAY", MAX_INFLIGHT_WEBHOOKS, minimum=1, maximum=4096)
+CONNECTOR_MAX_INFLIGHT = env_int(
+    "CONNECTOR_MAX_INFLIGHT", QQ_ONEBOT_MAX_INFLIGHT, minimum=1, maximum=4096)
 # The outbox's own budget: a long-poll holds its slot for up to 30 s while
 # costing nothing, so it must never take a slot a turn needs. One pull per
 # connector is the normal load.
 MAX_INFLIGHT_OUTBOX = 16
 # Whether to build the agent at all. Off leaves the HTTP layer answering
 # health checks and accepting (then dropping) events.
-AGENT_ENABLE = env_bool("AGENT_ENABLE", True)
-# Gateway (platform-neutral forwarding): shared secret for /webhook/gateway
-# (blank = no auth), and how old a forwarded event may be before it is refused.
-GATEWAY_TOKEN = env_str("GATEWAY_TOKEN")
-GATEWAY_SOURCE_MAX_AGE_SECONDS = env_int(
-    "GATEWAY_SOURCE_MAX_AGE_SECONDS", 86_400, minimum=1, maximum=604_800)
+AGENT_ENABLED = env_bool("AGENT_ENABLED", True)
+# Connectors: shared secret for /v1/events and /v1/outbox (blank = no auth),
+# and how old a forwarded event may be before it is refused.
+CONNECTOR_TOKEN = env_str("CONNECTOR_TOKEN")
+CONNECTOR_MAX_EVENT_AGE_S = env_int(
+    "CONNECTOR_MAX_EVENT_AGE_S", 86_400, minimum=1, maximum=604_800)
 
 # ========== Logging ==========
 logger = logging.getLogger("bot")
@@ -247,7 +247,7 @@ def _configure_logging() -> None:
 
     # Conversation-adjacent logs are console-only by default. Operators who
     # explicitly opt into a file must choose its protected runtime path.
-    log_file = os.getenv("LOG_FILE", "").strip()
+    log_file = os.getenv("SERVER_LOG_FILE", "").strip()
     if not log_file:
         return
     try:
@@ -302,7 +302,7 @@ class AdmissionLimiter:
 
 
 class ReplayGuard:
-    """Bounded timestamped nonce cache for authenticated gateway envelopes."""
+    """Bounded timestamped nonce cache for authenticated connector envelopes."""
 
     def __init__(
         self,
@@ -359,12 +359,12 @@ class ReplayGuard:
             return False
         if len(self._seen) >= self.max_entries:
             # Evicting a still-fresh nonce re-opens its replay window, so the
-            # cap is a hard refusal — which means a busy forwarder can hit a
-            # cliff where EVERY gateway event 403s as "replayed", and that is
-            # indistinguishable from a bad token unless it is said out loud.
+            # cap is a hard refusal — which means a busy connector can hit a
+            # cliff where EVERY connector request 403s as "replayed", and that
+            # is indistinguishable from a bad token unless it is said out loud.
             logger.error(
-                "[main] gateway replay guard full (%d nonces live within %ds) "
-                "— rejecting all gateway events until the window drains; "
+                "[main] connector replay guard full (%d nonces live within %ds) "
+                "— rejecting all connector requests until the window drains; "
                 "raise the cap if this is legitimate traffic",
                 len(self._seen), self.ttl_seconds)
             if changed:
@@ -372,7 +372,7 @@ class ReplayGuard:
             return False
         if len(self._seen) >= self.max_entries * 4 // 5:
             logger.warning(
-                "[main] gateway replay guard at %d/%d nonces",
+                "[main] connector replay guard at %d/%d nonces",
                 len(self._seen), self.max_entries)
         self._seen[nonce] = timestamp
         try:
@@ -388,7 +388,7 @@ class ReplayGuard:
         return True
 
 
-def _verify_gateway_envelope(
+def _verify_envelope(
     body: bytes,
     headers,
     token: str,
@@ -399,10 +399,10 @@ def _verify_gateway_envelope(
     """Verify bearer token plus HMAC-signed timestamp/nonce/body envelope."""
     if not token:
         return True
-    supplied_token = headers.get("x-gateway-token", "")
-    timestamp_raw = headers.get("x-gateway-timestamp", "")
-    nonce = headers.get("x-gateway-nonce", "")
-    supplied_signature = headers.get("x-gateway-signature", "")
+    supplied_token = headers.get("x-personagent-token", "")
+    timestamp_raw = headers.get("x-personagent-timestamp", "")
+    nonce = headers.get("x-personagent-nonce", "")
+    supplied_signature = headers.get("x-personagent-signature", "")
     if (not _ct_equal(supplied_token, token)
             or not timestamp_raw or not nonce or len(nonce) > 128):
         return False
@@ -418,22 +418,24 @@ def _verify_gateway_envelope(
         token.encode("utf-8"), mac_input, hashlib.sha256).hexdigest()
     if not _ct_equal(supplied_signature, expected):
         return False
-    guard = replay_guard or _gateway_replay
+    guard = replay_guard or _connector_replay
     return guard.accept(nonce, timestamp, int(time.time()) if now is None else now)
 
 
-def _validate_event_payload(payload: dict, *, gateway: bool) -> bool:
+def _validate_event_payload(payload: dict, *, connector: bool) -> bool:
     """Validate the stable identity fields required for deduplication."""
     if not isinstance(payload, dict):
         return False
-    if gateway:
+    if connector:
         required = (
-            "platform", "message_type", "user_id", "message_id",
-            "source_timestamp",
+            "platform", "conversation_type", "sender_id", "message_id",
+            "sent_at",
         )
         if any(payload.get(key) in (None, "") for key in required):
             return False
-        if payload.get("message_type") == "group" and payload.get(
+        if payload.get("conversation_type") not in CONVERSATION_TYPES:
+            return False
+        if payload.get("conversation_type") == "group" and payload.get(
                 "conversation_id") in (None, ""):
             return False
         return isinstance(payload.get("segments", []), list)
@@ -463,14 +465,14 @@ def _event_is_fresh(
     return abs(current - event_time) <= max(1, int(max_age_seconds))
 
 
-def _gateway_event_is_fresh(
+def _connector_event_is_fresh(
     payload: dict,
     *,
     now: int | None = None,
-    max_age_seconds: int = GATEWAY_SOURCE_MAX_AGE_SECONDS,
+    max_age_seconds: int = CONNECTOR_MAX_EVENT_AGE_S,
 ) -> bool:
-    """Validate source-event age independently of forwarding-envelope age."""
-    return _event_is_fresh(payload, "source_timestamp", now=now,
+    """Validate the event's own age independently of the envelope's."""
+    return _event_is_fresh(payload, "sent_at", now=now,
                            max_age_seconds=max_age_seconds)
 
 
@@ -485,10 +487,11 @@ def _onebot_event_is_fresh(
                            max_age_seconds=max_age_seconds)
 
 
-_webhook_admission = AdmissionLimiter(MAX_INFLIGHT_WEBHOOKS)
-_gateway_admission = AdmissionLimiter(MAX_INFLIGHT_GATEWAY)
+_onebot_admission = AdmissionLimiter(QQ_ONEBOT_MAX_INFLIGHT)
+_connector_admission = AdmissionLimiter(CONNECTOR_MAX_INFLIGHT)
 _outbox_admission = AdmissionLimiter(MAX_INFLIGHT_OUTBOX)
-_gateway_replay = ReplayGuard(
+# A file name from a released version: the nonces in it stay valid.
+_connector_replay = ReplayGuard(
     state_file=runtime_dir() / "gateway_nonces.json")
 
 
@@ -502,8 +505,8 @@ def _error(status: int, code: str, message: str, *,
 
     `error` stays exactly what it was — a sentence for a human reading a log.
     `code` is the stable half, and it exists because the prose is not
-    actionable: `/webhook/gateway` alone answers 403 for a peer that is not
-    allowed, an envelope that failed verification, and a source event that is
+    actionable: `/v1/events` alone answers 403 for a peer that is not
+    allowed, an envelope that failed verification, and an event that is
     too old, and the operator's next step differs for each (fix the
     allowlist / rotate the token / fix NTP). A client cannot branch on an
     English sentence, and the sentences are free to be reworded.
@@ -517,7 +520,7 @@ def _error(status: int, code: str, message: str, *,
 
 
 def _mark_deprecated(response: JSONResponse) -> JSONResponse:
-    """Stamp a response from the deprecated `/webhook/qq` ingress.
+    """Stamp a response from the deprecated `/v1/onebot` ingress.
 
     Applied at every return point rather than only the success one, so a
     branch added later cannot silently omit it. No `Sunset`: the CHANGELOG
@@ -553,7 +556,7 @@ async def _read_webhook_body(request: Request) -> bytes | JSONResponse:
     """
     try:
         return await asyncio.wait_for(
-            _read_body_limited(request, MAX_WEBHOOK_BODY_BYTES),
+            _read_body_limited(request, SERVER_MAX_BODY_BYTES),
             BODY_READ_TIMEOUT_S)
     except RequestBodyTooLarge:
         return _error(413, "body_too_large", "request body too large")
@@ -599,9 +602,9 @@ async def lifespan(app: FastAPI):
     # Reported, never fatal: a deployment that is 90% configured should start
     # and tell you about the other 10%.
     preflight.log_findings(preflight.check_config())
-    _validate_exposure_config(HOST, WEBHOOK_SECRET, GATEWAY_TOKEN)
+    _validate_exposure_config(SERVER_HOST, QQ_ONEBOT_SECRET, CONNECTOR_TOKEN)
     runtime_lock = None
-    if AGENT_ENABLE:
+    if AGENT_ENABLED:
         # Agent construction reads legacy root-level state as well as runtime
         # projections, so claim the deployment before touching either.
         runtime_lock = RuntimeInstanceLock(ROOT)
@@ -618,8 +621,8 @@ async def lifespan(app: FastAPI):
         _spawn(agent.probe_models())
         _spawn(agent.check_missed_mentions())
         _spawn(agent.loop_check_missed())
-        _spawn(agent.loop_proactive())  # self-guards on PROACTIVE_ENABLE
-        _spawn(agent.loop_evolve())     # self-guards on EVOLVE_AUTO
+        _spawn(agent.loop_proactive())  # self-guards on PROACTIVE_ENABLED
+        _spawn(agent.loop_evolve())     # self-guards on EVOLVE_AUTO_ENABLED
         _spawn(agent.stickers.bootstrap_tag_all())
 
         async def _recheck_then_purge():
@@ -637,7 +640,7 @@ async def lifespan(app: FastAPI):
             if m:
                 agent.stickers.purge_unfit()
         _spawn(_recheck_then_purge())
-    logger.info("bot started on %s:%d (agent=%s, lang=%s)", HOST, PORT,
+    logger.info("bot started on %s:%d (agent=%s, lang=%s)", SERVER_HOST, SERVER_PORT,
                 agent.enabled if agent else False,
                 agent.agent_lang if agent else "-")
     try:
@@ -684,14 +687,14 @@ async def health():
 async def health_details(request: Request):
     """Authenticated/loopback-only diagnostics that may call paid services."""
     client_host = request.client.host if request.client else ""
-    if GATEWAY_TOKEN:
+    if CONNECTOR_TOKEN:
         authorized = _ct_equal(
-            request.headers.get("X-Gateway-Token", ""), GATEWAY_TOKEN)
+            request.headers.get("X-Personagent-Token", ""), CONNECTOR_TOKEN)
     else:
         authorized = _is_loopback_host(client_host)
     if not authorized:
         return _error(403, "forbidden", "forbidden")
-    refused = _refuse_non_local(request, GATEWAY_TOKEN)
+    refused = _refuse_non_local(request, CONNECTOR_TOKEN)
     if refused is not None:
         return refused
 
@@ -725,24 +728,24 @@ def _warn_direct_route_once() -> None:
     if not _DIRECT_ROUTE_WARNED:
         _DIRECT_ROUTE_WARNED = True
         logger.warning(
-            "[Agent] /webhook/qq (direct OneBot ingress) is deprecated since 0.3.0 and "
+            "[Agent] /v1/onebot (direct OneBot ingress) is deprecated since 0.3.0 and "
             "will be removed in a later release; route QQ through AstrBot with "
-            "GATEWAY_NATIVE_PLATFORMS=aiocqhttp. Nothing changes for this deployment yet.")
+            "CONNECTOR_QQ_PLATFORMS=aiocqhttp. Nothing changes for this deployment yet.")
 
 
-@app.post("/webhook/qq")
-async def qq_webhook(request: Request):
+@app.post("/v1/onebot")
+async def onebot_webhook(request: Request):
     """DEPRECATED direct OneBot v11 ingress, fed by the client's own webhook.
 
     Fire-and-forget: the event is validated, then handled on a background task
     so NapCat never waits for the model round-trip. The reply is delivered by
     a separate call to the OneBot HTTP API, so the response here is only
     ``{"ok": true}`` and never carries it. That is the opposite of
-    ``/webhook/gateway``, which answers synchronously.
+    ``/v1/events``, which answers synchronously.
 
     Deprecated since 0.3.0, removed in a later release; every response carries
     ``Deprecation: true``. The supported path is AstrBot with
-    ``GATEWAY_NATIVE_PLATFORMS=aiocqhttp``. Set ``WEBHOOK_SECRET`` so NapCat
+    ``CONNECTOR_QQ_PLATFORMS=aiocqhttp``. Set ``QQ_ONEBOT_SECRET`` so NapCat
     signs the body as ``x-signature: sha1=...`` — without it, anyone who can
     reach this port can forge an event.
     """
@@ -750,36 +753,36 @@ async def qq_webhook(request: Request):
     # Refuse before admission, so a peer that may not call this at all cannot
     # hold a slot. The signature covers the body and has to wait for it.
     peer = request.client.host if request.client is not None else ""
-    if not _request_peer_is_allowed(peer, WEBHOOK_SECRET):
+    if not _request_peer_is_allowed(peer, QQ_ONEBOT_SECRET):
         return _mark_deprecated(_error(
             403, "unauthenticated", "authentication required"))
-    refused = _refuse_non_local(request, WEBHOOK_SECRET)
+    refused = _refuse_non_local(request, QQ_ONEBOT_SECRET)
     if refused is not None:
         return _mark_deprecated(refused)
-    if not await _webhook_admission.try_acquire():
+    if not await _onebot_admission.try_acquire():
         return _mark_deprecated(_error(
             429, "capacity_exceeded", "webhook capacity exceeded",
             retry_after=1))
     request.state.admission_handed_off = False
     try:
-        return _mark_deprecated(await _qq_webhook_admitted(request))
+        return _mark_deprecated(await _onebot_webhook_admitted(request))
     finally:
         if not request.state.admission_handed_off:
-            await _webhook_admission.release()
+            await _onebot_admission.release()
 
 
-async def _qq_webhook_admitted(request: Request):
+async def _onebot_webhook_admitted(request: Request):
     body = await _read_webhook_body(request)
     if isinstance(body, JSONResponse):
         return body
-    # OneBot HMAC verification (opt-in via WEBHOOK_SECRET). Without it, anyone
-    # who can reach this port can POST a forged event — impersonate OWNER_QQ,
+    # OneBot HMAC verification (opt-in via QQ_ONEBOT_SECRET). Without it, anyone
+    # who can reach this port can POST a forged event — impersonate the admin,
     # poison memory, drive sends. NapCat signs the body as `x-signature: sha1=…`
     # when its httpClient `secret` is set; configure both or leave unset (and
-    # keep HOST=127.0.0.1).
-    if WEBHOOK_SECRET:
+    # keep SERVER_HOST=127.0.0.1).
+    if QQ_ONEBOT_SECRET:
         sig = request.headers.get("x-signature", "")
-        expected = "sha1=" + hmac.new(WEBHOOK_SECRET.encode(), body, hashlib.sha1).hexdigest()
+        expected = "sha1=" + hmac.new(QQ_ONEBOT_SECRET.encode(), body, hashlib.sha1).hexdigest()
         if not _ct_equal(sig, expected):
             logger.warning("webhook rejected: bad/absent x-signature")
             return _error(403, "bad_signature", "bad signature")
@@ -788,15 +791,15 @@ async def _qq_webhook_admitted(request: Request):
     except Exception:
         payload = {}
     # Defense in depth: these keys mark payloads synthesized inside
-    # handle_gateway and must never arrive from the network. Security
+    # handle_event and must never arrive from the network. Security
     # decisions gate on the sink contextvar, but strip them anyway so an
-    # external body can't masquerade as gateway-synthesized.
+    # external body can't masquerade as a connector event.
     if isinstance(payload, dict):
-        payload.pop("_gateway", None)
+        payload.pop("_connector", None)
         payload.pop("_platform", None)
-    if not _validate_event_payload(payload, gateway=False):
+    if not _validate_event_payload(payload, connector=False):
         return _error(400, "invalid_schema", "invalid event schema")
-    if WEBHOOK_SECRET and not _onebot_event_is_fresh(payload):
+    if QQ_ONEBOT_SECRET and not _onebot_event_is_fresh(payload):
         return _error(403, "stale_event", "stale or missing event timestamp")
     if isinstance(payload, dict) and payload.get("message_id") not in (None, ""):
         payload["message_id"] = str(payload["message_id"])
@@ -806,11 +809,11 @@ async def _qq_webhook_admitted(request: Request):
         # as an unretrieved-task warning.
         async def _safe_handle():
             try:
-                await agent.handle(payload)
+                await agent.handle_onebot(payload)
             except Exception:
                 logger.exception("handle failed")
             finally:
-                await _webhook_admission.release()
+                await _onebot_admission.release()
         request.state.admission_handed_off = True
         _spawn(_safe_handle())
     # A JSONResponse rather than a bare dict so _mark_deprecated has something
@@ -821,39 +824,40 @@ async def _qq_webhook_admitted(request: Request):
 _IGNORED_TOKEN_WARNED = False
 
 
-def _warn_ignored_gateway_token_once(request: Request) -> None:
-    """The forwarder has a token this process was not given: its envelope is
+def _warn_ignored_connector_token_once(request: Request) -> None:
+    """The connector has a token this process was not given: its envelope is
     not being checked at all, which is rarely what the operator meant."""
     global _IGNORED_TOKEN_WARNED
-    if (GATEWAY_TOKEN or _IGNORED_TOKEN_WARNED
-            or "x-gateway-token" not in request.headers):
+    if (CONNECTOR_TOKEN or _IGNORED_TOKEN_WARNED
+            or "x-personagent-token" not in request.headers):
         return
     _IGNORED_TOKEN_WARNED = True
     logger.warning(
-        "[main] the forwarder sends X-Gateway-Token but GATEWAY_TOKEN is "
-        "blank here, so the token is ignored; set the same GATEWAY_TOKEN "
-        "in .env to have gateway requests authenticated")
+        "[main] the connector sends X-Personagent-Token but CONNECTOR_TOKEN is "
+        "blank here, so the token is ignored; set the same CONNECTOR_TOKEN "
+        "in .env to have connector requests authenticated")
 
 
-@app.post("/webhook/gateway")
-async def gateway_webhook(request: Request):
-    """Platform-neutral inbound endpoint for forwarder plugins.
+@app.post("/v1/events")
+async def connector_events(request: Request):
+    """Platform-neutral inbound endpoint for connectors.
 
-    SYNCHRONOUS round-trip, unlike ``/webhook/qq``: the forwarder needs the
+    SYNCHRONOUS round-trip, unlike ``/v1/onebot``: the connector needs the
     replies in the response body to relay them to the source platform, so the
     whole pipeline, debounce and every model call included, runs before this
-    returns (the typing pauses are skipped behind the sink). Set the plugin's HTTP timeout accordingly; a caller that
-    gives up early does not stop the turn, which still commits its reply and
-    everything it learned from it.
+    returns (the typing pauses are skipped behind the sink). Set the
+    connector's HTTP timeout accordingly; a caller that gives up early does
+    not stop the turn, which still commits its reply and everything it
+    learned from it.
 
-    Body schema: see ``persona_agent/gateway.py``. The response is
+    Body schema: see ``persona_agent/connector.py``. The response is
     ``{"handled": bool, "owned": bool, "replies": [...]}``, where ``owned``
     says the conversation is this persona's whether or not it chose to speak —
-    a forwarder should suppress its own model on ``owned``, never on whether
+    a connector should suppress its own model on ``owned``, never on whether
     ``replies`` is empty, because silence is frequently the answer.
 
     Authentication is a bearer token plus an HMAC envelope over
-    timestamp/nonce/body (``X-Gateway-Token``, ``-Timestamp``, ``-Nonce``,
+    timestamp/nonce/body (``X-Personagent-Token``, ``-Timestamp``, ``-Nonce``,
     ``-Signature``). Errors carry a stable ``code``; branch on it, not on the
     prose in ``error``.
     """
@@ -862,43 +866,43 @@ async def gateway_webhook(request: Request):
     # turn needs. The signature, nonce and replay checks still run after it,
     # so a 429 never burns a nonce.
     peer = request.client.host if request.client is not None else ""
-    if not _request_peer_is_allowed(peer, GATEWAY_TOKEN):
+    if not _request_peer_is_allowed(peer, CONNECTOR_TOKEN):
         return _error(403, "unauthenticated", "authentication required")
-    refused = _refuse_non_local(request, GATEWAY_TOKEN)
+    refused = _refuse_non_local(request, CONNECTOR_TOKEN)
     if refused is not None:
         return refused
-    _warn_ignored_gateway_token_once(request)
-    if GATEWAY_TOKEN and not _ct_equal(
-            request.headers.get("x-gateway-token", ""), GATEWAY_TOKEN):
+    _warn_ignored_connector_token_once(request)
+    if CONNECTOR_TOKEN and not _ct_equal(
+            request.headers.get("x-personagent-token", ""), CONNECTOR_TOKEN):
         return _error(403, "invalid_envelope",
-                      "invalid, stale, or replayed gateway envelope")
-    if not await _gateway_admission.try_acquire():
+                      "invalid, stale, or replayed request envelope")
+    if not await _connector_admission.try_acquire():
         return _error(429, "capacity_exceeded", "webhook capacity exceeded",
                       retry_after=3)
     try:
-        return await _gateway_webhook_admitted(request)
+        return await _connector_events_admitted(request)
     finally:
-        await _gateway_admission.release()
+        await _connector_admission.release()
 
 
-async def _gateway_webhook_admitted(request: Request):
-    """Platform-neutral inbound endpoint for forwarder plugins (schema in
-    gateway.py). Unlike /webhook/qq this is a synchronous round-trip: the
-    forwarder needs the replies in the response body to relay them back, so
+async def _connector_events_admitted(request: Request):
+    """Platform-neutral inbound endpoint for connectors (schema in
+    connector.py). Unlike /v1/onebot this is a synchronous round-trip: the
+    connector needs the replies in the response body to relay them back, so
     the full handle pipeline (debounce + typing simulation included) runs
-    before returning — set the plugin's HTTP timeout accordingly."""
+    before returning — set the connector's HTTP timeout accordingly."""
     body = await _read_webhook_body(request)
     if isinstance(body, JSONResponse):
         return body
-    if not _verify_gateway_envelope(body, request.headers, GATEWAY_TOKEN):
+    if not _verify_envelope(body, request.headers, CONNECTOR_TOKEN):
         # One code for four causes (bad token, bad signature, timestamp
-        # outside the window, replayed nonce): _verify_gateway_envelope folds
+        # outside the window, replayed nonce): _verify_envelope folds
         # them into a bool before this sees them, and splitting that return is
         # a bigger change than this one — its True/False contract is pinned by
         # tests. `invalid_envelope` at least separates these from the other
         # two 403s this route can answer.
         return _error(403, "invalid_envelope",
-                      "invalid, stale, or replayed gateway envelope")
+                      "invalid, stale, or replayed request envelope")
     try:
         event = json.loads(body or b"{}")
     except Exception:
@@ -911,18 +915,18 @@ async def _gateway_webhook_admitted(request: Request):
         # The signature does not cover the path: a signed outbox pull posted
         # here must not be read as an event.
         return _error(400, "invalid_schema", "not an event body")
-    if not _validate_event_payload(event, gateway=True):
-        return _error(400, "invalid_schema", "invalid gateway event schema")
-    if not _gateway_event_is_fresh(event):
-        return _error(403, "stale_source_event", "stale gateway source event")
+    if not _validate_event_payload(event, connector=True):
+        return _error(400, "invalid_schema", "invalid event schema")
+    if not _connector_event_is_fresh(event):
+        return _error(403, "stale_event", "stale or invalid sent_at")
     event["message_id"] = str(event["message_id"])
     if agent is None:
         return {"handled": False, "replies": []}
-    return await agent.handle_gateway(event)
+    return await agent.handle_event(event)
 
 
-@app.post("/webhook/gateway/outbox")
-async def gateway_outbox(request: Request):
+@app.post("/v1/outbox")
+async def connector_outbox(request: Request):
     """Where a connector pulls messages nobody asked for: proactive openers,
     the follow-up question after a rejection, the excuse for a failed model
     call (docs/connectors.md, "Outbox").
@@ -934,45 +938,45 @@ async def gateway_outbox(request: Request):
     remembered as said. A connector that has not pulled for 90 seconds is
     treated as gone.
 
-    Same authentication, replay guard and error codes as
-    ``/webhook/gateway``. The body must be ``{"kind": "outbox.pull", ...}``,
-    because the signature does not cover the path. ``404`` with code
-    ``outbox_disabled`` means ``GATEWAY_OUTBOX`` is off (a 404 without a code
-    is an agent older than the outbox).
+    Same authentication, replay guard and error codes as ``/v1/events``.
+    The body must be ``{"kind": "outbox.pull", ...}``, because the signature
+    does not cover the path. ``404`` with code ``outbox_disabled`` means
+    ``CONNECTOR_OUTBOX_ENABLED`` is off (a 404 without a code is an agent
+    without the outbox).
     """
     peer = request.client.host if request.client is not None else ""
-    if not _request_peer_is_allowed(peer, GATEWAY_TOKEN):
+    if not _request_peer_is_allowed(peer, CONNECTOR_TOKEN):
         return _error(403, "unauthenticated", "authentication required")
-    refused = _refuse_non_local(request, GATEWAY_TOKEN)
+    refused = _refuse_non_local(request, CONNECTOR_TOKEN)
     if refused is not None:
         return refused
-    if GATEWAY_TOKEN and not _ct_equal(
-            request.headers.get("x-gateway-token", ""), GATEWAY_TOKEN):
+    if CONNECTOR_TOKEN and not _ct_equal(
+            request.headers.get("x-personagent-token", ""), CONNECTOR_TOKEN):
         return _error(403, "invalid_envelope",
-                      "invalid, stale, or replayed gateway envelope")
+                      "invalid, stale, or replayed request envelope")
     if not await _outbox_admission.try_acquire():
         return _error(429, "capacity_exceeded", "outbox capacity exceeded",
                       retry_after=5)
     try:
-        return await _gateway_outbox_admitted(request)
+        return await _connector_outbox_admitted(request)
     finally:
         await _outbox_admission.release()
 
 
-async def _gateway_outbox_admitted(request: Request):
+async def _connector_outbox_admitted(request: Request):
     body = await _read_webhook_body(request)
     if isinstance(body, JSONResponse):
         return body
-    if not _verify_gateway_envelope(body, request.headers, GATEWAY_TOKEN):
+    if not _verify_envelope(body, request.headers, CONNECTOR_TOKEN):
         return _error(403, "invalid_envelope",
-                      "invalid, stale, or replayed gateway envelope")
+                      "invalid, stale, or replayed request envelope")
     try:
         pull = parse_pull(json.loads(body or b"{}"))
     except Exception:
         pull = None
     if pull is None:
         return _error(400, "invalid_schema", "not an outbox pull")
-    if agent is None or not agent.gateway_outbox:
+    if agent is None or not agent.connector_outbox_enabled:
         return _error(404, "outbox_disabled", "the outbox is turned off")
     return await agent.outbox.pull(**pull, disconnected=request.is_disconnected)
 
@@ -989,4 +993,4 @@ if __name__ == "__main__":
                 await served.agent.outbox.aclose()
             await super().shutdown(sockets=sockets)
 
-    _Server(uvicorn.Config("main:app", host=HOST, port=PORT, reload=False)).run()
+    _Server(uvicorn.Config("main:app", host=SERVER_HOST, port=SERVER_PORT, reload=False)).run()

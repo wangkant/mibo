@@ -5,17 +5,17 @@ the tree, each written after the failure it prevents was hit in production:
 
 * ``main.py._parse_int_config`` — "Parse one integer setting without crashing
   module import." Every setting main.py reads goes through it.
-* ``promotion.Policy.from_env._bool`` — written after ``PROMOTE_AUTO=1``
+* ``promotion.Policy.from_env._bool`` — written after ``PROMOTE_AUTO_ENABLED=1``
   silently disabled promotion entirely, because ``raw == "true"`` reads every
   other spelling of yes as False.
 
 Neither reached the rest of the package. ``Agent.__init__`` read twenty-odd
-numbers with a bare ``int()``/``float()``, so ``REACT_TTL_SEC=15m`` — a
+numbers with a bare ``int()``/``float()``, so ``REACT_TTL_S=15m`` — a
 plausible typo, and the ``.env.example`` comment beside it literally says
 ``900  # ... (15 min)`` — raised ValueError out of the constructor one line
 after ``preflight.check_config()`` had reported the configuration fine. Six
 booleans still compared against the literal ``"true"``, among them
-``AGENT_ENABLE``, which decides whether the agent works at all.
+``AGENT_ENABLED``, which decides whether the agent works at all.
 
 So the rule this module exists to enforce is: **a typo in one setting behaves
 the same as a typo in any other setting, and it is always visible.** A bad
@@ -100,7 +100,7 @@ def env_bool(name: str, default: bool, *, env=None) -> bool:
 
     Accepts every ordinary spelling of yes and no. An unrecognised value keeps
     ``default`` and warns — the alternative, which this package shipped for a
-    while, is that ``PROACTIVE_ENABLE=1`` reads as False and nothing says so.
+    while, is that ``PROACTIVE_ENABLED=1`` reads as False and nothing says so.
     """
     source = os.environ if env is None else env
     raw = source.get(name)
@@ -120,9 +120,6 @@ def env_bool(name: str, default: bool, *, env=None) -> bool:
 #: tools all fall back to the same thing.
 DEFAULT_LLM_MODEL = "deepseek-chat"
 DEFAULT_LLM_BASE_URL = "https://api.deepseek.com"
-#: The endpoint the pre-rename GLM_BASE_URL defaulted to. Only the old names
-#: still reach it; VISION_BASE_URL has no default.
-LEGACY_VISION_BASE_URL = "https://open.bigmodel.cn/api/paas/v4"
 
 
 def vision_endpoint_from_env(env=None) -> tuple[str, str]:
@@ -130,22 +127,10 @@ def vision_endpoint_from_env(env=None) -> tuple[str, str]:
 
     ``VISION_API_KEY`` / ``VISION_BASE_URL`` configure whichever
     OpenAI-compatible model ``VISION_MODEL`` names, so the base URL has no
-    default: the model decides the provider. ``GLM_API_KEY`` /
-    ``GLM_BASE_URL``, the names these replaced, still work, and a deployment
-    configured with them behaves exactly as before, old default included. A
-    new name that is set wins over the old one.
+    default: the model decides the provider.
     """
-    source = os.environ if env is None else env
-    new_key = str(source.get("VISION_API_KEY") or "").strip()
-    new_base = str(source.get("VISION_BASE_URL") or "").strip()
-    old_key = str(source.get("GLM_API_KEY") or "").strip()
-    if new_base:
-        base = new_base
-    elif old_key and not new_key:
-        base = env_str("GLM_BASE_URL", LEGACY_VISION_BASE_URL, strip=True, env=source)
-    else:
-        base = str(source.get("GLM_BASE_URL") or "").strip()
-    return new_key or old_key, base.rstrip("/")
+    return (env_str("VISION_API_KEY", strip=True, env=env),
+            env_str("VISION_BASE_URL", strip=True, env=env).rstrip("/"))
 
 
 def env_str(name: str, default: str = "", *, strip: bool = False, env=None) -> str:

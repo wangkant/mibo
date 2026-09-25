@@ -8,7 +8,7 @@ prompt's `<rules>` block opened with "Don't reveal you're an AI", and the
 output filter carried `reject` rules whose patterns needed an AI-identity
 token, so an admission the model made anyway was dropped whole and the turn
 went silent. Every property below is asserted on behaviour (the prompt the
-model receives, every shipped rule run over a corpus, the reply a gateway
+model receives, every shipped rule run over a corpus, the reply a connector
 turn returns) rather than by grepping for the deleted strings.
 
 WHERE THE LINE IS, for anyone editing the filter files later. A rule is an
@@ -42,9 +42,9 @@ def make_agent(tmp: Path, persona: str = "PERSONA-DOCUMENT-MARKER",
     output filter and lorebook for `lang` live, read in place."""
     tmp.mkdir(parents=True, exist_ok=True)
     a = Agent(
-        api_key="k", bot_qq="1", bot_name="B", lang=lang, persona=persona,
+        api_key="k", qq_bot_id="1", persona_name="B", lang=lang, persona=persona,
         memory_file=str(tmp / "memory.json"),
-        eval_enable=False, eval_file=str(tmp / "eval.jsonl"),
+        eval_enabled=False, eval_file=str(tmp / "eval.jsonl"),
         stickers_dir=str(tmp / "stickers"), stickers_file=str(tmp / "stickers.json"),
         message_debounce_sec=0,
     )
@@ -188,8 +188,8 @@ def _first_reject(rules: list[dict], text: str) -> str:
     return ""
 
 
-async def _private_system(tmp: Path, is_owner: bool) -> str:
-    """The system prompt `_chat_private` really assembles. Asserting on the
+async def _dm_system(tmp: Path, is_admin: bool) -> str:
+    """The system prompt `_chat_dm` really assembles. Asserting on the
     assembled prompt rather than on source is the point: an instruction
     reintroduced through `prompts.py`, a new block or the persona path is
     caught here too."""
@@ -206,9 +206,9 @@ async def _private_system(tmp: Path, is_owner: bool) -> str:
     agent._call_llm = fake_call
     agent._decide_and_search = no_search
     try:
-        await agent._chat_private(
+        await agent._chat_dm(
             [{"role": "user", "content": "are you an ai?"}],
-            is_owner=is_owner, pkey="private:777")
+            is_admin=is_admin, pkey="private:777")
     finally:
         await agent.aclose()
     return captured["system"]
@@ -232,10 +232,10 @@ async def _group_system(tmp: Path, lang: str = "en",
     return captured["system"]
 
 
-async def test_the_private_prompt_does_not_instruct_denial(tmp: Path) -> None:
-    for is_owner in (False, True):
-        who = "owner" if is_owner else "friend"
-        prompt = await _private_system(tmp / who, is_owner)
+async def test_the_dm_prompt_does_not_instruct_denial(tmp: Path) -> None:
+    for is_admin in (False, True):
+        who = "admin" if is_admin else "friend"
+        prompt = await _dm_system(tmp / who, is_admin)
         check(f"the {who} private prompt was assembled", len(prompt) > 1000,
               f"{len(prompt)} chars")
         hits = [p for p in _DENIAL_INSTRUCTIONS
@@ -271,9 +271,9 @@ async def test_both_chat_paths_carry_the_honest_disclosure_clause(
     check("answering is not breaking character",
           "your own voice" in clause, clause)
 
-    private = await _private_system(tmp / "private", is_owner=False)
+    dm = await _dm_system(tmp / "private", is_admin=False)
     group = await _group_system(tmp / "group")
-    for path, prompt in (("private", private), ("group", group)):
+    for path, prompt in (("private", dm), ("group", group)):
         check(f"the {path} prompt carries the clause",
               prompt.count(HONEST_DISCLOSURE) == 1, path)
         # Position is the point: after everything the persona document says.
@@ -326,7 +326,7 @@ async def test_no_lorebook_entry_takes_the_honest_answer_back(
 async def test_the_safety_exception_still_reaches_the_prompt(tmp: Path) -> None:
     """The deletion sits in the same static block as the crisis rules; this
     asserts they survive assembly, which a careless edit here would break."""
-    prompt = await _private_system(tmp, is_owner=False)
+    prompt = await _dm_system(tmp, is_admin=False)
     lines = [ln for ln in prompt.splitlines() if "SAFETY EXCEPTION" in ln]
     check("both SAFETY EXCEPTION clauses reach the assembled private prompt",
           len(lines) == 2, f"found {len(lines)}")
@@ -366,7 +366,7 @@ def test_the_shipped_filters_reject_no_truthful_self_description() -> None:
 
 async def test_the_engine_reports_the_admission_as_a_reply_not_as_silence(
         tmp: Path) -> None:
-    """End to end through `handle_gateway` with the shipped filter live: a
+    """End to end through `handle_event` with the shipped filter live: a
     turn in which the model says it is an AI must come back as a reply, not
     as an empty `replies` list."""
     agent = make_agent(tmp)
@@ -380,19 +380,19 @@ async def test_the_engine_reports_the_admission_as_a_reply_not_as_silence(
     agent._call_llm = fake_call
     agent._decide_and_search = no_search
     try:
-        result = await agent.handle_gateway({
-            "platform": "telegram", "message_type": "private",
-            "conversation_id": "u1", "user_id": "u1", "sender_name": "Ada",
-            "self_id": "999000", "message_id": "u1:1", "is_at_me": True,
+        result = await agent.handle_event({
+            "platform": "telegram", "conversation_type": "dm",
+            "conversation_id": "u1", "sender_id": "u1", "sender_name": "Ada",
+            "bot_id": "999000", "message_id": "u1:1", "addressed": True,
             "segments": [{"type": "text", "text": "are you an ai?"}],
-            "raw_text": "are you an ai?",
+            "text": "are you an ai?",
         })
     finally:
         await agent.aclose()
     check("the shipped filter is live for this agent",
           len(agent._filters_cache) > 0, f"{len(agent._filters_cache)} rules")
     replies = list((result or {}).get("replies") or [])
-    check("handle_gateway returns the admission rather than an empty list",
+    check("handle_event returns the admission rather than an empty list",
           replies != [], repr(result))
     joined = json.dumps(replies, ensure_ascii=False)
     check("carrying the admission text", "language model" in joined,

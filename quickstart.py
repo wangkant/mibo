@@ -5,7 +5,7 @@
 After installing the environment it walks you through first-time
 configuration interactively (API provider, key, bot name, language), writes
 the answers into `.env`, can connect the agent to an AstrBot install (copies
-the forwarder plugin, generates the shared token, writes the allowlists), and
+the connector plugin, generates the shared token, writes the allowlists), and
 can drop you straight into a terminal chat. No manual editing needed.
 
 Idempotent - re-running reports what's already in place and only offers the
@@ -37,11 +37,19 @@ PROVIDERS = [
     ("Other OpenAI-compatible", "", ""),
 ]
 
-PLUGIN_NAME = "astrbot_plugin_llm_persona_gateway"
+PLUGIN_NAME = "astrbot_plugin_personagent"
 PLUGIN_SRC = ROOT / "integrations" / "astrbot" / PLUGIN_NAME
+# What earlier versions installed the plugin as; left beside the new one, it
+# would forward every message a second time.
+RETIRED_PLUGIN_NAME = "astrbot_plugin_llm_persona_gateway"
+# Its config keys that kept their names; renamed ones are not carried over.
+RETIRED_CONFIG_KEPT = ("excluded_platforms", "timeout_s", "block_default",
+                       "forward_quoted_text", "quote_max_chars",
+                       "max_inline_image_bytes", "outbox_enabled", "outbox_wait_s")
 
-# Owner-only, matching `persona_agent.storage.PRIVATE_FILE_MODE`, which this
-# script cannot import: quickstart runs before the dependencies it installs.
+# Readable by its user only, matching `persona_agent.storage.PRIVATE_FILE_MODE`,
+# which this script cannot import: quickstart runs before the dependencies it
+# installs.
 SECRET_FILE_MODE = 0o600
 
 
@@ -107,19 +115,22 @@ def copy_persona_template(lang: str) -> None:
 def set_env_values(env_text: str, values: dict) -> str:
     """Return env_text with each KEY=... line replaced by KEY=<value>.
 
-    Only the first uncommented occurrence of a key is rewritten; comments and
+    Every uncommented occurrence of a key is rewritten, so a key written twice
+    cannot keep an old value in the line dotenv reads (the last); comments and
     everything else are preserved so .env keeps doubling as the annotated
     reference. Keys that don't exist yet are appended at the end.
     """
     lines = env_text.splitlines()
-    remaining = dict(values)
+    found = set()
     for i, line in enumerate(lines):
         m = re.match(r"^([A-Z][A-Z0-9_]*)=", line)
-        if m and m.group(1) in remaining:
+        if m and m.group(1) in values:
             key = m.group(1)
-            lines[i] = f"{key}={remaining.pop(key)}"
-    for key, value in remaining.items():
-        lines.append(f"{key}={value}")
+            lines[i] = f"{key}={values[key]}"
+            found.add(key)
+    for key, value in values.items():
+        if key not in found:
+            lines.append(f"{key}={value}")
     out = "\n".join(lines)
     if env_text.endswith("\n") and not out.endswith("\n"):
         out += "\n"
@@ -153,7 +164,7 @@ def write_env(env_path: Path, values: dict) -> None:
         # survives os.replace — but NEVER widen. `.env` starts life as a copy
         # of `.env.example`, a repo file at 0644, so carrying that mode across
         # unchanged is how the first wizard run published LLM_API_KEY,
-        # GATEWAY_TOKEN and WEBHOOK_SECRET to every local account.
+        # CONNECTOR_TOKEN and QQ_ONEBOT_SECRET to every local account.
         if env_path.exists():
             os.chmod(tmp, env_path.stat().st_mode & SECRET_FILE_MODE)
     except OSError:
@@ -162,7 +173,7 @@ def write_env(env_path: Path, values: dict) -> None:
 
 
 def secure_env_file(env_path: Path) -> None:
-    """Narrow `.env` to owner-only; it holds live API keys.
+    """Narrow `.env` to its user only (0600); it holds live API keys.
 
     `shutil.copy` from `.env.example` brings that repo file's 0644 with it,
     and the non-interactive bootstrap never calls `write_env` at all — the
@@ -177,14 +188,14 @@ def secure_env_file(env_path: Path) -> None:
 
 def _env_get(env_path: Path, key: str) -> str:
     """The current value of ``key`` in .env ('' if blank/missing), read the
-    way dotenv reads it: one pair of quotes, or an unquoted value up to an
-    inline `` #`` comment."""
+    way dotenv reads it: the last line for the key, one pair of quotes, or an
+    unquoted value up to an inline `` #`` comment."""
     if not env_path.exists():
         return ""
-    m = re.search(rf"^{key}=(.*)$", env_path.read_text(encoding="utf-8"), re.MULTILINE)
-    if not m:
+    found = re.findall(rf"^{key}=(.*)$", env_path.read_text(encoding="utf-8"), re.MULTILINE)
+    if not found:
         return ""
-    raw = m.group(1).strip()
+    raw = found[-1].strip()
     quoted = re.match(r"""^(["'])(.*?)\1""", raw)
     if quoted:
         return quoted.group(2)
@@ -251,15 +262,21 @@ def find_astrbot_data() -> Path | None:
 
 
 def install_astrbot_plugin(data_dir: Path) -> Path:
-    """Copy the forwarder into ``<data>/plugins/``; safe to repeat."""
+    """Copy the plugin into ``<data>/plugins/``; safe to repeat. The plugin
+    under its retired name is removed."""
     dest = data_dir / "plugins" / PLUGIN_NAME
     shutil.copytree(PLUGIN_SRC, dest, dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    retired = data_dir / "plugins" / RETIRED_PLUGIN_NAME
+    if retired.is_dir():
+        shutil.rmtree(retired)
+        _info(f"removed {retired}: it is this plugin under an older name, "
+              "and both would forward every message")
     return dest
 
 
-def agent_url_accepted(url: str, token: str) -> bool:
-    """The forwarder's own rule (``_endpoint_is_allowed`` in the plugin): a
+def personagent_url_accepted(url: str, token: str) -> bool:
+    """The plugin's own rule (``_endpoint_is_allowed`` in the plugin): a
     loopback URL, tunnels included, or HTTPS elsewhere with a token."""
     try:
         parsed = urllib.parse.urlsplit(url)
@@ -287,18 +304,18 @@ def astrbot_qq_routed(cfg: dict) -> bool:
     return "aiocqhttp" not in _excluded_as_plugin_reads_it(cfg.get("excluded_platforms"))
 
 
-def astrbot_plugin_config(existing: dict | None, *, agent_url: str, token: str,
+def astrbot_plugin_config(existing: dict | None, *, personagent_url: str, token: str,
                           qq: bool | None, groups: list[str] | None,
-                          private: list[str] | None) -> dict:
+                          dm_users: list[str] | None) -> dict:
     """The plugin's config document. A value passed as None keeps what the
     operator set (in AstrBot's WebUI, or on an earlier run), and so do keys we
     do not manage: re-running must not undo a setup."""
     cfg = dict(existing or {})
-    # Only a URL the forwarder would refuse is replaced; any other was chosen
+    # Only a URL the plugin would refuse is replaced; any other was chosen
     # by the operator, an SSH tunnel on another loopback port included.
-    if not agent_url_accepted(str(cfg.get("agent_url") or "").strip(), token):
-        cfg["agent_url"] = agent_url
-    cfg["gateway_token"] = token
+    if not personagent_url_accepted(str(cfg.get("personagent_url") or "").strip(), token):
+        cfg["personagent_url"] = personagent_url
+    cfg["connector_token"] = token
     if "excluded_platforms" not in cfg:
         cfg["excluded_platforms"] = [] if qq else ["aiocqhttp"]
     elif qq is not None:
@@ -308,17 +325,11 @@ def astrbot_plugin_config(existing: dict | None, *, agent_url: str, token: str,
         excluded = [p for p in excluded if p != "aiocqhttp"]
         cfg["excluded_platforms"] = excluded if qq else excluded + ["aiocqhttp"]
     if groups is not None:
-        cfg["group_whitelist"] = _clean_ids(groups)
-    cfg.setdefault("group_whitelist", [])
-    if private is not None:
-        before = cfg.get("private_whitelist")
-        cfg["private_whitelist"] = _clean_ids(private)
-        # The switch follows the list only when the list changed, so an
-        # operator who turned DMs off keeps them off.
-        if cfg["private_whitelist"] != (_clean_ids(before) if isinstance(before, list) else before):
-            cfg["private_enabled"] = bool(cfg["private_whitelist"])
-    cfg.setdefault("private_whitelist", [])
-    cfg.setdefault("private_enabled", False)     # the plugin reads a missing key as off
+        cfg["groups"] = _clean_ids(groups)
+    cfg.setdefault("groups", [])
+    if dm_users is not None:
+        cfg["dm_users"] = _clean_ids(dm_users)
+    cfg.setdefault("dm_users", [])
     cfg.setdefault("timeout_s", 180)
     cfg.setdefault("block_default", True)
     return cfg
@@ -337,8 +348,7 @@ def write_astrbot_config(data_dir: Path, cfg: dict) -> Path:
     return path
 
 
-def read_astrbot_config(data_dir: Path) -> dict:
-    path = astrbot_config_path(data_dir)
+def _read_json(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))  # AstrBot writes a BOM
     except (OSError, ValueError):
@@ -346,37 +356,60 @@ def read_astrbot_config(data_dir: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def retired_astrbot_config_path(data_dir: Path) -> Path:
+    return data_dir / "config" / f"{RETIRED_PLUGIN_NAME}_config.json"
+
+
+def read_astrbot_config(data_dir: Path) -> dict:
+    """The plugin's config; before its first run under the new name, the keys
+    of the retired plugin's config that kept their names, so an upgrade does
+    not switch QQ routing off."""
+    path = astrbot_config_path(data_dir)
+    if path.exists():
+        return _read_json(path)
+    retired = _read_json(retired_astrbot_config_path(data_dir))
+    return {k: retired[k] for k in RETIRED_CONFIG_KEPT if k in retired}
+
+
 def connect_astrbot(env_path: Path, values: dict, *, data_dir: Path, qq: bool | None,
-                    groups: list[str] | None, private: list[str] | None) -> Path:
+                    groups: list[str] | None, dm_users: list[str] | None) -> Path:
     """Install the plugin and write both halves of the handshake: the shared
     token into .env (via ``values``) and the plugin config into AstrBot.
-    ``qq``, ``groups`` and ``private`` left as None keep their current values."""
+    ``qq``, ``groups`` and ``dm_users`` left as None keep their current values."""
     existing = read_astrbot_config(data_dir)
-    plugin_token = str(existing.get("gateway_token") or "").strip()
+    plugin_token = str(existing.get("connector_token") or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9._~+/=-]+", plugin_token):
         plugin_token = ""     # would not survive a round trip through .env
-    token = (values.get("GATEWAY_TOKEN") or _env_get(env_path, "GATEWAY_TOKEN")
+    token = (values.get("CONNECTOR_TOKEN") or _env_get(env_path, "CONNECTOR_TOKEN")
              or plugin_token or secrets.token_urlsafe(32))
-    values["GATEWAY_TOKEN"] = token
-    port = _env_get(env_path, "PORT") or "8080"
-    local_url = f"http://127.0.0.1:{port}/webhook/gateway"
+    values["CONNECTOR_TOKEN"] = token
+    port = _env_get(env_path, "SERVER_PORT") or "8080"
+    local_url = f"http://127.0.0.1:{port}"
     install_astrbot_plugin(data_dir)
-    cfg = astrbot_plugin_config(existing, agent_url=local_url, token=token,
-                                qq=qq, groups=groups, private=private)
-    old_url = str(existing.get("agent_url") or "").strip()
-    if old_url and old_url != cfg["agent_url"]:
-        _info(f"agent_url {old_url} would be refused by the plugin; now {cfg['agent_url']}")
-    elif cfg["agent_url"] != local_url:
-        _info(f"keeping agent_url {cfg['agent_url']} (this agent listens on port {port})")
+    cfg = astrbot_plugin_config(existing, personagent_url=local_url, token=token,
+                                qq=qq, groups=groups, dm_users=dm_users)
+    old_url = str(existing.get("personagent_url") or "").strip()
+    if old_url and old_url != cfg["personagent_url"]:
+        _info(f"personagent_url {old_url} would be refused by the plugin; "
+              f"now {cfg['personagent_url']}")
+    elif cfg["personagent_url"] != local_url:
+        _info(f"keeping personagent_url {cfg['personagent_url']} "
+              f"(this agent listens on port {port})")
     # .env follows the plugin: QQ forwarded without native ids would file every
     # QQ conversation under a new name.
-    current = _env_get(env_path, "GATEWAY_NATIVE_PLATFORMS")
+    current = _env_get(env_path, "CONNECTOR_QQ_PLATFORMS")
     native = [p for p in _clean_ids(current.split(",")) if p != "aiocqhttp"]
     if astrbot_qq_routed(cfg):
         native = ["aiocqhttp"] + native
     if ",".join(native) != ",".join(_clean_ids(current.split(","))):
-        values["GATEWAY_NATIVE_PLATFORMS"] = ",".join(native)
-    return write_astrbot_config(data_dir, cfg)
+        values["CONNECTOR_QQ_PLATFORMS"] = ",".join(native)
+    path = write_astrbot_config(data_dir, cfg)
+    retired = retired_astrbot_config_path(data_dir)
+    if retired.exists():
+        retired.unlink()
+        _info(f"removed {retired}, the older plugin's settings. QQ routing came "
+              "across; set groups and dm_users again in AstrBot's WebUI")
+    return path
 
 
 def _split_ids(raw: str) -> list[str]:
@@ -529,10 +562,8 @@ def run_wizard(venv: Path, env_path: Path) -> None:
     # rename the bot to Nova and flip every data file to English.
     rerun = bool(_env_current_key(env_path))
     current = {key: _env_get(env_path, key) if rerun else "" for key in (
-        "LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "BOT_NAME", "AGENT_LANG",
-        "BOT_QQ", "ADMIN_IDS", "ADMIN_NAME", "ALLOWED_GROUPS",
-        # Names before 0.5, read so a re-run offers what they hold.
-        "OWNER_QQ", "GATEWAY_OWNER_IDS", "OWNER_NAME", "QQ_GROUPS")}
+        "LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "PERSONA_NAME", "AGENT_LANG",
+        "QQ_BOT_ID", "ADMIN_IDS", "ADMIN_NAME", "ACCESS_GROUPS")}
     current_base = current["LLM_BASE_URL"].rstrip("/")
     default_choice = "1"
     if current_base:
@@ -571,10 +602,10 @@ def run_wizard(venv: Path, env_path: Path) -> None:
                        required=True)
 
     # 3. Bot identity + language
-    bot_name = _ask("Bot display name (what group members call it)",
-                    default=current["BOT_NAME"] or "Nova", required=True)
-    if current["BOT_NAME"] and bot_name != current["BOT_NAME"]:
-        print(f"    (renaming {current['BOT_NAME']} to {bot_name} starts a new "
+    persona_name = _ask("Bot display name (what group members call it)",
+                    default=current["PERSONA_NAME"] or "Nova", required=True)
+    if current["PERSONA_NAME"] and persona_name != current["PERSONA_NAME"]:
+        print(f"    (renaming {current['PERSONA_NAME']} to {persona_name} starts a new "
               "learning scope: nothing learned under the old name reaches its prompts)")
     lang = ""
     current_lang = current["AGENT_LANG"].lower()
@@ -589,7 +620,7 @@ def run_wizard(venv: Path, env_path: Path) -> None:
         "LLM_API_KEY": api_key,
         "LLM_BASE_URL": base_url,
         "LLM_MODEL": model,
-        "BOT_NAME": bot_name,
+        "PERSONA_NAME": persona_name,
         "AGENT_LANG": lang,
     }
 
@@ -613,39 +644,32 @@ def run_wizard(venv: Path, env_path: Path) -> None:
         qq = _ask_yn("Include QQ through AstrBot's aiocqhttp adapter?",
                      default_yes=astrbot_qq_routed(existing) if existing else True)
         if qq:
-            values["BOT_QQ"] = _ask("Bot account's QQ number",
-                                    default=current["BOT_QQ"], required=True)
+            values["QQ_BOT_ID"] = _ask("Bot account's QQ number",
+                                    default=current["QQ_BOT_ID"], required=True)
         admins = _ask_ids(
             "Admin accounts - the person who runs the bot; it is closest to them "
             "and they can manage what it remembers. Comma-separated "
             "<platform>:<id> such as telegram:12345, a QQ number alone being QQ",
             "empty = no admin",
-            _split_ids(",".join((current["ADMIN_IDS"], current["OWNER_QQ"],
-                                 current["GATEWAY_OWNER_IDS"]))))
+            _split_ids(current["ADMIN_IDS"]))
         values["ADMIN_IDS"] = ",".join(admins)
         if admins:
             values["ADMIN_NAME"] = _ask(
                 "Admin display name",
-                default=current["ADMIN_NAME"] or current["OWNER_NAME"], required=True)
+                default=current["ADMIN_NAME"], required=True)
         groups = _ask_ids("Group / channel IDs the persona should join, comma-separated, "
                           "as AstrBot shows them", "empty = none yet",
-                          existing.get("group_whitelist"))
-        private = _ask_ids("Sender IDs allowed to DM it, comma-separated",
-                           "empty = no DMs", existing.get("private_whitelist"))
+                          existing.get("groups"))
+        dm_users = _ask_ids("Sender IDs allowed to DM it, comma-separated",
+                            "empty = no DMs", existing.get("dm_users"))
         if qq:
             # QQ entries follow the plugin's groups; other platforms' are kept.
-            others = [g for g in _split_ids(",".join((current["ALLOWED_GROUPS"],
-                                                      current["QQ_GROUPS"])))
+            others = [g for g in _split_ids(current["ACCESS_GROUPS"])
                       if ":" in g and not g.startswith("qq:")]
-            values["ALLOWED_GROUPS"] = ",".join(
+            values["ACCESS_GROUPS"] = ",".join(
                 others + [g for g in groups if g.isdigit()])
-        # The old names are merged into the new ones, so an id left under them
-        # would outlive its removal here.
-        for old in ("OWNER_QQ", "GATEWAY_OWNER_IDS", "OWNER_NAME", "QQ_GROUPS"):
-            if current[old] and (old != "QQ_GROUPS" or qq):
-                values[old] = ""
         cfg_path = connect_astrbot(env_path, values, data_dir=astrbot_data,
-                                   qq=qq, groups=groups, private=private)
+                                   qq=qq, groups=groups, dm_users=dm_users)
         # Written now, not after the platform question: a Ctrl-C there must
         # not leave the plugin forwarding QQ to an agent that expects none.
         write_env(env_path, values)
@@ -676,11 +700,11 @@ def run_wizard(venv: Path, env_path: Path) -> None:
     # 6. Next steps / hand-off
     print()
     print("-- Setup complete --------------------------------------------")
-    print(f"  persona:  edit persona.txt to shape who {bot_name} is")
+    print(f"  persona:  edit persona.txt to shape who {persona_name} is")
     if live:
         print()
         print("  AstrBot: restart it (or reload plugins in its WebUI) so it picks")
-        print("  up the forwarder; the shared token is already in both places.")
+        print("  up the plugin; the shared token is already in both places.")
         print("  Platforms (QQ, Telegram, ...) are configured in AstrBot itself.")
         print("  then start the agent with:")
         print(f"    {_venv_python(venv)} main.py")
@@ -711,7 +735,7 @@ written to both sides, allowlists written).
                       the allowlists empty; fill them in the plugin config or
                       the WebUI, and later runs keep them)
   --qq                with --astrbot: route QQ through AstrBot too (adds
-                      aiocqhttp to GATEWAY_NATIVE_PLATFORMS)
+                      aiocqhttp to CONNECTOR_QQ_PLATFORMS)
   --no-qq             with --astrbot: stop routing QQ through AstrBot
                       (without either flag, QQ routing is left as it is)
   --platform KIND     with --astrbot: switch on that adapter in AstrBot's own
@@ -795,12 +819,12 @@ def main() -> None:
             sys.exit(f"no plugins/ folder under {astrbot_dir}; is that AstrBot's data directory?")
         values: dict = {}
         cfg_path = connect_astrbot(env_path, values, data_dir=astrbot_dir,
-                                   qq=qq_choice, groups=None, private=None)
+                                   qq=qq_choice, groups=None, dm_users=None)
         write_env(env_path, values)
         _info(f"AstrBot plugin installed and configured: {cfg_path}")
         cfg = read_astrbot_config(astrbot_dir)
-        if not cfg.get("group_whitelist") and not cfg.get("private_whitelist"):
-            _info("allowlists are empty: add group_whitelist / private_whitelist there "
+        if not cfg.get("groups") and not cfg.get("dm_users"):
+            _info("allowlists are empty: add groups / dm_users there "
                   "or in AstrBot's WebUI, then restart AstrBot")
         else:
             _info("kept the existing allowlists; restart AstrBot to load the plugin")
@@ -824,7 +848,7 @@ def main() -> None:
         if os.name == "nt"
         else "source .venv/bin/activate"
     )
-    print("  1. edit .env (at minimum: LLM_API_KEY, BOT_NAME)")
+    print("  1. edit .env (at minimum: LLM_API_KEY, PERSONA_NAME)")
     print("  2. edit persona.txt (your bot's personality)")
     print(f"  3. activate venv: {activate}")
     print("  4. try it now, no account needed:  python try_chat.py")

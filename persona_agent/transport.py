@@ -1,6 +1,6 @@
 """Outbound delivery: throttling, chunking, typing simulation, sends.
 
-Also owns the gateway conversation LRU, since that bounds the same
+Also owns the connector conversation LRU, since that bounds the same
 per-conversation state the send path writes."""
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import httpx
 from dataclasses import dataclass, field
 
 from . import channels
-from .gateway import GatewaySink, current_sink
+from .connector import ConnectorSink, current_sink
 from .outbox import OutboxResult
 from .textproc import MAX_REPLY_MESSAGES, TextProcessing
 
@@ -38,20 +38,20 @@ _SEND_MAX_PER_MIN = 20
 
 _SEND_WINDOW_SEC = 60.0
 
-# Gateway conversation cap: QQ groups/DMs are whitelisted so their key count
-# is naturally bounded, but gateway conversation keys ("<platform>:<id>") are
-# chosen by the forwarder — without a cap a runaway or malicious forwarder can
+# Connector conversation cap: QQ groups/DMs are whitelisted so their key count
+# is naturally bounded, but connector conversation keys ("<platform>:<id>") are
+# chosen by the connector — without a cap a runaway or malicious connector can
 # mint new keys forever and grow the per-conversation dicts (buffers/locks/
 # counters/throttle windows/...) without bound. Past the cap the least-
-# recently-active gateway conversation is evicted (see _touch_gateway_conv).
-_MAX_GATEWAY_CONVS = 256
+# recently-active connector conversation is evicted (see _touch_connector_conv).
+_MAX_CONNECTOR_CONVS = 256
 
 # Warn well before the cap bites: an operator seeing "it forgot our
 # conversation" reports has no error to grep for today (eviction is a normal,
 # silent cache-capacity decision, not a bug) -- this is the one signal that a
 # deployment is approaching the point where _evict_conversation starts
-# dropping `private_history` for its least-recently-active conversations.
-_GATEWAY_CONV_WARN_THRESHOLD = 200
+# dropping `dm_history` for its least-recently-active conversations.
+_CONNECTOR_CONV_WARN_THRESHOLD = 200
 
 @dataclass
 class SendResult:
@@ -59,9 +59,9 @@ class SendResult:
 
     success: bool = False
     partial: bool = False
-    #: Receipt ids for the chunks that went out. ALWAYS EMPTY behind a gateway
-    #: sink: `_napcat_send` diverts into the sink and returns before the
-    #: receipt is parsed, and the forwarder only learns the platform's own
+    #: Receipt ids for the chunks that went out. ALWAYS EMPTY behind a connector
+    #: sink: `_onebot_send` diverts into the sink and returns before the
+    #: receipt is parsed, and the connector only learns the platform's own
     #: message id after the HTTP response is already on its way back (the
     #: outbound reply item has no id field to carry it). Consequence, and it
     #: is narrower than it looks: `reactions.PendingReplies.match`'s
@@ -102,42 +102,42 @@ class Transport:
     # half-hour between sweeps) is not answered again on every later sweep.
     MISSED_MENTION_MAX_AGE_SEC = 3600
 
-    def _touch_gateway_conv(self, key: str) -> None:
-        """Record a gateway conversation as active; past _MAX_GATEWAY_CONVS,
+    def _touch_connector_conv(self, key: str) -> None:
+        """Record a connector conversation as active; past _MAX_CONNECTOR_CONVS,
         evict the least-recently-active conversation's in-memory state. Only
-        gateway keys are registered — QQ groups/DMs are whitelisted and
+        connector keys are registered — QQ groups/DMs are whitelisted and
         naturally bounded, so they never enter (or get evicted from) the LRU.
         A conversation whose lock is currently held is skipped in favor of the
         next-oldest one."""
-        self._gateway_conv_lru.pop(key, None)
-        self._gateway_conv_lru[key] = time.monotonic()
-        count = len(self._gateway_conv_lru)
+        self._connector_conv_lru.pop(key, None)
+        self._connector_conv_lru[key] = time.monotonic()
+        count = len(self._connector_conv_lru)
         # One-shot flag, not `count == threshold`: re-touching an existing key
         # leaves len() unchanged, so the equality would fire on every message
         # once the count settles at the threshold.
-        if (count >= _GATEWAY_CONV_WARN_THRESHOLD
-                and not getattr(self, "_gateway_conv_warned", False)):
-            self._gateway_conv_warned = True
+        if (count >= _CONNECTOR_CONV_WARN_THRESHOLD
+                and not getattr(self, "_connector_conv_warned", False)):
+            self._connector_conv_warned = True
             logger.warning(
-                "[Agent] gateway conversation count crossed %d (cap %d) for "
+                "[Agent] connector conversation count crossed %d (cap %d) for "
                 "bot=%s; least-recently-active conversations will start "
-                "losing their in-memory private_history once the cap is hit",
-                _GATEWAY_CONV_WARN_THRESHOLD, _MAX_GATEWAY_CONVS,
-                self.bot_qq)
-        self._trim_gateway_convs(keep=key)
+                "losing their in-memory dm_history once the cap is hit",
+                _CONNECTOR_CONV_WARN_THRESHOLD, _MAX_CONNECTOR_CONVS,
+                self.qq_bot_id)
+        self._trim_connector_convs(keep=key)
 
-    def _trim_gateway_convs(self, *, keep: str = "") -> None:
-        """Reclaim idle state after admission or completion of a gateway burst."""
-        if len(self._gateway_conv_lru) <= _MAX_GATEWAY_CONVS:
+    def _trim_connector_convs(self, *, keep: str = "") -> None:
+        """Reclaim idle state after admission or completion of a connector burst."""
+        if len(self._connector_conv_lru) <= _MAX_CONNECTOR_CONVS:
             return
         # Touching a key moves it to the end, so insertion order is LRU order.
         # Snapshot because eviction removes entries while we walk the cache.
-        for old in tuple(self._gateway_conv_lru):
-            if len(self._gateway_conv_lru) <= _MAX_GATEWAY_CONVS:
+        for old in tuple(self._connector_conv_lru):
+            if len(self._connector_conv_lru) <= _MAX_CONNECTOR_CONVS:
                 break
             if old == keep:
                 continue
-            if self._gateway_inflight.get(old, 0):
+            if self._connector_inflight.get(old, 0):
                 continue
             lock = self.locks.get(old)
             send_lock = self.send_locks.get(old)
@@ -152,7 +152,7 @@ class Transport:
         Pending reactions expire with the session. Long-term memories remain
         in their authoritative maps and files: a cache capacity decision must
         not erase learned facts or cause the next whole-file save to do so."""
-        self._gateway_conv_lru.pop(key, None)
+        self._connector_conv_lru.pop(key, None)
         for d in (self.locks, self.send_locks, self.buffers, self.counters,
                   self.last_reply_at, self.active_users, self._msg_seq,
                   self._vision_in_flight, self._sticky_call,
@@ -162,14 +162,14 @@ class Transport:
         pending = self._pending_outbound.pop(key, None)
         if pending is not None:
             pending.set()
-        self._private_send_owners.pop(key, None)
+        self._dm_send_tasks.pop(key, None)
         self._send_window.pop(f"group:{key}", None)
         # Through `channels`, not spelled here: this was the third independent
         # copy of the private: -> dm: step and the other two had drifted.
         reaction_key = channels.learning_key(key)
         if channels.is_dm(key):
             uid = key.split(":", 1)[1]
-            self.private_history.pop(uid, None)
+            self.dm_history.pop(uid, None)
             self._dm_unanswered.pop(uid, None)
             self.last_dm_activity_at.pop(uid, None)
             self.last_proactive_at.pop(reaction_key, None)
@@ -177,8 +177,8 @@ class Transport:
         # sit in was spelling the same mapping twice more.
         self._last_elicit_at.pop(reaction_key, None)
         self.pending_reactions.drop_conversation(reaction_key)
-        logger.info("[Agent] gateway conversation evicted (over the %d cap): %s",
-                    _MAX_GATEWAY_CONVS, key)
+        logger.info("[Agent] connector conversation evicted (over the %d cap): %s",
+                    _MAX_CONNECTOR_CONVS, key)
 
     @staticmethod
     def _typing_delay(chunk: str) -> float:
@@ -193,7 +193,7 @@ class Transport:
         global minimum interval (jittered) stops cross-group simultaneous
         bursts; a per-target sliding window stops flooding one target. Returns
         False = per-target cap exceeded; the caller treats it as a send failure
-        and aborts the remaining chunks. Gateway sink replies don't come
+        and aborts the remaining chunks. Connector sink replies don't come
         through here (the sink branch returns earlier).
 
         Holds only self._send_gate (and only while waiting) — never acquires a
@@ -224,7 +224,7 @@ class Transport:
         w = self._send_window.get(throttle_key) or ()
         return _SEND_MAX_PER_MIN - sum(1 for t in w if t >= now - _SEND_WINDOW_SEC)
 
-    async def _napcat_send(self, endpoint: str, id_field: str, target_id: str,
+    async def _onebot_send(self, endpoint: str, id_field: str, target_id: str,
                            message, *, throttle_key: str, mids_key: str,
                            label: str) -> bool:
         """POST one message to NapCat with a small bounded retry on
@@ -233,8 +233,8 @@ class Transport:
         (truncated / out-of-order replies, silently dropped DMs)."""
         sink = current_sink.get()
         if sink is not None:
-            # Gateway capture: hand the reply back over HTTP instead of
-            # posting to NapCat (gateway ids aren't ints anyway).
+            # Connector capture: hand the reply back over HTTP instead of
+            # posting to NapCat (connector ids aren't ints anyway).
             return sink.add(message)
         if not await self._throttle_send(throttle_key):
             return False
@@ -243,7 +243,7 @@ class Transport:
             try:
                 async with self._local_http(timeout=10) as client:
                     r = await client.post(
-                        f"{self.napcat_api}/{endpoint}",
+                        f"{self.qq_onebot_url}/{endpoint}",
                         json={id_field: int(target_id), "message": message},
                     )
                 if r.status_code == 200:
@@ -289,14 +289,14 @@ class Transport:
                 return False
         return False
 
-    async def _napcat_send_group(self, group_id: str, message) -> bool:
-        return await self._napcat_send(
+    async def _onebot_send_group(self, group_id: str, message) -> bool:
+        return await self._onebot_send(
             "send_group_msg", "group_id", group_id, message,
             throttle_key=f"group:{group_id}", mids_key=group_id, label="group")
 
-    async def _napcat_send_private(self, user_id: str, message) -> bool:
+    async def _onebot_send_dm(self, user_id: str, message) -> bool:
         key = channels.dm_routing_key(user_id)
-        return await self._napcat_send(
+        return await self._onebot_send(
             "send_private_msg", "user_id", user_id, message,
             throttle_key=key, mids_key=key, label="private")
 
@@ -400,12 +400,12 @@ class Transport:
             sticker_files=sent_stickers,
         )
 
-    async def _send_qq(self, group_id: str, text: str,
+    async def _send_group(self, group_id: str, text: str,
                        at_user_id: str = "") -> SendResult:
         """Send a reply (possibly mixed text + [STICKER:tag] markers) to the
         group. Returns full/partial delivery state, NapCat message IDs, and
         sticker filenames used by reaction learning and quality evaluation."""
-        # Fresh mid list for this call; _napcat_send_group appends each sent
+        # Fresh mid list for this call; _onebot_send_group appends each sent
         # chunk's message_id (same-group sends are serialized by send_locks).
         target_key = group_id
         self._sent_mids[target_key] = []
@@ -416,31 +416,31 @@ class Transport:
         # On the QQ path an at target must be a bare QQ number — a hallucinated
         # non-numeric [AT:] marker would produce a broken NapCat at segment, so
         # drop the mention (the marker text was already stripped upstream).
-        # Gateway sends keep prefixed ids like "telegram:12345" as-is.
+        # Connector sends keep prefixed ids like "telegram:12345" as-is.
         if at_user_id and not at_user_id.isdigit() and current_sink.get() is None:
             logger.warning("[Agent] dropping non-numeric at target %r (group=%s)",
                            at_user_id, group_id)
             at_user_id = ""
         return await self._deliver_segments(
             TextProcessing._parse_sticker_markers(text),
-            partial(self._napcat_send_group, group_id),
+            partial(self._onebot_send_group, group_id),
             target_key=target_key, at_user_id=at_user_id,
             throttle_key=f"group:{group_id}")
 
-    async def _send_private_qq(self, user_id: str, text: str) -> SendResult:
+    async def _send_dm(self, user_id: str, text: str) -> SendResult:
         """Serialize standalone private sends.
 
         Full private conversation paths already hold this lock across delivery
-        and state commit and call ``_send_private_qq_unlocked`` directly.
+        and state commit and call ``_send_dm_unlocked`` directly.
         Background callers (for example delayed elicitation) use this wrapper.
         """
         key = channels.dm_routing_key(user_id)
-        if self._private_send_owners.get(key) is asyncio.current_task():
-            return await self._send_private_qq_unlocked(user_id, text)
+        if self._dm_send_tasks.get(key) is asyncio.current_task():
+            return await self._send_dm_unlocked(user_id, text)
         async with self.send_locks[key]:
-            return await self._send_private_qq_unlocked(user_id, text)
+            return await self._send_dm_unlocked(user_id, text)
 
-    async def _send_private_qq_unlocked(
+    async def _send_dm_unlocked(
             self, user_id: str, text: str) -> SendResult:
         target_key = channels.dm_routing_key(user_id)
         self._sent_mids[target_key] = []
@@ -455,7 +455,7 @@ class Transport:
             return SendResult()
         return await self._deliver_segments(
             TextProcessing._parse_sticker_markers(text),
-            partial(self._napcat_send_private, user_id),
+            partial(self._onebot_send_dm, user_id),
             target_key=target_key, label=" (private)",
             throttle_key=target_key)
 
@@ -465,7 +465,7 @@ class Transport:
         The stored handle when a live connector pulls the outbox for it; for
         a QQ key without one, "onebot" (NapCat, as it always has been); None
         when nothing can deliver there unprompted."""
-        route = self.outbox.route(key) if self.gateway_outbox else None
+        route = self.outbox.route(key) if self.connector_outbox_enabled else None
         if route is None and channels.is_native(key):
             # QQ through AstrBot may have no NapCat HTTP server at all, so
             # its own connector is preferred while it is pulling.
@@ -474,10 +474,10 @@ class Transport:
 
     async def _send_background(self, key: str, send, *,
                                reason: str) -> SendResult:
-        """Run `send()` (a _send_qq or _send_private_qq call) for `key` when
+        """Run `send()` (a _send_group or _send_dm call) for `key` when
         no inbound request is open to answer in.
 
-        A task spawned by a gateway turn inherits that turn's sink, closed by
+        A task spawned by a connector turn inherits that turn's sink, closed by
         now, so the sink is replaced either way: with none on the QQ route,
         so NapCat is reached, and with a fresh one on the outbox route, whose
         items become one delivery. The result counts only what the connector
@@ -493,7 +493,7 @@ class Transport:
                 return await send()
             finally:
                 current_sink.reset(tok)
-        collector = GatewaySink(platform=route["platform"],
+        collector = ConnectorSink(platform=route["platform"],
                                 native=route["native"],
                                 bot_id=self._self_mention_id())
         tok = current_sink.set(collector)
@@ -531,21 +531,21 @@ class Transport:
         timestamp is replayed as before."""
         if not self.enabled:
             return
-        # Both, not `buffers or allowed_groups`: buffers gains a key for ANY
+        # Both, not `buffers or access_groups`: buffers gains a key for ANY
         # conversation with traffic — a DM included — so the `or` stopped
         # consulting the whitelist the moment one message arrived anywhere.
         # A missed @ is by definition in a group with no traffic this run,
         # which is exactly the group that fell out of the poll.
         for group_id in dict.fromkeys(
                 list(self.buffers.keys()) + list(self._group_allowlist())):
-            # Gateway conversations ("<platform>:<id>") are inbound-only; the
+            # Connector conversations ("<platform>:<id>") are inbound-only; the
             # NapCat history API can't poll them (and int() would crash).
             if ":" in group_id:
                 continue
             try:
                 async with self._local_http(timeout=15) as client:
                     r = await client.post(
-                        f"{self.napcat_api}/get_group_msg_history",
+                        f"{self.qq_onebot_url}/get_group_msg_history",
                         json={"group_id": int(group_id), "count": 10},
                     )
                     r.raise_for_status()
@@ -558,12 +558,12 @@ class Transport:
                         # handle() short-circuits via the seen-id ring.
                         # str(): NapCat's history carries an int here while
                         # the ring is keyed on the webhook path's string —
-                        # see the dedup gate in agent.handle().
+                        # see the dedup gate in agent.handle_onebot().
                         mid = msg.get("message_id")
                         if mid is not None and str(mid) in self._seen_msg_ids:
                             continue
                         sender_id = str((msg.get("sender") or {}).get("user_id", ""))
-                        if sender_id == self.bot_qq:
+                        if sender_id == self.qq_bot_id:
                             continue
                         ts = msg.get("time")
                         if (isinstance(ts, (int, float))
@@ -573,11 +573,11 @@ class Transport:
                         raw = msg.get("raw_message", "")
                         # @s arrive in raw_message as CQ codes ([CQ:at,qq=...]);
                         # matching only "@<qq>" never hits, so match both forms.
-                        if ((self.bot_name and self.bot_name in raw)
-                                or f"@{self.bot_qq}" in raw
-                                or f"[CQ:at,qq={self.bot_qq}]" in raw):
+                        if ((self.persona_name and self.persona_name in raw)
+                                or f"@{self.qq_bot_id}" in raw
+                                or f"[CQ:at,qq={self.qq_bot_id}]" in raw):
                             logger.info("[Agent] missed offline @-mention detected; replaying (group=%s)", group_id)
-                            await self.handle(msg)
+                            await self.handle_onebot(msg)
                             break
             except Exception as e:
                 logger.warning("[Agent] missed-mention check failed (group=%s): %s", group_id, e)
