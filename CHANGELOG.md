@@ -224,6 +224,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accounts as `admin_ids`. `AgentSettings` gains `admin_ids` and `proactive_platforms`,
   and `Agent` an `outbox` and a `connector_handles` store.
   `config_env.env_csv` is gone; `access.split_ids` replaces it.
+- **`persona_agent/agent.py` is split by concern** (from 4,400 lines to 770):
+  `Agent` keeps the construction and runtime state, and gains mixins for the
+  turn (`turns.py`, `dm.py`), deciding whether to speak (`decision.py`, whose
+  `choose_group_mode` and `pacing_skip` are pure functions now), the prompt
+  (`prompt.py`: `_build_group_prompt`, `_build_dm_prompt`), retrieval
+  (`retrieval.py`), the model turn (`thinking.py`), model calls (`llm.py`),
+  search, proactive loops, memory, and the data views. Behaviour is unchanged.
+  Names that moved: `ADMIN_MODE` is in `access`, `SendResult` and the send
+  limits in `transport`, the prompt constants in `prompts`, and a benchmark
+  that swaps `STYLE_GUIDE` patches `persona_agent.prompt`.
 
 - **BREAKING for code built on the engine:** `AgentSettings.glm_api_key` /
   `glm_base_url` and the matching `Agent` attributes are now `vision_api_key` /
@@ -296,6 +306,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the allowlists are checked again at send time. It is on by default
   (`outbox_enabled`); an agent without the outbox answers 404 and nothing
   else changes.
+- **A behavioural eval: `tools/behavior_eval.py`.** It runs the real agent on
+  labelled cases in `data/evals/` (English and Chinese) and reports numbers
+  in three suites. `speak` runs the real `_think` on group-chat moments
+  labelled speak or silent, and reports accuracy and the rates of speaking
+  when it should stay quiet and of staying quiet when it should speak, per
+  mode; it needs no judge. `persona` has a separate judge model rate each
+  reply on a written rubric (in character, not an assistant voice, natural
+  length), flag assistant tells, and pick blind between the agent's reply and
+  a plain-assistant reply from the same model; it reports the mean score, the
+  tell rate and the pick rate with its sample size. `learning` drives a reply,
+  the recipient's correction and an accepted retry through the real reaction
+  path and the automatic promotion policy, which it never bypasses, and
+  judges a held-out probe before and after; it reports how many scenarios
+  were promoted, learned, regressed and stayed. The judge is
+  `BENCH_JUDGE_MODEL`: the persona and learning suites refuse to run without
+  it, or when it is the model under test unless `--allow-same-judge`, which
+  marks the report. Each run builds its agents in a throwaway deployment root,
+  deleted afterwards unless `--keep`, and writes a JSON report with every
+  case's inputs, replies and verdicts.
+- **Hybrid retrieval.** Examples, contrastive pairs and memories are ranked
+  on four signals instead of substring hits (`persona_agent/ranking.py`):
+  BM25 over the words a row shares with the message, IDF taken from its pool,
+  on the same tokens as before, so Chinese still matches on two-character
+  windows; where the row was learned, this conversation above this persona
+  above the shipped seeds (promoted rows are still filtered by scope exactly
+  as before); exponential recency; and, when `EMBEDDING_MODEL` is set,
+  cosine similarity from any OpenAI-compatible `/embeddings` endpoint
+  (`EMBEDDING_BASE_URL` and `EMBEDDING_API_KEY`, blank meaning the primary
+  endpoint). Without embeddings the order stays close to the old one: a row
+  that shared only a word every row has, such as the bot's name, now ranks
+  lower, and memory recency halves every 7 days instead of reaching zero at
+  14. The lorebook stays keyword-triggered. Vectors are fetched before the
+  prompt is built, the message itself within 3 seconds and the pools and
+  memories in the background, and cached in memory and in
+  `runtime/embeddings.jsonl` by model and text hash, so a restart does not
+  embed them again. A failing or slow endpoint never fails a turn: it is
+  logged once, left alone for five minutes, and the turn is ranked on the
+  other three signals. The startup probe, `tools/healthcheck.py` and
+  `/health/details` report a configured endpoint that does not answer (never
+  as critical), and preflight reports an embedding endpoint set without a
+  model.
 
 ### Removed
 

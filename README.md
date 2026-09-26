@@ -196,6 +196,23 @@ The defaults, all in `.env`:
 
 Changing `PERSONA_NAME` or `PERSONA_VERSION` starts a new character, and what the old one learned no longer applies.
 
+## Measuring it
+
+`tools/behavior_eval.py` runs the real agent on the labelled cases in `data/evals/` and reports numbers:
+
+| Suite | Measures |
+|---|---|
+| `speak` | Whether it talks when it should: accuracy, how often it speaks when it should stay quiet, and how often it stays quiet when it should speak, per mode |
+| `persona` | Whether it sounds like the character: a judge scores each reply, flags assistant phrasing, and picks blind between its reply and a plain assistant's from the same model |
+| `learning` | Whether a correction sticks: a correction and an accepted retry go through the real reaction path, and a new message in the same chat is judged before and after |
+
+```bash
+.venv/bin/python tools/behavior_eval.py --suite speak
+.venv/bin/python tools/behavior_eval.py --suite all --lang zh --limit 6
+```
+
+The persona and learning suites need a judge that is a different model from the one being measured: set `BENCH_JUDGE_MODEL`, and `BENCH_JUDGE_BASE_URL` and `BENCH_JUDGE_API_KEY` if another endpoint serves it. Without one, or with the model under test, they refuse to run. The learning suite never promotes anything itself, so a correction changes a reply only when the rule above allows it. Every run calls your models, works on a throwaway copy of the state, and writes a JSON report with each case and its verdict.
+
 ## How it works
 
 ![Architecture: a group-chat message goes through Decide, Build prompt, Model and Check, and the reply goes back through the connector; if the bot stays quiet, nothing is sent. Reactions are judged into an evidence log, and only what promotion approves reaches the examples the prompt reads](docs/persona_llm_agent_architecture.svg)
@@ -208,7 +225,7 @@ Learning runs beside that path, never inside it, and keeps its state in plain fi
 
 Everything personagent stores stays on your machine, in `runtime/`, `.env`, `persona.txt` and `persona.card.json`. None of it is committed to Git, and it can hold credentials and real conversations, so back it up and keep it private.
 
-The model provider does see conversations. Chat context goes to your `LLM_BASE_URL`. If you configure a fallback (`LLM_FALLBACK_MODEL`, `LLM_FALLBACK_BASE_URL`), it is called on ordinary turns too, for the reply gate, search decisions, reaction judging, self-evaluation and sticker tagging, and receives chat context as well. Images go to the vision endpoint, and when the model decides to look something up, the search query goes to Tavily (if `TAVILY_API_KEY` is set) or DuckDuckGo.
+The model provider does see conversations. Chat context goes to your `LLM_BASE_URL`. If you configure a fallback (`LLM_FALLBACK_MODEL`, `LLM_FALLBACK_BASE_URL`), it is called on ordinary turns too, for the reply gate, search decisions, reaction judging, self-evaluation and sticker tagging, and receives chat context as well. Images go to the vision endpoint, and when the model decides to look something up, the search query goes to Tavily (if `TAVILY_API_KEY` is set) or DuckDuckGo. With `EMBEDDING_MODEL` set, the message being answered, the memories and the retrieval examples are sent to the embedding endpoint (`EMBEDDING_BASE_URL`, or `LLM_BASE_URL` when that is blank).
 
 Before you connect it to real people, tell them it is a bot and get their consent to have their messages processed. Third-party QQ clients put the account at risk; read the [disclaimer](DISCLAIMER.md).
 
