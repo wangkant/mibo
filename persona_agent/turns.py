@@ -180,18 +180,26 @@ class Turns:
             self._refusals_logged.pop(next(iter(self._refusals_logged)))
         logger.info("[Agent] not answering %s: %s", conv_key, reason)
 
-    def _excuse_due(self, conv_key: str) -> bool:
+    def _excuse_begin(self, conv_key: str) -> bool:
         """Whether this conversation may be told the model is not answering
         now: once per `_EXCUSE_COOLDOWN_S`, so an outage is one line, not an
-        excuse for every message."""
-        now = time.monotonic()
-        last = self._last_excuse_at.get(conv_key)
-        if last is not None and now - last < _EXCUSE_COOLDOWN_S:
+        excuse for every message. The cooldown starts only in `_excuse_end`,
+        once the excuse is delivered."""
+        if conv_key in self._excuse_inflight:
             return False
-        self._last_excuse_at[conv_key] = now
+        last = self._last_excuse_at.get(conv_key)
+        if last is not None and time.monotonic() - last < _EXCUSE_COOLDOWN_S:
+            return False
+        self._excuse_inflight.add(conv_key)
+        return True
+
+    def _excuse_end(self, conv_key: str, delivered: bool) -> None:
+        self._excuse_inflight.discard(conv_key)
+        if not delivered:
+            return
+        self._last_excuse_at[conv_key] = time.monotonic()
         if len(self._last_excuse_at) > _MAX_REFUSALS_LOGGED:
             self._last_excuse_at.pop(next(iter(self._last_excuse_at)))
-        return True
 
     def _model_failure_excuse(self) -> str:
         return random.choice(MODEL_FAILURE_EXCUSES.get(
@@ -313,17 +321,25 @@ class Turns:
         # bot reply (quote of a bot message, or @/name-call)? Adjudication runs
         # off the hot path; the message still flows through the normal reply
         # pipeline below.
-        if self.react_learn_enabled:
-            _quote_mid = ""
+        # A memory command is not a reaction: it costs no model call and
+        # must not consume the reply a real reaction is waiting for.
+        if self.react_learn_enabled and not (
+                addressed and self._is_memory_command(ctrl_text)):
+            _quote_mid, _quote_by_bot = "", None
             for _seg in payload.get("message", []) or []:
                 if isinstance(_seg, dict) and _seg.get("type") == "reply":
-                    _qid = (_seg.get("data") or {}).get("id")
+                    _qdata = _seg.get("data") or {}
+                    _qid = _qdata.get("id")
                     if _qid is not None:
                         _quote_mid = str(_qid)
+                    if _qdata.get("quote_self"):
+                        _quote_by_bot = True
+                    elif _qdata.get("quote_name") not in (None, "", self.persona_name):
+                        _quote_by_bot = False
                     break
             _r_entry = self.pending_reactions.match(
                 group_id, sender_uid=user_id, quote_mid=_quote_mid,
-                at_bot=addressed, now=time.time())
+                at_bot=addressed, now=time.time(), quote_by_bot=_quote_by_bot)
             if _r_entry:
                 self._spawn(self._process_reaction(
                     _r_entry, text, nickname, user_id, is_admin_msg,
@@ -473,12 +489,13 @@ class Turns:
                 # stalls Phase-1 message absorption for the whole group;
                 # skipping send_locks would let this chunk interleave with an
                 # in-flight reply.
-                if mode in ("called", access.ADMIN_MODE) and self._excuse_due(group_id):
+                if mode in ("called", access.ADMIN_MODE) and self._excuse_begin(group_id):
                     fallback = self._model_failure_excuse()
 
                     # The task outlives a connector turn's response, so it goes
                     # out the way unprompted messages do (_send_background).
                     async def _send_fallback() -> None:
+                        delivered = False
                         try:
                             async with self.send_locks[group_id]:
                                 result = await self._send_background(
@@ -487,6 +504,7 @@ class Turns:
                                         group_id, fallback, user_id),
                                     reason="excuse")
                             if result.success:
+                                delivered = True
                                 async with self.locks[group_id]:
                                     self.last_reply_at[group_id] = time.time()
                                     self._append_buffer(
@@ -497,6 +515,8 @@ class Turns:
                                     group_id)
                         except Exception:
                             logger.exception("[Agent] fallback send failed")
+                        finally:
+                            self._excuse_end(group_id, delivered)
 
                     self._spawn(_send_fallback())
                 return False
@@ -576,7 +596,8 @@ class Turns:
         if self.react_learn_enabled and committed:
             self.pending_reactions.record(
                 group_id, reply=committed, ctx_lines=eval_ctx, mode=mode,
-                intent=_intent, target_uid=at_uid or user_id,
+                intent=_intent,
+                target_uid=self._reaction_recipient(group_id, mode, at_uid, user_id),
                 target_name=nickname, mids=send_result.message_ids,
                 ts=time.time(),
             )
