@@ -23,9 +23,10 @@ import shutil
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import access, channels
-from .config_env import DEFAULT_LLM_BASE_URL, DEFAULT_LLM_MODEL
-from .home import resource
+from . import access, channels, endpoints
+from .config_env import (DEFAULT_LLM_BASE_URL, DEFAULT_LLM_MODEL, TZ_OFFSET_RANGE,
+                         parse_tz_offset)
+from .home import FROM_ENV_FILE, resource
 from .paths import ROOT
 
 logger = logging.getLogger("agent")
@@ -40,8 +41,8 @@ WANTED = {
     # Emptied rather than unset is the whole point: `os.getenv` only applies
     # its default when the key is ABSENT, so `LLM_MODEL=` in a hand-edited
     # `.env` sends `{"model": ""}` on every completion — a guaranteed 400 that
-    # also arms the fallback cooldown. `LLM_DM_MODEL` was given a runtime
-    # fallback for exactly this (see settings.py); the primary model has none.
+    # also arms the fallback cooldown. `LLM_DM_MODEL` has a runtime fallback
+    # for exactly this (see settings.py); the primary model has none.
     "LLM_MODEL": "every chat completion will be sent with model='' and fail",
 }
 
@@ -53,8 +54,8 @@ TEMPLATE_EXEMPT = frozenset({
     "PYTHONUTF8", "PYTHONPATH", "TZ",
     # Proxy configuration. `load_dotenv` puts these in `os.environ` and httpx
     # honours them — the suite has a whole test built around an `HTTP_PROXY`
-    # in the launching shell — so reporting them as typos was telling an
-    # operator their working proxy setting was being ignored.
+    # in the launching shell — so reporting them as typos would tell an
+    # operator their working proxy setting is being ignored.
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY",
     "http_proxy", "https_proxy", "no_proxy", "all_proxy",
 })
@@ -210,22 +211,6 @@ def _identity_findings(identity: access.Identity) -> list["Finding"]:
     return findings
 
 
-def _misjoined_chat_url(base: str) -> str:
-    """The chat URL `base` turns into when a version root such as /api/paas/v4
-    gets /v1 appended, which no provider serves; '' when it is fine.
-
-    Asked of `chat_completions_url` itself, so this reports what the agent
-    will really call, once at startup rather than on every turn."""
-    if not base:
-        return ""
-    from .endpoints import chat_completions_url
-
-    url = chat_completions_url(base)
-    if re.search(r"/(v\d+|openai)/v1/chat/completions$", urlsplit(url).path):
-        return url
-    return ""
-
-
 def _lang_family(value: str) -> str:
     """en or zh for a language the agent reads (zh-CN, en_US, ...), else ''."""
     tag = value.strip().lower().replace("_", "-")
@@ -258,17 +243,15 @@ class Finding:
 def _parse(path: Path, *, strip_bom: bool = False) -> dict | None:
     """Key -> value for one dotenv file; **None** when it is absent.
 
-    `None` and `{}` are different answers and conflating them was a bug: a
-    missing `.env.example` came back empty, the unknown-key check read that as
-    "the authority lists nothing", and every configured key was reported as a
-    typo. Any layout that ships `.env` without the template — including the
-    multi-persona `AGENT_HOME` arrangement the template itself recommends —
-    got one ERROR per setting, which is how a checker teaches people to ignore
-    it.
+    `None` and `{}` are different answers: a missing `.env.example` read as
+    empty would make the unknown-key check conclude "the authority lists
+    nothing" and report every configured key as a typo. Any layout that ships
+    `.env` without the template, including the multi-persona `AGENT_HOME`
+    arrangement the template itself recommends, would get one ERROR per
+    setting, which teaches people to ignore the checker.
 
     Uses python-dotenv's own parser rather than a local one: the agent loads
-    these files through it, so anything this disagreed with the agent about
-    would be a second bug wearing the first one's clothes."""
+    these files through it, so the two must not disagree."""
     try:
         if not path.is_file():
             return None
@@ -317,8 +300,8 @@ def check_config(root: Path | None = None, env: dict | None = None) -> list[Find
     for key in REQUIRED:
         # `.env` OR the process environment. A container, a systemd unit and a
         # CI runner all pass configuration in the environment and ship no
-        # `.env` at all — reading only the file told a correctly-running
-        # deployment that every turn would fail.
+        # `.env` at all — reading only the file would tell a correctly-running
+        # deployment that every turn will fail.
         if not (str(configured.get(key) or "").strip()
                 or os.environ.get(key, "").strip()):
             findings.append(Finding(
@@ -374,7 +357,7 @@ def check_config(root: Path | None = None, env: dict | None = None) -> list[Find
             # `expanduser()` on `~/...` RAISES when no home directory can be
             # determined, and this function's contract is that it never does:
             # `main.lifespan` calls it unguarded, so a `~` in AGENT_HOME on a
-            # host without HOME set took the whole process down at startup.
+            # host without HOME set would take the whole process down at startup.
             resolved, bad = home, True
             findings.append(Finding(
                 "ERROR", "AGENT_HOME",
@@ -413,15 +396,33 @@ def check_config(root: Path | None = None, env: dict | None = None) -> list[Find
             "is empty while the rest of the QQ configuration is set — the bot "
             "cannot recognise being @-mentioned and will never reply in a "
             "group, without logging anything"))
+    direct_qq = qq_bot_id or str(configured.get("QQ_ONEBOT_SECRET") or "").strip()
+    if (direct_qq and not onebot_url
+            and not str(configured.get("CONNECTOR_QQ_PLATFORMS") or "").strip()):
+        findings.append(Finding(
+            "WARN", "QQ_ONEBOT_URL",
+            "is blank while QQ is set up without AstrBot (CONNECTOR_QQ_PLATFORMS"
+            " is empty), so replies on the direct NapCat route are dropped. Set"
+            " it to NapCat's HTTP server, such as http://127.0.0.1:3000, or set"
+            " CONNECTOR_QQ_PLATFORMS=aiocqhttp if QQ comes through AstrBot"))
 
-    for key in ("LLM_BASE_URL", "LLM_FALLBACK_BASE_URL"):
+    for key in ("LLM_BASE_URL", "LLM_FALLBACK_BASE_URL", "VISION_BASE_URL",
+                "EMBEDDING_BASE_URL"):
         url = str(configured.get(key) or "").strip()
-        wrong = _misjoined_chat_url(url)
+        if url and not endpoints.has_scheme(url):
+            findings.append(Finding(
+                "ERROR" if key == "LLM_BASE_URL" else "WARN", key,
+                f"({url}) does not start with https:// or http://, so no request"
+                f" can reach it. Write it with one, such as https://{url}"))
+            continue
+        wrong = endpoints.misjoined_chat_url(url) if key.startswith("LLM_") else ""
         if wrong:
+            gemini = ("; Gemini's OpenAI-compatible base is " + url.rstrip("/") + "/openai"
+                      if re.search(r"/v\d+beta/?$", url) else "")
             findings.append(Finding(
                 "WARN", key,
                 f"({url}) is turned into {wrong}, which no provider serves."
-                " Give the complete /chat/completions endpoint instead"))
+                f" Give the complete /chat/completions endpoint instead{gemini}"))
 
     lang = str(configured.get("AGENT_LANG") or "").strip()
     if lang and not _lang_family(lang):
@@ -431,16 +432,13 @@ def check_config(root: Path | None = None, env: dict | None = None) -> list[Find
             " English and Chinese. Set AGENT_LANG=en or AGENT_LANG=zh"))
 
     tz = str(configured.get("PERSONA_TZ_OFFSET_HOURS") or "").strip()
-    if tz:
-        try:
-            hours = float(tz)
-        except ValueError:
-            hours = float("nan")
-        if not -24 < hours < 24:
-            findings.append(Finding(
-                "WARN", "PERSONA_TZ_OFFSET_HOURS",
-                f"is {tz!r}, which is not a UTC offset. Use hours between -23 and"
-                " 23, such as 8 or -5, or leave it blank for this machine's offset"))
+    if tz and parse_tz_offset(tz) is None:
+        low, high = TZ_OFFSET_RANGE
+        findings.append(Finding(
+            "WARN", "PERSONA_TZ_OFFSET_HOURS",
+            f"is {tz!r}, which is not a UTC offset. Use hours from {low:g} to"
+            f" {high:g}, such as 8 or -5, or leave it blank for UTC+8 with"
+            " AGENT_LANG=zh and this machine's offset otherwise"))
 
     # The fallback endpoint serves the fallback MODEL (endpoints.endpoint_for),
     # so both of its failure modes are silent: configured for a fallback that
@@ -515,6 +513,8 @@ def retired_settings(root: Path | None = None, environ: dict | None = None) -> l
     found = {old: ".env" for old in written if old in RENAMED}
     for old in live:
         if old in RENAMED and old not in found and old not in _AMBIENT_NAMES:
+            if environ is None and old in FROM_ENV_FILE:
+                continue  # read from .env earlier, and since renamed there
             found[old] = "environment"
     return [(old, RENAMED[old], where) for old, where in sorted(found.items())]
 

@@ -39,7 +39,7 @@ from persona_agent.stickers import _IMAGE_EXT
 from persona_agent.storage import atomic_write_text
 from persona_agent.textproc import _detect_image_mime
 
-QQ_ONEBOT_URL = os.getenv("QQ_ONEBOT_URL", "http://127.0.0.1:3000").rstrip("/")
+QQ_ONEBOT_URL = (os.getenv("QQ_ONEBOT_URL") or "").strip().rstrip("/")
 QQ_BOT_ID = os.getenv("QQ_BOT_ID", "")
 # NapCat history is QQ's, so only the QQ entries of the shared settings apply.
 _IDENTITY = access.identity_from_env()
@@ -222,8 +222,8 @@ async def download_sticker(client: httpx.AsyncClient, url: str) -> bytes | None:
         return None
 
 def guess_ext(b: bytes) -> str:
-    # Through the shared detector instead of a fourth private copy of the
-    # magic-byte table — the pair StickerLibrary._guess_ext already uses.
+    # Through the shared detector, not a private copy of the magic-byte
+    # table — the pair StickerLibrary._guess_ext uses.
     return _IMAGE_EXT.get(_detect_image_mime(b), "bin")
 
 def format_ctx_line(msg: dict) -> str:
@@ -343,6 +343,10 @@ async def main():
                    help="download stickers only, skip profile")
     args = p.parse_args()
 
+    if not QQ_ONEBOT_URL:
+        logger.error("QQ_ONEBOT_URL is blank: set it to NapCat's HTTP server, "
+                     "such as http://127.0.0.1:3000, to read the group history")
+        return 1
     if not ADMIN_QQ_IDS:
         logger.error("no QQ admin: set ADMIN_IDS=qq:<number>")
         return 1
