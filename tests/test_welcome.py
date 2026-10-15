@@ -447,3 +447,34 @@ def test_moving_a_platform_off_astrbot_restarts_it_and_disconnecting_clears_both
     assert conn.connected(data) == ["kook"] and state.exists()      # the old process may still run
     workspace._clear_stale_state()
     assert not state.exists()
+
+
+def test_features_keep_keys_out_of_state_and_never_forward_one(client, workspace, monkeypatch):
+    sw.write_env(workspace.env, {"LLM_API_KEY": "chat-key", "LLM_BASE_URL": "https://api.example.com/v1"})
+    monkeypatch.setattr(workspace, "_restart_agent", lambda: None)
+    url = "/api/features"
+    state = client.post(url, headers=HEADERS, json={
+        "search": {"tavilyKey": "tvly-secret"},
+        "vision": {"enabled": True, "model": "vl-model", "sameAsChat": True},
+        "proactive": {"enabled": True, "platforms": ["qq_official"]}}).json()
+    values = workspace.config()
+    assert values["TAVILY_API_KEY"] == "tvly-secret" and values["VISION_API_KEY"] == "chat-key"
+    assert values["VISION_BASE_URL"] == "https://api.example.com/v1" and values["PROACTIVE_PLATFORMS"] == "qq_official"
+    assert state["features"]["vision"] == {"enabled": True, "model": "vl-model", "sameAsChat": True,
+                                           "baseUrl": "", "keyHint": ""}
+    assert state["features"]["search"] == "tavily" and state["features"]["proactive"]["enabled"]
+    assert "tvly-secret" not in json.dumps(state) and "chat-key" not in json.dumps(state)
+    # Another vision address never gets the saved key: a blank key there is refused.
+    response = client.post(url, headers=HEADERS, json={
+        "vision": {"enabled": True, "model": "vl", "baseUrl": "https://other.example.com/v1", "apiKey": ""}})
+    assert response.status_code == 400 and response.json()["error"] == "key_required"
+    for bad, error in (({"vision": {"enabled": True, "model": "vl", "baseUrl": "http://remote.example.com",
+                                    "apiKey": "k"}}, "https_required"),
+                       ({"vision": {"enabled": True, "model": ""}}, "model_required"),
+                       ({"proactive": {"platforms": ["nowhere"]}}, "invalid_feature"),
+                       ({"search": {"tavilyKey": "has space"}}, "invalid_feature")):
+        response = client.post(url, headers=HEADERS, json=bad)
+        assert response.status_code == 400 and response.json()["error"] == error, bad
+    cleared = client.post(url, headers=HEADERS, json={"search": {"clear": True}}).json()
+    assert cleared["features"]["search"] == "free" and not cleared["features"]["vision"]["enabled"]
+    assert workspace.config()["VISION_API_KEY"] == "chat-key"   # off keeps the key for next time
