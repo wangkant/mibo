@@ -36,7 +36,7 @@ personagent
 
 Mit [uv](https://docs.astral.sh/uv/) startet `uvx personagent` es ohne separaten Installationsschritt.
 
-Der Browser öffnet eine lokale Seite mit drei Ansichten: **Chat**, **Apps verbinden** und **Charakter & Einstellungen**. Füge deinen API-Schlüssel für das Modell ein und klick auf **Prüfen & Chat starten**; eine kleine Anfrage prüft ihn. Es gibt 10 Voreinstellungen für Modelldienste plus jeden anderen OpenAI-kompatiblen Dienst sowie Voreinstellungen für Namen und Persönlichkeit des Charakters. Das Feld **Persona** enthält `persona.txt`; Speichern startet den Agenten neu und behält, was er gelernt hat. **Weitere Funktionen** schaltet Websuche, Bildverständnis und das Von-sich-aus-Ansprechen ein. Ein erneuter Aufruf von `personagent` verwendet eine bereits offene Seite weiter. Über das Menü oben rechts zeigst du die Seite auf Englisch, Chinesisch oder in acht weiteren Sprachen an. Der Charakter antwortet in der Sprache des Chats; seine eingebauten Prompts und Daten sind Englisch und Chinesisch, wie gut er in einer anderen Sprache klingt, hängt also vom Modell ab.
+Der Browser öffnet eine lokale Seite mit drei Ansichten: **Chat**, **Apps verbinden** und **Charakter & Einstellungen**. Füge deinen API-Schlüssel für das Modell ein und klick auf **Prüfen & Chat starten**; eine kleine Anfrage prüft ihn. Es gibt 10 Voreinstellungen für Modelldienste plus jeden anderen OpenAI-kompatiblen Dienst sowie Voreinstellungen für Namen und Persönlichkeit des Charakters. Das Feld **Persona** enthält `persona.txt`; Speichern startet den Agenten neu und behält, was er gelernt hat. **Weitere Funktionen** schaltet Websuche, Bildverständnis und das Von-sich-aus-Ansprechen ein. Ein erneuter Aufruf von `personagent` verwendet eine bereits offene Seite weiter. Über das Menü oben rechts zeigst du die Seite auf Englisch, Chinesisch oder in acht weiteren Sprachen an. Die eingebauten Prompts des Charakters sind Englisch oder Chinesisch; ob er in einer anderen Sprache antwortet, hängt vom Modell ab.
 
 Unter Windows kannst du auch das Quellcode-ZIP herunterladen und `start.bat` doppelklicken. Python 3.10–3.14. Siehe die [kurze Einstiegsanleitung](https://github.com/wangkant/personagent/blob/main/docs/start.md); Terminalbefehle und Connectoren stehen in der [vollständigen Anleitung](https://github.com/wangkant/personagent/blob/main/docs/guide.md).
 
@@ -147,7 +147,7 @@ Alles, was personagent speichert, bleibt auf deinem Rechner, in einem Home-Ordne
 
 ## Status
 
-1.3.1 ist auf PyPI, veröffentlicht am 2026-10-26. QQ ist die am meisten erprobte Plattform, in 1.0 über AstrBot und seit 1.1 direkt. Die Verbindungen zu WeChat, Telegram und Discord prüfen Zugangsdaten vor dem Speichern gegen die echten Dienste und sind ansonsten gegen Attrappen getestet; die Satori- und Matrix-Connectoren sind gegen Attrappen getestet. Die CI führt die Tests unter Linux mit Python 3.10–3.14 und unter Windows mit Python 3.12 aus, dazu Jobs, die das Paket installieren und den Befehl sowie die lokale Seite steuern.
+1.3.0 ist auf PyPI, veröffentlicht am 2026-10-18. QQ ist die am meisten erprobte Plattform, in 1.0 über AstrBot und seit 1.1 direkt. Die Verbindungen zu WeChat, Telegram und Discord prüfen Zugangsdaten vor dem Speichern gegen die echten Dienste und sind ansonsten gegen Attrappen getestet; die Satori- und Matrix-Connectoren sind gegen Attrappen getestet. Die CI führt die Tests unter Linux mit Python 3.10–3.14 und unter Windows mit Python 3.12 aus, dazu Jobs, die das Paket installieren und den Befehl sowie die lokale Seite steuern.
 
 ## Lizenz
 
