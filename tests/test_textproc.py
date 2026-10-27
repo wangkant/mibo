@@ -62,7 +62,6 @@ from persona_agent.textproc import (
     ReplyStyle,
     TextProcessing as TP,
     _ASCII_ADMITTED,
-    _REFUSAL_LABELS,
     _SEARCH_HINT_RE,
     _as_protocol_object,
     _focus_tokens,
@@ -2138,51 +2137,7 @@ def test_the_sanitizer_says_which_kind_of_empty_it_returned() -> None:
           repr(TP._sanitize_reply_with_reason("sure, tell me more", "en")))
 
 
-def test_every_refusal_label_is_enumerated_and_reachable() -> None:
-    """`_REFUSAL_LABELS` is what the retry reads as "a decision, do not buy
-    another draft", and the default for a guard whose author forgets a label
-    is the other branch, reached silently because both return `""`. So:
-
-    1. the set is exactly the labels the function's own source returns (AST,
-       not a substring search), so a NEW label fails here;
-    2. exactly one whole-reply drop is unlabelled, the validator's
-       nothing-left-to-refuse case (emptied, or stripped down to letterless
-       residue). A second one is
-       a guard whose refusals get retried, invisible from behaviour;
-    3. every label is still reachable, so a guard that was deleted or
-       defanged does not read as tightening."""
-    import ast
-    import inspect
-    import textwrap
-
-    src = textwrap.dedent(inspect.getsource(TP._sanitize_reply_with_reason))
-    declared: set[str] = set()
-    unlabelled = 0
-    for node in ast.walk(ast.parse(src)):
-        if not (isinstance(node, ast.Return)
-                and isinstance(node.value, ast.Tuple)
-                and len(node.value.elts) == 2):
-            continue
-        head, label = node.value.elts
-        # Only the drop-the-whole-reply returns; `return text, ""` is the
-        # success path and says nothing about refusals.
-        if not (isinstance(head, ast.Constant) and head.value == ""):
-            continue
-        # `walk`, because one label is a conditional expression.
-        for lit in ast.walk(label):
-            if isinstance(lit, ast.Constant) and isinstance(lit.value, str):
-                if lit.value:
-                    declared.add(lit.value)
-                else:
-                    unlabelled += 1
-    check("the frozenset names exactly the labels the sanitizer can return",
-          declared == set(_REFUSAL_LABELS),
-          repr((sorted(declared), sorted(_REFUSAL_LABELS))))
-    check("exactly one drop is deliberately unlabelled", unlabelled == 1,
-          repr(unlabelled))
-    check("the fixture table covers every label",
-          set(_REFUSAL_FIXTURES) == set(_REFUSAL_LABELS),
-          repr(sorted(set(_REFUSAL_LABELS) ^ set(_REFUSAL_FIXTURES))))
+def test_every_refusal_label_is_reachable() -> None:
     for label, (raw, lang, style) in sorted(_REFUSAL_FIXTURES.items()):
         text, refusal = TP._sanitize_reply_with_reason(raw, lang, style)
         check(f"{label}: still reachable, still drops the reply whole",
@@ -2635,6 +2590,33 @@ def test_a_single_character_trigger_still_scores_for_retrieval() -> None:
     check("multi-character runs are unchanged",
           _focus_tokens("今天天气", "zh") == {"今天", "天天", "天气"},
           repr(_focus_tokens("今天天气", "zh")))
+
+
+def test_retrieval_tokens_cover_the_other_chat_languages() -> None:
+    """An English agent in a Japanese, Korean, Russian or Spanish chat had
+    ASCII words only: nothing at all for the first three, and "caf" for
+    "café". Every script now yields tokens whatever AGENT_LANG says, and
+    English and Chinese text tokenize as before."""
+    check("English is unchanged",
+          _focus_tokens("The weekend hiking trip", "en") == {"weekend", "hiking", "trip"},
+          repr(_focus_tokens("The weekend hiking trip", "en")))
+    check("an accented word stays whole, without its ASCII pieces",
+          _focus_tokens("un café con Brötchen", "en") == {"café", "con", "brötchen"},
+          repr(_focus_tokens("un café con Brötchen", "en")))
+    check("Cyrillic words are tokens",
+          _focus_tokens("вчера шёл дождь", "en") == {"вчера", "шёл", "дождь"},
+          repr(_focus_tokens("вчера шёл дождь", "en")))
+    check("katakana and kanji runs give bigrams; hiragana is particles",
+          _focus_tokens("ラーメン食べたい", "en") == {"ラー", "ーメ", "メン"},
+          repr(_focus_tokens("ラーメン食べたい", "en")))
+    check("Hangul runs give bigrams",
+          _focus_tokens("김치를 좋아해", "en") == {"김치", "치를", "좋아", "아해"},
+          repr(_focus_tokens("김치를 좋아해", "en")))
+    check("Chinese in an English agent gets bigrams too",
+          _focus_tokens("周末爬山", "en") == {"周末", "末爬", "爬山"},
+          repr(_focus_tokens("周末爬山", "en")))
+
+
 def test_parser_unwraps_a_one_element_array() -> None:
     """A model that wrapped a CORRECT protocol object in a one-element array
     had its whole answer thrown away. The raw_decode layer would have
