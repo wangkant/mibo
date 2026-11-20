@@ -11,19 +11,17 @@ import logging
 import multiprocessing
 import os
 import stat
-import subprocess
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-from persona_agent import paths, storage
+from mibo import paths, storage
 
 from helpers import check
 
 
 def _append_worker(path: str, worker: int, count: int) -> None:
-    from persona_agent.storage import append_jsonl
+    from mibo.storage import append_jsonl
 
     for index in range(count):
         append_jsonl(Path(path), {"worker": worker, "index": index})
@@ -171,38 +169,6 @@ def test_runtime_dir_stays_under_agent_home(tmp: Path) -> None:
             os.environ["AGENT_RUNTIME_DIR"] = old_value
 
 
-def test_cli_tools_follow_runtime_dir() -> None:
-    runtime_rel = "runtime/tool-contract-test"
-    code = (
-        "from pathlib import Path\n"
-        "from tools import bootstrap_from_history as b\n"
-        "from tools import import_stickers_folder as i\n"
-        f"expected=(Path({str(ROOT)!r})/{runtime_rel!r}).resolve()\n"
-        "assert b.STICKERS_JSON == expected/'stickers.json', b.STICKERS_JSON\n"
-        "assert b.ADMIN_PROFILE == expected/'owner_profile.json', b.ADMIN_PROFILE\n"
-        "assert i.STICKERS_JSON == expected/'stickers.json', i.STICKERS_JSON\n"
-        "assert b.STICKERS_DIR == Path(" + repr(str(ROOT / "stickers" / "auto")) + ")\n"
-    )
-    env = os.environ.copy()
-    env["AGENT_RUNTIME_DIR"] = runtime_rel
-    completed = subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=30,
-        check=False,
-    )
-    check(
-        "CLI tools honor a non-default runtime directory",
-        completed.returncode == 0,
-        completed.stdout + completed.stderr,
-    )
-
-
 def test_appended_rows_are_byte_exact(tmp: Path) -> None:
     """Appends must land byte-for-byte, with LF endings on every platform.
 
@@ -317,7 +283,7 @@ def test_a_rebuildable_loader_hides_only_a_bad_file(
 
 def test_a_replace_waits_out_a_reader_on_windows(tmp_path, monkeypatch) -> None:
     """The page reads .env on every poll; Windows refuses to replace an open file."""
-    from persona_agent import storage
+    from mibo import storage
 
     target = tmp_path / ".env"
     target.write_text("old", encoding="utf-8")

@@ -1,0 +1,360 @@
+/* The card beside the pet: one plain box with a hairline round it, no shadow
+   (the pet's window is cut to its shape). Its lift above the window's bottom
+   is in card.js too, which measures it and tells the window where it is: the
+   window takes the pointer there and round the figure alone, its corners cut
+   as round as the card's (CARD_RADIUS in window.py). */
+.card {
+  --card-bg: #ffffff;
+  --card-line: #d8d8dc;
+  --card-ink: #1a1a1c;
+  --card-text: #68686f;
+  --card-faint: #a1a1a8;
+  --card-wash: rgba(20, 20, 24, 0.06);
+  --card-sunken: #f0f0f2;
+  position: absolute;
+  left: 0;
+  bottom: 80px;
+  width: 300px;
+  box-sizing: border-box;
+  background: var(--card-bg);
+  border: 1px solid var(--card-line);
+  border-radius: 14px;
+  color: var(--card-ink);
+  font: 13px/1.45 system-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  cursor: pointer;
+}
+@media (prefers-color-scheme: dark) {
+  .card {
+    --card-bg: #242426;
+    --card-line: #414145;
+    --card-ink: #f2f2f4;
+    --card-text: #b9b9bf;
+    --card-faint: #86868d;
+    --card-wash: rgba(255, 255, 255, 0.08);
+    --card-sunken: #313134;
+  }
+}
+body.card-right .card {
+  left: auto;
+  right: 0;
+}
+.card[hidden] {
+  display: none;
+}
+.card.measure {
+  visibility: hidden;
+}
+/* Its speech-bubble tail, pointing at the figure's head. */
+.card-tail {
+  position: absolute;
+  right: -7px;
+  bottom: 24px;
+  width: 12px;
+  height: 12px;
+  background: var(--card-bg);
+  border-top: 1px solid var(--card-line);
+  border-right: 1px solid var(--card-line);
+  transform: rotate(45deg);
+}
+body.card-right .card-tail {
+  right: auto;
+  left: -7px;
+  transform: rotate(-135deg);
+}
+.card-body {
+  max-height: 440px;
+  overflow: hidden;
+  padding: 10px 14px 14px;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+}
+.card-site {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--card-faint);
+  font-size: 12px;
+}
+.card svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.card button {
+  font: inherit;
+  cursor: pointer;
+}
+/* Why this one, under the site: a quiet pill, pressed for more or less of what it names. */
+.card-why {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 22px;
+  margin-left: auto;
+  padding: 0 4px 0 8px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--card-wash);
+  color: var(--card-text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.card-why:disabled {
+  padding-right: 8px;
+  cursor: inherit;
+}
+.card-why:not(:disabled):hover {
+  color: var(--card-ink);
+}
+.card-why svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+/* A choice in the card's frame: more or less of this, what a no was about. */
+.card-chip {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--card-line);
+  border-radius: 12px;
+  background: var(--card-bg);
+  color: var(--card-ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.card-chip:hover {
+  background: var(--card-wash);
+}
+.card-chip[aria-pressed="true"] {
+  border-color: var(--card-ink);
+  background: var(--card-ink);
+  color: var(--card-bg);
+}
+.card-lean {
+  justify-content: flex-end;
+}
+/* The find's three controls, each with its name. */
+.card-foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 10px -6px -6px;
+}
+.card-foot button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--card-text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.card-foot svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.card-foot button:hover {
+  background: var(--card-wash);
+  color: var(--card-ink);
+}
+.card-foot .card-next {
+  margin-left: auto;
+}
+.card-foot.tight .card-like span {
+  display: none;
+}
+.card-like.on,
+.card-like.on:hover {
+  color: #d9475b;
+}
+.card-like.on svg {
+  fill: currentColor;
+}
+/* In the find's frame after "Not interested": what it was about, then the line that takes it back. */
+.card-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 8px 10px;
+  box-sizing: border-box;
+  padding-bottom: 12px;
+  cursor: default;
+}
+.card-ask {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--card-faint);
+  font-size: 12px;
+}
+.card-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 0 100%;
+}
+.card-reasons .card-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card-note .card-words {
+  flex: 1 1 0;
+  margin: 0;
+}
+.card-undo {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--card-line);
+  border-radius: 13px;
+  background: var(--card-bg);
+  color: var(--card-ink);
+  font-size: 12px;
+}
+.card-undo:hover {
+  background: var(--card-wash);
+}
+/* The cross of a line the character says. */
+.card-close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--card-faint);
+}
+.card-close:hover {
+  background: var(--card-wash);
+  color: var(--card-ink);
+}
+.card-media {
+  position: relative;
+  margin-top: 10px;
+  height: 152px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--card-sunken);
+}
+.card-media img,
+.card-media iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: cover;
+}
+.card-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(20, 20, 24, 0.78);
+  cursor: pointer;
+}
+.card-play::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: -8px 0 0 -4px;
+  border-style: solid;
+  border-width: 8px 0 8px 13px;
+  border-color: transparent transparent transparent #ffffff;
+}
+.card-play:hover {
+  background: #1a1a1c;
+}
+.card-shield {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+.card-title {
+  margin-top: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.card-words {
+  margin: 6px 0 0;
+  color: var(--card-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* The character's own sentence leads the card. It is short by the rule it was written to, and is shown whole. */
+.card-words.card-line {
+  display: block;
+  margin: 2px 0 0;
+  color: var(--card-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+/* A sentence still being written: two quiet bars in the room of two lines, which the sentence keeps. */
+.card-words.card-wait {
+  min-height: 42px;
+}
+.card-wait:empty {
+  background:
+    linear-gradient(var(--card-sunken) 0 0) 0 6px / 100% 10px no-repeat,
+    linear-gradient(var(--card-sunken) 0 0) 0 27px / 60% 10px no-repeat;
+}
+/* A line the character says: only as wide as its words, the cross beside them. */
+.card.bubble {
+  width: max-content;
+  min-width: 96px;
+  max-width: 260px;
+}
+.bubble .card-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 8px 11px 14px;
+}
+.bubble .card-words {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  margin: 1px 0 0;
+  color: var(--card-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.bubble .card-close {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+}
+.bubble .card-close svg {
+  width: 13px;
+  height: 13px;
+}

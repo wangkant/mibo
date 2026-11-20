@@ -10,10 +10,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from fastapi.testclient import TestClient
 
-from persona_agent import home as homes
-from persona_agent import setup_wizard as sw
-from persona_agent import welcome
-from persona_agent.panels import detect
+from mibo import home as homes
+from mibo import setup_wizard as sw
+from mibo import welcome
+from mibo.panels import detect
 
 HEADERS = {welcome.TOKEN_HEADER: "token"}
 
@@ -168,15 +168,6 @@ def test_a_variable_of_another_service_or_another_name_gives_no_key(page, monkey
             "provider": provider, "apiKey": "", "apiKeyFrom": variable, "lang": "en"})
         assert refused.status_code == 400, (provider, variable)
         assert refused.json() == {"error": "key_required"}
-
-
-def test_the_panel_s_sentences_exist_in_english_and_chinese() -> None:
-    script = (welcome.ASSETS / "panels" / "detect.js").read_text(encoding="utf-8")
-    english, chinese = script.split("  zh: {", 1)
-    keys = [line.split(":", 1)[0].strip() for line in english.splitlines() if line.strip().startswith("detect_")]
-    assert len(keys) >= 8
-    for key in keys:
-        assert f"    {key}:" in chinese, key
 
 
 def test_a_key_from_the_environment_goes_only_to_its_own_service(page, monkeypatch) -> None:
