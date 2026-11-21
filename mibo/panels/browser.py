@@ -15,8 +15,8 @@ outside waits at /api/browser/confirm, which only the app window's own page
 can answer (its window key), never the service. The kinds the person let
 through per site are listed and revoked at /api/browser/allowed, and the
 person's mode for the pane (acting.py) is read and set at /api/browser/acting;
-a run begins with its plan, on a card when the start address is the model's
-own pick of another site or the mode is auto. What the
+a run begins with its plan, on a card only when the start address is the
+model's own pick of a site the person did not name. What the
 person types in the chat beside the page is a chat message like any other,
 marked for the page by its turn choice (turns.TURN_CHOICES), which the
 character does there itself."""
@@ -118,7 +118,7 @@ class Operating:
         pane = self.window.pane
         if pane is None:
             return {"status": "no_app", "line": "[failed] the app's browser is not there"}
-        mode = self.modes.mode("browser")
+        mode = self.modes.mode()
         if mode == "off":
             return {"status": "acting_off", "line": "[off] the person turned acting in the app's browser off"}
         if self.hands is not None:
@@ -130,10 +130,10 @@ class Operating:
         here = await asyncio.to_thread(pane.address)
         await asyncio.to_thread(pane.operate, task, go_on)
         if not go_on:
-            # The plan before the first step: the site the run works on, on a card when the start address is the
-            # model's own pick of another site, or in auto mode.
+            # The plan before the first step: the site the run works on, on a card only when the start address is
+            # the model's own pick of a site the person did not name.
             words = " ".join(m["text"] for m in await asyncio.to_thread(acting.asked, self.workspace))
-            laid = plan(start, here if browsed.web(here) else "", words, mode)
+            laid = plan(start, here if browsed.web(here) else "", words)
             sites = "、".join(laid["sites"])
             if laid["card"]:
                 answer = await self.ask({"id": secrets.token_urlsafe(8), "kind": "plan", "site": sites, "to": sites,
@@ -157,11 +157,11 @@ class Operating:
         self.hands = Hands(PaneTab(pane), ask=self.ask, allowed=self.allowed, attended=self.window.attended,
                            held=self.held, tell=tell, lang=lang,
                            downloads=lambda: (pane.op or {}).pop("downloads", []),
-                           mode=lambda: self.modes.mode("browser"), review=self.review)
+                           mode=self.modes.mode, review=self.review)
         return {"status": "ok", "url": await asyncio.to_thread(pane.address)}
 
     async def review(self, action: dict):
-        """Auto mode's reviewer on one action: the person's own messages of the turn under way, never the page."""
+        """The reviewer on one action: the person's own messages of the turn under way, never the page."""
         from .. import acting, review
         request = await asyncio.to_thread(acting.asked, self.workspace)
         return await review.decide("browser", request, action, ask=acting.reviewer(self.workspace),
@@ -460,18 +460,18 @@ def mount(app, workspace, body) -> None:
     @app.get("/api/browser/acting")
     async def browser_acting():
         from ..acting import Modes
-        return {"modes": await asyncio.to_thread(Modes(desktop).all)}
+        return {"modes": {"browser": await asyncio.to_thread(Modes(desktop).mode)}}
 
     @app.post("/api/browser/acting")
     async def browser_acting_set(request: Request):
-        """The person's mode for an area (acting.py), from the app window's own page alone: it holds from the run's
-        next step."""
-        from ..acting import AREAS, MODES, Modes
+        """The person's one acting mode (acting.py), from the app window's own page alone: it holds from the run's
+        next step in every place the character acts."""
+        from ..acting import MODES, Modes
         own_window(request)
         payload = await body(request)
-        if payload.get("area") not in AREAS or payload.get("mode") not in MODES:
+        if payload.get("mode") not in MODES:
             raise ValueError("browse_invalid")
-        return {"modes": await asyncio.to_thread(Modes(desktop).set, payload["area"], payload["mode"])}
+        return {"modes": {"browser": await asyncio.to_thread(Modes(desktop).set, payload["mode"])}}
 
     @app.get("/api/browser/allowed")
     async def browser_allowed():

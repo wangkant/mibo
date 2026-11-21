@@ -10,17 +10,16 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import channels, ranking, timewords
+from . import channels, person, ranking, timewords
 from .textproc import _focus_tokens
 
 NAME = "search_past_chats"
 TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
-        "Search your earlier chats with them in this app (every chat of theirs, as far back as the chat record "
-        "keeps) for what was said: when they ask about something you talked about before (\"上个月聊的那本书\", "
-        "\"我之前说的那家店叫什么\", \"what did I tell you about the interview\") or refer to a talk you cannot see "
-        "above. Lines come with their dates and chats. Never guess what was said instead of searching."),
+        "Search all your earlier chats with them in this app: when they ask about something you talked about "
+        "before (\"上个月聊的那本书\", \"我之前说的那家店叫什么\") or refer to a talk you cannot see above. Lines come "
+        "with their dates and chats. Never guess what was said instead of searching."),
     "parameters": {"type": "object", "properties": {
         "query": {"type": "string", "description": "a few words likely in those lines (a name, a title, a thing), "
                                                    "spaced; empty to see what was said at `when`"},
@@ -50,7 +49,8 @@ def page_chats(desktop: Path) -> dict[str, tuple[str, str]]:
 
 def _quote(row: dict) -> str:
     who = "you" if row.get("self") else "they"
-    return f"{who} said: {json.dumps(row['text'][:LINE_CHARS], ensure_ascii=False)}"
+    # A number or a code said in it never comes back, whenever the line was logged (person.mask).
+    return f"{who} said: {json.dumps(person.mask(row['text'])[0][:LINE_CHARS], ensure_ascii=False)}"
 
 
 def scope(agent, here: str) -> dict:
@@ -96,6 +96,7 @@ def search(at: dict, query: str, when: str, hits: int = HITS) -> tuple[str, list
         pair = [row, near] if near is not None and not row.get("self") else [near, row] if near is not None else [row]
         day = datetime.fromtimestamp(row["t"], tz)
         ident, title = chats[row["conv"].rsplit(":", 1)[-1]]
+        title = person.mask(title)[0]
         named = f'chat "{title}"' if title else "the main chat" if ident == "main" else "an untitled chat"
         days = (datetime.fromtimestamp(now, tz).date() - day.date()).days
         lines.append(f"- {day:%Y-%m-%d %H:%M} ({days} days ago), {named}: " + " / ".join(map(_quote, pair)))
