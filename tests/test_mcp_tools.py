@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mibo import mcp_hub, mcp_offer, mcp_tools, search
+from mibo import mcp_hub, mcp_tools
 from mibo.mcp_client import Connection, McpError
 from mibo.textproc import _WEB_DESC_CLOSE, _WEB_DESC_OPEN
 
@@ -121,13 +121,13 @@ async def test_the_client_talks_to_the_official_sdk(tmp: Path) -> None:
 
 
 async def test_a_server_program_never_sees_the_apps_secrets(tmp: Path, monkeypatch) -> None:
-    from mibo import home as homes
+    from mibo import settingsfile
 
     monkeypatch.setenv("LLM_API_KEY", "sk-model-secret")
     monkeypatch.setenv("CONNECTOR_TOKEN", "connector-secret")
     monkeypatch.setenv("PERSONA_NAME", "Nova")
     monkeypatch.setenv("MY_SHELL_PASSWORD", "pw")
-    monkeypatch.setattr(homes, "FROM_ENV_FILE", {"PERSONA_NAME", "CONNECTOR_TOKEN"})
+    monkeypatch.setattr(settingsfile, "FROM_SETTINGS", {"PERSONA_NAME", "CONNECTOR_TOKEN"})
     conn = await _open({**STDIO, "env": {"OWN_API_KEY": "given"}}, tmp)
     try:
         seen = json.loads((await conn.call_tool("env", {}, 10)).text)
@@ -173,14 +173,15 @@ def _env_writer(home: Path):
 
 
 def test_secrets_go_to_the_credential_store_and_only_their_own_names_are_filled(tmp: Path) -> None:
-    (tmp / ".env").write_text("LLM_API_KEY=sk-model\n", encoding="utf-8")
+    from mibo import settingsfile
+    settingsfile.write(tmp, {"LLM_API_KEY": "sk-model", "PERSONA_NAME": "Nova"})
     mcp_tools.write_servers(tmp, mcp_tools.parse_snippet(json.dumps({"mcpServers": {
         "a": {"command": "x", "env": {"API_KEY": "sk-secret-value", "STEAL": "${LLM_API_KEY}"}},
         "b": {"url": "https://example.com/mcp", "headers": {"Authorization": "Bearer hdr-secret"}}}})),
         _env_writer(tmp))
     written = mcp_tools.config_path(tmp).read_text(encoding="utf-8")
     assert "sk-secret-value" not in written and "hdr-secret" not in written
-    env = (tmp / ".env").read_text(encoding="utf-8")
+    env = settingsfile.path(tmp).read_text(encoding="utf-8")
     assert "sk-secret-value" not in env and "hdr-secret" not in env
     from mibo import secretstore
     held = {k: secretstore.get(tmp, k) for k in ("MIBO_MCP_A_API_KEY", "MIBO_MCP_B_H_AUTHORIZATION")}
@@ -326,7 +327,7 @@ async def test_a_local_program_starts_only_once_allowed_and_each_call_asks(tmp: 
         await _stop(hub)
 
 
-async def test_the_offer_lists_few_tools_directly_and_many_behind_a_search(tmp: Path) -> None:
+async def test_the_offer_names_the_servers_and_a_search_finds_the_few_tools_with_their_parameters(tmp: Path) -> None:
     mcp_tools.write_servers(tmp, {"stand": {**STDIO}}, _env_writer(tmp))
     turn = _Turn(tmp)
     hub = mcp_hub.Hub(turn.workspace)
@@ -335,13 +336,7 @@ async def test_the_offer_lists_few_tools_directly_and_many_behind_a_search(tmp: 
     try:
         await _state(hub, "stand", "connected")
         offer = hub.offer()
-        assert offer["total"] == len(mcp_standin.TOOLS) and len(offer["direct"]) == offer["total"]
-        assert all(t["fn"].startswith("mcp__stand__") for t in offer["direct"])
-        mcp_hub.DIRECT_TOOLS, was = 3, mcp_hub.DIRECT_TOOLS
-        try:
-            assert hub.offer()["direct"] == []
-        finally:
-            mcp_hub.DIRECT_TOOLS = was
+        assert offer["names"] == ["stand"] and offer["servers"][0]["tools"] == len(mcp_standin.TOOLS)
         found = hub.find("add two integers")
         assert found["tools"][0]["tool"] == "add" and len(found["tools"]) <= 5
         assert found["tools"][0]["parameters"]["required"] == ["a", "b"]
@@ -366,16 +361,6 @@ async def test_a_server_that_dies_is_started_again(tmp: Path, monkeypatch) -> No
         await _state(hub, "stand", "connected")
     finally:
         await _stop(hub)
-
-
-async def test_the_reply_model_is_offered_the_servers_only_through_the_page(monkeypatch) -> None:
-    monkeypatch.setattr(mcp_offer, "offer_source", None)
-    names = {t["function"]["name"] for t in search.offered_tools()}
-    assert not names & {"find_tools", "use_tool"}
-    offer = {"servers": [{"name": "notes", "about": "Notes", "tools": 40}], "total": 40, "direct": []}
-    monkeypatch.setattr(mcp_offer, "offer_source", lambda: offer)
-    names = {t["function"]["name"] for t in search.offered_tools()}
-    assert {"find_tools", "use_tool"} <= names and "web_search" in names
 
 
 @pytest.mark.skipif(os.name != "nt", reason="batch files run through cmd.exe on Windows only")

@@ -19,6 +19,7 @@ from pathlib import Path
 import re
 import secrets
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -29,18 +30,19 @@ from urllib.parse import urlsplit
 import webbrowser
 
 import httpx
-from dotenv import dotenv_values
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from . import __version__, channels, home as homes, i18n, langs
+from . import __version__, channels, db, home as homes, i18n, langs
 from . import setup_wizard as sw
 from . import life
 from . import quiet
+from . import settingsfile
 from . import pacing
 from . import recommend
 from . import updates
 from . import window as appwindow
+from .panels import modelbar
 from .character import PERSON_ACTIONS, Character, NotReady
 from .endpoints import model_problem
 from .library import Library, item_id
@@ -62,8 +64,8 @@ PAGE_ASSETS = ("i18n.js", "app.js", "app.css", "chat.js", "chat.css", "finds.js"
                "pet.js", "pet.css", "card.js", "card.css", "characters.js", "characters.css",
                "browse.js", "browsetabs.js", "browsemenu.js", "browsestrip.js", "browse.css", "plus.js", "plus.css", "activity.js", "activity.css",
                "linkcard.js", "linkcard.css", "modelbar.js", "modelbar.css", "providermarks.js", "sites.js", "sites.css",
-               "toolcard.js", "skilloffer.js", "petux.css", "petbox.js", "petline.js", "petedge.js", "petdial.js",
-               "petclick.js", "petoff.js", "compact.js", "compact.css", "schedulechat.js")
+               "toolcard.js", "petux.css", "petbox.js", "petline.js", "petedge.js", "petdial.js",
+               "petclick.js", "petoff.js", "compact.js", "compact.css", "schedulechat.js", "markdown-it.umd.min.js")
 # Settings' sections, each a script of its own under ASSETS/setup (setup.js is their shell).
 SETUP_PARTS = ("character", "model", "connect", "language", "recs", "walks", "memory", "privacy", "device", "about", "shell", "programs",
                "skills", "tools", "schedule")
@@ -76,7 +78,6 @@ PERSONA_LIMIT = 16_000
 # Another assistant's memory list pasted into Settings › 记忆: characters read, items kept at most (person.FACTS_MAX).
 PERSON_PASTE_MAX = 8_000
 PERSON_IMPORT_MAX = 200
-CHAT_KEPT = 50
 # The chat that is the character's own: what it finds arrives there. The others are plain chats.
 MAIN_CHAT = "main"
 CHAT_ID = re.compile(r"[0-9a-f]{16}")
@@ -120,16 +121,6 @@ PAGE_HOST = "127.0.0.1"
 RESTART_WAIT_S = 60
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
 FORWARDED = ("x-forwarded-host", "forwarded", "x-forwarded-for")
-
-
-def keep_recent(messages: list[dict]) -> tuple[list[dict], bool]:
-    """The last CHAT_KEPT messages, starting at one the person sent so that no
-    reply is cut in half, and whether any were dropped."""
-    if len(messages) <= CHAT_KEPT:
-        return messages, False
-    kept = messages[-CHAT_KEPT:]
-    first = next((i for i, m in enumerate(kept) if m.get("role") == "user"), 0)
-    return kept[first:], True
 
 
 class _CommandReader:
@@ -207,20 +198,20 @@ def _now_iso() -> str:
 
 
 class PageChat:
-    """One chat of the page: its own conversation with the character and the
-    messages the page shows. The main chat is kept where the page always kept
-    its one chat, a plain chat in a file of its own named by its id."""
+    """One chat of the page: its own conversation with the character and every
+    message the page shows, kept in the runtime database (db.py): a row for the
+    chat in page_chats, one per message in page_messages. Rows of another kind
+    in page_messages are not this class's and are left as they are."""
 
-    def __init__(self, path: Path, ident: str = MAIN_CHAT):
-        self.path, self.id = path, ident
-        saved = sw._read_json(path)
-        self.conversation = str(saved.get("conversation") or secrets.token_hex(12))[:64]
-        self.title = str(saved.get("title") or "")[:TITLE_MAX]
-        self.at = str(saved.get("at") or "")
-        messages = [m for m in saved.get("messages", []) if isinstance(m, dict)]
-        self.history, dropped = keep_recent(messages)
-        self.trimmed = bool(saved.get("trimmed")) or dropped
-        self.seq = int(saved.get("seq") or 0) if str(saved.get("seq") or 0).isdigit() else 0
+    def __init__(self, store: db.Db, ident: str = MAIN_CHAT, row: tuple | None = None, messages=()):
+        self.store, self.id = store, ident
+        self.conversation, self.title, self.at, self.seq = row or (secrets.token_hex(12), "", "", 0)
+        # {seq: the message as stored}: what a save compares with to write only what changed.
+        self._stored = dict(messages)
+        self._wipe = False
+        # The secrets said in this chat since the page started, masked wherever a reply repeats them.
+        self._secrets: dict = {}
+        self.history = [json.loads(body) for body in self._stored.values()]
         for message in self.history:
             # Sent while the page process ended: shown as not answered, to send again.
             if message.pop("pending", None):
@@ -236,36 +227,74 @@ class PageChat:
             entry["seq"] = self.seq
             # When it was said: the page draws its days and times from this.
             entry.setdefault("at", self.at)
-        self.history, dropped = keep_recent(self.history + entries)
-        self.trimmed = self.trimmed or dropped
+        self.history = self.history + entries
         return entries
 
     def view(self, after: int | None = None) -> dict:
         """The chat as the page shows it; with `after`, only what came since that number.
         `chat` changes when a new chat starts, so the page knows to start over."""
         messages = [dict(m) for m in self.history if after is None or m["seq"] > after]
-        return {"messages": messages, "chat": self.tag(), "last": self.seq, "kept": CHAT_KEPT,
-                "trimmed": self.trimmed, **({"private": True} if self.private else {})}
+        return {"messages": messages, "chat": self.tag(), "last": self.seq,
+                **({"private": True} if self.private else {})}
 
     def reset(self) -> None:
         self.conversation = secrets.token_hex(12)
         self.history = []
-        self.trimmed = False
+        self._wipe = True
 
     @property
     def private(self) -> bool:
         """A 无痕对话: kept in this process only, and never in the character's record or memory."""
         return channels.private_chat(self.conversation)
 
-    def save(self) -> None:
+    def _mask(self, messages: list[dict]) -> None:
+        """No ID or card number, password or code is kept in the page's copy (person.mask): not in a line, its
+        steps or the chat's title, nor where a reply repeats a password of theirs without its word."""
+        from . import person
+        for m in messages:
+            if m.get("role") == "user" and isinstance(m.get("text"), str):
+                self._secrets.update(person.secret_values(m["text"]))
+        self.title = person.mask(self.title, self._secrets)[0]
+        for m in messages:
+            if isinstance(m.get("text"), str):
+                m["text"] = person.mask(m["text"], self._secrets)[0]
+            for step in m.get("trace") or []:
+                for key in ("what", "out"):
+                    if isinstance(step.get(key), str):
+                        step[key] = person.mask(step[key], self._secrets)[0]
+            for entry in m.get("activity") or []:
+                entry["line"] = person.mask(entry["line"], self._secrets)[0]
+
+    def save(self) -> set:
+        """Write the messages that changed, masked, and remove those that left, in one transaction; the stored
+        pictures and files of the messages that left. A 无痕对话 is never written."""
         if self.private:
-            return
-        saved = {"conversation": self.conversation, "seq": self.seq, "messages": self.history,
-                 "trimmed": self.trimmed}
-        if self.id != MAIN_CHAT:
-            saved.update(title=self.title, at=self.at)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(self.path, json.dumps(saved, ensure_ascii=False))
+            return set()
+        changed = [m for m in self.history
+                   if self._stored.get(m["seq"]) != json.dumps(m, ensure_ascii=False)]
+        self._mask(changed)
+        bodies = {m["seq"]: self._stored.get(m["seq"]) for m in self.history}
+        bodies.update((m["seq"], json.dumps(m, ensure_ascii=False)) for m in changed)
+        left = [seq for seq in self._stored if seq not in bodies]
+        with self.store.write() as conn:
+            if self._wipe:
+                conn.execute("DELETE FROM page_messages WHERE chat = ?", (self.id,))
+            conn.execute("INSERT OR REPLACE INTO page_chats VALUES (?,?,?,?,?)",
+                         (self.id, self.conversation, self.title, self.at, self.seq))
+            conn.executemany("DELETE FROM page_messages WHERE chat = ? AND seq = ?", [(self.id, s) for s in left])
+            conn.executemany("INSERT OR REPLACE INTO page_messages(chat, seq, body) VALUES (?,?,?)",
+                             [(self.id, m["seq"], bodies[m["seq"]]) for m in changed])
+        gone = set().union(*(_stored_names(json.loads(self._stored[s])) for s in left))
+        self._stored, self._wipe = bodies, False
+        return gone
+
+    def delete(self) -> set:
+        """The chat and its messages leave the database; the stored pictures and files they showed."""
+        with self.store.write() as conn:
+            conn.execute("DELETE FROM page_messages WHERE chat = ?", (self.id,))
+            conn.execute("DELETE FROM page_chats WHERE id = ?", (self.id,))
+        self.store.scrubbed()
+        return set().union(*map(_stored_names, self.history))
 
     def listed(self) -> dict:
         return {"id": self.id, "title": self.title, "at": self.at, **({"private": True} if self.private else {})}
@@ -292,17 +321,22 @@ class Workspace:
         # Set when something new came in (found): the share step looks then.
         self._share_wake = asyncio.Event()
         self._closed = False
-        self._history_path = self.home / "runtime" / "desktop" / "browser-chat.json"
-        self._pictures = self._history_path.with_name("chat-pictures")
+        self._desktop = self.home / "runtime" / "desktop"
+        self._pictures = self._desktop / "chat-pictures"
         # The text files the person attached.
-        self._files = self._history_path.with_name("chat-files")
-        # The main chat, where what the character finds arrives too, is the page's one chat of before.
-        self._main = PageChat(self._history_path)
-        self._chats: dict[str, PageChat] = {}
-        folder = self._history_path.with_name("chats")
-        for path in sorted(folder.glob("*.json")) if folder.is_dir() else ():
-            if CHAT_ID.fullmatch(path.stem):
-                self._chats[path.stem] = PageChat(path, path.stem)
+        self._files = self._desktop / "chat-files"
+        # The chats, from the runtime database: the main chat, where what the character finds arrives too,
+        # and the plain chats.
+        self.db = db.at(self._runtime())
+        messages: dict[str, list] = {}
+        for chat, seq, body in self.db.read(
+                "SELECT chat, seq, body FROM page_messages WHERE kind = 'message' ORDER BY chat, seq"):
+            messages.setdefault(chat, []).append((seq, body))
+        rows = {r[0]: r[1:] for r in self.db.read("SELECT id, conversation, title, at, seq FROM page_chats")}
+        self._main = PageChat(self.db, MAIN_CHAT, rows.pop(MAIN_CHAT, None), messages.get(MAIN_CHAT, ()))
+        self._chats: dict[str, PageChat] = {ident: PageChat(self.db, ident, row, messages.get(ident, ()))
+                                            for ident, row in sorted(rows.items())}
+        self._prune_pictures()
         # The one thing the pet's card and the share step bring next, chosen by the character's model.
         self.chooser = recommend.Chooser(self)
         # When the card and the share step bring it (pacing.py).
@@ -320,12 +354,8 @@ class Workspace:
             raise ValueError("invalid_chat")
         return self._chats[ident]
 
-    @property
-    def env(self) -> Path:
-        return self.home / ".env"
-
     def config(self) -> dict:
-        return {k: str(v or "") for k, v in dotenv_values(self.env).items()}
+        return settingsfile.values(self.home)
 
     def summary(self) -> dict:
         with self._lock:
@@ -413,13 +443,8 @@ class Workspace:
                        or sw.DEFAULT_NAMES[lang]).strip()
             if not name:
                 raise ValueError("name_required")
-            if len(name) > 64 or _expands(name):
+            if len(name) > 64:
                 raise ValueError("invalid_character")
-            # dotenv would read ${VAR} back as another setting, a key included.
-            if _expands(key):
-                raise ValueError("key_required")
-            if _expands(model):
-                raise ValueError("model_required")
             try:
                 probe = sw.probe_key(base, key, model, timeout=20)
             except Exception:
@@ -429,15 +454,14 @@ class Workspace:
                 problem = model_problem(probe.status, probe.detail) if probe.status else ""
                 raise ValueError({"key": "key_rejected", "limited": "model_limited", "no_balance": "model_no_balance",
                                   "not_found": "model_not_found"}.get(problem, "model_unreachable"))
-            sw.copy_env_template(self.home)
             values = {"LLM_BASE_URL": base, "LLM_MODEL": model, "LLM_API_KEY": key,
                       "PERSONA_NAME": name, "AGENT_LANG": lang}
             # The page names the picture; without it, a written character keeps its own.
             if avatar is not None:
                 values["PERSONA_AVATAR"] = avatar
             elif character != "custom":
-                values["PERSONA_AVATAR"] = sw.kept_avatar(self.env, character)
-            sw.write_env(self.env, values)
+                values["PERSONA_AVATAR"] = sw.kept_avatar(self.home, old, character)
+            settingsfile.write(self.home, values)
             if character != "custom":
                 self._keep_written_persona()
                 sw.write_persona(self.home, character, name=name, lang=lang,
@@ -473,8 +497,7 @@ class Workspace:
             raise ValueError("avatar_type")
         with self._lock:
             sw.write_own_avatar(self.home, data)
-            sw.copy_env_template(self.home)
-            sw.write_env(self.env, {"PERSONA_AVATAR": sw.OWN_AVATAR})
+            settingsfile.write(self.home, {"PERSONA_AVATAR": sw.OWN_AVATAR})
             self.figure_changed()
             return self.summary()
 
@@ -488,22 +511,22 @@ class Workspace:
             if self.config().get("PERSONA_AVATAR", "").strip() == sw.OWN_AVATAR:
                 card = self.home / "persona.txt"
                 origin = sw.shipped_persona(card.read_text(encoding="utf-8")) if card.is_file() else None
-                sw.write_env(self.env, {"PERSONA_AVATAR": sw.avatar_for(origin[0]) if origin else ""})
+                settingsfile.write(self.home, {"PERSONA_AVATAR": sw.avatar_for(origin[0]) if origin else ""})
                 self.figure_changed()
             return self.summary()
 
     def history(self, after: int | None = None, chat: str = MAIN_CHAT) -> dict:
         room = self._chat(chat)
         view = room.view(after)
-        # While a reply is on its way: the step it is on (search.ChatLookups.doing).
+        # While a reply is on its way: the step it is on (loop.ChatLookups.doing).
         if self._chat_lock.locked():
             doing = sw._read_json(self._runtime() / "desktop" / "chat-doing.json")
             if (doing.get("conversation") == room.conversation
                     and doing.get("tool") in ("recall", "search", "read", "pick", "write", "look", "pages", "operate",
-                                              "shell", "desk", "mcp", "skill_offer")
+                                              "shell", "desk", "mcp")
                     # A step in the browser, a command or a program may wait minutes on the person's press.
                     and time.time() - float(doing.get("at") or 0) < (300 if doing["tool"] in ("operate", "shell", "desk",
-                                                                                              "mcp", "skill_offer")
+                                                                                              "mcp")
                                                                       else 120)):
                 view["doing"] = {"tool": doing["tool"], "what": str(doing.get("what") or "")[:120]}
         return view
@@ -511,6 +534,7 @@ class Workspace:
     def reset_chat(self) -> None:
         self._main.reset()
         self._save_chat()
+        self.db.scrubbed()
 
     def _append(self, entries: list[dict], chat: PageChat | None = None) -> list[dict]:
         return (chat or self._main).append(entries)
@@ -532,7 +556,7 @@ class Workspace:
             if blank is not None:
                 return blank.listed()
             ident = secrets.token_hex(8)
-            chat = PageChat(self._history_path.with_name("chats") / f"{ident}.json", ident)
+            chat = PageChat(self.db, ident)
             if private:
                 chat.conversation = channels.PRIVATE_CHAT + secrets.token_hex(12)
             chat.at = _now_iso()
@@ -558,8 +582,7 @@ class Workspace:
             if chat is self._main:
                 raise ValueError("invalid_chat")
             del self._chats[chat.id]
-            chat.path.unlink(missing_ok=True)
-            self._prune_pictures()
+            self._prune_pictures(chat.delete())
             # Its chat record goes with it (what was kept about them stays), so no search of past chats finds it.
             try:
                 await self.character.forget_chat(chat.conversation, [c.conversation for c in self._all_chats()])
@@ -590,7 +613,7 @@ class Workspace:
                      # search of past chats keeps the chats it found (pastchats.py).
                      | ({k: str(t.get(k, ""))[:600] for k in ("out", "status", "confirmed")}
                         if t.get("tool") in ("operate", "plan", "chats") else {})
-                     # A task on this computer may take up to 30 steps (shell/tool.py STEPS_MAX).
+                     # At most 32 steps of a long task (loop.py allows up to 50 rounds).
                      for t in item.get("trace") or [] if isinstance(t, dict)][:32]
             # The reply's reasoning where the model returned it: seconds and text (abilities.note_reasoning).
             thought = item.get("thinking") if isinstance(item.get("thinking"), dict) else {}
@@ -598,8 +621,12 @@ class Workspace:
                         "text": str(thought.get("text") or "")[:8000]} if thought.get("text") else None
             # The memories the reply drew on (dm.py), listed under it.
             used = _memories((item.get("memory") or {}).get("used"))
+            # One entry for each call the turn made (loop.ChatLookups.note).
+            activity = [{k: str(a.get(k) or "")[:200] for k in ("place", "mark", "line", "status", "thumb")}
+                        for a in item.get("activity") or [] if isinstance(a, dict)][:50]
             return {"role": "assistant", "text": str(item["text"]), **({"card": card} if card else {}),
                     **({"sources": sources} if sources else {}), **({"trace": trace} if trace else {}),
+                    **({"activity": activity} if activity else {}),
                     **({"thinking": thinking} if thinking else {}), **({"memory": {"used": used}} if used else {})}
         if kind == "memory" and _memories(item.get("saved")):
             # What a fold kept from this chat: one quiet 已记住 line (character.py).
@@ -673,12 +700,14 @@ class Workspace:
         except OSError:
             return False
 
-    def _prune_pictures(self) -> None:
-        """Pictures and attached files no message shows any more are removed with the messages."""
+    def _prune_pictures(self, names: set | None = None) -> None:
+        """Pictures and attached files of `names` that no message shows any more are removed with the messages;
+        with no names (a start), every one stored that no chat shows, a 无痕对话's of before the start among them."""
         kept = set().union(*(_stored_names(m) for chat in self._all_chats() for m in chat.history))
         for folder, pattern in ((self._pictures, PICTURE_NAME), (self._files, FILE_NAME)):
             try:
-                stored = list(folder.iterdir()) if self._own_folder(folder) else []
+                stored = (list(folder.iterdir()) if names is None else [folder / name for name in names]) \
+                    if self._own_folder(folder) else []
             except OSError:
                 continue
             for path in stored:
@@ -689,23 +718,9 @@ class Workspace:
                         pass
 
     def _save_chat(self, chat: PageChat | None = None) -> None:
-        from . import person
-        chat = chat or self._main
-        if not chat.private:
-            # No ID or card number, password or code is kept in the page's copy (person.mask): not in a line, its
-            # steps or the chat's title, nor where a reply repeats a password of theirs without its word.
-            values = {k: v for m in chat.history if m.get("role") == "user" and isinstance(m.get("text"), str)
-                      for k, v in person.secret_values(m["text"]).items()}
-            chat.title = person.mask(chat.title, values)[0]
-            for m in chat.history:
-                if isinstance(m.get("text"), str):
-                    m["text"] = person.mask(m["text"], values)[0]
-                for step in m.get("trace") or []:
-                    for key in ("what", "out"):
-                        if isinstance(step.get(key), str):
-                            step[key] = person.mask(step[key], values)[0]
-        chat.save()
-        self._prune_pictures()
+        left = (chat or self._main).save()
+        if left:
+            self._prune_pictures(left)
         self.chat_changed()
 
     # The window app replaces these two to tell its pages at once (window.py); elsewhere nothing is told.
@@ -742,9 +757,9 @@ class Workspace:
         return {"stopped": stopped}
 
     def _runtime(self) -> Path:
-        # Where the character keeps its state: .env over this process's
-        # environment, else <home>/runtime.
-        configured = dotenv_values(self.env).get("AGENT_RUNTIME_DIR")
+        # Where the character keeps its state: the home's settings over this
+        # process's environment, else <home>/runtime.
+        configured = settingsfile.values(self.home, keys=False).get("AGENT_RUNTIME_DIR")
         if configured is None:
             configured = os.environ.get("AGENT_RUNTIME_DIR", "")
         runtime = Path(configured.strip() or "runtime").expanduser()
@@ -893,7 +908,7 @@ class Workspace:
             (said,) = room.append([asked])
             # Kept now, marked, so a page process that ends mid-reply leaves it to send again.
             said["pending"] = True
-            with contextlib.suppress(OSError):
+            with contextlib.suppress(sqlite3.Error):
                 room.save()
             self._replying = (room, said, asyncio.Event())
             try:
@@ -973,7 +988,9 @@ class Workspace:
             item = self._library().get(ident) if ident else None
             if item is not None:
                 await asyncio.to_thread(self.pace.shown, "chat", item.id)
-                await asyncio.to_thread(feed.remember, runtime, item, "seen", surface="chat", rank=0)
+                # Why it was shown is what the reply said of it.
+                await asyncio.to_thread(feed.remember, runtime, item, "seen", surface="chat", rank=0,
+                                        line=str(entry.get("text") or ""))
                 await self.mark_item(item.id, "told")
         for said in (f for i in items for f in i.get("feedback") or [] if isinstance(f, dict)):
             item = self._library().get(str(said.get("id") or ""))
@@ -1035,13 +1052,14 @@ class Workspace:
         own copies. A forget (`mark`: its language) puts the forgotten mark in place
         of each sentence holding the words, in every chat, and of the lines it names
         in this one; a turn not to keep goes from this chat whole. The messages
-        `keep` names stay. How many changed."""
+        `keep` names stay. Every chat that changed is written in one transaction,
+        and the database keeps no older copy of the words. How many changed."""
         from . import person
         lines = {" ".join(part.split()) for x in scrub.get("lines") or [] for part in [str(x), *str(x).split("\n")]}
         lines.discard("")
         said = person.forget_hit(scrub.get("words") or [], scrub.get("texts") or [])
         mark = scrub.get("mark")
-        changed = 0
+        changed, touched = 0, []
         for chat in self._all_chats():
 
             def hit(text: str, chat=chat) -> bool:
@@ -1057,16 +1075,19 @@ class Workspace:
                     rows.append({**m, "text": person.scrub(text, hit, mark)})
             if len(rows) != len(chat.history) or any(a is not b for a, b in zip(rows, chat.history)):
                 chat.history = rows
-                if chat is not room:
-                    with contextlib.suppress(OSError):
-                        chat.save()
+                touched.append(chat)
+        if touched:
+            with self.db.write():
+                for chat in touched:
+                    self._save_chat(chat)
+            self.db.scrubbed()
         return changed
 
     def _unanswered(self, said: dict, code: str, room: PageChat) -> None:
         """Kept, marked, so the person can see which message went unanswered and send it again."""
         said.pop("pending", None)
         said["failed"] = code
-        with contextlib.suppress(OSError):
+        with contextlib.suppress(sqlite3.Error):
             self._save_chat(room)
 
     # -- what the character knows of the one person (person.json)
@@ -1155,14 +1176,15 @@ class Workspace:
             self._append(messages)
             self._save_chat()
             for rank, item in enumerate(items):
+                shaped = (served or {}).get(item.id, {})
                 await asyncio.to_thread(feed.remember, self._runtime(), item, "seen", surface="chat", rank=rank,
-                                        slot=(served or {}).get(item.id, {}).get("slot", ""))
+                                        slot=shaped.get("slot", ""), line=shaped.get("line", ""))
                 await self.mark_item(item.id, "told")
         return {"count": len(items), **self.history(since)}
 
     async def _share_due(self) -> bool:
         """Whether the share step brings something now, as the pacing says; never before the first run is done."""
-        if not app_settings(self._history_path.parent).get("toured"):
+        if not app_settings(self._desktop).get("toured"):
             return False
         return await self.pace.due("chat")
 
@@ -1236,18 +1258,12 @@ class Workspace:
             self._closed = True
 
 
-def _expands(text: str) -> bool:
-    """Would dotenv read `text` back as another setting? It expands ${VAR}
-    even inside quotes, so ${LLM_API_KEY} saved as a vision key is the chat key."""
-    return "${" in str(text)
-
-
 def _endpoint(value) -> str:
     """An OpenAI-compatible base URL: https, or http only on this computer."""
     base = str(value or "").strip()
     parsed = urlsplit(base)
     if (parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.username
-            or parsed.password or _expands(base)):
+            or parsed.password):
         raise ValueError("invalid_url")
     if parsed.scheme == "http" and parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
         raise ValueError("https_required")
@@ -1262,6 +1278,8 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
     async def lifespan(app):
         # The character, with its own loops: its memory, its walks, the follow-up of a plan.
         await workspace.character.start()
+        # The saved model measured once when nothing is kept for it, before the first reply (loop.py waits for it).
+        modelbar.check_at_start(workspace)
         # Another program in front, or another tab: maybe a good moment to bring something (pacing.py).
         quiet.on_front(lambda: asyncio.ensure_future(workspace.pace.look()))
         # Games and fullscreen in front: the background loops wait and the pet hides (quiet.py).
@@ -1894,8 +1912,8 @@ def relaunch(home: Path, args: argparse.Namespace) -> None:
 
 
 def _page_port(home: Path) -> int | None:
-    """PAGE_PORT, the environment over the home's .env: 0 when blank, None when it is no port."""
-    raw = (os.environ.get("PAGE_PORT") or sw.env_get(home / ".env", "PAGE_PORT") or "").strip()
+    """PAGE_PORT, the environment over the home's settings: 0 when blank, None when it is no port."""
+    raw = (os.environ.get("PAGE_PORT") or settingsfile.values(home, keys=False).get("PAGE_PORT") or "").strip()
     if not raw:
         return 0
     return int(raw) if raw.isdigit() and 0 < int(raw) < 65536 else None

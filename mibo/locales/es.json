@@ -100,6 +100,7 @@
     "readPages_one": "Leyó una página",
     "otherSteps": "Completó {count} pasos",
     "sources_other": "{count} fuentes",
+    "sourceOpen": "Abrir {host}: {title}",
     "listSep": ", ",
     "sources_one": "{count} fuente",
     "memUsed_one": "Usó 1 recuerdo",
@@ -553,6 +554,41 @@
     "today": "Hoy",
     "yesterday": "Ayer"
   },
+  "reasons": {
+    "chip": {
+      "picked": "Porque eligió {name}",
+      "said": "Porque mencionó {name}",
+      "subject": "Abre a menudo {name}",
+      "often": "Abre a menudo {name}",
+      "opened": "Ya abrió {name}",
+      "about": "Tema: {name}",
+      "new": "Nuevo hallazgo",
+      "from": "De {name}"
+    },
+    "browsed": "Abrió esta página usted mismo en el navegador integrado ({site})",
+    "topic": "Sobre {name}, un tema que eligió; de {src}",
+    "like": "Sobre {name}, que dijo que le gusta; de {src}",
+    "tookSubject": "Usted {how} «{title}», también sobre {topic}",
+    "tookOrigin": "Antes {how} «{title}» de {src}",
+    "how": {
+      "like": "marcó como Me gusta",
+      "open": "abrió",
+      "play": "vio o leyó"
+    },
+    "said": "{name}: {words}",
+    "what": "{topic} de {src}",
+    "whatAbout": "{src} ({about})",
+    "kinds": {
+      "video": "vídeo",
+      "page": "artículo",
+      "text": "artículo"
+    },
+    "try": "Una prueba deliberada fuera de lo habitual: {what}",
+    "tryFirst": "Una prueba deliberada fuera de lo habitual: {what}, un tipo de contenido que aún no ha abierto",
+    "firstRun": "Un ejemplo para el primer inicio, sin historial de lectura: {what}",
+    "empty": "Aún no hay historial de lectura, así que es un hallazgo reciente: {what}",
+    "new": "Nada en su historial de lectura apunta aquí todavía, así que es un hallazgo reciente: {what}"
+  },
   "modelbar": {
     "open": "Modelo y razonamiento",
     "thinking": "Razonamiento",
@@ -812,6 +848,7 @@
     "wonderPlaceholder": "¿Qué debería investigar? Unas pocas palabras",
     "wonderQueued": "Se han agotado los paseos de hoy. Se ha anotado {what}; lo investigará en el primer paseo de mañana.",
     "wonderGone": "Ha salido a investigar {what}. El resultado aparecerá aquí.",
+    "wonderOff": "Los paseos están desactivados. Se ha anotado {what}; lo investigará cuando se activen los paseos.",
     "walkWhy": {
       "walks_off": "Las salidas están desactivadas; actívelas en Ajustes",
       "no_browser": "Requiere Edge o Chrome",
@@ -938,6 +975,8 @@
       ]
     ],
     "linksOnlyWindow": "El navegador propio de la aplicación solo está disponible en la ventana de la aplicación para Windows; en los demás casos los enlaces se abren en el navegador del sistema.",
+    "sideFoldTitle": "Plegar la barra lateral al abrir una página",
+    "sideFoldText": "Mientras se muestra una página web en la ventana, la barra lateral completa se pliega a su tira de iconos y vuelve al cerrar la página.",
     "bgTitle": "Seguir ejecutándose al cerrar la ventana",
     "bgText": "La ventana pasa al área de notificación, abajo a la derecha, y el personaje sigue respondiendo. Abra o cierre Mibo desde su icono allí.",
     "bgOnlyWindow": "Disponible en la ventana de la aplicación para Windows.",
@@ -954,6 +993,20 @@
     "check": "Buscar actualizaciones",
     "checking": "Comprobando…",
     "dataTitle": "Copia de seguridad y restauración",
+    "keptTitle": "Ajustes y claves",
+    "keptFile": "Los ajustes se guardan en {path} y pueden editarse con un editor de texto.",
+    "keptStore": "Las claves del modelo, la búsqueda y las herramientas se guardan en {store}, nunca en un archivo.",
+    "keptPlain": "Este sistema no tiene almacén de credenciales, por lo que las claves se guardan en {path}, legible solo por su usuario.",
+    "keptUnknown": "Estos nombres del archivo de ajustes no son ajustes y no tienen efecto: {names}",
+    "keptInvalid": "Estos ajustes tienen valores de un tipo incorrecto y usan su valor predeterminado: {names}",
+    "stores": {
+      "Windows": "el Administrador de credenciales de Windows",
+      "macOS": "el llavero de macOS",
+      "SecretService": "el llavero del sistema",
+      "libsecret": "el llavero del sistema",
+      "kwallet": "KWallet",
+      "other": "el almacén de credenciales del sistema"
+    },
     "placeTitle": "Dónde se guardan las copias",
     "places": {
       "desktop": "Escritorio",
@@ -1170,6 +1223,11 @@
     "judgeHelp": "Decide si hablar cuando nadie se ha dirigido al personaje. Vacío: el modelo de respaldo o, si no hay, el principal.",
     "dm": "Modelo para chats privados",
     "dmHelp": "Se usa en los chats individuales; debe estar en el servicio del modelo principal. Vacío: el modelo principal.",
+    "contextWindow": "Ventana de contexto (tokens)",
+    "contextWindowHost": "Vacío: {n}, según indica el servicio.",
+    "contextWindowCatalog": "Vacío: {n}, según el catálogo público de modelos (models.dev).",
+    "contextWindowLearned": "Vacío: {n}, según el mensaje de error del servicio.",
+    "contextWindowAssumed": "El servicio no indica la ventana de contexto de este modelo. Vacío: se supone {n}; introduzca el valor de la documentación del modelo.",
     "save": "Guardar",
     "saving": "Guardando…",
     "saved": "Guardado.",
@@ -1344,9 +1402,6 @@
     "feedStopped": "La última vez encontró una verificación o un inicio de sesión y se detuvo. Vuelva a activarlo cuando esté resuelto.",
     "feedAsk": "¿Leer este sitio en segundo plano?",
     "feedYes": "Activar",
-    "ways_one": "{count} método guardado",
-    "ways_other": "{count} métodos guardados",
-    "waysOff": "Eliminar los métodos",
     "forget": "Olvidar este sitio",
     "forgetAsk": "¿Olvidar {site}?",
     "forgetText": "Se eliminan los métodos guardados, la búsqueda aprendida, la lectura en segundo plano y todos los «no volver a preguntar».",
@@ -2052,26 +2107,6 @@
     "unavailable": "No se pudieron mostrar los sitios. Vuelva a intentarlo más tarde.",
     "others_one": "Otro {count} sitio guarda cookies aquí; al cerrar todas las sesiones también se eliminan."
   },
-  "skilloffer": {
-    "waiting": "Esperando su respuesta",
-    "ask": "¿Desea instalar la habilidad «{title}»?",
-    "meta": "{about} · {publisher}",
-    "scripts": "Contiene scripts",
-    "yes": "Instalar",
-    "no": "No instalar",
-    "installing": "Instalando",
-    "done": "Se instaló «{title}»; continúa con su solicitud.",
-    "declined": "No se instaló; continúa con su solicitud.",
-    "failed": "No se instaló: {why} Continúa con su solicitud.",
-    "gone": "Esta tarjeta ya no está vigente. No se hizo nada.",
-    "errors": {
-      "market_fetch_failed": "No se pudo descargar desde su origen.",
-      "market_hash_mismatch": "Lo recibido no coincide con la versión registrada en el catálogo.",
-      "market_high_risk": "La comprobación de seguridad encontró contenido de alto riesgo.",
-      "skill_exists": "Ya existe una habilidad con ese nombre.",
-      "other": "No se pudo instalar."
-    }
-  },
   "toolcard": {
     "waiting": "Esperando su respuesta",
     "startTitle": "Iniciar un programa en este equipo: {server}",
@@ -2081,12 +2116,10 @@
     "env": "Variables de entorno",
     "none": "Ninguna",
     "startNote": "Se ejecuta con sus permisos de usuario normales, recibe solo las variables de entorno indicadas aquí y se detiene al cerrar Mibo.",
-    "readDefault": "Herramientas de solo lectura sin preguntar cada vez",
-    "readDefaultNote": "«Solo lectura» es la indicación del proveedor; Mibo no puede comprobarla. Puede cambiarlo en Ajustes › Capacidades › Conectores.",
+    "startDetails": "Comando completo y carpeta de trabajo",
     "toolTitle": "Usar una herramienta: {tool}",
     "toolMeta": "Servidor MCP {server}",
     "changed": "Esta herramienta cambió desde la última vez que la permitió, así que vuelve a preguntar.",
-    "readonly": "Su creador indica que solo lee datos.",
     "destructive": "Su creador indica que puede eliminar o sobrescribir datos.",
     "noArgs": "Sin argumentos",
     "raw": "Argumentos sin procesar (JSON)",
@@ -2122,11 +2155,11 @@
   "cli": {
     "about": "Mibo: un personaje en su escritorio que conversa con usted, lo recuerda y actúa por usted.",
     "noCommand": "Ejecútalo sin ningún comando para abrir la aplicación.",
-    "home": "la carpeta que contiene .env, persona.txt y runtime/ (de forma predeterminada: AGENT_HOME, esta copia o ~/mibo)",
+    "home": "la carpeta que contiene settings.json, persona.txt y runtime/ (de forma predeterminada: AGENT_HOME, esta copia o ~/mibo)",
     "command": "uno de los comandos siguientes",
     "commands": "comandos:",
     "homeMissing": "mibo: --home requiere una carpeta",
-    "alsoHome": "\nTambién se acepta: --home DIR, la carpeta que contiene .env, persona.txt y runtime/.",
+    "alsoHome": "\nTambién se acepta: --home DIR, la carpeta que contiene settings.json, persona.txt y runtime/.",
     "broken": "Mibo no se pudo iniciar. Los detalles se encuentran en {log}.",
     "argparse": {
       "usage": "uso: ",

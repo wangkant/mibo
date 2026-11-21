@@ -17,7 +17,7 @@
     const box = kit.card();
     box.classList.add("setup-options");
     const pet = { saving: false };
-    box.append(buildStart(), buildLinks(), buildBackground(), buildPet(), buildUpdates());
+    box.append(buildStart(), buildLinks(), buildSideFold(), buildBackground(), buildPet(), buildUpdates());
     const data = { place: "", targets: [], backups: [], working: false };
     node.append(box, buildData());
 
@@ -117,6 +117,17 @@
       }
       links.saving = false;
       links.choice.set(links.value);
+    }
+
+    // ---- A page in front folds the whole sidebar to its rail (app.js paSideFold): kept in this window's own
+    // storage as the sidebar's fold is, on unless turned off here.
+    function buildSideFold() {
+      const { row, box: on } = kit.switchRow("side-fold", t.sideFoldTitle, t.sideFoldText, (node) => {
+        if (node.checked) localStorage.removeItem("mibo-side-page");
+        else localStorage.setItem("mibo-side-page", "keep");
+      });
+      on.checked = localStorage.getItem("mibo-side-page") !== "keep";
+      return row;
     }
 
     // ---- Keep running when the window closes.
@@ -254,6 +265,8 @@
     function buildData() {
       const card = kit.card(t.dataTitle);
       card.classList.add("setup-options");
+      // Where the settings and the keys are kept, and names in settings.json that change nothing (desk.Desk.settings).
+      const keptRow = kit.optionRow(t.keptTitle, "");
       // Its choices are the places this computer has, once read.
       const placeRow = kit.optionRow(t.placeTitle, "");
 
@@ -285,8 +298,8 @@
       note.setAttribute("aria-live", "polite");
       note.hidden = true;
       const error = kit.errorLine();
-      card.append(placeRow.row, backupRow.row, restoreRow.row, resetRow.row, note, error);
-      Object.assign(data, { placeRow: placeRow.row, backup, secrets: secrets.box, savedLine, open, chosen, restore,
+      card.append(keptRow.row, placeRow.row, backupRow.row, restoreRow.row, resetRow.row, note, error);
+      Object.assign(data, { keptRow, placeRow: placeRow.row, backup, secrets: secrets.box, savedLine, open, chosen, restore,
         restoreRow, reset, first: first.box, note, error });
       return card;
     }
@@ -314,6 +327,16 @@
       d.chosen.hidden = !d.backups.length;
       d.restore.hidden = !d.backups.length;
       d.restoreRow.about.textContent = d.backups.length ? t.restoreText : t.restoreNone;
+      const s = d.settings;
+      if (s) {
+        const lines = [paI18n.t("setup_device.keptFile", { path: s.file }),
+          s.keys === "store" ? paI18n.t("setup_device.keptStore", { store: t.stores[s.store] || t.stores.other })
+            : paI18n.t("setup_device.keptPlain", { path: s.store })];
+        if (s.unknown.length) lines.push(paI18n.t("setup_device.keptUnknown", { names: s.unknown.join(", ") }));
+        if (s.invalid.length) lines.push(paI18n.t("setup_device.keptInvalid", { names: s.invalid.join(", ") }));
+        d.keptRow.about.replaceChildren(...lines.flatMap((line, i) => (i ? [el("br"), line] : [line])));
+        d.keptRow.about.hidden = false;
+      }
       for (const control of [d.backup, d.secrets, d.chosen, d.restore, d.reset, d.first]) control.disabled = d.working;
     }
 
@@ -323,6 +346,7 @@
         const value = await ctx.api("desk/data");
         data.targets = value.targets;
         data.backups = value.backups;
+        data.settings = value.settings;
         if (!data.targets.some((one) => one.id === data.place)) data.place = data.targets[0]?.id || "";
         if (value.restored) {
           data.note.textContent = value.restored.error ? t.errors[value.restored.error] : t.restored;

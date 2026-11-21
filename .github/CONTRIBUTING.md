@@ -9,7 +9,7 @@ python -m pip install -e ".[dev]"
 mibo
 ```
 
-Run from a clone, the clone is the home folder: `.env`, `persona.txt` and `runtime/` sit beside `mibo/` and are gitignored. `mibo --home DIR` uses another folder.
+Run from a clone, the clone is the home folder: `settings.json`, `persona.txt` and `runtime/` sit beside `mibo/` and are gitignored. `mibo --home DIR` uses another folder.
 
 ## Checks
 
@@ -25,9 +25,13 @@ The suite stubs the model and needs no key. The ruff line catches dead and undef
 
 | Workflow | Runs |
 |---|---|
-| `ci.yml` | The suite on Linux (Python 3.10–3.14) and Windows (3.12); builds the wheel and sdist, installs each into a clean venv and runs the two smoke scripts |
+| `ci.yml` | The suite on Linux x64 (Python 3.10–3.14), Linux arm64 and macOS (3.12) and Windows (3.12 and 3.14), with `--durations=25`; a browser test that skips fails there (`MIBO_REQUIRE_BROWSER=1`). Builds the wheel and sdist on Linux, Windows and macOS, installs each into a clean venv and runs the two smoke scripts. Each job stops at 15 minutes. These jobs gate a push |
 | `window.yml` | Opens the app window on Linux, macOS and Windows with a stand-in model (`tools/window_smoke.py`) |
+| `sandbox.yml` | The checks that need a real window, pointer or keys (`tools/sandbox/`), each system on a hosted runner of its own; reports, does not gate |
+| `xplat.yml` | The cross-system checks of `tools/xplat/` on Windows, macOS, Linux X11 and Linux Wayland: bash reading, the Electron pane and Cua Driver; reports, does not gate |
 | `release.yml` | See [Releasing](#releasing) |
+
+No workflow holds or asks for a model key.
 
 ### Smoke scripts
 
@@ -42,6 +46,10 @@ python tools/package_smoke.py --mibo /tmp/smoke-env/bin/mibo --version X.Y.Z
 python tools/welcome_smoke.py --mibo /tmp/smoke-env/bin/mibo
 ```
 
+### Real-model benches
+
+The scripts under `tools/` that call a real model (`tools/everyday.py`, `tools/review_score.py`, `tools/memory_life.py`, `tools/recsim/` and the rest) run only on your own computer, by hand, never in CI. Give each run a scratch home of its own (`mibo --home DIR`, or `AGENT_HOME=DIR`) whose `settings.json` holds `LLM_BASE_URL` and `LLM_MODEL`, with `LLM_API_KEY` in the environment or typed into that file (the app moves it to the credential store at start); never commit a key. Pass `--budget` where a script takes one. `tools/sandbox/everyday.py` reads its key from `SANDBOX_MODEL_KEY` and reports itself as not run without one.
+
 ### Tests
 
 - A test is a module-level `test_*` function in `tests/test_*.py`; pytest is the only test dependency.
@@ -55,7 +63,7 @@ Paths are under `mibo/` unless noted.
 | Area | Where |
 |---|---|
 | App, window and Settings | `cli.py`, `welcome.py` (local page, token, API), `window.py`, `static/welcome/`, `panels/` (one module per Settings section) |
-| Character and chat | `agent.py`, `character.py`, `dm.py`, `turns.py`, `prompt.py`, `prompts.py`, `llm.py`, `endpoints.py`, `abilities.py` (what the model can do, measured by probes) |
+| Character and chat | `agent.py`, `character.py`, `dm.py`, `turns.py`, `prompt.py`, `prompts.py`, `llm.py`, `endpoints.py`, `abilities.py` (what the model can do, measured by probes), `modelcatalog.py` (what the bundled models.dev snapshot lists for it) |
 | Memory | `person.py`, `consolidate.py`, `memory.py`, `memstore.py`, `chatlog.py`, `pastchats.py`, `retrieval.py`, `ranking.py`, `embeddings.py` |
 | Recommendations and walks | `recommend.py`, `taste.py`, `pacing.py`, `roam.py`, `library.py`, `today.py`, `sources/` |
 | Web and built-in browser | `web/`, `browser.py`, `browsed.py`, `signwatch.py`, `installed_browser.py`, `search.py`, `ingestion.py` |
@@ -70,7 +78,7 @@ Paths are under `mibo/` unless noted.
 | Packaging | `packaging/windows/` (repository root) |
 | Scripts | `tools/` (repository root): measurements and checks, not shipped |
 
-To add a setting, add it to `AgentSettings` in `settings.py`, read it with the `config_env` helpers and document it in `.env.example`. `tests/parts/settings/test_settings_template.py` fails when a setting the code reads is missing there.
+To add a setting, add it to `AgentSettings` in `settings.py`, read it with the `config_env` helpers and declare and describe it on `Settings` in `settingsfile.py`. `tests/parts/settings/test_settings_model.py` fails when a setting the code reads is missing there.
 
 ## Languages
 
@@ -86,15 +94,16 @@ The interface ships in ten languages: English, 简体中文, 繁體中文, 日�
 - Comments state what the code cannot show; they do not narrate the next line.
 - A change to prompt text changes behaviour: describe the failure it fixes in the pull request.
 - No AI-assistant tooling files (`CLAUDE.md`, `.cursor*`, agent scratch folders) in the repository.
-- Never attach `.env`, `runtime/`, keys, tokens or real conversations to an issue or a commit.
+- Never attach `settings.json`, `credentials.json`, `runtime/`, keys, tokens or real conversations to an issue or a commit.
 
 ## Releasing
 
 A release is a tag on `main`, built into the Windows installer and published as a GitHub Release. There is no PyPI package. Only the maintainer cuts a release.
 
 1. Set the version in `pyproject.toml` and `mibo/__init__.py`; a test fails if they differ.
-2. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and add an empty `## [Unreleased]` above it. That section becomes the release notes.
-3. Merge to `main`, wait for CI, then tag:
+2. Refresh the model catalogue with `python tools/modelcatalog.py`: it downloads models.dev's `api.json`, keeps the services the provider list in Settings offers, and writes `mibo/modelcatalog.json` with the day and sha256. Commit it if it changed; the line it prints names the Settings services the catalogue does not hold.
+3. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and add an empty `## [Unreleased]` above it. That section becomes the release notes.
+4. Merge to `main`, wait for CI, then tag:
 
    ```bash
    git tag vX.Y.Z

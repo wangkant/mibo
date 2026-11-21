@@ -1,5 +1,5 @@
 """What every test shares: a home of its own, no network past this computer, no real credential store
-or window, the markers, and coroutine tests."""
+or window, the small model catalogue in data/, the markers, and coroutine tests."""
 from __future__ import annotations
 
 import asyncio
@@ -13,8 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from mibo import home as _home
+from mibo import db as _db
+from mibo import modelcatalog as _modelcatalog
 from mibo import paths as _paths
+from mibo import settingsfile as _settingsfile
 from mibo.shell import run as _shell_run
 
 SUITE = Path(__file__).resolve().parent
@@ -33,23 +35,32 @@ class NetworkBlocked(RuntimeError):
 def _one_home_at_a_time(tmp_path_factory: pytest.TempPathFactory):
     """Each test gets a home of its own in the temporary folder: AGENT_HOME, paths.ROOT and the
     runtime folder point there, so nothing reaches the checkout's runtime/. A page a test starts takes
-    its home's .env into the environment (character.py); environment and roots are put back."""
-    environment, from_file, root = dict(os.environ), set(_home.FROM_ENV_FILE), _paths.ROOT
+    its home's settings into the environment (character.py); environment and roots are put back."""
+    environment, from_file, root = dict(os.environ), set(_settingsfile.FROM_SETTINGS), _paths.ROOT
     own = tmp_path_factory.mktemp("home")
     os.environ["AGENT_HOME"] = str(own)
     os.environ.pop("AGENT_RUNTIME_DIR", None)
     _paths.use_home(own)
     yield own
+    # Every database a test opened is closed with it: a run of a thousand homes would hold three files open for each.
+    for opened in list(_db._open):
+        _db.close(Path(opened).parent)
     for key in set(os.environ) - set(environment):
         del os.environ[key]
     os.environ.update(environment)
-    _home.FROM_ENV_FILE.clear()
-    _home.FROM_ENV_FILE.update(from_file)
+    _settingsfile.FROM_SETTINGS.clear()
+    _settingsfile.FROM_SETTINGS.update(from_file)
     # A test may still be standing in another system's name here (its monkeypatch is put back later), and
     # before Python 3.12 a path cannot be made under a foreign name.
     with pytest.MonkeyPatch.context() as real:
         real.setattr(os, "name", SYSTEM)
         _paths.use_home(root)
+
+
+@pytest.fixture(autouse=True)
+def _small_model_catalogue(monkeypatch):
+    """Tests read the small model catalogue in data/, not the snapshot a release refreshes."""
+    monkeypatch.setattr(_modelcatalog, "PATH", SUITE / "data" / "modelcatalog.json")
 
 
 def _is_ip(host: str) -> bool:
@@ -132,7 +143,7 @@ def _no_update_check(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def _no_walks(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No service a test starts goes out to real sites; tests/test_roam.py turns walks on."""
+    """No service a test starts goes out to real sites; tests/parts/finds/test_walks.py turns walks on."""
     monkeypatch.setenv("ROAM_ENABLED", "false")
 
 
@@ -154,6 +165,8 @@ def _same_on_every_machine(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AGENT_LANG", "en")
     monkeypatch.setattr(os, "fsync", lambda fd: None)
     monkeypatch.setattr(_shell_run, "elevated", lambda: False)
+    # A browser test draws no window, not even a minimized one, on the desk of whoever runs the suite.
+    monkeypatch.setenv("PERSONA_BROWSER_HEADLESS", "1")
 
 
 @pytest.fixture

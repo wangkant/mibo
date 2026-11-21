@@ -14,8 +14,8 @@ MACOS = sys.platform == "darwin"
 package = Path(mibo.__file__).resolve().parent
 static = package / "static"
 
-# The package's own files (pages, locales, portraits); _bundled (the seed data and
-# the .env template) is added whole below.
+# The package's own files (pages, locales, portraits); _bundled (the seed data) is
+# added whole below.
 datas = [d for d in collect_data_files("mibo") if "_bundled" not in Path(d[1]).parts]
 for folder, dirs, files in os.walk(package / "_bundled"):
     dirs[:] = [d for d in dirs if d != "__pycache__"]
@@ -25,6 +25,8 @@ for folder, dirs, files in os.walk(package / "_bundled"):
 datas += collect_data_files("tzdata")
 # keyring finds the credential store through its own entry points (secretstore.py).
 datas += copy_metadata("keyring")
+# trafilatura reads its settings.cfg on import and jusText its stop-word lists (web/fetch.py).
+datas += collect_data_files("trafilatura") + collect_data_files("justext")
 
 # Imported by name: the commands, the panels, the chat languages;
 # uvicorn's protocols, ddgs's engines and keyring's backends the same way.

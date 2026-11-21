@@ -8,10 +8,10 @@ version = "0.1.0"
 description = "A companion on your desktop: one character that talks with you, remembers you, brings you one thing worth your time, and acts for you on the web, in programs and in files, behind cards you approve."
 readme = "README.md"
 requires-python = ">=3.10"
-# Code adapted from MIT projects keeps their licence (NOTICE), and the three
+# Code taken from MIT and BSD projects keeps their licence (NOTICE), and the three
 # character portraits are CC BY-NC-SA 4.0 (no commercial use).
-license = "Apache-2.0 AND MIT AND CC-BY-NC-SA-4.0"
-license-files = ["LICENSE", "NOTICE", "mibo/static/characters/LICENSE.md"]
+license = "Apache-2.0 AND MIT AND BSD-2-Clause AND CC-BY-NC-SA-4.0"
+license-files = ["LICENSE", "NOTICE", "mibo/static/characters/LICENSE.md", "mibo/static/welcome/markdown-it.LICENSE.txt"]
 authors = [{ name = "Qiankang Wang" }]
 keywords = [
     "llm", "agent", "desktop", "companion", "persona", "memory", "recommender",
@@ -40,23 +40,39 @@ dependencies = [
     # A floor here keeps the resolver off the pydantic 1.x line.
     "pydantic>=2.9,<3",
     "uvicorn>=0.34,<1",
+    # The local connection the Electron shell makes to the app (host/launch.py).
+    "websockets>=13,<18",
     "python-dotenv>=1.0,<2",
     "httpx>=0.27,<1",
+    # Every model call: the official SDK on the person's own endpoint (transport.py), whose client is httpx2.
+    "openai>=3.57,<4",
+    "httpx2>=2.12,<3",
     # Direct, not transitive: ingestion.py's SSRF guard imports httpcore._backends.auto.
     "httpcore>=1.0,<2",
     # Decodes the first frame of a GIF for vision endpoints that reject GIFs.
     "Pillow>=10.4,<14",
     # The no-key web search backend (DuckDuckGo).
     "ddgs>=9,<10",
+    # Direct, not transitive: search.py gives ddgs's primp client the system's DNS resolver (dns_resolver, primp 2).
+    "primp>=2,<3",
     # Reads robots.txt as Scrapy does, wildcards and a group for Mibo before the one for all (web/sites.py).
     "protego>=0.7,<1",
+    # Reads RSS and Atom feeds, broken markup, odd dates and declared encodings included (sources/base.py).
+    "feedparser>=6.0.14,<7",
+    # A fetched page's main text, tables kept and menus left out, as trafilatura extracts it (web/fetch.py);
+    # w3lib decodes the page in the charset its header, then its meta, names, as Scrapy does.
+    "trafilatura>=2.3.1,<3",
+    "w3lib>=2.5,<3",
+    # Direct, not transitive: trafilatura's justext needs lxml's cleaner, which older pips miss as lxml[html_clean].
+    "lxml_html_clean>=0.4,<1",
     # Reads the YAML front matter of a skill's SKILL.md, as other agents' hosts do (skills/store.py).
     "pyyaml>=6,<7",
     # The person's MCP servers, through the official SDK (mcp_client.py); jsonschema checks a call's
     # arguments against the tool's schema before the card (mcp_tools.py).
     "mcp>=2.3,<3",
     "jsonschema>=4.20,<5",
-    # Keeps MCP servers' values and sign-in tokens in the system's credential store (secretstore.py).
+    # Keeps the model keys and MCP servers' values and sign-in tokens in the system's credential store
+    # (secretstore.py, settingsfile.py).
     "keyring>=25,<26",
     # Scheduled tasks (schedule.py): dateutil's rrule finds the next time of a rhythm; tzlocal names this
     # computer's zone; tzdata is the zone database Windows lacks, for zoneinfo and daylight saving.
@@ -95,7 +111,7 @@ Documentation = "https://github.com/wangkant/mibo#readme"
 [tool.hatch.build.targets.sdist]
 # The version PyPI took for 1.2.1; hatchling defaults to a newer one.
 core-metadata-version = "2.4"
-only-include = ["mibo", "data", ".env.example"]
+only-include = ["mibo", "data"]
 
 [tool.hatch.build.targets.wheel]
 core-metadata-version = "2.4"
@@ -107,9 +123,6 @@ dev-mode-dirs = ["."]
 
 [tool.hatch.build.targets.wheel.sources]
 "data" = "mibo/_bundled/data"
-
-[tool.hatch.build.targets.wheel.force-include]
-".env.example" = "mibo/_bundled/.env.example"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

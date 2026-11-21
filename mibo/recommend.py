@@ -7,7 +7,7 @@ from the source or on a topic of the last one where there is a choice, and asks 
 now, with one sentence in the character's voice on why. The model is given the
 candidates in a shuffled order and what the person did with the last few
 things brought (`lately`), so it reads their taste from the things themselves;
-where its choice stood in the ranking goes to shown.jsonl. What the sentence says
+where its choice stood in the ranking goes to the shown table. What the sentence says
 of the person is a part of its own (`tie`) that must name what it rests on, an
 interest the ranking matched the thing to or an earlier thing they opened or
 liked, and is dropped when it does not (`grounds`, `parse`). One small call per
@@ -33,10 +33,9 @@ import random
 import re
 import time
 from collections import Counter
-from pathlib import Path
 from typing import Optional
 
-from . import drafting, life, profile, quiet, subjects
+from . import drafting, i18n, life, profile, quiet, subjects
 from .library import DISMISSED, Item, Library
 from .roam import _manner, fence_pages, knowing
 from .textproc import _UNTRUSTED_INPUT_RULES, _fence_user_data, salvage_json_object, strip_json_fences
@@ -101,10 +100,11 @@ def candidates(library, events: list, now: float, topics: list[str], here: set[s
     person has said or shown which they take to."""
     from .panels import feed
     pool = []
-    for shaped, item in feed.ranked(library, events, now, topics, seed=int(now * 1000)):
+    since = now - life.TELL_DAYS * 86400
+    for shaped, item in feed.ranked(library, events, now, topics, seed=int(now * 1000), since=since):
         if shaped["seen"] or len(pool) >= POOL:
             break
-        if item.id not in here and not item.told and item.seen_at >= now - life.TELL_DAYS * 86400:
+        if item.id not in here and not item.told:
             pool.append((shaped, item))
     veins = feed.Veins(topics)
     last = veins.last(library, events)
@@ -127,7 +127,7 @@ def _lately(runtime, now: float) -> list[tuple]:
     """(what they did, title, site, kind, how long ago) of the last LATELY things the card or the chat
     brought, newest first."""
     from .panels import feed
-    events = feed._load(Path(runtime) / feed.TASTE_FILE)
+    events = feed.events(runtime)
     marks = feed._marks(events)[0]
     library = Library(runtime)
     lines, named = [], set()
@@ -246,16 +246,7 @@ def parse(answer: str, rows: list, lang: str, found: Optional[dict] = None) -> O
 
 # ------------------------------------------------------------ why this one
 
-# The chip under a card's site, in the page's language (zh and en; the language pass adds the rest).
-WHY = {
-    "en": {"picked": "Because you picked {name}", "said": "Because you mentioned {name}",
-           "subject": "You often open {name}", "often": "You often open {name}",
-           "opened": "You opened {name} before", "about": "Topic: {name}", "new": "New find",
-           "from": "From {name}"},
-    "zh": {"picked": "你选择的主题：{name}", "said": "你提到过：{name}", "subject": "你常看：{name}",
-           "often": "你常打开：{name}", "opened": "你打开过：{name}", "about": "主题：{name}", "new": "新发现",
-           "from": "来源：{name}"},
-}
+# The chip under a card's site and the sentence under a find in 推荐记录 are the catalogs' "reasons" (locales/).
 # A thing's words carry a subject when they name it OWN times (a word in the title counts twice) and twice
 # as often as any other. The word lists' plain reading (subjects.of) is wrong for about a quarter of the
 # things it puts under a ticked topic, too often to tell a person "a topic you picked"; this one was a
@@ -281,7 +272,7 @@ class Why:
         from . import taste
         self.reader = taste.Reader(runtime, topics, events)
         self.now, self.lang = now, lang
-        self.words = WHY["zh" if lang.startswith("zh") else "en"]
+        self.words = i18n.words("reasons", lang)["chip"]
         # The person's own spelling of each topic they ticked and each like they said.
         self.topics = {t.casefold(): t for t in topics}
         self.likes = {t.casefold(): t for t in profile.liked(runtime)}
@@ -347,22 +338,109 @@ class Why:
                         "lean": self.leans.get(chip[2])},
                 "topic": topic and {"key": topic[0], "name": topic[1]}}
 
+    def told(self, said: dict, item: Item, shaped: dict, name: str, title_of) -> str:
+        """`facts` as the sentence the 推荐记录 list shows under a find; `title_of(id)` names an earlier find."""
+        words = i18n.words("reasons", self.lang)
+        zh = int(self.lang.startswith("zh"))
+        known = self.reader.sources.get(item.source)
+        source = known.name[zh] if known else shaped["site"].removeprefix("www.")
+        kind = said["k"]
+        if kind == "browsed":
+            return words["browsed"].format(site=source)
+        if kind in ("topic", "like"):
+            topic = self._topic(said["name"]) if kind == "topic" else self.likes.get(said["name"], said["name"])
+            return words[kind].format(name=topic, src=source)
+        if kind == "took":
+            family, _, rest = said["on"].partition(":")
+            text = words["tookSubject" if family == "subj" else "tookOrigin"]
+            return text.format(how=words["how"][said["how"]], title=title_of(said["from"]),
+                               topic=subjects.name(rest, self.lang), src=source)
+        if kind == "said":
+            return words["said"].format(name=name, words=said["words"])
+        # What it is, for a reason the ranking could not give: its subject beyond doubt, else what its source
+        # says it brings, else its own tags, else its kind.
+        own = own_subject(item, shaped)
+        about = known.about[zh] if known else ""
+        if own:
+            what = words["what"].format(src=source, topic=subjects.name(own, self.lang))
+        elif about:
+            what = words["whatAbout"].format(src=source, about=about)
+        else:
+            what = words["what"].format(src=source, topic=str((item.tags or [words["kinds"][shaped["kind"]]])[0]))
+        if kind == "try":
+            return words["tryFirst" if said["first"] else "try"].format(what=what)
+        return words["firstRun" if said["first_run"] else "empty" if said["empty"] else "new"].format(what=what)
+
+
+# The character's words in a reason, at most this many characters.
+SAID_MAX = 160
+
+
+def _took(before: dict, ident: str, term: str) -> Optional[dict]:
+    """The latest earlier find the person liked, opened or played that shares `term` (a subject, or where it
+    came from), as {"from", "how"}; None when there is none."""
+    family, _, rest = term.partition(":")
+    found = None
+    for other, h in before.items():
+        snap = h["f"] or {}
+        if other == ident or not (h["like"] or h["open"] or h["play"] > 0):
+            continue
+        if rest in snap.get("subj", ()) if family == "subj" else snap.get("origin") == rest:
+            if found is None or (h["acted"] or h["at"]) > (found[1]["acted"] or found[1]["at"]):
+                found = other, h
+    if found is None:
+        return None
+    return {"from": found[0], "how": "like" if found[1]["like"] else "play" if found[1]["play"] > 0 else "open"}
+
+
+def facts(item: Item, snap: Optional[dict], slot: str, surface: str, term: str, line: str, before: dict) -> dict:
+    """What a showing's reason rests on, kept with its "seen" event so the list can say it later (`Why.told`).
+    `snap` is the thing as the ranking read it then, `slot` and `term` how the ranking served it (taste.Ranker),
+    `line` the character's sentence when it brought it, and `before` the person's history until then
+    (taste.history). In order: a page they opened themselves; a topic they picked or a like they said, that the
+    ranking's reason names; an earlier find they took on the subject or from the source the reason names; the
+    character's own words on it; a deliberate try outside their usual; else that nothing pointed here."""
+    snap = snap or {}
+    family, _, rest = term.partition(":")
+    if surface == "browser":
+        return {"k": "browsed"}
+    if family in ("topic", "like") and rest in snap.get(family + "s", ()):
+        return {"k": family, "name": rest}
+    took = _took(before, item.id, term) if family in ("subj", "origin") else None
+    if took:
+        return {"k": "took", "on": term, **took}
+    words = " ".join(str(line or item.why or "").split())
+    if words:
+        return {"k": "said", "words": words[:SAID_MAX]}
+    taken = [h["f"] or {} for other, h in before.items() if other != item.id and (h["like"] or h["open"] or h["play"] > 0)]
+    near = any(f.get("origin") == snap.get("origin") or set(f.get("subj", ())) & set(snap.get("subj", ()))
+               for f in taken)
+    if slot == "explore":
+        return {"k": "try", "first": not near}
+    return {"k": "new", "first_run": surface == "first", "empty": not taken}
+
+
+def term_of(top: list, guess: bool) -> str:
+    """The ranking's reason term from the top terms the shown table kept for a showing, for one shown before the
+    reason was kept with its event: the largest the person's reactions or picks could have lifted
+    (taste.Ranker.reason, without the draw that is not kept)."""
+    from .taste import REASON_MIN
+    named = ("origin:",) if guess else ("origin:", "topic:", "like:", "subj:")
+    best, key = REASON_MIN, ""
+    for name, value in top:
+        if name.startswith(named) and value > best:
+            best, key = value, name
+    return key
+
 
 # ------------------------------------------------------------ from the chat
 
-# The finds the reply model is told the main chat shared lately.
-CHAT_FINDS_DAYS, CHAT_FINDS_MAX = 3, 5
-# What a person's words about a find were about.
-ABOUT = ("thing", "topic", "source", "kind", "length")
-# What a wish says of the form it wants; the rest of its words are what it is about.
-_SHORT = re.compile(r"短|简短|几分钟|short|quick|brief", re.I)
-_LONG = re.compile(r"长一点|长的|深入|long|in-depth", re.I)
-_TEXT = re.compile(r"文字|文章|图文|text|article|read", re.I)
-_VIDEO = re.compile(r"视频|video|watch", re.I)
-_CJK = re.compile(r"[㐀-鿿]")
-_FILLER = re.compile(r"一点|一些|有没有|还有|其他|别的|推荐|来个|来点|好看|有趣|好玩|有意思|教程|入门|新手|纪录片|讲|的|个|点|吗|呢|"
-                     r"\b(?:a|an|the|some|something|more|other|one|please|bit|of|about|how to|making|tutorials?|"
-                     r"guides?|beginners?|documentar(?:y|ies))\b", re.I)
+# The finds of a chat the reply model is told of: the last few it showed lately.
+CHAT_FINDS_DAYS, CHAT_FINDS_MAX = 3, 8
+# What bring_find lists for a wish: the best on the wish's own words, and the best by the person's taste.
+BY_WISH, BY_TASTE = 3, 5
+# What each field counts when the wish's words are matched: the title, the description, the site.
+WISH_FIELDS = (1.0, 0.6, 0.3)
 
 
 def _ago(seconds: float) -> str:
@@ -371,12 +449,13 @@ def _ago(seconds: float) -> str:
             else f"{minutes // 60} h ago" if minutes < 1440 else f"{minutes // 1440} days ago")
 
 
-def _size(item: Item, shaped: dict) -> str:
+def size(item: Item, shaped: dict) -> str:
+    """A find's length as the reply model reads it: a video's minutes, a text's size."""
     from . import taste
-    size = taste._length(item, shaped)
+    length = taste._length(item, shaped)
     if shaped["kind"] == "video" and item.length:
-        return f"{round(item.length / 60)} min" + (f" ({size})" if size else "")
-    return f"{size} text" if size else ""
+        return f"{round(item.length / 60)} min" + (f" ({length})" if length else "")
+    return f"{length} text" if length else ""
 
 
 def _did(mark: Optional[dict]) -> str:
@@ -389,95 +468,116 @@ def _did(mark: Optional[dict]) -> str:
     return "they opened it" if mark["open"] or mark["play"] else "no reaction yet"
 
 
-def chat_finds(runtime, now: float) -> str:
-    """The finds the main chat shared in the last CHAT_FINDS_DAYS, newest first, with what the person did
-    with each: what "this" or a quoted card means to the reply model. "" when there are none."""
+def chat_shown(runtime, conversation: str, now: float) -> list[tuple[str, list]]:
+    """The finds the page chat `conversation` showed in the last CHAT_FINDS_DAYS, newest first, at most
+    CHAT_FINDS_MAX, as (id, the feed's events for it): a card counts once its showing in a chat is on record."""
+    import json
+
+    from . import db
     from .panels import feed
-    events = feed._load(Path(runtime) / feed.TASTE_FILE)
-    marks = feed._marks(events)[0]
-    library = Library(runtime)
-    lines, named = [], set()
-    for at, ident, action, *rest in reversed(events):
-        if now - at > CHAT_FINDS_DAYS * 86400 or len(lines) >= CHAT_FINDS_MAX:
-            break
-        extra = rest[2] if len(rest) > 2 else {}
-        if action != "seen" or extra.get("s") != "chat" or ident in named:
+    bodies = db.at(runtime).read(
+        "SELECT m.body FROM page_messages m JOIN page_chats c ON c.id = m.chat "
+        "WHERE c.conversation = ? AND m.kind = 'message' ORDER BY m.seq DESC", (conversation,))
+    shown: list[tuple[str, list]] = []
+    for (body,) in bodies:
+        ident = str((json.loads(body).get("card") or {}).get("id") or "")
+        if not ident or any(ident == got for got, _ in shown):
             continue
-        named.add(ident)
+        events = feed.of(runtime, ident)
+        seen = next((e for e in events if e[2] == "seen" and (e[5] if len(e) > 5 else {}).get("s") == "chat"), None)
+        if seen is None:
+            continue
+        if now - seen[0] > CHAT_FINDS_DAYS * 86400 or len(shown) >= CHAT_FINDS_MAX:
+            break
+        shown.append((ident, events))
+    return shown
+
+
+def chat_finds(runtime, conversation: str, now: float, lang: str, name: str) -> str:
+    """The finds this chat showed lately (`chat_shown`), each with what the person did with it and why it was shown
+    (the reason its showing kept, in `lang`; `name` is the character's): what "this" or a quoted card means to the
+    reply model, and its answer to "why this one". "" when there are none."""
+    from .panels import feed
+    shown = chat_shown(runtime, conversation, now)
+    if not shown:
+        return ""
+    library = Library(runtime)
+    events = feed.events(runtime)
+    why = Why(runtime, feed.load_topics(runtime), events, now, lang)
+    marks = feed._marks(events)[0]
+
+    def title_of(ident: str) -> str:
+        found = library.get(ident)
+        return " ".join(found.title.split())[:60] if found else ""
+
+    lines = []
+    for ident, mine in shown:
         item = library.get(ident)
         shaped = feed.shape(item, {}) if item else None
-        if shaped:
-            facts = ", ".join(v for v in (shaped["kind"], _size(item, shaped)) if v)
-            lines.append(f"- id {ident} | {shaped['title'][:80]} | {shaped['site']} | {facts} | "
-                         f"shared {_ago(now - at)} | {_did(marks.get(ident))}")
+        if shaped is None:
+            continue
+        seen = next(e for e in mine if e[2] == "seen")
+        said = (seen[5] if len(seen) > 5 else {}).get("why")
+        reason = why.told(said, item, shaped, name, title_of) if said else ""
+        facts = ", ".join(v for v in (shaped["kind"], size(item, shaped)) if v)
+        lines.append(f"- id {ident} | {shaped['title'][:80]} | {shaped['site']} | {facts} | shown {_ago(now - seen[0])}"
+                     f" | {_did(marks.get(ident))}" + (f" | why shown: {reason}" if reason else ""))
     if not lines:
         return ""
-    return ("<finds_in_this_chat>\nWhat you shared in this chat lately, newest first. \"This\" or a quoted "
-            "card is one of these; the tools take its id. Asked for another one, call bring_find: never "
-            "recommend from <your_day> or memory yourself.\n" + fence_pages("\n".join(lines))
-            + "\n</finds_in_this_chat>")
+    return ("<finds_in_this_chat>\nThe finds you showed in this chat lately, newest first, with why each was shown: "
+            "asked why you brought one, that is the answer. \"This\" or a quoted card is one of these. Bring one up "
+            "only if they do.\n" + fence_pages("\n".join(lines)) + "\n</finds_in_this_chat>")
 
 
-def another(runtime, wish: str, avoid: list[dict], now: float) -> Optional[tuple[dict, Item]]:
-    """One find to bring into the chat now: unseen and not told, not like what the person turned down in
-    the way they said (`avoid`: {"id", "about"}) and, where there is a choice, not like the last find
-    brought; of the form `wish` names, those on what its other words name first. None when the library
-    has nothing of that form."""
-    from . import taste
+def matching(runtime, wish: str, avoid: list[dict], kind: str, length: str, now: float) -> list[tuple]:
+    """The finds a chat's bring_find lists for `wish`: unseen and not told from the last life.TELL_DAYS, never a page
+    read to answer a question, and none like what the person turned down in the way they said (`avoid`: {"id",
+    "about"}). The BY_WISH best by BM25 of the wish's words over title, description and site, then the BY_TASTE
+    best by the ranking, those of the `kind` ("video", "text") and `length` ("short", "long") asked for first;
+    each once, as (shaped, item, on the wish's words)."""
+    from . import ranking, taste
+    from .library import CHAT
     from .panels import feed
-    path = Path(runtime) / feed.TASTE_FILE
-    events, topics = feed._load(path), feed.load_topics(path)
+    from .textproc import _focus_tokens
+    events, topics = feed.events(runtime), feed.load_topics(runtime)
     library = Library(runtime)
-    wish = " ".join(str(wish or "").split())[:80]
-    kind = "video" if _VIDEO.search(wish) else "text" if _TEXT.search(wish) else ""
-    size = "short" if _SHORT.search(wish) else "long" if _LONG.search(wish) else ""
-    words = [w for w in _FILLER.sub(" ", _VIDEO.sub(" ", _TEXT.sub(" ", _LONG.sub(" ", _SHORT.sub(" ", wish)))))
-             .casefold().split() if len(w) > 1]
     veins = feed.Veins(topics)
-    hard, soft = [], []
-    last = veins.last(library, events)
-    if last:
-        soft.append(lambda s, i: not veins.same(veins.of(s, i), last))
+    keep = []
     for row in avoid:
         item = library.get(row["id"])
         shaped = feed.shape(item, {}) if item else None
         if shaped is None:
             continue
-        vein, video, length = veins.of(shaped, item), feed.is_video(item, shaped), taste._length(item, shaped)
-        about = row["about"]
+        vein, about = veins.of(shaped, item), row["about"]
         if about == "source":
-            hard.append(lambda s, i, vein=vein: veins.of(s, i)[0] != vein[0])
+            keep.append(lambda s, i, vein=vein: veins.of(s, i)[0] != vein[0])
+        elif about == "topic":
+            keep.append(lambda s, i, vein=vein: not vein[1] & veins.of(s, i)[1])
         elif about == "kind":
-            hard.append(lambda s, i, video=video: feed.is_video(i, s) != video)
+            keep.append(lambda s, i, video=feed.is_video(item, shaped): feed.is_video(i, s) != video)
         elif about == "length":
-            hard.append(lambda s, i, length=length: taste._length(i, s) != length)
+            was = taste._length(item, shaped)
+            keep.append(lambda s, i, was=was: taste._length(i, s) != was)
             # "Too long" wants a shorter one.
-            size = size or ("short" if length == "long" else "")
-        soft.append(lambda s, i, vein=vein: not veins.same(veins.of(s, i), vein))
-    if kind:
-        hard.append(lambda s, i: feed.is_video(i, s) == (kind == "video"))
-    if size:
-        hard.append(lambda s, i: taste._length(i, s) in (size, "mid" if size == "short" else size))
-    rows = [(s, i) for s, i in feed.ranked(library, events, now, topics, seed=int(now * 1000))
-            if not s["seen"] and not i.told and all(test(s, i) for test in hard)]
-    # On what the wish names first; a wish is free words, so a miss still leaves the rest. Chinese has no
-    # spaces, so a Chinese word is found when half its two-character pieces are ("做蛋糕" by "蛋糕", not
-    # "蛋糕制作" by "制作"); an English word from its start, so "cat" is not found in "education".
-    def found(word: str, text: str) -> bool:
-        if not _CJK.search(word):
-            return bool(re.search(r"\b" + re.escape(word), text))
-        pieces = [word[n:n + 2] for n in range(len(word) - 1)]
-        return 2 * sum(p in text for p in pieces) >= len(pieces)
+            length = length or ("short" if was == "long" else "")
+    rows = [(s, i) for s, i in feed.ranked(library, events, now, topics, seed=int(now * 1000),
+                                           since=now - life.TELL_DAYS * 86400)
+            if not s["seen"] and not i.told and i.via != CHAT and all(test(s, i) for test in keep)]
 
-    def on(row) -> bool:
-        text = " ".join((row[0]["title"], row[0]["text"], row[1].description)).casefold()
-        return any(found(w, text) for w in words)
-    rows.sort(key=lambda row: not on(row))
-    chosen = next((row for row in rows if all(test(*row) for test in soft)), rows[0] if rows else None)
-    if chosen is not None:
-        # Whether it is on what the wish names: the chat says a miss rather than pass it off (search.py).
-        chosen[0]["on_wish"] = not words or on(chosen)
-    return chosen
+    def off(row) -> int:
+        s, i = row
+        return ((bool(kind) and feed.is_video(i, s) != (kind == "video"))
+                + (bool(length) and taste._length(i, s) not in (length, "mid" if length == "short" else length)))
+
+    found = []
+    terms = ranking.plain_terms(_focus_tokens(wish, "zh"))
+    if terms and rows:
+        docs = [(s["title"].lower(), f"{i.description} {s['text']}".lower(), s["site"].lower()) for s, i in rows]
+        lexicon = ranking.Lexicon(terms, docs)
+        scored = sorted(((lexicon.score(doc, WISH_FIELDS), n) for n, doc in enumerate(docs)), key=lambda x: -x[0])
+        found = [(*rows[n], True) for score, n in scored[:BY_WISH] if score > 0]
+    taken = {row[1].id for row in found}
+    return found + [(s, i, False) for s, i in sorted(rows, key=off) if i.id not in taken][:BY_TASTE]
 
 
 class Chooser:
@@ -509,7 +609,7 @@ class Chooser:
         if life.clock() - choice["at"] > STALE_S:
             return False
         item = self.ws._library().get(choice["item"].id)
-        mark = feed._marks(feed._load(self.ws._runtime() / feed.TASTE_FILE))[0].get(choice["item"].id, {})
+        mark = feed._marks(feed.of(self.ws._runtime(), choice["item"].id))[0].get(choice["item"].id, {})
         return (item is not None and item.state != DISMISSED and not item.told and not mark.get("seen")
                 and item.id not in self._here())
 
@@ -518,8 +618,7 @@ class Chooser:
         from .panels import feed
         runtime, values = self.ws._runtime(), self.ws.config()
         now = life.clock()
-        path = runtime / feed.TASTE_FILE
-        topics, events = feed.load_topics(path), feed._load(path)
+        topics, events = feed.load_topics(runtime), feed.events(runtime)
         name, persona, lang = profile.character(self.ws.home, values)
         return {"runtime": runtime, "values": values, "now": now, "topics": topics, "events": events, "name": name,
                 "persona": persona, "lang": lang,
@@ -617,7 +716,7 @@ class Chooser:
             if picked:
                 shaped, item, line = picked
                 from . import taste
-                # Where the model's choice stood in the ranking's order, for shown.jsonl.
+                # Where the model's choice stood in the ranking's order, for the shown table.
                 taste.served.get(item.id, {})["six"] = [row[1].id for row in rows].index(item.id)
         return shaped, item, line
 

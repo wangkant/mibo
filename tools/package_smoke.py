@@ -16,7 +16,7 @@ import sys
 from http.server import BaseHTTPRequestHandler
 
 REPLY = "hey there"
-# Settings a developer's shell may carry that would override the test home's .env.
+# Settings a developer's shell may carry that would override the test home's settings.
 _SCRUBBED_PREFIXES = ("LLM_", "AGENT_", "PERSONA_", "ADMIN_", "EMBEDDING_", "VISION_", "TAVILY_", "BENCH_", "EVAL_")
 
 
@@ -45,9 +45,8 @@ class FakeModel(BaseHTTPRequestHandler):
         if self.path.endswith("/embeddings"):
             self._send({"data": [{"embedding": [0.1] * 8, "index": 0}]})
             return
-        content = json.dumps({"reasoning": "", "intent": "chat", "reply": REPLY, "mem": ""})
         self._send({"choices": [{"index": 0, "finish_reason": "stop",
-                                 "message": {"role": "assistant", "content": content}}],
+                                 "message": {"role": "assistant", "content": REPLY}}],
                     "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
 
 

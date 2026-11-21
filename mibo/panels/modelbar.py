@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fastapi import Request
 
-from .. import abilities, drafting, spend
+from .. import abilities, drafting, modelcatalog, settingsfile, spend
 from .. import setup_wizard as sw
 from ..endpoints import chat_completions_url, model_problem
 from . import models as listing
@@ -50,6 +50,23 @@ def _start_check(workspace, url: str, model: str) -> asyncio.Task:
     return task
 
 
+def check_at_start(workspace) -> None:
+    """At the app's start: the saved model measured once when nothing is kept for it (`state` starts it)."""
+    state(workspace)
+
+
+async def measured(url: str, model: str, within: float) -> None:
+    """Back when the model's check under way has ended, or after `within` seconds; at once when none runs or the
+    catalogue lists the model, whose check then goes on beside the reply."""
+    if modelcatalog.entry(url, model):
+        return
+    task = _checks.get((url, model))
+    for _ in range(int(within / 0.25)):
+        if task is None or task.done():
+            return
+        await asyncio.sleep(0.25)
+
+
 def state(workspace) -> dict:
     values = workspace.config()
     base, model = values.get("LLM_BASE_URL", "").strip(), values.get("LLM_MODEL", "").strip()
@@ -59,7 +76,7 @@ def state(workspace) -> dict:
     runtime = _runtime(workspace)
     rec = abilities.record(runtime, url, model)
     task = _checks.get((url, model))
-    if rec is None and task is None:
+    if abilities.measured(runtime, url, model) is None and task is None:
         # Saved or switched elsewhere, or a first start with nothing kept for it: measured once.
         task = _start_check(workspace, url, model)
     known = sw.provider_for_base(base)
@@ -84,10 +101,9 @@ async def model_list(workspace) -> dict:
 
 def switch(workspace, model: str) -> None:
     """Save another model of the saved service, as Settings saves one: tried first,
-    then written to .env and the character service restarted to read it."""
-    from ..welcome import _expands
+    then saved and the character built again to read it."""
     model = str(model or "").strip()
-    if not model or len(model) > 256 or _expands(model):
+    if not model or len(model) > 256:
         raise ValueError("model_required")
     with workspace._lock:
         values = workspace.config()
@@ -103,7 +119,7 @@ def switch(workspace, model: str) -> None:
             problem = model_problem(probe.status, probe.detail) if probe.status else ""
             raise ValueError({"key": "key_rejected", "limited": "model_limited", "no_balance": "model_no_balance",
                               "not_found": "model_not_found"}.get(problem, "model_unreachable"))
-        sw.write_env(workspace.env, {"LLM_MODEL": model})
+        settingsfile.write(workspace.home, {"LLM_MODEL": model})
         abilities.add_recent(_runtime(workspace), base, model)
         workspace.character.reload()
 
