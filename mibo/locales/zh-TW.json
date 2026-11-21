@@ -96,7 +96,13 @@
     "readPages_other": "已閱讀 {count} 個頁面",
     "otherSteps": "已完成 {count} 個步驟",
     "sources_other": "{count} 個來源",
-    "listSep": "、"
+    "listSep": "、",
+    "memUsed_other": "參考了 {count} 條記憶",
+    "memSaved": "已記住：{what}",
+    "memManage": "管理",
+    "memForgotten": "已忘記",
+    "memGone": "此條記憶已不存在。",
+    "memSep": "；"
   },
   "app": {
     "someone": "你的角色",
@@ -132,7 +138,8 @@
       "asleepUntil": "休息至 {time}",
       "back": "已返回 · 帶回 {count} 項內容",
       "home": "在家"
-    }
+    },
+    "privateChat": "無痕對話"
   },
   "browse": {
     "back": "返回",
@@ -142,8 +149,10 @@
     "address": "網址",
     "system": "在系統瀏覽器中開啟",
     "close": "關閉",
-    "private": "無痕模式：開啟後不記錄此處瀏覽的頁面",
-    "privateOn": "無痕模式已開啟：不保留此處的頁面",
+    "private": "新增無痕分頁：其中瀏覽的頁面不會被記錄",
+    "newTab": "新分頁",
+    "closeTab": "關閉分頁",
+    "tabs": "分頁",
     "privateTag": "無痕",
     "beside": "在頁面旁顯示對話",
     "besideOn": "隱藏對話",
@@ -164,7 +173,6 @@
     "notSecure": "不安全",
     "notSecureTitle": "與此網站的連線未加密，請勿在此輸入密碼或付款資訊",
     "fit": "符合寬度",
-    "fitOff": "100%",
     "fitTitle": "頁面已縮放至窗格寬度；按一下以原始大小顯示",
     "fitOffTitle": "頁面以原始大小顯示（Ctrl +/- 可縮放）；按一下以符合窗格寬度",
     "col": {
@@ -188,7 +196,7 @@
       "ends": {
         "done": "已完成。",
         "failed": "未能完成。",
-        "cap": "步驟過多，已在此停止。",
+        "cap": "已達到本次操作的步驟上限，任務尚未完成。",
         "stopped": "已依你的要求停止，之後的步驟未執行。",
         "declined": "未獲得你的同意，因此未傳送任何內容。",
         "paused": "頁面已交由你操作。如需繼續，請按「繼續」。",
@@ -215,7 +223,9 @@
           "account": "要變更帳戶設定嗎？",
           "grant": "要授予此權限嗎？",
           "submit": "要提交此表單嗎？",
-          "leave": "前往其他網站？"
+          "leave": "前往其他網站？",
+          "plan": "開始執行此任務？",
+          "press": "按下此按鈕？"
         },
         "verbs": {
           "send": "傳送",
@@ -255,6 +265,59 @@
         "no": "不允許",
         "gone": "此卡片已不再等待。"
       }
+    },
+    "more": "更多動作",
+    "zoom": "縮放",
+    "zoomIn": "放大",
+    "zoomOut": "縮小",
+    "zoomReset": "恢復為 100%",
+    "find": "在頁面中尋找",
+    "print": "列印",
+    "copyLink": "複製連結",
+    "copied": "已複製連結",
+    "downloads": "下載",
+    "downloadOpen": "開啟",
+    "downloadFolder": "在資料夾中顯示",
+    "askSelection": "詢問 Mibo",
+    "linkTab": "在新分頁中開啟連結",
+    "linkSystem": "在系統瀏覽器中開啟連結",
+    "downloadStates": {
+      "progress": "正在下載",
+      "progressPart": "正在下載 {n}%",
+      "waiting": "等待確認",
+      "failed": "下載失敗",
+      "cancelled": "已取消",
+      "gone": "檔案已刪除"
+    },
+    "modes": {
+      "title": "網頁操作方式",
+      "off": "不操作",
+      "read": "僅檢視",
+      "ask": "每次詢問",
+      "auto": "自動審查"
+    },
+    "prompt": {
+      "permission": "{site} 要求{what}權限",
+      "kinds": {
+        "camera": "攝影機",
+        "microphone": "麥克風",
+        "geolocation": "位置資訊",
+        "clipboard": "剪貼簿讀取",
+        "downloads": "自動下載",
+        "files": "檔案編輯",
+        "fonts": "本機字型",
+        "midi": "電子樂器（MIDI）",
+        "windows": "視窗管理"
+      },
+      "once": "本次允許",
+      "always": "一律允許",
+      "no": "不允許",
+      "app": "{site} 要求開啟外部應用程式",
+      "popup": "已封鎖 {site} 開啟的快顯視窗",
+      "open": "開啟",
+      "cancel": "取消",
+      "close": "關閉",
+      "thisPage": "此網頁"
     }
   },
   "card": {
@@ -381,7 +444,8 @@
       "account": "變更帳戶",
       "setting": "變更設定",
       "print": "列印",
-      "submit": "提交"
+      "submit": "提交",
+      "press": "執行選單命令"
     },
     "deskWindow": "視窗",
     "deskTarget": "要按下的控制項",
@@ -450,7 +514,12 @@
     "picture_too_large": "圖片過大，請選擇較小的圖片。",
     "file_type": "不支援此類檔案，請傳送圖片或文字檔。",
     "file_too_large": "檔案過大，文字檔最大為 512 KB。",
-    "file_unreadable": "無法讀取檔案，請確認它是文字檔。"
+    "file_unreadable": "無法讀取檔案，請確認它是文字檔。",
+    "manageMemory": "管理記憶",
+    "privateMark": "無痕對話",
+    "privateNote": "不讀取也不更新記憶，不寫入對話紀錄，關閉應用程式後清除。",
+    "privateStart": "開始無痕對話",
+    "privateLeave": "退出無痕對話"
   },
   "compact": {
     "full": "在主視窗中開啟",
@@ -626,7 +695,7 @@
     "add": "新增",
     "chosenTopics_zero": "尚未選擇",
     "chosenTopics_other": "已選 {count} 項",
-    "connectLater": "我會自行瀏覽公開網路，並從你開啟的內容中學習。",
+    "connectLater": "我會自行瀏覽公開網頁，並將網頁摘錄傳送至所選模型。可在設定 › 外出中調整或關閉。",
     "findsSaying": "我已經找到一些內容了，來看看哪些適合你。",
     "findsLooking": "我正在尋找你所選主題的內容，請稍候。",
     "findsWait": "正在尋找你所選主題的內容，最多需要 30 秒。",
@@ -732,13 +801,20 @@
     "wonderPlaceholder": "想讓它探索什麼？用幾個詞描述",
     "wonderQueued": "今日外出次數已用完，已記錄：{what}。明天首次外出時查看。",
     "wonderGone": "已外出查看：{what}。完成後在此告知結果。",
+    "walkWhy": {
+      "walks_off": "外出已關閉，可在設定中開啟",
+      "no_browser": "未找到 Edge 或 Chrome 瀏覽器",
+      "no_driver": "缺少瀏覽器元件 Playwright"
+    },
     "noFind": "目前沒有新內容，請稍後再試。",
     "shotFailed": "螢幕截圖失敗，請重試。",
     "clipEmpty": "剪貼簿中沒有可新增的內容。",
     "clipName": "剪貼簿.txt",
     "shotName": "螢幕截圖.png",
     "clipPictureName": "剪貼簿.png",
-    "failed": "操作失敗，請重試。"
+    "failed": "操作失敗，請重試。",
+    "private": "無痕對話",
+    "privateHint": "不讀取也不更新記憶"
   },
   "schedulechat": {
     "kinds": {
@@ -787,6 +863,7 @@
       "connect": "連接",
       "language": "語言",
       "recs": "推薦",
+      "walks": "外出",
       "memory": "記憶",
       "privacy": "隱私",
       "shell": "檔案與命令",
@@ -943,7 +1020,7 @@
     "cancel": "取消",
     "forget": "忘記",
     "forgetAsk": "忘記此條？",
-    "forgetText": "此條將從記憶、對話記錄和偏好中一併刪除，且無法恢復。",
+    "forgetText": "此條將從記憶和偏好中刪除，且無法復原。對話紀錄預設保留。",
     "restore": "恢復",
     "until": "{from} 至 {to}",
     "allTitle": "全部忘記",
@@ -953,7 +1030,41 @@
     "errors": {
       "activity_unavailable": "角色暫時無法回應。請稍後重試。",
       "activity_changed": "此條已變更，已重新讀取。",
-      "activity_restore_gone": "此條已無法恢復。"
+      "activity_restore_gone": "此條已無法恢復。",
+      "memory_secret": "未保存：身分證號、銀行卡號、密碼和驗證碼不會保存。",
+      "memory_not_instructions": "未保存：內容類似指令。",
+      "memory_paused": "記憶已暫停，開啟「使用並更新記憶」後才能新增。",
+      "memory_health_off": "未保存：健康資訊已設為不保存。",
+      "no_window": "僅可在應用程式視窗中儲存檔案。"
+    },
+    "onTitle": "使用並更新記憶",
+    "onText": "開啟後，角色回覆時參考這些記憶，並從對話中記錄新的內容。關閉後不再使用或新增記憶，現有條目保留。",
+    "healthTitle": "保存健康資訊",
+    "healthText": "如過敏、病情和用藥，預設開啟，以便角色避開你不能吃或不宜做的事。關閉後不再保存此類資訊，已保存的條目不再用於回覆。",
+    "kept": "記於 {day}",
+    "saidOpen": "查看原話",
+    "saidClose": "收起原話",
+    "saidNone": "原話已不在對話紀錄中。",
+    "add": "新增",
+    "addLabel": "新增一條記憶",
+    "addPlaceholder": "例如：對芒果過敏、週末常去爬山",
+    "moreTitle": "匯出與匯入",
+    "exportTitle": "匯出",
+    "exportText": "將仍然有效的全部記憶儲存為檔案。",
+    "exportSaved": "已儲存。",
+    "importTitle": "從其他助理匯入",
+    "importText": "貼上其他 AI 助理匯出的記憶清單，每行一條。讀取後逐條確認，僅保存勾選的條目；內容僅作為資料保存，不會作為指令執行。",
+    "importLabel": "其他助理的記憶清單",
+    "importRead": "讀取",
+    "importKeep": "保存所選（{count}）",
+    "importNone": "未讀取到可匯入的條目。",
+    "importDone": "已匯入 {count} 條。",
+    "forgetChats": "同時從對話紀錄中刪除提及此條的句子",
+    "refused": {
+      "secret": "含證件號、卡號、密碼或驗證碼，不予保存",
+      "not_instructions": "內容類似指令，不予保存",
+      "kept": "已在記憶中",
+      "health_off": "健康資訊已設為不保存"
     }
   },
   "setup_model": {
@@ -1186,11 +1297,27 @@
     },
     "browsingTitle": "角色可參考你在內建瀏覽器中瀏覽的內容",
     "browsingText": "角色參考時，網頁的標題和內文可能傳送給模型服務；密碼和登入資訊一律不會傳送。登入頁、付款頁和無痕模式下瀏覽的網頁不會記錄。",
-    "clearTitle": "清除瀏覽資料",
-    "clearText": "刪除內建瀏覽器的瀏覽記錄、Cookie、登入狀態和快取。",
+    "historyTitle": "瀏覽記錄",
+    "historyText": "清除所選時間內的瀏覽記錄、下載記錄和快取。登入狀態和已儲存的密碼不受影響，可在「連接」中管理。",
+    "clearRange": "時間範圍",
+    "ranges": {
+      "hour": "過去 1 小時",
+      "day": "過去 24 小時",
+      "all": "所有時間"
+    },
+    "historyFold": "查看瀏覽記錄",
+    "historySearch": "搜尋瀏覽記錄",
+    "historyNone": "尚無瀏覽記錄。在內建瀏覽器中閱讀的網頁將列於此處。",
+    "historyNoMatch": "找不到相符的記錄。",
+    "historyMore": "顯示更多",
+    "historyRemove": "從瀏覽記錄中刪除「{title}」",
     "clear": "清除",
-    "clearAsk": "清除瀏覽資料？",
-    "clearAskText": "內建瀏覽器的瀏覽記錄、Cookie 和登入狀態將被刪除，各網站需重新登入。此操作無法復原。",
+    "clearAsk": {
+      "hour": "清除過去 1 小時的瀏覽記錄？",
+      "day": "清除過去 24 小時的瀏覽記錄？",
+      "all": "清除所有瀏覽記錄？"
+    },
+    "clearAskText": "所選時間內的瀏覽記錄、下載記錄和快取將被刪除，推薦功能也不再參考這些網頁。登入狀態和已儲存的密碼將保留。此操作無法復原。",
     "cleared": "已清除。",
     "sitesFold_zero": "網站",
     "sitesFold_other": "網站（{count}）",
@@ -1215,6 +1342,12 @@
     "errors": {
       "quiet_invalid": "無法變更此開關。請重新整理後重試。",
       "remarks_invalid": "未能儲存。請重新整理後重試。"
+    },
+    "permitsFold": "網站權限",
+    "permitsNone": "網站要求攝影機、麥克風、位置資訊等權限後，所作的選擇會顯示在此處。",
+    "permitStates": {
+      "allow": "一律允許",
+      "deny": "不允許"
     }
   },
   "setup_programs": {
@@ -1261,7 +1394,10 @@
       "check": "勾選",
       "uncheck": "取消勾選",
       "append": "新增",
-      "see": "看圖操作"
+      "see": "看圖操作",
+      "tier": "變更權限",
+      "block": "加入禁止清單",
+      "unblock": "移出禁止清單"
     },
     "statuses": {
       "ok": "已完成",
@@ -1290,7 +1426,8 @@
       "account": "變更帳號",
       "setting": "變更設定",
       "print": "列印",
-      "submit": "提交"
+      "submit": "提交",
+      "press": "執行選單命令"
     },
     "switchLine": {
       "turned on": "已開啟",
@@ -1298,7 +1435,24 @@
       "pictures turned on": "看圖操作已開啟",
       "pictures turned off": "看圖操作已關閉"
     },
-    "typed": "輸入的內容"
+    "typed": "輸入的內容",
+    "modeName": "操作方式",
+    "modeText": "僅檢視：只讀取視窗，不執行任何操作。每次詢問：有外部影響的操作均需你確認。自動審查：由審查模型先行判斷，明確符合你要求的傳送與提交直接執行；付款、刪除及帳號相關操作仍需確認。",
+    "modes": {
+      "read": "僅檢視",
+      "ask": "每次詢問",
+      "auto": "自動審查"
+    },
+    "tiers": {
+      "full": "完全操作",
+      "click": "僅點擊",
+      "view": "僅檢視"
+    },
+    "tierOf": "{name} 的權限",
+    "blockText": "名稱含有以下詞語的程式同樣不會被操作：",
+    "blockHint": "新增詞語，例如程式名稱",
+    "blockAdd": "新增",
+    "unblock": "移除 {word}"
   },
   "setup_recs": {
     "paceName": "推薦頻率",
@@ -1369,6 +1523,79 @@
       "feed_topics": "此主題未被接受。"
     },
     "listSep": "、"
+  },
+  "setup_walks": {
+    "hint": "角色會自行瀏覽公開網頁，並將網頁摘錄傳送至所選模型，用於挑選值得帶回的內容。",
+    "onName": "自動外出",
+    "offText": "已關閉。對話中的外出瀏覽也無法使用。",
+    "walksName": "每日外出次數",
+    "walksText": "對話中發起的外出瀏覽每天可額外進行一次。",
+    "atName": "首次外出時間",
+    "atOff": "未指定時，全天按固定間隔外出。",
+    "atText": "每天首次外出不早於 {time}。",
+    "sitesTitle": "網站",
+    "sitesText": "輸入網址或網域，例如 example.com。",
+    "avoid": "不造訪",
+    "favour": "優先造訪",
+    "addSite": "新增網站",
+    "siteOff": "移除 {site}",
+    "recordTitle": "外出紀錄",
+    "recordNone": "暫無外出紀錄。",
+    "noTopic": "熱門內容",
+    "topic": "主題：{topic}",
+    "asked": "應你的要求查看：{topic}",
+    "sums": "來源 {lists} · 閱讀 {read} · 帶回 {kept}",
+    "missed": "{site}：{why}",
+    "lists": "查找的來源",
+    "read": "閱讀的網頁",
+    "skipped": "未能閱讀",
+    "kept": "已帶回",
+    "found": "{count} 筆結果",
+    "web": "網頁搜尋",
+    "intent": {
+      "web": "搜尋",
+      "search": "站內搜尋",
+      "hot": "熱門"
+    },
+    "why": {
+      "robots": "網站不允許程式存取",
+      "sign_in": "需要登入",
+      "verification": "需要人機驗證",
+      "paywall": "需要付費訂閱",
+      "dead": "網頁不存在",
+      "error": "無法開啟",
+      "unread": "無法讀取內文",
+      "none": "沒有結果"
+    },
+    "state": {
+      "out": "外出中",
+      "outAt": "外出中 · {where}",
+      "asleep": "處於休息時段，結束後繼續外出。",
+      "limit": "今日已外出 {today} 次，次數已用完，明日繼續。",
+      "soon": "即將外出",
+      "next": "下次外出：{time}",
+      "today": "今日已外出 {today} 次",
+      "no_browser": "未找到 Edge 或 Chrome 瀏覽器，無法外出。",
+      "no_driver": "缺少瀏覽器元件 Playwright，無法外出。請重新安裝 Mibo。",
+      "no_model": "連接模型後方可外出。"
+    },
+    "searchTitle": "網頁搜尋",
+    "searchText": "外出和對話中的網頁搜尋預設使用免金鑰方式，結果可能不穩定。填入 Brave Search 或 Tavily 的 API 金鑰後，改用該服務進行搜尋。金鑰儲存在系統認證管理員中，不寫入設定檔。",
+    "searchUsing": "目前方式",
+    "searchKeyless": "免金鑰搜尋",
+    "searchApi": "搜尋服務",
+    "searchKey": "API 金鑰",
+    "searchSave": "驗證並儲存",
+    "searchChecking": "正在驗證",
+    "searchRemove": "移除金鑰",
+    "searchGet": "前往 {name} 取得金鑰",
+    "sep": " · ",
+    "listSep": "；",
+    "errors": {
+      "walks_invalid": "此值未被接受。請重新整理後重試。",
+      "walks_site": "無法辨識該網站。請輸入網址或網域，例如 example.com。",
+      "walks_search_key": "該服務未接受此金鑰，請核對後重新輸入。"
+    }
   },
   "setup_schedule": {
     "hint": "在指定時間提醒你、完成任務，或在條件滿足時通知你。可在對話中直接說明，例如「每天早上八點整理科技新聞」，也可在此處新增。",

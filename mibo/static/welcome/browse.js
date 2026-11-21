@@ -7,6 +7,7 @@
 // context (the chip in its box) what is sent is done in the page (turns "page" / "page_on").
 // 最小化 or Settings put the page behind a chip: it goes on, with its sound and its history, and the chip
 // brings it back.
+// The bar's ··· menu (zoom, find, print, copy link, the system browser, downloads) is browsemenu.js.
 // While the character operates the page for the person (web/operate.py), the chat's box carries the run: each
 // step as it happens, a card when something needs their yes, and how it ended; a border round the page says
 // whose it is.
@@ -16,7 +17,6 @@
     forward: '<path d="M9 18l6-6-6-6" />',
     reload: '<path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5" /><path d="M20 3.5v5h-5" />',
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />',
-    system: '<path d="M14 4h6v6" /><path d="M10 14 20 4" /><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />',
     close: '<path d="M6 6l12 12M18 6 6 18" />',
     minimize: '<path d="M6 18h12" />',
     // The chat beside the page: a window with its right column marked.
@@ -25,19 +25,17 @@
     page: '<rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M3.5 9h17" />',
     sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />',
     muted: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" />',
-    // The private toggle while it is off: an open eye. On, it is the struck eye below, with the word beside it.
-    eye: '<path d="M2.5 12C3.5 9.5 7 5 12 5s8.5 4.5 9.5 7c-1 2.5-4.5 7-9.5 7s-8.5-4.5-9.5-7z" /><circle cx="12" cy="12" r="3" />',
+    // A new private tab: the struck eye.
     private: '<path d="M3 3l18 18" /><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-2.6 3.8M6.6 6.6C4.4 8 3 10.2 2.5 12c1 2.5 4.5 7 9.5 7 1.9 0 3.6-.6 5-1.5" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />',
     // A step's mark: done, failed, stopped or cancelled.
     done: '<path d="M5 12.5l4.5 4.5L19 7.5" />',
     failed: '<path d="M7 7l10 10M17 7 7 17" />',
     stopped: '<path d="M7 12h10" />',
     plus: '<path d="M12 6v12M6 12h12" />',
-    // The address field: a search, a site, a site reached without encryption; and the fit's icon in a narrow bar.
+    // The address field: a search, a site, a site reached without encryption.
     search: '<circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />',
     globe: '<circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z" />',
     warn: '<path d="M12 4 21 19.5H3z" /><path d="M12 10v4.5M12 17.2v.3" />',
-    fit: '<path d="M3.5 12h17M7 8.5 3.5 12 7 15.5M17 8.5l3.5 3.5-3.5 3.5" />',
   };
   const say = (key) => paI18n.words("browse")[key];
   const col = () => paI18n.words("browse").col;
@@ -54,7 +52,7 @@
   const PAGE_WIDE = 1280;
   const PAGE_LEAST = 720;
   // The ends after which the page is the person's until they say to go on (browser.THEIRS).
-  const THEIRS = ["handover", "asked", "paused"];
+  const THEIRS = ["handover", "asked", "paused", "cap"];
 
   const HEADERS = { "Content-Type": "application/json", "X-Mibo-Setup-Token": token,
     "X-Mibo-Window": frameKey };
@@ -139,7 +137,7 @@
     }
   });
   // Under the field: what Enter opens (a search for the words, or the site), then the pages read that match.
-  const suggest = el("div", "browse-suggest");
+  const suggest = el("div", "browse-suggest browse-over");
   suggest.id = "browse-suggest";
   suggest.hidden = true;
   suggest.setAttribute("role", "listbox");
@@ -240,7 +238,7 @@
       const action = name === "reload" && pane.classList.contains("loading") ? "stop" : name;
       if (action === "minimize") return hide();
       if (action === "beside") return toggleBeside();
-      if (action === "close" || action === "system") shut();
+      if (action === "close") shut();
       post("browser/do", { action });
     });
     buttons[name] = node;
@@ -251,36 +249,20 @@
     node.title = say(name);
     node.setAttribute("aria-label", say(name));
   }
-  // Off: an open eye. On: the struck eye and the word, in the accent, and the address field tinted,
-  // so nobody has to guess which it is.
+  // The private button opens a private tab beside the others (browsetabs.js marks it); while one is in front the
+  // address field is tinted.
   function drawPrivate(on) {
-    const node = buttons.private;
-    node.classList.toggle("on", on);
-    node.classList.toggle("browse-text", on);
-    node.setAttribute("aria-pressed", String(on));
-    node.innerHTML = svg(on ? "private" : "eye");
-    if (on) node.append(el("span", "", say("privateTag")));
-    node.title = say(on ? "privateOn" : "private");
-    node.setAttribute("aria-label", node.title);
+    icon(buttons.private, "private");
     pane.classList.toggle("private", on);
   }
-  // 100% / 适应宽度: the site at its own size, or fitted to the pane's width (browser.py); its zoom shown a
-  // moment as it changes, at the field's end. In a narrow bar the switch is its icon alone.
-  const fitButton = button("fit");
-  fitButton.classList.add("browse-text", "browse-fit");
+  // The site's zoom, shown a moment as it changes, at the field's end (the ··· menu changes it, and fits the site
+  // to the pane's width: browsemenu.js).
   const zoomTag = el("span", "browse-zoom");
   zoomTag.hidden = true;
   field.append(zoomTag);
   let zoomTimer = null;
-  function drawFit(on) {
-    fitButton.setAttribute("aria-pressed", String(on));
-    fitButton.innerHTML = svg("fit");
-    fitButton.append(el("span", "", say(on ? "fit" : "fitOff")));
-    fitButton.title = say(on ? "fitTitle" : "fitOffTitle");
-    fitButton.setAttribute("aria-label", fitButton.title);
-  }
-  bar.append(button("back"), button("forward"), button("reload"), field, button("mute"), fitButton,
-    button("private"), button("beside"), button("system"), button("minimize"), button("close"));
+  bar.append(button("back"), button("forward"), button("reload"), field, button("mute"),
+    button("private"), button("beside"), button("minimize"), button("close"));
   // With the chat out of sight, a run under way is said in one line under the page; a press brings the chat.
   const strip = el("div", "browse-strip");
   strip.hidden = true;
@@ -298,6 +280,9 @@
   strip.addEventListener("click", () => setBeside(true));
   body.append(frame);
   pane.append(bar, body, strip);
+  const drawTabs = window.paBrowseTabs(pane, bar, post);
+  const drawMenu = window.paBrowseMenu({ pane, bar, stage, post, place, page: () => page, beside: setBeside, chat: () => chatNow() });
+  const drawStrip = window.paBrowseStrip({ pane, area, stage, post, place });
   // The suggestions lie over the page and over a chat laid on it.
   stage.append(pane, suggest);
 
@@ -321,6 +306,16 @@
   // The page in the chat's context: a chip in its box, taken out with its cross and put back with the button
   // that stands there then.
   const contextRow = el("div", "browse-context");
+  // How much the character may do in the page by itself (acting.py), beside the chip: read again at each step.
+  const modeSelect = el("select", "pa-select browse-mode");
+  for (const value of ["off", "read", "ask", "auto"]) modeSelect.append(new Option("", value));
+  modeSelect.addEventListener("change", () => post("browser/acting", { area: "browser", mode: modeSelect.value }));
+  fetch("/api/browser/acting", { headers: HEADERS, credentials: "same-origin" })
+    .then((response) => response.json())
+    .then((data) => {
+      modeSelect.value = data.modes.browser;
+    })
+    .catch(() => {});
 
   // The run as browser.py last told it ({task, held, end, why, note, steps, card}).
   let op = null;
@@ -351,7 +346,7 @@
       return op.card ? "waiting" : "acting";
     }
     if (op.end === "done") return "done";
-    if (["failed", "cap"].includes(op.end)) return "failed";
+    if (op.end === "failed") return "failed";
     if (THEIRS.includes(op.end)) return "theirs";
     return "stopped";
   }
@@ -475,10 +470,11 @@
       return said.replace("{field}", field || "");
     }
     const said = words.ends[op.end] || words.ends.failed;
-    // The character's own one sentence of how it went, where it wrote one for the person.
+    // The character's own one sentence of how it went, where it wrote one for the person; at the step limit,
+    // what is left.
     const note = String(op.note || "").trim();
-    if (op.end === "asked" || (["done", "failed"].includes(op.end) && note && !note.startsWith("["))) {
-      return op.end === "asked" ? `${said}${note}` : note;
+    if (["asked", "cap"].includes(op.end) || (["done", "failed"].includes(op.end) && note && !note.startsWith("["))) {
+      return ["asked", "cap"].includes(op.end) ? `${said}${note}` : note;
     }
     return said;
   }
@@ -527,7 +523,7 @@
       // 继续: the page is theirs for a moment and they say when they are done (not where the page cannot be
       // worked, nor where it asked something: their answer is typed in the chat's box).
       if (op.end !== "asked" && op.why !== "drawn" && op.why !== "empty") {
-        const text = op.end === "paused" ? words.goOnPaused : words.goOn;
+        const text = ["paused", "cap"].includes(op.end) ? words.goOnPaused : words.goOn;
         buttons.push(footButton("pa-btn pa-btn-primary pa-btn-sm", text, () => goOn(text)));
       }
     }
@@ -596,13 +592,17 @@
     const form = beside ? chatNow()?.querySelector(".chat-composer") : null;
     if (!form) return contextRow.remove();
     if (contextRow.parentElement !== form) form.prepend(contextRow);
+    const modes = say("modes");
+    modeSelect.title = modes.title;
+    modeSelect.setAttribute("aria-label", modes.title);
+    for (const option of modeSelect.options) option.textContent = modes[option.value];
     if (!context) {
       const add = footButton("browse-context-add", say("contextAdd"), () => {
         context = true;
         drawContext();
       }, say("contextAddTitle"));
       add.insertAdjacentHTML("afterbegin", svg("plus"));
-      return contextRow.replaceChildren(add);
+      return contextRow.replaceChildren(add, modeSelect);
     }
     const chip = el("span", "browse-context-chip");
     chip.title = `${say("context")}\n${page.url}`;
@@ -615,7 +615,7 @@
     out.innerHTML = svg("close");
     out.setAttribute("aria-label", say("contextOff"));
     chip.append(out);
-    contextRow.replaceChildren(chip);
+    contextRow.replaceChildren(chip, modeSelect);
   }
   // Where everything is: the chat beside the page or over it, the chip and the run in its box, the WebView.
   function layout() {
@@ -731,10 +731,9 @@
   }
 
   function words() {
-    for (const name of ["back", "forward", "system", "minimize", "close"]) icon(buttons[name], name);
+    for (const name of ["back", "forward", "minimize", "close"]) icon(buttons[name], name);
     buttons.beside.innerHTML = svg("beside");
-    drawPrivate(buttons.private.classList.contains("on"));
-    drawFit(fitButton.getAttribute("aria-pressed") === "true");
+    drawPrivate(pane.classList.contains("private"));
     icon(buttons.reload, pane.classList.contains("loading") ? "stop" : "reload");
     address.setAttribute("aria-label", say("address"));
     address.placeholder = say("typeAddress");
@@ -745,7 +744,8 @@
   }
 
   // Where the WebView goes: the page's space inside its frame, in CSS px, what of this page lies over it (the chat
-  // in a narrow window, the suggestions with their shadow: the WebView is cut there, not made smaller), and the
+  // in a narrow window, the suggestions and the ··· menu with their shadow: the WebView is cut there, not made
+  // smaller), and the
   // page's device pixels per px. Told again only when it changed.
   let placed = "";
   function place() {
@@ -756,8 +756,9 @@
       const left = Math.max(box.left, Math.round(chatView.getBoundingClientRect().left));
       if (left < box.right) cuts.push([left - box.left, 0, box.right - left, box.height]);
     }
-    if (!suggest.hidden) {
-      const r = suggest.getBoundingClientRect();
+    for (const over of stage.querySelectorAll(".browse-over")) {
+      if (over.hidden) continue;
+      const r = over.getBoundingClientRect();
       const [x, y] = [Math.max(box.left, r.left - 12), Math.max(box.top, r.top)];
       const [x2, y2] = [Math.min(box.right, r.right + 12), Math.min(box.bottom, r.bottom + 16)];
       if (x2 > x && y2 > y) cuts.push([x - box.left, y - box.top, x2 - x, y2 - y]);
@@ -791,7 +792,7 @@
     if ("url" in state) page = { url: state.url, title: state.title || "" };
     if ("private" in state) {
       // A private page stays out of the chat until the person puts it in.
-      if (state.open || state.private !== buttons.private.classList.contains("on")) context = !state.private;
+      if (state.open || state.private !== pane.classList.contains("private")) context = !state.private;
       drawPrivate(state.private);
     }
     if (state.open) {
@@ -812,7 +813,6 @@
     if ("back" in state) buttons.back.disabled = !state.back;
     if ("forward" in state) buttons.forward.disabled = !state.forward;
     if ("loading" in state) pane.classList.toggle("loading", state.loading);
-    if ("fit" in state) fitButton.setAttribute("aria-pressed", String(state.fit));
     if ("zoom" in state) {
       zoomTag.textContent = `${state.zoom}%`;
       if (state.zoom_show) {
@@ -822,6 +822,9 @@
       }
     }
     if ("operating" in state) showOp(state.operating);
+    drawTabs(state);
+    drawMenu(state);
+    drawStrip(state);
     words();
   };
   // The sidebar while a page is in front: Settings needs the stage, so the page goes behind its chip; a chat,

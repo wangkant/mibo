@@ -101,7 +101,14 @@
     "otherSteps": "Completó {count} pasos",
     "sources_other": "{count} fuentes",
     "listSep": ", ",
-    "sources_one": "{count} fuente"
+    "sources_one": "{count} fuente",
+    "memUsed_one": "Usó 1 recuerdo",
+    "memUsed_other": "Usó {count} recuerdos",
+    "memSaved": "Guardado en la memoria: {what}",
+    "memManage": "Gestionar",
+    "memForgotten": "Olvidado",
+    "memGone": "Este recuerdo ya no existe.",
+    "memSep": "; "
   },
   "app": {
     "someone": "Su personaje",
@@ -137,7 +144,8 @@
       "asleepUntil": "Descansando hasta las {time}",
       "back": "De vuelta · trae {count} recomendaciones",
       "home": "En casa"
-    }
+    },
+    "privateChat": "Chat temporal"
   },
   "browse": {
     "back": "Atrás",
@@ -147,8 +155,10 @@
     "address": "Dirección",
     "system": "Abrir en el navegador del sistema",
     "close": "Cerrar",
-    "private": "Privado: actívelo para que las páginas de aquí no queden registradas",
-    "privateOn": "El modo privado está activado: las páginas de aquí no se guardan",
+    "private": "Nueva pestaña privada: las páginas que abra en ella no se guardan",
+    "newTab": "Nueva pestaña",
+    "closeTab": "Cerrar pestaña",
+    "tabs": "Pestañas",
     "privateTag": "Privado",
     "beside": "Mostrar el chat junto a la página",
     "besideOn": "Ocultar el chat",
@@ -169,7 +179,6 @@
     "notSecure": "No seguro",
     "notSecureTitle": "La conexión con este sitio no está cifrada. No introduzca aquí contraseñas ni datos de pago.",
     "fit": "Ajustar al ancho",
-    "fitOff": "100%",
     "fitTitle": "La página está ajustada al ancho del panel; haga clic para verla a su tamaño real",
     "fitOffTitle": "La página a su tamaño real (Ctrl +/- para hacer zoom); haga clic para ajustarla al ancho del panel",
     "col": {
@@ -193,7 +202,7 @@
       "ends": {
         "done": "Hecho.",
         "failed": "No salió bien.",
-        "cap": "Demasiados pasos: se detuvo aquí.",
+        "cap": "Se alcanzó el límite de pasos de esta vez; la tarea aún no está terminada. ",
         "stopped": "Detenido a petición suya; los pasos posteriores no se hicieron.",
         "declined": "Sin su confirmación, no se envió nada.",
         "paused": "Ahora la página es suya. Para que continúe, pulse Continuar.",
@@ -220,7 +229,9 @@
           "account": "¿Cambiar la configuración de la cuenta?",
           "grant": "¿Conceder este acceso?",
           "submit": "¿Enviar este formulario?",
-          "leave": "¿Ir a otro sitio?"
+          "leave": "¿Ir a otro sitio?",
+          "plan": "¿Comenzar esta tarea?",
+          "press": "¿Pulsar este botón?"
         },
         "verbs": {
           "send": "Enviar",
@@ -260,6 +271,59 @@
         "no": "No permitir",
         "gone": "Esta tarjeta ya no está pendiente."
       }
+    },
+    "more": "Más acciones",
+    "zoom": "Zoom",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "zoomReset": "Restablecer al 100 %",
+    "find": "Buscar en la página",
+    "print": "Imprimir",
+    "copyLink": "Copiar enlace",
+    "copied": "Enlace copiado",
+    "downloads": "Descargas",
+    "downloadOpen": "Abrir",
+    "downloadFolder": "Mostrar en la carpeta",
+    "askSelection": "Preguntar a Mibo",
+    "linkTab": "Abrir enlace en una pestaña nueva",
+    "linkSystem": "Abrir enlace en el navegador del sistema",
+    "downloadStates": {
+      "progress": "Descargando",
+      "progressPart": "Descargando: {n} %",
+      "waiting": "Pendiente de confirmación",
+      "failed": "Error en la descarga",
+      "cancelled": "Cancelada",
+      "gone": "Archivo eliminado"
+    },
+    "modes": {
+      "title": "Cómo actúa en las páginas",
+      "off": "Desactivado",
+      "read": "Solo lectura",
+      "ask": "Preguntar cada vez",
+      "auto": "Revisión automática"
+    },
+    "prompt": {
+      "permission": "{site} solicita permiso: {what}",
+      "kinds": {
+        "camera": "cámara",
+        "microphone": "micrófono",
+        "geolocation": "ubicación",
+        "clipboard": "portapapeles",
+        "downloads": "descargas múltiples",
+        "files": "edición de archivos",
+        "fonts": "fuentes locales",
+        "midi": "dispositivos MIDI",
+        "windows": "gestión de ventanas"
+      },
+      "once": "Permitir esta vez",
+      "always": "Permitir siempre",
+      "no": "No permitir",
+      "app": "{site} quiere abrir una aplicación externa",
+      "popup": "Ventana emergente de {site} bloqueada",
+      "open": "Abrir",
+      "cancel": "Cancelar",
+      "close": "Cerrar",
+      "thisPage": "Esta página"
     }
   },
   "card": {
@@ -386,7 +450,8 @@
       "account": "Modificar la cuenta",
       "setting": "Cambiar una opción",
       "print": "Imprimir",
-      "submit": "Enviar formulario"
+      "submit": "Enviar formulario",
+      "press": "Ejecutar un comando de menú"
     },
     "deskWindow": "Ventana",
     "deskTarget": "Control que se pulsará",
@@ -455,7 +520,12 @@
     "picture_too_large": "Esta imagen es demasiado grande. Elija una más pequeña.",
     "file_type": "Este tipo de archivo no es compatible. Envíe una imagen o un archivo de texto.",
     "file_too_large": "Este archivo es demasiado grande. Los archivos de texto pueden tener como máximo 512 KB.",
-    "file_unreadable": "No se pudo leer el archivo. Compruebe que sea un archivo de texto."
+    "file_unreadable": "No se pudo leer el archivo. Compruebe que sea un archivo de texto.",
+    "manageMemory": "Gestionar la memoria",
+    "privateMark": "Chat temporal",
+    "privateNote": "No usa ni actualiza la memoria, no se guarda en el registro de chats y se borra al cerrar la aplicación.",
+    "privateStart": "Iniciar un chat temporal",
+    "privateLeave": "Salir del chat temporal"
   },
   "compact": {
     "full": "Abrir en la ventana principal",
@@ -631,7 +701,7 @@
     "add": "Añadir",
     "chosenTopics_zero": "Ninguno aún",
     "chosenTopics_other": "{count} elegidos",
-    "connectLater": "Recorreré la web pública por mi cuenta y aprenderé de lo que abras.",
+    "connectLater": "Leeré páginas web públicas por mi cuenta y enviaré fragmentos al modelo que elegiste. Puedes cambiarlo en Ajustes › Salidas.",
     "findsSaying": "Ya he encontrado algunas cosas. Veamos cuáles son para ti.",
     "findsLooking": "Estoy buscando cosas sobre los temas que elegiste. Un momento.",
     "findsWait": "Buscando contenidos sobre los temas elegidos. Tarda hasta 30 segundos.",
@@ -739,13 +809,20 @@
     "wonderPlaceholder": "¿Qué debería investigar? Unas pocas palabras",
     "wonderQueued": "Se han agotado los paseos de hoy. Se ha anotado {what}; lo investigará en el primer paseo de mañana.",
     "wonderGone": "Ha salido a investigar {what}. El resultado aparecerá aquí.",
+    "walkWhy": {
+      "walks_off": "Las salidas están desactivadas; actívelas en Ajustes",
+      "no_browser": "Requiere Edge o Chrome",
+      "no_driver": "Requiere el componente Playwright"
+    },
     "noFind": "No hay nada nuevo ahora. Vuelva a intentarlo más tarde.",
     "shotFailed": "No se pudo hacer la captura de pantalla. Vuelva a intentarlo.",
     "clipEmpty": "No hay nada en el portapapeles que añadir.",
     "clipName": "portapapeles.txt",
     "shotName": "captura.png",
     "clipPictureName": "portapapeles.png",
-    "failed": "No se pudo completar. Vuelva a intentarlo."
+    "failed": "No se pudo completar. Vuelva a intentarlo.",
+    "private": "Chat temporal",
+    "privateHint": "No usa ni actualiza la memoria"
   },
   "schedulechat": {
     "kinds": {
@@ -794,6 +871,7 @@
       "connect": "Conexiones",
       "language": "Idioma",
       "recs": "Recomendaciones",
+      "walks": "Salidas",
       "memory": "Memoria",
       "privacy": "Privacidad",
       "shell": "Archivos y comandos",
@@ -950,7 +1028,7 @@
     "cancel": "Cancelar",
     "forget": "Olvidar",
     "forgetAsk": "¿Olvidar esto?",
-    "forgetText": "Se elimina a la vez de la memoria, de los registros del chat y de sus preferencias, y no se puede recuperar.",
+    "forgetText": "Se elimina de la memoria y de tus preferencias y no se puede recuperar. El historial de chats se conserva salvo que elijas lo contrario.",
     "restore": "Recuperar",
     "until": "De {from} a {to}",
     "allTitle": "Olvidarlo todo",
@@ -960,7 +1038,41 @@
     "errors": {
       "activity_unavailable": "El personaje no puede responder ahora. Vuelva a intentarlo en un momento.",
       "activity_changed": "Este elemento ha cambiado; se ha vuelto a leer.",
-      "activity_restore_gone": "Este elemento ya no se puede recuperar."
+      "activity_restore_gone": "Este elemento ya no se puede recuperar.",
+      "memory_secret": "No se guardó: los números de documento y de tarjeta, las contraseñas y los códigos nunca se guardan.",
+      "memory_not_instructions": "No se guardó: parece una instrucción.",
+      "memory_paused": "La memoria está en pausa. Activa Usar y actualizar la memoria para añadir elementos.",
+      "memory_health_off": "No se guardó: los datos de salud están configurados para no guardarse.",
+      "no_window": "Los archivos solo se pueden guardar en la ventana de la aplicación."
+    },
+    "onTitle": "Usar y actualizar la memoria",
+    "onText": "Si está activada, el personaje tiene en cuenta estos recuerdos al responder y anota lo nuevo de tus chats. Si está desactivada, no se usa ni se añade nada; los elementos se conservan.",
+    "healthTitle": "Guardar datos de salud",
+    "healthText": "Alergias, enfermedades y medicación. Activado de forma predeterminada para que el personaje evite lo que no puedes comer o no te conviene hacer. Si está desactivado, no se guardan estos datos y los ya guardados no se usan en las respuestas.",
+    "kept": "Guardado el {day}",
+    "saidOpen": "Ver origen",
+    "saidClose": "Ocultar origen",
+    "saidNone": "Las palabras originales ya no están en el historial de chats.",
+    "add": "Añadir",
+    "addLabel": "Añadir un recuerdo",
+    "addPlaceholder": "Por ejemplo: alergia al mango, suele ir de excursión los fines de semana",
+    "moreTitle": "Exportar e importar",
+    "exportTitle": "Exportar",
+    "exportText": "Guarda en un archivo todo lo que sigue vigente.",
+    "exportSaved": "Guardado.",
+    "importTitle": "Importar de otro asistente",
+    "importText": "Pega la lista de recuerdos que exportó otro asistente de IA, un elemento por línea. Tras leerla, revisa cada elemento; solo se guardan los marcados. El texto se guarda solo como información y nunca se sigue como instrucción.",
+    "importLabel": "Lista de recuerdos de otro asistente",
+    "importRead": "Leer",
+    "importKeep": "Guardar selección ({count})",
+    "importNone": "No se encontraron elementos para importar.",
+    "importDone": "{count} importados.",
+    "forgetChats": "Eliminar también de los chats las frases que lo mencionan",
+    "refused": {
+      "secret": "Contiene un número de documento o de tarjeta, una contraseña o un código; no se guarda",
+      "not_instructions": "Parece una instrucción; no se guarda",
+      "kept": "Ya está en la memoria",
+      "health_off": "Los datos de salud están configurados para no guardarse"
     }
   },
   "setup_model": {
@@ -1193,11 +1305,27 @@
     },
     "browsingTitle": "El personaje puede usar lo que lee en el navegador de la aplicación",
     "browsingText": "Cuando el personaje los usa, los títulos y el texto de las páginas pueden enviarse al servicio de modelos; las contraseñas y los datos de inicio de sesión nunca. No se guardan las páginas de inicio de sesión, las de pago ni las leídas en modo privado.",
-    "clearTitle": "Borrar los datos de navegación",
-    "clearText": "Elimina el historial del navegador de la aplicación, así como sus cookies, sesiones iniciadas y caché.",
+    "historyTitle": "Historial",
+    "historyText": "Borra el historial, el historial de descargas y la caché del navegador de la aplicación para un intervalo de tiempo. Las sesiones iniciadas y las contraseñas guardadas se conservan; puede gestionarlas en Conexiones.",
+    "clearRange": "Intervalo de tiempo",
+    "ranges": {
+      "hour": "Última hora",
+      "day": "Últimas 24 horas",
+      "all": "Desde siempre"
+    },
+    "historyFold": "Ver el historial",
+    "historySearch": "Buscar en el historial",
+    "historyNone": "Aún no hay historial. Las páginas que lea en el navegador de la aplicación aparecerán aquí.",
+    "historyNoMatch": "No hay páginas que coincidan.",
+    "historyMore": "Mostrar más",
+    "historyRemove": "Quitar «{title}» del historial",
     "clear": "Borrar",
-    "clearAsk": "¿Borrar los datos de navegación?",
-    "clearAskText": "Se eliminarán el historial, las cookies y las sesiones iniciadas del navegador de la aplicación, y los sitios le pedirán que vuelva a iniciar sesión. Esta acción no se puede deshacer.",
+    "clearAsk": {
+      "hour": "¿Borrar el historial de la última hora?",
+      "day": "¿Borrar el historial de las últimas 24 horas?",
+      "all": "¿Borrar todo el historial?"
+    },
+    "clearAskText": "Se eliminarán el historial, el historial de descargas y la caché de este intervalo, y las recomendaciones dejarán de basarse en estas páginas. Las sesiones iniciadas y las contraseñas guardadas se conservan. Esta acción no se puede deshacer.",
     "cleared": "Borrado.",
     "sitesFold_zero": "Sitios",
     "sitesFold_other": "Sitios ({count})",
@@ -1225,7 +1353,13 @@
       "remarks_invalid": "No se guardó. Actualice la página y vuelva a intentarlo."
     },
     "ignoreFold_one": "Programas que nunca mira ({count})",
-    "sitesFold_one": "Sitios ({count})"
+    "sitesFold_one": "Sitios ({count})",
+    "permitsFold": "Permisos de sitios",
+    "permitsNone": "Cuando un sitio solicita la cámara, el micrófono, la ubicación u otros permisos, sus decisiones aparecen aquí.",
+    "permitStates": {
+      "allow": "Siempre permitido",
+      "deny": "No permitido"
+    }
   },
   "setup_programs": {
     "hint": "Permita que el personaje consulte o maneje las ventanas de los programas que autorice, cuando se lo pida en el chat: escribir en el Bloc de notas, hacer una cuenta en la Calculadora.",
@@ -1271,7 +1405,10 @@
       "check": "Marcó",
       "uncheck": "Desmarcó",
       "append": "Añadió",
-      "see": "Mediante imagen"
+      "see": "Mediante imagen",
+      "tier": "Permisos cambiados",
+      "block": "Añadido a la lista prohibida",
+      "unblock": "Quitado de la lista prohibida"
     },
     "statuses": {
       "ok": "Hecho",
@@ -1300,7 +1437,8 @@
       "account": "Cambiar la cuenta",
       "setting": "Cambiar una configuración",
       "print": "Imprimir",
-      "submit": "Enviar formulario"
+      "submit": "Enviar formulario",
+      "press": "Ejecutar un comando de menú"
     },
     "switchLine": {
       "turned on": "Activado",
@@ -1309,7 +1447,24 @@
       "pictures turned off": "Manejo mediante imagen desactivado"
     },
     "typed": "Texto",
-    "logFold_one": "Registro (último {count})"
+    "logFold_one": "Registro (último {count})",
+    "modeName": "Forma de actuar",
+    "modeText": "Solo lectura: lee la ventana y no hace nada. Preguntar cada vez: toda acción con efecto externo espera su confirmación. Revisión automática: un modelo revisor mira primero; los envíos claramente pedidos se realizan, y los pagos, eliminaciones y cambios de cuenta siguen preguntando.",
+    "modes": {
+      "read": "Solo lectura",
+      "ask": "Preguntar cada vez",
+      "auto": "Revisión automática"
+    },
+    "tiers": {
+      "full": "Completo",
+      "click": "Solo clics",
+      "view": "Solo ver"
+    },
+    "tierOf": "Permisos de {name}",
+    "blockText": "Los programas cuyo nombre contiene estas palabras tampoco se manejan nunca:",
+    "blockHint": "Añadir una palabra, como el nombre de un programa",
+    "blockAdd": "Añadir",
+    "unblock": "Quitar {word}"
   },
   "setup_recs": {
     "paceName": "Frecuencia",
@@ -1380,6 +1535,79 @@
       "feed_topics": "No se aceptó ese tema."
     },
     "listSep": ", "
+  },
+  "setup_walks": {
+    "hint": "El personaje lee páginas web públicas por su cuenta y envía fragmentos al modelo elegido para escoger lo que vale la pena traer.",
+    "onName": "Salir por su cuenta",
+    "offText": "Desactivado. Las consultas desde el chat tampoco están disponibles.",
+    "walksName": "Salidas al día",
+    "walksText": "Una consulta pedida en el chat puede sumar una salida más al día.",
+    "atName": "Primera salida del día",
+    "atOff": "Sin definir: las salidas se reparten a lo largo del día.",
+    "atText": "La primera salida del día empieza a las {time} o después.",
+    "sitesTitle": "Sitios",
+    "sitesText": "Introduzca una dirección o un dominio, por ejemplo example.com.",
+    "avoid": "No visitar",
+    "favour": "Visitar primero",
+    "addSite": "Añadir un sitio",
+    "siteOff": "Quitar {site}",
+    "recordTitle": "Registro de salidas",
+    "recordNone": "Aún no hay salidas.",
+    "noTopic": "Contenido popular",
+    "topic": "Tema: {topic}",
+    "asked": "Pedido por usted: {topic}",
+    "sums": "Fuentes {lists} · Leídas {read} · Traídas {kept}",
+    "missed": "{site}: {why}",
+    "lists": "Dónde buscó",
+    "read": "Páginas leídas",
+    "skipped": "No leídas",
+    "kept": "Traída",
+    "found": "Resultados: {count}",
+    "web": "Búsqueda web",
+    "intent": {
+      "web": "búsqueda",
+      "search": "búsqueda en el sitio",
+      "hot": "popular"
+    },
+    "why": {
+      "robots": "el sitio no permite programas",
+      "sign_in": "pide iniciar sesión",
+      "verification": "pide una verificación humana",
+      "paywall": "requiere suscripción de pago",
+      "dead": "la página no existe",
+      "error": "no se pudo abrir",
+      "unread": "no se pudo leer",
+      "none": "sin resultados"
+    },
+    "state": {
+      "out": "Fuera ahora",
+      "outAt": "Fuera ahora · {where}",
+      "asleep": "En horas de descanso; las salidas se reanudan después.",
+      "limit": "Salidas hoy: {today}. Completadas por hoy; más mañana.",
+      "soon": "Sale en breve",
+      "next": "Próxima salida: {time}",
+      "today": "Salidas hoy: {today}",
+      "no_browser": "No se encontró Edge ni Chrome; no puede salir.",
+      "no_driver": "Falta el componente Playwright; reinstale Mibo para salir.",
+      "no_model": "Conecte un modelo para salir."
+    },
+    "searchTitle": "Búsqueda web",
+    "searchText": "La búsqueda web en las salidas y en el chat usa por defecto motores sin clave, cuyos resultados pueden ser irregulares. Introduzca una clave de API de Brave Search o Tavily para buscar con ese servicio. La clave se guarda en el almacén de credenciales del sistema, no en un archivo de configuración.",
+    "searchUsing": "En uso",
+    "searchKeyless": "Búsqueda sin clave",
+    "searchApi": "Servicio de búsqueda",
+    "searchKey": "Clave de API",
+    "searchSave": "Comprobar y guardar",
+    "searchChecking": "Comprobando",
+    "searchRemove": "Quitar la clave",
+    "searchGet": "Obtener una clave en {name}",
+    "sep": " · ",
+    "listSep": "; ",
+    "errors": {
+      "walks_invalid": "No se aceptó este valor. Recargue e inténtelo de nuevo.",
+      "walks_site": "No se reconoció el sitio. Introduzca una dirección o un dominio, por ejemplo example.com.",
+      "walks_search_key": "El servicio no aceptó esta clave. Revísela e introdúzcala de nuevo."
+    }
   },
   "setup_schedule": {
     "hint": "Recordatorios a una hora fija, trabajo hecho con un ritmo o un aviso cuando se cumple una condición. Pídalo en el chat, por ejemplo «cada mañana a las 8, resume las noticias de tecnología», o añádalo aquí.",
