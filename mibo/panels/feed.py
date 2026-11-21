@@ -469,18 +469,25 @@ def shown(library: Library, events: list, kept: bool = False, limit: int = LIMIT
 
 def first_round(library: Library, events: list, now: float, topics: list[str]) -> list[dict]:
     """The first run's sample finds: the ranking's best unseen that are `presentable`, FIRST_PER_SOURCE from
-    one source and FIRST_MAX in all at most, those the character has read first, never two in a row from one
-    source or on one topic where there is a choice, and text and video in turn where both are left."""
-    rows, per = [], Counter()
+    one site and FIRST_MAX in all at most, those the character has read first, never two in a row from one
+    source or on one topic where there is a choice, and text and video in turn where both are left. A site
+    counts as one however many of its lists brought things (a video site has a list for each kind of video);
+    only when too few sites have something presentable yet does one give more."""
+    rows, more, per = [], [], Counter()
     for shaped, item in ranked(library, events, now, topics, seed=int(now * 1000)):
         if shaped["seen"] or len(rows) >= 3 * FIRST_MAX:
             break
-        origin = item.source or "site:" + shaped["site"]
-        if presentable(shaped) and per[origin] < FIRST_PER_SOURCE:
-            per[origin] += 1
+        if not presentable(shaped):
+            continue
+        site = shaped["site"] or item.source
+        if per[site] < FIRST_PER_SOURCE:
+            per[site] += 1
             rows.append((shaped, item))
+        else:
+            more.append((shaped, item))
     rows.sort(key=lambda row: not row[1].judged)
-    return [shaped for shaped, _ in Veins(topics).varied(rows, mix=True)[:FIRST_MAX]]
+    shown = Veins(topics).varied(rows, mix=True)[:FIRST_MAX]
+    return [shaped for shaped, _ in shown + more[:FIRST_MAX - len(shown)]]
 
 
 # What the pet's card was handed, by id, so a find it opens in the chat keeps the character's line and slot.
@@ -631,7 +638,7 @@ class Feed:
     def page(self, limit: int, before: str, kept: bool) -> dict:
         """One page of `shown` (`kept`: of the liked) for the app's 推荐记录, each thing as the main chat draws
         it, at the time it was shown or liked: with the chip and the topic it had in the chat or on the pet's
-        card, else with the topic a no from the list would turn down, and its place for the list's reactions."""
+        card, else with those it would have now, and its place for the list's reactions."""
         from .. import recommend
         runtime, events = self.ws._runtime(), self._events()
         got = shown(self.ws._library(), events, kept, limit, before)
@@ -645,8 +652,9 @@ class Feed:
             if card is None:
                 continue
             had = chat.get(item.id) or on_card.get(item.id) or {}
-            topic = had.get("topic") or why.of(shape(item, {}), item)["topic"]
-            chip = had.get("why")
+            now = why.of(shape(item, {}), item)
+            topic = had.get("topic") or now["topic"]
+            chip = had.get("why") or now["why"]
             if chip and chip.get("key"):
                 chip = {**chip, "lean": leans.get(chip["key"])}
             card.update(why=chip, topic=topic, rank=rank, slot=had.get("slot", ""), surface="list",
