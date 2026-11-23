@@ -13,12 +13,16 @@
   /* A mark on a solid green, red or accent: white in light, dark in dark. */
   --setup-on-solid: var(--pa-on-accent);
   display: grid;
-  grid-template-columns: 188px minmax(0, 640px);
+  --setup-w: 640px;
+  grid-template-columns: 188px minmax(0, var(--setup-w));
   justify-content: center;
   align-items: start;
   column-gap: var(--pa-s10);
   padding: var(--pa-s8) var(--pa-s6) 72px;
   color: var(--pa-text);
+}
+.setup-page:has(.setup-section-skills:not([hidden])) {
+  --setup-w: 1040px;
 }
 .setup-page p,
 .setup-page h1,
@@ -962,12 +966,6 @@
   width: 22px;
   height: 22px;
 }
-.mp-mark-empty {
-  border-style: dashed;
-  border-color: var(--pa-line-strong);
-  background: transparent;
-  color: var(--pa-faint);
-}
 
 /* What is in use: the mark, the model and its service, the state; the actions at the end. */
 .mp-now {
@@ -1308,8 +1306,6 @@
 .mp-tile-more {
   justify-content: center;
   gap: 6px;
-  border-style: dashed;
-  background: none;
 }
 .mp-tile-more .mp-tile-name {
   flex: none;
@@ -2033,15 +2029,42 @@
 }
 
 /* Settings › Files and commands (setup/shell.js). */
-.setup-shell-folders,
 .setup-shell-add {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: var(--pa-s2);
   align-items: center;
 }
 .setup-shell-add .setup-input {
-  flex: 1;
+  flex: 1 1 12em;
   min-width: 0;
+}
+/* A folder or a program per row: the name over its line, then the setting and the cross, the end dropping under the words when the pane is narrow. */
+.setup-shell-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pa-s2) var(--pa-s3);
+  padding: var(--pa-s2) 0;
+}
+.setup-shell-row + .setup-shell-row {
+  border-top: 1px solid var(--pa-line);
+}
+.setup-shell-row .setup-option-words {
+  flex: 1 1 12em;
+}
+.setup-shell-row .setup-option-name,
+.setup-shell-row .setup-option-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+.setup-shell-row-end {
+  display: flex;
+  align-items: center;
+  gap: var(--pa-s2);
+  margin-left: auto;
 }
 .setup-shell-never {
   margin: 4px 0 0;
