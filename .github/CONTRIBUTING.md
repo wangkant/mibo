@@ -63,14 +63,14 @@ Paths are under `mibo/` unless noted.
 
 | Area | Where |
 |---|---|
-| App, window and Settings | `cli.py`, `welcome.py` (local page, token, API), `window.py`, `static/welcome/`, `panels/` (one module per Settings section) |
+| App, window and Settings | `cli.py`, `welcome.py` (local page, token, API), `window/`, `static/welcome/`, `panels/` (one module per Settings section) |
 | Character and chat | `agent.py`, `character.py`, `dm.py`, `turns.py`, `prompt.py`, `prompts.py`, `loop.py` (one turn of tool calls), `catalog.py` (the tools offered), `context.py` (the context budget and compaction), `llm.py`, `transport.py` (every model call, on the OpenAI SDK), `endpoints.py`, `abilities.py` (what the model can do, measured by probes), `modelcatalog.py` (what the bundled models.dev snapshot lists for it) |
 | Memory | `person.py`, `consolidate.py`, `memory.py`, `memstore.py`, `chatlog.py`, `pastchats.py`, `retrieval.py`, `ranking.py`, `embeddings.py` |
 | Recommendations and walks | `recommend.py`, `taste.py`, `pacing.py`, `roam.py`, `library.py`, `today.py`, `sources/` |
 | Web and built-in browser | `web/`, `browser.py`, `browsed.py`, `signwatch.py`, `installed_browser.py`, `search.py`, `ingestion.py`; `surface.py`, `places.py` and `resolve.py` (open, look and act on pages, windows and files) |
 | Other programs (Windows) | `desk/` (UI Automation), `see/` (by screenshot, where no structure can be read) |
 | Commands and files | `shell/` |
-| Approval | `acting.py` (the acting mode and what always asks), `review.py`, `cardwait.py`, `turnon.py`, `web/gate.py`, `desk/gate.py` and `desk/grants.py`, `shell/read.py`, `shell/bashread.py` and `shell/grants.py`, `mcp_tools.py` |
+| Approval | `acting.py` (the acting mode and what always asks), `review.py`, `cardwait.py`, `turnon.py`, `web/gate.py`, `desk/gate.py` and `desk/grants.py`, `shell/read.py` with `acts.py`, `paths.py` and the `ps*.py` modules, `shell/bashread.py` with the `bash*.py` modules, `shell/grants.py`, `mcp_tools.py` and `mcp_floor.py` |
 | Skills and MCP | `skills/`, `mcp_*.py`, `runtimes.py`, `secretstore.py` |
 | Scheduled tasks | `schedule.py`, `schedule_tool.py` |
 | Desktop figure | `petchat.py`, `petoff.py`, `petshot.py`, `remarks.py`, `activity.py`, `quiet.py` |

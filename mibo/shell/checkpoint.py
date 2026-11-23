@@ -17,8 +17,8 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import files
-from . import read as reading
+from . import files, office
+from .paths import _matches
 
 # A file larger than this is listed but not copied, so it cannot be put back.
 KEEP_MAX = 20 * 1024 * 1024
@@ -98,7 +98,7 @@ def _expand(act) -> list[str]:
         return list(act.paths)
     out = []
     for glob in act.globs:
-        out += reading._matches(glob, EXPAND_MOST) if any(c in glob for c in "*?[") else [glob]
+        out += _matches(glob, EXPAND_MOST) if any(c in glob for c in "*?[") else [glob]
     return out[:EXPAND_MOST]
 
 
@@ -221,7 +221,7 @@ class Turn:
         if not name or not (self.dir / name).exists():
             return None
         copy = str(self.dir / name)
-        lines = files.document_lines(copy) if os.path.splitext(path)[1].lower() in (".docx", ".xlsx", ".pptx") else None
+        lines = files.document_lines(copy) if os.path.splitext(path)[1].lower() in office.KINDS else None
         if lines is not None:
             return lines
         decoded = files.decode((self.dir / name).read_bytes())

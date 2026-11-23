@@ -15,7 +15,7 @@ form is sent), the account itself (ACCOUNT_WORDS, a submit in a form that holds
 a password, a switch that saves a setting), a binding submission (BIND_WORDS).
 These kinds ask whatever the mode or the reviewer, and no earlier yes reaches
 them (cardwait.reaches). The word sets are the whole app's: a program's
-controls (desk/gate.py) and MCP tools (mcp_tools.hard) are sorted by them too.
+controls (desk/gate.py) and MCP tools (mcp_floor.hard) are sorted by them too.
 
 The judgment, which the reviewer makes: any other press, Enter or form that
 sends something out of the page is one kind, "outward" (review.judged). What
@@ -83,7 +83,7 @@ def _words(english: list[str], chinese: list[str]) -> re.Pattern:
 
 
 # One vocabulary for every floor of the app: a control's name on a page (classify) or in another program
-# (desk/gate.py), and an MCP tool's name, description and arguments (mcp_tools.hard). Per kind: phrases in English
+# (desk/gate.py), and an MCP tool's name, description and arguments (mcp_floor.hard). Per kind: phrases in English
 # and other Latin-script languages, matched on word boundaries; phrases in other scripts, matched anywhere.
 # nanobrowser classify.ts, ported; 提交订单 and 确认订单, the other languages and the words after "top up" are ours.
 # Adding to a cart, comparing prices and a daily check-in spend nothing, and are not here.
@@ -151,7 +151,7 @@ BIND_OTHER = ["签署", "签约", "确认签署", "电子签名", "签名并提�
 # name names the person too (ban_member), so those words count there only with one of PEOPLE.
 TO_PEOPLE = ["block", "report", "mute"]
 # With the person named beside them, on a page or in a tool's name.
-TO_PEOPLE_NAMED = TO_PEOPLE + ["kick", "ban", "suspend"]
+TO_PEOPLE_NAMED = [*TO_PEOPLE, "kick", "ban", "suspend"]
 PEOPLE = ("user", "member", "account", "contact", "follower", "participant", "collaborator", "guest", "person")
 # A change verb with what it changes is a floor act: on a page the two side by side ("change email", "make public"),
 # in a tool's name anywhere in it (update_user_email, payouts.create).
@@ -168,7 +168,7 @@ PAIRS = (
                       "donation")),
     ("order", ("book", "reserve", "order", "rent"), ("flight", "hotel", "room", "table", "ticket", "seat",
                                                      "appointment", "trip", "car", "ride", "taxi", "meal")),
-    ("account", EDITS + ("enable", "disable", "turn on", "turn off", "require", "enforce", "configure", "enroll"),
+    ("account", (*EDITS, "enable", "disable", "turn on", "turn off", "require", "enforce", "configure", "enroll"),
      ("password", "two-factor", "two factor", "2fa", "mfa", "totp", "passkey", "security key", "sso", "recovery")),
     ("account", ("update", "change", "modify", "set", "reset", "disable", "enable", "deactivate", "suspend", "lock",
                  "unlock"), ("user", "account", "member")),
@@ -177,7 +177,7 @@ PAIRS = (
     ("account", ("create", "add", "rotate", "regenerate", "generate", "revoke"),
      ("ssh key", "api key", "access token", "deploy key", "gpg key", "personal access token")),
     ("account", TO_PEOPLE_NAMED, PEOPLE),
-    ("grant", EDITS + ("make", "assign", "give", "grant", "revoke", "transfer"),
+    ("grant", (*EDITS, "make", "assign", "give", "grant", "revoke", "transfer"),
      ("permission", "role", "access", "acl", "owner", "ownership", "collaborator", "admin", "visibility", "public")),
     ("grant", ("share", "unshare", "invite"), ("file", "folder", "document", "drive", "repo", "repository", "calendar",
                                                "user", "member", "people")),
@@ -243,6 +243,8 @@ def hands_over(text: str) -> bool:
         if (field and field.group(2).strip() and PRIVATE_LABELS.search(field.group(1))) or PRIVATE_VALUES.search(line):
             return True
     return False
+
+
 # What holds a secret: a tool named for one reads or changes the account's security (a page's secret fields are
 # pageops.secret's).
 SECRET_WORDS = _words(["password", "passwd", "passcode", "passphrase", "otp", "totp", "credential", "credentials",
@@ -345,7 +347,7 @@ EDITING = re.compile(r"^(?:(?:Control\+)?(?:Shift\+)?(?:[azyAZY]|Arrow\w+|Home|E
 
 
 def chord(keys: str, editing: bool) -> tuple[str, str]:
-    """How a key or chord, as pageops.chord spells it ("Control+Enter"), is pressed: "enter" or "click" when it
+    """How a key or chord, as pageinput.chord spells it ("Control+Enter"), is pressed: "enter" or "click" when it
     ends in Enter or Space (classify then decides as for that key alone: Control+Enter sends as Enter does),
     "refuse" for the clipboard, "watch" for a shortcut a page may act on (any chord with Control, Alt or Meta; a
     letter or Delete outside a field, as a mail page deletes on #), "" for moving about and editing a field.

@@ -2,7 +2,7 @@
 (recommend.matching), the model picks one for the card under its reply or none, and the last pick of the turn is the
 card (dm.py); a page read this turn can be the card instead, and a wish can wait for a walk when they said yes to
 that. react keeps what the person said of a find this chat showed, as the page records it in the feed
-(welcome._chat_finds)."""
+(chatfinds.ChatFinds._chat_finds)."""
 from __future__ import annotations
 
 import asyncio
@@ -117,11 +117,15 @@ async def bring(agent, args: dict, lookups) -> str:
     from .roam import fence_pages
     on_words = [line for _, _, line, words in listed if words]
     by_taste = [line for _, _, line, words in listed if not words]
+    lines: list[str] = []
+    if on_words:
+        lines += ["On the words of the wish:", *on_words]
+    if by_taste:
+        lines += ["By their taste:", *by_taste]
     return ("Your finds, to pick from. Pick one only if it is on what they asked: its subject, not only its site or "
             "its kind; when they named nothing, the one most for them. Then write about the one you picked by its "
             "title. There is no card under your reply until you call bring_find with pick or url. " + LOOK + "\n"
-            + fence_pages("\n".join((["On the words of the wish:"] + on_words if on_words else [])
-                                    + (["By their taste:"] + by_taste if by_taste else []))))
+            + fence_pages("\n".join(lines)))
 
 
 def _list(agent, runtime, wish: str, avoid: list, kind: str, length: str) -> list[tuple[str, str, str, bool]]:
@@ -179,7 +183,7 @@ async def _later(runtime, wish: str, lookups) -> str:
 
 def react(agent, args: dict, lookups) -> str:
     """react: what the person said of a find this chat showed, kept with the turn; the page records it in the feed
-    (welcome._chat_finds)."""
+    (chatfinds.ChatFinds._chat_finds)."""
     from . import recommend, today
     ident = str(args.get("id") or "").strip()
     shown = recommend.chat_shown(today.runtime_of(agent), lookups.conversation, time.time())

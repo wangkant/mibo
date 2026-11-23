@@ -113,7 +113,7 @@ class Tab:
 
 
 class PlaywrightTab(Tab):
-    """A tab over one Playwright page: the visitor's headless, signed-out browser (roam.Visitor),
+    """A tab over one Playwright page: the visitor's headless, signed-out browser (visitor.Visitor),
     whose own guards check every request the page makes."""
 
     def __init__(self, page: Any):
@@ -136,11 +136,9 @@ class PlaywrightTab(Tab):
                                             timeout=int(timeout_s * 1000))
         except Exception as exc:
             raise TabError(" ".join(str(exc).split())[:300]) from None
-        try:
+        # A slow document is read as far as it got.
+        with contextlib.suppress(Exception):
             await self.page.wait_for_load_state("domcontentloaded", timeout=int(PARSED_S * 1000))
-        except Exception:
-            # A slow document is read as far as it got.
-            pass
         if response is None:
             return Answer(self.page.url)
         headers = response.headers
@@ -329,7 +327,7 @@ class PaneTab(_BlockingTab):
 
 
 class HiddenTab(_BlockingTab):
-    """A hidden WebView2 on the pane's profile (browser.Reader), for reading with the person's session out of
+    """A hidden WebView2 on the pane's profile (signedread.Reader), for reading with the person's session out of
     sight. Read only by construction: it goes to addresses of the one site it was opened for, its page may
     send only GET requests to that site, and of DevTools it has only what reading needs (no clicks, no keys;
     a wheel to scroll). It never reads cookies or storage."""
