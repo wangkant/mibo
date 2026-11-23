@@ -185,7 +185,7 @@
   margin: 0 0 30px;
   padding: 14px 18px;
   border-radius: 18px 18px 18px 6px;
-  background: var(--pa-accent-soft);
+  background: var(--pa-char-soft);
   color: var(--pa-ink);
   font-size: 15.5px;
   line-height: 1.55;
@@ -197,7 +197,7 @@
   bottom: 0;
   width: 14px;
   height: 14px;
-  background: var(--pa-accent-soft);
+  background: var(--pa-char-soft);
   clip-path: polygon(100% 0, 100% 100%, 0 100%);
 }
 .onboard-bubble-in {
@@ -325,6 +325,96 @@
 }
 .onboard-chip-new {
   animation: onboard-pop 0.3s ease-out;
+}
+/* The platforms, a second row under the topics: a lock where a platform is read only once signed in. */
+.onboard-platforms {
+  margin-top: 22px;
+}
+.onboard-platforms-head {
+  margin-bottom: 10px;
+}
+.onboard-platforms-note {
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+.onboard-chip-lock {
+  display: block;
+  width: 13px;
+  height: 13px;
+  margin-right: -6px;
+  fill: none;
+  stroke: var(--pa-faint);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.onboard-chip-quiet {
+  border-color: transparent;
+  background: var(--pa-sunken);
+  color: var(--pa-muted);
+}
+/* The notice on reading a platform's own feed, in the page under the platforms: a quiet panel, its answer at the end. */
+.onboard-reading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 560px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: var(--pa-r-md);
+  background: var(--pa-sunken);
+  text-align: left;
+  animation: onboard-pop 0.2s ease-out;
+}
+.onboard-reading-title {
+  margin: 0 0 2px;
+  color: var(--pa-ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+.onboard-reading-names {
+  color: var(--pa-ink);
+  font-weight: 600;
+}
+.onboard-reading-text {
+  margin: 0;
+  color: var(--pa-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.onboard-reading-warn {
+  color: var(--pa-amber700);
+}
+.onboard-reading-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.onboard-reading-no,
+.onboard-reading-yes {
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--pa-r-sm);
+  font-size: 13.5px;
+}
+.onboard-reading-no {
+  background: transparent;
+  color: var(--pa-muted);
+}
+.onboard-reading-no:hover {
+  background: var(--pa-line);
+  color: var(--pa-ink);
+}
+.onboard-reading-yes {
+  background: var(--pa-ink);
+  color: var(--pa-surface);
+  font-weight: 600;
+}
+.onboard-reading-yes:hover {
+  opacity: 0.9;
 }
 
 /* A field and its button, side by side */
@@ -628,16 +718,16 @@
   padding: 0 22px;
   border: 0;
   border-radius: var(--pa-r-md);
-  background: var(--pa-accent);
-  color: var(--pa-on-accent);
+  background: var(--pa-primary);
+  color: var(--pa-on-primary);
   font-weight: 650;
-  box-shadow: 0 4px 14px #75321b33;
+  box-shadow: var(--pa-shadow-raise);
   transition:
     background 0.15s,
     transform 0.1s;
 }
 .onboard-next:hover {
-  background: var(--pa-accent-hover);
+  background: var(--pa-primary-hover);
 }
 .onboard-next:active {
   transform: translateY(1px);

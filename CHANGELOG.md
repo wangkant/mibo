@@ -19,9 +19,10 @@ The character asks in the chat instead of on cards, and asks less. It makes Word
 
 ### Approvals
 
-- Approval cards are gone. When a step needs your decision, the character tells you in the chat what it is about to do and waits; reply in your own words, such as “ok”, “确定” or “go ahead”, and it goes ahead. Anything else is a no for that step and is then read as an ordinary message.
-- One yes finishes the task: later ordinary steps in that reply run without asking again. A costly step (paying or spending, a deletion nothing restores, the account itself, handing over access or private details, a binding submission, a change to this computer that undo cannot take back) is asked every time, and no earlier yes or scheduled task covers it.
-- Only your own message typed in the chat counts as a yes; nothing on a page, in a file, in a tool's answer or in the character's own words does. A yes belongs to the one step it was asked for, and a step that changes is asked again.
+- A question is an ordinary message from the character: it says in the chat what the step will do, where and how much, with longer detail under 详情, and waits. Your answer is an ordinary message of yours, typed in the chat box, such as “ok”, “确定” or “go ahead”; there is nothing to press. Anything else is a no for that step and is then answered as the ordinary message it is. Both messages stay in the conversation, also after a reload, and the character reads them on later turns.
+- Only a costly step (paying or spending, a deletion nothing restores, the account itself, handing over access or private details, a binding submission, a change to this computer that undo cannot take back, more permissions for the character) raises a card. The card states the decisive facts (the amount and who is paid, how many files and that they cannot be restored, what is handed to whom), has one button that names the act, such as “付款 ¥128.00”, and one that declines, and stays in the conversation with what was decided and when. A typed plain yes answers it too.
+- One yes finishes the task: later ordinary steps in that reply run without asking again. A costly step is asked every time, each on its own, and no earlier yes or scheduled task covers it.
+- Only your own message typed in the chat, or a press of a card's button in the app's own window, counts as a yes; nothing on a page, in a file, in a tool's answer or in the character's own words does. A yes belongs to the one step it was asked for, and a step that changes is asked again.
 - A delete you asked for that goes to the Recycle Bin runs without a question; a delete the bin cannot give back is asked every time.
 - Your own Desktop, Documents, Downloads, Pictures, Music and Videos folders no longer need a grant: files there are read and written for you. A folder you remove or set to read-only in Settings stays that way.
 - Pictures of a window are sent to the model service without a question, unless the window looks sensitive or you turn this off in Settings.
@@ -38,10 +39,19 @@ The character asks in the chat instead of on cards, and asks less. It makes Word
 - A standing request that sends or posts, such as a daily post on one site, stores its site, recipient, kind of act and text when you give it. Each run acts within that without asking; anything beyond it is not done and is reported, and a costly step still waits for you. After a run, one line in the chat says what was done.
 - A search on Douyin is made on the site itself.
 
+### Recommendations
+
+- Finds now come from many more platforms without signing in: Tencent Video, iQIYI, Youku, Mango TV, CCTV, Pear Video, Douyu, Bilibili Live, Niconico, Rutube, TED, PeerTube, Odysee, CHZZK, SOOP, France.tv, ARD Mediathek and RTVE Play, and, beside the videos, GitHub, Douban, CSDN, Lemmy, Tumblr, Goodreads, WeRead, WEBTOON and MyAnimeList.
+- In the first-run tour and in Settings > Recommendations you pick the platforms you use, those of your language and country first. A pick is a preference, not a filter: those platforms are drawn more often, and the sample finds in the tour include one from each where there is one.
+- Platforms whose lists need an account, such as Douyin, Kuaishou, Xiaohongshu, Weibo, TikTok, Instagram and X, are read from your own feed once you have signed in to them in the app's browser, after you agreed the first time you picked one: one notice says what is read, the risk to the account and how to stop. A no keeps the pick a preference and asks again at the next pick. Stop it for a site in Settings > Connections or by telling the character, which turns reading off at once but asks before turning it on; a site you turned off, or that stopped at a check, stays off when you pick it, even after you forget the site. A video found there plays on its card.
+- The preferences card in Settings is simpler: the platforms and the topics you chose, and what the app has learned about you, which you can reset.
+- The sample finds of the first-run tour are chosen to teach the app the most from your answers: each of your topics and platforms, video and text, and a couple outside your topics come up, from different sites and subjects, so ten answers say more about what you like.
+
 ### Settings
 
 - The character knows the app's settings: it can list them, open Settings at an item and change one. A change that widens nothing is made at once; keys are never shown.
 - The notice that page text, window pictures and file text go to the model service you chose is shown once, when a service is first saved, and again only when the service changes.
+- The interface has a new palette: primary actions are ink, as the send button is, and links, switches, focus and "new" tags share one quiet blue that no longer changes with the character. The character's own colour marks only the character: its face, its card in the picker and the line along the window's top.
 
 ### Models
 
@@ -53,6 +63,7 @@ The character asks in the chat instead of on cards, and asks less. It makes Word
 
 ### Fixes
 
+- Mibo's icon stays in the notification area for as long as the app runs, with the window open or the pet out too. It used to appear only once the window was put away.
 - A command's `PATH` starts from Windows' real folder. On a computer where Windows is not in `C:\Windows` it named a folder that does not exist.
 - In first-run setup, a model service that is not in the list is reported as an invalid service, not as a general failure.
 - In Settings, clicking the label of a key field focuses the field.
