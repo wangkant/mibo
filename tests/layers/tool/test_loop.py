@@ -97,11 +97,11 @@ def test_on_a_small_window_a_deferred_tool_is_found_then_called_through_use_tool
     assert [(a["mark"], a["status"]) for a in done.entries[-1]["activity"]][-1] == ("computer", "ok")
 
 
-def test_calls_past_ten_at_once_are_answered_without_running(turn):
-    done = turn("Plan a lot", [_plan(f"step {n}") for n in range(12)], say("Planned."))
+def test_every_call_of_a_round_is_run_however_many(turn):
+    done = turn("Plan a lot", [_plan(f"step {n}") for n in range(loop.CALLS + 2)], say("Planned."))
     calls = done.calls()
-    assert [done.result_of(c["id"]) for c in calls[10:]] == [loop.TOO_MANY] * 2
-    assert all(done.result_of(c["id"]) != loop.TOO_MANY for c in calls[:10])
+    assert len(calls) == loop.CALLS + 2
+    assert all(done.result_of(c["id"]).startswith("Plan kept") for c in calls)
 
 
 def test_an_identical_call_is_run_again_with_a_growing_reminder(turn):
@@ -283,6 +283,21 @@ def test_a_stop_pressed_before_the_reply_can_be_stopped_is_asked_again(app, monk
     assert app.post("/api/chat/stop", {"why": "stopped"}).json() == {"stopped": True}
     worker.join(30)
     assert len(asks) == 2 and not worker.is_alive()
+    assert app.get("/api/chat/doing").json()["busy"] is False
+
+
+def test_a_stop_that_arrives_before_its_message_waits_for_the_reply_and_stops_it(app):
+    # On a slow computer the page's stop can be handled before the message it was pressed for has been taken in.
+    stopped: dict = {}
+    press = threading.Thread(target=lambda: stopped.update(app.post("/api/chat/stop", {"why": "stopped"}).json()),
+                             daemon=True)
+    press.start()
+    time.sleep(0.5)
+    worker = threading.Thread(target=lambda: run_turn(app, "Plan the weekend", hang()), daemon=True)
+    worker.start()
+    press.join(30)
+    worker.join(30)
+    assert stopped == {"stopped": True} and not worker.is_alive()
     assert app.get("/api/chat/doing").json()["busy"] is False
 
 
