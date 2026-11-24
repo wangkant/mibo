@@ -27,12 +27,17 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from .. import turnon
 from ..cardwait import Card
+from ..crossing import downloaded
+from ..shell.pstables import EXE_INSTALL, EXE_NET, EXE_NEVER, INTERPRETERS, OPEN_RISKY
+from ..shell.tool import NAME as SHELL_TOOL
 from . import grants as g
 
 LAUNCH_S = 15.0
@@ -60,6 +65,10 @@ NEVER = (
     (r"claude|chatgpt|codex|copilot|cursor|windsurf|agent|智能体|mibo",
      "其他 AI 智能体和本应用的权限页面", "Other AI agents, and this app's own permission screens"),
 )
+# The launchers an installed program's shortcut starts it through (Zero Install's, Squirrel's Update.exe for
+# Discord or Slack): their file names read as an installer's, so the entry is judged by its own name, and the window
+# that comes up by its program's (Hands._grant).
+LAUNCHERS = frozenset({"0install-win.exe", "0install.exe", "update.exe"})
 ACTION_WORDS = {
     "zh": {"invoke": "按下“{t}”", "click": "点击“{t}”", "press": "按下“{t}”", "toggle": "切换“{t}”",
            "check": "勾选“{t}”", "uncheck": "取消勾选“{t}”", "select": "选中“{t}”",
@@ -111,6 +120,33 @@ def never_named(program: str) -> tuple[str, str] | None:
                                           for part in SEVERAL.split(name)):
         return "在永不操作的清单上", "It is on the never list"
     return None
+
+
+def what_runs(app) -> tuple[list[str], str, str]:
+    """What starting an entry of Start or the Desktop runs: the files (the entry itself, a shortcut's target, a .url's
+    file, the files a shortcut gives its program that run or open in a program of their own), the command line when
+    its program is an interpreter or a system tool given arguments, or Explorer handed an address, which is a
+    command, not the program the person named ("" otherwise), and the web address a .url opens ("" otherwise). A
+    file URL is read as Windows reads it (url2pathname); one naming another computer is that computer's share."""
+    from . import win32
+    files, args, web = [f for f in (app.file, app.target) if f], "", ""
+    if app.file.lower().endswith(".url"):
+        aim = re.search(r"^\s*URL\s*=\s*(.+?)\s*$", Path(app.file).read_text(encoding="utf-8", errors="replace"),
+                        re.M | re.I)
+        address = urlsplit(aim.group(1) if aim else "")
+        if address.scheme.lower() == "file":
+            host = "" if address.netloc.lower() in ("", "localhost") else "\\\\" + address.netloc
+            files.append(host + url2pathname(address.path))
+        elif address.scheme.lower() in ("http", "https"):
+            web = address.geturl()
+    elif app.file.lower().endswith(".lnk"):
+        args = win32.link_arguments(app.file).strip()
+        files += [w.strip('"') for w in re.findall(r'"[^"]+"|\S+', args)
+                  if os.path.splitext(w.strip('"'))[1].lower() in OPEN_RISKY]
+    base = Path(app.target).stem.lower()
+    tool = base in INTERPRETERS or base in EXE_NEVER or base in EXE_INSTALL or base in EXE_NET or (
+        base == "explorer" and re.search(r"://|url\.dll|^\s*\\\\", args, re.I))
+    return files, f"{app.target} {args}" if tool and args else "", web
 
 
 def said(action: dict, node, status: str, outside: bool, lang: str) -> str:
@@ -310,7 +346,8 @@ class Desk:
         off the never lists: {"hwnd"}, or the result that ends the task. A shortcut to something that is not a
         program is opened at once, and that ends the task."""
         from . import names, win32
-        why = never_named(app.name) or never_named(Path(app.target).name)
+        launcher = Path(app.target).name.lower() in LAUNCHERS
+        why = never_named(app.name) or (None if launcher else never_named(Path(app.target).name))
         word = "" if why else self.grants.blocked_by({"name": app.name, "exe": app.target or ""})
         if word:
             why = (f"名称含有你添加的词“{word}”", f"its name holds {word!r}, on your own never list")
@@ -318,6 +355,28 @@ class Desk:
             self.grants.log({"do": "use", "program": app.name, "exe": app.target, "status": "refused", "line": why[1]})
             return {"status": "refused", "line": f"[refused] {app.name} is never operated: {why[1]}",
                     "why": {"zh": why[0], "en": why[1]}}
+        files, command, web = what_runs(app)
+        if any(f.startswith(("\\\\", "//")) for f in files):
+            # Another computer's share: what it holds is not this computer's to start.
+            self.grants.log({"do": "use", "program": app.name, "exe": app.file or app.target, "status": "refused",
+                             "line": "on another computer"})
+            return {"status": "refused", "line": f"[refused] {app.name} starts a file on another computer, which is "
+                                                 f"never started for them"}
+        if web:
+            # A link to a page: opened in the app's browser as any link is, never by Windows' shell.
+            return {"status": "unfound", "line": f"{app.name} is a link to the page {web}, not a program. If it is "
+                                                 f"what they asked for, open that address in the browser as any link."}
+        if any(downloaded(f) for f in files):
+            # What came from the web is never started by the character (crossing.py), whatever shortcut names it.
+            self.grants.log({"do": "use", "program": app.name, "exe": app.file or app.target, "status": "refused",
+                             "line": "downloaded from the web"})
+            return {"status": "refused", "line": f"[refused] {app.name} starts what came from the web, which is never "
+                                                 f"started for them; they open it themselves"}
+        if command:
+            # A shortcut that hands a command to an interpreter or a system tool is that command: judged as one.
+            return {"status": "unfound", "line": f"{app.name} is a shortcut that runs a command, not a program to work "
+                                                 f"in: {command[:300]}. If running it is what they asked for, run it "
+                                                 f"with {SHELL_TOOL}, where it is judged as any command."}
         if app.file and not app.target.lower().endswith(".exe"):
             # A shortcut to a script, a folder or a page, which the person named: opened as a double-click on it
             # opens it, and it has no window of its own to work in.
@@ -327,8 +386,8 @@ class Desk:
             return {"status": "done", "line": f"[done] opened {app.name} ({app.file}), which starts "
                                               f"{app.target or 'what the shortcut names'}"}
 
-        def its(exe: str) -> bool:
-            return names.runs(app, exe) or names.beside(app, exe)
+        def its(window) -> bool:
+            return names.runs(app, window.exe) or names.beside(app, window.exe) or names.named(app, window)
         before = {w.hwnd for w in names.open_windows() if not win32.minimized(w.hwnd)}
         if app.file:
             win32.open_file(app.file)
@@ -338,7 +397,7 @@ class Desk:
         while time.monotonic() < end:
             time.sleep(0.3)
             # Its window: a new one, or one it had hidden or minimised and brings back.
-            hwnd = next((w.hwnd for w in names.open_windows() if w.hwnd not in before and its(w.exe)
+            hwnd = next((w.hwnd for w in names.open_windows() if w.hwnd not in before and its(w)
                          and not win32.minimized(w.hwnd)), 0)
             if hwnd:
                 self.grants.log({"do": "open", "program": app.name, "exe": app.target or app.aumid, "status": "ok",

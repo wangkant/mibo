@@ -28,6 +28,7 @@ import hashlib
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -37,9 +38,11 @@ from fastapi.responses import JSONResponse
 
 from ..cardwait import Card
 from ..crossing import downloaded
-from . import checkpoint, filejob, files, words
+from . import checkpoint, confine, filejob, files, guards, netguard, words
 from . import read as reading
 from . import run as running
+from .acts import RUNS_WHEN_STARTED
+from .acts import tier as tier_of
 from .grants import NEVER, Grants, known_folders, norm, under
 
 # A turn's name as the character's side makes it (shell/tool.py), which names its folder of checkpoints.
@@ -55,6 +58,10 @@ PRESSED = ("said",)
 ELSEWHERE = ("elsewhere",)
 # The reasons a command asks that the reviewer may pass in automatic review.
 REVIEWED = ("program", "outside", "move_out")
+# The reasons that only read or change what the turn's undo gives back (a read outside the open places, a move out
+# of a folder): when the review does not pass such a step it is not done, never asked. A delete the review doubts
+# is still asked, though the Recycle Bin keeps it.
+UNDONE = ("outside", "move_out")
 
 
 def _reviewed(act) -> bool:
@@ -99,6 +106,8 @@ class Shell:
         # again in that turn is refused with no second question; every other step of the turn goes on, and none
         # passes without a question but by what the person allowed themselves.
         self.said_no: dict[str, set[tuple]] = {}
+        # The files each turn's steps wrote, so a script among them that a later step runs is read as code (`_code`).
+        self.wrote: dict[str, set[str]] = {}
 
     def turn_on(self, conversation: str) -> bool:
         return self.cards.turn_on(conversation)
@@ -125,9 +134,8 @@ class Shell:
         if not reasons:
             return None
         if all(a.kind == "overwrite" for a in reasons):
-            writable = self.grants.roots(write=True)
             paths = [p for a in reasons for p in a.paths] + verdict.overwrites
-            if all(any(under(norm(p), r) for r in writable) for p in paths):
+            if all(self.grants.open(norm(p), True) for p in paths):
                 return {"key": "edit", "paths": paths}
             return None
         root = self.grants.root_of(norm(cwd))
@@ -311,7 +319,9 @@ class Shell:
             ask_first = ""
         else:
             return {"status": "bad_folder"}, {}
-        context = {"cwd": cwd, "read": read_, "verdict": verdict,
+        # The limits Windows holds it to as it runs (confine.py), from this same reading.
+        context = {"cwd": cwd, "read": read_, "verdict": verdict, "tier": tier_of(read_.acts),
+                   "online": guards.online(read_.acts),
                    "said": {lang: words.summary(read_, lang, "ed") for lang in ("zh", "en")}}
         # What it would have done, for a command that was not run.
         asked_said = {lang: (card or {}).get(lang, {}).get("title") or words.summary(read_, lang, "card")
@@ -323,11 +333,7 @@ class Shell:
             self.log(command, cwd, read_, verdict, "use_bin")
             return {"status": "use_bin"}, context
         if verdict.action == "refuse":
-            refused_said = {lang: words.refused_said(read_, verdict, lang) for lang in ("zh", "en")}
-            self.log(command, cwd, read_, verdict, "refused", said=refused_said)
-            return {"status": "refused", "said": refused_said,
-                    "why": {lang: words.refused(verdict, lang) for lang in ("zh", "en")},
-                    "reasons": [a.why for a in verdict.reasons][:6]}, context
+            return self._refused(command, cwd, read_, verdict), context
         if mode == "read" and any(a.kind != "read" or a.write for a in read_.acts):
             # Read only: it reads files in the granted folders and nothing else, with no question to ask.
             self.log(command, cwd, read_, verdict, "read_mode", said=asked_said)
@@ -336,6 +342,16 @@ class Shell:
             self.last = cwd
         # The step as a no holds it: a write or an edit by what it would write too.
         step = ("step", command, cwd, hashlib.sha256(job["bytes"]).hexdigest()[:16] if job and "bytes" in job else "")
+        code = [] if verdict.action not in ("run", "ask") else await asyncio.to_thread(
+            self._code, read_, verdict, cwd, turn)
+        if code:
+            read_ = reading.Reading(read_.command, read_.cwd, read_.acts + code, read_.errors)
+            context.update(read=read_, tier=tier_of(read_.acts), online=guards.online(read_.acts))
+            never = [a for a in code if a.kind == "hidden"]
+            verdict = reading.Verdict("refuse" if never else "ask", never or verdict.reasons + code,
+                                      deletes=verdict.deletes, overwrites=verdict.overwrites, root=verdict.root)
+            if never:
+                return self._refused(command, cwd, read_, verdict), context
         if from_outside and verdict.action == "run":
             # A command or script taken from a page, a message or a file is asked even when it only reads.
             verdict = reading.Verdict("ask", [reading.Act("unknown", "from_outside",
@@ -373,6 +389,20 @@ class Shell:
                          review=context["review"])
                 return {"status": "refused", "said": asked_said, "why": {"zh": passed.reason, "en": passed.reason},
                         "reasons": [passed.reason], "declined": passed.declined()}, context
+            elif all(a.kind in UNDONE for a in verdict.reasons):
+                # It reads, or changes only what undo gives back: not a step asked of the person (cardwait.py). The
+                # review did not pass it (or gave no answer), so it is not done and the turn goes on another way.
+                self.log(command, cwd, read_, verdict, "not_passed", said=asked_said, how="review",
+                         review=context["review"])
+                return {"status": "not_passed", "said": asked_said, "reason": passed.reason}, context
+        if verdict.action == "ask" and not context["how"] and not job:
+            # The reviewer's floor on a command's text (review.CMD_BLOCKED's credentials) holds for one asked with no
+            # review too: a program the reader cannot follow (robocopy, tar) naming a secret's place is refused.
+            from ..review import CMD_BLOCKED
+            secret = dict(CMD_BLOCKED)["credentials"].search(command)
+            if secret:
+                return self._refused(command, cwd, read_, reading.Verdict(
+                    "refuse", [reading.Act("secrets", "secrets", f"it names {secret.group()}")])), context
         if verdict.action == "ask" and not context["how"]:
             # Said in the chat in the app's own reading of the step, asked as its risk (`_risk`, cardwait.reaches).
             asked = await self._question(command, cwd, read_, verdict, card, asked_said, passed)
@@ -393,7 +423,47 @@ class Shell:
                 self.log(command, cwd, read_, again, "changed", said=asked_said)
                 return {"status": "changed", "said": asked_said}, context
             context["how"] = self.cards.how
+        if turn:
+            self.wrote.setdefault(turn, set()).update(
+                norm(p) for a in read_.acts for p in ([a.dest] if a.dest else []) + (a.paths if a.write else []))
+            while len(self.wrote) > 16:
+                self.wrote.pop(next(iter(self.wrote)))
         return None, context
+
+    def _refused(self, command: str, cwd: str, read_: reading.Reading, verdict: reading.Verdict) -> dict:
+        """A step refused, logged, with what it would have done and why, in the person's words."""
+        said = {lang: words.refused_said(read_, verdict, lang) for lang in ("zh", "en")}
+        self.log(command, cwd, read_, verdict, "refused", said=said)
+        return {"status": "refused", "said": said, "why": {lang: words.refused(verdict, lang) for lang in ("zh", "en")},
+                "reasons": [a.why for a in verdict.reasons][:6]}
+
+    def _code(self, read_: reading.Reading, verdict: reading.Verdict, cwd: str, turn: str) -> list:
+        """Code given as text, past what the reader sees (acts.CODE): a script this turn wrote, run now, with what its
+        text shows (psprograms.code_acts); and that, code on the command line, or a file that runs later
+        (acts.RUNS_WHEN_STARTED) after the turn read outside material (crossing.py), asked every time."""
+        from ..crossing import OUTSIDE, turn_read
+        from .psprograms import code_acts
+        # What this command writes itself counts, its code being in the command's own text.
+        now = {norm(p) for a in read_.acts for p in ([a.dest] if a.dest else []) + (a.paths if a.write else [])}
+        wrote = self.wrote.get(turn, set()) | now
+        code = []
+        for act in read_.acts:
+            if act.kind != "program" or act.what != "script":
+                continue
+            for name in act.paths or [w.strip("'\"") for w in act.name.split(" ")[1:] if not w.startswith("-")][:1]:
+                path = norm(os.path.join(cwd, name))
+                if path not in wrote:
+                    continue
+                text = read_.command
+                if path not in now and os.path.isfile(path):
+                    with open(path, encoding="utf-8", errors="replace") as f:
+                        text = f.read(1 << 18)
+                code += [reading.Act("program", "written", f"runs {name}, a script written in this task",
+                                     name=name, paths=[path]), *code_acts(text)]
+        if (code or any(a.what in ("inline", *RUNS_WHEN_STARTED) for a in read_.acts + verdict.reasons)) and turn_read(
+                self.workspace).get(OUTSIDE):
+            code.append(reading.Act("unknown", "read_outside", "it comes after the task read outside material"))
+        return code
 
     async def _question(self, command: str, cwd: str, read_: reading.Reading, verdict: reading.Verdict,
                         card: dict | None, asked_said: dict, passed) -> dict:
@@ -447,11 +517,19 @@ class Shell:
             watcher = asyncio.create_task(self._watch(conversation, stop))
             self.running = {"started": time.monotonic(), "last": ""}
             try:
-                done = await asyncio.to_thread(running.run, command, context["cwd"], limit_s=limit_s, stop=stop,
+                done = await asyncio.to_thread(running.run, command, context["cwd"], tier=context["tier"],
+                                               online=context["online"], home=self.home, limit_s=limit_s, stop=stop,
                                                progress=self.running)
+            except confine.Unconfined as e:
+                # Never run without Windows' limits.
+                self.log(command, context["cwd"], context["read"], context["verdict"], "unconfined", said=context["said"])
+                return {"status": "error", "message": f"Windows' limits for this command could not be set up "
+                                                      f"({e.strerror or e}), so it was not run."}
             finally:
                 watcher.cancel()
                 self.running = None
+            # When Windows' limits stopped it: which one and why, in one line for the model.
+            done["limit"] = guards.refused_line(done["err"], context["tier"], context["online"], self.home)
             changes = await asyncio.to_thread(self._kept, kept, moves, done["recycled"])
             self.log(command, context["cwd"], context["read"], context["verdict"], "ran", done, said=context["said"],
                      how=context["how"], review=context.get("review"))
@@ -535,7 +613,17 @@ class Shell:
                       for r in self.grants.rules()],
             "known": [{**row, "granted": norm(row["path"]) in granted} for row in known_folders()],
             "never": [{"zh": zh, "en": en} for zh, en in NEVER],
+            "limits": self.limits(),
         }
+
+    def limits(self) -> dict | None:
+        """Settings' Windows limits: the guards placed on other places, by why, and the optional hardening."""
+        if sys.platform != "win32":
+            return None
+        kept = guards.keeper(self.home).view()
+        places = [row for row in kept["places"] if row["why"] != "app"]
+        return {"guards": kept["on"], "places": places, "failed": [row["path"] for row in places if row["failed"]],
+                "hardening": netguard.state(self.desktop)}
 
 
 def mount(app, workspace, body) -> None:
@@ -578,6 +666,15 @@ def mount(app, workspace, body) -> None:
             await asyncio.to_thread(grants.log, {"granted": payload["add"].strip(), "outcome": "granted_in_settings"})
         elif isinstance(payload.get("remove"), str):
             await asyncio.to_thread(grants.remove, payload["remove"])
+        elif isinstance(payload.get("guards"), bool) and sys.platform == "win32":
+            # Off takes every guard of other places out, each list as it was; on places them again.
+            keeper = guards.keeper(shell().home)
+            await asyncio.to_thread(keeper.turn_on if payload["guards"] else keeper.remove)
+        elif isinstance(payload.get("hardening"), bool) and sys.platform == "win32":
+            # The system's elevation prompt for the one-time setup; cancelled there, nothing changes.
+            failed = await asyncio.to_thread(netguard.elevate, payload["hardening"], shell().desktop)
+            if failed:
+                return _error(f"hardening_{failed}")
         else:
             return _error("generic")
         return await asyncio.to_thread(shell().view)

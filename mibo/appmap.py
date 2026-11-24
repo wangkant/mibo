@@ -323,6 +323,9 @@ ITEMS = (
          lambda v, was: v == "auto", "setup_shell.modes"),
     Item("shell", "folders", "setup_shell.foldersTitle", "The folders it may use; granted when it asks in the chat"),
     Item("shell", "rules", "setup_shell.rulesTitle", "Programs always allowed in a folder, each taken back there"),
+    Item("shell", "limits", "setup_shell.limitsTitle",
+         "Windows' limits on every command: places closed to commands, and the stronger limits set up as administrator; "
+         "only the person changes them"),
     Item("shell", "record", "setup_shell.logFold", "Every command run, with its result"),
     Item("programs", "programs-on", "setup.names.programs", "Operating other programs' windows on this computer",
          field("/api/programs", "on"), "/api/programs", lambda v, now: {"on": v}, _switch, _turned_on),
@@ -351,10 +354,11 @@ ITEMS = (
          field("/api/runtime", "background"), "/api/runtime/background", lambda v, now: {"on": v}, _switch),
     Item("device", "pet-shown", "setup_device.petTitle", "The desktop pet shown",
          field("/api/pet", "shown"), "/api/pet", lambda v, now: {"shown": v}, _switch),
-    Item("device", "updates", "setup_device.updateTitle", "The version, and whether a newer one is out",
-         field("/api/runtime", "version")),
     Item("device", "data", "setup_device.dataTitle", "Backing up, restoring and resetting everything; only they do it"),
     Item("about", "version", "setup_about.version", "The app's version", field("/api/state", "version")),
+    # Read only: the update itself is a press on the page, never a change made from the chat.
+    Item("about", "updates", "setup_about.updateTitle", "Whether a newer version is out, and updating to it",
+         field("/api/runtime", "version")),
     Item("about", "licences", "setup_about.licences", "The licences"),
 )
 BY_ID = {item.id: item for item in ITEMS}

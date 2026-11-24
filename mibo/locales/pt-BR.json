@@ -516,7 +516,10 @@
     "showSummary": "Ver resumo",
     "contextCleared": "Contexto limpo. As mensagens anteriores não são mais enviadas ao modelo.",
     "cut": "A mensagem era maior do que o modelo consegue ler, então o início e o fim foram mantidos.",
-    "model_window_small": "A janela de contexto deste modelo é pequena demais para a configuração básica do Mibo. Escolha um modelo com uma janela de contexto maior."
+    "model_window_small": "A janela de contexto deste modelo é pequena demais para a configuração básica do Mibo. Escolha um modelo com uma janela de contexto maior.",
+    "updated": "O Mibo agora está na versão {v}.",
+    "updateFailed": "A atualização para a versão {v} não terminou; esta ainda é a versão {current}. Baixe o instalador na página da versão.",
+    "releasePage": "Página da versão"
   },
   "compact": {
     "full": "Abrir na janela principal",
@@ -971,7 +974,45 @@
     "version": "Versão",
     "licences": "Licenças",
     "licenceText": "O Mibo é distribuído sob a licença Apache 2.0, e o código adaptado de projetos MIT mantém essa licença; os retratos dos personagens estão sob a CC BY-NC-SA 4.0, que não permite uso comercial.",
-    "licenceLink": "Ler o aviso de licenças"
+    "licenceLink": "Ler o aviso de licenças",
+    "updateTitle": "Atualizações",
+    "latest": "Esta é a versão mais recente.",
+    "never": "Nenhuma verificação foi feita ainda.",
+    "unknown": "A última verificação não conseguiu acessar o servidor de atualizações.",
+    "newer": "A versão {v} foi lançada.",
+    "check": "Verificar atualizações",
+    "checking": "Verificando…",
+    "join": " ",
+    "notes": "Notas da versão",
+    "release": "Página da versão",
+    "update": "Atualizar para {v}",
+    "download": "Baixar {v}",
+    "installerText": "O Mibo baixa o instalador e o confere com as somas de verificação da versão; depois fecha, instala sobre esta cópia com as mesmas opções e abre de novo.",
+    "macText": "O Mibo baixa a imagem de disco, confere com as somas de verificação da versão e a abre. Encerre o Mibo e arraste mibo.app para Aplicativos, como na primeira instalação.",
+    "zipText": "Esta cópia foi extraída do zip e não se atualiza sozinha: baixe o novo zip na página da versão e substitua esta pasta pelo conteúdo dele.",
+    "pipText": "Esta cópia foi instalada com pip. Atualize-a com:",
+    "checkoutText": "Esta cópia é executada a partir da pasta do código-fonte. Atualize-a com:",
+    "otherText": "Baixe a nova versão na página da versão.",
+    "downloading": "Baixando a versão {v}: {done} de {total} MB.",
+    "verifying": "Conferindo o download com as somas de verificação da versão…",
+    "installing": "Instalando a versão {v}. O Mibo fecha agora e abre de novo quando o instalador terminar.",
+    "opened": "A imagem de disco da versão {v} está aberta. Encerre o Mibo e arraste mibo.app para Aplicativos para substituir a cópia antiga.",
+    "updated": "O Mibo agora está na versão {v}.",
+    "updateFailed": "A atualização para a versão {v} não terminou; esta ainda é a versão {current}. Baixe o instalador na página da versão.",
+    "errors": {
+      "update_unsupported": "Esta cópia não se atualiza sozinha.",
+      "update_gone": "Nenhuma versão mais nova foi encontrada. Verifique as atualizações de novo.",
+      "update_running": "Uma atualização já está em andamento.",
+      "update_unreachable": "O download não terminou e nada foi instalado. Verifique a rede e tente de novo.",
+      "update_source": "O download foi redirecionado para fora das versões do projeto no GitHub e foi interrompido; nada foi instalado.",
+      "update_size": "O download não tinha o tamanho informado pela versão e foi apagado; nada foi instalado.",
+      "update_mismatch": "O download não correspondeu à soma de verificação da versão e foi apagado; nada foi instalado.",
+      "update_changed": "O instalador mudou depois de conferido e foi apagado; nada foi instalado.",
+      "update_unsigned": "Esta versão não tem assinatura, embora a instalada antes tivesse; por isso não foi instalada.",
+      "update_badsig": "A assinatura desta versão não é válida; nada foi instalado.",
+      "update_blocked": "Uma proteção do Windows (Controle Inteligente de Aplicativos ou o antivírus) bloqueou o instalador. Nada mudou: baixe o instalador na página da versão e execute-o, ou permita-o na Segurança do Windows.",
+      "update_failed": "Não foi possível iniciar o instalador. Nada mudou: baixe-o na página da versão."
+    }
   },
   "setup_character": {
     "colors": "Cores do Mibo",
@@ -1019,16 +1060,7 @@
     "bgOnlyWindow": "Disponível na janela do aplicativo no Windows.",
     "petTitle": "Mostrar o mascote na área de trabalho",
     "petText": "Quando desativado, o personagem não aparece na área de trabalho: as recomendações chegam como um cartão no canto inferior direito da tela e as mensagens dele aparecem só na conversa. Ative de novo pelo ícone da área de notificação.",
-    "updateTitle": "Atualizações",
-    "version": "Versão {v}.",
     "join": " ",
-    "latest": "Esta é a versão mais recente.",
-    "newer": "A versão {v} foi lançada. Baixe o instalador na página da versão.",
-    "release": "Página da versão",
-    "unknown": "A última verificação não conseguiu acessar o servidor de atualizações.",
-    "never": "Nenhuma verificação foi feita ainda.",
-    "check": "Verificar atualizações",
-    "checking": "Verificando…",
     "dataTitle": "Backup e restauração",
     "keptTitle": "Configurações e chaves",
     "keptFile": "As configurações ficam em {path} e podem ser editadas em um editor de texto.",
@@ -1461,7 +1493,7 @@
     "onAsk": "Permitir que opere outros programas neste computador?",
     "onYes": "Ativar",
     "grantsTitle": "Programas permitidos",
-    "grantsText": "Na primeira vez que um programa for necessário, a conversa pergunta, e o seu sim ali vale para essa tarefa. Os programas que você permitiu sempre antes aparecem aqui.",
+    "grantsText": "Nenhum programa precisa ser permitido antes: quando você pede, qualquer programa fora da lista de exclusão abaixo é aberto e operado. Os programas que você permitiu sempre antes aparecem aqui.",
     "grantsNone": "Nenhum programa permitido sempre ainda.",
     "since": "Permitido {s}",
     "revoke": "Revogar {name}",
@@ -1786,16 +1818,16 @@
   "setup_shell": {
     "hint": "Deixe o personagem ver e organizar arquivos neste computador por comandos, quando você pedir.",
     "onTitle": "Permitir que aja neste computador por comandos",
-    "onText": "Ativado, o personagem pode executar os comandos que você pedir na conversa: ver e organizar arquivos nas pastas permitidas, verificar o espaço em disco e afins. Cada comando é analisado e classificado antes de ser executado; excluir, usar a rede e instalar software são perguntados na conversa, alterar arquivos e executar programas seguem o modo abaixo, e algumas ações nunca são feitas. Desativado, nenhum comando é executado.",
+    "onText": "Ativado, o personagem pode executar os comandos que você pedir na conversa: ver e organizar arquivos na sua pasta de usuário e nos seus outros discos, verificar o espaço em disco e afins. Cada comando é analisado e classificado antes de ser executado; os locais que guardam senhas, chaves, perfis do navegador ou dados de outros programas nunca são lidos; excluir, usar a rede e instalar software são perguntados na conversa, alterar arquivos e executar programas seguem o modo abaixo, e algumas ações nunca são feitas. O próprio Windows também limita cada comando: nenhum pode abrir os arquivos do próprio aplicativo nem os locais em “Limites do Windows”, abaixo, e um comando que só lê não pode alterar nada. Desativado, nenhum comando é executado.",
     "onAsk": "Permitir que aja neste computador por comandos?",
     "onAskText": "O personagem só executa comandos enquanto você conversa com ele e só para o que você pedir. Antes de excluir, substituir, mover para fora de uma pasta, usar a rede, instalar software ou executar um programa, ele diz na conversa o que vai acontecer e espera sua resposta: “sim”, “pode fazer” e respostas parecidas digitadas na conversa contam como sim, e etapas do mesmo tipo nessa tarefa não são perguntadas de novo; pagar, excluir ou alterar uma conta continua sendo confirmado à parte. Qualquer outra resposta significa não. Nada em uma página, em um arquivo ou vindo de uma ferramenta pode responder por você.",
     "onYes": "Ativar",
     "elevated": "O Mibo está sendo executado como administrador, então nenhum comando é executado. Abra o Mibo normalmente.",
     "foldersTitle": "Pastas que ele pode usar",
-    "foldersText": "Nas suas pastas Área de Trabalho, Documentos, Downloads, Imagens, Músicas e Vídeos e nas pastas abaixo, o personagem pode ver, criar, copiar, renomear e mover arquivos; excluir é confirmado na conversa, e alterar um arquivo segue o modo. Quando precisar de outra pasta, a conversa pergunta.",
+    "foldersText": "Sua pasta de usuário e seus outros discos estão abertos: o personagem pode ver, criar, copiar, renomear e mover arquivos neles, e as alterações de cada turno podem ser desfeitas; excluir é confirmado na conversa. Os locais que guardam senhas, chaves, perfis do navegador ou dados de outros programas, e a pasta deste aplicativo, nunca são lidos. Uma alteração em um local de onde algo iniciaria sozinho (Inicializar, a pasta de um programa ou do Windows, uma pasta do PATH, hooks, atributos e submódulos do Git, as configurações do pip, os scripts de ativação de um ambiente virtual, .vscode, o arquivo de inicialização de um shell) é perguntada toda vez na conversa. Os arquivos de ferramentas de um projeto (package.json, um Makefile, pyproject.toml) são julgados pela revisão e nunca alterados pela edição automática. Uma pasta abaixo definida como somente visualizar é apenas lida; uma pasta retirada é perguntada antes de ser usada.",
     "foldersNone": "Nenhuma pasta permitida ainda.",
     "modeName": "Modo de trabalho",
-    "modeText": "Somente visualizar: lê os arquivos das pastas permitidas e não altera nem executa nada. Revisão automática: alterar e criar arquivos nas pastas que pode organizar é feito sem perguntar, e “Desfazer estas alterações” abaixo da resposta as reverte; executar um programa em uma pasta permitida é avaliado primeiro por um modelo revisor e só pede confirmação quando a revisão não aprova. Excluir, usar a rede e instalar software sempre exigem sua confirmação.",
+    "modeText": "Somente visualizar: lê os arquivos e não altera nem executa nada. Revisão automática: alterar e criar arquivos é feito sem perguntar, e “Desfazer estas alterações” abaixo da resposta as reverte; executar um programa, ou uma etapa que o código não consegue decidir, é avaliado primeiro por um modelo revisor; uma leitura que a revisão não aprova não é feita e nada é perguntado. Excluir, usar a rede e instalar software sempre exigem sua confirmação.",
     "modes": {
       "read": "Somente visualizar",
       "auto": "Revisão automática"
@@ -1842,18 +1874,45 @@
       "folder_declined": "Pasta não permitida",
       "folder_unanswered": "Sem resposta: não executado",
       "read_mode": "Somente visualizar; não executado",
+      "not_passed": "Não aprovado pela revisão automática: não executado",
       "rule_added": "Sempre permitido"
     },
     "code": " (código de saída {count})",
+    "logFold_one": "Registro de comandos (último {count})",
+    "limitsTitle": "Limites do Windows",
+    "limitsText": "O Windows aplica estes limites a cada comando, seja qual for a forma como ele foi lido. Programas que você mesmo abre não são afetados.",
+    "guardsName": "Fechar locais sensíveis aos comandos",
+    "guardsText": "Perfis do navegador, gerenciadores de senhas, carteiras e aplicativos de conversa ficam fechados a todos os comandos. Chaves SSH e de nuvem só ficam abertas a comandos que usam a rede. Pastas de inicialização, perfis de shell e as chaves Run não podem ser alterados, então nada que um comando deixe é executado depois. Desativar devolve as permissões de cada local exatamente como estavam; desinstalar ou redefinir o Mibo faz o mesmo.",
+    "guardsOffAsk": "Reabrir estes locais aos comandos?",
+    "guardsOffText": "Os comandos poderão ler dados do navegador, senhas e chaves, e adicionar itens executados ao entrar na conta, sempre que o que foi lido que fariam permitir. As permissões de cada local voltam a ser como eram.",
+    "guardsOff": "Reabrir",
+    "placesFold_zero": "Locais fechados",
+    "placesFold_one": "Locais fechados ({count})",
+    "placesFold_other": "Locais fechados ({count})",
+    "placeFailed": "Não foi possível fechar: {path}",
+    "why": {
+      "secrets": "Senhas e dados do navegador",
+      "keys": "Chaves de rede, abertas só a comandos que usam a rede",
+      "later": "Executa algo mais tarde"
+    },
+    "hardeningName": "Limites mais rígidos (requer administrador)",
+    "hardeningText": "Configurados uma vez com a aprovação de um administrador: um comando que não foi lido como uso da rede não consegue alcançá-la, incluindo os serviços deste computador, e nenhum comando pode criar uma tarefa agendada. Desativar remove os dois. Consultas de nomes feitas pelo próprio resolvedor do Windows não são cobertas.",
+    "hardeningOnAsk": "Configurar limites mais rígidos?",
+    "hardeningOnText": "O Windows pede a aprovação de um administrador. Depois, o Mibo adiciona filtros de rede para os próprios comandos e fecha para eles as pastas do Agendador de Tarefas. Nada mais muda neste computador.",
+    "hardeningOn": "Continuar",
+    "hardeningOffAsk": "Remover os limites mais rígidos?",
+    "hardeningOffText": "O Windows pede a aprovação de um administrador. Os filtros são removidos e as pastas do Agendador de Tarefas recuperam as permissões de antes.",
+    "hardeningOff": "Remover",
     "errors": {
       "folder_missing": "Essa pasta não foi encontrada.",
       "folder_root": "Não é possível permitir uma unidade inteira. Escolha uma pasta dentro dela.",
       "folder_app": "Essa é a pasta do próprio Mibo e não pode ser permitida.",
       "folder_secrets": "Essa pasta contém senhas, chaves ou dados de outros programas e não pode ser permitida.",
       "folder_system": "Essa é uma pasta do sistema e não pode ser permitida.",
-      "folder_wide": "Essa pasta é ampla demais (contém a pasta do usuário ou pastas do sistema). Escolha uma menor dentro dela."
-    },
-    "logFold_one": "Registro de comandos (último {count})"
+      "folder_wide": "Essa pasta é ampla demais (contém a pasta do usuário ou pastas do sistema). Escolha uma menor dentro dela.",
+      "hardening_cancelled": "A aprovação do administrador foi recusada. Nada mudou.",
+      "hardening_failed": "Não foi possível configurar ou remover os limites mais rígidos. Tente novamente."
+    }
   },
   "setup_skills": {
     "hint": "Uma habilidade é um conjunto de passos escritos para um tipo de tarefa. O personagem só a lê quando o seu pedido combina com ela e trabalha apenas com as capacidades que já tem; uma habilidade não concede nada.",
@@ -2213,7 +2272,7 @@
     "inWindow": "Mibo {version}\n\n  {url}\n\nFeche a janela do Mibo para encerrá-lo.",
     "inTerminal": "Mibo {version}\n\n  {url}\n\nMantenha esta janela aberta. Pressione Ctrl+C para encerrar.",
     "noWindow": "Nenhuma janela foi aberta; por isso, a página foi aberta no navegador.",
-    "update": "O Mibo {version} está disponível. Baixe o instalador em {url}"
+    "update": "O Mibo {version} está disponível: {url}. Em Configurações › Sobre está como atualizar esta cópia."
   },
   "tray": {
     "open": "Abrir o Mibo",
@@ -2310,5 +2369,11 @@
       "claude": "A senhorita Claude: bem-educada, gentil e franca, criada sob regras rígidas de família",
       "template": "Escrever o meu depois: um personagem básico para editar"
     }
+  },
+  "guards": {
+    "command": "Mostrar, fechar ou reabrir os locais fechados aos comandos (Windows)"
+  },
+  "netguard": {
+    "command": "Configurar ou remover os limites mais rígidos; requer direitos de administrador (Windows)"
   }
 }
