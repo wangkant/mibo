@@ -13,8 +13,9 @@ the model telling an injection from a request; it keeps a fooled model from caus
   asked (`Read.verbatim`, `Read.runs_written`); a program or script downloaded from the web is never opened or run
   (`downloaded`);
 - a standing request acts only within the scope the person stored (`within`), and a change that widens the
-  character's own permissions takes effect only on the person's own words (`widening`); a standing rule is a span of
-  the person's own message of the turn as they typed it (`said_in`, standing.py).
+  character's own permissions takes effect only on the person's own words (`widening`); a standing rule is the
+  person's whole message of the turn as they typed it, or, asked once, one whole sentence of it (`said_in`,
+  standing.py).
 Model keys, the browser pane's profile and the app's own home are readable by no tool (shell/grants.py, Places).
 """
 from __future__ import annotations
@@ -51,6 +52,11 @@ WEB_ZONES = ("3", "4")
 # The turn record's marks of outside material that only code is asked for (`code_outside`): files read on this
 # computer that came from the web or a mail (`came_in`), and outside material read in an earlier turn of the chat.
 CAME_IN, EARLIER = "came_in", "earlier"
+# The turn record's mark of what reached the turn that the person did not type and the gates above do not ask for:
+# attachments, quoted cards and asides in their message (dm.py), a skill not built into the app (skills/tool.py) and
+# a command's output (loop.py). Only a new scheduled task reads it, which waits on its card after any
+# (panels/schedule.py); for the other gates it would ask about an ordinary attachment's every next step.
+UNTYPED = "untyped"
 # Where, under the person's profile, browsers save downloads and mail programs and messengers save what they receive.
 CAME_IN_PLACES = re.compile(r"^/downloads(?:/|$)|/inetcache/content\.outlook/|/olk/attachments/|"
                             r"/microsoft/windows/temporary internet files/|/(?:wechat files|xwechat_files)/.+/(?:filestorage|"
@@ -72,13 +78,15 @@ def _squeeze(text: str) -> str:
 class Read:
     """The material one turn has read: where outside and local material came from, its text for the verbatim check,
     and the scripts written from it; the files on this computer it read that came from the web or a mail
-    (`came_in`), and whether an earlier turn of the chat read outside material (`earlier`)."""
+    (`came_in`), whether an earlier turn of the chat read outside material (`earlier`), and what else reached it
+    that the person did not type (`untyped`, UNTYPED)."""
     outside: list[str] = field(default_factory=list)
     local: list[str] = field(default_factory=list)
     texts: list[str] = field(default_factory=list)
     scripts: set[str] = field(default_factory=set)
     came_in: list[str] = field(default_factory=list)
     earlier: bool = False
+    untyped: list[str] = field(default_factory=list)
 
     def saw(self, material: str, where: str = "", text: str = "") -> None:
         """One read of `material` (OUTSIDE or LOCAL) from `where`, with the text it brought."""
@@ -93,7 +101,8 @@ class Read:
         """What the turn record carries to the gates: the places each kind of material came from."""
         return {OUTSIDE: list(dict.fromkeys(self.outside))[-20:], LOCAL: list(dict.fromkeys(self.local))[-20:],
                 **({CAME_IN: list(dict.fromkeys(self.came_in))[-20:]} if self.came_in else {}),
-                **({EARLIER: True} if self.earlier else {})}
+                **({EARLIER: True} if self.earlier else {}),
+                **({UNTYPED: list(dict.fromkeys(self.untyped))[-20:]} if self.untyped else {})}
 
     def verbatim(self, text: str, words: str = "") -> bool:
         """`text` (a command, a script), whole or one of its lines, is found in material read this turn and not in
@@ -211,6 +220,10 @@ def named(place: str, words, site: bool = False) -> bool:
 
 # Quotes a person puts round words they want typed as they are.
 QUOTES = (('"', '"'), ("'", "'"), ("“", "”"), ("‘", "’"), ("「", "」"), ("『", "』"), ("《", "》"), ("`", "`"))
+# How a standing rule stands in the person's message (`rule_said`), and the marks trimmed off both ends first, as
+# NFKC writes them.
+WHOLE, SENTENCE = "whole", "sentence"
+CLOSING = " .,;:!?~。、"
 
 
 def own_words(text: str, words) -> bool:
@@ -319,8 +332,24 @@ def widening_in(workspace, change: dict) -> bool:
     return widening(change, [m["text"] for m in asked(workspace)][-1:], turn_read(workspace))
 
 
-def said_in(workspace, text: str) -> bool:
-    """`own_words` for the turn under way in the app: `text` is a span of the person's own message of this turn as
-    they typed it (an earlier message is no request now); never while no turn of theirs is under way."""
+def rule_said(text: str, message: str) -> str:
+    """How a standing rule's `text` stands in the person's `message`, both trimmed of spaces and closing marks:
+    WHOLE when it is the whole message, SENTENCE when it is one whole sentence or clause of a longer one (bounded by
+    the message's start or end, a line break, 。!? or a full stop before a space), else "": a part of a sentence is
+    never their rule, so no fragment drops a limit and no negation is cut off ("我可没说过以后删除文件不用问我")."""
+    rule = _squeeze(text).strip(CLOSING)
+    if not rule:
+        return ""
+    if rule == _squeeze(message).strip(CLOSING):
+        return WHOLE
+    parts = re.split(r"[\r\n。!?]|\.(?=\s|$)", _fold(message))
+    return SENTENCE if any(_squeeze(part).strip(CLOSING) == rule for part in parts) else ""
+
+
+def said_in(workspace, text: str) -> str:
+    """`rule_said` for the turn under way in the app, in the person's own message of this turn as they typed it: an
+    earlier message is no request now, and their answer to the turn's question is not the message it asked about.
+    "" while no turn of theirs is under way."""
     from .acting import asked
-    return own_words(text, [m["text"] for m in asked(workspace)][-1:])
+    said = [m["text"] for m in asked(workspace) if not m.get("answers")][-1:]
+    return rule_said(text, said[0]) if said else ""
