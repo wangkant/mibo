@@ -18,6 +18,11 @@ The character's instructions put getting a task done first. Changes below follow
 - When a page cannot be read from this computer or a web search finds nothing, the answer names your connectors, as a file tool's does when it finds nothing, and names those of their tools that take an address or a path.
 - A connector tool's optional number, yes/no or list parameter is offered to the model with its own type. It was offered as text, and servers refused the text sent for it.
 
+### Skills
+
+- Settings › Skills shows each built-in skill under a written title ("批量重命名", "Batch rename") and a one-sentence description in the interface language; the English ones were the skill's name and the text written for the model.
+- Six built-in skills (Word documents, Excel workbooks, PowerPoint decks, document summaries, document translation, option comparison) are part of the app: they are always on, are not listed in Settings, and are offered to the character as before. The other fourteen stay optional with their switch.
+
 ### Standing rules
 
 - You can tell the character in the chat that a kind of step need not ask you from now on ("以后在 D:\work 里运行脚本不用问我"). Your sentence is kept as you typed it, and the automatic review reads it as your word for the steps it covers. Paying, deleting for good, your accounts, passwords and the other steps that always ask still ask each time.
@@ -29,9 +34,17 @@ The character's instructions put getting a task done first. Changes below follow
 - A command that gives a program a path through a variable set to a fixed value in the same command (`$dir = 'D:\work'; python "$dir\make.py"`) is read and judged as if the path were written out. It was refused.
 - A step in the folder above one you granted is pointed back to the granted folder once; when the task does need the folder above, you are asked for it. It could not be asked for before.
 
+### Memory
+
+- The app window's page rests while the window is in the notification area, hidden behind the pet or minimized: it keeps little memory and is suspended until the window shows again (Windows). What it was told meanwhile reaches it as it wakes. Scheduled tasks, background reading and the pet go on as before.
+- The pet's compact chat rests while it is put away, and wakes as it comes out.
+- In the built-in browser, a tab left out of the front for five minutes rests, and every tab rests while the app window is away. A tab that plays sound or that the character used in the last five minutes, and every tab while the character's run is under way, stay awake; a resting tab wakes when shown or when the character reads it.
+
 ### Fixes
 
 - Closing Mibo just as a page read was starting the installed browser could leave it running with no window (Windows). The browser's start is now finished and stopped before the app exits.
+- Reading a signed-in site's feed in the background stopped for the rest of the session once a page out of sight did not answer a scroll. Such a page is now scrolled by script, a page that stops answering ends the read with what was seen, and one site's failed read no longer stops the others.
+- A Douyin video played on a card drew as a phone page in the corner of its frame, with a scroll bar. Douyin's player is now laid out at its desktop width and drawn at the card's.
 
 ## [0.2.0] - 2026-11-24
 
