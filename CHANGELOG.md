@@ -39,7 +39,8 @@ The character's instructions put getting a task done first. Changes below follow
 ### Scheduled tasks
 
 - A task you asked for a few messages back is made once you agree to the details ("以后每天发一篇", then "随便几点"). When you leave the time open, the character chooses one, says it, and you can change it. It was refused until one message said the time, and the character asked you to type a sentence word for word.
-- A task you did not ask for in your recent messages, or one made in a reply that took in something you did not type (a page, a downloaded file, an attachment, a quoted card, a skill that is not built in, a command's output), is kept off until you press Make it on its card, which now shows what each run does. It was refused.
+- A task you did not ask for in your recent messages, one made in a reply that took in something you did not type (a page, a downloaded file, an attachment, a quoted card, a skill that is not built in, a command's output), and one that acts or runs often is asked about in the chat, in the app's words: its name, when it runs and next runs, what each run does, and whether a run only reads or what it does by itself. Your yes typed in the chat makes it, and the reply goes on; anything else makes nothing and is answered as your message. A task that acts by itself each run asks on a card in the chat, and no earlier yes answers it. Such a task was refused or waited for a press on a card under the reply.
+- A task an earlier version kept off for a press on its card still waits for that press.
 - Your ask names a time, a rhythm or a condition the app reads; "提醒" or "每个" alone is not one. Each ask makes one task: after it, your next message ("好的谢谢") makes none on its own.
 - When the site, the recipient or the fixed words of a task's act each time are not in your own recent messages, the task is made without that act, and each run's post or message waits for your press under the result. It was refused.
 
@@ -71,6 +72,12 @@ The character's instructions put getting a task done first. Changes below follow
 
 - A find the character brings into the chat on its own waits while you are talking with it: until ten minutes after your last message and its last reply, and while a question waits on you. It comes at the next good moment after.
 - Such a find is read as an aside. Your next message goes on with what you were talking about ("上面的结果" is the answer to your request) unless it names the find or replies to its card; when that cannot be told, the character asks. It was taken as the find, being the latest message.
+
+### Safety
+
+- Once a conversation has read a web page, a search result or anything else you did not type, a web address the character wrote itself is not opened. Addresses you gave, that a search or a page it read handed it, or on a site's own address the app knows (youtube.com, www.bilibili.com) or one you typed, open as before; another sub-domain of such a site opens only when you wrote it. For any other address nothing is asked: the character finds the page with a search, or gives you the address in its reply. In a scheduled task it can propose the address to you instead. A conversation that has read nothing works as before.
+- A link card under the character's reply fetches a preview or an icon only for such a given address. Any other address is drawn as a plain link with its host, and a click on it first shows the whole address under its line with Open and Cancel, so a page it read cannot make the app, or a click, send what is in an address to a server.
+- What the app keeps of these addresses on disk is a short hash of each one, never the address.
 
 ### Fixes
 
