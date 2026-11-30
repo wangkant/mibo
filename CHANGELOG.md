@@ -68,6 +68,7 @@ The character's instructions put getting a task done first. Changes below follow
 
 - A message you send while a reply is on its way is queued: it waits in a row above the box, with its attachments, and is sent when the reply ends. Several are sent in the order you typed them. 立即发送 on a row stops the reply and sends that message at once; the cross takes it away and puts its words back in an empty box. Before, the reply had to end or be stopped first.
 - After a reply you stopped or one that failed, the queue waits: the next message you send goes first, and the queue follows its reply.
+- The app counts, per day and model, how the character uses each tool: calls, errors, arguments refused, repeated calls, time and result size. The counts stay on this computer in `tool_counts.json` beside the model use tally, hold tool names only, and are printed by `python -m mibo.toolcounts`.
 
 ### Finds in the chat
 

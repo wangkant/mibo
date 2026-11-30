@@ -14,7 +14,7 @@ from harness.app import App, quiet_start
 from harness.model import call, fail, say, think
 from harness.turn import run_turn
 
-from mibo import abilities, decision, dm, loop, schedule_tool, turnctx
+from mibo import abilities, decision, dm, loop, schedule_tool, toolcounts, turnctx
 from mibo.endpoints import chat_completions_url
 from mibo.prompts import PersonaStyle, dm_style_guide
 from mibo.textproc import ReplyStyle
@@ -157,6 +157,21 @@ def test_an_empty_task_list_says_it_is_the_apps_own_and_shows_nothing_of_their_a
     done = turn("is anyone posting to my account for me", call("schedule_list"), say("No task of mine does."))
     sent = json.dumps(done.asked()[-1]["messages"], ensure_ascii=False)
     assert "this app keeps no scheduled tasks" in sent and "takes a look at the account itself" in sent
+
+
+def test_each_tools_calls_are_counted_on_this_computer_by_name_and_never_by_what_they_carried(app, turn):
+    turn("show my tasks twice", call("schedule_list"), call("schedule_list"), call("schedule_edit", id=7),
+         call("no_such_tool"), say("Here they are."))
+    path = app.home / "runtime" / toolcounts.FILE
+    for _ in range(50):
+        if path.is_file():
+            break
+        time.sleep(0.1)
+    (day,) = json.loads(path.read_text(encoding="utf-8"))["days"].values()
+    (tools,) = day.values()
+    assert tools["schedule_list"]["calls"] == 2 and tools["schedule_list"]["repeated"] == 1
+    assert tools["schedule_edit"]["invalid"] == 1 and tools["(unknown)"]["unknown"] == 1
+    assert "show my tasks" not in path.read_text(encoding="utf-8")
 
 
 def test_no_card_comes_before_a_reply(app, turn):

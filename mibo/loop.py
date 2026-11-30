@@ -18,7 +18,7 @@ from urllib.parse import unquote
 
 import openai
 
-from . import catalog, context, crossing, given, lookup_need, mcp_offer, review, spill, surface, today
+from . import catalog, context, crossing, given, lookup_need, mcp_offer, review, spill, surface, today, toolcounts
 from .endpoints import model_problem
 from .llm import FROM_BUDGET, purpose
 from .shell import written as _written
@@ -233,6 +233,8 @@ class ChatLookups:
         self.squeezed = False
         self._read: list[dict] = []
         self._found: list[dict] = []
+        # Each tool's calls this turn (toolcounts.py), added to the day's tally when the turn ends.
+        self.counts: dict[str, dict] = {}
 
     def away(self) -> float:
         """The seconds spent in the app's browser so far, the act under way included."""
@@ -397,6 +399,9 @@ class ToolLoop:
             raise
         finally:
             review.turn_verdicts.reset(token)
+            if lookups.counts:
+                threading.Thread(target=toolcounts.add, daemon=True,
+                                 args=(today.runtime_of(self), model, lookups.counts, time.time())).start()
             if any(step.get("tool") == "operate" for step in lookups.trace):
                 await self._let_pages_go(lookups, ended_well=sys.exc_info()[0] is None)
             if fit.rewrites:
@@ -494,10 +499,13 @@ class ToolLoop:
         name, arguments = mcp_offer.unwrapped(called["function"]["name"], called["function"]["arguments"], schemas)
         module = catalog.module_of(name) if name in schemas else None
         args: dict = {}
+        began = time.monotonic()
         if module is None:
             result = f'Error: unknown tool "{name[:60]}"'
         else:
             args, result = invalid(arguments, schemas[name])
+        refused = bool(result)
+        repeated = False
         if not result:
             lookups.wrote.append(arguments)
             result = await self._run(module, {"name": name, "arguments": arguments}, args, lookups)
@@ -514,6 +522,11 @@ class ToolLoop:
             if name in given.SOURCES and not result.startswith("Error:"):
                 lookups.took(result)
             result += _REPEATED.get(made[key], "")
+            repeated = made[key] > 1
+        toolcounts.count(lookups.counts, name if module is not None else "(unknown)",
+                         error=result.startswith("Error:"), invalid=refused and module is not None,
+                         unknown=module is None, repeated=repeated, seconds=time.monotonic() - began,
+                         chars=len(result))
         lookups.note({"place": "", "mark": module.mark if module else "", "line": _line(name, args),
                       "status": "error" if result.startswith("Error:") else "ok", "thumb": ""})
         lookups.results.append(result)
