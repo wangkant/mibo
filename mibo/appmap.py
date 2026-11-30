@@ -36,9 +36,9 @@ NAME = "settings"
 TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
-        "The app's own settings and what it can do, page by page: list them with their values, open Settings at "
-        "one for them to see, or change one they asked to change. When they say a kind of step need not ask them "
-        "from now on, keep their sentence as a rule: change privacy/standing."),
+        "The app's own settings, what it may do, and the steps they said need not ask them: list them with their "
+        "values, open Settings at one for them to see, or change one they asked to change. When they say a kind "
+        "of step need not ask them from now on, keep their sentence as a rule: change privacy/standing."),
     "parameters": {"type": "object", "properties": {
         "do": {"type": "string", "enum": ["list", "open", "change"]},
         "item": {"type": "string", "description": "page/item as list gives it (device/pet-shown), or a page"},
