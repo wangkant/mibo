@@ -13,6 +13,7 @@ The character's instructions put getting a task done first. Changes below follow
 
 - The instructions the character works by now say how a task is worked through: read what it names first, work sums and comparisons out with tools, go on until it is done without asking for what a tool can find, keep to the names and formats given, and check the result before saying it is done. The rules for small talk are shorter.
 - An empty list of scheduled tasks now says that it is the app's own list and shows nothing of the person's accounts, so "no task here" is not answered as "nobody is doing it".
+- The tools' descriptions are about an eighth shorter: the rules the app enforces itself are said in its refusals instead, and the settings tool is offered with the others at 32k and larger windows, so "以后发微博不用再问我了" is kept as a rule in the same reply.
 
 ### Connectors
 
@@ -28,6 +29,7 @@ The character's instructions put getting a task done first. Changes below follow
 
 - You can tell the character in the chat that a kind of step need not ask you from now on ("以后在 D:\work 里运行脚本不用问我"). Your sentence is kept as you typed it, and the automatic review reads it as your word for the steps it covers. Paying, deleting for good, your accounts, passwords and the other steps that always ask still ask each time.
 - Sent as a message of its own, the sentence is kept with no question. One sentence of a longer message, a pasted mail for one, is kept only after you agree to its exact words in the chat, and part of a sentence is never kept.
+- When you name a kind of act and a place in the chat and leave the wording to the character ("在B站随便评论，不用问我"), the automatic review passes its own wording for that act there; text that carries your name or anything the app keeps about you still asks you, and so does any other place or kind of act.
 - The rules are listed in Settings › Privacy, where each can be removed, and the character removes one when you ask.
 
 ### Signed-in sites
@@ -69,6 +71,7 @@ The character's instructions put getting a task done first. Changes below follow
 - A message you send while a reply is on its way is queued: it waits in a row above the box, with its attachments, and is sent when the reply ends. Several are sent in the order you typed them. 立即发送 on a row stops the reply and sends that message at once; the cross takes it away and puts its words back in an empty box. Before, the reply had to end or be stopped first.
 - After a reply you stopped or one that failed, the queue waits: the next message you send goes first, and the queue follows its reply.
 - The app counts, per day and model, how the character uses each tool: calls, errors, arguments refused, repeated calls, time and result size. The counts stay on this computer in `tool_counts.json` beside the model use tally, hold tool names only, and are printed by `python -m mibo.toolcounts`.
+- A page read with your session that did not load, a site whose own pages could not be read and a site the new-messages check could not read now each say that what is there is not known, so an unread page is not answered as "nothing there".
 
 ### Finds in the chat
 

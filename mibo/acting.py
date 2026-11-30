@@ -143,6 +143,16 @@ def asked(workspace) -> list[dict]:
     return out[-8:]
 
 
+def kept(workspace) -> list[str]:
+    """What the app keeps of the person (personview.private) and the name its settings give them, for code's floor:
+    outgoing text that carries any of it past their words asks (review.kept_in). From the character's own store while
+    it runs, else from the file."""
+    from . import person, personview
+    agent = workspace.character.agent
+    store = agent.person_store if agent is not None else person.Person(workspace._runtime() / person.FILE)
+    return [workspace.config().get("ADMIN_NAME", ""), *personview.private(store)]
+
+
 def reviewer(workspace):
     """The reviewer's one model call, on the person's own model service as the app's settings name it; in JSON
     mode where the app's check measured the model keeps to it; counted in the page's tally."""

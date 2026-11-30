@@ -1,4 +1,4 @@
-"""The app's own settings and abilities, as the character knows them, and the deferred tool `settings` by which it
+"""The app's own settings and abilities, as the character knows them, and the tool `settings` by which it
 looks one up, opens Settings at it for the person, or changes one they asked to change.
 
 The catalogue follows the Settings pages (static/welcome/setup/*.js): every item a page marks, with switchRow's id or

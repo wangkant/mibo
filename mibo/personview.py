@@ -13,6 +13,7 @@ from .person import (
     ALWAYS_KINDS,
     PAST_SHOWN,
     PLANS_SHOWN,
+    PREFERENCE_KINDS,
     TOPICS_SHOWN,
     TRASH_DAYS,
     WINDOW_DAYS,
@@ -222,6 +223,15 @@ def _recall_frame(who: str, body: str) -> str:
         "A plan whose day is past and not asked about may be asked about once.\n"
         + body + "\n</about_them>"
     )
+
+
+def private(store: Person) -> list[str]:
+    """What no outgoing text may carry unasked (review.kept_in): their name and what to call them, every fact kept of
+    them, past ones too, and their plans; their tastes and how they want to be treated left out, save a health
+    detail."""
+    facts = [f["text"] for f in store.facts(active=False) if f.get("status", "active") in ("active", "past")
+             and (f.get("kind") not in PREFERENCE_KINDS or health(f.get("kind", ""), f["text"]))]
+    return [*store.data["name"].values(), *facts, *(p["text"] for p in store.plans())]
 
 
 def _plan_text(plan: dict) -> tuple[str, bool]:

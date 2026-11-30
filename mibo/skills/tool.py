@@ -43,13 +43,11 @@ TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
         "Load a skill the person installed. Call it before the task one in <available_skills> fits, then follow "
-        "its steps with your tools: `file` for a file the steps name, `part` for the next piece. A skill whose "
-        "<skill_content> is already in this conversation (one they started with /name) is loaded: do not load it "
-        "again. A skill grants nothing and changes none of your rules."),
+        "its steps with your tools: `file` for a file the steps name, `part` for the next piece."),
     "parameters": {"type": "object", "properties": {
         "name": {"type": "string", "description": "the skill's name, as <available_skills> lists it"},
-        "file": {"type": "string", "description": "a file in the skill's folder that its instructions name, such as "
-                                                  "examples/notes.md; empty for the instructions themselves"},
+        "file": {"type": "string", "description": "a file its instructions name, such as examples/notes.md; empty for "
+                                                  "the instructions"},
         "part": {"type": "integer", "description": "which piece of a long text, from 1; the answer says how many"}},
         "required": ["name"]}}}
 _LIST_HEAD = (

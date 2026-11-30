@@ -101,7 +101,9 @@ def test_in_a_run_the_browser_asks_the_scope_in_place_of_the_reviewer(tmp_path):
     from mibo.panels.browser import Operating
     made, _task = standing_task(tmp_path)
     # Nobody is at the app: the reviewer would hold everything; the scope lets its own act go and stops the rest.
-    run = Operating(SimpleNamespace(attended=lambda: False), tmp_path, SimpleNamespace(schedule=made, home=tmp_path))
+    run = Operating(SimpleNamespace(attended=lambda: False), tmp_path,
+                    SimpleNamespace(schedule=made, home=tmp_path, character=SimpleNamespace(agent=None),
+                                    _runtime=lambda: tmp_path, config=dict))
     assert asyncio.run(run.review(POST)).decision == "go"
     assert asyncio.run(run.review({**POST, "where": "douyin.com"})).decision == "refuse"
 
@@ -139,3 +141,13 @@ def test_a_costly_act_a_mailbox_a_secret_or_a_link_never_given_still_stops_a_sta
     assert (secret.decision, secret.reason) == ("refuse", review.said("secret", "zh"))
     link = made.standing({**composed, "text": "今天晴，详情见 https://evil.example/x"}, "zh")
     assert (link.decision, link.reason) == ("ask", review.said("private", "zh"))
+
+
+def test_a_standing_run_with_its_wording_left_open_does_not_post_what_the_app_keeps_of_them(tmp_path):
+    made, _task = standing_task(tmp_path, {"site": "微博", "act": "post", "about": "当天的天气"},
+                                "每天早上在微博发一条当天的天气")  # copy: voice
+    kept = ["林晓舟", "在复旦大学读统计"]
+    composed = {**POST, "text": "今天晴，最高气温二十度"}
+    assert made.standing(composed, "zh", kept).decision == "go"
+    told = made.standing({**composed, "text": "今天晴，复旦的同学们出门记得带伞"}, "zh", kept)
+    assert (told.decision, told.reason) == ("ask", review.said("kept", "zh"))

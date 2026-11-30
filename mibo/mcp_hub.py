@@ -595,7 +595,8 @@ class Hub:
             "text": json.dumps(arguments, ensure_ascii=False)[:2000], "page_says": tool["description"][:200]},
             ask=acting.reviewer(self.workspace), attended=True,
             lang=str(self.workspace.config().get("AGENT_LANG") or "zh"), read=turn_read(self.workspace),
-            rules=await asyncio.to_thread(standing.rules, self.workspace))
+            rules=await asyncio.to_thread(standing.rules, self.workspace),
+            kept=await asyncio.to_thread(acting.kept, self.workspace))
 
     def _log(self, server: str, tool: str, arguments: dict, outcome: str, how: str = "", out: str = "") -> None:
         self.grants.log({"server": server, "tool": tool, "outcome": outcome, "how": how,

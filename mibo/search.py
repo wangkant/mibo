@@ -100,9 +100,9 @@ TOOLS = [
         "name": "web_search",
         "description": (
             "Search the web before answering anything current (news, prices, releases) or any name, product, "
-            "slang or event you are not sure of. Turn slang and nicknames into the real name first, and leave old "
-            "years out: recent means this year. Not for small talk or questions about you; more to watch or read "
-            "(\"还有别的吗\") is bring_find, and things on a site they name find_on_site."),
+            "slang or event you are not sure of. Search slang by its real name; recent means this year. Not for small "
+            "talk or questions about you; more to watch or read (\"还有别的吗\") is bring_find, things on a site they "
+            "name find_on_site."),
         "parameters": {"type": "object", "properties": {
             "query": {"type": "string", "description": "what you would type into a search engine"}},
             "required": ["query"]}}},
@@ -110,8 +110,8 @@ TOOLS = [
         "name": "read_page",
         "description": (
             "Read one public web page and get its main text: a link they sent, a page they ask "
-            "about, or a search result whose snippet is not enough. A page too long to give whole comes as its "
-            "outline and the lines that match their question; read on with section or look_for."),
+            "about, or a search result whose snippet is not enough. A long page comes as its outline and the lines "
+            "that match their question; read on with section or look_for."),
         "parameters": {"type": "object", "properties": {
             "url": {"type": "string", "description": "the page's full http(s) address"},
             "section": {"type": "integer", "description": "a section's number in the outline a read gave"},
@@ -122,8 +122,7 @@ TOOLS = [
         "description": (
             "Read one address as they see it signed in, out of sight in the app's browser: their own feed or "
             "orders on a site (\"我小红书首页有什么\"), which a web search never reaches. A sign-in the site asks for "
-            "comes up for them in the app's browser and the read goes on after; never go round a sign-in or a "
-            "check. Read only, a few times a day per site. For public pages, read_page."),
+            "comes up for them and the read goes on after. Read only; public pages are read_page's."),
         "parameters": {"type": "object", "properties": {
             "url": {"type": "string", "description": "the full http(s) address, such as the site's home page"},
             "section": {"type": "integer", "description": "a section's number in the outline a read gave"},
@@ -132,9 +131,8 @@ TOOLS = [
     {"type": "function", "function": {
         "name": FIND_ON_SITE,
         "description": (
-            "Bring back what is on a site they name (\"去抖音找些好玩的视频\", \"B站上有什么讲烘焙的\"): the site's own "
-            "search or front page, read in the app's browser with their session, and a web search within the site. "
-            "It gives the items by title and link."),
+            "Bring back what is on a site they name (\"去抖音找些好玩的视频\", \"B站上有什么讲烘焙的\"): items found by "
+            "the site's own search and a web search within it, given by title and link."),
         "parameters": {"type": "object", "properties": {
             "site": {"type": "string", "description": "the site as they named it (抖音, B站, YouTube) or its web "
                                                       "address"},
@@ -158,17 +156,19 @@ _SESSION_ERRORS = {
     "no_app": "(the app window with its browser is not open)",
     "not_web": "(not a web address)",
     "sign_in_page": "(that is a sign-in page: never read)",
-    "wall": "(that site showed a check or a sign-in lately; it is left alone for a while)",
-    "host_day_cap": "(enough reads of that site today)",
+    "wall": "(that site showed a check or a sign-in lately; it is left alone for a while: do not read it another way)",
+    "host_day_cap": "(enough reads of that site today: do not read it another way)",
     "sign_in": "(the site wants them to sign in again in the app's browser: tell them)",
     "verification": "(the site asked for a check (a CAPTCHA or a verification): that is theirs to do, in the "
-                    "app's browser; tell them)",
+                    "app's browser; tell them, and do not go round it)",
     "sign_in_overlay": "(the site covered the page with a sign-in: they need to sign in in the app's browser)",
     "error": "(the page did not load)",
     "dead": "(that page no longer exists on the site)",
     "empty": "(the page showed nothing to read)",
     "failed": "(the page could not be read)",
 }
+# After any page that was not read: an unread page answers nothing about what is on it.
+NOT_READ = " Nothing of that page was read, so what they asked about it is not known."
 
 
 def _page_words(page: dict, question: str, room: int, args: dict) -> str:
@@ -249,8 +249,8 @@ def site_note(name: str, address: str, items: list, why: str) -> str:
                 "one of these links puts it as the card under your reply. Never describe kinds of things in general "
                 "and never tell them to search the site themselves. Say only what the rows show; when you are not "
                 f"sure the items fit, ask whether they want you to open {name} for them ({opening}).")
-    cause = (f"{name}'s own pages were not read: {_SITE_UNREAD.get(why, 'its page did not load')}" if why
-             else f"{name} gave little for it")
+    cause = (f"{name}'s own pages were not read: {_SITE_UNREAD.get(why, 'its page did not load')}, so what is on "
+             f"them is not known" if why else f"{name} gave little for it")
     return (f"\n[Note from the app] {cause}. Say so in one sentence, give what was found by its title and full link, "
             f"and ask whether they want you to open {name} for them ({opening}). Never tell them to search it "
             "themselves, and never describe kinds of things in general instead.")
@@ -383,7 +383,7 @@ class WebSearch:
                 page = await signin.read_after(home, url, lookups.said, page)
             if page.get("error"):
                 logger.info("[Agent] read_with_their_session %s -> %s", site_name(url), page["error"])
-                return _SESSION_ERRORS.get(page["error"], f"(not read: {page['error']})")
+                return _SESSION_ERRORS.get(page["error"], f"(not read: {page['error']})") + NOT_READ
             lookups.source(page.get("title") or site_name(page["url"]), page["url"], read=True)
             return fence_pages(_page_words(page, lookups.said, self._page_room(), args))
         if name == FIND_ON_SITE:

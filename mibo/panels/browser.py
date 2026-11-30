@@ -269,14 +269,15 @@ class Operating:
         from .. import acting, review, standing
         from ..crossing import turn_read
         board = self.workspace.schedule
+        kept = await asyncio.to_thread(acting.kept, self.workspace)
         if board is not None and board.running:
-            verdict = board.standing(action, self.lang)
+            verdict = board.standing(action, self.lang, kept)
             if verdict is not None:
                 return verdict
         request = await asyncio.to_thread(acting.asked, self.workspace)
         return await review.decide("browser", request, action, ask=acting.reviewer(self.workspace),
                                    attended=self.window.attended(), lang=self.lang, read=turn_read(self.workspace),
-                                   rules=await asyncio.to_thread(standing.rules, self.workspace))
+                                   rules=await asyncio.to_thread(standing.rules, self.workspace), kept=kept)
 
     async def ask(self, card: dict, tab: int) -> dict | None:
         """The act is said in the chat and shown beside the page, its control ringed on the page, until the person

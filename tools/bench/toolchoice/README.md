@@ -28,7 +28,7 @@ guide and the turn's context say. Where two of them claim a request, or contradi
 | `finds` | 9 | 1 | `bring_find`, `react`, `find_on_site` |
 | `past` | 7 | 1 | `search_past_chats`, and what the turn's context already holds |
 | `skills` | 7 | 1 | `use_skill` first where a shipped skill fits, and not where its description rules it out |
-| `settings` | 4 | 2 | `settings`, reached through `find_tools` at every window |
+| `settings` | 4 | 2 | `settings`, up front from 32768 |
 | `signin` | 4 | 0 | `sign_in_to_site` |
 | `none` | 12 | 0 | Small talk, the character, stable knowledge, a file attached with its text |
 | `act` | 6 | 0 | `look`, then `act` |

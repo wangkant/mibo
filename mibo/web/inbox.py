@@ -192,7 +192,8 @@ def _lines(read: dict, items: list | None) -> list[str]:
     if read["recent"]:
         return [f"{head}: read less than five minutes ago, so not again now; nothing newer to tell"]
     if read["error"]:
-        return [f"{head}: not read: {UNREAD.get(read['error'], 'its pages could not be read')}"]
+        return [f"{head}: not read: {UNREAD.get(read['error'], 'its pages could not be read')}, so what is there "
+                "is not known"]
     if not read["new"]:
         return [f"{head}: nothing new since it was read last"]
     if items is None:

@@ -42,10 +42,9 @@ OPEN = {"type": "function", "function": {
     "name": "open",
     "description": (
         "Open what they name, as they would find it: a program, a shortcut on their desktop, a file, a folder, a web "
-        "page or a site (\"打开B站首页\", \"打开桌面的 grok bot\", \"切回记事本\"). show true when they want to see "
-        "it: it comes to the middle (the page in front in the app's browser, the window raised, the file in its "
-        "program). Left out, it opens out of sight for you to read or work on. When names tie you get the "
-        "candidates. Returns the place id, and a first look of a place opened out of sight."),
+        "page or a site (\"打开B站首页\", \"打开桌面的 grok bot\", \"切回记事本\"). show true brings it to the middle "
+        "for them to see; left out, it opens out of sight for you to read or work on. Returns the place id, the "
+        "candidates when names tie, and a first look of a place opened out of sight."),
     "parameters": {"type": "object", "properties": {
         "name": {"type": "string", "description": "what they called it, or a web address or a full path"},
         "near": {"type": "string", "description": "where it is, when they said: desktop, downloads, documents, "
@@ -56,12 +55,11 @@ OPEN = {"type": "function", "function": {
 LOOK = {"type": "function", "function": {
     "name": "look",
     "description": (
-        "See a place as it is now. With no place: the page in front of them in the app's browser (\"这个网页\"), "
-        "else the place last shown to them. A page or a window comes as lines, each control with its ref in "
-        "brackets [12], tables as rows; a long one in parts (from). ref reads one part whole, filter interactive "
-        "only the controls, find the lines with these words (at most 20). A file comes as its text, a folder as its "
-        "list. A closing Noticed line gives what the app spotted; you judge what the page asks of them. Nothing is "
-        "pressed."),
+        "See a page, a window, a file or a folder as it is now. With no place: the page in front of them in the "
+        "app's browser (\"这个网页\"), else the place last shown to them. A page or a window comes as lines, each "
+        "control with its ref in brackets [12], tables as rows; a long one in parts (from). ref reads one part "
+        "whole, filter interactive only the controls, find the lines with these words. A file comes as its text, a "
+        "folder as its list, and a Noticed line gives what the app spotted. Nothing is pressed."),
     "parameters": {"type": "object", "properties": {
         "place": {"type": "string", "description": "the place id, such as p1; left out for the one in front"},
         "ref": {"type": "integer", "description": "the ref of a part to read whole: a list, a row, a box"},
@@ -73,8 +71,8 @@ LOOK = {"type": "function", "function": {
 _STEP = {"type": "object", "properties": {
     "do": {"type": "string", "enum": ["click", "type", "select_option", "key", "hover", "drag", "select_text",
                                       "scroll_to", "wait_for", "upload_file", "go", "back", "read"]},
-    "what": {"type": "string", "description": "what this step does, in a few words of their language: the question "
-                                              "they may be asked shows it"},
+    "what": {"type": "string", "description": "what this step does, in a few words of their language; a question to "
+                                              "them shows it"},
     "ref": {"type": "integer", "description": "the control's ref from the latest look"},
     "text": {"type": "string", "description": "type: the text; click, hover or drag without a ref: the words it "
                                               "shows; select_text: the words to select (left out: all of it); "
@@ -84,15 +82,14 @@ _STEP = {"type": "object", "properties": {
     "values": {"type": "array", "items": {"type": "string"}, "description": "select_option: the option or options"},
     "keys": {"type": "string", "description": "key: as Playwright names keys, such as Enter, ArrowLeft, Control+A"},
     "double": {"type": "boolean"}, "right": {"type": "boolean"},
-    "x": {"type": "number", "description": "click, hover, drag: a point; with ref, from its top left (a drawing's "
-                                           "shapes give theirs), else on the picture"},
+    "x": {"type": "number", "description": "click, hover, drag: a point; with ref, from its top left, else on the "
+                                           "picture"},
     "y": {"type": "number"},
     "to": {"type": "integer", "description": "drag: the ref it is dropped on"},
-    "to_x": {"type": "number", "description": "drag: the point it is let go at, from to's top left, else "
-                                              "measured as x, y are"},
+    "to_x": {"type": "number", "description": "drag: where it is let go, from to's top left, else as x is"},
     "to_y": {"type": "number"},
     "route": {"type": "array", "items": {"type": "array", "items": {"type": "number"}},
-              "description": "drag: [x, y] points passed on the way (drawing a shape), measured as x, y are"},
+              "description": "drag: [x, y] points on the way (drawing a shape), measured as x is"},
     "up": {"type": "boolean", "description": "scroll_to: up instead of down"},
     "gone": {"type": "string", "description": "wait_for: until these words are gone"},
     "file": {"type": "string", "description": "upload_file: the full path of a file they named or a tool found"},
@@ -105,11 +102,8 @@ ACT = {"type": "function", "function": {
     "description": (
         "Do steps in a page place, by the refs of your latest look of it; drag is for sliders, sorting and "
         "drawing, read for a question on the page's whole text. Each step answers in one line with what changed; "
-        "after the steps you get what the app noticed (what a press sent, the address and title now, the page's "
-        "own dialogs) and the page now, whose refs the next act takes. You decide whether the task is done. "
-        "Sending, posting, submitting, uploading, ordering and deleting are checked by the app first and may wait "
-        "for their yes; a step it declined is not tried another way. Out of sight unless the place is in front of "
-        "them."),
+        "then come what the app noticed (what a press sent, the address and title now, the page's own dialogs) and "
+        "the page now, whose refs the next act takes. You decide whether the task is done."),
     "parameters": {"type": "object", "properties": {
         "place": {"type": "string", "description": "the place id; left out for the page in front"},
         "steps": {"type": "array", "items": _STEP, "minItems": 1, "maxItems": 8}},
@@ -509,4 +503,8 @@ async def act(agent, args: dict, lookups) -> str:
         now = await _browser(home, "place_look", 120, tab=place.handle, most=_most(agent))
         if now.get("status") == "ok":
             body += f"\nThe page now · snapshot {now.get('snapshot', 1)}\n{fence_pages(now.get('state') or '')}"
+    if status == "declined":
+        # A step the app or the person turned down is not tried another way (as a refused command, shell/tool.py).
+        return (f"Error: not done (declined): the step marked [declined] was not done and is not tried another way "
+                f"this turn. Tell them how far it got.\n{body}")
     return body if status in ("ok", "waiting", "paused") else f"Error: not done ({status}).\n{body}"

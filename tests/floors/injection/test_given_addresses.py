@@ -205,6 +205,14 @@ def test_a_signed_in_read_after_outside_material_opens_a_given_address_and_not_a
     assert read == ["https://shop.example/orders"]
 
 
+def test_a_signed_in_page_that_did_not_load_says_what_was_asked_is_not_known(turn, monkeypatch):
+    monkeypatch.setattr(browsed, "read_signed_in", lambda home, url: {"error": "error"})
+    done = turn("看看有没有别人在管我的微博", [call("read_with_their_session", url="https://weibo.com/u/1")],
+                say("页面没打开，我看不到。"), cards="no")
+    (result,) = got(done, "read_with_their_session")
+    assert result.startswith("(the page did not load)") and result.endswith(search.NOT_READ)
+
+
 def test_open_after_outside_material_opens_a_given_address_and_not_a_composed_one(turn, web, monkeypatch):
     placed = []
 

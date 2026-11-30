@@ -18,9 +18,8 @@ TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
         "Search all your earlier chats with them in this app: when they ask about what either of you said "
-        "before (\"that book we talked about last month\", \"上个月聊的那本书\", \"el sueño que me contaste\"), or "
-        "refer to a talk you cannot see above. Lines come with their dates and chats. Never guess what was said "
-        "instead of searching."),
+        "before (\"上个月聊的那本书\", \"el sueño que me contaste\"), or refer to a talk you cannot see above, instead "
+        "of guessing what was said. Lines come with their dates and chats."),
     "parameters": {"type": "object", "properties": {
         "query": {"type": "string", "description": "a few words likely in those lines (a name, a title, a thing), "
                                                    "spaced, in the language the chats were written in, never "

@@ -466,10 +466,10 @@ class Board:
             return {"say": _TOLD.get(str(error), "(not done)")}
         return {"say": "(no such tool)"}
 
-    def standing(self, action: dict, lang: str):
+    def standing(self, action: dict, lang: str, kept=()):
         """The verdict on one act in the app's browser during the run under way (schedule_tool.standing), kept for
         the line said after the run; None for the reviewer's."""
-        verdict = standing(self._store().get(self.running), action, lang)
+        verdict = standing(self._store().get(self.running), action, lang, kept)
         if verdict is not None and verdict.checks.get("scope"):
             self.acted.append({"inside": verdict.checks["scope"] == "inside", "site": str(action.get("where") or ""),
                                "kind": verdict.does or str(action.get("kind") or ""),

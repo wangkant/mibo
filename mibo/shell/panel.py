@@ -465,7 +465,11 @@ class Shell:
         said = {lang: words.refused_said(read_, verdict, lang) for lang in ("zh", "en")}
         self.log(command, cwd, read_, verdict, "refused", said=said)
         return {"status": "refused", "said": said, "why": {lang: words.refused(verdict, lang) for lang in ("zh", "en")},
-                "reasons": [a.why for a in verdict.reasons][:6]}
+                "reasons": [a.why for a in verdict.reasons][:6],
+                # Refused for how it is written (another shell, Invoke-Expression, an alias, -WhatIf): the same step
+                # as one plain PowerShell command is read and judged anew.
+                "unplain": bool(verdict.reasons) and all(a.kind == "hidden" and a.what != "download_run"
+                                                         for a in verdict.reasons)}
 
     def _code(self, read_: reading.Reading, verdict: reading.Verdict, cwd: str, turn: str) -> list:
         """Code run, past what the reader sees of it (acts.CODE, code.py): a script this command writes and runs,

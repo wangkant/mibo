@@ -168,6 +168,8 @@ def test_a_send_is_put_to_the_person_before_it_goes(app, board, turn, answer):
         assert "POST 127.0.0.1/api/reply 204" in acted
     else:
         assert posted("/api/reply") == [] and acted.startswith("Error: not done (declined)")
+        # The step is not tried another way: the result says so, where the tool's description no longer does.
+        assert "not tried another way" in acted
 
 
 @pytest.mark.browser

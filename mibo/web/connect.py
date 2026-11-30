@@ -21,10 +21,9 @@ TOOL = {"type": "function", "function": {
     "description": (
         "Connect a website for them: when they ask to connect, link, bind, sign in or log in to a site or a "
         # copy: voice (what a person says)
-        "mailbox (\"帮我链接一下抖音\", \"connect my Gmail\"), by its name or address. Its sign-in page comes up "
-        "in the app's own browser and they sign in there themselves; this returns once they are in. Never open a "
-        "website with a command, a program or another browser for this, and never ask them to switch anything on "
-        "first; a web mailbox (QQ 邮箱, 163) is a site like any other."),
+        "web mailbox (\"帮我链接一下抖音\", \"connect my Gmail\", QQ 邮箱). Its sign-in page comes up in the app's "
+        "own browser, they sign in there themselves, and this returns once they are in; a sign-in is this tool's, "
+        "not a command's, open's or a program's."),
     "parameters": {"type": "object", "properties": {
         "site": {"type": "string", "description": "the site as they named it (\"抖音\", \"Gmail\") or its address"}},
         "required": ["site"]}}}

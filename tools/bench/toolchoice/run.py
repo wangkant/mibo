@@ -821,7 +821,7 @@ async def check() -> int:
         create = {"title": "提醒开会", "kind": "remind", "request": "开会"}
         save(1, {weibo: {"calls": [{"tool": "schedule_list", "args": {}}]}, multiply: {"reply": "391。"},
                  remind: {"calls": [{"tool": "schedule_create", "args": create}]},
-                 pet: {"calls": [{"tool": "find_tools", "args": {"query": "settings"}}]}}, fenced=True)
+                 pet: {"calls": [{"tool": "find_tools", "args": {"query": "read_messages"}}]}}, fenced=True)
         await follow(agent, work)
         second = packets_of(2)
         must("round 2 holds the open conversations alone, each with the result of the call it made and of no other",

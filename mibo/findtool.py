@@ -14,8 +14,8 @@ logger = logging.getLogger("agent")
 NAME, REACT = "bring_find", "react"
 # What a person's words about a find were about.
 ABOUT = ("thing", "topic", "source", "kind", "length")
-# The one instruction for a wish no find fits: the same words in bring_find's description and the tool guide
-# (prompts.OWNER_TOOL_GUIDE).
+# The one instruction for a wish no find fits: the same words in the tool guide (prompts.OWNER_TOOL_GUIDE) and in
+# bring_find's results when no find fits.
 LOOK = ("When none of your finds is on what they asked, look it up now: on a site they named with find_on_site, "
         "else with web_search and read_page; bring the item or the page you read with bring_find url, and never ask "
         "whether to look.")
@@ -26,9 +26,8 @@ TOOLS = [
         "description": (
             "Recommend one of your own finds, shown as a card under your reply: when they ask for something to "
             "watch or read, or for another one. Without pick it lists your finds for the wish; then call it again "
-            "with pick, the id of one that is on what they asked (its subject, not only its site or its kind), or "
-            "pick none for no card. The last pick is the card. Things on a site they name are find_on_site's. "
-            + LOOK + " A find you name comes from a tool only, never from memory."),
+            "with pick, the id of one on what they asked, or none for no card; a page read this turn can be the card "
+            "by url. The last pick is the card. Things on a site they name are find_on_site's."),
         "parameters": {"type": "object", "properties": {
             "wish": {"type": "string", "description": "what they asked for, in their words and in English "
                                                       "(烘焙 baking); empty when they named nothing"},

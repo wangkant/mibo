@@ -31,21 +31,15 @@ OUT_SHOWN = 300
 PROGRESS_S = 3.0
 
 _FOLDER = {"type": "string", "description": "where relative paths start: a full path, or downloads, documents, "
-                                           "desktop, pictures, music, videos. Left out, a read or a command uses "
-                                           "the one last used; a change (write, edit, move, delete) needs it, or "
-                                           "full paths"}
+                                           "desktop, pictures, music, videos"}
 
 TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
-        "Run one Windows PowerShell 5.1 command on this computer, because they asked in this message: disk space, "
-        "facts about this computer, renaming many files by a rule, zipping, anything the file tools do not cover "
-        "(for files, use them). PowerShell only, plainly and in full: never cmd, a nested powershell, "
-        "Invoke-Expression, encoded or assembled commands, aliases you define, or -WhatIf. It works in the folders "
-        "they granted; deleting, overwriting, moving out, the network, installing and "
-        "running programs wait for their yes in the chat; administrator rights, system settings, passwords and "
-        "shutting down are never run: when the app says so, tell them why and try no other way. "
-        "Deletes go to the Recycle Bin, and 撤销这次的改动 under your reply takes back this message's changes."),
+        "Run one Windows PowerShell 5.1 command on this computer for what they asked in this message: disk space, "
+        "facts about this computer, renaming many files by a rule, zipping, anything the file tools do not cover. "
+        "It works in the folders they granted. The result gives the exit code and the output; deletes go to the "
+        "Recycle Bin, and 撤销这次的改动 under your reply takes back this message's changes."),
     "parameters": {"type": "object", "properties": {
         "command": {"type": "string", "description": "the PowerShell command, relative paths from `folder`"},
         "folder": _FOLDER,
@@ -77,8 +71,7 @@ FILE_TOOLS = [
            "pattern": {"type": "string", "description": "only names like this, such as *.md"}}, ["text"]),
     _tool("write_file", "Write a whole file, text (UTF-8) or a .docx, .xlsx or .pptx made from the Markdown you "
                         "give. A document, sheet or slides they ask for (\"做成 Word\", \"整理成表格\", \"做个 PPT\") is written so, "
-                        "never typed into Word, Excel or PowerPoint. Making a new file runs at once; replacing one "
-                        "that is there shows them the difference to confirm first.",
+                        "not typed into Word, Excel or PowerPoint.",
           {"path": _PATH, "content": {"type": "string", "description": (
               "the whole text. .docx: # title, ## headings, - or 1. lists, | tables |, > quotes, **bold**, "
               "\\newpage. .xlsx: a # line naming each sheet, then its table, header first; =SUM(B2:B9) is a "
@@ -86,16 +79,16 @@ FILE_TOOLS = [
           ["path", "content"]),
     _tool("edit_file", "Change part of a text file, .docx, .xlsx or .pptx by exact replacement: old_string must be "
                        "in the file exactly once (from read_file, no line numbers), or set replace_all; in a "
-                       "document, within one paragraph or cell. They confirm the difference in the chat.",
+                       "document, within one paragraph or cell.",
           {"path": _PATH, "old_string": {"type": "string"}, "new_string": {"type": "string"},
            "replace_all": {"type": "boolean"}}, ["path", "old_string", "new_string"]),
-    _tool("move_files", "Move, rename or copy files and folders, many in one call. A `to` ending in \\ or naming "
+    _tool("move_files", "Move, rename or copy files and folders, each by name, many in one call. A `to` ending in \\ or naming "
                         "a folder that is there puts the item inside it; otherwise `to` is "
                         "the new name. Nothing that is already there is replaced.",
           {"moves": {"type": "array", "items": {"type": "object", "properties": {
               "from": {"type": "string"}, "to": {"type": "string"}}, "required": ["from", "to"]}},
            "copy": {"type": "boolean", "description": "true to copy instead of move"}}, ["moves"]),
-    _tool("delete_files", "Move files or folders to the Recycle Bin, after their yes to the list the app shows.",
+    _tool("delete_files", "Move files or folders to the Recycle Bin.",
           {"paths": {"type": "array", "items": {"type": "string"}}}, ["paths"]),
 ]
 PLAN_TOOL = {"type": "function", "function": {
@@ -253,6 +246,11 @@ def _not_done(outcome: dict, status: str, lang: str) -> tuple[str, str]:
             reason = (f"Not run: the app reads a command before it runs, and this one {reasons}. Call it again with "
                       "those arguments written out in full in the command (no variables or expressions in them); "
                       "that is the same step made readable, not a way round.")
+        elif outcome.get("unplain"):
+            reason = (f"Not run: the app runs only plain PowerShell it can read whole, and this command {reasons}: no "
+                      "cmd, nested powershell, Invoke-Expression, encoded or assembled commands, aliases you define "
+                      "or -WhatIf. Write the step they asked for as one plain PowerShell command and call again; when "
+                      "it cannot be written so, tell them it is not done.")
         else:
             reason += (f" The app found that it {reasons}. Tell them in a sentence why this is never done "
                        f"({outcome.get('why', {}).get('en', '')}), and do not try another way round it.")

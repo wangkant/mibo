@@ -104,12 +104,13 @@ MODULES = (
     # open and look: pages, windows, files and folders by one name (surface.py). Opening what the person named
     # is free; reading another program's window asks for the programs switch inside the call.
     Module("place", lambda: surface.TOOLS, _place),
+    # settings: the app's own settings and abilities, looked up, opened for the person, changed (appmap.py). Up front
+    # wherever it fits, since a standing rule they state is kept only by a call in that same reply.
+    Module("settings", lambda: [appmap.TOOL], _settings),
     Module("computer", lambda: shell_tool.TOOLS, _shell, "computer", frozenset({shell_tool.PLAN_TOOL["function"]["name"]})),
     Module("program", lambda: desk_tool.OFFERED, _desk, "programs"),
     Module("skill", lambda: [skill_tool.TOOL], _skill),
     Module("schedule", _schedule_tools, _schedule),
-    # settings: the app's own settings and abilities, looked up, opened for the person, changed (appmap.py).
-    Module("settings", lambda: [appmap.TOOL], _settings, deferred=True),
     # read_messages: what is new on the sites signed in (web/inbox.py); the turn's context names them when asked.
     Module("web", lambda: [inbox.TOOL], _inbox, deferred=True),
     # find_tools and use_tool: the deferred app tools and the MCP servers' tools.
