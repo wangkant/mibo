@@ -394,7 +394,9 @@ class Board:
         if name == "schedule_list":
             tasks = self._store().tasks
             if not tasks:
-                return {"say": "(no scheduled tasks are kept)"}
+                return {"say": "(this app keeps no scheduled tasks. The list is the app's own: it shows nothing of "
+                               "what happens on their accounts or what anyone else does there; that takes a look "
+                               "at the account itself)"}
             return {"say": "Their scheduled tasks, from the app's own list (times in their zone):\n"
                            + "\n".join(self._line(t, now, tz) for t in tasks)
                            + f"\n(Limits: {sd.ACTIVE_MAX} on at once, every {sd.FLOOR_MIN} minutes at the shortest.)"}

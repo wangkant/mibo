@@ -82,8 +82,8 @@ TOOLS = [
             "required": ["title", "kind", "request", "when"]}}},
     {"type": "function", "function": {
         "name": "schedule_list",
-        "description": ("The scheduled tasks kept, with their ids: when they ask what tasks they have, or before "
-                        "changing one. Answer from it only."),
+        "description": ("This app's own scheduled tasks, with their ids: when they ask what tasks they have, or "
+                        "before changing one. Your side only."),
         "parameters": {"type": "object", "properties": {}, "required": []}}},
     {"type": "function", "function": {
         "name": "schedule_edit",

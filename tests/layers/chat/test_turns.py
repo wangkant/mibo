@@ -153,6 +153,12 @@ def test_out_of_time_after_calls_were_made_the_reply_says_what_was_done(hurried)
     assert "tools" not in last and "schedule_list" in _context(last)
 
 
+def test_an_empty_task_list_says_it_is_the_apps_own_and_shows_nothing_of_their_accounts(turn):
+    done = turn("is anyone posting to my account for me", call("schedule_list"), say("No task of mine does."))
+    sent = json.dumps(done.asked()[-1]["messages"], ensure_ascii=False)
+    assert "this app keeps no scheduled tasks" in sent and "takes a look at the account itself" in sent
+
+
 def test_no_card_comes_before_a_reply(app, turn):
     done = turn("can you help me write a cover letter?", say("Sure. Who is it for?"))
     assert done.reply == "Sure. Who is it for?" and not done.cards

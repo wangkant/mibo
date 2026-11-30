@@ -12,6 +12,7 @@ The character's instructions put getting a task done first. Changes below follow
 ### Tasks
 
 - The instructions the character works by now say how a task is worked through: read what it names first, work sums and comparisons out with tools, go on until it is done without asking for what a tool can find, keep to the names and formats given, and check the result before saying it is done. The rules for small talk are shorter.
+- An empty list of scheduled tasks now says that it is the app's own list and shows nothing of the person's accounts, so "no task here" is not answered as "nobody is doing it".
 
 ### Connectors
 
