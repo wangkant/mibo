@@ -199,33 +199,42 @@ def card_lines(reading: Reading, verdict: Verdict, lang: str) -> list[str]:
     # A program's own file is outside the granted folders by nature; the line that runs it says enough.
     programs = {norm(program_file(a)) for a in reading.acts if a.kind == "program" and program_file(a)}
     many = len(verdict.deletes) > 3
+    # Up to ten names, as VS Code's delete question lists (MAX_CONFIRM_FILES); a count the listing stopped short of
+    # is said as at least that many.
     if many:
         # Many items, from a wildcard or a listing: one line with the count, the total and the first names.
         count, total = sum(d["files"] for d in verdict.deletes), sum(d["bytes"] for d in verdict.deletes)
-        names = [os.path.basename(d["path"].rstrip("\\/")) for d in verdict.deletes[:8]]
-        more = (" 等" if zh else " and more") if len(verdict.deletes) > 8 else ""
-        lines.append(f"将 {len(verdict.deletes)} 项移到回收站（共 {count} 个文件，{size(total, lang)}）：{'、'.join(names)}{more}"
-                     if zh else f"Move {len(verdict.deletes)} items to the Recycle Bin ({count} files, "
-                     f"{size(total, lang)}): {', '.join(names)}{more}")
+        least = any(d.get("more") for d in verdict.deletes)
+        names = [os.path.basename(d["path"].rstrip("\\/")) for d in verdict.deletes[:10]]
+        more = (" 等" if zh else " and more") if len(verdict.deletes) > 10 else ""
+        lines.append(f"将 {len(verdict.deletes)} 项移到回收站（{'至少' if least else '共'} {count} 个文件，{size(total, lang)}）："
+                     f"{'、'.join(names)}{more}"
+                     if zh else f"Move {len(verdict.deletes)} items to the Recycle Bin ({'at least ' if least else ''}"
+                     f"{count} files, {size(total, lang)}): {', '.join(names)}{more}")
     for item in verdict.deletes:
         name = os.path.basename(item["path"].rstrip("\\/"))
-        names = "、".join(item["names"][:8]) if zh else ", ".join(item["names"][:8])
-        more = item["files"] > len(item["names"][:8]) or item.get("more")
+        names = "、".join(item["names"][:10]) if zh else ", ".join(item["names"][:10])
+        more = item["files"] > len(item["names"][:10]) or item.get("more")
         if not many and os.path.isdir(item["path"]) and not os.path.islink(item["path"]):
-            if item["files"] == 0 and item["folders"] == 0:
+            if item["files"] == 0 and item["folders"] == 0 and not item.get("more"):
                 lines.append(f"将空文件夹「{name}」移到回收站" if zh else f"Move the empty folder “{name}” to the Recycle Bin")
             elif zh:
-                lines.append(f"将文件夹「{name}」移到回收站，连同其中 {item['files']} 个文件（共 "
-                             f"{size(item['bytes'], lang)}）：{names}{' 等' if more else ''}")
+                lines.append(f"将文件夹「{name}」移到回收站，连同其中{'至少' if item.get('more') else ''} {item['files']} "
+                             f"个文件（{'至少' if item.get('more') else '共'} {size(item['bytes'], lang)}）："
+                             f"{names}{' 等' if more else ''}")
             else:
-                lines.append(f"Move the folder “{name}” to the Recycle Bin with the {item['files']} files in it "
-                             f"({size(item['bytes'], lang)}): {names}{' and more' if more else ''}")
+                lines.append(f"Move the folder “{name}” to the Recycle Bin with the {'at least ' if item.get('more') else ''}"
+                             f"{item['files']} files in it ({'at least ' if item.get('more') else ''}"
+                             f"{size(item['bytes'], lang)}): {names}{' and more' if more else ''}")
         elif not many:
             lines.append(f"将「{name}」移到回收站（{size(item['bytes'], lang)}）" if zh
                          else f"Move “{name}” to the Recycle Bin ({size(item['bytes'], lang)})")
         if item.get("links"):
             lines.append(f"其中包含 {len(item['links'])} 个快捷链接，仅删除链接本身" if zh
                          else f"It holds {len(item['links'])} links; only the links themselves are removed")
+    if verdict.deletes and any(a.bounded for a in verdict.reasons):
+        # A delete that takes some of what is listed (a filter, -Include): the list is all it could take.
+        lines.append("仅删除其中符合筛选条件的项目" if zh else "Only the items its filter passes are removed")
     if verdict.overwrites:
         names = [os.path.basename(p) for p in verdict.overwrites[:6]]
         lines.append(("覆盖现有文件：" + "、".join(names)) if zh else ("Replace files that are there: " + ", ".join(names)))

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import os
 import re
+import time
 
 from . import files, office, words
-from .grants import Grants, norm
+from .grants import Grants, norm, under
 from .run import _junction
 
 # Items looked at in the granted folders when finding a file the model named badly.
@@ -250,7 +251,26 @@ def perform(job: dict, grants: Grants, home) -> str:
         verb = "Copied" if job["copy"] else "Moved"
         return "\n".join(f"{verb} {m['from']} -> {m['to']}" for m in job["moves"])
     if op == "delete":
-        if not files.recycle(job["paths"]):
-            raise OSError(0, "Windows did not move them to the Recycle Bin", job["paths"][0])
-        return "Moved to the Recycle Bin: " + ", ".join(job["paths"])
+        from . import checkpoint
+        started = time.time()
+        if files.recycle(job["paths"]):
+            job["recycled"] = list(job["paths"])
+            return "Moved to the Recycle Bin: " + ", ".join(job["paths"])
+        # What the bin cannot take (no bin on its volume, or larger than the bin holds) is left where it was
+        # (files.recycle) and the person is asked about it next (shell/panel.py `_past_bin`). What was not moved for
+        # another reason (in use, no access) stays with no question, as Windows asks only about the first; what is
+        # gone and not in the bin is said so.
+        left = [p for p in job["paths"] if os.path.lexists(p)]
+        job["unbinned"] = [p for p in left if files.bin_refuses(p)]
+        gone = [p for p in job["paths"] if p not in left]
+        job["recycled"] = [p for p in gone if checkpoint.in_bin(p, started)]
+        # What went with its folder is in the bin inside it.
+        lost = [p for p in gone if p not in job["recycled"] and not any(
+            p != r and under(norm(p), norm(r)) for r in job["recycled"])]
+        stuck = [p for p in left if p not in job["unbinned"]]
+        return "\n".join(line for line in (
+            f"Moved to the Recycle Bin: {', '.join(job['recycled'])}" if job["recycled"] else "",
+            f"Deleted for good by Windows, not moved to the Recycle Bin: {', '.join(lost)}" if lost else "",
+            f"Not moved: the Recycle Bin cannot take {', '.join(job['unbinned'])}." if job["unbinned"] else "",
+            f"Not moved, and still there (in use, or no access): {', '.join(stuck)}" if stuck else "") if line)
     raise ValueError(op)

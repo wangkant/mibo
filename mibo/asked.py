@@ -24,8 +24,11 @@ DETAIL = ("lines", "review", "skill", "command", "cwd", "diff", "folder", "progr
 # currency symbol or code and nothing else.
 _AMOUNT = re.compile(r"(?:[¥$€£₩₽₹]\s?|[A-Z]{3}\s?)?\d[\d.,' ]{0,15}(?:\s?(?:元|円|원|[¥$€£₩₽₹]|[A-Z]{3}))?")
 _CLOSE = ("zh", "zh-TW", "ja")
-# A command's costly delete by what it takes (shell/panel.py `removes`): its own sentence; else the plain one.
-FROM_FILES = {"delete": "binFull", "replace": "replace", None: "delete"}
+# A command's costly delete by what it takes (shell/panel.py `removes`): its own sentence; else the plain one. What
+# the Recycle Bin did not take (shell/panel.py `_past_bin`): Windows' and VS Code's question, with whether undo puts
+# it back.
+FROM_FILES = {"delete": "binFull", "replace": "replace", "unbinned": "unbinned", "unbinned_kept": "unbinnedKept",
+              None: "delete"}
 
 
 def _two(lang: str) -> str:
@@ -103,7 +106,14 @@ def question(card: dict, risk: str, lang: str) -> dict:
     if asked["tier"] == "card":
         # The decisive facts in the sentence itself: what it cannot give back, before the question. A command's
         # delete is costly when the Recycle Bin cannot hold it, and its overwrite when no checkpoint keeps the file.
-        costly = i18n.t(f"ask.costly.{FROM_FILES.get(card.get('removes')) if risk == 'delete' else risk}", code)
+        # A delete of a critical place says how many files it takes and that the bin gives them back, as VS Code's
+        # delete question says "You can restore these files from the Recycle Bin." (fileActions.ts).
+        removing = card.get("removing") or {}
+        if risk == "critical":
+            costly = i18n.t("ask.costly.criticalUnknown" if removing.get("unknown") else "ask.costly.critical", code,
+                            count=int(removing.get("files") or 0))
+        else:
+            costly = i18n.t(f"ask.costly.{FROM_FILES.get(card.get('removes')) if risk == 'delete' else risk}", code)
         text = _join(code, costly, text)
         asked.update(act=_act(card, risk, code), decline=i18n.t("ask.decline", code))
     return {"text": text, **asked}

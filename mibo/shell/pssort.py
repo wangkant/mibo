@@ -68,6 +68,9 @@ class Listing:
     narrowed: bool
     # The items themselves, found in Python; None when they cannot be listed first.
     items: list[str] | None
+    # A [ in a place or an item, which is a pattern or a name by how PowerShell binds it (-Path or -LiteralPath, a
+    # working folder, what Resolve-Path hands on): what a delete of these items takes is not known first.
+    doubt: bool = False
 
 
 def _scopeless(name) -> str:
@@ -301,7 +304,9 @@ class Sorter(Programs, Methods):
                             self.keeps(node)) if known else None
             self.pipes[pipe] = Listing([p for act in acts for p in act.paths],
                                        [r for act in acts for r in act.raw], globs, recurse,
-                                       bool(given - LISTING_EXACT), items)
+                                       bool(given - LISTING_EXACT), items,
+                                       any("[" in g for g in globs) or (
+                                           name == "resolve-path" and any("[" in p for p in items or [])))
         elif (name not in ITEM_FILTERS or int(node.get("index") or 0) == 0
               or (name == "select-object" and given & SELECT_RESHAPED)):
             self.pipes[pipe] = None
@@ -548,12 +553,18 @@ class Sorter(Programs, Methods):
             # Remove-Item is run.BIN's function, which moves to the Recycle Bin; named with its module, the cmdlet.
             # Items a listing narrows (-Filter, -File) or a stage after it picks among are known only as it runs.
             upstream = self.pipes.get(node.get("pipe")) if piped else None
-            narrowed = upstream is not None and (upstream.narrowed or int(node.get("index") or 0) > 1)
+            unresolved = unresolved or (upstream is not None and upstream.doubt)
+            narrowed = (upstream is not None and (upstream.narrowed or int(node.get("index") or 0) > 1)) or any(
+                _bound(node, k) is not None for k in ("Include", "Exclude", "Filter"))
             self.add("delete", "skip_bin" if "\\" in str(node.get("name") or "") else "delete",
                      f"deletes {_some(paths) or 'what comes down the pipeline'}", paths=paths, write=True,
                      wild=wild or piped, recurse=recurse or self.unlisted_recurse(node, piped),
-                     unresolved=unresolved or narrowed
-                     or any(_bound(node, k) is not None for k in ("Include", "Exclude", "Filter")))
+                     unresolved=unresolved or narrowed, bounded=narrowed and not unresolved,
+                     # A listing by pattern that does not go down its folders hands on items of the folders the
+                     # pattern matched: those too are what it ranges over.
+                     listing=None if upstream is None or unresolved else list(dict.fromkeys(upstream.paths + (
+                         [os.path.dirname(p) for p in paths]
+                         if not upstream.recurse and any(_base(g)[1] for g in upstream.globs) else []))))
         elif what == "empty":
             self.add("overwrite", "empty", f"empties {_some(paths)}", paths=paths, write=True, wild=wild,
                      unresolved=unresolved)

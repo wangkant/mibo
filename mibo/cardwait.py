@@ -70,8 +70,10 @@ NOTICE = {"zh": "等待在聊天中确认：{what}", "en": "Waiting for your yes
 # a command that deletes, overwrites or sends by a program or a switch, a step the app cannot read).
 COSTLY = frozenset({"order", "delete", "account", "grant", "bind", "setting", "system"})
 # Risks asked each on their own, every time: the costly kinds, a change that widens the character's own
-# permissions (crossing.widening), and a scheduled task that acts by itself each run ("standing", panels/schedule.py).
-ALONE = COSTLY | {"widen", "standing"}
+# permissions (crossing.widening), a scheduled task that acts by itself each run ("standing", panels/schedule.py),
+# and a delete of a critical place to the Recycle Bin ("critical", shell/panel.py `critical`): Claude Code asks for
+# those every time, and no allow rule, hook or bypass mode approves one (code.claude.com/docs/en/permission-modes).
+ALONE = COSTLY | {"widen", "standing", "critical"}
 # Risks asked each on their own as a plain question: a scheduled task that only reads ("schedule"). No other yes
 # reaches one, and its yes reaches nothing else: it answers that one task.
 PLAIN_ALONE = frozenset({"schedule"})

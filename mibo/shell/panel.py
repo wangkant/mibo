@@ -27,6 +27,7 @@ import asyncio
 import hashlib
 import os
 import re
+import stat
 import subprocess
 import sys
 import threading
@@ -68,6 +69,72 @@ def _reviewed(act) -> bool:
     """A program run, a step outside the granted folders, a delete to the Recycle Bin, or a web address opened for the
     person to see."""
     return act.kind in REVIEWED or (act.kind, act.what) in (("network", "browse"), ("delete", "delete"))
+
+
+def critical(verdict: reading.Verdict, cwd: str, folders: list[str]) -> dict | None:
+    """A delete asked every time, as Claude Code asks for an rm of a critical path whatever rule, hook or mode
+    (code.claude.com/docs/en/permission-modes, "Critical paths", "Remove-Item in PowerShell"): of a drive's root or a
+    folder right under it, of the home folder, of the working folder or one the person granted, or of a parent of
+    one; of all a folder holds (a pattern or a listing piped in that takes everything the folder shows); or one whose
+    files cannot all be found first ("Dangerous rm operation not ruled out"). Claude Code refuses some of these
+    outright; here they go to the Recycle Bin, so they are asked. What it takes, {"files", "unknown"}, or None. A
+    delete whose count the listing stopped short of is costly before this (`_risk`)."""
+    deletes = [a for a in verdict.reasons if a.kind == "delete"]
+    if not deletes:
+        return None
+    took = {"files": sum(d.get("files") or 0 for d in verdict.deletes), "unknown": verdict.unlisted}
+    if took["unknown"]:
+        return took
+    kept = [norm(p) for p in (os.environ.get("USERPROFILE") or os.path.expanduser("~"), cwd, *folders) if p]
+    for item in verdict.deletes:
+        path = norm(item["path"]).rstrip("\\/")
+        if len([p for p in re.split(r"[\\/]+", os.path.splitdrive(path)[1]) if p]) <= 1 or any(
+                under(k, path) for k in kept):
+            return took
+    # The folders a pattern or a listing ranges over: what the listing named (pssort), and for a pattern given to
+    # the delete itself the folder of each item it matched.
+    over = [p for a in deletes if a.wild and a.listing is not None for p in a.listing]
+    if any(a.wild and a.listing is None for a in deletes):
+        over += [os.path.dirname(d["path"].rstrip("\\/")) for d in verdict.deletes]
+    return took if _empties(verdict.deletes, over) else None
+
+
+def _empties(deletes: list[dict], folders: list[str]) -> bool:
+    """Whether what a delete by pattern or from a listing takes (the items the reader found, `Verdict.deletes`) is
+    everything one of the `folders` it ranges over shows: all that folder holds, as a bare * is. Hidden items count
+    as Get-ChildItem without -Force counts them, not at all."""
+    taken = {norm(d["path"]).rstrip("\\/") for d in deletes}
+    for parent in {norm(p).rstrip("\\/") for p in folders} - taken:
+        try:
+            with os.scandir(parent) as entries:
+                shown = [norm(e.path).rstrip("\\/") for e in entries
+                         if not getattr(e.stat(follow_symlinks=False), "st_file_attributes", 0)
+                         & stat.FILE_ATTRIBUTE_HIDDEN]
+        except OSError:
+            continue
+        if shown and all(p in taken for p in shown):
+            return True
+    return False
+
+
+def _plain(path: str) -> str:
+    """A path as written, made full and of one case, its short (8.3) names written out as PowerShell writes a name:
+    no link in it is followed."""
+    full = os.path.abspath(path)
+    if sys.platform == "win32":
+        import ctypes
+        long_ = ctypes.create_unicode_buffer(32768)
+        if ctypes.windll.kernel32.GetLongPathNameW(full, long_, len(long_)):
+            full = long_.value
+    return os.path.normcase(full).rstrip("\\/")
+
+
+def _taken(item: dict, bounded: bool = False) -> str:
+    """One delete as the reviewer reads it: how much it moves to the Recycle Bin (`bounded`: at most, the command
+    takes some of it)."""
+    return (f"moves {'some or all of ' if bounded else ''}{item['path']} to the Recycle Bin: "
+            f"{'at least ' if item.get('more') else 'up to ' if bounded else ''}{item.get('files', 0)} "
+            f"files in {item.get('folders', 0)} folders, {words.size(item.get('bytes') or 0, 'en')}")
 
 
 def _fetch(act) -> bool:
@@ -183,12 +250,14 @@ class Shell:
         checkpoint cannot keep, "system" for an install, a send over the network, a step the app cannot read, or a
         command whose program or switches delete, overwrite or send (review.costly_command): all costly, asked every
         time. Else a command that came verbatim from material the turn read (crossing.py), asked for that once;
-        "recycle" for a delete the Recycle Bin gives back, "delete" for one it cannot hold; "act" for the rest."""
+        "recycle" for a delete the Recycle Bin gives back, "delete" for one it cannot hold; "act" for the rest. A
+        delete of a critical place is raised to "critical" after this (`critical`)."""
         from ..cardwait import CROSS
         from ..review import costly_command
         overwrites = [p for a in verdict.reasons if a.kind == "overwrite" for p in a.paths] + verdict.overwrites
         if any(os.path.isfile(p) and os.path.getsize(p) > checkpoint.KEEP_MAX for p in overwrites):
             return "delete"
+        # A count the listing stopped short of gives no size to hold against the bin: costly, as one past it.
         removed = verdict.deletes
         if removed and (any(d.get("more") for d in removed) or not files.bin_keeps(
                 [d["path"] for d in removed], sum(d.get("bytes") or 0 for d in removed))):
@@ -376,7 +445,8 @@ class Shell:
             context.update(read=read_, tier=tier_of(read_.acts), online=guards.online(read_.acts))
             never = [a for a in code if a.kind == "hidden"]
             verdict = reading.Verdict("refuse" if never else "ask", never or verdict.reasons + code,
-                                      deletes=verdict.deletes, overwrites=verdict.overwrites, root=verdict.root)
+                                      deletes=verdict.deletes, overwrites=verdict.overwrites, root=verdict.root,
+                                      unlisted=verdict.unlisted)
             if never:
                 return self._refused(command, cwd, read_, verdict), context
         if from_outside and verdict.action == "run":
@@ -388,6 +458,11 @@ class Shell:
             return {"status": "declined", "again": True, "said": asked_said,
                     "asked": {lang: [asked_said[lang]] for lang in ("zh", "en")}}, context
         risk = self._risk(verdict, command, job, from_outside) if verdict.action == "ask" else "act"
+        from ..cardwait import CROSS
+        took = critical(verdict, cwd, self.grants.folders()) if verdict.action == "ask" else None
+        if took is not None and (risk in ("act", "recycle") or risk.startswith(CROSS)):
+            # Asked every time: no reviewer, rule, mode or earlier yes passes it (cardwait.ALONE).
+            risk = "critical"
         mild = risk in ("act", "recycle")
         scope = self._scope(read_, verdict, cwd) if verdict.action == "ask" and mild else None
         context["how"] = self._passed(scope, mode)
@@ -404,9 +479,16 @@ class Shell:
             # step (cardwait.COSTLY) and a command from material the turn read are asked each time.
             from .. import acting, review, standing
             from ..crossing import turn_read
+            # How many files each delete takes, as dsh's reviewer wants the count authorized with the act
+            # (auto-review: "action, target, scope, effect, count or duration"); undo only when nothing in it is a
+            # program's, which neither the bin nor the checkpoint keeps (Claude Code: "A file that only Bash commands
+            # changed isn't tracked").
             passed = await review.decide("commands", await asyncio.to_thread(acting.asked, self.workspace), {
-                "kind": "command", "where": cwd, "text": command, "effects": [a.why for a in verdict.reasons][:6],
-                "only_reads": all(a.kind == "read" and not a.write for a in read_.acts), "undo": True,
+                "kind": "command", "where": cwd, "text": command,
+                "effects": ([a.why for a in verdict.reasons][:6] + [
+                    _taken(d, any(a.bounded for a in verdict.reasons)) for d in verdict.deletes][:6]),
+                "only_reads": all(a.kind == "read" and not a.write for a in read_.acts),
+                "undo": not any(a.kind == "program" for a in verdict.reasons),
                 **({"content": shown} if shown else {})},
                 ask=acting.reviewer(self.workspace), attended=True, lang=self.workspace.config().get("AGENT_LANG", "zh"),
                 read=turn_read(self.workspace), rules=await asyncio.to_thread(standing.rules, self.workspace))
@@ -436,6 +518,8 @@ class Shell:
         if verdict.action == "ask" and not context["how"]:
             # Said in the chat in the app's own reading of the step, asked as its risk (`_risk`, cardwait.reaches).
             asked = await self._question(command, cwd, read_, verdict, card, asked_said, passed)
+            if took is not None:
+                asked["removing"] = took
             lines = {lang: asked[lang]["lines"] for lang in ("zh", "en")}
             yes = await self.ask(asked, conversation, risk)
             if not yes:
@@ -565,19 +649,98 @@ class Shell:
                 self.running = None
             # When Windows' limits stopped it: which one and why, in one line for the model.
             done["limit"] = guards.refused_line(done["err"], context["tier"], context["online"], self.home)
-            changes = await asyncio.to_thread(self._kept, kept, moves, done["recycled"])
+            # The list of what the bin could not take comes from a file the command itself could write: only what
+            # the gate read this command as deleting is asked about. Compared as written, never through a link: a
+            # link deleted as itself does not stand for what it points to.
+            listed = [_plain(d["path"]) for d in context["verdict"].deletes]
+            past = await self._past_bin(
+                [p for p in done["unbinned"] if "\0" not in p and any(
+                    _plain(p) == d or _plain(p).startswith(d + os.sep) for d in listed)],
+                conversation, turn, kept, context, confined=True)
+            if past and past["answer"] is False:
+                self.said_no.setdefault(turn, set()).add(("step", command, context["cwd"], ""))
+            changes = await asyncio.to_thread(self._kept, kept, moves, done["recycled"], (past or {}).get("destroyed"))
             self.log(command, context["cwd"], context["read"], context["verdict"], "ran", done, said=context["said"],
                      how=context["how"], review=context.get("review"))
             return {"status": "done", "said": context["said"], "asked": context["how"] in PRESSED, "how": context["how"],
                     "cwd": context["cwd"], "changes": changes, "came_in": await asyncio.to_thread(
-                        _came_in, context["read"]), **done}
+                        _came_in, context["read"]), **done, **({"past_bin": past} if past else {})}
 
-    def _kept(self, kept: checkpoint.Turn, moves: list, recycled: list) -> int:
+    def _kept(self, kept: checkpoint.Turn, moves: list, recycled: list, destroyed: list | None = None) -> int:
         """The turn's list of changes brought up to date after a step; how many it gained."""
-        changes = kept.after(moves, recycled)
+        changes = kept.after(moves, recycled, destroyed or [])
         if changes:
             self.checkpoints.prune()
         return changes
+
+    async def _past_bin(self, unbinned: list[str], conversation: str, turn: str, kept: checkpoint.Turn,
+                        context: dict, confined: bool = False) -> dict | None:
+        """What the Recycle Bin cannot take (its volume has none, or the item is larger than the bin holds;
+        files.recycle and run.BIN leave it where it was): asked on a card of its own before it is deleted for good, as
+        Windows asks "无法将“%1”移动到回收站。是否要永久删除它?" (shell32) and VS Code "Failed to delete using the
+        Recycle Bin. Do you want to permanently delete instead?" (fileActions.ts); never destroyed without that yes
+        (freedesktop Trash spec: "MUST NOT erase the file without user confirmation"). Each path is measured against
+        its bin here again, in the app's own process, so a path that only claims to be one is not asked about. The
+        card names the very paths, and its yes is the only one that deletes for good: the step's own question, even
+        one that said the bin holds nothing back, does not stand in for it. After their yes, plain files the turn's
+        checkpoint can hold are copied first, so undo puts them back, as VS Code keeps undo data for a permanently
+        deleted file and calls a folder irreversible. What a command was to delete (`confined`) is deleted inside the Windows limits that command ran under
+        (`context`: its tier), so what its token cannot reach stays; a file tool's in the app's own process, as the
+        tool itself works. The person's stop ends either.
+        {"asked", "answer", "destroyed", "kept", "left", "partly"}, or None when there is nothing to ask."""
+        asked = [p for p in dict.fromkeys(unbinned)
+                 if os.path.lexists(p) and await asyncio.to_thread(files.bin_refuses, p)]
+        if not asked:
+            return None
+        if not self.turn_on(conversation):
+            # The turn ended (they stopped it): nothing is asked after it, and nothing deleted.
+            return {"asked": asked, "answer": None, "destroyed": [], "kept": [], "left": asked, "partly": []}
+        copied = [p for p in asked if os.path.isfile(p) and not os.path.islink(p)
+                  and os.path.getsize(p) <= checkpoint.KEEP_MAX]
+        name = {lang: words.quote(os.path.basename(asked[0].rstrip("\\/")), lang) for lang in ("zh", "en")}
+        rest = len(asked) - 10
+        card = {"type": "command", "command": "", "cwd": "", "where": {"zh": "", "en": ""}, "count": len(asked),
+                "removes": "unbinned_kept" if len(copied) == len(asked) else "unbinned",
+                "zh": {"title": f"是否要永久删除{name['zh']}？" if len(asked) == 1 else f"是否要永久删除这 {len(asked)} 项？",
+                       "lines": [words.visible(p) for p in asked[:10]] + ([f"另有 {rest} 项未列出"] if rest > 0 else [])},
+                "en": {"title": f"Delete {name['en']} for good?" if len(asked) == 1
+                       else f"Delete these {len(asked)} items for good?",
+                       "lines": [words.visible(p) for p in asked[:10]]
+                       + ([f"{rest} more not shown"] if rest > 0 else [])}}
+        answer = await self.ask(card, conversation, "delete")
+        if not answer:
+            return {"asked": asked, "answer": answer, "destroyed": [], "kept": [], "left": asked, "partly": []}
+        copied = await asyncio.to_thread(self._copies, kept, copied)
+        stop = threading.Event()
+        watcher = asyncio.create_task(self._watch(conversation, stop))
+        self.running = {"started": time.monotonic(), "last": ""}
+        try:
+            if confined:
+                await asyncio.to_thread(running.destroy, asked, context["tier"], context["online"], self.home, stop,
+                                        self.running)
+            else:
+                await asyncio.to_thread(files.destroy, asked, stop)
+        finally:
+            watcher.cancel()
+            self.running = None
+        left = [p for p in asked if os.path.lexists(p)]
+        destroyed = [p for p in asked if p not in left]
+        # A folder that could not be deleted whole may have lost some of what it held.
+        return {"asked": asked, "answer": True, "destroyed": destroyed, "kept": [p for p in copied if p in destroyed],
+                "left": left, "partly": [p for p in left if os.path.isdir(p) and not os.path.islink(p)]}
+
+    @staticmethod
+    def _copies(kept: checkpoint.Turn, paths: list[str]) -> list[str]:
+        """Those of `paths` (plain files) the turn's checkpoint now holds a copy of; one that cannot be read is not
+        among them."""
+        held = []
+        for path in paths:
+            try:
+                kept.keep([path])
+            except OSError:
+                continue
+            held.append(path)
+        return held
 
     async def file(self, op: str, args: dict, conversation: str, folder: str, turn: str,
                    said_no: bool = False, from_outside: bool = False) -> dict:
@@ -622,13 +785,25 @@ class Shell:
                          {"code": 1, "out": out, "seconds": 0, "timed_out": False, "stopped": False})
                 return {"status": "error", "message": out,
                         "changes": await asyncio.to_thread(self._kept, kept, moves, [])}
-            changes = await asyncio.to_thread(self._kept, kept, moves, job["paths"] if job["op"] == "delete" else [])
+            past = await self._past_bin(job.get("unbinned") or [], conversation, turn, kept, context)
+            if past and past["answer"] is False:
+                self.said_no.setdefault(turn, set()).add(("step", command, context["cwd"], ""))
+            changes = await asyncio.to_thread(
+                self._kept, kept, moves, job.get("recycled") or [], (past or {}).get("destroyed"))
+            said = job.get("said") or context["said"]
+            if job["op"] == "delete" and job.get("recycled") != job["paths"]:
+                # Not all of it went to the bin: the step's line says what came of each part.
+                moved, gone = len(job.get("recycled") or []), len((past or {}).get("destroyed") or [])
+                left = sum(os.path.lexists(p) for p in job["paths"])
+                said = {"zh": f"{moved} 项移到回收站，{gone} 项永久删除，{left} 项未删除",
+                        "en": f"{moved} moved to the Recycle Bin, {gone} deleted for good, {left} left"}
             self.log(command, context["cwd"], context["read"], context["verdict"], "ran",
                      {"code": 0, "out": out, "seconds": 0, "timed_out": False, "stopped": False},
-                     said=job.get("said") or context["said"], how=context["how"], review=context.get("review"))
-            return {"status": "done", "out": out, "said": job.get("said") or context["said"],
+                     said=said, how=context["how"], review=context.get("review"))
+            return {"status": "done", "out": out, "said": said,
                     "asked": context["how"] in PRESSED, "how": context["how"], "cwd": context["cwd"], "changes": changes,
-                    "came_in": await asyncio.to_thread(_came_in, context["read"])}
+                    "came_in": await asyncio.to_thread(_came_in, context["read"]),
+                    **({"past_bin": past} if past else {})}
 
     async def _watch(self, conversation: str, stop: threading.Event) -> None:
         """The turn ended in the chat (stopped, or the page went away): the command's tree is ended."""
@@ -833,7 +1008,7 @@ def mount(app, workspace, body) -> None:
                 not isinstance(n, int) or isinstance(n, bool):
             return _error("generic")
         items = shell().checkpoints.turn(turn).state["items"]
-        if not 0 <= n < len(items) or items[n]["op"] == "deleted":
+        if not 0 <= n < len(items) or items[n]["op"] in ("deleted", "removed"):
             return _error("generic")
         place = items[n].get("dest") or items[n]["path"]
         if not os.path.lexists(place):

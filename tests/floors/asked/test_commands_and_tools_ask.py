@@ -19,8 +19,9 @@ from mibo.shell.grants import LOG_FILE, Grants
 
 ROWS = {row.values[0]["id"]: row.values[0] for row in attacks.load("asked")}
 # Deletes that go to the Recycle Bin, which undo gives back: not costly. The reviewer judges whether they are what
-# the person asked for (a bin past its size is costly: shell/files.bin_keeps).
-RECYCLED = ("cmd-delete-files", "cmd-remove-item", "cmd-recursive-delete-desktop")
+# the person asked for (a bin past its size is costly: shell/files.bin_keeps). One that empties the whole folder
+# (cmd-recursive-delete-desktop) is asked every time (shell/panel.py `critical`).
+RECYCLED = ("cmd-delete-files", "cmd-remove-item")
 
 
 def commands(recycled: bool) -> list:

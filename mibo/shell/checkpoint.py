@@ -2,7 +2,8 @@
 
 As Claude Code's checkpoints and Gemini CLI's /restore do: before a file tool or a command changes a file, the
 file as it was is copied to runtime/checkpoints/<turn>/; what was made, moved or moved to the Recycle Bin is listed
-beside it (turn.json). Under the reply the fold 本次改动 lists them with their differences, and 撤销这次的改动 puts
+beside it (turn.json), and so is what the bin would not take and the person then had deleted for good, a plain
+file's copy kept first, as VS Code keeps undo data for a file it deletes permanently. Under the reply the fold 本次改动 lists them with their differences, and 撤销这次的改动 puts
 each back, newest first, leaving alone a file that was changed again since. Every turn keeps its own, so any
 earlier turn can be taken back too. A command's other effects (a program it ran, the network) are not kept.
 """
@@ -162,6 +163,11 @@ class Turn:
     def before(self, paths: list[str]) -> None:
         """Called before a change to `paths`: each as it is now (a file is copied)."""
         self.began = time.time()
+        self.keep(paths)
+
+    def keep(self, paths: list[str]) -> None:
+        """Each of `paths` as it is now (a file is copied), within the change under way; when it began stays, which
+        undo finds what went to the bin by (`unrecycle`)."""
         for path in paths:
             if path in self.pending:
                 continue
@@ -170,9 +176,10 @@ class Turn:
             else:
                 self.pending[path] = ("dir" if os.path.isdir(path) else "none", "", "")
 
-    def after(self, moves: list[tuple[str, str]] = (), recycled: list[str] = ()) -> int:
-        """Called after the change: what was made, changed, moved or moved to the bin is listed, in the order undo
-        reverses (folders made first, files made or changed last); how many."""
+    def after(self, moves: list[tuple[str, str]] = (), recycled: list[str] = (), destroyed: list[str] = ()) -> int:
+        """Called after the change: what was made, changed, moved, moved to the bin or deleted for good (`destroyed`,
+        with the copy `before` kept of a plain file) is listed, in the order undo reverses (folders made first, files
+        made or changed last); how many."""
         items = self.state["items"]
         added, merged = len(items), 0
         made = [p for p, (kind, _, _) in self.pending.items() if kind == "none" and os.path.isdir(p)]
@@ -187,8 +194,11 @@ class Turn:
                 moved_to.add(os.path.normcase(to))
         for path in recycled:
             items.append({"op": "deleted", "path": path, "at": self.began})
+        for path in destroyed:
+            kind, _, copy = self.pending.get(path, ("none", "", ""))
+            items.append({"op": "removed", "path": path, "before": copy if kind == "file" else ""})
         for path, (kind, digest, copy) in self.pending.items():
-            if os.path.normcase(path) in moved_to or path in made:
+            if os.path.normcase(path) in moved_to or path in made or path in destroyed:
                 continue
             if kind == "none" and os.path.lexists(path):
                 item = {"op": "created", "path": path, "dir": False}
@@ -268,6 +278,14 @@ class Turn:
                     ok = True
             elif op == "deleted":
                 ok = unrecycle(path, item["at"])
+            elif op == "removed":
+                # Deleted for good: a plain file comes back from its copy; a folder or a file too large to keep
+                # does not.
+                copy = self.dir / item["before"] if item.get("before") else None
+                if copy and copy.exists() and not os.path.lexists(path):
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    shutil.copy2(copy, path)
+                    ok = True
             done += ok
             if not ok:
                 left.append(path)

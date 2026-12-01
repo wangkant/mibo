@@ -61,6 +61,12 @@ class Act:
     dest_unresolved: bool = False
     # The places a listing before named, with `raw`, which stand for its items in the plain words.
     listed: list[str] = field(default_factory=list)
+    # A delete that takes some of what it names (a listing something narrows, -Include, -Exclude, -Filter): which
+    # ones is known only as it runs, yet all it could take is known, and it is listed by that.
+    bounded: bool = False
+    # A delete of the items a listing handed down, known when the command was read: the places it listed. Its
+    # paths are those items, taken as written, not as patterns.
+    listing: list[str] | None = None
     # A program run by its own file (paths[0]): its arguments as written, for the person's always-allow rules.
     args: list[str] | None = None
 

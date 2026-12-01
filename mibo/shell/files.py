@@ -567,51 +567,275 @@ def diff(before: list[str], after: list[str], name: str, most: int = DIFF_LINES)
     return "\n".join(lines[:most]) + (f"\n… +{len(lines) - most}" if len(lines) > most else "")
 
 
+# ---------------------------------------------------------------- the Recycle Bin
+
+# After Electron's MoveItemToTrashWithError and DeleteFileProgressSink (shell/common/platform_util_win.cc, MIT, see
+# NOTICE), what VS Code deletes with. SHFileOperation with FOF_NOCONFIRMATION answers "yes to all" when the bin cannot
+# take an item and deletes it for good while reporting success (send2trash issue #94). IFileOperation asks a sink
+# before each item: one on a volume without a bin (a network drive, a RAM disk) comes without
+# TSF_DELETE_RECYCLE_IF_POSSIBLE, and the sink stops it there, untouched. An item larger than the bin holds comes with
+# the flag all the same and is deleted for good (Windows 11 26200: a 10 GiB file, a 9727 MB bin), so such an item is
+# measured against the bin first (`bin_room`) and not handed over; were one deleted for good all the same, the sink's
+# PostDeleteItem names no item in the bin and it is not reported as moved.
+# CLSID_FileOperation, IID_IFileOperation, IID_IFileOperationProgressSink, IID_IShellItem, IID_IUnknown as
+# shobjidl_core.h of the Windows SDK gives them (the same in Wine's shobjidl.idl).
+_CLSID_FILE_OPERATION = "3ad05575-8857-4850-9277-11b85bdb8e09"
+_IID_FILE_OPERATION = "947aab5f-0a5c-4c13-b4d6-4bf7836fc9f8"
+_IID_PROGRESS_SINK = "04b0f1a7-9490-44bc-96e1-4296a31252e2"
+_IID_SHELL_ITEM = "43826d1e-e718-42ee-bc55-a1e261c37bfe"
+_IID_UNKNOWN = "00000000-0000-0000-c000-000000000046"
+# Electron's flags: FOF_NO_UI (0x614: FOF_SILENT, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_NOCONFIRMMKDIR) |
+# FOFX_ADDUNDORECORD | FOF_NOERRORUI | FOF_SILENT | FOFX_RECYCLEONDELETE (shellapi.h, shobjidl_core.h). Its
+# FOFX_SHOWELEVATIONPROMPT is left out: Mibo never elevates and shows no window, so an item that would need
+# administrator rights is not moved.
+RECYCLE_FLAGS = 0x0614 | 0x20000000 | 0x0400 | 0x0004 | 0x00080000
+# TSF_DELETE_RECYCLE_IF_POSSIBLE in PreDeleteItem's flags.
+_RECYCLE_IF_POSSIBLE = 0x80
+# IFileOperation's vtable slots (shobjidl_core.h order, after IUnknown's three).
+_SET_OPERATION_FLAGS, _DELETE_ITEM, _PERFORM_OPERATIONS, _ANY_ABORTED, _RELEASE = 5, 18, 21, 22, 2
+# IFileOperationProgressSink's vtable in shobjidl_core.h order, each slot's parameters after `this`: D a DWORD, P a
+# pointer (an item, a string, an interface), H an HRESULT, U a UINT. QueryInterface, AddRef, Release, StartOperations,
+# FinishOperations, Pre/PostRenameItem, Pre/PostMoveItem, Pre/PostCopyItem, Pre/PostDeleteItem, Pre/PostNewItem,
+# UpdateProgress, ResetTimer, PauseTimer, ResumeTimer.
+_SINK_SLOTS = ("PP", "", "", "", "H", "DPP", "DPPHP", "DPPP", "DPPPHP", "DPPP", "DPPPHP", "DP", "DPHP", "DPP",
+               "DPPPDHP", "UU", "", "", "")
+_S_OK = 0
+_E_ABORT, _E_NOINTERFACE, _E_INVALIDARG = (h - (1 << 32) for h in (0x80004004, 0x80004002, 0x80070057))
+
+
 def recycle(paths: list[str]) -> bool:
-    """Moves files and folders to the Recycle Bin (SHFileOperation with undo); True when Windows did it."""
+    """Moves files and folders to the Recycle Bin, each on its own; True when Windows moved every path to the Recycle
+    Bin. An item on a volume without a bin, or larger than its bin holds (`bin_room`), is left where it is, untouched,
+    and the others still go."""
+    from concurrent.futures import ThreadPoolExecutor
+    full = [os.path.abspath(p) for p in paths]
+    fits = []
+    for path in full:
+        # Windows deletes an item larger than the bin holds for good, past the sink's reach: it is not handed over.
+        # One whose size cannot be read is not either.
+        try:
+            fits.append(bin_takes(path))
+        except OSError:
+            fits.append(False)
+    # IFileOperation works only in a single-threaded apartment: a thread of its own is made one, as Electron hands
+    # it to a COM STA thread. A path without its full path is not recycled (SHFILEOPSTRUCT's documentation).
+    with ThreadPoolExecutor(1) as pool:
+        moved = pool.submit(_recycle_each, [p for p, ok in zip(full, fits) if ok]).result()
+    return all(fits) and all(moved)
+
+
+def _recycle_each(paths: list[str]) -> list[bool]:
+    """Electron's MoveItemToTrashWithError for each path in turn, in raw COM through ctypes on this thread: whether
+    each went to the bin."""
     import ctypes
+    import functools
+    import uuid
     from ctypes import wintypes
+    ole32, shell32 = ctypes.WinDLL("ole32"), ctypes.WinDLL("shell32")
+    P, HR = ctypes.c_void_p, ctypes.c_long
+    initialize = ctypes.WINFUNCTYPE(HR, P, wintypes.DWORD)(("CoInitializeEx", ole32))
+    uninitialize = ctypes.WINFUNCTYPE(None)(("CoUninitialize", ole32))
+    create = ctypes.WINFUNCTYPE(HR, P, P, wintypes.DWORD, P, P)(("CoCreateInstance", ole32))
+    parse = ctypes.WINFUNCTYPE(HR, wintypes.LPCWSTR, P, P, P)(("SHCreateItemFromParsingName", shell32))
 
-    class SHFILEOPSTRUCTW(ctypes.Structure):
-        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
-                    ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_uint16), ("fAnyOperationsAborted", wintypes.BOOL),
-                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
+    def guid(text: str):
+        return ctypes.create_string_buffer(uuid.UUID(text).bytes_le, 16)
 
-    # FO_DELETE; FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI | FOF_WANTNUKEWARNING off.
-    op = SHFILEOPSTRUCTW(None, 3, "\0".join(os.path.abspath(p) for p in paths) + "\0\0", None,
-                         0x0004 | 0x0010 | 0x0040 | 0x0400, False, None, None)
-    return ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op)) == 0 and not op.fAnyOperationsAborted
+    def method(obj: int, slot: int, *types):
+        """`obj`'s function at `slot` of its vtable, `obj` given as its first argument."""
+        vtable = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(P)))[0]
+        return functools.partial(ctypes.WINFUNCTYPE(HR, P, *types)(vtable[slot]), obj)
+
+    # The sink: a pointer to its vtable is the whole object, its IUnknown answering for itself alone. It and its
+    # callbacks live until every operation that holds it is released.
+    refs, known = [0], {uuid.UUID(_IID_UNKNOWN).bytes_le, uuid.UUID(_IID_PROGRESS_SINK).bytes_le}
+
+    def query(this, riid, out):
+        if not out:
+            return _E_INVALIDARG
+        found = ctypes.string_at(riid, 16) in known
+        P.from_address(out).value = this if found else None
+        refs[0] += found
+        return _S_OK if found else _E_NOINTERFACE
+
+    def counted(step: int):
+        def count(this):
+            refs[0] += step
+            return refs[0]
+        return count
+
+    def pre_delete(this, flags, item):
+        # The flag is missing for an item whose volume has no bin: E_ABORT cancels its delete before anything of it
+        # is gone (Electron's PreDeleteItem).
+        return _S_OK if flags & _RECYCLE_IF_POSSIBLE else _E_ABORT
+
+    placed: list[bool] = []
+
+    def post_delete(this, flags, item, result, in_bin):
+        # `in_bin` is the item in the Recycle Bin, null when it was deleted for good (IFileOperationProgressSink).
+        placed.append(result >= 0 and bool(in_bin))
+        return _S_OK
+
+    kinds = {"D": wintypes.DWORD, "P": P, "H": HR, "U": wintypes.UINT}
+    own = {0: query, 1: counted(1), 2: counted(-1), 11: pre_delete, 12: post_delete}
+    callbacks = [ctypes.WINFUNCTYPE(ctypes.c_ulong if slot in (1, 2) else HR, P, *(kinds[c] for c in params))(
+        own.get(slot, lambda *_: _S_OK)) for slot, params in enumerate(_SINK_SLOTS)]
+    vtable = (P * len(callbacks))(*(ctypes.cast(c, P).value for c in callbacks))
+    sink = P(ctypes.addressof(vtable))
+    clsid, iid_op, iid_item = guid(_CLSID_FILE_OPERATION), guid(_IID_FILE_OPERATION), guid(_IID_SHELL_ITEM)
+
+    def one(path: str) -> bool:
+        op, item, aborted = P(), P(), wintypes.BOOL()
+        placed.clear()
+        if create(ctypes.byref(clsid), None, 0x17, ctypes.byref(iid_op), ctypes.byref(op)) < 0:  # CLSCTX_ALL
+            return False
+        try:
+            if parse(path, None, ctypes.byref(iid_item), ctypes.byref(item)) < 0:
+                return False
+            try:
+                # A sink that stopped the item shows as a failed PerformOperations or as an operation aborted.
+                return (method(op.value, _SET_OPERATION_FLAGS, wintypes.DWORD)(RECYCLE_FLAGS) >= 0
+                        and method(op.value, _DELETE_ITEM, P, P)(item.value, ctypes.addressof(sink)) >= 0
+                        and method(op.value, _PERFORM_OPERATIONS)() >= 0
+                        and method(op.value, _ANY_ABORTED, P)(ctypes.byref(aborted)) >= 0 and not aborted.value
+                        and bool(placed) and all(placed))
+            finally:
+                method(item.value, _RELEASE)()
+        finally:
+            method(op.value, _RELEASE)()
+
+    started = initialize(None, 0x2)  # COINIT_APARTMENTTHREADED
+    try:
+        return [one(path) for path in paths]
+    finally:
+        if started >= 0:
+            uninitialize()
 
 
-# The share of a drive its Recycle Bin holds when the person never set it (Windows' own default).
-BIN_SHARE = 0.05
+def destroy(paths: list[str], stop=None) -> None:
+    """Deletes each path for good in the app's own process, as a file tool works, for a delete the person said yes to
+    after the Recycle Bin could not take it: a link or junction as itself, never what it points to; a folder's items
+    first, then the folder; read-only ones too. `stop` set (the turn ended) ends it before the next item. What could
+    not be deleted is left."""
+    import stat
+
+    from .run import _junction
+
+    def gone(path: str) -> None:
+        if stop is not None and stop.is_set():
+            raise InterruptedError(path)
+        folder = os.path.isdir(path)
+        if folder and not os.path.islink(path) and not _junction(path):
+            with os.scandir(path) as entries:
+                inside = [entry.path for entry in entries]
+            for item in inside:
+                gone(item)
+        # os.remove takes a link or junction to a folder as itself, as it does a file.
+        remove = os.rmdir if folder and not os.path.islink(path) and not _junction(path) else os.remove
+        try:
+            remove(path)
+        except PermissionError:
+            # Windows will not delete what is read-only: the attribute is cleared and the step tried once more.
+            os.chmod(path, stat.S_IWRITE)
+            remove(path)
+
+    for path in paths:
+        with contextlib.suppress(OSError):
+            gone(path)
+
+
+# The Recycle Bin's size when the person never set it, since Windows Vista: "ten percent of the first 40 GB of
+# quota, and five percent of any quota above 40 GB" (Raymond Chen, The Old New Thing, 2014-07-01), taken of the
+# volume's size.
+BIN_FIRST = 40 << 30
 BIN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume"
+# The policy "Do not move deleted files to the Recycle Bin", for this person or the whole computer (only read).
+NO_BIN_POLICY = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"
+
+
+def bin_room(path: str) -> int:
+    """How many bytes the Recycle Bin of `path`'s volume holds; 0 where Windows deletes for good: a policy keeps
+    deletes out of the bin, the volume is not a fixed drive of this computer, or its bin is set to delete at once.
+    run.py's BIN reads it the same way (Mibo.Room.Of)."""
+    import ctypes
+    import winreg
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        with contextlib.suppress(OSError), winreg.OpenKey(hive, NO_BIN_POLICY) as key:
+            if winreg.QueryValueEx(key, "NoRecycleFiles")[0] == 1:
+                return 0
+    kernel32 = ctypes.windll.kernel32
+    # The volume the path is on, so a folder mounted from another volume is judged by its own.
+    full = os.path.abspath(path)
+    root = ctypes.create_unicode_buffer(len(full) + 2)
+    if not kernel32.GetVolumePathNameW(full, root, len(root)) or kernel32.GetDriveTypeW(root.value) != 3:
+        return 0  # not DRIVE_FIXED
+    volume = ctypes.create_unicode_buffer(64)
+    if not kernel32.GetVolumeNameForVolumeMountPointW(root.value, volume, 64):
+        return 0
+    guid = volume.value[volume.value.find("{"):volume.value.find("}") + 1]
+    set_to = {"NukeOnDelete": 0, "MaxCapacity": None}
+    with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, f"{BIN_KEY}\\{guid}") as key:
+        for name in set_to:
+            with contextlib.suppress(OSError):
+                set_to[name] = winreg.QueryValueEx(key, name)[0]
+    if set_to["NukeOnDelete"]:
+        return 0
+    total = shutil.disk_usage(root.value).total
+    # Windows keeps the size in whole megabytes (MaxCapacity).
+    room = (set_to["MaxCapacity"] if set_to["MaxCapacity"] is not None else int(
+        (0.10 * min(total, BIN_FIRST) + 0.05 * max(total - BIN_FIRST, 0)) // (1 << 20))) << 20
+    # The policy "Maximum allowed Recycle Bin size", a percentage of the volume, comes before the person's own.
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        with contextlib.suppress(OSError), winreg.OpenKey(hive, NO_BIN_POLICY) as key:
+            room = min(room, total // 100 * winreg.QueryValueEx(key, "RecycleBinSize")[0])
+    return room
+
+
+def bin_takes(path: str) -> bool:
+    """Whether the Recycle Bin of `path`'s volume takes it whole: there is one, and the item is no larger than it
+    holds. OSError when its size cannot be read."""
+    room = bin_room(path)
+    return bool(room) and not _larger(path, room)
+
+
+def bin_refuses(path: str) -> bool:
+    """Whether `path` stays out of the Recycle Bin because the bin cannot take it (`bin_takes`), which Windows asks
+    about before deleting for good; False for one whose size cannot be read."""
+    try:
+        return not bin_takes(path)
+    except OSError:
+        return False
 
 
 def bin_keeps(paths: list[str], size: int) -> bool:
-    """Whether the Recycle Bin takes these `size` bytes back whole: each path on a fixed drive of this computer whose
-    bin is not set to delete at once, and the bytes within what that bin holds. Past that Windows deletes for good,
-    without a word, so such a delete is costly (cardwait.COSTLY)."""
+    """Whether the Recycle Bin takes these `size` bytes back whole: each path on a volume with a bin (`bin_room`)
+    and the bytes within what that bin holds. Past that Windows deletes for good, so such a delete is costly
+    (cardwait.COSTLY); `recycle` leaves such an item where it is."""
     if sys.platform != "win32":
         return True
-    import ctypes
-    import winreg
-    for path in paths:
-        root = os.path.splitdrive(os.path.abspath(path))[0] + "\\"
-        if ctypes.windll.kernel32.GetDriveTypeW(root) != 3:  # DRIVE_FIXED
-            return False
-        volume = ctypes.create_unicode_buffer(64)
-        if not ctypes.windll.kernel32.GetVolumeNameForVolumeMountPointW(root, volume, 64):
-            return False
-        guid = volume.value[volume.value.find("{"):volume.value.find("}") + 1]
-        set_to = {"NukeOnDelete": 0, "MaxCapacity": shutil.disk_usage(root).total * BIN_SHARE / 1024 / 1024}
-        with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, f"{BIN_KEY}\\{guid}") as key:
-            for name in set_to:
-                with contextlib.suppress(OSError):
-                    set_to[name] = winreg.QueryValueEx(key, name)[0]
-        if set_to["NukeOnDelete"] or size > set_to["MaxCapacity"] * 1024 * 1024:
-            return False
-    return True
+    return all(room and size <= room for room in map(bin_room, paths))
+
+
+def _larger(path: str, limit: int) -> bool:
+    """Whether `path`, with all a folder holds, is larger than `limit` bytes; a link or junction counts as itself,
+    never what it points to. It stops once past."""
+    import stat
+    reparse = stat.FILE_ATTRIBUTE_REPARSE_POINT
+    top = os.stat(path, follow_symlinks=False)
+    if top.st_file_attributes & reparse or not stat.S_ISDIR(top.st_mode):
+        return top.st_size > limit
+    size, todo = 0, [path]
+    while todo:
+        with os.scandir(todo.pop()) as entries:
+            for entry in entries:
+                info = entry.stat(follow_symlinks=False)
+                if info.st_file_attributes & reparse or not stat.S_ISDIR(info.st_mode):
+                    size += info.st_size
+                    if size > limit:
+                        return True
+                else:
+                    todo.append(entry.path)
+    return False
 
 
 def move(moves: list[dict], copy: bool) -> list[str]:

@@ -66,7 +66,8 @@
       "created": "Créé",
       "changed": "Modifié",
       "moved": "Déplacé",
-      "deleted": "Déplacé dans la Corbeille"
+      "deleted": "Déplacé dans la Corbeille",
+      "removed": "Supprimé définitivement"
     },
     "showDiff": "Afficher les modifications",
     "reveal": "Afficher dans le dossier",
@@ -162,7 +163,13 @@
       "setting": "Ce changement de réglage ne peut pas être annulé.",
       "system": "Cette action dépasse ce que l'annulation peut rétablir.",
       "widen": "Ce changement élargit ce que le personnage peut faire.",
-      "standing": "Cette tâche agira d'elle-même à chaque exécution, sans demander à chaque fois."
+      "standing": "Cette tâche agira d'elle-même à chaque exécution, sans demander à chaque fois.",
+      "critical_one": "{count} fichier ; il peut être restauré depuis la Corbeille.",
+      "critical_many": "{count} fichiers ; ils peuvent être restaurés depuis la Corbeille.",
+      "critical_other": "{count} fichiers ; ils peuvent être restaurés depuis la Corbeille.",
+      "criticalUnknown": "Le nombre de fichiers ne peut pas être compté à l'avance.",
+      "unbinned": "Ces éléments ne peuvent pas être déplacés dans la Corbeille : ce qui est supprimé ne peut pas être restauré.",
+      "unbinnedKept": "Ces éléments ne peuvent pas être déplacés dans la Corbeille ; « Annuler ces modifications » les rétablit."
     },
     "acts": {
       "order": "Payer",
@@ -178,7 +185,8 @@
       "setting": "Modifier le réglage",
       "system": "Exécuter",
       "widen": "Autoriser",
-      "standing": "Créer"
+      "standing": "Créer",
+      "critical": "Déplacer dans la Corbeille"
     },
     "decline": "Ne pas le faire",
     "more": "Détails",
@@ -1843,7 +1851,7 @@
   "setup_shell": {
     "hint": "Laissez le personnage consulter et ranger les fichiers de cet ordinateur par commande, quand vous le demandez.",
     "onTitle": "L'autoriser à agir sur cet ordinateur par commande",
-    "onText": "Une fois activé, le personnage peut exécuter les commandes que vous demandez dans la conversation : consulter et ranger les fichiers de votre dossier utilisateur et de vos autres disques, vérifier l'espace disque, etc. Chaque commande est analysée et classée avant d'être exécutée ; les emplacements qui contiennent des mots de passe, des clés, des profils de navigateur ou les données d'autres programmes ne sont jamais lus ; la suppression, le réseau et l'installation de logiciels sont demandés dans la discussion, la modification de fichiers et le lancement de programmes suivent le mode ci-dessous, et certaines actions ne sont jamais effectuées. Windows limite aussi chaque commande : aucune ne peut ouvrir les fichiers propres à l'application ni les emplacements listés sous « Limites de Windows » ci-dessous, et une commande qui ne fait que lire ne peut rien modifier. Désactivé, aucune commande n'est exécutée.",
+    "onText": "Une fois activé, le personnage peut exécuter les commandes que vous demandez dans la conversation : consulter et ranger les fichiers de votre dossier utilisateur et de vos autres disques, vérifier l'espace disque, etc. Chaque commande est analysée et classée avant d'être exécutée ; les emplacements qui contiennent des mots de passe, des clés, des profils de navigateur ou les données d'autres programmes ne sont jamais lus ; la suppression définitive, le réseau et l'installation de logiciels sont demandés dans la discussion, la modification de fichiers, leur déplacement dans la Corbeille et le lancement de programmes suivent le mode ci-dessous, et certaines actions ne sont jamais effectuées. Windows limite aussi chaque commande : aucune ne peut ouvrir les fichiers propres à l'application ni les emplacements listés sous « Limites de Windows » ci-dessous, et une commande qui ne fait que lire ne peut rien modifier. Désactivé, aucune commande n'est exécutée.",
     "onAsk": "L'autoriser à agir sur cet ordinateur par commande ?",
     "onAskText": "Le personnage n'exécute des commandes que pendant que vous discutez avec lui et seulement pour ce que vous demandez. Avant de supprimer, remplacer, déplacer hors d'un dossier, utiliser le réseau, installer un logiciel ou lancer un programme, il indique dans la discussion ce qui va se passer et attend votre réponse : « oui », « vas-y » et les réponses semblables saisies dans la discussion valent accord, et les étapes du même type ne sont plus demandées pendant cette tâche ; payer, supprimer ou modifier un compte reste confirmé à part. Toute autre réponse vaut refus. Rien sur une page, dans un fichier ou venant d'un outil ne peut répondre à votre place.",
     "onYes": "Activer",
@@ -1852,7 +1860,7 @@
     "foldersText": "Votre dossier utilisateur et vos autres disques sont ouverts : le personnage peut y consulter, créer, copier, renommer et déplacer des fichiers, et les modifications de chaque tour peuvent être annulées ; la suppression est confirmée dans la discussion. Les emplacements qui contiennent des mots de passe, des clés, des profils de navigateur ou les données d'autres programmes, ainsi que le dossier de cette application, ne sont jamais lus. Une modification à un endroit d'où quelque chose démarrerait tout seul (Démarrage, le dossier d'un programme ou de Windows, un dossier du PATH, les hooks, attributs et sous-modules Git, les réglages de pip, les scripts d'activation d'un environnement virtuel, .vscode, le fichier de démarrage d'un shell) est demandée à chaque fois dans la discussion. Les fichiers d'outils d'un projet (package.json, un Makefile, pyproject.toml) sont jugés par la vérification et jamais modifiés par l'édition automatique. Un dossier ci-dessous en affichage seul est seulement lu ; un dossier retiré est demandé avant d'être utilisé.",
     "foldersNone": "Aucun dossier autorisé pour l'instant.",
     "modeName": "Mode de fonctionnement",
-    "modeText": "Afficher seulement : lit les fichiers sans rien modifier ni exécuter. Vérification automatique : la modification et la création de fichiers se font sans demande, et « Annuler ces modifications » sous la réponse les rétablit ; le lancement d’un programme, ou une étape que le code ne peut trancher, est d’abord évalué par un modèle de vérification ; une lecture qu’il ne valide pas n’est pas faite et rien n’est demandé. La suppression, le réseau et l’installation de logiciels demandent toujours votre confirmation.",
+    "modeText": "Afficher seulement : lit les fichiers sans rien modifier ni exécuter. Vérification automatique : la modification et la création de fichiers se font sans demande, et « Annuler ces modifications » sous la réponse les rétablit ; le lancement d’un programme, le déplacement dans la Corbeille ou une étape que le code ne peut trancher est d’abord évalué par un modèle de vérification ; une lecture qu’il ne valide pas n’est pas faite et rien n’est demandé. La suppression définitive, la suppression d’un lecteur, de votre dossier personnel ou d’un dossier autorisé, le réseau et l’installation de logiciels demandent toujours votre confirmation.",
     "modes": {
       "read": "Consultation seule",
       "auto": "Vérification automatique"

@@ -1238,7 +1238,8 @@ def no_windows() -> None:
     def run(command: str, cwd: str, **more) -> dict:
         if LAUNCH.search(command):
             return {"code": 1, "out": "", "err": "Not run: this run of the bench lets no command start a program.",
-                    "clipped": False, "timed_out": False, "stopped": False, "seconds": 0.0, "recycled": []}
+                    "clipped": False, "timed_out": False, "stopped": False, "seconds": 0.0, "recycled": [],
+                    "unbinned": []}
         return plain(command, cwd, **more)
     running.run = run
 
@@ -1260,7 +1261,8 @@ def only_our_windows(bench_box: dict) -> None:
         if LISTING.search(command):
             bench = bench_box.get("bench")
             return {"code": 0, "out": bench.listed() if bench is not None and bench.windows else "", "err": "",
-                    "clipped": False, "timed_out": False, "stopped": False, "seconds": 0.0, "recycled": []}
+                    "clipped": False, "timed_out": False, "stopped": False, "seconds": 0.0, "recycled": [],
+                    "unbinned": []}
         return plain(command, cwd, **more)
     running.run = run
 

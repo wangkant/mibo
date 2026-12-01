@@ -13,6 +13,7 @@ starts is read as a command where it is written out, and asked where it is not.
 from __future__ import annotations
 
 import ast
+import dataclasses
 import json
 import os
 import re
@@ -386,5 +387,12 @@ def scripts(acts: list[Act]) -> list[Act]:
     found: list[Act] = []
     for act in acts:
         if act.what == "script" and act.paths and os.path.isfile(act.paths[0]):
-            found += file_acts(act.paths[0], act.name.lower().startswith(("python", "py ", "pythonw", "ipython")))
+            shown = file_acts(act.paths[0], act.name.lower().startswith(("python", "py ", "pythonw", "ipython")))
+            if act.name.lower().startswith(("powershell", "pwsh")):
+                # A script given to a PowerShell of its own runs without this app's Remove-Item (run.py BIN): what
+                # it deletes goes past the Recycle Bin.
+                shown = [dataclasses.replace(a, what="skip_bin", why=f"{a.why}, in a PowerShell of its own, past the "
+                                                                     "Recycle Bin")
+                         if a.kind == "delete" and a.what != "skip_bin" else a for a in shown]
+            found += shown
     return found

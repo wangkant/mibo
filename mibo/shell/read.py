@@ -145,6 +145,8 @@ class Verdict:
     root: str = ""
     # For "folder": the folder must be one that may be changed, not only read.
     write: bool = False
+    # A delete whose files could not all be listed first: computed or narrowed places, or too many matches.
+    unlisted: bool = False
 
 
 @functools.lru_cache(maxsize=1)
@@ -281,6 +283,10 @@ def _targets(act: Act) -> list[str] | None:
     found: list[str] = []
     for glob in act.globs:
         found += _matches(glob) if _wild(glob) else [glob]
+        if "[" in glob and os.path.lexists(glob):
+            # A name with [ in it is a pattern to -Path and itself to -LiteralPath, a file tool and a working folder:
+            # the item of that very name counts too.
+            found.append(glob)
     found = _outermost([p for p in dict.fromkeys(found) if os.path.lexists(p)])
     return found if len(found) <= LIST_MOST else None
 
@@ -384,9 +390,21 @@ def _listed_changes(acts: list[Act], verdict: Verdict) -> list[Act]:
     verdict; asks for those with more items than can be listed first."""
     asks = []
     for act in acts:
-        if act.unresolved or act.kind not in ("delete", "change", "overwrite"):
+        # A delete from a listing something narrows (-Filter, Where-Object), or by a pattern with -Include or
+        # -Exclude, takes some of what the listing or the pattern names: it is listed by all it could take.
+        if act.kind == "delete" and act.unresolved and not act.bounded:
+            verdict.unlisted = True
+        if (act.unresolved and not act.bounded) or act.kind not in ("delete", "change", "overwrite"):
             continue
-        found = _targets(act) if act.wild else list(act.paths)
+        if act.listing is not None:
+            # A listing's items are paths as written: a name with [ in it is no pattern.
+            found = _outermost([p for p in act.paths if os.path.lexists(p)])
+        else:
+            found = _targets(act) if act.wild else list(act.paths)
+        if act.kind == "delete" and (found is None or (not found and any("[" in g for g in act.globs))):
+            # More than can be listed, or a name with [ in it read as a pattern that matched nothing though the
+            # item may be there (a folder named "[Docs]", a -LiteralPath).
+            verdict.unlisted = True
         if found is None:
             asks.append(Act("unknown", "unresolved", f"{act.why}, over more files than can be listed first",
                             paths=act.paths))

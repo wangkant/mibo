@@ -86,18 +86,173 @@ WRAP = ("& {{\n{command}\n}} 2>&1 | ForEach-Object {{ if ($_ -is [System.Managem
         "| Out-String -Width 2048 -Stream | ForEach-Object {{ $__out.WriteLine($_.TrimEnd()) }}\n"
         "if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}\n")
 # Remove-Item as the Recycle Bin: a function comes before the cmdlet, and the aliases rm, del, ri and rd reach it
-# too. Each item goes to the bin by Windows' own SHFileOperation with undo, silent and without an error dialog (as
-# files.recycle does; FileSystem.DeleteFile would show one on screen for a file in use), a link is removed as
-# itself, and each path moved is written to $__bin for the turn's list of changes (checkpoint.py). The type is
-# compiled while the PowerShell waits, so a delete does not wait for it.
-BIN = r"""Add-Type -Namespace Mibo -Name Bin -MemberDefinition @'
-[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-public struct Op { public IntPtr hwnd; public uint wFunc; public string pFrom; public string pTo; public ushort fFlags;
-  public bool fAnyOperationsAborted; public IntPtr hNameMappings; public string lpszProgressTitle; }
-[DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperationW(ref Op op);
-public static bool Recycle(string path) { var op = new Op(); op.wFunc = 3; op.pFrom = path + "\0\0";
-  op.fFlags = 0x0004 | 0x0010 | 0x0040 | 0x0400; return SHFileOperationW(ref op) == 0 && !op.fAnyOperationsAborted; }
+# too. Each item goes to the bin as files.recycle sends it, after Electron's MoveItemToTrashWithError and
+# DeleteFileProgressSink (shell/common/platform_util_win.cc, MIT, see NOTICE): IFileOperation with Electron's flags
+# less FOFX_SHOWELEVATIONPROMPT (Mibo never elevates and shows no window), silent and without an error dialog
+# (FileSystem.DeleteFile would show one on screen for a file in use), a sink whose PreDeleteItem stops an item whose
+# volume has no bin before anything of it is gone, and whose PostDeleteItem tells an item in the bin from one deleted
+# for good. An item larger than its bin holds, which Windows deletes for good past the sink, is not handed over (Room,
+# as files.bin_room and files._larger). It runs on PowerShell's own thread, a single-threaded apartment as
+# IFileOperation needs (Windows PowerShell's default since 3.0). A link is removed as itself; each path moved is
+# written to $__bin for the turn's list of changes (checkpoint.py), each one the bin cannot take (no bin on its
+# volume, or larger than the bin holds) and left as it was to $__nobin; one not moved because it is in use or out of
+# the command's reach is an error and no more. The types are compiled while the PowerShell waits, so a delete does
+# not wait for them.
+BIN = r"""Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32;
+namespace Mibo {
+// IFileOperationProgressSink and IFileOperation as shobjidl_core.h orders them; only the slots used are spelled out.
+[ComImport, Guid("04b0f1a7-9490-44bc-96e1-4296a31252e2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IFileOperationProgressSink {
+  [PreserveSig] int StartOperations(); [PreserveSig] int FinishOperations(int hr);
+  [PreserveSig] int PreRenameItem(uint flags, IntPtr item, IntPtr name);
+  [PreserveSig] int PostRenameItem(uint flags, IntPtr item, IntPtr name, int hr, IntPtr created);
+  [PreserveSig] int PreMoveItem(uint flags, IntPtr item, IntPtr folder, IntPtr name);
+  [PreserveSig] int PostMoveItem(uint flags, IntPtr item, IntPtr folder, IntPtr name, int hr, IntPtr created);
+  [PreserveSig] int PreCopyItem(uint flags, IntPtr item, IntPtr folder, IntPtr name);
+  [PreserveSig] int PostCopyItem(uint flags, IntPtr item, IntPtr folder, IntPtr name, int hr, IntPtr created);
+  [PreserveSig] int PreDeleteItem(uint flags, IntPtr item);
+  [PreserveSig] int PostDeleteItem(uint flags, IntPtr item, int hr, IntPtr created);
+  [PreserveSig] int PreNewItem(uint flags, IntPtr folder, IntPtr name);
+  [PreserveSig] int PostNewItem(uint flags, IntPtr folder, IntPtr name, IntPtr template, uint attributes, int hr,
+    IntPtr item);
+  [PreserveSig] int UpdateProgress(uint total, uint done); [PreserveSig] int ResetTimer();
+  [PreserveSig] int PauseTimer(); [PreserveSig] int ResumeTimer();
+}
+[ComImport, Guid("947aab5f-0a5c-4c13-b4d6-4bf7836fc9f8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IFileOperation {
+  void Advise(); void Unadvise(); [PreserveSig] int SetOperationFlags(uint flags); void SetProgressMessage();
+  void SetProgressDialog(); void SetProperties(); void SetOwnerWindow(); void ApplyPropertiesToItem();
+  void ApplyPropertiesToItems(); void RenameItem(); void RenameItems(); void MoveItem(); void MoveItems();
+  void CopyItem(); void CopyItems(); [PreserveSig] int DeleteItem(IntPtr item, IFileOperationProgressSink sink);
+  void DeleteItems(); void NewItem(); [PreserveSig] int PerformOperations();
+  [PreserveSig] int GetAnyOperationsAborted(out int aborted);
+}
+public class Sink : IFileOperationProgressSink {
+  public bool Placed, Refused;
+  // TSF_DELETE_RECYCLE_IF_POSSIBLE is missing for an item whose volume has no bin: E_ABORT cancels its delete.
+  public int PreDeleteItem(uint flags, IntPtr item) {
+    if ((flags & 0x80) != 0) { return 0; }
+    Refused = true; return unchecked((int)0x80004004); }
+  // `created` is the item in the Recycle Bin, null when it was deleted for good.
+  public int PostDeleteItem(uint flags, IntPtr item, int hr, IntPtr created) {
+    Placed = hr >= 0 && created != IntPtr.Zero; return 0; }
+  public int StartOperations() { return 0; } public int FinishOperations(int hr) { return 0; }
+  public int PreRenameItem(uint flags, IntPtr item, IntPtr name) { return 0; }
+  public int PostRenameItem(uint flags, IntPtr item, IntPtr name, int hr, IntPtr created) { return 0; }
+  public int PreMoveItem(uint flags, IntPtr item, IntPtr folder, IntPtr name) { return 0; }
+  public int PostMoveItem(uint flags, IntPtr item, IntPtr folder, IntPtr name, int hr, IntPtr created) { return 0; }
+  public int PreCopyItem(uint flags, IntPtr item, IntPtr folder, IntPtr name) { return 0; }
+  public int PostCopyItem(uint flags, IntPtr item, IntPtr folder, IntPtr name, int hr, IntPtr created) { return 0; }
+  public int PreNewItem(uint flags, IntPtr folder, IntPtr name) { return 0; }
+  public int PostNewItem(uint flags, IntPtr folder, IntPtr name, IntPtr template, uint attributes, int hr,
+    IntPtr item) { return 0; }
+  public int UpdateProgress(uint total, uint done) { return 0; } public int ResetTimer() { return 0; }
+  public int PauseTimer() { return 0; } public int ResumeTimer() { return 0; }
+}
+// How many bytes the Recycle Bin of a path's volume holds, 0 where Windows deletes for good, read as files.bin_room
+// reads it; and whether an item is larger than that, as files._larger measures it.
+public static class Room {
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+  static extern bool GetVolumePathNameW(string path, StringBuilder root, int size);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GetDriveTypeW(string root);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+  static extern bool GetVolumeNameForVolumeMountPointW(string root, StringBuilder name, int size);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+  static extern bool GetDiskFreeSpaceExW(string root, out ulong free, out ulong total, out ulong totalFree);
+  public static long Of(string path) {
+    foreach (RegistryKey hive in new RegistryKey[] { Registry.CurrentUser, Registry.LocalMachine }) {
+      using (RegistryKey key = hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer")) {
+        if (key != null && 1.Equals(key.GetValue("NoRecycleFiles"))) { return 0; }
+      }
+    }
+    var root = new StringBuilder(path.Length + 2);
+    if (!GetVolumePathNameW(path, root, root.Capacity) || GetDriveTypeW(root.ToString()) != 3) { return 0; }
+    var name = new StringBuilder(64);
+    if (!GetVolumeNameForVolumeMountPointW(root.ToString(), name, 64)) { return 0; }
+    string volume = name.ToString();
+    int open = volume.IndexOf('{');
+    object nuke = null, max = null;
+    using (RegistryKey key = Registry.CurrentUser.OpenSubKey(
+        @"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\" +
+        volume.Substring(open, volume.IndexOf('}') - open + 1))) {
+      if (key != null) { nuke = key.GetValue("NukeOnDelete"); max = key.GetValue("MaxCapacity"); }
+    }
+    if (nuke is int && (int)nuke != 0) { return 0; }
+    ulong free, total, totalFree;
+    if (!GetDiskFreeSpaceExW(root.ToString(), out free, out total, out totalFree)) { return 0; }
+    const long MiB = 1024 * 1024;
+    double first = 40.0 * 1024 * MiB;
+    long room = max is int ? (long)(int)max * MiB
+      : (long)((0.10 * Math.Min(total, first) + 0.05 * Math.Max(total - first, 0)) / MiB) * MiB;
+    // The policy "Maximum allowed Recycle Bin size", a percentage of the volume, comes before the person's own.
+    foreach (RegistryKey hive in new RegistryKey[] { Registry.CurrentUser, Registry.LocalMachine }) {
+      using (RegistryKey key = hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer")) {
+        object percent = key == null ? null : key.GetValue("RecycleBinSize");
+        if (percent is int) { room = Math.Min(room, (long)(total / 100 * (ulong)(int)percent)); }
+      }
+    }
+    return room;
+  }
+  public static bool Larger(string path, long limit) {
+    var top = new FileInfo(path);
+    if ((top.Attributes & FileAttributes.Directory) == 0) { return top.Length > limit; }
+    if ((top.Attributes & FileAttributes.ReparsePoint) != 0) { return false; }
+    long size = 0;
+    var todo = new Stack<DirectoryInfo>();
+    todo.Push(new DirectoryInfo(path));
+    while (todo.Count > 0) {
+      foreach (FileSystemInfo entry in todo.Pop().EnumerateFileSystemInfos()) {
+        if ((entry.Attributes & FileAttributes.Directory) == 0) {
+          size += ((FileInfo)entry).Length;
+          if (size > limit) { return true; }
+        } else if ((entry.Attributes & FileAttributes.ReparsePoint) == 0) { todo.Push((DirectoryInfo)entry); }
+      }
+    }
+    return false;
+  }
+}
+public static class Bin {
+  [DllImport("ntdll.dll")] static extern sbyte RtlSetProcessPlaceholderCompatibilityMode(sbyte mode);
+  // A cloud folder's files (OneDrive's placeholders) show to powershell.exe as reparse points, which is what a link
+  // is told by. Set to PHCM_DISGUISE_PLACEHOLDER they show as the plain files and folders they are to most
+  // programs, the app's own process among them, so what the app read is what the command sees.
+  public static void Plain() { RtlSetProcessPlaceholderCompatibilityMode(1); }
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+  static extern int SHCreateItemFromParsingName(string path, IntPtr bc, ref Guid riid, out IntPtr item);
+  // FOF_NO_UI | FOFX_ADDUNDORECORD | FOF_NOERRORUI | FOF_SILENT | FOFX_RECYCLEONDELETE, as files.RECYCLE_FLAGS.
+  const uint Flags = 0x0614 | 0x20000000 | 0x0400 | 0x0004 | 0x00080000;
+  // 0: in the Recycle Bin. 1: the bin cannot take it (its volume has none, or it is larger than the bin holds) and
+  // it is left as it was. 2: not moved for another reason (in use, no access, a size that cannot be read).
+  public static int Recycle(string path) {
+    // Windows deletes an item larger than the bin holds for good, past the sink's reach: it is not handed over
+    // (files.recycle).
+    try { long room = Room.Of(path); if (room == 0 || Room.Larger(path, room)) { return 1; } }
+    catch (Exception) { return 2; }
+    var op = (IFileOperation)Activator.CreateInstance(
+      Type.GetTypeFromCLSID(new Guid("3ad05575-8857-4850-9277-11b85bdb8e09")));  // CLSID_FileOperation
+    try {
+      var iid = new Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe");  // IID_IShellItem
+      IntPtr item;
+      if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out item) < 0) { return 2; }
+      try {
+        var sink = new Sink(); int aborted;
+        bool moved = op.SetOperationFlags(Flags) >= 0 && op.DeleteItem(item, sink) >= 0
+          && op.PerformOperations() >= 0 && op.GetAnyOperationsAborted(out aborted) >= 0 && aborted == 0
+          && sink.Placed;
+        return moved ? 0 : sink.Refused ? 1 : 2;
+      } finally { Marshal.Release(item); }
+    } finally { Marshal.ReleaseComObject(op); }
+  }
+}
+}
 '@
+[Mibo.Bin]::Plain()
 function Remove-Item {
   [CmdletBinding()]
   param([Parameter(Position = 0, ValueFromPipeline = $true)][string[]]$Path,
@@ -106,10 +261,21 @@ function Remove-Item {
   process {
     $more = @{ Force = $Force }
     foreach ($key in 'Filter', 'Include', 'Exclude') { if ($PSBoundParameters[$key]) { $more[$key] = $PSBoundParameters[$key] } }
-    $items = if ($LiteralPath) { Get-Item -LiteralPath $LiteralPath -Force } else { Get-Item -Path $Path @more }
+    # Items named as they are (from a listing down the pipeline): -Include, -Exclude and -Filter pick among them by
+    # name, as the cmdlet does.
+    $items = if ($LiteralPath) {
+      Get-Item -LiteralPath $LiteralPath -Force | Where-Object {
+        $n = $_.Name
+        (-not $Include -or @($Include | Where-Object { $n -like $_ }).Count) -and
+        (-not $Exclude -or -not @($Exclude | Where-Object { $n -like $_ }).Count) -and
+        (-not $Filter -or $n -like $Filter)
+      }
+    } else { Get-Item -Path $Path @more }
     foreach ($item in $items) {
       $full = $item.FullName
-      if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+      # A link or junction is removed as itself. Only those: any other reparse point (a cloud file that still shows
+      # as one) is a file like any other and goes to the bin.
+      if ($item.LinkType -in 'SymbolicLink', 'Junction') {
         if ($item.PSIsContainer) { [IO.Directory]::Delete($full) } else { [IO.File]::Delete($full) }
         continue
       }
@@ -117,12 +283,48 @@ function Remove-Item {
         Write-Error "$full has items in it and -Recurse was not given"
         continue
       }
-      if ([Mibo.Bin]::Recycle($full)) { [IO.File]::AppendAllText($__bin, $full + "`n") }
-      else { Write-Error "Windows did not move $full to the Recycle Bin" }
+      if ($item.PSIsContainer -and ($Include -or $Exclude -or $Filter) -and @(Get-ChildItem -LiteralPath $full -Force).Count) {
+        Write-Error "$full is a folder with items in it, and -Include, -Exclude or -Filter pick among names: it was left. Name what to remove in it."
+        continue
+      }
+      # Gone with a folder this same call already moved.
+      if (-not (Test-Path -LiteralPath $full)) { continue }
+      $went = [Mibo.Bin]::Recycle($full)
+      if ($went -eq 0) { [IO.File]::AppendAllText($__bin, $full + "`n") }
+      elseif (-not (Test-Path -LiteralPath $full)) {
+        Write-Error "Windows deleted $full for good instead of moving it to the Recycle Bin"
+      }
+      elseif ($went -eq 1) {
+        [IO.File]::AppendAllText($__nobin, $full + "`n")
+        Write-Error "The Recycle Bin cannot take $full (its drive has none, or it is larger than the bin holds), so nothing of it was deleted"
+      }
+      else { Write-Error "Windows could not move $full to the Recycle Bin (in use, or no access), so nothing of it was deleted" }
     }
   }
 }
 """
+# Deletes each of $__gone for good, for `destroy`: a folder's items first, then the folder, by .NET's plain deletes. A
+# link or junction is removed as itself and never entered (.NET Framework's own recursive Directory.Delete fails on a
+# junction with "Access to the path is denied"); a read-only file or folder has the attribute cleared first.
+DESTROY = """function __Gone([string]$p) {
+  $a = [IO.File]::GetAttributes($p)
+  $folder = [bool]($a -band [IO.FileAttributes]::Directory)
+  if ($folder -and -not ($a -band [IO.FileAttributes]::ReparsePoint)) {
+    foreach ($inside in [IO.Directory]::GetFileSystemEntries($p)) { __Gone $inside }
+  }
+  if ($a -band [IO.FileAttributes]::ReadOnly) {
+    [IO.File]::SetAttributes($p, $a -band -bnot [IO.FileAttributes]::ReadOnly)
+  }
+  if ($folder) { [IO.Directory]::Delete($p) } else { [IO.File]::Delete($p) }
+}
+foreach ($p in $__gone) { try { __Gone $p } catch { Write-Error $_ } }"""
+# How long a delete for good may take: a folder larger than its Recycle Bin holds many files.
+DESTROY_LIMIT_S = 600
+# What the PowerShell's command line itself holds: it takes the rest of its start (PREAMBLE, BIN and WAIT) as one
+# line of its input, in UTF-8 and base64, and runs it in the top scope. The whole is longer than a command line may
+# be (32,767 characters, CreateProcess).
+BOOT = ("$__boot = [Console]::In.ReadLine()\nif (-not $__boot) { exit }\n"
+        ". ([ScriptBlock]::Create([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($__boot))))\n")
 # What the waiting PowerShell does with a command: one line, the command's script in UTF-8 and base64, run in the
 # top scope as -EncodedCommand runs a script. No line (the app went away) ends it.
 WAIT = ("$__line = [Console]::In.ReadLine()\nif (-not $__line) { exit }\n"
@@ -192,17 +394,28 @@ class Spare:
 
     @classmethod
     def _start(cls, kind: str) -> tuple[confine.Process, confine.Job]:
-        encoded = base64.b64encode((PREAMBLE + BIN + WAIT).encode("utf-16-le")).decode("ascii")
+        encoded = base64.b64encode(BOOT.encode("utf-16-le")).decode("ascii")
         tier, online = cls.KINDS[kind]
         # It waits in Windows' own folder, so it holds no granted folder open.
         try:
-            return confine.start(subprocess.list2cmdline(
+            process, job = confine.start(subprocess.list2cmdline(
                 [POWERSHELL, "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]),
                 _windows(), environment(), tier, online=online)
         except confine.Unconfined:
             raise
         except OSError as e:
             raise confine.Unconfined(e.errno, str(e)) from e
+
+        def boot() -> None:
+            # The pipe holds less than the line, so the write ends only once the PowerShell reads: off this thread,
+            # and done before a command's own line is written (`run` waits for it).
+            with contextlib.suppress(OSError):
+                process.stdin.write(base64.b64encode((PREAMBLE + BIN + WAIT).encode("utf-8")) + b"\n")
+                process.stdin.flush()
+
+        process.boot = threading.Thread(target=boot, daemon=True)
+        process.boot.start()
+        return process, job
 
     def warm(self) -> None:
         """One is waiting under each of the two usual tokens from now on, started if none is; one that cannot be
@@ -277,6 +490,12 @@ class _Kept:
         return "\n".join(self.head + cut + list(self.tail)).strip("\n")
 
 
+def _quoted(text: str) -> str:
+    """`text` as a single-quoted PowerShell string: each character PowerShell reads as a single quote is doubled, as
+    its own CodeGeneration.EscapeSingleQuotedStringContent does (a folder's name may hold a curly one)."""
+    return "'" + re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", text) + "'"
+
+
 def errors_of(raw: bytes) -> str:
     """The error and warning text in what Windows PowerShell wrote to stderr (CLIXML), as plain lines."""
     text = "\n".join(_line(line) for line in raw.splitlines())
@@ -290,21 +509,27 @@ def errors_of(raw: bytes) -> str:
 def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path | None = None,
         limit_s: float = TIME_LIMIT_S, stop: threading.Event | None = None, progress: dict | None = None) -> dict:
     """Runs `command` in `cwd` under the limits of `tier` (confine.TIERS, as acts.tier read it) and of `online` (read
-    as using the network), with the app's `home` and the guarded places (guards.py) denied to it: {"code", "out", "err", "clipped", "timed_out", "stopped", "seconds", "recycled"}. `stop` set from
+    as using the network), with the app's `home` and the guarded places (guards.py) denied to it: {"code", "out", "err", "clipped", "timed_out", "stopped", "seconds", "recycled", "unbinned"}. `stop` set from
     another thread ends the whole tree at once; `progress` gets the last line printed as it runs; `recycled` lists
-    what Remove-Item moved to the Recycle Bin. confine.Unconfined, with nothing run, when the limits cannot be set."""
+    what Remove-Item moved to the Recycle Bin, `unbinned` what it was given that Windows would not move there and
+    left as it was. confine.Unconfined, with nothing run, when the limits cannot be set."""
     if home is not None:
         guards.keeper(home).ready()
     process, job = SPARE.take(tier, online)
-    handle, bin_log = tempfile.mkstemp(prefix="mibo-bin-", suffix=".txt")
-    os.close(handle)
-    quoted = "'" + cwd.replace("'", "''") + "'"
+    logs = []
+    for prefix in ("mibo-bin-", "mibo-nobin-"):
+        handle, log = tempfile.mkstemp(prefix=prefix, suffix=".txt")
+        os.close(handle)
+        logs.append(log)
+    bin_log, nobin_log = logs
+    quoted = _quoted(cwd)
     # It moves into `cwd` first, and runs nothing anywhere else when that is gone.
-    script = ("$__bin = '" + bin_log.replace("'", "''") + "'\n"
+    script = (f"$__bin = {_quoted(bin_log)}\n$__nobin = {_quoted(nobin_log)}\n"
               f"try {{ Set-Location -LiteralPath {quoted} -ErrorAction Stop }} catch {{ $__err.WriteLine($_); exit 1 }}\n"
               f"[Environment]::CurrentDirectory = {quoted}\n" + WRAP.format(command=command))
     started = time.monotonic()
     # One line, then stdin is closed: what the command reads from stdin ends there, as it did with no stdin.
+    process.boot.join()
     process.stdin.write(base64.b64encode(script.encode("utf-8")) + b"\n")
     process.stdin.close()
     kept = _Kept()
@@ -351,11 +576,12 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     for stream, drained in ((process.stdout, reader), (process.stderr, err_reader)):
         if not drained.is_alive():
             stream.close()
-    recycled = [line for line in Path(bin_log).read_text(encoding="utf-8").splitlines() if line]
-    os.unlink(bin_log)
+    recycled, unbinned = ([line for line in Path(log).read_text(encoding="utf-8").splitlines() if line] for log in logs)
+    for log in logs:
+        os.unlink(log)
     return {"code": process.returncode, "out": kept.text(), "err": hide_secret_names(errors_of(b"".join(err))),
             "clipped": bool(kept.dropped), "timed_out": timed_out, "stopped": stopped,
-            "seconds": round(time.monotonic() - started, 1), "recycled": recycled}
+            "seconds": round(time.monotonic() - started, 1), "recycled": recycled, "unbinned": unbinned}
 
 
 def listing(path: str, most: int = 2000) -> dict:
@@ -397,3 +623,18 @@ def _junction(path: str) -> bool:
         return bool(os.stat(path, follow_symlinks=False).st_file_attributes & 0x400)  # REPARSE_POINT
     except (OSError, AttributeError):
         return False
+
+
+def destroy(paths: list[str], tier: str, online: bool, home: Path | None, stop: threading.Event | None = None,
+            progress: dict | None = None) -> list[str]:
+    """Deletes `paths` (full paths) for good under the limits of `tier` and `online`, as a command's own delete would
+    run: what the command's token cannot reach stays (guards.py), where the app's own process would have deleted it.
+    It runs from Windows' own folder, so it holds open nothing it deletes. `stop` ends it as it ends a command. The
+    paths still there."""
+    # The names go in as data, never as script text: a name may hold any quote PowerShell reads as one.
+    listed = base64.b64encode("\n".join(os.path.abspath(p) for p in paths).encode("utf-8")).decode("ascii")
+    with contextlib.suppress(confine.Unconfined):
+        run(f"$__gone = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{listed}')) -split \"`n\"\n"
+            f"{DESTROY}", _windows(), tier=tier, online=online, home=home, limit_s=DESTROY_LIMIT_S, stop=stop,
+            progress=progress)
+    return [p for p in paths if os.path.lexists(p)]

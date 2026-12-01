@@ -66,7 +66,8 @@
       "created": "Creado",
       "changed": "Modificado",
       "moved": "Movido",
-      "deleted": "Movido a la Papelera de reciclaje"
+      "deleted": "Movido a la Papelera de reciclaje",
+      "removed": "Eliminado para siempre"
     },
     "showDiff": "Ver los cambios",
     "reveal": "Mostrar en la carpeta",
@@ -162,7 +163,13 @@
       "setting": "Este cambio de configuración no se puede deshacer.",
       "system": "Esto va más allá de lo que deshacer puede recuperar.",
       "widen": "Este cambio amplía lo que el personaje puede hacer.",
-      "standing": "Esta tarea actuará por sí sola en cada ejecución, sin preguntar cada vez."
+      "standing": "Esta tarea actuará por sí sola en cada ejecución, sin preguntar cada vez.",
+      "critical_one": "{count} archivo; se puede recuperar de la Papelera de reciclaje.",
+      "critical_many": "{count} archivos; se pueden recuperar de la Papelera de reciclaje.",
+      "critical_other": "{count} archivos; se pueden recuperar de la Papelera de reciclaje.",
+      "criticalUnknown": "No se puede contar de antemano cuántos archivos son.",
+      "unbinned": "Estos elementos no se pueden mover a la Papelera de reciclaje, así que lo que se elimine no se puede recuperar.",
+      "unbinnedKept": "Estos elementos no se pueden mover a la Papelera de reciclaje; «Deshacer estos cambios» los recupera."
     },
     "acts": {
       "order": "Pagar",
@@ -178,7 +185,8 @@
       "setting": "Cambiar la opción",
       "system": "Ejecutar",
       "widen": "Permitir",
-      "standing": "Crear"
+      "standing": "Crear",
+      "critical": "Mover a la Papelera de reciclaje"
     },
     "decline": "No hacerlo",
     "more": "Detalles",
@@ -1843,7 +1851,7 @@
   "setup_shell": {
     "hint": "Permita que el personaje consulte y ordene archivos de este equipo mediante comandos, cuando se lo pida.",
     "onTitle": "Permitir que actúe en este equipo mediante comandos",
-    "onText": "Al activarlo, el personaje puede ejecutar los comandos que pidas en la conversación: ver y organizar archivos en tu carpeta de usuario y en tus otros discos, consultar el espacio en disco y similares. Cada comando se analiza y clasifica antes de ejecutarse; los lugares que guardan contraseñas, claves, perfiles del navegador o datos de otros programas nunca se leen; eliminar, usar la red e instalar software se preguntan en el chat, modificar archivos y ejecutar programas siguen el modo de abajo, y algunas cosas no se hacen nunca. Windows también limita cada comando: ninguno puede abrir los archivos propios de la aplicación ni los lugares de «Límites de Windows», más abajo, y uno que solo lee no puede cambiar nada. Desactivado, no se ejecuta ningún comando.",
+    "onText": "Al activarlo, el personaje puede ejecutar los comandos que pidas en la conversación: ver y organizar archivos en tu carpeta de usuario y en tus otros discos, consultar el espacio en disco y similares. Cada comando se analiza y clasifica antes de ejecutarse; los lugares que guardan contraseñas, claves, perfiles del navegador o datos de otros programas nunca se leen; eliminar para siempre, usar la red e instalar software se preguntan en el chat, modificar archivos, moverlos a la Papelera y ejecutar programas siguen el modo de abajo, y algunas cosas no se hacen nunca. Windows también limita cada comando: ninguno puede abrir los archivos propios de la aplicación ni los lugares de «Límites de Windows», más abajo, y uno que solo lee no puede cambiar nada. Desactivado, no se ejecuta ningún comando.",
     "onAsk": "¿Permitir que actúe en este equipo mediante comandos?",
     "onAskText": "El personaje solo ejecuta comandos mientras chateas con él y solo para lo que pidas. Antes de eliminar, sustituir, mover fuera de una carpeta, usar la red, instalar software o ejecutar un programa, dice en el chat lo que va a ocurrir y espera tu respuesta: «sí», «adelante» y similares escritos en el chat cuentan como un sí, y los pasos del mismo tipo en esa tarea no se vuelven a preguntar; pagar, eliminar o cambiar una cuenta se sigue confirmando por separado. Cualquier otra respuesta significa no. Nada de una página, un archivo o una herramienta puede responder por ti.",
     "onYes": "Activar",
@@ -1852,7 +1860,7 @@
     "foldersText": "Tu carpeta de usuario y tus otros discos están abiertos: el personaje puede ver, crear, copiar, renombrar y mover archivos en ellos, y los cambios de cada turno se pueden deshacer; eliminar se confirma en el chat. Los lugares que guardan contraseñas, claves, perfiles del navegador o datos de otros programas, y la carpeta de esta aplicación, nunca se leen. Un cambio en un lugar desde el que algo se iniciaría solo (Inicio, la carpeta de un programa o de Windows, una carpeta del PATH, los hooks, atributos y submódulos de Git, la configuración de pip, los scripts de activación de un entorno virtual, .vscode, el archivo de inicio de una shell) se pregunta cada vez en el chat. Los archivos de herramientas de un proyecto (package.json, un Makefile, pyproject.toml) los juzga la revisión y la edición automática nunca los cambia. Una carpeta de abajo marcada como solo ver solo se lee; por una carpeta retirada se pregunta antes de usarla.",
     "foldersNone": "Aún no hay carpetas permitidas.",
     "modeName": "Modo de trabajo",
-    "modeText": "Solo ver: lee los archivos y no cambia ni ejecuta nada. Revisión automática: modificar y crear archivos se hace sin preguntar, y «Deshacer estos cambios» bajo la respuesta los revierte; ejecutar un programa, o un paso que el código no puede decidir, lo evalúa primero un modelo revisor; una lectura que no supera la revisión no se hace y no se pregunta nada. Eliminar, usar la red e instalar software siempre requieren su confirmación.",
+    "modeText": "Solo ver: lee los archivos y no cambia ni ejecuta nada. Revisión automática: modificar y crear archivos se hace sin preguntar, y «Deshacer estos cambios» bajo la respuesta los revierte; ejecutar un programa, mover a la Papelera o un paso que el código no puede decidir lo evalúa primero un modelo revisor; una lectura que no supera la revisión no se hace y no se pregunta nada. Eliminar para siempre, eliminar una unidad, su carpeta personal o una carpeta autorizada, usar la red e instalar software siempre requieren su confirmación.",
     "modes": {
       "read": "Solo ver",
       "auto": "Revisión automática"

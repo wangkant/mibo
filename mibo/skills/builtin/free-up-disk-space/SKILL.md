@@ -25,9 +25,9 @@ Measure first, change nothing until they pick. Windows, Program Files and the ap
 4. Report in a short table: where the space is (folder, GB), then the likely candidates with size and date: old
    installers (.exe, .msi) in Downloads, copies with " (1)", large videos, archives already unpacked. Never call
    anything junk on a guess.
-5. Wait for them to pick. Then delete_files only the items they named; these go to the Recycle Bin and run
-   without a further question. A pick larger than the Recycle Bin holds is deleted for good, so the app asks in
-   the chat first; say that before a very large pick.
+5. Wait for them to pick. Then delete_files only the items they named; these go to the Recycle Bin, so do not
+   ask again yourself: the app asks when it must. What the Recycle Bin cannot take is deleted for good only after
+   the app asks in the chat; say that before a very large pick.
 6. Say plainly that the Recycle Bin still holds the space until it is emptied. Emptying it is a deletion nothing
    restores: ask in the chat every time, or suggest they empty it themselves.
 7. End with the space freed, taken from a second Get-PSDrive, not estimated.

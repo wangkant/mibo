@@ -80,6 +80,13 @@ Code taken from other projects, under the licences they were released with:
   its version and commit are in the file), its ICANN and private sections with
   the comments taken out: Mozilla Public License, Version 2.0,
   `https://mozilla.org/MPL/2.0/`. The unchanged list is at that address.
+- `recycle` in `mibo/shell/files.py` and the Recycle Bin types in
+  `mibo/shell/run.py` port Electron's `MoveItemToTrashWithError` and
+  `DeleteFileProgressSink` (electron/electron,
+  `shell/common/platform_util_win.cc`), without its elevation prompt and with
+  the sink's PostDeleteItem telling an item in the bin from one deleted for
+  good: MIT License, Copyright (c) Electron contributors, Copyright (c)
+  2013-2020 GitHub Inc.
 
 The MIT License, for the parts above that carry it:
 

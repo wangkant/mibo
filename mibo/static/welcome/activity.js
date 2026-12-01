@@ -310,8 +310,9 @@ window.paActivity = (() => {
         const li = el("li", "act-chg-row");
         const line = el("div", "act-chg-line");
         const place = row.dest || row.path;
-        const name = el(row.op === "deleted" ? "span" : "button", "act-chg-name", place.split(/[\\/]/).pop());
-        if (row.op !== "deleted") {
+        const gone = row.op === "deleted" || row.op === "removed";
+        const name = el(gone ? "span" : "button", "act-chg-name", place.split(/[\\/]/).pop());
+        if (!gone) {
           name.type = "button";
           name.title = w.reveal;
           name.addEventListener("click", () => press("shell/reveal", { turn, n }).catch(() => {}));
