@@ -23,6 +23,7 @@ The character's instructions put getting a task done first. Changes below follow
 ### Skills
 
 - Settings › Skills shows each built-in skill under a written title ("批量重命名", "Batch rename") and a one-sentence description in the interface language; the English ones were the skill's name and the text written for the model.
+- The skill market lists only skills that work whole in Mibo, may be installed under their licence and that its scan does not rate high: 430 of the 1,386 it read. Those that need another product's account, an MCP server, an API key, a command-line tool or another agent's own features are no longer listed.
 - Six built-in skills (Word documents, Excel workbooks, PowerPoint decks, document summaries, document translation, option comparison) are part of the app: they are always on, are not listed in Settings, and are offered to the character as before. The other fourteen stay optional with their switch.
 
 ### Standing rules

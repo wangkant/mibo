@@ -537,6 +537,14 @@ def fit_of(s: dict, product: str, cli: str) -> tuple[str, str]:
     return "ready", ""
 
 
+def offered(entry: dict) -> bool:
+    """Whether the market lists a skill: one that works whole in Mibo (fit "ready"), that its licence lets be
+    installed, and that the scan does not rate high. A skill that needs another product's account, an MCP server,
+    an API key, a command-line tool or another agent host's features was listed with a note and was most of the
+    catalog; installed, it did part of what it said."""
+    return entry["fit"] == "ready" and entry["licence"]["installable"] and entry["scan"]["risk"] != "high"
+
+
 # ---------------------------------------------------------------- popularity
 
 def stars_of(net: Net, repo: str, seed: dict) -> int | None:
@@ -696,6 +704,9 @@ def main(argv: list[str] | None = None) -> int:
             }
             reading = text.get("category") or category_of(s["name"], s["description"], src.get("product", ""))
             entry["category"], entry["sub"] = place(entry, reading, text.get("place", ""))
+            if not offered(entry):
+                dropped.setdefault("unfit", []).append(f"{where}: {fit}, {entry['scan']['risk']}")
+                continue
             entries.append(entry)
     (cache / "pending_texts.json").write_text(json.dumps(pending, ensure_ascii=False, indent=1), encoding="utf-8")
     (cache / "dropped.json").write_text(json.dumps(dropped, ensure_ascii=False, indent=1), encoding="utf-8")

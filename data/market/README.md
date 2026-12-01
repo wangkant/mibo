@@ -6,13 +6,12 @@ The app ships this file as a snapshot. At most once a day it fetches a fresh cop
 
 `categories.json` holds the fixed categories' names in Chinese and English. `notes.json` holds the English of the Chinese notes the catalog writes.
 
-## What it holds (build of 2026-11-20)
+## What it holds (build of 2026-11-20, trimmed 2026-12-01)
 
-1,386 skills from 60 repositories: 23 publishers of their own product or model (Anthropic, OpenAI, Google, Vercel, Hugging Face, ElevenLabs, Notion, Obsidian, 飞书, MiniMax, DeepSeek, ByteDance and others), 19 community collections and 18 Chinese-language collections. 38 copies of a skill already listed and 4 folders the app could not load were left out; with them, two repositories have nothing listed (sergebulaev/linkedin-skills holds a link, alchaincyf/huashu-art-motion is too large).
+430 skills from 37 repositories and 33 publishers. The build read 1,386 skills in 60 repositories; the market lists a skill only when it works whole in Mibo (fit `ready`), its licence lets it be installed, and the scan does not rate it `high` (`offered` in `tools/skillmarket/build.py`). 956 were left out by that rule: 712 that need something Mibo lacks, 233 made for a coding agent or one vendor's product, and those not installable or rated high among the rest. Before the rule, 38 copies of a skill already listed and 4 folders the app could not load were left out.
 
-- Licence: 1,352 installable (794 MIT, 502 Apache-2.0, 16 BSD-3-Clause, 1 CC-BY-4.0, 1 AGPL-3.0, 38 with no licence stated); 34 not installable (17 restricted or unclear, 17 non-commercial).
-- Fit: 441 `ready`, 712 `partial`, 233 `no`.
-- Scan: 821 `none`, 504 `low`, 61 `high`.
+- Licence: 277 MIT, 122 Apache-2.0, 13 BSD-3-Clause, 18 with no licence stated.
+- Scan: 292 `none`, 138 `low`.
 
 Left out on purpose: repositories made only for building on one cloud (google/skills, microsoft/azure-skills), for ML engineering (Orchestra-Research/AI-Research-SKILLs) or for code auditing (trailofbits/skills); Composio's 832 generated per-app wrappers; link lists that hold no skills of their own (the awesome lists); and large aggregators of copied skills. Skills distributed outside git, such as ClawHub's registry, are not included because they carry no readable licence and no commit to check against.
 
@@ -39,8 +38,8 @@ The builder files each skill in one of the fixed categories, judges how well it 
 The fit values are:
 
 - `ready`: plain instructions, or uses only what Mibo has (web search and reading, the built-in browser, commands and files in granted folders, other programs).
-- `partial`: part of it needs something Mibo lacks: an MCP server, an API key, image generation, subagents, a runtime such as Node.js, a vendor's command-line tool, or another host's features. `fit_note` says which.
-- `no`: made for a coding agent's sandbox or for one vendor's product.
+- `partial`: part of it needs something Mibo lacks: an MCP server, an API key, image generation, subagents, a runtime such as Node.js, a vendor's command-line tool, or another host's features. Not listed.
+- `no`: made for a coding agent's sandbox or for one vendor's product. Not listed.
 
 `check.py` checks every entry offline:
 
