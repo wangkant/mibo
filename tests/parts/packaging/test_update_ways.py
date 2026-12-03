@@ -66,6 +66,9 @@ def test_the_installer_is_told_to_wait_for_the_app_and_open_it_again_on_its_home
     assert "Check: Restarting" in script and "function PrepareToInstall" in script
     assert "procedure DeinitializeSetup" in script, "an update that did not install opens the old copy again"
     assert "PrivilegesRequired=lowest" in script and "/VERYSILENT" in command and "runas" not in command
+    # Setup's own guard against junctions passes to the app it starts, which then cannot enter a home that is one
+    # (WinError 448 on the installer's last page): it is off, and Setup asks not to be run as an administrator.
+    assert "RedirectionGuard=no" in script and "function InitializeSetup" in script
 
 
 def test_the_start_after_an_update_says_what_became_of_it_once(tmp_path, monkeypatch):

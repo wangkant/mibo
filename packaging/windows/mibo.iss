@@ -19,6 +19,11 @@ AppPublisher=Qiankang Wang
 AppPublisherURL=https://github.com/wangkant/mibo
 AppSupportURL=https://github.com/wangkant/mibo/issues
 PrivilegesRequired=lowest
+; Inno Setup 6.7 turns Windows' RedirectionGuard on for Setup, and a Setup that runs with the person's own rights
+; hands it to every program it starts (7.1.1's notes): the app on the last page, the app's restart after an update
+; and Uninstall's "guards remove" then cannot enter a home that is a junction the person made (error 448). The guard
+; is against a redirected path under an elevated Setup; this one is asked not to run elevated (InitializeSetup).
+RedirectionGuard=no
 DefaultDirName={userpf}\mibo
 DisableProgramGroupPage=yes
 ; Always {userpf}: a folder typed elsewhere (D:\...) inherits "Authenticated
@@ -49,6 +54,7 @@ Name: "zh"; MessagesFile: "compiler:Default.isl,ChineseSimplified.isl"
 [CustomMessages]
 ; Chinese: in ChineseSimplified.isl.
 en.StartAtSignIn=Start Mibo when I sign in
+en.NotAsAdmin=Mibo installs for the person signed in and is not meant to be run as an administrator. Continue?
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -85,6 +91,15 @@ Filename: "{app}\mibo.exe"; Parameters: "guards remove --home ""{code:DataHome}"
 Filename: "{app}\mibo.exe"; Parameters: "netguard off ""{code:HardeningRecord}"" -"; Verb: "runas"; Flags: shellexec runhidden waituntilterminated; Check: HardeningOn; RunOnceId: "RemoveHardening"
 
 [Code]
+{ As VS Code's user installer asks (build/win32/code.iss, MIT): a per-user install run elevated writes into the
+  administrator's own profile and follows the person's paths with an administrator's rights. }
+function InitializeSetup: Boolean;
+begin
+  Result := True;
+  if not WizardSilent and IsAdmin then
+    Result := MsgBox(CustomMessage('NotAsAdmin'), mbError, MB_OKCANCEL) = IDOK;
+end;
+
 { The home the app uses with no --home: AGENT_HOME, else ~\mibo,
   written as the app writes it (~ expanded, backslashes, none at the end). }
 function DataHome(Param: String): String;
