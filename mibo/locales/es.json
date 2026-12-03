@@ -118,6 +118,7 @@
     "someone": "Su personaje",
     "newChat": "Nuevo chat",
     "finds": "Recomendaciones",
+    "keptNote": "{count} para usted",
     "recents": "Recientes",
     "settings": "Configuración",
     "setup": "Configuración",
@@ -435,7 +436,7 @@
       "afternoon": "Buenas tardes. ¿En qué está pensando?",
       "evening": "Buenas noches. ¿En qué está pensando?"
     },
-    "emptyMain": "Cuando {name} encuentre algo que pueda gustarle, se lo enviará aquí. También puede conversar aquí.",
+    "emptyMain": "Puede conversar aquí cuando quiera. {name} no envía aquí por su cuenta lo que encuentra.",
     "ideas": [
       "¿Qué viste hoy por ahí?",
       "Ayúdame a organizar mañana",
@@ -552,12 +553,17 @@
     "someone": "Su personaje",
     "title": "Recomendaciones",
     "tabs": "Mostrar",
+    "foryou": "Para usted",
     "all": "Todo",
     "kept": "Me gusta",
     "empty": "Aún no hay recomendaciones",
     "emptyText": "Lo que {name} le recomienda se guarda aquí para que pueda volver a encontrarlo en cualquier momento.",
     "emptyKept": "Aún no hay recomendaciones que le gusten",
     "emptyKeptText": "Las recomendaciones que le gusten aparecerán aquí.",
+    "emptyForyou": "Aún no hay nada guardado para usted",
+    "emptyForyouText": "Los hallazgos relacionados con usted se guardan aquí, cada uno con un motivo que le concierne.",
+    "foryouOff": "«Guardar hallazgos para usted» está desactivado",
+    "foryouOffText": "Actívelo en Configuración › Recomendaciones.",
     "failed": "No se pudieron cargar las recomendaciones.",
     "retry": "Reintentar",
     "today": "Hoy",
@@ -572,7 +578,11 @@
       "opened": "Ya abrió {name}",
       "about": "Tema: {name}",
       "new": "Nuevo hallazgo",
-      "from": "De {name}"
+      "from": "De {name}",
+      "wonder": "Pidió buscar: {name}",
+      "mentioned": "Mencionó {name}",
+      "memory": "Recordado: {name}",
+      "read": "Leyó {name}"
     },
     "browsed": "Abrió esta página usted mismo en el navegador integrado ({site})",
     "topic": "Sobre {name}, un tema que eligió; de {src}",
@@ -585,6 +595,13 @@
       "play": "vio o leyó"
     },
     "said": "{name}: {words}",
+    "kept": {
+      "wonder": "Pidió a {name} que buscara «{words}»",
+      "mentioned": "Mencionó «{words}» en una conversación",
+      "like": "Dijo que le gusta {words}",
+      "memory": "Relacionado con lo que {name} recuerda de usted: {words}",
+      "read": "Leyó «{title}», también sobre {topic}, en el navegador integrado"
+    },
     "what": "{topic} de {src}",
     "whatAbout": "{src} ({about})",
     "kinds": {
@@ -760,7 +777,7 @@
     "bye": "¡Bien, me voy a echar un vistazo!",
     "langHint": "El personaje le habla en este idioma y busca primero contenidos escritos en él.",
     "later": {
-      "2": "Puede dejarlo para más tarde: lo que encuentre seguirá llegando al chat, y la conversación esperará hasta que conecte un modelo en Configuración.",
+      "2": "Puede dejarlo para más tarde: la conversación esperará hasta que conecte un modelo en Configuración.",
       "3": "Puedes dejarlo vacío; aprenderé de lo que abras."
     },
     "connected": "Conectado",
@@ -1449,6 +1466,8 @@
   "setup_privacy": {
     "remarksTitle": "El personaje se fija en lo que está haciendo",
     "remarksText": "Lee el programa y el título de la ventana en primer plano, solo en este equipo; al modelo solo se le envía el tipo de actividad (deberes, código, un vídeo…). Permanece en silencio mientras el micrófono está activado.",
+    "fewerTitle": "Menos mensajes por iniciativa propia",
+    "fewerText": "Si está activado, el personaje habla por iniciativa propia la mitad de veces. Se activa al pedir menos mensajes en el chat; puede desactivarlo aquí.",
     "ignoreFold_zero": "Programas que nunca mira",
     "ignoreFold_other": "Programas que nunca mira ({count})",
     "ignoreHelp": "Nombres de programas, como WeChat, Chrome o VS Code (tal como aparecen en la pestaña Detalles del Administrador de tareas, sin .exe); en un Mac, el nombre de la app.",
@@ -1628,16 +1647,8 @@
     "unblock": "Quitar {word}"
   },
   "setup_recs": {
-    "paceName": "Frecuencia",
-    "pace": {
-      "less": "Menos",
-      "normal": "Normal",
-      "more": "Más"
-    },
-    "paceText": "Hasta {count} al día, solo cuando esté libre.",
-    "quietName": "Horas de silencio",
-    "quietFrom": "Inicio",
-    "quietTo": "Fin",
+    "keptName": "Guardar hallazgos para usted",
+    "keptText": "Si está activado, el personaje guarda en Recomendaciones los hallazgos relacionados con usted, cada uno con un motivo que le concierne. No se le envía nada.",
     "tasteTitle": "Preferencias de recomendación",
     "topics": "Temas",
     "addTopic": "Añadir un tema",
@@ -1683,7 +1694,7 @@
     "wish": "Para los próximos días: {topic} (hasta el {day})",
     "reset": "Restablecer preferencias",
     "resetAsk": "¿Restablecer las preferencias de recomendación?",
-    "resetText": "Se borra lo aprendido de su actividad, los ajustes que hizo y lo mencionado en el chat. Sus temas, plataformas, la frecuencia y las horas de silencio se mantienen. Esta acción no se puede deshacer.",
+    "resetText": "Se borra lo aprendido de su actividad, los ajustes que hizo y lo mencionado en el chat. Sus temas y plataformas se mantienen. Esta acción no se puede deshacer.",
     "resetOk": "Restablecer",
     "week": "Esta semana trajo {shown} y usted abrió {opened}.",
     "weekNone": "Aún no ha traído nada esta semana.",

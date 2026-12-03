@@ -2,8 +2,8 @@
 // figure it is (pet.js).
 
 // How often it asks what the character is doing, which figure it is, and
-// whether there is something to bring: window.py tells it at once of a line to
-// say or a find, and of a new figure (petLook, petFigure).
+// whether there is a line to say: window.py tells it at once of a line to
+// say, and of a new figure (petLook, petFigure).
 const LOOK_MS = 60000;
 // Coming back into sight (pet.css).
 const RISE_MS = 520;
@@ -158,10 +158,16 @@ async function loadHome() {
   let state = "home";
   try {
     const response = await api("/api/home");
-    if (response.ok) state = (await response.json())?.now?.state || "home";
+    if (response.ok) {
+      const value = await response.json();
+      state = value?.now?.state || "home";
+      // How many finds were kept for the person since they last looked (petbring.js shows its mark for them).
+      keptWaiting = Number(value?.foryou) || 0;
+    }
   } catch {
     // The service is not answering: it stays as it is at home.
   }
+  showKept();
   const was = pet.dataset.state;
   if (state === was) return;
   const here = pose === "standing" && !hushed && !carry;

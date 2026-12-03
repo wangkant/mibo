@@ -1,4 +1,5 @@
-"""Settings › Recommendations (setup/recs.js) against the app: topics and platforms as chips that keep what is
+"""Settings › Recommendations (setup/recs.js) against the app: the switch for keeping finds, off on a new home
+and kept once turned; topics and platforms as chips that keep what is
 pressed, a platform read only once signed in saying so, the notice on reading the person's own feed there asked
 until it is agreed once, and what the ranking remembers in one folded list, each pill taking its own preference
 out."""
@@ -22,6 +23,25 @@ def open_recs(app, browser):
     page.page.locator(".setup-nav-item[data-part='recs']").click()
     page.page.locator(f"{CHIPS} .setup-chip").first.wait_for()
     return page
+
+
+def test_the_switch_for_keeping_finds_is_off_on_a_new_home_and_is_kept_once_turned(app, browser):
+    page = open_recs(app, browser)
+    p = page.page
+    switch = p.locator("#setup-switch-recs-kept")
+    ready = "() => { const box = document.querySelector('#setup-switch-recs-kept'); return !box.disabled && box.checked === %s; }"
+    p.wait_for_function(ready % "false")
+    switch.click()
+    p.wait_for_function(ready % "true")
+    assert app.get("/api/foryou").json()["on"] is True
+    # Left and opened again, the page shows what was kept.
+    p.locator(".setup-nav-item[data-part='connect']").click()
+    p.locator(".setup-nav-item[data-part='recs']").click()
+    p.wait_for_function(ready % "true")
+    switch.click()
+    p.wait_for_function(ready % "false")
+    assert app.get("/api/foryou").json()["on"] is False
+    assert page.errors == [] and page.refused == []
 
 
 def test_a_topic_chip_and_a_platform_chip_toggle_and_are_kept(app, browser):

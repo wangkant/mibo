@@ -80,10 +80,8 @@ let walking = false;
 let activity = "";
 let activityEnd = null;
 let activityDone = null;
-// Until when it brings nothing of its own (its menu's "do not disturb"), as Date.now(); and
-// whether its menu asked for something while nothing was ready.
+// Until when it says nothing of its own (its menu's "do not disturb"), as Date.now().
 let snoozed = 0;
-let asked = false;
 // The things it has brought a card for since it started.
 const told = new Set();
 const asleep = () => pet.dataset.state === "asleep";

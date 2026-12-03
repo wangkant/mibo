@@ -1,33 +1,26 @@
-"""What the character found, in the main chat: the share step that brings one at its own pace, a find a reply
-brought or the person answered, and the cards that keep their choices. A part of the page's Workspace
+"""What the character found, in the main chat: a find the person asked for, one a reply brought or the person
+answered, and the cards that keep their choices. Nothing comes here unasked. A part of the page's Workspace
 (workspace.py), which gives it the main chat, the chat lock and the character."""
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import re
-import traceback
-from datetime import datetime
 from pathlib import Path
 
-from . import life, quiet
+from . import foryou, life, profile, quiet
 from .library import Library
 
-# What the character found comes into the main chat one at a time, the character's own choice
-# (recommend), when the pacing says it is a moment for one (pacing.py, as for the pet's card).
-# Seconds between the share loop's looks.
-SHARE_EVERY_S = 300
 # A thing the character saw, as the library names it.
 ITEM_ID = re.compile(r"[0-9a-f]{16}")
 
 
 class ChatFinds:
     """The finds' side of the Workspace, on its main chat (`_main`, `_save_chat`, `history`), its chat lock, its
-    runtime folder, the character, the pacing and the chooser."""
+    runtime folder and the character."""
 
     async def _chat_finds(self, items: list, entries: list, answered: dict | None = None) -> None:
-        """What a reply did with finds: one it brought is seen in the feed and told, as the share step's
-        are, and what the person said of one is kept as their reaction from the chat (feed.remember).
+        """What a reply did with finds: one it brought is seen in the feed and told, so nothing brings it
+        again, and what the person said of one is kept as their reaction from the chat (feed.remember).
         `answered`: the find this message of theirs answers, which is a reaction to it by itself."""
         from .panels import feed
         runtime = self._runtime()
@@ -38,7 +31,6 @@ class ChatFinds:
             ident = (entry.get("card") or {}).get("id")
             item = self._library().get(ident) if ident else None
             if item is not None:
-                await asyncio.to_thread(self.pace.shown, "chat", item.id)
                 # Why it was shown is what the reply said of it.
                 await asyncio.to_thread(feed.remember, runtime, item, "seen", surface="chat", rank=0,
                                         line=str(entry.get("text") or ""))
@@ -56,7 +48,6 @@ class ChatFinds:
         action = "like" if liked else "hide_source" if said.get("about") == "source" and item.source else "skip"
         words = {"about": str(said.get("about") or "")[:20], "words": str(said.get("words") or "")[:120]}
         await asyncio.to_thread(feed.remember, runtime, item, action, surface="chat", said=words)
-        await asyncio.to_thread(self.pace.ended, item.id, "like" if liked else "close", "chat")
         if liked:
             await self.mark_item(item.id, "keep", True)
         else:
@@ -99,20 +90,19 @@ class ChatFinds:
         if cards:
             self._save_chat()
 
-    async def _say(self, items: list, served: dict | None = None, unasked: bool = False) -> dict:
+    async def _say(self, items: list, served: dict | None = None) -> dict:
         """Bring things it saw into the main chat as its own messages, each with
         its card; each is then seen in the feed and told, so neither the pet's
         card nor this chat brings it again. `served`: the choice's fields by id: the
-        character's line, said as the message, and the ranking's slot; its rank is its
-        place in the batch. Without it, a find the pet's card showed keeps what the card was handed.
-        `unasked`: the share step brought them on its own, so the person's next message reads them as an aside
-        (workspace._quotes)."""
+        character's line, said as the message, the ranking's slot, and "kept" as its surface for one kept for
+        the person (its showing keeps the fact it waited on); its rank is its
+        place in the batch. Without it, a find the pet's card showed keeps what the card was handed."""
         from .panels import feed
 
         served = (feed.on_card if served is None else served) or {}
         since = self._main.seq
         if items:
-            messages = [life.said(item) | ({"unasked": True} if unasked else {}) for item in items]
+            messages = [life.said(item) for item in items]
             for rank, (item, message) in enumerate(zip(items, messages)):
                 shaped = served.get(item.id, {})
                 if shaped.get("line"):
@@ -125,65 +115,36 @@ class ChatFinds:
             self._save_chat()
             for rank, item in enumerate(items):
                 shaped = served.get(item.id, {})
-                await asyncio.to_thread(feed.remember, self._runtime(), item, "seen", surface="chat", rank=rank,
+                await asyncio.to_thread(feed.remember, self._runtime(), item, "seen",
+                                        surface="kept" if shaped.get("surface") == "kept" else "chat", rank=rank,
                                         slot=shaped.get("slot", ""), line=shaped.get("line", ""))
                 await self.mark_item(item.id, "told")
         return {"count": len(items), **self.history(since)}
 
-    async def _share_due(self) -> bool:
-        """Whether the share step brings something now, as the pacing says; never before the first run is done."""
-        from .welcome import app_settings
-        if not app_settings(self._desktop).get("toured"):
-            return False
-        return await self.pace.due("chat")
-
-    def exchange(self) -> dict:
-        """The main chat as the share step's pacing reads it (pacing.decide): `talk`, when the person or the
-        character last spoke there, other than in a find the share step brought; `held`, whether a message of theirs
-        waits for its answer or a question waits on them. Both are no older than their last message."""
-        talk, held = 0.0, False
-        for message in reversed(self._main.history):
-            held = held or bool(message.get("pending")) or (message.get("ask") or {}).get("state") == "waiting"
-            if not talk and not message.get("unasked"):
-                talk = datetime.fromisoformat(message["at"]).timestamp()
-            if message.get("role") == "user":
-                break
-        return {"talk": talk, "held": held}
-
-    async def share(self) -> int:
-        """The share step: the character's choice comes into the main chat as its
-        own message, once one is ready (the chooser wakes this step then). One at a
-        time with the chats: skipped while one is busy."""
-        if self._chat_lock.locked():
-            return 0
-        async with self._chat_lock:
-            if not await self._share_due():
-                return 0
-            chosen = await self.chooser.take("chat")
-            if chosen is None:
-                return 0
-            shaped, item = chosen
-            await asyncio.to_thread(self.pace.shown, "chat", item.id)
-            await self._say([item], {item.id: shaped}, unasked=True)
-            return 1
-
-    async def share_loop(self) -> None:
-        """The share step every SHARE_EVERY_S, and at once when something new came in (found)."""
-        while not self._closed:
-            with contextlib.suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(self._share_wake.wait(), SHARE_EVERY_S)
-            self._share_wake.clear()
-            await quiet.wait()
-            try:
-                await self.share()
-            except Exception:
-                traceback.print_exc()
-
     def found(self) -> None:
-        """Something new came in (a sources round kept some, the tour ended): the
-        share step looks now, and so does the pet (news)."""
-        self._share_wake.set()
+        """Something new came in (a sources round kept some, the tour ended): what a fact about the person bears
+        out is kept for them (`keep`), and the pet looks (news)."""
+        self._keeping = asyncio.get_running_loop().create_task(self.keep())
         self.news()
+
+    async def keep(self) -> None:
+        """One round of keeping finds for the person (foryou.keep) while they have it on: not while a reply or
+        a scheduled run is under way or a game or full screen is in front; the next round takes it up."""
+        if (not foryou.on(self._desktop) or self._chat_lock.locked() or quiet.active()
+                or (self.schedule is not None and self.schedule.running)):
+            return
+        lang = profile.character(self.home, self.config())[2]
+        here = frozenset(m["card"]["id"] for m in self._main.shared())
+        await asyncio.to_thread(foryou.keep, self._runtime(), life.clock(), lang, here)
+
+    def kept(self) -> dict:
+        """{"on", "count", "waiting"}: whether finds are kept for the person, how many were kept since they
+        last looked, and how many wait in all."""
+        if not foryou.on(self._desktop):
+            return {"on": False, "count": 0, "waiting": 0}
+        lang = profile.character(self.home, self.config())[2]
+        rows, count = foryou.waiting(self._runtime(), life.clock(), lang)
+        return {"on": True, "count": count, "waiting": len(rows)}
 
     def news(self) -> None:
         """The window app replaces this to have the pet look at once (window.py)."""

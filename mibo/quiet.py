@@ -79,7 +79,7 @@ _last_signal = 0.0
 _watching = False
 _calm: asyncio.Event | None = None
 _listeners: list[Callable[[dict], None]] = []
-# Told each time the window in front, or its title, changes (pacing.py).
+# Told each time the window in front, or its title, changes (desk/panel.py).
 _front_listeners: list[Callable[[], None]] = []
 # When the caret last moved in the program in front (time.monotonic()): the person typing.
 _typed = float("-inf")

@@ -28,7 +28,6 @@ def shelf(app, monkeypatch):
     monkeypatch.setenv("PERSONA_TZ_OFFSET_HOURS", "0")
     Clock(monkeypatch, NOON)
     app.post("/api/look/toured")
-    app.post("/api/feed/snooze", {"on": True})
     measured(app)
     runtime = app.home / "runtime"
     situation.set_value(runtime, "readable", ["zh"])

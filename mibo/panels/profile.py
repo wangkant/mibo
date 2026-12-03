@@ -9,11 +9,9 @@ text asks for a rewrite at once, so a "not this" becomes a rule. `POST
 `GET /api/profile/taste` is Settings › 推荐's "your taste" in the page's
 language: the picked topics with their leans, the chosen platforms and those
 offered (as GET /api/feed/interests gives them), what the reactions taught, every
-other lean (set from a card or a taught row), what was said in the chat (likes, wishes for now, "not this" rules, the form wish),
-the pace with each pace's day cap, and the quiet hours. `POST
-/api/profile/taste` takes one change of those ({"leans"}, {"likes"},
-{"rules"}, {"form"}, {"pace"}, {"quiet_hours"}, as profile.edit reads them,
-or {"reset": true}) and answers with the view again.
+other lean (set from a card or a taught row), and what was said in the chat (likes, wishes for now, "not this" rules,
+the form wish). `POST /api/profile/taste` takes one change of those ({"leans"}, {"likes"}, {"rules"}, {"form"}, as
+profile.edit reads them, or {"reset": true}) and answers with the view again.
 """
 from __future__ import annotations
 
@@ -21,10 +19,10 @@ import asyncio
 
 from fastapi import Request
 
-from .. import langs, life, pacing, profile, subjects, taste
+from .. import langs, life, profile, subjects, taste
 
 ERRORS: frozenset[str] = frozenset({"profile_invalid"})
-TASTE_EDITS = frozenset({"leans", "likes", "rules", "form", "pace", "quiet_hours"})
+TASTE_EDITS = frozenset({"leans", "likes", "rules", "form"})
 
 
 class Profile:
@@ -75,9 +73,7 @@ class Profile:
                 "wishes": [x for x in known["likes"] if x.get("until")],
                 "rules": [{**r, "name": names.get(r.get("key"), r.get("key"))} if r.get("kind") == "hide_source" else r
                           for r in known["rules"]],
-                "form": known["form"] if known["form"].get("short") is not None or known["form"].get("kind") else None,
-                "pace": known["pace"], "caps": {k: int(pacing.DAY_MAX // v) for k, v in pacing.SLOW.items()},
-                "quiet_hours": known["quiet_hours"]}
+                "form": known["form"] if known["form"].get("short") is not None or known["form"].get("kind") else None}
 
     @staticmethod
     def _lean_name(key: str, sources: dict, said: dict, lang: str) -> str:

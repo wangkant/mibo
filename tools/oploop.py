@@ -78,7 +78,7 @@ class Run:
         from mibo import consolidate, roam
         from mibo.panels import remarks
         from mibo.sources import catalog as sources
-        sources.Rounds.loop = remarks.Remarks.loop = welcome.Workspace.share_loop = idle
+        sources.Rounds.loop = remarks.Remarks.loop = idle
         roam.Roam.loop = consolidate.Consolidation.loop_memory = idle
         no_windows()
         self.app = welcome.create_app(home, TOKEN, workspace=welcome.Workspace(home))

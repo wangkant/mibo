@@ -15,7 +15,7 @@ import json
 import sys
 import time
 
-from _suite import Suite, Window, api, scratch_home, scrub_env, stand_in_model
+from _suite import Suite, Window, scratch_home, scrub_env, stand_in_model
 from package_smoke import REPLY
 
 NAMES = ["chat", "find", "quiet", "shot", "wonder", "browser", "today", "settings"]
@@ -270,11 +270,9 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
                 any("/api/feed/next" in u and "now=true" in u for u in pet_js("window.__calls")))
     pet_js("card.close('seen'); true")
     press("quiet")
-    suite.check("dial", "勿扰 turns do-not-disturb on, kept by the service",
-                wait_for(lambda: pet_js("petSnoozed()") and api(w.home, "feed/snooze").get("left", 0) > 0, 3)[0])
+    suite.check("dial", "勿扰 turns do-not-disturb on", wait_for(lambda: pet_js("petSnoozed()"), 3)[0])
     press("quiet")
-    suite.check("dial", "勿扰 again turns it off",
-                wait_for(lambda: not pet_js("petSnoozed()") and not api(w.home, "feed/snooze").get("left", 0), 3)[0])
+    suite.check("dial", "勿扰 again turns it off", wait_for(lambda: not pet_js("petSnoozed()"), 3)[0])
     press("shot")
     suite.check("dial", "截图提问 puts the picture in the compact chat's box",
                 wait_for(lambda: out_now() and chat_js("document.querySelectorAll('.chat-main .chat-tray > *').length") >= 1, 6)[0])

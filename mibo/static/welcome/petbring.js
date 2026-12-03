@@ -1,29 +1,61 @@
-// What the pet brings by itself (pet.js): a find on a card, a line in a bubble, and its "do not disturb".
+// What the pet brings (pet.js): a find on a card when its menu asks for one, a line of its own in a bubble, and
+// its "do not disturb". It never brings a find by itself: while finds kept for the person wait, a small still
+// mark beside its head says so, and a press on it brings the first.
 
 // "Do not disturb for an hour", from its menu.
 const SNOOZE_MS = 3600000;
 
-// ---- something it found: a card opens beside it, it turns to it, holds it
+// ---- something it found, asked for from its menu: a card opens beside it, it turns to it, holds it
 // up, points at it and looks hopeful. Liked, it cheers; put away, it droops.
-async function bringNews(now = false) {
-  // Asked for from the menu while nothing was ready: brought when it is, pacing or not.
-  now = now || asked;
-  if (resting() || press || opening || (!now && Date.now() < snoozed)) return false;
+async function bringNews(path = `/api/feed/next?now=true&lang=${encodeURIComponent(card.lang)}`) {
+  if (resting() || press || opening) return false;
   let item = null;
   try {
-    const response = await api(`/api/feed/next?lang=${encodeURIComponent(card.lang)}${now ? "&now=true" : ""}`);
+    const response = await api(path);
     if (response.ok) item = (await response.json()).item;
   } catch {
     // The service is not answering: nothing to bring this time.
   }
   if (!item || told.has(item.id) || resting() || press || opening) return false;
   told.add(item.id);
-  asked = false;
   if (!(await card.show(item))) return false;
+  // One kept for them is on its card: one fewer waits.
+  if (item.surface === "kept") keptWaiting = Math.max(0, keptWaiting - 1);
   await flip(!document.body.classList.contains("card-right"));
   play("present");
   return true;
 }
+// ---- finds kept for the person wait (foryou.py): the mark, shown while the figure stands at rest with nothing
+// else beside its head, and not while it is not to disturb. No sound, no motion, no card until it is pressed.
+let keptWaiting = 0;
+const keptMark = document.getElementById("kept");
+let keptTold = "";
+function showKept() {
+  const yes = keptWaiting > 0 && !resting() && !petSnoozed() && !quick.classList.contains("on") && !("off" in pet.dataset) && !press && !opening;
+  if (yes) {
+    keptMark.style.top = `${(rig?.room ?? 24) + 2}px`;
+    keptMark.title = keptMark.ariaLabel = paI18n.t("app.keptNote", { count: keptWaiting });
+  }
+  keptMark.hidden = !yes;
+  // Where the window takes the pointer for it, told again only when it changed.
+  const box = yes ? JSON.stringify([petUx.boxOf(keptMark, 11)]) : "";
+  if (box === keptTold) return;
+  keptTold = box;
+  petUx.spot("kept", box ? JSON.parse(box) : null);
+}
+keptMark.addEventListener("pointerdown", (event) => event.stopPropagation());
+keptMark.addEventListener("dblclick", (event) => event.stopPropagation());
+keptMark.addEventListener("click", async (event) => {
+  event.stopPropagation();
+  // With nothing to bring after all, nothing waits.
+  if (!(await bringNews("/api/foryou/next")) && !card.open) keptWaiting = 0;
+  showKept();
+});
+// What it stands by changes: the card comes or goes, the dial, the figure's own state.
+new MutationObserver(showKept).observe(pet, { attributes: true });
+new MutationObserver(showKept).observe(document.getElementById("quick"), { attributes: true, attributeFilter: ["class"] });
+new MutationObserver(showKept).observe(cardBox, { attributes: true, attributeFilter: ["hidden"] });
+
 // How the card went: by its cross, by a click on it, or by itself. Its heart
 // turns on after this listener, in the card's own handler.
 let cardWent = "";
@@ -58,8 +90,7 @@ new MutationObserver(() => {
 // ---- a line of its own about what the person is doing: a bubble beside it,
 // and the line is in the main chat too (the service puts it there). True when
 // it is out, or when a video plays in a window in front, or while it is not
-// to disturb: then it brings nothing at all. A find waits until the bubble
-// has gone, as for a card.
+// to disturb.
 async function bringRemark() {
   // Over the app window, or with the figure turned off (petoff.js), the line is to be read in the chat:
   // taken, and not shown.
@@ -83,33 +114,26 @@ async function bringRemark() {
   play("talk");
   return true;
 }
-async function lookOut() {
-  if (!(await bringRemark())) await bringNews();
+function lookOut() {
+  return bringRemark();
 }
-// Called by window.py when a line or something found is waiting. What the pet cannot bring now is
-// asked for at its next look.
+// Called by window.py when a line is waiting. What the pet cannot bring now is asked for at its next look.
 function petLook() {
   if (timers) lookOut();
 }
 // From its menu: something found, now, even while not to disturb; with
 // nothing to bring it shakes its head. "Do not disturb for an hour", on or
-// off, kept here; and whether it is on, for the menu's label.
+// off, kept by this page (it ends when the page is loaded again); and whether it is on, for the menu's label.
 async function petBring() {
   if (!timers || pose !== "standing") return;
-  if (await bringNews(true)) return;
-  // Nothing ready yet: one is being chosen, and comes at the next look (petLook).
-  asked = true;
+  if (await bringNews()) return;
   if (!card.open) play("shakeHead");
 }
-// The pacing keeps it too (POST /api/feed/snooze), so the chat shares nothing meanwhile either.
 function petSnooze(on) {
   snoozed = on ? Date.now() + SNOOZE_MS : 0;
-  if (on) {
-    asked = false;
-    card.close("seen");
-  }
-  api("/api/feed/snooze", { on }).catch(() => {});
+  if (on) card.close("seen");
   showQuiet(on);
+  showKept();
 }
 function petSnoozed() {
   return Date.now() < snoozed;

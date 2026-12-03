@@ -1,7 +1,8 @@
 """The sentence under each row of the 推荐记录 list, through the page's own routes on a home with no model: a
-showing keeps what its reason rests on, so the list says it later as it was; a row shown before reasons were
-kept gets one of its own from what is known now, and when nothing in the person's reading pointed to it, the
-sentence says so and names what the thing is and where it is from."""
+showing keeps what its reason rests on, so the list says it later as it was; a find kept for the person keeps
+where its fact lives and none of its words, and says the fact for as long as it holds; a row shown before
+reasons were kept gets one of its own from what is known now, and when nothing in the person's reading pointed
+to it, the sentence says so and names what the thing is and where it is from."""
 from __future__ import annotations
 
 import json
@@ -13,7 +14,7 @@ from harness.app import App, quiet_start
 from harness.clock import Clock
 from harness.finds import Shelf
 
-from mibo import db, i18n, recommend, subjects
+from mibo import db, i18n, profile, recommend, subjects
 from mibo.panels import feed
 
 NOW = 1_800_000_000
@@ -48,6 +49,23 @@ def test_a_showing_keeps_its_reason_and_the_list_says_it_later(page, monkeypatch
     listed = served.get("/api/feed").json()["items"]
     assert [card["id"] for card in listed] == [first["id"]]
     assert listed[0]["reason"].endswith(line), listed[0]["reason"]
+
+
+def test_a_find_kept_for_them_says_its_fact_while_the_fact_holds_and_its_showing_keeps_none_of_their_words(page):
+    served, shelf = page
+    pork = shelf.add("Braised pork: a recipe for the slow cooker", site="cookbook.example",
+                     text="Cooking the dish at home: the recipe, the kitchen tools, the chef's notes on cooking it.")
+    profile.like(shelf.runtime, "food", shelf.clock.now, words="I love braised dishes")
+    assert served.post("/api/foryou", {"on": True}).json()["waiting"] == 1
+    assert served.post("/api/feed/react", {"id": pork.id, "action": "seen", "surface": "kept"}).status_code == 200
+    (event,) = [e for e in shelf.events() if e[1] == pork.id]
+    assert event[5]["why"] == {"k": "kept", "fact": {"k": "like", "ref": f"like:{shelf.clock.now}", "at": shelf.clock.now}}
+    # Shown, it no longer waits, and the list says what it was kept on.
+    assert served.get("/api/feed?tab=foryou").json()["items"] == []
+    assert [card["reason"] for card in served.get("/api/feed").json()["items"]] == ["You said you like food"]
+    # The like taken back: nothing is said of it any more.
+    profile.edit(shelf.runtime, {"likes": []})
+    assert [card["reason"] for card in served.get("/api/feed").json()["items"]] == [""]
 
 
 def test_rows_shown_before_reasons_were_kept_each_say_what_and_where_when_nothing_pointed(page):

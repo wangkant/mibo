@@ -1116,6 +1116,16 @@ body.starting .side {
   opacity: 1;
 }
 
+/* Beside 推荐记录: how many finds were kept for the person since they last looked. */
+.side-note {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--pa-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The plain chats, under 今天 / 前 7 天 / 更早. */
 .side-chats {
   flex: 1;
@@ -1442,6 +1452,20 @@ body.side-rail:not(.side-open) .side-item {
   width: 40px;
   height: 40px;
   padding: 0;
+}
+/* On the rail the note is a small dot on the icon, with no number and no accent colour. */
+body.side-rail:not(.side-open) .side-item.has-kept {
+  position: relative;
+}
+body.side-rail:not(.side-open) .side-item.has-kept::after {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pa-muted);
+  content: "";
 }
 body.side-rail:not(.side-open) .side-spacer {
   display: block;

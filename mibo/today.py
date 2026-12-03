@@ -100,9 +100,10 @@ def _save_wonders(runtime: Path, saved: dict) -> None:
     atomic_write_text(path, json.dumps(saved, ensure_ascii=False))
 
 
-def wonder(runtime: Path, words: str, now: float, asked: bool = False) -> str:
+def wonder(runtime: Path, words: str, now: float, asked: bool = False, typed: bool = False) -> str:
     """Queue words to look up on a walk (roam.Roam.request sends one out for them): each once, at most
     WONDER_MAX, the oldest dropped. `asked`: the person asked for it (the chat's "+"), and is told how it went.
+    `typed`: the words are the person's own typing, not the reply model's wording of their wish.
     Words a chat raised on its own are not queued again within DONE_DAYS, nor on a topic the person said
     they do not want. The words queued, "" for none."""
     from . import profile
@@ -116,7 +117,8 @@ def wonder(runtime: Path, words: str, now: float, asked: bool = False) -> str:
                              for row in saved["done"]):
             return ""
         queue = [row for row in saved["queue"] if row["w"].casefold() != key]
-        saved["queue"] = [*queue, {"w": words, "at": now, **({"asked": True} if asked else {})}][-WONDER_MAX:]
+        saved["queue"] = [*queue, {"w": words, "at": now, **({"asked": True} if asked else {}),
+                                   **({"typed": True} if typed else {})}][-WONDER_MAX:]
         _save_wonders(runtime, saved)
     return words
 
@@ -127,7 +129,7 @@ def waiting(runtime: Path) -> bool:
 
 
 def take_wonder(runtime: Path) -> dict:
-    """The oldest queued row ({"w", "at", "asked"}), taken off the queue; {} when none wait. Words a chat
+    """The oldest queued row ({"w", "at", "asked", "typed"}), taken off the queue; {} when none wait. Words a chat
     raised on a topic the person has since said they do not want go without a walk."""
     from . import profile
     with _wonder_lock:
@@ -156,12 +158,13 @@ def report_to(tell) -> None:
     _told["tell"] = tell
 
 
-def wondered(runtime: Path, words: str, kept: list[str], now: float, *, asked: bool = False, read: int = 0,
-             missed: list = ()) -> None:
+def wondered(runtime: Path, words: str, kept: list[str], now: float, *, asked: bool = False,
+             typed: bool = False, read: int = 0, missed: list = ()) -> None:
     """A walk looked `words` up, read `read` pages and kept the things `kept` names; `missed` is
     [site, why] for each place it could not read (why: a wall kind, "robots", "unread" or "none")."""
     row = {"w": words, "at": now, "kept": len(kept), "ids": list(kept), "read": int(read),
-           "missed": [list(pair) for pair in missed], **({"asked": True} if asked else {})}
+           "missed": [list(pair) for pair in missed], **({"asked": True} if asked else {}),
+           **({"typed": True} if typed else {})}
     with _wonder_lock:
         saved = _wonders(runtime)
         saved["done"] = [*saved["done"], row][-DONE_MAX:]

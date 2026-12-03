@@ -1,4 +1,4 @@
-// The card the pet brings: one thing the character found, beside it in the
+// The card the pet brings when asked for a find: one thing the character found, beside it in the
 // pet's own window. The whole card opens the thing in the app. Under its site
 // a chip says why it is here, and a press on it asks for more or less of
 // that. At its foot: like, not interested (which asks what about it was not
@@ -90,9 +90,10 @@ function makeCard(api) {
     });
     return node;
   };
-  // The card is always the first and only thing shown; the ranking's slot goes back with it.
+  // The card is always the first and only thing shown; the ranking's slot goes back with it, and a find kept
+  // for the person says so (its showing takes it off the list of what waits).
   const react = (found, action, more = {}) =>
-    api("/api/feed/react", { id: found.id, action, surface: "card", rank: 0, slot: found.slot || "", ...more }).catch(() => {
+    api("/api/feed/react", { id: found.id, action, surface: found.surface || "card", rank: 0, slot: found.slot || "", ...more }).catch(() => {
       // The service is not answering: the reaction is lost, the card still goes.
     });
   // Seconds the card has been out, to a tenth, as the feed takes them.
@@ -384,7 +385,8 @@ function makeCard(api) {
     await played;
     let found = null;
     try {
-      const response = await api(`/api/feed/next?now=true&lang=${encodeURIComponent(lang)}`);
+      // After a find kept for them, the next of those that wait and nothing else.
+      const response = await api(done.surface === "kept" ? "/api/foryou/next" : `/api/feed/next?now=true&lang=${encodeURIComponent(lang)}`);
       if (response.ok) found = (await response.json()).item;
     } catch {
       // The service is not answering: as if nothing were left.

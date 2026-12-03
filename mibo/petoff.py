@@ -1,8 +1,8 @@
 """Settings' and the tray's 显示桌宠 (app.json "pet_shown"), for people who want no figure on the desktop.
 
 Off, the figure is not drawn and takes no clicks (petoff.js), and its window waits at the bottom right of
-the screen: a find still comes, as its card alone in that corner, and the character's lines go to the chat
-only. The tray icon stays, to turn it on again. The pet's menu's 隐藏桌宠 turns it off too."""
+the screen: a find asked for from the tray still comes, as its card alone in that corner, and the character's
+lines go to the chat only. The tray icon stays, to turn it on again. The pet's menu's 隐藏桌宠 turns it off too."""
 from __future__ import annotations
 
 import json

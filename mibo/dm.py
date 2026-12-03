@@ -565,7 +565,7 @@ class DirectMessages:
             # What the person said of finds; the page keeps it in the feed.
             said["feedback"] = lookups.feedback
         if lookups.bring:
-            # The find it brought, as a card under the reply, the way the share step posts one.
+            # The find it brought, as a card under the reply, the way the main chat posts one.
             from . import life
             from .library import Library
             item = Library(today.runtime_of(self)).get(lookups.bring)

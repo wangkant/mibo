@@ -71,7 +71,7 @@ PLAY_MIN_S = 60
 # A quiet no from the pet's card or the main chat, and from a list the person scrolled past.
 SHOWN_CARD, SHOWN_LIST = 0.3, 0.1
 # "first" is the first run's round of sample finds.
-SURFACES = ("card", "list", "chat", "first", "browser")
+SURFACES = ("card", "list", "chat", "first", "browser", "kept")
 # How a card ended that says nothing: it went while the person was away, or with the pet (a game in front),
 # or they had seen the thing already ("known").
 UNSEEN_ENDS = ("away", "hushed", "known")

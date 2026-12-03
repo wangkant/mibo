@@ -339,6 +339,38 @@ body.card-right .pet {
   opacity: 1;
   pointer-events: auto;
 }
+/* Finds kept for the person wait: a small still mark beside the head, in the dial's own colours. */
+.kept-mark {
+  --quick-bg: #ffffff;
+  --quick-line: #d8d8dc;
+  --quick-ink: #48484b;
+  position: absolute;
+  left: 140px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--quick-line);
+  border-radius: 50%;
+  background: var(--quick-bg);
+  color: var(--quick-ink);
+  cursor: pointer;
+}
+.kept-mark[hidden] {
+  display: none;
+}
+.kept-mark svg {
+  position: static;
+  fill: currentColor;
+}
+@media (prefers-color-scheme: dark) {
+  .kept-mark {
+    --quick-bg: #242426;
+    --quick-line: #414145;
+    --quick-ink: #e4e4e7;
+  }
+}
 .quick button {
   position: absolute;
   width: 26px;

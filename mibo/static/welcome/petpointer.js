@@ -169,10 +169,4 @@ window.addEventListener("pywebviewready", () => {
   started = true;
   settle();
   labelQuick();
-  // A page loaded again keeps the "do not disturb" the service still holds.
-  api("/api/feed/snooze")
-    .then((response) => response.json())
-    .then((value) => (snoozed = value.left ? Date.now() + value.left * 1000 : 0))
-    .then(() => showQuiet(petSnoozed(), false))
-    .catch(() => {});
 });

@@ -118,6 +118,7 @@
     "someone": "Seu personagem",
     "newChat": "Nova conversa",
     "finds": "Recomendações",
+    "keptNote": "{count} para você",
     "recents": "Recentes",
     "settings": "Configurações",
     "setup": "Configurações",
@@ -435,7 +436,7 @@
       "afternoon": "Boa tarde. No que você está pensando?",
       "evening": "Boa noite. No que você está pensando?"
     },
-    "emptyMain": "Quando {name} encontrar algo de que você possa gostar, vai enviar para cá. Você também pode conversar aqui.",
+    "emptyMain": "Você pode conversar aqui quando quiser. {name} não envia para cá por conta própria o que encontra.",
     "ideas": [
       "O que você viu por aí hoje?",
       "Me ajude a organizar amanhã",
@@ -552,12 +553,17 @@
     "someone": "Seu personagem",
     "title": "Recomendações",
     "tabs": "Mostrar",
+    "foryou": "Para você",
     "all": "Tudo",
     "kept": "Curtidos",
     "empty": "Nenhuma recomendação ainda",
     "emptyText": "O que {name} recomenda para você fica guardado aqui, para encontrar de novo quando quiser.",
     "emptyKept": "Nenhuma recomendação curtida ainda",
     "emptyKeptText": "As recomendações que você curtir aparecem aqui.",
+    "emptyForyou": "Nada guardado para você ainda",
+    "emptyForyouText": "Os achados que têm a ver com você ficam guardados aqui, cada um com um motivo ligado a você.",
+    "foryouOff": "“Guardar achados para você” está desativado",
+    "foryouOffText": "Ative em Configurações › Recomendações.",
     "failed": "Não foi possível carregar as recomendações.",
     "retry": "Tentar novamente",
     "today": "Hoje",
@@ -572,7 +578,11 @@
       "opened": "Você já abriu {name}",
       "about": "Tema: {name}",
       "new": "Novidade",
-      "from": "De {name}"
+      "from": "De {name}",
+      "wonder": "Você pediu para buscar: {name}",
+      "mentioned": "Você mencionou {name}",
+      "memory": "Lembrado: {name}",
+      "read": "Você leu {name}"
     },
     "browsed": "Você mesmo abriu esta página no navegador integrado ({site})",
     "topic": "Sobre {name}, um tema que você escolheu; de {src}",
@@ -585,6 +595,13 @@
       "play": "assistiu ou leu"
     },
     "said": "{name}: {words}",
+    "kept": {
+      "wonder": "Você pediu a {name} para buscar “{words}”",
+      "mentioned": "Você mencionou “{words}” em uma conversa",
+      "like": "Você disse que curte {words}",
+      "memory": "Relacionado ao que {name} lembra de você: {words}",
+      "read": "Você leu “{title}”, também sobre {topic}, no navegador integrado"
+    },
     "what": "{topic} de {src}",
     "whatAbout": "{src} ({about})",
     "kinds": {
@@ -760,7 +777,7 @@
     "bye": "Certo, vou dar uma olhada!",
     "langHint": "O personagem fala com você neste idioma e procura primeiro conteúdos escritos nele.",
     "later": {
-      "2": "Você pode deixar isso para depois: o que eu encontrar continua chegando na conversa, e o bate-papo espera até que um modelo seja conectado nas Configurações.",
+      "2": "Você pode deixar isso para depois: o bate-papo espera até que um modelo seja conectado nas Configurações.",
       "3": "Pode deixar vazio; vou aprender com o que você abrir."
     },
     "connected": "Conectado",
@@ -1449,6 +1466,8 @@
   "setup_privacy": {
     "remarksTitle": "O personagem percebe o que você está fazendo",
     "remarksText": "Ele lê o programa e o título da janela em primeiro plano, apenas neste computador; ao modelo é enviado só o tipo de atividade (lição de casa, código, um vídeo…). Ele fica em silêncio enquanto o microfone está ligado.",
+    "fewerTitle": "Menos mensagens por iniciativa própria",
+    "fewerText": "Quando ativado, o personagem fala por conta própria com metade da frequência. É ativado quando você pede menos mensagens na conversa; você pode desativar aqui.",
     "ignoreFold_zero": "Programas que ele nunca olha",
     "ignoreFold_other": "Programas que ele nunca olha ({count})",
     "ignoreHelp": "Nomes de programas, como WeChat, Chrome, VS Code (como aparecem na guia Detalhes do Gerenciador de Tarefas, sem .exe); no Mac, o nome do app.",
@@ -1628,16 +1647,8 @@
     "unblock": "Remover {word}"
   },
   "setup_recs": {
-    "paceName": "Frequência",
-    "pace": {
-      "less": "Menos",
-      "normal": "Normal",
-      "more": "Mais"
-    },
-    "paceText": "Até {count} por dia, só quando você estiver livre.",
-    "quietName": "Horário de silêncio",
-    "quietFrom": "Início",
-    "quietTo": "Fim",
+    "keptName": "Guardar achados para você",
+    "keptText": "Quando ativado, o personagem guarda em Recomendações os achados relacionados a você, cada um com um motivo que diz respeito a você. Nada é enviado a você.",
     "tasteTitle": "Preferências de recomendação",
     "topics": "Assuntos",
     "addTopic": "Adicionar um assunto",
@@ -1683,7 +1694,7 @@
     "wish": "Para os próximos dias: {topic} (até {day})",
     "reset": "Redefinir preferências",
     "resetAsk": "Redefinir as preferências de recomendação?",
-    "resetText": "O que foi aprendido com sua atividade, os ajustes que você fez e o que mencionou na conversa são apagados. Seus assuntos, plataformas, a frequência e o horário de silêncio são mantidos. Esta ação não pode ser desfeita.",
+    "resetText": "O que foi aprendido com sua atividade, os ajustes que você fez e o que mencionou na conversa são apagados. Seus assuntos e plataformas são mantidos. Esta ação não pode ser desfeita.",
     "resetOk": "Redefinir",
     "week": "Esta semana: {shown} trazidos, {opened} abertos.",
     "weekNone": "Nada trazido esta semana ainda.",

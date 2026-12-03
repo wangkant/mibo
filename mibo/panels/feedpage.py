@@ -1,5 +1,6 @@
-"""The feed's routes: the 推荐记录 list, the pet's card, the first run's topics, platforms and sample finds, the
-person's reactions and their undo, and the situation table's view (feed.py holds the events and the ranking)."""
+"""The feed's routes: the 推荐记录 list, the finds kept for the person, the pet's card, the first run's topics,
+platforms and sample finds, the person's reactions and their undo, and the situation table's view (feed.py holds
+the events and the ranking)."""
 from __future__ import annotations
 
 import asyncio
@@ -7,12 +8,12 @@ from datetime import datetime
 
 from fastapi import Request
 
-from .. import activity, langs, life, profile, situation
+from .. import activity, foryou, langs, life, profile, situation
 from .. import taste as model
 from . import feed
 
 ERRORS: frozenset[str] = frozenset({"feed_action", "feed_cursor", "feed_topics", "feed_platforms", "feed_no_source",
-                                    "situation_invalid", "feed_format", "feed_snooze"})
+                                    "situation_invalid", "feed_format"})
 PLAY_MAX_S = 24 * 3600
 # How long the first run's round of sample finds waits for a sources round still out (onboard.js says so while
 # it waits).
@@ -86,14 +87,69 @@ class Feed:
             cards.append(card)
         return {"items": cards, "next": got["next"]}
 
-    async def next(self, now: bool = False) -> dict:
-        """The character's choice for the card (`recommend`), when the pacing says this is a moment for one
-        (pacing.py), or `now` as the pet's menu and the card's "Another" ask: then the ranking's next comes
-        at once when no choice waits, its sentence after it (`line`). Otherwise nothing while one is being
-        chosen, and the pet is told to look again once it is (news)."""
-        if not now and not await self.ws.pace.due("card"):
+    def kept(self) -> dict:
+        """The finds kept for the person (foryou), oldest kept first, each as the main chat draws it: with the
+        sentence that says the fact about them it was kept on (`reason`: the character's own once written and
+        checked, else the catalog's), the chip that names that fact, and `more` while the character's
+        sentence can still be asked for (POST /api/foryou/lines). None while keeping is off (`on`)."""
+        if not foryou.on(self.ws._desktop):
+            return {"items": [], "next": "", "on": False}
+        cards = []
+        for row, told, line, more, topic in self._waiting():
+            card = life.said(row["item"]).get("card")
+            if card is None:
+                continue
+            card.update(why=told["why"], topic=topic, rank=len(cards), slot="", surface="kept",
+                        reason=line or told["reason"], more=more,
+                        at=datetime.fromtimestamp(row["kept_at"]).astimezone().isoformat(timespec="seconds"))
+            cards.append(card)
+        return {"items": cards, "next": "", "on": True}
+
+    def _waiting(self) -> list[tuple]:
+        """The finds kept for the person that wait, oldest kept first, each (its row, what the catalog says of
+        the fact it was kept on, the character's own sentence or None, whether that can still be asked for, its
+        topic)."""
+        from .. import recommend
+        runtime, values = self.ws._runtime(), self.ws.config()
+        name, _, lang = profile.character(self.ws.home, values)
+        why = recommend.Why(runtime, feed.load_topics(runtime), self._events(), life.clock(), lang)
+        writes = profile.configured(values)
+        found = []
+        for row in foryou.waiting(runtime, why.now, lang, why.record)[0]:
+            told = why.kept(row["fact"], row["anchor"], row["shaped"], row["item"], name)
+            line = self.ws.teller.line(row["item"].id, row["fact"]["ref"])
+            found.append((row, told, line, writes and line is None and row["fact"]["k"] in recommend.SAY_KINDS,
+                          why.of(row["shaped"], row["item"])["topic"]))
+        return found
+
+    async def kept_next(self) -> dict:
+        """The first find kept for the person, for the pet's card (a press on its mark, or a find asked for):
+        under the sentence that says the fact about them it was kept on, the character's own where one is
+        written. A press is a look: the sentences still to be written are asked for meanwhile
+        (recommend.Teller), for the finds after this one. Its showing on the card takes it off the list (react)."""
+        from .. import recommend
+        waiting = await asyncio.to_thread(self._waiting) if foryou.on(self.ws._desktop) else []
+        if not waiting:
             return {"item": None}
-        chosen = await self.ws.chooser.take("card", now)
+        row, told, line, _, topic = waiting[0]
+        card = dict(row["shaped"], line=line or told["reason"], more=False, why=told["why"], topic=topic, rank=0,
+                    slot="", surface="kept")
+        await recommend.Chooser._cover({"runtime": self.ws._runtime()}, card, row["item"])
+        feed.on_card[card["id"]] = card
+        if any(more for _, _, _, more, _ in waiting[1:]):
+            self._telling = asyncio.create_task(self.ws.teller.lines())
+        return {"item": card}
+
+    async def next(self, now: bool = False) -> dict:
+        """The find for the card when the person asked for one (`now`: the pet's menu, the card's "Another"): one
+        kept for them first, else the ranking's first at once (`recommend`), its sentence after it (`line`).
+        Nothing is brought unasked."""
+        if not now:
+            return {"item": None}
+        kept = await self.kept_next()
+        if kept["item"]:
+            return kept
+        chosen = await self.ws.chooser.take()
         if chosen is None:
             return {"item": None}
         feed.on_card[chosen[0]["id"]] = chosen[0]
@@ -117,16 +173,6 @@ class Feed:
         runtime = self.ws._runtime()
         return {"items": feed.first_round(self.ws._library(), self._events(), life.clock(), feed.load_topics(runtime),
                                           feed.load_platforms(runtime))}
-
-    def _paced(self, ident: str, action: str, surface: str, end: str) -> None:
-        """What the pacing hears: the card brought something, or how the last thing brought ended."""
-        if surface == "card" and action == "seen":
-            self.ws.pace.shown("card", ident)
-        elif surface in ("card", "chat") and action == "end":
-            self.ws.pace.ended(ident, end, surface)
-        elif surface == "chat" and action in ("open", "like", "play", "read", "skip", "hide_source"):
-            how = "close" if action in ("skip", "hide_source") else "like" if action == "like" else "open"
-            self.ws.pace.ended(ident, how, "chat")
 
     def interests(self, lang: str) -> dict:
         """The topics and platforms chosen, those offered in `lang` (platformsOffered: feed.offered_platforms), and
@@ -183,6 +229,10 @@ class Feed:
                 or not 0 <= seconds <= PLAY_MAX_S or (action in ("play", "read") and not seconds)
                 or (action == "end" and end not in feed.ENDS)):
             raise ValueError("feed_action")
+        if surface == "kept" and action != "seen":
+            # In the list of what was kept for them a find is shown by the first thing they do with it: that
+            # showing keeps the fact it waited on (recommend.facts), and the find then leaves the list.
+            await asyncio.to_thread(feed.remember, self.ws._runtime(), item, "seen", surface=surface, rank=rank)
         if end == "close" and seconds < feed.QUICK_S:
             end = "quick"
         elif end == "timeout" and await asyncio.to_thread(activity.idle) >= seconds:
@@ -192,7 +242,6 @@ class Feed:
         kept = await asyncio.to_thread(feed.remember, self.ws._runtime(), item, action, surface=surface, rank=rank,
                                        play_s=played, slot=slot, end=end, shown_s=float(seconds) - played,
                                        said=said, line=feed.on_card.get(item.id, {}).get("line", ""))
-        await asyncio.to_thread(self._paced, item.id, action, surface, end)
         if action == "seen" and surface == "card":
             self.ws.chooser.shown(item.id)
         elif action in ("like", "unlike"):
@@ -231,24 +280,14 @@ def mount(app, workspace, body) -> None:
     panel = Feed(workspace)
 
     @app.get("/api/feed")
-    async def feed_page(limit: int = feed.LIMIT, before: str = "", kept: bool = False):
+    async def feed_page(limit: int = feed.LIMIT, before: str = "", kept: bool = False, tab: str = ""):
+        if tab == "foryou":
+            return await asyncio.to_thread(panel.kept)
         return await asyncio.to_thread(panel.page, limit, before, kept)
 
     @app.get("/api/feed/next")
     async def feed_next(now: bool = False):
         return await panel.next(now)
-
-    # Do not disturb, from the pet's menu: nothing is brought until it ends (pacing.py). In seconds left.
-    @app.get("/api/feed/snooze")
-    async def feed_snoozed():
-        return {"left": max(0.0, workspace.pace.snoozed - life.clock())}
-
-    @app.post("/api/feed/snooze")
-    async def feed_snooze(request: Request):
-        on = (await body(request)).get("on")
-        if not isinstance(on, bool):
-            raise ValueError("feed_snooze")
-        return {"left": max(0.0, workspace.pace.snooze(on) - life.clock())}
 
     # The first run's round of sample finds, shown one at a time. On a fresh install the library is still
     # empty, or holds only the first round's language defaults, when the topics are chosen: while a sources
@@ -284,6 +323,40 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/feed/lean")
     async def feed_lean(request: Request):
         return await panel.lean(await body(request))
+
+    # Finds kept for the person to look at when they choose (foryou.py): whether that is on, how many were
+    # kept since they last looked and how many wait. The switch is Settings › Recommendations'; turned on, a
+    # round goes through what is already found.
+    @app.get("/api/foryou")
+    async def foryou_view():
+        return await asyncio.to_thread(workspace.kept)
+
+    @app.post("/api/foryou")
+    async def foryou_choose(request: Request):
+        from ..welcome import save_app_settings
+        on = (await body(request)).get("on")
+        if not isinstance(on, bool):
+            raise ValueError("feed_format")
+        await asyncio.to_thread(save_app_settings, workspace._desktop, **{foryou.SWITCH: on})
+        await workspace.keep()
+        return await asyncio.to_thread(workspace.kept)
+
+    # The person opened the list of what was kept for them: what is kept after this counts as new.
+    @app.post("/api/foryou/looked")
+    async def foryou_looked():
+        await asyncio.to_thread(foryou.looked, workspace._runtime(), life.clock())
+        return await asyncio.to_thread(workspace.kept)
+
+    # The first find that waits, for the pet's card when the person presses its mark; {"item": None} with none.
+    @app.get("/api/foryou/next")
+    async def foryou_next():
+        return await panel.kept_next()
+
+    # The character's sentence on each find that waits, by id, asked for when the person looks at them: one
+    # call for those that have none yet (recommend.Teller). A find without one keeps the catalog's sentence.
+    @app.post("/api/foryou/lines")
+    async def foryou_lines():
+        return {"lines": await workspace.teller.lines()}
 
     # The sentence for a find the card showed before it was written ("more" on the item): "" with `wait`
     # while it is on its way.

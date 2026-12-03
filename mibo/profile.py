@@ -14,11 +14,11 @@ What the person says in the chat about their tastes acts at once, in code, with
 their words kept: a dislike is a rule (`dislike`), a like a prior and a walk
 word (`like`), a wish for short or for one form a term on length and kind
 (`form`), and how they want to be treated a pinned "manner" line (`manner`)
-that the pick, the pet's remarks, the judge and the pacing read. A like said
+that the pick, the pet's remarks and the judge read. A like said
 for now ("这周想多看点 F1") is a wish that runs out after WISH_S. `forget`
 takes any of it out again, and a change asks for a rewrite within the hour.
 Settings › 推荐 also keeps here a lean per feature of the taste model
-("leans"), the pace and the quiet hours pacing.py reads, and `reset`. The model calls here, in `sources.judge` and in
+("leans") and `reset`; Settings › 隐私 keeps the pace the remarks read. The model calls here, in `sources.judge` and in
 `recommend` are counted in `<runtime>/character_calls.json` for the settings page.
 """
 from __future__ import annotations
@@ -67,11 +67,11 @@ WALK_LEN, WALK_LEN_LATIN = 10, 30
 SAID_GAP_S = 3600
 # A wish for now ("这周想多看点 F1") lasts this long and is kept apart from lasting likes (Threads' Dear Algo: 3 days).
 WISH_S = 3 * 86400
-# How often things are brought (pacing.py), as Settings sets it; "less" is also what asking for fewer in the chat sets.
+# How often the character speaks on its own (remarks.py): "less" is what Settings › 隐私's switch and asking for
+# fewer messages in the chat set; "more" is a value older versions kept, read as "normal".
 PACES = ("less", "normal", "more")
 # A lean on one of the taste model's features (taste.LEANS): more, less, or not counted at all.
 LEANS = (1, -1, 0)
-_CLOCK = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 
 
 # ------------------------------------------------------------------ the file --
@@ -104,7 +104,7 @@ def _seed(runtime: Path, state: dict) -> str:
 
 def load(runtime: Path, seed: bool = True) -> dict:
     """{owner, character_learned, source_lean, walk_words, pinned, rules, likes, form, leans, pace, fewer,
-    quiet_hours, reset_at}; `likes` holds the wishes for now that have not run out (each with its `until`).
+    reset_at}; `likes` holds the wishes for now that have not run out (each with its `until`).
     Without `seed`, an owner text not written yet stays empty (the ranking's readers need only the rest)."""
     from .life import clock
     state = _state(runtime)
@@ -122,7 +122,6 @@ def load(runtime: Path, seed: bool = True) -> dict:
             "form": state.get("form") if isinstance(state.get("form"), dict) else {},
             "leans": state.get("leans") if isinstance(state.get("leans"), dict) else {},
             "pace": pace, "fewer": pace == "less",
-            "quiet_hours": state.get("quiet_hours") if isinstance(state.get("quiet_hours"), dict) else None,
             "reset_at": float(state.get("reset_at") or 0)}
 
 
@@ -141,7 +140,7 @@ def hidden_sources(runtime: Path) -> set[str]:
 
 # ------------------------------------------------- what the person said in chat --
 
-# A manner line asking for fewer messages, in the chat languages: the pacing and the remarks halve.
+# A manner line asking for fewer messages, in the chat languages: the remarks halve.
 _FEWER = re.compile(
     r"少发|少發|别老发|別老發|别总发|別總發|别老找|別老找|别总找|別總找|少找我|别打扰|別打擾|少打扰|少打擾|"
     r"别烦我|別煩我|消息少|訊息少|"
@@ -266,7 +265,7 @@ def form(runtime: Path, short: bool | None, kind: str | None, now: float, *, wor
 def manner(runtime: Path, text: str, now: float) -> None:
     """How the person wants to be treated, in their words ("叫我阿杰，别叫鱼片", "忙时别老发消息"): a pinned
     line every prompt that speaks to them reads (`manner_lines`). One asking for fewer messages sets the pace
-    to "less", as Settings would: the pacing and the remarks bring half as much (`load()["fewer"]`)."""
+    to "less", as Settings would: the remarks come half as often (`load()["fewer"]`)."""
     line = _clip(text, LINE_MAX)
     if not line:
         return
@@ -462,7 +461,7 @@ def configured(values: dict) -> bool:
 
 
 def count(runtime: Path, kind: str, prompt: int, answer: int, now: float) -> None:
-    """One call of `kind` ("judge", "profile" or "pick") and its tokens, in this month's row."""
+    """One call of `kind` ("judge", "profile", "pick" or "say") and its tokens, in this month's row."""
     path = Path(runtime) / CALLS_FILE
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
@@ -491,7 +490,7 @@ async def ask(runtime: Path, home: Path, values: dict, kind: str, system: str, u
               max_tokens: int, now: float) -> str:
     """One JSON call to the configured model, counted; tokens as reported, else characters / 4."""
     client = _Model(values, drafting.usage_path(Path(home), values))
-    with purpose("recommend" if kind == "pick" else "other"):
+    with purpose("recommend" if kind in ("pick", "say") else "other"):
         answer = await client._call_llm(system, [{"role": "user", "content": user}], client.model,
                                         max_tokens=max_tokens, disable_thinking=True,
                                         temperature=0.4, json_object=True)
@@ -803,17 +802,10 @@ def _edit_rules(state: dict, current: dict, payload: dict) -> None:
 
 
 def _edit_pacing(state: dict, payload: dict) -> None:
-    """The pace and the quiet hours as Settings set them."""
+    """The pace as Settings sets it."""
     if "pace" in payload:
         _check(payload["pace"] in PACES)
         state["pace"] = payload["pace"]
-    if "quiet_hours" in payload:
-        # {"from": "23:00", "to": "08:00"}, or None for none.
-        hours = payload["quiet_hours"]
-        _check(hours is None or (isinstance(hours, dict) and all(
-            isinstance(hours.get(k), str) and _CLOCK.fullmatch(hours[k]) for k in ("from", "to"))
-            and hours["from"] != hours["to"]))
-        state["quiet_hours"] = hours and {"from": hours["from"], "to": hours["to"]}
 
 
 def edit(runtime: Path, payload: dict, now: float | None = None) -> bool:
@@ -841,8 +833,8 @@ def edit(runtime: Path, payload: dict, now: float | None = None) -> bool:
 def reset(runtime: Path, now: float) -> None:
     """Start the person's taste over: what their reactions taught (taste.train counts none from before
     `reset_at`), what they said of their tastes in the chat or wrote themselves, the leans, the rewrite's
-    notes, rules, source leans and walk words. The picked topics, the pace, the quiet hours, how they asked
-    to be treated and the character's own notes stay."""
+    notes, rules, source leans and walk words. The picked topics, the pace, how they asked to be treated and
+    the character's own notes stay."""
     from . import taste
     state = _state(runtime)
     for field in ("owner", "free_text", "likes", "rules", "form", "leans", "source_lean", "walk_words", "at"):

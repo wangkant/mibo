@@ -1542,22 +1542,7 @@
   outline-offset: 2px;
 }
 
-/* ---- Recommendations: how often, the quiet hours, the person's taste, the week in a line. */
-.setup-recs-hours {
-  flex: 0 0 100%;
-  display: flex;
-  align-items: center;
-  gap: var(--pa-s2);
-}
-.setup-recs-hours[hidden] {
-  display: none;
-}
-.setup-recs-time {
-  width: 120px;
-}
-.setup-recs-dash {
-  color: var(--pa-muted);
-}
+/* ---- Recommendations: the person's taste, the week in a line. */
 .setup-recs-block {
   display: flex;
   flex-direction: column;

@@ -249,6 +249,11 @@
         await shown;
         view.focus();
       }),
+      // They looked at what was kept for them: the note beside 推荐记录 goes.
+      looked: async () => {
+        await api("foryou/looked", {}).catch(() => {});
+        loadNow();
+      },
     });
     if (!finds.node.isConnected) $("chat-view").append(finds.node);
     for (const view of views.values()) view.node.hidden = true;
@@ -299,10 +304,13 @@
   let now = null,
     lastLine = "";
 
+  // How many finds were kept for the person since they last looked (foryou.py), read with what it is doing.
+  let kept = 0;
   async function loadNow() {
     try {
       const value = await api("home");
       now = value?.now && typeof value.now === "object" ? value.now : null;
+      kept = Number(value?.foryou) || 0;
     } catch {
       now = null;
     }
@@ -383,6 +391,11 @@
     mainButton.dataset.tip = mainName();
     $("side-settings").classList.toggle("active", current?.page === "setup");
     $("side-finds").classList.toggle("active", current?.page === "finds");
+    const keptNote = kept ? paI18n.t("app.keptNote", { count: kept }) : "";
+    $("side-kept").hidden = !kept;
+    $("side-kept").textContent = keptNote;
+    $("side-finds").classList.toggle("has-kept", kept > 0);
+    $("side-finds").setAttribute("aria-label", [say("finds"), keptNote].filter(Boolean).join(" · "));
     if (current?.page === "finds") $("side-finds").setAttribute("aria-current", "page");
     else $("side-finds").removeAttribute("aria-current");
 

@@ -89,16 +89,6 @@ def _codes(text: str) -> list[str]:
     return list(dict.fromkeys(codes))
 
 
-def _hours(text: str) -> dict | None:
-    from .settings import walk_time
-    if text.strip().lower() == "off":
-        return None
-    start, _, end = text.partition("-")
-    if not walk_time(start.strip()) or not walk_time(end.strip()):
-        raise ValueError("off, or the hours as 22:00-08:00")
-    return {"from": walk_time(start.strip()), "to": walk_time(end.strip())}
-
-
 def _feed(text: str) -> dict:
     from .web import sites
     site, _, said = text.strip().rpartition(" ")
@@ -325,11 +315,9 @@ ITEMS = (
     Item("language", "readable", "setup_language.canRead", "The languages they read; finds come in these",
          field("/api/situation", "factors", "readable", "value"), "/api/situation",
          lambda v, now: {"name": "readable", "value": v}, _codes),
-    Item("recs", "pace", "setup_recs.paceName", "How often finds are brought: less, normal or more",
-         field("/api/profile/taste", "pace"), "/api/profile/taste", lambda v, now: {"pace": v},
-         _one_of("less", "normal", "more")),
-    Item("recs", "recs-quiet", "setup_recs.quietName", "Quiet hours with no finds brought, as 22:00-08:00, or off",
-         field("/api/profile/taste", "quiet_hours"), "/api/profile/taste", lambda v, now: {"quiet_hours": v}, _hours),
+    Item("recs", "recs-kept", "setup_recs.keptName",
+         "Keeping finds that relate to them, each with a reason about them, for when they look; nothing is pushed; "
+         "off on a new install", field("/api/foryou", "on"), "/api/foryou", lambda v, now: {"on": v}, _switch),
     Item("recs", "platforms", "setup_recs.platforms",
          "The platforms they use, as keys (douyin.com, bilibili.com) or none; the list given replaces it. One read "
          "only signed in is read from their own feed in the background once they agreed and signed in to it",
@@ -358,6 +346,9 @@ ITEMS = (
          "Reading the program and window title in front, for a line now and then",
          field("/api/remarks/settings", "on"), "/api/remarks/settings", lambda v, now: {"on": v}, _switch,
          _turned_on),
+    Item("privacy", "fewer", "setup_privacy.fewerTitle",
+         "Half as many lines of its own; on is also what their asking for fewer messages in the chat sets",
+         field("/api/remarks/settings", "fewer"), "/api/remarks/settings", lambda v, now: {"fewer": v}, _switch),
     Item("privacy", "quiet", "setup_privacy.quietTitle", "Hiding the pet and holding back in full screen and games",
          field("/api/quiet/settings", "on"), "/api/quiet/settings", lambda v, now: {"on": v}, _switch),
     Item("privacy", "browsing", "setup_privacy.browsingTitle",

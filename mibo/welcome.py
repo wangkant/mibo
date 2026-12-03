@@ -121,15 +121,14 @@ def _lifespan(workspace: Workspace):
         await workspace.character.start()
         # The saved model measured once when nothing is kept for it, before the first reply (loop.py waits for it).
         modelbar.check_at_start(workspace)
-        # Another program in front, or another tab: maybe a good moment to bring something (pacing.py).
-        quiet.on_front(lambda: asyncio.ensure_future(workspace.pace.look()))
+        settle_keeping(workspace._desktop)
         later = [asyncio.create_task(loop) for loop in (
+            # What the last run found is gone through once for what to keep for the person (foryou.py).
+            workspace.keep(),
             # Games and fullscreen in front: the background loops wait and the pet hides (quiet.py).
             quiet.watch(workspace._runtime),
             # The public sources need no model: they are read whenever the page runs.
             app.state.sources.loop(),
-            # What the character found comes into the main chat at its own pace, whether or not it is open.
-            workspace.share_loop(),
             # The person's MCP servers run with the page and stop with it (mcp_hub.py).
             app.state.mcp.run(),
             # Scheduled tasks run when due, whether or not the window is open (panels/schedule.py).
@@ -321,6 +320,15 @@ def save_app_settings(desktop: Path, **changes) -> dict:
     values = {**app_settings(desktop), **changes}
     atomic_write_text(desktop / "app.json", json.dumps(values))
     return values
+
+
+def settle_keeping(desktop: Path) -> None:
+    """Whether finds are kept for the person (foryou.SWITCH), set once: on in a home whose first run was done
+    before the switch existed, where finds came by themselves; off on a new install."""
+    from . import foryou
+    settings = app_settings(desktop)
+    if foryou.SWITCH not in settings:
+        save_app_settings(desktop, **{foryou.SWITCH: bool(settings.get("toured"))})
 
 
 def pet_figure(desktop: Path, config: dict) -> str:

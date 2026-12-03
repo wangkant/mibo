@@ -109,6 +109,7 @@ class _Plan:
     topic: str = ""
     wonder: str = ""                                # the queued words the topic came from
     asked: bool = False                             # the person asked for them, and is told how it went
+    typed: bool = False                             # the words are their own typing
 
 
 @dataclass
@@ -403,7 +404,7 @@ class Roam:
         if topic:
             plan = _Plan([(WEB, "", "web", topic)]
                          + [(c["label"], c["key"], "search", topic) for c in searching[:2]], topic, wonder,
-                         bool(queued.get("asked")))
+                         bool(queued.get("asked")), bool(queued.get("typed")))
         else:
             general = random.choice(_GENERAL[lang])
             hot = self._hosts("hot")[:random.randint(1, 2)]
@@ -576,7 +577,7 @@ class Roam:
                      for r in trip.read]})
         if plan.wonder:
             from . import today
-            today.wondered(runtime, plan.wonder, trip.kept, self.clock(), asked=plan.asked,
+            today.wondered(runtime, plan.wonder, trip.kept, self.clock(), asked=plan.asked, typed=plan.typed,
                            read=len(trip.read), missed=trip.missed)
 
     async def _rest(self) -> None:

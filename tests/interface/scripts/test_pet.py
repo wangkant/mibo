@@ -1,9 +1,11 @@
 """The pet's page (pet.html and its scripts) with a stand-in for its window's bridge: the dial's buttons sit wholly
 inside the part of the window that takes the pointer and answer a press, and a find the pet brings shows on its
-card, where a like reaches the server."""
+card, where a like reaches the server; finds kept for the person are a still mark beside it and no card, until the
+mark is pressed."""
 from __future__ import annotations
 
 import base64
+import json
 from datetime import datetime, timezone
 
 import pytest
@@ -11,7 +13,7 @@ from harness.clock import Clock
 from harness.model import text
 from harness.page import measured
 
-from mibo import situation
+from mibo import chatlog, profile, situation
 from mibo.library import Item, Library
 
 pytestmark = pytest.mark.browser
@@ -66,11 +68,7 @@ def test_the_dials_buttons_lie_inside_the_window_part_that_takes_the_pointer_and
 
 
 def test_a_find_the_pet_brings_shows_on_its_card_and_a_like_reaches_the_server(awake, model, browser):
-    # Do not disturb keeps the main chat from sharing the find first on a slow machine; a find asked for from
-    # the pet's menu comes all the same.
-    awake.post("/api/feed/snooze", {"on": True})
-    # What the character is asked about the find while the test runs, from the moment it is on the shelf (its
-    # choice, its line for the card, its next choice after the like): all answered empty.
+    # What the character is asked about the find while the test runs (its line for the card): answered empty.
     model.script(*[text("")] * 6)
     runtime = awake.home / "runtime"
     situation.set_value(runtime, "readable", ["en"])
@@ -90,7 +88,6 @@ def test_a_find_the_pet_brings_shows_on_its_card_and_a_like_reaches_the_server(a
 
 
 def test_a_find_with_no_picture_shows_on_the_pet_card_as_the_text_card(awake, model, browser):
-    awake.post("/api/feed/snooze", {"on": True})
     model.script(*[text("")] * 6)
     runtime = awake.home / "runtime"
     situation.set_value(runtime, "readable", ["en"])
@@ -102,6 +99,78 @@ def test_a_find_with_no_picture_shows_on_the_pet_card_as_the_text_card(awake, mo
     card = page.page.locator("#card .card-plain")
     card.get_by_text("What lives in a pool").wait_for()
     assert page.page.locator("#card .card-media").count() == 0
+    assert page.errors == [] and page.refused == []
+
+
+GAME, COFFEE = "黑神话悟空通关心得", "手冲咖啡入门"
+
+
+@pytest.fixture
+def kept(awake):
+    """Two finds kept for the person: one on a word of theirs in the chat, one on a like they said."""
+    runtime = awake.home / "runtime"
+    situation.set_value(runtime, "readable", ["zh"])
+    library = Library(runtime)
+    for n, (title, site) in enumerate(((GAME, "games.example"), (COFFEE, "brew.example"))):
+        library.add(Item(url=f"https://{site}/story/{n}", site=site, kind="article", title=title,
+                         description="一段说明。", picture=library.save_picture(f"cover{n}", COVER, ".png"),
+                         seen_at=int(NOON - 3600)))
+    chatlog.ChatLog(runtime).take("private:browser:main", [
+        {"seq": 1, "t": NOON - 1800, "user_id": "browser:main", "name": "Kim", "text": "最近在玩黑神话", "self": False}])
+    profile.like(runtime, "咖啡", NOON - 1800)
+    assert awake.post("/api/foryou", {"on": True}).json() == {"on": True, "count": 2, "waiting": 2}
+    return awake
+
+
+def test_finds_kept_for_them_are_a_still_mark_and_no_card_and_a_press_brings_each_under_its_reason(kept, browser):
+    first, second = kept.get("/api/feed?tab=foryou").json()["items"]
+    # The press is a look: the sentence of the find after this one is asked for, and here none passes.
+    kept.model.script(text(json.dumps({"lines": []})))
+    page = browser.open(kept, "/pet", lang="zh", bridge=True, width=560, height=420)
+    page.page.wait_for_function("""() => document.getElementById('figure').dataset.figure
+        && document.getAnimations().every((motion) => motion.playState !== 'running')""")
+    mark = page.page.locator("#kept")
+    mark.wait_for()
+    assert mark.get_attribute("aria-label") == "为你留存 2 条"
+    # Nothing is brought: no card, and nothing asked of the feed.
+    assert page.page.locator("#card").is_hidden()
+    # The window takes the pointer on the mark.
+    box = page.page.evaluate("() => petUx.boxOf(document.getElementById('kept'), 11)")
+    assert box in [call[1] for call in page.calls() if call[0] == "spots"][-1]
+    mark.click()
+    card = page.page.locator("#card")
+    card.get_by_text(first["title"]).wait_for()
+    assert card.locator(".card-line").inner_text() == first["reason"]
+    assert mark.is_hidden()
+    card.locator(".card-like").click()
+    card.locator(".card-like[aria-pressed='true']").wait_for()
+    page.settle()
+    # Shown on the card, it has left the list of what waits, and its showing keeps the reason about them.
+    assert kept.get("/api/foryou").json() == {"on": True, "count": 1, "waiting": 1}
+    (shown,) = kept.get("/api/feed").json()["items"]
+    assert (shown["title"], shown["reason"], shown["liked"]) == (first["title"], first["reason"], True)
+    # Another: the other kept find, and after it there is none; the ranking's own are not brought here.
+    card.locator(".card-next").click()
+    card.get_by_text(second["title"]).wait_for()
+    assert card.locator(".card-line").inner_text() == second["reason"]
+    page.settle()
+    card.locator(".card-next").click()
+    card.get_by_text("暂无更多内容").wait_for()
+    page.settle()
+    assert kept.get("/api/foryou").json() == {"on": True, "count": 0, "waiting": 0}
+    assert page.errors == [] and page.refused == []
+
+
+def test_a_find_asked_for_from_the_dial_is_one_kept_for_them_first(kept, model, browser):
+    first = kept.get("/api/feed?tab=foryou").json()["items"][0]
+    model.script(*[text(json.dumps({"lines": []}))] * 2)
+    page = _dial(browser, kept)
+    page.page.locator(".quick-find").click()
+    card = page.page.locator("#card")
+    card.get_by_text(first["title"]).wait_for()
+    assert card.locator(".card-line").inner_text() == first["reason"]
+    page.settle()
+    assert kept.get("/api/foryou").json() == {"on": True, "count": 1, "waiting": 1}
     assert page.errors == [] and page.refused == []
 
 

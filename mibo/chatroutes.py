@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import time
-import traceback
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -96,14 +95,6 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
 
     @app.get("/api/chat/history")
     async def history(after: int | None = None, chat: str = MAIN_CHAT):
-        # Not in the middle of a reply, when the page looks only for what it is looking up.
-        if workspace._chat(chat) is workspace._main and not workspace._chat_lock.locked():
-            # Looked at: what the character found may come in now, when it is time.
-            try:
-                await workspace.share()
-            except Exception:
-                # The chat still opens with what it holds; the loop tries again.
-                traceback.print_exc()
         return workspace.history(after, chat)
 
     @app.post("/api/chat/bring")
@@ -193,7 +184,9 @@ def _mount_person(app: FastAPI, workspace: Workspace, body) -> None:
 def _mount_finds(app: FastAPI, workspace: Workspace) -> None:
     @app.get("/api/home")
     async def home_now():
-        return await asyncio.to_thread(workspace.character.now)
+        # With how many finds were kept for the person since they last looked: the app's and the pet's own
+        # polls of this carry it, so the entry and the mark need none of their own.
+        return await asyncio.to_thread(lambda: {**workspace.character.now(), "foryou": workspace.kept()["count"]})
 
     @app.get("/api/library/picture/{ident}")
     async def library_picture(ident: str):

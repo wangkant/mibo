@@ -14,7 +14,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, channels, db, given, langs, life, pacing, recommend, settingsfile, setupform, updates
+from . import __version__, channels, db, given, langs, life, recommend, settingsfile, setupform, updates
 from . import setup_wizard as sw
 from .character import PERSON_ACTIONS, Character, NotReady
 from .chatfinds import ChatFinds
@@ -97,8 +97,8 @@ def _quote(message: dict) -> dict:
 
 
 def _aside(message: dict) -> dict:
-    """A find the share step brought on its own, as the character reads it in the person's next message: an aside
-    at its time (HH:MM), apart from what they were talking about."""
+    """A find brought unasked by a version that still did so (its message is marked `unasked`), as the character
+    reads it in the person's next message: an aside at its time (HH:MM), apart from what they were talking about."""
     return {**_quote(message), "type": "aside", "at": message["at"][11:16]}
 
 
@@ -137,8 +137,6 @@ class Workspace(ChatFinds):
         self.schedule = None
         self._forgetting = False
         self._commands = None
-        # Set when something new came in (found): the share step looks then.
-        self._share_wake = asyncio.Event()
         self._closed = False
         self._desktop = self.home / "runtime" / "desktop"
         self.media = ChatMedia(self._desktop, self._messages)
@@ -154,10 +152,9 @@ class Workspace(ChatFinds):
         self._chats: dict[str, PageChat] = {ident: PageChat(self.db, ident, row, messages.get(ident, ()))
                                             for ident, row in sorted(rows.items())}
         self.media.prune()
-        # The one thing the pet's card and the share step bring next, chosen by the character's model.
+        # The one thing brought when the person asks for a find (the pet's card, the + menu).
         self.chooser = recommend.Chooser(self)
-        # When the card and the share step bring it (pacing.py).
-        self.pace = pacing.Pacer(self)
+        self.teller = recommend.Teller(self)
 
     def _all_chats(self) -> list[PageChat]:
         return [self._main, *self._chats.values()]

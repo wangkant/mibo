@@ -615,9 +615,10 @@ def remember(runtime: Path, item: Item, action: str, now: float | None = None, *
         if done or (mark and mark["walled"]):
             return False
         if action == "seen":
-            from .. import recommend
+            from .. import foryou, recommend
             extra["why"] = recommend.facts(item, extra["f"], slot, surface, there.get("t", ""), line,
-                                           model.history(events(runtime)))
+                                           model.history(events(runtime)),
+                                           foryou.fact_of(runtime, item.id) if surface == "kept" else None)
         _add(conn, [at, item.id, action, shaped["site"] if shaped else item.site, shaped["kind"] if shaped else "text",
                     extra])
         # Time in the app's player or browser, how a card ended and a talk only tell the model; the source

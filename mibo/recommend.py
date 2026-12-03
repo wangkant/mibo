@@ -1,24 +1,23 @@
-"""The one thing the character brings next, chosen by its own model.
+"""The one thing the character brings when its person asks for a find.
 
-When a recommendation is due (pacing.py says it is a moment for the pet's
-card or the main chat's share step), `Chooser` takes the ranking's best
-CANDIDATES unseen things, text and video both where the library has both, none
-from the source or on a topic of the last one where there is a choice, and asks the person's model which one is for them
-now, with one sentence in the character's voice on why. The model is given the
-candidates in a shuffled order and what the person did with the last few
-things brought (`lately`), so it reads their taste from the things themselves;
-where its choice stood in the ranking goes to the shown table. What the sentence says
-of the person is a part of its own (`tie`) that must name what it rests on, an
+Nothing is brought unasked. When the person asks (the pet's menu, its card's
+"Another", the chat's + menu), `Chooser` takes the first of the ranking's best
+CANDIDATES unseen things, none from the source or on a topic of the last one
+where there is a choice, hands it out at once and asks the person's model for
+one sentence in the character's voice on it (`Chooser.line`; the chat waits for
+the sentence, which is its message). The model is given what the person did
+with the last few things brought (`lately`). What the sentence says of the
+person is a part of its own (`tie`) that must name what it rests on, an
 interest the ranking matched the thing to or an earlier thing they opened or
 liked, and is dropped when it does not (`grounds`, `parse`). One small call per
-thing shown: the choice is kept until a surface shows it or it is STALE_S old,
-both surfaces draw from it, and nothing is asked while quiet, while a choice
-waits or with nothing to choose from. The next choice is made as soon as one is
-shown, so it is there when the person asks for another; asked with none ready,
-the ranking's first goes out at once and its sentence follows (`Chooser.line`).
-Without a model, or on an answer it cannot use, the ranking's top thing goes
-with no line. The calls are counted with the character's others
-(`profile.count`, "pick").
+thing shown: the thing is held until a surface shows it or it is STALE_S old.
+Without a model, or on an answer it cannot use, it goes with no line. The calls
+are counted with the character's others (`profile.count`, "pick").
+
+A find kept for the person (foryou) says the fact it was kept on in the
+catalog's words (`Why.kept`). When they look, `Teller` asks the model once for a
+sentence on each in the character's voice ("say"), and one is used only where
+`checked` finds it says that fact and nothing else of the person.
 
 Each thing goes out with the chip the card shows under its site (`Why`): the
 ranking's own reason for it where the thing's words and the person's record
@@ -31,10 +30,10 @@ import logging
 import math
 import random
 import re
-import time
 from collections import Counter
+from functools import cached_property
 
-from . import drafting, i18n, life, profile, quiet, subjects
+from . import drafting, i18n, life, profile, subjects, timewords
 from .library import DISMISSED, Item, Library
 from .roam import fence_pages, knowing, manner
 from .textproc import _UNTRUSTED_INPUT_RULES, _fence_user_data, salvage_json_object, strip_json_fences
@@ -47,8 +46,6 @@ LATELY = 12
 # How far down the ranking the candidates may come from, when the best are kept apart from the last one.
 POOL = 30
 STALE_S = 3 * 3600
-# After a look found nothing to choose from, the next waits this long, however often the surfaces ask.
-EMPTY_S = 30
 MAX_TOKENS = 240
 SUMMARY_MAX = 300
 # The line's length in characters: a sentence of CJK carries about twice what one of Latin letters does.
@@ -92,23 +89,30 @@ def _settled(runtime) -> bool:
     return abs(m["kind:video"] - m.get(text, 0.0)) > 2 * spread
 
 
-def candidates(library, events: list, now: float, topics: list[str], here: set[str]) -> list:
-    """The ranking's best CANDIDATES unseen things from the last week, not told and not in the main chat
-    already, as (shaped, item). None shares a source or a topic with the last thing brought where others
-    are left; failing that, a source. With text and video both there, both are among them until the
-    person has said or shown which they take to."""
+def pool(library, events: list, now: float, topics: list[str], here: set[str]) -> list:
+    """The ranking's best POOL unseen things from the last week, not told and not in the main chat already,
+    as (shaped, item), best first."""
     from .panels import feed
-    pool = []
+    rows = []
     since = now - life.TELL_DAYS * 86400
     for shaped, item in feed.ranked(library, events, now, topics, seed=int(now * 1000), since=since):
-        if shaped["seen"] or len(pool) >= POOL:
+        if shaped["seen"] or len(rows) >= POOL:
             break
         if item.id not in here and not item.told:
-            pool.append((shaped, item))
+            rows.append((shaped, item))
+    return rows
+
+
+def candidates(library, events: list, now: float, topics: list[str], here: set[str]) -> list:
+    """The best CANDIDATES of the `pool`. None shares a source or a topic with the last thing brought where
+    others are left; failing that, a source. With text and video both there, both are among them until the
+    person has said or shown which they take to."""
+    from .panels import feed
+    best = pool(library, events, now, topics, here)
     veins = feed.Veins(topics)
     last = veins.last(library, events)
-    apart = ([row for row in pool if not veins.same(veins.of(*row), last)]
-             or [row for row in pool if not veins.same(veins.of(*row), last, False)] or pool)
+    apart = ([row for row in best if not veins.same(veins.of(*row), last)]
+             or [row for row in best if not veins.same(veins.of(*row), last, False)] or best)
     rows = apart[:CANDIDATES]
     if rows and not _settled(library.root.parent):
         kinds = {feed.is_video(item, shaped) for shaped, item in rows}
@@ -264,13 +268,30 @@ def own_subject(item: Item, shaped: dict) -> str:
     return first if first and found[first] >= OWN and (not rest or found[first] >= 2 * found[rest[0]]) else ""
 
 
+def carries(word: str, shaped: dict, own: str, subj) -> bool:
+    """Whether a thing's own words carry `word`, a topic or a like in the person's spelling, casefolded: `own`
+    is its `own_subject`, `subj` the subjects the ranking read it under. A word that stands for subjects holds
+    when the thing's own subject is one of them; any other when the thing's words have it. A typed phrase holds
+    when the thing says it, or when it names several subjects and the thing is on each, its own subject among
+    them: one that names a single subject beside words no list knows ("电影配乐") is not told on that subject
+    alone."""
+    text = " ".join((shaped["title"], shaped["text"])).casefold()
+    keys = subjects.named(word)
+    if not keys:
+        return word in text
+    if subjects.whole(word):
+        return own in keys
+    return subjects.holds(word, set(), text) or (
+        len(subjects.parts(word)) > 1 and own in keys and subjects.holds(word, {own, *subj}, text))
+
+
 class Why:
     """What a card may say of why it is here, for one moment's events and profile."""
 
     def __init__(self, runtime, topics: list[str], events: list, now: float, lang: str):
         from . import taste
         self.reader = taste.Reader(runtime, topics, events)
-        self.now, self.lang = now, lang
+        self.runtime, self.now, self.lang = runtime, now, lang
         self.words = i18n.words("reasons", lang)["chip"]
         # The person's own spelling of each topic they ticked and each like they said.
         self.topics = {t.casefold(): t for t in topics}
@@ -282,9 +303,34 @@ class Why:
             if h["f"] and (h["open"] or h["like"] or h["play"] > 0):
                 self.took.update(["origin:" + h["f"]["origin"], *("subj:" + k for k in h["f"].get("subj", ()))])
 
+    @cached_property
+    def record(self):
+        """What is on record of the person, for the facts finds are kept on (foryou.Record)."""
+        from . import foryou
+        return foryou.Record(self.runtime, self.now, self.lang)
+
     def _topic(self, word: str) -> str:
         from . import taste
         return taste._topic_name(word, self.lang) if word in subjects.OFFERED else self.topics[word]
+
+    def kept(self, fact: dict, word: str, shaped: dict, item: Item, name: str) -> dict:
+        """{"reason", "why"} of a find kept for the person on `fact` (foryou), whose word as it stands now is
+        `word` (Record.anchor): the sentence that says the fact, and the chip that names it with the feature a
+        tap on it leans."""
+        kind = fact["k"]
+        own = own_subject(item, shaped)
+        topic = subjects.name(own, self.lang) if own else ""
+        words = i18n.words("reasons", self.lang)
+        if kind == "took":
+            reason = words["tookSubject"].format(how=words["how"][self.record.how(fact["ref"])], title=word, topic=topic)
+        else:
+            reason = words["kept"][kind].format(name=name, words=word, title=word, topic=topic)
+        chip, named, key = {"wonder": ("wonder", word, ""), "mentioned": ("mentioned", word, ""),
+                            "like": ("said", word, "like:" + word.casefold()),
+                            "memory": ("memory", word, "subj:" + own), "took": ("about", topic, "subj:" + own),
+                            "read": ("read", word, "subj:" + own)}[kind]
+        return {"reason": reason,
+                "why": {"text": self.words[chip].format(name=named), "key": key, "lean": self.leans.get(key)}}
 
     def of(self, shaped: dict, item: Item) -> dict:
         """{"why", "topic"} for the card. "why": {"text", "key", "lean"}, the chip and the feature a tap on
@@ -296,21 +342,10 @@ class Why:
         the like the ranking files the thing under (a no to it leans that very feature, so it names what
         would be turned down even where the thing is filed wrongly), else the subject its words carry."""
         own = own_subject(item, shaped)
-        text = " ".join((shaped["title"], shaped["text"])).casefold()
         snap = self.reader.snapshot(item, shaped, self.now)
 
         def on(word: str) -> bool:
-            # A word that stands for subjects holds when the thing's own subject is one of them; any other
-            # when the thing's words have it. A typed phrase holds when the thing says it, or when it names
-            # several subjects and the thing is on each, its own subject among them: one that names a
-            # single subject beside words no list knows ("电影配乐") is not told on that subject alone.
-            keys = subjects.named(word)
-            if not keys:
-                return word in text
-            if subjects.whole(word):
-                return own in keys
-            return subjects.holds(word, set(), text) or (
-                len(subjects.parts(word)) > 1 and own in keys and subjects.holds(word, {own, *snap["subj"]}, text))
+            return carries(word, shaped, own, snap["subj"])
 
         filed = [] if snap["guess"] else [("topic:" + t, self._topic(t)) for t in snap["topics"]] + [
             ("like:" + t, self.likes[t]) for t in snap["likes"]]
@@ -338,12 +373,16 @@ class Why:
                 "topic": topic and {"key": topic[0], "name": topic[1]}}
 
     def told(self, said: dict, item: Item, shaped: dict, name: str, title_of) -> str:
-        """`facts` as the sentence the 推荐记录 list shows under a find; `title_of(id)` names an earlier find."""
+        """`facts` as the sentence the 推荐记录 list shows under a find; `title_of(id)` names an earlier find.
+        One kept on a fact about the person says it while the fact holds, and nothing once it is gone."""
         words = i18n.words("reasons", self.lang)
         zh = int(self.lang.startswith("zh"))
         known = self.reader.sources.get(item.source)
         source = known.name[zh] if known else shaped["site"].removeprefix("www.")
         kind = said["k"]
+        if kind == "kept":
+            word = self.record.anchor(said["fact"], shaped, item)
+            return self.kept(said["fact"], word, shaped, item, name)["reason"] if word else ""
         if kind == "browsed":
             return words["browsed"].format(site=source)
         if kind in ("topic", "like"):
@@ -392,17 +431,22 @@ def _took(before: dict, ident: str, term: str) -> dict | None:
     return {"from": found[0], "how": "like" if found[1]["like"] else "play" if found[1]["play"] > 0 else "open"}
 
 
-def facts(item: Item, snap: dict | None, slot: str, surface: str, term: str, line: str, before: dict) -> dict:
+def facts(item: Item, snap: dict | None, slot: str, surface: str, term: str, line: str, before: dict,
+          kept: dict | None = None) -> dict:
     """What a showing's reason rests on, kept with its "seen" event so the list can say it later (`Why.told`).
     `snap` is the thing as the ranking read it then, `slot` and `term` how the ranking served it (taste.Ranker),
-    `line` the character's sentence when it brought it, and `before` the person's history until then
-    (taste.history). In order: a page they opened themselves; a topic they picked or a like they said, that the
-    ranking's reason names; an earlier find they took on the subject or from the source the reason names; the
-    character's own words on it; a deliberate try outside their usual; else that nothing pointed here."""
+    `line` the character's sentence when it brought it, `before` the person's history until then
+    (taste.history), and `kept` the fact about them it waited on when it was kept for them (foryou: where the
+    fact lives, none of its words). In order: a page they opened themselves; the fact it was kept on; a topic
+    they picked or a like they said, that the ranking's reason names; an earlier find they took on the subject
+    or from the source the reason names; the character's own words on it; a deliberate try outside their usual;
+    else that nothing pointed here."""
     snap = snap or {}
     family, _, rest = term.partition(":")
     if surface == "browser":
         return {"k": "browsed"}
+    if kept:
+        return {"k": "kept", "fact": kept}
     if family in ("topic", "like") and rest in snap.get(family + "s", ()):
         return {"k": family, "name": rest}
     took = _took(before, item.id, term) if family in ("subj", "origin") else None
@@ -425,6 +469,138 @@ def term_of(top: list, guess: bool) -> str:
     (taste.Ranker.reason, without the draw that is not kept)."""
     from .taste import best_term
     return best_term(top, guess)
+
+
+# ------------------------------------------------------------ kept for them
+
+# Room for foryou.KEEP_MAX sentences in one answer (MAX_TOKENS holds one). Our own number.
+SAY_TOKENS = 700
+# A title a sentence must name, by its first characters (as `backed` reads a tie's `from`).
+SAY_TITLE = 30
+
+_SAY = """You are {name}. This is your persona:
+<<<
+{persona}
+>>>
+You kept a few things you found for your person to look at when they choose. Each has the one fact about them it was kept for and the `word` that fact rests on. Write one sentence on each, in your own voice, telling them why it is for them.
+
+- Answer JSON only: {{"lines": [{{"id": "<the thing's id>", "line": "<your sentence>"}}]}}, one entry for each thing.
+- Each line in {language} whatever language the thing is in, said as you would say it aloud to them, at most {limit} characters, with the thing's `word` in it exactly as written.
+- Of them, say only what the fact says. Of the thing, only what its title and summary say. Never add an interest, a habit, a day or a time, or anything else they said or did.
+- Plain text only: no links, no markdown, no emoji, no name tag.
+
+"""
+
+# Each kind of fact (foryou.ORDER) as the prompt says it. A find kept on something remembered of them is not
+# asked about and keeps the catalog's sentence: told only the subject of what is remembered, the model made up
+# what was said (both answers of the evaluation with stand-in models, 2026-12-03).
+_FACTS = {"wonder": "they asked you to look into `word`", "mentioned": "they used `word` in a chat with you",
+          "like": "they told you they like `word`", "took": "they {how} an earlier find of yours titled `word`",
+          "read": "they read a page titled `word` in the app's browser"}
+SAY_KINDS = frozenset(_FACTS)
+_HOW = {"like": "liked", "play": "watched or read", "open": "came back to"}
+
+
+def _fold(text: str) -> str:
+    return " ".join(str(text).casefold().split())
+
+
+def say_rows(record, waiting: list[dict]) -> list[dict]:
+    """The finds that wait (foryou.waiting) on a fact of SAY_KINDS, as the sentence call takes them: {"id",
+    "ref", "title", "site", "text", "fact", "word", "own"}. `word` is what the sentence must carry, a title by
+    its first SAY_TITLE characters; `own` what the thing's own words say, its subjects by name among them."""
+    rows = []
+    for row in waiting:
+        fact, shaped, item = row["fact"], row["shaped"], row["item"]
+        kind, word = fact["k"], row["anchor"]
+        if kind not in SAY_KINDS:
+            continue
+        if kind in ("took", "read"):
+            word = word.rstrip("…")[:SAY_TITLE].strip()
+        names = [subjects.name(key, record.lang) for key in subjects.mentioned(shaped["title"], shaped["text"])]
+        text = " ".join(shaped["text"].split())[:SUMMARY_MAX]
+        rows.append({"id": item.id, "ref": fact["ref"], "title": shaped["title"], "site": shaped["site"],
+                     "text": text, "word": word, "own": _fold(" ".join((shaped["title"], text, word, *names))),
+                     "fact": _FACTS[kind].format(how=_HOW[record.how(fact["ref"])] if kind == "took" else "")})
+    return rows
+
+
+def say_prompt(runtime, name: str, persona: str, lang: str, rows: list[dict]) -> tuple[str, str]:
+    """The call that words a sentence for each of `rows` (`say_rows`)."""
+    system = (_SAY.format(name=name, persona=persona[:1500], limit=limit(lang),
+                          language=drafting.LANGUAGE_NAMES.get(lang, "English"))
+              + manner(runtime) + _UNTRUSTED_INPUT_RULES)
+    things = "\n\n".join(
+        f"id: {row['id']}\ntitle: {row['title']}\nsite: {row['site']}\nfact: {row['fact']}\nword: {row['word']}"
+        + (f"\nsummary: {row['text']}" if row["text"] else "") for row in rows)
+    return system, "The things:\n" + fence_pages(things)
+
+
+def checked(answer: str, rows: list[dict], lang: str, held: list, now: float) -> dict[str, str]:
+    """The answer's sentences that say only what is true, by id. One is kept when it is for a thing asked
+    about, carries that thing's word (spaces aside: "机械键盘 轴体" is said as one word), names nothing else
+    on record of the person (`held`: Record.held) that the thing's own words do not have, and, the word aside,
+    speaks of no day or time."""
+    value = salvage_json_object(strip_json_fences(str(answer or "")))
+    lines = value.get("lines") if isinstance(value, dict) else None
+    asked = {row["id"]: row for row in rows}
+    kept = {}
+    for entry in lines if isinstance(lines, list) else ():
+        row = asked.get(str(entry.get("id") or "")) if isinstance(entry, dict) else None
+        line = clean_line(entry.get("line"), lang) if row and isinstance(entry.get("line"), str) else ""
+        said, word = _fold(line), _fold(row["word"]) if row else ""
+        if (not line or word.replace(" ", "") not in said.replace(" ", "")
+                or any(other.search(said) and not other.search(row["own"]) for other in held)
+                or timewords.resolve(said.replace(word, " "), now)):
+            continue
+        kept[row["id"]] = line
+    return kept
+
+
+class Teller:
+    """The character's sentence on each find kept for the person, written when they look: one call for those
+    that have none yet, held by find and fact while the find waits. One whose sentence did not pass is not
+    asked about again and keeps the catalog's sentence."""
+
+    def __init__(self, workspace):
+        self.ws = workspace
+        self._lines: dict[tuple[str, str], str] = {}
+        self._lock = asyncio.Lock()
+
+    def line(self, ident: str, ref: str) -> str | None:
+        """The sentence written for a find on its fact, "" for one that did not pass; None when none was asked for."""
+        return self._lines.get((ident, ref))
+
+    def _look(self) -> dict:
+        from . import foryou
+        runtime, values = self.ws._runtime(), self.ws.config()
+        name, persona, lang = profile.character(self.ws.home, values)
+        now = life.clock()
+        record = foryou.Record(runtime, now, lang)
+        waiting = foryou.waiting(runtime, now, lang, record)[0] if foryou.on(self.ws._desktop) else []
+        rows = say_rows(record, waiting)
+        asked = [row for row in rows if (row["id"], row["ref"]) not in self._lines]
+        writes = bool(asked) and profile.configured(values)
+        return {"runtime": runtime, "values": values, "now": now, "lang": lang, "rows": rows, "asked": asked,
+                "held": record.held if writes else [],
+                "prompt": say_prompt(runtime, name, persona, lang, asked) if writes else None}
+
+    async def lines(self) -> dict[str, str]:
+        """The sentences of the finds that wait, by id: written now for those that had none."""
+        async with self._lock:
+            seen = await asyncio.to_thread(self._look)
+            if seen["prompt"]:
+                try:
+                    answer = await profile.ask(seen["runtime"], self.ws.home, seen["values"], "say", *seen["prompt"],
+                                               max_tokens=SAY_TOKENS, now=seen["now"])
+                except Exception as exc:
+                    logger.warning("the say call failed: %s", exc)
+                else:
+                    passed = checked(answer, seen["asked"], seen["lang"], seen["held"], seen["now"])
+                    self._lines.update({(row["id"], row["ref"]): passed.get(row["id"], "") for row in seen["asked"]})
+            waits = {(row["id"], row["ref"]) for row in seen["rows"]}
+            self._lines = {key: line for key, line in self._lines.items() if key in waits}
+            return {ident: line for (ident, _), line in self._lines.items() if line}
 
 
 # ------------------------------------------------------------ from the chat
@@ -580,28 +756,20 @@ def matching(runtime, wish: str, avoid: list[dict], kind: str, length: str, now:
 
 
 class Chooser:
-    """The choice both the pet's card and the main chat bring, one at a time, the next one made as soon as
-    one is shown."""
+    """The one thing brought when the person asks for a find (the pet's menu, its card's "Another", the chat's +
+    menu): the ranking's first, held until a surface shows it."""
 
     def __init__(self, workspace):
         self.ws = workspace
         # {"at", "shaped", "item"}, until shown or stale.
         self.choice: dict | None = None
-        self._task: asyncio.Task | None = None
-        # The surfaces that asked while it was being made, told when it is ready.
-        self._asked: set[str] = set()
-        self._empty_at = -EMPTY_S
-        # Goes up when the person says what they want less or more of: a choice under way is made again.
-        self._turn = 0
-        # What the chat took, kept out of the next choice until its showing is on record.
-        self._taken = ""
-        # The thing that went out before its sentence was written (`take` with `now`), as it was handed out,
-        # and the call writing it.
+        # The thing that went out before its sentence was written (`take`), as it was handed out, and the call
+        # writing it.
         self._late: dict | None = None
         self._writing: asyncio.Task | None = None
 
     def _here(self) -> set[str]:
-        return {m["card"]["id"] for m in self.ws._main.shared()} | {self._taken}
+        return {m["card"]["id"] for m in self.ws._main.shared()}
 
     def _unshown(self, choice: dict) -> bool:
         from .panels import feed
@@ -613,7 +781,7 @@ class Chooser:
                 and item.id not in self._here())
 
     def _look(self) -> dict:
-        """The candidates now, with what choosing among them and dressing the choice need."""
+        """The candidates now, with what dressing the first of them needs."""
         from .panels import feed
         runtime, values = self.ws._runtime(), self.ws.config()
         now = life.clock()
@@ -631,63 +799,48 @@ class Chooser:
         return dict(shaped, line=line, more=more, **why.of(shaped, item))
 
     @staticmethod
-    async def _cover(seen: dict, shaped: dict, item: Item, asked: bool = False) -> None:
-        """A thing whose source gave no picture is shown with its page's own, as a link preview would;
-        `asked`: the person is waiting for this one, so the page gets little time to answer."""
+    async def _cover(seen: dict, shaped: dict, item: Item) -> None:
+        """A thing whose source gave no picture is shown with its page's own, as a link preview would; the
+        person is waiting for it, so the page gets little time to answer."""
         if not item.picture:
             from .sources import catalog
-            within = catalog.ASKED_COVER_S if asked else catalog.SHOWN_COVER_S
-            item.picture = await catalog.cover_shown(seen["runtime"], item, within)
+            item.picture = await catalog.cover_shown(seen["runtime"], item, catalog.ASKED_COVER_S)
             shaped["picture"] = item.card()["picture"]
 
-    def _ahead(self) -> None:
-        if (self._task is None or self._task.done()) and time.monotonic() - self._empty_at >= EMPTY_S:
-            self._task = asyncio.create_task(self._choose())
-
-    async def take(self, surface: str, now: bool = False) -> tuple[dict, Item] | None:
-        """The choice when one waits that no surface has shown. Else, with `now` (the person asked for one),
-        the ranking's first as soon as its picture is there, its sentence written after it (`line`); otherwise None, and one is
-        chosen in the background, `surface` told when it is ready (the card through `news`, the chat by the
-        share step)."""
+    async def take(self, written: bool = False) -> tuple[dict, Item] | None:
+        """The thing held since the last ask while no surface has shown it, else the ranking's first as soon as
+        its picture is there, its sentence written after it (`line`). With `written` (the chat, whose message is
+        the sentence) it goes out once the sentence is there. None with nothing to bring."""
         choice = self.choice
-        if choice and await asyncio.to_thread(self._unshown, choice):
-            # The chat always shows what it takes; the card may yet not, and says so when it does (`shown`).
-            if surface == "chat":
-                self.choice, self._taken = None, choice["item"].id
-                self._ahead()
-            return choice["shaped"], choice["item"]
-        self.choice = None
-        if now:
+        if not (choice and await asyncio.to_thread(self._unshown, choice)):
+            self.choice = None
             seen = await asyncio.to_thread(self._look)
             if not seen["rows"]:
                 return None
             row = seen["rows"][0]
-            await self._cover(seen, *row, asked=True)
+            await self._cover(seen, *row)
             writes = profile.configured(seen["values"])
             shaped = await asyncio.to_thread(self._dress, seen, *row, "", writes)
-            self.choice = {"at": life.clock(), "shaped": shaped, "item": row[1]}
+            choice = self.choice = {"at": life.clock(), "shaped": shaped, "item": row[1]}
             self._late = shaped
             if writes:
                 self._writing = asyncio.create_task(self._write(seen, row, shaped))
-            return shaped, row[1]
-        if time.monotonic() - self._empty_at < EMPTY_S:
-            return None
-        self._asked.add(surface)
-        self._ahead()
-        return None
+        if written:
+            # The chat always shows what it takes.
+            self.choice = None
+            if choice["shaped"]["more"]:
+                await self._writing
+        return choice["shaped"], choice["item"]
 
     def shown(self, ident: str) -> None:
-        """The card showed the choice: the next is chosen now, to be there when it is asked for."""
+        """A surface showed the thing held: the next ask brings another."""
         if self.choice and self.choice["item"].id == ident:
             self.choice = None
-        self._ahead()
 
     def again(self) -> None:
-        """The person said what they want less or more of, or took a no back: the choice that waits or is
-        under way was made before that, and is made again."""
-        self._turn += 1
+        """The person said what they want less or more of, or took a no back: the thing held was picked before
+        that, and the next ask picks anew."""
         self.choice = None
-        self._ahead()
 
     def line(self, ident: str) -> dict:
         """The sentence of the thing that went out before it was written: {"line", "wait"}, `wait` while
@@ -724,27 +877,3 @@ class Chooser:
         the card is opened there (feed.on_card)."""
         _, _, line = await self._pick(seen, [row])
         shaped.update(line=line, more=False)
-
-    async def _choose(self) -> None:
-        await quiet.wait()
-        turn = self._turn
-        seen = await asyncio.to_thread(self._look)
-        if not seen["rows"]:
-            self._asked.clear()
-            self._empty_at = time.monotonic()
-            return
-        shaped, item, line = await self._pick(seen, seen["rows"])
-        await self._cover(seen, shaped, item)
-        choice = {"at": life.clock(), "shaped": await asyncio.to_thread(self._dress, seen, shaped, item, line),
-                  "item": item}
-        if turn != self._turn or not await asyncio.to_thread(self._unshown, choice):
-            # Made before the person said what they want less or more of, or of a thing that went out
-            # meanwhile (asked for with `now`): made again, from what is left.
-            await self._choose()
-            return
-        self.choice = choice
-        asked, self._asked = self._asked, set()
-        if "chat" in asked:
-            self.ws._share_wake.set()
-        if "card" in asked:
-            self.ws.news()

@@ -118,6 +118,7 @@
     "someone": "Ihre Figur",
     "newChat": "Neuer Chat",
     "finds": "Empfehlungen",
+    "keptNote": "{count} für Sie",
     "recents": "Zuletzt",
     "settings": "Einstellungen",
     "setup": "Einstellungen",
@@ -433,7 +434,7 @@
       "afternoon": "Guten Tag. Woran denken Sie?",
       "evening": "Guten Abend. Woran denken Sie?"
     },
-    "emptyMain": "Wenn {name} etwas findet, das Ihnen gefallen könnte, schickt es es hierher. Sie können hier auch chatten.",
+    "emptyMain": "Sie können hier jederzeit chatten. {name} schickt Fundstücke nicht von sich aus hierher.",
     "ideas": [
       "Was hast du heute draußen gesehen?",
       "Hilf mir, morgen zu planen",
@@ -550,12 +551,17 @@
     "someone": "Ihre Figur",
     "title": "Empfehlungen",
     "tabs": "Anzeigen",
+    "foryou": "Für Sie",
     "all": "Alle",
     "kept": "Gefällt mir",
     "empty": "Noch keine Empfehlungen",
     "emptyText": "Was {name} Ihnen empfiehlt, wird hier aufbewahrt und lässt sich jederzeit wiederfinden.",
     "emptyKept": "Noch keine Empfehlungen mit „Gefällt mir“",
     "emptyKeptText": "Empfehlungen, die Ihnen gefallen, erscheinen hier.",
+    "emptyForyou": "Noch nichts für Sie aufbewahrt",
+    "emptyForyouText": "Funde, die mit Ihnen zu tun haben, werden hier aufbewahrt, jeder mit einem Grund, der Sie betrifft.",
+    "foryouOff": "„Funde für Sie aufbewahren“ ist aus",
+    "foryouOffText": "Unter Einstellungen › Empfehlungen einschalten.",
     "failed": "Die Empfehlungen konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
     "today": "Heute",
@@ -570,7 +576,11 @@
       "opened": "Sie haben {name} schon geöffnet",
       "about": "Thema: {name}",
       "new": "Neuer Fund",
-      "from": "Von {name}"
+      "from": "Von {name}",
+      "wonder": "Sie fragten nach {name}",
+      "mentioned": "Sie haben {name} erwähnt",
+      "memory": "Gemerkt: {name}",
+      "read": "Sie haben {name} gelesen"
     },
     "browsed": "Sie haben diese Seite selbst im integrierten Browser geöffnet ({site})",
     "topic": "Zu {name}, einem von Ihnen gewählten Thema; von {src}",
@@ -583,6 +593,13 @@
       "play": "angesehen oder gelesen"
     },
     "said": "{name}: {words}",
+    "kept": {
+      "wonder": "Sie haben {name} gebeten, nach „{words}“ zu suchen",
+      "mentioned": "Sie haben „{words}“ in einem Chat erwähnt",
+      "like": "Sie haben gesagt, dass Sie {words} mögen",
+      "memory": "Passt zu dem, was {name} sich über Sie gemerkt hat: {words}",
+      "read": "Sie haben „{title}“, ebenfalls zu {topic}, im integrierten Browser gelesen"
+    },
     "what": "{topic} von {src}",
     "whatAbout": "{src} ({about})",
     "kinds": {
@@ -758,7 +775,7 @@
     "bye": "Gut, ich schau mich mal um!",
     "langHint": "Die Figur spricht in dieser Sprache mit Ihnen und sucht zuerst nach Inhalten in dieser Sprache.",
     "later": {
-      "2": "Sie können das vorerst auslassen: Was ich finde, kommt trotzdem im Chat an, und das Gespräch wartet, bis in den Einstellungen ein Modell verbunden ist.",
+      "2": "Sie können das vorerst auslassen: Das Gespräch wartet, bis in den Einstellungen ein Modell verbunden ist.",
       "3": "Kann leer bleiben; ich lerne aus dem, was du öffnest."
     },
     "connected": "Verbunden",
@@ -1447,6 +1464,8 @@
   "setup_privacy": {
     "remarksTitle": "Die Figur bemerkt, was Sie gerade tun",
     "remarksText": "Sie liest das Programm und den Fenstertitel im Vordergrund, nur auf diesem Computer; an das Modell geht nur die Art der Tätigkeit (Hausaufgaben, Code, ein Video…). Solange das Mikrofon an ist, bleibt sie still.",
+    "fewerTitle": "Weniger eigene Nachrichten",
+    "fewerText": "Wenn aktiviert, meldet sich die Figur nur halb so oft von sich aus. Wird eingeschaltet, wenn Sie im Chat um weniger Nachrichten bitten; hier können Sie es wieder ausschalten.",
     "ignoreFold_zero": "Programme, die sie nie ansieht",
     "ignoreFold_other": "Programme, die sie nie ansieht ({count})",
     "ignoreHelp": "Programmnamen wie WeChat, Chrome oder VS Code (wie auf der Registerkarte „Details“ im Task-Manager, ohne .exe); auf einem Mac der Name der App.",
@@ -1626,16 +1645,8 @@
     "unblock": "{word} entfernen"
   },
   "setup_recs": {
-    "paceName": "Häufigkeit",
-    "pace": {
-      "less": "Weniger",
-      "normal": "Normal",
-      "more": "Mehr"
-    },
-    "paceText": "Bis zu {count} am Tag, nur wenn Sie Zeit haben.",
-    "quietName": "Ruhezeiten",
-    "quietFrom": "Beginn",
-    "quietTo": "Ende",
+    "keptName": "Funde für Sie aufbewahren",
+    "keptText": "Wenn aktiviert, bewahrt die Figur Funde, die mit Ihnen zu tun haben, unter Empfehlungen auf, jeweils mit einem Grund, der Sie betrifft. Es wird Ihnen nichts zugeschickt.",
     "tasteTitle": "Empfehlungseinstellungen",
     "topics": "Themen",
     "addTopic": "Thema hinzufügen",
@@ -1681,7 +1692,7 @@
     "wish": "Für die nächsten Tage: {topic} (bis {day})",
     "reset": "Einstellungen zurücksetzen",
     "resetAsk": "Empfehlungseinstellungen zurücksetzen?",
-    "resetText": "Was aus Ihrer Nutzung gelernt wurde, Ihre Gewichtungen und das im Chat Erwähnte werden gelöscht. Ihre Themen, Plattformen, die Häufigkeit und die Ruhezeiten bleiben. Dies kann nicht rückgängig gemacht werden.",
+    "resetText": "Was aus Ihrer Nutzung gelernt wurde, Ihre Gewichtungen und das im Chat Erwähnte werden gelöscht. Ihre Themen und Plattformen bleiben. Dies kann nicht rückgängig gemacht werden.",
     "resetOk": "Zurücksetzen",
     "week": "Diese Woche: {shown} gebracht, {opened} geöffnet.",
     "weekNone": "Diese Woche wurde noch nichts gebracht.",

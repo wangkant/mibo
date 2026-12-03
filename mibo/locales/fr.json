@@ -118,6 +118,7 @@
     "someone": "Votre personnage",
     "newChat": "Nouvelle discussion",
     "finds": "Recommandations",
+    "keptNote": "{count} pour vous",
     "recents": "Récents",
     "settings": "Paramètres",
     "setup": "Paramètres",
@@ -435,7 +436,7 @@
       "afternoon": "Bon après-midi. À quoi pensez-vous ?",
       "evening": "Bonsoir. À quoi pensez-vous ?"
     },
-    "emptyMain": "Quand {name} trouve quelque chose qui pourrait vous plaire, il l'envoie ici. Vous pouvez aussi discuter ici.",
+    "emptyMain": "Vous pouvez discuter ici à tout moment. {name} n'envoie pas ici de lui-même ce qu'il trouve.",
     "ideas": [
       "Qu'as-tu vu dehors aujourd'hui ?",
       "Aide-moi à organiser demain",
@@ -552,12 +553,17 @@
     "someone": "Votre personnage",
     "title": "Recommandations",
     "tabs": "Afficher",
+    "foryou": "Pour vous",
     "all": "Tout",
     "kept": "Aimés",
     "empty": "Aucune recommandation pour l'instant",
     "emptyText": "Ce que {name} vous recommande est conservé ici, pour le retrouver à tout moment.",
     "emptyKept": "Aucune recommandation aimée pour l'instant",
     "emptyKeptText": "Les recommandations que vous aimez s'affichent ici.",
+    "emptyForyou": "Rien de gardé pour vous pour l'instant",
+    "emptyForyouText": "Les trouvailles qui vous concernent sont gardées ici, chacune avec une raison qui vous concerne.",
+    "foryouOff": "« Garder des trouvailles pour vous » est désactivé",
+    "foryouOffText": "Activez-le dans Paramètres › Recommandations.",
     "failed": "Impossible de charger les recommandations.",
     "retry": "Réessayer",
     "today": "Aujourd'hui",
@@ -572,7 +578,11 @@
       "opened": "Vous avez déjà ouvert {name}",
       "about": "Sujet : {name}",
       "new": "Nouvelle trouvaille",
-      "from": "Source : {name}"
+      "from": "Source : {name}",
+      "wonder": "Vous avez demandé : {name}",
+      "mentioned": "Vous avez mentionné {name}",
+      "memory": "En mémoire : {name}",
+      "read": "Vous avez lu {name}"
     },
     "browsed": "Vous avez ouvert cette page vous-même dans le navigateur intégré ({site})",
     "topic": "Sur {name}, un sujet que vous avez choisi ; source : {src}",
@@ -585,6 +595,13 @@
       "play": "regardé ou lu"
     },
     "said": "{name} : {words}",
+    "kept": {
+      "wonder": "Vous avez demandé à {name} de chercher « {words} »",
+      "mentioned": "Vous avez mentionné « {words} » dans une conversation",
+      "like": "Vous avez dit aimer {words}",
+      "memory": "En lien avec ce que {name} a retenu de vous : {words}",
+      "read": "Vous avez lu « {title} », également sur {topic}, dans le navigateur intégré"
+    },
     "what": "{topic}, de {src}",
     "whatAbout": "{src} ({about})",
     "kinds": {
@@ -760,7 +777,7 @@
     "bye": "Bon, je pars jeter un œil !",
     "langHint": "Le personnage vous parle dans cette langue et cherche d'abord des contenus écrits dans celle-ci.",
     "later": {
-      "2": "Vous pouvez laisser cela pour plus tard : ce que je trouve arrive quand même dans la discussion, et la conversation attendra qu'un modèle soit connecté dans les paramètres.",
+      "2": "Vous pouvez laisser cela pour plus tard : la conversation attendra qu'un modèle soit connecté dans les paramètres.",
       "3": "Tu peux laisser vide ; j'apprendrai de ce que tu ouvres."
     },
     "connected": "Connecté",
@@ -1449,6 +1466,8 @@
   "setup_privacy": {
     "remarksTitle": "Le personnage remarque ce que vous faites",
     "remarksText": "Il lit le programme et le titre de la fenêtre au premier plan, uniquement sur cet ordinateur ; le modèle ne reçoit que le type d'activité (devoirs, code, une vidéo…). Il reste silencieux tant que le micro est activé.",
+    "fewerTitle": "Moins de messages spontanés",
+    "fewerText": "Lorsque cette option est activée, le personnage prend la parole de lui-même deux fois moins souvent. Elle s'active quand vous demandez moins de messages dans la discussion ; vous pouvez la désactiver ici.",
     "ignoreFold_zero": "Programmes qu'il ne regarde jamais",
     "ignoreFold_other": "Programmes qu'il ne regarde jamais ({count})",
     "ignoreHelp": "Noms de programmes, comme WeChat, Chrome ou VS Code (tels qu'ils apparaissent dans l'onglet Détails du Gestionnaire des tâches, sans .exe) ; sur Mac, le nom de l'app.",
@@ -1628,16 +1647,8 @@
     "unblock": "Retirer {word}"
   },
   "setup_recs": {
-    "paceName": "Fréquence",
-    "pace": {
-      "less": "Moins",
-      "normal": "Habituelle",
-      "more": "Plus"
-    },
-    "paceText": "Jusqu'à {count} par jour, seulement quand vous êtes disponible.",
-    "quietName": "Heures calmes",
-    "quietFrom": "Début",
-    "quietTo": "Fin",
+    "keptName": "Garder des trouvailles pour vous",
+    "keptText": "Lorsque cette option est activée, le personnage garde dans Recommandations les trouvailles qui vous concernent, chacune avec une raison liée à vous. Rien ne vous est envoyé.",
     "tasteTitle": "Préférences de recommandation",
     "topics": "Sujets",
     "addTopic": "Ajouter un sujet",
@@ -1683,7 +1694,7 @@
     "wish": "Pour les prochains jours : {topic} (jusqu'au {day})",
     "reset": "Réinitialiser les préférences",
     "resetAsk": "Réinitialiser les préférences de recommandation ?",
-    "resetText": "Ce qui a été appris de votre activité, vos ajustements et ce que vous avez mentionné dans la discussion sont effacés. Vos sujets, plateformes, la fréquence et les heures calmes sont conservés. Cette action est irréversible.",
+    "resetText": "Ce qui a été appris de votre activité, vos ajustements et ce que vous avez mentionné dans la discussion sont effacés. Vos sujets et plateformes sont conservés. Cette action est irréversible.",
     "resetOk": "Réinitialiser",
     "week": "Cette semaine : {shown} proposés, {opened} ouverts.",
     "weekNone": "Rien de proposé cette semaine pour l'instant.",

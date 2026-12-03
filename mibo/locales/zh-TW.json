@@ -112,6 +112,7 @@
     "someone": "你的角色",
     "newChat": "新對話",
     "finds": "推薦",
+    "keptNote": "為你留存 {count} 則",
     "recents": "最近",
     "settings": "設定",
     "setup": "設定",
@@ -425,7 +426,7 @@
       "afternoon": "午安。在想什麼呢？",
       "evening": "晚安。在想什麼呢？"
     },
-    "emptyMain": "{name} 遇到你可能喜歡的內容時會傳送到這裡。你也可以在這裡和它聊天。",
+    "emptyMain": "可在此直接開始對話。{name} 不會主動向此對話傳送推薦內容。",
     "ideas": [
       "今天出去看到了什麼？",
       "幫我安排一下明天",
@@ -542,12 +543,17 @@
     "someone": "你的角色",
     "title": "推薦",
     "tabs": "顯示",
+    "foryou": "為你留存",
     "all": "全部",
     "kept": "已喜歡",
     "empty": "暫無推薦",
     "emptyText": "{name} 推薦給你的內容會保存在這裡，可隨時再次查看。",
     "emptyKept": "暫無喜歡的內容",
     "emptyKeptText": "你喜歡的推薦會顯示在這裡。",
+    "emptyForyou": "暫無為你留存的內容",
+    "emptyForyouText": "與你相關的內容會留存在此處，每則註明與你有關的原因。",
+    "foryouOff": "「為你留存推薦」已關閉",
+    "foryouOffText": "可在「設定 › 推薦」中開啟。",
     "failed": "無法載入推薦內容。",
     "retry": "重試",
     "today": "今天",
@@ -562,7 +568,11 @@
       "opened": "你開啟過：{name}",
       "about": "主題：{name}",
       "new": "新發現",
-      "from": "來源：{name}"
+      "from": "來源：{name}",
+      "wonder": "你請求查找：{name}",
+      "mentioned": "你提到過：{name}",
+      "memory": "記憶：{name}",
+      "read": "你讀過：{name}"
     },
     "browsed": "你在內建瀏覽器中自行開啟了此頁（{site}）",
     "topic": "符合你選擇的主題「{name}」，來自{src}",
@@ -575,6 +585,13 @@
       "play": "看完"
     },
     "said": "{name}的推薦理由：{words}",
+    "kept": {
+      "wonder": "你請{name}查找過「{words}」",
+      "mentioned": "你在對話中提到過「{words}」",
+      "like": "你表示過喜歡「{words}」",
+      "memory": "與{name}對你的記憶相關：{words}",
+      "read": "你在內建瀏覽器中閱讀過同屬「{topic}」主題的《{title}》"
+    },
     "what": "{src}的「{topic}」內容",
     "whatAbout": "{src}（{about}）",
     "kinds": {
@@ -750,7 +767,7 @@
     "bye": "好，我出去看看！",
     "langHint": "角色會用這種語言和你說話，並優先尋找以這種語言撰寫的內容。",
     "later": {
-      "2": "可以先略過：我找到的內容仍會出現在對話中，等在設定中連接模型後就能聊天。",
+      "2": "可以先略過：等在設定中連接模型後就能聊天。",
       "3": "可以留空，我會從你開啟的內容中學習。"
     },
     "connected": "已連接",
@@ -1437,6 +1454,8 @@
   "setup_privacy": {
     "remarksTitle": "角色感知目前活動",
     "remarksText": "角色將讀取前景程式和視窗標題，僅在本機處理；傳送給模型的僅為活動類型（寫作業、寫程式、看影片等）。麥克風開啟時角色不發言。",
+    "fewerTitle": "減少主動訊息",
+    "fewerText": "開啟後，角色主動發言的次數減半。在對話中要求減少訊息時會自動開啟，可在此關閉。",
     "ignoreFold_zero": "不讀取的程式",
     "ignoreFold_other": "不讀取的程式（{count}）",
     "ignoreHelp": "填寫程式名稱，例如：微信、Chrome、VS Code（工作管理員「詳細資料」中的名稱，不含 .exe）；在 Mac 上填寫 App 名稱。",
@@ -1613,16 +1632,8 @@
     "unblock": "移除 {word}"
   },
   "setup_recs": {
-    "paceName": "推薦頻率",
-    "pace": {
-      "less": "較少",
-      "normal": "適中",
-      "more": "較多"
-    },
-    "paceText": "每天最多 {count} 則，僅在你空閒時出現。",
-    "quietName": "勿擾時段",
-    "quietFrom": "開始時間",
-    "quietTo": "結束時間",
+    "keptName": "為你留存推薦",
+    "keptText": "開啟後，角色會將與你相關的內容留存在「推薦」中，並註明與你有關的原因；不會主動推送。",
     "tasteTitle": "推薦偏好",
     "topics": "主題",
     "addTopic": "新增主題",
@@ -1668,7 +1679,7 @@
     "wish": "近期關注：{topic}（至 {day}）",
     "reset": "重設偏好",
     "resetAsk": "重設推薦偏好？",
-    "resetText": "將清除使用習慣、推薦傾向及對話中提及的偏好。關注的主題和平台、推薦頻率和勿擾時段保留。此操作無法復原。",
+    "resetText": "將清除使用習慣、推薦傾向及對話中提及的偏好。關注的主題和平台保留。此操作無法復原。",
     "resetOk": "重設",
     "week": "本週推薦 {shown} 則，已開啟 {opened} 則。",
     "weekNone": "本週尚無推薦。",

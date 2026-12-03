@@ -241,7 +241,7 @@ class App:
         from mibo.panels import modelbar, remarks
         from mibo.sources import catalog as sources
         situation.probe = nothing
-        sources.Rounds.loop = remarks.Remarks.loop = welcome.Workspace.share_loop = nothing
+        sources.Rounds.loop = remarks.Remarks.loop = nothing
         roam.Roam.loop = consolidate.Consolidation.loop_memory = nothing
         if not measure:
             modelbar.check_at_start = lambda workspace: None

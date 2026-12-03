@@ -7,7 +7,7 @@ says a line is due and the character is neither asleep nor out, has one
 written. The pet is told at once, and `GET /api/remark/next` gives it the
 line once, to say in a bubble; the same line goes into the main chat through
 `workspace.remark`. What is in front comes from quiet's hook (activity.py).
-`GET/POST /api/remarks/settings` is the switch and the programs never looked at.
+`GET/POST /api/remarks/settings` is the switch, the programs never looked at, and whether fewer lines are said.
 """
 from __future__ import annotations
 
@@ -46,14 +46,21 @@ class Remarks:
         return self.state
 
     def settings(self) -> dict:
+        """The switch, the programs never looked at, and `fewer`: half as many lines, which is also what asking
+        for fewer messages in the chat sets (profile.manner), so that it can be taken back here."""
         state = self._state()
-        return {"on": state["on"], "ignore": state["ignore"]}
+        return {"on": state["on"], "ignore": state["ignore"],
+                "fewer": profile.load(self.ws._runtime(), False)["fewer"]}
 
     def set_settings(self, payload: dict) -> dict:
         state = self._state()
         on, ignore = payload.get("on", state["on"]), payload.get("ignore", state["ignore"])
-        if not isinstance(on, bool) or not isinstance(ignore, list) or not all(isinstance(n, str) for n in ignore):
+        fewer = payload.get("fewer")
+        if (not isinstance(on, bool) or not isinstance(ignore, list) or not all(isinstance(n, str) for n in ignore)
+                or not isinstance(fewer, (bool, type(None)))):
             raise ValueError("remarks_invalid")
+        if fewer is not None:
+            profile.edit(self.ws._runtime(), {"pace": "less" if fewer else "normal"})
         self.state = remarks.save(self.ws._runtime(), on=on, ignore=remarks.clean_ignore(ignore))
         if not on:
             self.pace = self.pending = None
@@ -78,8 +85,6 @@ class Remarks:
             self.pace = None
             return
         sample = await asyncio.to_thread(activity.sense, state["ignore"])
-        # The same look tells the feed's pacing what is in front (pacing.py).
-        await self.ws.pace.look(sample)
         if self.pace is None:
             # Started with the app, or when the switch was turned on.
             self.pace = remarks.Pace(max(self.started, now - remarks.EVERY_S))

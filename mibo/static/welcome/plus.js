@@ -346,7 +346,7 @@ window.paPlus = (() => {
         wondering = false;
         paint();
         ctx
-          .api("compose/wonder", { words: text })
+          .api("compose/wonder", { words: text, typed: true })
           .then((value) => {
             const said = value.held === "walks_off" ? "plus.wonderOff" : value.later ? "plus.wonderQueued" : "plus.wonderGone";
             env.flash(paI18n.t(said, { what: value.words }));

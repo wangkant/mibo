@@ -1,14 +1,17 @@
 "use strict";
-// 推荐记录: every find the character put in front of the person (the pet's card, the main chat, the first
-// run), newest first under a line for each day, and beside it the ones they liked. Each is drawn as the main
-// chat draws a find (findcard.js), so liking, replying, playing and 不感兴趣 work as they do there; the
-// list reads GET /api/feed a page at a time as it is scrolled.
+// 推荐记录: the finds kept for the person to look at when they choose, each with the reason about them it was
+// kept for (foryou.py); every find the character put in front of them (the pet's card, the main chat, the first
+// run), newest first under a line for each day; and the ones they liked. Each is drawn as the main chat draws a
+// find (findcard.js), so liking, replying, playing and 不感兴趣 work as they do there; the lists of what was shown
+// read GET /api/feed a page at a time as they are scrolled.
 window.paFinds = (() => {
   const { el, dayLabel } = window.paKit;
   const PAGE = 20;
-  const TABS = ["all", "kept"];
+  const TABS = ["foryou", "all", "kept"];
+  const EMPTY = { foryou: "emptyForyou", all: "empty", kept: "emptyKept" };
 
-  // `main`: card(find) draws a find as the main chat does; reply() opens the main chat, where a reply goes.
+  // `main`: card(find) draws a find as the main chat does; reply() opens the main chat, where a reply goes;
+  // looked() says the person saw what was kept for them.
   function create(ctx, main) {
     const words = () => paI18n.words("finds");
     const say = (key) => String(words()[key]).replaceAll("{name}", ctx.name || words().someone);
@@ -46,6 +49,8 @@ window.paFinds = (() => {
     let lastDay = "";
     // Each fresh load counts up, so a page asked for before a tab change is dropped when it comes.
     let turn = 0;
+    // The kept finds on screen, by id: the character's sentence goes under the one it is for.
+    const rows = new Map();
 
     const ahead = new IntersectionObserver(
       (entries) => {
@@ -78,7 +83,11 @@ window.paFinds = (() => {
       loading = true;
       let value;
       try {
-        value = await ctx.api(`feed?limit=${PAGE}&kept=${tab === "kept"}${before ? `&before=${encodeURIComponent(before)}` : ""}`);
+        value = await ctx.api(
+          tab === "foryou"
+            ? "feed?tab=foryou"
+            : `feed?limit=${PAGE}&kept=${tab === "kept"}${before ? `&before=${encodeURIComponent(before)}` : ""}`,
+        );
       } catch {
         if (mine !== turn) return;
         loading = false;
@@ -93,19 +102,42 @@ window.paFinds = (() => {
       if (first) {
         list.replaceChildren();
         lastDay = "";
+        rows.clear();
       }
       for (const card of value.items) add(card);
       next = value.next || "";
       loading = false;
-      tell(first && !value.items.length ? (tab === "kept" ? "emptyKept" : "empty") : "");
+      tell(first && !value.items.length ? (value.on === false ? "foryouOff" : EMPTY[tab]) : "");
+      if (tab === "foryou" && value.on !== false) {
+        main.looked();
+        if (value.items.some((card) => card.more)) write(mine);
+      }
       // The end may still be in sight after a short page: looked at again, it asks for the next one.
       ahead.unobserve(end);
       ahead.observe(end);
     }
 
+    // The character's own sentence on each kept find, asked for once the list is drawn (one call for all of
+    // them): it takes the catalog's place under its card.
+    async function write(mine) {
+      let value;
+      try {
+        value = await ctx.api("foryou/lines", {});
+      } catch {
+        return;
+      }
+      if (mine !== turn) return;
+      for (const [id, line] of Object.entries(value.lines || {})) {
+        const reason = rows.get(id)?.querySelector(".find-reason");
+        if (reason) reason.textContent = line;
+      }
+    }
+
     function add(card) {
       const day = new Date(card.at).toDateString();
-      if (day !== lastDay) {
+      // What was kept waits in the order it was kept, with no line for each day.
+      if (tab === "foryou") rows.set(card.id, null);
+      else if (day !== lastDay) {
         lastDay = day;
         const line = el("div", "day", dayLabel(card.at, words()));
         line.setAttribute("role", "separator");
@@ -114,6 +146,7 @@ window.paFinds = (() => {
       const line = el("div", "line has-find");
       line.append(main.card(card));
       list.append(line);
+      if (rows.has(card.id)) rows.set(card.id, line);
     }
 
     // Nothing to show, or the list could not be read: one quiet note in the column.
@@ -149,8 +182,14 @@ window.paFinds = (() => {
 
     return {
       node: root,
-      // Read afresh each time it is opened: what was shown since comes first.
-      show() {
+      // Read afresh each time it is opened: what was shown since comes first, and with anything kept for
+      // the person it opens there.
+      async show() {
+        const mine = ++turn;
+        const kept = await ctx.api("foryou").catch(() => null);
+        if (mine !== turn) return;
+        if (kept?.waiting) tab = "foryou";
+        else if (tab === "foryou" && !kept?.on) tab = "all";
         paint();
         return load(true);
       },

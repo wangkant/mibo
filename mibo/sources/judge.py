@@ -10,7 +10,7 @@ import random
 import time
 from pathlib import Path
 
-from .. import profile, quiet, situation
+from .. import foryou, profile, quiet, situation
 from ..library import Item, Library
 from ..roam import ROW_FORM, WHY_RULE, Choice, asleep, knowing, manner, page_rows, parse_choice
 from ..storage import atomic_write_text
@@ -100,6 +100,9 @@ async def judge(runtime: Path, home: Path | None = None, now: float | None = Non
     if not profile.configured(values):
         return 0
     await profile.refresh(runtime, home, now)
+    # The judgement ranks what is kept for the person: while they keep none it is not asked for, and costs nothing.
+    if not foryou.on(runtime / "desktop"):
+        return 0
     was = _judged(_calls(runtime))
     offset = parse_tz_offset(values.get("PERSONA_TZ_OFFSET_HOURS", ""))
     if (_today(was, _day(now)) >= JUDGE_DAY or now - float(was.get("at") or 0) < JUDGE_GAP_S

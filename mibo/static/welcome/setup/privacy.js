@@ -1,6 +1,6 @@
 "use strict";
-// Settings › Privacy: whether the character notices what is in front (/api/remarks/settings)
-// and the programs it never looks at, hiding in full screen (/api/quiet/settings),
+// Settings › Privacy: whether the character notices what is in front (/api/remarks/settings), whether it says
+// fewer lines of its own, and the programs it never looks at, hiding in full screen (/api/quiet/settings),
 // and what the app's own browser read (/api/browser {shared}, its history at /api/browser/history, cleared by a
 // time range at /api/browser/clear), the site permissions decided there (camera, microphone, location ...: listed
 // and taken back at /api/browser/permissions), and per site what it may
@@ -15,7 +15,7 @@
     const { el } = kit;
     const t = kit.words("setup_privacy");
     const ctx = kit.ctx;
-    const remarks = { on: true, ignore: [], saving: false, known: false };
+    const remarks = { on: true, fewer: false, ignore: [], saving: false, known: false };
     const quiet = { saving: false };
     const browsing = {};
     const history = { next: null, day: "", turn: 0 };
@@ -25,7 +25,7 @@
     const node = kit.section("privacy");
     const box = kit.card();
     box.classList.add("setup-options");
-    box.append(buildRemarks(), buildQuiet(), ...buildBrowsing(), buildPermits(), buildSites(), buildStanding());
+    box.append(buildRemarks(), buildFewer(), buildQuiet(), ...buildBrowsing(), buildPermits(), buildSites(), buildStanding());
     node.append(box);
 
     // ---- Remarks on what is in front, and the programs it never looks at.
@@ -65,10 +65,20 @@
       return row;
     }
 
+    // ---- Fewer lines of its own: also what asking for fewer messages in the chat turns on, taken back here.
+    function buildFewer() {
+      const { row, box: on } = kit.switchRow("fewer", t.fewerTitle, t.fewerText, (node) => saveRemarks({ fewer: node.checked }));
+      Object.assign(remarks, { fewerRow: row, fewerBox: on });
+      return row;
+    }
+
     function renderRemarks() {
       const { box: on, fold, list, add, ignore, saving, known } = remarks;
       on.checked = remarks.on;
       on.disabled = saving || !known;
+      remarks.fewerRow.hidden = !remarks.on;
+      remarks.fewerBox.checked = remarks.fewer;
+      remarks.fewerBox.disabled = saving || !known;
       fold.node.hidden = !remarks.on;
       fold.summary.lastChild.textContent = paI18n.t("setup_privacy.ignoreFold", { count: ignore.length });
       list.replaceChildren(
@@ -96,7 +106,7 @@
       try {
         const value = await ctx.api("remarks/settings");
         if (remarks.saving) return;
-        Object.assign(remarks, { on: value.on, ignore: value.ignore, known: true });
+        Object.assign(remarks, { on: value.on, fewer: value.fewer, ignore: value.ignore, known: true });
         remarks.error.hidden = true;
       } catch (error) {
         kit.failed(remarks.error, error, t);
@@ -111,7 +121,7 @@
       renderRemarks();
       try {
         const value = await ctx.api("remarks/settings", change);
-        Object.assign(remarks, { on: value.on, ignore: value.ignore });
+        Object.assign(remarks, { on: value.on, fewer: value.fewer, ignore: value.ignore });
         return true;
       } catch (error) {
         kit.failed(remarks.error, error, t);

@@ -112,6 +112,7 @@
     "someone": "你的角色",
     "newChat": "新对话",
     "finds": "推荐记录",
+    "keptNote": "为你留存 {count} 条",
     "recents": "最近",
     "settings": "设置",
     "setup": "设置",
@@ -425,7 +426,7 @@
       "afternoon": "下午好，想聊些什么？",
       "evening": "晚上好，想聊些什么？"
     },
-    "emptyMain": "{name}外出发现你可能喜欢的内容时，会发送到此对话。你也可以直接开始对话。",
+    "emptyMain": "可在此直接开始对话。{name}不会主动向此对话发送推荐内容。",
     "ideas": [
       "你今天出门看到了什么？",
       "帮我理一理明天要做的事",
@@ -551,12 +552,17 @@
     "someone": "你的角色",
     "title": "推荐记录",
     "tabs": "显示范围",
+    "foryou": "为你留存",
     "all": "全部",
     "kept": "已喜欢",
     "empty": "暂无推荐记录",
     "emptyText": "{name}推荐给你的内容会保存在此处，可随时再次查看。",
     "emptyKept": "暂无喜欢的内容",
     "emptyKeptText": "对推荐内容点按喜欢后，该内容会显示在此处。",
+    "emptyForyou": "暂无为你留存的内容",
+    "emptyForyouText": "与你相关的内容会留存在此处，每条注明与你有关的原因。",
+    "foryouOff": "「为你留存推荐」已关闭",
+    "foryouOffText": "可在「设置 › 推荐」中开启。",
     "failed": "无法加载推荐记录。",
     "retry": "重试",
     "today": "今天",
@@ -580,7 +586,11 @@
       "opened": "你打开过：{name}",
       "about": "主题：{name}",
       "new": "新发现",
-      "from": "来源：{name}"
+      "from": "来源：{name}",
+      "wonder": "你请求查找：{name}",
+      "mentioned": "你提到过：{name}",
+      "memory": "记忆：{name}",
+      "read": "你读过：{name}"
     },
     "browsed": "你在内置浏览器中自行打开了此页（{site}）",
     "topic": "符合你选择的主题「{name}」，来自{src}",
@@ -593,6 +603,13 @@
       "play": "看完"
     },
     "said": "{name}的推荐理由：{words}",
+    "kept": {
+      "wonder": "你请{name}查找过「{words}」",
+      "mentioned": "你在对话中提到过「{words}」",
+      "like": "你表示过喜欢「{words}」",
+      "memory": "与{name}对你的记忆相关：{words}",
+      "read": "你在内置浏览器中阅读过同属「{topic}」主题的《{title}》"
+    },
     "what": "{src}的「{topic}」内容",
     "whatAbout": "{src}（{about}）",
     "kinds": {
@@ -768,7 +785,7 @@
     "bye": "好嘞，我这就出门找找看！",
     "langHint": "角色将使用此语言与你对话，并优先查找此语言的内容。",
     "later": {
-      "2": "可稍后在设置中连接。连接前，角色找到的内容仍会发送到对话中，但无法与角色对话。",
+      "2": "可稍后在设置中连接。连接前无法与角色对话。",
       "3": "可不选择，角色将从你打开的内容中学习。"
     },
     "connected": "已连接",
@@ -1455,6 +1472,8 @@
   "setup_privacy": {
     "remarksTitle": "角色感知当前活动",
     "remarksText": "角色将读取前台程序和窗口标题，仅在本机处理；发送给模型的仅为活动类型（写作业、写代码、看视频等）。麦克风开启时角色不发言。",
+    "fewerTitle": "减少主动消息",
+    "fewerText": "开启后，角色主动发言的次数减半。在对话中要求减少消息时会自动开启，可在此关闭。",
     "ignoreFold_zero": "不读取的程序",
     "ignoreFold_other": "不读取的程序（{count}）",
     "ignoreHelp": "填写程序名，例如：微信、Chrome、VS Code（任务管理器“详细信息”中的名称，不含 .exe）；在 Mac 上填写应用名。",
@@ -1631,16 +1650,8 @@
     "unblock": "移除 {word}"
   },
   "setup_recs": {
-    "paceName": "推荐频率",
-    "pace": {
-      "less": "较少",
-      "normal": "适中",
-      "more": "较多"
-    },
-    "paceText": "每天最多 {count} 条，仅在你空闲时出现。",
-    "quietName": "免打扰时段",
-    "quietFrom": "开始时间",
-    "quietTo": "结束时间",
+    "keptName": "为你留存推荐",
+    "keptText": "开启后，角色会将与你相关的内容留存在「推荐记录」中，并注明与你有关的原因；不会主动推送。",
     "tasteTitle": "推荐偏好",
     "topics": "主题",
     "addTopic": "添加主题",
@@ -1686,7 +1697,7 @@
     "wish": "近期关注：{topic}（至 {day}）",
     "reset": "重置偏好",
     "resetAsk": "重置推荐偏好？",
-    "resetText": "将清除使用习惯、推荐倾向及对话中提及的偏好。关注的主题和平台、推荐频率和免打扰时段保留。此操作无法撤销。",
+    "resetText": "将清除使用习惯、推荐倾向及对话中提及的偏好。关注的主题和平台保留。此操作无法撤销。",
     "resetOk": "重置",
     "week": "本周推荐 {shown} 条，已打开 {opened} 条。",
     "weekNone": "本周暂无推荐。",

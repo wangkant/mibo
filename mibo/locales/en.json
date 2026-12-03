@@ -117,6 +117,7 @@
     "someone": "Your character",
     "newChat": "New chat",
     "finds": "Recommended",
+    "keptNote": "{count} kept for you",
     "recents": "Recents",
     "settings": "Settings",
     "setup": "Settings",
@@ -432,7 +433,7 @@
       "afternoon": "Good afternoon. What's on your mind?",
       "evening": "Good evening. What's on your mind?"
     },
-    "emptyMain": "When {name} comes across something you might like, it sends it here. You can talk here too.",
+    "emptyMain": "You can talk here any time. {name} does not send what it finds here on its own.",
     "ideas": [
       "What did you see out today?",
       "Help me sort out tomorrow",
@@ -550,12 +551,17 @@
     "someone": "Your character",
     "title": "Recommended",
     "tabs": "Show",
+    "foryou": "For you",
     "all": "All",
     "kept": "Liked",
     "empty": "Nothing recommended yet",
     "emptyText": "What {name} recommends to you is kept here, to find again at any time.",
     "emptyKept": "No liked finds yet",
     "emptyKeptText": "Finds you like appear here.",
+    "emptyForyou": "Nothing kept for you yet",
+    "emptyForyouText": "Finds that relate to you are kept here, each with a reason about you.",
+    "foryouOff": "Keeping finds for you is off",
+    "foryouOffText": "Turn it on in Settings › Recommendations.",
     "failed": "Recommendations could not be loaded.",
     "retry": "Try again",
     "today": "Today",
@@ -571,7 +577,11 @@
       "opened": "You opened {name} before",
       "about": "Topic: {name}",
       "new": "New find",
-      "from": "From {name}"
+      "from": "From {name}",
+      "wonder": "You asked about {name}",
+      "mentioned": "You mentioned {name}",
+      "memory": "Remembered: {name}",
+      "read": "You read {name}"
     },
     "browsed": "You opened this page yourself in the built-in browser ({site})",
     "topic": "On {name}, a topic you picked; from {src}",
@@ -584,6 +594,13 @@
       "play": "watched or read"
     },
     "said": "{name}: {words}",
+    "kept": {
+      "wonder": "You asked {name} to look into “{words}”",
+      "mentioned": "You mentioned “{words}” in a chat",
+      "like": "You said you like {words}",
+      "memory": "Relates to what {name} remembers of you: {words}",
+      "read": "You read “{title}”, also on {topic}, in the built-in browser"
+    },
     "what": "{topic} from {src}",
     "whatAbout": "{src} ({about})",
     "kinds": {
@@ -759,7 +776,7 @@
     "bye": "Right, I'm off to have a look!",
     "langHint": "The character talks to you in this language and looks for things written in it first.",
     "later": {
-      "2": "You can leave this for now: what I find still arrives in the chat, and talking waits until a model is connected in Settings.",
+      "2": "You can leave this for now: talking waits until a model is connected in Settings.",
       "3": "Fine to leave empty; I'll learn from what you open."
     },
     "connected": "Connected",
@@ -1447,6 +1464,8 @@
   "setup_privacy": {
     "remarksTitle": "The character notices what you are doing",
     "remarksText": "It reads the program and window title in front, on this computer only; the model is sent just the kind of activity (homework, code, a video…). It stays quiet while the microphone is on.",
+    "fewerTitle": "Fewer messages of its own",
+    "fewerText": "When on, the character speaks up on its own half as often. Asking for fewer messages in the chat turns this on; you can turn it off here.",
     "ignoreFold_zero": "Programs it never looks at",
     "ignoreFold_other": "Programs it never looks at ({count})",
     "ignoreHelp": "Program names, like WeChat, Chrome, VS Code (as in Task Manager's Details tab, without .exe); on a Mac, the app's name.",
@@ -1623,16 +1642,8 @@
     "unblock": "Remove {word}"
   },
   "setup_recs": {
-    "paceName": "How often",
-    "pace": {
-      "less": "Fewer",
-      "normal": "Usual",
-      "more": "More"
-    },
-    "paceText": "Up to {count} a day, only when you are free.",
-    "quietName": "Quiet hours",
-    "quietFrom": "Start",
-    "quietTo": "End",
+    "keptName": "Keep finds for you",
+    "keptText": "When on, the character keeps finds that relate to you in Recommended, each with a reason about you. Nothing is pushed to you.",
     "tasteTitle": "Recommendation preferences",
     "topics": "Topics",
     "addTopic": "Add a topic",
@@ -1678,7 +1689,7 @@
     "wish": "For the next few days: {topic} (until {day})",
     "reset": "Reset preferences",
     "resetAsk": "Reset recommendation preferences?",
-    "resetText": "Clears what was learned from your activity, the leans you set and what you mentioned in chat. Your topics, platforms, how often and quiet hours stay. This cannot be undone.",
+    "resetText": "Clears what was learned from your activity, the leans you set and what you mentioned in chat. Your topics and platforms stay. This cannot be undone.",
     "resetOk": "Reset",
     "week": "This week it brought {shown} and you opened {opened}.",
     "weekNone": "Nothing brought this week yet.",

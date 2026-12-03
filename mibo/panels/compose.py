@@ -293,25 +293,35 @@ def mount(app, workspace, body) -> None:
     async def compose_wonder(request: Request):
         """Words to look up: queued for the walk the loop sends out at once. `held` is why that walk cannot leave
         now (roam's reason, "" when it can): right after the one out, with today's walks all taken the first walk
-        of tomorrow (`later`), with walks off once they are turned on."""
-        words = (await body(request)).get("words")
+        of tomorrow (`later`), with walks off once they are turned on. `typed`: the page says the words are the
+        person's own typing (the chat's "+"), which a find kept for them may later be told by (foryou.py)."""
+        payload = await body(request)
+        words = payload.get("words")
         walker = roam()
         if not isinstance(words, str) or not words.strip():
             raise ValueError("compose_invalid")
         if walker is None:
             raise ValueError("compose_unavailable")
-        words = today.wonder(walker.library.root.parent, words, time.time(), asked=True)
+        words = today.wonder(walker.library.root.parent, words, time.time(), asked=True,
+                             typed=payload.get("typed") is True)
         held = walker.request()
         return {"words": words, "later": held == LIMIT, "held": held}
 
     @app.post("/api/compose/recommend")
     async def compose_recommend(request: Request):
-        """One find into the main chat now, as the pet's menu brings one to its card: the chooser's next."""
+        """One find into the main chat now, as the pet's menu brings one to its card: one kept for the person
+        first, said with the sentence that says the fact about them it was kept on (the character's own where
+        one passes its check, written now if it was not), else the ranking's first, said with its sentence."""
+        from .feedpage import Feed
         await body(request)
         async with workspace._chat_lock:
-            chosen = await workspace.chooser.take("chat")
+            await workspace.teller.lines()
+            kept = (await Feed(workspace).kept_next())["item"]
+            if kept:
+                item = await asyncio.to_thread(workspace._library().get, kept["id"])
+                return await workspace._say([item], {item.id: kept})
+            chosen = await workspace.chooser.take(written=True)
             if chosen is None:
                 return {"count": 0}
             shaped, item = chosen
-            await asyncio.to_thread(workspace.pace.shown, "chat", item.id)
             return await workspace._say([item], {item.id: shaped})

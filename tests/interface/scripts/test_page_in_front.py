@@ -141,7 +141,6 @@ def test_the_chat_goes_to_its_newest_message_when_a_page_opens_beside_it(app, mo
 def videos(app):
     """Two videos on the shelf: one on YouTube's player, one on a player that takes no commands."""
     app.post("/api/look/toured")
-    app.post("/api/feed/snooze", {"on": True})
     measured(app)
     runtime = app.home / "runtime"
     library = Library(runtime)
