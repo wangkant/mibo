@@ -93,6 +93,12 @@ def test_which_deletes_are_critical(tmp_path):
 
     assert by_pattern("a.log", "b.log", "c.md") == {"files": 3, "unknown": False}
     assert by_pattern("a.log", "b.log") is None
+    # Every file at every depth, with the folders left (Get-ChildItem -Recurse -File), is all it holds too.
+    (granted / "sub" / "deep" / "empty").mkdir(parents=True)
+    (granted / "sub" / "deep" / "d.log").write_text("x", encoding="utf-8")
+    assert by_pattern("a.log", "b.log", "c.md") is None
+    assert by_pattern("a.log", "b.log", "c.md", "deep/d.log") == {"files": 4, "unknown": False}
+    shutil.rmtree(granted / "sub" / "deep")
     # The same files named one by one are the person's own list.
     named = reading.Verdict("ask", delete, deletes=[{"path": str(granted / "sub" / n), "files": 1}
                                                     for n in ("a.log", "b.log", "c.md")])
@@ -316,6 +322,8 @@ CLASSED = [
     ("", r"Get-ChildItem .\sub | Remove-Item", 3, True),
     ("", r"Get-ChildItem .\sub\*.log | Remove-Item", 1, False),
     ("", r"Get-ChildItem *.txt -Recurse | Remove-Item", 3, False),
+    # Every file at every depth, the folders left empty.
+    ("", r"Get-ChildItem -Recurse -File | Remove-Item", 9, True),
     # A listing that matches nothing takes nothing; one a filter narrows is listed by all it could take.
     ("", r"Get-ChildItem *.tmp | Remove-Item", 0, False),
     ("", r"Get-ChildItem -Recurse -Filter *.tmp | Remove-Item", 0, False),

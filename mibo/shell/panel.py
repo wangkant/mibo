@@ -101,20 +101,36 @@ def critical(verdict: reading.Verdict, cwd: str, folders: list[str]) -> dict | N
 
 def _empties(deletes: list[dict], folders: list[str]) -> bool:
     """Whether what a delete by pattern or from a listing takes (the items the reader found, `Verdict.deletes`) is
-    everything one of the `folders` it ranges over shows: all that folder holds, as a bare * is. Hidden items count
-    as Get-ChildItem without -Force counts them, not at all."""
+    every file one of the `folders` it ranges over shows, at any depth: all that folder holds, as a bare * is, or all
+    its files with the emptied folders left (Get-ChildItem -Recurse -File). Hidden items count as Get-ChildItem
+    without -Force counts them, not at all."""
     taken = {norm(d["path"]).rstrip("\\/") for d in deletes}
-    for parent in {norm(p).rstrip("\\/") for p in folders} - taken:
+
+    def cleared(folder: str) -> int:
+        """How many of the items taken `folder` holds when the delete leaves no file it shows; -1 when it leaves
+        one, or the folder cannot be listed. A link or junction is an item of its own, never looked into."""
+        count = 0
         try:
-            with os.scandir(parent) as entries:
-                shown = [norm(e.path).rstrip("\\/") for e in entries
-                         if not getattr(e.stat(follow_symlinks=False), "st_file_attributes", 0)
-                         & stat.FILE_ATTRIBUTE_HIDDEN]
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    info = entry.stat(follow_symlinks=False)
+                    attributes = getattr(info, "st_file_attributes", 0)
+                    if attributes & stat.FILE_ATTRIBUTE_HIDDEN:
+                        continue
+                    if norm(entry.path).rstrip("\\/") in taken:
+                        count += 1
+                    elif stat.S_ISDIR(info.st_mode) and not attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                        inside = cleared(entry.path)
+                        if inside < 0:
+                            return -1
+                        count += inside
+                    else:
+                        return -1
         except OSError:
-            continue
-        if shown and all(p in taken for p in shown):
-            return True
-    return False
+            return -1
+        return count
+
+    return any(cleared(parent) > 0 for parent in {norm(p).rstrip("\\/") for p in folders} - taken)
 
 
 def _plain(path: str) -> str:
