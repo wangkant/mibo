@@ -635,9 +635,12 @@ def main(argv: list[str] | None = None) -> int:
                for d in config.get("directories", [])] + sources
 
     entries, seen_hash, seen_body, seen_desc, ids = [], {}, {}, {}, set()
-    dropped = {"unusable": [], "duplicate": [], "removed": []}
+    dropped = {"unusable": [], "duplicate": [], "removed": [], "reviewed": [], "reread": [], "unfit": []}
     # Skills or whole repositories their publishers asked to have left out ("owner/repo" or "owner/repo/path").
     removed = set(config.get("removed", []))
+    # Skills a reading of their text left out (README, "The reading"). One that changed since is still left out,
+    # and listed to be read again.
+    reviewed = json.loads((HERE / "reviewed.json").read_text(encoding="utf-8"))["left_out"]
     pending = {}
     for src, result, stars, installs in walked:
         repo, commit = src["repo"], result["commit"]
@@ -664,6 +667,12 @@ def main(argv: list[str] | None = None) -> int:
                 sid, n = f"{owner}/{s['name']}-{n}", n + 1
             ids.add(sid)
             seen_hash[s["hash"]] = seen_body[s["body_hash"]] = seen_desc[(s["name"], s["description"])] = sid
+            read = reviewed.get(where)
+            if read:
+                dropped["reviewed"].append(f"{where}: {read['rule']}")
+                if read["hash"] != s["hash"]:
+                    dropped["reread"].append(where)
+                continue
             text = texts.get(sid)
             # Texts are written once per description, kept by a digest of it so none of its words are stored here; a
             # changed description asks for them again.
@@ -705,7 +714,7 @@ def main(argv: list[str] | None = None) -> int:
             reading = text.get("category") or category_of(s["name"], s["description"], src.get("product", ""))
             entry["category"], entry["sub"] = place(entry, reading, text.get("place", ""))
             if not offered(entry):
-                dropped.setdefault("unfit", []).append(f"{where}: {fit}, {entry['scan']['risk']}")
+                dropped["unfit"].append(f"{where}: {fit}, {entry['scan']['risk']}")
                 continue
             entries.append(entry)
     (cache / "pending_texts.json").write_text(json.dumps(pending, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -713,6 +722,8 @@ def main(argv: list[str] | None = None) -> int:
     (cache / "draft.json").write_text(json.dumps(entries, ensure_ascii=False, indent=1), encoding="utf-8")
     # What was read from each repository, for check.py.
     (cache / "facts.json").write_text(json.dumps([r for _, r, _, _ in walked], ensure_ascii=False), encoding="utf-8")
+    if dropped["reread"]:
+        log("changed since they were read and left out, to be read again:", ", ".join(dropped["reread"]))
     log(f"\n{len(entries)} entries, {len(dropped['duplicate'])} duplicates and {len(dropped['unusable'])} "
         f"unreadable skills left out, {len(pending)} without written texts, failed: {failed or 'none'}")
     if pending:
@@ -720,6 +731,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     entries.sort(key=lambda e: (-(e["popularity"]["installs"] or 0), -(e["popularity"]["stars"] or 0), e["id"]))
     OUT.mkdir(parents=True, exist_ok=True)
+    # A repository is named as a source only while a skill from it is listed.
+    listed = {e["source"]["repo"] for e in entries} | {d["id"] for d in config.get("directories", [])}
+    sources = [s for s in sources if s["id"] in listed]
     catalog = {"version": market.VERSION, "built_at": today, "sources": sources, "skills": entries}
     (OUT / "skills.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=1) + "\n", encoding="utf-8",
                                      newline="\n")

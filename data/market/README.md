@@ -6,12 +6,17 @@ The app ships this file as a snapshot. At most once a day it fetches a fresh cop
 
 `categories.json` holds the fixed categories' names in Chinese and English. `notes.json` holds the English of the Chinese notes the catalog writes.
 
-## What it holds (build of 2026-11-20, trimmed 2026-12-01)
+## What it holds (build of 2026-11-20, read 2026-12-01)
 
-430 skills from 37 repositories and 33 publishers. The build read 1,386 skills in 60 repositories; the market lists a skill only when it works whole in Mibo (fit `ready`), its licence lets it be installed, and the scan does not rate it `high` (`offered` in `tools/skillmarket/build.py`). 956 were left out by that rule: 712 that need something Mibo lacks, 233 made for a coding agent or one vendor's product, and those not installable or rated high among the rest. Before the rule, 38 copies of a skill already listed and 4 folders the app could not load were left out.
+259 skills from 29 repositories and 27 publishers. The build read 1,386 skills in 60 repositories. A rule and a reading decide which of them are listed.
 
-- Licence: 277 MIT, 122 Apache-2.0, 13 BSD-3-Clause, 18 with no licence stated.
-- Scan: 292 `none`, 138 `low`.
+- **The rule** (`offered` in `tools/skillmarket/build.py`): a skill is listed only when it works whole in Mibo (fit `ready`), its licence lets it be installed, and the scan does not rate it `high`. 955 were left out by it: 712 that need something Mibo lacks, 233 made for a coding agent or one vendor's product, and those not installable or rated high among the rest.
+- **The reading** (`tools/skillmarket/reviewed.json`): the `SKILL.md` of each of the 431 skills the rule passed was read, and 172 were left out (see "The reading" below).
+
+Before both, 38 copies of a skill already listed and 4 folders the app could not load were left out.
+
+- Licence: 166 MIT, 71 Apache-2.0, 13 BSD-3-Clause, 9 with no licence stated.
+- Scan: 161 `none`, 98 `low`.
 
 Left out on purpose: repositories made only for building on one cloud (google/skills, microsoft/azure-skills), for ML engineering (Orchestra-Research/AI-Research-SKILLs) or for code auditing (trailofbits/skills); Composio's 832 generated per-app wrappers; link lists that hold no skills of their own (the awesome lists); and large aggregators of copied skills. Skills distributed outside git, such as ClawHub's registry, are not included because they carry no readable licence and no commit to check against.
 
@@ -74,6 +79,23 @@ A skill is material for the model and grants nothing. Installing it runs nothing
 
 Any of these makes a skill `high` risk, and a high-risk skill cannot be installed from the market. Scripts, package installs, network use or long encoded text make it `low`. Each note names a rule and a file, never the file's words.
 
+## The reading
+
+A skill can pass every rule above and still give the person nothing. On 2026-12-01 each listed skill's `SKILL.md` was read against the Agent Skills specification and Anthropic's guidance for writing skills (<https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices>: a description that says what the skill does and when to use it, and a body that adds what a capable model does not already know). A skill was left out for the first of these that applied:
+
+| Rule | Left out | Meaning |
+| --- | --- | --- |
+| `needs-missing-tool` | 33 | Cannot do its job without something Mibo lacks: an MCP server, a named service's key or account, image or video generation, or a program that must be installed and set up. |
+| `for-coding-agent` | 37 | Its job is software engineering inside a code repository. |
+| `other-host` | 17 | Depends on another agent host's own features (slash commands, hooks, subagents, plugins). |
+| `thin` | 60 | Restates what a capable model already does: generic advice, a list of headings, a persona paragraph. |
+| `promotional` | 2 | Its main effect is to send the person to one vendor's product or brand. |
+| `duplicate` | 8 | Does the same job as a better skill in the list, or as one of Mibo's built-in skills, and adds nothing. |
+| `broken` | 14 | Refers to files or sibling skills it does not have, so it cannot run when installed alone. |
+| `not-a-skill` | 1 | An index, a template or a support folder for other skills. |
+
+A narrow audience, length or language was not a reason to leave a skill out. `reviewed.json` keeps each left-out skill's folder, rule and hash, and none of its words. The builder leaves those folders out. A skill that changed since it was read stays out, and the builder names it to be read again. A skill added after the reading is listed by the rule alone until it is read.
+
 ## Removal and corrections
 
-A publisher who wants a skill or a whole repository left out, or a fact corrected (licence, category, fit, description), can open an issue at <https://github.com/wangkant/mibo/issues> with the entry's `id`. A removal goes into `removed` in `tools/skillmarket/sources.json` (as `owner/repo` or `owner/repo/path`) and takes effect with the next build. The app picks it up within a day of the catalog being published.
+A publisher who wants a skill or a whole repository left out, a fact corrected (licence, category, fit, description) or a reading looked at again, can open an issue at <https://github.com/wangkant/mibo/issues> with the entry's `id`. A removal goes into `removed` in `tools/skillmarket/sources.json` (as `owner/repo` or `owner/repo/path`) and takes effect with the next build. The app picks it up within a day of the catalog being published.

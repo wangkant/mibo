@@ -1,0 +1,694 @@
+{
+ "note": "Skills a reading of their SKILL.md left out of the market (README, 'The reading'). Keyed by owner/repo/path; the hash is the folder's at the reading. None of a skill's words are kept here.",
+ "read": "2026-12-01",
+ "left_out": {
+  "ComposioHQ/awesome-claude-skills/competitive-ads-extractor": {
+   "rule": "thin",
+   "hash": "7e1f9cb328e043ec3b2b02a61d5d6259647c5688eeeb41a103294dc94bee69c6"
+  },
+  "ComposioHQ/awesome-claude-skills/content-research-writer": {
+   "rule": "thin",
+   "hash": "82fb324f77559c895208926dc8b8ed204114472ed9348f25435b732a5a52a1ca"
+  },
+  "ComposioHQ/awesome-claude-skills/domain-name-brainstormer": {
+   "rule": "thin",
+   "hash": "4dd186f147564ad3e7ee989125b6fec01c84ceb5f36bc19008ea733560b4b4d1"
+  },
+  "ComposioHQ/awesome-claude-skills/file-organizer": {
+   "rule": "duplicate",
+   "hash": "abbcb989ff53b1264a85e7bed1d87b30e4690c5898a13119413ff4ba2222fd96"
+  },
+  "ComposioHQ/awesome-claude-skills/image-enhancer": {
+   "rule": "thin",
+   "hash": "cc7d2fccb8630ec010a50fdfa3c600f6d2b5139f3d98696833acbf8ce88ab7fb"
+  },
+  "ComposioHQ/awesome-claude-skills/invoice-organizer": {
+   "rule": "duplicate",
+   "hash": "2dc48db4088445265173ee45999f47e956ca95a3748e0a543f4284dfa359d518"
+  },
+  "ComposioHQ/awesome-claude-skills/lead-research-assistant": {
+   "rule": "thin",
+   "hash": "ef60b688270455ed9126a55eb0e56e5f2572a4ec52d4f624bee42d532843c3bc"
+  },
+  "ComposioHQ/awesome-claude-skills/raffle-winner-picker": {
+   "rule": "thin",
+   "hash": "04fe47a4f12f2885ae07f3a69b8a460c39ca49a31b4e6e13b87b3e0a44c9d39e"
+  },
+  "ComposioHQ/awesome-claude-skills/skill-creator": {
+   "rule": "other-host",
+   "hash": "d817e66fc8e5ff378957b1cd4c74901df1e6b11ba277a7ff4f83a07000ec823c"
+  },
+  "ComposioHQ/awesome-claude-skills/skill-share": {
+   "rule": "needs-missing-tool",
+   "hash": "4f041aceed570d01ca2a519ece4ec7e9ba9f006f4719a4192f48c7cbdc2b64a1"
+  },
+  "ComposioHQ/awesome-claude-skills/twitter-algorithm-optimizer": {
+   "rule": "thin",
+   "hash": "a3a5e06ce46e3fbcce84d8ab8a37bbdb3cabbbab98165b6031afbda40bc2549d"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/cellprofiler": {
+   "rule": "needs-missing-tool",
+   "hash": "3337f4b9fa715deb9860e63b0ec6512e54015c91285430a2782008c2167bab08"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/cellxgene-census": {
+   "rule": "needs-missing-tool",
+   "hash": "a87606e8e404d99faacd7556c0928cb311f48eccb68588fe7fb0bb9c5c04db80"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/deeptools": {
+   "rule": "needs-missing-tool",
+   "hash": "3cac1c565fa426b812c2c5ce4f8e5230fb550a738b0fe82645380475820100f3"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/diffdock": {
+   "rule": "needs-missing-tool",
+   "hash": "504ecfae1cf813c744659aa72853d1f48c84a312ec90a76da30591dff22ea9b6"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/ginkgo-cloud-lab": {
+   "rule": "promotional",
+   "hash": "e4016075565a158b481d53898fb21010d4dc5ec9632bc36059fb35468cd95ebc"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/histolab": {
+   "rule": "needs-missing-tool",
+   "hash": "4460dd6da44258b82c5cadfb9ae53dea512c6447d387d3b2445fc9104935a3b0"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/labarchive-integration": {
+   "rule": "needs-missing-tool",
+   "hash": "b690350acbde8d464ec1dfa269d33085709bd74c08dc4042e02d841e25c70580"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/mageck": {
+   "rule": "needs-missing-tool",
+   "hash": "ed408dcda1de951a2801dcef6a76a6483db20bada5258145332a919775f6bdc1"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/omero-integration": {
+   "rule": "needs-missing-tool",
+   "hash": "b6e074c446433c398c13ce81b4c8ae70e237b91580202ce7a695fb689ca6df12"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/optimize-for-gpu": {
+   "rule": "needs-missing-tool",
+   "hash": "9d42c531a3dd6f9466069db34c7eec938b8b086edc77e7398b6b3c15906cd5cc"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/pacsomatic": {
+   "rule": "needs-missing-tool",
+   "hash": "29d349a92dc5886e4a7bbc5853eb9911ad5ff9c41259c4c44ad065947fcc77e5"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/phylogenetics": {
+   "rule": "needs-missing-tool",
+   "hash": "aaafb6e76f5d7d31318202e717c2a919f0010de12dce728d270e446f9c06e805"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/qiime2-amplicon": {
+   "rule": "needs-missing-tool",
+   "hash": "c5321778cc5d46c2c66b224c8a6fd22c61212000fe2473c503cae567190e268c"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/relion": {
+   "rule": "needs-missing-tool",
+   "hash": "50f1b5d98f4ca8ed742f20ff28a988a794f889365fc13dc40dae1f8cfcabb914"
+  },
+  "K-Dense-AI/scientific-agent-skills/skills/torchdrug": {
+   "rule": "needs-missing-tool",
+   "hash": "4460cc53abea5b8ad2b7563d1a6b9a1b2565426c320a3c06cc476e974f461585"
+  },
+  "KKKKhazix/khazix-skills/leader": {
+   "rule": "other-host",
+   "hash": "cec4450c240a96738845d7e57fb8cdd74dda5530846ad492ac565839f16ffad7"
+  },
+  "MiniMax-AI/skills/skills/android-native-dev": {
+   "rule": "for-coding-agent",
+   "hash": "e81cf410c21fcfc1afd0919f905c7608c895833c464283a05500da207fabff26"
+  },
+  "MiniMax-AI/skills/skills/shader-dev": {
+   "rule": "for-coding-agent",
+   "hash": "15fffe8feca3d8dbeed45b12fe7073c013abf51a078a1a3d4172349c5f65c235"
+  },
+  "OthmanAdi/planning-with-files/skills/i18n/planning-with-files-ar": {
+   "rule": "other-host",
+   "hash": "12448eb57d7cf0e19e71b100da8f5b4a29d8423a25df3a2188dccc6e321849e1"
+  },
+  "OthmanAdi/planning-with-files/skills/i18n/planning-with-files-de": {
+   "rule": "other-host",
+   "hash": "84381dbb773c23430f0b531e377448f942a25afb9304d3df8b64e457f66d8352"
+  },
+  "OthmanAdi/planning-with-files/skills/i18n/planning-with-files-zh": {
+   "rule": "other-host",
+   "hash": "6862d765bacd4ad461f0c6635259598a58d2ffe077885843395e75212dffddb9"
+  },
+  "OthmanAdi/planning-with-files/skills/i18n/planning-with-files-zht": {
+   "rule": "other-host",
+   "hash": "449c341d8f7c625c328a847d71dac519660a0df0cb0699543ca2b0d03aa4b4e9"
+  },
+  "Yuan1z0825/nature-skills/skills/nature-shared": {
+   "rule": "not-a-skill",
+   "hash": "6d15620f719c4aa59cdf27f7144eb1578f31a94c8e7d179fd5b09f6f959ffd33"
+  },
+  "addyosmani/agent-skills/skills/documentation-and-adrs": {
+   "rule": "for-coding-agent",
+   "hash": "f3f3c819b30ee79add944830f00a87071384c3061f18930aa8e79557057b41e5"
+  },
+  "addyosmani/agent-skills/skills/observability-and-instrumentation": {
+   "rule": "for-coding-agent",
+   "hash": "f9f0f7174b1a677cbd9735a5940401766ff76544b771c56c289942c3ddbc7797"
+  },
+  "addyosmani/agent-skills/skills/spec-driven-development": {
+   "rule": "for-coding-agent",
+   "hash": "2679ff1ff4dd6d217a602f1f99dd8fab93c272d8a878749efdf659199ec072bc"
+  },
+  "anthropics/claude-plugins-official/plugins/champion-kit/skills/climb": {
+   "rule": "other-host",
+   "hash": "ae5c42c391b8c6226316a88a728ffafd646141eb9dad46915fe42be86fe335a5"
+  },
+  "anthropics/claude-plugins-official/plugins/claude-for-manufacturing/skills/customer-inquiry-intake": {
+   "rule": "broken",
+   "hash": "b96bce33dcf8d6705899593b13d2ef6ba87e63a5713af5ae2f4cda82ae8ce304"
+  },
+  "anthropics/claude-plugins-official/plugins/claude-for-manufacturing/skills/ncr-writeup": {
+   "rule": "broken",
+   "hash": "73b2466650c6fa0a191d04242bb4056833694aeda74e4d437d84871a9a971e42"
+  },
+  "anthropics/claude-plugins-official/plugins/claude-for-manufacturing/skills/supplier-quote-request": {
+   "rule": "broken",
+   "hash": "60a1fa2e5138d84e4bd7e0f9883c847a3e3ef7f87200a76dfdac00986185cd2c"
+  },
+  "anthropics/claude-plugins-official/plugins/claude-for-manufacturing/skills/trade-study-report": {
+   "rule": "broken",
+   "hash": "e3858de13367ca1864b9ba83b4626378c06d5adbd94e1eb77463855d8a50e802"
+  },
+  "anthropics/knowledge-work-plugins/data/skills/create-viz": {
+   "rule": "duplicate",
+   "hash": "7705a9b1d8e95c861dd1dc9bb73bff9747896eb23316c0661178ec972d285788"
+  },
+  "anthropics/knowledge-work-plugins/data/skills/sql-queries": {
+   "rule": "for-coding-agent",
+   "hash": "647bbd6405157a6336af8ed5f1b9b7fc2e4d434107145918277394afb361e0a8"
+  },
+  "anthropics/knowledge-work-plugins/design/skills/design-critique": {
+   "rule": "thin",
+   "hash": "89353e97c4435937e3b57c7a428937973639a3b12330aa5dc6caf2f98afd62a4"
+  },
+  "anthropics/knowledge-work-plugins/design/skills/research-synthesis": {
+   "rule": "duplicate",
+   "hash": "65248e7baf0d41c6739f49e036b2180e4d39c78e26fdef6abb9fa7d38d60e100"
+  },
+  "anthropics/knowledge-work-plugins/design/skills/user-research": {
+   "rule": "thin",
+   "hash": "a1f7ec73d6f74ac1a2bbb03fad885a128d706a6cf1969deaea540ff6db7e032d"
+  },
+  "anthropics/knowledge-work-plugins/engineering/skills/documentation": {
+   "rule": "thin",
+   "hash": "f4d44b1642f13e317b93f48071140aeceeac7a60b018c82ac12ff9f9392d0681"
+  },
+  "anthropics/knowledge-work-plugins/engineering/skills/testing-strategy": {
+   "rule": "for-coding-agent",
+   "hash": "acf1fe78af4d108645d56e77eea7baaa0a633633b8c90fd0d75cfd7436e40644"
+  },
+  "anthropics/knowledge-work-plugins/enterprise-search/skills/knowledge-synthesis": {
+   "rule": "needs-missing-tool",
+   "hash": "7a66e9e0ba6dad0f94231b3e58e1ae5fc2c752cb66d34e02fd409c24351eaf49"
+  },
+  "anthropics/knowledge-work-plugins/enterprise-search/skills/search-strategy": {
+   "rule": "needs-missing-tool",
+   "hash": "e138294ae40ecca4420c7a38e1136e7b344d76f2204b820b9855fdba75cc1dd6"
+  },
+  "anthropics/knowledge-work-plugins/finance/skills/journal-entry": {
+   "rule": "duplicate",
+   "hash": "cceb86c276b2a7388dd4d8d598fd9546efd7fd3e82e66423e454fe2c2ed0f8c5"
+  },
+  "anthropics/knowledge-work-plugins/human-resources/skills/comp-analysis": {
+   "rule": "thin",
+   "hash": "ec61ab875553d5d285bb7c9633f32fba0befaf669fc7e4351911923555c17a8a"
+  },
+  "anthropics/knowledge-work-plugins/human-resources/skills/draft-offer": {
+   "rule": "thin",
+   "hash": "642fe6f431b9bf4ef76adfe910f61c83b3abf23516feb80997eb87029fc3b900"
+  },
+  "anthropics/knowledge-work-plugins/human-resources/skills/interview-prep": {
+   "rule": "thin",
+   "hash": "714f8e8f51566cc5d0c5773b8d866bf182311489c23cadbfbc7cc61941cf73e1"
+  },
+  "anthropics/knowledge-work-plugins/human-resources/skills/org-planning": {
+   "rule": "thin",
+   "hash": "182490dcb4795a8a2fcc9e3d18669299e13ce81f14bf11399c0848082dedaa1c"
+  },
+  "anthropics/knowledge-work-plugins/human-resources/skills/recruiting-pipeline": {
+   "rule": "thin",
+   "hash": "28f393ee055c1ce639fdf49e089de8a0e149804fe9702cda622ce79997d67319"
+  },
+  "anthropics/knowledge-work-plugins/marketing/skills/draft-content": {
+   "rule": "duplicate",
+   "hash": "c6b6dab68e8a46a284b4c1dd2b866c561bd0d2c9eaf934541fcaecbcc8f7a4c5"
+  },
+  "anthropics/knowledge-work-plugins/operations/skills/capacity-plan": {
+   "rule": "thin",
+   "hash": "c4e1d7e5fa9016dbac17d7cf82c93957571ed308f9d252a6eef9a2a537536da1"
+  },
+  "anthropics/knowledge-work-plugins/operations/skills/compliance-tracking": {
+   "rule": "thin",
+   "hash": "991cde17c0d108578ce2db2007d0eedac25faec1eab3bb85fea9af9213bfcb25"
+  },
+  "anthropics/knowledge-work-plugins/operations/skills/process-optimization": {
+   "rule": "thin",
+   "hash": "0f0217ea5f36ead758c617341c3a4e71268653456afa719e52f02007053e6e5d"
+  },
+  "anthropics/knowledge-work-plugins/operations/skills/risk-assessment": {
+   "rule": "thin",
+   "hash": "bdd791b704217285afe0dd0aa4294167d8c3b034dc8dbc7f8d487f21eed12433"
+  },
+  "anthropics/knowledge-work-plugins/operations/skills/runbook": {
+   "rule": "for-coding-agent",
+   "hash": "ce73cb2f53adb48afef4110bef54bdf28ec7e17180dd2f9788e086dd08e29775"
+  },
+  "anthropics/knowledge-work-plugins/partner-built/brand-voice/skills/brand-voice-enforcement": {
+   "rule": "other-host",
+   "hash": "7abd2f831b04b9c1feaa1225c8fcf4ab4826e8090d7392ad3cbb0c2de1684f85"
+  },
+  "anthropics/knowledge-work-plugins/partner-built/brand-voice/skills/guideline-generation": {
+   "rule": "other-host",
+   "hash": "961c5227af21f7ee9f589929541c67b8c819eed7df165a5e73599591690e2f98"
+  },
+  "anthropics/knowledge-work-plugins/product-management/skills/sprint-planning": {
+   "rule": "for-coding-agent",
+   "hash": "d739f17af00acd9c147510caa16cafab6d53529c48d9c229f3a388273d777194"
+  },
+  "anthropics/knowledge-work-plugins/productivity/skills/task-management": {
+   "rule": "other-host",
+   "hash": "214820987250c33b5242db297699404832cee237600df2693b91c3f1ee88742a"
+  },
+  "anthropics/skills/skills/brand-guidelines": {
+   "rule": "promotional",
+   "hash": "023ba0bd336ea7e79103ec41cb9fc2844844d1ef557ab166517af13fec477f91"
+  },
+  "browser-use/browser-use/skills/remote-browser": {
+   "rule": "needs-missing-tool",
+   "hash": "30db083efc127cca64c4e276aaf21b5697fa878df18267e8ad8edaf79ad36f50"
+  },
+  "bytedance/deer-flow/skills/public/bootstrap": {
+   "rule": "other-host",
+   "hash": "5e2909ec8a3fb37fceeba163f104f56fd607d27f131ead79a9593aa43a241132"
+  },
+  "bytedance/deer-flow/skills/public/deep-research": {
+   "rule": "duplicate",
+   "hash": "f7f99ce3cd2f1f151926d09a7b2fe2088b293682efea2091a3204ae9629e2165"
+  },
+  "bytedance/deer-flow/skills/public/surprise-me": {
+   "rule": "thin",
+   "hash": "365ab56d39ee724e9237913da5aaa469beeeb324563d363177e660610a39701a"
+  },
+  "coreyhaines31/marketingskills/skills/marketing-psychology": {
+   "rule": "thin",
+   "hash": "cb6f84d8653d4b5991a04c13f293bb360ba8d5379b634fbb1cc1453576402636"
+  },
+  "coreyhaines31/marketingskills/skills/schema": {
+   "rule": "for-coding-agent",
+   "hash": "df8c7e9f2a7e74ebf42d6cf4a45beeaf30b23acf98fd6d3a1aa153e23c6abb7c"
+  },
+  "deepseek-ai/deepseek-harness/packages/skill/skill-office/assets/office": {
+   "rule": "needs-missing-tool",
+   "hash": "3f1b77fee4f0cf7e0a937df5fec2b6944334d419bcf75295544780f59c223bd7"
+  },
+  "emilkowalski/skills/skills/animation-performance": {
+   "rule": "for-coding-agent",
+   "hash": "385c12a625a6b7a92358a2b81e482c993febe1e4b378cbf9384e5c26d00a41de"
+  },
+  "emilkowalski/skills/skills/apple-design": {
+   "rule": "for-coding-agent",
+   "hash": "7e0924eb7bb7560e4992eccf0d2111243e005a74927603d675f9630dc7122f49"
+  },
+  "emilkowalski/skills/skills/choreograph": {
+   "rule": "for-coding-agent",
+   "hash": "b4186e75302c452b6733bc98bb4046bb079a8d0c790b0693f0363c3f3ec3a625"
+  },
+  "emilkowalski/skills/skills/gestures": {
+   "rule": "for-coding-agent",
+   "hash": "babe0dc527ebcff15e3e337018e9c700780bcad7fa7ecf4947dcdc8e94199816"
+  },
+  "emilkowalski/skills/skills/prototype": {
+   "rule": "for-coding-agent",
+   "hash": "e88daeecc5d8eee1c681c244a551f6d338ce5f0efb249cfd7374e32959df9680"
+  },
+  "emilkowalski/skills/skills/remove-animations": {
+   "rule": "for-coding-agent",
+   "hash": "d32a64fb02511dd9e3bae7007dfafcc13af0aba6b4a716cdda2ba5a5d44ecb4f"
+  },
+  "emilkowalski/skills/skills/review-animations": {
+   "rule": "for-coding-agent",
+   "hash": "57c7792327c816b91a7bbe7b881009e94487b7ab17ca9744fa643153a6af6641"
+  },
+  "emilkowalski/skills/skills/write-swift": {
+   "rule": "for-coding-agent",
+   "hash": "d91b8719c91fddf27c8407ed2a7cce0451f61aef247d810d8de8b5503a3447c5"
+  },
+  "huggingface/skills/skills/hf-mem": {
+   "rule": "needs-missing-tool",
+   "hash": "b92dc7c351d50ba6aaa473eeb30a1485c6380eed1f4a88d245814cff32a0d9d2"
+  },
+  "huggingface/skills/skills/huggingface-best": {
+   "rule": "needs-missing-tool",
+   "hash": "fc492781c6b3a28458dcff23f6537f7a8c2d2ce64517e80d4616ae375ab734f5"
+  },
+  "huggingface/skills/skills/huggingface-local-models": {
+   "rule": "needs-missing-tool",
+   "hash": "76c02ccc26b251e8f544c028aad960f02e574afa2aa3ec44c9dac30793fe0e86"
+  },
+  "huggingface/skills/skills/huggingface-paper-publisher": {
+   "rule": "needs-missing-tool",
+   "hash": "7f4b96eb979a8d5543313983abe799581398127ed1115f3b179d584968c53480"
+  },
+  "huggingface/skills/skills/huggingface-zerogpu": {
+   "rule": "for-coding-agent",
+   "hash": "e4519bc1a792b58f201625139270c67c9e844d667d00020954b2f975864bd34e"
+  },
+  "jnMetaCode/superpowers-zh/skills/dispatching-parallel-agents": {
+   "rule": "other-host",
+   "hash": "eb7631316a86a22cd4704a4de86876efd3b0e83ee4d4effb2685f1ab426ff291"
+  },
+  "jnMetaCode/superpowers-zh/skills/finishing-a-development-branch": {
+   "rule": "for-coding-agent",
+   "hash": "3e8afbca53faadf45a3d34c556858fc8ec8bb39845435600c38e11f8530fad1f"
+  },
+  "jnMetaCode/superpowers-zh/skills/test-driven-development": {
+   "rule": "for-coding-agent",
+   "hash": "415f4c74e1d504805d798f0cafe170afb5d70f6042e4b045d458f7f5f655de28"
+  },
+  "jnMetaCode/superpowers-zh/skills/using-git-worktrees": {
+   "rule": "for-coding-agent",
+   "hash": "7494a43c02ea9146300951287e9548ceb8a7ecb04c1f378175d265301787ad3a"
+  },
+  "mattpocock/skills/skills/engineering/grill-with-docs": {
+   "rule": "broken",
+   "hash": "d6882d18cf3c2ebcd5f7175ac732b3a0685122ea934b463272949d25657332bc"
+  },
+  "mattpocock/skills/skills/engineering/prototype": {
+   "rule": "for-coding-agent",
+   "hash": "e86eb0efd570ab11acc4bfe064888e3a1ab56d956404edc27f19645b69b29a7e"
+  },
+  "mattpocock/skills/skills/engineering/to-spec": {
+   "rule": "for-coding-agent",
+   "hash": "96cbcd0ab4c97bcb858703fc85cf15147f5cdb618b3924d26366f32fbc079ee2"
+  },
+  "mattpocock/skills/skills/engineering/to-tickets": {
+   "rule": "for-coding-agent",
+   "hash": "8801e56a6f241103596123bce32c341f16fe4c06bad22c85177cc36677f072b2"
+  },
+  "mattpocock/skills/skills/in-progress/claude-handoff": {
+   "rule": "other-host",
+   "hash": "80326633a87f97b17a50b898c12059a1d6bd9b59d201d9d5bebe34edea02bbf7"
+  },
+  "mattpocock/skills/skills/in-progress/loop-me": {
+   "rule": "other-host",
+   "hash": "c2ed59b6bff48af934d837379b4fef6a147d98a8dee99296a570d5117e03b12c"
+  },
+  "mattpocock/skills/skills/productivity/grill-me": {
+   "rule": "thin",
+   "hash": "8d501635f6935280c1e493a7551658038fef32a346fb3a4acd21a727ceee3b64"
+  },
+  "mattpocock/skills/skills/productivity/handoff": {
+   "rule": "thin",
+   "hash": "ec3e8c462e35745d5349384c25b2ee761d6b681004121499f90d9df2e50da5ce"
+  },
+  "mattpocock/skills/skills/productivity/wait-what": {
+   "rule": "thin",
+   "hash": "b36c091368ac4a212fc22f1684f38278a44d0aa9eedc94e23f316170682ea5d6"
+  },
+  "obsidianmd/obsidian-skills/plugins/obsidian/skills/defuddle": {
+   "rule": "needs-missing-tool",
+   "hash": "51985f34ace258d8a76c5bdbe3ad1351f9665624176efca15f561c6048cf9f56"
+  },
+  "obsidianmd/obsidian-skills/plugins/obsidian/skills/knap": {
+   "rule": "needs-missing-tool",
+   "hash": "bbdf362b014dcaf2f8ea7160b73cdfbba1047886be1b2ffb51a75893fa794924"
+  },
+  "openai/skills/skills/.curated/define-goal": {
+   "rule": "other-host",
+   "hash": "472ac4c81a29fffaa05f17749fb4fd26fcdd7ca81b7037fd520082ecb967fe21"
+  },
+  "openai/skills/skills/.curated/security-ownership-map": {
+   "rule": "for-coding-agent",
+   "hash": "669f1fa7a054dee30cbd036608209b83de68a0221a339a847702fc9c10d37291"
+  },
+  "openclaw/openclaw/skills/creative-project": {
+   "rule": "needs-missing-tool",
+   "hash": "eae66a3d42b89bcce10ef09d9d2fb3543d6c589e99cb988c5c4fd24e035bd123"
+  },
+  "openclaw/openclaw/skills/skill-creator": {
+   "rule": "other-host",
+   "hash": "8627d213e5b1da59ca556dc4a9557ec3c1e347c56fe806bad76f0e270be4d118"
+  },
+  "openclaw/openclaw/skills/spike": {
+   "rule": "for-coding-agent",
+   "hash": "eb5da1be4c287af51b97dd747ae1da0b46c99ee420bba86796c9ab9fc5ff9639"
+  },
+  "openclaw/openclaw/skills/visualize": {
+   "rule": "other-host",
+   "hash": "693ee7faccff16e9a70a2b9e3441d34e45402ac73716ff9596f958430b47c9e9"
+  },
+  "phuryn/pm-skills/pm-data-analytics/skills/sql-queries": {
+   "rule": "thin",
+   "hash": "dc0d126d2372ea66664f46676afa4ddf11ba948fedf38ead199578441747e258"
+  },
+  "phuryn/pm-skills/pm-execution/skills/job-stories": {
+   "rule": "thin",
+   "hash": "d7c8e7cfc19b51ef17a973883f3513cb3cbef41c072dd2edf091498548793c66"
+  },
+  "phuryn/pm-skills/pm-execution/skills/sprint-plan": {
+   "rule": "thin",
+   "hash": "fa6a86cd867a8aaf3fab9a0b9dd66794a9487ba4480651a96691794112098898"
+  },
+  "phuryn/pm-skills/pm-execution/skills/stakeholder-map": {
+   "rule": "thin",
+   "hash": "2f2451878f97b1be4922d16f3eae5ff59b8ac36a35d6026513cfde1e3095393a"
+  },
+  "phuryn/pm-skills/pm-execution/skills/summarize-meeting": {
+   "rule": "duplicate",
+   "hash": "bc93e5b345d71023f41e1bd7492eb29b1b5ae669aaf256866bbe0509167eb47e"
+  },
+  "phuryn/pm-skills/pm-execution/skills/test-scenarios": {
+   "rule": "thin",
+   "hash": "44d63c07a8d267b6546f3721337f1c7af66a77452c30ca6f8a2ce08bd2bff702"
+  },
+  "phuryn/pm-skills/pm-execution/skills/user-stories": {
+   "rule": "thin",
+   "hash": "2a9f9ec673151d60877718058685cc841738fa7271c4ab5ddf035fe655f31a2f"
+  },
+  "phuryn/pm-skills/pm-execution/skills/wwas": {
+   "rule": "thin",
+   "hash": "cd2a8346202df23d3c0905cca758db19d4c0f679a80581f1e34f698b8f512f70"
+  },
+  "phuryn/pm-skills/pm-go-to-market/skills/gtm-motions": {
+   "rule": "thin",
+   "hash": "c63f800e0c77c2a2e6b64d32bcae83f139762f7a871b2761f78d88eca851fbc7"
+  },
+  "phuryn/pm-skills/pm-go-to-market/skills/gtm-strategy": {
+   "rule": "thin",
+   "hash": "4bb1cf835ec373bdad76e369c2e7707d8c184e23366e3e4dadfc973a44bd1b44"
+  },
+  "phuryn/pm-skills/pm-go-to-market/skills/ideal-customer-profile": {
+   "rule": "thin",
+   "hash": "c2ceebc6003bf9a36a46f8f630e40e11262a3c916869f70a199c0c04964aae1e"
+  },
+  "phuryn/pm-skills/pm-market-research/skills/customer-journey-map": {
+   "rule": "thin",
+   "hash": "14ff3b9d2a560b9ba6654ac47f2785c8aa5fba938b941cca05fea4d66b564af1"
+  },
+  "phuryn/pm-skills/pm-market-research/skills/market-segments": {
+   "rule": "thin",
+   "hash": "a881cdb9fedbda85eb5911a1c5e9ba7a628d2efd7f2ff75fb43eb8f207a2b85b"
+  },
+  "phuryn/pm-skills/pm-market-research/skills/user-personas": {
+   "rule": "thin",
+   "hash": "bb4ec93f5bdf3f941d3d22bfd28de30bccbfc5bf0498198df913871e7deac2af"
+  },
+  "phuryn/pm-skills/pm-market-research/skills/user-segmentation": {
+   "rule": "thin",
+   "hash": "22c66e7e422c290476abdcdb559c1fc32f0c6642a8fba20c8f1b4198edb85ecd"
+  },
+  "phuryn/pm-skills/pm-marketing-growth/skills/marketing-ideas": {
+   "rule": "thin",
+   "hash": "07530919f184dc379cb0bd693825b60d6a254cc2e3fa473a23963a4811bcae76"
+  },
+  "phuryn/pm-skills/pm-marketing-growth/skills/positioning-ideas": {
+   "rule": "thin",
+   "hash": "6d0e6838536bacfd2547c414be94f9686c8165437789042c47432f9c6cc8cc33"
+  },
+  "phuryn/pm-skills/pm-marketing-growth/skills/product-name": {
+   "rule": "thin",
+   "hash": "ebf4fe15a40df3bfe7289c43f33722269a878bc68760448aec18eacf9e32514f"
+  },
+  "phuryn/pm-skills/pm-marketing-growth/skills/value-prop-statements": {
+   "rule": "thin",
+   "hash": "6b9e7698e5a086ac3dba27f6a31e901dc87a44d8b6db5327b4b5002f312b4c4a"
+  },
+  "phuryn/pm-skills/pm-product-discovery/skills/analyze-feature-requests": {
+   "rule": "thin",
+   "hash": "1286fd0382f2145fb39a0b424f350dee74e9c8412166b3b0429b6d188fc14065"
+  },
+  "phuryn/pm-skills/pm-product-discovery/skills/brainstorm-experiments-existing": {
+   "rule": "thin",
+   "hash": "4b0bb2d5d7deae6acb69dc973801d6e4c6551a76039078ef4063dfbba8d9710e"
+  },
+  "phuryn/pm-skills/pm-product-discovery/skills/brainstorm-ideas-existing": {
+   "rule": "thin",
+   "hash": "938c98c546c4069fd27f854a2b031f8f15323de8149d0c9ec7f5e1f4b14531ed"
+  },
+  "phuryn/pm-skills/pm-product-discovery/skills/brainstorm-ideas-new": {
+   "rule": "thin",
+   "hash": "77187efe2fc89934b6df45cbf774792075f7aa37a9a269eb1835ebf092a0b0ea"
+  },
+  "phuryn/pm-skills/pm-product-discovery/skills/identify-assumptions-existing": {
+   "rule": "thin",
+   "hash": "d42643f0553d76f9b9aac5c1463d531165a559f0b06dcb3640b972757a6e7a7f"
+  },
+  "phuryn/pm-skills/pm-product-discovery/skills/prioritize-features": {
+   "rule": "thin",
+   "hash": "8def5c2cbd314b4f25441237f8947e89788c758ec20ffe37cc031f5868e02620"
+  },
+  "phuryn/pm-skills/pm-product-strategy/skills/ansoff-matrix": {
+   "rule": "thin",
+   "hash": "b5222bb9673889a4eb1bac8e662f3fe4ea76c811a31501a729fd3b8063c2b6ad"
+  },
+  "phuryn/pm-skills/pm-product-strategy/skills/business-model": {
+   "rule": "thin",
+   "hash": "dafc8cb34e4b918e76bd152c4844b2aeb7ddbc154a1d772ee6e9c9f149b5d09c"
+  },
+  "phuryn/pm-skills/pm-product-strategy/skills/lean-canvas": {
+   "rule": "thin",
+   "hash": "9707cd84e58445d3e17f891abf5d801ecdb7197d816a759d1c47a00d58d776b9"
+  },
+  "phuryn/pm-skills/pm-product-strategy/skills/monetization-strategy": {
+   "rule": "thin",
+   "hash": "6344df5e885412aecafbfdff6d4530dd063c3fd6ef702ded9d3d4da8158c9596"
+  },
+  "phuryn/pm-skills/pm-product-strategy/skills/pestle-analysis": {
+   "rule": "thin",
+   "hash": "7a943d19131e7b715e0d58afb71f1dd19be949d2aadfc7a511655c486f38c310"
+  },
+  "phuryn/pm-skills/pm-product-strategy/skills/porters-five-forces": {
+   "rule": "thin",
+   "hash": "1938523cc385e6bfdafc6fbc950bc51c2b6011cfecadc0195bf84a46262efd06"
+  },
+  "phuryn/pm-skills/pm-product-strategy/skills/product-strategy": {
+   "rule": "thin",
+   "hash": "6473534210046796ca87433775e6acb9da8d2a527b0b769ba0e86380c76f038e"
+  },
+  "phuryn/pm-skills/pm-product-strategy/skills/product-vision": {
+   "rule": "thin",
+   "hash": "3fe328b7b5420332a5f5eb9fd70ed3f5d9f4e1ff4807a0822e68c9e8058466b7"
+  },
+  "phuryn/pm-skills/pm-product-strategy/skills/swot-analysis": {
+   "rule": "thin",
+   "hash": "6c0b78cac0477dd00727bde4adf38d6028826a935fb8c17e9394364d6ba23bd9"
+  },
+  "remotion-dev/skills/skills/remotion-captions": {
+   "rule": "for-coding-agent",
+   "hash": "8c1acbb220455a00c316654df9f7a2fa7b5ef82977fd08d7f7e6387d36aa2fd7"
+  },
+  "remotion-dev/skills/skills/remotion-create": {
+   "rule": "for-coding-agent",
+   "hash": "9adf956f628f9629d4bffbb4351745a6eb99085dd8e4c6fc4030c93ba7af1a6e"
+  },
+  "remotion-dev/skills/skills/remotion-docs": {
+   "rule": "for-coding-agent",
+   "hash": "dd655e5b00c0651be0af8fd4649459f6f71d53db6fe268662ef14edb47233fe1"
+  },
+  "remotion-dev/skills/skills/remotion-interactivity": {
+   "rule": "for-coding-agent",
+   "hash": "3c4c5157c90129348abb7a2f75af2337496bfb919446eeb26b56932655212a3b"
+  },
+  "remotion-dev/skills/skills/remotion-license": {
+   "rule": "thin",
+   "hash": "b62b897a329854284204a7cf925a027f6185080aec6f8e98bf4b63f8dab0e9bd"
+  },
+  "remotion-dev/skills/skills/remotion-multimedia": {
+   "rule": "for-coding-agent",
+   "hash": "c6dc219a3778078db552e808330983fdd10a9c6dc027c718bcda73fb13534177"
+  },
+  "remotion-dev/skills/skills/remotion-saas": {
+   "rule": "for-coding-agent",
+   "hash": "f0afee941602400b0fa5764e52e2e0824a2ec30f756cfaed4293169f5c769371"
+  },
+  "remotion-dev/skills/skills/remotion-studio": {
+   "rule": "for-coding-agent",
+   "hash": "5953fb7ff861f1e5cb4a4eebf4888941c776aebd846431a6d05c067554fbff0c"
+  },
+  "remotion-dev/skills/skills/remotion-upgrade": {
+   "rule": "for-coding-agent",
+   "hash": "683b02b48958e365c365ca9a6601dbd8b52eddea344f6a88f5615adf0672811b"
+  },
+  "tavily-ai/skills/skills/tasks/tavily-entity": {
+   "rule": "needs-missing-tool",
+   "hash": "adb52314a88e79706ae76887a17142fb9dfd95d67dfe83fa0ae1a35ec5f559a0"
+  },
+  "tavily-ai/skills/skills/tasks/tavily-list": {
+   "rule": "needs-missing-tool",
+   "hash": "33e986307f72b99f74d85446fbf829308db2f66d3cd4c153629718e211a92d73"
+  },
+  "tavily-ai/skills/skills/tasks/tavily-monitor": {
+   "rule": "needs-missing-tool",
+   "hash": "6cb91cd9d55f49f86fdfd010e01533866acb0447601fbc4ad9e3d50a60f46fa3"
+  },
+  "tradermonty/claude-trading-skills/skills/breakout-trade-planner": {
+   "rule": "broken",
+   "hash": "11a462fce71f4d2496130b76a4d2daf18e4f4df0f815c1b8726a0a81acc54235"
+  },
+  "tradermonty/claude-trading-skills/skills/drawdown-circuit-breaker": {
+   "rule": "broken",
+   "hash": "c81872f3aa0b7b3f278c9e01bf310a4d7683ea56bc4949907590343a3ce68555"
+  },
+  "tradermonty/claude-trading-skills/skills/dual-axis-skill-reviewer": {
+   "rule": "for-coding-agent",
+   "hash": "a1c14e81672a75d7bc51c7644154f735edbbfc8c24d813c2944b0f62c0790a54"
+  },
+  "tradermonty/claude-trading-skills/skills/edge-candidate-agent": {
+   "rule": "broken",
+   "hash": "fea6810fbbf6a89c23cbb5d7d12efee6960c027970ed0108867b9408f150c100"
+  },
+  "tradermonty/claude-trading-skills/skills/edge-concept-synthesizer": {
+   "rule": "broken",
+   "hash": "199734cde417df4743eb493a6a309ef92a7d90591dc672e0b479e4f341080fe0"
+  },
+  "tradermonty/claude-trading-skills/skills/edge-pipeline-orchestrator": {
+   "rule": "broken",
+   "hash": "1e481f7b2b7843def7159ad952f3dba1d8ef2c0ecb4ed2ff0591e29967c0354e"
+  },
+  "tradermonty/claude-trading-skills/skills/edge-signal-aggregator": {
+   "rule": "broken",
+   "hash": "c3f27d9f77f98ba0118ba0b5180ec92e7a7837b233c5fc593aa0a5f152b09cdd"
+  },
+  "tradermonty/claude-trading-skills/skills/edge-strategy-designer": {
+   "rule": "broken",
+   "hash": "58ae01d4a23b58282e3da8becc2878c55bc95dacbb23463a74abfc776fa785c6"
+  },
+  "tradermonty/claude-trading-skills/skills/edge-strategy-reviewer": {
+   "rule": "broken",
+   "hash": "b390dfebc1ba20769fabfb9965ac2cfbedd9732b74374864df824d3239689ea3"
+  },
+  "tradermonty/claude-trading-skills/skills/mt5-robot-tester": {
+   "rule": "needs-missing-tool",
+   "hash": "bd5512679e3f2e030d40a4201e42aa98c82da5860e51a559688563e1523e4270"
+  },
+  "tradermonty/claude-trading-skills/skills/stanley-druckenmiller-investment": {
+   "rule": "thin",
+   "hash": "e7e172a9f1f342efa87c8b834fa5304866ee30acc19b9ff26f0dd82b4ca0ac37"
+  },
+  "tradermonty/claude-trading-skills/skills/strategy-pivot-designer": {
+   "rule": "broken",
+   "hash": "f9f56bddb2ea655f42fc19af6ead498ebf96a255c35bed5321830cf0b706987a"
+  },
+  "vercel-labs/agent-browser/skill-data/webmcp-gen": {
+   "rule": "needs-missing-tool",
+   "hash": "6dd6fafea8caca474e0c65d627ac76c2e107daed86cc471eb0ec3b90cea36893"
+  },
+  "vercel-labs/agent-skills/skills/web-design-guidelines": {
+   "rule": "for-coding-agent",
+   "hash": "f910cd9c88f04e87d03b2b7829b56fcf50b3be4582965f12bc163e3f6b5b59d2"
+  },
+  "vercel-labs/agent-skills/skills/writing-guidelines": {
+   "rule": "thin",
+   "hash": "52968568379b0b3a2d48c21117462e219093573bed8d3b418f5a7a514e2d33be"
+  },
+  "zenstory-ai/drama-skills/skills/short-drama-breakdown": {
+   "rule": "needs-missing-tool",
+   "hash": "9c18ce5a0d4464dc4492be6a54d54d690b42d171c3d2461bdb24799345f9115a"
+  },
+  "zenstory-ai/drama-skills/skills/short-drama-video-prompts": {
+   "rule": "needs-missing-tool",
+   "hash": "e2e98bf19e11335338f0ee56ccf5be3bd6328d8a8859c28cffb2eddf29880bbe"
+  }
+ }
+}
