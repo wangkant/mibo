@@ -24,6 +24,13 @@ ERRORS = frozenset({"skill_bad_archive", "skill_too_large", "skill_none_found", 
 # What one upload or fetched archive may be.
 MAX_ARCHIVE = 64 * 1024 * 1024
 ORIGINS = ("folder", "zip")
+# Settings › Skills › 内置: the built-in skills in three groups, in this order.
+GROUPS = (
+    ("research", ("research-brief", "trip-plan")),
+    ("documents", ("translate-document", "meeting-minutes", "study-notes", "draft-in-their-voice", "invoices-to-sheet")),
+    ("files", ("organize-files", "free-up-disk-space", "fill-web-form")),
+)
+GROUP = {name: group for group, names in GROUPS for name in names}
 _TITLES = (
     "You title a skill (a set of instructions for an AI assistant) for a settings page in Chinese. From its name and "
     "description, return one JSON object and nothing else: {\"title_zh\": a short title in written Simplified "
@@ -39,11 +46,11 @@ def _row(skill: store.Skill, sources: dict) -> dict:
     kept = sources.get(skill.folder.name) if not skill.builtin and isinstance(sources.get(skill.folder.name),
                                                                                dict) else {}
     return {"name": skill.name, "folder": skill.folder.name, "description": skill.description,
-            "title_zh": skill.title_zh, "description_zh": skill.description_zh, "title_en": skill.title_en,
-            "description_en": skill.description_en, "on": skill.on,
+            "title_zh": skill.title_zh, "description_zh": skill.description_zh, "on": skill.on,
             "builtin": skill.builtin, "origin": skill.origin, "source": skill.source, "added": skill.added,
             "ref": str(kept.get("ref") or ""), "market": str((kept.get("market") or {}).get("id") or ""),
-            "problems": skill.problems, "warnings": skill.warnings}
+            "problems": skill.problems, "warnings": skill.warnings,
+            **({"group": GROUP[skill.name]} if skill.builtin else {})}
 
 
 async def _title(home: Path, values: dict, names: list[str]) -> None:
@@ -77,9 +84,13 @@ def mount(app, workspace, body) -> None:
     home = Path(workspace.home)
 
     def view() -> dict:
+        """The skills the person added, and apart from them the built-in ones in their groups' order (a built-in one
+        their own folder takes the name of is marked replaced)."""
         sources = store.records(home).get("sources") or {}
-        return {"skills": [_row(s, sources) for s in store.all_skills(home) if not s.required],
-                "folder": str(store.skills_dir(home))}
+        skills = store.all_skills(home)
+        built = sorted((s for s in skills if s.builtin), key=lambda s: list(GROUP).index(s.name))
+        return {"skills": [_row(s, sources) for s in skills if not s.builtin],
+                "builtin": [_row(s, sources) for s in built], "folder": str(store.skills_dir(home))}
 
     tried: set[str] = set()
 

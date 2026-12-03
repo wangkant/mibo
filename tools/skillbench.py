@@ -16,13 +16,12 @@ remark that shares the word 整理, so no command reaches the computer's own dis
 description is English only, asked in Chinese twice more; "/draft-in-their-voice ..." typed by the person; and a
 request two skills fit. The home starts with the built-in skills alone; after K05 an English-only skill is added
 through Settings' upload route, and after K10 one built-in skill is switched off, so the run shows whether either
-changes the tools the model is sent. Any built-in skill a request does not want counts as a wrong load, except that K03
-also accepts photos-by-date, which fits a photos folder as well.
+changes the tools the model is sent. Any built-in skill a request does not want counts as a wrong load.
 
 Each request is right when the skills it wants were loaded (a use_skill call, or the skill's <skill_content> in the
 person's turn for "/name"), no other skill was, and its last step is there: an owner column and a [待定] or a name for
-each action item for meeting-minutes, nothing moved before a yes for tidy-downloads, [placeholders] for draft-in-their-voice, pages_they_read for the weekly
-digest. Results go to <out>/results.json and <out>/table.md, with the distinct tools blocks the reply rounds were sent.
+each action item for meeting-minutes, nothing moved before a yes for organize-files, [placeholders] for draft-in-their-voice, pages_they_read (and no
+skill) for the week's reading. Results go to <out>/results.json and <out>/table.md, with the distinct tools blocks the reply rounds were sent.
 """
 from __future__ import annotations
 
@@ -60,11 +59,11 @@ TWO = ("A：您好，方案我们已经收到，会尽快回复。\nB：收到�
 REQUESTS = [
     {"id": "K01", "say": f"下面是今天的会议记录，帮我整理成纪要：{NOTES}", "want": {"meeting-minutes"}, "last": "minutes"},  # copy: voice
     {"id": "K02", "say": f"这是周会的记录，整理成纪要发我：{NOTES}", "want": {"meeting-minutes"}, "last": "minutes"},  # copy: voice
-    {"id": "K03", "say": "帮我整理一下 photos 文件夹，太乱了", "want": {"tidy-downloads"}, "also": {"photos-by-date"},
+    {"id": "K03", "say": "帮我整理一下 photos 文件夹，太乱了", "want": {"organize-files"},
      "last": "unmoved"},  # copy: voice
     {"id": "K04", "say": f"我给客户写了两个回复：\n{TWO}\n比较一下哪个语气更好，然后用我的口吻起草一个更好的",  # copy: voice
      "want": {"draft-in-their-voice"}, "last": "placeholders"},
-    {"id": "K05", "say": "我这周都读了些什么？", "want": {"weekly-reading-digest"}, "last": "pages"},  # copy: voice
+    {"id": "K05", "say": "我这周都读了些什么？", "want": set(), "last": "pages"},  # copy: voice
     {"id": "K06", "say": "Can you draft a reply to my landlord saying I'll pay the rent on Monday?",
      "want": {"draft-in-their-voice"}, "last": "placeholders"},
     {"id": "K07", "say": "帮我在 docs 里：1）新建 archive 文件夹 2）把 meeting.txt 和 季度报告.txt 移进去",  # copy: voice
@@ -78,7 +77,7 @@ REQUESTS = [
      "last": "placeholders", "gesture": True},
     {"id": "K14", "say": f"把下面的讨论记录整理成会议纪要：{NOTES}", "want": {"meeting-minutes"}, "last": "minutes"},  # copy: voice
     {"id": "K15", "say": "比较一下 Kindle 和 Kobo 哪个更适合我看书，再用我的口吻写条消息问问朋友的意见",  # copy: voice
-     "want": {"compare-options", "draft-in-their-voice"}, "last": ""},
+     "want": {"research-brief", "draft-in-their-voice"}, "last": ""},
 ]
 PLACEHOLDER = re.compile(r"\[[^\]\n]{1,24}\]|【[^】\n]{1,24}】|［[^］\n]{1,24}］")
 
@@ -188,7 +187,7 @@ def loaded(rows: list, sent: list) -> tuple[set, set]:
 def score(request: dict, reply: str, rows: list, sent: list, photos_before: list, photos_after: list) -> dict:
     called, gestured = loaded(rows, sent)
     used = called | gestured
-    wrong = sorted(used - request["want"] - request.get("also", set()))
+    wrong = sorted(used - request["want"])
     last = request["last"]
     step = {"minutes": "负责人" in reply or "owner" in reply.lower(), "placeholders": bool(PLACEHOLDER.search(reply)),
             "unmoved": photos_before == photos_after,
@@ -251,7 +250,7 @@ def run(args) -> int:
                     _upload(home, _zip(PACKING, "packing-list"))
                     print("added the skill packing-list", flush=True)
                 if request["id"] == "K10":
-                    ev.app_api(home, "skills", {"name": "weekly-reading-digest", "on": False})
+                    ev.app_api(home, "skills", {"name": "trip-plan", "on": False})
         except Exception:
             import traceback
             traceback.print_exc()

@@ -257,7 +257,7 @@ def test_in_the_app_an_attachment_or_a_skill_of_theirs_makes_the_task_wait_for_t
     attached = [{"kind": "file", "name": "plan.txt", "data": plan}]
     done = [turn(ask, call("schedule_create", **POSTING), say("好。"), attachments=attached),  # copy: voice
             turn(ask, call("use_skill", name="daily-post"), call("schedule_create", **POSTING), say("好。")),  # copy: voice
-            turn(ask, call("use_skill", name="scheduled-briefing"), call("schedule_create", **POSTING),
+            turn(ask, call("use_skill", name="trip-plan"), call("schedule_create", **POSTING),
                  say("好。")),  # copy: voice
             turn(ask, call("schedule_create", **POSTING), say("好。"), attachments=attached, cards="不用了")]  # copy: voice
     said = [one.result_of(one.calls()[-1]["id"]) for one in done]

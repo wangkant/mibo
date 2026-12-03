@@ -4,7 +4,8 @@ the catalog order is the order of need, and the modules go up front in it while 
 of the window; from the first that does not fit, every tool of the rest, of the modules that are always deferred,
 and of the person's MCP servers, is named in find_tools and called through use_tool (mcp_offer.py). So a smaller
 window never sends a later module in place of an earlier one, and the list is the same in every round and turn for
-one window and tool set."""
+one window and tool set. A module kept up front (use_skill while a skill is on) is counted first and sent at every
+window."""
 from __future__ import annotations
 
 import json
@@ -33,6 +34,8 @@ class Module:
     unswitched: frozenset = frozenset()
     # Reached through find_tools at every window: a tool asked for now and then, whose definition never goes up front.
     deferred: bool = False
+    # Up front at every window while this holds, its size counted before the others'.
+    kept: Callable[[], bool] | None = None
 
     def owns(self, name: str) -> bool:
         if self.definitions is _loader:
@@ -109,7 +112,8 @@ MODULES = (
     Module("settings", lambda: [appmap.TOOL], _settings),
     Module("computer", lambda: shell_tool.TOOLS, _shell, "computer", frozenset({shell_tool.PLAN_TOOL["function"]["name"]})),
     Module("program", lambda: desk_tool.OFFERED, _desk, "programs"),
-    Module("skill", lambda: [skill_tool.TOOL], _skill),
+    # use_skill: the turn's list of skills tells the model to call it, so it is sent whenever that list is.
+    Module("skill", lambda: [skill_tool.TOOL], _skill, kept=skill_tool.any_on),
     Module("schedule", _schedule_tools, _schedule),
     # read_messages: what is new on the sites signed in (web/inbox.py); the turn's context names them when asked.
     Module("web", lambda: [inbox.TOOL], _inbox, deferred=True),
@@ -142,20 +146,29 @@ def definitions() -> list:
     return schedule_tool.offered(tools)
 
 
+def _size(tools: list) -> float:
+    return context.text_tokens(json.dumps(tools, ensure_ascii=False)) if tools else 0.0
+
+
 def offered(budget: context.Budget) -> Offer:
     """The turn's tools for a window of budget.window tokens: the app modules in catalog order up front while the
     definitions so far stay within SHARE of the window, and from the first that does not fit, the rest and the
-    always deferred behind find_tools and use_tool. A connected MCP server's tools follow under their own names,
-    a server at a time while the servers' definitions together stay within SHARE of the window too (Claude Code
-    defers MCP tools past a tenth of the window; mcp_offer.definitions); the tools of any other server are reached
-    through find_tools. A scheduled run keeps its few tools up front and offers no server's."""
+    always deferred behind find_tools and use_tool; a kept module goes up front, counted first. A connected MCP
+    server's tools follow under their own names, a server at a time while the servers' definitions together stay
+    within SHARE of the window too (Claude Code defers MCP tools past a tenth of the window; mcp_offer.definitions);
+    the tools of any other server are reached through find_tools. A scheduled run keeps its few tools up front and
+    offers no server's."""
     tools = definitions()
     run = schedule_tool.run_of() is not None
-    room, used, up, deferred, full = SHARE * budget.window, 0.0, [], [], False
+    room, up, deferred, full = SHARE * budget.window, [], [], False
+    kept = [module for module in MODULES[:-1] if module.kept is not None and module.kept()]
+    used = sum(_size([t for t in tools if module.owns(t["function"]["name"])]) for module in kept)
     for module in MODULES[:-1]:
         mine = [t for t in tools if module.owns(t["function"]["name"])]
-        size = context.text_tokens(json.dumps(mine, ensure_ascii=False)) if mine else 0.0
-        if run or (not (module.deferred or full) and used + size <= room):
+        size = _size(mine)
+        if run or module in kept:
+            up += mine
+        elif not (module.deferred or full) and used + size <= room:
             up, used = up + mine, used + size
         else:
             full = full or not module.deferred
@@ -164,7 +177,7 @@ def offered(budget: context.Budget) -> Offer:
     theirs, listed, spent = [], set(), 0.0
     for row in [] if run else mcp_offer.current().get("servers") or []:
         mine = mcp_offer.definitions(row)
-        size = context.text_tokens(json.dumps(mine, ensure_ascii=False)) if mine else 0.0
+        size = _size(mine)
         if mine and spent + size <= room:
             theirs, spent = theirs + mine, spent + size
             listed.add(row["name"])

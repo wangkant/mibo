@@ -1,4 +1,4 @@
-"""Skills through whole turns (skills/tool.py): the turn's context lists the installed skills that are on, each with
+"""Skills through whole turns (skills/tool.py): the turn's context lists the skills that are on, each with
 its description and the version of its file, while the tools the model is sent stay the same through an install, a
 switch and an edit; use_skill loads a skill by a name it checks; a message that starts with /name brings the skill in
 with the person's turn, so no call loads it again; a skill marked for the person alone is started only by /name. The
@@ -10,9 +10,11 @@ import json
 import os
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 from harness.model import call, say
 
+from mibo import i18n, langs
 from mibo.skills import panel, store
 
 
@@ -48,34 +50,37 @@ def test_installing_switching_and_editing_a_skill_changes_its_listed_line_and_ne
     first = turn("hello", say("Hi."))
     _add("packing-list", "1. List clothes.")
     added = turn("hello again", say("Hi."))
-    app.post("/api/skills", {"name": "weekly-reading-digest", "on": False})
+    app.post("/api/skills", {"name": "trip-plan", "on": False})
     switched = turn("and again", say("Hi."))
     _add("packing-list", "1. List clothes and documents.")
     edited = turn("once more", say("Hi."))
     bodies = [first.asked()[0], added.asked()[0], switched.asked()[0], edited.asked()[0]]
     assert len({_tools(b) for b in bodies}) == 1
-    assert {"weekly-reading-digest", "tidy-downloads"} <= set(_listed(bodies[0])) and "packing-list" not in _listed(bodies[0])
+    assert {"trip-plan", "organize-files"} <= set(_listed(bodies[0])) and "packing-list" not in _listed(bodies[0])
     assert "packing-list" in _listed(bodies[1])
-    assert "weekly-reading-digest" not in _listed(bodies[2])
+    assert "trip-plan" not in _listed(bodies[2])
     # The same skill, its file changed: a new version on its line.
     assert _listed(bodies[3])["packing-list"] != _listed(bodies[2])["packing-list"]
     # Its description is on its line, in full. The Chinese one is the Skills page's words to the person ("是否删除由你
     # 决定"), which the model would read as said to itself, so it is not listed.
     assert "Pack for a trip. Use when they ask what to pack." in _context(bodies[1])
-    assert "Compare a few options" in _context(bodies[0]) and "依据最新来源" not in _context(bodies[0])
+    assert "compares a few options" in _context(bodies[0]) and "检索多方最新来源" not in _context(bodies[0])
 
 
-def test_use_skill_loads_a_skill_by_name_and_an_unknown_or_switched_off_name_names_the_installed_ones(app, turn):
-    store.set_on(_home(), "weekly-reading-digest", False)
-    done = turn("tidy my downloads", [call("use_skill", name="tidy-downloads"), call("use_skill", name="tidy-photos"),
-                                      call("use_skill", name="weekly-reading-digest")], say("Here is a plan."))
+def test_use_skill_loads_a_skill_by_name_and_an_unknown_or_switched_off_name_names_the_ones_that_are_on(app, turn):
+    store.set_on(_home(), "trip-plan", False)
+    done = turn("tidy my downloads", [call("use_skill", name="organize-files"), call("use_skill", name="tidy-photos"),
+                                      call("use_skill", name="trip-plan")], say("Here is a plan."))
     loaded, unknown, off = (done.result_of(c["id"]) for c in done.calls())
-    version = _listed(done.asked()[0])["tidy-downloads"]
-    assert loaded.startswith(f'<skill_content name="tidy-downloads" version="{version}">')
+    version = _listed(done.asked()[0])["organize-files"]
+    assert loaded.startswith(f'<skill_content name="organize-files" version="{version}">')
+    # Its references are named, to be read with use_skill and `file`.
+    assert "references/photos.md, references/rename.md" in loaded
     for refused in (unknown, off):
-        assert refused.startswith("Error: unknown skill") and "tidy-downloads" in refused
-        assert "weekly-reading-digest" not in refused.split(";", 1)[1]
-    assert [s["what"] for s in done.trace if s["tool"] == "skill"] == ["tidy-downloads"]
+        assert refused.startswith("Error: unknown skill") and "organize-files" in refused
+        assert "trip-plan" not in refused.split(";", 1)[1]
+    # The step under the reply names a built-in skill by its title in the interface's language.
+    assert [s["what"] for s in done.trace if s["tool"] == "skill"] == ["Organizing files"]
 
 
 def test_typing_slash_name_brings_the_skill_in_with_the_turn_and_a_call_does_not_load_it_again(turn):
@@ -85,7 +90,7 @@ def test_typing_slash_name_brings_the_skill_in_with_the_turn_and_a_call_does_not
     assert context.count('<skill_content name="draft-in-their-voice"') == 1
     again = done.result_of(done.calls()[0]["id"])
     assert "<skill_content name=" not in again and "<skill_instructions>" not in again
-    assert [s["what"] for s in done.trace if s["tool"] == "skill"] == ["draft-in-their-voice"]
+    assert [s["what"] for s in done.trace if s["tool"] == "skill"] == ["Message drafting"]
     # Only at the start of the message: a name further in is their words, not the gesture.
     later = turn("what does /draft-in-their-voice do?", say("It drafts messages."))
     assert "<skill_content name=" not in _context(later.asked()[0])
@@ -116,72 +121,113 @@ def test_every_built_in_skill_loads_under_its_folders_name_and_its_description_r
     from mibo.skills import tool
     folders = sorted(p for p in store.BUILTIN.iterdir() if p.is_dir())
     skills = [store.read(folder, builtin=True)[0] for folder in folders]
-    assert len(skills) == 20 and [s.name for s in skills] == [f.name for f in folders]
-    assert all(s.usable and s.model_invocable for s in skills)
+    assert [s.name for s in skills] == [f.name for f in folders] == sorted(TITLES)
+    assert all(s.usable and s.model_invocable and not s.warnings for s in skills)
     assert len({s.description for s in skills}) == len(skills)
-    # A description longer than the listing's cut would lose the pointer to the skill next to it.
-    assert all(len(" ".join(s.description.split())) <= tool.DESCRIBED for s in skills)
+    # Each says what it does and when, within 250 characters, so the listing never cuts one.
+    assert all(len(s.description) <= 250 <= tool.DESCRIBED for s in skills)
     # A large window lists every description; a small one keeps the names and the first descriptions.
     listed = tool.listing(skills, 131072)
     for s in skills:
         assert f"- {s.name} (version " in listed and tool._line(s.description, tool.DESCRIBED) in listed
+    # References sit one level below SKILL.md.
+    assert {p.relative_to(store.BUILTIN).as_posix() for p in store.BUILTIN.rglob("*") if p.is_file()} - {
+        f"{s.name}/SKILL.md" for s in skills} == {"organize-files/references/photos.md",
+                                                  "organize-files/references/rename.md"}
 
 
-APP_SKILLS = {"word-document", "excel-workbook", "powerpoint-deck", "summarize-document", "translate-document",
-              "compare-options"}
-TITLES = {"draft-in-their-voice": "消息代拟", "fill-web-form": "网页表单填写", "free-up-disk-space": "磁盘清理",
-          "invoices-to-sheet": "票据汇总", "meeting-minutes": "会议纪要", "message-digest": "消息汇总",
-          "photos-by-date": "照片归档", "rename-files": "批量重命名", "research-brief": "调研简报",
-          "scheduled-briefing": "定时简报", "study-notes": "学习笔记", "tidy-downloads": "下载整理",
-          "trip-plan": "行程规划", "weekly-reading-digest": "阅读周报"}
+TITLES = {"research-brief": "调研与比较", "trip-plan": "行程规划", "translate-document": "文档翻译",
+          "meeting-minutes": "会议纪要", "study-notes": "学习笔记", "draft-in-their-voice": "消息代拟",
+          "invoices-to-sheet": "票据汇总", "organize-files": "文件整理", "free-up-disk-space": "释放磁盘空间",
+          "fill-web-form": "网页表单填写"}
 
 
-def test_the_skills_that_are_part_of_the_app_are_on_and_offered_whatever_was_stored_while_the_others_obey_their_switch(turn):
-    store._save(_home(), {"off": [*APP_SKILLS, "tidy-downloads"]})
-    done = turn("hello", say("Hi."))
-    listed = set(_listed(done.asked()[0]))
-    assert listed >= APP_SKILLS and "tidy-downloads" not in listed
-    assert {s.name for s in store.all_skills(_home()) if s.required} == APP_SKILLS
-    assert all(s.on for s in store.all_skills(_home()) if s.name in APP_SKILLS)
+def test_the_page_lists_every_built_in_skill_apart_in_their_groups_and_each_has_its_words_in_every_language(app):
+    view = app.get("/api/skills").json()
+    # Installed is what the person added: nothing on a new home.
+    assert view["skills"] == []
+    rows = {row["name"]: row for row in view["builtin"]}
+    assert set(rows) == set(TITLES) and all(row["builtin"] and row["on"] for row in rows.values())
+    # In the groups' order, each group's tiles together.
+    order = [name for _, names in panel.GROUPS for name in names]
+    assert list(rows) == order
+    groups = [row["group"] for row in view["builtin"]]
+    assert groups == sorted(groups, key=[group for group, _ in panel.GROUPS].index)
+    # The title and description the page shows are the interface's own, in each language, for exactly these skills.
+    for code in langs.CODES:
+        words = i18n.catalog(code)["setup_skills"]["builtins"]
+        assert set(words) == set(TITLES) and all(one["title"] and one["description"] for one in words.values())
+    assert {name: one["title"] for name, one in i18n.catalog("zh")["setup_skills"]["builtins"].items()} == TITLES
+    assert i18n.t("setup_skills.builtins.free-up-disk-space.title", "en") == "Freeing disk space"
 
 
-def test_the_page_lists_only_the_optional_built_in_skills_each_with_its_written_titles(app):
-    rows = {row["name"]: row for row in app.get("/api/skills").json()["skills"]}
-    assert set(rows) == set(TITLES)
-    assert {name: row["title_zh"] for name, row in rows.items()} == TITLES
-    assert all(row["description_zh"] and row["title_en"] and row["description_en"] and row["on"] for row in rows.values())
-    assert rows["rename-files"]["title_en"] == "Batch rename"
+def test_the_step_under_the_reply_names_a_built_in_skill_in_the_interfaces_language(monkeypatch):
+    from mibo.skills import tool
+    skill, _ = store.get(_home(), "organize-files")
+    for code, title in (("ja", "ファイルの整理"), ("zh-TW", "檔案整理"), ("de", "Dateien ordnen"), ("zh", "文件整理")):
+        monkeypatch.setattr(i18n, "lang", lambda code=code: code)
+        lookups = SimpleNamespace(trace=[])
+        tool._used(lookups, _home(), skill, "loaded")
+        assert lookups.trace == [{"tool": "skill", "what": title}]
 
 
-def test_a_skill_that_is_part_of_the_app_cannot_be_switched_off_or_removed_through_the_routes(app):
-    for name in sorted(APP_SKILLS):
-        off = app.post("/api/skills", {"name": name, "on": False})
-        gone = app.post("/api/skills", {"remove": name})
-        assert off.status_code == gone.status_code == 400
-        assert off.json()["error"] == gone.json()["error"] == "skill_builtin"
-    assert not store.records(_home()).get("off")
-    assert app.post("/api/skills", {"name": "tidy-downloads", "on": False}).status_code == 200
-
-
-def test_a_skill_of_the_persons_own_named_as_a_required_one_is_theirs_to_switch_off_and_remove(app):
-    mine = _add("word-document", "1. Write it my way.")
-    assert {s.builtin for s in store.all_skills(_home()) if s.name == "word-document" and s.usable} == {False}
-    assert app.post("/api/skills", {"name": "word-document", "on": False}).status_code == 200
-    assert app.post("/api/skills", {"remove": "word-document"}).status_code == 200 and not mine.exists()
-    # Without it the app's own is back, always on.
-    (skill,) = [s for s in store.all_skills(_home()) if s.name == "word-document"]
-    assert skill.builtin and skill.usable
-    # The app's own is still neither switched off nor removed.
-    assert app.post("/api/skills", {"name": "word-document", "on": False}).json()["error"] == "skill_builtin"
-    assert app.post("/api/skills", {"remove": "word-document"}).json()["error"] == "skill_builtin"
-
-
-def test_a_skill_of_the_persons_own_carrying_the_apps_mark_is_still_listed_and_can_be_switched_off(app, monkeypatch):
-    # No model is asked for a Chinese title.
+def test_a_folder_of_the_persons_own_named_as_a_built_in_skill_is_installed_and_the_built_in_one_says_it_is_replaced(
+        app, monkeypatch):
     async def no_titles(*args):
         return None
 
     monkeypatch.setattr(panel, "_title", no_titles)
-    _add("packing-list", "1. List clothes.", "metadata:\n  mibo-required: \"true\"\n")
-    assert "packing-list" in {row["name"] for row in app.get("/api/skills").json()["skills"]}
-    assert app.post("/api/skills", {"name": "packing-list", "on": False}).status_code == 200
+    _add("trip-plan", "1. Plan it my way.")
+    view = app.get("/api/skills").json()
+    assert [row["name"] for row in view["skills"]] == ["trip-plan"] and view["skills"][0]["on"]
+    (built,) = [row for row in view["builtin"] if row["name"] == "trip-plan"]
+    assert built["problems"] == ["replaced"]
+    # Only theirs is offered.
+    assert {s.builtin for s in store.usable(_home()) if s.name == "trip-plan"} == {False}
+
+
+def test_every_built_in_skill_switches_off_through_the_routes_and_none_is_removed(app, turn):
+    for name in sorted(TITLES):
+        assert app.post("/api/skills", {"name": name, "on": False}).status_code == 200
+        gone = app.post("/api/skills", {"remove": name})
+        assert gone.status_code == 400 and gone.json()["error"] == "skill_builtin"
+    assert set(store.records(_home())["off"]) == set(TITLES) and store.BUILTIN.joinpath("trip-plan").is_dir()
+    assert _listed(turn("hello", say("Hi.")).asked()[0]) == {}
+
+
+def test_a_skill_of_the_persons_own_named_as_a_built_in_one_is_theirs_to_switch_off_and_remove(app):
+    mine = _add("translate-document", "1. Translate it my way.")
+    assert {s.builtin for s in store.all_skills(_home()) if s.name == "translate-document" and s.usable} == {False}
+    assert app.post("/api/skills", {"name": "translate-document", "on": False}).status_code == 200
+    assert app.post("/api/skills", {"remove": "translate-document"}).status_code == 200 and not mine.exists()
+    # Without it the app's own is back, with the switch the name kept.
+    (skill,) = [s for s in store.all_skills(_home()) if s.name == "translate-document"]
+    assert skill.builtin and not skill.on
+    assert app.post("/api/skills", {"name": "translate-document", "on": True}).status_code == 200
+    assert app.post("/api/skills", {"remove": "translate-document"}).json()["error"] == "skill_builtin"
+
+
+def test_a_removed_skill_leaves_no_switch_for_one_added_later_under_its_name(app):
+    _add("tide-notes", "1. Note the tides.")
+    assert app.post("/api/skills", {"name": "tide-notes", "on": False}).status_code == 200
+    assert app.post("/api/skills", {"remove": "tide-notes"}).status_code == 200
+    _add("tide-notes", "1. Note the tides.")
+    assert {s.name: s.on for s in store.all_skills(_home())}["tide-notes"]
+
+
+def test_switches_stored_for_built_in_skills_that_are_gone_are_carried_over_once():
+    # All three it took in were off: the skill they became is off; a gone skill's switch is dropped quietly.
+    store._save(_home(), {"off": ["tidy-downloads", "photos-by-date", "rename-files", "weekly-reading-digest",
+                                  "compare-options", "trip-plan"], "sources": {}})
+    on = {s.name: s.on for s in store.all_skills(_home())}
+    assert not on["organize-files"] and not on["trip-plan"] and on["research-brief"]
+    assert store.records(_home())["off"] == ["trip-plan", "organize-files"]
+    # One of the three was on: the skill they became stays on.
+    store._save(_home(), {"off": ["tidy-downloads", "photos-by-date"]})
+    assert {s.name: s.on for s in store.all_skills(_home())}["organize-files"]
+    assert store.records(_home())["off"] == []
+    # A folder of the person's own that now holds a gone skill's name keeps its switch.
+    _add("rename-files", "1. Rename them my way.")
+    store._save(_home(), {"off": ["rename-files"]})
+    assert not {s.name: s.on for s in store.all_skills(_home())}["rename-files"]
+    assert store.records(_home())["off"] == ["rename-files"]

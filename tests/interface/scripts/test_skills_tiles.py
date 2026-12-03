@@ -1,5 +1,6 @@
 """Settings › Skills (setup/skills.js): the installed skills are tiles in a grid, each tile holds its own text and
-its own switch, and a skill with no title in the page's language is shown by its name."""
+its own switch, and a skill with no title in the page's language is shown by its name; the built-in skills are a tab
+of their own, in groups, with a switch and no remove, and one a folder of the person's own replaces says so."""
 from __future__ import annotations
 
 import os
@@ -36,7 +37,8 @@ def test_installed_skills_are_a_grid_of_tiles_that_keep_their_text_and_each_swit
 
     monkeypatch.setattr(panel, "_title", no_titles)
     for name, about in (("packing-list", "Pack for a trip."), (LONG[:60], "A very long description. " * 40),
-                        ("notes-helper", "x" * 300), ("plain-skill", "No Chinese title.")):
+                        ("notes-helper", "x" * 300), ("plain-skill", "No Chinese title."),
+                        ("trip-plan", "Plan a trip my way.")):
         folder = Path(os.environ["AGENT_HOME"]) / "skills" / name
         folder.mkdir(parents=True)
         titled = "" if name == "plain-skill" else "metadata:\n  mibo-title-zh: 行李清单\n  mibo-description-zh: 说明\n"
@@ -52,8 +54,10 @@ def test_installed_skills_are_a_grid_of_tiles_that_keep_their_text_and_each_swit
     page.settle()
 
     shown = p.evaluate(TILES)
-    assert shown["count"] > 3 and shown["columns"] >= 3
+    # Installed holds what was added, no built-in skill among them.
+    assert shown["count"] == 5 and shown["columns"] >= 3
     assert shown["outside"] == []
+    assert p.locator(".skm-pane:not([hidden]) [data-item^='builtin-']").count() == 0
 
     # No title in Chinese: its name, once.
     plain = p.locator("[data-item=skill-plain-skill]")
@@ -66,4 +70,24 @@ def test_installed_skills_are_a_grid_of_tiles_that_keep_their_text_and_each_swit
     page.settle()
     assert not p.locator("#setup-switch-skill-packing-list").is_checked()
     assert {row["name"]: row["on"] for row in app.get("/api/skills").json()["skills"]}["packing-list"] is False
+
+    # 内置: the built-in skills under their group headings, a switch on each and no remove.
+    p.locator(".skm-head .setup-segment[data-value=builtin]").click()
+    page.settle()
+    built = p.evaluate(TILES)
+    assert built["count"] == len(app.get("/api/skills").json()["builtin"]) and built["outside"] == []
+    assert p.locator(".skm-pane:not([hidden]) .skm-group-title").count() == len(panel.GROUPS)
+    assert p.locator(".skm-pane:not([hidden]) .setup-word-off").count() == 0
+    research = p.locator("[data-item=builtin-research-brief]")
+    # Its title from the interface's own words, its name under it.
+    assert research.locator(".skm-card-title").inner_text() == "调研与比较"
+    assert research.locator(".skm-card-by").inner_text() == "research-brief"
+    assert research.locator(".skm-tag").count() == 0
+    research.locator(".setup-switch").click()
+    page.settle()
+    assert {row["name"]: row["on"] for row in app.get("/api/skills").json()["builtin"]}["research-brief"] is False
+    # The one their own folder replaces: no switch, and the words that say so.
+    replaced = p.locator("[data-item=builtin-trip-plan]")
+    assert replaced.locator(".setup-switch").count() == 0
+    assert replaced.locator(".skm-tag").inner_text() == "已由同名的自定义技能取代"
     assert page.errors == [] and page.refused == []

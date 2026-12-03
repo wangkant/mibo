@@ -218,7 +218,7 @@ def skill(args: dict) -> str:
     from mibo.skills import store, tool
     hit = store.get(ROOT, args["name"])
     if hit is None:
-        return f"Error: unknown skill {args['name']!r}; installed: {', '.join(s.name for s in store.usable(ROOT))}"
+        return f"Error: unknown skill {args['name']!r}; skills that are on: {', '.join(s.name for s in store.usable(ROOT))}"
     return tool.instructions(*hit, int(args.get("part") or 1))
 
 

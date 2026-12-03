@@ -53,6 +53,17 @@ def test_a_new_document_is_made_at_once_and_the_answer_says_it_is_finished(app, 
     assert "no program has to be opened" in answer
 
 
+def test_what_a_document_made_here_cannot_hold_is_named_in_the_answer(app, turn, folder):
+    content = REPORT + "\n![logo](logo.png)\n\n收入见注释[^1]。\n\n[^1]: 未经审计。\n"
+    done = turn("把季度总结做成 Word", call("write_file", path="季度总结.docx", content=content, folder=str(folder)),
+                say("已生成。"))  # copy: voice
+    answer = done.result_of(done.calls()[0]["id"])
+    assert "It has no pictures and no footnotes" in answer and "The file is finished and saved" in answer
+    plain = turn("把季度总结做成 Word", call("write_file", path="总结2.docx", content=REPORT, folder=str(folder)),
+                 say("已生成。"))  # copy: voice
+    assert "It has no" not in plain.result_of(plain.calls()[0]["id"])
+
+
 def test_an_edit_changes_the_document_in_place_and_the_turn_takes_it_back(app, turn, folder):
     path = folder / "季度总结.docx"
     turn("把季度总结做成 Word", call("write_file", path=path.name, content=REPORT, folder=str(folder)),  # copy: voice

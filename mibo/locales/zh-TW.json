@@ -1934,11 +1934,57 @@
     "views": "技能檢視",
     "installedTab": "已安裝",
     "marketTab": "市集",
-    "listTitle": "已安裝的技能",
     "count_other": "共 {count} 個技能",
-    "none": "尚無技能。",
-    "builtin": "內建",
-    "mine": "自行新增",
+    "none": "尚未安裝技能。可在「市集」中安裝，或從資料夾、壓縮檔或位址新增。",
+    "builtinTab": "內建",
+    "builtinHead": "隨 Mibo 提供並隨應用程式更新，可逐項關閉。",
+    "groups": {
+      "research": "查找與規劃",
+      "documents": "文件與寫作",
+      "files": "檔案與網頁"
+    },
+    "builtins": {
+      "research-brief": {
+        "title": "研究與比較",
+        "description": "檢索多方最新來源，撰寫簡報或比較若干選項；先給結論或建議，附上來源與日期，不代為購買。"
+      },
+      "trip-plan": {
+        "title": "行程規劃",
+        "description": "依據官方網頁確認開放時間、票價與交通，安排逐日行程並估算費用；不代為預訂或付款。"
+      },
+      "translate-document": {
+        "title": "文件翻譯",
+        "description": "將整份 Word、PowerPoint、Excel、PDF 或純文字檔譯為另一種語言，另存為新檔案，不覆寫原始檔案。"
+      },
+      "meeting-minutes": {
+        "title": "會議記錄",
+        "description": "將會議筆記、聊天記錄或逐字稿整理為會議記錄：決議事項、待辦事項（負責人與截止日期）及未決問題。"
+      },
+      "study-notes": {
+        "title": "學習筆記",
+        "description": "將教材章節、PDF、簡報或網頁整理為複習筆記、關鍵詞彙和自我測驗題，可逐題測驗。"
+      },
+      "draft-in-their-voice": {
+        "title": "訊息代擬",
+        "description": "依據記憶中的寫作習慣，以本人的篇幅、語氣和措辭草擬訊息、回覆或短文；僅草擬，不傳送。"
+      },
+      "invoices-to-sheet": {
+        "title": "單據彙整",
+        "description": "讀取資料夾中的發票、收據和帳單，依票面內容彙整為每張一列、含加總公式的 Excel 試算表。"
+      },
+      "organize-files": {
+        "title": "檔案整理",
+        "description": "依類型歸入子資料夾、依年月歸檔照片和影片，或依統一規則批次重新命名；先列出方案，確認後再執行。"
+      },
+      "free-up-disk-space": {
+        "title": "釋放磁碟空間",
+        "description": "找出個人資料夾中佔用空間最大的資料夾和檔案，僅刪除本人選定的項目；不清理系統檔案，不解除安裝程式。"
+      },
+      "fill-web-form": {
+        "title": "網頁表單填寫",
+        "description": "依據指定的文件逐項填寫網頁表單；未知欄位留空並列出，密碼、驗證碼和付款資訊由本人填寫，提交前須經同意。"
+      }
+    },
     "fromFolder": "來自資料夾",
     "fromZip": "來自壓縮檔",
     "fromAddress": "來自 {where}",
@@ -2127,7 +2173,7 @@
       "skill_bad_address": "請輸入 GitHub、GitLab、Codeberg 或 Gitee 上的儲存庫或資料夾位址。",
       "skill_fetch_failed": "無法下載此位址的內容。請檢查位址和網路後重試。",
       "skill_gone": "此技能已不存在。",
-      "skill_builtin": "此技能是應用程式的一部分，始終開啟，無法關閉或移除。",
+      "skill_builtin": "此技能隨應用程式提供，可以關閉，但無法移除。",
       "skill_folder_empty": "所選資料夾為空。",
       "market_fetch_failed": "無法從來源下載。請檢查網路後重試。",
       "market_hash_mismatch": "下載的內容與目錄記錄的版本不一致，已停止安裝。",

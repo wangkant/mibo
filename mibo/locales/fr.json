@@ -1952,12 +1952,58 @@
     "views": "Vues des compétences",
     "installedTab": "Installées",
     "marketTab": "Catalogue",
-    "listTitle": "Compétences installées",
     "count_one": "{count} compétence",
     "count_other": "{count} compétences",
-    "none": "Aucune compétence pour l'instant.",
-    "builtin": "Intégrée",
-    "mine": "Ajoutées",
+    "none": "Aucune compétence installée pour l'instant. Installez-en une depuis le Catalogue, ou ajoutez-en une depuis un dossier, un zip ou une adresse.",
+    "builtinTab": "Intégrées",
+    "builtinHead": "Ces compétences sont fournies avec Mibo et mises à jour avec l'application ; chacune peut être désactivée.",
+    "groups": {
+      "research": "Recherche et planification",
+      "documents": "Documents et rédaction",
+      "files": "Fichiers et pages web"
+    },
+    "builtins": {
+      "research-brief": {
+        "title": "Recherche et comparaison",
+        "description": "Consulte plusieurs sources récentes pour répondre à une question ou comparer quelques options ; la conclusion ou la recommandation d'abord, avec sources et dates. Rien n'est acheté."
+      },
+      "trip-plan": {
+        "title": "Préparation de voyage",
+        "description": "Vérifie horaires, tarifs et transports sur les sites officiels et établit un programme jour par jour avec une estimation des coûts. Rien n'est réservé ni payé."
+      },
+      "translate-document": {
+        "title": "Traduction de documents",
+        "description": "Traduit un fichier Word, PowerPoint, Excel, PDF ou texte entier dans une autre langue, en un nouveau fichier ; l'original n'est jamais écrasé."
+      },
+      "meeting-minutes": {
+        "title": "Comptes rendus de réunion",
+        "description": "Transforme des notes de réunion, un fil de discussion ou une transcription en compte rendu : décisions, actions avec responsables et échéances, questions en suspens."
+      },
+      "study-notes": {
+        "title": "Fiches de révision",
+        "description": "Transforme un chapitre, un PDF, des diapositives ou une page web en fiches de révision, termes clés et questions d'autoévaluation, avec un quiz question par question."
+      },
+      "draft-in-their-voice": {
+        "title": "Brouillons de messages",
+        "description": "Rédige un message, une réponse ou une courte publication avec votre longueur, votre ton et vos mots habituels ; brouillon uniquement, rien n'est envoyé."
+      },
+      "invoices-to-sheet": {
+        "title": "Récapitulatif de factures",
+        "description": "Reporte les factures, reçus et relevés d'un dossier dans une feuille Excel, une ligne par document avec totaux, d'après ce qui y est imprimé."
+      },
+      "organize-files": {
+        "title": "Rangement de fichiers",
+        "description": "Classe les fichiers dans des sous-dossiers par type, range photos et vidéos par année et par mois, ou renomme des fichiers par lot ; le plan est présenté d'abord et appliqué après votre accord."
+      },
+      "free-up-disk-space": {
+        "title": "Libérer de l'espace disque",
+        "description": "Repère les dossiers et fichiers les plus volumineux dans vos dossiers personnels et ne supprime que ce que vous choisissez ; fichiers système et programmes ne sont pas touchés."
+      },
+      "fill-web-form": {
+        "title": "Remplissage de formulaires web",
+        "description": "Remplit un formulaire web à partir du document choisi ; les champs inconnus restent vides et sont listés, mots de passe, codes et données de paiement sont saisis par vous, et rien n'est envoyé sans votre accord."
+      }
+    },
     "fromFolder": "Depuis un dossier",
     "fromZip": "Depuis un fichier zip",
     "fromAddress": "Depuis {where}",
@@ -2146,7 +2192,7 @@
       "skill_bad_address": "Saisissez l'adresse d'un dépôt ou d'un dossier sur GitHub, GitLab, Codeberg ou Gitee.",
       "skill_fetch_failed": "L'adresse n'a pas pu être téléchargée. Vérifiez-la ainsi que le réseau, puis réessayez.",
       "skill_gone": "Cette compétence n'existe plus.",
-      "skill_builtin": "Cette compétence fait partie de l'app : elle est toujours active et ne peut être ni désactivée ni retirée.",
+      "skill_builtin": "Cette compétence est fournie avec l'app : elle peut être désactivée, mais pas retirée.",
       "skill_folder_empty": "Le dossier choisi ne contient aucun fichier.",
       "market_fetch_failed": "Le téléchargement depuis sa source a échoué. Vérifiez le réseau et réessayez.",
       "market_hash_mismatch": "Le contenu reçu ne correspond pas à la version enregistrée dans le catalogue ; il n'a pas été installé.",

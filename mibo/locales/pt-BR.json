@@ -1952,12 +1952,58 @@
     "views": "Visualizações de habilidades",
     "installedTab": "Instaladas",
     "marketTab": "Loja",
-    "listTitle": "Habilidades instaladas",
     "count_one": "{count} habilidade",
     "count_other": "{count} habilidades",
-    "none": "Nenhuma habilidade ainda.",
-    "builtin": "Integrada",
-    "mine": "Adicionadas",
+    "none": "Nenhuma habilidade instalada ainda. Instale uma pela Loja ou adicione uma de uma pasta, de um zip ou de um endereço.",
+    "builtinTab": "Integradas",
+    "builtinHead": "Estas habilidades vêm com o Mibo e são atualizadas com o aplicativo; cada uma pode ser desativada.",
+    "groups": {
+      "research": "Pesquisa e planejamento",
+      "documents": "Documentos e escrita",
+      "files": "Arquivos e páginas web"
+    },
+    "builtins": {
+      "research-brief": {
+        "title": "Pesquisa e comparação",
+        "description": "Consulta várias fontes atuais para responder a uma pergunta ou comparar algumas opções; primeiro a conclusão ou a recomendação, com fontes e datas. Nada é comprado."
+      },
+      "trip-plan": {
+        "title": "Planejamento de viagens",
+        "description": "Confere horários, preços e transporte nas páginas oficiais e monta um roteiro dia a dia com uma estimativa de custos. Nada é reservado nem pago."
+      },
+      "translate-document": {
+        "title": "Tradução de documentos",
+        "description": "Traduz um arquivo inteiro de Word, PowerPoint, Excel, PDF ou texto para outro idioma como um novo arquivo; o original nunca é substituído."
+      },
+      "meeting-minutes": {
+        "title": "Atas de reunião",
+        "description": "Transforma anotações de reunião, uma conversa ou uma transcrição em ata: decisões, tarefas com responsável e prazo, e pendências."
+      },
+      "study-notes": {
+        "title": "Anotações de estudo",
+        "description": "Transforma um capítulo, um PDF, slides ou uma página da web em anotações de revisão, termos-chave e perguntas de autoavaliação, com um quiz de uma pergunta por vez."
+      },
+      "draft-in-their-voice": {
+        "title": "Rascunho de mensagens",
+        "description": "Escreve o rascunho de uma mensagem, resposta ou publicação curta com o seu tamanho, tom e jeito de escrever; só rascunho, nada é enviado."
+      },
+      "invoices-to-sheet": {
+        "title": "Resumo de notas e recibos",
+        "description": "Lê as notas fiscais, recibos e contas de uma pasta e monta uma planilha do Excel, uma linha por documento com totais, a partir do que está impresso neles."
+      },
+      "organize-files": {
+        "title": "Organização de arquivos",
+        "description": "Separa arquivos em subpastas por tipo, organiza fotos e vídeos por ano e mês ou renomeia arquivos em lote; o plano é mostrado primeiro e executado após a sua aprovação."
+      },
+      "free-up-disk-space": {
+        "title": "Liberar espaço em disco",
+        "description": "Encontra as maiores pastas e arquivos nas suas pastas pessoais e exclui só os itens que você escolher; arquivos do sistema e programas não são tocados."
+      },
+      "fill-web-form": {
+        "title": "Preenchimento de formulários web",
+        "description": "Preenche um formulário web a partir do documento escolhido; campos desconhecidos ficam em branco e são listados, senhas, códigos e dados de pagamento são digitados por você, e nada é enviado sem a sua aprovação."
+      }
+    },
     "fromFolder": "De uma pasta",
     "fromZip": "De um arquivo zip",
     "fromAddress": "De {where}",
@@ -2146,7 +2192,7 @@
       "skill_bad_address": "Digite o endereço de um repositório ou de uma pasta no GitHub, GitLab, Codeberg ou Gitee.",
       "skill_fetch_failed": "Não foi possível baixar o endereço. Verifique-o e a rede, depois tente novamente.",
       "skill_gone": "Essa habilidade não existe mais.",
-      "skill_builtin": "Essa habilidade faz parte do app: fica sempre ativa e não pode ser desativada nem removida.",
+      "skill_builtin": "Essa habilidade vem com o app: pode ser desativada, mas não removida.",
       "skill_folder_empty": "A pasta escolhida não contém arquivos.",
       "market_fetch_failed": "Não foi possível baixar da origem. Verifique a rede e tente novamente.",
       "market_hash_mismatch": "O que chegou não corresponde à versão registrada no catálogo, por isso não foi instalado.",

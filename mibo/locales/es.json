@@ -1952,12 +1952,58 @@
     "views": "Vistas de habilidades",
     "installedTab": "Instaladas",
     "marketTab": "Mercado",
-    "listTitle": "Habilidades instaladas",
     "count_one": "{count} habilidad",
     "count_other": "{count} habilidades",
-    "none": "Aún no hay habilidades.",
-    "builtin": "Integrada",
-    "mine": "Añadidas",
+    "none": "Aún no hay habilidades instaladas. Instale una desde el Mercado o añádala desde una carpeta, un zip o una dirección.",
+    "builtinTab": "Integradas",
+    "builtinHead": "Estas habilidades vienen con Mibo y se actualizan con la aplicación; cada una se puede desactivar.",
+    "groups": {
+      "research": "Búsqueda y planificación",
+      "documents": "Documentos y redacción",
+      "files": "Archivos y páginas web"
+    },
+    "builtins": {
+      "research-brief": {
+        "title": "Investigación y comparación",
+        "description": "Busca en varias fuentes actuales para responder una pregunta o comparar algunas opciones; primero la conclusión o la recomendación, con fuentes y fechas. No se compra nada."
+      },
+      "trip-plan": {
+        "title": "Planificación de viajes",
+        "description": "Comprueba horarios, precios y transporte en las páginas oficiales y prepara un plan día por día con un cálculo de costes. No se reserva ni se paga nada."
+      },
+      "translate-document": {
+        "title": "Traducción de documentos",
+        "description": "Traduce un archivo completo de Word, PowerPoint, Excel, PDF o texto a otro idioma como un archivo nuevo; el original nunca se sobrescribe."
+      },
+      "meeting-minutes": {
+        "title": "Actas de reuniones",
+        "description": "Convierte notas de una reunión, un chat o una transcripción en un acta: decisiones, tareas con responsable y fecha, y cuestiones pendientes."
+      },
+      "study-notes": {
+        "title": "Apuntes de estudio",
+        "description": "Convierte un capítulo, un PDF, unas diapositivas o una página web en apuntes de repaso, términos clave y preguntas de autoevaluación, con un cuestionario pregunta a pregunta."
+      },
+      "draft-in-their-voice": {
+        "title": "Borradores de mensajes",
+        "description": "Redacta un mensaje, una respuesta o una publicación breve con su propia extensión, tono y forma de expresarse; solo borradores, no se envía nada."
+      },
+      "invoices-to-sheet": {
+        "title": "Resumen de facturas",
+        "description": "Pasa las facturas, recibos y cuentas de una carpeta a una hoja de Excel, una fila por documento con totales, según lo que figura en ellos."
+      },
+      "organize-files": {
+        "title": "Organización de archivos",
+        "description": "Ordena archivos en subcarpetas por tipo, archiva fotos y vídeos por año y mes, o cambia el nombre de muchos archivos a la vez; primero muestra el plan y lo lleva a cabo tras su aprobación."
+      },
+      "free-up-disk-space": {
+        "title": "Liberar espacio en disco",
+        "description": "Encuentra las carpetas y los archivos más grandes de sus carpetas personales y elimina solo lo que usted elija; los archivos del sistema y los programas no se tocan."
+      },
+      "fill-web-form": {
+        "title": "Rellenar formularios web",
+        "description": "Rellena un formulario web a partir del documento que elija; los campos desconocidos se dejan vacíos y se enumeran, las contraseñas, los códigos y los datos de pago los introduce usted, y no se envía nada sin su aprobación."
+      }
+    },
     "fromFolder": "Desde una carpeta",
     "fromZip": "Desde un archivo zip",
     "fromAddress": "Desde {where}",
@@ -2146,7 +2192,7 @@
       "skill_bad_address": "Escriba la dirección de un repositorio o una carpeta en GitHub, GitLab, Codeberg o Gitee.",
       "skill_fetch_failed": "No se pudo descargar la dirección. Compruébela junto con la red y vuelva a intentarlo.",
       "skill_gone": "Esa habilidad ya no está.",
-      "skill_builtin": "Esa habilidad forma parte de la app: está siempre activa y no se puede desactivar ni quitar.",
+      "skill_builtin": "Esa habilidad viene con la app: se puede desactivar, pero no quitar.",
       "skill_folder_empty": "La carpeta elegida no contiene archivos.",
       "market_fetch_failed": "No se pudo descargar desde su origen. Compruebe la red y vuelva a intentarlo.",
       "market_hash_mismatch": "Lo recibido no coincide con la versión registrada en el catálogo, por lo que no se instaló.",

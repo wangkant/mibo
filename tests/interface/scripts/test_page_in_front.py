@@ -116,9 +116,13 @@ def test_the_chat_goes_to_its_newest_message_when_a_page_opens_beside_it(app, mo
       }
       const scroll = document.querySelector('#chat-view .chat-scroll');
       scroll.scrollTop = scroll.scrollHeight;
-      [...log.querySelectorAll('p')].at(-4).scrollIntoView({ block: 'center' });
     }""")
-    p.wait_for_function(f"{GAP} > 80")
+    # The chat follows what arrives while it stands at its end: the link is brought to the middle once that has
+    # settled, as a press on it comes after the reply is drawn.
+    p.wait_for_timeout(300)
+    p.evaluate("""() => [...document.querySelectorAll('#chat-view .chat-messages p')].at(-4)
+        .scrollIntoView({ block: 'center' })""")
+    p.wait_for_function(f"() => {GAP} > 80")
     p.evaluate("paBrowse({ open: true, url: 'https://example.org/', title: 'Example' })")
     p.wait_for_function("document.body.classList.contains('beside')")
     p.wait_for_timeout(400)

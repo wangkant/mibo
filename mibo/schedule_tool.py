@@ -31,6 +31,7 @@ import re
 import time
 
 from .cardwait import WAIT_S
+from .schedule import REQUEST_MAX
 from .turns import current_turn, turn_choices
 
 NAMES = ("schedule_create", "schedule_list", "schedule_edit")
@@ -64,8 +65,10 @@ TOOLS = [
             "title": {"type": "string", "description": "action and object, at most 20 characters, no time words "
                                                       "(\"提醒开会\")"},
             "kind": {"type": "string", "enum": ["remind", "task", "watch"]},
-            "request": {"type": "string", "description": "what to do each time, in their words with every detail; "
-                                                        "for remind, the line to say then"},
+            "request": {"type": "string", "description": (
+                "what to do each time, in their words with every detail; for remind, the line to say then. A run "
+                f"has no skills and no chat to look back on, so this is the whole recipe, at most {REQUEST_MAX} "
+                "characters")},
             "condition": {"type": "string", "description": "watch only: what must hold for them to be told"},
             "when": {"type": "string", "description": "their time words as they said them (\"每个工作日早上八点\"); "
                                                      "when they gave no time, their rhythm with the time you chose "

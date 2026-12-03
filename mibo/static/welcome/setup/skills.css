@@ -71,6 +71,23 @@
   accent-color: var(--pa-accent);
   cursor: pointer;
 }
+/* ---- Built in: a heading over each group's tiles */
+.skm-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pa-s5);
+}
+.skm-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pa-s3);
+}
+.skm-group-title {
+  margin: 0;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-sm);
+  font-weight: 600;
+}
 .skm-add {
   padding: var(--pa-s1) var(--pa-s5);
   background: var(--pa-surface);
@@ -348,9 +365,10 @@
   line-height: 18px;
   text-overflow: ellipsis;
 }
+/* A built-in tile has no origin: its switch stays at the end. */
 .skm-card-foot .setup-switch {
   flex: none;
-  margin: 0;
+  margin: 0 0 0 auto;
 }
 .skm-pop {
   display: inline-flex;

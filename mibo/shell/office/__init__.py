@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib
 import io
+import re
 import unicodedata
 import zipfile
 import zlib
@@ -29,6 +30,17 @@ _MAIN = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/off
 # The main part's content type for each kind (a template or a macro-enabled file has its own).
 _TYPES = {".docx": "wordprocessingml.document.main", ".xlsx": "spreadsheetml.sheet.main",
           ".pptx": "presentationml.presentation.main"}
+# What a document made here cannot hold, by the Markdown that asks for it, and the one kind that is so for when it
+# is not all three (a code block in a document or on a slide is the code shown, as asked); write_file's result names
+# it so the person is told.
+_NOT_MADE = (
+    ("pictures", re.compile(r"!\[[^\]]*\]\([^)]*\)")),
+    ("footnotes", re.compile(r"\[\^[^\]\s]+\]")),
+    ("table of contents", re.compile(r"^\s*(?:\[TOC\]|\[\[_TOC_\]\]|\\tableofcontents|\{:\s*toc\s*\})\s*$",
+                                       re.I | re.M)),
+    ("charts or diagrams", re.compile(r"^\s*(?:```|~~~)\s*(?:mermaid|chart|vega|plantuml)", re.I | re.M)),
+    ("macros", re.compile(r"^\s*(?:```|~~~)\s*(?:vba|vb)\b", re.I | re.M), ".xlsx"),
+)
 
 
 def text_width(text: str, wide: str = "WF") -> int:
@@ -77,6 +89,11 @@ def check(ext: str, data: bytes, name: str) -> None:
     main = next((r.get("Target", "").lstrip("/") for r in rels if r.get("Type") == _MAIN), "")
     if main not in names or _TYPES[ext] not in types:
         raise damaged
+
+
+def not_made(ext: str, text: str) -> list[str]:
+    """What the Markdown `text` asks for that a document of kind `ext` made here cannot hold."""
+    return [name for name, pattern, *only in _NOT_MADE if pattern.search(text) and (not only or ext in only)]
 
 
 def make(ext: str, text: str) -> bytes:

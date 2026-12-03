@@ -1,17 +1,12 @@
 ---
 name: invoices-to-sheet
-description: Collect invoices, receipts, order confirmations or bills into one table, one row each, with totals. Use when they ask to gather them for reimbursement or a budget ("把这些发票整理成表", "报销单汇总"). Figures they typed are excel-workbook alone.
+description: "Reads the invoices, receipts or bills in a folder into an Excel sheet from what is printed on them: one row per file, totals as formulas, duplicates and other currencies flagged. Use for expense claims and bookkeeping."
 license: Apache-2.0
-metadata:
-  mibo-title-zh: 票据汇总
-  mibo-description-zh: 读取文件夹中的发票、收据与账单，仅摘录票面内容，汇总为每张一行并含合计公式的 Excel 表格，同时列出需核对之处。
-  mibo-title-en: Invoice summary
-  mibo-description-en: Reads the invoices, receipts and bills in a folder, takes only what is printed on them, and collects them into an Excel table with one row each and total formulas, listing what needs checking.
 ---
 
 # Collecting invoices into a table
 
-Read with list_files and read_file, write the table with write_file as excel-workbook says. Never type it into Excel.
+Read with list_files and read_file, write the table with write_file as an .xlsx. Never type it into Excel.
 
 1. Settle the folder or files and what the table is for (a reimbursement, a month's spending). list_files the
    folder (recursive when it has subfolders; a pattern such as `*.pdf` takes one kind per call) and say how many

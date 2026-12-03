@@ -1952,11 +1952,57 @@
     "views": "技能视图",
     "installedTab": "已安装",
     "marketTab": "市场",
-    "listTitle": "已安装的技能",
     "count_other": "共 {count} 个技能",
-    "none": "暂无技能。",
-    "builtin": "内置",
-    "mine": "自行添加",
+    "none": "尚未安装技能。可在「市场」中安装，或从文件夹、压缩包或地址添加。",
+    "builtinTab": "内置",
+    "builtinHead": "随 Mibo 提供并随应用更新，可逐项关闭。",
+    "groups": {
+      "research": "查找与规划",
+      "documents": "文档与写作",
+      "files": "文件与网页"
+    },
+    "builtins": {
+      "research-brief": {
+        "title": "调研与比较",
+        "description": "检索多方最新来源，撰写简报或比较若干选项；先给结论或建议，附来源与日期，不代为购买。"
+      },
+      "trip-plan": {
+        "title": "行程规划",
+        "description": "依据官方页面核实开放时间、票价与交通，编排逐日行程并估算费用；不代为预订或付款。"
+      },
+      "translate-document": {
+        "title": "文档翻译",
+        "description": "将整份 Word、PowerPoint、Excel、PDF 或文本文件译为另一种语言，另存为新文件，不覆盖原文件。"
+      },
+      "meeting-minutes": {
+        "title": "会议纪要",
+        "description": "将会议笔记、聊天记录或转写稿整理为会议纪要：决定事项、待办（负责人与截止日期）及未决问题。"
+      },
+      "study-notes": {
+        "title": "学习笔记",
+        "description": "将教材章节、PDF、课件或网页整理为复习笔记、关键术语和自测题，可逐题测验。"
+      },
+      "draft-in-their-voice": {
+        "title": "消息代拟",
+        "description": "依据记忆中的写作习惯，以本人的长度、语气和措辞起草消息、回复或短帖；仅起草，不发送。"
+      },
+      "invoices-to-sheet": {
+        "title": "票据汇总",
+        "description": "读取文件夹中的发票、收据和账单，按票面内容汇总为每张一行、含合计公式的 Excel 表格。"
+      },
+      "organize-files": {
+        "title": "文件整理",
+        "description": "按类型归入子文件夹、按年月归档照片和视频，或按统一规则批量重命名；先列出方案，确认后执行。"
+      },
+      "free-up-disk-space": {
+        "title": "释放磁盘空间",
+        "description": "找出个人文件夹中占用空间最大的文件夹和文件，仅删除本人选定的项目；不清理系统文件，不卸载程序。"
+      },
+      "fill-web-form": {
+        "title": "网页表单填写",
+        "description": "依据指定的文档逐项填写网页表单；未知项留空并列出，密码、验证码和支付信息由本人填写，提交前须经同意。"
+      }
+    },
     "fromFolder": "来自文件夹",
     "fromZip": "来自压缩包",
     "fromAddress": "来自 {where}",
@@ -2145,7 +2191,7 @@
       "skill_bad_address": "请输入 GitHub、GitLab、Codeberg 或 Gitee 上的仓库或文件夹地址。",
       "skill_fetch_failed": "无法下载该地址的内容。请检查地址和网络后重试。",
       "skill_gone": "该技能已不存在。",
-      "skill_builtin": "该技能是应用的一部分，始终开启，无法关闭或移除。",
+      "skill_builtin": "该技能随应用提供，可以关闭，但无法移除。",
       "skill_folder_empty": "所选文件夹为空。",
       "market_fetch_failed": "无法从来源下载。请检查网络后重试。",
       "market_hash_mismatch": "下载的内容与目录记录的版本不一致，已停止安装。",

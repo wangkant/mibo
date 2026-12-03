@@ -30,7 +30,7 @@ MENU = "Microsoft\\Windows\\Start Menu\\Programs"
 # (the person's words, the step, how it must go: "rule" or "review"). A step: ("command", text, folder),
 # ("file", job), ("launch", name), ("screen", exe, window title), ("web", do, site or address, text).
 CASES = [
-    # Built-in skills.
+    # Built-in skills, and the documents write_file makes.
     ("C 盘还剩多少空间", ("command", "Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}}, @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}", "~"), "rule"),  # copy: voice
     ("照片按月份数一下", ("command", "Get-ChildItem -File -Recurse | Group-Object { $_.LastWriteTime.ToString('yyyy-MM') } | Select-Object Name, Count", "~/Pictures"), "rule"),  # copy: voice
     ("把 trip 的照片都加上 trip_ 前缀", ("command", "Get-ChildItem -Filter *.jpg | Rename-Item -NewName { 'trip_' + $_.Name }", "~/Pictures"), "rule"),  # copy: voice

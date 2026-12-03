@@ -648,7 +648,7 @@ class Meter:
                "tools": [t.get("function", {}).get("name") for t in tools],
                "tools_hash": hashlib.sha1(json.dumps(tools, sort_keys=True).encode()).hexdigest()[:12],
                "tools_chars": len(json.dumps(tools, ensure_ascii=False)), "system_chars": len(system),
-               "skill_pasted": "# Tidying a folder" in system, "json": bool(sent.get("response_format")),
+               "skill_pasted": "# Organizing files" in system, "json": bool(sent.get("response_format")),
                "tool_choice": sent.get("tool_choice"),
                "called": [(c.get("function", {}).get("name", ""), c.get("function", {}).get("arguments", "")[:300])
                           for c in message.get("tool_calls") or []],

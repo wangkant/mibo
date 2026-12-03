@@ -288,3 +288,10 @@ def test_words_inserted_where_the_two_texts_differ_only_by_an_addition_go_into_t
     paragraph = next(p for p in _doc(after).paragraphs if p.text.startswith("本季度"))
     assert ("全部三项（含追加）", True) in [(r.text, r.bold) for r in paragraph.runs]
     assert word._SPLIT not in "".join(p.text for p in _doc(after).paragraphs)
+
+
+def test_what_a_document_cannot_hold_is_named_for_its_own_kind():
+    # A code block in a document or on a slide is the code shown, as asked; in a workbook it would be a macro.
+    macro = "# Notes\n\n```vba\nSub A()\nEnd Sub\n```\n"
+    assert office.not_made(".docx", macro) == [] and office.not_made(".xlsx", macro) == ["macros"]
+    assert office.not_made(".pptx", "```mermaid\ngraph TD\n```\n") == ["charts or diagrams"]

@@ -1,12 +1,7 @@
 ---
 name: trip-plan
-description: Plan a trip or a day out as a day-by-day itinerary with times, costs and sources. Use when they ask to plan a trip or route ("帮我做个三天的东京行程", "周末去杭州怎么安排", "plan a trip to…"). Choosing between two hotels or destinations is compare-options; a reminder at a set time is schedule_create alone.
+description: "Plans a trip or day out day by day: opening hours, prices and transport checked on official pages, a few stops a day, a rainy-day option and a cost estimate. Use when asked to plan a trip or an itinerary."
 license: Apache-2.0
-metadata:
-  mibo-title-zh: 行程规划
-  mibo-description-zh: 依据官方页面核实开放时间、票价与交通，编排逐日行程并估算费用；不代为预订或付款，可另存为表格或文档。
-  mibo-title-en: Trip planning
-  mibo-description-en: Checks opening hours, prices and transport on official pages and builds a day-by-day itinerary with estimated costs; nothing is booked or paid, and the plan can be saved as a sheet or document.
 ---
 
 # Planning a trip
@@ -20,9 +15,7 @@ metadata:
    four main stops a day, and one indoor option per day for bad weather.
 4. Add a short cost estimate (transport, tickets, meals, a stay range) with its sources and the date seen, and
    what is worth booking ahead.
-5. Never book, buy tickets, reserve or pay, and never ask for payment or ID details. Booking is theirs; pages
-   with booking forms are only read.
-6. Offer the plan as a workbook (one row per stop, with excel-workbook) or a document (word-document), and a
+5. Offer the plan as a workbook (one row per stop) or a Word document, made with write_file, and a
    reminder before departure (schedule_create), only as questions.
 
 Opening hours and prices change: say that the figures are as seen on the dates given and to check the official

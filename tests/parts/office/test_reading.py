@@ -11,16 +11,22 @@ from docx import Document
 from mibo.shell import files, office
 
 
-def _pdf(pages: list[str]) -> bytes:
-    """A PDF whose pages carry these lines of text (an empty one is a page with no text, as a scan's is)."""
+def _pdf(pages: list[str | bytes | None]) -> bytes:
+    """A PDF whose pages carry these lines of text (an empty one is a page with no text, as a scan's is; None is a
+    page that is only a picture; bytes are the page's own commands)."""
     objects = ["<< /Type /Catalog /Pages 2 0 R >>",
-               "<< /Type /Pages /Kids [" + " ".join(f"{4 + 2 * n} 0 R" for n in range(len(pages)))
+               "<< /Type /Pages /Kids [" + " ".join(f"{5 + 2 * n} 0 R" for n in range(len(pages)))
                + f"] /Count {len(pages)} >>",
-               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+               "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 "
+               "/Length 1 >>\nstream\n\x80\nendstream"]
     for n, words in enumerate(pages):
-        stream = f"BT /F1 12 Tf 72 720 Td ({words}) Tj ET" if words else ""
-        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> "
-                       f"/Contents {5 + 2 * n} 0 R >>")
+        stream = words.decode("latin-1") if isinstance(words, bytes) else \
+            f"BT /F1 12 Tf 72 720 Td ({words}) Tj ET" if words else "q 612 0 0 792 0 0 cm /Im1 Do Q" if \
+            words is None else ""
+        picture = "/XObject << /Im1 4 0 R >> " if words is None else ""
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> "
+                       f"{picture}>> /Contents {6 + 2 * n} 0 R >>")
         objects.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
     out, offsets = io.BytesIO(), []
     out.write(b"%PDF-1.4\n")
@@ -66,6 +72,27 @@ def test_a_pdf_reads_page_by_page(tmp_path: Path):
     assert "text of the PDF" in text
     body = [line.split("\t", 1)[1] for line in text.splitlines()[1:]]
     assert body == ["[page 1]", "Quarterly report", "[page 2]", "Revenue grew 24 percent"]
+
+
+def test_a_picture_page_among_text_pages_says_so_and_a_blank_one_stays_a_bare_page(tmp_path: Path):
+    path = tmp_path / "contract.pdf"
+    path.write_bytes(_pdf(["Contract", None, "", "Signed"]))
+    body = [line.split("\t", 1)[1] for line in files.read(str(path)).splitlines()[1:]]
+    assert body == ["[page 1]", "Contract", "[page 2: no text, a picture]", "[page 3]", "[page 4]", "Signed"]
+    assert "4 pages read" in files.read(str(path)).splitlines()[0]
+
+
+def test_a_picture_no_reader_could_decode_does_not_stop_the_pages_with_text(tmp_path: Path):
+    # Pictures written into the page's own commands: one that claims to be a JPEG and is not, a mask with no depth
+    # given, and data that does not inflate. Whether a page is a picture is read from its commands alone.
+    broken = [b"q 100 0 0 100 0 0 cm BI /W 1 /H 1 /CS /G /BPC 8 /F /DCT ID \xff\xd8not-a-jpeg\xff\xd9 EI Q",
+              b"q 100 0 0 100 0 0 cm BI /W 8 /H 1 /IM true ID \x80 EI Q",
+              b"q 100 0 0 100 0 0 cm BI /W 1 /H 1 /CS /G /BPC 8 /F /Fl ID not-deflated EI Q"]
+    path = tmp_path / "scan.pdf"
+    path.write_bytes(_pdf(["Contract", *broken, "Signed"]))
+    body = [line.split("\t", 1)[1] for line in files.read(str(path)).splitlines()[1:]]
+    assert body == ["[page 1]", "Contract", *(f"[page {n}: no text, a picture]" for n in (2, 3, 4)),
+                    "[page 5]", "Signed"]
 
 
 def test_a_pdf_of_pictures_says_it_holds_no_text(tmp_path: Path):

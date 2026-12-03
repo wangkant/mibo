@@ -94,7 +94,7 @@ python tools/bench/toolchoice/run.py request <case id> [--window 32768]
 python tools/bench/toolchoice/run.py check
 ```
 
-- `--window 32768` puts the file tools, `use_program`, `use_skill` and the schedule tools behind `find_tools` and
+- `--window 32768` puts the file tools, `use_program` and the schedule tools behind `find_tools` and
   `use_tool`, as the app does for that window.
 - `request` prints one case's request without asking a model.
 - `check` proves both ways offline against scripted answers.

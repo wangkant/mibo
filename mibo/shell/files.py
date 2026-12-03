@@ -316,9 +316,20 @@ def document_lines(path: str, data: bytes | None = None) -> list[str] | None:
         return None
 
 
+# A page's own commands that draw a picture: an object it places (/Name Do) or an image written into them (BI).
+_DRAWS = re.compile(rb"/[^\s/\[\]<>()]+\s+Do\b|\bBI\b")
+
+
+def _draws(page) -> bool:
+    """Whether a PDF page draws a picture, read from its commands: no image is decoded, which pypdf's page.images
+    does with every one, failing on those it cannot read."""
+    contents = page.get_contents()
+    return contents is not None and bool(_DRAWS.search(contents.get_data()))
+
+
 def pdf_lines(path: str) -> list[str] | str:
-    """A PDF's text page by page, each page under a [page n] line; or a sentence for the model when there is none
-    to give (pages that are pictures, a password, a damaged file)."""
+    """A PDF's text page by page, each page under a [page n] line, a page that is a picture marked so; or a sentence
+    for the model when there is none to give (pages that are pictures, a password, a damaged file)."""
     from pypdf import PdfReader
     from pypdf.errors import PyPdfError
     name = os.path.basename(path)
@@ -330,7 +341,8 @@ def pdf_lines(path: str) -> list[str] | str:
         for n, page in enumerate(reader.pages[:PDF_PAGES], 1):
             lines = [line.rstrip() for line in (page.extract_text() or "").splitlines() if line.strip()]
             empty += not lines
-            rows += [f"[page {n}]", *lines]
+            # A scanned page among text ones says so, so it is not read as a page with nothing on it.
+            rows += [f"[page {n}: no text, a picture]" if not lines and _draws(page) else f"[page {n}]", *lines]
     except (PyPdfError, ValueError, KeyError, TypeError) as e:
         return f"{name} could not be read as a PDF ({type(e).__name__}): the file may be damaged."
     if empty == min(pages, PDF_PAGES):

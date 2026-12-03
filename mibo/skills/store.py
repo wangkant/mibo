@@ -5,9 +5,9 @@ compatibility, metadata, allowed-tools, and Claude Code's disable-model-invocati
 `---` lines, then the instructions. Built-in skills ship in
 builtin/; the person's own are the folders of <home>/skills, one level deep, as other agents keep them. Mibo's
 own records (which are off, where each came from, Chinese titles) are in runtime/skills.json, never in a skill's
-folder, so the folder stays as its author wrote it. A built-in skill marked mibo-required in its metadata is part of
-the app: it is always on and is neither switched nor listed on the page. A skill that does not read is listed with what is wrong and
-never offered to the model. Nothing in a skill's folder is run when it is added.
+folder, so the folder stays as its author wrote it. Every built-in skill can be switched off, and none removed; a
+folder of the person's own with a built-in one's name replaces it. A skill that does not read is listed with what is
+wrong and never offered to the model. Nothing in a skill's folder is run when it is added.
 """
 from __future__ import annotations
 
@@ -47,6 +47,12 @@ _BROKEN = (zipfile.BadZipFile, NotImplementedError, EOFError, zlib.error)
 RECORDS = "skills.json"
 # The line that names the skill for a command that runs a file in a skill's folder (shell/panel.py).
 FROM_SKILL = {"zh": "此命令来自技能「{name}」", "en": "This command comes from the skill “{name}”"}
+# Built-in skills that are gone (taken into another one, or into the tools), and the ones made of several: a switch
+# stored for a gone one is carried over once (`_carried`).
+GONE = frozenset({"compare-options", "tidy-downloads", "photos-by-date", "rename-files", "word-document",
+                  "excel-workbook", "powerpoint-deck", "summarize-document", "message-digest", "scheduled-briefing",
+                  "weekly-reading-digest"})
+MERGED = {"organize-files": ("tidy-downloads", "photos-by-date", "rename-files")}
 
 _lock = threading.Lock()
 _parsed: dict[tuple, tuple] = {}
@@ -66,22 +72,15 @@ class Skill:
     origin: str = ""
     source: str = ""
     added: float = 0.0
-    # The titles and descriptions Settings shows: the built-in ones' own in Chinese and English, in Chinese also
-    # made when a skill is added.
+    # The Chinese title and description Settings shows for an added skill: its own metadata's, or made when it was
+    # added. A built-in skill's are in every interface language in the locale files (setup_skills.builtins).
     title_zh: str = ""
     description_zh: str = ""
-    title_en: str = ""
-    description_en: str = ""
     digest: str = ""
 
     @property
     def usable(self) -> bool:
         return self.on and not self.problems
-
-    @property
-    def required(self) -> bool:
-        # Part of the app: only a built-in skill's own mark counts.
-        return self.builtin and self.meta.get("mibo-required") == "true"
 
     @property
     def model_invocable(self) -> bool:
@@ -224,7 +223,6 @@ def all_skills(home: Path) -> list[Skill]:
     """Every skill, the person's own first, each with its switch and where it came from; a built-in one whose
     name the person's own takes is marked replaced."""
     kept = records(home)
-    off = set(kept.get("off") or [])
     sources = kept.get("sources") or {}
     titles = kept.get("titles") or {}
     found: list[Skill] = []
@@ -235,7 +233,6 @@ def all_skills(home: Path) -> list[Skill]:
             if skill.name in seen:
                 skill.problems.append("replaced" if builtin else "duplicate")
             seen.add(skill.name)
-            skill.on = skill.required or skill.name not in off
             row = sources.get(folder.name) if not builtin else None
             if isinstance(row, dict):
                 skill.origin, skill.source = str(row.get("origin") or ""), str(row.get("source") or "")
@@ -249,11 +246,25 @@ def all_skills(home: Path) -> list[Skill]:
                 made = {}
             skill.title_zh = skill.meta.get("mibo-title-zh", "") or str(made.get("title_zh") or "")
             skill.description_zh = skill.meta.get("mibo-description-zh", "") or str(made.get("description_zh") or "")
-            if builtin:
-                skill.title_en = skill.meta.get("mibo-title-en", "")
-                skill.description_en = skill.meta.get("mibo-description-en", "")
             found.append(skill)
+    off = set(_carried(home, kept, {s.name for s in found if not s.builtin}))
+    for skill in found:
+        skill.on = skill.name not in off
     return found
+
+
+def _carried(home: Path, data: dict, mine: set[str]) -> list[str]:
+    """The stored switches, with those of built-in skills that are gone carried over and saved once: a skill made of
+    several is off only when every one of them was off, and a gone one's switch is dropped, unless a skill of the
+    person's own now has its name."""
+    off = list(data.get("off") or [])
+    stale = [name for name in off if name in GONE and name not in mine]
+    if not stale:
+        return off
+    merged = [name for name, parts in MERGED.items() if name not in off and all(p in off for p in parts)]
+    data["off"] = [name for name in off if name not in stale] + merged
+    _save(home, data)
+    return data["off"]
 
 
 def usable(home: Path) -> list[Skill]:
@@ -268,17 +279,8 @@ def get(home: Path, name: str) -> tuple[Skill, str] | None:
     return None
 
 
-def part_of_app(name: str) -> bool:
-    """Whether `name` is a built-in skill that is part of the app."""
-    folder = BUILTIN / name
-    return folder.is_dir() and read(folder, True)[0].required
-
-
 def set_on(home: Path, name: str, on: bool) -> None:
-    """Switches a skill; ValueError when it is a built-in skill that is part of the app, which is always on. A skill
-    of the person's own that takes such a skill's name is theirs, and is switched like any other."""
-    if not on and part_of_app(name) and not any(s.name == name and not s.builtin for s in all_skills(home)):
-        raise ValueError("skill_builtin")
+    """Switches a skill, built-in or not, by its name."""
     data = records(home)
     off = [n for n in data.get("off") or [] if n != name]
     data["off"] = off if on else [*off, name]
@@ -437,10 +439,10 @@ def _under(path: PurePosixPath, root: PurePosixPath) -> bool:
 
 def remove(home: Path, folder_name: str) -> None:
     """Deletes one of the person's own skills, one that takes a built-in skill's name among them; built-in ones are
-    never removed, and the optional ones are switched off instead."""
+    never removed, only switched off."""
     root = skills_dir(home)
     there = root / folder_name
-    if part_of_app(folder_name) and not there.is_dir():
+    if (BUILTIN / folder_name / SKILL_FILE).is_file() and not there.is_dir():
         raise ValueError("skill_builtin")
     if not folder_name or folder_name.startswith(".") or there.parent != root or not there.is_dir() \
             or there.is_symlink():
@@ -448,6 +450,10 @@ def remove(home: Path, folder_name: str) -> None:
     shutil.rmtree(there)
     data = records(home)
     (data.get("sources") or {}).pop(folder_name, None)
+    if not (BUILTIN / folder_name / SKILL_FILE).is_file():
+        # Its switch goes with it, so one added later under the name starts on; a built-in skill of the name keeps
+        # the switch the name had.
+        data["off"] = [name for name in data.get("off") or [] if name != folder_name]
     _save(home, data)
 
 

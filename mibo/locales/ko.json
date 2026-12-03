@@ -1934,11 +1934,57 @@
     "views": "스킬 보기",
     "installedTab": "설치됨",
     "marketTab": "마켓",
-    "listTitle": "설치된 스킬",
     "count_other": "스킬 {count}개",
-    "none": "아직 스킬이 없습니다.",
-    "builtin": "기본 제공",
-    "mine": "직접 추가",
+    "none": "설치된 스킬이 아직 없습니다. '마켓'에서 설치하거나 폴더, zip 또는 주소에서 추가할 수 있습니다.",
+    "builtinTab": "기본 제공",
+    "builtinHead": "Mibo에 기본으로 포함되어 앱과 함께 업데이트됩니다. 스킬마다 끌 수 있습니다.",
+    "groups": {
+      "research": "조사와 계획",
+      "documents": "문서와 글쓰기",
+      "files": "파일과 웹 페이지"
+    },
+    "builtins": {
+      "research-brief": {
+        "title": "조사와 비교",
+        "description": "여러 최신 출처를 찾아 질문에 답하거나 몇 가지 선택지를 비교합니다. 결론이나 추천을 먼저 제시하고 출처와 날짜를 함께 적습니다. 구매는 하지 않습니다."
+      },
+      "trip-plan": {
+        "title": "여행 계획",
+        "description": "공식 페이지에서 운영 시간, 요금, 교통을 확인하고 일자별 일정과 예상 비용을 정리합니다. 예약이나 결제는 하지 않습니다."
+      },
+      "translate-document": {
+        "title": "문서 번역",
+        "description": "Word, PowerPoint, Excel, PDF 또는 텍스트 파일 전체를 다른 언어로 번역해 새 파일로 저장합니다. 원본 파일은 덮어쓰지 않습니다."
+      },
+      "meeting-minutes": {
+        "title": "회의록",
+        "description": "회의 메모, 채팅 기록 또는 녹취록을 회의록으로 정리합니다. 결정 사항, 담당자와 기한이 있는 할 일, 미해결 문제를 담습니다."
+      },
+      "study-notes": {
+        "title": "학습 노트",
+        "description": "교재 단원, PDF, 슬라이드 또는 웹 페이지를 복습 노트, 핵심 용어, 자가 점검 문제로 정리하고 한 문제씩 퀴즈를 낼 수 있습니다."
+      },
+      "draft-in-their-voice": {
+        "title": "메시지 초안",
+        "description": "기억된 글쓰기 습관을 바탕으로 본인의 길이, 어조, 표현에 맞춰 메시지, 답장, 짧은 게시물의 초안을 작성합니다. 초안만 작성하며 보내지 않습니다."
+      },
+      "invoices-to-sheet": {
+        "title": "영수증 정리",
+        "description": "폴더에 있는 청구서, 영수증, 명세서를 읽어 적힌 내용대로 한 장당 한 행, 합계 수식이 포함된 Excel 시트로 정리합니다."
+      },
+      "organize-files": {
+        "title": "파일 정리",
+        "description": "파일을 종류별 하위 폴더로 나누거나, 사진과 동영상을 연도와 월별로 정리하거나, 하나의 규칙으로 이름을 일괄 변경합니다. 계획을 먼저 보여 주고 승인 후 실행합니다."
+      },
+      "free-up-disk-space": {
+        "title": "디스크 공간 확보",
+        "description": "개인 폴더에서 공간을 가장 많이 차지하는 폴더와 파일을 찾고, 본인이 고른 항목만 삭제합니다. 시스템 파일과 프로그램은 건드리지 않습니다."
+      },
+      "fill-web-form": {
+        "title": "웹 양식 작성",
+        "description": "지정한 문서를 바탕으로 웹 양식을 항목별로 채웁니다. 모르는 항목은 비워 두고 목록으로 알려 주며, 비밀번호, 인증 코드, 결제 정보는 본인이 입력합니다. 제출하려면 승인이 필요합니다."
+      }
+    },
     "fromFolder": "폴더에서",
     "fromZip": "zip 파일에서",
     "fromAddress": "{where}에서",
@@ -2127,7 +2173,7 @@
       "skill_bad_address": "GitHub, GitLab, Codeberg 또는 Gitee의 저장소나 폴더 주소를 입력하세요.",
       "skill_fetch_failed": "그 주소에서 다운로드할 수 없습니다. 주소와 네트워크를 확인한 후 다시 시도하세요.",
       "skill_gone": "그 스킬은 더 이상 없습니다.",
-      "skill_builtin": "그 스킬은 앱의 일부여서 항상 켜져 있으며 끄거나 제거할 수 없습니다.",
+      "skill_builtin": "그 스킬은 앱에 기본 포함되어 있어 끌 수는 있지만 제거할 수는 없습니다.",
       "skill_folder_empty": "선택한 폴더에 파일이 없습니다.",
       "market_fetch_failed": "출처에서 다운로드할 수 없습니다. 네트워크를 확인하고 다시 시도하세요.",
       "market_hash_mismatch": "받은 내용이 카탈로그에 기록된 버전과 일치하지 않아 설치하지 않았습니다.",

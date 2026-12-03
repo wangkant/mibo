@@ -74,8 +74,10 @@ FILE_TOOLS = [
                         "not typed into Word, Excel or PowerPoint.",
           {"path": _PATH, "content": {"type": "string", "description": (
               "the whole text. .docx: # title, ## headings, - or 1. lists, | tables |, > quotes, **bold**, "
-              "\\newpage. .xlsx: a # line naming each sheet, then its table, header first; =SUM(B2:B9) is a "
-              "formula. .pptx: a # line starts each slide, its title; - items or a table; > lines are notes.")}},
+              "\\newpage. .xlsx: a # line naming each sheet, then its table, header first; totals as "
+              "formulas, =SUM(B2:B9). .pptx: a # line starts each slide, its title; - items or a table; > lines are "
+              "notes. In each: plain numbers with the unit in the header, dates as 2026-11-30, 【待填写】 for a fact "
+              "not known.")}},
           ["path", "content"]),
     _tool("edit_file", "Change part of a text file, .docx, .xlsx or .pptx by exact replacement: old_string must be "
                        "in the file exactly once (from read_file, no line numbers), or set replace_all; in a "

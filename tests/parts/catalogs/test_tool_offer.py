@@ -1,14 +1,16 @@
 """Which tool definitions go up front (mibo/catalog.py): the modules in catalog order while the definitions stay within
 a tenth of the model's window, from the first that does not fit the rest and the always deferred named in find_tools
-and called through use_tool; a connected MCP server's tools after them under their own names while the servers'
-definitions together fit a tenth of the window too, and the tools block the same while a server waits or starts."""
+and called through use_tool, use_skill up front while a skill is on; a connected MCP server's tools after them under
+their own names while the servers' definitions together fit a tenth of the window too, and the tools block the same
+while a server waits or starts."""
 from __future__ import annotations
 
 import json
 
 import pytest
 
-from mibo import catalog, context, mcp_offer
+from mibo import catalog, context, mcp_offer, paths
+from mibo.skills import store
 
 
 def _size(tools: list) -> float:
@@ -33,11 +35,14 @@ def test_modules_go_up_front_in_catalog_order_while_they_fit_a_tenth_of_the_wind
     assert up == [t for t in every if t not in offer.deferred]
     assert offer.deferred and _size(up) <= catalog.SHARE * window
     # The up-front modules are the catalog's first ones: the first module left out would not have fit beside them,
-    # and every module after it is left out too, as are the always deferred.
-    used, full = 0.0, False
+    # and every module after it is left out too, as are the always deferred. A kept module is up front, counted first.
+    kept = [m for m in catalog.MODULES[:-1] if m.kept is not None and m.kept()]
+    used, full = sum(_size([t for t in every if m.owns(t["function"]["name"])]) for m in kept), False
     for module in catalog.MODULES[:-1]:
         mine = [t for t in every if module.owns(t["function"]["name"])]
-        if module.deferred or full:
+        if module in kept:
+            assert all(t in up for t in mine)
+        elif module.deferred or full:
             assert all(t in offer.deferred for t in mine)
         elif all(t in up for t in mine):
             used += _size(mine)
@@ -47,6 +52,16 @@ def test_modules_go_up_front_in_catalog_order_while_they_fit_a_tenth_of_the_wind
             full = True
 
 
+def test_at_16k_use_skill_takes_the_room_of_the_last_tools_that_fit(no_servers, tmp_path, monkeypatch):
+    # Counted in the share, as it must be: sent besides, the system prompt and tools no longer fit a 16k window at
+    # all (tests/layers/chat/test_answer_room.py). The cost is known: the tools for finds go behind the loader there.
+    with_skills = _names(catalog.offered(context.budget(16384)).tools)
+    monkeypatch.setattr(store, "BUILTIN", tmp_path)
+    without = _names(catalog.offered(context.budget(16384)).tools)
+    assert set(without) - set(with_skills) == {"bring_find", "react"} and "use_skill" in with_skills
+    assert set(_names(catalog.offered(context.budget(32768)).tools)) >= {"bring_find", "react"}
+
+
 def test_at_32k_the_tools_the_prompt_names_for_the_web_and_for_places_go_up_front(no_servers):
     # The tool guide's ways to the web and to places (prompts.OWNER_TOOL_GUIDE) and bring_find, which it names for
     # every recommendation, are sent with a 32k window's first request.
@@ -54,6 +69,16 @@ def test_at_32k_the_tools_the_prompt_names_for_the_web_and_for_places_go_up_fron
     for name in ("web_search", "read_page", "read_with_their_session", "find_on_site", "bring_find", "open", "look",
                  "act"):
         assert name in names
+
+
+@pytest.mark.parametrize("window", [16384, 32768])
+def test_use_skill_goes_up_front_while_a_skill_is_on_and_behind_the_loader_when_none_is(no_servers, window, tmp_path,
+                                                                                       monkeypatch):
+    # The turn's list of skills tells the model to call use_skill, so it is sent wherever the list is.
+    assert store.usable(paths.ROOT) and "use_skill" in _names(catalog.offered(context.budget(window)).tools)
+    monkeypatch.setattr(store, "BUILTIN", tmp_path)
+    offer = catalog.offered(context.budget(window))
+    assert "use_skill" not in _names(offer.tools) and "use_skill" in _names(offer.deferred)
 
 
 def test_every_deferred_tool_is_named_in_find_tools_and_callable_with_its_own_schema(no_servers):

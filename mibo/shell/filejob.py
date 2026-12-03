@@ -109,7 +109,8 @@ def _document(op: str, path: str, ext: str, args: dict) -> tuple[dict, list[str]
             raise ValueError("old_string and new_string are the same: nothing would change.")
         made = office.replaced(ext, data, old, new, bool(args.get("replace_all")), name)
     job = {"op": "write", "kind": op, "path": path, "folder": os.path.dirname(path), "bytes": made,
-           "before": data, "document": office.summary(ext, made)}
+           "before": data, "document": office.summary(ext, made),
+           "not_made": office.not_made(ext, text) if op == "write" else []}
     # A file there that is not a readable document is replaced whole; its question shows all of the new text.
     before = (files.document_lines(path, data) if data is not None else None) or []
     return job, before, files.document_lines(path, made) or []
@@ -228,7 +229,9 @@ def _write_file(job: dict) -> str:
                                "there, then write it again", job["path"]) from e
     done = f"{'Changed' if job['before'] is not None else 'Made'} {job['path']} ({files.size(len(job['bytes']))})"
     if job.get("document"):
-        return (f"{done}: {job['document']}. The file is finished and saved; no program has to be opened to "
+        lacking = (f" It has no {' and no '.join(job['not_made'])}: those are not made this way. Tell them."
+                   if job["not_made"] else "")
+        return (f"{done}: {job['document']}.{lacking} The file is finished and saved; no program has to be opened to "
                 "make it. open with show true shows it to them if they want to see it.")
     return done + "."
 

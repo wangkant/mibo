@@ -1,8 +1,10 @@
 "use strict";
-// Settings › Skills, two views, both a grid of tiles from one builder. Installed: the skills the character may load
-// when a request fits one (/api/skills), a switch on each tile, where it came from and its version, updates from the
-// market, removing one, adding one from a folder, a zip or an address on a public git host, and copying in the ones
-// other agents keep in this profile.
+// Settings › Skills, three views, each a grid of tiles from one builder. Installed: the skills the person added, which
+// the character may load when a request fits one (/api/skills), a switch on each tile, where it came from and its
+// version, updates from the market, removing one, adding one from a folder, a zip or an address on a public git host,
+// and copying in the ones other agents keep in this profile.
+// Built in: the skills that come with the app, in their groups, a switch each and nothing to remove; one whose name a
+// folder of the person's own takes says so in place of its switch.
 // Market: the catalog of public skills (/api/skills/market), searched and sorted here, a detail view with what a
 // skill needs, its licence, its source and the scan's result, and its SKILL.md read from the source at that moment.
 // The catalog is data from the network: every string goes on the page as text, never as markup. What a skill may
@@ -21,7 +23,6 @@
     let shown = "installed";
     const query = { text: "", category: "", sub: "", sort: "popular" };
     let detailId = "";
-    let filter = "all";
 
     const short = (sha) => String(sha || "").slice(0, 7);
     function count(n) {
@@ -31,13 +32,14 @@
     const title = (one) => (zh ? one.title.zh : one.title.en) || one.title.en || one.title.zh || one.name;
     const about = (one) => (zh ? one.about.zh : one.about.en) || one.about.en || one.about.zh || "";
 
-    // ---- The two views
+    // ---- The three views
     const head = el("div", "skm-head");
-    const tabs = kit.choices(t.views, [["installed", t.installedTab], ["market", t.marketTab]], (value) => switchTo(value));
+    const tabs = kit.choices(t.views, [["installed", t.installedTab], ["builtin", t.builtinTab], ["market", t.marketTab]], (value) => switchTo(value));
     head.append(tabs.group);
     const installedPane = el("div", "skm-pane");
+    const builtinPane = el("div", "skm-pane");
     const marketPane = el("div", "skm-pane");
-    node.append(head, installedPane, marketPane);
+    node.append(head, installedPane, builtinPane, marketPane);
 
     // ================================================================ installed
 
@@ -67,10 +69,6 @@
     importButtons.append(importGo, importClose);
     importCard.append(importHelp, importList, importError, importButtons);
 
-    // Built in or added: the two groups the rows already say, offered as filters once there are both.
-    const filters = el("div", "skm-chips");
-    filters.setAttribute("role", "toolbar");
-    filters.setAttribute("aria-label", t.listTitle);
     const list = el("div", "skm-grid");
     const listError = kit.errorLine();
 
@@ -102,14 +100,19 @@
     const addDone = el("p", "setup-help");
     addDone.hidden = true;
     addFold.body.append(addText, picks, addressRow, addError, addDone);
-    installedPane.append(toolbar, filters, installedNote, importCard, list, listError, addFold.node);
+    installedPane.append(toolbar, installedNote, importCard, list, listError, addFold.node);
+
+    // ================================================================= built in
+
+    const groups = el("div", "skm-groups");
+    const builtinError = kit.errorLine();
+    builtinPane.append(el("p", "setup-help", t.builtinHead), builtinError, groups);
 
     function marketOf(row) {
       return row.market && market ? market.skills.find((one) => one.id === row.market) : null;
     }
 
     function originOf(row) {
-      if (row.builtin) return t.builtin;
       if (row.origin === "market") {
         const one = marketOf(row);
         return kit.fill(t.fromMarket, { publisher: one ? one.publisher : String(row.market).split("/")[0] });
@@ -144,22 +147,36 @@
       return mark;
     }
 
+    // An added skill's tile: where it came from, its switch and a remove. A built-in one's: its switch alone, or in its
+    // place that a folder of the person's own of the same name replaces it.
     function skillTile(row) {
       const usable = !row.problems.length;
-      const name = (zh ? row.title_zh : row.title_en) || row.name;
-      const what = (zh ? row.description_zh : row.description_en) || row.description;
-      const line = kit.switchRow(`skill-${row.folder}`, name, what, (box) => change({ name: row.name, on: box.checked }));
+      const replaced = row.problems.includes("replaced");
+      // A built-in skill's words come in every interface language; an added one's Chinese ones in Chinese.
+      const own = row.builtin ? t.builtins[row.name] : null;
+      const name = (own ? own.title : zh && row.title_zh) || row.name;
+      const what = (own ? own.description : zh && row.description_zh) || row.description;
+      const line = kit.switchRow(`${row.builtin ? "builtin" : "skill"}-${row.folder}`, name, what,
+        (box) => change({ name: row.name, on: box.checked }, row.builtin ? builtinError : listError));
       line.box.checked = row.on && usable;
       line.box.disabled = !usable;
       const label = line.words.firstChild;
       line.row.className = `skm-card skm-card-static${line.box.checked ? "" : " skm-card-off"}`;
       line.row.replaceChildren();
       const by = [row.name !== name ? row.name : "", /^[0-9a-f]{7,}$/.test(row.ref) ? kit.fill(t.version, { ref: short(row.ref) }) : ""];
-      const origin = originOf(row);
-      const tag = el("span", "skm-badge skm-tag", origin);
-      tag.title = origin;
       const foot = el("div", "skm-card-foot");
-      foot.append(tag, line.box);
+      if (!row.builtin) {
+        const origin = originOf(row);
+        const tag = el("span", "skm-badge skm-tag", origin);
+        tag.title = origin;
+        foot.append(tag);
+      }
+      if (replaced) {
+        // The tag is one line, cut where the tile ends: its title holds the whole sentence.
+        const tag = el("span", "skm-badge skm-tag", t.problems.replaced);
+        tag.title = t.problems.replaced;
+        foot.append(tag);
+      } else foot.append(line.box);
       const between = [];
       const one = marketOf(row);
       if (one?.update) {
@@ -168,7 +185,7 @@
         meta.append(el("span", "skm-badge skm-badge-new", t.updateReady), go);
         between.push(meta);
       }
-      if (!usable) {
+      if (!usable && !replaced) {
         const why = row.problems.map((code) => t.problems[code] || code).join(zh ? "；" : "; ");
         between.push(el("p", "setup-error", kit.fill(t.unusable, { why })));
       } else if (row.warnings.length) {
@@ -180,24 +197,23 @@
       return line.row;
     }
 
+    // Both lists from the one answer of /api/skills, the switch that had the focus keeping it.
     function renderInstalled() {
       const focused = document.activeElement?.id;
       const waiting = market ? market.skills.filter((one) => one.update) : [];
       updateAll.hidden = !waiting.length;
       kit.relabel(updateAll, paI18n.t("setup_skills.updateAll", { count: waiting.length }));
-      const built = view.skills.filter((row) => row.builtin).length;
-      const both = built > 0 && built < view.skills.length;
-      if (!both) filter = "all";
-      filters.hidden = !both;
-      filters.replaceChildren(...[["all", t.allCategories, view.skills.length], ["builtin", t.builtin, built],
-        ["mine", t.mine, view.skills.length - built]].map(([key, text, n]) => chip(`${text} ${n}`, filter === key, () => {
-        filter = key;
-        renderInstalled();
-        filters.querySelector("[aria-pressed=true]").focus();
-      })));
-      const rows = view.skills.filter((row) => filter === "all" || (filter === "builtin") === row.builtin);
-      countLine.textContent = paI18n.t("setup_skills.count", { count: rows.length });
-      list.replaceChildren(...(rows.length ? rows.map(skillTile) : [el("p", "skm-empty", t.none)]));
+      countLine.textContent = paI18n.t("setup_skills.count", { count: view.skills.length });
+      list.replaceChildren(...(view.skills.length ? view.skills.map(skillTile) : [el("p", "skm-empty", t.none)]));
+      const grouped = new Map();
+      for (const row of view.builtin) grouped.set(row.group, [...(grouped.get(row.group) || []), row]);
+      groups.replaceChildren(...[...grouped].map(([key, rows]) => {
+        const part = el("section", "skm-group");
+        const grid = el("div", "skm-grid");
+        grid.append(...rows.map(skillTile));
+        part.append(el("h3", "skm-group-title", t.groups[key]), grid);
+        return part;
+      }));
       if (focused) document.getElementById(focused)?.focus();
     }
 
@@ -291,7 +307,7 @@
       }
     }
     function renderFound() {
-      const have = new Set(view.skills.map((row) => row.name));
+      const have = new Set([...view.skills, ...view.builtin].map((row) => row.name));
       const usable = found.filter((row) => !row.problems.length);
       importGo.hidden = !usable.length;
       kit.relabel(importGo, paI18n.t("setup_skills.importGo", { count: 0 }));
@@ -817,6 +833,7 @@
       shown = value;
       tabs.set(value);
       installedPane.hidden = value !== "installed";
+      builtinPane.hidden = value !== "builtin";
       marketPane.hidden = value !== "market";
       if (value === "market") loadMarket();
     }
