@@ -135,7 +135,8 @@ _STATUS = {
                "ask again.",
     "invalid": "Not run: PowerShell could not parse the command. Fix it and try once more, or tell them.",
     "use_bin": "Not run: it deletes for good, past the Recycle Bin. Delete with plain Remove-Item in the command itself "
-               "(this app sends it to the Recycle Bin; one in a script that runs in a PowerShell of its own it cannot) "
+               "(this app sends it to the Recycle Bin; one in a batch file, or in a script that runs in a PowerShell of "
+               "its own, it cannot) "
                "or with delete_files.",
     "refused": "Never done.",
     "no_app": "Not done: the app's page is not there.",

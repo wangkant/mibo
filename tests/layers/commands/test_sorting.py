@@ -177,6 +177,32 @@ def test_every_powershell_command_is_judged_as_its_effects_require(granted):
     assert [(command, got, want) for (command, got), (_, want) in zip(judged, COMMANDS) if got != want] == []
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's own parser")
+def test_a_variable_the_command_itself_changes_is_read_as_it_is_when_the_command_runs(granted):
+    # The parser writes $PWD and $env:NAME in as they are before the command runs: after a move, or once the command
+    # sets the variable, that is not what the command will use.
+    folder, grants = granted
+
+    def deleted(command: str) -> tuple:
+        verdict = reading.judge(reading.read(command, str(folder)), grants)
+        return verdict.action, [os.path.relpath(d["path"], folder) for d in verdict.deletes], verdict.unlisted
+
+    assert deleted("Remove-Item $PWD\\a.txt") == ("ask", ["a.txt"], False)
+    assert deleted("Set-Location 临时; Remove-Item $PWD\\x.log") == ("ask", ["临时\\x.log"], False)
+    assert deleted("Set-Location 临时; Remove-Item \"$PWD\\子\" -Recurse") == ("ask", ["临时\\子"], False)
+    assert deleted("Push-Location 临时; Pop-Location; Remove-Item $PWD\\a.txt") == ("ask", ["a.txt"], False)
+    # A value kept before the move is the folder it was in then.
+    assert deleted("$here = $PWD; Set-Location 临时; Remove-Item \"$here\\a.txt\"") == ("ask", ["a.txt"], False)
+    # Moved to a folder whose name is computed: where $PWD is cannot be read first.
+    assert deleted("Set-Location (Get-Item 临时).FullName; Remove-Item $PWD\\x.log")[2] is True
+    # A variable of the environment the command sets is the value it was given, or computed.
+    assert deleted("$env:GONE = '临时'; Remove-Item $env:GONE -Recurse") == ("ask", ["临时"], False)
+    assert deleted("$env:GONE = (Get-Date).ToString(); Remove-Item $env:GONE -Recurse")[2] is True
+    assert deleted("Set-Item env:GONE 临时; Remove-Item \"$env:GONE\\x.log\"")[2] is True
+    # Set through .NET, it is not run at all.
+    assert deleted("[Environment]::SetEnvironmentVariable('GONE', '临时'); Remove-Item $env:GONE -Recurse")[0] == "refuse"
+
+
 def filled(value, folder: str):
     if isinstance(value, str):
         return os.path.normpath(value.format(f=folder)) if "{f}" in value else value

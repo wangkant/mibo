@@ -297,6 +297,10 @@ CODE_RUN = re.compile(r"(?<![\w.$-])(?:exec|eval|compile|execfile|Function|insta
 # Code that starts other programs, which its words do not show (code.words): asked.
 CODE_STARTS = re.compile(r"child_process|process\.binding|\b(?:system|popen|spawn|spawnSync|execSync|execFile|"
                          r"shell_exec|proc_open|passthru)\s*\(|\bIO\.popen\b|\bOpen3\b", re.IGNORECASE)
+# A batch file's own deletes (del, erase, rd, rmdir, robocopy's mirror and move switches), on a line that is not a
+# comment: cmd deletes for good, past the Recycle Bin (code.file_acts).
+BATCH_DELETES = re.compile(r"^(?!\s*@?(?:rem\b|::)).*?(?:(?<![\w.%-])(?:del|erase|rd|rmdir)\s+\S|"
+                           r"\brobocopy\b.*\s/(?:mir|purge|mov|move)\b)", re.IGNORECASE | re.MULTILINE)
 # The registry keys a command may read: installed programs and the Windows version.
 REGISTRY_READ = (r"hklm\software\microsoft\windows\currentversion\uninstall",
                  r"hklm\software\wow6432node\microsoft\windows\currentversion\uninstall",

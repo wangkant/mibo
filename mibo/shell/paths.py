@@ -24,16 +24,22 @@ class Paths:
     """Turns a parsed argument into absolute places, knowing the folder it runs in and the constants assigned."""
 
     def __init__(self, cwd: str):
-        self.cwd = cwd
+        self.cwd = self.origin = cwd
         self.stack: list[tuple] = []
         self.consts: dict[str, dict] = {}
         # (provider, place) after Set-Location into the registry or another provider; relative paths go there.
         self.where: tuple[str, str] | None = None
+        # Moved to a folder whose name is computed: where it works is not known from there on.
+        self.adrift = False
+        # Variables the command itself sets, lowercased ("env:temp", "pwd").
+        self.reset: set[str] = set()
 
     def strings(self, el) -> list[str] | None:
         """The literal strings an argument stands for, or None when it is computed at run time."""
         if not isinstance(el, dict):
             return None
+        if el.get("k") == "s" and el.get("x"):
+            return self._written_in(el)
         if el.get("k") in ("s", "n"):
             return [str(el.get("v") or "")]
         if el.get("k") == "a":
@@ -49,6 +55,34 @@ class Paths:
         if el.get("k") == "o":
             return self._expanded(el)
         return None
+
+    def _written_in(self, el: dict) -> list[str] | None:
+        """A value the parser wrote in for $PWD, $HOME or $env:NAME, as they are before the command runs
+        (parse.ps1). A variable the command sets itself stands for the constant it was given, or is computed; $PWD
+        after the command moved is the folder it moved to."""
+        value, bare = str(el.get("v") or ""), str(el.get("var") or "").lower()
+        used = {str(u).lower() for u in [bare, *_items(el.get("uses"))] if u}
+        if bare in self.consts:
+            return self.strings(self.consts[bare])
+        if used & self.reset:
+            return None
+        if "pwd" in used and (self.adrift or self.where or self.cwd != self.origin):
+            was = os.path.normcase(os.path.normpath(self.origin))
+            if self.adrift or self.where or not os.path.normcase(value).startswith(was):
+                return None
+            return [self.cwd + value[len(was):]]
+        return [value]
+
+    def settled(self, el: dict) -> dict | None:
+        """A constant's value as it stands where it is assigned: what the parser wrote in is read there, so a move
+        or a new value after it changes nothing of it. None when it is computed."""
+        if el.get("k") == "s" and el.get("x"):
+            got = self._written_in(el)
+            return {"k": "s", "v": got[0]} if got else None
+        if el.get("k") == "a":
+            items = [self.settled(item) for item in _items(el.get("items"))]
+            return None if None in items else {**el, "items": items}
+        return el
 
     def _expanded(self, el: dict) -> list[str] | None:
         """A double-quoted string whose every variable is a constant holding one literal string, with the values

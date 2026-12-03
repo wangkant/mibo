@@ -20,7 +20,7 @@ import re
 import threading
 
 from .acts import COMMAND_MAX, Act
-from .pstables import CODE_NET, CODE_PIECES, CODE_RUN, CODE_STARTS
+from .pstables import BATCH_DELETES, CODE_NET, CODE_PIECES, CODE_RUN, CODE_STARTS
 
 # Modules whose code opens nothing on the network by design: the standard library's file, text and number work, and
 # the libraries scripts for documents, tables and charts use. os and subprocess are here because what their calls
@@ -373,6 +373,9 @@ def file_acts(path: str, python_: bool) -> list[Act]:
         return python(text, os.path.dirname(path))
     if ext in (".ps1", ".psm1"):
         return _command(text, os.path.dirname(path))
+    if ext in (".bat", ".cmd") and BATCH_DELETES.search(text):
+        return [*words(text), Act("delete", "skip_bin", f"runs {os.path.basename(path)}, whose own commands delete "
+                                                        "for good, past the Recycle Bin")]
     if os.path.basename(path).lower() == "package.json":
         try:
             scripts = json.loads(text).get("scripts") or {}

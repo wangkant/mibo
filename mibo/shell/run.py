@@ -530,7 +530,9 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     started = time.monotonic()
     # One line, then stdin is closed: what the command reads from stdin ends there, as it did with no stdin.
     process.boot.join()
-    process.stdin.write(base64.b64encode(script.encode("utf-8")) + b"\n")
+    # A stop set before the command is handed over: the process gets an empty line and runs nothing.
+    stopped = stop is not None and stop.is_set()
+    process.stdin.write((b"" if stopped else base64.b64encode(script.encode("utf-8"))) + b"\n")
     process.stdin.close()
     kept = _Kept()
     err: list[bytes] = []
@@ -550,7 +552,7 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     reader.start()
     err_reader = threading.Thread(target=drain_err, daemon=True)
     err_reader.start()
-    timed_out = stopped = False
+    timed_out = False
     swept = started
     while process.poll() is None:
         if time.monotonic() - started > limit_s:

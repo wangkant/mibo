@@ -281,6 +281,7 @@ class _Turn:
         # The chat itself is not this test's: a question said or answered there goes nowhere.
         self.workspace = SimpleNamespace(home=home, _chat_lock=asyncio.Lock(), config=dict,
                                          _main=SimpleNamespace(conversation="main", history=[]), _chats={},
+                                         character=SimpleNamespace(agent=None), _runtime=lambda: home / "runtime",
                                          question_said=lambda conversation, entry: None,
                                          answer_said=lambda ident, state, line="", pending=False: None)
         self.home = home

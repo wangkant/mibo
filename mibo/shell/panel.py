@@ -148,6 +148,8 @@ def _fetch(act) -> bool:
 READ_MODE = {"zh": "当前为只读模式，未进行任何更改", "en": "Read only: nothing was changed"}
 
 
+# Runners that start a shell of its own for the script they are given (pstables.RUNNERS "file" and "bat").
+OWN_SHELLS = ("powershell", "pwsh", "cmd")
 # Files of code a project's runner may load, read when the chat's steps wrote them (`Shell._code`).
 CODE_FILES = (".py", ".js", ".mjs", ".cjs", ".ts", ".ps1", ".bat", ".cmd", ".ipynb", ".json", ".toml", ".cfg", ".ini")
 # How much of a reviewed write the reviewer reads (`_shown`); a longer one is asked.
@@ -571,7 +573,14 @@ class Shell:
             if act.what != "script" or not act.paths:
                 continue
             path = norm(os.path.join(cwd, act.paths[0]))
-            if path in now and not os.path.isfile(path):
+            if path in now and (path.endswith((".bat", ".cmd")) or act.name.lower().startswith(OWN_SHELLS)):
+                # What a shell of its own runs is read from its file (code.scripts), deletes above all: a file this
+                # same command writes cannot be.
+                code.append(reading.Act("hidden", "unread", f"writes {os.path.basename(path)} and runs it in a shell "
+                                        "of its own in the same step, so what it runs cannot be read first (write "
+                                        "the file in one step, run it in the next)"))
+            elif path in now:
+                # A file already there counts too: what runs is what this command writes over it.
                 code += [reading.Act("program", "written", f"runs {act.paths[0]}, a script written in this task",
                                      name=os.path.basename(path), paths=[path]), *words(read_.command)]
             elif os.path.isdir(path):

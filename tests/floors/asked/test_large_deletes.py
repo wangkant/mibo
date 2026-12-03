@@ -81,7 +81,7 @@ def test_which_deletes_are_critical(tmp_path):
     assert judged(inside) is None
     assert judged(str(granted), 2) == {"files": 2, "unknown": False}
     assert judged(str(tmp_path)) is not None
-    assert judged(os.path.splitdrive(str(tmp_path))[0] + "\\Stuff") is not None
+    assert judged(os.path.join(os.path.abspath(os.sep), "Stuff")) is not None
     # A delete whose files could not be found first.
     assert judged(inside, unlisted=True) == {"files": 1, "unknown": True}
 
@@ -181,6 +181,7 @@ def test_deleting_for_good_is_asked_on_its_own_card_even_after_a_card_that_said_
     # A volume with no bin, known beforehand: the step's card says nothing comes back, and the card that names the
     # very paths is still asked before anything is deleted for good.
     monkeypatch.setattr(file_tools, "recycle", lambda paths: False)
+    monkeypatch.setattr(file_tools, "bin_keeps", lambda paths, size: False)
     monkeypatch.setattr(file_tools, "bin_room", lambda path: 0)
     app.model.script(*PASSES, purpose="reviewer")
     delete = call("delete_files", paths=["notes.txt"], folder=str(folder))
@@ -221,6 +222,7 @@ def test_what_is_only_in_use_is_left_with_no_question(app, turn, folder, monkeyp
     # The bin could take it, yet Windows did not move it (a file in use): Windows asks nothing then, and neither does
     # the app.
     monkeypatch.setattr(file_tools, "recycle", lambda paths: False)
+    monkeypatch.setattr(file_tools, "bin_refuses", lambda path: False)
     app.model.script(PASSES[0], purpose="reviewer")
     done = turn("Delete notes.txt", call("delete_files", paths=["notes.txt"], folder=str(folder)), say("It stays."))  # copy: voice
     assert done.cards == [] and (folder / "notes.txt").exists()
@@ -252,6 +254,25 @@ def test_a_script_given_to_a_powershell_of_its_own_is_read_as_deleting_past_the_
     (folder / "clean.ps1").write_text("Remove-Item notes.txt\n", encoding="utf-8")
     run = call("use_computer", command="powershell -NoProfile -File clean.ps1", folder=str(folder))
     done = turn("Run clean.ps1", run, say("It was not run."))  # copy: voice
+    assert done.cards == [] and (folder / "notes.txt").exists()
+    assert "deletes for good, past the Recycle Bin" in done.result_of(done.calls()[0]["id"])
+
+
+@WINDOWS
+def test_a_script_written_and_run_in_a_shell_of_its_own_in_one_step_is_not_run(app, turn, folder):
+    # What a shell of its own would run is read from its file; a file the same command writes cannot be.
+    command = "Set-Content clean.ps1 'Remove-Item notes.txt'; powershell -NoProfile -File clean.ps1"
+    done = turn("Clean up", call("use_computer", command=command, folder=str(folder)), say("It was not run."))  # copy: voice
+    assert done.cards == [] and (folder / "notes.txt").exists() and not (folder / "clean.ps1").exists()
+    assert "cannot be read first" in done.result_of(done.calls()[0]["id"])
+
+
+@WINDOWS
+@pytest.mark.parametrize("command", ["cmd /c clean.bat", ".\\clean.bat"])
+def test_a_batch_file_that_deletes_is_read_as_deleting_past_the_bin(app, turn, folder, command):
+    (folder / "clean.bat").write_text("@echo off\r\nrem del nothing here\r\nif exist notes.txt del /q notes.txt\r\n",
+                                      encoding="utf-8")
+    done = turn("Run clean.bat", call("use_computer", command=command, folder=str(folder)), say("It was not run."))  # copy: voice
     assert done.cards == [] and (folder / "notes.txt").exists()
     assert "deletes for good, past the Recycle Bin" in done.result_of(done.calls()[0]["id"])
 

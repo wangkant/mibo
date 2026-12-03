@@ -98,6 +98,10 @@ class Sorter(Programs, Methods):
         self.last_listed: list[str] = []
         self.origin = cwd
         self.unstable, self.no_consts = self._unstable(_items(parsed.get("nodes")))
+        # What the parser wrote in for a variable the command assigns ($env:NAME, $PWD) is not its value as the
+        # command runs. (Set through .NET, it is refused: psmethods.)
+        self.paths.reset = {_scopeless(str(n.get("var") or "").lstrip("+")) for n in _items(parsed.get("nodes"))
+                            if n.get("type") == "assign"}
 
     @staticmethod
     def _unstable(nodes: list) -> tuple[set, bool]:
@@ -235,6 +239,8 @@ class Sorter(Programs, Methods):
 
     def provider(self, provider: str, place: str, write: bool, node: dict) -> None:
         name = _named(node)[0]
+        if provider == "env" and write:
+            self.paths.reset.add(place)
         if provider == "registry":
             if not write and any(place == k or place.startswith(k + "\\") for k in REGISTRY_READ):
                 self.add("read", "info", f"reads the registry key {place}")
@@ -353,8 +359,8 @@ class Sorter(Programs, Methods):
         elif var.startswith("env:") and CODE_ENV.match(var[4:]):
             self.env(var[4:])
         elif var and node.get("op") == "Equals" and isinstance(node.get("right"), dict) and not self.no_consts \
-                and var not in self.unstable:
-            self.paths.consts[var] = node["right"]
+                and var not in self.unstable and (settled := self.paths.settled(node["right"])) is not None:
+            self.paths.consts[var] = settled
         elif var:
             self.paths.consts.pop(var, None)
 
@@ -515,6 +521,7 @@ class Sorter(Programs, Methods):
         strings = self.paths.strings(el) if el is not None else [os.environ.get("USERPROFILE", "")]
         if not strings:
             self.add("unknown", "unknown", "moves to a folder whose name is computed")
+            self.paths.adrift = True
             return
         provider, place = self.paths.place(strings[0])
         if name == "push-location":
