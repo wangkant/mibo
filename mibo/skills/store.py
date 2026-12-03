@@ -419,6 +419,7 @@ def install_zip(home: Path, data: bytes, origin: str, source: str, within: str =
     sources = kept.setdefault("sources", {})
     plans = _plans(archive, files, chosen, target_root, sources, source)
     incoming = _unpack(archive, taken, plans, target_root)
+    _scanned(incoming)
     added: list[str] = []
     for root, folder in plans:
         there = target_root / folder
@@ -431,6 +432,19 @@ def install_zip(home: Path, data: bytes, origin: str, source: str, within: str =
         added.append(folder)
     _save(home, kept)
     return added
+
+
+def _scanned(incoming: dict[str, Path]) -> None:
+    """A skill from a zip, a folder, an address or another app gets the scan a market install gets (market.scan):
+    one it rates high is not added, and nothing of the add is kept. Before this only the market's own installs were
+    scanned."""
+    from . import market
+    for place in incoming.values():
+        files = {p.relative_to(place).as_posix(): p.read_bytes() for p in sorted(place.rglob("*")) if p.is_file()}
+        if market.scan(files)["risk"] == "high":
+            for each in incoming.values():
+                shutil.rmtree(each, ignore_errors=True)
+            raise ValueError("skill_high_risk")
 
 
 def _under(path: PurePosixPath, root: PurePosixPath) -> bool:

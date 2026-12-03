@@ -52,6 +52,8 @@
     "shellDeclined": "Comando cancelado",
     "skilled": "Usou a habilidade “{name}”",
     "took": "{t}",
+    "elapsed": "{t}",
+    "thought": "Raciocínio",
     "seconds": "{s} s",
     "minutes": "{m} min {s} s",
     "more": "Detalhes",
@@ -2186,6 +2188,7 @@
     "errors": {
       "skill_bad_archive": "Esse zip não pode ser lido ou contém caminhos inseguros.",
       "skill_too_large": "É grande demais para ser adicionado.",
+      "skill_high_risk": "A verificação de segurança encontrou conteúdo de alto risco, por isso não foi instalado.",
       "skill_none_found": "Não contém nenhuma pasta com um SKILL.md.",
       "skill_exists": "Já existe uma habilidade com esse nome. Remova-a primeiro para substituí-la.",
       "skill_builtin_name": "Uma habilidade integrada já tem esse nome.",

@@ -16,7 +16,10 @@ import pytest
 from mibo import db as _db
 from mibo import modelcatalog as _modelcatalog
 from mibo import paths as _paths
+from mibo import quiet as _quiet
 from mibo import settingsfile as _settingsfile
+from mibo import today as _today
+from mibo import transport as _transport
 from mibo.shell import run as _shell_run
 
 SUITE = Path(__file__).resolve().parent
@@ -45,6 +48,13 @@ def _one_home_at_a_time(tmp_path_factory: pytest.TempPathFactory):
     # Every database a test opened is closed with it: a run of a thousand homes would hold three files open for each.
     for opened in list(_db._open):
         _db.close(Path(opened).parent)
+    # And a page a test started is let go with it. What it left with the process would keep it for the rest of the
+    # run, its connections and their threads too: what hears of the window in front, what hears of a walk come
+    # back, and the model clients kept for its event loop (they hold the loop they are kept under).
+    _quiet._listeners.clear()
+    _quiet._front_listeners.clear()
+    _today._told["tell"] = None
+    _transport._clients.clear()
     for key in set(os.environ) - set(environment):
         del os.environ[key]
     os.environ.update(environment)

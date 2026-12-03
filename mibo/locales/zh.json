@@ -52,6 +52,8 @@
     "shellDeclined": "已取消运行命令",
     "skilled": "已使用技能「{name}」",
     "took": "用时 {t}",
+    "elapsed": "已用时 {t}",
+    "thought": "思考过程",
     "seconds": "{s} 秒",
     "minutes": "{m} 分 {s} 秒",
     "more": "详细信息",
@@ -2185,6 +2187,7 @@
     "errors": {
       "skill_bad_archive": "该压缩包无法读取，或其中含有不安全的路径。",
       "skill_too_large": "内容过大，无法添加。",
+      "skill_high_risk": "安全检查发现高风险内容，已停止安装。",
       "skill_none_found": "未找到包含 SKILL.md 的文件夹。",
       "skill_exists": "已有同名的技能。如需替换，请先将其移除。",
       "skill_builtin_name": "该名称已由内置技能使用。",

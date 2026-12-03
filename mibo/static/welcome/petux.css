@@ -112,6 +112,10 @@
   color: var(--ux-ink);
   flex: none;
 }
+.act-live-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
 .act-live-what {
   overflow: hidden;
   text-overflow: ellipsis;

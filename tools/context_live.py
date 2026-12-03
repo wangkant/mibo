@@ -39,7 +39,6 @@ def main() -> None:
     home, record = Path(a.home).resolve(), Path(a.record)
     os.environ["AGENT_HOME"] = str(home)
     import httpx
-    import uvicorn
 
     from mibo import context, paths, turnctx, welcome
     from mibo.dm import chat_key
@@ -48,8 +47,7 @@ def main() -> None:
     paths.use_home(home)
     token = secrets.token_hex(16)
     workspace = welcome.Workspace(home)
-    server = uvicorn.Server(uvicorn.Config(welcome.create_app(home, token, workspace=workspace),
-                                           host=welcome.PAGE_HOST, port=a.port, log_level="warning"))
+    server = welcome.page_server(welcome.create_app(home, token, workspace=workspace), a.port)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     while not server.started:

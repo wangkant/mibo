@@ -52,6 +52,8 @@
     "shellDeclined": "コマンドをキャンセルしました",
     "skilled": "スキル「{name}」を使いました",
     "took": "{t}",
+    "elapsed": "{t}",
+    "thought": "思考の過程",
     "seconds": "{s} 秒",
     "minutes": "{m} 分 {s} 秒",
     "more": "詳細",
@@ -2167,6 +2169,7 @@
     "errors": {
       "skill_bad_archive": "その zip は読み取れないか、安全でないパスを含んでいます。",
       "skill_too_large": "大きすぎるため追加できません。",
+      "skill_high_risk": "安全性チェックで高リスクの内容が見つかったため、インストールしませんでした。",
       "skill_none_found": "SKILL.md を含むフォルダーがありません。",
       "skill_exists": "その名前のスキルはすでにあります。置き換えるには先に削除してください。",
       "skill_builtin_name": "その名前は組み込みスキルが使っています。",

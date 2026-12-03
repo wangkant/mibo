@@ -34,7 +34,11 @@ WATCH = """
   const fetched = window.fetch;
   window.fetch = (...args) => {
     out += 1;
-    return fetched(...args).finally(() => (out -= 1));
+    // When the last answer came is kept too: settle() counts its quiet from there, not from its own first look.
+    return fetched(...args).finally(() => {
+      out -= 1;
+      window.__busy = performance.now();
+    });
   };
   // A namespace's words as a script reads them: each string it took, and each name it asked for that is not there.
   const watch = (tree, path) =>

@@ -19,7 +19,7 @@ from . import market, store
 
 logger = logging.getLogger("mibo.skills")
 
-ERRORS = frozenset({"skill_bad_archive", "skill_too_large", "skill_none_found", "skill_exists", "skill_builtin_name",
+ERRORS = frozenset({"skill_bad_archive", "skill_too_large", "skill_high_risk", "skill_none_found", "skill_exists", "skill_builtin_name",
                     "skill_bad_address", "skill_fetch_failed", "skill_gone", "skill_builtin"})
 # What one upload or fetched archive may be.
 MAX_ARCHIVE = 64 * 1024 * 1024

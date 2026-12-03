@@ -23,9 +23,13 @@
   color: transparent;
   animation: act-shine 2.4s linear infinite;
 }
-.act-live-what {
+.act-live-what,
+.act-live-time {
   margin-left: 6px;
   color: var(--pa-faint);
+}
+.act-live-time {
+  font-variant-numeric: tabular-nums;
 }
 @keyframes act-shine {
   from {
@@ -158,6 +162,14 @@
 }
 .act-detail {
   color: var(--pa-muted);
+  overflow-wrap: anywhere;
+}
+/* The model's reasoning: its own words as they came, in a box that scrolls when they are long. */
+.act-thought {
+  max-height: 320px;
+  overflow-y: auto;
+  color: var(--pa-muted);
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .act-page {

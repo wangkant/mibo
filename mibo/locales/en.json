@@ -52,6 +52,8 @@
     "shellDeclined": "Command cancelled",
     "skilled": "Used the skill “{name}”",
     "took": "{t}",
+    "elapsed": "{t}",
+    "thought": "Thought process",
     "seconds": "{s}s",
     "minutes": "{m}m {s}s",
     "more": "Details",
@@ -2179,6 +2181,7 @@
     "errors": {
       "skill_bad_archive": "That zip cannot be read, or holds unsafe paths.",
       "skill_too_large": "It is too large to add.",
+      "skill_high_risk": "The safety check found high-risk content, so it was not installed.",
       "skill_none_found": "It holds no folder with a SKILL.md.",
       "skill_exists": "A skill of that name is already there. Remove it first to replace it.",
       "skill_builtin_name": "A built-in skill already has that name.",

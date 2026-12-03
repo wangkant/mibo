@@ -107,25 +107,32 @@ def test_a_tiktok_video_page_gives_its_caption_not_its_byline():
     assert (facts["author"], facts["site"], facts["kind"], facts["embed"]) == ("homosapiens", "TikTok", "video", TT_PLAYER)
 
 
-def _read(name: str) -> tuple[dict, dict]:
-    """reader.js's answer and signin's look at a saved page, in the headless browser with every request refused."""
+@pytest.fixture(scope="module")
+def saved():
+    """`saved(name)`: reader.js's answer and signin's look at a saved page, each in a fresh page of one headless
+    browser with every request refused. One browser for the file: closing it after a page that names pictures
+    takes fifteen seconds now and then."""
     from playwright.async_api import async_playwright
+    loop = asyncio.new_event_loop()
+    driver = loop.run_until_complete(async_playwright().start())
+    browser = loop.run_until_complete(driver.chromium.launch(executable_path=str(web.find_browser()), headless=True))
 
-    async def go() -> tuple[dict, dict]:
-        async with async_playwright() as p:
-            browser = await p.chromium.launch(executable_path=str(web.find_browser()), headless=True)
-            try:
-                page = await browser.new_page(viewport={"width": 1280, "height": 900})
-                await page.route("**/*", lambda route: route.abort())
-                await page.set_content((SAMPLES / name).read_text(encoding="utf-8"))
-                return await page.evaluate(READER, {}), await page.evaluate(signin.CHECK_JS, {})
-            finally:
-                await browser.close()
-    return asyncio.run(go())
+    async def read(name: str) -> tuple[dict, dict]:
+        page = await browser.new_page(viewport={"width": 1280, "height": 900})
+        try:
+            await page.route("**/*", lambda route: route.abort())
+            await page.set_content((SAMPLES / name).read_text(encoding="utf-8"))
+            return await page.evaluate(READER, {}), await page.evaluate(signin.CHECK_JS, {})
+        finally:
+            await page.close()
+    yield lambda name: loop.run_until_complete(read(name))
+    loop.run_until_complete(browser.close())
+    loop.run_until_complete(driver.stop())
+    loop.close()
 
 
 @needs_browser
-def test_a_douyin_feed_is_kept_as_videos_at_their_own_addresses(tmp_path, monkeypatch):
+def test_a_douyin_feed_is_kept_as_videos_at_their_own_addresses(saved, tmp_path, monkeypatch):
     from mibo.sources import catalog
     covers = []
 
@@ -133,7 +140,7 @@ def test_a_douyin_feed_is_kept_as_videos_at_their_own_addresses(tmp_path, monkey
         covers.append(address)
         return b"\xff\xd8 cover"
     monkeypatch.setattr(catalog, "_cover", cover)
-    data, _ = _read("douyin-jingxuan.html")
+    data, _ = saved("douyin-jingxuan.html")
     assert data["kind"] == "list" and not data["wall"]["kind"]
     runtime = tmp_path / "runtime"
     assert signedread.keep_finds(runtime, "douyin.com", data["rows"]) == 5
@@ -148,13 +155,13 @@ def test_a_douyin_feed_is_kept_as_videos_at_their_own_addresses(tmp_path, monkey
 
 
 @needs_browser
-def test_a_tiktok_feed_keeps_each_caption_without_the_sound_line(tmp_path, monkeypatch):
+def test_a_tiktok_feed_keeps_each_caption_without_the_sound_line(saved, tmp_path, monkeypatch):
     from mibo.sources import catalog
 
     async def cover(http, address, referer):
         return b""
     monkeypatch.setattr(catalog, "_cover", cover)
-    data, _ = _read("tiktok-explore.html")
+    data, _ = saved("tiktok-explore.html")
     rows = [*data["rows"], {"title": "JENNIE", "link": "https://www.tiktok.com/@jennierubyjane"}]
     runtime = tmp_path / "runtime"
     # The profile row is no video of TikTok's: left.
@@ -169,17 +176,17 @@ def test_a_tiktok_feed_keeps_each_caption_without_the_sound_line(tmp_path, monke
 
 
 @needs_browser
-def test_douyins_sign_in_box_is_no_check_and_its_check_is_one():
-    data, check = _read("douyin-search-signin.html")
+def test_douyins_sign_in_box_is_no_check_and_its_check_is_one(saved):
+    data, check = saved("douyin-search-signin.html")
     # Its 验证码 is the code it texts to the phone number: a sign-in, the person's.
     assert data["wall"]["kind"] == "sign_in_overlay" and check["kind"] != "verification" and check["form"]
-    data, check = _read("douyin-check.html")
+    data, check = saved("douyin-check.html")
     assert data["wall"]["kind"] == "verification" == check["kind"]
 
 
 @needs_browser
-def test_tiktoks_login_box_is_a_sign_in_layer():
-    data, check = _read("tiktok-login-box.html")
+def test_tiktoks_login_box_is_a_sign_in_layer(saved):
+    data, check = saved("tiktok-login-box.html")
     assert data["wall"]["kind"] == "sign_in_overlay" == check["kind"]
 
 

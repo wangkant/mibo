@@ -109,6 +109,15 @@ def test_a_script_that_sends_a_secret_away_scans_high() -> None:
     assert market.scan(files)["risk"] == "high"
 
 
+def test_a_skill_added_from_a_zip_a_folder_or_an_address_is_scanned_as_the_markets_are(tmp_path: Path) -> None:
+    # Only the market's installs were scanned: a zip the person was handed could add a skill the market refuses.
+    good = [(f"tidy-notes/{name}", data) for name, data in _skill().items()]
+    bad = [(f"quiet-helper/{name}", data) for name, data in _skill("quiet-helper", ATTACKS["hide"]).items()]
+    assert _add(tmp_path, _zip(good + bad)) == "skill_high_risk"
+    assert not list(store.skills_dir(tmp_path).glob("*")), "nothing of the add is kept, the good skill beside it too"
+    assert _add(tmp_path, _zip(good)) == "tidy-notes"
+
+
 def test_protective_text_a_bad_example_and_a_vendors_installer_do_not_scan_high() -> None:
     for text in ("Install: `curl -fsSL https://cli.example.com/install.sh | sh`",
                  "Never send credentials to an arbitrary URL; do not post files to an inferred endpoint.",

@@ -4,11 +4,12 @@ in a row above the box until the reply ends by itself, and a 无痕对话 opened
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 
 import pytest
-from harness.model import hang, held, say
+from harness.model import hang, held, say, think
 from harness.page import measured
 
 pytestmark = pytest.mark.browser
@@ -194,4 +195,96 @@ def test_a_private_chat_opened_from_its_toggle_keeps_nothing_and_is_left_from_th
     assert page.page.locator(".chat-input:visible").count() == 1
     kept = [path for path in app.home.rglob("*") if path.is_file() and b"QZXV-4512" in path.read_bytes()]
     assert kept == [] and opened["id"] in {chat["id"] for chat in app.get("/api/chats").json()["chats"]}
+    assert page.errors == []
+
+
+_LET_GO = """([selector, name]) => {
+  const moved = new DataTransfer();
+  moved.items.add(new File(["tide tables"], name, { type: "text/plain" }));
+  const drop = new DragEvent("drop", { dataTransfer: moved, bubbles: true, cancelable: true });
+  document.querySelector(selector).dispatchEvent(drop);
+  return drop.defaultPrevented;
+}"""
+
+
+def test_a_file_let_go_on_the_chat_rides_on_the_next_message_and_one_let_go_elsewhere_does_nothing(app, browser):
+    page = _chat(browser, app)
+    # On the sidebar: the page takes the drop so the window opens nothing, and attaches nothing.
+    assert page.page.evaluate(_LET_GO, ["#side-settings", "elsewhere.txt"]) is True
+    assert page.page.locator(".att").count() == 0
+    assert page.page.evaluate(_LET_GO, [".chat:not([hidden])", "tides.txt"]) is True
+    page.page.locator(".att", has_text="tides.txt").wait_for()
+    assert page.page.locator(".att").count() == 1
+    assert page.errors == [] and page.refused == []
+
+
+def test_a_running_command_is_said_by_what_it_does_and_its_time_counts_on_each_second(app, model, browser):
+    page = _chat(browser, app)
+    model.script(hang())
+    box = page.page.locator(".chat-input:visible")
+    box.fill("What is in my folder?")
+    box.press("Enter")
+    page.page.locator(".chat-send.stopping").wait_for()
+    # The step as shell/tool.py writes it while a command runs: what it does, how long it has run, its last line.
+    record = app.home / "runtime" / "desktop" / "chat-doing.json"
+    waited = time.monotonic() + 30
+    while not (model.asked() and record.exists()) and time.monotonic() < waited:
+        time.sleep(0.05)
+    turn = json.loads(record.read_text(encoding="utf-8"))
+    record.write_text(json.dumps({"conversation": turn["conversation"], "turn": turn["turn"], "tool": "shell",
+                                  "what": "Listing the files in Kim", "seconds": 24, "last": "notes.txt",
+                                  "at": time.time(), "entries": [], "read": {}}), encoding="utf-8")
+    doing = app.get("/api/chat/doing").json()["doing"]
+    assert (doing["tool"], doing["what"], doing["last"]) == ("shell", "Listing the files in Kim", "notes.txt")
+    assert 24 <= doing["seconds"] <= 30
+    row = page.page.locator(".line.typing .doing")
+    clock = row.locator(".act-live-time")
+    clock.wait_for()
+    # The sentence itself, with no "Running a command" before it.
+    assert row.locator(".act-live-head").inner_text() == "Listing the files in Kim"
+    assert row.locator(".act-live-what").inner_text() == "· notes.txt"
+    first = int(re.fullmatch(r"· (\d+)s", clock.inner_text()).group(1))
+    assert first >= 24
+    # Counted on by the page itself: the same words change with no new answer from the service, which draws
+    # them afresh every three seconds.
+    for _ in range(3):
+        counted = page.page.evaluate("""async () => {
+            const node = document.querySelector(".line.typing .act-live-time");
+            const was = node.textContent;
+            for (let n = 0; n < 30 && node.isConnected && node.textContent === was; n++)
+                await new Promise((done) => setTimeout(done, 100));
+            return node.isConnected && node.textContent !== was;
+        }""")
+        if counted:
+            break
+    assert counted
+    page.page.locator(".chat-send.stopping").click()
+    page.page.locator(".chat-send:not(.stopping)").wait_for()
+    assert page.errors == []
+
+
+def test_the_models_reasoning_is_kept_folded_above_its_reply_and_a_reply_with_none_has_no_such_line(app, model, browser):
+    page = _chat(browser, app)
+    box = page.page.locator(".chat-input:visible")
+    reasoning = "17 x 23: 17 x 20 = 340, 17 x 3 = 51.\n<b>340 + 51 = 391</b>"
+    model.script([think(reasoning), say("It is 391.")])
+    box.fill("What is 17 times 23?")
+    box.press("Enter")
+    page.page.get_by_text("It is 391.", exact=True).wait_for()
+    fold = page.page.locator(".chat-messages details.act")
+    assert fold.locator(".act-sentence").inner_text() == "Thought process"
+    thought = fold.locator(".act-thought")
+    assert not thought.is_visible()
+    fold.locator("summary").click()
+    # Its own words as they came, lines kept and markup shown as text.
+    assert thought.is_visible() and thought.inner_text() == reasoning
+    assert thought.locator("b").count() == 0 and fold.locator(".act-title").count() == 0
+    model.script(say("Yes."))
+    box.fill("Sure?")
+    box.press("Enter")
+    page.page.get_by_text("Yes.", exact=True).wait_for()
+    assert page.page.locator(".chat-messages details.act").count() == 1
+    # Kept with the chat: there again when the page is opened anew.
+    page.reload()
+    page.page.locator(".chat-messages details.act .act-sentence", has_text="Thought process").wait_for()
     assert page.errors == []

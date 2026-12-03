@@ -679,17 +679,19 @@ window.paChat = (() => {
         const why = cut.signal.aborted ? String(cut.signal.reason) : "";
         // The service marks the message stopped once its reply has ended; a page process that hangs is not waited for.
         if (why) await Promise.race([stopping, new Promise((done) => setTimeout(done, 5000))]);
-        // Stopped: the words go back in the box, to edit and send again.
-        if (why === "stopped" && !parts.input.value && !held.seq && !jumping) {
-          parts.input.value = text;
-          grow();
-        }
         // A message the chat kept unanswered shows as kept, so it can be sent again after a reload too.
         let kept = null;
         try {
           kept = await history();
         } catch {
           // Not reachable: the notice below still offers to send it again.
+        }
+        // Stopped: the words go back in the box, to edit and send again. Only now, with nothing left to wait for
+        // before this send ends: put back sooner, an Enter on them would queue them behind the reply that was
+        // stopped, and a stopped reply holds the queue.
+        if (why === "stopped" && !parts.input.value && !held.seq && !jumping) {
+          parts.input.value = text;
+          grow();
         }
         const last = kept?.messages.findLast((item) => item.role === "user");
         if (last?.failed && last.text === text) showHistory(kept);

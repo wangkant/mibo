@@ -12,7 +12,6 @@ import threading
 import traceback
 
 import httpx
-import uvicorn
 
 from mibo import installed_browser, paths, roam, settingsfile, situation, welcome
 from mibo.panels import modelbar
@@ -35,7 +34,7 @@ class App:
         paths.use_home(home)
         self.workspace = welcome.Workspace(home)
         self.app = welcome.create_app(home, TOKEN, workspace=self.workspace)
-        self.server = uvicorn.Server(uvicorn.Config(self.app, host=welcome.PAGE_HOST, port=0, log_level="warning"))
+        self.server = welcome.page_server(self.app)
         self.url = ""
         self._thread: threading.Thread | None = None
 

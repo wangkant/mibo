@@ -84,7 +84,8 @@ window.paChatText = (() => {
   // opened as every link in the app opens and a bare address named by its site.
   function sayNode(text, links, say) {
     const node = el("div", "say rich");
-    node.innerHTML = MD.render(String(text || ""));
+    // A reply that is only a number and its full stop ("391.") is that number, not an empty numbered list.
+    node.innerHTML = MD.render(String(text || "").replace(/^(\s*\d+)([.)]\s*)$/, "$1\\$2"));
     const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
     const texts = [];
     while (walk.nextNode()) if (!walk.currentNode.parentNode.closest("pre")) texts.push(walk.currentNode);

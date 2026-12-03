@@ -22,6 +22,7 @@ window.paActivity = (() => {
     skill: '<path d="M6 3.5h8.5L19 8v11.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M14 3.5V8h5M8.5 12.5h7M8.5 16h4.5"/>',
     mcp: '<path d="M14.7 6.3a4 4 0 0 0-5.2 5.2l-5 5a1.5 1.5 0 0 0 2.1 2.1l5-5a4 4 0 0 0 5.2-5.2l-2.4 2.4-2.1-.4-.4-2.1z"/>',
     chats: '<path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/>',
+    think: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2V16h5v-.2c.1-.8.5-1.5 1.1-2A6 6 0 0 0 12 3z"/>',
     other: '<circle cx="12" cy="12" r="2.5"/>',
     chevron: '<path d="m9 6 6 6-6 6"/>',
   };
@@ -38,11 +39,26 @@ window.paActivity = (() => {
   }
 
   // ---- While it works
+  // How long a step has run: said by the service every few seconds, counted on here each second between.
+  const ticks = new WeakMap();
+  function tick(row, node, seconds, w) {
+    clearInterval(ticks.get(row));
+    if (!node) return;
+    const from = performance.now() - seconds * 1000;
+    const say = () => {
+      if (!node.isConnected) return clearInterval(ticks.get(row));
+      node.textContent = `· ${fill(w.elapsed, { t: clock((performance.now() - from) / 1000, w) })}`;
+    };
+    say();
+    ticks.set(row, setInterval(say, 1000));
+  }
+
   // The waiting row (chatthread.js typingRow): its dots give way to the step under way, its icon and words.
   function live(row, step) {
     const label = row?.querySelector(".doing");
     if (!label) return "";
     const w = paI18n.words("activity");
+    tick(row, null);
     row.querySelector(".act-live-icon")?.remove();
     // Before any step the reply is being written: the dots themselves. A round after a step is thinking.
     if (!step || (step.tool === "write" && !row.dataset.stepped)) {
@@ -60,8 +76,18 @@ window.paActivity = (() => {
       detail = task;
     }
     if (!w.live[kind] && what) [head, detail] = [what, ""];
-    label.replaceChildren(el("span", "act-live-head", head), ...(detail ? [el("span", "act-live-what", detail)] : []));
+    // A command is said by what it does (shell/words.py), a sentence of its own; then how long it has run and
+    // the last line it printed.
+    if (kind === "shell" && what) [head, detail] = [what, step.last ? `· ${step.last}` : ""];
+    const time = step.seconds == null ? null : el("span", "act-live-time");
+    label.replaceChildren(
+      el("span", "act-live-head", head),
+      ...(time ? [time] : []),
+      ...(detail ? [el("span", "act-live-what", detail)] : []),
+    );
     label.before(svg(ICONS[kind], "i act-live-icon"));
+    tick(row, time, step.seconds, w);
+    if (kind === "shell") return head;
     return detail ? `${head}：${detail}` : head;
   }
 
@@ -189,19 +215,35 @@ window.paActivity = (() => {
     return item;
   }
 
-  // Above the reply: null when it took no steps worth telling. The turn's changes to files are drawn under it.
+  // The model's own reasoning for the reply, where its service returned it (abilities.note_reasoning): the first
+  // line of the timeline, as plain text.
+  function thoughtNode(text, title) {
+    const item = el("li", "act-step act-think");
+    const mark = el("span", "act-mark");
+    mark.append(svg(ICONS.think));
+    const body = el("div", "act-body");
+    if (title) body.append(el("div", "act-title", title));
+    body.append(el("div", "act-thought", text));
+    item.append(mark, body);
+    return item;
+  }
+
+  // Above the reply: null when it took no steps worth telling and gave no reasoning. The turn's changes to files
+  // are drawn under it.
   function summary(item, opts = {}) {
     const trace = (item.trace || []).filter((step) => step && step.tool && !["write", "recall", "changes"].includes(step.tool));
-    if (!trace.length) return null;
+    const thought = String(item.thinking?.text || "");
+    if (!trace.length && !thought) return null;
     const w = paI18n.words("activity");
     const node = el("details", "act");
     const head = el("summary", "act-head");
-    const said = sentence(trace, w);
+    const said = trace.length ? sentence(trace, w) : w.thought;
     head.append(el("span", "act-sentence", said));
     if (item.took > 0) head.append(el("span", "act-took", fill(w.took, { t: clock(item.took, w) })));
     head.append(svg(ICONS.chevron, "i act-chevron"));
     const list = el("ol", "act-steps");
     const used = new Set();
+    if (thought) list.append(thoughtNode(thought, trace.length ? w.thought : ""));
     for (const step of trace) list.append(stepNode(step, item.sources || [], used, w, opts, said));
     node.append(head, list);
     // A question nobody answered in time ended its step (cardwait.py): 继续 under the latest reply asks again.

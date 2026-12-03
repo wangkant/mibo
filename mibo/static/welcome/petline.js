@@ -87,7 +87,7 @@
       }
       words = W.asked;
     } else if (doing && !QUIET.has(doing.tool)) {
-      const key = JSON.stringify([doing.tool, doing.what]);
+      const key = JSON.stringify([doing.tool, doing.what, doing.seconds != null, doing.last]);
       if (key !== drawn) {
         drawn = key;
         words = paActivity.live(open, doing) || "";

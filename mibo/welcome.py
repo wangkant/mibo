@@ -65,6 +65,11 @@ ERRORS = frozenset({
 PAGE_HOST = "127.0.0.1"
 # Seconds a start after a restore or a reset waits for the app before it to close.
 RESTART_WAIT_S = 60
+# Seconds a stop waits for the requests under way and for the connections to close (uvicorn's
+# timeout_graceful_shutdown, which waits without end when unset): what Windows gives an app to close
+# (WaitToKillAppTimeout, 5000 ms). On Windows the asyncio of Python 3.12 keeps counting a connection whose peer
+# reset it as it closed (a fetch the page aborted), so without the limit the server waits for it and the app never ends.
+STOP_S = 5
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
 FORWARDED = ("x-forwarded-host", "forwarded", "x-forwarded-for")
 
@@ -364,6 +369,13 @@ def _app_window(app: FastAPI, url: str, desktop: Path, hidden: bool) -> appwindo
     return window
 
 
+def page_server(app: FastAPI, port: int = 0):
+    """The server of the page: this computer's own address, and a stop that ends within STOP_S."""
+    import uvicorn
+    return uvicorn.Server(uvicorn.Config(app, host=PAGE_HOST, port=port, log_level="warning",
+                                         timeout_graceful_shutdown=STOP_S))
+
+
 def _serve_in_window(app: FastAPI, server, sockets: list, url: str, desktop: Path,
                      hidden: bool = False) -> None:
     """The page in its own window on this thread, the server behind it on another."""
@@ -488,7 +500,6 @@ def _show_running(args: argparse.Namespace, info: Path, refuse: Callable[[str], 
 
 def _serve(args: argparse.Namespace, home: Path, sockets: list[socket.socket], info: Path, lang: str) -> int:
     """The page on the socket bound, its link written to `info`, in its own window or the browser until closed."""
-    import uvicorn
     token = secrets.token_urlsafe(32)
     port = sockets[0].getsockname()[1]
     url = f"http://{PAGE_HOST}:{port}/#token={token}"
@@ -502,7 +513,7 @@ def _serve(args: argparse.Namespace, home: Path, sockets: list[socket.socket], i
         print(i18n.t("start.update", lang, **found), flush=True)
     app = create_app(home, token)
     app.state.relaunch = functools.partial(relaunch, home, args)
-    server = uvicorn.Server(uvicorn.Config(app, host=PAGE_HOST, port=port, log_level="warning"))
+    server = page_server(app, port)
     if windowed:
         _serve_in_window(app, server, sockets, url, home / "runtime" / "desktop", hidden=args.background)
         return 0

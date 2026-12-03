@@ -52,6 +52,8 @@
     "shellDeclined": "명령을 취소함",
     "skilled": "'{name}' 스킬을 사용함",
     "took": "{t}",
+    "elapsed": "{t}",
+    "thought": "생각 과정",
     "seconds": "{s}초",
     "minutes": "{m}분 {s}초",
     "more": "자세히",
@@ -2167,6 +2169,7 @@
     "errors": {
       "skill_bad_archive": "그 zip은 읽을 수 없거나 안전하지 않은 경로를 포함하고 있습니다.",
       "skill_too_large": "너무 커서 추가할 수 없습니다.",
+      "skill_high_risk": "안전 검사에서 고위험 내용이 발견되어 설치하지 않았습니다.",
       "skill_none_found": "SKILL.md가 있는 폴더가 없습니다.",
       "skill_exists": "같은 이름의 스킬이 이미 있습니다. 교체하려면 먼저 제거하세요.",
       "skill_builtin_name": "기본 제공 스킬이 이미 그 이름을 사용합니다.",

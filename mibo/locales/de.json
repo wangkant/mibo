@@ -52,6 +52,8 @@
     "shellDeclined": "Befehl abgebrochen",
     "skilled": "Den Skill „{name}“ verwendet",
     "took": "{t}",
+    "elapsed": "{t}",
+    "thought": "Gedankengang",
     "seconds": "{s} s",
     "minutes": "{m} min {s} s",
     "more": "Details",
@@ -2184,6 +2186,7 @@
     "errors": {
       "skill_bad_archive": "Diese ZIP-Datei ist nicht lesbar oder enthält unsichere Pfade.",
       "skill_too_large": "Zu groß zum Hinzufügen.",
+      "skill_high_risk": "Die Sicherheitsprüfung hat Inhalte mit hohem Risiko gefunden; daher wurde nichts installiert.",
       "skill_none_found": "Sie enthält keinen Ordner mit einer SKILL.md.",
       "skill_exists": "Ein Skill mit diesem Namen ist bereits vorhanden. Entfernen Sie ihn zuerst, um ihn zu ersetzen.",
       "skill_builtin_name": "Ein integrierter Skill hat bereits diesen Namen.",

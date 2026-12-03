@@ -17,6 +17,7 @@ from mibo import roam as roam_mod
 from mibo.library import PICTURE_MAX_BYTES, Library
 from mibo.settings import AgentSettings
 from mibo.textproc import _WEB_DESC_CLOSE
+from mibo.web import read as reading
 from mibo.web import sites
 
 try:
@@ -64,6 +65,14 @@ class FakeAgent:
 @pytest.fixture(autouse=True)
 def persona_clock(monkeypatch):
     monkeypatch.setenv("PERSONA_TZ_OFFSET_HOURS", "0")
+
+
+@pytest.fixture(autouse=True)
+def quick_looks(monkeypatch):
+    """The stand-in site draws at once: the looks that tell a page has settled come sooner, and a scrolled
+    screen is not waited on as a real site's is (fifteen seconds a list otherwise)."""
+    monkeypatch.setattr(reading, "POLL_S", 0.1)
+    monkeypatch.setattr(reading, "SCROLL_PAUSE_S", 0.2)
 
 
 def make(tmp_path: Path, agent: FakeAgent | None = None, *, site: Site | None = None, clock=None) -> roam_mod.Roam:

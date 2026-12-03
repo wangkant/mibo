@@ -262,9 +262,8 @@ class PetWindow:
         self._place_pet()
         self._on_ui(self._watch_window)
         self._pet.events.loaded.wait(within)
-        winforms.own_pages(self._pet, origin, self.open_link)
         # Files, links and words dropped on the pet reach its page (pet.js), which loads none of them.
-        self._on_pet(lambda: setattr(self._pet.native.browser.webview, "AllowExternalDrop", True))
+        winforms.own_pages(self._pet, origin, self.open_link)
         # Out of sight during games and fullscreen, from now on and at once if one is in front already.
         self._pet.events.loaded.wait(within)
         quiet.listen(self._quiet_changed)

@@ -203,15 +203,15 @@ async def _away(lookups, work):
         lookups.away_s, lookups.away_since = lookups.away(), None
 
 
-async def _progress(home, lookups, ing: str, lang: str) -> None:
-    """While a command runs, the waiting row says how long it has run and the last line it printed."""
+async def _progress(home, lookups, ing: str) -> None:
+    """While a command runs, the waiting row is told how long it has run and the last line it printed; the page
+    counts the seconds between two tellings itself."""
     from ..browsed import _ask
     while True:
         await asyncio.sleep(PROGRESS_S)
         now = await asyncio.to_thread(_ask, home, "GET", "/api/shell/running", 5) or {}
         if now.get("seconds"):
-            said = (f"{ing} · 已用时 {now['seconds']} 秒" if lang == "zh" else f"{ing} · {now['seconds']} s")
-            lookups.doing("shell", said + (f" · {now['last'][:60]}" if now.get("last") else ""))
+            lookups.doing("shell", ing, seconds=int(now["seconds"]), last=str(now.get("last") or "")[:60])
 
 
 def _trace(lookups, said: str, cmd: str, shown: str, status: str, code: str = "") -> None:
@@ -351,7 +351,7 @@ async def use(agent, args: dict, lookups) -> str:
     limit = int(seconds) if isinstance(seconds, int) and not isinstance(seconds, bool) else 60
     # A command taken from material the turn read, or one that runs a script written from it, is asked (crossing.py).
     from_outside = lookups.crossing.verbatim(command, lookups.said) or lookups.crossing.runs_written(command)
-    ticker = asyncio.create_task(_progress(home, lookups, ing, lang))
+    ticker = asyncio.create_task(_progress(home, lookups, ing))
     try:
         outcome = await _away(lookups, asyncio.to_thread(
             _ask, home, "POST", "/api/shell/do", 3 * WAIT_S + 300 + 60,

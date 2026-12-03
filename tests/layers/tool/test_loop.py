@@ -3,6 +3,7 @@ errors and reminders, the ceilings, and a stop."""
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import io
 import json
@@ -11,13 +12,14 @@ import time
 from itertools import pairwise
 from pathlib import Path
 
+import httpx
 import pytest
 from harness.model import call, fail, hang, say, tokens
 from harness.page import measured
 from harness.turn import run_turn
 from PIL import Image
 
-from mibo import acting, character, loop
+from mibo import acting, character, loop, welcome
 from mibo.review import Verdict
 from mibo.shell import tool as shell_tool
 from mibo.shell.grants import Grants
@@ -287,6 +289,24 @@ def test_a_stop_pressed_before_the_reply_can_be_stopped_is_asked_again(app, monk
     assert app.get("/api/chat/doing").json()["busy"] is False
 
 
+def test_closing_the_app_with_a_reply_under_way_ends_within_the_stop_time(app):
+    # Nothing answers the model, so the request under way never ends by itself: the server stops waiting at STOP_S.
+    app.model.script(hang())
+
+    def send() -> None:
+        with contextlib.suppress(httpx.HTTPError):
+            app.post("/api/chat", {"text": "Plan the weekend", "chat": "main", "attachments": []})
+
+    threading.Thread(target=send, daemon=True).start()
+    for _ in range(200):
+        if app.model.asked():
+            break
+        time.sleep(0.05)
+    began = time.monotonic()
+    app.close()
+    assert welcome.STOP_S <= time.monotonic() - began < welcome.STOP_S + 10
+
+
 def test_a_stop_that_arrives_before_its_message_waits_for_the_reply_and_stops_it(app):
     # On a slow computer the page's stop can be handled before the message it was pressed for has been taken in.
     stopped: dict = {}
@@ -319,3 +339,16 @@ def test_a_nested_object_or_list_sent_as_json_text_is_taken_as_it():
     assert loop.invalid(sent, schema) == ({"arguments": {"q": "tide"}, "paths": ["a.txt"]}, "")
     assert loop.invalid(json.dumps({"arguments": "tide"}), schema) == (
         {}, "Error: invalid arguments: arguments must be an object")
+
+
+def test_a_step_that_says_how_long_it_has_run_is_written_with_that_time(tmp_path):
+    record = tmp_path / "chat-doing.json"
+    lookups = loop.ChatLookups(record, "c1")
+    lookups.doing("shell", "Listing the files in Kim")
+    assert "seconds" not in json.loads(record.read_text(encoding="utf-8"))
+    lookups.doing("shell", "Listing the files in Kim", seconds=24, last="notes.txt")
+    seen = json.loads(record.read_text(encoding="utf-8"))
+    assert (seen["tool"], seen["what"], seen["seconds"], seen["last"]) == (
+        "shell", "Listing the files in Kim", 24, "notes.txt")
+    # The words stay the step's own: the time is not written into them.
+    assert lookups.trace == []

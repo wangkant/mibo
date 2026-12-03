@@ -249,12 +249,13 @@ class ChatLookups:
                 shown.append(source)
         return shown[:4]
 
-    def doing(self, tool: str, what: str = "") -> None:
+    def doing(self, tool: str, what: str = "", *, seconds: int | None = None, last: str = "") -> None:
         """The step under way: "recall", "search", "read", "pick" or "write".
-        Searches, reads and picks stay in the trace under the reply."""
+        Searches, reads and picks stay in the trace under the reply. A step that says how long it has run
+        (`seconds`, and the last line it printed) has that time counted on by the page."""
         if tool in _TRACED:
             self.trace.append({"tool": tool, "what": what})
-        self._write({"tool": tool, "what": what})
+        self._write({"tool": tool, "what": what, **({} if seconds is None else {"seconds": seconds, "last": last})})
 
     def note(self, entry: dict) -> None:
         """A call's activity entry, kept for the reply and shown while the turn runs."""

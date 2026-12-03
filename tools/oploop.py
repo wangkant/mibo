@@ -54,7 +54,6 @@ class Run:
         import os
 
         import scratchhome
-        import uvicorn
         from everyday import no_windows
 
         from mibo import abilities, paths, situation, welcome
@@ -83,7 +82,7 @@ class Run:
         roam.Roam.loop = consolidate.Consolidation.loop_memory = idle
         no_windows()
         self.app = welcome.create_app(home, TOKEN, workspace=welcome.Workspace(home))
-        self.server = uvicorn.Server(uvicorn.Config(self.app, host=welcome.PAGE_HOST, port=port, log_level="warning"))
+        self.server = welcome.page_server(self.app, port)
         sock = welcome._listen(port)
         self.url = f"http://{welcome.PAGE_HOST}:{port}"
         atomic_write_text(home / "runtime" / "desktop" / "welcome.json",

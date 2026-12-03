@@ -642,6 +642,17 @@
     }
     renderSide();
   });
+  // A file let go anywhere but on a chat (chat.js takes files there) does nothing: without this the window
+  // would try to open it, which the app refuses (window/winforms.py), and the pointer would promise a drop.
+  // Text dragged within the page is left alone.
+  for (const type of ["dragover", "drop"]) {
+    window.addEventListener(type, (event) => {
+      if (event.defaultPrevented || ![...(event.dataTransfer?.types || [])].includes("Files")) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+    });
+  }
+
   // Coming to the front, the window hands focus to the first control it finds: a ring nobody asked for.
   // A button that gets focus in that moment, with no key pressed, lets it go.
   let arrived = performance.now();

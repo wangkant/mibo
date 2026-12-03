@@ -179,3 +179,9 @@ def test_headings_quotes_and_rules_are_drawn_and_a_line_of_dashes_is_a_rule(app,
     # No blank lines between the blocks: the drawn reply is as tall as its blocks.
     assert "\n\n" not in _html(blocks)
     assert page.errors == []
+
+
+def test_a_reply_that_is_only_a_number_and_a_full_stop_shows_as_written(app, browser):
+    _, (number, listed) = _replies(browser, app, "391.", "1. first\n2. second")
+    assert number.inner_text() == "391." and number.locator("ol").count() == 0
+    assert listed.locator("ol > li").count() == 2

@@ -52,6 +52,8 @@
     "shellDeclined": "Commande annulée",
     "skilled": "A utilisé la compétence « {name} »",
     "took": "{t}",
+    "elapsed": "{t}",
+    "thought": "Raisonnement",
     "seconds": "{s} s",
     "minutes": "{m} min {s} s",
     "more": "Détails",
@@ -2186,6 +2188,7 @@
     "errors": {
       "skill_bad_archive": "Ce zip est illisible ou contient des chemins non sûrs.",
       "skill_too_large": "Trop volumineux pour être ajouté.",
+      "skill_high_risk": "Le contrôle de sécurité a trouvé du contenu à haut risque ; il n'a pas été installé.",
       "skill_none_found": "Il ne contient aucun dossier avec un SKILL.md.",
       "skill_exists": "Une compétence de ce nom existe déjà. Retirez-la d'abord pour la remplacer.",
       "skill_builtin_name": "Une compétence intégrée porte déjà ce nom.",
