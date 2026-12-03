@@ -250,8 +250,16 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
 
     def _resting(self) -> bool:
         """Whether its page should rest now: the window is out of sight and the page came up (it asked for the
-        frame), so it rests with its bar drawn and never before it loaded."""
-        return self._out and self._frame_seen.is_set()
+        frame, and pywebview's own script is in it), so it rests with its bar drawn and never before it loaded. A
+        page that rests sooner never finishes pywebview's script, and everything it is told waits out pywebview's
+        twenty seconds and is lost."""
+        return self._out and self._frame_seen.is_set() and self._window.events.loaded.is_set()
+
+    def _page_loaded(self) -> None:
+        """pywebview's script is in the page: one that asked for the frame while out of sight may rest now.
+        pywebview calls this on a thread of its own just before the event reads as set."""
+        self._window.events.loaded.wait(SHOWN_WITHIN)
+        self._match()
 
     def _away(self, out: bool) -> None:
         """The window went out of sight (to the notification area, hidden behind the pet, minimized) or is
@@ -660,6 +668,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         events.maximized += self._sized(False, True)
         if windows:
             events.before_show += self._before_show
+            events.loaded += self._page_loaded
 
     def _ready(self, webview, windows: bool) -> None:
         """On a thread of its own once the toolkit runs: the window counts as opened, or is closed."""

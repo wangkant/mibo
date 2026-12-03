@@ -373,6 +373,7 @@
   // Where everything is: the chat beside the page or over it, the chip and the run in its box, the WebView.
   function layout() {
     narrow = stage.clientWidth - BESIDE < PAGE_LEAST;
+    const was = beside;
     beside = !pane.hidden && Boolean(chatNow()) && (wanted ?? !narrow);
     document.body.classList.toggle("beside", beside);
     document.body.classList.toggle("beside-over", beside && narrow);
@@ -384,6 +385,11 @@
     run.draw(beside);
     if (rows.length) drawSuggest();
     place();
+    // The chat set beside a page shows its newest message (chat.js): a link pressed in it had been brought to the
+    // middle of the view, and the narrow column would open on what stood above it.
+    if (beside && !was) chatNow().dispatchEvent(new Event("pa-beside"));
+    // The page over the whole chat: a video playing there is out of sight (findcard.js).
+    window.paPlayers?.covered(!pane.hidden && !beside);
   }
   function setBeside(on) {
     wanted = on;
@@ -484,6 +490,12 @@
     post("browser/do", { action: "hide" });
     front(false);
   }
+  // Settings takes the stage however it was opened (the sidebar, the pet's menu, a link in a chat): the page goes
+  // behind its chip. A site's own view is drawn over everything in this page, so Settings under it is not seen.
+  const setupView = document.getElementById("setup-view");
+  new MutationObserver(() => {
+    if (!setupView.hidden && !pane.hidden) hide();
+  }).observe(setupView, { attributes: true, attributeFilter: ["hidden"] });
 
   function words() {
     for (const name of ["back", "forward", "minimize", "close"]) icon(buttons[name], name);
@@ -582,11 +594,11 @@
     drawStrip(state);
     words();
   };
-  // The sidebar while a page is in front: Settings needs the stage, so the page goes behind its chip; a chat,
-  // or a new one, shows beside the page (not the sidebar's own fold button).
+  // The sidebar while a page is in front: a chat, or a new one, shows beside the page (not the sidebar's own fold
+  // button, and not Settings, which takes the stage: above).
   document.getElementById("side")?.addEventListener("click", (event) => {
-    if (!event.isTrusted || pane.hidden || !event.target.closest("button") || event.target.closest("#side-toggle")) return;
-    if (event.target.closest("#side-settings")) return hide();
+    if (!event.isTrusted || pane.hidden || !event.target.closest("button")
+        || event.target.closest("#side-toggle, #side-settings")) return;
     wanted = true;
     setTimeout(layout);
   }, true);

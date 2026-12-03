@@ -17,6 +17,9 @@ class Shown:
     def __init__(self, log: list, name: str = "main") -> None:
         self.log = log
         self.native = types.SimpleNamespace(browser=types.SimpleNamespace(webview=name))
+        # pywebview's own script is in the page (events.loaded), unless a test clears it.
+        self.events = types.SimpleNamespace(loaded=threading.Event())
+        self.events.loaded.set()
 
     def evaluate_js(self, script: str) -> None:
         self.log.append(("told", self.native.browser.webview, script))
@@ -65,6 +68,23 @@ def test_a_window_put_away_rests_its_page_once_the_page_came_up(log, tmp_path) -
     assert log == [("hide",), ("rest", "main")]
     assert app.show() is True
     assert log[2:] == [("wake", "main"), ("show",)], "the page wakes before the window shows"
+
+
+def test_a_page_pywebview_has_not_finished_loading_does_not_rest_and_hears_what_it_is_told(log, tmp_path) -> None:
+    # A page suspended before pywebview's script is in never finishes it: every script for it then waits out
+    # pywebview's twenty seconds and is lost.
+    app = _app(log, tmp_path)
+    app._window.events.loaded.clear()
+    app.hide()
+    app.frame_seen()
+    _settled()
+    assert log == [("hide",)]
+    app._tell(app._window, "early()")
+    _settled()
+    assert log[1:] == [("told", "main", "early()")], "told at once, not kept for a wake"
+    app._window.events.loaded.set()
+    app._page_loaded()
+    assert log[2:] == [("rest", "main")]
 
 
 def test_what_the_page_is_told_at_rest_is_told_in_order_when_it_wakes(log, tmp_path) -> None:

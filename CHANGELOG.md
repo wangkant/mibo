@@ -97,6 +97,11 @@ The character's instructions put getting a task done first. Changes below follow
 
 ### Fixes
 
+- The app started from the installer's last page closed at once with "WinError 448" when its data folder was a junction (Windows). Setup, built with Inno Setup 6.7, passed Windows' guard against junctions on to the app it started; the guard is now off for this per-user Setup, which asks before it runs as an administrator, as VS Code's user installer does.
+- Settings chosen from the pet's menu, or from a link in a chat, opened under a web page that was in front, so nothing seemed to happen. Settings now takes the stage however it is opened, and the page waits behind its chip.
+- After a web page opened beside the chat, the chat could stand in the middle of the conversation: a link pressed in the chat had been brought to the middle of the view, and the narrow column opened on what stood above it. The chat set beside a page now shows its newest message, stays there as pictures and cards arrive, and leaves the end only when you scroll up.
+- A video playing in the chat or in the finds went on playing after a web page covered it or the window was put away. It now stops at once then, and after ten seconds less than half in view: YouTube's player pauses where it is, the other sites' players are folded away.
+- With the pet shown, what the app told its window in the first seconds after a start was lost (Windows): the window's page was put to rest before it had finished loading. It now rests only once loaded.
 - Closing Mibo just as a page read was starting the installed browser could leave it running with no window (Windows). The browser's start is now finished and stopped before the app exits.
 - Reading a signed-in site's feed in the background stopped for the rest of the session once a page out of sight did not answer a scroll. Such a page is now scrolled by script, a page that stops answering ends the read with what was seen, and one site's failed read no longer stops the others.
 - A Douyin video played on a card drew as a phone page in the corner of its frame, with a scroll bar. Douyin's player is now laid out at its desktop width and drawn at the card's.

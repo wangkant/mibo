@@ -26,6 +26,9 @@ class Event:
     def wait(self, timeout: float | None = None) -> bool:
         return self._flag.wait(timeout)
 
+    def is_set(self) -> bool:
+        return self._flag.is_set()
+
     def fire(self) -> None:
         for handler in self.handlers:
             handler()

@@ -59,11 +59,36 @@ window.paFindCard = (() => {
   // Told when it is folded away, scrolled out of view or the page is put away; the feed keeps the longest.
   const players = new Map();
   const tellAll = () => players.forEach((tell) => tell());
+  // A video nobody can see stops playing: at once when the page is put away or a web page covers the chat (MDN's
+  // Page Visibility guide: "it can pause the video when the user puts the tab into the background"), and once it
+  // has been less than half in view for AWAY_MS. Half is the share ad measurement counts as seen (Google Ad
+  // Manager, "50% of the ad's pixels must be visible"); how long out of view is long is this app's own choice.
+  const SEEN = 0.5;
+  const AWAY_MS = 10000;
+  const hushes = new Map();
+  const away = new Map();
+  const hushAll = () => [...hushes.values()].forEach((hush) => hush());
   const offView = new IntersectionObserver((entries) => {
-    for (const entry of entries) if (!entry.isIntersecting) players.get(entry.target)?.();
+    for (const entry of entries) {
+      const node = entry.target;
+      if (!entry.isIntersecting) players.get(node)?.();
+      // Of the card, or of the view when the card is the taller.
+      const most = Math.min(entry.boundingClientRect.height, entry.rootBounds?.height ?? Infinity);
+      const seen = most > 0 && entry.intersectionRect.height / most >= SEEN;
+      if (seen) {
+        clearTimeout(away.get(node));
+        away.delete(node);
+      } else if (!away.has(node)) away.set(node, setTimeout(() => hushes.get(node)?.(), AWAY_MS));
+    }
+  }, { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) return;
+    tellAll();
+    hushAll();
   });
-  document.addEventListener("visibilitychange", () => document.hidden && tellAll());
   addEventListener("pagehide", tellAll);
+  // A web page in front covers the whole chat (browse.js): its videos are out of sight though the page is not.
+  window.paPlayers = { covered: (on) => on && hushAll() };
   // A video playing on find `node` stops, and how long it ran is told.
   function stop(node) {
     node.querySelector(".player")?.remove();
@@ -243,16 +268,30 @@ window.paFindCard = (() => {
         if (frame.isConnected) return;
         ran.stop();
         players.delete(node);
+        hushes.delete(node);
+        clearTimeout(away.get(node));
+        away.delete(node);
         offView.unobserve(node);
       });
       offView.observe(node);
-      // 收起 sits on the card's own line under the video, never over the site's player.
-      const close = button("player-close", "", () => {
+      // The player gone, the card as it was before play.
+      const fold = () => {
         player.remove();
         close.remove();
         players.get(node)?.();
         node.classList.remove("is-playing");
+      };
+      // 收起 sits on the card's own line under the video, never over the site's player.
+      const close = button("player-close", "", () => {
+        fold();
         node.querySelector(".play, .find-play")?.focus();
+      });
+      // Out of sight: YouTube's player pauses where it is, by the command its own API sends (pauseVideo); the
+      // other sites' players document no way to pause from outside, so theirs is folded away as 收起 does.
+      hushes.set(node, () => {
+        if (!youtube) return fold();
+        frame.contentWindow?.postMessage(
+          JSON.stringify({ event: "command", func: "pauseVideo", args: [], id: 1, channel: "widget" }), src.origin);
       });
       close.append(svg(I.shrink), el("span", "", say("collapse")));
       const laid = LAID[src.hostname];

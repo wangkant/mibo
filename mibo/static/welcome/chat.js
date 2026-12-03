@@ -106,9 +106,15 @@ window.paChat = (() => {
     parts.messages.setAttribute("role", "log");
     column.append(parts.messages);
     parts.scroll.append(column);
+    // Only the person scrolling up leaves the end, as use-stick-to-bottom has it (isScrollingUp). A scroll the
+    // browser makes itself when the thread is laid out anew (scroll anchoring, as the chat goes beside a page and
+    // its text wraps taller) comes before the ResizeObserver below and moves down, away from the end, not up.
+    let lastTop = 0;
     parts.scroll.addEventListener("scroll", () => {
       const box = parts.scroll;
-      atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < END_PX;
+      if (box.scrollHeight - box.scrollTop - box.clientHeight < END_PX) atEnd = true;
+      else if (box.scrollTop < lastTop) atEnd = false;
+      lastTop = box.scrollTop;
       finds.closeMenus();
     });
 
@@ -432,8 +438,14 @@ window.paChat = (() => {
     }
     // Something above grew after it was drawn: the end stays in sight only if it was.
     const keepEnd = () => atEnd && toBottom();
-    // The same when the thread's own box changes size: the window, the chat set beside a page, the box growing.
-    new ResizeObserver(keepEnd).observe(parts.scroll);
+    // The same when the thread's own box changes size (the window, the chat set beside a page, the box growing) and
+    // when what it holds does (a picture or a card that comes late, text wrapping anew), as use-stick-to-bottom
+    // watches both the scroller and its content.
+    const sized = new ResizeObserver(keepEnd);
+    sized.observe(parts.scroll);
+    sized.observe(column);
+    // Set beside a web page (browse.js): the newest message, wherever the thread stood.
+    root.addEventListener("pa-beside", toBottom);
 
     // ---- Messages
     // `loading`: drawn as part of a whole history, which reports to the shell once at its end.

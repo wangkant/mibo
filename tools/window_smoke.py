@@ -166,6 +166,19 @@ def main(argv: list[str] | None = None) -> int:
             while time.time() < deadline and not served:
                 time.sleep(0.3)
             check("the page in the window called the local API under its own policy", bool(served), served)
+            if sys.platform == "win32":
+                # The app starts as the pet alone, its window out of sight and its page at rest, where it runs no
+                # script: once the pet stands, the walk brings the window up as a press on the pet does.
+                deadline = time.time() + 30
+                while time.time() < deadline and seen["app"]._pet is not None and not getattr(
+                        seen["app"], "_pet_hwnd", 0):
+                    time.sleep(0.2)
+                seen["app"].show()
+                deadline = time.time() + 20
+                while time.time() < deadline and seen["app"].hidden:
+                    time.sleep(0.2)
+                check("the pet opens the window",
+                      not seen["app"].hidden and until("document.visibilityState === 'visible'", 20) is True)
             if "unsafe-eval" in str(js("1 + 1")):
                 policy["widened"] = True
                 # A new query makes this a real load; the same address would only move within the page.
@@ -178,13 +191,6 @@ def main(argv: list[str] | None = None) -> int:
             check("a new home opens on the first run", until(f"{VISIBLE}('onboard-view')", 30) is True)
             bar = "document.body.classList.contains('frameless') && !document.getElementById('window-controls').hidden"
             if sys.platform == "win32":
-                # The app starts as the pet alone; double-clicking it opens the window, as here.
-                seen["app"].show()
-                deadline = time.time() + 20
-                while time.time() < deadline and seen["app"].hidden:
-                    time.sleep(0.2)
-                check("the pet opens the window",
-                      not seen["app"].hidden and until("document.visibilityState === 'visible'", 20) is True)
                 # On Windows the window has no title bar: the page is the bar and holds its buttons.
                 check("the window has no title bar and the page draws the bar",
                       seen["app"].frameless is True and until(bar, 20) is True, js(bar))
