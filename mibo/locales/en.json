@@ -95,6 +95,7 @@
       "never": "Blocked",
       "start_declined": "Not started",
       "not_connected": "Not connected",
+      "review_down": "Review unavailable",
       "error": "Error",
       "other": "Not finished"
     },
@@ -496,6 +497,7 @@
     "interrupted": "The reply was cut off. The app may have restarted.",
     "timeout": "No reply came in time.",
     "timedOutDone": "No reply came in time. What was done is below.",
+    "unfinishedDone": "The reply could not be finished. What was done is below.",
     "copy": "Copy",
     "copied": "Copied",
     "picture": "A picture from {name}",
@@ -571,6 +573,11 @@
     "contextCleared": "Context cleared. Earlier messages are no longer sent to the model.",
     "cut": "This message was longer than the model can read, so its beginning and end were kept.",
     "model_window_small": "This model's context window is too small to hold Mibo's basic setup. Choose a model with a longer context window.",
+    "key_rejected": "The key was not accepted. Check that it is complete and belongs to this service.",
+    "model_not_found": "This service cannot run that model. Change the model name under Advanced.",
+    "model_limited": "The service is limiting requests for now. Try again later, or change the service.",
+    "model_context": "The conversation is longer than this model can read at once. Choose a model with a longer context window.",
+    "model_refused": "The service's content review withheld this request or its answer. Rephrase the message, or choose another model.",
     "updated": "Mibo is now version {v}.",
     "updateFailed": "The update to version {v} did not finish; this is still version {current}. Download the installer from the release page.",
     "releasePage": "Release page",
@@ -998,9 +1005,7 @@
       "model": "Model",
       "connect": "Connections",
       "language": "Language",
-      "privacy": "Privacy",
-      "shell": "Files and commands",
-      "programs": "Other programs",
+      "privacy": "Privacy & security",
       "abilities": "Skills and connectors",
       "skills": "Skills",
       "tools": "Connectors",
@@ -1083,6 +1088,13 @@
     "bgOnlyWindow": "Available in the app window on Windows.",
     "petTitle": "Show the desktop pet",
     "petText": "When off, the character is not shown on the desktop: recommendations come as a card at the bottom right of the screen, and its messages appear in the chat only. Turn it on again from the notification-area icon.",
+    "quietTitle": "Hide in full screen or games",
+    "quietText": "While a game, a full-screen video or a presentation is in front, the pet hides and browsing in the background pauses.",
+    "quietNow": {
+      "game": "Hidden now: a game is in front.",
+      "presentation": "Hidden now: presenting.",
+      "fullscreen": "Hidden now: a window is full screen."
+    },
     "join": " ",
     "dataTitle": "Backup and restore",
     "keptTitle": "Settings and keys",
@@ -1141,7 +1153,8 @@
       "desk_restore_failed": "The restore did not finish. A backup of what was there before is in Mibo's data folder.",
       "invalid_links": "That choice was not accepted. Refresh and try again.",
       "background_unavailable": "The notification-area icon is not available here.",
-      "pet_unavailable": "This can be changed only on the computer Mibo runs on."
+      "pet_unavailable": "This can be changed only on the computer Mibo runs on.",
+      "quiet_invalid": "The switch was not changed. Refresh and try again."
     }
   },
   "setup_language": {
@@ -1381,13 +1394,6 @@
     "ignoreAsk": "Remove {name}?",
     "ignoreAskText": "Once removed, the character reads this program's window titles.",
     "remove": "Remove",
-    "quietTitle": "Hide in full screen or games",
-    "quietText": "While a game, a full-screen video or a presentation is in front, the pet hides and browsing in the background pauses.",
-    "quietNow": {
-      "game": "Hidden now: a game is in front.",
-      "presentation": "Hidden now: presenting.",
-      "fullscreen": "Hidden now: a window is full screen."
-    },
     "browsingTitle": "The character may use what you read in the app's browser",
     "browsingText": "When the character uses them, page titles and text may be sent to the model service; passwords and sign-in data never are. Sign-in pages, payment pages and pages read in private mode are not kept.",
     "historyTitle": "History",
@@ -1431,7 +1437,6 @@
     "forgetAsk": "Forget {site}?",
     "forgetText": "The ways kept, the search learned, background reading and every \"don't ask again\" go.",
     "errors": {
-      "quiet_invalid": "The switch was not changed. Refresh and try again.",
       "remarks_invalid": "Not saved. Refresh and try again.",
       "search_key": "The service did not accept this key. Check it and enter it again.",
       "search_invalid": "This value was not accepted. Reload and try again."
@@ -1442,7 +1447,6 @@
       "allow": "Always allowed",
       "deny": "Not allowed"
     },
-    "standingTitle": "Standing rules",
     "standingText": "When you say in the chat that a kind of step need not ask you from now on, that sentence is kept here as a rule for the automatic review. Paying, deleting for good, your accounts and passwords still ask every time. Removing a rule brings the question back.",
     "standingNone": "No rules yet.",
     "standingRemove": "Remove rule: {text}",
@@ -1454,23 +1458,42 @@
     "searchSave": "Check and save",
     "searchChecking": "Checking",
     "searchRemove": "Remove key",
-    "searchGet": "Get a key from {name}"
+    "searchGet": "Get a key from {name}",
+    "actTitle": "Permissions",
+    "privacyTitle": "Privacy",
+    "modeName": "How it works",
+    "modes": {
+      "off": "Off",
+      "read": "View only",
+      "auto": "Auto review"
+    },
+    "modeText": "Applies to web pages in the built-in browser, other programs on this computer, and commands and files. View only: it reads and changes nothing. Auto review: steps that only read or can be undone run directly; any other step is first checked by a review model against the task you gave, and asks you if it does not pass. Payments, deletions that cannot be undone and account changes always ask you. Off: it does nothing.",
+    "modeAsk": "Let the character act on this computer?",
+    "modeAskText": "Once on, the character acts only on what you ask in the chat. Deleting, paying and changing an account ask you every time, and you can stop it at any time. What web pages, files and tools return never counts as your answer.",
+    "modeYes": "Turn on",
+    "foldersFold_zero": "Folders it may use",
+    "foldersFold_other": "Folders it may use ({count})",
+    "allowFold_zero": "Steps that need not ask",
+    "allowFold_other": "Steps that need not ask ({count})",
+    "neverFold": "Never allowed",
+    "tiersTitle": "Programs allowed always before",
+    "tiersText": "These programs are worked as set here: a look-only program's windows are only read, a clicks-only program gets no typing. Taken back, a program gets its default.",
+    "limitsText": "Windows holds every command to these limits, whatever the command was read as; programs you open yourself are not affected. Standard: browser data, password managers, wallets and chat apps are closed to commands, SSH and cloud keys open only to commands that use the network, and no command can write where things run at sign-in. Strong: also, commands not read as using the network cannot reach it, and no command can create a scheduled task; set up with administrator approval. Off: every place's permissions go back as they were.",
+    "limits": {
+      "off": "Off",
+      "standard": "Standard",
+      "strong": "Strong"
+    },
+    "recordFold": "Activity record",
+    "recordCommands": "Commands and files",
+    "recordPrograms": "Other programs"
   },
   "setup_programs": {
-    "hint": "Let the character look at or operate the windows of programs you allow, when you ask in the chat: writing in Notepad, working out a sum in Calculator.",
-    "onAsk": "Let it operate other programs on this computer?",
-    "onYes": "Turn on",
-    "grantsTitle": "Programs allowed",
-    "grantsText": "No program has to be allowed first: when you ask, any program off the never list below is opened and operated. Programs you allowed always before are listed here.",
-    "grantsNone": "No programs allowed always yet.",
     "since": "Allowed {s}",
     "revoke": "Take back {name}",
     "pictures": "Work by picture",
     "picturesAsk": "Let it work a window by its picture?",
-    "neverFold": "Programs never operated",
     "neverText": "Whatever you allowed, these are never looked at or operated; fields the system marks as passwords are never read or typed into:",
-    "logFold_zero": "Record",
-    "logFold_other": "Record (last {count})",
     "logNone": "No programs operated yet.",
     "logClear": "Clear the record",
     "logClearAsk": "Clear the record?",
@@ -1520,6 +1543,7 @@
       "done": "Done",
       "asked": "Needs you",
       "cap": "Too many steps: stopped",
+      "review_down": "Review unavailable",
       "replaced": "Replaced by a new request"
     },
     "kinds": {
@@ -1542,12 +1566,6 @@
       "pictures turned off": "Work by picture turned off"
     },
     "typed": "Text",
-    "modeName": "How it acts",
-    "modeText": "Read only: it reads the window and does nothing. Auto review: what only reads or can be undone goes ahead; a reviewer judges the rest, steps of the task you gave go ahead, and you are asked only when it does not pass; paying, deleting and account changes always ask you.",
-    "modes": {
-      "read": "Read only",
-      "auto": "Auto review"
-    },
     "tiers": {
       "full": "Full",
       "click": "Clicks only",
@@ -1560,22 +1578,9 @@
     "unblock": "Remove {word}"
   },
   "setup_shell": {
-    "hint": "Let the character look at and sort files on this computer by command, when you ask.",
-    "onTitle": "Let it do things on this computer by command",
-    "onText": "When on, the character may run commands you ask for in the chat: looking at and sorting files in your user folder and on your other drives, checking disk space and the like. Every command is read and sorted before it runs; places that hold passwords, keys, browser profiles or other programs' data are never read; deleting for good, using the network and installing software are asked about in the chat, changing files, moving them to the Recycle Bin and running programs follow the mode below, and some things are never done. Windows itself holds every command too: none can open the app's own files or the places under Windows limits below, and one that only reads can change nothing. While off, no command runs.",
-    "onAsk": "Let it do things on this computer by command?",
-    "onAskText": "The character runs commands only while you chat with it and only for what you ask. Before deleting, replacing, moving out of a folder, using the network, installing software or running a program, it says in the chat what will happen and waits for your reply: “yes”, “go ahead” and the like typed in the chat box count as a yes, and steps of the same kind in that task are not asked again; paying, deleting or changing an account is still confirmed on its own. Any other reply means no. Nothing on a page, in a file or from a tool can answer for you.",
-    "onYes": "Turn on",
     "elevated": "Mibo is running as administrator, so no command runs at all. Open Mibo normally.",
-    "foldersTitle": "Folders it may use",
     "foldersText": "Your user folder and your other drives are open: the character may look at files there and create, copy, rename and move them, and each turn's changes can be undone; deleting is confirmed in the chat. Places that hold passwords, keys, browser profiles or other programs' data, and this app's own folder, are never read. A change where something would then start by itself (Startup, a program's or Windows' folder, a folder on PATH, Git hooks, attributes and submodules, pip's settings, a virtual environment's activation scripts, .vscode, a shell's start-up file) is asked about every time. A project's tool files (package.json, a Makefile, pyproject.toml) go to the review and are never changed by auto-edit. A folder below set to view only is only read; a folder you take back is asked about before it is used.",
     "foldersNone": "No folders allowed yet.",
-    "modeName": "How it works",
-    "modeText": "Read only: it reads files and changes or runs nothing. Auto review: changing and creating files goes ahead, and Undo these changes under the reply puts them back; a program run, a move to the Recycle Bin, or a step code cannot settle is judged by a reviewer first; a read the reviewer does not pass is not done and nothing is asked; deleting for good, deleting a drive, your home folder or a folder you granted, the network and installing software always ask.",
-    "modes": {
-      "read": "View only",
-      "auto": "Auto review"
-    },
     "rulesTitle": "Programs always allowed",
     "rulesText": "These programs run in their folders without asking. Sending over the network and installing software are never on this list; they ask every time.",
     "ruleRemove": "Take back always allowing {name} in “{folder}”",
@@ -1596,14 +1601,8 @@
     "addPlaceholder": "Paste a folder's address, such as D:\\Photos",
     "add": "Add",
     "remove": "Take back {name}",
-    "neverFold": "What is never run",
     "neverText": "Whatever you allowed, these are never run:",
-    "logFold_zero": "Command record",
-    "logFold_other": "Command record (last {count})",
     "logNone": "No commands run yet.",
-    "logClear": "Clear the record",
-    "logClearAsk": "Clear the command record?",
-    "logClearText": "The commands and their results in the record are deleted and cannot be brought back.",
     "command": "Command",
     "result": "Result",
     "outcomes": {
@@ -1619,27 +1618,15 @@
       "folder_unanswered": "Nobody answered: not run",
       "read_mode": "View only; not run",
       "not_passed": "Not passed by the automatic review: not run",
+      "review_down": "The automatic review could not be reached: not run",
       "rule_added": "Always allowed"
     },
     "code": " (exit code {count})",
     "limitsTitle": "Windows limits",
-    "limitsText": "Windows enforces these on every command, whatever the reading decided. Programs you open yourself are not affected.",
-    "guardsName": "Close sensitive places to commands",
-    "guardsText": "Browser profiles, password managers, wallets and chat apps are closed to every command. SSH and cloud keys are open only to a command that uses the network. Startup folders, shell profiles and the Run keys cannot be written, so nothing a command leaves behind runs later. Turning this off puts each place's permissions back exactly as they were; uninstalling or resetting Mibo does the same.",
     "guardsOffAsk": "Reopen these places to commands?",
     "guardsOffText": "Commands will be able to read browser data, passwords and keys, and to add things that run at sign-in, whenever what they were read to do allows it. Each place's permissions are put back as they were.",
     "guardsOff": "Reopen",
-    "placesFold_zero": "Closed places",
-    "placesFold_one": "Closed places ({count})",
-    "placesFold_other": "Closed places ({count})",
     "placeFailed": "Could not be closed: {path}",
-    "why": {
-      "secrets": "Passwords and browser data",
-      "keys": "Network keys, open only to commands that use the network",
-      "later": "Runs something later"
-    },
-    "hardeningName": "Stronger limits (needs administrator)",
-    "hardeningText": "Set up once with administrator approval: a command not read as using the network cannot reach it, this computer's own services included, and no command can create a scheduled task. Turning it off removes both. Name lookups made by Windows' own resolver are not covered.",
     "hardeningOnAsk": "Set up stronger limits?",
     "hardeningOnText": "Windows asks for administrator approval. Mibo then adds network filters for its own commands and closes the Task Scheduler's folders to them. Nothing else on this computer changes.",
     "hardeningOn": "Continue",

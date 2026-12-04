@@ -46,9 +46,21 @@ def test_the_characters_judgement_is_asked_of_the_model_only_while_finds_are_kep
     for n in range(judge.JUDGE_MIN):
         shelf.add(f"Harbour notes {n}", site=f"harbour{n}.example", text="Boats came and went.")
     judged = lambda: [item.judged for item in shelf.library.items()]  # noqa: E731
-    app.model.script(say(""), say(""), say(""))
+    app.model.script(say("[]"), say("[]"), say("[]"))
     asyncio.run(judge.judge(shelf.runtime, app.home, shelf.clock.now))
     assert not any(judged())
     welcome.save_app_settings(app.workspace._desktop, **{foryou.SWITCH: True})
     asyncio.run(judge.judge(shelf.runtime, app.home, shelf.clock.now))
     assert all(judged())
+
+
+def test_a_judgement_that_brought_no_answer_marks_nothing_and_does_not_count_for_the_day(app, shelf):
+    for n in range(judge.JUDGE_MIN):
+        shelf.add(f"Harbour notes {n}", site=f"harbour{n}.example", text="Boats came and went.")
+    welcome.save_app_settings(app.workspace._desktop, **{foryou.SWITCH: True})
+    app.model.script(say(""), say(""), say(""))
+    assert asyncio.run(judge.judge(shelf.runtime, app.home, shelf.clock.now)) == 0
+    assert not any(item.judged for item in shelf.library.items())
+    spent = judge._judged(judge._calls(shelf.runtime))
+    # The time is kept, so the next try waits its gap; the day's count is given back.
+    assert spent["today"] == 0 and spent["at"] == shelf.clock.now

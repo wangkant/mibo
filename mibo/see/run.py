@@ -100,7 +100,8 @@ async def _carry_out(ask_model: AskModel, sight, frame, planned: list[dict], tal
         line = result["line"]
         tally.steps.append(line)
         logger.info("[Agent] see %s", line[:300])
-        if result["status"] not in ("ok", "failed"):
+        # A step the reviewer could not be reached for is not done, and the next reply may make it again.
+        if result["status"] not in ("ok", "failed", "review_down"):
             return tally.finish(result["status"], line)
         tally.changed = tally.changed or bool(result.get("changed"))
         unchanged = result["status"] == "ok" and not result.get("changed") and a["do"] != "wait"

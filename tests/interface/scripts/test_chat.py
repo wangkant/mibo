@@ -1,6 +1,8 @@
 """The chat page's scripts (chat.js, app.js) against the app and the scripted model: what a person types reaches
-the model and its reply shows, stop ends a turn and gives the words back, a message typed while a reply runs waits
-in a row above the box until the reply ends by itself, and a 无痕对话 opened from the "+" menu leaves nothing behind."""
+the model and its reply shows, stop ends a turn and gives the words back, a reply whose request was lost on the way
+still shows and the message is offered again only once the service kept it unanswered, a message typed while a reply
+runs waits in a row above the box until the reply ends by itself, and a 无痕对话 opened from the "+" menu leaves
+nothing behind."""
 from __future__ import annotations
 
 import json
@@ -9,7 +11,7 @@ import threading
 import time
 
 import pytest
-from harness.model import hang, held, say, think
+from harness.model import fail, hang, held, say, think
 from harness.page import measured
 
 pytestmark = pytest.mark.browser
@@ -74,6 +76,75 @@ def test_the_page_waits_for_a_reply_as_long_as_the_service_says_and_a_margin(app
     stop.click()
     page.page.locator(".chat-send:not(.stopping)").wait_for()
     assert (app.get("/api/state").json()["turnS"] + 30) * 1000 in waits
+    assert page.errors == []
+
+
+# The page's request for a reply lost on the way while the service takes it: "after" the service answered, or "soon"
+# while it still works on it.
+_LOST = """(when) => {
+  const real = window.fetch;
+  window.fetch = (url, init) => {
+    const sent = real(url, init);
+    if (url !== "/api/chat") return sent;
+    sent.catch(() => null);
+    return when === "after" ? sent.then(() => { throw new TypeError("Failed to fetch"); })
+      : new Promise((_, refuse) => setTimeout(() => refuse(new TypeError("Failed to fetch")), 300));
+  };
+}"""
+
+
+def test_a_reply_whose_answer_was_lost_on_the_way_shows_and_the_message_is_not_marked(app, model, browser):
+    page = _chat(browser, app)
+    page.page.evaluate(_LOST, "after")
+    model.script(say("Tide pools fill at high water."))
+    _type(page, "What are tide pools?")
+    page.page.get_by_text("Tide pools fill at high water.").wait_for()
+    page.page.locator(".chat-send:not(.stopping)").wait_for()
+    assert page.page.locator(".unanswered").count() == 0
+    assert page.errors == []
+
+
+def test_a_message_still_being_answered_is_not_offered_again_until_it_is_settled(app, model, browser):
+    gate = threading.Event()
+    model.script(held(gate, say("Low tide is at six.")))
+    page = _chat(browser, app)
+    page.page.evaluate(_LOST, "soon")
+    _type(page, "When is low tide?")
+    # Past two of the page's looks at the chat, the request lost, the service still on it.
+    page.page.wait_for_timeout(7000)
+    assert page.page.locator(".unanswered").count() == 0 and page.page.locator(".line.typing").count() == 1
+    gate.set()
+    page.page.get_by_text("Low tide is at six.").wait_for()
+    page.page.locator(".chat-send:not(.stopping)").wait_for()
+    assert page.page.locator(".unanswered").count() == 0
+    assert len(model.asked()) == 1 and page.errors == []
+
+
+def test_a_message_still_being_answered_when_the_page_opens_shows_as_waiting(app, model, browser):
+    gate = threading.Event()
+    model.script(held(gate, say("Low tide is at six.")))
+    app.post("/api/look/toured")
+    measured(app)
+    threading.Thread(target=lambda: app.post("/api/chat", {"text": "When is low tide?", "chat": "main",
+                                                           "attachments": []}), daemon=True).start()
+    waited = time.monotonic() + 30
+    while not model.asked() and time.monotonic() < waited:
+        time.sleep(0.05)
+    page = browser.open(app)
+    page.page.locator(".line.typing").wait_for()
+    gate.set()
+    page.page.get_by_text("Low tide is at six.").wait_for()
+    assert page.page.locator(".line.typing").count() == 0 and page.page.locator(".unanswered").count() == 0
+    assert page.errors == []
+
+
+def test_a_message_the_service_kept_unanswered_is_offered_again(app, model, browser):
+    page = _chat(browser, app)
+    page.page.evaluate(_LOST, "after")
+    model.script(fail(500))
+    _type(page, "What are tide pools?")
+    page.page.locator(".unanswered").wait_for()
+    assert page.page.locator(".notice-actions button").count() >= 1
     assert page.errors == []
 
 

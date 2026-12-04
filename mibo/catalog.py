@@ -214,12 +214,18 @@ def offered(budget: context.Budget, without: frozenset = frozenset(), lean: bool
     for row in [] if run or lean else mcp_offer.current().get("servers") or []:
         mine = mcp_offer.definitions(row)
         size = _size(mine)
-        if mine and spent + size <= room:
+        if mine and spent + size <= room and len(up) + len(loader) + len(theirs) + len(mine) <= MAX_TOOLS:
             theirs, spent = theirs + mine, spent + size
             listed.add(row["name"])
     sent = tools + loader + theirs
     return Offer(up + loader + theirs, {t["function"]["name"]: t["function"].get("parameters") or {} for t in sent},
                  deferred, frozenset(listed))
+
+
+# The most function definitions one request carries: OpenAI's chat reference ("A max of 128 functions are
+# supported"), and the same figure on Z.ai's and SiliconFlow's chat pages. A server's tools past it stay reachable
+# through the loader.
+MAX_TOOLS = 128
 
 
 def module_of(name: str) -> Module | None:

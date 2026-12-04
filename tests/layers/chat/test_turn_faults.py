@@ -2,13 +2,21 @@
 their earlier chats, the day; the finds are in recommend/test_finds_in_chat.py) are read from data kept over many
 versions: when one cannot be built the turn is answered without it, as it is with memory paused, and the log says
 where it failed. A fault anywhere else in the turn leaves the message unanswered with a line of its own, which
-names the app; the line that names the key, the balance and the network is for a model that did not answer."""
+names the app; the line that names the key, the balance and the network is for a model that did not answer. Once the
+turn has made calls, a failed answer is asked for once more from what was done, and failing that the turn is kept
+with what was done (a scheduled run's failure is left to its own retry); a message sent again is read once, and a
+step after a kept reply that fails leaves the reply."""
 from __future__ import annotations
 
-import pytest
-from harness.model import fail, say
+import json
+import time
 
-from mibo import today, turnctx
+import pytest
+from harness.model import call, fail, say
+
+from mibo import i18n, loop, pastchats, schedule_tool, today, turnctx
+from mibo.memory import Memory
+from mibo.panels.schedule import LINES, Board
 from mibo.retrieval import Retrieval
 
 
@@ -49,3 +57,152 @@ def test_a_fault_of_the_apps_own_is_reported_as_the_apps_and_a_model_that_fails_
     app.model.script(fail(500))
     assert _failure(app, "and now?") == (502, {"error": "chat_failed"}, "chat_failed")
     assert "model call failed" in caplog.text
+
+
+_PLAN = call("update_plan", steps=[{"step": "pick a beach", "status": "in_progress"}])
+
+
+def _said(body: dict) -> str:
+    return json.dumps(body["messages"], ensure_ascii=False)
+
+
+def test_an_answer_that_fails_after_a_call_is_asked_once_more_for_what_was_done(turn):
+    done = turn("Plan the weekend", _PLAN, fail(500), say("I picked a beach; the rest is open."))
+    assert (done.status, done.reply) == (200, "I picked a beach; the rest is open.")
+    last = done.asked()[-1]
+    assert "tools" not in last and loop.ANSWER_NOW in last["messages"][-1]["content"]
+    assert "an error cut off your work on this message" in last["messages"][-1]["content"]
+
+
+def test_when_that_fails_too_the_turn_is_kept_with_what_was_done_and_its_words_wait_no_more(turn):
+    done = turn("Plan the weekend", _PLAN, fail(500), fail(500))
+    assert (done.status, done.reply) == (200, i18n.t("chat.unfinishedDone", "en"))
+    assert [e["line"] for e in done.entries[-1]["activity"]] == ["update_plan"]
+    after = turn("and the food?", say("Sandwiches."))
+    said = _said(after.asked()[0])
+    assert said.count("Plan the weekend") == 1 and "Plan the weekend\\nand the food?" not in said
+    assert said.count("could not be finished") == 1 and "update_plan (ok)" in said
+
+
+def test_a_call_that_may_have_acted_is_kept_as_of_unknown_outcome(turn, monkeypatch):
+    async def use(agent, called, lookups):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(schedule_tool, "use", use)
+    turn("pause my morning task", call("schedule_edit", id="t1", action="pause"), fail(500), fail(500))
+    said = _said(turn("did it pause?", say("I cannot tell yet.")).asked()[0])
+    assert "schedule_edit: t1 (outcome unknown)" in said
+
+
+def test_a_scheduled_run_that_fails_after_its_calls_is_left_to_its_own_retry(app):
+    # The Board runs it again later unless it acted (panels/schedule.py), so its turn makes no call of its own and
+    # keeps nothing.
+    (task,) = app.post("/api/schedule", {"action": "create", "fields": {
+        "title": "Tides", "kind": "task", "request": "Look up what we said about tides",
+        "when": "tomorrow at 9am"}}).json()["tasks"]
+    app.model.script(call(pastchats.NAME, query="tides"), fail(500))
+    app.post("/api/schedule", {"action": "run", "id": task["id"]})
+    waited = time.monotonic() + 30
+    while not (row := app.get("/api/schedule").json()["tasks"][0])["runs"] and time.monotonic() < waited:
+        time.sleep(0.05)
+    app.model.check()
+    assert app.model.left() == 0 and row["runs"][0]["state"] == "retry" and row["retry"]
+    held = app.workspace.character.agent.dm_history
+    assert "could not be finished" not in json.dumps(held, ensure_ascii=False)
+
+
+def test_a_scheduled_run_that_acted_and_failed_is_said_as_not_run_again(app, monkeypatch):
+    board, failed = app.workspace.schedule, Board._failed
+
+    async def acted(self, *args):
+        self.acted.append({"inside": True, "site": "example.com", "kind": "post", "to": ""})
+        await failed(self, *args)
+    monkeypatch.setattr(Board, "_failed", acted)
+    (task,) = app.post("/api/schedule", {"action": "create", "fields": {
+        "title": "Tides", "kind": "task", "request": "Look up what we said about tides",
+        "when": "tomorrow at 9am"}}).json()["tasks"]
+    app.model.script(fail(500))
+    app.post("/api/schedule", {"action": "run", "id": task["id"]})
+    waited = time.monotonic() + 30
+    while not (row := app.get("/api/schedule").json()["tasks"][0])["runs"] and time.monotonic() < waited:
+        time.sleep(0.05)
+    assert row["runs"][0]["state"] == "failed" and not row.get("retry")
+    said = app.workspace.history()["messages"][-1]["text"]
+    assert said.startswith(LINES[board.lang()]["acted"].format(title="Tides")) and "example.com" in said
+
+
+@pytest.mark.parametrize("status", [401, 402])
+def test_a_key_or_an_account_that_fails_after_a_call_gets_no_further_call(turn, status):
+    done = turn("Plan the weekend", _PLAN, fail(status))
+    assert len(done.asked()) == 2 and done.reply == i18n.t("chat.unfinishedDone", "en")
+
+
+def test_a_message_sent_again_reaches_the_model_once(app):
+    app.model.script(fail(500))
+    assert _failure(app, "Book a table for two") == (502, {"error": "chat_failed"}, "chat_failed")
+    failed = app.get("/api/chat/history").json()["messages"][-1]["seq"]
+    app.model.script(say("Booked."))
+    seen = len(app.model.requests)
+    answer = app.post("/api/chat", {"text": "Book a table for two", "chat": "main", "attachments": [],
+                                    "retry": failed}, timeout=300)
+    assert answer.json()["reply"] == "Booked."
+    (body,) = [r["body"] for r in app.model.requests[seen:] if r.get("purpose") == "reply"]
+    assert _said(body).count("Book a table for two") == 1
+
+
+def test_a_step_after_the_reply_that_fails_leaves_the_reply_said_and_kept(turn, app, monkeypatch, caplog):
+    def broken(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Memory, "_person_turn", broken)
+    with caplog.at_level("WARNING", logger="agent"):
+        done = turn("what shall we cook tonight?", say("Noodles."))
+    assert (done.status, done.reply) == (200, "Noodles.")
+    assert "after the reply, the person's store failed" in caplog.text and "OSError: disk full" in caplog.text
+    assert not app.get("/api/chat/history").json()["messages"][-2].get("failed")
+
+
+def test_a_follow_up_that_failed_is_tried_once_more_that_day_and_one_that_was_asked_is_not(monkeypatch):
+    import asyncio as aio
+    from collections import defaultdict
+    from datetime import timezone
+    from types import SimpleNamespace
+
+    from mibo import followup
+    from mibo.decision import SEND
+    from mibo.textproc import TextProcessing
+
+    monkeypatch.setattr(TextProcessing, "_is_sleep_hour", staticmethod(lambda: False))
+    asked: list[str] = []
+    answers = [RuntimeError("down"), RuntimeError("down"), "How did the interview go?"]
+
+    async def chat(history, pkey, follow_up):
+        asked.append(follow_up)
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    async def within(work):
+        return await work
+
+    def agent() -> SimpleNamespace:
+        store = SimpleNamespace(on=True, data={"followed_day": ""}, mark_asked=lambda plan, now: None)
+        return SimpleNamespace(
+            enabled=True, person_store=store, _prompt_tz=lambda: timezone.utc, turn_locks=defaultdict(aio.Lock),
+            _follow_up_plan=lambda today, evening=True: {"due": "2026-12-03", "text": "an interview"},
+            last_dm_activity_at={}, _save_person=lambda: None, _wake=lambda pkey: None, dm_history={},
+            _within_turn_budget=within, _chat_dm=chat, _next_seq=lambda pkey: 1,
+            _final_reply=lambda reply, log_ctx: SimpleNamespace(verdict=SEND, text=reply),
+            _commit_dm_history=lambda user_id, pkey, rows: None)
+
+    one = agent()
+    run = lambda: aio.run(followup.FollowUp.follow_up(one, 1_800_000_000.0, ["main"]))  # noqa: E731
+    # Two failed tries spend the day; a third tick asks nothing.
+    assert run() is None and one.person_store.data["followed_day"] == ""
+    assert run() is None and one.person_store.data["followed_day"] != ""
+    assert run() is None and len(asked) == 2
+    # Asked: the day is spent at once.
+    other = agent()
+    said = aio.run(followup.FollowUp.follow_up(other, 1_800_000_000.0, ["main"]))
+    assert said[1] == "How did the interview go?" and other.person_store.data["followed_day"] != ""

@@ -190,6 +190,35 @@ def _came_in(read_: reading.Reading) -> list[str]:
             if os.path.isfile(p) and came_in(p)][:20]
 
 
+# Windows' limits on every command as Settings offers them, weakest first, after Codex's sandbox levels
+# (developers.openai.com/codex: read-only, workspace-write, danger-full-access): off (no guards), standard (the guards
+# on the places outside the home, shell/guards.py) and strong (the guards and the hardening set up through the
+# administrator prompt, shell/netguard.py).
+LIMITS = ("off", "standard", "strong")
+
+
+def limit_level(guarded: bool, hardened: bool) -> str:
+    """The level the guards and the hardening stand at: a home whose guards were turned off reads off whatever its
+    hardening says."""
+    return "off" if not guarded else "strong" if hardened else "standard"
+
+
+def set_limits(home: Path, desktop: Path, level: str, now: dict) -> str:
+    """Puts the guards and the hardening at `level`: "" when done, else what the administrator prompt answered
+    ("cancelled", "failed"), the guards then left as they were."""
+    hardened = level == "strong"
+    if hardened != now["hardening"]["on"]:
+        failed = netguard.elevate(hardened, desktop)
+        if failed:
+            return failed
+    keeper = guards.keeper(home)
+    if level == "off" and now["guards"]:
+        keeper.remove()
+    elif level != "off" and not now["guards"]:
+        keeper.turn_on()
+    return ""
+
+
 def _error(code: str, status: int = 400) -> JSONResponse:
     return JSONResponse({"error": code}, status_code=status)
 
@@ -504,6 +533,7 @@ class Shell:
             # or a request that only fetches: the reviewer first, on the person's own words of this turn. A costly
             # step (cardwait.COSTLY) and a command from material the turn read are asked each time.
             from .. import acting, review, standing
+            from ..cardwait import turn_of
             from ..crossing import turn_read
             # How many files each delete takes, as dsh's reviewer wants the count authorized with the act
             # (auto-review: "action, target, scope, effect, count or duration"); undo only when nothing in it is a
@@ -517,7 +547,8 @@ class Shell:
                 "undo": not any(a.kind == "program" for a in verdict.reasons),
                 **({"content": shown} if shown else {})},
                 ask=acting.reviewer(self.workspace), attended=True, lang=self.workspace.config().get("AGENT_LANG", "zh"),
-                read=turn_read(self.workspace), rules=await asyncio.to_thread(standing.rules, self.workspace))
+                read=turn_read(self.workspace), rules=await asyncio.to_thread(standing.rules, self.workspace),
+                turn=await asyncio.to_thread(turn_of, self.workspace))
             # The reviewer's decision and reason go with the log row, so a question that came can be read from it.
             context["review"] = {"decision": passed.decision, "by": passed.by, "reason": passed.reason}
             if passed.decision == "go":
@@ -528,11 +559,17 @@ class Shell:
                 down[step] = {"status": "refused", "said": asked_said, "why": {"zh": passed.reason, "en": passed.reason},
                               "reasons": [passed.reason], "declined": passed.declined()}
                 return down[step], context
-            elif passed.by == "review" or all(a.kind in UNDONE for a in verdict.reasons):
+            elif passed.down == "again":
+                # The reviewer could not be reached, the first time this turn: not run and not a refusal; the model
+                # calls it once more (review.DOWN). A second outage this turn is asked below.
+                self.log(command, cwd, read_, verdict, "review_down", said=asked_said, review=context["review"])
+                return {"status": "review_down", "said": asked_said}, context
+            elif passed.by == "review" or (not passed.down and all(a.kind in UNDONE for a in verdict.reasons)):
                 # The review read it and did not pass it: not done, and the turn goes on another way, as Claude
                 # Code's auto mode blocks an action and tells the model with no prompt to the person
                 # (code.claude.com/docs/en/permission-modes). A step that reads, or changes only what undo gives
-                # back, is not done when the review gave no answer either; any other is then asked (cardwait.py).
+                # back, is not done when the review's answer could not be read either; any other is then asked
+                # (cardwait.py), and so is any step after a second outage of the reviewer this turn.
                 self.log(command, cwd, read_, verdict, "not_passed", said=asked_said, how="review",
                          review=context["review"])
                 return {"status": "not_passed", "said": asked_said, "reason": passed.reason}, context
@@ -696,7 +733,7 @@ class Shell:
             past = await self._past_bin(
                 [p for p in done["unbinned"] if "\0" not in p and any(
                     _plain(p) == d or _plain(p).startswith(d + os.sep) for d in listed)],
-                conversation, turn, kept, context, confined=True)
+                conversation, kept, context, confined=True)
             if past and past["answer"] is False:
                 self.said_no.setdefault(turn, set()).add(("step", command, context["cwd"], ""))
             changes = await asyncio.to_thread(self._kept, kept, moves, done["recycled"], (past or {}).get("destroyed"))
@@ -713,7 +750,7 @@ class Shell:
             self.checkpoints.prune()
         return changes
 
-    async def _past_bin(self, unbinned: list[str], conversation: str, turn: str, kept: checkpoint.Turn,
+    async def _past_bin(self, unbinned: list[str], conversation: str, kept: checkpoint.Turn,
                         context: dict, confined: bool = False) -> dict | None:
         """What the Recycle Bin cannot take (its volume has none, or the item is larger than the bin holds;
         files.recycle and run.BIN leave it where it was): asked on a card of its own before it is deleted for good, as
@@ -820,12 +857,12 @@ class Shell:
             try:
                 out = await asyncio.to_thread(filejob.perform, job, self.grants, self.home)
             except OSError as e:
-                out = f"Failed: {e.strerror or e} ({getattr(e, 'filename', '') or ''})"
+                out = f"Failed: {e.strerror or e} ({e.filename or ''})"
                 self.log(command, context["cwd"], context["read"], context["verdict"], "failed",
                          {"code": 1, "out": out, "seconds": 0, "timed_out": False, "stopped": False})
                 return {"status": "error", "message": out,
                         "changes": await asyncio.to_thread(self._kept, kept, moves, [])}
-            past = await self._past_bin(job.get("unbinned") or [], conversation, turn, kept, context)
+            past = await self._past_bin(job.get("unbinned") or [], conversation, kept, context)
             if past and past["answer"] is False:
                 self.said_no.setdefault(turn, set()).add(("step", command, context["cwd"], ""))
             changes = await asyncio.to_thread(
@@ -858,7 +895,7 @@ class Shell:
         folders = self.grants.folders()
         granted, read_only = {norm(p) for p in folders}, self.grants.read_only()
         return {
-            "on": self.mode() != "off", "elevated": running.elevated(), "mode": self.mode(),
+            "elevated": running.elevated(), "mode": self.mode(),
             "folders": [{"path": p, "zh": words.folder_name(p, "zh"), "en": words.folder_name(p, "en"),
                          "read_only": norm(p) in read_only} for p in folders],
             "rules": [{"program": r["program"], "shown": r["shown"], "folder": r["folder"],
@@ -870,13 +907,15 @@ class Shell:
         }
 
     def limits(self) -> dict | None:
-        """Settings' Windows limits: the guards placed on other places, by why, and the optional hardening."""
+        """Settings' Windows limits: their level, the guards' places that could not be closed, and the optional
+        hardening."""
         if sys.platform != "win32":
             return None
         kept = guards.keeper(self.home).view()
         places = [row for row in kept["places"] if row["why"] != "app"]
-        return {"guards": kept["on"], "places": places, "failed": [row["path"] for row in places if row["failed"]],
-                "hardening": netguard.state(self.desktop)}
+        hardening = netguard.state(self.desktop)
+        return {"level": limit_level(kept["on"], hardening["on"]), "guards": kept["on"],
+                "failed": [row["path"] for row in places if row["failed"]], "hardening": hardening}
 
 
 def mount(app, workspace, body) -> None:
@@ -894,19 +933,31 @@ def mount(app, workspace, body) -> None:
     async def shell_view():
         return await asyncio.to_thread(shell().view)
 
+    def own_page(request: Request) -> bool:
+        """The app window's own page on this computer, the only place what the character may do is widened from (a
+        yes typed in its chat, a choice in Settings, the settings tool past its gate), never the service or another
+        tab; with no window (a page in a browser on this computer), the page there."""
+        window = getattr(app.state, "window", None)
+        return window is None or window.is_own_page(request.headers.get(WINDOW_HEADER, ""))
+
     @app.post("/api/shell")
     async def shell_change(request: Request):
-        """Settings: the switch, the mode (read only, automatic review), a folder granted (a read-only one made
-        sortable, or one set to read only) or taken back, an always-allow rule taken back. Only on the computer the
-        app runs on."""
-        from ..acting import Modes
+        """Settings › Privacy & security: the one acting mode (off, read only, automatic review), a folder granted (a
+        read-only one made sortable, or one set to read only) or taken back, an always-allow rule taken back, and
+        Windows' limits. Turning off, taking back and tightening need no more than this computer; raising the mode or
+        lowering the limits needs the app's own page."""
+        from ..acting import MODES, Modes
         payload = await body(request)
         grants = shell().grants
-        if isinstance(payload.get("on"), bool):
-            # The switch is the one acting mode: on is automatic review, off stops every acting place.
-            await asyncio.to_thread(Modes(shell().desktop).set, "auto" if payload["on"] else "off")
-        elif payload.get("mode") in ("read", "auto") and shell().mode() != "off":
-            await asyncio.to_thread(Modes(shell().desktop).set, payload["mode"])
+        if payload.get("mode") in MODES:
+            mode = payload["mode"]
+            if MODES.index(mode) > MODES.index(shell().mode()) and not own_page(request):
+                return _error("local_only", 403)
+            await asyncio.to_thread(Modes(shell().desktop).set, mode)
+            desk = getattr(app.state, "desk", None)
+            if mode == "off" and desk is not None:
+                # Off stops every place the character acts in: a program task under way ends here.
+                await desk.end("stopped", "turned off in Settings")
         elif isinstance(payload.get("forget"), dict):
             rule = payload["forget"]
             await asyncio.to_thread(grants.forget, str(rule.get("program") or ""), str(rule.get("folder") or ""))
@@ -919,13 +970,11 @@ def mount(app, workspace, body) -> None:
             await asyncio.to_thread(grants.log, {"granted": payload["add"].strip(), "outcome": "granted_in_settings"})
         elif isinstance(payload.get("remove"), str):
             await asyncio.to_thread(grants.remove, payload["remove"])
-        elif isinstance(payload.get("guards"), bool) and sys.platform == "win32":
-            # Off takes every guard of other places out, each list as it was; on places them again.
-            keeper = guards.keeper(shell().home)
-            await asyncio.to_thread(keeper.turn_on if payload["guards"] else keeper.remove)
-        elif isinstance(payload.get("hardening"), bool) and sys.platform == "win32":
-            # The system's elevation prompt for the one-time setup; cancelled there, nothing changes.
-            failed = await asyncio.to_thread(netguard.elevate, payload["hardening"], shell().desktop)
+        elif payload.get("limits") in LIMITS and sys.platform == "win32":
+            level, now = payload["limits"], await asyncio.to_thread(shell().limits)
+            if LIMITS.index(level) < LIMITS.index(now["level"]) and not own_page(request):
+                return _error("local_only", 403)
+            failed = await asyncio.to_thread(set_limits, shell().home, shell().desktop, level, now)
             if failed:
                 return _error(f"hardening_{failed}")
         else:
@@ -1016,10 +1065,6 @@ def mount(app, workspace, body) -> None:
         if not TURN.fullmatch(turn) or not shell().checkpoints.has(turn):
             return _error("generic", 404)
         return await asyncio.to_thread(lambda: shell().checkpoints.turn(turn).view())
-
-    def own_page(request: Request) -> bool:
-        window = getattr(app.state, "window", None)
-        return window is None or window.is_own_page(request.headers.get(WINDOW_HEADER, ""))
 
     @app.post("/api/shell/undo")
     async def shell_undo(request: Request):

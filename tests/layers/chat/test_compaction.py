@@ -338,3 +338,26 @@ def test_an_overflow_refused_again_after_the_refit_at_a_small_window_makes_no_fu
     assert second.get("tools") or second["messages"][-1]["content"] == loop.ANSWER_NOW
     if window == 12288:
         assert not second.get("tools")
+
+
+def test_a_message_sent_while_the_checkpoint_is_written_is_answered_and_its_turn_is_kept(app, turn):
+    _setup(app)
+    gate = threading.Event()
+    app.model.script(held(gate, _summary(0)), *[_summary(n) for n in range(1, 5)], purpose="compact")
+    agent, (user_id, _) = _agent(app), chat_key(app.workspace._main.conversation)
+    for n in range(12):
+        turn(_line(n, 12), say(_line(n, 12)))
+        try:
+            _until(lambda: app.model.asked("compact"), "", 0.5)
+            break
+        except AssertionError:
+            continue
+    assert len(app.model.asked("compact")) == 1
+    # The checkpoint request waits for its answer; the next message does not wait for it.
+    began = time.monotonic()
+    assert turn("顺便问一下，周末去哪儿？", say("去海边。")).status == 200  # copy: voice
+    assert time.monotonic() - began < 10 and not gate.is_set()
+    gate.set()
+    # The summary written from the chat as it was before that turn is not put over it.
+    time.sleep(0.5)
+    assert "去海边。" in json.dumps(agent.dm_history.get(user_id), ensure_ascii=False)

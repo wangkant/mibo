@@ -1,7 +1,7 @@
 """How much the character may do by itself when it acts for the person: one mode for every place it acts in
-(pages in the app's browser, other programs' windows, commands and files), chosen by the person (the pane's chat box,
-Settings › programs, Settings › files and commands all set the same mode) and read again at every action, so a change
-made while a task runs holds from its next step.
+(pages in the app's browser, other programs' windows, commands and files), chosen by the person (the pane's select and
+Settings › Privacy & security set the same mode, /api/shell) and read again at every action, so a change made while a
+task runs holds from its next step.
 
     off    it does not act at all; an acting call asks in the chat to turn it on inside the call (turnon.py)
     read   it looks, reads, scrolls and moves between pages; nothing it does sends, saves or changes anything

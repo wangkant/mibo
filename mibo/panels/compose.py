@@ -173,7 +173,7 @@ def open_page(window, desktop: Path) -> dict | None:
     url = pane.address()
     if not browsed.web(url) or browsed.secret(url):
         return None
-    reading = getattr(pane, "_reading", None) or {}
+    reading = pane._reading or {}
     title = reading.get("title") if reading.get("url") == url else ""
     return {"url": url, "title": str(title or "")[:200]}
 

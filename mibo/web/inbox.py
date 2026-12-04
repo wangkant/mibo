@@ -214,7 +214,7 @@ async def use(agent, args: dict, lookups) -> str:
     from ..roam import fence_pages
     home = today.runtime_of(agent).parent
     desktop = home / "runtime" / "desktop"
-    lang = getattr(agent, "chat_lang", "") or "zh"
+    lang = agent.chat_lang or "zh"
     if not browsed.shared(desktop):
         return "(they turned off letting you use the app's browser; say so)"
     places = signin.connected(desktop, lang)

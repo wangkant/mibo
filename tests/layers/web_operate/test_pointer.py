@@ -25,7 +25,7 @@ from types import SimpleNamespace
 import pytest
 
 from mibo import installed_browser, review
-from mibo.web import gate, operate, pageinput
+from mibo.web import gate, operate, pageinput, pageprint
 from mibo.web.tabs import PaneTab
 
 BROWSER = installed_browser.find_browser()
@@ -218,6 +218,18 @@ def test_text_in_a_secret_field_is_never_selected(on, site):
     got = p.steps({"do": "select_text", "ref": p.ref(r"\[secret\]")})
     assert got["status"] == "refused"
     assert p.page("pw.selectionEnd - pw.selectionStart") == 0
+
+
+@pytest.mark.browser
+def test_fields_whose_kind_could_not_be_read_show_no_value(on, site, monkeypatch):
+    async def unread(self, session=""):
+        raise RuntimeError("no document")
+    site.put("/unknown", '<!doctype html><meta charset="utf-8"><title>u</title>'
+                         '<input aria-label="Answer" type="text" value="hunter22">')
+    p = on("/unknown")
+    assert "hunter22" in p.look()
+    monkeypatch.setattr(pageprint.Looking, "_secret_ids", unread)
+    assert "hunter22" not in p.look() and pageprint.SECRET_MASK in p.look()
 
 
 @pytest.mark.browser

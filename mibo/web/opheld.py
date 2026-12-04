@@ -279,7 +279,7 @@ class Holding:
         line."""
         held = await self._held_card(params, carried, top=True)
         self._told.append(held["line"])
-        if held["status"] in ("declined", "waiting"):
+        if held["status"] in ("declined", "waiting", "review_down"):
             self._turned = {k: held[k] for k in ("status", "kind", "result") if k in held}
 
     async def _held_card(self, params: dict, carried: list[dict], top: bool = False) -> dict:
@@ -299,6 +299,10 @@ class Holding:
             self.kept[act] = {"turned": True, "line": passed, "does": does}
             await self._drop(params, top)
             return {"status": "declined", "kind": card["kind"], "line": f"[declined] {what[1]}; {passed}"}
+        if decision == "down":
+            # The reviewer could not be reached, the first time this turn: not sent and not a refusal.
+            await self._drop(params, top)
+            return {"status": "review_down", "kind": card["kind"], "line": f"[not done] {what[1]}; {passed}"}
         answer = kept if kept is not None else {"yes": True} if decision == "go" else None
         pressed = next((c for c in carried if c.get("watch") or c.get("choice")), None)
         if answer is None and decision == "ask" and passed and self._cancels(card, params.get("request") or {}, top)                 and not (pressed and self._asked_for(pressed)):

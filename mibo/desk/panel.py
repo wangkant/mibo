@@ -1,5 +1,5 @@
 """The app page's side of operating other programs: where a task's steps run, the questions wait, and Settings'
-section reads the one acting mode, the kept tiers, the never list and the log.
+section in Privacy & security reads the pictures switch, the kept tiers, the never list and the log.
 
 The character's turn runs in the service; its loop (operate.py) sends each step here (/api/programs/op). Here one
 `Hands` does it on one worker thread (UI Automation, the input and the per-monitor scale belong to the thread
@@ -33,7 +33,6 @@ from urllib.request import url2pathname
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from .. import turnon
 from ..cardwait import Card
 from ..crossing import downloaded
 from ..shell.pstables import EXE_INSTALL, EXE_NET, EXE_NEVER, INTERPRETERS, OPEN_RISKY
@@ -509,13 +508,14 @@ class Desk:
         """Auto mode's reviewer on one action, on the worker thread: the person's own messages of the turn under
         way, never the window."""
         from .. import acting, review, standing
+        from ..cardwait import turn_of
         from ..crossing import turn_read
         window = getattr(self.app.state, "window", None)
         return asyncio.run(review.decide("programs", acting.asked(self.workspace), action,
                                          ask=acting.reviewer(self.workspace),
                                          attended=window is not None and window.attended(), lang=self.lang,
                                          read=turn_read(self.workspace), rules=standing.rules(self.workspace),
-                                         kept=acting.kept(self.workspace)))
+                                         kept=acting.kept(self.workspace), turn=turn_of(self.workspace)))
 
     def _pictures(self, hands, look: bool) -> dict:
         """On the worker thread, before the first picture of a task goes to the model service the person chose: the
@@ -568,17 +568,13 @@ class Desk:
     # --- Settings
 
     def view(self) -> dict:
-        from ..acting import Modes
         from ..see import when
         who, service = self.who(), self.service()
         return {
-            "on": Modes(self.desktop).mode() != "off",
-            "mode": Modes(self.desktop).mode(),
             "block": self.grants.blocked(),
             # Pictures of a window only a picture can work: sent with no question unless turned off here.
             "pictures": {"on": when.Switch(self.desktop).on(),
                          "sentence": {lang: when.Switch.sentence(lang, who, service) for lang in ("zh", "en")}},
-            "switch": {lang: {k: v.format(who=who) for k, v in turnon.SWITCH[lang].items()} for lang in ("zh", "en")},
             "grants": [{**{k: row.get(k, "") for k in ("key", "name", "exe", "since")},
                         "tier": row["tier"] if row.get("tier") in g.TIERS else g.default_tier(row.get("exe", ""))}
                        for row in self.grants.all()],
@@ -613,22 +609,16 @@ def mount(app, workspace, body) -> None:
 
     @app.post("/api/programs")
     async def desk_change(request: Request):
-        """Settings: the switch, a grant taken back. Only on the computer the app runs on."""
+        """Settings › Privacy & security: pictures of windows, a kept grant's tier or the grant taken back, the
+        person's own never list. The one acting mode is /api/shell's. Only on the computer the app runs on."""
         payload = await body(request)
         state = desk()
-        # Turning off, taking back and tightening need no more than this computer; loosening needs the app's own page.
-        if (payload.get("on") is True or payload.get("pictures") is True or payload.get("mode") == "auto"
-                or "unblock" in payload or (payload.get("tier") or {}).get("tier") in ("full", "click")
-                ) and not own_page(request):
+        # Turning off and tightening need no more than this computer; loosening needs the app's own page: pictures on,
+        # a word unblocked, a higher tier, or a grant taken back that held its program below its default tier.
+        if (payload.get("pictures") is True or "unblock" in payload
+                or (payload.get("tier") or {}).get("tier") in ("full", "click")
+                or state.grants.narrowed(str(payload.get("revoke") or ""))) and not own_page(request):
             return _error("local_only", 403)
-        if payload.get("mode") is not None:
-            from ..acting import MODES, Modes
-            if payload["mode"] not in MODES:
-                return _error("generic")
-            await asyncio.to_thread(Modes(state.desktop).set, payload["mode"])
-            if payload["mode"] == "off":
-                await state.end("stopped", "turned off in Settings")
-            return await asyncio.to_thread(state.view)
         if isinstance(payload.get("tier"), dict):
             if payload["tier"].get("tier") not in g.TIERS:
                 return _error("generic")
@@ -643,12 +633,6 @@ def mount(app, workspace, body) -> None:
             from ..see import when
             await asyncio.to_thread(when.Switch(state.desktop).set, payload["pictures"])
             state.grants.log({"do": "switch", "line": f"pictures turned {'on' if payload['pictures'] else 'off'}"})
-        elif isinstance(payload.get("on"), bool):
-            # The switch is the one acting mode: on is automatic review, off stops every acting place.
-            from ..acting import Modes
-            await asyncio.to_thread(Modes(state.desktop).set, "auto" if payload["on"] else "off")
-            if not payload["on"]:
-                await state.end("stopped", "turned off in Settings")
         elif isinstance(payload.get("revoke"), str):
             await asyncio.to_thread(state.grants.revoke, payload["revoke"])
         else:

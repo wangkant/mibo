@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 import sys
 from types import SimpleNamespace
 
@@ -18,6 +19,7 @@ if sys.platform != "win32":
 
 from mibo import acting, review
 from mibo.desk import panel, win32
+from mibo.desk.outside import Outside
 from mibo.see import act, frame, profile
 
 ASKED = "帮我打开桌面上的grok bot并给主agent发一个hello"  # copy: voice
@@ -75,16 +77,17 @@ class Window:
         self.sent.append(("key", key))
 
 
-def sight(reviewer: Reviewer, cards: list, pressed: bool = False) -> tuple[act.Sight, Window]:
+def sight(reviewer, cards: list, pressed: bool = False, tally: review.Tally | None = None,
+          turn: tuple = ()) -> tuple[act.Sight, Window]:
     """Sight on the stand-in window, with the reviewer as the desk sends it (hands._by_sight): only for a kind
-    acting.decide sends to review."""
+    acting.decide sends to review; `tally` and `turn` as decide keeps them for the chat turn under way."""
     window = Window()
 
     async def by_sight(kind: str, action: dict):
         if acting.decide("auto", kind, "", "programs") != "review":
             return None
         return await review.decide("programs", [ASKED], {"kind": kind, **action}, ask=reviewer, attended=True,
-                                   tally=review.Tally())
+                                   tally=tally or review.Tally(), turn=turn)
 
     def ask(card: dict) -> dict:
         cards.append(card)
@@ -185,3 +188,72 @@ def test_a_mail_clients_window_always_asks_and_never_reaches_the_reviewer(desk, 
     assert done["status"] == "declined" and reviewer.seen == []
     ((card,),) = [desk.cards_seen]
     assert card["type"] == "see_grant"
+
+
+class Unreachable:
+    """A stand-in reviewer model that cannot be reached its first `down` times, then gives `decision`."""
+
+    def __init__(self, down: int, decision: str = "go"):
+        self.down, self.said, self.tries = down, answer(decision), 0
+
+    async def __call__(self, system: str, messages: list) -> str:
+        self.tries += 1
+        if self.tries <= self.down:
+            raise ConnectionError("the reviewer's service is down")
+        return self.said
+
+
+def test_enter_with_the_reviewer_unreachable_is_not_pressed_and_pressed_again_goes_on_its_pass():
+    tally, cards = review.Tally(), []
+    # review.review's two tries both fail: not pressed and no card; the same Enter again is reviewed and passed.
+    seen, window = sight(Unreachable(2), cards, tally=tally, turn=("c1", "t1"))
+    done = run(seen, {"do": "type", "text": "hello", "at": (100, 100)}, {"do": "key", "key": "Enter"},
+               {"do": "key", "key": "Enter"})
+    assert [d["status"] for d in done] == ["ok", "review_down", "ok"] and cards == []
+    assert review.DOWN in done[1]["line"] and window.sent.count(("key", "Enter")) == 1
+    # Unreachable twice in one turn: the card asks, and on no nothing is pressed.
+    seen, window = sight(Unreachable(4), cards, tally=tally, turn=("c1", "t2"))
+    done = run(seen, {"do": "type", "text": "hello", "at": (100, 100)}, {"do": "key", "key": "Enter"},
+               {"do": "key", "key": "Enter"})
+    assert [d["status"] for d in done] == ["ok", "review_down", "declined"]
+    assert [card["type"] for card in cards] == ["see_key"] and ("key", "Enter") not in window.sent
+
+
+class Pressing(Outside):
+    """The desk's gate for an action with an effect outside the window, on a stand-in window with no controls, with
+    the desk's own reviewer (panel.Desk.review); `press` counts the presses."""
+
+    def __init__(self, desk):
+        self.view = SimpleNamespace(hwnd=7, nodes={}, look=lambda: None)
+        self.program = {"name": "Grok Bot", "exe": r"C:\Apps\Grok Bot.exe"}
+        self.modes = SimpleNamespace(mode=lambda: "auto")
+        self.review, self.ask, self.held, self.lang, self.task = desk.review, desk.ask, lambda: "", "en", ASKED
+        self.pressed = 0
+
+    def press(self) -> str:
+        self.pressed += 1
+        return "[ok] pressed Send"
+
+    def send(self) -> dict:
+        return self._outside("send", "a Send button", None, "hello", [], self.press)
+
+
+def test_a_send_in_a_program_with_the_reviewer_unreachable_is_not_pressed_until_it_passes(desk, monkeypatch):
+    def no_capture(hwnd):
+        raise OSError("no window in a test")
+    monkeypatch.setattr(win32, "capture", no_capture)
+    monkeypatch.setattr(acting, "kept", lambda workspace: [])
+    desk.title = "Grok Bot"
+    # Their message as the chat record numbers it, for the reviewer's request (acting.asked).
+    desk.workspace._main.history[0]["seq"] = 1
+    doing = desk.workspace.home / "runtime" / "desktop" / "chat-doing.json"
+    gate = Pressing(desk)
+    for turn, down, after in ((secrets.token_hex(4), 2, "ok"), (secrets.token_hex(4), 4, "declined")):
+        doing.write_text(json.dumps({"conversation": "c1", "turn": turn}), encoding="utf-8")
+        reviewer = Unreachable(down)
+        monkeypatch.setattr(acting, "reviewer", lambda workspace, reviewer=reviewer: reviewer)
+        first = gate.send()
+        assert first["status"] == "review_down" and review.DOWN in first["line"]
+        assert gate.send()["status"] == after
+    # Pressed once, on the reviewer's pass; the second turn's second outage was asked, and the no pressed nothing.
+    assert gate.pressed == 1 and [card["type"] for card in desk.cards_seen] == ["desk_action"]

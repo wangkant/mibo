@@ -182,7 +182,7 @@ def main() -> int:
                 except OSError:
                     time.sleep(0.5)
             page("look/toured", {})
-            page("shell", {"on": True})
+            page("shell", {"mode": "auto"})
             page("shell", {"add": str(work)})
             # The main chat, which the page opens on.
             chat = "main"

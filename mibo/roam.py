@@ -27,9 +27,10 @@ from urllib.parse import urlsplit
 
 from . import installed_browser as web
 from . import profile, quiet, situation
-from .library import Item, Library, item_id
+from .library import TEXT_MAX, Item, Library, item_id
 from .llm import purpose
 from .pagefacts import (
+    DESCRIPTION_MAX,
     PICTURE_FETCH_MAX,
     facts_from,
     host_of,
@@ -80,6 +81,17 @@ WHY_RULE = ("The why is one sentence in your own voice about what you yourself s
              "opened, liked or asked for something like it, and never mention scores or rankings.")
 ROW_FORM = ('{"n": <number>, "fits": true or false, "love": <0-3, how much you yourself love it>, '
         '"tags": ["<3-5 short English lowercase tags>"], "why": "<one sentence>"}')
+# What fits no owner, in both judgements (the walk's `_prompt` and sources/judge.judge_prompt): a page Google's Search
+# Quality Rater Guidelines (General Guidelines, 11 September 2025) rate Lowest or Low. Its main content "copied,
+# paraphrased, embedded, auto or AI generated, or reposted ... with little to no effort, little to no originality"
+# (4.6.6) or "so little MC that it fails to achieve any purpose" (4.6.1); "deliberately obstructed or obscured due to
+# Ads, SC, interstitial pages" (4.5.4) or Ads/SC that "significantly distract from or interrupt the use of the MC"
+# (5.3); "Exaggerated or shocking titles" against the MC found on reaching the page (5.2). Size is no sign either
+# way: "High and low quality content also exists on all types of websites, from small personal sites to large
+# corporate sites" (3.2).
+LOW_QUALITY = ("Whatever your owner likes, a page does not fit when its main text is copied, auto-generated or too "
+               "thin to be worth reading, when ads or pop-ups get in the way of it, or when its title promises what "
+               "the text does not give. A small or personal site with writing of its own is judged like any other.")
 
 # The web search leg of a walk: its results are read like any other page, each site under its own limit.
 WEB = "Web"
@@ -600,7 +612,7 @@ class Roam:
             f"{KEEP_MAX} most worth keeping, even when little is known about your owner yet. For each, write one "
             f"sentence in {NAMES.get(lang, lang)}, in your own voice, on why you stopped there, say whether it "
             "fits your owner, judged by what you know about them, how much you yourself love it (0-3), and 3-5 "
-            "tags. " + WHY_RULE + " Answer with JSON only: " '{"items": [' + ROW_FORM + ']}.\n\n'
+            "tags. " + LOW_QUALITY + " " + WHY_RULE + " Answer with JSON only: " '{"items": [' + ROW_FORM + ']}.\n\n'
             + manner(self.library.root.parent) + _UNTRUSTED_INPUT_RULES)
         wonder = self._wonder
         user = (knowing(self.library.root.parent, self.clock())
@@ -693,12 +705,38 @@ def manner(runtime: Path) -> str:
     return rule + "\n\n" if rule else ""
 
 
+# A word of a page's main text: Han and Hiragana one a character, as Unicode's word boundaries break between them
+# (UAX #29, WB999; a Katakana run stays one word there, WB13, and here); other scripts by runs of letters and digits.
+_ONE_EACH = "\u3040-\u309f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
+_WORD = re.compile(f"[{_ONE_EACH}]|[^\\W{_ONE_EACH}]+(?:['’][^\\W{_ONE_EACH}]+)*")
+
+
+def main_text(item: Item) -> str:
+    """How much main text the reader kept of a page it read, as a row's line ("main text: 180 words"), with "(its
+    description)" after it where the reader, finding under 140 characters of the page's own, kept the page's
+    description instead (reader.js); "" for a thing whose text was not read (a source's find carries its feed's
+    summary as its description, a video page no text)."""
+    flat = " ".join(item.text.split())
+    if not flat:
+        return ""
+    count = len(_WORD.findall(flat))
+    # facts_from cuts the text at TEXT_MAX and the description at DESCRIPTION_MAX.
+    more = "+" if len(item.text) >= TEXT_MAX else ""
+    described = " ".join(item.description.split())
+    own = bool(described) and (flat == described
+                               or (len(described) >= DESCRIPTION_MAX and flat.startswith(described)))
+    return f"main text: {count:,}{more} word{'' if count == 1 else 's'}" + (" (its description)" if own else "")
+
+
 def page_rows(items: list[Item], excerpt: int) -> str:
-    """Things as a prompt's numbered list, each with `excerpt` characters of its words, fenced (`fence_pages`)."""
+    """Things as a prompt's numbered list, each with how much main text was read of it (`main_text`) and
+    `excerpt` characters of its words, fenced (`fence_pages`)."""
     rows = []
     for number, item in enumerate(items, 1):
         words = " ".join((item.description or item.text).split())[:excerpt]
-        rows.append(f"{number}. [{item.kind}] {item.title}\nsite: {item.site}\nauthor: {item.author or '-'}\n{words}")
+        read = main_text(item)
+        rows.append(f"{number}. [{item.kind}] {item.title}\nsite: {item.site}\nauthor: {item.author or '-'}\n"
+                    + (f"{read}\n" if read else "") + words)
     return fence_pages("\n\n".join(rows))
 
 

@@ -574,6 +574,7 @@ class Teller:
     def __init__(self, workspace):
         self.ws = workspace
         self._lines: dict[tuple[str, str], str] = {}
+        self._blank = 0
         self._lock = asyncio.Lock()
 
     def line(self, ident: str, ref: str) -> str | None:
@@ -605,8 +606,13 @@ class Teller:
                 except Exception as exc:
                     logger.warning("the say call failed: %s", exc)
                 else:
-                    passed = checked(answer, seen["asked"], seen["lang"], seen["held"], seen["now"])
-                    self._lines.update({(row["id"], row["ref"]): passed.get(row["id"], "") for row in seen["asked"]})
+                    # An answer with nothing in it is no verdict on any sentence: asked again at the next look,
+                    # once; the second blank in a row is kept as the first used to be.
+                    self._blank = self._blank + 1 if not str(answer or "").strip() else 0
+                    if self._blank != 1:
+                        passed = checked(answer, seen["asked"], seen["lang"], seen["held"], seen["now"])
+                        self._lines.update(
+                            {(row["id"], row["ref"]): passed.get(row["id"], "") for row in seen["asked"]})
             waits = {(row["id"], row["ref"]) for row in seen["rows"]}
             self._lines = {key: line for key, line in self._lines.items() if key in waits}
             return {ident: line for (ident, _), line in self._lines.items() if line}

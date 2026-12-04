@@ -282,8 +282,10 @@ class ScriptedModel:
         if refusal:
             with self._lock:
                 self.requests[-1]["purpose"] = purpose
-            return 400, {"error": {"message": refusal, "type": "invalid_request_error", "param": None,
-                                   "code": "invalid_request_error"}}, {}
+            # A router with no upstream for the request answers 404; a service refusing a field, 400.
+            return 404 if refusal.startswith("No endpoints found") else 400, {"error": {
+                "message": refusal, "type": "invalid_request_error", "param": None,
+                "code": "invalid_request_error"}}, {}
         with self._lock:
             self.requests[-1]["purpose"] = purpose
             rounds = self.scripts[purpose]

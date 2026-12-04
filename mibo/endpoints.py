@@ -134,6 +134,12 @@ def adapt_rejected_payload(payload: dict, error_text: str) -> str:
     if dialects.reasoning_off(payload.get("reasoning")) and _refuses_field(text, "reasoning"):
         payload.pop("reasoning")
         return "reasoning_switch"
+    # Or a router with no upstream for the request: with tools it asks for upstreams that take every parameter
+    # (dialects._router), and a model that does not reason has none taking `reasoning`, the off switch included
+    # (OpenRouter's 404 "No endpoints found ..."). The switch is what such a model does not need.
+    if dialects.reasoning_off(payload.get("reasoning")) and payload.get("tools") and "no endpoints found" in text:
+        payload.pop("reasoning")
+        return "reasoning_switch"
     if "thinking" in payload and _refuses_field(text, "thinking"):
         payload.pop("thinking")
         return "thinking"

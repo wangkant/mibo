@@ -58,7 +58,7 @@ _SAID = {
     "done": "done",
     "failed": "it did not work out",
     "off": "not done: they have not turned on letting you operate other programs. Tell them it stays off until they "
-           "turn it on; the settings tool opens it for them at programs/programs-on",
+           "turn it on; the settings tool opens it for them at privacy/mode",
     "unwatched": "not done: it runs only during a turn they started in the app's chat",
     "refused": "refused: the app never does this, whatever they allowed. Tell them in a sentence that you never "
                "operate it and why (the reason below), that it is theirs to do, and do not try it another way: no "
@@ -137,9 +137,15 @@ async def use(agent, args: dict, lookups) -> str:
     async def ask_model(system: str, messages: list[dict]) -> str:
         # A request with the window's picture stays with the service their yes named.
         home_only.set(any(isinstance(m.get("content"), list) for m in messages))
-        with purpose("operate"):
-            return await agent._call_llm(system, messages, agent.llm_dm_model, max_tokens=900,
-                                         disable_thinking=True, temperature=0.2, json_object=True)
+        # The model's own time is the turn's, not time away: only the app's steps, a question to them among them,
+        # stay outside the turn's limit.
+        lookups.away_s, lookups.away_since = lookups.away(), None
+        try:
+            with purpose("operate"):
+                return await agent._call_llm(system, messages, agent.llm_dm_model, max_tokens=900,
+                                             disable_thinking=True, temperature=0.2, json_object=True)
+        finally:
+            lookups.away_since = time.monotonic()
 
     outcome = {"status": "failed", "result": "", "steps": [], "said": [], "calls": 0}
     lookups.away_since = time.monotonic()
@@ -157,6 +163,8 @@ async def use(agent, args: dict, lookups) -> str:
             threading.Thread(target=remote._post, args=("end", 10), kwargs={"status": "stopped", "note": ""},
                              daemon=True).start()
     status = outcome["status"]
+    if status not in ("done", "unchanged"):
+        lookups.unfinished += 1
     named = named if also else outcome.get("program") or named
     if status == "unfound":
         # No such program was placed: the app's own words, with the programs open now, for one more try.

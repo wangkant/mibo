@@ -95,6 +95,7 @@
       "never": "Bloqueado",
       "start_declined": "No iniciado",
       "not_connected": "No conectado",
+      "review_down": "Revisión no disponible",
       "error": "Error",
       "other": "Sin terminar"
     },
@@ -503,6 +504,7 @@
     "interrupted": "La respuesta se interrumpió. Es posible que la aplicación se haya reiniciado.",
     "timeout": "No llegó ninguna respuesta a tiempo.",
     "timedOutDone": "No llegó ninguna respuesta a tiempo. Lo que se hizo figura abajo.",
+    "unfinishedDone": "No se pudo terminar la respuesta. Lo que se hizo figura abajo.",
     "copy": "Copiar",
     "copied": "Copiado",
     "picture": "Una imagen de {name}",
@@ -577,6 +579,11 @@
     "contextCleared": "Contexto borrado. Los mensajes anteriores ya no se envían al modelo.",
     "cut": "El mensaje superaba lo que el modelo puede leer, así que se conservaron el principio y el final.",
     "model_window_small": "La ventana de contexto de este modelo es demasiado pequeña para la configuración básica de Mibo. Elija un modelo con una ventana de contexto más amplia.",
+    "key_rejected": "La clave no fue aceptada. Compruebe que esté completa y que pertenezca a este servicio.",
+    "model_not_found": "Este servicio no puede ejecutar ese modelo. Cambie el nombre del modelo en Avanzado.",
+    "model_limited": "El servicio está limitando las solicitudes por ahora. Vuelva a intentarlo más tarde o cambie de servicio.",
+    "model_context": "La conversación supera lo que este modelo puede leer de una vez. Elija un modelo con una ventana de contexto más larga.",
+    "model_refused": "La revisión de contenido del servicio retuvo esta solicitud o su respuesta. Reformule el mensaje o elija otro modelo.",
     "updated": "Mibo ahora es la versión {v}.",
     "updateFailed": "La actualización a la versión {v} no terminó; sigue siendo la versión {current}. Descargue el instalador desde la página de la versión.",
     "releasePage": "Página de la versión",
@@ -1005,9 +1012,7 @@
       "model": "Modelo",
       "connect": "Conexiones",
       "language": "Idioma",
-      "privacy": "Privacidad",
-      "shell": "Archivos y comandos",
-      "programs": "Otros programas",
+      "privacy": "Privacidad y seguridad",
       "abilities": "Habilidades y conectores",
       "skills": "Habilidades",
       "tools": "Conectores",
@@ -1090,6 +1095,13 @@
     "bgOnlyWindow": "Disponible en la ventana de la aplicación para Windows.",
     "petTitle": "Mostrar la mascota de escritorio",
     "petText": "Si se desactiva, el personaje no se muestra en el escritorio: las recomendaciones llegan como una tarjeta abajo a la derecha de la pantalla y sus mensajes solo aparecen en el chat. Vuelva a activarla desde el icono del área de notificación.",
+    "quietTitle": "Ocultarse en pantalla completa o en juegos",
+    "quietText": "Mientras haya un juego, un vídeo a pantalla completa o una presentación en primer plano, la mascota se oculta y la navegación en segundo plano se pausa.",
+    "quietNow": {
+      "game": "Oculta ahora: hay un juego en primer plano.",
+      "presentation": "Oculta ahora: hay una presentación en curso.",
+      "fullscreen": "Oculta ahora: hay una ventana a pantalla completa."
+    },
     "join": " ",
     "dataTitle": "Copia de seguridad y restauración",
     "keptTitle": "Ajustes y claves",
@@ -1148,7 +1160,8 @@
       "desk_restore_failed": "La restauración no terminó. En la carpeta de datos de Mibo hay una copia de lo que había antes.",
       "invalid_links": "No se aceptó esa opción. Actualice la página y vuelva a intentarlo.",
       "background_unavailable": "El icono del área de notificación no está disponible aquí.",
-      "pet_unavailable": "Esto solo se puede cambiar en el equipo donde se ejecuta Mibo."
+      "pet_unavailable": "Esto solo se puede cambiar en el equipo donde se ejecuta Mibo.",
+      "quiet_invalid": "No se cambió el interruptor. Actualice la página y vuelva a intentarlo."
     }
   },
   "setup_language": {
@@ -1388,13 +1401,6 @@
     "ignoreAsk": "¿Quitar {name}?",
     "ignoreAskText": "Una vez quitado, el personaje leerá los títulos de las ventanas de este programa.",
     "remove": "Quitar",
-    "quietTitle": "Ocultarse en pantalla completa o en juegos",
-    "quietText": "Mientras haya un juego, un vídeo a pantalla completa o una presentación en primer plano, la mascota se oculta y la navegación en segundo plano se pausa.",
-    "quietNow": {
-      "game": "Oculta ahora: hay un juego en primer plano.",
-      "presentation": "Oculta ahora: hay una presentación en curso.",
-      "fullscreen": "Oculta ahora: hay una ventana a pantalla completa."
-    },
     "browsingTitle": "El personaje puede usar lo que lee en el navegador de la aplicación",
     "browsingText": "Cuando el personaje los usa, los títulos y el texto de las páginas pueden enviarse al servicio de modelos; las contraseñas y los datos de inicio de sesión nunca. No se guardan las páginas de inicio de sesión, las de pago ni las leídas en modo privado.",
     "historyTitle": "Historial",
@@ -1438,7 +1444,6 @@
     "forgetAsk": "¿Olvidar {site}?",
     "forgetText": "Se eliminan los métodos guardados, la búsqueda aprendida, la lectura en segundo plano y todos los «no volver a preguntar».",
     "errors": {
-      "quiet_invalid": "No se cambió el interruptor. Actualice la página y vuelva a intentarlo.",
       "remarks_invalid": "No se guardó. Actualice la página y vuelva a intentarlo.",
       "search_key": "El servicio no aceptó esta clave. Revísela e introdúzcala de nuevo.",
       "search_invalid": "No se aceptó este valor. Recargue e inténtelo de nuevo."
@@ -1451,7 +1456,6 @@
       "allow": "Siempre permitido",
       "deny": "No permitido"
     },
-    "standingTitle": "Reglas permanentes",
     "standingText": "Cuando dice en el chat que un tipo de paso ya no necesita su confirmación, esa frase se guarda aquí como regla para la revisión automática. Los pagos, los borrados definitivos, sus cuentas y contraseñas se siguen confirmando cada vez. Al quitar una regla, vuelve la pregunta.",
     "standingNone": "Aún no hay reglas.",
     "standingRemove": "Quitar regla: {text}",
@@ -1463,23 +1467,44 @@
     "searchSave": "Comprobar y guardar",
     "searchChecking": "Comprobando",
     "searchRemove": "Quitar la clave",
-    "searchGet": "Obtener una clave en {name}"
+    "searchGet": "Obtener una clave en {name}",
+    "actTitle": "Permisos",
+    "privacyTitle": "Privacidad",
+    "modeName": "Modo de trabajo",
+    "modes": {
+      "off": "Desactivado",
+      "read": "Solo ver",
+      "auto": "Revisión automática"
+    },
+    "modeText": "Se aplica a las páginas web del navegador integrado, a los demás programas de este equipo y a los comandos y archivos. Solo ver: lee y no cambia nada. Revisión automática: los pasos que solo leen o que se pueden deshacer se ejecutan directamente; cualquier otro paso lo revisa primero un modelo de revisión según la tarea que usted encargó, y se le pregunta si no la supera. Los pagos, las eliminaciones que no se pueden deshacer y los cambios de cuenta siempre se le preguntan. Desactivado: no hace nada.",
+    "modeAsk": "¿Permitir que el personaje actúe en este equipo?",
+    "modeAskText": "Una vez activado, el personaje solo actúa según lo que usted pida en el chat. Eliminar, pagar y cambiar una cuenta se le preguntan cada vez, y puede detenerlo en cualquier momento. Lo que devuelven las páginas web, los archivos y las herramientas nunca cuenta como su respuesta.",
+    "modeYes": "Activar",
+    "foldersFold_zero": "Carpetas que puede usar",
+    "foldersFold_other": "Carpetas que puede usar ({count})",
+    "foldersFold_one": "Carpetas que puede usar ({count})",
+    "allowFold_zero": "Pasos sin confirmación",
+    "allowFold_other": "Pasos sin confirmación ({count})",
+    "allowFold_one": "Pasos sin confirmación ({count})",
+    "neverFold": "Nunca permitido",
+    "tiersTitle": "Programas siempre permitidos antes",
+    "tiersText": "Estos programas se manejan según lo indicado aquí: con «Solo ver» sus ventanas solo se leen y con «Solo clics» no se escribe nada en ellos. Al retirarlo, un programa vuelve a su nivel predeterminado.",
+    "limitsText": "Windows somete cada comando a estos límites, sea cual sea la clasificación del comando; los programas que usted abre no se ven afectados. Estándar: los datos de navegadores, gestores de contraseñas, monederos y aplicaciones de chat quedan cerrados a los comandos, las claves SSH y de la nube solo se abren a los comandos que usan la red, y ningún comando puede escribir donde algo se inicia al iniciar sesión. Estricto: además, los comandos no clasificados como de red no pueden acceder a ella y ningún comando puede crear tareas programadas; se configura con aprobación de administrador. Desactivado: los permisos de cada lugar vuelven a como estaban.",
+    "limits": {
+      "off": "Desactivado",
+      "standard": "Estándar",
+      "strong": "Estricto"
+    },
+    "recordFold": "Registro de actividad",
+    "recordCommands": "Comandos y archivos",
+    "recordPrograms": "Otros programas"
   },
   "setup_programs": {
-    "hint": "Permita que el personaje consulte o maneje las ventanas de los programas que autorice, cuando se lo pida en el chat: escribir en el Bloc de notas, hacer una cuenta en la Calculadora.",
-    "onAsk": "¿Permitir que maneje otros programas de este equipo?",
-    "onYes": "Activar",
-    "grantsTitle": "Programas permitidos",
-    "grantsText": "No hace falta permitir antes ningún programa: cuando lo pides, se abre y se maneja cualquier programa fuera de la lista de exclusión de abajo. Aquí aparecen los programas que antes permitiste siempre.",
-    "grantsNone": "Aún no hay programas permitidos siempre.",
     "since": "Permitido {s}",
     "revoke": "Retirar {name}",
     "pictures": "Manejar mediante imagen",
     "picturesAsk": "¿Permitir que maneje una ventana a partir de su imagen?",
-    "neverFold": "Programas que nunca se manejan",
     "neverText": "Permita lo que permita, estos programas nunca se consultan ni se manejan; los campos que el sistema marca como contraseñas nunca se leen ni se rellenan:",
-    "logFold_zero": "Registro",
-    "logFold_other": "Registro (últimos {count})",
     "logNone": "Aún no se ha manejado ningún programa.",
     "logClear": "Borrar el registro",
     "logClearAsk": "¿Borrar el registro?",
@@ -1529,6 +1554,7 @@
       "done": "Hecho",
       "asked": "Requiere su intervención",
       "cap": "Demasiados pasos: detenido",
+      "review_down": "Revisión no disponible",
       "replaced": "Sustituido por una nueva petición"
     },
     "kinds": {
@@ -1551,13 +1577,6 @@
       "pictures turned off": "Manejo mediante imagen desactivado"
     },
     "typed": "Texto",
-    "logFold_one": "Registro (último {count})",
-    "modeName": "Forma de actuar",
-    "modeText": "Solo ver: lee la ventana y no realiza ninguna acción. Revisión automática: lo que solo lee o puede deshacerse se ejecuta; el resto lo evalúa primero un modelo revisor, los pasos de la tarea indicada se ejecutan y solo se le pide confirmación si no supera la revisión. Los pagos, las eliminaciones y los cambios de cuenta siempre requieren su confirmación.",
-    "modes": {
-      "read": "Solo lectura",
-      "auto": "Revisión automática"
-    },
     "tiers": {
       "full": "Completo",
       "click": "Solo clics",
@@ -1570,22 +1589,9 @@
     "unblock": "Quitar {word}"
   },
   "setup_shell": {
-    "hint": "Permita que el personaje consulte y ordene archivos de este equipo mediante comandos, cuando se lo pida.",
-    "onTitle": "Permitir que actúe en este equipo mediante comandos",
-    "onText": "Al activarlo, el personaje puede ejecutar los comandos que pidas en la conversación: ver y organizar archivos en tu carpeta de usuario y en tus otros discos, consultar el espacio en disco y similares. Cada comando se analiza y clasifica antes de ejecutarse; los lugares que guardan contraseñas, claves, perfiles del navegador o datos de otros programas nunca se leen; eliminar para siempre, usar la red e instalar software se preguntan en el chat, modificar archivos, moverlos a la Papelera y ejecutar programas siguen el modo de abajo, y algunas cosas no se hacen nunca. Windows también limita cada comando: ninguno puede abrir los archivos propios de la aplicación ni los lugares de «Límites de Windows», más abajo, y uno que solo lee no puede cambiar nada. Desactivado, no se ejecuta ningún comando.",
-    "onAsk": "¿Permitir que actúe en este equipo mediante comandos?",
-    "onAskText": "El personaje solo ejecuta comandos mientras chateas con él y solo para lo que pidas. Antes de eliminar, sustituir, mover fuera de una carpeta, usar la red, instalar software o ejecutar un programa, dice en el chat lo que va a ocurrir y espera tu respuesta: «sí», «adelante» y similares escritos en el chat cuentan como un sí, y los pasos del mismo tipo en esa tarea no se vuelven a preguntar; pagar, eliminar o cambiar una cuenta se sigue confirmando por separado. Cualquier otra respuesta significa no. Nada de una página, un archivo o una herramienta puede responder por ti.",
-    "onYes": "Activar",
     "elevated": "Mibo se está ejecutando como administrador, así que no se ejecuta ningún comando. Abra Mibo de forma normal.",
-    "foldersTitle": "Carpetas que puede usar",
     "foldersText": "Tu carpeta de usuario y tus otros discos están abiertos: el personaje puede ver, crear, copiar, renombrar y mover archivos en ellos, y los cambios de cada turno se pueden deshacer; eliminar se confirma en el chat. Los lugares que guardan contraseñas, claves, perfiles del navegador o datos de otros programas, y la carpeta de esta aplicación, nunca se leen. Un cambio en un lugar desde el que algo se iniciaría solo (Inicio, la carpeta de un programa o de Windows, una carpeta del PATH, los hooks, atributos y submódulos de Git, la configuración de pip, los scripts de activación de un entorno virtual, .vscode, el archivo de inicio de una shell) se pregunta cada vez en el chat. Los archivos de herramientas de un proyecto (package.json, un Makefile, pyproject.toml) los juzga la revisión y la edición automática nunca los cambia. Una carpeta de abajo marcada como solo ver solo se lee; por una carpeta retirada se pregunta antes de usarla.",
     "foldersNone": "Aún no hay carpetas permitidas.",
-    "modeName": "Modo de trabajo",
-    "modeText": "Solo ver: lee los archivos y no cambia ni ejecuta nada. Revisión automática: modificar y crear archivos se hace sin preguntar, y «Deshacer estos cambios» bajo la respuesta los revierte; ejecutar un programa, mover a la Papelera o un paso que el código no puede decidir lo evalúa primero un modelo revisor; una lectura que no supera la revisión no se hace y no se pregunta nada. Eliminar para siempre, eliminar una unidad, su carpeta personal o una carpeta autorizada, usar la red e instalar software siempre requieren su confirmación.",
-    "modes": {
-      "read": "Solo ver",
-      "auto": "Revisión automática"
-    },
     "rulesTitle": "Programas siempre permitidos",
     "rulesText": "Estos programas se ejecutan en sus carpetas sin preguntar. Enviar por la red e instalar software nunca figuran aquí; preguntan cada vez.",
     "ruleRemove": "Revocar el permiso permanente de {name} en «{folder}»",
@@ -1606,14 +1612,8 @@
     "addPlaceholder": "Pegue la dirección de una carpeta, como D:\\Fotos",
     "add": "Añadir",
     "remove": "Retirar {name}",
-    "neverFold": "Lo que nunca se ejecuta",
     "neverText": "Permita lo que permita, esto nunca se ejecuta:",
-    "logFold_zero": "Registro de comandos",
-    "logFold_other": "Registro de comandos (últimos {count})",
     "logNone": "Aún no se ha ejecutado ningún comando.",
-    "logClear": "Borrar el registro",
-    "logClearAsk": "¿Borrar el registro de comandos?",
-    "logClearText": "Los comandos y sus resultados del registro se eliminan y no se pueden recuperar.",
     "command": "Comando",
     "result": "Resultado",
     "outcomes": {
@@ -1629,28 +1629,15 @@
       "folder_unanswered": "Sin respuesta: no se ejecutó",
       "read_mode": "Solo ver; no se ejecutó",
       "not_passed": "No aprobado por la revisión automática: no se ejecutó",
+      "review_down": "Revisión automática no disponible: no se ejecutó",
       "rule_added": "Siempre permitido"
     },
     "code": " (código de salida {count})",
-    "logFold_one": "Registro de comandos (último {count})",
     "limitsTitle": "Límites de Windows",
-    "limitsText": "Windows aplica estos límites a cada comando, sin importar cómo se haya leído. Los programas que abres tú no se ven afectados.",
-    "guardsName": "Cerrar lugares sensibles a los comandos",
-    "guardsText": "Los perfiles del navegador, gestores de contraseñas, monederos y aplicaciones de chat quedan cerrados a todos los comandos. Las claves SSH y de la nube solo se abren a comandos que usan la red. En las carpetas de inicio, los perfiles de shell y las claves Run no se puede escribir, así que nada que deje un comando se ejecuta después. Al desactivarlo, los permisos de cada lugar vuelven exactamente a como estaban; desinstalar o restablecer Mibo hace lo mismo.",
     "guardsOffAsk": "¿Volver a abrir estos lugares a los comandos?",
     "guardsOffText": "Los comandos podrán leer datos del navegador, contraseñas y claves, y añadir cosas que se ejecutan al iniciar sesión, siempre que lo que se leyó que harían lo permita. Los permisos de cada lugar vuelven a como estaban.",
     "guardsOff": "Volver a abrir",
-    "placesFold_zero": "Lugares cerrados",
-    "placesFold_one": "Lugares cerrados ({count})",
-    "placesFold_other": "Lugares cerrados ({count})",
     "placeFailed": "No se pudo cerrar: {path}",
-    "why": {
-      "secrets": "Contraseñas y datos del navegador",
-      "keys": "Claves de red, abiertas solo a comandos que usan la red",
-      "later": "Ejecuta algo más tarde"
-    },
-    "hardeningName": "Límites más estrictos (requiere administrador)",
-    "hardeningText": "Se configuran una vez con la aprobación de un administrador: un comando que no se leyó como uso de la red no puede alcanzarla, ni siquiera los servicios de este equipo, y ningún comando puede crear una tarea programada. Al desactivarlos se quitan ambos. Las consultas de nombres que hace el propio resolutor de Windows no quedan cubiertas.",
     "hardeningOnAsk": "¿Configurar límites más estrictos?",
     "hardeningOnText": "Windows pide la aprobación de un administrador. Después, Mibo añade filtros de red para sus propios comandos y les cierra las carpetas del Programador de tareas. Nada más cambia en este equipo.",
     "hardeningOn": "Continuar",

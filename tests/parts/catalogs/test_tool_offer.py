@@ -6,6 +6,7 @@ block the same while a server waits or starts."""
 from __future__ import annotations
 
 import json
+import sys
 
 import pytest
 
@@ -68,6 +69,7 @@ _LARGE = [*_MIDDLE, "bring_find", "react", "use_computer", "read_file", "list_fi
           "schedule_list", "schedule_edit"]
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="the tools named and their sizes are Windows' own: use_program is offered only there")
 @pytest.mark.parametrize(("window", "before"), [(16384, [*_WEB, "use_skill"]),
                                                 (context.ASSUMED, [*_MIDDLE, "use_skill"]),
                                                 (65536, _LARGE), (131072, _LARGE)])
@@ -114,6 +116,7 @@ def test_at_the_assumed_window_the_web_places_settings_and_memory_go_up_front_an
     assert {"bring_find", "react"} <= set(_names(catalog.offered(context.budget(40_000)).tools))
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="the tools named and their sizes are Windows' own: use_program is offered only there")
 @pytest.mark.parametrize(("window", "fits"), [(16384, True), (32768, False)])
 def test_use_skill_goes_up_front_while_a_skill_is_on_and_when_none_is_only_where_it_fits(no_servers, window, fits,
                                                                                         tmp_path, monkeypatch):

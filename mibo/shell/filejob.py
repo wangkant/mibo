@@ -264,8 +264,8 @@ def _write_file(job: dict) -> str:
     if job.get("document"):
         told = "".join((
             f" It has no {' and no '.join(job['not_made'])}: those are not made this way." if job["not_made"] else "",
-            f" Made otherwise than written: {'; '.join(job['notes'])}." if job.get("notes") else "",
-            f" Pictures left out: {'; '.join(job['left_out'])}." if job.get("left_out") else ""))
+            f" Made otherwise than written: {'; '.join(job['notes'])}." if job["notes"] else "",
+            f" Pictures left out: {'; '.join(job['left_out'])}." if job["left_out"] else ""))
         return (f"{done}: {job['document']}.{told}{' Tell them.' if told else ''} The file is finished and saved; no "
                 "program has to be opened to make it. open with show true shows it to them if they want to see it.")
     return done + "."

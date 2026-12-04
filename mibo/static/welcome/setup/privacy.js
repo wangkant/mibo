@@ -1,13 +1,18 @@
 "use strict";
-// Settings › Privacy: whether the character notices what is in front (/api/remarks/settings), whether it says
-// fewer lines of its own, and the programs it never looks at, hiding in full screen (/api/quiet/settings),
-// and what the app's own browser read (/api/browser {shared}, its history at /api/browser/history, cleared by a
-// time range at /api/browser/clear), the site permissions decided there (camera, microphone, location ...: listed
-// and taken back at /api/browser/permissions), and per site what it may
-// do there (/api/browser/sites, /api/browser/allowed): kinds let through without asking, the person's feed
-// read in the background, the ways kept from confirmed tasks; the web search service whose key the person brings
-// (/api/search: panels/search.py); and the standing rules the person said in the chat, which the automatic review
-// reads (/api/standing, each taken out with {remove}: mibo/standing.py).
+// Settings › Privacy & security (page key "privacy"): what the character may do on this computer, then what it may
+// read and keep.
+// - Permissions: the one acting mode (/api/shell {mode}: off, read only, automatic review, acting.py) with pictures of
+//   windows (/api/programs {pictures}, Windows), the folders it may use (/api/shell {add, read_only, remove}, /pick),
+//   what need not ask (the standing rules at /api/standing, the programs always allowed in a folder: {forget}), what
+//   is never done (the never lists, the person's own words that block a program and each kept program's tier:
+//   /api/programs {block, unblock, tier, revoke}), Windows' limits (/api/shell {limits}) and the record
+//   (/api/shell/log, /api/programs/log). Everything about an action is decided by the app (mibo/shell, mibo/desk,
+//   mibo/acting.py), not the model; raising what it may do is taken only from the app window's own page.
+// - Privacy: whether the character notices what is in front (/api/remarks/settings), whether it says fewer lines of
+//   its own, and the programs it never looks at; what the app's own browser read (/api/browser {shared}, its history
+//   at /api/browser/history, cleared by a time range at /api/browser/clear), the site permissions decided there
+//   (/api/browser/permissions), per site what it may do there (/api/browser/sites, /api/browser/allowed), and the web
+//   search service whose key the person brings (/api/search: panels/search.py).
 (() => {
   // As many programs as the server keeps.
   const IGNORE_MAX = 50;
@@ -16,13 +21,21 @@
     brave: { name: "Brave Search", keys: "https://api-dashboard.search.brave.com/app/keys" },
     tavily: { name: "Tavily", keys: "https://app.tavily.com/home" },
   };
+  // The acting modes (acting.MODES) and Windows' limits (shell/panel.py LIMITS), weakest first.
+  const MODES = ["off", "read", "auto"];
+  const LIMITS = ["off", "standard", "strong"];
+  // Other programs' windows are worked on Windows only (mibo/desk is Windows UI Automation).
+  const DESK = /Windows/.test(navigator.userAgent);
 
   window.paSetup.part("privacy", (kit) => {
     const { el } = kit;
     const t = kit.words("setup_privacy");
+    const sh = kit.words("setup_shell");
+    const pr = kit.words("setup_programs");
     const ctx = kit.ctx;
+    const zh = kit.lang === "zh";
+    const act = { view: null, desk: null, asked: 0 };
     const remarks = { on: true, fewer: false, ignore: [], saving: false, known: false };
-    const quiet = { saving: false };
     const browsing = {};
     const history = { next: null, day: "", turn: 0 };
     const places = {};
@@ -31,10 +44,422 @@
     // The service in use (null until read), the one chosen for a new key, and whether a change is under way.
     const search = { now: null, api: "brave", posting: false };
     const node = kit.section("privacy");
-    const box = kit.card();
-    box.classList.add("setup-options");
-    box.append(buildRemarks(), buildFewer(), buildQuiet(), ...buildBrowsing(), buildPermits(), buildSites(), buildSearch(), buildStanding());
-    node.append(box);
+    const acting = kit.card(t.actTitle);
+    acting.classList.add("setup-options");
+    acting.append(buildMode(), buildPictures(), buildFolders(), buildAllowed(), buildNever(), buildLimits(), buildRecord());
+    const privacy = kit.card(t.privacyTitle);
+    privacy.classList.add("setup-options");
+    privacy.append(buildRemarks(), buildFewer(), ...buildBrowsing(), buildPermits(), buildSites(), buildSearch());
+    node.append(acting, privacy);
+
+    // ============================================================ what it may do on this computer ==
+
+    // ---- How much it does by itself: the one acting mode, for every place it acts in (acting.py), as Claude Code's
+    // one permission mode is chosen in one place (code.claude.com/docs/en/permission-modes). Raising it from off says
+    // what that means first.
+    function buildMode() {
+      const select = el("select", "setup-input setup-select setup-input-sm");
+      select.setAttribute("aria-label", t.modeName);
+      for (const value of MODES) select.append(new Option(t.modes[value], value));
+      select.disabled = true;
+      select.addEventListener("change", () => setMode(select.value));
+      const { row, about } = kit.optionRow(t.modeName, t.modeText, select);
+      kit.item("mode", row);
+      const elevated = el("p", "setup-error", sh.elevated);
+      elevated.hidden = true;
+      const error = kit.errorLine();
+      about.after(elevated, error);
+      Object.assign(act, { mode: select, elevated, modeError: error });
+      return row;
+    }
+
+    async function setMode(value) {
+      if (act.view.mode === "off") {
+        act.mode.value = "off";
+        const sure = await ctx.confirm({ title: t.modeAsk, text: t.modeAskText, ok: t.modeYes });
+        if (!sure) return;
+      }
+      await shellChange({ mode: value }, act.modeError);
+    }
+
+    // ---- Pictures of a window only a picture can work (other programs' windows, on Windows), shown while it may act.
+    function buildPictures() {
+      const pic = kit.switchRow("pictures", pr.pictures, "", (box) => setPictures(box.checked));
+      pic.row.hidden = true;
+      pic.box.disabled = true;
+      act.pictures = pic;
+      return pic.row;
+    }
+
+    async function setPictures(on) {
+      const sentence = act.desk.pictures.sentence[zh ? "zh" : "en"];
+      if (on) {
+        act.pictures.box.checked = false;
+        const sure = await ctx.confirm({ title: pr.picturesAsk, text: sentence, ok: t.modeYes });
+        if (!sure) return;
+      }
+      await deskChange({ pictures: on }, act.modeError);
+    }
+
+    // ---- The folders it may use: each to view only or to sort too, taken back with its cross; added by path, or
+    // with the system's folder dialog in the app window.
+    function buildFolders() {
+      const fold = kit.fold(paI18n.t("setup_privacy.foldersFold", { count: 0 }));
+      kit.item("folders", fold.node);
+      const list = el("div", "setup-shell-list");
+      const input = kit.input();
+      input.placeholder = sh.addPlaceholder;
+      input.setAttribute("aria-label", sh.addPlaceholder);
+      const add = kit.button("setup-button-secondary setup-button-sm", sh.add, () => addFolder(input.value));
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.isComposing) addFolder(input.value);
+      });
+      const addRow = el("div", "setup-shell-add");
+      addRow.append(input, add);
+      const error = kit.errorLine();
+      // In the app window: the system's own folder dialog (pywebview), and the folder picked is granted.
+      if (ctx.told) addRow.prepend(kit.button("setup-button-secondary setup-button-sm", sh.pick, () => shellChange(null, error, "shell/pick")));
+      fold.body.append(el("p", "setup-help", sh.foldersText), list, addRow, error);
+      Object.assign(act, { folders: fold, folderList: list, folderInput: input, folderError: error });
+      return fold.node;
+    }
+
+    function addFolder(text) {
+      if (text.trim()) shellChange({ add: text.trim() }, act.folderError);
+    }
+
+    // A row of a list: a name with its line under it (cut short, the whole in the tooltip), what is set for it, and
+    // its cross.
+    function listRow(name, line, tip, control, label, remove) {
+      const item = el("div", "setup-shell-row");
+      const words = el("div", "setup-option-words");
+      words.append(el("p", "setup-option-name", name), el("p", "setup-option-text", line));
+      words.title = tip;
+      const end = el("div", "setup-shell-row-end");
+      if (control) end.append(control);
+      end.append(kit.iconButton("setup-word-off", "cross", label, remove));
+      item.append(words, end);
+      return item;
+    }
+
+    function renderFolders() {
+      const { folders } = act.view;
+      act.folders.summary.lastChild.textContent = paI18n.t("setup_privacy.foldersFold", { count: folders.length });
+      if (!folders.length) return act.folderList.replaceChildren(el("p", "setup-help", sh.foldersNone));
+      act.folderList.replaceChildren(...folders.map((folder) => {
+        const name = zh ? folder.zh : folder.en;
+        // What it may do there: look only, or sort too ({add} grants with write, {read_only} sets it back).
+        const access = el("select", "setup-input setup-select setup-input-sm");
+        access.setAttribute("aria-label", name);
+        access.append(new Option(sh.readOnly, "read"), new Option(sh.sortToo, "sort"));
+        access.value = folder.read_only ? "read" : "sort";
+        access.addEventListener("change", () => shellChange(access.value === "read" ? { add: folder.path, read_only: true } : { add: folder.path }, act.folderError));
+        return listRow(name, folder.path, folder.path, access, paI18n.t("setup_shell.remove", { name }),
+          () => shellChange({ remove: folder.path }, act.folderError));
+      }));
+    }
+
+    // ---- What need not ask: the person's own rules said in the chat (/api/standing, added only there) and the
+    // programs always allowed in a folder from a question's 始终允许, in one list as Claude Code's /permissions lists
+    // every allow rule (code.claude.com/docs/en/permissions); each taken back with its cross.
+    function buildAllowed() {
+      const fold = kit.fold(paI18n.t("setup_privacy.allowFold", { count: 0 }));
+      kit.item("standing", fold.node);
+      const list = el("div", "setup-shell-list");
+      const rules = el("div", "setup-allow-rules");
+      const rulesList = el("div", "setup-shell-list");
+      rules.append(el("p", "setup-option-name", sh.rulesTitle), el("p", "setup-help", sh.rulesText), rulesList);
+      rules.hidden = true;
+      const error = kit.errorLine();
+      fold.body.append(el("p", "setup-help", t.standingText), list, rules, error);
+      Object.assign(standing, { fold, list, rules, rulesList, error, count: 0 });
+      return fold.node;
+    }
+
+    function countAllowed() {
+      const rules = act.view ? act.view.rules.length : 0;
+      standing.fold.summary.lastChild.textContent = paI18n.t("setup_privacy.allowFold", { count: standing.count + rules });
+    }
+
+    function renderStanding(rules) {
+      standing.count = rules.length;
+      countAllowed();
+      if (!rules.length) return standing.list.replaceChildren(el("p", "setup-help", t.standingNone));
+      standing.list.replaceChildren(...rules.map((rule) => listRow(rule.text,
+        new Date(rule.at * 1000).toLocaleDateString(paI18n.locale), rule.text, null,
+        paI18n.t("setup_privacy.standingRemove", { text: rule.text }), () => changeStanding({ remove: rule.id }))));
+    }
+
+    // The rules as they stand, after taking one out when `change` names it.
+    async function changeStanding(change) {
+      standing.error.hidden = true;
+      try {
+        renderStanding((await ctx.api("standing", change)).rules);
+      } catch (error) {
+        kit.failed(standing.error, error, t);
+      }
+    }
+
+    function renderRules() {
+      const { rules } = act.view;
+      standing.rules.hidden = !rules.length;
+      countAllowed();
+      standing.rulesList.replaceChildren(...rules.map((rule) => {
+        const where = zh ? rule.zh : rule.en;
+        return listRow(rule.shown, where, rule.program, null, paI18n.t("setup_shell.ruleRemove", { name: rule.shown, folder: where }),
+          () => shellChange({ forget: { program: rule.program, folder: rule.folder } }, standing.error));
+      }));
+    }
+
+    // ---- Never: the commands never run and the programs never operated whatever was allowed, the person's own words
+    // that keep a program from being operated, and each program allowed always before with what it may do there.
+    function buildNever() {
+      const fold = kit.fold(t.neverFold);
+      kit.item("never", fold.node);
+      const commands = el("ul", "setup-shell-never");
+      const programs = el("div");
+      programs.hidden = true;
+      const named = el("ul", "setup-shell-never");
+      const blockList = el("div", "setup-options");
+      const blockInput = kit.input("setup-input-sm");
+      blockInput.placeholder = pr.blockHint;
+      blockInput.setAttribute("aria-label", pr.blockHint);
+      const blockError = kit.errorLine();
+      const blockAdd = kit.button("setup-button-secondary setup-button-sm", pr.blockAdd, () => {
+        const word = blockInput.value.trim();
+        if (word) deskChange({ block: word }, blockError).then((done) => { if (done) blockInput.value = ""; });
+      });
+      const adding = el("div", "setup-programs-controls");
+      adding.append(blockInput, blockAdd);
+      programs.append(el("p", "setup-help", pr.neverText), named, el("p", "setup-help", pr.blockText), blockList, adding, blockError);
+      const tiers = el("div");
+      tiers.hidden = true;
+      const tierList = el("div", "setup-options");
+      const tierError = kit.errorLine();
+      tiers.append(el("p", "setup-option-name", t.tiersTitle), el("p", "setup-help", t.tiersText), tierList, tierError);
+      fold.body.append(el("p", "setup-help", sh.neverText), commands, programs, tiers);
+      Object.assign(act, { commands, programs, named, blockList, blockError, tiers, tierList, tierError });
+      return fold.node;
+    }
+
+    function renderNever() {
+      act.commands.replaceChildren(...act.view.never.map((row) => el("li", "", zh ? row.zh : row.en)));
+      const desk = act.desk;
+      act.programs.hidden = !desk;
+      act.tiers.hidden = !desk?.grants.length;
+      if (!desk) return;
+      act.named.replaceChildren(...desk.never.map((row) => el("li", "", zh ? row.zh : row.en)));
+      act.blockList.replaceChildren(...desk.block.map((word) => kit.optionRow(word, "",
+        kit.iconButton("setup-word-off", "cross", paI18n.t("setup_programs.unblock", { word }),
+          () => deskChange({ unblock: word }, act.blockError))).row));
+      act.tierList.replaceChildren(...desk.grants.map((row) => {
+        const controls = el("div", "setup-programs-controls");
+        const tier = el("select", "setup-input setup-select setup-input-sm");
+        for (const value of ["full", "click", "view"]) tier.append(new Option(pr.tiers[value], value));
+        tier.value = row.tier;
+        tier.setAttribute("aria-label", paI18n.t("setup_programs.tierOf", { name: row.name }));
+        tier.addEventListener("change", () => deskChange({ tier: { key: row.key, tier: tier.value } }, act.tierError));
+        controls.append(tier, kit.iconButton("setup-word-off", "cross", paI18n.t("setup_programs.revoke", { name: row.name }),
+          () => deskChange({ revoke: row.key }, act.tierError)));
+        const line = kit.optionRow(row.name, `${row.exe}${row.since ? ` · ${paI18n.t("setup_programs.since", { s: row.since })}` : ""}`, controls);
+        line.about.title = row.exe;
+        return line.row;
+      }));
+    }
+
+    // ---- Windows' limits on every command at one of three levels, after Codex's sandbox levels
+    // (developers.openai.com/codex): off, standard (the guards, shell/guards.py), strong (the guards and the hardening
+    // set up through the administrator prompt, shell/netguard.py). A step down, or up to strong, says what it does first.
+    function buildLimits() {
+      const select = el("select", "setup-input setup-select setup-input-sm");
+      select.setAttribute("aria-label", sh.limitsTitle);
+      for (const value of LIMITS) select.append(new Option(t.limits[value], value));
+      select.addEventListener("change", () => setLimits(select.value));
+      const { row, about } = kit.optionRow(sh.limitsTitle, t.limitsText, select);
+      kit.item("limits", row);
+      row.hidden = true;
+      const failed = el("div");
+      const error = kit.errorLine();
+      about.after(failed, error);
+      Object.assign(act, { limitsRow: row, limits: select, limitsFailed: failed, limitsError: error });
+      return row;
+    }
+
+    function renderLimits() {
+      const kept = act.view.limits;
+      act.limitsRow.hidden = !kept;
+      if (!kept) return;
+      act.limits.value = kept.level;
+      act.limits.disabled = false;
+      act.limitsFailed.replaceChildren(...(kept.level === "off" ? [] : kept.failed).map((path) =>
+        el("p", "setup-option-text", paI18n.t("setup_shell.placeFailed", { path }))));
+      if (kept.hardening.error) {
+        act.limitsError.textContent = sh.errors.hardening_failed;
+        act.limitsError.hidden = false;
+      }
+    }
+
+    async function setLimits(level) {
+      const now = act.view.limits.level;
+      act.limits.value = now;
+      const ask = level === "off" ? [sh.guardsOffAsk, sh.guardsOffText, sh.guardsOff]
+        : level === "strong" ? [sh.hardeningOnAsk, sh.hardeningOnText, sh.hardeningOn]
+          : now === "strong" ? [sh.hardeningOffAsk, sh.hardeningOffText, sh.hardeningOff] : null;
+      if (ask && !(await ctx.confirm({ title: ask[0], text: ask[1], ok: ask[2] }))) return;
+      act.limits.value = level;
+      act.limits.disabled = true;
+      await shellChange({ limits: level }, act.limitsError);
+    }
+
+    // ---- The record: every command, and what was done in which program, newest first; cleared together.
+    function buildRecord() {
+      const fold = kit.fold(t.recordFold);
+      kit.item("record", fold.node);
+      const commands = el("div", "setup-shell-log");
+      const programs = el("div", "setup-shell-log");
+      const programsPart = el("div");
+      programsPart.append(el("p", "setup-option-name", t.recordPrograms), programs);
+      programsPart.hidden = true;
+      const clear = kit.button("setup-button-secondary setup-button-sm", pr.logClear, clearRecord);
+      clear.hidden = true;
+      const error = kit.errorLine();
+      fold.body.append(el("p", "setup-option-name", t.recordCommands), commands, programsPart, clear, error);
+      fold.node.addEventListener("toggle", () => fold.node.open && loadRecord());
+      Object.assign(act, { record: fold, commandLog: commands, programLog: programs, programsPart, recordClear: clear, recordError: error });
+      return fold.node;
+    }
+
+    function when(seconds) {
+      return new Date(seconds * 1000).toLocaleString(paI18n.locale, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+
+    function commandEntry(row) {
+      const item = el("div", "setup-shell-entry");
+      const said = (row.said && (zh ? row.said.zh : row.said.en)) || row.granted || row.command || "";
+      const outcome = (sh.outcomes[row.outcome] || row.outcome || "") + (row.outcome === "ran" ? paI18n.t("setup_shell.code", { count: row.code }) : "")
+        + (sh.hows[row.how] ? ` · ${sh.hows[row.how]}` : "");
+      item.append(el("p", "setup-option-name", said), el("p", "setup-help", `${when(row.at)} · ${outcome}`));
+      if (row.command) {
+        const more = kit.fold(sh.command);
+        more.body.append(el("pre", "setup-shell-pre", row.command));
+        if (row.out) more.body.append(el("p", "setup-help", sh.result), el("pre", "setup-shell-pre", row.out));
+        item.append(more.node);
+      }
+      return item;
+    }
+
+    function programSaid(row) {
+      if (row.do === "switch") return pr.switchLine[row.line] || row.line || "";
+      const does = pr.does[row.do] || row.do || "";
+      const target = row.target ? ` ${row.target}` : "";
+      const kind = row.kind ? ` · ${pr.kinds[row.kind] || row.kind}` : "";
+      const status = row.status ? ` · ${pr.statuses[row.status] || row.status}` : "";
+      return `${does}${target}${kind}${status}`;
+    }
+
+    function programEntry(row) {
+      const item = el("div", "setup-shell-entry");
+      const where = [row.program, row.window].filter(Boolean).join(" · ");
+      item.append(el("p", "setup-option-name", programSaid(row)), el("p", "setup-help", [row.t, where].filter(Boolean).join(" · ")));
+      if (row.text) {
+        const more = kit.fold(pr.typed);
+        more.body.append(el("pre", "setup-shell-pre", row.text));
+        item.append(more.node);
+      }
+      return item;
+    }
+
+    async function loadRecord() {
+      act.recordError.hidden = true;
+      try {
+        const [commands, programs] = await Promise.all([ctx.api("shell/log?n=40"),
+          act.desk ? ctx.api("programs/log?n=60") : { rows: null }]);
+        act.commandLog.replaceChildren(...(commands.rows.length ? commands.rows.map(commandEntry) : [el("p", "setup-help", sh.logNone)]));
+        act.programsPart.hidden = programs.rows === null;
+        if (programs.rows) {
+          act.programLog.replaceChildren(...(programs.rows.length ? programs.rows.map(programEntry) : [el("p", "setup-help", pr.logNone)]));
+        }
+        act.recordClear.hidden = !commands.rows.length && !programs.rows?.length;
+      } catch (error) {
+        kit.failed(act.recordError, error, t);
+      }
+    }
+
+    async function clearRecord() {
+      if (!(await ctx.confirm({ title: pr.logClearAsk, text: pr.logClearText, ok: pr.logClear }))) return;
+      try {
+        await Promise.all([ctx.api("shell/log", { clear: true }), act.desk && ctx.api("programs/log", { clear: true })]);
+      } catch (error) {
+        kit.failed(act.recordError, error, t);
+      }
+      loadRecord();
+    }
+
+    function renderAct() {
+      const { view, desk } = act;
+      act.mode.value = view.mode;
+      act.mode.disabled = false;
+      act.elevated.hidden = !view.elevated;
+      act.pictures.row.hidden = !desk || view.mode === "off";
+      if (desk) {
+        act.pictures.about.textContent = desk.pictures.sentence[zh ? "zh" : "en"];
+        act.pictures.about.hidden = false;
+        act.pictures.box.checked = desk.pictures.on;
+        act.pictures.box.disabled = false;
+      }
+      renderFolders();
+      renderRules();
+      renderNever();
+      renderLimits();
+    }
+
+    // Other programs' windows are worked only on Windows (mibo/desk): elsewhere /api/programs is not there, and its
+    // parts of the page stay hidden. An answer is drawn only while it is the latest asked for.
+    async function loadAct() {
+      const mine = ++act.asked;
+      try {
+        const [view, desk] = await Promise.all([ctx.api("shell"), DESK ? ctx.api("programs").catch(() => null) : null]);
+        if (mine !== act.asked) return;
+        Object.assign(act, { view, desk });
+        act.modeError.hidden = true;
+        renderAct();
+      } catch (error) {
+        kit.failed(act.modeError, error, t);
+      }
+    }
+
+    // A change to the mode, the folders, the rules or the limits, the page drawn again from the answer; `path`
+    // "shell/pick": the folder dialog in place of a change sent.
+    async function shellChange(what, line, path = "shell") {
+      line.hidden = true;
+      act.mode.disabled = true;
+      const mine = ++act.asked;
+      try {
+        const view = await ctx.api(path, what ?? {});
+        if (mine !== act.asked) return;
+        act.view = view;
+        if (what?.add === act.folderInput.value.trim()) act.folderInput.value = "";
+      } catch (error) {
+        kit.failed(line, error, sh);
+      }
+      if (act.view) renderAct();
+    }
+
+    // A change to what other programs may do; whether it was taken.
+    async function deskChange(what, line) {
+      line.hidden = true;
+      try {
+        act.desk = await ctx.api("programs", what);
+        return true;
+      } catch (error) {
+        kit.failed(line, error, t);
+        return false;
+      } finally {
+        if (act.view) renderAct();
+      }
+    }
+
+    // ============================================================ privacy ==
 
     // ---- Remarks on what is in front, and the programs it never looks at.
     function buildRemarks() {
@@ -138,52 +563,6 @@
         remarks.saving = false;
         renderRemarks();
       }
-    }
-
-    // ---- Hiding in full screen and games.
-    function buildQuiet() {
-      const { row, box: on, about } = kit.switchRow("quiet", t.quietTitle, t.quietText, (node) => setQuiet(node.checked));
-      const now = el("p", "setup-option-now");
-      now.hidden = true;
-      const error = kit.errorLine();
-      about.after(now, error);
-      on.disabled = true;
-      Object.assign(quiet, { box: on, now, error });
-      return row;
-    }
-
-    // Hidden right now is only ever seen from another device: this window in front never counts.
-    async function loadQuiet() {
-      if (quiet.saving) return;
-      try {
-        const [value, now] = await Promise.all([ctx.api("quiet/settings"), ctx.api("quiet")]);
-        if (quiet.saving) return;
-        quiet.box.checked = value.on;
-        quiet.box.disabled = false;
-        quiet.now.textContent = t.quietNow[now.why] || "";
-        quiet.now.hidden = !(value.on && now.quiet);
-        quiet.error.hidden = true;
-      } catch (error) {
-        kit.failed(quiet.error, error, t);
-      }
-    }
-
-    async function setQuiet(on) {
-      quiet.saving = true;
-      quiet.box.disabled = true;
-      quiet.error.hidden = true;
-      try {
-        quiet.box.checked = (await ctx.api("quiet/settings", { on })).on;
-        if (!on) quiet.now.hidden = true;
-      } catch (error) {
-        quiet.box.checked = !on;
-        kit.failed(quiet.error, error, t);
-      } finally {
-        quiet.saving = false;
-        quiet.box.disabled = false;
-      }
-      // Back on: whether it is hiding right now is read again.
-      if (quiet.box.checked) loadQuiet();
     }
 
     // ---- The app's own browser: whether the character may use what was read there, the history, and clearing it
@@ -542,52 +921,16 @@
       renderSearch();
     }
 
-    // ---- The standing rules: each one the person's own sentence from the chat, with its day, taken out with its
-    // cross (the steps it covered ask again). Added only in the chat.
-    function buildStanding() {
-      const fold = kit.fold(t.standingTitle);
-      kit.item("standing", fold.node);
-      const list = el("div", "setup-shell-list");
-      const error = kit.errorLine();
-      fold.body.append(el("p", "setup-help", t.standingText), list, error);
-      Object.assign(standing, { list, error });
-      return fold.node;
-    }
-
-    function renderStanding(rules) {
-      if (!rules.length) return standing.list.replaceChildren(el("p", "setup-help", t.standingNone));
-      standing.list.replaceChildren(...rules.map((rule) => {
-        const item = el("div", "setup-shell-row");
-        const words = el("div", "setup-option-words");
-        words.append(el("p", "setup-option-name", rule.text),
-          el("p", "setup-option-text", new Date(rule.at * 1000).toLocaleDateString(paI18n.locale)));
-        const end = el("div", "setup-shell-row-end");
-        end.append(kit.iconButton("setup-word-off", "cross", paI18n.t("setup_privacy.standingRemove", { text: rule.text }),
-          () => changeStanding({ remove: rule.id })));
-        item.append(words, end);
-        return item;
-      }));
-    }
-
-    // The rules as they stand, after taking one out when `change` names it.
-    async function changeStanding(change) {
-      standing.error.hidden = true;
-      try {
-        renderStanding((await ctx.api("standing", change)).rules);
-      } catch (error) {
-        kit.failed(standing.error, error, t);
-      }
-    }
-
     renderRemarks();
 
     function show() {
+      loadAct();
+      changeStanding();
+      if (act.record.node.open) loadRecord();
       loadRemarks();
-      loadQuiet();
       loadBrowsing().then(loadSites);
       if (permits.fold.node.open) changePermits();
       changeSearch();
-      changeStanding();
     }
 
     return { node, show };

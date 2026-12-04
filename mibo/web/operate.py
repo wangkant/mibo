@@ -281,11 +281,11 @@ class Hands(Holding, PageAsks, Steps, Outside):
             return {}
 
     async def steps(self, actions: list[dict]) -> dict:
-        """One act call: each action in turn until one ends it (stopped, paused, declined, waiting, refused; one
-        that did not work, or that took the page elsewhere with steps left, whose refs would be another page's),
-        then what changed and what the app noticed meanwhile. {"status", "lines", "noticed", "url", "title",
-        "texts"}: `texts` are the page's words each read step took ({"text", "goes_on"}), for the reader the
-        service runs (read_page); they join what opcarry.words_carried checks."""
+        """One act call: each action in turn until one ends it (stopped, paused, declined, waiting, refused,
+        review_down; one that did not work, or that took the page elsewhere with steps left, whose refs would be
+        another page's), then what changed and what the app noticed meanwhile. {"status", "lines", "noticed", "url",
+        "title", "texts"}: `texts` are the page's words each read step took ({"text", "goes_on"}), for the reader
+        the service runs (read_page); they join what opcarry.words_carried checks."""
         why = self.held() or ("stopped" if self.mode() == "off" else "")
         if why:
             return {"status": why, "lines": [f"[{why}]"], "noticed": "", "url": "", "title": "", "texts": []}
@@ -305,7 +305,7 @@ class Hands(Holding, PageAsks, Steps, Outside):
                 lines.append(line)
                 status = str(result.get("status") or "failed")
                 left = len(actions) - n - 1
-                if status in ("stopped", "paused", "declined", "waiting", "refused"):
+                if status in ("stopped", "paused", "declined", "waiting", "refused", "review_down"):
                     break
                 if left and status != "ok":
                     lines.append(f"[not done] the {left} step(s) after it: it did not work. Look again first")
@@ -394,10 +394,12 @@ class Hands(Holding, PageAsks, Steps, Outside):
     async def _decided(self, kind: str, site: str, action: dict, key: str = "",
                        where: str = "") -> tuple[str, str, str]:
         """What the person's mode makes of an outside action before any card: "read" (read only: nothing goes),
-        "go" (the reviewer passed it), "turned" (the reviewer turned it down) or "ask" (the card), with the
+        "go" (the reviewer passed it), "turned" (the reviewer turned it down), "down" (the reviewer could not be
+        reached, the first time this turn: not done, with review.DOWN as the line) or "ask" (the card), with the
         reviewer's line and its reading of an outward act (review.DOES, or ""). The reviewer sees only kinds and
         sites acting.decide sends it; a sensitive page is judged by its full address `where` (mail.google.com)."""
         from .. import acting
+        from ..review import DOWN
         decision = acting.decide(self.mode(), kind, where or site)
         if decision == "refuse":
             return "read", "", ""
@@ -405,7 +407,11 @@ class Hands(Holding, PageAsks, Steps, Outside):
             return "ask", "", ""
         key = key or json.dumps([kind, site, action], ensure_ascii=False, sort_keys=True, default=str)
         if key not in self._verdicts:
-            self._verdicts[key] = await self.review({"kind": kind, "where": site, **action})
+            verdict = await self.review({"kind": kind, "where": site, **action})
+            if verdict.down == "again":
+                # Not kept: the same act made again asks the reviewer again.
+                return "down", DOWN, ""
+            self._verdicts[key] = verdict
         verdict = self._verdicts[key]
         line = verdict.line(self.lang)
         if verdict.decision == "go":
@@ -492,10 +498,6 @@ async def look_at(page: Page, most: int, *, ref: int | None = None, interactive:
     if picture:
         found["picture"] = (await picture_of(page))["picture"]
     return found
-
-
-VERBS = ("click", "type", "select_option", "key", "hover", "drag", "select_text", "scroll_to", "wait_for",
-         "upload_file", "go", "back", "read")
 
 
 def action_of(step: dict) -> dict:

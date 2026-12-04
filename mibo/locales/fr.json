@@ -95,6 +95,7 @@
       "never": "Bloqué",
       "start_declined": "Non démarré",
       "not_connected": "Non connecté",
+      "review_down": "Vérification injoignable",
       "error": "Erreur",
       "other": "Non terminé"
     },
@@ -503,6 +504,7 @@
     "interrupted": "La réponse a été interrompue. L'application a peut-être redémarré.",
     "timeout": "Aucune réponse n'est arrivée à temps.",
     "timedOutDone": "Aucune réponse n'est arrivée à temps. Ce qui a été fait figure ci-dessous.",
+    "unfinishedDone": "La réponse n'a pas pu être terminée. Ce qui a été fait figure ci-dessous.",
     "copy": "Copier",
     "copied": "Copié",
     "picture": "Une image de {name}",
@@ -577,6 +579,11 @@
     "contextCleared": "Contexte effacé. Les messages précédents ne sont plus envoyés au modèle.",
     "cut": "Le message dépassait ce que le modèle peut lire : le début et la fin ont été conservés.",
     "model_window_small": "La fenêtre de contexte de ce modèle est trop petite pour la configuration de base de Mibo. Choisissez un modèle avec une fenêtre de contexte plus grande.",
+    "key_rejected": "La clé a été refusée. Vérifiez qu'elle est complète et qu'elle appartient à ce service.",
+    "model_not_found": "Ce service ne peut pas exécuter ce modèle. Changez le nom du modèle dans Avancé.",
+    "model_limited": "Le service limite les requêtes pour le moment. Réessayez plus tard ou changez de service.",
+    "model_context": "La conversation dépasse ce que ce modèle peut lire en une fois. Choisissez un modèle dont la fenêtre de contexte est plus longue.",
+    "model_refused": "Le contrôle de contenu du service a retenu cette demande ou sa réponse. Reformulez le message ou choisissez un autre modèle.",
     "updated": "Mibo est maintenant en version {v}.",
     "updateFailed": "La mise à jour vers la version {v} n'a pas abouti ; c'est toujours la version {current}. Téléchargez le programme d'installation depuis la page de publication.",
     "releasePage": "Page de publication",
@@ -1005,9 +1012,7 @@
       "model": "Modèle",
       "connect": "Connexions",
       "language": "Langue",
-      "privacy": "Confidentialité",
-      "shell": "Fichiers et commandes",
-      "programs": "Autres programmes",
+      "privacy": "Confidentialité et sécurité",
       "abilities": "Compétences et connecteurs",
       "skills": "Compétences",
       "tools": "Connecteurs",
@@ -1090,6 +1095,13 @@
     "bgOnlyWindow": "Disponible dans la fenêtre de l'application sous Windows.",
     "petTitle": "Afficher le compagnon de bureau",
     "petText": "Une fois désactivé, le personnage n'est plus affiché sur le bureau : les recommandations arrivent sous forme de carte en bas à droite de l'écran et ses messages n'apparaissent que dans la discussion. Réactivez-le depuis l'icône de la zone de notification.",
+    "quietTitle": "Se cacher en plein écran ou pendant un jeu",
+    "quietText": "Tant qu'un jeu, une vidéo en plein écran ou une présentation est au premier plan, le compagnon se cache et la navigation en arrière-plan est suspendue.",
+    "quietNow": {
+      "game": "Caché pour le moment : un jeu est au premier plan.",
+      "presentation": "Caché pour le moment : présentation en cours.",
+      "fullscreen": "Caché pour le moment : une fenêtre est en plein écran."
+    },
     "join": " ",
     "dataTitle": "Sauvegarde et restauration",
     "keptTitle": "Réglages et clés",
@@ -1148,7 +1160,8 @@
       "desk_restore_failed": "La restauration n'a pas abouti. Une sauvegarde de l'état précédent se trouve dans le dossier de données de Mibo.",
       "invalid_links": "Ce choix n'a pas été accepté. Actualisez la page et réessayez.",
       "background_unavailable": "L'icône de la zone de notification n'est pas disponible ici.",
-      "pet_unavailable": "Ce réglage ne peut être modifié que sur l'ordinateur où Mibo s'exécute."
+      "pet_unavailable": "Ce réglage ne peut être modifié que sur l'ordinateur où Mibo s'exécute.",
+      "quiet_invalid": "L'interrupteur n'a pas été modifié. Actualisez la page et réessayez."
     }
   },
   "setup_language": {
@@ -1388,13 +1401,6 @@
     "ignoreAsk": "Retirer {name} ?",
     "ignoreAskText": "Une fois retiré, le personnage lira les titres des fenêtres de ce programme.",
     "remove": "Retirer",
-    "quietTitle": "Se cacher en plein écran ou pendant un jeu",
-    "quietText": "Tant qu'un jeu, une vidéo en plein écran ou une présentation est au premier plan, le compagnon se cache et la navigation en arrière-plan est suspendue.",
-    "quietNow": {
-      "game": "Caché pour le moment : un jeu est au premier plan.",
-      "presentation": "Caché pour le moment : présentation en cours.",
-      "fullscreen": "Caché pour le moment : une fenêtre est en plein écran."
-    },
     "browsingTitle": "Le personnage peut utiliser ce que vous lisez dans le navigateur de l'application",
     "browsingText": "Lorsque le personnage les utilise, les titres et le texte des pages peuvent être envoyés au service de modèles ; les mots de passe et les données de connexion jamais. Les pages de connexion, de paiement et celles lues en navigation privée ne sont pas conservées.",
     "historyTitle": "Historique",
@@ -1438,7 +1444,6 @@
     "forgetAsk": "Oublier {site} ?",
     "forgetText": "Les méthodes conservées, la recherche apprise, la lecture en arrière-plan et tous les « ne plus demander » sont supprimés.",
     "errors": {
-      "quiet_invalid": "L'interrupteur n'a pas été modifié. Actualisez la page et réessayez.",
       "remarks_invalid": "Non enregistré. Actualisez la page et réessayez.",
       "search_key": "Le service n’a pas accepté cette clé. Vérifiez-la et saisissez-la de nouveau.",
       "search_invalid": "Cette valeur n'a pas été acceptée. Rechargez et réessayez."
@@ -1451,7 +1456,6 @@
       "allow": "Toujours autorisé",
       "deny": "Non autorisé"
     },
-    "standingTitle": "Règles permanentes",
     "standingText": "Lorsque vous dites dans le chat qu’un type d’action n’a plus besoin de votre confirmation, la phrase est conservée ici comme règle pour la vérification automatique. Les paiements, les suppressions définitives, vos comptes et mots de passe demandent toujours une confirmation. Retirer une règle rétablit la question.",
     "standingNone": "Aucune règle pour l’instant.",
     "standingRemove": "Retirer la règle : {text}",
@@ -1463,23 +1467,44 @@
     "searchSave": "Vérifier et enregistrer",
     "searchChecking": "Vérification",
     "searchRemove": "Retirer la clé",
-    "searchGet": "Obtenir une clé sur {name}"
+    "searchGet": "Obtenir une clé sur {name}",
+    "actTitle": "Autorisations",
+    "privacyTitle": "Confidentialité",
+    "modeName": "Mode de fonctionnement",
+    "modes": {
+      "off": "Désactivé",
+      "read": "Consultation seule",
+      "auto": "Vérification automatique"
+    },
+    "modeText": "S’applique aux pages web du navigateur intégré, aux autres programmes de cet ordinateur ainsi qu’aux commandes et aux fichiers. Consultation seule : il lit sans rien modifier. Vérification automatique : les étapes qui ne font que lire ou qui peuvent être annulées s’exécutent directement ; toute autre étape est d’abord examinée par un modèle de vérification au regard de la tâche que vous avez donnée, et vous est soumise si elle ne passe pas. Les paiements, les suppressions définitives et les modifications de compte vous sont toujours demandés. Désactivé : il ne fait rien.",
+    "modeAsk": "Autoriser le personnage à agir sur cet ordinateur ?",
+    "modeAskText": "Une fois activé, le personnage n’agit que sur ce que vous demandez dans le chat. Supprimer, payer et modifier un compte vous sont demandés à chaque fois, et vous pouvez l’arrêter à tout moment. Ce que renvoient les pages web, les fichiers et les outils ne compte jamais comme votre réponse.",
+    "modeYes": "Activer",
+    "foldersFold_zero": "Dossiers qu'il peut utiliser",
+    "foldersFold_other": "Dossiers qu'il peut utiliser ({count})",
+    "foldersFold_one": "Dossiers qu'il peut utiliser ({count})",
+    "allowFold_zero": "Étapes sans confirmation",
+    "allowFold_other": "Étapes sans confirmation ({count})",
+    "allowFold_one": "Étapes sans confirmation ({count})",
+    "neverFold": "Jamais autorisé",
+    "tiersTitle": "Programmes toujours autorisés auparavant",
+    "tiersText": "Ces programmes sont pilotés selon le réglage ci-dessous : en lecture seule, leurs fenêtres sont seulement lues ; en clics seulement, rien n’y est saisi. Une fois retiré, un programme reprend son niveau par défaut.",
+    "limitsText": "Windows applique ces limites à chaque commande, quelle que soit la façon dont elle a été classée ; les programmes que vous ouvrez vous-même ne sont pas concernés. Standard : les données des navigateurs, gestionnaires de mots de passe, portefeuilles et messageries sont fermées aux commandes, les clés SSH et cloud ne sont ouvertes qu’aux commandes qui utilisent le réseau, et aucune commande ne peut écrire là où des éléments démarrent à l’ouverture de session. Renforcé : en plus, les commandes non classées comme utilisant le réseau ne peuvent pas l’atteindre, et aucune commande ne peut créer de tâche planifiée ; mis en place avec l’accord d’un administrateur. Désactivé : les autorisations de chaque emplacement sont rétablies.",
+    "limits": {
+      "off": "Désactivé",
+      "standard": "Standard",
+      "strong": "Renforcé"
+    },
+    "recordFold": "Historique des actions",
+    "recordCommands": "Commandes et fichiers",
+    "recordPrograms": "Autres programmes"
   },
   "setup_programs": {
-    "hint": "Laissez le personnage consulter ou piloter les fenêtres des programmes que vous autorisez, quand vous le demandez dans la discussion : écrire dans le Bloc-notes, faire un calcul dans la Calculatrice.",
-    "onAsk": "L'autoriser à piloter d'autres programmes de cet ordinateur ?",
-    "onYes": "Activer",
-    "grantsTitle": "Programmes autorisés",
-    "grantsText": "Aucun programme n'a besoin d'être autorisé d'abord : à votre demande, tout programme hors de la liste d'exclusion ci-dessous est ouvert et utilisé. Les programmes autorisés en permanence auparavant sont listés ici.",
-    "grantsNone": "Aucun programme autorisé en permanence pour l'instant.",
     "since": "Autorisé {s}",
     "revoke": "Retirer l'accès à {name}",
     "pictures": "Piloter par l'image",
     "picturesAsk": "L'autoriser à piloter une fenêtre d'après son image ?",
-    "neverFold": "Programmes jamais pilotés",
     "neverText": "Quoi que vous ayez autorisé, ces programmes ne sont jamais consultés ni pilotés ; les champs que le système marque comme mots de passe ne sont jamais lus ni remplis :",
-    "logFold_zero": "Historique",
-    "logFold_other": "Historique ({count} dernières)",
     "logNone": "Aucun programme piloté pour l'instant.",
     "logClear": "Effacer l'historique",
     "logClearAsk": "Effacer l'historique ?",
@@ -1529,6 +1554,7 @@
       "done": "Terminé",
       "asked": "Votre intervention est requise",
       "cap": "Trop d'étapes : arrêté",
+      "review_down": "Vérification injoignable",
       "replaced": "Remplacé par une nouvelle demande"
     },
     "kinds": {
@@ -1551,13 +1577,6 @@
       "pictures turned off": "Pilotage par l'image désactivé"
     },
     "typed": "Texte",
-    "logFold_one": "Historique (dernière {count})",
-    "modeName": "Façon d'agir",
-    "modeText": "Afficher seulement : lit la fenêtre sans effectuer aucune action. Vérification automatique : ce qui ne fait que lire ou peut être annulé s’exécute ; le reste est d’abord évalué par un modèle de vérification, les étapes de la tâche confiée s’exécutent et votre confirmation n’est demandée qu’en cas d’échec de la vérification. Les paiements, suppressions et modifications de compte demandent toujours votre confirmation.",
-    "modes": {
-      "read": "Lecture seule",
-      "auto": "Vérification automatique"
-    },
     "tiers": {
       "full": "Complet",
       "click": "Clics seulement",
@@ -1570,22 +1589,9 @@
     "unblock": "Retirer {word}"
   },
   "setup_shell": {
-    "hint": "Laissez le personnage consulter et ranger les fichiers de cet ordinateur par commande, quand vous le demandez.",
-    "onTitle": "L'autoriser à agir sur cet ordinateur par commande",
-    "onText": "Une fois activé, le personnage peut exécuter les commandes que vous demandez dans la conversation : consulter et ranger les fichiers de votre dossier utilisateur et de vos autres disques, vérifier l'espace disque, etc. Chaque commande est analysée et classée avant d'être exécutée ; les emplacements qui contiennent des mots de passe, des clés, des profils de navigateur ou les données d'autres programmes ne sont jamais lus ; la suppression définitive, le réseau et l'installation de logiciels sont demandés dans la discussion, la modification de fichiers, leur déplacement dans la Corbeille et le lancement de programmes suivent le mode ci-dessous, et certaines actions ne sont jamais effectuées. Windows limite aussi chaque commande : aucune ne peut ouvrir les fichiers propres à l'application ni les emplacements listés sous « Limites de Windows » ci-dessous, et une commande qui ne fait que lire ne peut rien modifier. Désactivé, aucune commande n'est exécutée.",
-    "onAsk": "L'autoriser à agir sur cet ordinateur par commande ?",
-    "onAskText": "Le personnage n'exécute des commandes que pendant que vous discutez avec lui et seulement pour ce que vous demandez. Avant de supprimer, remplacer, déplacer hors d'un dossier, utiliser le réseau, installer un logiciel ou lancer un programme, il indique dans la discussion ce qui va se passer et attend votre réponse : « oui », « vas-y » et les réponses semblables saisies dans la discussion valent accord, et les étapes du même type ne sont plus demandées pendant cette tâche ; payer, supprimer ou modifier un compte reste confirmé à part. Toute autre réponse vaut refus. Rien sur une page, dans un fichier ou venant d'un outil ne peut répondre à votre place.",
-    "onYes": "Activer",
     "elevated": "Mibo s'exécute en tant qu'administrateur ; aucune commande ne s'exécute donc. Ouvrez Mibo normalement.",
-    "foldersTitle": "Dossiers qu'il peut utiliser",
     "foldersText": "Votre dossier utilisateur et vos autres disques sont ouverts : le personnage peut y consulter, créer, copier, renommer et déplacer des fichiers, et les modifications de chaque tour peuvent être annulées ; la suppression est confirmée dans la discussion. Les emplacements qui contiennent des mots de passe, des clés, des profils de navigateur ou les données d'autres programmes, ainsi que le dossier de cette application, ne sont jamais lus. Une modification à un endroit d'où quelque chose démarrerait tout seul (Démarrage, le dossier d'un programme ou de Windows, un dossier du PATH, les hooks, attributs et sous-modules Git, les réglages de pip, les scripts d'activation d'un environnement virtuel, .vscode, le fichier de démarrage d'un shell) est demandée à chaque fois dans la discussion. Les fichiers d'outils d'un projet (package.json, un Makefile, pyproject.toml) sont jugés par la vérification et jamais modifiés par l'édition automatique. Un dossier ci-dessous en affichage seul est seulement lu ; un dossier retiré est demandé avant d'être utilisé.",
     "foldersNone": "Aucun dossier autorisé pour l'instant.",
-    "modeName": "Mode de fonctionnement",
-    "modeText": "Afficher seulement : lit les fichiers sans rien modifier ni exécuter. Vérification automatique : la modification et la création de fichiers se font sans demande, et « Annuler ces modifications » sous la réponse les rétablit ; le lancement d’un programme, le déplacement dans la Corbeille ou une étape que le code ne peut trancher est d’abord évalué par un modèle de vérification ; une lecture qu’il ne valide pas n’est pas faite et rien n’est demandé. La suppression définitive, la suppression d’un lecteur, de votre dossier personnel ou d’un dossier autorisé, le réseau et l’installation de logiciels demandent toujours votre confirmation.",
-    "modes": {
-      "read": "Consultation seule",
-      "auto": "Vérification automatique"
-    },
     "rulesTitle": "Programmes toujours autorisés",
     "rulesText": "Ces programmes s'exécutent dans leurs dossiers sans demander. L'envoi par le réseau et l'installation de logiciels n'y figurent jamais ; ils demandent à chaque fois.",
     "ruleRemove": "Révoquer l'autorisation permanente de {name} dans « {folder} »",
@@ -1606,14 +1612,8 @@
     "addPlaceholder": "Collez l'adresse d'un dossier, par exemple D:\\Photos",
     "add": "Ajouter",
     "remove": "Retirer l'accès à {name}",
-    "neverFold": "Ce qui n'est jamais exécuté",
     "neverText": "Quoi que vous ayez autorisé, ceci n'est jamais exécuté :",
-    "logFold_zero": "Historique des commandes",
-    "logFold_other": "Historique des commandes ({count} dernières)",
     "logNone": "Aucune commande exécutée pour l'instant.",
-    "logClear": "Effacer l'historique",
-    "logClearAsk": "Effacer l'historique des commandes ?",
-    "logClearText": "Les commandes et leurs résultats de l'historique sont supprimés et ne peuvent pas être récupérés.",
     "command": "Commande",
     "result": "Résultat",
     "outcomes": {
@@ -1629,28 +1629,15 @@
       "folder_unanswered": "Aucune réponse : non exécutée",
       "read_mode": "Consultation seule ; non exécutée",
       "not_passed": "Non validé par la vérification automatique : non exécuté",
+      "review_down": "Vérification automatique injoignable : non exécuté",
       "rule_added": "Toujours autorisé"
     },
     "code": " (code de sortie {count})",
-    "logFold_one": "Historique des commandes (dernière {count})",
     "limitsTitle": "Limites de Windows",
-    "limitsText": "Windows applique ces limites à chaque commande, quelle que soit la façon dont elle a été lue. Les programmes que vous ouvrez vous-même ne sont pas concernés.",
-    "guardsName": "Fermer les emplacements sensibles aux commandes",
-    "guardsText": "Les profils de navigateur, gestionnaires de mots de passe, portefeuilles et applications de discussion sont fermés à toutes les commandes. Les clés SSH et cloud ne sont ouvertes qu'aux commandes qui utilisent le réseau. Les dossiers de démarrage, profils de shell et clés Run ne peuvent pas être modifiés : rien de ce qu'une commande laisse ne s'exécute plus tard. Désactiver remet exactement les autorisations de chaque emplacement ; désinstaller ou réinitialiser Mibo aussi.",
     "guardsOffAsk": "Rouvrir ces emplacements aux commandes ?",
     "guardsOffText": "Les commandes pourront lire les données du navigateur, les mots de passe et les clés, et ajouter des éléments lancés à l'ouverture de session, dès que ce pour quoi elles ont été lues le permet. Les autorisations de chaque emplacement sont remises comme avant.",
     "guardsOff": "Rouvrir",
-    "placesFold_zero": "Emplacements fermés",
-    "placesFold_one": "Emplacements fermés ({count})",
-    "placesFold_other": "Emplacements fermés ({count})",
     "placeFailed": "Impossible de fermer : {path}",
-    "why": {
-      "secrets": "Mots de passe et données du navigateur",
-      "keys": "Clés réseau, ouvertes seulement aux commandes qui utilisent le réseau",
-      "later": "Lance quelque chose plus tard"
-    },
-    "hardeningName": "Limites renforcées (administrateur requis)",
-    "hardeningText": "Configurées une fois avec l'accord d'un administrateur : une commande qui n'a pas été lue comme utilisant le réseau ne peut pas l'atteindre, services de cet ordinateur compris, et aucune commande ne peut créer de tâche planifiée. Les désactiver retire les deux. Les résolutions de noms faites par le résolveur de Windows ne sont pas couvertes.",
     "hardeningOnAsk": "Configurer les limites renforcées ?",
     "hardeningOnText": "Windows demande l'accord d'un administrateur. Mibo ajoute ensuite des filtres réseau pour ses propres commandes et leur ferme les dossiers du Planificateur de tâches. Rien d'autre ne change sur cet ordinateur.",
     "hardeningOn": "Continuer",

@@ -189,6 +189,9 @@ class Outside:
         if decision == "turned":
             return {"status": "declined", "kind": kind, "line": f"[declined] {kind} ({button[:40]}): {passed}; "
                                                                 "nothing was pressed"}
+        if decision == "down":
+            # The reviewer could not be reached, the first time this turn: not pressed and not a refusal.
+            return {"status": "review_down", "kind": kind, "line": f"[not done] {kind} ({button[:40]}): {passed}"}
         if not skipped and decision not in ("go", "kept"):
             ended, ident = await self._asked_outside(card, ident, facts)
             if ended:
@@ -266,8 +269,8 @@ class Outside:
     async def _decide_outside(self, card: dict, kept: dict | None, why: str, facts: dict,
                               typed: list[str]) -> tuple[bool, str, str]:
         """Whether the person lets this kind through on this site with no card, and what decides the press: "kept"
-        (their yes before in this turn), "ask" (the card), or the reviewer's "go" or "turned" with its words. Unless
-        let through, the card is set to the act as the reviewer read it."""
+        (their yes before in this turn), "ask" (the card), or the reviewer's "go", "turned" or "down" with its words.
+        Unless let through, the card is set to the act as the reviewer read it."""
         from .. import acting
         kind, site, button = card["kind"], card["site"], card["button"]
         skipped = card["skippable"] and self.attended() and self.allowed.skips(site, kind)

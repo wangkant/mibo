@@ -17,9 +17,9 @@ import html
 import json
 import logging
 import os
-import secrets
 import time
 
+from .. import review
 from ..browsed import NO_ANSWER, READ_NO_ANSWER, SENT_NO_ANSWER
 from ..cardwait import WAIT_S
 from ..textproc import _WEB_DESC_CLOSE, _WEB_DESC_OPEN, _clean_prompt_source
@@ -118,7 +118,7 @@ CHANGES = ("write", "edit", "move", "delete")
 
 _STATUS = {
     "off": "Error: working on this computer is turned off. Tell them in a sentence; the settings tool opens it for "
-           "them at shell/shell-on.",
+           "them at privacy/mode.",
     "elevated": "Not done: this app itself runs as administrator, and nothing is run with those rights. Tell them "
                 "to open the app normally.",
     "unwatched": "Not done: this runs only during a turn they started in the app's chat.",
@@ -126,11 +126,12 @@ _STATUS = {
                   "one that does not exist). Ask them which folder they mean.",
     "folder_declined": "Not done: they said no to letting you use that folder. Do not ask for it again this turn; "
                        "other steps of their request go on as usual.",
-    "read_mode": "Not done: they set commands and files to read only in Settings, so nothing is made, moved, changed "
-                 "or run. Tell them in one sentence; the settings tool opens the mode for them at shell/shell-mode.",
+    "read_mode": "Not done: they set acting on this computer to read only in Settings, so nothing is made, moved, "
+                 "changed or run. Tell them in one sentence; the settings tool opens the mode for them at "
+                 "privacy/mode.",
     "read_only": "Not done: they allowed that folder for reading only, so nothing in it may be made, moved or changed. "
-                 "Tell them; they can allow sorting in it when you ask again, or at shell/folders, which the settings "
-                 "tool opens.",
+                 "Tell them; they can allow sorting in it when you ask again, or at privacy/folders, which the "
+                 "settings tool opens.",
     "unanswered": "Not done: the app asked them in the chat and ten minutes passed with no answer. Say in one sentence "
                   "that it still needs their yes and that 继续 under this reply asks again; then stop.",
     "declined": "Not done: they answered the app's question about this step with something other than a yes, so "
@@ -147,6 +148,8 @@ _STATUS = {
                "changed, and this says nothing about the command or the folder. Call it again once, exactly as it "
                "was. If this comes back again, tell them the computer could not run it just now and nothing was "
                "changed, and stop.",
+    # The reviewer could not be reached, the first time this turn: not run, and not counted as a refusal (`_hold`).
+    "review_down": review.DOWN,
     "refused": "Never done.",
     "no_app": "Not done: the app's page is not there.",
     # Sent, and the page gave no answer: it may have run (browsed._ask).
@@ -231,7 +234,7 @@ def _trace(lookups, said: str, cmd: str, shown: str, status: str, code: str = ""
 
 def _turn(lookups) -> str:
     """The turn's name, which names its folder of checkpoints in the app (checkpoint.py): made at its first step."""
-    return lookups.__dict__.setdefault("turn", time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3))
+    return lookups.turn
 
 
 def _changed(lookups, outcome: dict) -> None:
@@ -279,6 +282,9 @@ def _not_done(outcome: dict, status: str, lang: str) -> tuple[str, str]:
                   " Nothing was changed. Do not try the same step again in other words; go on with what is left of "
                   "their task, or tell them what could not be done.")
         shown = str(outcome.get("reason") or "")
+    elif status == "review_down":
+        # The step's row says it by its status alone (activity.status.review_down).
+        shown = ""
     elif status == "folder_declined" and outcome.get("again"):
         reason = ("Not done: they already said no to that folder in this turn, so it was not asked again. Do not ask "
                   "for it again this turn.")
@@ -303,13 +309,13 @@ def _hold(lookups, status: str, outcome: dict | None = None) -> None:
     """No more commands or changes this turn while a question waits with no answer: they are away. A no holds for
     its own step only (the page refuses that same step again with no question). A step the reviewer turned down or
     did not pass counts toward the turn's ceiling on refusals (loop.REFUSALS, three in a row: review.REFUSALS_STOP),
-    as the reviewer's verdicts in the service's own process do."""
-    from .. import review
+    as the reviewer's verdicts in the service's own process do. A step not run because the reviewer could not be
+    reached ("review_down") is not counted: an outage is no refusal."""
     past = (outcome or {}).get("past_bin")
     if status == "unanswered" or (past and past["answer"] is None):
         lookups.shell_held = "a question is still waiting for their answer"
     if status == "not_passed" or (status == "refused" and (outcome or {}).get("declined")):
-        verdicts = lookups.__dict__.setdefault("verdicts", [])
+        verdicts = lookups.verdicts
         last = verdicts[-(review.REFUSALS_STOP - 1):]
         verdicts.append(review.Verdict("refuse", str((outcome or {}).get("reason") or ""), "review", stop=len(last) == (
             review.REFUSALS_STOP - 1) and all(v.decision == "refuse" for v in last)))
@@ -378,6 +384,9 @@ async def use(agent, args: dict, lookups) -> str:
     said = ((outcome or {}).get("said") or {}).get(lang) or ((plain or {}).get(lang) or {}).get("ed") or ""
     logger.info("[Agent] use_computer -> %s", status)
     _hold(lookups, status, outcome)
+    if status != "done" or outcome.get("code") != 0 or outcome.get("timed_out") or outcome.get("stopped"):
+        # Not finished, as the round reads it: a later change of the same batch waits for the model to look.
+        lookups.unfinished += 1
     if status != "done":
         reason, shown = _not_done(outcome or {}, status, lang)
         _trace(lookups, said, command, shown, status)

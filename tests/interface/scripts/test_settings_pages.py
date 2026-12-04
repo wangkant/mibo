@@ -29,6 +29,5 @@ def test_every_settings_section_draws_in_each_language_with_every_word_in_its_ca
         lacking[code] = page.missing_words(code)
         assert page.errors == [] and page.refused == [], code
     assert lacking == {code: [] for code in langs.CODES}
-    # Every page the app's map names, but for the one about other programs off Windows.
-    assert set(appmap.PAGES) - {"programs"} <= set(sections["en"]) <= set(appmap.PAGES), sections["en"]
-    assert all(found == sections["en"] for found in sections.values())
+    # Every page the settings tool names, in its order (appmap.PAGES, setup.js ORDER), on every system.
+    assert all(found == list(appmap.PAGES) for found in sections.values()), sections["en"]

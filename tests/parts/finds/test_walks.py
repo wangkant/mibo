@@ -268,6 +268,26 @@ def test_the_prompt_fences_page_text(tmp_path):
     assert "sailing" in user
 
 
+def test_both_judgements_read_one_rule_for_the_lowest_quality_and_how_much_main_text_was_read(tmp_path):
+    """The walk's choice and the judgement of the sources' finds carry the same rule, and a page the reader read
+    says how much main text it had; a source's find, whose page was never read, says nothing of it."""
+    from mibo.sources import judge
+    walker = make(tmp_path)
+    read = roam_mod.Item(url="https://a.example/p", title="T", site="a.example", description="A blurb.",
+                         text="One two three, it's four.")
+    sent = roam_mod.Item(url="https://b.example/q", title="U", site="b.example", description="A feed's summary.",
+                         source="b-feed")
+    walked = walker._prompt([roam_mod._Read(read), roam_mod._Read(sent)])
+    judged = judge.judge_prompt(walker.library.root.parent, tmp_path / "home", {}, [read, sent], NOON)
+    for system, rows in (walked, judged):
+        assert system.count(roam_mod.LOW_QUALITY) == 1
+        assert rows.count("main text:") == 1 and "author: -\nmain text: 5 words\nA blurb." in rows
+    # The description the reader kept for want of the page's own words is said to be that; Han one word a character.
+    assert roam_mod.main_text(roam_mod.Item(url="u", text="A blurb.", description=" A  blurb.")) == (
+        "main text: 2 words (its description)")
+    assert roam_mod.main_text(roam_mod.Item(url="u", text="海边的灯塔 lighthouse")) == "main text: 6 words"
+
+
 # ---------------------------------------------------------------- reading, with a browser
 
 @pytest.mark.browser

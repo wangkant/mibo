@@ -45,6 +45,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from ..review import DOWN
 from . import capture, words
 from .frame import Frame, b64, change, ring
 
@@ -534,7 +535,7 @@ class Sight:
             if not kind:
                 return None
             verdict = await self._reviewed(kind, {"target": [hit["what"]], "page_says": hit["what"]})
-            if verdict is not None and verdict.decision != "ask":
+            if verdict is not None and (verdict.decision != "ask" or verdict.down == "again"):
                 return self._verdict(verdict, kind)
             answer = await self._card({"type": "see_action", "kind": kind, "why": why, "target": hit["what"],
                                        "picture": self._picture(at), **self._why(verdict)})
@@ -557,7 +558,7 @@ class Sight:
             kind, why = await self.surface.gate("enter" if key == "Enter" else "click", focus)
         if kind or SENDING_KEYS.match(key):
             verdict = await self._reviewed(kind or "submit", {"target": [], "text": self.typed, "page_says": key})
-            if verdict is not None and verdict.decision != "ask":
+            if verdict is not None and (verdict.decision != "ask" or verdict.down == "again"):
                 return self._verdict(verdict, kind or "submit")
             answer = await self._card({"type": "see_key", "key": key, "kind": kind or "submit",
                                        "why": why or "a key that may send, pressed by sight",
@@ -588,7 +589,10 @@ class Sight:
 
     @staticmethod
     def _verdict(verdict, kind: str) -> tuple[str, str]:
-        """What a pass or a refusal by the reviewer makes of the act: ("", line) to go on, or a declined line."""
+        """What a pass, a refusal or the reviewer's first outage this turn makes of the act: ("", line) to go on, or
+        the status and line of an act not done. A second outage this turn goes to the card."""
+        if verdict.down == "again":
+            return "review_down", f"[not done] {kind}: {DOWN}"
         if verdict.decision == "go":
             return "", f"{kind}, passed by the app's review: {verdict.reason}"
         return "declined", f"[declined] {kind}, nothing was done. {verdict.declined()}" + (

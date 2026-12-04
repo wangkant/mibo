@@ -322,7 +322,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         self._on_ui(tell)
 
     def pick_folder(self) -> str:
-        """The system's folder dialog over the app window (Settings › Files and commands): the folder picked, or ""."""
+        """The system's folder dialog over the app window (Settings › Privacy & security): the folder picked, or ""."""
         import webview
         picked = self._window.create_file_dialog(webview.FileDialog.FOLDER)
         return picked[0] if picked else ""

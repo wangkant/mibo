@@ -7,7 +7,7 @@ privacy/standing), only when its text is the person's whole message of the turn 
 (crossing.said_in), or one whole sentence of a longer message on their yes in the chat, and after the turn read
 outside material only on their yes (crossing.widening): text from a page, a file, a tool's result or the character's
 own words never becomes one, and neither does a part of their sentence. Removing one only narrows
-what passes, so it needs no question, from Settings › Privacy or from the chat.
+what passes, so it needs no question, from Settings › Privacy & security or from the chat.
 
 Its one effect is on the reviewer (review.py): the rules are given to it beside the person's messages, dated and
 marked as standing words, and it may pass a step one covers. Nothing else reads them: costly acts, sensitive sites,
@@ -74,7 +74,7 @@ def mount(app, workspace, body) -> None:
 
     @app.get("/api/standing")
     async def standing_list():
-        """Settings › Privacy's list, and the settings tool's reading of it."""
+        """Settings › Privacy & security's list, and the settings tool's reading of it."""
         return {"rules": await asyncio.to_thread(rules, workspace)}
 
     @app.post("/api/standing")

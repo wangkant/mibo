@@ -447,10 +447,10 @@ def folder_card(folder: str, lang: str, write: bool, turn_on: bool) -> dict:
         name = folder_name(folder, lang)
         title = (f"允许 Mibo 在「{name}」中新建和整理文件？" if write else f"允许 Mibo 读取「{name}」中的文件？") if zh else (
             f"Let Mibo create and sort files in “{name}”?" if write else f"Let Mibo read the files in “{name}”?")
-    lines.append("删除文件、付款和更改账号时仍将另行确认。可随时在 设置 › 文件与命令 中更改。" if zh
+    lines.append("删除文件、付款和更改账号时仍将另行确认。可随时在 设置 › 隐私和安全性 中更改。" if zh
                  else "Deleting files, paying and changing an account are still confirmed separately. You can change "
-                 "this in Settings › Files and commands.")
+                 "this in Settings › Privacy & security.")
     if turn_on:
-        lines.append("此操作将同时开启“通过命令操作本机”。" if zh else
-                     "This also turns on “Let it do things on this computer by command”.")
+        lines.append("此操作将同时把“操作方式”设为“自动审查”。" if zh else
+                     "This also sets “How it works” to “Auto review”.")
     return {"title": title, "lines": lines}

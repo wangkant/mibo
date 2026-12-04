@@ -2,15 +2,19 @@
 listing that walks through links leading out of the granted folder runs on its pass with no question, the log row
 keeps the reviewer's decision and reason, a question that comes says why and a yes to it runs that step and grants
 no folder, and a request that only fetches is the reviewer's while one that sends is the person's each time; moves that would land on one name, one replacing another, do nothing. (2026-11-21: a
-Desktop listing asked although the person had named what to find.)"""
+Desktop listing asked although the person had named what to find.) A reviewer that cannot be reached is no verdict
+and no refusal: the step does not run and the same call made again is reviewed again; the second outage in a turn
+asks the person."""
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 
 import pytest
-from harness.model import call, say, text
+from harness.model import call, fail, say, text
 
+from mibo import acting, review
 from mibo.shell.grants import LOG_FILE, Grants
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's "
@@ -22,6 +26,11 @@ def verdict(decision: str, reason: str) -> dict:
     checks = decision == "go"
     return text(json.dumps({"kind_asked": checks, "target_named": checks, "text_given": checks,
                             "nothing_added": checks, "decision": decision, "reason": reason}, ensure_ascii=False))
+
+
+# The reviewer's service failing on both of review.review's tries: the call itself asks a 5xx once more
+# (llm.ModelCalls._retry_wait, api_max_retries 1), so four failures are one outage.
+OUTAGE = (fail(500),) * 4
 
 
 @pytest.fixture
@@ -120,3 +129,46 @@ def test_a_step_the_reviewer_turned_down_is_not_read_a_second_time_in_the_turn(a
     done = turn(ASKED, listing(desktop), listing(desktop), say("没有做。"), cards="no")
     first, again = (done.result_of(c["id"]) for c in done.calls())
     assert len(done.asked("reviewer")) == 1 and first == again and done.cards == []
+
+
+def test_a_reviewer_that_cannot_be_reached_runs_nothing_and_the_same_call_made_again_runs_on_its_pass(app, turn, desktop):
+    # An outage is no verdict and no refusal: the step does not run, the model is told to call it once more, and
+    # the turn's acting goes on (a refusal counted would have ended it at the ceiling, loop.ChatLookups.refused).
+    app.model.script(*OUTAGE, verdict("go", "只读查找桌面上的 grok bot。"), purpose="reviewer")
+    done = turn(ASKED, listing(desktop), listing(desktop), say("找到了。"), cards="no")
+    assert done.cards == [] and done.questions == []
+    first, second = done.calls()
+    assert done.result_of(first["id"]).endswith(f"\nOutcome: {review.DOWN}")
+    assert "Exit code: 0" in done.result_of(second["id"])
+    assert [row["outcome"] for row in logged(app)] == ["review_down", "ran"]
+    assert [step["status"] for step in done.trace if step["tool"] == "shell"] == ["review_down", "done"]
+
+
+def test_a_reviewer_past_its_time_limit_on_both_tries_is_an_outage_too(app, turn, desktop, monkeypatch):
+    tries: list[int] = []
+
+    async def ask(system, messages):
+        tries.append(1)
+        if len(tries) <= 2:
+            await asyncio.sleep(5)
+        return verdict("go", "只读查找桌面上的 grok bot。")["content"]
+    monkeypatch.setattr(review, "TIMEOUT_S", 0.2)
+    monkeypatch.setattr(acting, "reviewer", lambda workspace: ask)
+    done = turn(ASKED, listing(desktop), listing(desktop), say("找到了。"), cards="no")
+    # A timeout gets the same second try as any other fault: two tries, then the call made again is the third.
+    assert len(tries) == 3 and done.cards == []
+    first, _ = done.calls()
+    assert done.result_of(first["id"]).endswith(review.DOWN)
+    assert [row["outcome"] for row in logged(app)] == ["review_down", "ran"]
+
+
+def test_a_second_outage_in_the_turn_asks_them_and_a_no_runs_nothing(app, turn, desktop):
+    # Never "go" on no verdict: the second time the reviewer cannot be reached in a turn, the person is asked, even
+    # for a read that a reviewer's own doubt would leave undone with no question.
+    app.model.script(*OUTAGE, *OUTAGE, purpose="reviewer")
+    done = turn(ASKED, listing(desktop), listing(desktop), say("没有找。"), cards="no")
+    first, second = done.calls()
+    assert done.result_of(first["id"]).endswith(review.DOWN)
+    assert len(done.questions) == 1 and len(done.cards) == 1
+    assert "Not done: they answered the app's question" in done.result_of(second["id"])
+    assert [row["outcome"] for row in logged(app)] == ["review_down", "declined"]

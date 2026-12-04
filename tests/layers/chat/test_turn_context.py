@@ -68,21 +68,23 @@ def _looked_up(n: int) -> list[dict]:
 
 
 @pytest.mark.parametrize("window", [16384, 65536, 1048576])
-def test_the_turn_context_stays_within_its_share_memory_first_at_any_window(app, turn, window):
+def test_the_turn_context_stays_within_its_share_memory_first_at_any_window(app, turn, window, monkeypatch):
     _setup(app, window)
+    # The room each turn's context was given and what the set-up had given up, as the turn itself counted them.
+    built, build = [], type(_agent(app))._build_dm_prompt
+    monkeypatch.setattr(type(_agent(app)), "_build_dm_prompt",
+                        lambda self, history, **given: built.append(given) or build(self, history, **given))
     for fact in FACTS:
         assert app.post("/api/person/add", {"text": fact}).status_code == 200
     for n in range(6):
         assert turn(f"帮我找找第{n}次聊公园的记录", *_looked_up(n)).status == 200
     done = turn("周末去公园看银杏吧，顺便吃碗小面", say("好呀。"))
     (body,) = done.asked()
-    agent = _agent(app)
-    plan = agent._turn_plan(agent._dm_system(), tools=True)[0]
-    held = _turn_context(body)
+    held, given = _turn_context(body), built[-1]
     # The lists modules add (the skills that can be loaded, the open places) come last and keep their own room.
-    added = "".join(f"\n\n{line}" for line in turnctx.lines("", _pkey(app), plan.window))
+    added = "".join(f"\n\n{line}" for line in turnctx.lines("", _pkey(app), given["window"], given["cut"]))
     assert added and held.endswith(added)
-    assert agent._chat_requests[_pkey(app)]["ratio"] * context.text_tokens(held.removesuffix(added)) <= plan.turn
+    assert context.text_tokens(held.removesuffix(added)) <= given["room"]
     # The memory block is filled first: at the smallest window it still holds what they told it.
     assert "<about_them>" in held and sum(fact in held for fact in FACTS) >= 3
     # With room left, the steps of the newest replies follow.

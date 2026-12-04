@@ -107,6 +107,22 @@ def test_a_topic_they_said_they_do_not_want_never_comes_before_anything_else(she
         assert order[-1] == match, [item.title for item in order]
 
 
+def test_a_find_the_character_said_does_not_fit_is_not_lifted_before_one_it_said_fits(shelf):
+    """The character loves both, the one it said does not fit its owner (a page of the lowest quality, say) the
+    more; its pick lifts the one that fits, and the other is never brought before it. A dozen fresher finds it
+    said fit stand above both, so a pick has somewhere to lift either to."""
+    for item in (item for made in stock(shelf, each=4).values() for item in made):
+        shelf.library.change(item.id, fits=True)
+    loved = shelf.add("Notes from a quiet week", site="far.example", text="A week of small things.", hours_ago=30,
+                      love=3)
+    fitting = shelf.add("More notes from a quiet week", site="far.example", text="A week of small things.",
+                        hours_ago=30, love=2)
+    shelf.library.change(fitting.id, fits=True)
+    for seed in SEEDS:
+        order = [item.id for item in shelf.ranked(seed=seed)]
+        assert order.index(fitting.id) < order.index(loved.id), seed
+
+
 def test_a_site_whose_find_opened_to_a_sign_in_waits_until_they_are_signed_in(shelf):
     made = stock(shelf)
     walled = made["food"][0]

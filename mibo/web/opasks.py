@@ -52,8 +52,9 @@ class PageAsks:
                     **more) -> dict | None:
         """A card for something the page asks for itself, with the page as the person sees it: their answer. With
         `review` (the action as the reviewer reads it) the mode is asked first: {"yes": True, "passed": line} when
-        the reviewer passed it, {"turned": line} when it turned it down, else the card. An act answered before in
-        this turn gets that answer again."""
+        the reviewer passed it, {"turned": line} when it turned it down, {"down": line} when it could not be reached
+        (the first time this turn; never kept), else the card. An act answered before in this turn gets that answer
+        again."""
         url = await self._url()
         card = {"id": secrets.token_urlsafe(8), "kind": kind, "site": gate.site_of(url), "url": url, "button": button,
                 "to": to, "text": text, "label": "", "why": why, "skippable": False, **more}
@@ -62,6 +63,8 @@ class PageAsks:
             return self.kept[act]
         if review is not None:
             decision, passed, _ = await self._decided(kind, card["site"], review, where=url)
+            if decision == "down":
+                return {"down": passed}
             if decision in ("go", "turned"):
                 self.kept[act] = {"yes": True, "passed": passed} if decision == "go" else {"turned": passed}
                 return self.kept[act]
@@ -86,6 +89,10 @@ class PageAsks:
             return {**result, "status": "declined", "kind": asked["kind"],
                     "line": f"{result.get('line', '')}\n[declined] the page asked {said}; it was answered Cancel. "
                             f"{answer['turned']}".strip()}
+        if answer and answer.get("down"):
+            return {**result, "status": "review_down", "kind": asked["kind"],
+                    "line": f"{result.get('line', '')}\n[not done] the page asked {said}; it was answered Cancel. "
+                            f"{answer['down']}".strip()}
         if answer and answer.get("waiting"):
             return {**result, "status": "waiting", "kind": asked["kind"], "result": answer["waiting"],
                     "line": f"{result.get('line', '')}\n[waiting] the page asked {said}; it was answered Cancel "
@@ -125,6 +132,9 @@ class PageAsks:
         if answer and answer.get("turned"):
             return {"status": "declined", "kind": "upload",
                     "line": f"[declined] the page asked for a file{named}; nothing was chosen. {answer['turned']}"}
+        if answer and answer.get("down"):
+            return {"status": "review_down", "kind": "upload",
+                    "line": f"[not done] the page asked for a file{named}; nothing was chosen. {answer['down']}"}
         if answer and answer.get("waiting"):
             return {"status": "waiting", "kind": "upload", "result": answer["waiting"],
                     "line": f"[waiting] the page asked for a file{named}; the card waits for the person's answer"}

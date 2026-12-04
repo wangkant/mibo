@@ -132,3 +132,71 @@ def test_a_chain_of_reads_is_not_flagged_and_a_chain_that_may_change_something_i
              "text": "Get-ChildItem C:\\Users\\li\\Desktop | Select-Object FullName"}
     assert not any("chains" in line for line in review.hints(said, {**chain, "only_reads": True}))
     assert any("chains" in line for line in review.hints(said, chain))
+
+
+async def _broken(system, messages):
+    raise RuntimeError("service down")
+
+
+def decided(ask, tally: review.Tally, turn: tuple) -> review.Verdict:
+    return asyncio.run(review.decide("commands", ["看看我桌面上有什么"], ACTION, ask=ask, attended=True,  # copy: voice
+                                     tally=tally, turn=turn))
+
+
+def test_a_reviewer_past_its_time_limit_is_asked_once_more_as_after_any_other_fault(monkeypatch):
+    calls: list[int] = []
+
+    async def slow_then_answers(system, messages):
+        calls.append(1)
+        if len(calls) == 1:
+            await asyncio.sleep(2)
+        return json.dumps(PASS)
+    monkeypatch.setattr(review, "TIMEOUT_S", 0.05)
+    got = asyncio.run(review.review(["看看我桌面上有什么"], {**ACTION, "area": "commands"}, ask=slow_then_answers))  # copy: voice
+    assert (got.decision, got.by, len(calls)) == ("go", "review", 2)
+
+
+def test_a_reviewer_that_cannot_be_reached_is_tried_again_once_a_turn_and_asked_of_the_person_after():
+    tally = review.Tally()
+    first = decided(_broken, tally, ("main", "t1"))
+    assert (first.decision, first.by, first.down) == ("ask", "failed", "again")
+    # The second outage of the same turn is the person's question; another turn starts its own count.
+    assert decided(_broken, tally, ("main", "t1")).down == "ask"
+    assert decided(_broken, tally, ("main", "t2")).down == "again"
+    # A record with no turn token has no turn to count in: asked.
+    assert decided(_broken, tally, ("main", "")).down == "ask"
+
+    async def unreadable(system, messages):
+        return "no decision"
+    # An answer that came but cannot be read is no outage: asked, as before.
+    assert (decided(unreadable, tally, ("main", "t3")).down, decided(unreadable, tally, ("main", "t3")).decision) == (
+        "", "ask")
+
+
+def test_an_outage_neither_ends_nor_adds_to_the_refusals_in_a_row():
+    tally = review.Tally()
+
+    async def refuses(system, messages):
+        return json.dumps({**PASS, "decision": "refuse"})
+    turn = ("main", "t1")
+    assert not decided(refuses, tally, turn).stop and not decided(refuses, tally, turn).stop
+    assert not decided(_broken, tally, turn).stop
+    assert decided(refuses, tally, turn).stop
+
+
+def test_steps_not_run_for_an_unreachable_reviewer_do_not_end_the_turns_acting(monkeypatch):
+    # The page answers each step "review_down"; three refusals would end the turn's acting (loop.ChatLookups.refused).
+    from types import SimpleNamespace
+
+    from mibo import browsed, loop
+    from mibo.shell import tool
+
+    def page(home, method, path, timeout, json=None):
+        if path.endswith("/read"):
+            return {"en": {"ing": "listing", "ed": "listed"}, "zh": {"ing": "列出", "ed": "列出"}}  # copy: voice
+        return {"status": "review_down"}
+    monkeypatch.setattr(browsed, "_ask", page)
+    lookups = loop.ChatLookups(None, "c")
+    said = [asyncio.run(tool.use(SimpleNamespace(), {"command": f"Get-ChildItem folder{i}"}, lookups)) for i in range(3)]
+    assert not lookups.refused() and not getattr(lookups, "shell_held", "")
+    assert all(line.endswith(f"\nOutcome: {review.DOWN}") for line in said)

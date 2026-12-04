@@ -545,7 +545,7 @@ class Hands(Outside):
         if kind:
             said = self._said(focused)
             # With the program not in front there is no focus to read: the items selected in its file view.
-            files = self._files(focused, kind, said) if focused is not None else self._picked(v.hwnd)
+            files = self._files(focused, kind) if focused is not None else self._picked(v.hwnd)
             return self._outside(kind, why, focused, said, files, lambda: v.key(keys, ident))
         return {"status": "ok", "line": v.key(keys, ident)}
 

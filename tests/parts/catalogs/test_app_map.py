@@ -112,10 +112,10 @@ def test_a_look_up_says_no_model_is_chosen_until_one_is_and_a_key_alone_stays_on
 
 def test_a_change_that_widens_nothing_is_made_when_asked(client, asked):
     was = client.get("/api/quiet/settings", headers=HEADERS).json()["on"]
-    done = _settings(client, do="change", item="privacy/quiet", value="off" if was else "on")
+    done = _settings(client, do="change", item="device/quiet", value="off" if was else "on")
     assert done["status"] == "changed" and asked == []
     assert client.get("/api/quiet/settings", headers=HEADERS).json()["on"] is not was
-    assert _settings(client, do="change", item="privacy/quiet", value="off" if was else "on")["status"] == "same"
+    assert _settings(client, do="change", item="device/quiet", value="off" if was else "on")["status"] == "same"
     assert _settings(client, do="change", item="device/links", value="sideways")["status"] == "invalid"
 
 

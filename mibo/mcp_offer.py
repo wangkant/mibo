@@ -28,6 +28,7 @@ import time
 from . import context, mcp_schema, turnctx
 from .browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
 from .cardwait import WAIT_S
+from .review import DOWN
 
 logger = logging.getLogger("agent.tools")
 
@@ -51,6 +52,7 @@ _STATUS = {
              "not called. Tell them so; do not try another tool to get round it.",
     "changed": "Error: {tool} changed between the question and their yes, so it was not called.",
     "refused": "Error: the app's review declined: {reason}; do not try another way",
+    "review_down": "Error: " + DOWN,
     "secret": "Error: {tool} was not called: its arguments hold a password, a code, a key or a card number, which "
               "the app never sends for them. Tell them to do this step themselves in that service.",
     "same_name": 'Error: two tools are named "{tool}": the app\'s own and one of {servers}. For the server\'s, call '
@@ -64,6 +66,9 @@ _STATUS = {
                      'with them under "arguments".',
     "failed": "Error: the call to {tool} failed ({error}), so it was not done. Tell them it did not work; do not say "
               "it was done.",
+    # Sent, and the server's answer never came (mcp_client: "timeout", "closed"): the tool may have run.
+    "lost": "Error: no answer from {server} after {tool} was sent ({error}); its outcome is unknown. Do not assume it "
+            "succeeded or failed: check the result before doing it again.",
     "no_app": "Error: not called: the app's page is not there.",
     # Sent, and the page gave no answer: the call may have run (browsed._ask).
     NO_ANSWER: SENT_NO_ANSWER,
@@ -85,7 +90,8 @@ def _said(outcome: dict, server: str, tool: str) -> str:
     if status == "not_connected":
         line = _NOT_CONNECTED.get(outcome.get("state"), "Error: {server} did not start in time, so nothing was done.")
     else:
-        line = _STATUS.get(status, "Error: not called (" + status + ").")
+        lost = status == "failed" and outcome.get("error") in ("timeout", "closed")
+        line = _STATUS.get("lost" if lost else status, "Error: not called (" + status + ").")
     values = {"server": server, "tool": tool, "error": outcome.get("error") or "", "reason": outcome.get("reason") or "",
               "qualified": qualified(server, tool),
               "problem": outcome.get("problem") or "", "servers": ", ".join(outcome.get("servers") or []),
@@ -315,6 +321,26 @@ def owns(name: str) -> bool:
     return name in (FIND, USE)
 
 
+def counted(name: str, arguments: str) -> str:
+    """The one name a call's faults are counted under: a server's tool by its server and name, whether it was
+    called by that name or through use_tool; any other call by its own."""
+    tool, server = name, ""
+    if name == USE:
+        try:
+            args = json.loads(arguments or "{}")
+        except ValueError:
+            return name
+        if not isinstance(args, dict) or not args.get("tool"):
+            return name
+        tool, server = str(args["tool"]), str(args.get("server") or "")
+    named, bare = split(tool)
+    server = server or named
+    if not server and name == USE:
+        have = having(bare)
+        server = have[0] if len(have) == 1 else ""
+    return qualified(server, bare) if server else name
+
+
 def unwrapped(name: str, arguments: str, schemas: dict) -> tuple[str, str]:
     """use_tool naming one of the app's own tools, as that tool's own call (its arguments under "arguments", or
     beside "tool" as a weak model may put them); any other call as it is."""
@@ -385,21 +411,22 @@ async def use(agent, called: dict, lookups) -> str:
 
 def load(lookups, found: list[dict]) -> list[str]:
     """The names of the `found` definitions that the turn's next request carries: each one not among the turn's
-    tools yet joins them while the definitions found this turn stay within lookups.room, and one already there counts
-    as it is. Claude's tool search does the same with a found tool ("The API automatically expands these references
+    tools yet joins them while the definitions found this turn stay within lookups.room and the request within
+    catalog.MAX_TOOLS, and one already there counts as it is. Claude's tool search does the same with a found tool ("The API automatically expands these references
     into full tool definitions"), and so does OpenAI's tool search run by the app ("On the next turn, the loaded tool
     is callable like a normal function"); here as plain function definitions, which every vendor takes. Both keep
     the cached head as it was by putting the definition inline or "at the end of the model's context window"; chat
     completions has no such place, so the found ones go after the others in `tools`, and the request after a find is
     read past the cache from where the tools are rendered (Claude: "Modifying tool definitions" invalidates the
     "Entire cache"), the turn's later requests reading it again."""
+    from .catalog import MAX_TOOLS
     have = {t["function"]["name"] for t in lookups.tools}
     names, added = [], []
     for tool in found:
         name = tool["function"]["name"]
         if name not in have:
             size = context.text_tokens(json.dumps(tool, ensure_ascii=False))
-            if size > lookups.room:
+            if size > lookups.room or len(lookups.tools) + len(added) >= MAX_TOOLS:
                 continue
             lookups.room -= size
             added.append(tool)

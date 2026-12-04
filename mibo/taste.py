@@ -104,7 +104,7 @@ HIDDEN = (-4.0, 100.0)
 # The person's own lean on a feature in Settings (profile "leans"): more, less, or not counted at all (held at 0).
 LEANS = {1: (3.0, 3.0), -1: (-1.5, 3.0), 0: (0.0, 100.0)}
 
-# The character's pick: in each WINDOW placed things, k_c go to its best loved unseen ones, by PICK_BY.
+# The character's pick: in each WINDOW placed things, k_c go to its best loved unseen ones that fit, by PICK_BY.
 WINDOW, PICK_BY, PICK_LOVE = 20, 10, 2
 # A reason is named only when its term is at least this, and "something new" when the draw lifted it this much.
 REASON_MIN, EXPLORE_MIN = 0.2, 1.0
@@ -751,9 +751,12 @@ class Ranker:
 
     def picks(self, rows: list, k: int) -> tuple[list, set[str]]:
         """`rows` (seen first-flag, ..., item last) with k of each WINDOW given to the best loved unseen
-        things not placed yet, moved up to PICK_BY in their window when they stood lower."""
+        things not placed yet that the character judged to fit its owner, moved up to PICK_BY in their window
+        when they stood lower."""
         unseen = sum(1 for row in rows if not row[0])
-        candidates = sorted((row for row in rows if not row[0] and row[-1].love >= PICK_LOVE),
+        # [own choice] A thing it judged not to fit its owner, a page of the lowest quality among them
+        # (roam.LOW_QUALITY), is not lifted for them however much it loves it; its love still counts in the score.
+        candidates = sorted((row for row in rows if not row[0] and row[-1].love >= PICK_LOVE and row[-1].fits),
                             key=lambda row: -row[-1].love)
         rows, chosen = list(rows), set()
         targets = [PICK_BY - 1] if k == 1 else [PICK_BY // 2 - 1, PICK_BY - 1][:k]

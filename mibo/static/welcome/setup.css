@@ -1644,7 +1644,7 @@
   align-self: flex-start;
 }
 
-/* Settings › Files and commands (setup/shell.js). */
+/* Lists, rows and records of Settings › Privacy & security (setup/privacy.js), also used by setup/tools.js and setup/skills.js. */
 .setup-shell-add {
   display: flex;
   flex-wrap: wrap;
@@ -1704,7 +1704,11 @@
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
-/* Settings › Other programs (setup/programs.js). */
+/* The programs always allowed in a folder, under the person's own rules in the same fold. */
+.setup-allow-rules {
+  margin-top: var(--pa-s3);
+}
+/* A kept program's tier with its cross, and the word box with its button (setup/privacy.js). */
 .setup-programs-controls {
   display: flex;
   gap: 8px;

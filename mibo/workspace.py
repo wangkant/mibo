@@ -67,6 +67,16 @@ class AppFault(RuntimeError):
     """A turn that failed by a fault of the app's own (dm.OWN_FAULTS)."""
 
 
+class Unanswered(RuntimeError):
+    """The model gave no answer to a turn."""
+
+
+# What the model's service said was wrong (endpoints.model_problem, abilities.note_problem), as the chat names it.
+PROBLEM_CODES = {"no_balance": "model_no_balance", "window_small": "model_window_small", "key": "key_rejected",
+                 "not_found": "model_not_found", "limited": "model_limited", "context": "model_context",
+                 "refused": "model_refused"}
+
+
 def chat_failure(error: BaseException) -> str:
     # The character itself could not be built: a different thing to fix than a reply that failed.
     if isinstance(error, NotReady):
@@ -75,7 +85,14 @@ def chat_failure(error: BaseException) -> str:
     if isinstance(error, (AppFault, *OWN_FAULTS)):
         return "app_failed"
     # No answer in time: not the model's setup.
-    return "timeout" if isinstance(error, (asyncio.TimeoutError, TimeoutError)) else "chat_failed"
+    if isinstance(error, (asyncio.TimeoutError, TimeoutError)):
+        return "timeout"
+    # The model's service or its answer; a stop (no Exception) is told as before. Anything else failed in the app.
+    import openai
+
+    from .llm import ProviderError
+    return "chat_failed" if isinstance(error, (openai.APIError, ProviderError, Unanswered, ConnectionError)) or not isinstance(
+        error, Exception) else "app_failed"
 
 
 def _trace(item: dict) -> list[dict]:
@@ -550,7 +567,7 @@ class Workspace(ChatFinds):
                 said, quotes = self._record_asked(room, text, records, picked, reply_to)
             else:
                 said, quotes = answer, _quotes(room)
-            items = await self._reply(room, said, quotes, text, records, picked)
+            items = await self._reply(room, said, quotes, text, records, picked, again=retry is not None)
             said.pop("pending", None)
             if any(item.get("type") == "cut" for item in items):
                 # Longer than the model reads at once: the character took its head and tail (dm._cut_message).
@@ -677,12 +694,14 @@ class Workspace(ChatFinds):
         return turns.budget_s(timeout) + REPLY_MARGIN_S
 
     async def _reply(self, room: PageChat, said: dict, quotes: list[dict], text: str, records: list[dict],
-                     picked: list) -> list:
-        """The character's reply to `said`, which the stop button may cancel; a failure leaves it unanswered."""
+                     picked: list, again: bool = False) -> list:
+        """The character's reply to `said`, which the stop button may cancel; a failure leaves it unanswered.
+        `again`: the words are an unanswered message sent again, which the character holds once (dm._answer)."""
         self._replying = (room, said, asyncio.Event())
         try:
             # Its own line, apart from what follows it.
-            words = [{"type": "text", "text": f"{text}\n" if records else text}] if text.strip() else []
+            words = ([{"type": "text", "text": f"{text}\n" if records else text, **({"again": True} if again else {})}]
+                     if text.strip() else [])
             # Within the turn's limit and a margin, the time it waits on the person aside, as the turn counts it.
             return await turns.within(self.character.reply(
                 room.conversation, [*quotes, *words, *self.media.parts(records)], choices=picked),
@@ -705,11 +724,11 @@ class Workspace(ChatFinds):
             # setup with its sentence (abilities.note_problem).
             from . import abilities
             problem = abilities.problem_since(self._runtime(), asked_at)
-            if problem in ("no_balance", "window_small"):
-                self._unanswered(said, f"model_{problem}", room)
-                raise ValueError(f"model_{problem}")
+            if problem in PROBLEM_CODES:
+                self._unanswered(said, PROBLEM_CODES[problem], room)
+                raise ValueError(PROBLEM_CODES[problem])
             self._unanswered(said, "chat_failed", room)
-            raise RuntimeError("the model did not answer")
+            raise Unanswered("the model did not answer")
         if not shown:
             # The character had no words for it: shown as not sent, to send again.
             self._unanswered(said, "generic", room)

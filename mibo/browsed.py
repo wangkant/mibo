@@ -358,7 +358,8 @@ def _ask(home: Path, method: str, path: str, timeout: float = 60, **sent) -> dic
         # which may have done part of its work first: its outcome is unknown as well.
         return {"status": NO_ANSWER} if refused.response.status_code >= 500 else {}
     except ValueError:
-        return {}
+        # A 200 whose body is no JSON: the route ran, and what it did is not known.
+        return {"status": NO_ANSWER}
 
 
 def read_signed_in(home: Path, url: str) -> dict:

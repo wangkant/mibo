@@ -1,5 +1,5 @@
-"""Settings › Files and commands (setup/shell.js): each allowed folder and each always-allowed program is a row that
-holds its words however long they are, and a folder's select sets view only or sorting too."""
+"""Settings › Privacy & security (setup/privacy.js): each allowed folder and each always-allowed program is a row
+that holds its words however long they are, and a folder's select sets view only or sorting too."""
 from __future__ import annotations
 
 import json
@@ -27,12 +27,15 @@ def folders(app, tmp_path):
     return long, short
 
 
-def open_shell(app, browser, width):
+def open_permissions(app, browser, width):
+    """The page with the folders and what need not ask unfolded."""
     measured(app)
     app.post("/api/look/toured")
     page = browser.open(app, width=width, settle=False)
     page.page.locator("#side-settings").click()
-    page.page.locator('.setup-nav-item[data-part="shell"]').click()
+    page.page.locator('.setup-nav-item[data-part="privacy"]').click()
+    for fold in ("folders", "standing"):
+        page.page.locator(f'[data-item="{fold}"] > summary').click()
     page.page.locator(".setup-shell-row").first.wait_for()
     page.settle()
     return page
@@ -40,7 +43,7 @@ def open_shell(app, browser, width):
 
 @pytest.mark.parametrize("width", [480, 1200])
 def test_a_long_path_stays_inside_its_row(app, browser, folders, width):
-    page = open_shell(app, browser, width)
+    page = open_permissions(app, browser, width)
     rows = page.page.evaluate("""() => [...document.querySelectorAll(".setup-shell-row")].map((row) => {
       const box = row.getBoundingClientRect(), card = row.closest(".setup-card").getBoundingClientRect();
       return [...row.querySelectorAll(".setup-option-name, .setup-option-text, select, button")].map((node) => {
@@ -56,7 +59,7 @@ def test_a_long_path_stays_inside_its_row(app, browser, folders, width):
 
 def test_the_select_sets_view_only_or_sorting_too(app, browser, folders):
     long, short = folders
-    page = open_shell(app, browser, 1200)
+    page = open_permissions(app, browser, 1200)
     sent = []
     page.page.on("request", lambda request: request.method == "POST" and request.url.endswith("/api/shell")
                  and sent.append(json.loads(request.post_data)))

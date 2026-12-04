@@ -6,7 +6,7 @@ The servers run here, in the page's process (mcp_hub.py): started with the
 page, stopped with it. Settings changes them only on the computer the app runs
 on; starting a local program and allowing a tool take a press on the app's own
 page. The character service asks for its turn's tools and calls through
-/api/mcp/offer, /find and /call, and waits on /call while a card is up.
+/api/mcp/find and /call, and waits on /call while a card is up.
 
 A server's values go to the system's credential store, never to a file. Signing
 in to a remote server is also a press on the app's own page; the consent page
@@ -231,10 +231,6 @@ def mount(app, workspace, body) -> None:
         return {"rows": []}
 
     # ---- What the character service asks for its turn: never from another device.
-
-    @app.get("/api/mcp/offer")
-    async def mcp_offer(request: Request):
-        return hub.offer()
 
     @app.post("/api/mcp/find")
     async def mcp_find(request: Request):

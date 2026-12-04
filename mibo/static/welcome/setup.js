@@ -5,7 +5,7 @@
 // paSetup.part(key, make) before app.js mounts the page; make(kit) returns
 // {node, show}, built the first time the section opens, show() each time.
 (() => {
-  const ORDER = ["character", "model", "connect", "language", "privacy", "shell", "programs", "abilities", "device", "about"];
+  const ORDER = ["character", "model", "connect", "language", "privacy", "abilities", "device", "about"];
   // Older names for a place in Settings, as ctx.go, the first run and older links say them.
   const ALIASES = {
     figure: "character",
@@ -14,6 +14,8 @@
     computer: "device",
     more: "about",
     places: "connect",
+    shell: "privacy",
+    programs: "privacy",
     skills: "abilities",
     tools: "abilities",
   };
@@ -50,8 +52,6 @@
     language: "M4 5.5h9M8.5 3.5v2M6 5.5c.8 3.2 3 5.7 6 7M11 5.5c-.8 3.6-3.4 6.4-6.5 7.5M12.5 20.5l4-9.5 4 9.5M14 17h5",
     privacy: "M12 3.5l7 2.8v5.2c0 4.3-2.9 7.6-7 9-4.1-1.4-7-4.7-7-9V6.3z",
     device: "M4.5 5h15a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 20h6M12 16.5V20",
-    shell: "M4.5 4.5h15a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1zM7.5 9.5l3 2.5-3 2.5M12.5 15h4",
-    programs: "M4.5 4.5h15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-6M4.5 4.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3M3.5 8h17M11 11.5l7.5 2.6-3.2 1.2 2.4 3.2-1.4 1-2.4-3.2-2 2.7z",
     about: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5.5M12 7.8h.01",
     abilities: "M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM16.5 13.5v6M13.5 16.5h6",
     folder: "M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v8.3A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z",

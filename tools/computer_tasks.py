@@ -523,7 +523,7 @@ def run_task(app: App, task, folder: Path, meter: Path | None, model: str) -> di
     for row in app.call("shell").get("folders", []):
         app.call("shell", {"remove": row["path"]})
     app.call("shell", {"add": str(folder)})
-    app.call("shell", {"on": True})
+    app.call("shell", {"mode": "auto"})
     if meter:
         (meter / "proxy-state.json").write_text(json.dumps({"active": True, "model": model, "task": tid}))
     started = time.time()

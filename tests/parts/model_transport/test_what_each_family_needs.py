@@ -105,9 +105,14 @@ def test_a_two_turn_chat_with_tools_goes_through_in_each_familys_spelling(opened
         # The K3 series always reasons and takes no `thinking`; its reasoning goes back with its round.
         assert not any("thinking" in b for b in sent)
         assert all(r["reasoning_content"] for r in _rounds(sent))
+        if thinking:
+            # The standard level in K3's own words: it takes low, high and max.
+            assert all(b["reasoning_effort"] == "high" for b in sent)
     elif family == "minimax":
         assert all(b["reasoning_split"] is True for b in sent)
         assert all(b["thinking"] == {"type": "adaptive" if thinking else "disabled"} for b in sent)
+        # The standard level goes with the switch; left out, M4 and M3.1-Flash run at max.
+        assert all(b.get("reasoning_effort") == ("medium" if thinking else None) for b in sent)
     elif family == "doubao" and thinking:
         assert all(r["encrypted_content"] == "enc-1" and r["reasoning_content"] for r in _rounds(sent))
     if family in ("glm", "doubao") and not thinking:
@@ -154,3 +159,47 @@ def test_a_router_request_without_tools_and_with_thinking_off_names_no_provider_
     payload = {"model": "m", "messages": [], "reasoning": {"effort": "medium"}}
     dialects.prepare(payload, "https://openrouter.ai/api/v1", None)
     assert payload["provider"] == {"require_parameters": True}
+
+
+def test_a_call_gemini_did_not_sign_goes_to_google_with_the_stand_in_signature():
+    def unsigned():
+        return {"role": "assistant", "content": "", "tool_calls": [
+            {"id": "live_0", "type": "function", "function": {"name": "read_page", "arguments": "{}"}},
+            {"id": "live_1", "type": "function", "function": {"name": "look", "arguments": "{}"}}]}
+    own = {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "c1", "type": "function", "function": {"name": "look", "arguments": "{}"},
+         "extra_content": {"google": {"thought_signature": "sig-1"}}}]}
+    google = "https://generativelanguage.googleapis.com/v1beta/openai"
+    payload = {"model": "gemini-3.8-flash", "messages": [unsigned(), dict(own)]}
+    dialects.prepare(payload, google, None)
+    first, second = payload["messages"][0]["tool_calls"]
+    assert first["extra_content"] == {"google": {"thought_signature": dialects.UNSIGNED}}
+    assert "extra_content" not in second
+    assert payload["messages"][1] == own
+    # A model that can run without thinking, and any other host, get the message as it was.
+    for model, url in (("gemini-2.5-flash", google), ("gemini-3.8-flash", "https://relay.example/v1")):
+        payload = {"model": model, "messages": [unsigned()]}
+        dialects.prepare(payload, url, None)
+        assert payload["messages"] == [unsigned()], (model, url)
+
+
+def test_a_router_with_no_upstream_for_the_off_switch_is_asked_again_without_it_from_then_on(opened, monkeypatch):
+    # A model that does not reason, with tools: the router wants upstreams taking every parameter, and none takes
+    # `reasoning`. The switch goes, the request is answered, and the next one is sent without it the first time.
+    monkeypatch.setitem(FAMILIES, "openrouter", ("vendor/plain-chat", "reasoning"))
+    app = opened("openrouter", False)
+    sent = _chat(app)
+    assert all(b["tools"] for b in sent)
+    # The first request alone carried the switch, and was the one refused.
+    assert [b.get("reasoning") for b in sent] == [dialects.ROUTER_OFF] + [None] * (len(sent) - 1) and len(sent) == 5
+
+
+@pytest.mark.parametrize("thinking", [True, False], ids=["thinking", "not thinking"])
+def test_alibabas_own_kimi_k3_is_turned_on_without_a_budget_and_off_with_its_switch(opened, monkeypatch, thinking):
+    # Named with no vendor prefix at Alibaba's host: its own deployment, which Moonshot's rules do not hold for.
+    monkeypatch.setitem(FAMILIES, "qwen", ("kimi-k3.1-pro", "enable_thinking"))
+    sent = _chat(opened("qwen", thinking))
+    assert all(b["enable_thinking"] is thinking and "thinking_budget" not in b for b in sent)
+    assert not dialects.always_thinks("kimi-k3.1-pro", "http://127.0.0.1/v1")
+    assert dialects.always_thinks("kimi/kimi-k3.1-pro", "http://127.0.0.1/v1")
+    assert dialects.always_thinks("kimi-k3.1-pro", "https://api.moonshot.cn/v1")

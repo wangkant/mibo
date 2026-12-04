@@ -59,8 +59,6 @@ class FollowUp:
         if (self.turn_locks[pkey].locked()
                 or now - self.last_dm_activity_at.get(user_id, 0.0) < FOLLOW_UP_QUIET_S):
             return None
-        store.data["followed_day"] = today.isoformat()
-        self._save_person()
         # A turn like any other: what they write meanwhile waits behind it.
         async with self.turn_locks[pkey]:
             self._wake(pkey)
@@ -71,7 +69,15 @@ class FollowUp:
                 reply = await self._within_turn_budget(self._chat_dm(history, pkey=pkey, follow_up=note))
             except Exception as e:
                 logger.warning("[Agent] follow-up of a plan failed: %s", e)
+                # The day is spent once it was asked or the model chose to say nothing; a failed try gets one more
+                # at a later tick, and the second failure of a day spends it.
+                if self.__dict__.get("_follow_failed") == today:
+                    store.data["followed_day"] = today.isoformat()
+                    self._save_person()
+                self.__dict__["_follow_failed"] = today
                 return None
+            store.data["followed_day"] = today.isoformat()
+            self._save_person()
             final = self._final_reply(reply, log_ctx="follow-up")
             if final.verdict != SEND:
                 return None

@@ -65,7 +65,8 @@ PERSONA_LIMIT = 16_000
 ERRORS = frozenset({
     "busy", "invalid_provider", "key_required", "invalid_url", "https_required", "model_required",
     "invalid_character", "key_rejected", "model_limited", "model_unreachable", "model_no_balance", "model_not_found",
-    "model_window_small", "key_malformed", "key_again", "name_required", "invalid_message", "invalid_chat",
+    "model_window_small", "model_context", "model_refused", "key_malformed", "key_again", "name_required",
+    "invalid_message", "invalid_chat",
     "activity_unavailable", "activity_changed", "memory_secret", "memory_not_instructions", "memory_paused",
     "memory_health_off", "memory_full", "memory_too_long", "memory_undo_expired", "avatar_type", "avatar_too_large", "item_gone", "invalid_title", "attach_too_many",
     "picture_type", "picture_too_large", "file_type", "file_too_large", "file_unreadable"})
@@ -220,7 +221,7 @@ def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -
     standing.mount(app, workspace, _body)
     # Skills: Settings' section, adding and removing them (skills/panel.py).
     skills_panel.mount(app, workspace, _body)
-    # Other programs' windows, on Windows: their questions, Settings' section and the log (desk/panel.py).
+    # Other programs' windows, on Windows: their questions, their part of Settings and the log (desk/panel.py).
     if os.name == "nt":
         from .desk import panel as desk_panel
         desk_panel.mount(app, workspace, _body)

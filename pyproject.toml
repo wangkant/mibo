@@ -46,6 +46,9 @@ dependencies = [
     # A floor here keeps the resolver off the pydantic 1.x line.
     "pydantic>=2.9,<3",
     "uvicorn>=0.34,<1",
+    # Direct, not transitive: FastAPI's telemetry calls its get_logger with arguments 1.46.0 no longer takes, and
+    # every request then answers 500 (seen in CI on 2026-12-04 with fastapi 0.165.1; 1.45.3 the same day was fine).
+    "opentelemetry-api>=1.45,<1.46",
     # The local connection the Electron shell makes to the app (host/launch.py).
     "websockets>=13,<18",
     "python-dotenv>=1.0,<2",

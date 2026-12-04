@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import socket
+import sys
 from types import SimpleNamespace
 
 import httpx
@@ -27,7 +28,7 @@ def _welcome(url: str) -> None:
 
 class Page:
     """The page as httpx.request reaches it: each (path, op) answers from its list in turn, a dict as the page's
-    JSON, a number as that status with no JSON, and an exception class raised as the transport raises it; a request
+    JSON, a number as that status with no JSON, a string as a 200 with that body, and an exception class raised as the transport raises it; a request
     with nothing left is refused, as by a page that is not there. `sent` keeps each (path, op) asked."""
 
     def __init__(self, monkeypatch, answers: dict) -> None:
@@ -47,6 +48,8 @@ class Page:
             raise answer("stand-in", request=asked)
         if isinstance(answer, int):
             return httpx.Response(answer, request=asked)
+        if isinstance(answer, str):
+            return httpx.Response(200, text=answer, request=asked)
         return httpx.Response(200, json=answer, request=asked)
 
 
@@ -91,6 +94,23 @@ def test_a_route_that_failed_is_of_unknown_outcome_and_a_request_turned_down_was
     assert browsed._ask(paths.ROOT, "POST", "/api/settings") == said
 
 
+def test_an_answer_of_200_that_is_no_json_is_of_unknown_outcome(monkeypatch):
+    Page(monkeypatch, {"/api/settings": ["<html>half an answer"]})
+    assert browsed._ask(paths.ROOT, "POST", "/api/settings") == {"status": browsed.NO_ANSWER}
+
+
+async def test_an_mcp_call_whose_server_never_answered_is_of_unknown_outcome_and_one_it_refused_was_not_done(
+        monkeypatch):
+    Page(monkeypatch, {"/api/mcp/call": [{"status": "failed", "error": "timeout"},
+                                         {"status": "failed", "error": "closed"},
+                                         {"status": "failed", "error": "http"}]})
+    monkeypatch.setattr(mcp_offer, "offer_source", lambda: {"names": ["notes"]})
+    said = [await mcp_offer._call(SimpleNamespace(), "notes", "add_note", {"text": "hi"}, _lookups())
+            for _ in range(3)]
+    assert all("its outcome is unknown" in line and "not done" not in line for line in said[:2]), said
+    assert said[2] == mcp_offer._STATUS["failed"].format(tool="add_note", error="http")
+
+
 async def test_a_command_with_no_answer_is_of_unknown_outcome_and_one_never_sent_is_not_done(monkeypatch):
     page = Page(monkeypatch, {"/api/shell/do": [httpx.ReadTimeout]})
     said = await shell_tool.use(SimpleNamespace(), {"command": "New-Item notes.txt"}, _lookups())
@@ -130,6 +150,7 @@ async def test_a_settings_change_and_a_task_with_no_answer_are_of_unknown_outcom
     assert await schedule_tool.use(agent, {"name": "schedule_list", "arguments": "{}"}, lookups) == READ
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="a task in another program runs on Windows alone (desk/win32.py)")
 async def test_a_task_in_a_program_with_no_answer_is_of_unknown_outcome(monkeypatch):
     Page(monkeypatch, {("/api/programs/op", "begin"): [httpx.ReadTimeout]})
     agent = SimpleNamespace(llm_dm_model="scripted", _endpoint_for=lambda model: ("http://127.0.0.1:9/v1", ""),

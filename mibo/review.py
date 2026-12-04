@@ -267,6 +267,9 @@ class Verdict:
     stop: bool = False
     # What the reviewer read an outward act as (one of DOES), or "" when it did not.
     does: str = ""
+    # No try reached the reviewer: "again" for the turn's first such outage (the step is not done and the model calls
+    # it once more, DOWN), "ask" for any later one or one outside a turn (asked of the person); "" when it answered.
+    down: str = ""
 
     def line(self, lang: str) -> str:
         """The step log's line, written by code, with the reviewer's sentence second."""
@@ -276,6 +279,12 @@ class Verdict:
     def declined(self) -> str:
         """What the model is told when the review turned the action down: for that call only."""
         return f"Error: the app's review declined: {self.reason}; do not try another way"
+
+
+# What the model is told of a step not run because the reviewer could not be reached (Verdict.down "again"): an
+# outage is no verdict, so the step does not run and is not a refusal; a second one in the turn is asked of the person.
+DOWN = ("Not run: the app's review could not be reached, so nothing was run. Call it again once, exactly as it was; "
+        "if this comes back again, ask them to do this step themselves or say it is not done.")
 
 
 # ---------------------------------------------------------------- what code decides before any model
@@ -843,27 +852,29 @@ async def review(request, action: dict, *, ask: ASK_MODEL, lang: str = "zh", now
     target (the real list), text (the exact text or command), effects (for a command, what code derived),
     undo, fields (a form's field kinds) and page_says (the button's or control's own name, page-supplied).
     `ask(system, messages)` is one model call returning its text. An answer that cannot be read (empty, no
-    decision) or a call that fails short of the time limit is asked once more. Anything unclear is "ask"."""
+    decision), a call that fails or one past the time limit is asked once more. Anything unclear is "ask"; when
+    neither try reached the reviewer, the verdict is marked `down`."""
     stopped = precheck(request, action, lang, now, kept)
     if stopped is not None:
         return stopped
     if consenting(action):
         return Verdict("go", said("consent", lang), "code", does="other")
-    value, answered = None, False
+    value, answered, reached = None, False, False
+    # Two tries in all, a timeout as any other fault. [own choice] LangGraph's RetryPolicy makes 3 attempts
+    # (max_attempts=3), but a third would add another TIMEOUT_S to a step the person waits on.
     for _ in range(2):
         try:
             answer = await asyncio.wait_for(ask(POLICY, messages(request, action, lang, now, rules, kept)), TIMEOUT_S)
-        except asyncio.TimeoutError:
-            return Verdict("ask", said("failed", lang), "failed")
         except Exception:
             continue
+        reached = True
         # An empty answer (the model said nothing, even with more room) is no answer, not an unclear one.
         answered = answered or bool(str(answer or "").strip())
         value = parse(answer) or lenient(answer)
         if value is not None:
             break
     if value is None:
-        return Verdict("ask", said("unclear" if answered else "failed", lang), "failed")
+        return Verdict("ask", said("unclear" if answered else "failed", lang), "failed", down="" if reached else "ask")
     does = value.get(READING)
     return Verdict(value["decision"], _reason(value["reason"]) or said("unclear", lang), "review",
                    {k: value[k] for k in CHECKS}, does=does if does in DOES else "")
@@ -879,6 +890,8 @@ class Tally:
         self.lock = threading.Lock()
         self.passes: dict[tuple[str, str], int] = {}
         self.refused: dict[str, int] = {}
+        # The turns (cardwait.turn_of) in which the reviewer could not be reached once already.
+        self.down: dict[tuple, bool] = {}
 
 
 TALLY = Tally()
@@ -888,12 +901,15 @@ turn_verdicts: contextvars.ContextVar[list | None] = contextvars.ContextVar("tur
 
 async def decide(area: str, request, action: dict, *, ask: ASK_MODEL, attended: bool, lang: str = "zh",
                  now: float | None = None, tally: Tally = TALLY, read: dict | None = None, rules=(),
-                 kept=()) -> Verdict:
+                 kept=(), turn: tuple = ()) -> Verdict:
     """The one call a gate makes for an action that acting.decide sent to review. Only "go" skips the question; "ask"
     asks it; "refuse" ends the step, and REFUSALS_STOP in a row set `stop`. `read` is the material the turn read
     (crossing.turn_read): an outward act to a place the person did not name after it asks, with no model call.
     `rules` are the person's standing rules (standing.rules), given to the reviewer alone; `kept` what the app keeps
-    of them (acting.kept), for code's floor alone."""
+    of them (acting.kept), for code's floor alone. `turn` is the chat turn under way (cardwait.turn_of): the first
+    time in it that the reviewer cannot be reached, the verdict's `down` is "again" (not done, and the model calls it
+    once more); after that, "ask". An outage is neither a pass nor a refusal: the refusals in a row stand as they
+    were."""
     from .crossing import held
     action = {**action, "area": area}
     if not attended:
@@ -904,15 +920,23 @@ async def decide(area: str, request, action: dict, *, ask: ASK_MODEL, attended: 
     verdict = await review(request, action, ask=ask, lang=lang, now=now, rules=rules, kept=kept)
     day = (time.strftime("%Y-%m-%d"), area)
     with tally.lock:
-        if verdict.decision == "go":
-            if tally.passes.get(day, 0) >= PASSES_A_DAY:
-                verdict = Verdict("ask", said("cap", lang), "code")
-            else:
-                tally.passes[day] = tally.passes.get(day, 0) + 1
-        tally.refused[area] = tally.refused.get(area, 0) + 1 if verdict.decision == "refuse" else 0
-        if tally.refused[area] >= REFUSALS_STOP:
-            tally.refused[area] = 0
-            verdict.stop = True
+        if verdict.down:
+            # A record with no turn token (written before the turn's first step) has no turn to count in: asked.
+            if turn[-1:] and turn[-1] and turn not in tally.down:
+                verdict.down = "again"
+                tally.down[turn] = True
+                while len(tally.down) > 16:
+                    tally.down.pop(next(iter(tally.down)))
+        else:
+            if verdict.decision == "go":
+                if tally.passes.get(day, 0) >= PASSES_A_DAY:
+                    verdict = Verdict("ask", said("cap", lang), "code")
+                else:
+                    tally.passes[day] = tally.passes.get(day, 0) + 1
+            tally.refused[area] = tally.refused.get(area, 0) + 1 if verdict.decision == "refuse" else 0
+            if tally.refused[area] >= REFUSALS_STOP:
+                tally.refused[area] = 0
+                verdict.stop = True
     if turn_verdicts.get() is not None:
         turn_verdicts.get().append(verdict)
     return verdict

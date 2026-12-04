@@ -103,7 +103,7 @@ def thinking_off(payload: dict, url: str, takes_thinking, lowest: str = "") -> d
     the effort that lowers a model with no switch (modelcatalog.lowest_effort). A model with no off switch is sent
     none (dialects.always_thinks); a host with a row (dialects.py) gets its own switch."""
     model = str(payload.get("model") or "")
-    if dialects.always_thinks(model):
+    if dialects.always_thinks(model, url):
         return payload
     row = dialects.host(url)
     router = row is not None and row.name == dialects.OPENROUTER
@@ -397,7 +397,8 @@ class ModelCalls:
             except openai.APIStatusError as e:
                 # It answers 404 the same way when no host of the model takes JSON mode.
                 if e.status_code not in (400, 422) and not (
-                        e.status_code == 404 and (pictured or "response_format" in payload)):
+                        e.status_code == 404 and (pictured or "response_format" in payload
+                                                  or dialects.reasoning_off(payload.get("reasoning")))):
                     raise
                 field = adapt_rejected_payload(payload, e.response.text)
                 if field:
@@ -502,7 +503,9 @@ class ModelCalls:
         message = body["choices"][0].get("message") or {}
         if _call_purpose.get() == "reply":
             abilities.note_reasoning(abilities.reasoning_of(message), time.monotonic() - began)
-        return {**message, "content": answer_text(message)}
+        # `cut`: still at its length limit after the larger room, so a call in it may end mid-argument (loop._call).
+        return {**message, "content": answer_text(message),
+                **({"cut": True} if body["choices"][0].get("finish_reason") == "length" else {})}
 
     async def _refuses_tools(self, url: str, key: str, model: str, timeout: float) -> bool:
         """Whether the endpoint refuses a tool in the plainest request: one message, one
@@ -526,7 +529,7 @@ class ModelCalls:
         (context.measured)."""
         if body.get("error") or not body.get("choices"):
             raise ProviderError(body)
-        stopped = dialects.failed_choice(body) or dialects.cut_short(body)
+        stopped = dialects.failed_choice(body) or dialects.cut_short(body) or dialects.withheld(body)
         if stopped:
             raise ProviderError(stopped)
         if _call_purpose.get() == "reply":
@@ -830,9 +833,6 @@ class ModelCalls:
             if not text:
                 logger.warning("[Agent] LLM returned empty text; finish_reason=%s (model=%s)",
                                finish, used_model)
-        elif not text and finish == "content_filter":
-            logger.warning("[Agent] the provider's content filter withheld the answer "
-                           "(model=%s)", used_model)
         elif not text:
             logger.warning("[Agent] LLM returned empty text; finish_reason=%s (model=%s)",
                            finish, used_model)

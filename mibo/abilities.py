@@ -268,7 +268,9 @@ def note_reasoning(text: str, seconds: float) -> None:
 def thinking_on(payload: dict, url: str, level: str, param: str) -> int:
     """Ask for thinking at `level` in the spelling `param` the model took; any
     off switch goes. Returns the thinking budget, which the caller adds to max_tokens."""
+    from . import dialects
     word, budget = LEVELS[level]
+    word = dialects.effort(str(payload.get("model") or ""), word)
     for name in (*PARAMS, "thinking_budget"):
         payload.pop(name, None)
     if param == "reasoning_effort":
@@ -277,13 +279,17 @@ def thinking_on(payload: dict, url: str, level: str, param: str) -> int:
         payload["reasoning"] = {"effort": word}
     elif param == "enable_thinking":
         payload["enable_thinking"] = True
-        payload["thinking_budget"] = budget
+        if not dialects.alibaba_kimi(url, str(payload.get("model") or "")):
+            payload["thinking_budget"] = budget
     elif param == "thinking":
-        from . import dialects
         row = dialects.host(url)
         # MiniMax spells on as "adaptive": "`type` accepts `disabled` or `adaptive`" (platform.minimax.io
         # text-openai-api).
         payload["thinking"] = {"type": "adaptive" if row is not None and row.name == dialects.MINIMAX else "enabled"}
+        # The same page: M4 and M3.1-Flash "both default to `max` when omitted", so the level goes with the switch,
+        # as its own example sends the two together; M3 "ignores this field".
+        if row is not None and row.name == dialects.MINIMAX:
+            payload["reasoning_effort"] = word
         # Claude's compatible endpoint wants a budget below max_tokens.
         if row is not None and row.name == dialects.ANTHROPIC:
             payload["thinking"]["budget_tokens"] = budget
@@ -314,6 +320,12 @@ def _reasoned(body: dict) -> bool:
     usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
     details = usage.get("completion_tokens_details") if isinstance(usage.get("completion_tokens_details"), dict) else {}
     return bool(reasoning_of(choice.get("message") or {}) or (details.get("reasoning_tokens") or 0) > 0)
+
+
+def _unshown(url: str) -> bool:
+    from . import dialects
+    row = dialects.host(url)
+    return row is not None and row.name == dialects.ANTHROPIC
 
 
 def _answer(body: dict) -> str:
@@ -458,8 +470,10 @@ async def _measure_thinking(caller, url: str, key: str, model: str, quiet: bool 
                    "messages": [{"role": "user", "content": "Is 391 a prime number? Answer yes or no."}]}
         payload["max_tokens"] += thinking_on(payload, url, "probe", name)
         body = await _post(caller, url, key, payload)
-        # Taken when the field survived the call (a refusal drops it) and the answer shows reasoning.
-        if body is not None and _reasoned(body):
+        # Taken when the field survived the call (a refusal drops it) and the answer shows reasoning. Claude's
+        # compatible endpoint shows none ("The response doesn't include Claude's thinking", and its token details
+        # are "Always empty": platform.claude.com/docs/en/api/openai-sdk), so there the surviving field is the sign.
+        if body is not None and (_reasoned(body) or (name in payload and _unshown(url))):
             reasons = True
             if name in payload:
                 param = name

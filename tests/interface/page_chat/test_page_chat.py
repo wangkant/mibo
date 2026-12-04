@@ -102,6 +102,15 @@ def test_pictures_leave_with_the_messages_that_showed_them(client, workspace, mo
     assert not stored.exists() and _messages(client) == []
 
 
+def test_a_fault_of_the_apps_own_is_not_told_as_a_model_that_did_not_answer(client, workspace, monkeypatch):
+    async def broken(conversation, parts, **kwargs):
+        raise PermissionError("the memory file is read-only")
+
+    monkeypatch.setattr(workspace.character, "reply", broken)
+    failed = client.post("/api/chat", headers=HEADERS, json={"text": "hi"})
+    assert failed.status_code == 502 and failed.json() == {"error": "app_failed"}
+
+
 def test_a_failed_message_is_kept_unanswered_and_can_be_sent_again(client, workspace, monkeypatch):
     async def down(conversation, parts, **kwargs):
         raise ConnectionError("down")

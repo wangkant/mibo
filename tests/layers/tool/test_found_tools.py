@@ -211,6 +211,16 @@ def test_found_definitions_keep_to_the_turns_room_and_one_already_there_costs_no
     assert mcp_offer.load(held, [other]) == [] and held.tools == [listing, plan]
 
 
+def test_a_found_tool_past_the_most_functions_a_request_carries_is_not_loaded(monkeypatch):
+    monkeypatch.setattr(mcp_offer, "offer_source", None)
+    plan = shell_tool.PLAN_TOOL
+    filler = [{"type": "function", "function": {"name": f"tool_{n}", "parameters": {}}}
+              for n in range(catalog.MAX_TOOLS)]
+    held = _lookups(filler[:-1], 1e6)
+    assert mcp_offer.load(held, [filler[-1], plan]) == [filler[-1]["function"]["name"]]
+    assert len(held.tools) == catalog.MAX_TOOLS and plan not in held.tools
+
+
 def test_a_found_tool_past_the_turns_room_is_given_to_call_through_use_tool(monkeypatch):
     monkeypatch.setattr(mcp_offer, "offer_source", None)
     held = _lookups([], 0.0)
@@ -236,3 +246,16 @@ def test_a_servers_found_tool_whose_name_no_function_takes_is_given_to_call_thro
     assert loaded == "Now in your list; call them by their own names: mcp__notes__add_note"
     assert rows.startswith("Tools found (call one with use_tool:") and '"tool": "mcp__notes__get.notes"' in rows
     assert "List the notes." in rows and "Add a note." not in rows
+
+
+def test_a_servers_tool_is_counted_as_one_tool_by_its_own_name_and_through_use_tool(monkeypatch):
+    monkeypatch.setattr(mcp_offer, "servers", lambda: ["notes", "mail"])
+    monkeypatch.setattr(mcp_offer, "having", lambda tool: ["notes"] if tool == "add_note" else [])
+    one = mcp_offer.qualified("notes", "add_note")
+    assert mcp_offer.counted(one, "{}") == one
+    for sent in ({"tool": one}, {"tool": "add_note", "server": "notes"}, {"tool": "add_note"}):
+        assert mcp_offer.counted(mcp_offer.USE, json.dumps(sent)) == one, sent
+    # Another server's tool through the same wrapper is another tool, and an app tool keeps its own name.
+    assert mcp_offer.counted(mcp_offer.USE, '{"tool": "send", "server": "mail"}') == mcp_offer.qualified("mail", "send")
+    assert mcp_offer.counted("read_file", "{}") == "read_file"
+    assert mcp_offer.counted(mcp_offer.USE, '{"tool": "update_plan"}') == mcp_offer.USE

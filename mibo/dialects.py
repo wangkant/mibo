@@ -17,6 +17,7 @@ named beside it, read 2026-12-04:
                                       the request as the family needs it, in place
     normalise(body, url, model)       the answer in the spelling the app reads, in place
     cut_short(body)                   the error of an answer the service stopped for want of capacity, else None
+    withheld(body)                    the error of an answer the service's content review withheld, else None
     failed_choice(body)               the error a choice of a 200 carries, else None
 
 `off_honoured` is what the model's ability check found of the off switch at this address (abilities.py: thinking
@@ -157,6 +158,9 @@ _FORCED = (
 # What LiteLLM gives an assistant message that has no reasoning of its own: one space (litellm/llms/deepseek/chat/
 # transformation.py, DeepSeekChatConfig._fill_reasoning_content).
 PLACEHOLDER = " "
+# https://ai.google.dev/gemini-api/docs/thought-signatures: Gemini 3 and 4 answer 400 when the first function call of
+# a step has no signature; for a call the model did not generate, the page gives this value to send in its place.
+UNSIGNED = "skip_thought_signature_validator"
 # Finish reasons that mean the service stopped the answer itself: DeepSeek's when its inference system runs short
 # (https://api-docs.deepseek.com/api/create-chat-completion). Read as an outage (HTTP 503), so the call is handed on
 # as any other transient failure is; its words avoid the account words llm._classify_api_error reads.
@@ -185,8 +189,37 @@ def family(url: str, model: str) -> str:
     return DEEPSEEK if _DEEPSEEK_NAME.match(_named(model)) else ""
 
 
-def always_thinks(model: str) -> bool:
-    return bool(_ALWAYS_THINKS.match(_named(model)))
+# A model's own effort words where they differ from low / medium / high, by name on any host.
+_EFFORTS = (
+    # https://platform.kimi.ai/docs/guide/use-reasoning-effort: K3 "supports "low", "high", and "max", with "max" as
+    # the default". [own choice] the standard level asks for "high" and the deep one for "max".
+    (re.compile(r"kimi-k3"), {"medium": "high", "high": "max"}),
+)
+
+
+def effort(model: str, word: str) -> str:
+    """The effort word as this model spells it."""
+    for pattern, words in _EFFORTS:
+        if pattern.match(_named(model)):
+            return words.get(word, word)
+    return word
+
+
+# Alibaba's own deployment of Kimi K3, named with no vendor prefix at its host (the `kimi/` ones are Moonshot's,
+# passed through). https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions: "kimi-k3.1-pro
+# （阿里云百炼部署）默认值为 `true`，可设为 `false` 关闭思考", "kimi-k3 支持传入 `false` 关闭思考", and of `thinking_budget`
+# "kimi-k3.1-pro 和 kimi-k3 不支持该参数".
+_ALIBABA_KIMI = re.compile(r"kimi-k3(?:\.1-pro)?$", re.IGNORECASE)
+
+
+def alibaba_kimi(url: str, model: str) -> bool:
+    row = host(url)
+    return row is not None and row.name == QWEN and bool(_ALIBABA_KIMI.match(str(model or "")))
+
+
+def always_thinks(model: str, url: str = "") -> bool:
+    """Whether the model has no off switch: by its name on any host, but for Alibaba's own Kimi K3, which has one."""
+    return bool(_ALWAYS_THINKS.match(_named(model))) and not alibaba_kimi(url, model)
 
 
 def _forced(url: str, model: str) -> str:
@@ -250,7 +283,10 @@ def prepare(payload: dict, url: str, off_honoured: bool | None) -> None:
     back to the API in all subsequent requests" or "the API will return a 400 error". A message without reasoning of
     its own (an earlier turn, a call the app made) gets LiteLLM's placeholder, as its _fill_reasoning_content does for
     every assistant message missing it; LiteLLM fills without tools too, where DeepSeek ignores it, so requests
-    without tools are left as they are."""
+    without tools are left as they are.
+
+    Gemini's, at Google's host, for a model that always thinks: the first call of every assistant message carries a
+    thought signature (`_signed`)."""
     model = str(payload.get("model") or "")
     row = host(url)
     thinking = thinks(payload, off_honoured)
@@ -264,12 +300,28 @@ def prepare(payload: dict, url: str, off_honoured: bool | None) -> None:
     kept = KEPT - set(row.keeps if row is not None else ())
     if any(k in m for m in payload.get("messages") or [] for k in kept):
         payload["messages"] = [{k: v for k, v in m.items() if k not in kept} for m in payload["messages"]]
+    if row is not None and row.name == GEMINI and always_thinks(model, url):
+        payload["messages"] = [_signed(m) for m in payload.get("messages") or []]
     if family(url, model) != DEEPSEEK or not thinking:
         return
     if payload.get("tools"):
         payload["messages"] = [{**m, "reasoning_content": PLACEHOLDER}
                                if m.get("role") == "assistant" and not m.get("reasoning_content") else m
                                for m in payload.get("messages") or []]
+
+
+def _signed(message: dict) -> dict:
+    """An assistant message whose first call carries a thought signature: its own, or Google's stand-in for a call
+    the model did not make (one the app made for it, or another model's before a fallback)."""
+    calls = message.get("tool_calls")
+    if message.get("role") != "assistant" or not calls:
+        return message
+    extra = calls[0].get("extra_content") if isinstance(calls[0].get("extra_content"), dict) else {}
+    google = extra.get("google") if isinstance(extra.get("google"), dict) else {}
+    if google.get("thought_signature"):
+        return message
+    first = {**calls[0], "extra_content": {**extra, "google": {**google, "thought_signature": UNSIGNED}}}
+    return {**message, "tool_calls": [first, *calls[1:]]}
 
 
 def normalise(body: dict, url: str, model: str) -> dict:
@@ -300,6 +352,19 @@ def failed_choice(body: dict) -> dict | None:
                 "code": code if isinstance(code, int) and 400 <= code < 600 else 502,
                 "message": message if isinstance(message, str) and message
                 else "the service failed while it wrote the answer"}}
+    return None
+
+
+def withheld(body: dict) -> dict | None:
+    """The error body of an answer the service's content review withheld whole (finish reason "content_filter",
+    no words and no call), for llm.ProviderError: a request-level refusal, which another model may answer
+    (Anthropic's handling of a refusal: "retrying it on another ... model"), so the backup gets its one try."""
+    choice = (body.get("choices") or [{}])[0]
+    choice = choice if isinstance(choice, dict) else {}
+    message = choice.get("message") if isinstance(choice.get("message"), dict) else {}
+    if choice.get("finish_reason") == "content_filter" and not message.get("content") and not message.get(
+            "tool_calls"):
+        return {"error": {"code": 400, "message": "content_filter: the service's content review withheld the answer"}}
     return None
 
 

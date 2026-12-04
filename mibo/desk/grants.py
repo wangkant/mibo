@@ -227,6 +227,12 @@ class Grants:
         found = self.find(program)
         return found.get("tier") if found and found.get("tier") in TIERS else default_tier(program.get("exe", ""))
 
+    def narrowed(self, key: str) -> bool:
+        """Whether the kept grant `key` holds its program below its default tier, so taking it back lets it do more."""
+        row = next((g for g in self.all() if g["key"] == key), None)
+        return bool(row) and row.get("tier") in TIERS and (
+            TIERS.index(row["tier"]) > TIERS.index(default_tier(row.get("exe", ""))))
+
     def set_tier(self, key: str, tier: str) -> None:
         with self.lock:
             data = self._read()

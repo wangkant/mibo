@@ -9,7 +9,8 @@ window.paChat = (() => {
   const { I, el, button, svg, iconButton, anchor, fill, motion, pressHeaders } = window.paKit;
   const MAIN = "main";
   // Failures that the settings page can fix get a way there.
-  const SETTINGS_FIXES = new Set(["key_required", "chat_failed", "model_no_balance", "model_window_small"]);
+  const SETTINGS_FIXES = new Set(["key_required", "chat_failed", "model_no_balance", "model_window_small",
+    "key_rejected", "model_not_found", "model_limited", "model_context"]);
   // What the character sends on its own is looked for this often while the chat is on screen; in
   // the app's own window it is looked for when the window says a chat changed ("pa-chats"), and
   // only now and then besides.
@@ -536,6 +537,35 @@ window.paChat = (() => {
       if (visible()) hooks.seen(id, seen);
       toBottom();
     }
+    // A message sent as the chat kept it, by its number `seq` or as their newest message with these words numbered
+    // after `after`: "pending" while the service still answers it, "failed" when it kept it unanswered, "answered"
+    // once settled otherwise, "missing" when the service never had it.
+    function keptAs(value, text, after, seq) {
+      const item = value.messages.findLast((one) => one.role === "user"
+        && (seq ? one.seq === seq : !one.answers && one.seq > after && one.text === text));
+      return !item ? "missing" : item.failed ? "failed" : item.pending ? "pending" : "answered";
+    }
+    // The chat read again at the poll's pace until the service has settled that message, for one turn's wait at
+    // most (turnMs); null once the service cannot be reached.
+    async function settled(text, after, seq) {
+      const until = Date.now() + turnMs();
+      let value = null;
+      do {
+        await new Promise((done) => setTimeout(done, POLL_MS));
+        value = await history().catch(() => null);
+      } while (value && keptAs(value, text, after, seq) === "pending" && Date.now() < until);
+      return value;
+    }
+    // After a reload, a message of theirs the service still answers: the typing row until it is settled, then the
+    // chat as kept.
+    async function awaitKept(value) {
+      const item = value.messages.findLast((one) => one.role === "user" && !one.answers);
+      if (!item?.pending || sending) return;
+      const row = thread.typingRow();
+      const kept = await settled(item.text, 0, item.seq);
+      thread.unline(row);
+      if (kept && !sending) showHistory(kept);
+    }
     // A plain chat deleted from another window: the shell lets it go.
     function lost(error) {
       if (error?.message !== "invalid_chat") return false;
@@ -658,6 +688,8 @@ window.paChat = (() => {
       if (!main && !title && naming) hooks.changed(id, Array.from(naming.replace(/\s+/g, " ")).slice(0, TITLE_CLIP).join(""));
       // The reply came: only then does the queue go on by itself.
       let ended = false;
+      // This message is numbered after everything the chat held when it was sent.
+      const after = seen;
       try {
         // A message sent again after a reload has only its stored attachments: the chat sends those again.
         const attachments = files.filter((item) => item.data).map(({ kind, file, data, url, seconds, frames }) =>
@@ -681,13 +713,16 @@ window.paChat = (() => {
         const why = cut.signal.aborted ? String(cut.signal.reason) : "";
         // The service marks the message stopped once its reply has ended; a page process that hangs is not waited for.
         if (why) await Promise.race([stopping, new Promise((done) => setTimeout(done, 5000))]);
-        // A message the chat kept unanswered shows as kept, so it can be sent again after a reload too.
-        let kept = null;
-        try {
-          kept = await history();
-        } catch {
-          // Not reachable: the notice below still offers to send it again.
+        // The message as the chat kept it (not reachable: null, and the notice below still offers to send it again).
+        // One the service still answers, its answer lost on the way or not yet come, is read again until it is
+        // settled: sent again meanwhile, it would be asked for and acted on twice.
+        let kept = await history().catch(() => null);
+        if (kept && keptAs(kept, text, after, held.seq) === "pending") {
+          waiting = thread.typingRow();
+          kept = await settled(text, after, held.seq);
+          if (waiting) thread.unline(waiting);
         }
+        const as = kept ? keptAs(kept, text, after, held.seq) : "missing";
         // Stopped: the words go back in the box, to edit and send again. Only now, with nothing left to wait for
         // before this send ends: put back sooner, an Enter on them would queue them behind the reply that was
         // stopped, and a stopped reply holds the queue.
@@ -695,12 +730,15 @@ window.paChat = (() => {
           parts.input.value = text;
           grow();
         }
-        const last = kept?.messages.findLast((item) => item.role === "user");
-        if (last?.failed && last.text === text) showHistory(kept);
-        else {
+        // Kept unanswered, it shows as kept, so it can be sent again after a reload too; answered, it shows with its
+        // reply and is not marked.
+        if (as === "failed" || as === "answered") {
+          showHistory(kept);
+          ended = as === "answered" && why !== "stopped";
+        } else {
           if (kept) reveal(kept.messages);
-          failed(mine, why || (error instanceof TypeError ? "network" : error.message), text, retrySeq, quote, files,
-            choices, held);
+          failed(mine, as === "pending" ? "timeout" : why || (error instanceof TypeError ? "network" : error.message),
+            text, retrySeq, quote, files, choices, held);
         }
         if (error.message === "chat_failed") refreshState();
       } finally {
@@ -907,8 +945,10 @@ window.paChat = (() => {
 
     async function loadHistory() {
       try {
-        showHistory(await history());
+        const value = await history();
+        showHistory(value);
         loaded = true;
+        awaitKept(value);
       } catch (error) {
         if (lost(error)) return;
         const note = el("div", "chat-error");

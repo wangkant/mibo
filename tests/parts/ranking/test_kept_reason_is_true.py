@@ -200,6 +200,15 @@ def test_a_find_asked_for_in_the_chat_is_one_kept_for_them_said_with_its_sentenc
     assert shown_reason(served, first["id"]) == reason
 
 
+def test_a_blank_answer_is_asked_for_again_at_the_next_look_and_only_once(page):
+    served, _ = page
+    served.model.script(text(""), text(""))
+    before = len(served.model.requests)
+    assert look(served) == {} and look(served) == {}
+    # The second blank is kept as an answer: a third look asks nothing.
+    assert look(served) == {} and len(served.model.requests) - before == 2
+
+
 def test_an_answer_that_cannot_be_read_leaves_the_catalogs_sentences(page):
     served, _ = page
     before = cards(served)

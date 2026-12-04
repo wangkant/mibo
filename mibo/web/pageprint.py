@@ -249,7 +249,8 @@ class Looking:
         try:
             doc["secret"] = await self._secret_ids(doc["session"])
         except Exception:
-            doc["secret"] = set()
+            # Which fields are secret is not known: no field of this document shows what it holds.
+            doc["secret"] = None
 
     async def _loaded(self) -> tuple[dict, list[dict]]:
         """The page settled and its trees captured; a blank page still drawing (its script comes late) is given
@@ -577,8 +578,8 @@ class _Print:
         if self.lines and self.lines[-1].lower() == name.lower():
             self.lines.pop()
         value = norm(val(n.get("value")))
-        is_secret = local in tree.secret or (role in ("textbox", "searchbox", "generic") and bool(
-            SECRET_LABEL.search(name)))
+        is_secret = (tree.secret is not None and local in tree.secret) or (
+            role in ("textbox", "searchbox", "generic") and bool(SECRET_LABEL.search(name)))
         states = _states(n)
         popup = next((c for c in map(tree.by_id.get, kids) if c and val(c.get("role")) == "MenuListPopup"), None)
         options = _options(tree, popup)
@@ -599,8 +600,10 @@ class _Print:
         if is_secret:
             page.secrets.add(ident)
             value = SECRET_MASK if value else ""
+        elif tree.secret is None and not popup and value:
+            value = SECRET_MASK
         most = AREA_MAX if local in layout["area"] else VALUE_MAX
-        if not is_secret and len(value) > most:
+        if not is_secret and tree.secret is not None and len(value) > most:
             page.values[ident] = value
         more = f" | … {len(options) - OPTIONS_MAX} more" if len(options) > OPTIONS_MAX else ""
         self.lines.append(f"{self.new(ident)}[{ident}] {shown}"

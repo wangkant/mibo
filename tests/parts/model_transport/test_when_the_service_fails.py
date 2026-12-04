@@ -14,10 +14,11 @@ from pathlib import Path
 
 import pytest
 from harness.app import KEY, App, quiet_start
-from harness.model import drop, error_in_200, fail, failed_choice, hang, say
+from harness.model import content_filter, drop, error_in_200, fail, failed_choice, hang, say
 from harness.turn import run_turn
 
 from mibo import llm, loop, transport
+from mibo.shell import written
 
 RATE_LIMITED = {"error": {"message": "Rate limit reached for requests", "type": "rate_limit_error"}}
 
@@ -318,3 +319,68 @@ def test_a_request_with_a_window_picture_is_not_handed_to_a_backup_served_elsewh
     asyncio.run(ask(False))
     # Kept out after that failure, the model is skipped for the backup first, which any other request may use.
     assert asked[1:] == ["backup", "scripted"]
+
+
+def test_a_backup_that_refuses_tool_calls_does_the_task_with_calls_in_writing(opened):
+    app = opened(LLM_MAX_RETRIES="0", LLM_FALLBACK_MODEL="backup")
+    no_tools = {"error": {"message": "This model does not support tools."}}
+    plan = ('<tool_call>{"name": "update_plan", "arguments": {"steps": [{"step": "pick a beach", '
+            '"status": "in_progress"}]}}</tool_call>')
+    done = run_turn(app, "plan a beach day", fail(503), fail(400, no_tools), fail(400, no_tools),
+                    fail(400, no_tools), say(plan), say("Planned."))
+    assert done.status == 200 and done.reply == "Planned."
+    # The call the backup wrote was run: the turn's trace has it, and the two written rounds went to the backup.
+    assert [s["tool"] for s in done.trace] == ["plan"]
+    assert replies(done)[-2:] == ["backup", "backup"] and not any("tools" in b for b in done.asked()[-2:])
+
+
+# What the service said was wrong, and the message the chat shows for it (workspace.PROBLEM_CODES).
+NAMED = {
+    "a wrong key": (*ACCOUNT["a wrong key"], "key_rejected"),
+    "an unknown model": (404, {"error": {"message": "The model `scripted` does not exist or you do not have access "
+                                                    "to it.", "type": "invalid_request_error",
+                                         "code": "model_not_found"}}, "model_not_found"),
+}
+
+
+@pytest.mark.parametrize("status, body, code", list(NAMED.values()), ids=list(NAMED))
+def test_a_problem_the_service_names_is_shown_as_that_problem_and_not_as_no_answer(opened, status, body, code):
+    app = opened(LLM_MAX_RETRIES="0")
+    done = run_turn(app, "hello", fail(status, body))
+    assert done.status == 400 and done.reply == ""
+    (said,) = [m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "user"]
+    assert said["failed"] == code
+
+
+def test_an_answer_the_services_review_withheld_is_told_as_withheld_and_goes_to_a_backup_once(opened):
+    alone = opened(LLM_MAX_RETRIES="2")
+    done = run_turn(alone, "hello", content_filter())
+    assert done.status == 400 and done.reply == "" and replies(done) == ["scripted"]
+    (said,) = [m for m in alone.get("/api/chat/history").json()["messages"] if m["role"] == "user"]
+    assert said["failed"] == "model_refused"
+    # Opened second: a page takes its home's settings into the environment, and keeps them.
+    backed = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
+    done = run_turn(backed, "hello", content_filter(), say("From the backup."))
+    assert done.reply == "From the backup." and replies(done) == ["scripted", "backup"]
+
+
+def test_a_call_cut_off_at_the_answers_length_limit_is_told_to_be_split(opened):
+    app = opened(LLM_MAX_RETRIES="0")
+    # Cut again when asked once more with more room: the call that came is told why it cannot be read.
+    cut = {"calls": [{"name": "write_file", "arguments": '{"path": "a.txt", "content": "ab'}], "finish": "length"}
+    done = run_turn(app, "write it down", dict(cut), dict(cut), say("Too long for one call."))
+    (result,) = [done.result_of(c["id"]) for c in done.calls()]
+    assert result == loop.CUT and done.reply == "Too long for one call."
+
+
+def test_a_written_call_that_cannot_be_read_is_asked_for_once_more_and_then_left_out_of_the_reply(opened):
+    app = opened(LLM_MAX_RETRIES="0", TOOL_CALLS="written")
+    broken = 'On it. <tool_call>{"name": "update_plan", "arguments": {"steps": [</tool_call>'
+    whole = ('<tool_call>{"name": "update_plan", "arguments": {"steps": [{"step": "pick a beach", '
+             '"status": "in_progress"}]}}</tool_call>')
+    done = run_turn(app, "plan a beach day", say(broken), say(whole), say("Planned."))
+    assert done.reply == "Planned." and [s["tool"] for s in done.trace] == ["plan"]
+    assert done.asked()[1]["messages"][-1]["content"].endswith(written.UNREAD.format(reason="not valid JSON"))
+    # Broken twice: the second is not asked for again, and its block is not said to them.
+    done = run_turn(app, "and the day after", say(broken), say(broken))
+    assert done.reply == "On it." and len(done.asked()) == 2

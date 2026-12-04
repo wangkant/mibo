@@ -12,11 +12,14 @@ import pytest
 if sys.platform != "win32":
     pytest.skip("the app works in other programs on Windows only", allow_module_level=True)
 
+from mibo import loop
 from mibo.desk import operate
 from mibo.desk import tool as desk_tool
 
 
 class Lookups(SimpleNamespace):
+    unfinished = 0
+
     def doing(self, *args) -> None:
         pass
 
@@ -86,3 +89,24 @@ def test_a_long_task_reaches_the_program_whole_and_one_past_the_limit_is_sent_ba
     lines = "type these two lines:\n  first  line\nsecond line"
     asyncio.run(desk_tool.use(agent, {"task": lines, "program": "Notepad"}, lookups))
     assert started[-1] == "type these two lines:\nfirst line\nsecond line"
+
+
+def test_the_models_own_time_in_a_task_is_the_turns_and_only_the_apps_steps_are_time_away(monkeypatch, tmp_path):
+    async def run(ask_model, remote, task, program, **kwargs):
+        await ask_model("system", [{"role": "user", "content": "what next"}])
+        await asyncio.sleep(0.2)
+        return {"status": "done", "result": "typed", "steps": [], "said": [], "calls": 1}
+
+    async def slow_model(*args, **kwargs):
+        await asyncio.sleep(0.6)
+        return "{}"
+
+    monkeypatch.setattr(operate, "run", run)
+    agent = SimpleNamespace(roam=None, llm_dm_model="stand-in", memory_file=str(tmp_path / "memory.json"),
+                            _call_llm=slow_model, _endpoint_for=lambda model: ("http://127.0.0.1:9/v1", None),
+                            _shows_pictures=lambda: False)
+    lookups = loop.ChatLookups(None, "main")
+    told = asyncio.run(desk_tool.use(agent, {"task": "type hello", "program": "Notepad"}, lookups))
+    assert told.startswith("Task in Notepad: done")
+    # The 0.6 s the model took is not in it; the step after it is.
+    assert 0.15 <= lookups.away() < 0.5 and lookups.away_since is None

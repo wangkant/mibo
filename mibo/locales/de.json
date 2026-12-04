@@ -95,6 +95,7 @@
       "never": "Gesperrt",
       "start_declined": "Nicht gestartet",
       "not_connected": "Nicht verbunden",
+      "review_down": "Prüfung nicht erreichbar",
       "error": "Fehler",
       "other": "Nicht abgeschlossen"
     },
@@ -497,6 +498,7 @@
     "interrupted": "Die Antwort wurde abgebrochen. Die App wurde möglicherweise neu gestartet.",
     "timeout": "Es kam keine rechtzeitige Antwort.",
     "timedOutDone": "Es kam keine rechtzeitige Antwort. Was erledigt wurde, steht unten.",
+    "unfinishedDone": "Die Antwort konnte nicht abgeschlossen werden. Was erledigt wurde, steht unten.",
     "copy": "Kopieren",
     "copied": "Kopiert",
     "picture": "Ein Bild von {name}",
@@ -571,6 +573,11 @@
     "contextCleared": "Kontext geleert. Frühere Nachrichten werden nicht mehr an das Modell gesendet.",
     "cut": "Die Nachricht war länger, als das Modell lesen kann. Anfang und Ende wurden beibehalten.",
     "model_window_small": "Das Kontextfenster dieses Modells ist zu klein für die Grundeinstellungen von Mibo. Wählen Sie ein Modell mit einem längeren Kontextfenster.",
+    "key_rejected": "Der Schlüssel wurde abgelehnt. Prüfen Sie, ob er vollständig ist und zu diesem Dienst gehört.",
+    "model_not_found": "Dieser Dienst kann dieses Modell nicht ausführen. Ändern Sie den Modellnamen unter „Erweitert“.",
+    "model_limited": "Der Dienst begrenzt derzeit Anfragen. Versuchen Sie es später erneut oder wechseln Sie den Dienst.",
+    "model_context": "Die Unterhaltung ist länger, als dieses Modell auf einmal lesen kann. Wählen Sie ein Modell mit größerem Kontextfenster.",
+    "model_refused": "Die Inhaltsprüfung des Dienstes hat diese Anfrage oder ihre Antwort zurückgehalten. Formulieren Sie die Nachricht um oder wählen Sie ein anderes Modell.",
     "updated": "Mibo ist jetzt Version {v}.",
     "updateFailed": "Das Update auf Version {v} wurde nicht abgeschlossen; dies ist weiterhin Version {current}. Laden Sie das Installationsprogramm von der Release-Seite herunter.",
     "releasePage": "Release-Seite",
@@ -999,9 +1006,7 @@
       "model": "Modell",
       "connect": "Verbindungen",
       "language": "Sprache",
-      "privacy": "Datenschutz",
-      "shell": "Dateien und Befehle",
-      "programs": "Andere Programme",
+      "privacy": "Datenschutz und Sicherheit",
       "abilities": "Skills und Connectoren",
       "skills": "Skills",
       "tools": "Connectoren",
@@ -1084,6 +1089,13 @@
     "bgOnlyWindow": "Im App-Fenster unter Windows verfügbar.",
     "petTitle": "Desktop-Haustier anzeigen",
     "petText": "Wenn ausgeschaltet, wird die Figur nicht auf dem Desktop angezeigt: Empfehlungen kommen als Karte unten rechts auf dem Bildschirm, und ihre Nachrichten erscheinen nur im Chat. Über das Symbol im Infobereich wieder einschalten.",
+    "quietTitle": "Im Vollbild oder bei Spielen ausblenden",
+    "quietText": "Solange ein Spiel, ein Vollbildvideo oder eine Präsentation im Vordergrund ist, versteckt sich das Haustier und das Surfen im Hintergrund pausiert.",
+    "quietNow": {
+      "game": "Gerade ausgeblendet: Ein Spiel ist im Vordergrund.",
+      "presentation": "Gerade ausgeblendet: Präsentation läuft.",
+      "fullscreen": "Gerade ausgeblendet: Ein Fenster ist im Vollbild."
+    },
     "join": " ",
     "dataTitle": "Sichern und wiederherstellen",
     "keptTitle": "Einstellungen und Schlüssel",
@@ -1142,7 +1154,8 @@
       "desk_restore_failed": "Die Wiederherstellung wurde nicht abgeschlossen. Eine Sicherung des vorherigen Stands liegt im Datenordner von Mibo.",
       "invalid_links": "Diese Auswahl wurde nicht angenommen. Aktualisieren Sie die Seite und versuchen Sie es erneut.",
       "background_unavailable": "Das Symbol im Infobereich ist hier nicht verfügbar.",
-      "pet_unavailable": "Dies lässt sich nur auf dem Computer ändern, auf dem Mibo läuft."
+      "pet_unavailable": "Dies lässt sich nur auf dem Computer ändern, auf dem Mibo läuft.",
+      "quiet_invalid": "Der Schalter wurde nicht geändert. Aktualisieren Sie die Seite und versuchen Sie es erneut."
     }
   },
   "setup_language": {
@@ -1382,13 +1395,6 @@
     "ignoreAsk": "{name} entfernen?",
     "ignoreAskText": "Nach dem Entfernen liest die Figur die Fenstertitel dieses Programms.",
     "remove": "Entfernen",
-    "quietTitle": "Im Vollbild oder bei Spielen ausblenden",
-    "quietText": "Solange ein Spiel, ein Vollbildvideo oder eine Präsentation im Vordergrund ist, versteckt sich das Haustier und das Surfen im Hintergrund pausiert.",
-    "quietNow": {
-      "game": "Gerade ausgeblendet: Ein Spiel ist im Vordergrund.",
-      "presentation": "Gerade ausgeblendet: Präsentation läuft.",
-      "fullscreen": "Gerade ausgeblendet: Ein Fenster ist im Vollbild."
-    },
     "browsingTitle": "Die Figur darf nutzen, was Sie im Browser der App lesen",
     "browsingText": "Wenn die Figur sie nutzt, können Seitentitel und Text an den Modelldienst gesendet werden; Passwörter und Anmeldedaten nie. Anmeldeseiten, Zahlungsseiten und im privaten Modus gelesene Seiten werden nicht gespeichert.",
     "historyTitle": "Verlauf",
@@ -1432,7 +1438,6 @@
     "forgetAsk": "{site} vergessen?",
     "forgetText": "Gespeicherte Vorgehensweisen, die gelernte Suche, das Lesen im Hintergrund und jedes „Nicht mehr fragen“ werden entfernt.",
     "errors": {
-      "quiet_invalid": "Der Schalter wurde nicht geändert. Aktualisieren Sie die Seite und versuchen Sie es erneut.",
       "remarks_invalid": "Nicht gespeichert. Aktualisieren Sie die Seite und versuchen Sie es erneut.",
       "search_key": "Der Dienst hat diesen Schlüssel nicht angenommen. Prüfen Sie ihn und geben Sie ihn erneut ein.",
       "search_invalid": "Dieser Wert wurde nicht angenommen. Laden Sie neu und versuchen Sie es erneut."
@@ -1445,7 +1450,6 @@
       "allow": "Immer erlaubt",
       "deny": "Nicht erlaubt"
     },
-    "standingTitle": "Dauerhafte Regeln",
     "standingText": "Wenn Sie im Chat sagen, dass eine Art von Schritt künftig keine Bestätigung braucht, wird dieser Satz hier als Regel für die automatische Prüfung gespeichert. Zahlungen, endgültiges Löschen, Ihre Konten und Passwörter werden weiterhin jedes Mal bestätigt. Wenn Sie eine Regel entfernen, wird wieder nachgefragt.",
     "standingNone": "Noch keine Regeln.",
     "standingRemove": "Regel entfernen: {text}",
@@ -1457,23 +1461,44 @@
     "searchSave": "Prüfen und speichern",
     "searchChecking": "Wird geprüft",
     "searchRemove": "Schlüssel entfernen",
-    "searchGet": "Schlüssel bei {name} erhalten"
+    "searchGet": "Schlüssel bei {name} erhalten",
+    "actTitle": "Berechtigungen",
+    "privacyTitle": "Datenschutz",
+    "modeName": "Arbeitsweise",
+    "modes": {
+      "off": "Aus",
+      "read": "Nur ansehen",
+      "auto": "Automatische Prüfung"
+    },
+    "modeText": "Gilt für Webseiten im integrierten Browser, andere Programme auf diesem Computer sowie Befehle und Dateien. Nur ansehen: Sie liest nur und ändert nichts. Automatische Prüfung: Schritte, die nur lesen oder sich rückgängig machen lassen, laufen direkt; jeder andere Schritt wird zuerst von einem Prüfmodell an Ihrem Auftrag gemessen und fragt Sie, wenn er nicht besteht. Zahlungen, nicht rückgängig zu machende Löschungen und Kontoänderungen fragen Sie immer. Aus: Sie tut nichts.",
+    "modeAsk": "Die Figur auf diesem Computer handeln lassen?",
+    "modeAskText": "Danach handelt die Figur nur auf das, worum Sie im Chat bitten. Löschen, Bezahlen und Kontoänderungen fragen Sie jedes Mal, und Sie können sie jederzeit anhalten. Was Webseiten, Dateien und Werkzeuge zurückgeben, gilt nie als Ihre Antwort.",
+    "modeYes": "Einschalten",
+    "foldersFold_zero": "Ordner, die sie nutzen darf",
+    "foldersFold_other": "Ordner, die sie nutzen darf ({count})",
+    "foldersFold_one": "Ordner, die sie nutzen darf ({count})",
+    "allowFold_zero": "Schritte ohne Rückfrage",
+    "allowFold_other": "Schritte ohne Rückfrage ({count})",
+    "allowFold_one": "Schritte ohne Rückfrage ({count})",
+    "neverFold": "Nie erlaubt",
+    "tiersTitle": "Früher immer erlaubte Programme",
+    "tiersText": "Diese Programme werden so bedient, wie hier eingestellt: Bei „Nur ansehen“ werden die Fenster nur gelesen, bei „Nur klicken“ wird nichts eingetippt. Zurückgenommen erhält ein Programm seine Standardstufe.",
+    "limitsText": "Windows hält jeden Befehl an diese Grenzen, gleich wie der Befehl eingestuft wurde; Programme, die Sie selbst öffnen, sind nicht betroffen. Standard: Browserdaten, Passwortmanager, Wallets und Chat-Apps sind für Befehle gesperrt, SSH- und Cloud-Schlüssel nur für Befehle mit Netzwerkzugriff offen, und kein Befehl kann dort schreiben, was bei der Anmeldung startet. Streng: Außerdem erreichen Befehle, die nicht als Netzwerkzugriff eingestuft sind, das Netzwerk nicht, und kein Befehl kann eine geplante Aufgabe anlegen; eingerichtet mit Administratorfreigabe. Aus: Alle Berechtigungen werden wiederhergestellt.",
+    "limits": {
+      "off": "Aus",
+      "standard": "Standard",
+      "strong": "Streng"
+    },
+    "recordFold": "Aktivitätsprotokoll",
+    "recordCommands": "Befehle und Dateien",
+    "recordPrograms": "Andere Programme"
   },
   "setup_programs": {
-    "hint": "Die Figur darf auf Ihre Bitte im Chat die Fenster erlaubter Programme ansehen oder bedienen: im Editor schreiben, im Rechner etwas ausrechnen.",
-    "onAsk": "Andere Programme auf diesem Computer bedienen lassen?",
-    "onYes": "Einschalten",
-    "grantsTitle": "Erlaubte Programme",
-    "grantsText": "Kein Programm muss vorher erlaubt werden: Wenn du darum bittest, wird jedes Programm außerhalb der Ausschlussliste unten geöffnet und bedient. Programme, die du früher immer erlaubt hast, werden hier aufgeführt.",
-    "grantsNone": "Noch keine immer erlaubten Programme.",
     "since": "Erlaubt {s}",
     "revoke": "Erlaubnis für {name} entziehen",
     "pictures": "Per Bild bedienen",
     "picturesAsk": "Ein Fenster anhand seines Bildes bedienen lassen?",
-    "neverFold": "Programme, die nie bedient werden",
     "neverText": "Unabhängig davon, was Sie erlaubt haben, werden diese Programme nie angesehen oder bedient; Felder, die das System als Passwortfelder kennzeichnet, werden nie gelesen oder ausgefüllt:",
-    "logFold_zero": "Protokoll",
-    "logFold_other": "Protokoll (letzte {count})",
     "logNone": "Noch keine Programme bedient.",
     "logClear": "Protokoll löschen",
     "logClearAsk": "Protokoll löschen?",
@@ -1523,6 +1548,7 @@
       "done": "Erledigt",
       "asked": "Ihre Eingabe nötig",
       "cap": "Zu viele Schritte: angehalten",
+      "review_down": "Prüfung nicht erreichbar",
       "replaced": "Durch eine neue Anfrage ersetzt"
     },
     "kinds": {
@@ -1545,13 +1571,6 @@
       "pictures turned off": "Bedienen per Bild ausgeschaltet"
     },
     "typed": "Text",
-    "logFold_one": "Protokoll (letzter {count})",
-    "modeName": "Handlungsweise",
-    "modeText": "Nur ansehen: Das Fenster wird nur gelesen, es wird nichts ausgeführt. Automatische Prüfung: Was nur liest oder sich rückgängig machen lässt, wird ausgeführt; den Rest beurteilt zuerst ein Prüfmodell, Schritte der erteilten Aufgabe werden ausgeführt, und Sie werden nur gefragt, wenn die Prüfung nicht besteht. Zahlungen, Löschungen und Kontoänderungen erfordern stets Ihre Bestätigung.",
-    "modes": {
-      "read": "Nur lesen",
-      "auto": "Automatische Prüfung"
-    },
     "tiers": {
       "full": "Vollständig",
       "click": "Nur klicken",
@@ -1564,22 +1583,9 @@
     "unblock": "{word} entfernen"
   },
   "setup_shell": {
-    "hint": "Die Figur darf auf Ihre Bitte hin per Befehl Dateien auf diesem Computer ansehen und ordnen.",
-    "onTitle": "Per Befehl auf diesem Computer arbeiten lassen",
-    "onText": "Wenn eingeschaltet, darf die Figur Befehle ausführen, um die du im Gespräch bittest: Dateien in deinem Benutzerordner und auf deinen anderen Laufwerken ansehen und ordnen, Speicherplatz prüfen und Ähnliches. Jeder Befehl wird vor der Ausführung gelesen und eingeordnet; Orte mit Passwörtern, Schlüsseln, Browserprofilen oder Daten anderer Programme werden nie gelesen; nach endgültigem Löschen, Netzwerkzugriffen und Softwareinstallationen wird im Chat gefragt, Dateiänderungen, das Verschieben in den Papierkorb und Programmstarts folgen der Arbeitsweise unten, und manches geschieht nie. Auch Windows selbst setzt jedem Befehl Grenzen: Keiner kann die eigenen Dateien der App oder die Orte unter „Windows-Grenzen“ unten öffnen, und ein Befehl, der nur liest, kann nichts ändern. Ausgeschaltet läuft kein Befehl.",
-    "onAsk": "Per Befehl auf diesem Computer arbeiten lassen?",
-    "onAskText": "Die Figur führt Befehle nur aus, während du mit ihr chattest, und nur für das, worum du bittest. Vor dem Löschen, Ersetzen, Verschieben aus einem Ordner heraus, Netzwerkzugriff, Installieren von Software oder Starten eines Programms sagt sie im Chat, was passieren wird, und wartet auf deine Antwort: „ja“, „mach“ und Ähnliches im Chatfeld gelten als Zustimmung, und Schritte derselben Art werden in dieser Aufgabe nicht erneut erfragt; Zahlen, Löschen oder Kontoänderungen werden weiterhin eigens bestätigt. Jede andere Antwort bedeutet nein. Nichts auf einer Seite, in einer Datei oder aus einem Werkzeug kann für dich antworten.",
-    "onYes": "Einschalten",
     "elevated": "Mibo läuft als Administrator, daher wird überhaupt kein Befehl ausgeführt. Öffnen Sie Mibo normal.",
-    "foldersTitle": "Ordner, die sie nutzen darf",
     "foldersText": "Dein Benutzerordner und deine anderen Laufwerke sind offen: Die Figur darf dort Dateien ansehen, erstellen, kopieren, umbenennen und verschieben, und die Änderungen jeder Runde lassen sich rückgängig machen; Löschen wird im Chat bestätigt. Orte mit Passwörtern, Schlüsseln, Browserprofilen oder Daten anderer Programme und der eigene Ordner dieser App werden nie gelesen. Eine Änderung an einem Ort, von dem aus etwas von selbst startet (Autostart, der Ordner eines Programms oder von Windows, ein Ordner im PATH, Git-Hooks, -Attribute und -Submodule, die Einstellungen von pip, die Aktivierungsskripte einer virtuellen Umgebung, .vscode, die Startdatei einer Shell), wird jedes Mal im Chat erfragt. Die Werkzeugdateien eines Projekts (package.json, ein Makefile, pyproject.toml) beurteilt die Prüfung; automatisches Bearbeiten ändert sie nie. Ein Ordner unten, der auf Nur ansehen steht, wird nur gelesen; nach einem zurückgenommenen Ordner wird vor der Nutzung gefragt.",
     "foldersNone": "Noch keine Ordner erlaubt.",
-    "modeName": "Arbeitsweise",
-    "modeText": "Nur ansehen: Dateien werden nur gelesen, nichts wird geändert oder ausgeführt. Automatische Prüfung: Dateien werden ohne Rückfrage geändert und angelegt; „Diese Änderungen rückgängig machen“ unter der Antwort stellt sie wieder her. Ein Programmstart, das Verschieben in den Papierkorb oder ein Schritt, den der Code nicht entscheiden kann, wird zuerst von einem Prüfmodell beurteilt; ein Lesevorgang, den die Prüfung nicht freigibt, unterbleibt ohne Rückfrage. Endgültiges Löschen, das Löschen eines Laufwerks, Ihres Benutzerordners oder eines freigegebenen Ordners, Netzwerkzugriffe und Softwareinstallationen erfordern stets Ihre Bestätigung.",
-    "modes": {
-      "read": "Nur ansehen",
-      "auto": "Automatische Prüfung"
-    },
     "rulesTitle": "Immer erlaubte Programme",
     "rulesText": "Diese Programme laufen in ihren Ordnern ohne Rückfrage. Senden über das Netzwerk und Softwareinstallationen stehen nie auf dieser Liste; sie fragen jedes Mal.",
     "ruleRemove": "„Immer erlauben“ für {name} in „{folder}“ widerrufen",
@@ -1600,14 +1606,8 @@
     "addPlaceholder": "Adresse eines Ordners einfügen, z. B. D:\\Fotos",
     "add": "Hinzufügen",
     "remove": "Erlaubnis für {name} entziehen",
-    "neverFold": "Was nie ausgeführt wird",
     "neverText": "Unabhängig davon, was Sie erlaubt haben, wird Folgendes nie ausgeführt:",
-    "logFold_zero": "Befehlsprotokoll",
-    "logFold_other": "Befehlsprotokoll (letzte {count})",
     "logNone": "Noch keine Befehle ausgeführt.",
-    "logClear": "Protokoll löschen",
-    "logClearAsk": "Befehlsprotokoll löschen?",
-    "logClearText": "Die Befehle und ihre Ergebnisse im Protokoll werden gelöscht und können nicht wiederhergestellt werden.",
     "command": "Befehl",
     "result": "Ergebnis",
     "outcomes": {
@@ -1623,28 +1623,15 @@
       "folder_unanswered": "Keine Antwort: nicht ausgeführt",
       "read_mode": "Nur ansehen; nicht ausgeführt",
       "not_passed": "Von der automatischen Prüfung nicht freigegeben: nicht ausgeführt",
+      "review_down": "Automatische Prüfung nicht erreichbar: nicht ausgeführt",
       "rule_added": "Immer erlaubt"
     },
     "code": " (Exit-Code {count})",
-    "logFold_one": "Befehlsprotokoll (letzter {count})",
     "limitsTitle": "Windows-Grenzen",
-    "limitsText": "Windows setzt diese Grenzen bei jedem Befehl durch, unabhängig davon, wie er gelesen wurde. Programme, die du selbst öffnest, sind nicht betroffen.",
-    "guardsName": "Sensible Orte für Befehle sperren",
-    "guardsText": "Browserprofile, Passwortmanager, Wallets und Chat-Apps sind für jeden Befehl gesperrt. SSH- und Cloud-Schlüssel sind nur für Befehle offen, die das Netzwerk nutzen. In Autostart-Ordner, Shell-Profile und die Run-Schlüssel kann nicht geschrieben werden, sodass nichts, was ein Befehl hinterlässt, später läuft. Ausschalten stellt die Berechtigungen jedes Orts genau wieder her; Deinstallieren oder Zurücksetzen von Mibo ebenso.",
     "guardsOffAsk": "Diese Orte für Befehle wieder öffnen?",
     "guardsOffText": "Befehle können dann Browserdaten, Passwörter und Schlüssel lesen und Dinge hinzufügen, die bei der Anmeldung laufen, sofern das, wozu sie gelesen wurden, es erlaubt. Die Berechtigungen jedes Orts werden wiederhergestellt.",
     "guardsOff": "Wieder öffnen",
-    "placesFold_zero": "Gesperrte Orte",
-    "placesFold_one": "Gesperrte Orte ({count})",
-    "placesFold_other": "Gesperrte Orte ({count})",
     "placeFailed": "Konnte nicht gesperrt werden: {path}",
-    "why": {
-      "secrets": "Passwörter und Browserdaten",
-      "keys": "Netzwerkschlüssel, nur für Befehle mit Netzwerkzugriff offen",
-      "later": "Startet später etwas"
-    },
-    "hardeningName": "Strengere Grenzen (Administrator nötig)",
-    "hardeningText": "Einmal mit Zustimmung eines Administrators eingerichtet: Ein Befehl, der nicht als Netzwerkzugriff gelesen wurde, erreicht das Netzwerk nicht, auch nicht die Dienste dieses Computers, und kein Befehl kann eine geplante Aufgabe anlegen. Ausschalten entfernt beides. Namensauflösungen über den eigenen Resolver von Windows sind nicht erfasst.",
     "hardeningOnAsk": "Strengere Grenzen einrichten?",
     "hardeningOnText": "Windows fragt nach der Zustimmung eines Administrators. Mibo fügt dann Netzwerkfilter für seine eigenen Befehle hinzu und sperrt die Ordner der Aufgabenplanung für sie. Sonst ändert sich nichts auf diesem Computer.",
     "hardeningOn": "Weiter",

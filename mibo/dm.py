@@ -19,6 +19,7 @@ from . import (
     crossing,
     db,
     dialects,
+    i18n,
     memgate,
     person,
     secretwords,
@@ -121,12 +122,40 @@ def _with_found(messages: list[dict], found: str) -> list[dict]:
     return [*messages[:-1], {**last, "content": content}]
 
 
-def _done_so_far(lookups: ChatLookups) -> str:
-    """What a turn had done when its time ran out: the steps in its trace and each call it made."""
+def _done_so_far(lookups: ChatLookups, why: str = "the time for this message ran out while you were working") -> str:
+    """What a turn had done when it ended before its answer (`why`): the steps in its trace and each call it made,
+    a call that may have acted told as of unknown outcome."""
     steps = "; ".join(f"{step['tool']} {step['what']}".strip() for step in lookups.trace)
-    calls = "; ".join(f"{entry['line']} ({entry['status']})" for entry in lookups.activity)
-    return (f"(the time for this message ran out while you were working; steps taken: {steps or 'none finished'}"
-            + (f"; calls made: {calls}" if calls else "") + ")")
+    calls = "; ".join(f"{entry['line']} ({'outcome unknown' if entry.get('unknown') else entry['status']})"
+                      for entry in lookups.activity)
+    # The calls' results went with the work that ended: said, so the answer does not speak as if it held them.
+    return (f"({why}; steps taken: {steps or 'none finished'}"
+            + (f"; calls made: {calls}; their results are not with you now" if calls else "") + ")")
+
+
+# The model's answer failed with work under way: what the one last call is told ended it (`_done_so_far`).
+_CUT_OFF = "an error cut off your work on this message"
+# A turn whose answer failed after its calls is kept with what was done, so its words do not come back with the next
+# message and its calls are not asked for again: the reply row the next turns read, the app's words, not the model's.
+_UNFINISHED = ("[Note from the app, not from them] Your reply to this message could not be finished; they were told "
+               "so and shown what was done. ")
+
+
+def _answered_from_work(lookups: ChatLookups) -> bool:
+    """Whether a failed answer is made up from what the turn did (one more call, else the turn kept with it): a turn
+    of the person's that made calls. A scheduled run's failure stays the excuse, which its Board runs again later
+    unless the run acted (panels/schedule.py)."""
+    return bool(lookups.trace or lookups.activity) and not run_of()
+
+
+def _after_reply(what: str, step, none=None):
+    """One step of what follows a committed reply (the person's store, the memory, the gauge): its failure is
+    logged with its traceback and the reply still stands, as it was said and kept."""
+    try:
+        return step()
+    except Exception:
+        logger.warning("[Agent] after the reply, %s failed", what, exc_info=True)
+        return none
 
 
 def _at(stamp) -> float:
@@ -260,7 +289,13 @@ class DirectMessages:
         # Kept until a reply to them is committed: a turn that failed leaves its words for the next. Never a scheduled
         # run's frame: a PASS or a failed run would leave it there for their next message to take as theirs.
         if not run_of():
-            self._dm_unanswered.setdefault(user_id, []).append(text)
+            waiting = self._dm_unanswered.setdefault(user_id, [])
+            if any(part.get("again") for part in parts):
+                # 重新发送 (workspace.chat `retry`): these words take the place of their copy still waiting, so the
+                # model reads them once. Told apart by what they typed: what was read of a link or a picture may
+                # come out differently the second time.
+                waiting[:] = [words for words in waiting if _strip_web_desc(words) != typed]
+            waiting.append(text)
         if pictures:
             self.__dict__.setdefault("_dm_pictures", {}).setdefault(user_id, []).extend(pictures)
         # What came with their words that they did not type: a card quoted, an aside, a picture or a file.
@@ -356,8 +391,9 @@ class DirectMessages:
 
     async def _compact_after(self, user_id: str, pkey: str, sent: tuple) -> None:
         """After a committed reply: once the checkpoint and the verbatim turns pass the history's share, the older
-        turns become one checkpoint, the newest whole turns up to half the share kept as they are. Under the chat's
-        lock, so a message sent meanwhile waits for it rather than racing it."""
+        turns become one checkpoint, the newest whole turns up to half the share kept as they are. The chat's lock is
+        held to read the turns and not while the summary is written, so a message sent meanwhile is answered; the
+        summary of a chat that changed in that time is not kept (`_compacted`), and the next reply starts another."""
         async with self.locks[pkey]:
             rows = self.dm_history.get(user_id)
             if not rows:
@@ -368,12 +404,13 @@ class DirectMessages:
                 return
             # The next request with this history and a full turn context would pass the ceiling T.
             over = plan.limit - plan.available + held + plan.turn > plan.ceiling
-            done = await self._compacted(user_id, rows, context.tail_from(rows, plan.tail / ratio), sent, plan,
-                                         now=over)
-            if done is not None:
-                self.dm_history[user_id] = done[0]
-                self._recent_dirty.add(pkey)
-                self._maybe_flush_recent()
+            start = context.tail_from(rows, plan.tail / ratio)
+        done = await self._compacted(user_id, rows, start, sent, plan, now=over)
+        if done is not None:
+            # Nothing was awaited since `_compacted` saw the chat unchanged.
+            self.dm_history[user_id] = done[0]
+            self._recent_dirty.add(pkey)
+            self._maybe_flush_recent()
 
     async def _fit_history(self, system: str, tools: list | None, convo: list[dict], fit: context.Fit,
                            lookups: ChatLookups) -> bool:
@@ -408,8 +445,11 @@ class DirectMessages:
         span = rows[:start]
         pkey = channels.dm_routing_key(user_id)
         held, forgets = self.dm_history.get(user_id), self._memory_gen(pkey)
+        size = len(held or ())
         summary = await self._summary(span, sent, plan)
-        if self.dm_history.get(user_id) is not held or self._memory_gen(pkey) != forgets:
+        # A turn answered meanwhile is added to the same list: its length tells.
+        if (self.dm_history.get(user_id) is not held or len(held or ()) != size
+                or self._memory_gen(pkey) != forgets):
             logger.info("[Agent] the chat changed while its checkpoint was written; it was not kept")
             return None
         fails = self.__dict__.setdefault("_compact_fails", {})
@@ -536,6 +576,8 @@ class DirectMessages:
             # Only this await is stopped: the commit below runs whole or not at all.
             lookups.work = asyncio.current_task()
             lookups.doing("recall")
+            # The answer failed after the turn's calls: kept with what was done, the person told it did not finish.
+            unfinished = False
             try:
                 try:
                     try:
@@ -545,9 +587,18 @@ class DirectMessages:
                             raise
                         # Work was under way: one more call says what was done, in place of a failure line.
                         reply = await asyncio.wait_for(self._chat_dm(
-                            history, pkey=pkey, out_of_time=True, **cue), self.llm_timeout_s)
+                            history, pkey=pkey, done=_done_so_far(lookups), **cue), self.llm_timeout_s)
+                    except Exception as e:
+                        # The same one call after a failure once work was under way, unless the key or the account
+                        # is what failed: no call can help that, and one could cost them.
+                        if not _answered_from_work(lookups) or self._classify_api_error(e) == "fatal_auth":
+                            raise
+                        logger.warning("[Agent] the answer failed after the turn's calls; asked once more for what "
+                                       "was done: %r", e, exc_info=True)
+                        reply = await asyncio.wait_for(self._chat_dm(
+                            history, pkey=pkey, done=_done_so_far(lookups, _CUT_OFF), **cue), self.llm_timeout_s)
                     if not reply:
-                        # No words even when asked without tools: the excuse below, and their words wait.
+                        # No words even when asked without tools: a failure, as below.
                         raise ValueError("the answer had no words")
                 finally:
                     stoppable = lookups.work
@@ -572,21 +623,28 @@ class DirectMessages:
                 own = isinstance(e, OWN_FAULTS)
                 logger.warning("[Agent] %s: %r", "the turn failed in the app" if own else "model call failed", e,
                                exc_info=True)
-                # Told to the waiting person in place of an answer, marked so the page shows its own
-                # error; not committed to the history.
-                for item in self._say(self._model_failure_excuse(text)):
-                    item["reason"] = "excuse"
-                    if own:
-                        item["fault"] = True
-                return
+                if not _answered_from_work(lookups):
+                    # Told to the waiting person in place of an answer, marked so the page shows its own
+                    # error; not committed to the history, and their words wait for the next message.
+                    for item in self._say(self._model_failure_excuse(text)):
+                        item["reason"] = "excuse"
+                        if own:
+                            item["fault"] = True
+                    return
+                unfinished = True
+                reply = _UNFINISHED + _done_so_far(lookups, _CUT_OFF)
 
-            final = self._final_reply(reply, log_ctx=f"chat={conversation}")
-            if final.verdict == PASS:
-                logger.info("[Agent] PASS (chat=%s)", conversation)
-            if final.verdict != SEND:
-                return
-            reply = final.text
-            texts = self._say(reply)
+            if unfinished:
+                # Said as the app's own line over what was done, as a stop is (loop.stopped_reply).
+                texts = self._say(i18n.t("chat.unfinishedDone", getattr(self, "chat_lang", "") or "zh"))
+            else:
+                final = self._final_reply(reply, log_ctx=f"chat={conversation}")
+                if final.verdict == PASS:
+                    logger.info("[Agent] PASS (chat=%s)", conversation)
+                if final.verdict != SEND:
+                    return
+                reply = final.text
+                texts = self._say(reply)
             if texts:
                 self._show_work(texts[-1], lookups)
 
@@ -603,8 +661,8 @@ class DirectMessages:
                 # joins it, so two never sit in a row.
                 from .cardwait import exchange
                 rows = []
-                for asked in exchange(conversation, lookups.turn):
-                    rows += [("assistant", asked["question"])] + ([("user", asked["answer"])] if asked["answer"] else [])
+                for one in exchange(conversation, lookups.turn):
+                    rows += [("assistant", one["question"])] + ([("user", one["answer"])] if one["answer"] else [])
                 for role, content in [*rows, ("assistant", reply)]:
                     if role == history[-1]["role"] == "assistant":
                         history[-1]["content"] += "\n\n" + content
@@ -619,22 +677,23 @@ class DirectMessages:
                 if not run_of():
                     self._dm_unanswered.pop(user_id, None)
                 committed = True
+                # From here the reply stands: a step that fails is logged, and the reply is still said.
                 private = channels.private_chat(pkey)
-                if not run_of() and not private:
+                if not run_of() and not private and not unfinished:
                     # The one person's store, which every chat reads (person.py); a scheduled run's
                     # request is not something they said now, and a 无痕对话 keeps nothing.
-                    self._person_turn(pkey, asked, reply)
+                    _after_reply("the person's store", lambda: self._person_turn(pkey, asked, reply))
                 if unsaid:
-                    scrub = self._drop_unsaid(pkey, asked, reply)
-                    if texts:
+                    scrub = _after_reply("dropping the unsaid", lambda: self._drop_unsaid(pkey, asked, reply))
+                    if texts and scrub is not None:
                         texts[-1]["scrub"] = scrub
-                used = self._looked_up(lookups.recalled)
+                used = _after_reply("the memory it used", lambda: self._looked_up(lookups.recalled))
                 if used and texts:
                     # The kept items the turn looked up, listed under the reply with edit and forget (activity.js).
                     texts[-1]["memory"] = {"used": used}
-                self._maybe_consolidate(pkey, "trim")
+                _after_reply("the memory's tidy", lambda: self._maybe_consolidate(pkey, "trim"))
             if lookups.sent is not None:
-                self._note_request(user_id, pkey, lookups.sent)
+                _after_reply("the context gauge", lambda: self._note_request(user_id, pkey, lookups.sent))
                 self._spawn(self._compact_after(user_id, pkey, lookups.sent))
             # Never the words: what they say may be forgotten later.
             logger.info("[Agent] reply (chat=%s, %d chars)", conversation, len(reply))
@@ -644,7 +703,8 @@ class DirectMessages:
             if said and not committed and not run_of():
                 self._dm_unanswered[user_id] = said
                 self._recent_dirty.add(pkey)
-            current_turn.get().said.extend(self._tell_kept(lookups.kept))
+            current_turn.get().said.extend(_after_reply("telling what was kept", lambda: self._tell_kept(lookups.kept),
+                                                        []))
             chat_lookups.reset(context)
             if lookups.crossing.outside or lookups.crossing.came_in:
                 read_outside.add(conversation)
@@ -698,11 +758,11 @@ class DirectMessages:
         return True
 
     async def _chat_dm(self, history: list[dict], pkey: str = "", follow_up: str = "",
-                       pictures: list[bytes] = (), out_of_time: bool = False) -> str:
+                       pictures: list[bytes] = (), done: str = "") -> str:
         """One model turn of the chat `pkey` (LLM_DM_MODEL): the reply, plain text. `follow_up`: nobody
         wrote; the note says which plan of theirs to ask after (followup.py), and the turn uses no tools.
-        `pictures` go with the last turn for the model to see itself. `out_of_time`: the turn's time ran
-        out with work under way, so this call only says what was done, without tools."""
+        `pictures` go with the last turn for the model to see itself. `done`: what the turn had done when its
+        time ran out or its answer failed (`_done_so_far`), so this call only says what was done, without tools."""
         await self._prepare_retrieval(self._last_user_text(history), pkey)
         setup = self._setup(tools=not follow_up)
         if setup.share > _REFUSE_SHARE:
@@ -737,9 +797,9 @@ class DirectMessages:
             messages = [*messages[:-1], {**last, "content": [
                 {"type": "text", "text": last["content"] + left_out},
                 *({"type": "image_url", "image_url": {"url": url}} for url in urls if url)]}]
-        if lookups is None or out_of_time:
-            if out_of_time:
-                messages = _with_found(messages, _done_so_far(lookups) + "\n" + ANSWER_NOW)
+        if lookups is None or done:
+            if done:
+                messages = _with_found(messages, done + "\n" + ANSWER_NOW)
                 lookups.sent = (system, None)
             with purpose("reply"):
                 return await self._call_llm(system, messages, self.llm_dm_model, max_tokens=FROM_BUDGET)

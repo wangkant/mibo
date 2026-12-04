@@ -20,7 +20,7 @@ grant that can no longer be refreshed goes back to "needs sign-in" without
 opening anything. Signing out ends the grant at the server first.
 
 The reply model reaches the tools through the character service, which asks
-here (/api/mcp/offer, /find, /call: panels/tools.py). A local server that was
+here (/api/mcp/find, /call: panels/tools.py). A local server that was
 never allowed starts inside the call that needs it, on its card. A call that
 pays or orders, changes a payment, deletes, or changes an account's security
 or access (mcp_floor.hard, from the tool's name, parameters, description and
@@ -548,6 +548,11 @@ class Hub:
             if passed.decision == "refuse":
                 self._log(server, tool_name, arguments, "refused", "review", passed.reason)
                 return "", {"status": "refused", "reason": passed.reason}
+            if passed.down == "again":
+                # The reviewer could not be reached, the first time this turn: not called and not a refusal; the
+                # model calls it once more. A second outage this turn is asked below.
+                self._log(server, tool_name, arguments, "review_down", "", passed.reason)
+                return "", {"status": "review_down"}
             how = "review" if passed.decision == "go" else how
         if how != mt.AUTO:
             return how, None
@@ -588,6 +593,7 @@ class Hub:
         """The reviewer's verdict on one call: the person's own messages of the turn under way, the tool's name and
         its maker's description as data, the arguments as the text it sends."""
         from . import acting, review, standing
+        from .cardwait import turn_of
         from .crossing import turn_read
         request = await asyncio.to_thread(acting.asked, self.workspace)
         return await review.decide("tools", request, {
@@ -596,7 +602,8 @@ class Hub:
             ask=acting.reviewer(self.workspace), attended=True,
             lang=str(self.workspace.config().get("AGENT_LANG") or "zh"), read=turn_read(self.workspace),
             rules=await asyncio.to_thread(standing.rules, self.workspace),
-            kept=await asyncio.to_thread(acting.kept, self.workspace))
+            kept=await asyncio.to_thread(acting.kept, self.workspace),
+            turn=await asyncio.to_thread(turn_of, self.workspace))
 
     def _log(self, server: str, tool: str, arguments: dict, outcome: str, how: str = "", out: str = "") -> None:
         self.grants.log({"server": server, "tool": tool, "outcome": outcome, "how": how,

@@ -9,12 +9,13 @@ import json
 import os
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 from harness.app import KEY, App, quiet_start
 from harness.model import MODEL, fail, say, text
 from harness.turn import run_turn
 
-from mibo import review
+from mibo import abilities, review
 
 VERDICT = {"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True, "decision": "go",
            "reason": "They asked for exactly this."}
@@ -100,3 +101,22 @@ def test_a_plain_reply_cut_off_with_thinking_off_too_gets_more_room_once(turn):
     done = turn("hello", say(""), cut, cut, say("Hello."))
     plain, off, roomier = done.asked()[1:]
     assert done.reply == "Hello." and roomier["max_tokens"] > off["max_tokens"] == plain["max_tokens"]
+
+
+def test_claudes_compatible_endpoint_is_measured_to_think_by_the_field_it_took(monkeypatch):
+    # Its answer shows no reasoning and no reasoning-token count; another host's same answer is no sign.
+    sent: list[dict] = []
+
+    async def post(caller, url, key, payload):
+        sent.append(dict(payload))
+        return {"choices": [{"message": {"role": "assistant", "content": "No."}}],
+                "usage": {"completion_tokens": 3, "completion_tokens_details": {}}}
+    monkeypatch.setattr(abilities, "_post", post)
+    caller = SimpleNamespace(_thinking_verdict=lambda url, model: None)
+    found = asyncio.run(abilities._measure_thinking(
+        caller, "https://api.anthropic.com/v1/chat/completions", KEY, "claude-sonnet-5-5", None))
+    assert found == {"reasons": True, "off": True, "param": "thinking"}
+    assert sent[0]["thinking"]["type"] == "enabled" and sent[0]["thinking"]["budget_tokens"]
+    elsewhere = asyncio.run(abilities._measure_thinking(
+        caller, "https://relay.example/v1/chat/completions", KEY, "claude-sonnet-5-5", None))
+    assert elsewhere == {"reasons": False, "off": True, "param": ""}

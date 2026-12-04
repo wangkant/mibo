@@ -188,3 +188,22 @@ def test_the_bundled_snapshot_names_its_source_and_every_service_its_address():
     assert shipped["source"] == "https://models.dev/api.json" and len(shipped["sha256"]) == 64
     assert shipped["providers"] and all(p["api"].startswith("https://") and p["models"]
                                         for p in shipped["providers"].values())
+
+
+def test_a_check_that_got_no_answer_is_run_once_more_in_a_run_and_one_that_measured_is_not(monkeypatch, tmp_path):
+    started: list[tuple] = []
+    monkeypatch.setattr(modelbar, "_start_check", lambda workspace, url, name: started.append((url, name)))
+    monkeypatch.setattr(modelbar, "_checks", {})
+    monkeypatch.setattr(modelbar, "_again", set())
+    kept = {"error": "unreachable"}
+    monkeypatch.setattr(abilities, "measured", lambda runtime, url, name: kept)
+    workspace = SimpleNamespace(home=tmp_path, config=lambda: {
+        "LLM_BASE_URL": "https://relay.example/v1", "LLM_MODEL": "some-model", "LLM_API_KEY": "k"})
+    for _ in range(3):
+        modelbar.state(workspace)
+    assert len(started) == 1
+    kept.clear()
+    kept.update(tools="yes")
+    monkeypatch.setattr(modelbar, "_again", set())
+    modelbar.state(workspace)
+    assert len(started) == 1

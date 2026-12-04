@@ -94,7 +94,7 @@ class Turns:
 def budget_s(llm_timeout_s: float) -> float:
     """The most a turn of the chat takes, the time it waits on the person aside: its tool loop's (loop.WITHIN_S) and
     its answer's (`_within_turn_budget`), then the one last call that says what was done once those ran out
-    (dm.py, `out_of_time`)."""
+    (dm.py, `done`)."""
     from .loop import WITHIN_S
     return llm_timeout_s * (_TURN_BUDGET_CALLS + 1) + WITHIN_S
 

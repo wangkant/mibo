@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from ..review import DOWN
 from ..web.pagewords import clip, quote
 from . import gate, uia, win32
 from .operate import UNANSWERED
@@ -55,6 +56,11 @@ class Outside:
                         "line": f"[declined] {kind} ({clip(name, 40)}), nothing was done. {verdict.declined()}"
                                 + ("; turned down three times in a row: stop and hand the task back" if verdict.stop
                                    else "")}
+            if verdict.down == "again":
+                # The reviewer could not be reached, the first time this turn: not done and not a refusal. A second
+                # outage this turn goes to the card.
+                return {"status": "review_down", "kind": kind,
+                        "line": f"[not done] {kind} ({clip(name, 40)}): {DOWN}"}
             if verdict.decision == "go":
                 answer, how = {"yes": True}, verdict.line(self.lang)
         if answer is None:
@@ -161,7 +167,7 @@ class Outside:
         kinds = [value for _name, value in node.cells]
         return win32.folder_type() in kinds if kinds else None
 
-    def _files(self, node, kind: str, said: str = "") -> list[str]:
+    def _files(self, node, kind: str) -> list[str]:
         """The files an action touches: the item renamed or opened, else the items selected in the file view
         of the same window (for Delete, Paste and the like)."""
         if node is None:

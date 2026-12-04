@@ -50,7 +50,6 @@ KEYS_ENV = "MIBO_GUARD_KEYS"
 # A place with fewer entries than this is walked before each command, for files moved in since.
 SMALL = 400
 
-SE_FILE_OBJECT, SE_REGISTRY_KEY = 1, 4
 DACL_INFO = 0x4
 PROTECTED_DACL, UNPROTECTED_DACL = 0x80000000, 0x20000000
 SE_DACL_PROTECTED, SE_DACL_AUTO_INHERITED, SE_DACL_AUTO_INHERIT_REQ = 0x1000, 0x400, 0x100
@@ -198,13 +197,6 @@ def places(home: Path) -> list[Place]:
 # and carry nothing down by themselves, and the app carries its entry down as Windows would: an inherited copy on
 # everything inside. So taking it out again leaves every other bit of every list as it was, which SetNamedSecurityInfo,
 # marking each list it rewrites as auto-inherited, would not; and a walk cut short is finished by walking again.
-
-
-def _object(place_path: str, kind: str) -> tuple[str, int]:
-    """The name and type GetNamedSecurityInfo takes."""
-    if kind == "key":
-        return "CURRENT_USER" + place_path[len("HKCU"):], SE_REGISTRY_KEY
-    return place_path, SE_FILE_OBJECT
 
 
 @functools.cache

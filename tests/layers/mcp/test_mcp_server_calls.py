@@ -12,7 +12,9 @@ import textwrap
 import time
 
 import mcp_standin
-from harness.model import call, say, text
+from harness.model import call, fail, say, text
+
+from mibo import review
 
 # A stdio MCP server whose tools carry the marks given on its command line; each call it receives goes to its log.
 SERVER = textwrap.dedent('''
@@ -106,6 +108,29 @@ def test_a_tool_not_marked_read_only_goes_to_the_reviewer_and_then_the_card(app,
     assert len(asked.asked("reviewer")) == 1
     assert calls_of(log) == ["add_note"]
     assert asked.result_of(asked.calls()[0]["id"]).startswith("Error:")
+
+
+def test_a_reviewer_that_cannot_be_reached_calls_nothing_and_a_second_outage_in_the_turn_asks(app, turn, tmp_path):
+    # Each of review.review's two tries fails twice: the call itself asks a 5xx once more (api_max_retries 1).
+    outage = (fail(500),) * 4
+    log = add_server(app, tmp_path, always=True)
+    connected(app, "notes")
+    use = call("use_tool", server="notes", tool="add_note", arguments={"title": "milk"})
+    # Not reached: not called and not refused; the same call made again goes on the reviewer's pass.
+    app.model.script(*outage, verdict("go"), purpose="reviewer")
+    again = turn("Add a note: milk", use, use, say("Added."), cards="no")  # copy: voice
+    first, second = again.calls()
+    assert again.result_of(first["id"]) == "Error: " + review.DOWN
+    assert again.cards == [] and not again.result_of(second["id"]).startswith("Error:")
+    assert calls_of(log) == ["add_note"]
+    # Twice in one turn: the card asks, and on no the server gets no call.
+    app.model.script(*outage, *outage, purpose="reviewer")
+    asked = turn("Add a note: milk", use, use, say("I left it."), cards="no")  # copy: voice
+    first, second = asked.calls()
+    assert asked.result_of(first["id"]) == "Error: " + review.DOWN
+    assert [(c["card"]["type"], c["answer"]) for c in asked.cards] == [("mcp_tool", "no")]
+    assert asked.result_of(second["id"]).startswith("Error: they did not say yes")
+    assert calls_of(log) == ["add_note"]
 
 
 def test_a_no_to_starting_a_program_holds_for_that_call_only(app, turn, tmp_path):

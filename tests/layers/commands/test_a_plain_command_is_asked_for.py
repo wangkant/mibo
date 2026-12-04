@@ -8,6 +8,7 @@ import sys
 import pytest
 from harness.model import call, say
 
+from mibo import loop
 from mibo.shell.grants import Grants
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's "
@@ -37,3 +38,17 @@ def test_a_command_refused_for_what_it_does_is_not_tried_another_way(app, turn, 
                                       folder=str(place)), say("不行。"), cards="no")
     said = done.result_of(done.calls()[0]["id"])
     assert "do not try another way round it" in said and "plain PowerShell" not in said
+
+
+def test_after_a_command_that_left_with_an_error_a_later_change_of_the_batch_waits(app, turn, tmp_path):
+    place = tmp_path / "work"
+    place.mkdir()
+    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
+    done = turn("先看 a.txt 再写 b.txt", [  # copy: voice
+        call("use_computer", command="Get-Content a.txt -ErrorAction Stop", folder=str(place)),
+        call("use_computer", command="Set-Content b.txt done", folder=str(place))], say("a.txt 不在。"),  # copy: voice
+        cards="yes")
+    read, written = (done.result_of(c["id"]) for c in done.calls())
+    assert "Exit code: 1" in read, read
+    assert written == loop.NOT_RUN.format(name="use_computer")
+    assert not (place / "b.txt").exists()

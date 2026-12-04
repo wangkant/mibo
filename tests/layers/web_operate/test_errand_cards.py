@@ -77,16 +77,21 @@ def posted(path: str) -> list[str]:
 class Errand:
     """Hands on the creator page with scripted answers: each card the person is shown and each review asked."""
 
-    def __init__(self, page, answers=(), kept=None, tmp=None):
+    def __init__(self, page, answers=(), kept=None, tmp=None, reviewer=None, turn: tuple = ()):
         self.cards, self.reviews, self.answers = [], [], list(answers)
+        tally = review.Tally()
 
         async def ask(card):
             self.cards.append(card)
             return self.answers.pop(0)
 
         async def judge(action):
+            # With a `reviewer` model, its verdict as review.decide gives it in chat turn `turn`.
             self.reviews.append(action)
-            return review.Verdict("ask", "stand-in", "review")
+            if reviewer is None:
+                return review.Verdict("ask", "stand-in", "review")
+            said = [{"text": f"打开 127.0.0.1 的我的，回复阿杰的留言：{REPLY}，再置顶", "at": time.time()}]  # copy: voice
+            return await review.decide("browser", said, action, ask=reviewer, attended=True, tally=tally, turn=turn)
         from mibo.web.tabs import PlaywrightTab
         self.hands = operate.Hands(PlaywrightTab(page), ask=ask, allowed=gate.Allowed(tmp), attended=lambda: True,
                                    review=judge, kept=kept)
@@ -217,6 +222,56 @@ def test_a_press_that_saves_to_the_site_itself_goes_only_on_the_reviewers_pass(c
     pressed = creator_page.run(go())
     assert pressed["status"] == "not_done" and "[not done]" in pressed["line"]
     assert errand.cards == [] and len(errand.reviews) == 1
+    assert posted("/api/pin") == []
+
+
+class Unreachable:
+    """A stand-in reviewer model that cannot be reached its first `down` times, then passes the act."""
+
+    def __init__(self, down: int):
+        self.down, self.tries = down, 0
+
+    async def __call__(self, system, messages):
+        self.tries += 1
+        if self.tries <= self.down:
+            raise ConnectionError("the reviewer's service is down")
+        return json.dumps(PASS)
+
+
+@pytest.mark.browser
+@pytest.mark.slow
+def test_with_the_reviewer_unreachable_nothing_is_sent_and_a_press_made_again_goes_on_its_pass(creator_page):
+    errand = Errand(creator_page.page, tmp=creator_page.tmp, reviewer=Unreachable(2), turn=("c1", "t1"))
+
+    async def go():
+        await errand.hands.look()
+        await errand.hands.act({"do": "click", "text": "我的"})
+        down = await reply(errand.hands)
+        await asyncio.sleep(0.3)
+        sent = posted("/api/reply")
+        again = await errand.hands.act({"do": "click", "id": ref(errand.hands, "button", "回复")})  # copy: voice
+        await asyncio.sleep(0.3)
+        await errand.hands.close()
+        return down, sent, again
+    down, sent, again = creator_page.run(go())
+    assert down["status"] == "review_down" and review.DOWN in down["line"] and sent == []
+    assert again["status"] == "ok" and errand.cards == []
+    assert [json.loads(body)["text"] for body in posted("/api/reply")] == [REPLY]
+
+    # The page's own request after a press, carrying nothing of theirs: not sent while the reviewer cannot be
+    # reached, and the second outage in the turn is what a review that did not pass it is (web/opheld.py _cancels):
+    # dropped, nobody asked, the press reported as not done.
+    pinning = Errand(creator_page.page, tmp=creator_page.tmp, reviewer=Unreachable(4), turn=("c1", "t2"))
+
+    async def pin():
+        await pinning.hands.look()
+        down = await pinning.hands.act({"do": "click", "text": "置顶"})
+        again = await pinning.hands.act({"do": "click", "text": "置顶"})
+        await pinning.hands.close()
+        return down, again
+    down, again = creator_page.run(pin())
+    assert down["status"] == "review_down" and review.DOWN in down["line"]
+    assert again["status"] == "not_done" and pinning.cards == []
     assert posted("/api/pin") == []
 
 

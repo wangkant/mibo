@@ -70,6 +70,10 @@ async def measured(url: str, model: str, within: float) -> None:
         await asyncio.sleep(0.25)
 
 
+# The models whose check was started in this run, so one that got no answer is tried again once and not at every look.
+_again: set[tuple[str, str]] = set()
+
+
 def state(workspace) -> dict:
     values = workspace.config()
     base, model = values.get("LLM_BASE_URL", "").strip(), values.get("LLM_MODEL", "").strip()
@@ -79,8 +83,12 @@ def state(workspace) -> dict:
     runtime = _runtime(workspace)
     rec = abilities.record(runtime, url, model)
     task = _checks.get((url, model))
-    if abilities.measured(runtime, url, model) is None and task is None:
-        # Saved or switched elsewhere, or a first start with nothing kept for it: measured once.
+    kept = abilities.measured(runtime, url, model)
+    again = bool(kept and kept.get("error")) and (url, model) not in _again
+    if task is None and (kept is None or again):
+        # Saved or switched elsewhere, or a first start with nothing kept for it: measured once. A check that got
+        # no answer at all (kept with its `error`) is run once more in each run of the app.
+        _again.add((url, model))
         task = _start_check(workspace, url, model)
     known = sw.provider_for_base(base)
     return {"configured": True, "model": model, "short": _short(model), "baseUrl": base,

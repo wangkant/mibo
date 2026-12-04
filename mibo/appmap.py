@@ -31,7 +31,7 @@ from urllib.parse import urlsplit
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from . import i18n
+from . import acting, i18n
 
 logger = logging.getLogger("agent.tools")
 
@@ -49,8 +49,7 @@ TOOL = {"type": "function", "function": {
         "required": ["do"]}}}
 
 # The pages of Settings, in the sidebar's order (setup.js ORDER).
-PAGES = ("character", "model", "connect", "language", "privacy", "shell", "programs", "abilities", "device",
-         "about")
+PAGES = ("character", "model", "connect", "language", "privacy", "abilities", "device", "about")
 # The areas the character keeps itself, with no page in Settings.
 OWN = ("recs", "walks", "memory")
 
@@ -195,7 +194,7 @@ class Item:
     parse: Callable[[str], Any] | None = None
     # Which new values widen the character's permissions, given the value before; None for an item none does.
     widens: Callable[[Any, Any], bool] | None = None
-    # The locale namespace that names its values (setup_shell.modes), for the question.
+    # The locale namespace that names its values (setup_privacy.modes), for the question.
     values: str = ""
     merged: bool = False
     # The names a new value goes by, given the value before, for the question to be skipped when their words name
@@ -232,6 +231,17 @@ def _turned_on(value: Any, was: Any) -> bool:
 def _from_none(value: Any, was: Any) -> bool:
     """A count raised from none starts what was stopped."""
     return not was and value > 0
+
+
+def _raises(value: str, was: Any) -> bool:
+    """A mode above the one now (acting.MODES runs from off to auto); one that could not be read counts as raised."""
+    return was not in acting.MODES or acting.MODES.index(value) > acting.MODES.index(was)
+
+
+def _mode_names(value: str, was: Any) -> list[str]:
+    """The new mode as Settings names it in each language: their words must name the mode it is raised to, not only
+    the setting (a lowering they asked for never names a raise)."""
+    return [i18n.t(f"setup_privacy.modes.{value}", code) for code in i18n.CODES]
 
 
 def _feed_on(value: dict, was: Any) -> bool:
@@ -349,6 +359,28 @@ ITEMS = (
     Item("memory", "memory-health", "appmap.items.memoryHealth", "Health details kept in memory",
          field("/api/person", "settings", "health"), "/api/person/settings", lambda v, now: {"health": v}, _switch,
          _turned_on, always=True),
+    Item("privacy", "mode", "setup_privacy.modeName",
+         "How much it does by itself when it acts in the app's browser, other programs, and commands and files: off, "
+         "read (look only) or auto (automatic review)",
+         field("/api/shell", "mode"), "/api/shell", lambda v, now: {"mode": v}, _one_of(*acting.MODES), _raises,
+         "setup_privacy.modes", named=_mode_names),
+    Item("privacy", "pictures", "setup_programs.pictures",
+         "Pictures of a window only a picture can work, sent to the model service with no question",
+         field("/api/programs", "pictures", "on"), "/api/programs", lambda v, now: {"pictures": v}, _switch,
+         _turned_on),
+    Item("privacy", "folders", "setup_privacy.foldersFold", "The folders it may use; granted when it asks in the chat"),
+    Item("privacy", "standing", "setup_privacy.allowFold",
+         "Standing rules: their own sentences for steps that need not ask them from now on, which the automatic "
+         "review reads as their words (the costly steps still ask); add one as add and their sentence exactly as "
+         "they typed it in this message, remove one as remove and its number",
+         _rules, "/api/standing", lambda v, now: v, _rule, lambda v, was: "add" in v,
+         named=lambda v, was: [v.get("add", "")], words=lambda v: v.get("add"), question="appmap.keep"),
+    Item("privacy", "never", "setup_privacy.neverFold",
+         "Commands never run, programs never operated, words that block a program, and a program's own limits"),
+    Item("privacy", "limits", "setup_shell.limitsTitle",
+         "Windows' limits on every command: standard, strong (set up as administrator) or off; only the person "
+         "changes them"),
+    Item("privacy", "record", "setup_privacy.recordFold", "Every command run and what was done in which program"),
     Item("privacy", "remarks", "setup_privacy.remarksTitle",
          "Reading the program and window title in front, for a line now and then",
          field("/api/remarks/settings", "on"), "/api/remarks/settings", lambda v, now: {"on": v}, _switch,
@@ -356,8 +388,6 @@ ITEMS = (
     Item("privacy", "fewer", "setup_privacy.fewerTitle",
          "Half as many lines of its own; on is also what their asking for fewer messages in the chat sets",
          field("/api/remarks/settings", "fewer"), "/api/remarks/settings", lambda v, now: {"fewer": v}, _switch),
-    Item("privacy", "quiet", "setup_privacy.quietTitle", "Hiding the pet and holding back in full screen and games",
-         field("/api/quiet/settings", "on"), "/api/quiet/settings", lambda v, now: {"on": v}, _switch),
     Item("privacy", "browsing", "setup_privacy.browsingTitle",
          "Using what they read in the app's browser (its history and pages)",
          field("/api/browser", "shared"), "/api/browser", lambda v, now: {"shared": v}, _switch, _turned_on),
@@ -370,35 +400,6 @@ ITEMS = (
          named=lambda v, was: [v["site"]], warn="setup_privacy.feedWarn"),
     Item("privacy", "search-key", "setup_privacy.searchTitle",
          "The web search service and its key, which they bring themselves", _search),
-    Item("privacy", "standing", "setup_privacy.standingTitle",
-         "Standing rules: their own sentences for steps that need not ask them from now on, which the automatic "
-         "review reads as their words (the costly steps still ask); add one as add and their sentence exactly as "
-         "they typed it in this message, remove one as remove and its number",
-         _rules, "/api/standing", lambda v, now: v, _rule, lambda v, was: "add" in v,
-         named=lambda v, was: [v.get("add", "")], words=lambda v: v.get("add"), question="appmap.keep"),
-    Item("shell", "shell-on", "setup_shell.onTitle", "Doing things on this computer by command and file tools",
-         field("/api/shell", "on"), "/api/shell", lambda v, now: {"on": v}, _switch, _turned_on),
-    Item("shell", "shell-mode", "setup_shell.modeName", "read (read only) or auto (automatic review)",
-         field("/api/shell", "mode"), "/api/shell", lambda v, now: {"mode": v}, _one_of("read", "auto"),
-         lambda v, was: v == "auto", "setup_shell.modes"),
-    Item("shell", "folders", "setup_shell.foldersTitle", "The folders it may use; granted when it asks in the chat"),
-    Item("shell", "rules", "setup_shell.rulesTitle", "Programs always allowed in a folder, each taken back there"),
-    Item("shell", "limits", "setup_shell.limitsTitle",
-         "Windows' limits on every command: places closed to commands, and the stronger limits set up as administrator; "
-         "only the person changes them"),
-    Item("shell", "record", "setup_shell.logFold", "Every command run, with its result"),
-    Item("programs", "programs-on", "setup.names.programs", "Operating other programs' windows on this computer",
-         field("/api/programs", "on"), "/api/programs", lambda v, now: {"on": v}, _switch, _turned_on),
-    Item("programs", "programs-mode", "setup_programs.modeName", "read (read only) or auto (automatic review)",
-         field("/api/programs", "mode"), "/api/programs", lambda v, now: {"mode": v}, _one_of("read", "auto"),
-         lambda v, was: v == "auto", "setup_programs.modes"),
-    Item("programs", "programs-pictures", "setup_programs.pictures",
-         "Pictures of a window only a picture can work, sent to the model service with no question",
-         field("/api/programs", "pictures", "on"), "/api/programs", lambda v, now: {"pictures": v}, _switch,
-         _turned_on),
-    Item("programs", "grants", "setup_programs.grantsTitle", "Programs allowed always, each with what it may do there"),
-    Item("programs", "never", "setup_programs.neverFold", "Programs never operated, and words that block one"),
-    Item("programs", "record", "setup_programs.logFold", "What was done in which program"),
     Item("abilities", "skills", "setup.names.skills", "Skills: guidance for kinds of task, installed or switched"),
     Item("abilities", "tools", "setup.names.tools",
          "Connectors (MCP servers): their programs and services, added, signed in, switched"),
@@ -411,6 +412,8 @@ ITEMS = (
          field("/api/runtime", "background"), "/api/runtime/background", lambda v, now: {"on": v}, _switch),
     Item("device", "pet-shown", "setup_device.petTitle", "The desktop pet shown",
          field("/api/pet", "shown"), "/api/pet", lambda v, now: {"shown": v}, _switch),
+    Item("device", "quiet", "setup_device.quietTitle", "Hiding the pet and holding back in full screen and games",
+         field("/api/quiet/settings", "on"), "/api/quiet/settings", lambda v, now: {"on": v}, _switch),
     Item("device", "data", "setup_device.dataTitle", "Backing up, restoring and resetting everything; only they do it"),
     Item("about", "version", "setup_about.version", "The app's version", field("/api/state", "version")),
     # Read only: the update itself is a press on the page, never a change made from the chat.

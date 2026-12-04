@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .. import foryou, profile, quiet, situation
 from ..library import Item, Library
-from ..roam import ROW_FORM, WHY_RULE, Choice, asleep, knowing, manner, page_rows, parse_choice
+from ..roam import LOW_QUALITY, ROW_FORM, WHY_RULE, Choice, asleep, knowing, manner, page_rows, parse_choice
 from ..storage import atomic_write_text
 from ..textproc import _UNTRUSTED_INPUT_RULES, default_tz_offset, parse_tz_offset
 
@@ -50,10 +50,12 @@ def _day(now: float) -> str:
     return time.strftime("%Y-%m-%d", time.localtime(now))
 
 
-def _claim(runtime: Path, now: float) -> None:
+def _claim(runtime: Path, now: float, spent: int = 1) -> None:
+    """The judgement's time and its count for the day, kept before the call so two never run in one gap; a call
+    that brought no answer gives its count back (`spent` -1) and keeps the time, so the next try waits the gap."""
     saved = _calls(runtime)
     day = _day(now)
-    saved["judge"] = {"at": now, "day": day, "today": _today(_judged(saved), day) + 1}
+    saved["judge"] = {"at": now, "day": day, "today": max(0, _today(_judged(saved), day) + spent)}
     Path(runtime).mkdir(parents=True, exist_ok=True)
     atomic_write_text(Path(runtime) / profile.CALLS_FILE, json.dumps(saved, ensure_ascii=False))
 
@@ -63,7 +65,7 @@ def candidates(runtime: Path, now: float, rng: random.Random) -> list[Item]:
     JUDGE_RANDOM of the rest at random, in one shuffle; [] when fewer than JUDGE_MIN wait."""
     from ..panels import feed
     waiting = [item for shaped, item in feed.ranked(Library(runtime), feed.events(runtime), now, feed.load_topics(runtime))
-               if not shaped["seen"] and not getattr(item, "judged", False)
+               if not shaped["seen"] and not item.judged
                and item.seen_at >= now - JUDGE_DAYS * 86400]
     if len(waiting) < JUDGE_MIN:
         return []
@@ -80,7 +82,8 @@ def judge_prompt(runtime: Path, home: Path, values: dict, picked: list[Item], no
         f"You are {name}.\n{persona[:1500]}\n\n"
         "Below are things the places you read for your owner brought in. For each one, say whether it fits "
         "your owner, judged by what you know about them, how much you yourself love it (0-3), 3-5 tags, and "
-        f"one sentence in {NAMES.get(lang, lang)}, in your own voice, on what you make of it. " + WHY_RULE
+        f"one sentence in {NAMES.get(lang, lang)}, in your own voice, on what you make of it. " + LOW_QUALITY + " "
+        + WHY_RULE
         + ' Answer with JSON only, one row per thing: {"items": [' + ROW_FORM + "]}.\n\n" + manner(runtime)
         + _UNTRUSTED_INPUT_RULES)
     return system, knowing(runtime, now) + "\n\nThe things:\n" + page_rows(picked, JUDGE_EXCERPT)
@@ -119,6 +122,11 @@ async def judge(runtime: Path, home: Path | None = None, now: float | None = Non
         answer = await profile.ask(runtime, home, values, "judge", system, user, max_tokens=2000, now=now)
     except Exception as exc:
         logger.warning("roam: the judgement did not come back (%s)", type(exc).__name__)
+        _claim(runtime, now, -1)
+        return 0
+    if not str(answer or "").strip():
+        # No answer at all: nothing was judged, so nothing is marked as asked about.
+        _claim(runtime, now, -1)
         return 0
     done = await asyncio.to_thread(_write_judgement, Library(runtime), picked,
                                    parse_choice(answer, len(picked), len(picked)) or [])

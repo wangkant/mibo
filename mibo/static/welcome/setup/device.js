@@ -1,7 +1,8 @@
 "use strict";
 // Settings › This computer: start at sign-in (/api/desk/shortcuts), where links open
 // (GET/POST /api/browser {links: "app" | "system"}), closing the window keeps it running
-// (/api/runtime/background), and backing up, restoring and resetting the home (/api/desk/data,
+// (/api/runtime/background), the desk pet shown (/api/pet), hiding in full screen and games
+// (/api/quiet/settings), and backing up, restoring and resetting the home (/api/desk/data,
 // backup, open, restore, reset). The version and updates are in About (about.js).
 (() => {
 
@@ -17,7 +18,8 @@
     const box = kit.card();
     box.classList.add("setup-options");
     const pet = { saving: false };
-    box.append(buildStart(), buildLinks(), buildSideFold(), buildBackground(), buildPet());
+    const quiet = { saving: false };
+    box.append(buildStart(), buildLinks(), buildSideFold(), buildBackground(), buildPet(), buildQuiet());
     const data = { place: "", targets: [], backups: [], working: false };
     node.append(box, buildData());
 
@@ -202,6 +204,52 @@
       }
     }
 
+    // ---- Hiding in full screen and games.
+    function buildQuiet() {
+      const { row, box: on, about } = kit.switchRow("quiet", t.quietTitle, t.quietText, (node) => setQuiet(node.checked));
+      const now = el("p", "setup-option-now");
+      now.hidden = true;
+      const error = kit.errorLine();
+      about.after(now, error);
+      on.disabled = true;
+      Object.assign(quiet, { box: on, now, error });
+      return row;
+    }
+
+    // Hidden right now is only ever seen from another device: this window in front never counts.
+    async function loadQuiet() {
+      if (quiet.saving) return;
+      try {
+        const [value, now] = await Promise.all([ctx.api("quiet/settings"), ctx.api("quiet")]);
+        if (quiet.saving) return;
+        quiet.box.checked = value.on;
+        quiet.box.disabled = false;
+        quiet.now.textContent = t.quietNow[now.why] || "";
+        quiet.now.hidden = !(value.on && now.quiet);
+        quiet.error.hidden = true;
+      } catch (error) {
+        kit.failed(quiet.error, error, t);
+      }
+    }
+
+    async function setQuiet(on) {
+      quiet.saving = true;
+      quiet.box.disabled = true;
+      quiet.error.hidden = true;
+      try {
+        quiet.box.checked = (await ctx.api("quiet/settings", { on })).on;
+        if (!on) quiet.now.hidden = true;
+      } catch (error) {
+        quiet.box.checked = !on;
+        kit.failed(quiet.error, error, t);
+      } finally {
+        quiet.saving = false;
+        quiet.box.disabled = false;
+      }
+      // Back on: whether it is hiding right now is read again.
+      if (quiet.box.checked) loadQuiet();
+    }
+
     function renderAll() {
       renderBackground();
     }
@@ -378,6 +426,7 @@
       loadStart();
       loadLinks();
       loadPet();
+      loadQuiet();
       loadRuntime();
       loadData();
     }

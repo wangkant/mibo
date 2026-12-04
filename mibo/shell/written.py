@@ -12,6 +12,7 @@ import asyncio
 import json
 import os
 import re
+import time
 
 RULES = (
     "\n\n<written_tools>\nThis endpoint takes no tool calls, so you call tools in writing. To call one, write a block "
@@ -73,13 +74,42 @@ def system_of(system: str, tools: list[dict]) -> str:
 async def ask(agent, system: str, messages: list[dict], model: str, tools: list[dict], *,
                 timeout: float) -> dict | None:
     """One reply-model call with the tools described in writing: {"content"}, or None when it failed."""
+    url = agent._endpoint_for(model)[0]
+    room = agent._budget(url, model).answer
+    began = time.monotonic()
+    # An answer that timed out or came empty is asked for once more within the time left, before the turn goes on
+    # without tools.
+    for _ in range(2):
+        left = timeout - (time.monotonic() - began)
+        if left <= 0:
+            break
+        try:
+            text = await asyncio.wait_for(agent._call_llm(
+                system_of(system, tools), _flat(messages), model, max_tokens=room, disable_thinking=True), left)
+        except asyncio.TimeoutError:
+            continue
+        if text:
+            return {"content": text}
+    return None
+
+
+# A block that was written and could not be run, told once a turn (loop._reply), as Pydantic AI asks a model again
+# for output it could not validate (its `retries`, default 1).
+UNREAD = "Error: your <tool_call> could not be read ({reason}); write it again as one complete block."
+
+
+def unread(content: str, offered: set) -> str:
+    """Why the <tool_call> blocks in `content` gave no call, or "" when there is none or one could be run."""
+    blocks = _BLOCK.findall(content or "")
+    if not blocks or calls(content, offered):
+        return ""
+    body = re.sub(r"^```(?:json)?\s*", "", blocks[0].strip())
     try:
-        text = await asyncio.wait_for(agent._call_llm(
-            system_of(system, tools), _flat(messages), model, max_tokens=4096,
-            disable_thinking=True), timeout)
-    except asyncio.TimeoutError:
-        return None
-    return {"content": text} if text else None
+        value, _ = json.JSONDecoder().raw_decode(body)
+    except ValueError:
+        return "not valid JSON" if "</tool_call>" in content else "the block is not closed and its JSON is cut off"
+    name = str(value.get("name") or value.get("tool") or "") if isinstance(value, dict) else ""
+    return f'no tool is named "{name}"' if name else "no tool is named in it"
 
 
 def calls(content: str, offered: set) -> list[dict]:

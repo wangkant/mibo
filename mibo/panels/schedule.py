@@ -76,10 +76,12 @@ ASK_REQUEST = 120
 # Words the page says in the chat itself, not the character's.
 LINES = {
     "zh": {"failed": "定时任务「{title}」两次运行均未完成。",
+           "acted": "定时任务「{title}」未能完成。运行中已执行操作，因此未再次运行。",
            "limit": "本月用量已达到设置的上限，需要模型的定时任务暂停运行，下个月或调高上限后恢复。",
            "held": "定时任务文件中的「{titles}」无法读取或间隔短于 30 分钟，已暂停，可在对话中修改。",
            "unreadable": "定时任务文件无法读取，已另存为 schedule.unreadable.json，任务列表从空白开始。"},
     "en": {"failed": "The scheduled task “{title}” did not finish after two tries.",
+           "acted": "The scheduled task “{title}” did not finish. It had already acted, so it was not run again.",
            "limit": "This month's spending limit is reached: scheduled tasks that need the model wait until next "
                     "month or a higher limit.",
            "held": "In the scheduled tasks file, “{titles}” could not be read or came round more often than every 30 "
@@ -371,7 +373,7 @@ class Board:
                                                    acts=acts).split())}
         return card
 
-    def _line(self, task: dict, now: float, tz) -> str:
+    def _line(self, task: dict, tz) -> str:
         state = "waiting for their press on the card" if task.get("offer") else "on" if task["active"] else \
             "finished" if not task.get("next") else "paused"
         # Rhythm and time in their language, so a model can say them back as they are.
@@ -394,7 +396,7 @@ class Board:
                                "what happens on their accounts or what anyone else does there; that takes a look "
                                "at the account itself)"}
             return {"say": "Their scheduled tasks, from the app's own list (times in their zone):\n"
-                           + "\n".join(self._line(t, now, tz) for t in tasks)
+                           + "\n".join(self._line(t, tz) for t in tasks)
                            + f"\n(Limits: {sd.ACTIVE_MAX} on at once, every {sd.FLOOR_MIN} minutes at the shortest.)"}
         # Their own messages from the app's chat record, never the model's words.
         said = acting.asked(self.ws)
@@ -711,7 +713,7 @@ class Board:
             self._save()
             return
         self._save()
-        line = " ".join(filter(None, [LINES[self.lang()]["failed"].format(title=task["title"]),
+        line = " ".join(filter(None, [LINES[self.lang()]["failed" if tries else "acted"].format(title=task["title"]),
                                       self._acted_line(task)]))
         await self._say([{"role": "assistant", "text": line,
                           "task": self._mark(task, due, late, missed, failed=True, quote=True)}], line, True)

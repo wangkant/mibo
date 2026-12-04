@@ -941,9 +941,8 @@ def _larger(path: str, limit: int) -> bool:
     return False
 
 
-def move(moves: list[dict], copy: bool) -> list[str]:
-    """Does the moves or copies in turn, never replacing a file; what was done, as (from, to) lines."""
-    done = []
+def move(moves: list[dict], copy: bool) -> None:
+    """Does the moves or copies in turn, never replacing a file."""
     for m in moves:
         if m["folder"]:
             os.makedirs(m["folder"], exist_ok=True)
@@ -953,5 +952,3 @@ def move(moves: list[dict], copy: bool) -> list[str]:
             shutil.copy2(m["from"], m["to"])
         else:
             shutil.move(m["from"], m["to"])
-        done.append(m["to"])
-    return done

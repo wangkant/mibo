@@ -80,10 +80,16 @@ FAULT_AGAIN_READ = ("Error: {name} failed in the app again; it is not run again 
                     "them it could not be done.")
 FAULT_AGAIN_ACTED = ("Error: {name} failed in the app again and may have acted; it is not run again this turn. Check "
                      "what it did another way, and tell them what is unknown.")
+# What the error of a call that may have acted says (OUTCOME_UNKNOWN, FAULT_ACTED, FAULT_AGAIN_ACTED,
+# browsed.SENT_NO_ANSWER): its entry is marked, so what was done is told again as of unknown outcome (dm._done_so_far).
+_MAY_HAVE_ACTED = ("outcome is unknown", "may have acted")
 # A name no tool has, answered with the turn's tools, as LangGraph's ToolNode does (INVALID_TOOL_NAME_ERROR_TEMPLATE:
 # "Error: {requested_tool} is not a valid tool, try one of [{available_tools}].").
 UNKNOWN = 'Error: unknown tool "{name}"; your tools are: {tools}'
 FIND_REST = "; find_tools finds the rest"
+NOT_JSON = "Error: invalid arguments: not valid JSON"
+# A call whose arguments end mid-way because the answer hit its length limit, the larger room tried already.
+CUT = "Error: invalid arguments: cut off at the answer's length limit; split it into smaller calls."
 # A call of a batch the model sent at once, after one of the batch failed or was turned down: not run, as Claude's
 # parallel tool use allows ("If your tools have ordering dependencies, running the batch sequentially and stopping on
 # the first failure is a valid strategy ... return is_error: true for any call you didn't run"). A read still runs.
@@ -177,7 +183,7 @@ def invalid(arguments: str, schema: dict) -> tuple[dict, str]:
     try:
         args = json.loads(arguments or "{}")
     except ValueError:
-        return {}, "Error: invalid arguments: not valid JSON"
+        return {}, NOT_JSON
     if not isinstance(args, dict):
         return {}, "Error: invalid arguments: expected an object"
     properties = schema.get("properties") or {}
@@ -276,6 +282,10 @@ class ChatLookups:
         self.text: list[str] = []
         # The reviewer's verdicts this turn (review.decide), for the ceiling on refusals.
         self.verdicts: list = []
+        # The calls this turn whose tool reported them as not finished, counted by the tool itself (loop._round).
+        self.unfinished = 0
+        # The round being run came cut off at its length limit (llm._tool_round), until one call has been told so.
+        self.cut = False
         # Seconds spent working in the app's browser, waiting on the person's press among them: the
         # turn's time does not count them; `away_since` while one runs.
         self.away_s = 0.0
@@ -315,7 +325,8 @@ class ChatLookups:
         self._found: list[dict] = []
         # Each tool's calls this turn (toolcounts.py), added to the day's tally when the turn ends.
         self.counts: dict[str, dict] = {}
-        # Each tool's faults in the app this turn (ToolLoop._run_once): at FAULTS it is not run again in the turn.
+        # Each tool's faults in the app this turn (ToolLoop._run_once): at FAULTS it is not run again in the turn. A
+        # server's tool is one tool under its two spellings (mcp_offer.counted).
         self.faults: dict[str, int] = {}
         # The ids of the kept items this turn's past-chat searches handed the model, listed under the reply.
         self.recalled: list[str] = []
@@ -457,16 +468,21 @@ class ToolLoop:
                             max(fit.plan.window - room + 1, context.stated_input(e.response.text)))
             return await fitted()
 
+        in_writing = reasked = False
+
         async def asked(left: float) -> dict | None:
+            nonlocal in_writing
             tools = lookups.tools
             with purpose("reply"):
-                if not _written.wanted(self, model):
+                if not in_writing and not _written.wanted(self, model):
                     lookups.sent = (system, tools)
                     message = await self._tool_round(system, convo, model, tools,
                                                      timeout=min(self.llm_timeout_s, left))
-                    # Unless the endpoint has just refused tool calls (llm._refuses_tools): then this round too.
-                    if message is not None or not _written.wanted(self, model):
+                    if message is not None:
                         return message
+                    # The model that answered, this one or its backup, has just refused tool calls
+                    # (llm._refuses_tools): this round and the turn's later ones in writing.
+                    in_writing = True
                 # An endpoint without tool calls: the same tools, called in writing (shell/written.py).
                 lookups.sent = (_written.system_of(system, tools), None)
                 return await _written.ask(self, system, convo, model, tools,
@@ -498,12 +514,22 @@ class ToolLoop:
                     lookups.sent = (system, None)
                     return await self._plain_reply(system, convo, model)
                 content, calls = _calls_in(message, set(schemas))
+                reason = "" if calls or reasked else _written.unread(content, set(schemas))
+                if reason:
+                    # A call written into the words that could not be run: told once, to be written again.
+                    reasked = True
+                    convo += [{"role": "assistant", "content": content},
+                              {"role": "user", "content": _written.UNREAD.format(reason=reason)}]
+                    continue
                 if not calls:
+                    # What is left of a block that still cannot be run is not said to them.
+                    content = _words_of(content) if reasked else content
                     # An empty answer (thinking alone, a blank message) is asked for once more without tools.
                     return content or await self._plain_reply(
                         system, [*convo, {"role": "user", "content": ANSWER_NOW}], model)
                 if content:
                     lookups.text.append(content)
+                lookups.cut = bool(message.get("cut"))
                 await self._round(message, calls, convo, schemas, made, lookups)
             if not await fitted():
                 return await self._last_word(system, convo, model, fit)
@@ -582,10 +608,13 @@ class ToolLoop:
                     return await self._call(one, schemas, made, lookups)
             home, turn = today.runtime_of(self).parent, (lookups.conversation, lookups.turn)
 
-            def turned_down() -> tuple[int, int]:
+            def turned_down() -> tuple[int, int, int]:
                 # The reviewer's refusals and the person's noes so far this turn (review.decide, shell/tool._hold,
-                # cardwait.said_no), read and never counted here.
-                return sum(v.decision == "refuse" for v in lookups.verdicts), cardwait.said_no(home, turn)
+                # cardwait.said_no), and the calls whose own tool said they did not finish (`unfinished`: a command
+                # that left with another code than 0, a task in a program that was not done): read, never counted
+                # here.
+                return (sum(v.decision == "refuse" for v in lookups.verdicts), cardwait.said_no(home, turn),
+                        lookups.unfinished)
 
             def named(one: dict) -> str:
                 return mcp_offer.unwrapped(one["function"]["name"], one["function"]["arguments"], schemas)[0]
@@ -651,6 +680,9 @@ class ToolLoop:
             result = _unknown(name, lookups.tools)
         else:
             args, result = invalid(arguments, schemas[name])
+            if result == NOT_JSON and lookups.cut:
+                # Said once: the round's later calls and the turn's later rounds get the plain error.
+                result, lookups.cut = CUT, False
             result = result or needs(name, args)
         refused = bool(result)
         if not result and name in lookups.off:
@@ -658,8 +690,8 @@ class ToolLoop:
         elif not result and name in self._tools_off():
             # Switched off since the turn's list was made, by this turn's own settings call say: read as it is now.
             result = SWITCHED_OFF.format(name=name)
-        elif not result and lookups.faults.get(name, 0) >= FAULTS:
-            result = _fault(name, lookups.faults[name])
+        elif not result and lookups.faults.get(mcp_offer.counted(name, arguments), 0) >= FAULTS:
+            result = _fault(name, lookups.faults[mcp_offer.counted(name, arguments)])
         elif not result:
             lookups.wrote.append(arguments)
             result = await self._run_once(module, {"name": name, "arguments": arguments}, args, lookups)
@@ -667,7 +699,11 @@ class ToolLoop:
             # server's answer is outside material.
             material = crossing.MATERIAL.get(name) or (crossing.OUTSIDE if module.mark == "mcp" else "")
             if material and not result.startswith("Error:"):
-                lookups.crossing.saw(material, _line(name, args), result)
+                # A command's result repeats the command at its head: that is the model's own call, not material it
+                # read, so the same command made again (as a step not run is told to be) is not taken from it.
+                seen = result.removeprefix("Command: " + str(args.get("command") or "").strip()) if (
+                    name == "use_computer") else result
+                lookups.crossing.saw(material, _line(name, args), seen)
                 if name == "use_computer":
                     # A command's output is not their typing either (crossing.UNTYPED).
                     lookups.crossing.untyped.append(_line(name, args))
@@ -682,8 +718,10 @@ class ToolLoop:
                          error=result.startswith("Error:"), invalid=refused and module is not None,
                          unknown=module is None, repeated=repeated, seconds=time.monotonic() - began,
                          chars=len(result))
+        error = result.startswith("Error:")
         lookups.note({"place": "", "mark": module.mark if module else "", "line": _line(name, args),
-                      "status": "error" if result.startswith("Error:") else "ok", "thumb": ""})
+                      "status": "error" if error else "ok", "thumb": "",
+                      **({"unknown": True} if error and any(m in result for m in _MAY_HAVE_ACTED) else {})})
         lookups.results.append(result)
         logger.info("[Agent] call %s -> %s (%d chars)", name if module is not None else "(unknown)",
                     "error" if result.startswith("Error:") else "ok", len(result))
@@ -700,8 +738,9 @@ class ToolLoop:
             if lookups.stopped or getattr(asyncio.current_task(), "cancelling", lambda: 0)():
                 raise
             logger.warning("[Agent] %s failed in the app", name, exc_info=True)
-            lookups.faults[name] = lookups.faults.get(name, 0) + 1
-            return _fault(name, lookups.faults[name], type(e).__name__)
+            key = mcp_offer.counted(name, called["arguments"])
+            lookups.faults[key] = lookups.faults.get(key, 0) + 1
+            return _fault(name, lookups.faults[key], type(e).__name__)
 
     async def _run(self, module, called: dict, args: dict, lookups: ChatLookups) -> str:
         name = called["name"]
