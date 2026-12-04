@@ -4,6 +4,7 @@ a reaction is kept only when the model reacts to a find this chat showed, why a 
 of it) reaches the next turn as the 推荐记录 list says it, and a wish kept for a walk is told truthfully when walks are off."""
 from __future__ import annotations
 
+import json
 import time
 from types import SimpleNamespace
 
@@ -11,7 +12,7 @@ import pytest
 from harness.finds import Shelf
 from harness.model import call, say
 
-from mibo import findtool, roam
+from mibo import db, findtool, roam
 from mibo.library import CHAT, Item
 
 BREAD = "Sourdough starter in seven days"
@@ -135,3 +136,44 @@ def test_a_find_on_what_they_asked_is_offered_beside_more_of_the_kind_they_named
     done = turn("a video about bread?", [call("bring_find", wish="bread", kind="video")], say(f"{BREAD} is close."))
     listed = _listed(done)
     assert shelf.bread.id in listed and sum(video.id in listed for video in videos) == 5
+
+
+def test_a_find_shown_for_where_an_earlier_one_came_from_reaches_the_next_turn_and_the_chat_goes_on(turn, shelf, app):
+    """A showing whose reason is an earlier find they took from the same source keeps that source's key
+    ("origin:src:ted-talks"), which is no subject. The sentence named it as one and failed, the turn's context
+    could not be built, and every later message of that chat was answered with "the model did not respond"."""
+    earlier = shelf.add("The puzzle of motivation", site="ted.com", source="ted-talks", hours_ago=40,
+                        text="A talk on what moves people at work.")
+    later = shelf.add("How great leaders inspire action", site="ted.com", source="ted-talks", hours_ago=3,
+                      text="A talk on why some leaders are followed.")
+    shelf.react(earlier, "seen")
+    shelf.react(earlier, "open")
+    turn("a talk to watch?", [call("bring_find", wish="talk")], [call("bring_find", pick=later.id)], say("This talk."))
+    # As the ranking keeps it when its reason is the source they opened one from before.
+    with db.at(shelf.runtime).write() as conn:
+        ((n, extra),) = conn.execute("SELECT n, extra FROM feed_events WHERE id = ? AND action = 'seen'",
+                                     (later.id,)).fetchall()
+        kept = {**json.loads(extra), "why": {"k": "took", "on": "origin:src:ted-talks", "from": earlier.id,
+                                              "how": "open"}}
+        conn.execute("UPDATE feed_events SET extra = ? WHERE n = ?", (json.dumps(kept), n))
+    done = turn("why that one?", say("You opened another TED talk before."))
+    context = done.asked()[0]["messages"][-1]["content"]
+    assert f"why shown: You opened \u201c{earlier.title}\u201d from TED Talks before" in context
+    assert done.reply == "You opened another TED talk before."
+
+
+def test_a_list_of_finds_that_cannot_be_built_leaves_the_message_answered(turn, shelf, app, monkeypatch, caplog):
+    """What the chat showed is beside the message. A fault in listing it costs that list, not the reply, and is
+    logged with where it failed; it was reported to the person as the model not responding."""
+    from mibo import recommend
+    turn("anything about bread?", [call("bring_find", wish="bread")], [call("bring_find", pick=shelf.bread.id)],
+         say(f"{BREAD}."))
+
+    def broken(*args, **kwargs):
+        raise KeyError("src:ted-talks")
+    monkeypatch.setattr(recommend, "chat_finds", broken)
+    with caplog.at_level("WARNING", logger="agent"):
+        done = turn("and what else?", say("A chess one next."))
+    assert done.reply == "A chess one next."
+    assert "the turn's finds could not be built" in caplog.text and "KeyError: 'src:ted-talks'" in caplog.text
+    assert "the turn failed" not in caplog.text and "model call failed" not in caplog.text

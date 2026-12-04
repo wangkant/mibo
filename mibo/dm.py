@@ -27,6 +27,12 @@ from .turns import OutOfTime, Turn, current_turn
 
 logger = logging.getLogger("agent")
 
+# A turn that failed by a fault of the app's own, not the model's or the network's: the classes Python raises for
+# an error in the program itself (docs.python.org/3/library/exceptions.html: LookupError, TypeError,
+# AttributeError, NameError, AssertionError). The page then says so (workspace.chat_failure), where it used to
+# send the person to their key, their balance and their network.
+OWN_FAULTS = (LookupError, TypeError, AttributeError, NameError, AssertionError)
+
 # The name the person's turns are kept under; the prompt calls them by the name they gave (ADMIN_NAME).
 _THEM = "you"
 # A page message said this many seconds before the checkpoint's first verbatim turn comes back with it when the
@@ -508,11 +514,16 @@ class DirectMessages:
                         self._dm_unanswered.pop(user_id, None)
                     return
             except Exception as e:
-                logger.warning("[Agent] model call failed: %s", e)
+                # With where it failed, and whose failure it is: the app's own is not written as the model's.
+                own = isinstance(e, OWN_FAULTS)
+                logger.warning("[Agent] %s: %r", "the turn failed in the app" if own else "model call failed", e,
+                               exc_info=True)
                 # Told to the waiting person in place of an answer, marked so the page shows its own
                 # error; not committed to the history.
                 for item in self._say(self._model_failure_excuse(text)):
                     item["reason"] = "excuse"
+                    if own:
+                        item["fault"] = True
                 return
 
             final = self._final_reply(reply, log_ctx=f"chat={conversation}")

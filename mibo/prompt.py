@@ -1,6 +1,7 @@
 """What the model reads on a turn of the chat: the prompt and its context blocks."""
 from __future__ import annotations
 
+import logging
 import re
 import time
 from dataclasses import dataclass
@@ -188,6 +189,17 @@ class PromptBuilder:
             "",
         )
 
+    @staticmethod
+    def _beside(what: str, build, none=""):
+        """A block of the turn's context that is beside the message (their memory, the day, their earlier chats,
+        the finds), built from data kept over many versions: when it cannot be built the turn goes on without
+        it, as it does with memory paused, and the log says where it failed."""
+        try:
+            return build()
+        except Exception:
+            logging.getLogger("agent").warning("[Agent] the turn's %s could not be built", what, exc_info=True)
+            return none
+
     def _dm_system(self) -> str:
         """The chat's system prompt: the same on every turn, so it stays the cached head of each request."""
         # Who they are, said once: the guides are persona-agnostic.
@@ -229,7 +241,8 @@ class PromptBuilder:
         private = channels.private_chat(pkey)
         not_kept = _NOT_KEPT_NOTE if not follow_up and person.unsaid(last_user) else ""
         # Their earlier chats, for a model that will not search them itself (retrieval._past_block).
-        past = "" if follow_up else self._past_block(pkey, _strip_web_desc(last_user))
+        past = "" if follow_up else self._beside("past chats", lambda: self._past_block(
+            pkey, _strip_web_desc(last_user)))
         blind_note = "" if follow_up else _blind_note(last_user, pictures)
         choices = "" if follow_up else _choices_note()
         gap = "" if follow_up else _dm_gap_note(history)
@@ -241,8 +254,9 @@ class PromptBuilder:
         added = "".join(f"\n\n{line}" for line in turnctx.lines(last_user, pkey, window))
         # The day says what they did with each find; its head, the truth that it stayed in or where it went, is
         # part of the frame.
-        day = today.Day(self, last_user, time.time())
-        left = room - day.least - context.text_tokens(_TURN_CONTEXT_OPEN + follow_up_note + not_kept + past
+        day = self._beside("day", lambda: today.Day(self, last_user, time.time()), None)
+        least = day.least if day else 0
+        left = room - least - context.text_tokens(_TURN_CONTEXT_OPEN + follow_up_note + not_kept + past
                                                       + blind_note + choices + gap + clock + "\n\n" * 4)
         # What it knows of the one person, kept in one store that every chat reads (person.py); none while paused
         # or in a 无痕对话. Its frame sends the model to search_past_chats for the rest where the turn offers it.
@@ -250,16 +264,16 @@ class PromptBuilder:
         named = ({t["function"]["name"] for t in catalog.definitions(self._tools_off())}
                  if not follow_up and self._searches_itself() else set())
         search = pastchats.NAME in named
-        memory_blocks = (self._person_block(last_user, left, search, memtool.NAME in named)
-                         if self.person_store.on and not private else "")
+        memory_blocks = (self._beside("memory", lambda: self._person_block(
+            last_user, left, search, memtool.NAME in named)) if self.person_store.on and not private else "")
         left -= context.text_tokens(memory_blocks)
-        left += day.least
-        day = day.fill(left)
+        left += least
+        day = self._beside("day", lambda: day.fill(left)) if day else ""
         left -= context.text_tokens(day)
         # A 无痕对话 tells the recommender nothing: no find is offered to react to there.
-        finds = "" if private else recommend.chat_finds(
+        finds = "" if private else self._beside("finds", lambda: recommend.chat_finds(
             today.runtime_of(self), channels.dm_user(pkey).split(":", 1)[-1], time.time(),
-            getattr(self, "chat_lang", "") or "zh", self.persona_name)
+            getattr(self, "chat_lang", "") or "zh", self.persona_name))
         finds = f"{finds}\n\n" if finds and context.text_tokens(finds) <= left else ""
         left -= context.text_tokens(finds)
         turn_context = (

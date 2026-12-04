@@ -42,7 +42,7 @@ def test_an_instant_of_last_summer_is_on_the_day_and_at_the_hour_it_had_and_now_
     assert datetime.fromtimestamp(NOW, tz).strftime("%Y-%m-%d %H:%M %z") == "2026-12-03 23:30 -0800"
 
 
-def test_the_memory_tool_the_export_and_an_old_chats_line_show_that_day(store):
+def test_the_memory_tool_the_export_and_an_earlier_chats_line_show_that_day(store):
     tz = Retrieval._prompt_tz()
     assert personview.kept_one(store, "f1", NOW, tz).splitlines()[1] == (
         '- [f1] "养了一只叫豆豆的柯基" (life, kept 2026-05-18, still true)')
@@ -58,7 +58,7 @@ def test_a_setting_that_names_this_computers_offset_is_still_this_computers_zone
     assert datetime.fromtimestamp(KEPT, textproc._env_tz()).strftime("%Y-%m-%d %H:%M") == "2026-05-18 00:30"
 
 
-def test_another_clock_or_a_zone_with_no_name_is_a_fixed_offset_as_before(monkeypatch):
+def test_another_clock_or_a_zone_with_no_name_keeps_one_offset_all_year(monkeypatch):
     monkeypatch.setenv("PERSONA_TZ_OFFSET_HOURS", "8")
     assert textproc._env_tz() == timezone(timedelta(hours=8))
     monkeypatch.delenv("PERSONA_TZ_OFFSET_HOURS")

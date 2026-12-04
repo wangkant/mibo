@@ -517,6 +517,7 @@
     "key_required": "Es ist noch kein Modellschlüssel hinterlegt.",
     "chat_failed": "Das Modell hat nicht geantwortet. Der Schlüssel ist möglicherweise ungültig oder ohne Guthaben, oder das Netzwerk ist getrennt.",
     "agent_failed": "Die Figur konnte nicht starten. Ihre Gedächtnisdatei ist möglicherweise beschädigt.",
+    "app_failed": "In Mibo ist ein interner Fehler aufgetreten, es gab keine Antwort. Versuchen Sie es erneut; schlägt es wieder fehl, beginnen Sie einen neuen Chat.",
     "invalid_message": "Diese Nachricht ist zu lang. Senden Sie sie in Teilen.",
     "network": "Mibo auf diesem Computer ist nicht erreichbar. Es wurde möglicherweise beendet.",
     "generic": "Nicht gesendet. Versuchen Sie es erneut.",

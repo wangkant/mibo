@@ -517,6 +517,7 @@
     "key_required": "No model key is set yet.",
     "chat_failed": "The model did not answer. The key may be invalid or out of credit, or the network is down.",
     "agent_failed": "The character could not start. Its memory file may be damaged.",
+    "app_failed": "Mibo ran into an internal error and did not reply. Try again; if it fails again, start a new chat.",
     "invalid_message": "This message is too long. Send it in parts.",
     "network": "Mibo on this computer cannot be reached. It may have quit.",
     "generic": "Not sent. Try again.",

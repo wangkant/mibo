@@ -55,7 +55,9 @@ def test_a_command_past_its_limit_is_ended_counted_from_its_own_first_line(slow,
     slow(3)
     at = time.monotonic()
     done = running.run("'before'; Start-Sleep -Seconds 30; 'after'", str(place), tier="read", limit_s=1)
-    assert 4 <= time.monotonic() - at < 15
+    # No bound on the whole wait: a PowerShell's own start has taken 18 s on a slow computer, and the 30 s
+    # sleep it did not finish is in its `seconds` below.
+    assert time.monotonic() - at >= 4
     assert done["timed_out"] and not done["unready"] and done["out"] == "before", done
     assert 1 <= done["seconds"] < 3
 

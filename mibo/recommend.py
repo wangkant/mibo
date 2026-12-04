@@ -311,7 +311,8 @@ class Why:
 
     def _topic(self, word: str) -> str:
         from . import taste
-        return taste._topic_name(word, self.lang) if word in subjects.OFFERED else self.topics[word]
+        # A topic of their own that an earlier showing or ranking named and they have since taken off: as kept.
+        return taste._topic_name(word, self.lang) if word in subjects.OFFERED else self.topics.get(word, word)
 
     def kept(self, fact: dict, word: str, shaped: dict, item: Item, name: str) -> dict:
         """{"reason", "why"} of a find kept for the person on `fact` (foryou), whose word as it stands now is
@@ -357,7 +358,7 @@ class Why:
         if family == "topic" and on(rest):
             chip = "picked", self._topic(rest), shaped["reason_term"]
         elif family == "like" and on(rest):
-            chip = "said", self.likes[rest], shaped["reason_term"]
+            chip = "said", self.likes.get(rest, rest), shaped["reason_term"]
         elif family == "subj" and rest == own and self.took[shaped["reason_term"]] >= OFTEN:
             chip = "subject", subjects.name(own, self.lang), shaped["reason_term"]
         elif family and opened:
@@ -374,7 +375,17 @@ class Why:
 
     def told(self, said: dict, item: Item, shaped: dict, name: str, title_of) -> str:
         """`facts` as the sentence the 推荐记录 list shows under a find; `title_of(id)` names an earlier find.
-        One kept on a fact about the person says it while the fact holds, and nothing once it is gone."""
+        One kept on a fact about the person says it while the fact holds, and nothing once it is gone. `said`
+        was kept with an event, by this version of the app or another: one that cannot be put in words is
+        logged with where it failed and the find is listed without a reason, where the list and the chat's
+        whole turn failed on it before [own choice: the reason is the only part given up]."""
+        try:
+            return self._told(said, item, shaped, name, title_of)
+        except Exception:
+            logger.warning("[Recommend] the reason of find %s could not be said: %r", item.id, said, exc_info=True)
+            return ""
+
+    def _told(self, said: dict, item: Item, shaped: dict, name: str, title_of) -> str:
         words = i18n.words("reasons", self.lang)
         zh = int(self.lang.startswith("zh"))
         known = self.reader.sources.get(item.source)
@@ -389,10 +400,16 @@ class Why:
             topic = self._topic(said["name"]) if kind == "topic" else self.likes.get(said["name"], said["name"])
             return words[kind].format(name=topic, src=source)
         if kind == "took":
+            # What the two finds share, as the showing kept it: a subject, named by the subjects' table (one
+            # the table no longer has, by its key), or where they came from ("origin:src:ted-talks"), which
+            # is no subject and is named by the source.
             family, _, rest = said["on"].partition(":")
-            text = words["tookSubject" if family == "subj" else "tookOrigin"]
-            return text.format(how=words["how"][said["how"]], title=title_of(said["from"]),
-                               topic=subjects.name(rest, self.lang), src=source)
+            if family != "subj":
+                return words["tookOrigin"].format(how=words["how"][said["how"]], title=title_of(said["from"]),
+                                                  src=source)
+            return words["tookSubject"].format(
+                how=words["how"][said["how"]], title=title_of(said["from"]),
+                topic=subjects.name(rest, self.lang) if rest in subjects.SUBJECTS else rest)
         if kind == "said":
             return words["said"].format(name=name, words=said["words"])
         # What it is, for a reason the ranking could not give: its subject beyond doubt, else what its source

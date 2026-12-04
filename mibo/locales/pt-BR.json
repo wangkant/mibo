@@ -522,6 +522,7 @@
     "key_required": "Nenhuma chave de modelo foi configurada ainda.",
     "chat_failed": "O modelo não respondeu. A chave pode ser inválida ou estar sem crédito, ou a rede está fora do ar.",
     "agent_failed": "Não foi possível iniciar o personagem. O arquivo de memória dele pode estar danificado.",
+    "app_failed": "O Mibo teve um erro interno e não respondeu. Tente novamente; se o erro continuar, inicie uma nova conversa.",
     "invalid_message": "Esta mensagem é longa demais. Envie em partes.",
     "network": "Não foi possível acessar o Mibo neste computador. Ele pode ter sido fechado.",
     "generic": "Não enviado. Tente novamente.",

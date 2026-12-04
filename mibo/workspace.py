@@ -19,6 +19,7 @@ from . import setup_wizard as sw
 from .character import PERSON_ACTIONS, Character, NotReady
 from .chatfinds import ChatFinds
 from .chatmedia import ChatMedia, read_attachments
+from .dm import OWN_FAULTS
 from .pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
 
 # Another assistant's memory list pasted into Settings › 记忆: characters read, items kept at most
@@ -64,10 +65,17 @@ def _card_aliases(home: Path, values: dict) -> tuple:
     return aliases(card)
 
 
+class AppFault(RuntimeError):
+    """A turn that failed by a fault of the app's own (dm.OWN_FAULTS)."""
+
+
 def chat_failure(error: BaseException) -> str:
     # The character itself could not be built: a different thing to fix than a reply that failed.
     if isinstance(error, NotReady):
         return "agent_failed"
+    # The app's own fault: nothing in the model's setup or the network to look at.
+    if isinstance(error, (AppFault, *OWN_FAULTS)):
+        return "app_failed"
     # No answer in time: not the model's setup.
     return "timeout" if isinstance(error, asyncio.TimeoutError) else "chat_failed"
 
@@ -673,6 +681,9 @@ class Workspace(ChatFinds):
     def _refuse_unanswered(self, room: PageChat, said: dict, items: list, shown: list, asked_at: float) -> None:
         """A reply the model failed, or one with no words, leaves the message unanswered to send again, and is
         reported: here the admin checks the setup, so it is not chatted about."""
+        if any(item.get("fault") for item in items):
+            self._unanswered(said, "app_failed", room)
+            raise AppFault("the turn failed in the app")
         if any(item.get("reason") == "excuse" for item in items):
             # An account out of balance is named, with its console, and a window too small for the chat's
             # setup with its sentence (abilities.note_problem).
