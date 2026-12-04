@@ -74,9 +74,10 @@ COSTLY = frozenset({"order", "delete", "account", "grant", "bind", "setting", "s
 # and a delete of a critical place to the Recycle Bin ("critical", shell/panel.py `critical`): Claude Code asks for
 # those every time, and no allow rule, hook or bypass mode approves one (code.claude.com/docs/en/permission-modes).
 ALONE = COSTLY | {"widen", "standing", "critical"}
-# Risks asked each on their own as a plain question: a scheduled task that only reads ("schedule"). No other yes
-# reaches one, and its yes reaches nothing else: it answers that one task.
-PLAIN_ALONE = frozenset({"schedule"})
+# Risks asked each on their own as a plain question: a scheduled task that only reads ("schedule"), and a kept fact
+# the character would change or end with no words of theirs for it ("memory", memtool.py). No other yes reaches
+# one, and its yes reaches nothing else: it answers that one task or that one fact.
+PLAIN_ALONE = frozenset({"schedule", "memory"})
 # Kinds that are not costly but are asked as their own risk, which a yes to an ordinary step does not reach: a delete
 # the Recycle Bin gives back ("recycle"), and opening a file in its program ("open").
 OWN = frozenset({"recycle", "open"})

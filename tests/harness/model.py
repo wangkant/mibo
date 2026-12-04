@@ -42,6 +42,7 @@ SYSTEM_OF = {
     "reviewer": review.POLICY,
     "judge": pagejudge.SYSTEM,
     "fold": consolidate._PERSON_PROMPT,
+    "tidy": consolidate._TIDY_PROMPT,
     "vision": ingestion.ContentIngestion.VISION_READ_PROMPT,
     "inbox": inbox.DIGEST,
 }

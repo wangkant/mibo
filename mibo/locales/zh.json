@@ -192,6 +192,8 @@
     },
     "decline": "不执行",
     "forget": "忘记「{what}」",
+    "memoryChange": "把记忆中的「{old}」改为「{new}」",
+    "memoryEnd": "把记忆中的「{old}」标为不再成立",
     "forgetKept_other": "{count} 条记忆：{items}",
     "forgetSaid_other": "对话记录中的 {count} 句（{chats}）",
     "forgetChats_other": "{count} 个对话",
@@ -1212,6 +1214,9 @@
     "deleted": "已删除",
     "deletedHint": "被新内容取代、已不再成立或编辑前的内容保留 30 天，可恢复。已忘记的内容不在此处，且无法恢复。",
     "full": "记忆已满。删除部分条目后，才能保存新的记忆。",
+    "background": "后台记忆（{n}）",
+    "backgroundHint": "这些内容仍然成立，但不会出现在每次回复中，提到时才会读取。记忆较多时，较少提及的条目会移到此处，不会被删除。",
+    "toFront": "移回",
     "why": {
       "replaced": "被新内容取代",
       "ended": "已不再成立",

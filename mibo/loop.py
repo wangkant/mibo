@@ -16,8 +16,6 @@ import time
 from pathlib import Path
 from urllib.parse import unquote
 
-import openai
-
 from . import catalog, context, crossing, given, lookup_need, mcp_offer, review, spill, surface, today, toolcounts
 from .endpoints import model_problem
 from .llm import FROM_BUDGET, purpose
@@ -239,6 +237,11 @@ class ChatLookups:
         self.recalled: list[str] = []
         # What each write of the memory tool changed this turn (memtool.py), told under the reply when the turn ends.
         self.kept: list[list[dict]] = []
+        # Whether this turn has asked them about a kept fact: one such question a turn.
+        self.kept_asked = False
+        # The files this turn's own write_file calls wrote, by the full path the app wrote them at: what a kept fact
+        # may point to (memtool.py). The app's record of the call, never what a call returned.
+        self.files: list[str] = []
 
     def away(self) -> float:
         """The seconds spent in the app's browser so far, the act under way included."""
@@ -314,6 +317,8 @@ class ToolLoop:
         tools and the choice left to it (tool_choice auto). The turn ends on an answer with no call, whose text
         is the reply; at a ceiling, one last call without tools answers from what was done. A stop raises
         CancelledError with each call under way answered. `said` is the person's message."""
+        import openai
+
         from .panels import modelbar
         from .turns import turn_choices
         if turn_choices() & _BESIDE_PAGE:

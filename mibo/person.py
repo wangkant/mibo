@@ -65,8 +65,8 @@ OWN_SRCS = ("page", "edit", "import", "command")
 #: (memtool.py). Neither rewrites a preference of theirs, and 撤销 takes back what either kept.
 JUDGED_SRCS = ("fold", "turn")
 #: Settings › 记忆's preference groups (偏好: likes, form and manner; 不喜欢), each kept to PREFERENCES_MAX
-#: active facts so it stays readable and every reply prompt can carry its manner and form: past that, the fold's
-#: least important and longest unsaid are ended, never one of the person's own.
+#: front facts so it stays readable and every reply prompt can carry its manner and form: past that, the fold's
+#: least important and longest unsaid move to the background, never one of the person's own.
 PREFERENCE_GROUPS = (("like", "form", "manner"), ("dislike",))
 PREFERENCES_MAX = 20
 #: A preference the fold saw once in passing waits as a hint, shown nowhere, until it comes up again in another
@@ -74,10 +74,29 @@ PREFERENCES_MAX = 20
 SEEN_APART_S = 8 * 3600
 SEEN_DAYS = 60
 SEEN_MAX = 40
-#: Active facts at which memory is full and nothing new is kept until some go ([own choice] number); nothing is
-#: deleted by count. ChatGPT: "Once your memory storage is full, ChatGPT won't save new memories until you clear
-#: space." (help.openai.com, Memory FAQ, 2025)
+#: Front facts, those in reach of every request ([own choice] number). Past it the fact least worth keeping moves
+#: to the background and nothing is deleted by count: ChatGPT manages saved memories by "keeping the most relevant
+#: details prioritized and moving less important ones to the background" (help.openai.com, Memory FAQ, as archived
+#: 2026-02-25).
 FULL = 1000
+#: A fact that still holds, out of the standing block: read when the message names it, by the memory tool, and in
+#: Settings › 记忆 under its own heading. Said again, moved back by the person or changed by the tool, it is front.
+BACKGROUND = "background"
+#: Front and background facts together ([own choice]: about 2.5 MB of person.json at the longest items). At it
+#: memory is full and nothing new is kept until some go, as ChatGPT's is: "Once your memory storage is full,
+#: ChatGPT won't save new memories until you clear space." (help.openai.com, Memory FAQ, 2025)
+KEPT_MAX = 5000
+#: Older facts that one day of a model's writes (JUDGED_SRCS) may move to the background, one fold's op cap: past
+#: it a new fact that needs room enters the background itself, so a long hostile text pasted as their message
+#: cannot push what they really said out of reach ("Limit the number of memories that can be inserted in one
+#: shot": embracethered.com, 2024).
+MOVED_A_DAY = 20
+#: Kinds never moved by count [own choice]: every request carries them for safety, and they are few.
+STAY_KINDS = ("health", "who")
+#: Why a fact the daily tidy made one with another is past: its words live on in the merged fact, so no reply reads
+#: it as no longer true; Settings › 记忆 lists it under 已删除 for TRASH_DAYS like any other, as Claude's tidy "merges
+#: duplicates… Lines it removes are kept for up to 30 days and may be restored" (support.claude.com, 11817273).
+MERGED = "merged"
 #: Past facts kept for "where did they live before" and for restore.
 PAST_MAX = 200
 #: Past facts a reply prompt may carry, when its message names them.
@@ -304,6 +323,40 @@ def holds(line: str, quote: str) -> bool:
     return True
 
 
+# Where a file's place or a web address starts in a fact's words: a drive, a network share, the home folder, a
+# scheme, "www."; and what ends the run of characters it is written in.
+_PLACE = re.compile(r"[a-z]:[\\/]|\\\\\w|~[\\/]|[a-z][a-z0-9+.-]*://|\bwww\.", re.IGNORECASE)
+_PLACE_END = re.compile(r"[\s\"'<>|，。；！？、）】」”’]")
+
+
+def strays(text: str, sources: Iterable[str]) -> bool:
+    """Whether `text` names a file's place or an address further than any of `sources` holds it word for word: a
+    fact points only where they said, or where the app itself wrote. GROUND_SHARE lets two words in five be the
+    model's own, which is room enough for a whole path nobody gave; so a place is checked by itself, whole. Words
+    that run on after it with no space ("…周报格式.md里的格式写") are not part of it while they hold no \\ / . or :."""
+    low = text.casefold()
+    hay = [s.casefold() for s in sources if s]
+    for m in _PLACE.finditer(low):
+        stop = m.end()
+        while True:
+            # A name with a space in it goes on while what follows the space is still a path.
+            end = _PLACE_END.search(low, stop)
+            stop = end.start() if end else len(low)
+            after = _PLACE_END.search(low, stop + 1)
+            word = low[stop + 1: after.start() if after else len(low)]
+            if not (end and low[stop] == " " and re.search(r"[\\/]", word)):
+                break
+            stop += 1 + len(word)
+        run = low[m.start():stop]
+        n = len(run)
+        while n > len(m.group()) and not any(run[:n] in h for h in hay):
+            n -= 1
+        if n <= len(m.group()) < len(run) or (n == len(run) and not any(run in h for h in hay)) \
+                or re.search(r"[\\/.:]", run[n:]):
+            return True
+    return False
+
+
 def said_part(text: str, ok: Callable[[str], bool]) -> str:
     """`text` when `ok`; else its clauses that are ("住徐汇，咖啡店打工" from "搬到徐汇了": 住徐汇), "" for none."""
     if not text or ok(text):
@@ -333,6 +386,20 @@ def _day(t: float, tz) -> date:
 def own(f: dict) -> bool:
     """A preference the person wrote themselves."""
     return f.get("kind") in PREFERENCE_KINDS and f.get("src") in OWN_SRCS
+
+
+def akin(a: str, b: str) -> bool:
+    """Whether facts of the kinds `a` and `b` may become one fact: one kind, or two of one preference group that
+    are both shown as data. A manner is followed by every reply, so it is akin only to a manner: joined with a
+    like, the like's words would be followed too."""
+    return a == b or ("manner" not in (a, b) and any(a in g and b in g for g in PREFERENCE_GROUPS))
+
+
+def _uncrowded(f: dict) -> dict:
+    if f.get("status") != "past" or f.get("why") != "crowded":
+        return f
+    return {**{k: v for k, v in f.items() if k not in ("until", "why")}, "status": BACKGROUND,
+            "moved": _num(f.get("until"))}
 
 
 def _back(f: dict) -> None:
@@ -381,7 +448,8 @@ def refresh_copies(path: Path, lose: Callable[[Person], object] | None) -> None:
 
 
 class Full(ValueError):
-    """Memory holds FULL active facts: a new one is not kept (the page says so)."""
+    """Memory holds KEPT_MAX facts, or a full front in which nothing may move: a new one is not kept (the page says
+    so)."""
 
     def __init__(self) -> None:
         super().__init__("memory_full")
@@ -417,7 +485,9 @@ class Person:
             "format": (_num(raw.get("format"), int) or 1) if raw else FORMAT,
             "name": {"name": str(name.get("name") or ""), "call_me": str(name.get("call_me") or "")},
             # A fact from before keeps no count of the replies that shared its words: that guess is gone.
-            "facts": [{k: v for k, v in r.items() if k not in ("uses", "used")} for r in rows("facts")
+            # One moved out of a full preference group before there was a background was filed as no longer true
+            # ("crowded"): it holds, so it is read as a background fact.
+            "facts": [{k: v for k, v in _uncrowded(r).items() if k not in ("uses", "used")} for r in rows("facts")
                       if isinstance(r.get("text"), str)],
             "plans": [r for r in rows("plans") if isinstance(r.get("text"), str)],
             "talk": {"summary": str(talk.get("summary") or "")[:SUMMARY_MAX],
@@ -453,6 +523,47 @@ class Person:
 
     def facts(self, active: bool = True) -> list[dict]:
         return [f for f in self.data["facts"] if not active or f.get("status", "active") == "active"]
+
+    def background(self) -> list[dict]:
+        return [f for f in self.data["facts"] if f.get("status") == BACKGROUND]
+
+    def held(self) -> list[dict]:
+        """Every fact that holds now: the front ones and the background ones."""
+        return [f for f in self.data["facts"] if f.get("status", "active") in ("active", BACKGROUND)]
+
+    def _move_out(self, now: float, keep: Iterable[dict] = ()) -> bool:
+        """The front fact least worth keeping (ranking.retention: importance and how lately it was said) moves to
+        the background, none of `keep`: one a model kept before one of the person's own entries, never a kind
+        that stays. Whether one moved."""
+        keep = list(keep)
+        can = [f for f in self.facts() if f.get("kind") not in STAY_KINDS and all(f is not k for k in keep)]
+        pool = [f for f in can if f.get("src") not in OWN_SRCS] or can
+        if not pool:
+            return False
+        min(pool, key=lambda f: ranking.retention(f.get("imp"), f.get("at"), now)).update(status=BACKGROUND, moved=now)
+        return True
+
+    def _moved_today(self, now: float) -> int:
+        return sum(1 for f in self.background() if 0 <= now - _num(f.get("moved")) < 86400)
+
+    def _fit(self, now: float, more: int, keep: Iterable[dict] = ()) -> None:
+        """Room in the front for `more` facts that come back to it; Full when nothing may move."""
+        while len(self.facts()) + more > FULL:
+            if not self._move_out(now, keep):
+                raise Full()
+
+    def to_front(self, row: dict, now: float) -> bool:
+        """A background fact in reach of every request again, as said just now: they said it again, moved it back
+        in Settings, or the tool changed it. Whether it is front (False: the front is full of what may not
+        move)."""
+        if row.get("status") == BACKGROUND:
+            if len(self.facts()) >= FULL and not self._move_out(now, [row]):
+                return False
+            row.update(status="active", at=now)
+            row.pop("moved", None)
+            # Its preference group keeps its bound: the one least said gives way for it.
+            self._cap(now)
+        return True
 
     def hints(self) -> list[dict]:
         """The preferences seen once, waiting to come up again."""
@@ -538,11 +649,13 @@ class Person:
         kind = "dislike" if kind == "like" and _DISLIKE.search(text) else kind
         # Kept without the first person that opens it; the name is read from the words as said.
         said, slot, text = _clip(text), slot_key(slot), _clip(neutral(text))
-        facts = [f for f in self.facts() if f is not revises]
-        # The same words, or fewer of them in the same slot ("研二" beside "华东师大研二"): nothing new.
-        same = next((f for f in self.facts() if f["text"] == text or (f is not revises and slot and text in f["text"]
+        facts = [f for f in self.held() if f is not revises]
+        # The same words, or fewer of them in the same slot ("研二" beside "华东师大研二"): nothing new. Said again,
+        # a background fact is front.
+        same = next((f for f in self.held() if f["text"] == text or (f is not revises and slot and text in f["text"]
                      and _same_slot(slot_key(f.get("slot")), slot))), None)
         if same is not None:
+            self.to_front(same, now)
             same["at"] = now
             if slot and not same.get("slot"):
                 same["slot"] = slot
@@ -552,6 +665,7 @@ class Person:
                      and not (slot and _same_slot(slot_key(f.get("slot")), slot))
                      and timewords.has_negation(text) == timewords.has_negation(f["text"])), None)
         if held is not None:
+            self.to_front(held, now)
             held["at"] = now
             return held, []
         hint = None
@@ -567,28 +681,39 @@ class Person:
             # on one day ("mother" and "mother.visit"). A reply's fact of another kind in the slot is the
             # fold's to file again.
             # A bare preference ("音乐") in the slot or above it is sharpened by one with its qualifier.
-            old = [f for f in self.facts() if (f.get("kind") in (kind, "other") or f.get("src") == "turn") and (
+            old = [f for f in self.held() if (f.get("kind") in (kind, "other") or f.get("src") == "turn") and (
                 slot_key(f.get("slot")) == slot or (_same_slot(slot_key(f.get("slot")), slot)
                 and not (day or f.get("day")) and _share(f["text"], text) >= 0.3)
                 or (kind in PREFERENCE_KINDS and f.get("kind") == kind and slot.startswith(slot_key(f.get("slot")) + ".")
                     and not _CLAUSE.search(f["text"])))]
         else:
-            old = [f for f in self.facts() if not f.get("slot") and f.get("kind") in (kind, "other")
+            old = [f for f in self.held() if not f.get("slot") and f.get("kind") in (kind, "other")
                    and _tokens(f["text"]) and _share(f["text"], text) >= SAME_FACT]
         old = [f for f in old if not (src in JUDGED_SRCS and own(f))]
         # The fact these words are a new version of leaves too (the fold ends it), so a correction is kept when full.
-        leaves = revises is not None and revises.get("status", "active") == "active" and not any(
-            f is revises for f in old) and not (src in JUDGED_SRCS and own(revises))
-        if len(self.facts()) - len(old) - leaves >= FULL:
+        leaves = [f for f in [revises] if f is not None and f.get("status", "active") in ("active", BACKGROUND)
+                  and not any(f is o for o in old) and not (src in JUDGED_SRCS and own(f))]
+        going = [*old, *leaves]
+        if len(self.held()) - len(going) >= KEPT_MAX:
             raise Full()
+        status = "active"
+        if len(self.facts()) - sum(1 for f in going if f.get("status", "active") == "active") >= FULL:
+            # A full front: the fact least worth keeping makes room, until a day's writes by a model have moved
+            # MOVED_A_DAY, after which the new one waits in the background itself.
+            if src in JUDGED_SRCS and self._moved_today(now) >= MOVED_A_DAY:
+                status = BACKGROUND
+            elif not self._move_out(now, going):
+                raise Full()
         if hint is not None:
             self.data["facts"].remove(hint)
         for f in old:
             self.end_fact(f, now, "replaced")
         row = {"id": memstore.new_id("f", self._ids()), "kind": kind, "slot": slot, "text": text,
                "at": now, "born": _num(hint.get("born")) if hint else now, "src": src, "imp": imp,
-               "status": "active", "conv": conv, "refs": list(refs)[-REFS_MAX:], **({"day": day} if day else {})}
+               "status": status, "conv": conv, "refs": list(refs)[-REFS_MAX:], **({"day": day} if day else {})}
         self.data["facts"].append(row)
+        # Something new for the day's tidy to read (consolidate.py).
+        self.data["fold"]["untidy"] = True
         if kind in ("who", "manner"):
             self._set_name(slot, said)
         self._cap(now)
@@ -608,8 +733,24 @@ class Person:
         return row
 
     def end_fact(self, row: dict, now: float, why: str = "ended") -> None:
-        """No longer true from `now`: kept as past, with why ("replaced" by a newer value, else "ended")."""
+        """No longer true from `now`: kept as past, with why ("replaced" by a newer value, MERGED into one that
+        says it too, else "ended")."""
         row.update(status="past", until=now, why=why)
+
+    def merge(self, rows: list[dict], text: str, now: float) -> dict:
+        """The tidy's merge: front facts that say one thing become one fact of `text`, with the kind and slot of
+        the one said last, said when that one was and kept since the first of them; they are past (MERGED). Written
+        as a fold's, so 撤销 takes it back. Its row."""
+        last = max(rows, key=lambda f: _num(f.get("at")))
+        row = {"id": memstore.new_id("f", self._ids()), "kind": last.get("kind", "other"),
+               "slot": last.get("slot", ""), "text": _clip(text), "at": _num(last.get("at")),
+               "born": min(_num(f.get("born") or f.get("at")) for f in rows), "src": "fold",
+               "imp": max(f.get("imp", 3) for f in rows), "status": "active", "conv": last.get("conv", ""),
+               "refs": list(last.get("refs") or ())}
+        for f in rows:
+            self.end_fact(f, now, MERGED)
+        self.data["facts"].append(row)
+        return row
 
     def put_plan(self, text: str, due: timewords.Due, now: float, *, conv: str = "",
                  refs: Iterable[int] = ()) -> dict:
@@ -648,8 +789,12 @@ class Person:
         for group in PREFERENCE_GROUPS:
             rows = [f for f in self.facts() if f.get("kind") in group]
             folded = [f for f in rows if not own(f)]
-            for f in sorted(folded, key=kept)[:max(0, len(rows) - PREFERENCES_MAX)]:
-                self.end_fact(f, now, "crowded")
+            # Past a day's moves (MOVED_A_DAY) the newest goes itself, so the older ones stay in reach.
+            order = (sorted(folded, key=lambda f: -_num(f.get("born"))) if self._moved_today(now) >= MOVED_A_DAY
+                     else sorted(folded, key=kept))
+            for f in order[:max(0, len(rows) - PREFERENCES_MAX)]:
+                # It still holds: out of reach of every request, not "no longer true".
+                f.update(status=BACKGROUND, moved=now)
         past = sorted((f for f in self.data["facts"] if f.get("status") == "past"), key=lambda f: _num(f.get("until")))
         for f in past[:max(0, len(past) - PAST_MAX)]:
             self.data["facts"].remove(f)
@@ -746,7 +891,7 @@ class Person:
             return None
         item, gone = dict(row["item"]), []
         now_row = self.get(str(item.get("id")))
-        if now_row is not None and now_row.get("status", "active") in ("active", "open", "asked"):
+        if now_row is not None and now_row.get("status", "active") in ("active", BACKGROUND, "open", "asked"):
             # Rewritten since: one item, with the words before back in place.
             gone = [] if "due" in now_row else [dict(now_row)]
             self._trash(row["kind"], now_row, "edited", now)
@@ -793,10 +938,10 @@ class Person:
         op, done = row.get("op"), None
         if "due" in item:
             done = ([], []) if self._undo_plan(row, item) else None
-        elif op in ("add", "change") and item.get("status", "active") == "active" and item.get("src") in JUDGED_SRCS:
+        elif (op in ("add", "change") and item.get("status", "active") in ("active", BACKGROUND)
+              and item.get("src") in JUDGED_SRCS):
             was = [f for f in self.data["facts"] if f.get("id") in (row.get("was") or []) and f.get("status") == "past"]
-            if len(self.facts()) - 1 + len(was) > FULL:
-                raise Full()
+            self._fit(now, len(was) - (item.get("status", "active") == "active"), [item])
             self.data["facts"].remove(item)
             for f in was:
                 _back(f)
@@ -807,13 +952,12 @@ class Person:
                 self.tomb(item["text"], now)
             done = [item], was
         elif op == "end" and item.get("status") == "past":
-            if len(self.facts()) >= FULL:
-                raise Full()
+            self._fit(now, 1)
             _back(item)
             # No line said before now ends it again (consolidate._FoldAnswer.fact_op).
             item["back"] = now
             done = [], [item]
-        elif op == "back" and item.get("status", "active") == "active":
+        elif op == "back" and item.get("status", "active") in ("active", BACKGROUND):
             item.update(status="past", until=_num(row.get("until")), why=str(row.get("why") or "ended"))
             done = [item], []
         if done is not None:
@@ -876,6 +1020,7 @@ class Person:
         before = dict(row)
         self._trash("plan" if "due" in row else "fact", row, "edited", now)
         row.update(text=text, at=now, src="edit", **({"kind": kind} if kind and "due" not in row else {}))
+        self.data["fold"]["untidy"] = True
         if "due" not in row:
             row.pop("day", None)
             row.update({"day": day} if day else {})
@@ -888,7 +1033,7 @@ class Person:
         trash, told changes and hints not seen again go. Whether anything changed."""
         today = _day(now, tz)
         changed = False
-        for f in self.facts():
+        for f in self.held():
             lapses = _lapses(f, tz)
             if 0 < lapses <= now:
                 self.end_fact(f, lapses)

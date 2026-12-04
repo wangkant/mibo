@@ -26,7 +26,7 @@ FOLLOW_UP_EVERY_S = 600.0
 # What the memory view may do: to one thing the character knows of the person (forget_chats also takes it out of
 # the chats), to all of it, add one, set the switches, and read another assistant's list pasted and keep from it;
 # and 撤销 on a row of a 记忆已更新 line in a chat.
-PERSON_ACTIONS = ("forget", "forget_chats", "edit", "restore", "forget_all", "add", "settings",
+PERSON_ACTIONS = ("forget", "forget_chats", "edit", "restore", "front", "forget_all", "add", "settings",
                   "import_preview", "import", "undo", "talk", "forget_topic", "notes")
 
 
@@ -100,6 +100,8 @@ class Character:
         agent.saved_told = lambda conversation, update: self.said and self.said(
             conversation, [{"type": "memory", **update}])
         agent.ask_in_chat = self._ask_in_chat
+        # Where the day's tidy tells what it merged or ended: the main chat (consolidate.py).
+        agent.main_conv = (lambda: chat_key(self.chats()[0])[1]) if self.chats else None
         self.agent = agent
         # What the change of person.json's format brought back is told once, in the main chat.
         if self.chats:
@@ -227,6 +229,11 @@ class Character:
             elif action == "restore":
                 if agent._person_restore(item) is None:
                     raise ValueError("activity_changed")
+            elif action == "front":
+                # 移回 on a background item; False when the front is full of what may not move.
+                moved = agent._person_front(item)
+                if not moved:
+                    raise ValueError("activity_changed" if moved is None else "memory_full")
             elif action == "undo":
                 if not agent._person_undo(item, payload["row"]):
                     raise ValueError("activity_changed")

@@ -52,7 +52,7 @@ def _sentence(what: str, lang: str, where: str = "") -> str:
 
 def _said(card: dict, kind: str, lang: str) -> tuple[str, str, dict]:
     """(the language asked in, the sentence, facts the fold shows that the card keeps per language)."""
-    if kind in ("command", "folder", "turn_on", "setting", "schedule", "forget"):
+    if kind in ("command", "folder", "turn_on", "setting", "schedule", "forget", "memory"):
         code = lang if lang in card else _two(lang)
         own = card[code]
         where = card["where"][code] if kind == "command" else ""

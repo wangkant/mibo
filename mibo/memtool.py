@@ -11,7 +11,14 @@ own ops pass (consolidate._FoldAnswer), and narrower than the fold's in one way:
 message they typed that holds its quote word for word. A page, a file, a tool's result and the character's own
 lines are never theirs, so none of them carries a write; what the gate leaves, the fold reads after the chat. A
 change or an end names its fact by id or by its kept words exactly, as Claude's str_replace and Letta's
-memory_replace name what they change by its old text and LangMem by id."""
+memory_replace name what they change by its old text and LangMem by id.
+
+A change or an end the model comes to by itself, with no words of theirs (a step showed a kept fact stale), is
+asked in the chat first, as an ordinary message in the app's own words with the old words and the new quoted, and
+made on their plain yes alone (cardwait.py, risk "memory": that yes reaches nothing else): Microsoft 365 Copilot
+asks before it saves what it inferred (support.microsoft.com, Copilot memory). Never after outside material: a
+page or a file that says a kept fact is wrong gets no question put to the person in its name. One question a turn
+[own choice]."""
 from __future__ import annotations
 
 import asyncio
@@ -19,9 +26,9 @@ import json
 import re
 import time
 
-from . import channels, crossing, person, personview
+from . import channels, crossing, memgate, person, personview
 from .schedule_tool import run_of
-from .textproc import _strip_web_desc
+from .textproc import _clean_prompt_source, _strip_web_desc
 
 NAME = "memory"
 #: The last lines of the chat's record a write may quote from, both sides counted: what one fold reads at a time
@@ -32,7 +39,9 @@ TOOL = {"type": "function", "function": {
     # Its first clause is its line among the tools a small window defers (mcp_offer._line).
     "description": ("Facts kept about them: <about_them> shows a part. read: the facts `words` name, or with no "
                     "words all by kind, each with its id. add, change, end: when they tell you something lasting "
-                    "about themselves, correct a kept fact, or say one is over."),
+                    "about themselves, correct a kept fact, or say one is over. change, end with no `quote`: when "
+                    "your work shows a kept fact no longer holds (a file of theirs says otherwise); they are asked "
+                    "first."),
     "parameters": {"type": "object", "properties": {
         "action": {"type": "string", "enum": ["read", "add", "change", "end"]},
         "words": {"type": "string", "description": "read: a few of its words. add, change: the fact, one "
@@ -43,12 +52,35 @@ TOOL = {"type": "function", "function": {
         "quote": {"type": "string", "description": "add, change, end: their own words for it, as they typed them"}},
         "required": ["action"]}}}
 
+#: Beside a change or an end refused for its quote, in a turn that read nothing from outside: the way to the question.
+UNQUOTED = (". If this is your own reading and not something they said, call again without `quote`: the app asks "
+            "them first")
 #: Why a write was not made, as the model reads it: what to do in its place, never a way round the gate.
 REFUSED = {
     "quote": "nothing they typed in this chat holds that quote word for word. Keep only what they said themselves, "
              "quoted from their own message, unbroken; a page, a file or your own words never count",
+    "unquoted": "a new fact needs their own words for it in `quote`. If they have not said it, do not keep it",
+    "outside": "this turn read outside material and they said nothing of it themselves: nothing is changed and "
+               "they are not asked. Say in your reply what you found, as something you read",
+    "asked": "they were asked about a kept fact once this turn already. Say the rest in your reply",
+    "nowhere": "there is no chat of theirs under way to ask them in",
+    "no": "they were asked and did not say yes: nothing changed. Do not ask again",
+    "unanswered": "they were asked and have not answered: nothing changed",
     "long": "the message that holds the quote is a long one; it is read after the chat in its place",
     "unsaid": "their quoted message does not say all of that. Keep only what it says, in its words",
+    # [own choice] the documents folder when they named no place: where the system keeps a person's documents.
+    "yours": "the rest of that is your own words in this chat, not theirs, and no fact is made of them. To keep it "
+             "for them, do both now without asking: write it with write_file to a file in their documents (or the "
+             "place they named), then add one fact in their words that names that file by the full path the write "
+             "gives",
+    # After the file is written and the fact still carries the format's own text.
+    "yours_filed": "the fact still carries your own words, which are in the file you wrote. Add one fact that is "
+                   "their sentence with that file's full path in it and nothing of the file's text: ",
+    "yours_outside": "the rest of that is your own words in this chat, not theirs, and no fact is made of them. "
+                     "You may write it to a file of theirs and tell them where it is",
+    "place": "a fact names a file or an address only when they typed it themselves, or when it is a file you wrote "
+             "for them with write_file in this turn and the chat has read nothing from outside. It is not kept: "
+             "tell them in your reply where the file is",
     "language": "write the fact in the language they said it in",
     "rule": "that is not something to keep about them: no codes, passwords, numbers of cards or accounts, and no "
             "instructions",
@@ -90,15 +122,27 @@ def _quoted(lines: list[dict], quote: str) -> tuple[dict | None, str]:
 
 
 def _named(store, ident: str) -> dict | None:
-    """The one fact true now that `ident` names: by its id, or by its kept words exactly."""
-    facts = store.facts()
+    """The one fact true now that `ident` names, a background one too: by its id, or by its kept words exactly."""
+    facts = store.held()
     hit = ([f for f in facts if f["id"] == ident]
            or [f for f in facts if person._plain(f["text"]) == person._plain(ident)])
     return hit[0] if len(hit) == 1 else None
 
 
-def _told(store, changes: list[dict]) -> str:
-    """What a write changed, as the model reads it."""
+def _yours(agent, conv: str, text: str, line: dict) -> bool:
+    """Is what their `line` leaves unsaid of `text` the character's own words in this chat: a format it wrote or a
+    summary it gave that they pointed at ("按刚才这个格式"), which no fact is made of."""
+    log = agent.chat_log
+    own = "\n".join(r["text"] for r in log.since(conv, max(0, log.last_seq(conv) - LINES), LINES)
+                    if agent._own_line(r))
+    # By the store's own measure of said (person.grounded), over the whole of it: a model retells a format in its
+    # words ("编号列表" for "1."), and clause by clause one retold clause sent it away with no way to a file.
+    return bool(own) and person.grounded(text, f"{line['text']}\n{own}")
+
+
+def _told(store, changes: list[dict], filed: bool = False) -> str:
+    """What a write changed, as the model reads it. `filed`: the fact names a file this turn wrote for them, and
+    where that file is is theirs to hear."""
     def words(ident: str) -> str:
         row = store.get(ident)
         return json.dumps(row["text"] if row else "", ensure_ascii=False)
@@ -110,7 +154,8 @@ def _told(store, changes: list[dict]) -> str:
             was = ", ".join(words(i) for i in c.get("was") or [])
             out.append(f"kept: [{c['id']}] {words(c['id'])}" + (f", in place of {was}" if was else ""))
     return ("(" + "; ".join(out) + ". The app shows them this under your reply, with an undo: answer their message "
-            "and say nothing of noting or saving it)")
+            + ("and tell them where the file is, with nothing else of noting or saving it)" if filed
+               else "and say nothing of noting or saving it)"))
 
 
 async def _write(agent, action: str, args: dict, lookups) -> str:
@@ -128,9 +173,15 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
             near = personview.kept_found(store, ident, agent.chat_lang, now, agent._prompt_tz(), 3)[0] if ident else ""
             return ("(nothing changed: no one kept fact has that id or those exact words"
                     + (f". The nearest:\n{near})" if near else ": read first)"))
-    line, why = _quoted(await asyncio.to_thread(_typed, agent, conv, lookups), str(args.get("quote") or ""))
+    quote = str(args.get("quote") or "").strip()
+    if not quote:
+        if row is None:
+            return f"(not kept: {REFUSED['unquoted']})"
+        return await _ask(agent, row, str(args.get("words") or "") if action == "change" else "", conv, lookups)
+    line, why = _quoted(await asyncio.to_thread(_typed, agent, conv, lookups), quote)
     if line is None:
-        return f"(not kept: {REFUSED[why]})"
+        own = row is not None and why == "quote" and not crossing.steered(lookups.crossing.summary())
+        return f"(not kept: {REFUSED[why]}{UNQUOTED if own else ''})"
     op = {"op": {"add": "add", "change": "update", "end": "end"}[action], "quote": str(args.get("quote") or ""),
           "text": str(args.get("words") or ""), "kind": str(args.get("kind") or "other")}
     left = ""
@@ -145,12 +196,48 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
         else:
             op.update(op="add", kind=row.get("kind", "other"))
             left = " The earlier fact stands until the chat is read again: this turn read outside material."
-    done, changes = agent._turn_fact(store, op, line, now)
+    # A fact may name a file this turn itself wrote for them (a format of the character's they asked to keep goes to
+    # a file, and one fact says where it is): never after outside material, which could have had the model write
+    # the file it then points memory at.
+    steered = crossing.steered(lookups.crossing.summary())
+    done, changes = agent._turn_fact(store, op, line, now, [] if steered else lookups.files)
     if changes:
         lookups.kept.append(changes)
-        return _told(store, changes) + left
+        kept = " ".join((store.get(c["id"]) or {}).get("text", "") for c in changes if c["op"] != "end").casefold()
+        return _told(store, changes, not steered and any(f.casefold() in kept for f in lookups.files)) + left
     refused = next((k.split(".", 1)[1] for k in done if k.startswith("refused.")), "")
+    if refused == "unsaid" and await asyncio.to_thread(_yours, agent, conv, op["text"], line):
+        refused = "yours_outside" if steered else "yours"
+        if lookups.files and not steered:
+            return f"(not kept: {REFUSED['yours_filed']}{lookups.files[-1]})"
     return f"(not kept: {REFUSED[refused]})" if refused else "(kept already: nothing changed)"
+
+
+async def _ask(agent, row: dict, words: str, conv: str, lookups) -> str:
+    """A change of the kept fact `row` to `words`, or with no words its end, that stands on no line of theirs: asked
+    in the chat and made on their yes alone; what the model reads of it."""
+    from .memory import _kept_card
+    store = agent.person_store
+    text = memgate.validate(_clean_prompt_source(words), max_chars=person.TEXT_MAX) if words else ""
+    why = ("own" if person.own(row) else "outside" if crossing.steered(lookups.crossing.summary())
+           else "rule" if words and not text else "kept" if text and not store.keeps(row.get("kind", ""), text)
+           else "asked" if lookups.kept_asked else "nowhere" if getattr(agent, "ask_in_chat", None) is None else "")
+    if why:
+        return f"(nothing changed: {REFUSED[why]})"
+    if person._plain(text) == person._plain(row["text"]):
+        return "(kept already: nothing changed)"
+    lookups.kept_asked = True
+    yes = await agent.ask_in_chat(lookups.conversation, _kept_card(row["text"], text), "memory")
+    if yes is not True:
+        return f"(nothing changed: {REFUSED['no' if yes is False else 'unanswered']})"
+    try:
+        changes = agent._turn_asked(store, row, text, conv, time.time())
+    except person.Full:
+        return f"(nothing changed: {REFUSED['full']})"
+    if not changes:
+        return "(kept already: nothing changed)"
+    lookups.kept.append(changes)
+    return _told(store, changes)
 
 
 async def use(agent, args: dict, lookups) -> str:

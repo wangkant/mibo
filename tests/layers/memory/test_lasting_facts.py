@@ -152,20 +152,35 @@ def test_nothing_is_deleted_by_count(tmp_path: Path) -> None:
     assert len(store.facts()) == 250 and len(store.data["facts"]) == 250
 
 
-def test_at_1000_facts_memory_is_full_and_a_new_one_is_refused(tmp_path: Path) -> None:
+def test_past_1000_front_facts_the_least_worth_keeping_moves_to_the_background_and_at_5000_memory_is_full(
+        tmp_path: Path) -> None:
     agent = _character(tmp_path)
     store = agent.person_store
-    store.data["facts"] = [{"id": f"f{n:05d}", "kind": "other", "slot": "", "text": _words(n), "at": 1_764_000_000.0,
-                            "born": 1_764_000_000.0, "src": "fold", "imp": 3, "status": "active", "conv": "", "refs": []}
-                           for n in range(person.FULL)]
+    # Each said a little later than the one before: f00000 is the one said longest ago.
+    store.data["facts"] = [{"id": f"f{n:05d}", "kind": "other", "slot": "", "text": _words(n),
+                            "at": 1_764_000_000.0 + n, "born": 1_764_000_000.0, "src": "fold", "imp": 3,
+                            "status": "active", "conv": "", "refs": []} for n in range(person.FULL)]
     store.data["facts"][0]["slot"] = "home"
-    with pytest.raises(person.Full):
-        store.put_fact("other", "", _words(5000), time.time())
-    # The same words again are no new fact, and a new value in a kept one's slot takes its place.
-    store.put_fact("other", "", _words(7), time.time())
-    store.put_fact("other", "home", "住在闵行", time.time())
+    now = time.time()
+    put, _old = store.put_fact("other", "", _words(5000), now)
+    # Nothing is refused and nothing deleted: the fact said longest ago still holds, out of every reply's reach.
+    assert put["status"] == "active" and len(store.facts()) == person.FULL
+    assert [f["id"] for f in store.background()] == ["f00000"] and len(store.held()) == person.FULL + 1
+    # The same words again are no new fact, and a new value in a kept one's slot takes its place, a background one's too.
+    store.put_fact("other", "", _words(7), now)
+    store.put_fact("other", "home", "住在闵行", now)
     assert len(store.facts()) == person.FULL and "住在闵行" in [f["text"] for f in store.facts()]
-    # Settings › 记忆 says memory is full, and a 记住 or an add there is refused with the reason.
+    assert store.get("f00000")["status"] == "past"
+    view = personview.page_view(store)
+    assert view["full"] is False and [r["id"] for r in view["background"]] == ["f00001"]
+    # Front and background together hold KEPT_MAX: then memory is full, Settings › 记忆 says so, and a 记住 or an
+    # add there is refused with the reason.
+    store.data["facts"] += [{"id": f"b{n:05d}", "kind": "other", "slot": "", "text": _words(10_000 + n),
+                             "at": 1_764_000_000.0, "born": 1_764_000_000.0, "src": "fold", "imp": 3,
+                             "status": person.BACKGROUND, "conv": "", "refs": []}
+                            for n in range(person.KEPT_MAX - len(store.held()))]
+    with pytest.raises(person.Full):
+        store.put_fact("other", "", _words(6000), now)
     assert personview.page_view(store)["full"] is True
     assert agent._person_keep(dm.chat_key(CHAT)[1], "我对芒果过敏", "zh", "page") == ("full", [])
     assert agent._memory_reply("full", "zh") in chatlangs.spec("zh").replies["full"]

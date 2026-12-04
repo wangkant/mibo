@@ -147,7 +147,7 @@ class Retrieval:
             wanted[embeddings.text_key(text)] = text
         # The kept facts too, while memory is in use; a forgotten one's vector goes with this prune.
         if self.person_store.on:
-            for fact in self.person_store.facts():
+            for fact in self.person_store.held():
                 wanted[embeddings.text_key(fact["text"])] = fact["text"]
         cache.prune(model, set(wanted))
         # An empty input fails the whole batch it is in.

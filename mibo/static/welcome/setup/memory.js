@@ -47,7 +47,7 @@
     const addRow = el("div", "setup-memory-add-row");
     addRow.append(addField, addButton);
     const addRefused = refusedLine("setup-memory-add-refused");
-    // Memory is full (person.FULL): nothing new is kept until some items go, as ChatGPT tells it.
+    // Memory is full (person.KEPT_MAX): nothing new is kept until some items go, as ChatGPT tells it.
     const full = el("p", "setup-help", t.full);
     full.hidden = true;
     adding.append(addRow, addRefused, full);
@@ -58,6 +58,12 @@
     // 概括: the rest of what is kept about them, the talk's summary and topics every reply reads, the character's
     // notes for its finds and walks, and the preferences mentioned once; each changed or forgotten here.
     const talkBox = el("div", "setup-memory-groups");
+
+    // ---- What still holds and is out of every reply's reach until named (person.BACKGROUND): folded, with its
+    // count, each row with 移回.
+    const background = kit.fold("");
+    background.node.classList.add("setup-memory-background");
+    background.node.hidden = true;
 
     // ---- Export and import, folded.
     const more = kit.fold(t.moreTitle);
@@ -90,7 +96,7 @@
     const allButton = kit.button("setup-button-secondary setup-button-sm", t.allTitle, forgetAll);
     all.append(kit.optionRow(t.allTitle, t.allText, allButton).row);
     switches.hidden = adding.hidden = empty.hidden = more.node.hidden = all.hidden = true;
-    node.append(error, switches, adding, empty, groups, talkBox, more.node, all);
+    node.append(error, switches, adding, empty, groups, background.node, talkBox, more.node, all);
 
     function day(iso) {
       const when = new Date(`${iso}T00:00:00`);
@@ -103,7 +109,7 @@
 
     // One kept item: its words, the day it was kept and the way to its source, then rewrite and forget; or the
     // field while it is being rewritten.
-    function itemRow(item, when) {
+    function itemRow(item, when, front = false) {
       const row = el("div", "setup-memory-item");
       if (mem.editing === item.id) {
         const field = kit.input("setup-memory-input");
@@ -135,6 +141,10 @@
       words.append(meta);
       if (mem.open === item.id && mem.said[item.id]) words.append(quotes(mem.said[item.id]));
       const tools = el("div", "setup-memory-tools");
+      if (front) {
+        const back = kit.button("setup-button-secondary setup-button-sm", t.toFront, () => write("front", { id: item.id }, back));
+        tools.append(back);
+      }
       tools.append(
         kit.iconButton("setup-memory-icon", "pencil", t.edit, () => edit(item.id, item.text)),
         kit.iconButton("setup-memory-icon setup-memory-forget", "cross", t.forget, async () => {
@@ -355,10 +365,14 @@
       // An empty box would add a second gap of the section's between its neighbours.
       groups.replaceChildren(...cards);
       groups.hidden = !cards.length;
+      const behind = view.background || [];
+      background.summary.lastChild.textContent = paI18n.t("setup_memory.background", { n: behind.length });
+      background.body.replaceChildren(el("p", "setup-help", t.backgroundHint), ...behind.map((fact) => itemRow(fact, "", true)));
+      background.node.hidden = !behind.length;
       const rest = talkCards(view);
       talkBox.replaceChildren(...rest);
       talkBox.hidden = !rest.length;
-      const kept = view.facts.length + view.plans.length + rest.length;
+      const kept = view.facts.length + view.plans.length + rest.length + behind.length;
       switches.hidden = more.node.hidden = false;
       adding.hidden = !on;
       showRefused(addField, addRefused, mem.refused?.at === "add" ? mem.refused.text : "");

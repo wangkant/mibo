@@ -86,11 +86,19 @@ STATE_FILE = "memory_state.json"
 FORGET_NAMED = 3
 
 
+def _kept_card(old: str, new: str) -> dict:
+    """The question before a kept fact is changed to `new`, or with no `new` ended, on no words of theirs (asked.py,
+    kind "memory") in every interface language: the app's words, with the old words and the new quoted."""
+    from . import i18n
+    return {"type": "memory", **{code: {"title": i18n.t("ask.memoryChange", code, old=old, new=new) if new
+                                        else i18n.t("ask.memoryEnd", code, old=old)} for code in chatlangs.CODES}}
+
+
 def _forget_card(query: str, rows: list[dict], said: int, chats: int) -> dict:
     """The question before a forget (asked.py, kind "forget") in every interface language: the thing, the kept items
     it takes with the first FORGET_NAMED named, and how many sentences of how many chats."""
     from . import i18n
-    rows = sorted(rows, key=lambda r: r.get("status", "active") not in ("active", "open", "asked"))
+    rows = sorted(rows, key=lambda r: r.get("status", "active") not in ("active", person.BACKGROUND, "open", "asked"))
     card: dict = {"type": "forget"}
     for code in chatlangs.CODES:
         sep = personview.marks(code)[1]
@@ -208,7 +216,7 @@ class Memory:
         return [{"type": "memory", "update": uid, "saved": saved}] if saved else []
 
     def _tell_full(self, store, conv: str, room: bool) -> None:
-        """A fold had no room for something they said in the chat `conv` (person.FULL): one quiet 记忆已满 line there,
+        """A fold had no room for something they said in the chat `conv` (person.KEPT_MAX): one quiet 记忆已满 line there,
         as ChatGPT says "Memory full" under a reply with a way to manage it (help.openai.com, Memory FAQ), and not
         again until a fold has found room once more (`room`: there was some when it began) [own choice: once, so a
         full memory does not write a line after every fold]. With `conv` empty the fold kept all it was given."""
@@ -544,7 +552,7 @@ class Memory:
         lines = self._last_said(conv)
         if not lines:
             return say("forget_what")
-        rows = [r for r in store.facts() + store.plans("open", "asked")
+        rows = [r for r in store.held() + store.plans("open", "asked")
                 if set(r.get("refs") or ()) & {seq for seq, _t in lines}
                 or any(len(_focus_tokens(r["text"], "zh") & _focus_tokens(t, "zh")) >= 2
                        for _seq, t in lines)]
@@ -777,7 +785,7 @@ class Memory:
         secret, too long, words that read as instructions, kept already, a health detail they do not keep). Data
         only."""
         store = self.person_store
-        texts = {f["text"] for f in store.facts()}
+        texts = {f["text"] for f in store.held()}
         out = []
         for line in personsaid.pasted_lines(text):
             words = person.neutral(line)
@@ -875,6 +883,25 @@ class Memory:
         if row.get("kind"):
             self._tell_profile([row], now)
         return row
+
+    def _person_front(self, item_id: str) -> bool | None:
+        """移回 on a background fact in Settings › 记忆: in reach of every reply again, as if said now, the fact
+        least worth keeping moving out for it when the front is full; a preference is told to the profile again.
+        Whether it is front; None when it is no background fact."""
+        store, now = self.person_store, time.time()
+        row = store.get(item_id)
+        if row is None or row.get("status") != person.BACKGROUND:
+            return None
+        if not store.to_front(row, now):
+            return False
+        self._forgot("")
+        self._save_person()
+        out = [f for f in store.background() if f.get("moved") == now and f.get("kind") in person.PREFERENCE_KINDS]
+        if out:
+            self._untell_profile(out)
+        if row.get("kind") in person.PREFERENCE_KINDS:
+            self._tell_profile([row], now)
+        return True
 
     # ---- the page's own view of the store (dashboard.py) ----------------------
 

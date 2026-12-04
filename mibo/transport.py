@@ -13,22 +13,22 @@ request, and a keyless endpoint gets no Authorization header at all."""
 from __future__ import annotations
 
 import asyncio
+import functools
 import inspect
 import weakref
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 import httpx2
-import openai
-from openai.resources.chat.completions import AsyncCompletions
 
 from .endpoints import model_problem
+
+if TYPE_CHECKING:
+    import openai
 
 # Long keep-alive: turns are further apart than httpx's 5 s expiry.
 _LIMITS = httpx2.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=300.0)
 _OWN = {"openai-organization", "openai-project"}
-# What create() takes by name; everything else goes in extra_body.
-_NAMED = set(inspect.signature(AsyncCompletions.create).parameters) - {
-    "self", "extra_headers", "extra_query", "extra_body", "timeout"}
 _KEYLESS = "keyless"
 # Where a service states no Retry-After: this many times the SDK's own backoff (AsyncOpenAI below).
 WAIT_SCALE = 3
@@ -36,15 +36,27 @@ WAIT_SCALE = 3
 _clients: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
-class AsyncOpenAI(openai.AsyncOpenAI):
-    """The SDK's client under its own name (which its User-Agent carries), waiting three times its own backoff
-    (about 1.5 s, then 3 s) where a service says nothing of when to come back: OpenRouter's and DeepSeek's 429s
-    carry no Retry-After, and the SDK's half-second first wait spends both retries inside a two-second limit
-    window. A stated Retry-After is waited as it says."""
+@functools.cache
+def _sdk() -> tuple[type, frozenset]:
+    """(the client class, what create() takes by name), made at the first call: importing the SDK takes about a
+    second, two fifths of the app's start, and nothing needs it before the first request to a model."""
+    import openai
+    from openai.resources.chat.completions import AsyncCompletions
 
-    def _calculate_retry_timeout(self, remaining_retries, options, response_headers=None) -> float:
-        wait = super()._calculate_retry_timeout(remaining_retries, options, response_headers)
-        return wait if self._parse_retry_after_header(response_headers) else WAIT_SCALE * wait
+    class AsyncOpenAI(openai.AsyncOpenAI):
+        """The SDK's client under its own name (which its User-Agent carries), waiting three times its own backoff
+        (about 1.5 s, then 3 s) where a service says nothing of when to come back: OpenRouter's and DeepSeek's 429s
+        carry no Retry-After, and the SDK's half-second first wait spends both retries inside a two-second limit
+        window. A stated Retry-After is waited as it says."""
+
+        def _calculate_retry_timeout(self, remaining_retries, options, response_headers=None) -> float:
+            wait = super()._calculate_retry_timeout(remaining_retries, options, response_headers)
+            return wait if self._parse_retry_after_header(response_headers) else WAIT_SCALE * wait
+
+    # What create() takes by name; everything else goes in extra_body.
+    named = set(inspect.signature(AsyncCompletions.create).parameters) - {
+        "self", "extra_headers", "extra_query", "extra_body", "timeout"}
+    return AsyncOpenAI, frozenset(named)
 
 
 def _quiet(keyless: bool):
@@ -67,6 +79,8 @@ async def _account(response: httpx2.Response) -> None:
 def client(url: str, key: str, retries: int = 0) -> openai.AsyncOpenAI:
     """The client for `url` (a chat-completions or embeddings URL, as endpoints gives them) with `key`. It lives
     as long as its event loop: every caller on the loop shares its connections, so none closes it."""
+    import openai
+
     kept = _clients.setdefault(asyncio.get_running_loop(), {})
     slot = (url, key, retries)
     if slot not in kept:
@@ -75,7 +89,7 @@ def client(url: str, key: str, retries: int = 0) -> openai.AsyncOpenAI:
             parts = urlsplit(url)
             path = parts.path.removesuffix("/chat/completions").removesuffix("/embeddings")
             root = urlunsplit((parts.scheme, parts.netloc, path, "", ""))
-            base = kept[(url, key, 0)] = AsyncOpenAI(
+            base = kept[(url, key, 0)] = _sdk()[0](
                 base_url=root, api_key=key or _KEYLESS, max_retries=0,
                 default_query=dict(parse_qsl(parts.query)) or None,
                 http_client=openai.DefaultAsyncHttpxClient(limits=_LIMITS,
@@ -86,7 +100,8 @@ def client(url: str, key: str, retries: int = 0) -> openai.AsyncOpenAI:
 
 
 def args(payload: dict) -> dict:
-    named = {k: v for k, v in payload.items() if k in _NAMED}
-    rest = {k: v for k, v in payload.items() if k not in _NAMED}
+    takes = _sdk()[1]
+    named = {k: v for k, v in payload.items() if k in takes}
+    rest = {k: v for k, v in payload.items() if k not in takes}
     return {**named, "extra_body": rest} if rest else named
 

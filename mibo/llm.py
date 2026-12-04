@@ -12,8 +12,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import openai
-
 from . import abilities, context, modelcatalog, schedule_tool, spend, transport
 from .endpoints import (
     PROBLEMS,
@@ -161,6 +159,8 @@ def _error_text(e: BaseException) -> str:
     """The error's words, lowercased: the whole body only on a status about the account, the provider's message
     on a refused request (where Gemini says the key is wrong and Claude or DashScope that the balance is gone),
     and nothing of a 5xx body, which describes an outage."""
+    import openai
+
     if not isinstance(e, openai.APIStatusError):
         return str(e).lower()
     status = e.status_code
@@ -309,6 +309,8 @@ class ModelCalls:
         """One chat completion through the SDK: the answer's body as a dict, or the SDK's APIStatusError. A 400
         refusing a field (`thinking`, `max_tokens`, `temperature`, or `reasoning` off) is resent without it, and
         the endpoint's answer remembered; `retries` is the SDK's own (transport.client)."""
+        import openai
+
         self._apply_quirks(url, payload)
         model = str(payload.get("model") or "")
         asking = ("thinking" in payload
@@ -360,6 +362,8 @@ class ModelCalls:
         (`_refuses_tools`) or model spending is paused.
         `choice` "required": a call must be made, where the endpoint takes it; "none": no call may be, and an
         endpoint that refuses it is asked without tools."""
+        import openai
+
         if spend.paused_for(self, _call_purpose.get()):
             return None
         began = time.monotonic()
@@ -431,6 +435,8 @@ class ModelCalls:
         """Whether the endpoint refuses a tool in the plainest request: one message, one
         tool, no history. A turn's own request can be refused for what that turn carries
         (a malformed tool message), which says nothing of the endpoint."""
+        import openai
+
         payload = {"model": model, "max_tokens": 16, "tools": [abilities._TOOL],
                    "messages": [{"role": "user", "content": "hi"}]}
         try:
@@ -547,6 +553,8 @@ class ModelCalls:
         (`_retries`): throttling or an outage arms a cooldown and moves to a distinct fallback at once; a refused
         request gets one last try there; a key or account problem is said once and raised. Returns (what the call
         returned, the model that answered)."""
+        import openai
+
         cur_model = model
         # A model that was throttled or unreachable is skipped by every
         # caller while it cools down: a DM would otherwise sit through the

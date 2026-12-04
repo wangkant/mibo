@@ -200,6 +200,8 @@
     },
     "decline": "Nicht ausführen",
     "forget": "„{what}“ vergessen",
+    "memoryChange": "Die Erinnerung „{old}“ in „{new}“ ändern",
+    "memoryEnd": "Die Erinnerung „{old}“ als nicht mehr zutreffend markieren",
     "forgetKept_one": "{count} gespeicherter Eintrag: {items}",
     "forgetKept_other": "{count} gespeicherte Einträge: {items}",
     "forgetSaid_one": "{count} Satz aus deinen Chats ({chats})",
@@ -1207,6 +1209,9 @@
     "deleted": "Gelöscht",
     "deletedHint": "Was eine neuere Fassung ersetzt hat, was nicht mehr zutrifft und was Sie umgeschrieben haben, bleibt 30 Tage hier und lässt sich zurückholen. Was Sie vergessen lassen, steht nicht hier und kommt nicht zurück.",
     "full": "Das Gedächtnis ist voll. Neue Erinnerungen werden gespeichert, sobald Einträge gelöscht sind.",
+    "background": "Im Hintergrund ({n})",
+    "backgroundHint": "Trifft weiterhin zu, gehört aber nicht zu jeder Antwort: Es wird gelesen, wenn eine Nachricht es erwähnt. Wird das Gedächtnis groß, kommen die am seltensten erwähnten Einträge hierher; gelöscht wird nichts.",
+    "toFront": "Zurückholen",
     "why": {
       "replaced": "Durch eine neuere Fassung ersetzt",
       "ended": "Trifft nicht mehr zu",

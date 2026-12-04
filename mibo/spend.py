@@ -20,8 +20,6 @@ import logging
 import time
 from pathlib import Path
 
-import openai
-
 from . import modelcatalog, transport, usage
 from .endpoints import chat_completions_url
 from .storage import FileLock, atomic_write_text
@@ -259,6 +257,8 @@ def console_of(base: str) -> str:
 async def balance(values: dict, *, fresh: bool = False) -> dict | None:
     """The balance from the saved service's own endpoint, at most every BALANCE_EVERY_S;
     None where the service has no such endpoint or it did not answer."""
+    import openai
+
     base, key = values.get("LLM_BASE_URL", "").strip(), values.get("LLM_API_KEY", "")
     known = service_of(base)
     if not base or not key or known is None or known.key not in BALANCE:

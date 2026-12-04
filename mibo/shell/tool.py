@@ -499,6 +499,9 @@ async def use_file(agent, name: str, args: dict, lookups) -> str:
     out = outcome.get("out") or ""
     if outcome.get("pictures"):
         out += await _shown(agent, outcome["pictures"], lookups)
+    if op == "write":
+        # Where the app wrote it: under the folder as the app resolved it ("documents" is a name, not a place).
+        lookups.files.append(os.path.normpath(os.path.join(outcome.get("cwd") or folder, path)))
     _trace(lookups, said, call, (_past_bin(outcome.get("past_bin")) + chr(10) + out).lstrip(), "done", "0")
     return (f"{name} (working folder {outcome.get('cwd', '')})"
             + ("; they said yes in the chat first" if outcome.get("asked") else "") + ":\n" + _fence(out)

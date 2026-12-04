@@ -105,7 +105,9 @@ async def test_one_fold_tells_one_line_with_a_row_for_each_add_change_and_end_ea
 
 
 async def test_a_fold_with_no_room_says_memory_is_full_once_until_there_is_room_again(tmp_path, monkeypatch):
+    # Full is when the front and the background together hold all they may (person.KEPT_MAX).
     monkeypatch.setattr(person, "FULL", 2)
+    monkeypatch.setattr(person, "KEPT_MAX", 2)
     agent = _character(tmp_path)
     now = time.time()
     store = agent.person_store

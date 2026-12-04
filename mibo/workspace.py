@@ -804,7 +804,7 @@ class Workspace(ChatFinds):
         if (action not in PERSON_ACTIONS or len(item) > 64
                 # The talk's summary and the character's notes are longer than an item; their own limits say why.
                 or len(text) > (PERSON_PASTE_MAX if action in ("import_preview", "talk", "notes") else 400)
-                or (action in ("forget", "forget_chats", "edit", "restore", "undo") and not item)
+                or (action in ("forget", "forget_chats", "edit", "restore", "front", "undo") and not item)
                 or (action in ("edit", "add", "import_preview", "forget_topic") and not text.strip())
                 or (action == "settings" and not switches)
                 or (action == "undo" and not (type(row) is int and row >= 0))

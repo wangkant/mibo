@@ -22,7 +22,6 @@ from urllib.parse import urlsplit
 
 import httpcore
 import httpx
-import openai
 from httpcore._backends.auto import AutoBackend
 
 from .bilibili import BilibiliLinks, cap_cache, format_line
@@ -669,6 +668,8 @@ class ContentIngestion(BilibiliLinks):
     async def _describe_image_vision(self, url: str) -> str | None:
         """A picture read out by the OpenAI-compatible vision endpoint. None means the call failed and may
         succeed later; "" means no usable reading."""
+        import openai
+
         try:
             endpoint = f"{self.vision_base_url}/chat/completions"
             if ("images", endpoint, self.vision_model) in self._api_quirks:

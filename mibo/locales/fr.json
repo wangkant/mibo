@@ -202,6 +202,8 @@
     },
     "decline": "Ne pas le faire",
     "forget": "Oublier « {what} »",
+    "memoryChange": "Remplacer le souvenir « {old} » par « {new} »",
+    "memoryEnd": "Marquer le souvenir « {old} » comme n'étant plus vrai",
     "forgetKept_one": "{count} élément gardé : {items}",
     "forgetKept_many": "{count} éléments gardés : {items}",
     "forgetKept_other": "{count} éléments gardés : {items}",
@@ -1212,6 +1214,9 @@
     "deleted": "Supprimés",
     "deletedHint": "Ce qu'une version plus récente a remplacé, ce qui n'est plus vrai et ce que vous avez réécrit reste ici 30 jours pour pouvoir être récupéré. Ce que vous oubliez n'est pas ici et ne peut pas revenir.",
     "full": "La mémoire est pleine. De nouveaux souvenirs sont gardés une fois des éléments supprimés.",
+    "background": "En arrière-plan ({n})",
+    "backgroundHint": "Toujours vrais, mais absents de chaque réponse : ils sont lus quand un message les évoque. Quand la mémoire grandit, les éléments les moins évoqués passent ici ; rien n'est supprimé.",
+    "toFront": "Remettre",
     "why": {
       "replaced": "Remplacé par une version plus récente",
       "ended": "N'est plus vrai",

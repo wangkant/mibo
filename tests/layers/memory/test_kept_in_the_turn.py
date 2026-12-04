@@ -263,6 +263,110 @@ async def test_a_fold_under_way_drops_its_answer_when_the_turn_keeps_something(t
     assert agent._memory_gen("") == before + 1
 
 
+# ---- asked in the chat -----------------------------------------------------------------------------------------
+
+def _asking(agent: Agent, answer) -> list[dict]:
+    """The character's questions in the chat answered `answer`: each as it was asked, with what was kept then."""
+    asked = []
+
+    async def ask(conversation: str, card: dict, risk: str):
+        asked.append({"conversation": conversation, "card": card, "risk": risk, "then": _active(agent)})
+        return answer
+    agent.ask_in_chat = ask
+    return asked
+
+
+async def test_a_change_or_an_end_on_no_words_of_theirs_is_asked_in_the_chat_and_made_on_their_yes(tmp_path):
+    agent = _character(tmp_path)
+    store = agent.person_store
+    now = time.time()
+    job, _ = store.put_fact("life", "", "在一家银行做柜员", now - 86400)  # copy: voice
+    cold, _ = store.put_fact("health", "", "感冒了", now - 86400)  # copy: voice
+    before = _active(agent)
+    # A no, or no answer: nothing changes, and the model reads which.
+    for answer, why in ((False, "no"), (None, "unanswered")):
+        asked = _asking(agent, answer)
+        lookups = _turn("帮我想想下周怎么安排")  # copy: voice
+        assert await _use(agent, lookups, action="change", id=job["id"], words="在一家保险公司做理赔专员") == (  # copy: voice
+            f"(nothing changed: {memtool.REFUSED[why]})")
+        assert _active(agent) == before and lookups.kept == []
+    # The question is the app's own words in every interface language, the old words and the new quoted, and it
+    # is asked before anything changes.
+    (question,) = asked
+    assert question["conversation"] == CHAT and question["risk"] == "memory" and question["then"] == before
+    assert question["card"]["zh"]["title"] == "把记忆中的「在一家银行做柜员」改为「在一家保险公司做理赔专员」"
+    assert question["card"]["en"]["title"] == "Change the memory “在一家银行做柜员” to “在一家保险公司做理赔专员”"
+    # Their yes makes the change, in the old fact's kind.
+    asked = _asking(agent, True)
+    lookups = _turn("帮我想想下周怎么安排", seq=3)  # copy: voice
+    said = await _use(agent, lookups, action="change", id=job["id"], words="在一家保险公司做理赔专员")  # copy: voice
+    new = next(f for f in store.facts() if "保险" in f["text"])  # copy: voice
+    assert said.startswith(f'(kept: [{new["id"]}] "在一家保险公司做理赔专员", in place of "在一家银行做柜员"')
+    assert new["kind"] == "life" and new["src"] == "turn" and job["status"] == "past"
+    # One question a turn: a second fact in the same turn is not asked about.
+    assert await _use(agent, lookups, action="end", id=cold["id"]) == f"(nothing changed: {memtool.REFUSED['asked']})"
+    assert len(asked) == 1 and cold["status"] == "active"
+    # An end, named by its kept words, in a later turn.
+    later = _turn("今天好累", seq=5)  # copy: voice
+    assert (await _use(agent, later, action="end", id="感冒了")).startswith('(no longer true: "感冒了"')  # copy: voice
+    assert asked[1]["card"]["zh"]["title"] == "把记忆中的「感冒了」标为不再成立" and cold["status"] == "past"
+    # Told under the reply as every change of the turn is, and taken back the same way.
+    [item] = agent._tell_kept(lookups.kept)
+    assert [(r["op"], r["text"]) for r in item["saved"]] == [("change", "在一家保险公司做理赔专员")]
+    assert agent._person_undo(item["update"], 0)
+    assert _active(agent) == ["在一家银行做柜员"]
+
+
+async def test_nothing_is_asked_after_outside_material_about_a_fact_they_wrote_or_for_a_new_fact(tmp_path):
+    agent = _character(tmp_path)
+    store = agent.person_store
+    now = time.time()
+    job, _ = store.put_fact("life", "", "在一家银行做柜员", now - 86400)  # copy: voice
+    own, _ = store.put_fact("like", "", "喜欢喝美式", now - 86400, src="page")  # copy: voice
+    asked = _asking(agent, True)
+    # A page or a file read this turn: what it says of a kept fact is never put to them as the app's question.
+    lookups = _turn("帮我看看桌面上的简历有没有错别字")  # copy: voice
+    lookups.crossing.untyped.append("file")
+    for action, more in (("change", {"words": "在一家保险公司做理赔专员"}), ("end", {})):  # copy: voice
+        assert await _use(agent, lookups, action=action, id=job["id"], **more) == (
+            f"(nothing changed: {memtool.REFUSED['outside']})")
+    assert await _use(agent, lookups, action="end", id=job["id"], quote="我辞职了") == (  # copy: voice
+        f"(not kept: {memtool.REFUSED['quote']})")
+    lookups = _turn("帮我想想下周怎么安排", seq=3)  # copy: voice
+    # A preference they wrote themselves is theirs to change.
+    assert await _use(agent, lookups, action="end", id=own["id"]) == f"(nothing changed: {memtool.REFUSED['own']})"
+    # A new fact needs their words: it is never asked.
+    assert await _use(agent, lookups, action="add", words="在一家保险公司做理赔专员", kind="life") == (  # copy: voice
+        f"(not kept: {memtool.REFUSED['unquoted']})")
+    # What the gate keeps out of memory is not asked either, nor the words already kept.
+    assert await _use(agent, lookups, action="change", id=job["id"], words="银行卡密码是 482915") == (  # copy: voice
+        f"(nothing changed: {memtool.REFUSED['rule']})")
+    assert await _use(agent, lookups, action="change", id=job["id"], words="在一家银行做柜员") == (  # copy: voice
+        "(kept already: nothing changed)")
+    # A quote they did not type is refused as before and asks nothing; the model reads the way to the question.
+    assert await _use(agent, lookups, action="end", id=job["id"], quote="我辞职了") == (  # copy: voice
+        f"(not kept: {memtool.REFUSED['quote']}{memtool.UNQUOTED})")
+    # With no chat page to ask on, nothing changes.
+    agent.ask_in_chat = None
+    assert await _use(agent, lookups, action="end", id=job["id"]) == f"(nothing changed: {memtool.REFUSED['nowhere']})"
+    assert asked == [] and lookups.kept == [] and _active(agent) == sorted(["在一家银行做柜员", "喜欢喝美式"])
+
+
+async def test_what_they_point_at_in_the_characters_own_line_is_not_made_a_fact(tmp_path):
+    agent = _character(tmp_path)
+    user, conv = dm.chat_key(CHAT)
+    now = time.time()
+    report = "一、本周完成：登录页改版上线\n二、下周计划：结算页改版\n三、风险：支付接口不稳定"  # copy: voice
+    agent.chat_log.take(conv, [{"seq": 1, "t": now - 120, "text": "帮我写本周周报", "user_id": user, "name": ""},  # copy: voice
+                               {"seq": 2, "t": now - 60, "text": report, "user_id": "", "name": "小夏", "self": True}])
+    wish = "周报就按刚才这个格式，以后每周都这样写"  # copy: voice
+    # The format is the character's words: the model reads that a file of theirs is where it goes.
+    assert await _use(agent, _turn(wish, seq=3), action="add", kind="form", quote=wish,
+                      words="周报按这个格式写：一、本周完成 二、下周计划 三、风险，每周都这样写") == (  # copy: voice
+        f"(not kept: {memtool.REFUSED['yours']})")
+    assert agent.person_store.facts() == []
+
+
 # ---- through the page ------------------------------------------------------------------------------------------
 
 def test_the_turns_changes_are_one_line_under_its_reply_with_an_undo(app):
@@ -282,6 +386,27 @@ def test_the_turns_changes_are_one_line_under_its_reply_with_an_undo(app):
     # A turn that keeps nothing has no line.
     done = run_turn(app, "今天好累", say("早点休息。"))  # copy: voice
     assert all(m["role"] != "memory" for m in done.messages)
+
+
+def test_the_question_is_an_ordinary_message_in_the_chat_and_only_a_yes_changes_the_fact(app):
+    app.model.script(*[fail(500)] * 8, purpose="fold")
+    run_turn(app, "我在一家银行做柜员", call(memtool.NAME, action="add", words="在一家银行做柜员", kind="life",  # copy: voice
+                                         quote="我在一家银行做柜员"), say("好。"))  # copy: voice
+    change = call(memtool.NAME, action="change", id="在一家银行做柜员", words="在一家保险公司做理赔专员")  # copy: voice
+    declined = run_turn(app, "帮我想想下周怎么安排", change, say("先把周一的会准备好。"), cards="no")  # copy: voice
+    (question,) = declined.questions
+    # A plain message in the interface's language, English here: no card, no buttons.
+    assert question["ask"]["tier"] == "plain"
+    assert question["text"] == "Change the memory “在一家银行做柜员” to “在一家保险公司做理赔专员”. Go ahead?"
+    assert declined.result_of(declined.calls()[-1]["id"]) == f"(nothing changed: {memtool.REFUSED['no']})"
+    assert [f["text"] for f in app.get("/api/person").json()["facts"]] == ["在一家银行做柜员"]
+    assert all(m["role"] != "memory" for m in declined.messages)
+    done = run_turn(app, "再想想周二的", change, say("周二留给客户回访。"), cards="yes")  # copy: voice
+    assert done.result_of(done.calls()[-1]["id"]).startswith("(kept:")
+    line = done.messages[-1]
+    assert line["role"] == "memory" and [(r["op"], r["text"]) for r in line["saved"]] == [
+        ("change", "在一家保险公司做理赔专员")]
+    assert [f["text"] for f in app.get("/api/person").json()["facts"]] == ["在一家保险公司做理赔专员"]
 
 
 def test_a_temporary_chat_keeps_nothing_through_the_memory_tool(app):

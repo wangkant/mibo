@@ -73,10 +73,14 @@ def test_each_preference_group_keeps_its_bound_and_the_folds_least_used_give_way
               for n, words in enumerate(FOLDED)]
     dislikes = [store.put_fact("dislike", "", f"讨厌{words}", NOW, conv="c1")[0]
                 for words in ("香菜", "广告", "饭圈", "鬼片", "堵车")]
-    # Likes, forms and manners are one group: 21 of them, so the oldest the fold kept gives way.
+    # Likes, forms and manners are one group: 21 of them, so the oldest the fold kept gives way. It still holds:
+    # it moves to the background, and is not filed as no longer true.
     assert len([f for f in store.facts() if f["kind"] in ("like", "form", "manner")]) == person.PREFERENCES_MAX
-    assert folded[0]["status"] == "past" and folded[0]["why"] == "crowded"
+    assert folded[0]["status"] == person.BACKGROUND and "why" not in folded[0] and "until" not in folded[0]
     assert all(f["status"] == "active" for f in own + folded[1:] + dislikes)
+    # Said again, it is front, and the next least said gives way for it.
+    again, _old = store.put_fact("form", "", FOLDED[0], NOW + 30 * HOUR, conv="c2")
+    assert again is folded[0] and again["status"] == "active" and folded[1]["status"] == person.BACKGROUND
 
 
 # ---- the fold, through the page ------------------------------------------------------------------------------

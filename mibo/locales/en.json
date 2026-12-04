@@ -199,6 +199,8 @@
     },
     "decline": "Don't",
     "forget": "Forget “{what}”",
+    "memoryChange": "Change the memory “{old}” to “{new}”",
+    "memoryEnd": "Mark the memory “{old}” as no longer true",
     "forgetKept_one": "{count} kept item: {items}",
     "forgetKept_other": "{count} kept items: {items}",
     "forgetSaid_one": "{count} sentence of your chats ({chats})",
@@ -1207,6 +1209,9 @@
     "deleted": "Deleted",
     "deletedHint": "What a newer version replaced, what stopped being true and what you rewrote stays here for 30 days to bring back. What you forget is not here and cannot come back.",
     "full": "Memory is full. New memories are kept once some items are removed.",
+    "background": "In the background ({n})",
+    "backgroundHint": "Still true, but not part of every reply: read when a message mentions them. When memory grows large, the items mentioned least move here; nothing is deleted.",
+    "toFront": "Move back",
     "why": {
       "replaced": "Replaced by a newer version",
       "ended": "No longer true",
