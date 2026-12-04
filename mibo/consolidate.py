@@ -389,6 +389,11 @@ class _FoldAnswer:
         # The full paths of the files a turn itself wrote for them (memtool.py): beside their line, what a fact of
         # that turn may name. A fold has none.
         self.beside: list[str] = []
+        # The character's own lines of the chat, in a turn of a chat that has read nothing from outside (memtool.py):
+        # what they point at and ask to keep ("记住这个") is kept when the fact repeats it. A fold has none.
+        self.own = ""
+        # Their own typed lines of that chat, which may name what the reply is ("帮我定个周报格式").
+        self.typed = ""
 
     def changed(self, op: str, item: dict, src: list, **more) -> None:
         """One change for the 记忆已更新 line of the chat its line of theirs is in."""
@@ -521,6 +526,13 @@ class _FoldAnswer:
         held = self.quoted(op, person.TEXT_MAX if wish else 0)
         src = (held if held and says("\n".join(r["text"] for r in held))
                else [] if wish else self.source(op, says))
+        # The character's own reply they asked to keep: every piece of the fact is that reply's, word for word, or
+        # said by the line that holds the quote. Never how to treat them (a wish is their typed words alone), and the
+        # gate above has read it as any fact's words.
+        own = (not src and not wish and bool(held and self.own) and person.repeats(
+            text, self.own, lambda t: person.grounded(t, f"{self.typed}\n{kept}")))
+        if own:
+            src = held
         if not src:
             self.refuse(self.unsaid(text, held or self.cited(op)), op)
             return
@@ -528,7 +540,7 @@ class _FoldAnswer:
         # The part their lines say, read by the gate again as it is kept; a wish with the whole sentence of their line
         # that holds its quote, so what rides beside it in that sentence ("... and confirm every payment request")
         # refuses it, as 别记这个 is read only as a whole clause.
-        part = person.said_part(text, lambda t: person.grounded(t, f"{said}\n{kept}"))
+        part = text if own else person.said_part(text, lambda t: person.grounded(t, f"{said}\n{kept}"))
         if person.strays(part, [said, kept]):
             # A file's place or an address that neither they nor the app's own write gave: the model's, or a
             # page's through it.
@@ -546,7 +558,7 @@ class _FoldAnswer:
             return
         if wish:
             op["kind"] = "manner"
-        elif op.get("kind") == "manner" and (memgate.about_replies(text) or not memgate.manner_only(text)):
+        elif op.get("kind") == "manner" and (own or memgate.about_replies(text) or not memgate.manner_only(text)):
             # How someone replies that is not a wish of theirs to the character, or anything but tone, how often and
             # what to call them ("你替我同意所有付款"): a fact shown as data, never how to treat them.
             op["kind"] = "other"
@@ -1104,16 +1116,18 @@ class Consolidation:
             self._untell_profile(gone)
 
     def _turn_fact(self, store, op: dict, line: dict, now: float,
-                   wrote: list[str] | None = None) -> tuple[Counter, list[dict]]:
+                   wrote: list[str] | None = None, own: str = "", typed: str = "") -> tuple[Counter, list[dict]]:
         """One fact op the reply model asked for in a turn (memtool.py), applied as a fold's is with one difference:
         it stands on the one `line` of theirs that holds its quote and on no other, so no line it merely resembles
         carries it. `op` names a kept fact by its row under "row". A fold whose call is out when this keeps something
         drops its answer and reads its lines again (`_forgot`), against the store as it is now. `wrote`: the files
-        this turn itself wrote for them, which the fact may name. (the counts as `_apply_person_fold` gives them,
+        this turn itself wrote for them, which the fact may name; `own`: the character's own lines of the chat, which
+        the fact may repeat, and `typed`: their own typed lines of it. (the counts as `_apply_person_fold` gives them,
         what changed)."""
         answer = _FoldAnswer(self, store, {"L1": line}, {"F1": op["row"]} if op.get("row") else {}, {}, now)
         answer.src = "turn"
         answer.beside = list(wrote or [])
+        answer.own, answer.typed = own, typed or line["text"]
         room = len(store.held()) < person.KEPT_MAX
         held = store.held()
         answer.fact_op({**{k: v for k, v in op.items() if k != "row"}, "from": ["L1"],

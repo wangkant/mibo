@@ -16,7 +16,7 @@ from PIL import Image
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
-from mibo.shell import checkpoint, filejob, office
+from mibo.shell import checkpoint, filejob, office, posixplaces
 from mibo.shell import files as file_tools
 from mibo.shell.grants import DIRS_ENV, Grants
 
@@ -162,6 +162,11 @@ def test_a_picture_outside_the_places_read_file_reads_freely_waits_for_its_folde
     # A stand-in profile on Windows' own drive: the folder beside it is no open place.
     for name, value in (("USERPROFILE", profile), ("HOME", profile), ("SystemDrive", tmp_path.drive)):
         monkeypatch.setenv(name, str(value))
+    # Off Windows the folder beside it is closed the same way (posixplaces.py), once the tests' own folder is not
+    # counted as what it also is there: inside a temporary folder, which is open, and on a Mac inside /private.
+    monkeypatch.delenv("TMPDIR", raising=False)
+    monkeypatch.setattr(posixplaces, "TEMPS", ())
+    monkeypatch.setattr(posixplaces, "_SYSTEM_PLACES", tuple(p for p in posixplaces._SYSTEM_PLACES if p != "/private"))
     monkeypatch.setenv(DIRS_ENV, os.pathsep)
     grants = Grants(profile / "mibo" / "runtime" / "desktop", profile / "mibo")
     data, why = filejob._picture(str(elsewhere / "plan.png"), str(profile), grants)

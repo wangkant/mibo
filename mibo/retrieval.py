@@ -5,7 +5,7 @@ import asyncio
 import logging
 import re
 import time
-from datetime import timedelta, timezone
+from datetime import tzinfo
 
 from . import channels, embeddings, ranking, transport
 from .endpoints import embedding_endpoint
@@ -172,11 +172,12 @@ class Retrieval:
     # ---- memory: what a reply recalls --------------------------------------
 
     @staticmethod
-    def _prompt_tz() -> timezone:
+    def _prompt_tz() -> tzinfo:
         """The zone of the prompt's "Current local time", so a date and a
-        time word mean the same day the model is told it is."""
-        from .textproc import _env_tz_offset
-        return timezone(timedelta(hours=_env_tz_offset()))
+        time word mean the same day the model is told it is; with the zone's
+        own rules for an instant in another season (textproc._env_tz)."""
+        from .textproc import _env_tz
+        return _env_tz()
 
     def _looked_up(self, ids: list[str]) -> list[dict]:
         """The kept items a turn's searches handed the model, as the row under the reply lists them ({id, text}, the

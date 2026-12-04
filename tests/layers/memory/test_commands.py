@@ -186,3 +186,21 @@ async def test_a_forget_whose_words_span_sentences_leaves_none_of_them_in_the_ch
     held = [row["content"] for row in agent.dm_history[reader] if row["role"] == CHECKPOINT]
     for text in [*held, _mark(tmp_path, "p1").get("text", "")]:
         assert not {"Ana", "violin", "Porto"} & set(text.replace(".", " ").split())
+
+
+@pytest.mark.parametrize("said, code", [
+    ("记住这个", "zh"), ("记住这个格式", "zh"), ("帮我记住刚才这个格式", "zh"), ("記住這個", "zh_TW"), ("remember this", "en"),  # copy: voice
+    ("remember this format", "en"), ("これを覚えて", "ja"), ("이거 기억해", "ko"), ("merk dir das Format", "de")])
+def test_a_remember_that_only_points_at_the_chat_is_the_reply_models_to_keep(tmp_path: Path, said: str, code: str):
+    """Its words alone ("这个") say nothing in a later chat, and the code that runs a command does not read the chat:
+    it is conversation, and the reply model keeps what is pointed at with the memory tool."""
+    agent = _character(tmp_path, "小夏", code)
+    assert agent._parse_memory_command(said) is None
+
+
+@pytest.mark.parametrize("said, code", [
+    ("记住我喜欢喝茶", "zh"), ("记住我不喜欢这个牌子的咖啡", "zh"), ("记住这周五我要考试", "zh"),  # copy: voice
+    ("remember that I like tea", "en"), ("remember it is my birthday tomorrow", "en")])
+def test_a_remember_that_says_something_is_still_kept_as_they_said_it(tmp_path: Path, said: str, code: str):
+    agent = _character(tmp_path, "小夏", code)
+    assert agent._parse_memory_command(said)[0] == "remember"

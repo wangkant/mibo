@@ -10,6 +10,11 @@ protected places, and so are the files of tool results the app keeps whole
 (spill.py), to reads; folders elsewhere on the system drive are granted from a
 question in the chat or in Settings. Any is set to read only or taken back in
 Settings, the person's own folders too, and that holds until they grant it again.
+
+On macOS and Linux there is no system drive: the profile, the mounted volumes
+and the temporary folders are open, everything else is used by grant, a
+profile's Library is other programs' data as AppData is, and the system's own
+trees are the system's (posixplaces.py).
 """
 from __future__ import annotations
 
@@ -23,7 +28,10 @@ from pathlib import Path
 
 from .. import spill
 from ..storage import atomic_write_text
+from . import posixplaces
 from .pstables import OPEN_RISKY
+
+WINDOWS = sys.platform == "win32"
 
 # What runs when it is opened (and a .pth, which every start of its Python loads): a file of these replaced is a
 # program changed.
@@ -38,9 +46,13 @@ LOG_KEPT = 500
 SECRET_NAMES = (".env", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "wallet.dat", "credentials", ".git-credentials",
                 ".netrc", "_netrc", ".npmrc", ".pypirc", "login data", "cookies", "key3.db", "key4.db", "logins.json",
                 "local state", "web data", "state.vscdb", ".credentials.json", "credentials.json", ".vault-token",
-                "cert9.db", "places.sqlite")
-SECRET_SUFFIXES = (".pem", ".key", ".pfx", ".p12", ".ppk", ".kdbx", ".kdb", ".keychain", ".gpg", ".asc", ".jks",
-                   ".keystore", ".ovpn", ".rdp", ".1pux", ".opvault", ".psafe3")
+                "cert9.db", "places.sqlite", "cookies.sqlite", "cookies.binarycookies")
+# What such a file's name begins with. krb5cc_: a Kerberos ticket cache, by default /tmp/krb5cc_<uid> (MIT Kerberos,
+# krb5.conf, default_ccache_name).
+SECRET_STARTS = (".env", "id_rsa", "id_ed25519", "id_ecdsa", "krb5cc_")
+# .keychain-db: a keychain's file since macOS 10.12 (login.keychain-db).
+SECRET_SUFFIXES = (".pem", ".key", ".pfx", ".p12", ".ppk", ".kdbx", ".kdb", ".keychain", ".keychain-db", ".gpg",
+                   ".asc", ".jks", ".keystore", ".ovpn", ".rdp", ".1pux", ".opvault", ".psafe3")
 # Folders that hold keys, tokens and sign-ins wherever they are: under any root and at any depth (a backup of a
 # profile, another drive, a WSL export, another user's profile), by their parts as `norm` folds them.
 SECRET_DIRS = ((".ssh",), (".aws",), (".gnupg",), (".kube",), (".docker",), (".azure",), (".claude",), (".codex",),
@@ -249,8 +261,10 @@ class Places:
         self.package = norm(Path(__file__).resolve().parents[1])
         self.python = norm(sys.prefix)
         self.profile = norm(profile)
-        self.appdata = norm(os.path.join(profile, "AppData"))
+        self.appdata = norm(os.path.join(profile, "AppData" if WINDOWS else "Library"))
         self.temp = norm(temp) if temp else ""
+        # Off Windows, the temporary folders: open like the profile, which holds Windows' own (posixplaces.TEMPS).
+        self.temps = [] if WINDOWS else sorted({norm(p) for p in (*posixplaces.TEMPS, env.get("TMPDIR") or "") if p})
         self.windows = norm(system_root)
         self.programs = [norm(p) for p in {env.get("ProgramFiles"), env.get("ProgramFiles(x86)"), env.get("ProgramW6432"),
                                            env.get("ProgramData")} if p]
@@ -293,17 +307,25 @@ class Places:
         # The temporary folder is inside AppData and is no program's data: a place in it is judged by what follows it.
         if self.temp and under(path, self.temp):
             parts = parts[len(parts_of(self.temp)):]
+        # Other programs' data: AppData by its name wherever it is; off Windows a profile's Library too.
+        top = holds(parts, ("appdata",))
+        if top < 0 and not WINDOWS:
+            top = posixplaces.library(parts, parts_of(self.profile))
         if not write and names and not self.secret(path, parts, SECRET_DIRS[:-1]):
             if any(holds(parts, run) >= 0 for run in FINDABLE):
                 return ""
-            top = holds(parts, ("appdata",))
             if names == "look" and top >= 0 and len(parts) - top <= APPDATA_LOOK and not os.path.isfile(path):
                 return ""
-        if write and holds(parts, ("appdata",)) >= 0 and not any(holds(parts, d) >= 0 for d in SECRET_DIRS[:-1]):
+        if write and top >= 0 and not any(holds(parts, d) >= 0 for d in SECRET_DIRS[:-1]) and (
+                WINDOWS or not self.secret(path, parts, SECRET_DIRS[:-1])):
             return "system"
-        if self.secret(path, parts):
+        if self.secret(path, parts) or top >= 0:
+            return "secrets"
+        if not WINDOWS and posixplaces.secret(path):
             return "secrets"
         if write and self.runs_later(path, receives):
+            return "system"
+        if not WINDOWS and write and posixplaces.system(path, self.profile, self.temps):
             return "system"
         return ""
 
@@ -316,8 +338,7 @@ class Places:
             return True
         if any(parts[i] in PROFILE_TOPS and parts[i + 2].startswith(".") for i in range(len(parts) - 2)):
             return True
-        if name in SECRET_NAMES or name.startswith((".env", "id_rsa", "id_ed25519", "id_ecdsa")) or name.endswith(
-                SECRET_SUFFIXES):
+        if name in SECRET_NAMES or name.startswith(SECRET_STARTS) or name.endswith(SECRET_SUFFIXES):
             return True
         return len(parts) >= 2 and parts[-2:] == [".git", "config"] and git_credentials(path)
 
@@ -331,7 +352,8 @@ class Places:
         unc = path.startswith("\\\\")
         if not receives:
             tree = next((run for run in TREES if holds(parts[:-1], run) >= 0), None)
-            if tree or (not unc and len(parts) > 2 and parts[1] == "windows") or os.path.dirname(path) in self.path_dirs:
+            if tree or (WINDOWS and not unc and len(parts) > 2 and parts[1] == "windows") or (
+                    os.path.dirname(path) in self.path_dirs):
                 return "it changes a program's or Windows' own files"
             return ""
         hit = next((run for run in RUNS_PLACES if holds(parts[:-1] if len(run) == 1 else parts, run) >= 0), None)
@@ -341,9 +363,14 @@ class Places:
             return f"{parts[-1]} runs when a shell, PowerShell, Git, pip or a drive starts"
         if len(parts) > 2 and parts[-1] in ACTIVATE and parts[-2] in ("scripts", "bin"):
             return "a virtual environment runs it each time it is activated"
-        if len(parts) <= (3 if unc else 2):
+        if not WINDOWS:
+            # No drive's root and no Windows folder here: launchd's, the desktop's, systemd's and cron's places.
+            later = posixplaces.runs_later(parts)
+            if later:
+                return later
+        elif len(parts) <= (3 if unc else 2):
             return "a drive's root runs what is written there when the drive is opened"
-        if not unc and parts[1] == "windows":
+        elif not unc and parts[1] == "windows":
             return "Windows' own folder runs what is written there"
         if any(under(path, p) for p in self.startup) or os.path.dirname(path) in self.path_dirs:
             return "a folder on PATH or PowerShell's own profile runs what is written there"
@@ -357,7 +384,7 @@ class Places:
         """Why this `norm`ed folder cannot be granted ("missing", "root", "app", "secrets", "system", "wide"), or ""."""
         if not os.path.isdir(path):
             return "missing"
-        if os.path.dirname(path.rstrip("\\/")) == path.rstrip("\\/") or len(path.rstrip("\\/")) <= 3:
+        if os.path.dirname(path.rstrip("\\/")) == path.rstrip("\\/") or len(path.rstrip("\\/")) <= (3 if WINDOWS else 0):
             return "root"
         why = self.blocked(path, True) or ("system" if any(under(path, p) for p in [self.windows, *self.programs])
                                            else "")
@@ -429,6 +456,10 @@ class Grants:
         places = self.places
         if not write and under(path, places.spill) and path != places.spill:
             return True
+        if not WINDOWS:
+            # No path is under a Windows drive here, which left every place open: the profile, a mounted volume
+            # (the other drives) and the temporary folders are.
+            return posixplaces.open_place(path, places.profile, places.temps) and not self.held_back(path, write)
         return (under(path, places.profile) or not under(path, places.drive)) and not self.held_back(path, write)
 
     def root_of(self, path: str) -> str:

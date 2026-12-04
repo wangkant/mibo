@@ -31,6 +31,7 @@ import contextlib
 import html
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -40,7 +41,7 @@ import typing
 from pathlib import Path
 
 from . import confine, guards
-from .grants import SECRET_NAMES, SECRET_SUFFIXES
+from .grants import SECRET_NAMES, SECRET_STARTS, SECRET_SUFFIXES
 
 
 def _windows() -> str:
@@ -52,6 +53,12 @@ POWERSHELL = os.path.join(_windows(), r"System32\WindowsPowerShell\v1.0\powershe
 # Seconds a command may run, unless the tool asks for less.
 TIME_LIMIT_S = 60
 TIME_MAX_S = 300
+# How long a PowerShell just started may take before its first answer (a command's own first line, the parser's
+# first parse): it loads PowerShell and compiles its types first, and on a busy computer that alone has taken
+# more than read.READ_TIMEOUT_S. Not part of a command's own time (TIME_LIMIT_S), which is counted from the
+# command's first line, as subprocess.run counts its timeout once the child is started (CPython, subprocess.py:
+# Popen, then communicate(input, timeout=timeout)). [own choice: 90, the cap the parser's start already had]
+START_TIMEOUT_S = 90
 # Characters of output kept: the head and the tail of what is longer, cut between lines; of error text.
 OUTPUT_HEAD = 9000
 OUTPUT_TAIL = 3000
@@ -338,7 +345,7 @@ _PART = r"[^\s\\/\"'<>|*?]"
 _END = r"(?=$|[\s\"'<>|,;:)\]])"
 _WORDS = "(?:" + "|".join(re.escape(n) for n in SECRET_NAMES if not re.search(r"[._]", n)) + ")"
 _KEY = (rf"(?:{'|'.join(re.escape(n) for n in SECRET_NAMES if re.search(r'[._]', n))}"
-        rf"|(?:\.env|id_rsa|id_ed25519|id_ecdsa){_PART}*|{_PART}*(?:{'|'.join(map(re.escape, SECRET_SUFFIXES))}))")
+        rf"|(?:{'|'.join(map(re.escape, SECRET_STARTS))}){_PART}*|{_PART}*(?:{'|'.join(map(re.escape, SECRET_SUFFIXES))}))")
 SECRET_PATH = re.compile(rf"(?<![^\s\"'(\[<>|=,;])(?:{_PART}*[\\/])*{_KEY}{_END}|(?:{_PART}*[\\/])+{_WORDS}{_END}"
                          rf"|(?:^|(?<=\d))(?P<lead>[ \t]*){_WORDS}[ \t]*$", re.IGNORECASE | re.MULTILINE)
 HIDDEN = "[hidden: key file]"
@@ -417,23 +424,22 @@ class Spare:
         process.boot.start()
         return process, job
 
-    def warm(self) -> None:
-        """One is waiting under each of the two usual tokens from now on, started if none is; one that cannot be
-        started is tried again when a command needs it."""
+    def warm(self, kinds: tuple = ("read", "change")) -> None:
+        """One is waiting under each of `kinds` (the two usual tokens) from now on, started if none is; one that
+        cannot be started is tried again when a command needs it."""
         with self.lock:
-            for kind in ("read", "change"):
+            for kind in kinds:
                 if kind not in self.waiting or self.waiting[kind][0].poll() is not None:
                     with contextlib.suppress(confine.Unconfined):
                         self.waiting[kind] = self._start(kind)
 
     def take(self, tier: str, online: bool = False) -> tuple[confine.Process, confine.Job]:
-        """The one waiting under the token of `tier` and `online` (or a new one when none is), its job set to the
-        tier's limits, and another started to wait in its place. Unconfined when none can be."""
+        """The one waiting under the token of `tier` and `online`, or a new one when none is. The one to wait in
+        its place is started by `run` once this one runs its command (`warm`): started here, the two would load
+        PowerShell at the same time and the command would wait for both. Unconfined when none can be."""
         kind = self.kind(tier, online)
         with self.lock:
             taken = self.waiting.pop(kind, None)
-            with contextlib.suppress(confine.Unconfined):
-                self.waiting[kind] = self._start(kind)
         if taken is not None and taken[0].poll() is not None:
             taken[0].clean()
             taken[1].close()
@@ -509,10 +515,14 @@ def errors_of(raw: bytes) -> str:
 def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path | None = None,
         limit_s: float = TIME_LIMIT_S, stop: threading.Event | None = None, progress: dict | None = None) -> dict:
     """Runs `command` in `cwd` under the limits of `tier` (confine.TIERS, as acts.tier read it) and of `online` (read
-    as using the network), with the app's `home` and the guarded places (guards.py) denied to it: {"code", "out", "err", "clipped", "timed_out", "stopped", "seconds", "recycled", "unbinned"}. `stop` set from
-    another thread ends the whole tree at once; `progress` gets the last line printed as it runs; `recycled` lists
-    what Remove-Item moved to the Recycle Bin, `unbinned` what it was given that Windows would not move there and
-    left as it was. confine.Unconfined, with nothing run, when the limits cannot be set."""
+    as using the network), with the app's `home` and the guarded places (guards.py) denied to it: {"code", "out",
+    "err", "clipped", "timed_out", "unready", "stopped", "seconds", "recycled", "unbinned"}. `limit_s` and
+    `seconds` are the command's own time, from the first line of its script: the time its PowerShell takes to be
+    ready is not in them and has its own cap (START_TIMEOUT_S), past which nothing of the command has run and
+    `unready` says so. `stop` set from another thread ends the whole tree at once, ready or not; `progress` gets
+    the last line printed as it runs; `recycled` lists what Remove-Item moved to the Recycle Bin, `unbinned` what
+    it was given that Windows would not move there and left as it was. confine.Unconfined, with nothing run, when
+    the limits cannot be set."""
     if home is not None:
         guards.keeper(home).ready()
     process, job = SPARE.take(tier, online)
@@ -523,23 +533,40 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
         logs.append(log)
     bin_log, nobin_log = logs
     quoted = _quoted(cwd)
-    # It moves into `cwd` first, and runs nothing anywhere else when that is gone.
-    script = (f"$__bin = {_quoted(bin_log)}\n$__nobin = {_quoted(nobin_log)}\n"
+    # The script's first line is a mark of this run's own, which the reader takes out: the command's time starts
+    # there. Then it moves into `cwd`, and runs nothing anywhere else when that is gone.
+    mark = "mibo-begun-" + secrets.token_hex(8)
+    script = (f"$__out.WriteLine('{mark}')\n$__bin = {_quoted(bin_log)}\n$__nobin = {_quoted(nobin_log)}\n"
               f"try {{ Set-Location -LiteralPath {quoted} -ErrorAction Stop }} catch {{ $__err.WriteLine($_); exit 1 }}\n"
               f"[Environment]::CurrentDirectory = {quoted}\n" + WRAP.format(command=command))
-    started = time.monotonic()
-    # One line, then stdin is closed: what the command reads from stdin ends there, as it did with no stdin.
-    process.boot.join()
-    # A stop set before the command is handed over: the process gets an empty line and runs nothing.
-    stopped = stop is not None and stop.is_set()
-    process.stdin.write((b"" if stopped else base64.b64encode(script.encode("utf-8"))) + b"\n")
-    process.stdin.close()
+    taken = time.monotonic()
+    kind = SPARE.kind(tier, online)
     kept = _Kept()
     err: list[bytes] = []
+    began: list[float] = []
+    unhanded: list[bool] = []
+
+    def hand() -> None:
+        # One line, then stdin is closed: what the command reads from stdin ends there, as it did with no stdin.
+        # Off this thread: a PowerShell still loading reads the line only once it is ready, and the loop below
+        # must see a stop or the cap meanwhile. The pipe is gone when the loop has ended it first.
+        process.boot.join()
+        # A stop set before the command is handed over: the process gets an empty line and runs nothing.
+        unhanded.append(stop is not None and stop.is_set())
+        with contextlib.suppress(OSError):
+            process.stdin.write((b"" if unhanded[0] else base64.b64encode(script.encode("utf-8"))) + b"\n")
+        with contextlib.suppress(OSError):
+            process.stdin.close()
 
     def drain() -> None:
         for raw in iter(process.stdout.readline, b""):
-            kept.add(hide_secret_names(_line(raw.rstrip(b"\r\n"))))
+            line = _line(raw.rstrip(b"\r\n"))
+            if not began and line == mark:
+                began.append(time.monotonic())
+                # The next PowerShell is made ready now, while this one runs, and not beside its start.
+                SPARE.warm((kind,))
+                continue
+            kept.add(hide_secret_names(line))
             if progress is not None:
                 progress["last"] = kept.last
 
@@ -548,15 +575,20 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
             if sum(map(len, err)) < 200_000:
                 err.append(chunk)
 
+    hander = threading.Thread(target=hand, daemon=True)
+    hander.start()
     reader = threading.Thread(target=drain, daemon=True)
     reader.start()
     err_reader = threading.Thread(target=drain_err, daemon=True)
     err_reader.start()
-    timed_out = False
-    swept = started
+    timed_out = unready = stopped = False
+    swept = taken
     while process.poll() is None:
-        if time.monotonic() - started > limit_s:
+        now = time.monotonic()
+        if began and now - began[0] > limit_s:
             timed_out = True
+        elif not began and now - taken > START_TIMEOUT_S:
+            unready = True
         elif stop is not None and stop.is_set():
             stopped = True
         else:
@@ -569,10 +601,15 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
         job.end()
         break
     process.wait()
+    ended = time.monotonic()
     confine.strays()
+    hander.join(5)
     reader.join(5)
     err_reader.join(5)
     job.close()
+    # One that never ran its command (given up at the cap, stopped first, or gone on its own) left none waiting.
+    if not began:
+        SPARE.warm((kind,))
     process.clean()
     # A pipe still held by a program it opened is left to that program.
     for stream, drained in ((process.stdout, reader), (process.stderr, err_reader)):
@@ -582,8 +619,9 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     for log in logs:
         os.unlink(log)
     return {"code": process.returncode, "out": kept.text(), "err": hide_secret_names(errors_of(b"".join(err))),
-            "clipped": bool(kept.dropped), "timed_out": timed_out, "stopped": stopped,
-            "seconds": round(time.monotonic() - started, 1), "recycled": recycled, "unbinned": unbinned}
+            "clipped": bool(kept.dropped), "timed_out": timed_out, "unready": unready,
+            "stopped": stopped or any(unhanded), "seconds": round(max(ended - began[0], 0.0), 1) if began else 0.0,
+            "recycled": recycled, "unbinned": unbinned}
 
 
 def listing(path: str, most: int = 2000) -> dict:

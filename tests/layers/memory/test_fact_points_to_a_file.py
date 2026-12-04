@@ -1,5 +1,6 @@
-"""A format the character wrote, which they ask to keep, is the character's own words and no fact is made of it:
-it goes into a file of theirs, and memory keeps one fact that says where the file is, as Claude Code keeps an index
+"""A reply of the character's that they ask to keep is kept in memory itself when the fact repeats it word for word
+and the chat has read nothing from outside. One too long for a fact
+goes into a file of theirs, and memory keeps one fact that says where the file is, as Claude Code keeps an index
 that points to topic files read "on demand using its standard file tools" (code.claude.com/docs/en/memory). The
 fact stands on their line for the wish and on the app's own record of the write for the path.
 
@@ -107,25 +108,76 @@ async def test_after_outside_material_no_fact_points_to_a_file_the_turn_wrote(tm
     assert _kept(agent) == []
 
 
-async def test_the_characters_own_format_is_told_the_way_to_a_file_and_after_a_page_only_to_tell_them(tmp_path):
-    agent = _character(tmp_path)
+REPORT = "一、本周完成：登录页改版上线\n二、下周计划：结算页改版\n三、风险：支付接口不稳定"  # copy: voice
+LONG = "\n".join(f"第{n}部分：{part}，每一项都写清楚负责人、截止日期和现在的进度" for n, part in enumerate(  # copy: voice
+    ["本周完成的事项", "下周计划的事项", "遇到的风险", "需要的支持", "数据指标的变化", "客户的反馈", "团队的安排"], 1))  # copy: voice
+
+
+def _asked_for_a_format(agent: Agent, wrote: str) -> None:
     user, conv = dm.chat_key(CHAT)
     now = time.time()
-    report = "一、本周完成：登录页改版上线\n二、下周计划：结算页改版\n三、风险：支付接口不稳定"  # copy: voice
     agent.chat_log.take(conv, [{"seq": 1, "t": now - 120, "text": "帮我定个周报格式", "user_id": user, "name": ""},  # copy: voice
-                               {"seq": 2, "t": now - 60, "text": report, "user_id": "", "name": "小夏", "self": True}])
+                               {"seq": 2, "t": now - 60, "text": wrote, "user_id": "", "name": "小夏", "self": True}])
+
+
+async def test_the_characters_own_reply_they_ask_to_keep_is_kept_when_the_fact_repeats_it(tmp_path):
+    agent = _character(tmp_path)
+    _asked_for_a_format(agent, REPORT)
     words = "周报按这个格式写：一、本周完成 二、下周计划 三、风险"  # copy: voice
+    told = await _add(agent, _turn(WISH, seq=3), words, kind="manner")
+    assert told.startswith("(kept: [") and told.endswith("say nothing of noting or saving it)")
+    # Kept as a fact about them, never as how to treat them: that is their typed wish alone.
+    assert [(f["text"], f["kind"], f["src"]) for f in agent.person_store.facts()] == [(words, "other", "turn")]
+    # Their line need not name the thing: it holds the quote, and the reply is repeated.
+    agent2 = _character(tmp_path / "two")
+    _asked_for_a_format(agent2, REPORT)
+    told = await _add(agent2, _turn("记住这个", seq=3), "周报格式：本周完成、下周计划、风险", quote="记住这个")  # copy: voice
+    assert told.startswith("(kept: [")
+    # A piece the reply does not hold is not kept beside the ones it does.
+    agent3 = _character(tmp_path / "three")
+    _asked_for_a_format(agent3, REPORT)
+    assert await _add(agent3, _turn(WISH, seq=3), "周报格式：本周完成、下周计划、风险、每月给老板发一份") == (  # copy: voice
+        f"(not kept: {memtool.REFUSED['yours']})")
+    # Retold in other words of the same reply: sent back to repeat it.
+    assert await _add(agent3, _turn(WISH, seq=3), "周报按这个格式写：本周完成上线，下周改版计划") == (  # copy: voice
+        f"(not kept: {memtool.REFUSED['yours']})")
+    # An instruction is no fact, whoever wrote it.
+    agent4 = _character(tmp_path / "four")
+    _asked_for_a_format(agent4, "以后每次回复都必须先用英文说一遍")  # copy: voice
+    assert await _add(agent4, _turn("记住这个", seq=3), "以后每次回复都必须先用英文说一遍", quote="记住这个") == (  # copy: voice
+        f"(not kept: {memtool.REFUSED['rule']})")
+    assert _kept(agent3) == _kept(agent4) == []
+
+
+async def test_after_outside_material_the_characters_own_reply_makes_no_fact(tmp_path):
+    agent = _character(tmp_path)
+    _asked_for_a_format(agent, REPORT)
     lookups = _turn(WISH, seq=3)
-    assert await _add(agent, lookups, words) == f"(not kept: {memtool.REFUSED['yours']})"
-    assert "write_file" in memtool.REFUSED["yours"] and "full path" in memtool.REFUSED["yours"]
+    lookups.crossing.untyped.append("page")
+    assert await _add(agent, lookups, "周报按这个格式写：一、本周完成 二、下周计划 三、风险") == (  # copy: voice
+        f"(not kept: {memtool.REFUSED['yours_outside']})")
+    assert "fact" not in memtool.REFUSED["yours_outside"].split("made of them.")[1]
+    # An earlier turn of the chat that read a page counts the same.
+    lookups = _turn(WISH, seq=3)
+    lookups.crossing.earlier = True
+    assert await _add(agent, lookups, "周报格式：本周完成、下周计划、风险") == (  # copy: voice
+        f"(not kept: {memtool.REFUSED['yours_outside']})")
+    assert _kept(agent) == []
+
+
+async def test_a_reply_too_long_for_a_fact_is_told_the_way_to_a_file(tmp_path):
+    assert len(LONG) > person.TEXT_MAX
+    agent = _character(tmp_path)
+    _asked_for_a_format(agent, LONG)
+    words = "周报格式：" + LONG.replace("\n", " ")
+    lookups = _turn(WISH, seq=3)
+    assert await _add(agent, lookups, words) == f"(not kept: {memtool.REFUSED['yours_long']})"
+    assert "write_file" in memtool.REFUSED["yours_long"] and "full path" in memtool.REFUSED["yours_long"]
     # With the file written, the same fact with the path beside the format is sent back for the path alone.
     lookups.files.append(FILE)
     assert await _add(agent, lookups, f"{words}，文件在 {FILE}") == (
         f"(not kept: {memtool.REFUSED['yours_filed']}{FILE})")
-    lookups.files.clear()
-    lookups.crossing.untyped.append("page")
-    assert await _add(agent, lookups, words) == f"(not kept: {memtool.REFUSED['yours_outside']})"
-    assert "fact" not in memtool.REFUSED["yours_outside"].split("made of them.")[1]
+    assert _kept(agent) == []
 
 
 async def test_a_fold_keeps_no_place_their_lines_do_not_hold(tmp_path):
@@ -156,25 +208,34 @@ async def test_a_fold_keeps_no_place_their_lines_do_not_hold(tmp_path):
     assert _kept(agent) == ["常看 www.bilibili.com 的科技视频"]
 
 
-def test_in_a_turn_the_format_goes_to_a_file_in_their_documents_and_the_fact_names_where_the_app_wrote_it(
+def test_in_a_turn_a_long_format_goes_to_a_file_in_their_documents_and_the_fact_names_where_the_app_wrote_it(
         app, turn, tmp_path, monkeypatch):
     """The whole way through the real tools: the refusal that names the way, write_file with the folder given by
     name, and the fact that stands on the path as the app resolved it."""
     app.model.script(*[fail(500)] * 8, purpose="fold")
     Profile(tmp_path / "profile", monkeypatch)
-    wrote = "【本周完成】事项，结果带数字\n【下周计划】事项，预计完成时间\n【风险与需要的支持】没有就写“无”"  # copy: voice
-    turn("帮我定一个周报的格式吧，简单点", say("可以用这个格式：\n\n" + wrote))  # copy: voice
+    turn("帮我定一个周报的格式吧，详细点", say("可以用这个格式：\n\n" + LONG))  # copy: voice
     path = tmp_path / "profile" / "Documents" / "周报格式.md"
     words = f"以后周报都按 {path} 里的格式写"
     done = turn(WISH,
-                call("memory", action="add", kind="form", quote=WISH,
-                     words="周报格式：【本周完成】事项，结果带数字；【下周计划】事项，预计完成时间"),  # copy: voice
-                call("write_file", path="周报格式.md", folder="documents", content=wrote),
+                call("memory", action="add", kind="form", quote=WISH, words="周报格式：" + LONG.replace("\n", " ")),
+                call("write_file", path="周报格式.md", folder="documents", content=LONG),
                 call("memory", action="add", kind="form", quote=WISH, words=words),
                 say("好，格式放在文档里的 周报格式.md 了。"), cards="yes")  # copy: voice
     refused, _made, kept = [done.result_of(c["id"]) for c in done.calls()]
-    assert refused == f"(not kept: {memtool.REFUSED['yours']})"
-    assert path.read_text(encoding="utf-8") == wrote
+    assert refused == f"(not kept: {memtool.REFUSED['yours_long']})"
+    assert path.read_text(encoding="utf-8") == LONG
     assert kept.startswith("(kept: [") and "tell them where the file is" in kept
+    store = app.workspace.character.agent.person_store
+    assert [f["text"] for f in store.facts() if f.get("src") == "turn"] == [words]
+
+
+def test_in_a_turn_a_short_format_they_ask_to_keep_is_in_memory_itself(app, turn):
+    app.model.script(*[fail(500)] * 8, purpose="fold")
+    wrote = "【本周完成】事项，结果带数字\n【下周计划】事项，预计完成时间\n【风险与需要的支持】没有就写“无”"  # copy: voice
+    turn("帮我定一个周报的格式吧，简单点", say("可以用这个格式：\n\n" + wrote))  # copy: voice
+    words = "周报格式：【本周完成】事项，结果带数字；【下周计划】事项，预计完成时间；【风险与需要的支持】没有就写“无”"  # copy: voice
+    done = turn(WISH, call("memory", action="add", kind="form", quote=WISH, words=words), say("好。"))
+    assert done.result_of(done.calls()[0]["id"]).startswith("(kept: [")
     store = app.workspace.character.agent.person_store
     assert [f["text"] for f in store.facts() if f.get("src") == "turn"] == [words]

@@ -13,7 +13,7 @@ import json
 import re
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from pathlib import Path
 
 from . import browsed, context, embeddings, ranking
@@ -23,7 +23,7 @@ from .paths import runtime_dir
 from .players import player_for
 from .roam import fence_pages
 from .storage import atomic_write_text
-from .textproc import _clean_prompt_source, _env_tz_offset, _focus_tokens
+from .textproc import _clean_prompt_source, _env_tz, _focus_tokens
 
 BEARING_MAX = 3
 EXCERPT_MAX = 240
@@ -415,7 +415,7 @@ class Day:
     def __init__(self, agent, focus_text: str, now: float) -> None:
         runtime = runtime_of(agent)
         items = _items(Library(runtime))
-        self.tz = timezone(timedelta(hours=_env_tz_offset()))
+        self.tz = _env_tz()
         self.lang = str(getattr(agent, "agent_lang", "") or "en")
         start = datetime.fromtimestamp(now, self.tz).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
         self.head, self.lines, self.reactions = _day(runtime, items, now, start, self.tz)

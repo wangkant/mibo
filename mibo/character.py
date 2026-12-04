@@ -260,14 +260,12 @@ class Character:
 
     def person_export(self, fmt: str) -> str:
         """Everything kept about them, as JSON or Markdown."""
-        from datetime import timedelta, timezone
-
         from . import profile
-        from .textproc import _env_tz_offset
+        from .textproc import _env_tz
         if self.agent is not None:
             return self.agent._person_export(fmt)
         return personview.export(person.Person(self._runtime() / person.FILE), fmt, "en", time.time(),
-                                 timezone(timedelta(hours=_env_tz_offset())), profile.load(self._runtime(), False)["owner"])
+                                 _env_tz(), profile.load(self._runtime(), False)["owner"])
 
     # ---- its day --------------------------------------------------------------
 

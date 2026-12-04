@@ -26,7 +26,7 @@ def test_a_command_in_another_shell_is_sent_back_to_be_written_plainly(app, turn
     for said in (shell, iex):
         assert "Not run: the app runs only plain PowerShell" in said and "one plain PowerShell command" in said
         assert "another way" not in said
-    assert "a.txt" in plain and "Exit code: 0" in plain
+    assert "a.txt" in plain and "Exit code: 0" in plain, plain
 
 
 def test_a_command_refused_for_what_it_does_is_not_tried_another_way(app, turn, tmp_path):

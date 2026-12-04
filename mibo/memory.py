@@ -58,6 +58,23 @@ def _forget_query(content: str, spec: chatlangs.Spec) -> str:
     return query.strip(_QUERY_TRIM)
 
 
+def _points(content: str, spec: chatlangs.Spec) -> bool:
+    """Whether what a remember is asked to keep only points at the chat ("这个", "刚才这个格式", "this format"): its
+    words alone say nothing in a later chat, so it is no command of the code's and the reply model, which reads the
+    chat, keeps what is pointed at (memtool.py). The language's own pointing words, as a forget reads them
+    (`deictic`), and beside them at most the thing's name: [own choice] two words, or four CJK characters; more is a
+    sentence of theirs and is kept as they said it."""
+    note = (re.sub(spec.note_lead, "", content.strip(), flags=re.IGNORECASE) if spec.note_lead else content)
+    note = f" {note.strip(_QUERY_TRIM).lower()} "
+    rest = note
+    for d in sorted(filter(None, spec.deictic), key=len, reverse=True):
+        rest = rest.replace(d if person._CJK.match(d[-1]) else f" {d} ", " ")
+    cjk = person._CJK.findall(rest)
+    # A language whose note lead already takes the pointing word leaves nothing ("これ").
+    points = rest != note or (bool(content.strip(_QUERY_TRIM)) and not note.strip())
+    return points and len(cjk) / 2 + len(person._CJK.sub(" ", rest).split()) <= 2
+
+
 def _without_sentences(text: str, hit: Callable[[str], bool]) -> str:
     """`text` without the sentences `hit` names, line by line, as person.forget leaves the talk summary; "" when
     what is left still holds it (spread over sentences that each hold a part), as it cannot be taken out alone."""
@@ -249,7 +266,9 @@ class Memory:
                 for pat in pats[kind]:
                     m = pat.search(text)
                     if m and not _asks(m.group(1), spec) and (
-                            kind == "remember" or not (spec.asking and re.search(spec.asking, m.group(1)))):
+                            not (_points(m.group(1), spec) or _points(m.group(1), chatlangs.spec(code)))
+                            if kind == "remember"
+                            else not (spec.asking and re.search(spec.asking, m.group(1)))):
                         hit = hit or (kind, m.group(1), lang)
                         if lang == code:
                             return kind, m.group(1), lang

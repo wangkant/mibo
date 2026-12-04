@@ -142,6 +142,10 @@ _STATUS = {
                "(this app sends it to the Recycle Bin; one in a batch file, or in a script that runs in a PowerShell of "
                "its own, it cannot) "
                "or with delete_files.",
+    "unready": "Not run: PowerShell did not get ready in time, so the command never started: nothing was read or "
+               "changed, and this says nothing about the command or the folder. Call it again once, exactly as it "
+               "was. If this comes back again, tell them the computer could not run it just now and nothing was "
+               "changed, and stop.",
     "refused": "Never done.",
     "no_app": "Not done: the app's page is not there.",
 }
@@ -355,8 +359,10 @@ async def use(agent, args: dict, lookups) -> str:
     from_outside = lookups.crossing.verbatim(command, lookups.said) or lookups.crossing.runs_written(command)
     ticker = asyncio.create_task(_progress(home, lookups, ing))
     try:
+        # The page's own longest: its questions, the longest run (run.TIME_MAX_S), a PowerShell's start
+        # (run.START_TIMEOUT_S).
         outcome = await _away(lookups, asyncio.to_thread(
-            _ask, home, "POST", "/api/shell/do", 3 * WAIT_S + 300 + 60,
+            _ask, home, "POST", "/api/shell/do", 3 * WAIT_S + 300 + 90 + 60,
             json={"command": command, "folder": folder, "conversation": lookups.conversation, "limit": limit,
                   "turn": _turn(lookups), "said_no": bool(getattr(lookups, "desk_said_no", None)),
                   "from_outside": from_outside}))

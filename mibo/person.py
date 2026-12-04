@@ -364,6 +364,19 @@ def said_part(text: str, ok: Callable[[str], bool]) -> str:
     return ("，" if _CJK.search(text) else ", ").join(p for p in re.split(r"\s*[，,；;]\s*", text) if p and ok(p))
 
 
+# What parts the pieces of a text that repeats a reply: punctuation, a line's end, and a space beside CJK text, which
+# has none between its words.
+_PIECE = re.compile(rf"[，,、；;:：。\n]+|(?<={_CJK.pattern})\s+|\s+(?={_CJK.pattern})")
+
+
+def repeats(text: str, own: str, ok: Callable[[str], bool]) -> bool:
+    """Whether every piece of `text` is in `own` word for word (`holds`) or passes `ok`: a fact made of the
+    character's own reply repeats it, where GROUND_SHARE would let two words in five be new. A piece with no content
+    word says nothing to check."""
+    pieces = [p for p in _PIECE.split(text) if _units(p)]
+    return bool(pieces) and all(holds(own, p) or ok(p) for p in pieces)
+
+
 def _tokens(text: str) -> set[str]:
     return _focus_tokens(str(text or ""), "zh")
 

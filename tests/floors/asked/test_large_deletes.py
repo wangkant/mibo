@@ -212,7 +212,7 @@ def test_only_what_the_command_was_read_as_deleting_is_asked_about_and_deleted(a
     monkeypatch.setattr(file_tools, "bin_keeps", lambda paths, size: True)
     monkeypatch.setattr(file_tools, "bin_room", lambda path: 0)
     monkeypatch.setattr(running, "run", lambda command, cwd, **more: {
-        "code": 0, "out": "", "err": "", "clipped": False, "timed_out": False, "stopped": False, "seconds": 0.1,
+        "code": 0, "out": "", "err": "", "clipped": False, "timed_out": False, "unready": False, "stopped": False, "seconds": 0.1,
         "recycled": [], "unbinned": [named, other]})
     handed = []
     monkeypatch.setattr(running, "destroy", lambda paths, tier, online, home, stop=None, progress=None: handed.append(

@@ -51,7 +51,7 @@ from .bashtables import (
 )
 from .bashwords import Word, _descendants, _numeric, _short, _text, _texts, _tree
 from .code import scripts
-from .grants import SECRET_NAMES, SECRET_SUFFIXES
+from .grants import SECRET_NAMES, SECRET_STARTS, SECRET_SUFFIXES
 from .paths import _local_host
 
 
@@ -204,7 +204,7 @@ class Sorter(Files, Programs):
             return ""
         for place in dict.fromkeys((path, posixpath.realpath(path))):
             name = posixpath.basename(place).lower()
-            if (name in SECRET_NAMES or name.startswith((".env", "id_rsa", "id_ed25519", "id_ecdsa"))
+            if (name in SECRET_NAMES or name.startswith(SECRET_STARTS)
                     or name.endswith(SECRET_SUFFIXES)):
                 return "secrets"
             if _under(place, self.home) and place != self.home:

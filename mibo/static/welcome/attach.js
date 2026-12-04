@@ -79,7 +79,21 @@ window.paAttach = (() => {
       canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
       const frames = [];
       for (let n = 0; n < count; n++) {
-        await step("seeked", () => (video.currentTime = (seconds * (n + 0.5)) / count));
+        // "seeked" says the position is reached, not that its picture is drawn: drawn at once, the canvas could
+        // get the picture before it. requestVideoFrameCallback gives each picture presented with its time in the
+        // video: the wait ends on the one in this stretch (asked for before the seek so it is not missed). A seek
+        // that presents none ends after 250 ms, the time Chromium waits before it renders an off-screen video's
+        // pictures by itself (kBackgroundRenderingTimeoutMs, media/blink/video_frame_compositor.cc).
+        const target = (seconds * (n + 0.5)) / count;
+        const shown = new Promise((done) => {
+          if (!video.requestVideoFrameCallback) return done();
+          const next = () =>
+            video.requestVideoFrameCallback((now, frame) =>
+              Math.abs(frame.mediaTime - target) < seconds / count / 2 ? done() : next());
+          next();
+        });
+        await step("seeked", () => (video.currentTime = target));
+        await Promise.race([shown, new Promise((done) => setTimeout(done, 250))]);
         canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
         frames.push(await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.8)));
       }

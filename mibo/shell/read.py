@@ -39,9 +39,6 @@ READ_TIMEOUT_S = 20
 NEVER_PLACES = ("app", "secrets")
 # Acts that take only names, sizes and dates: free in the program places Start reads (grants.FINDABLE).
 NAMES_ONLY = ("look", "list", "info")
-# A parser just started loads PowerShell and compiles parse.ps1 before its first answer; on a busy computer
-# that alone has taken more than READ_TIMEOUT_S.
-START_TIMEOUT_S = 90
 
 # ---------------------------------------------------------------- the parser process
 
@@ -77,7 +74,7 @@ class Parser:
                     request["env"] = {**dict.fromkeys(self.env), **env}
                 self.env = env
                 parsed = _answer(self.process, (json.dumps(request) + "\n").encode("utf-8"),
-                                 START_TIMEOUT_S if started else READ_TIMEOUT_S)
+                                 running.START_TIMEOUT_S if started else READ_TIMEOUT_S)
                 if parsed is not None:
                     return parsed
                 self.process.kill()

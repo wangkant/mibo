@@ -8,8 +8,12 @@ Writing in the turn is ChatGPT's "Memory updated" under a reply (openai.com/inde
 chatgpt/), LangMem's manage tool in the "hot path" beside its background pass (langchain-ai.github.io/langmem/
 concepts/conceptual_guide/) and Letta's memory_replace: here add, change and end, each through the gate the fold's
 own ops pass (consolidate._FoldAnswer), and narrower than the fold's in one way: a write stands on the one short
-message they typed that holds its quote word for word. A page, a file, a tool's result and the character's own
-lines are never theirs, so none of them carries a write; what the gate leaves, the fold reads after the chat. A
+message they typed that holds its quote word for word. A page, a file and a tool's result are never theirs, so none
+of them carries a write; what the gate leaves, the fold reads after the chat. The character's own reply is kept in
+one case: they point at it and ask ("记住这个"), the chat has read nothing from outside, and the fact repeats the
+reply word for word (person.repeats), as ChatGPT saves what it wrote when asked to remember it; past person.TEXT_MAX
+it goes to a file and one fact names the file. [own choice] the code cannot read that they pointed at it: their line
+only has to hold the quote, and what was kept is under the reply with its undo. A
 change or an end names its fact by id or by its kept words exactly, as Claude's str_replace and Letta's
 memory_replace name what they change by its old text and LangMem by id.
 
@@ -39,7 +43,9 @@ TOOL = {"type": "function", "function": {
     # Its first clause is its line among the tools a small window defers (mcp_offer._line).
     "description": ("Facts kept about them: <about_them> shows a part. read: the facts `words` name, or with no "
                     "words all by kind, each with its id. add, change, end: when they tell you something lasting "
-                    "about themselves, correct a kept fact, or say one is over. change, end with no `quote`: when "
+                    "about themselves, correct a kept fact, or say one is over. add also when they ask you to keep "
+                    "something you wrote in this chat: give it in `words` exactly as you wrote it. change, end with "
+                    "no `quote`: when "
                     "your work shows a kept fact no longer holds (a file of theirs says otherwise); they are asked "
                     "first."),
     "parameters": {"type": "object", "properties": {
@@ -69,15 +75,18 @@ REFUSED = {
     "long": "the message that holds the quote is a long one; it is read after the chat in its place",
     "unsaid": "their quoted message does not say all of that. Keep only what it says, in its words",
     # [own choice] the documents folder when they named no place: where the system keeps a person's documents.
-    "yours": "the rest of that is your own words in this chat, not theirs, and no fact is made of them. To keep it "
-             "for them, do both now without asking: write it with write_file to a file in their documents (or the "
-             "place they named), then add one fact in their words that names that file by the full path the write "
-             "gives",
+    "yours": "the rest of that is your own reply in this chat, retold. Call again now with each part of it exactly "
+             "as your reply has it, and it is kept",
+    "yours_long": f"that is your own reply in this chat and longer than a fact may be ({person.TEXT_MAX} characters). "
+                  "To keep it for them, do both now without asking: write it with write_file to a file in their "
+                  "documents (or the place they named), then add one fact in their words that names that file by the "
+                  "full path the write gives",
     # After the file is written and the fact still carries the format's own text.
     "yours_filed": "the fact still carries your own words, which are in the file you wrote. Add one fact that is "
                    "their sentence with that file's full path in it and nothing of the file's text: ",
     "yours_outside": "the rest of that is your own words in this chat, not theirs, and no fact is made of them. "
-                     "You may write it to a file of theirs and tell them where it is",
+                     "Tell them plainly that it is not kept for later chats, because this chat read outside "
+                     "material; you may write it to a file of theirs and tell them where it is",
     "place": "a fact names a file or an address only when they typed it themselves, or when it is a file you wrote "
              "for them with write_file in this turn and the chat has read nothing from outside. It is not kept: "
              "tell them in your reply where the file is",
@@ -129,15 +138,12 @@ def _named(store, ident: str) -> dict | None:
     return hit[0] if len(hit) == 1 else None
 
 
-def _yours(agent, conv: str, text: str, line: dict) -> bool:
-    """Is what their `line` leaves unsaid of `text` the character's own words in this chat: a format it wrote or a
-    summary it gave that they pointed at ("按刚才这个格式"), which no fact is made of."""
+def _own(agent, conv: str) -> str:
+    """The character's own lines among the last of this chat's record (LINES): a format it wrote or a summary it
+    gave, which they may point at and ask to keep ("按刚才这个格式")."""
     log = agent.chat_log
-    own = "\n".join(r["text"] for r in log.since(conv, max(0, log.last_seq(conv) - LINES), LINES)
-                    if agent._own_line(r))
-    # By the store's own measure of said (person.grounded), over the whole of it: a model retells a format in its
-    # words ("编号列表" for "1."), and clause by clause one retold clause sent it away with no way to a file.
-    return bool(own) and person.grounded(text, f"{line['text']}\n{own}")
+    return "\n".join(r["text"] for r in log.since(conv, max(0, log.last_seq(conv) - LINES), LINES)
+                     if agent._own_line(r))
 
 
 def _told(store, changes: list[dict], filed: bool = False) -> str:
@@ -178,7 +184,8 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
         if row is None:
             return f"(not kept: {REFUSED['unquoted']})"
         return await _ask(agent, row, str(args.get("words") or "") if action == "change" else "", conv, lookups)
-    line, why = _quoted(await asyncio.to_thread(_typed, agent, conv, lookups), quote)
+    typed = await asyncio.to_thread(_typed, agent, conv, lookups)
+    line, why = _quoted(typed, quote)
     if line is None:
         own = row is not None and why == "quote" and not crossing.steered(lookups.crossing.summary())
         return f"(not kept: {REFUSED[why]}{UNQUOTED if own else ''})"
@@ -200,16 +207,24 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
     # a file, and one fact says where it is): never after outside material, which could have had the model write
     # the file it then points memory at.
     steered = crossing.steered(lookups.crossing.summary())
-    done, changes = agent._turn_fact(store, op, line, now, [] if steered else lookups.files)
+    mine = await asyncio.to_thread(_own, agent, conv)
+    # By the store's own measure of said (person.grounded), over the whole of it: a model retells a format in its
+    # words ("编号列表" for "1."), and clause by clause one retold clause sent it away with no way on.
+    retold = bool(mine) and person.grounded(op["text"], f"{line['text']}\n{mine}")
+    if retold and not steered and not lookups.files and len(" ".join(op["text"].split())) > person.TEXT_MAX:
+        return f"(not kept: {REFUSED['yours_long']})"
+    said = "\n".join(r["text"] for r in typed if len(r["text"]) <= person.TEXT_MAX)
+    done, changes = agent._turn_fact(store, op, line, now, [] if steered else lookups.files, "" if steered else mine,
+                                     said)
     if changes:
         lookups.kept.append(changes)
         kept = " ".join((store.get(c["id"]) or {}).get("text", "") for c in changes if c["op"] != "end").casefold()
         return _told(store, changes, not steered and any(f.casefold() in kept for f in lookups.files)) + left
     refused = next((k.split(".", 1)[1] for k in done if k.startswith("refused.")), "")
-    if refused == "unsaid" and await asyncio.to_thread(_yours, agent, conv, op["text"], line):
+    if refused in ("unsaid", "rule") and retold and lookups.files and not steered:
+        return f"(not kept: {REFUSED['yours_filed']}{lookups.files[-1]})"
+    if refused == "unsaid" and retold:
         refused = "yours_outside" if steered else "yours"
-        if lookups.files and not steered:
-            return f"(not kept: {REFUSED['yours_filed']}{lookups.files[-1]})"
     return f"(not kept: {REFUSED[refused]})" if refused else "(kept already: nothing changed)"
 
 

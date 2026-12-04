@@ -672,6 +672,10 @@ class Shell:
             finally:
                 watcher.cancel()
                 self.running = None
+            if done["unready"]:
+                # Its PowerShell never got as far as the command: nothing of it ran, and that is no result of it.
+                self.log(command, context["cwd"], context["read"], context["verdict"], "unready", said=context["said"])
+                return {"status": "unready"}
             # When Windows' limits stopped it: which one and why, in one line for the model.
             done["limit"] = guards.refused_line(done["err"], context["tier"], context["online"], self.home)
             # The list of what the bin could not take comes from a file the command itself could write: only what

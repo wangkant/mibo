@@ -248,7 +248,8 @@ async def test_the_tidy_is_once_a_day_after_a_fold_has_read_and_only_with_someth
     assert await _tidy(agent, now) == "tidy" and len(asked) == 1
     # Not twice a day, and not the next day with nothing new.
     _keep(agent, "people", "有一个哥哥在北京", 0)  # copy: voice
-    assert await _tidy(agent, now + 3600) is None
+    # A second later, so the day is the same one at any hour the test runs.
+    assert await _tidy(agent, now + 1) is None
     assert await _tidy(agent, now + DAY) == "tidy" and len(asked) == 2
     assert await _tidy(agent, now + 2 * DAY) is None
     # What they rewrite in Settings is something new.
