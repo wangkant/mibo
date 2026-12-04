@@ -249,7 +249,7 @@ def parse(answer: str, rows: list, lang: str, found: dict | None = None) -> tupl
 
 # ------------------------------------------------------------ why this one
 
-# The chip under a card's site and the sentence under a find in 推荐记录 are the catalogs' "reasons" (locales/).
+# The chip under a card's site and the sentence of why a find was shown are the catalogs' "reasons" (locales/).
 # A thing's words carry a subject when they name it OWN times (a word in the title counts twice) and twice
 # as often as any other. The word lists' plain reading (subjects.of) is wrong for about a quarter of the
 # things it puts under a ticked topic, too often to tell a person "a topic you picked"; this one was a
@@ -374,7 +374,7 @@ class Why:
                 "topic": topic and {"key": topic[0], "name": topic[1]}}
 
     def told(self, said: dict, item: Item, shaped: dict, name: str, title_of) -> str:
-        """`facts` as the sentence the 推荐记录 list shows under a find; `title_of(id)` names an earlier find.
+        """`facts` as the sentence of why a find was shown (chat_finds); `title_of(id)` names an earlier find.
         One kept on a fact about the person says it while the fact holds, and nothing once it is gone. `said`
         was kept with an event, by this version of the app or another: one that cannot be put in words is
         logged with where it failed and the find is listed without a reason, where the list and the chat's
@@ -478,14 +478,6 @@ def facts(item: Item, snap: dict | None, slot: str, surface: str, term: str, lin
     if slot == "explore":
         return {"k": "try", "first": not near}
     return {"k": "new", "first_run": surface == "first", "empty": not taken}
-
-
-def term_of(top: list, guess: bool) -> str:
-    """The ranking's reason term from the top terms the shown table kept for a showing, for one shown before the
-    reason was kept with its event: the largest the person's reactions or picks could have lifted
-    (taste.Ranker.reason, without the draw that is not kept)."""
-    from .taste import best_term
-    return best_term(top, guess)
 
 
 # ------------------------------------------------------------ kept for them
@@ -594,7 +586,7 @@ class Teller:
         name, persona, lang = profile.character(self.ws.home, values)
         now = life.clock()
         record = foryou.Record(runtime, now, lang)
-        waiting = foryou.waiting(runtime, now, lang, record)[0] if foryou.on(self.ws._desktop) else []
+        waiting = foryou.waiting(runtime, now, lang, record) if foryou.on(self.ws._desktop) else []
         rows = say_rows(record, waiting)
         asked = [row for row in rows if (row["id"], row["ref"]) not in self._lines]
         writes = bool(asked) and profile.configured(values)

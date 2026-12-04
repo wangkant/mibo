@@ -3,9 +3,8 @@ files and the page itself (headless Edge).
 
     python tools/memory_in_chat.py <home> <out folder> [<requests.jsonl of a recording stand-in model>]
 
-The home must be fresh and answer with a stand-in model. The script adds one item in Settings › 记忆, asks for a
-drink in a new chat and counts the memories shown under the reply (the kept items its past-chat search returned:
-none from a stand-in that does not search, whatever words the reply shares with them); says
+The home must be fresh and answer with a stand-in model. The script adds one item (POST /api/person/add), asks for
+a drink in a new chat; says
 two plain lines there and waits up to 7 minutes for the background fold, then counts the 已记住 line in that chat.
 It asks for a 无痕对话 (POST /api/chats {private: true}), talks there with a word found nowhere else, says a 记住
 there, and then reads every file of the home for that word: the chat record, recent.json, person.json and
@@ -54,7 +53,7 @@ plain = call("chats", {})["id"]
 call("chat", {"text": "晚上想喝点东西，推荐一杯吧", "chat": plain})
 reply = next((m for m in reversed(history(plain)) if m.get("role") == "assistant"), {})
 result["reply"] = reply.get("text", "")
-result["memories_shown_under_reply"] = len((reply.get("memory") or {}).get("used") or [])
+result["memories_with_reply"] = len((reply.get("memory") or {}).get("used") or [])
 for line in ("我最近在学大提琴", "我每周六上午去上课"):
     call("chat", {"text": line, "chat": plain})
 
@@ -103,7 +102,7 @@ if sync_playwright:
         for width in (400, 900, 1440):
             page = browser.new_page(viewport={"width": width, "height": 900})
             page.goto(url)
-            page.wait_for_selector("#side-new", timeout=60000)
+            page.wait_for_selector("#side-main", timeout=60000)
             time.sleep(2.5)
             for chat, name in ((plain, "plain"), (private["id"], "private")):
                 page.evaluate(f"document.querySelector('[data-id=\"{chat}\"] .side-chat-open')?.click()")
@@ -113,7 +112,7 @@ if sync_playwright:
                     result[f"dom_{name}"] = page.evaluate(
                         "(() => { const shown = (s) => [...document.querySelectorAll(`#chat-view ${s}`)]"
                         ".filter((n) => n.offsetParent !== null).length;"
-                        " return {fold: shown('.act-mem'), saved: shown('.act-saved'), mark: shown('.chat-private')}; })()")
+                        " return {saved: shown('.act-saved'), mark: shown('.chat-private')}; })()")
             page.close()
         browser.close()
 (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")

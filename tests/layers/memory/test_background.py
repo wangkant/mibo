@@ -1,8 +1,8 @@
 """A kept fact that gives way for room still holds: it moves to the background, out of the block every reply reads,
 and is not deleted or filed as no longer true, as ChatGPT manages saved memories by "keeping the most relevant
 details prioritized and moving less important ones to the background" (help.openai.com, Memory FAQ, as archived
-2026-02-25). It is read when a message names it, by the memory tool with its state, and in Settings › 记忆 under its
-own heading; said again, moved back there or changed, it is front. Health details and who they are never move by
+2026-02-25). It is read when a message names it, and by the memory tool with its state; said again or changed, it is
+front. Health details and who they are never move by
 count, their own entries only when nothing else is left, and a day of a model's writes moves 20 older facts at
 most, so a long text pasted as their message cannot push what they said out of reach."""
 from __future__ import annotations
@@ -96,8 +96,6 @@ def test_a_background_fact_is_read_when_named_and_out_of_the_block_otherwise(tmp
     assert personview.kept_listing(store, now, None).endswith(
         "(and 1 more, 1 of them in the background: search with words to find them)")
     assert "in the background" in personview.kept_one(store, ids[0], now, None)
-    # Everything that holds is exported, and a forget reaches it.
-    assert "在学吉他" in personview.export(store, "json", "zh", now, None)
 
 
 async def test_the_tool_changes_a_background_fact_by_its_words_and_the_new_words_are_front(tmp_path, small):
@@ -114,21 +112,6 @@ async def test_the_tool_changes_a_background_fact_by_its_words_and_the_new_words
     assert said.startswith("(kept:") and 'in place of "在学吉他"' in said
     new = next(f for f in store.held() if f["text"] == "改学尤克里里")
     assert new["status"] == "active" and "在学吉他" not in _texts(store.held())
-
-
-def test_moved_back_in_settings_it_is_front_and_an_undo_brings_back_what_a_change_replaced(tmp_path, small):
-    agent = Agent(AgentSettings(api_key="test-key", persona_name="小夏", lang="zh", persona="A friend.",
-                                memory_file=str(tmp_path / "memory.json")))
-    store = agent.person_store
-    now = time.time()
-    for n, words in enumerate(("在学吉他", "养了一只橘猫", "周末常去看展", "每天早上跑步", "住在杭州")):  # copy: voice
-        store.put_fact("other", "", words, now - (50 - n) * DAY)
-    guitar = next(f for f in store.background())
-    assert agent._person_front("nothing") is None and agent._person_front(guitar["id"]) is True
-    assert guitar["status"] == "active" and "moved" not in guitar and len(store.facts()) == 4
-    assert _texts(store.background()) == ["养了一只橘猫"]
-    # A front fact is not moved back twice.
-    assert agent._person_front(guitar["id"]) is None
 
 
 def test_one_filed_as_crowded_before_there_was_a_background_is_read_as_a_background_fact(tmp_path):

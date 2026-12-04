@@ -1,9 +1,9 @@
-"""What Settings › 推荐 does to what is shown, offline: simulated people (people.py) through the app's own
+"""What the taste settings do to what is shown, offline: simulated people (people.py) through the app's own
 path (sim.py's rank1 arm, no model call), once as they are and once per setting.
 
     python tools/recsim/settings.py --snapshot <dir> --work <dir> [--people zhou,ling,chen,mia] [--days 14]
 
-Scenarios, each set the way the page sets it (profile.edit, POST /api/profile/taste) or the chat says it
+Scenarios, each set through profile.edit or the chat says it
 (profile.like, as memory._tell_profile passes it on):
 - base: nothing set;
 - less, more: the pace;

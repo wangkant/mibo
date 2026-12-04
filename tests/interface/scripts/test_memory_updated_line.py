@@ -1,4 +1,4 @@
-"""The 记忆已更新 line in the chat a change of memory came from (activity.js): its head with 管理, a row for the
+"""The 记忆已更新 line in the chat a change of memory came from (activity.js): its head, a row for the
 change with 撤销 inside the chat's column; a press undoes that change and the row says 已撤销, on the page and when
 the chat is opened again; pressed for a change that is no longer there, the row says so."""
 from __future__ import annotations
@@ -48,8 +48,7 @@ def told(app, model, browser, monkeypatch):
 
 def test_the_line_names_the_change_and_its_undo_takes_it_back_and_stays_said(app, told):
     line = told.page.locator(".act-saved")
-    assert line.locator(".act-saved-text").inner_text() == "记忆已更新 · 管理"
-    assert line.locator(".act-saved-head").get_by_text("管理", exact=True).is_visible()
+    assert line.locator(".act-saved-text").inner_text() == "记忆已更新"
     row = line.locator(".act-saved-row")
     assert row.count() == 1 and row.locator(".act-saved-words").inner_text() == f"新增：{KEPT}"
     press = row.locator("button.act-mem-tool")

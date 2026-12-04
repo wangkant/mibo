@@ -2,15 +2,16 @@
 // The character picker, the same on the first run and in Settings: Mibo, GPT, DeepSeek and
 // Claude, and a fifth of the person's own. A character is its name, its personality and its
 // figure at once: choosing one sets all three (POST /api/character) and the sidebar follows.
-// The fifth opens a small form: a name, the personality in the person's own words, and a
-// picture that is its face in the chat; on the desktop it is Mibo, in Mibo's colours.
+// The fifth opens a small form: a name, the personality in the person's own words, a
+// picture that is its face in the chat, and a 3D model from a VRM file (POST /api/vrm, panels/vrm.py), shown with
+// what its file says of it; without one, on the desktop it is Mibo.
 //
 //   const picker = paCharacters.mount(node, ctx, { speaks, onLoad(value) {}, onChange(value) {} });
 //   speaks: the character's language, for the names (the saved one by default); both callbacks get the
 //   GET /api/characters answer ({ chosen, set, name, figure, characters, custom, ... }).
 //   picker.value     that answer as last read
 //   picker.choose(key)   choose one from code (the first run's skip goes back with it)
-// It needs characters.css, and app.js's ctx (api, bodyOf, picture, setFigure, changed).
+// It needs characters.css and app.js's ctx (api, bodyOf, picture, bytes, setFigure, refreshFigure, changed).
 window.paCharacters = (() => {
   const CUSTOM = "custom";
   const SVG = "http://www.w3.org/2000/svg";
@@ -48,7 +49,7 @@ window.paCharacters = (() => {
 
     let value = null;
     let busy = "";
-    // The form while open: what is typed, and a picture picked but not yet sent
+    // The form while open: what is typed, and a picture and a model picked but not yet sent
     // (a File), or "remove" for the one there to go.
     let form = null;
     let pictureUrl = "";
@@ -129,15 +130,16 @@ window.paCharacters = (() => {
         grid.append(button);
       }
       const own = value.custom;
-      // One's own character shows its own face: the picture it was given, else the first letter of
-      // its name, else a plus before there is one. Never a built-in figure, which would read as that one.
-      const face = own
+      // One's own character shows its own: its model's face, else the picture it was given, else the
+      // first letter of its name, else a plus before there is one. Never a built-in figure, which would read as that one.
+      const figured = own?.figure === CUSTOM;
+      const face = own && !figured
         ? pictureUrl
           ? Object.assign(el("img", "pac-face"), { src: pictureUrl, alt: "" })
           : el("span", "pac-face pac-initial", [...own.name][0] || "")
         : null;
       const line = own?.about ? own.about.replace(/\s+/g, " ") : t.ownLine;
-      const button = card(CUSTOM, "", own?.name || t.own, line, face);
+      const button = card(CUSTOM, figured ? CUSTOM : "", own?.name || t.own, line, face);
       button.classList.add("pac-own");
       if (form) button.setAttribute("aria-expanded", "true");
       // A press chooses it like any other; with none yet, or on the one in use, it opens the form.
@@ -163,10 +165,52 @@ window.paCharacters = (() => {
 
     function open() {
       const own = value.custom;
-      form = { name: own?.name || "", about: own?.about || "", picture: null };
+      form = { name: own?.name || "", about: own?.about || "", picture: null, model: null };
       error.hidden = true;
       draw();
       formBox.querySelector(".pac-input")?.focus();
+    }
+
+    // A model just imported gets its round face here: a still of its head, drawn once from the file as kept and
+    // closed (vrmview.js). A computer that cannot draw it keeps Mibo's face, and nothing is said.
+    async function modelFace() {
+      try {
+        const { open } = await import("/assets/vrmview.js");
+        const view = await open(await ctx.bytes("/api/vrm/model.vrm"), { slow() {}, lost() {} });
+        try {
+          await ctx.api("vrm/face", await view.still());
+        } finally {
+          view.close();
+        }
+      } catch {
+        // No WebGL 2 here, or nothing three-vrm can draw: the face stays Mibo's.
+      }
+    }
+
+    // What a kept model's file says of it, as plain text: its title, its authors, its licence (a link only when the
+    // server found a web address), the credit it asks for, and that it is kept.
+    function modelAbout(meta) {
+      const about = el("div", "pac-model");
+      about.append(el("span", "pac-model-title", meta.title || t.modelUntitled));
+      const authors = (meta.authors || []).filter(Boolean);
+      if (authors.length) {
+        const list = new Intl.ListFormat(document.documentElement.lang || "en", { type: "unit" });
+        about.append(el("span", "pac-help", paI18n.fill(t.modelBy, { authors: list.format(authors) })));
+      }
+      if (meta.license) {
+        const licence = el("span", "pac-help", `${t.modelLicence} `);
+        if (meta.licenseLink) {
+          const link = el("a", "pac-link", meta.license);
+          link.href = meta.licenseLink;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          licence.append(link);
+        } else licence.append(meta.license);
+        about.append(licence);
+      }
+      if (meta.credit) about.append(el("span", "pac-help", t.modelCredit));
+      about.append(el("span", "pac-help", t.modelKept));
+      return about;
     }
 
     function drawForm() {
@@ -222,6 +266,42 @@ window.paCharacters = (() => {
       }
       pictureRow.append(el("span", "pac-label", t.picture), pictureLine, el("span", "pac-help", t.pictureHelp));
 
+      // The 3D model: one .vrm file, which the server reads and checks. The one kept is shown by what its file
+      // says of itself, as text: its title, authors and licence, and the credit it asks for.
+      const modelRow = el("div", "pac-row");
+      const modelLine = el("div", "pac-picture-line");
+      const modelFile = el("input");
+      modelFile.type = "file";
+      modelFile.accept = ".vrm";
+      modelFile.hidden = true;
+      modelFile.addEventListener("change", () => {
+        const picked = modelFile.files[0];
+        modelFile.value = "";
+        if (!picked) return;
+        if (picked.size > value.limits.model) return fail(new Error("model_too_large"));
+        error.hidden = true;
+        form.model = picked;
+        drawForm();
+      });
+      const pickModel = el("button", "pac-button", t.pickModel);
+      pickModel.type = "button";
+      pickModel.addEventListener("click", () => modelFile.click());
+      modelLine.append(pickModel, modelFile);
+      const kept = form.model === null && value.model?.kept ? value.model : null;
+      if (form.model instanceof Blob) modelLine.append(el("span", "pac-help", form.model.name));
+      if (kept || form.model instanceof Blob) {
+        const remove = el("button", "pac-button pac-quiet pac-model-remove", t.removePicture);
+        remove.type = "button";
+        remove.addEventListener("click", () => {
+          form.model = value.model?.kept ? "remove" : null;
+          drawForm();
+        });
+        modelLine.append(remove);
+      }
+      modelRow.append(el("span", "pac-label", t.model), modelLine);
+      if (kept) modelRow.append(modelAbout(kept.meta || {}));
+      modelRow.append(el("span", "pac-help", t.modelHelp));
+
       const foot = el("div", "pac-foot");
       const cancel = el("button", "pac-button pac-quiet", t.cancel);
       cancel.type = "button";
@@ -233,7 +313,7 @@ window.paCharacters = (() => {
       const save = el("button", "pac-button pac-primary", t.save);
       save.type = "submit";
       foot.append(cancel, save);
-      box.append(row(t.name, name), row(t.about, about), pictureRow, foot);
+      box.append(row(t.name, name), row(t.about, about), pictureRow, modelRow, foot);
       box.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (busy) return;
@@ -250,6 +330,14 @@ window.paCharacters = (() => {
           if (form.picture === "remove") await ctx.api("avatar/remove", {});
           else if (form.picture) await ctx.api("avatar", form.picture);
           if (form.picture) answer = await ctx.api(`characters${query()}`);
+          // The model last: its answer is the list as it is then.
+          if (form.model === "remove") answer = await ctx.api("vrm/remove", { lang: options.speaks || "" });
+          else if (form.model) {
+            await ctx.api(`vrm${query()}`, form.model);
+            await modelFace();
+            answer = await ctx.api(`characters${query()}`);
+          }
+          if (form.model) ctx.refreshFigure?.();
           form = null;
           value = answer;
           await loadPicture();

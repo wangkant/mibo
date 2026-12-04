@@ -17,9 +17,9 @@ word (`like`), a wish for short or for one form a term on length and kind
 that the pick, the pet's remarks and the judge read. A like said
 for now ("这周想多看点 F1") is a wish that runs out after WISH_S. `forget`
 takes any of it out again, and a change asks for a rewrite within the hour.
-Settings › 推荐 also keeps here a lean per feature of the taste model
-("leans") and `reset`; Settings › 隐私 keeps the pace the remarks read. The model calls here, in `sources.judge` and in
-`recommend` are counted in `<runtime>/character_calls.json` for the settings page.
+A card's chip keeps here a lean per feature of the taste model ("leans"), and
+a start-over from an earlier version (`reset_at`) still holds; Settings › 隐私 keeps the pace the remarks read. The
+model calls here, in `sources.judge` and in `recommend` are counted in `<runtime>/character_calls.json`.
 """
 from __future__ import annotations
 
@@ -305,7 +305,7 @@ def unsay(runtime: Path, words: list[str]) -> None:
 def keep_in_step(runtime: Path, facts: list[dict]) -> list[dict]:
     """Take out each line the chat put here (a like, a rule, the form wish, a manner line) whose words are no fact's of
     its kind in `facts` (the active ones): copies a rewrite or a restore left before they untold the words they
-    replaced. Lines set in Settings › 推荐 hold no words and stay. What went, as {"kind", "text"}."""
+    replaced. Lines set without words (a card's chip, an earlier Settings page) stay. What went, as {"kind", "text"}."""
     held = {(f.get("kind"), _clip(f["text"])) for f in facts}
     state = _state(runtime)
     gone: list[dict] = []
@@ -868,18 +868,3 @@ def edit(runtime: Path, payload: dict, now: float | None = None) -> bool:
         from . import taste
         taste.fit(runtime, soon=True)
     return changed
-
-
-def reset(runtime: Path, now: float) -> None:
-    """Start the person's taste over: what their reactions taught (taste.train counts none from before
-    `reset_at`), what they said of their tastes in the chat or wrote themselves, the leans, the rewrite's
-    notes, rules, source leans and walk words. The picked topics, the pace, how they asked to be treated and
-    the character's own notes stay."""
-    from . import taste
-    state = _state(runtime)
-    for field in ("owner", "free_text", "likes", "rules", "form", "leans", "source_lean", "walk_words", "at"):
-        state.pop(field, None)
-    state["pinned"] = [p for p in state.get("pinned") or [] if isinstance(p, dict) and p.get("field") != "owner"]
-    state.update(reset_at=now, said_at=now)
-    _save(runtime, state)
-    taste.reset(runtime)

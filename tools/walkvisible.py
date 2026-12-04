@@ -1,6 +1,5 @@
-"""What a person can see and set of the walks in a running app: the "+" menu's walk entry (shown, with its
-reason, or missing), Settings' sections and its 外出 section (controls and the walk record), as headless
-Edge draws them.
+"""What a person can see of the walks in a running app: the "+" menu's walk entry (shown, with its reason, or
+missing) and Settings' sections, as headless Edge draws them; the walks' own settings as GET /api/walks gives them.
 
     python tools/walkvisible.py --home <home> [--shot <folder>] [--out run.json]
 
@@ -41,15 +40,14 @@ def main() -> None:
             return error.code, None
 
     status, walks = call("walks")
-    row = {"compose": call("compose")[1], "walks_api": status,
-           "record": len((walks or {}).get("record") or []), "menu": [], "sections": [], "walk_section": None}
+    row = {"compose": call("compose")[1], "walks_api": status, "walks": walks, "menu": [], "sections": []}
     with sync_playwright() as play:
         browser = play.chromium.launch(channel="msedge", headless=True)
         page = browser.new_page(viewport={"width": 1240, "height": 900})
         errors: list[str] = []
         page.on("pageerror", lambda error: errors.append(str(error)[:200]))
         page.goto(url)
-        page.wait_for_selector("#side-new", timeout=60000)
+        page.wait_for_selector("#side-main", timeout=60000)
         time.sleep(2)
         # The main chat's "+": every entry with its hint.
         page.locator("#side-main").click()
@@ -65,24 +63,6 @@ def main() -> None:
         page.locator("#side-settings").click()
         time.sleep(1.5)
         row["sections"] = [n.strip() for n in page.locator(".setup-nav-item").all_inner_texts()]
-        part = page.locator(".setup-nav-item[data-part=walks]")
-        if part.count():
-            part.click()
-            time.sleep(2)
-            section = page.locator(".setup-section-walks")
-            row["walk_section"] = {
-                "options": [n.strip() for n in section.locator(".setup-option-name").all_inner_texts()],
-                "status": section.locator(".setup-walks-status").inner_text().strip(),
-                "entries": [" / ".join(t.strip() for t in n.split("\n") if t.strip())
-                            for n in section.locator(".setup-walks-entry").all_inner_texts()],
-            }
-            if args.shot:
-                # The newest walk unfolded: its lists, the pages read and those it could not read.
-                if section.locator(".setup-walks-head").count():
-                    section.locator(".setup-walks-head").first.click()
-                    time.sleep(0.5)
-                page.screenshot(path=str(args.shot / "settings.png"))
-                section.locator(".setup-card").last.screenshot(path=str(args.shot / "record.png"))
         row["page_errors"] = errors
         browser.close()
     print(json.dumps(row, ensure_ascii=False, indent=1))

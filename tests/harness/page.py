@@ -12,9 +12,11 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from harness.app import TOKEN
 from harness.model import MODEL
-from mibo import abilities, i18n, installed_browser
+from mibo import abilities, i18n, installed_browser, welcome
 from mibo.endpoints import chat_completions_url
 from mibo.storage import atomic_write_text
 
@@ -72,16 +74,16 @@ WATCH = """
 })();
 """
 # The pet window's bridge (window.py's PetApi) as a stand-in: every call recorded, each answered as the window
-# would with nothing to report; the figure is Mibo.
+# would with nothing to report; the figure is Mibo unless a test names another in window.__figure.
 BRIDGE = """
 (() => {
   const calls = (window.__bridge = []);
-  const answers = { figure: "mibo", words: {}, card: "right" };
+  const answers = { words: {}, card: "right" };
   window.pywebview = {
     api: new Proxy({}, {
       get: (target, name) => (...args) => {
         calls.push([name, ...args]);
-        return Promise.resolve(answers[name] ?? null);
+        return Promise.resolve(name === "figure" ? window.__figure || "mibo" : answers[name] ?? null);
       },
     }),
   };
@@ -102,6 +104,54 @@ SHOWN_UNDEFINED = r"""
   return found;
 })()
 """
+
+
+# The renderer's frame budget (vrmview.js): past its first WARM frames, the median gap of the next TIMED above
+# SLOW_MS has the pet show Mibo instead of the model.
+_BUDGET = {name: int(re.search(rf"^const {name} = (\d+);", (welcome.ASSETS / "vrmview.js").read_text(encoding="utf-8"),
+                                re.MULTILINE).group(1)) for name in ("WARM", "TIMED", "SLOW_MS")}
+# [own choice] Half the budget: the probe draws less than a model does, so a machine whose frames come near the
+# budget is skipped rather than left to fall back in some runs and not others.
+FRAMES_MOST_MS = _BUDGET["SLOW_MS"] / 2
+# Whether this machine's headless browser gives a WebGL 2 context, and the median gap between its frames timed as the
+# renderer times them, on a canvas of the renderer's size (BOX) drawn each frame and let go after. Marked `probe`, so
+# a test counting the page's contexts can leave it out.
+FRAMES = """async ({ WARM, TIMED }) => {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 160, height: 190 });
+  canvas.dataset.probe = "";
+  canvas.style.cssText = "position: fixed; left: 0; top: 0; pointer-events: none";
+  document.body.append(canvas);
+  const gl = canvas.getContext("webgl2");
+  const gaps = [];
+  if (gl) {
+    await new Promise((done) => {
+      let last = 0;
+      requestAnimationFrame(function tick(now) {
+        if (last) gaps.push(now - last);
+        last = now;
+        gl.clearColor(gaps.length % 2, 0.5, 0.5, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        if (gaps.length < WARM + TIMED) requestAnimationFrame(tick);
+        else done();
+      });
+    });
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+  canvas.remove();
+  const timed = gaps.slice(WARM).sort((a, b) => a - b);
+  return gl ? timed[timed.length >> 1] : null;
+}"""
+
+
+def needs_webgl2(page) -> None:
+    """What draws a 3D model is tested only where the browser can draw one in time; its fallback is tested
+    everywhere."""
+    median = page.page.evaluate(FRAMES, _BUDGET)
+    if median is None:
+        pytest.skip("the headless browser gives no WebGL 2 context on this machine")
+    if median > FRAMES_MOST_MS:
+        pytest.skip(f"the headless browser's WebGL 2 frames come {median:.0f} ms apart on this machine, too near the "
+                    f"{_BUDGET['SLOW_MS']} ms past which the pet shows Mibo in place of the model")
 
 
 class NoBrowser(RuntimeError):
@@ -126,20 +176,23 @@ class Browser:
 
         self._playwright = sync_playwright().start()
         try:
+            # WebGL from the software renderer where a machine has no GPU the browser takes (a CI runner): the
+            # browser no longer falls back to it unasked.
             self._browser = self._playwright.chromium.launch(executable_path=_executable(self._playwright),
-                                                             headless=True)
+                                                             headless=True, args=["--enable-unsafe-swiftshader"])
         except BaseException:
             self._playwright.stop()
             raise
         self.pages: list[Page] = []
 
     def open(self, app, path: str = "/", *, lang: str = "", bridge: bool = False, width: int = 1200,
-             height: int = 820, settle: bool = True) -> Page:
+             height: int = 820, settle: bool = True, before: str = "") -> Page:
         """`lang`: the page in that language whatever the home's, with /locale.js as the app serves it for one
         (welcome.py), so pages in several languages can be open at once. `settle`: wait until the page has drawn
-        what it fetched; without it, only until its document has come."""
+        what it fetched; without it, only until its document has come. `before`: a script run before the page's
+        own, as the machine it stands for would be."""
         context = self._browser.new_context(viewport={"width": width, "height": height}, service_workers="block")
-        page = Page(context, app, bridge)
+        page = Page(context, app, bridge, before)
         if lang:
             script = f"paI18n.load(...{json.dumps([lang, i18n.catalog(lang), i18n.catalog('en')], ensure_ascii=False)});"
             context.route(f"{app.url}/locale.js", lambda route: route.fulfill(
@@ -162,11 +215,11 @@ class Browser:
 class Page:
     """One page of the app. `page` is Playwright's; `errors` the script errors; `refused` the foreign requests."""
 
-    def __init__(self, context, app, bridge: bool) -> None:
+    def __init__(self, context, app, bridge: bool, before: str = "") -> None:
         self.context, self.app = context, app
         self.errors: list[str] = []
         self.refused: list[str] = []
-        context.add_init_script(WATCH + (BRIDGE if bridge else ""))
+        context.add_init_script(WATCH + (BRIDGE if bridge else "") + before)
         context.route(FOREIGN, self._refuse)
         self.page = context.new_page()
         self.page.on("pageerror", lambda error: self.errors.append(str(error)))

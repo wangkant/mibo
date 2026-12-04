@@ -26,8 +26,7 @@ FOLLOW_UP_EVERY_S = 600.0
 # What the memory view may do: to one thing the character knows of the person (forget_chats also takes it out of
 # the chats), to all of it, add one, set the switches, and read another assistant's list pasted and keep from it;
 # and 撤销 on a row of a 记忆已更新 line in a chat.
-PERSON_ACTIONS = ("forget", "forget_chats", "edit", "restore", "front", "forget_all", "add", "settings",
-                  "import_preview", "import", "undo", "talk", "forget_topic", "notes")
+PERSON_ACTIONS = ("forget", "forget_chats", "forget_all", "add", "settings", "import", "undo")
 
 
 class NotReady(RuntimeError):
@@ -188,7 +187,7 @@ class Character:
         return await agent.forget_chats(conversation, keep)
 
     def person_view(self) -> dict:
-        """What it knows of the one person, for the memory view."""
+        """What it knows of the one person (GET /api/person)."""
         if self.agent is not None:
             return self.agent._person_page()
         from . import profile
@@ -197,18 +196,15 @@ class Character:
 
     async def person_write(self, action: str, conversation: str, item: str, text: str,
                            payload: dict | None = None) -> dict:
-        """forget, edit or restore one thing it knows, forget all, add one, set the switches, or keep the ticked
-        items of a pasted list; the view after it, and for a forget from the chats too what the page marks in its
-        own copies (`scrub`). import_preview answers {lines} and changes nothing. ValueError("activity_changed")
-        when the thing is gone or the words cannot be kept; ValueError("memory_<why>") when an added item is
-        not kept."""
+        """forget one thing it knows, forget all, add one, set the switches, keep the items of a pasted list, or
+        撤销 a row of a 记忆已更新 line; the view after it, and for a forget from the chats too what the page marks in
+        its own copies (`scrub`). ValueError("activity_changed") when the thing is gone; ValueError("memory_<why>")
+        when an added item is not kept."""
         agent = await self._ready()
         _, key = chat_key(conversation)
         extra = {}
         payload = payload or {}
         async with agent.locks[key]:
-            if action == "import_preview":
-                return {"lines": agent._person_import_preview(text)}
             if action == "add":
                 refused, _kept = agent._person_keep(key, text, agent.chat_lang, "page")
                 if refused:
@@ -223,49 +219,14 @@ class Character:
                     raise ValueError("activity_changed")
                 if scrub:
                     extra["scrub"] = scrub
-            elif action == "edit":
-                if agent._person_edit(item, text) is None:
-                    raise ValueError("activity_changed")
-            elif action == "restore":
-                if agent._person_restore(item) is None:
-                    raise ValueError("activity_changed")
-            elif action == "front":
-                # 移回 on a background item; False when the front is full of what may not move.
-                moved = agent._person_front(item)
-                if not moved:
-                    raise ValueError("activity_changed" if moved is None else "memory_full")
             elif action == "undo":
                 if not agent._person_undo(item, payload["row"]):
                     raise ValueError("activity_changed")
-            elif action == "talk":
-                agent._person_talk(text)
-            elif action == "forget_topic":
-                if not agent._person_forget_topic(text):
-                    raise ValueError("activity_changed")
-            elif action == "notes":
-                agent._person_notes(text)
             else:
                 agent._person_forget_all()
                 # Every 记忆已更新, 已记住 and 参考了 row of the page's copies goes too.
                 extra["scrub"] = {"all": True}
         return {**agent._person_page(), **extra}
-
-    async def person_said(self, item: str) -> list[dict]:
-        """The chat lines one kept item came from. ValueError("activity_changed") when it is gone."""
-        agent = await self._ready()
-        lines = agent._person_said(item)
-        if lines is None:
-            raise ValueError("activity_changed")
-        return lines
-
-    def person_export(self, fmt: str) -> str:
-        """Everything kept about them, as JSON or Markdown."""
-        from . import profile
-        from .textproc import _env_tz
-        if self.agent is not None:
-            return self.agent._person_export(fmt)
-        return personview.export(person.Person(self._runtime() / person.FILE), fmt, "en", time.time(),
-                                 _env_tz(), profile.load(self._runtime(), False)["owner"])
 
     # ---- its day --------------------------------------------------------------
 

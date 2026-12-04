@@ -2,6 +2,7 @@
 resolver, the command, and a release that only a tested commit on main can make."""
 from __future__ import annotations
 
+import hashlib
 import importlib
 import re
 import runpy
@@ -92,6 +93,24 @@ def test_the_wheel_bundles_the_shared_files_under_bundled() -> None:
     wheel = re.search(r"^\[tool\.hatch\.build\.targets\.wheel\]\n(.*?)\n\n", text, re.MULTILINE | re.DOTALL).group(1)
     for included in ("mibo", "data"):
         assert f'"{included}"' in wheel, included
+
+
+def test_each_file_notice_lists_with_a_sha256_is_that_release_byte_for_byte_and_its_licence_ships() -> None:
+    """NOTICE gives a vendored file's path and then its sha256; the file in the checkout is that release unchanged.
+    Every script under the page's vendor folder is listed so, and each licence beside them ships as a licence file."""
+    notice = (ROOT / "NOTICE").read_text(encoding="utf-8")
+    listed = {}
+    for found in re.finditer(r"sha256\s+([0-9a-f]{64})", notice):
+        path = re.findall(r"`(mibo/[^`]+)`", notice[:found.start()])[-1]
+        listed[path] = found.group(1)
+    for path, digest in listed.items():
+        assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest, path
+    vendor = ROOT / "mibo" / "static" / "welcome" / "vendor"
+    shipped = {path.relative_to(ROOT).as_posix() for path in vendor.rglob("*") if path.is_file()}
+    licences = {path for path in shipped if path.endswith("/LICENSE")}
+    assert shipped - licences == {path for path in listed if path.startswith("mibo/static/welcome/vendor/")}
+    assert licences == {"mibo/static/welcome/vendor/three/LICENSE", "mibo/static/welcome/vendor/three-vrm/LICENSE"}
+    assert all(f'"{path}"' in _pyproject() for path in licences)
 
 
 def test_the_wheel_leaves_bytecode_caches_out() -> None:

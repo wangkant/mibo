@@ -10,11 +10,11 @@ from fastapi.responses import FileResponse, Response
 
 from . import i18n, langs
 from . import setup_wizard as sw
-from .welcome import ASSETS, PET_FIGURES, app_settings
+from .welcome import ASSETS, PET_FIGURES
 from .workspace import Workspace
 
 # The page's own files, served by name.
-PAGE_ASSETS = ("i18n.js", "app.js", "app.css", "chat.js", "chat.css", "finds.js", "finds.css", "signin.css",
+PAGE_ASSETS = ("i18n.js", "app.js", "app.css", "chat.js", "chat.css", "signin.css",
                "onboard.js", "onboard.css", "setup.js", "setup.css", "faces.js", "sidechats.js", "browserun.js",
                "pet.js", "petclips.js", "petwalk.js", "petpaint.js", "petlife.js", "petbring.js", "pethand.js",
                "petpointer.js", "pet.css", "card.js", "card.css", "characters.js", "characters.css",
@@ -22,12 +22,17 @@ PAGE_ASSETS = ("i18n.js", "app.js", "app.css", "chat.js", "chat.css", "finds.js"
                "activity.js", "activity.css",
                "linkcard.js", "linkcard.css", "modelbar.js", "modelbar.css", "providermarks.js", "sites.js", "sites.css",
                "toolcard.js", "petux.css", "petbox.js", "petline.js", "petedge.js", "petdial.js",
-               "petclick.js", "petoff.js", "compact.js", "compact.css", "schedulechat.js", "markdown-it.umd.min.js",
-               "chatkit.js", "chattext.js", "findform.js", "findcard.js", "attach.js", "chatthread.js")
+               "petclick.js", "petoff.js", "compact.js", "compact.css", "schedulechat.js", "schedulechat.css",
+               "markdown-it.umd.min.js",
+               "chatkit.js", "chattext.js", "findform.js", "findcard.js", "attach.js", "chatthread.js", "petmodel.js",
+               "vrmview.js")
+# The vendored scripts a 3D model is drawn with (NOTICE), each at the path its own imports expect.
+VENDOR = ("three/three.module.js", "three/three.core.js", "three/loaders/GLTFLoader.js",
+          "three/utils/BufferGeometryUtils.js", "three/utils/SkeletonUtils.js", "three-vrm/three-vrm.module.min.js")
 # Settings' sections, each a script of its own under ASSETS/setup (setup.js is their shell), and the scripts they
 # draw on (the model chooser, the connectors' words, the zip of a chosen folder).
-SETUP_PARTS = ("character", "model", "connect", "language", "recs", "walks", "memory", "privacy", "device", "about",
-               "shell", "programs", "skills", "tools", "schedule", "modelpick", "toolswords", "zip")
+SETUP_PARTS = ("character", "model", "connect", "language", "privacy", "device", "about",
+               "shell", "programs", "skills", "tools", "modelpick", "toolswords", "zip")
 FIGURE_TYPES = {"svg": "image/svg+xml", "webp": "image/webp", "pet.webp": "image/webp", "pet.json": "application/json"}
 
 
@@ -80,19 +85,23 @@ def _mount_assets(app: FastAPI, workspace: Workspace) -> None:
             raise HTTPException(404)
         return FileResponse(ASSETS / name)
 
+    @app.get("/assets/vendor/{path:path}")
+    async def vendored(path: str):
+        if path not in VENDOR:
+            raise HTTPException(404)
+        # As released and never changed while the app runs: kept a day, as the portraits are.
+        return FileResponse(ASSETS / "vendor" / path, media_type="text/javascript",
+                            headers={"Cache-Control": "max-age=86400"})
+
     @app.get("/assets/figures/{name}")
     async def pet_figure(name: str):
         # A figure is a drawing (<key>.svg) or a sheet of frames cut from a painting (<key>.webp),
         # and a painted one has the pet's poses too (<key>.pet.webp, laid out in <key>.pet.json).
+        # A 3D model the person imported is their own file: panels/vrm.py serves it, behind the token.
         key, _, kind = name.partition(".")
         path = ASSETS / "figures" / name
         if key not in PET_FIGURES or kind not in FIGURE_TYPES or not path.is_file():
             raise HTTPException(404)
-        if name == "mibo.svg":
-            # Mibo in the colours chosen for it.
-            from .panels import colors
-            chosen = colors.chosen(await asyncio.to_thread(app_settings, workspace.home / "runtime" / "desktop"))
-            return Response(colors.paint(path.read_text(encoding="utf-8"), chosen), media_type="image/svg+xml")
         return FileResponse(path, media_type=FIGURE_TYPES[kind])
 
     @app.get("/assets/setup/{name}")

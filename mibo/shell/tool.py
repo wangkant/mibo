@@ -271,7 +271,7 @@ def _not_done(outcome: dict, status: str, lang: str) -> tuple[str, str]:
             reason = ("Not done: they already said no to this same step in this turn, so it was not asked "
                       "again and nothing was changed. Do not ask for it again this turn.")
     elif status == "not_passed":
-        # The automatic review did not pass a step that only reads or that undo gives back: not done, not asked.
+        # The automatic review did not pass the step: not done, not asked.
         reason = (f"Not done: the app's automatic review did not pass this step ({outcome.get('reason') or 'no answer'})."
                   " Nothing was changed. Do not try the same step again in other words; go on with what is left of "
                   "their task, or tell them what could not be done.")

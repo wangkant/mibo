@@ -127,8 +127,8 @@ window.paChat = (() => {
     hello.append(ctx.bust("chat-bust"), parts.greet, parts.emptyText);
     parts.ideas = el("div", "chat-ideas");
     parts.emptySlot = el("div", "chat-empty-slot");
-    // A new plain chat can be made a 无痕对话 before its first message; its mark heads the chat.
-    parts.privateToggle = button("chat-private-toggle", "", () => setPrivate(!privateChat));
+    // A 无痕对话's mark heads the chat; its empty start has the way back to the main chat.
+    parts.privateToggle = button("chat-private-toggle", "", () => setPrivate(false));
     parts.mark = el("div", "chat-private");
     parts.mark.hidden = true;
     emptyCol.append(hello, parts.emptySlot, parts.ideas, parts.privateToggle);
@@ -349,7 +349,7 @@ window.paChat = (() => {
       for (const name of parts.messages.querySelectorAll(".ai-name")) name.textContent = displayName();
       paintQuote();
       parts.mark.replaceChildren(svg(I.ghost), el("strong", "", say("privateMark")), el("span", "", say("privateNote")));
-      parts.privateToggle.replaceChildren(svg(I.ghost), el("span", "", say(privateChat ? "privateLeave" : "privateStart")));
+      parts.privateToggle.replaceChildren(svg(I.ghost), el("span", "", say("privateLeave")));
     }
 
     // Which of the three the page shows: the thread, the empty start, or the way to set a model up.
@@ -372,12 +372,11 @@ window.paChat = (() => {
       if (parts.compose.parentNode !== place) place.append(parts.compose);
       parts.dock.hidden = !configured || empty;
       parts.compose.classList.toggle("in-empty", empty);
-      // The mark heads the empty start or the thread; the toggle is a plain chat's, before its first message.
+      // The mark heads the empty start or the thread; the way back is a 无痕对话's, before its first message.
       parts.mark.hidden = !privateChat;
       const marked = empty ? emptyCol : column;
       if (parts.mark.parentNode !== marked) marked.prepend(parts.mark);
-      parts.privateToggle.hidden = main;
-      parts.privateToggle.setAttribute("aria-pressed", String(privateChat));
+      parts.privateToggle.hidden = !privateChat;
       paintPlaceholder(empty);
       parts.banner.replaceChildren();
       // The model out of reach; else, in the start after an update, what became of it (updates.outcome).
@@ -562,9 +561,9 @@ window.paChat = (() => {
       }));
     }
 
-    // A 无痕对话, or back to a plain chat: a new chat of that kind opens in its place (app.js).
+    // A 无痕对话 opens in this chat's place, or leaving one goes back to the main chat (app.js).
     function setPrivate(on) {
-      ctx.newChat(on);
+      ctx.privateChat(on);
     }
 
     // ---- Sending
@@ -987,8 +986,6 @@ window.paChat = (() => {
       focus() {
         if (state?.configured) parts.input.focus();
       },
-      // A find drawn as this chat draws one, for the 推荐记录 list (finds.js): its reply goes to this chat.
-      findCard: (card) => finds.card(card),
       drop() {
         clearTimeout(pollTimer);
         for (const [type, run] of Object.entries(listeners)) document.removeEventListener(type, run);

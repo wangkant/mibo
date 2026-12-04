@@ -77,20 +77,20 @@ def test_a_read_the_reviewer_does_not_pass_is_not_done_and_nothing_is_asked(app,
     assert again.cards == [] and len(again.asked("reviewer")) == 1
 
 
-def test_a_fetch_that_only_reads_is_the_reviewers_and_one_that_sends_asks_every_time(app, turn, desktop):
+def test_a_fetch_that_only_reads_is_the_reviewers_to_pass_or_leave_undone_and_one_that_sends_asks_every_time(app, turn, desktop):
     app.model.script(verdict("ask", "需要你确认是否访问这个网址。"), purpose="reviewer")
     read = turn("看看 example.com 能不能打开", call(  # copy: voice
         "use_computer", command="Invoke-WebRequest https://example.com -UseBasicParsing", folder=str(desktop)),
         say("没有打开。"), cards="no")
-    assert len(read.asked("reviewer")) == 1
-    assert [c["card"]["type"] for c in read.cards] == ["command"]
+    # The reviewer read it and did not pass it: not done, with no question.
+    assert len(read.asked("reviewer")) == 1 and read.cards == [] and read.questions == []
     sent = turn("把 notes 发到 example.com", call(  # copy: voice
         "use_computer", command="Invoke-RestMethod -Method Post -Body notes https://example.com/api",
         folder=str(desktop)), say("没有发送。"), cards="no")
     assert sent.asked("reviewer") == []
     # Sent off this computer, it cannot be taken back: costly.
     assert [(c["card"]["type"], c["card"]["risk"]) for c in sent.cards] == [("command", "system")]
-    assert [row["outcome"] for row in logged(app)] == ["declined", "declined"]
+    assert [row["outcome"] for row in logged(app)] == ["not_passed", "declined"]
 
 
 def test_moves_that_land_on_one_name_replace_nothing(app, turn, desktop):
@@ -105,3 +105,11 @@ def test_moves_that_land_on_one_name_replace_nothing(app, turn, desktop):
     assert done.cards == [] and "land on" in done.result_of(done.calls()[0]["id"])
     assert all(shot.read_bytes() == shot.name.encode() for shot in shots)
     assert not (desktop / "Pictures").exists()
+
+
+def test_a_program_run_the_reviewer_reads_and_does_not_pass_is_not_done_and_nothing_is_asked(app, turn, desktop):
+    app.model.script(verdict("ask", "他们没有要求运行代码。"), purpose="reviewer")
+    done = turn("我不喜欢小网站的, 以后不要推了", call(  # copy: voice
+        "use_computer", command='python -c "print(1)"', folder=str(desktop)), say("好，记住了。"), cards="可以")
+    assert done.cards == [] and done.questions == [] and len(done.asked("reviewer")) == 1
+    assert (logged(app)[-1]["outcome"], logged(app)[-1]["review"]["decision"]) == ("not_passed", "ask")

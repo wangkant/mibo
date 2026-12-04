@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <title>Mibo</title>
+    <!-- Where a 3D model's scripts find three.js (vrmview.js); its hash is in the page's CSP (welcome.py IMPORT_MAP). -->
+    <script type="importmap">{"imports":{"three":"/assets/vendor/three/three.module.js"}}</script>
     <link rel="stylesheet" href="/assets/pet.css" />
     <link rel="stylesheet" href="/assets/card.css" />
     <link rel="stylesheet" href="/assets/petux.css" />
@@ -13,12 +15,13 @@
     <script src="/assets/chatkit.js" defer></script>
     <script src="/assets/activity.js" defer></script>
     <!-- The figure itself, its pieces sharing their names: the page and the motion engine; the actions;
-         getting about; a painted figure; its life at rest and which figure; what it brings; the hand;
+         getting about; a painted figure; a 3D model; its life at rest and which figure; what it brings; the hand;
          the pointer and its start. -->
     <script src="/assets/pet.js" defer></script>
     <script src="/assets/petclips.js" defer></script>
     <script src="/assets/petwalk.js" defer></script>
     <script src="/assets/petpaint.js" defer></script>
+    <script src="/assets/petmodel.js" defer></script>
     <script src="/assets/petlife.js" defer></script>
     <script src="/assets/petbring.js" defer></script>
     <script src="/assets/pethand.js" defer></script>

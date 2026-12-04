@@ -43,10 +43,10 @@ _NOT_KEPT_NOTE = (
 _CHOICE_NOTES = {
     "browser": "They chose \"operate the browser\" for it: they ask you to do it in the app's browser, so act "
                "on the page in this reply; the page in front comes looked at.",
+    "computer": "They chose \"operate the computer\" for it: they ask you to do it on this computer, in its programs "
+                "or by commands and files, so do it with those tools in this reply.",
     "search_off": "They switched web search off for it: answer from what you already know, and do not say you "
                   "searched.",
-    "schedule": "They chose \"scheduled task\" for it: make it with schedule_create in this reply; when they gave "
-                "no time, choose one and say it.",
 }
 
 

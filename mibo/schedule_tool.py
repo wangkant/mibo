@@ -32,7 +32,7 @@ import time
 
 from .cardwait import WAIT_S
 from .schedule import REQUEST_MAX
-from .turns import current_turn, turn_choices
+from .turns import current_turn
 
 NAMES = ("schedule_create", "schedule_list", "schedule_edit")
 PROPOSE = "propose_action"
@@ -284,7 +284,7 @@ async def use(agent, called: dict, lookups) -> str:
     lookups.away_since = time.monotonic()
     try:
         answer = await asyncio.to_thread(browsed._ask, home, "POST", "/api/schedule/tool", WAIT_S + 60, json={
-            "tool": name, "args": args, "chose": "schedule" in turn_choices(), "conversation": lookups.conversation})
+            "tool": name, "args": args, "conversation": lookups.conversation})
     finally:
         lookups.away_s, lookups.away_since = lookups.away(), None
     if not answer:

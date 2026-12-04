@@ -1,6 +1,6 @@
 """The chat page's scripts (chat.js, app.js) against the app and the scripted model: what a person types reaches
 the model and its reply shows, stop ends a turn and gives the words back, a message typed while a reply runs waits
-in a row above the box until the reply ends by itself, and a 无痕对话 opened from its toggle leaves nothing behind."""
+in a row above the box until the reply ends by itself, and a 无痕对话 opened from the "+" menu leaves nothing behind."""
 from __future__ import annotations
 
 import json
@@ -176,11 +176,11 @@ def test_a_stopped_reply_leaves_the_queue_until_the_person_sends_again(app, mode
     assert page.errors == [] and page.refused == []
 
 
-def test_a_private_chat_opened_from_its_toggle_keeps_nothing_and_is_left_from_the_menu(app, model, browser, tmp_path):
+def test_a_private_chat_opened_from_the_menu_keeps_nothing_and_is_left_back_to_the_main_chat(app, model, browser, tmp_path):
     page = _chat(browser, app)
     model.script(say("Noted, and only here."))
-    page.page.locator("#side-new").click()
-    page.page.get_by_role("button", name="Start a temporary chat").click()
+    page.page.locator(".chat-attach:visible").click()
+    page.page.get_by_role("menuitemcheckbox", name="Temporary chat").click()
     page.page.locator(".chat-empty .chat-private:visible").wait_for()
     (opened,) = [chat for chat in app.get("/api/chats").json()["chats"] if chat.get("private")]
     box = page.page.locator(".chat-input:visible")
@@ -192,6 +192,7 @@ def test_a_private_chat_opened_from_its_toggle_keeps_nothing_and_is_left_from_th
     page.page.locator(".chat-attach:visible").click()
     page.page.get_by_role("menuitemcheckbox", name="Temporary chat").click()
     page.page.locator(".chat-private:visible").wait_for(state="detached")
+    page.page.locator("#side-main[aria-current='page']").wait_for()
     assert page.page.locator(".chat-input:visible").count() == 1
     kept = [path for path in app.home.rglob("*") if path.is_file() and b"QZXV-4512" in path.read_bytes()]
     assert kept == [] and opened["id"] in {chat["id"] for chat in app.get("/api/chats").json()["chats"]}

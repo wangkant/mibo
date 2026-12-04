@@ -1,7 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 475" width="160" height="190">
   <!-- Mibo: a light capsule shell, a dark glass visor with two light eyes. Each part is a group
-       of its own, so the pet can move it (pet.js, pet.css); the colours that follow the person's
-       choice are written in the defaults and swapped by the server (panels/colors.py). -->
+       of its own, so the pet can move it (pet.js, pet.css). Its colours are its own and fixed. -->
   <defs>
     <linearGradient id="mibo-shell" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#fbfcfc" /><stop offset=".55" stop-color="#eef1f5" /><stop offset="1" stop-color="#d6dadf" />

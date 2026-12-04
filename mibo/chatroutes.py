@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-import time
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from .cardwait import Card, asking
-from .character import NotReady
 from .chatmedia import ATTACH_ROOM, PICTURE_TYPES
 from .memstore import MemoryFileDamaged
 from .pagechat import MAIN_CHAT
@@ -151,38 +148,6 @@ def _mount_person(app: FastAPI, workspace: Workspace, body) -> None:
             return await asyncio.to_thread(workspace.character.person_view)
         except MemoryFileDamaged:
             raise ValueError("activity_unavailable") from None
-
-    @app.get("/api/person/said/{item}")
-    async def person_said(item: str):
-        """The chat lines one kept item came from (查看原话)."""
-        try:
-            return {"lines": await workspace.character.person_said(item[:64])}
-        except NotReady:
-            raise ValueError("activity_unavailable") from None
-
-    def person_export(fmt: str) -> dict:
-        if fmt not in ("json", "md"):
-            raise ValueError("invalid_chat")
-        day = time.strftime("%Y-%m-%d")
-        return {"file": f"mibo-memory-{day}.{fmt}", "text": workspace.character.person_export(fmt)}
-
-    @app.get("/api/person/export")
-    async def person_export_get(format: str = "json"):
-        """Everything kept, as a file's name and words; a browser page saves it itself."""
-        return await asyncio.to_thread(person_export, format)
-
-    @app.post("/api/person/export")
-    async def person_export_save(request: Request):
-        """In the app window: the system's Save dialog, and the file written where the person chose; cancelled,
-        nothing is written."""
-        out = await asyncio.to_thread(person_export, str((await body(request)).get("format") or ""))
-        window = getattr(app.state, "window", None)
-        if window is None:
-            raise ValueError("no_window")
-        path = await asyncio.to_thread(window.save_file, out["file"])
-        if path:
-            await asyncio.to_thread(Path(path).write_text, out["text"], encoding="utf-8")
-        return {"saved": bool(path)}
 
     @app.post("/api/person/{action}")
     async def person_write(request: Request, action: str):

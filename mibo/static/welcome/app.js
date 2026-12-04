@@ -1,9 +1,11 @@
 "use strict";
 // The app behind the pet: a sidebar as chat apps have one, the chats it opens, Settings,
-// and the window's own bar. At the top of the sidebar is the character's main chat, where
-// it also brings what it found; under it the plain chats, newest first.
+// and the window's own bar. At the top of the sidebar is the character's main chat, the one chat
+// with it, where it also brings what it found; under it, newest first, the plain chats earlier
+// versions made (kept, opened and written in as before) and the 无痕对话 of this run. No new plain
+// chat is made: a 无痕对话 is the only other chat, started from the composer's "+" (plus.js).
 // chat.js draws the chats, setup.js Settings, faces.js the character's figure and sidechats.js the
-// plain chats' list; onboard.js, when present, takes the whole window on the first run.
+// list under the main chat; onboard.js, when present, takes the whole window on the first run.
 (() => {
   const $ = (id) => document.getElementById(id);
   const MAIN = "main";
@@ -56,6 +58,12 @@
     if (!response.ok) throw new Error("picture_gone");
     return URL.createObjectURL(await response.blob());
   }
+  // A file behind the API as its bytes: a 3D model, drawn once for its face (characters.js).
+  async function bytes(path) {
+    const response = await fetch(path, { headers: authHeaders(), credentials: "same-origin" });
+    if (!response.ok) throw new Error("file_gone");
+    return response.arrayBuffer();
+  }
   // A text file attached to a message, the same way.
   async function attachedText(path) {
     const response = await fetch(path, { headers: authHeaders(), credentials: "same-origin" });
@@ -84,12 +92,10 @@
   // Pages are shown once the language is known and the first run is over; a goto that comes sooner waits.
   let ready = false,
     waiting = "";
-  // What is open: {page: "chat", chat: id}, {page: "finds"} or {page: "setup"}.
+  // What is open: {page: "chat", chat: id} or {page: "setup"}.
   let current = null;
   let setupMounted = false;
   const views = new Map();
-  // 推荐记录 (finds.js), made when first opened.
-  let finds = null;
   // The main chat as the list says it, the plain chats newest first, and the newest main message seen here.
   let main = { id: MAIN, name: "", last: 0 };
   let chats = [];
@@ -97,7 +103,7 @@
   let read = Number(stored("mibo-main-read")) || 0;
   const say = (key) => paI18n.t(`app.${key}`);
 
-  const faces = window.paFaces({ api, picture, state: () => state, windowFigure: () => frame.figure });
+  const faces = window.paFaces({ picture, state: () => state, windowFigure: () => frame.figure });
   const sideChats = window.paSideChats({
     api,
     confirm: confirmBox,
@@ -110,8 +116,8 @@
   const ctx = {
     api,
     confirm: confirmBox,
-    // A new chat, or with `private` a 无痕对话, opened in place of the one on screen.
-    newChat: (isPrivate) => newChat(isPrivate),
+    // On: a 无痕对话 opened in place of the chat on screen; off: back to the main chat.
+    privateChat: (on) => (on ? privateChat() : openChat(MAIN)),
     picture,
     attachedText,
     // In its own window: told when a chat changes ("pa-chats"), so the chat asks only now and then.
@@ -129,6 +135,9 @@
     // One named figure, whatever the character is now.
     bodyOf: (key, className) => faces.node("pa-figure", className, key),
     setFigure: (key) => faces.pick(key),
+    // One's own figure imported again or removed (characters.js): drawn afresh where it shows.
+    refreshFigure: () => faces.refresh(),
+    bytes,
     // The first run asks the language before anything else; the page follows at once.
     async setLang(code) {
       await paI18n.use(code);
@@ -221,7 +230,6 @@
     $("chat-view").hidden = false;
     const view = viewOf(id);
     for (const [key, other] of views) other.node.hidden = key !== id;
-    if (finds) finds.node.hidden = true;
     renderSide();
     closeDrawer();
     const shown = view.show();
@@ -236,31 +244,6 @@
       $("chat-view").append(view.node);
     }
     return views.get(id);
-  }
-
-  // 推荐记录 in the chats' place: its finds drawn by the main chat, a reply to one written there.
-  function openFinds() {
-    current = { page: "finds" };
-    $("setup-view").hidden = true;
-    $("chat-view").hidden = false;
-    finds ??= window.paFinds.create(ctx, {
-      card: (card) => viewOf(MAIN).findCard(card),
-      reply: () => openChat(MAIN, async (view, shown) => {
-        await shown;
-        view.focus();
-      }),
-      // They looked at what was kept for them: the note beside 推荐记录 goes.
-      looked: async () => {
-        await api("foryou/looked", {}).catch(() => {});
-        loadNow();
-      },
-    });
-    if (!finds.node.isConnected) $("chat-view").append(finds.node);
-    for (const view of views.values()) view.node.hidden = true;
-    finds.node.hidden = false;
-    renderSide();
-    closeDrawer();
-    finds.show();
   }
 
   // The browser's 问角色 (browse.js): the chat on screen, else the main one, with `text` in its box.
@@ -293,7 +276,6 @@
     if (name === "settings" || name === "setup") return openSetup(part || undefined);
     if (name === "places" || name === "connect") return openSetup("connect");
     if (name === "chat" && part) return openChat(part);
-    if (name === "finds") return openFinds();
     if (name === "feed" && part) return openChat(MAIN, (view, shown) => view.bring(part, shown));
     openChat(MAIN);
   }
@@ -304,13 +286,10 @@
   let now = null,
     lastLine = "";
 
-  // How many finds were kept for the person since they last looked (foryou.py), read with what it is doing.
-  let kept = 0;
   async function loadNow() {
     try {
       const value = await api("home");
       now = value?.now && typeof value.now === "object" ? value.now : null;
-      kept = Number(value?.foryou) || 0;
     } catch {
       now = null;
     }
@@ -390,20 +369,6 @@
     mainButton.setAttribute("aria-label", [mainName(), doing, fresh ? say("unread") : ""].filter(Boolean).join(" · "));
     mainButton.dataset.tip = mainName();
     $("side-settings").classList.toggle("active", current?.page === "setup");
-    $("side-finds").classList.toggle("active", current?.page === "finds");
-    const keptNote = kept ? paI18n.t("app.keptNote", { count: kept }) : "";
-    $("side-kept").hidden = !kept;
-    $("side-kept").textContent = keptNote;
-    $("side-finds").classList.toggle("has-kept", kept > 0);
-    $("side-finds").setAttribute("aria-label", [say("finds"), keptNote].filter(Boolean).join(" · "));
-    if (current?.page === "finds") $("side-finds").setAttribute("aria-current", "page");
-    else $("side-finds").removeAttribute("aria-current");
-
-    // A chat not written in yet stays out of the list: 新对话 itself stands for it while it is open.
-    const blankOpen = chats.some((chat) => chat.id === open && !chat.title);
-    $("side-new").classList.toggle("active", blankOpen);
-    if (blankOpen) $("side-new").setAttribute("aria-current", "page");
-    else $("side-new").removeAttribute("aria-current");
 
     sideChats.draw(open);
     renderTitle();
@@ -474,13 +439,14 @@
     });
   }
 
-  // A new chat, or a 无痕对话; one of that kind not written in yet is opened again rather than another made.
-  async function newChat(isPrivate = false) {
-    const blank = chats.find((chat) => !chat.title && Boolean(chat.private) === isPrivate);
+  // A 无痕对话, as ChatGPT's Temporary Chat and Claude's incognito chat start one beside the kept chats; one not
+  // written in yet is opened again rather than another made.
+  async function privateChat() {
+    const blank = chats.find((chat) => !chat.title && chat.private);
     if (blank) return openChat(blank.id);
     let made;
     try {
-      made = await api("chats", isPrivate ? { private: true } : {});
+      made = await api("chats", { private: true });
     } catch {
       return;
     }
@@ -490,8 +456,6 @@
   }
 
   $("side-main").addEventListener("click", () => openChat(MAIN));
-  $("side-new").addEventListener("click", () => newChat());
-  $("side-finds").addEventListener("click", openFinds);
   $("side-settings").addEventListener("click", () => openSetup());
 
   // ---- The rail: below 1000px, or folded by hand, the sidebar is a strip of icons;
@@ -554,13 +518,6 @@
       else closeDrawer(true);
       return;
     }
-    // Ctrl N: a new chat, as chat apps have it.
-    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "n") {
-      if (!ready || document.body.classList.contains("onboarding")) return;
-      event.preventDefault();
-      newChat();
-      return;
-    }
     // A key typed while nothing takes text goes into the open chat's box, as chat apps have it.
     const typed = event.key.trim().length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing;
     const field = event.target.closest?.("input, textarea, select, [contenteditable]");
@@ -571,12 +528,7 @@
   function renderText() {
     for (const node of document.querySelectorAll("[data-t]")) node.textContent = say(node.dataset.t);
     $("side").setAttribute("aria-label", say("nav"));
-    for (const [id, key] of [
-      ["side-new", "newChat"],
-      ["side-finds", "finds"],
-      ["side-settings", "settings"],
-    ])
-      $(id).dataset.tip = say(key);
+    $("side-settings").dataset.tip = say("settings");
     for (const [id, key] of [
       ["window-minimize", "minimize"],
       ["window-close", "close"],
@@ -618,7 +570,6 @@
     }
     renderFrame();
     if (faces.figure() !== was) faces.redraw();
-    if (faces.figure() === "mibo") faces.repaint();
     if (frame.goto && ready) follow(frame.goto);
     else if (frame.goto) waiting = frame.goto;
   }

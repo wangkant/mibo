@@ -1,10 +1,9 @@
-"""The feed's routes: the 推荐记录 list, the finds kept for the person, the pet's card, the first run's topics,
+"""The feed's routes: the finds kept for the person, the pet's card, the first run's topics,
 platforms and sample finds, the person's reactions and their undo, and the situation table's view (feed.py holds
 the events and the ranking)."""
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime
 
 from fastapi import Request
 
@@ -12,14 +11,12 @@ from .. import activity, foryou, langs, life, profile, situation
 from .. import taste as model
 from . import feed
 
-ERRORS: frozenset[str] = frozenset({"feed_action", "feed_cursor", "feed_topics", "feed_platforms", "feed_no_source",
+ERRORS: frozenset[str] = frozenset({"feed_action", "feed_topics", "feed_platforms", "feed_no_source",
                                     "situation_invalid", "feed_format"})
 PLAY_MAX_S = 24 * 3600
 # How long the first run's round of sample finds waits for a sources round still out (onboard.js says so while
 # it waits).
 FIRST_WAIT_S = 30
-# An earlier find's title in a reason, at most this many characters.
-REASON_TITLE = 32
 
 
 class Feed:
@@ -28,82 +25,6 @@ class Feed:
 
     def _events(self) -> list:
         return feed.events(self.ws._runtime())
-
-    def page(self, limit: int, before: str, kept: bool) -> dict:
-        """One page of `feed.shown` (`kept`: of the liked) for the app's 推荐记录, each thing as the main chat draws
-        it, at the time it was shown or liked: with the chip and the topic it had in the chat or on the pet's
-        card, else with those it would have now, its place for the list's reactions, and the sentence of why it
-        was shown (`reason`): what its showing kept (recommend.facts), or for one shown before that was kept,
-        the same read from its showing's event, the ranking's terms in the shown table, the character's line in
-        the chat and the person's history until then."""
-        from .. import recommend
-        runtime, events = self.ws._runtime(), self._events()
-        library = self.ws._library()
-        got = feed.shown(library, events, kept, limit, before)
-        chat = {m["card"]["id"]: m for m in self.ws._main.shared()}
-        leans = profile.load(runtime, False)["leans"]
-        name, _, lang = profile.character(self.ws.home, self.ws.config())
-        why = recommend.Why(runtime, feed.load_topics(runtime), events, life.clock(), lang)
-        # Each thing's showing: its first "seen", else its first event (a page opened in the app's browser).
-        showing: dict[str, list] = {}
-        for event in events:
-            if event[1] not in showing or (event[2] == "seen" and showing[event[1]][2] != "seen"):
-                showing[event[1]] = event
-        tops = {ident: row.get("top") or [] for ident, row in model.first_shown(
-            runtime, [item.id for _, _, item in got["rows"]]).items()}
-
-        def title_of(ident: str) -> str:
-            found = library.get(ident)
-            title = " ".join(found.title.split()) if found else ""
-            return title if len(title) <= REASON_TITLE else title[:REASON_TITLE - 1] + "…"
-
-        cards = []
-        for at, rank, item in got["rows"]:
-            card = life.said(item).get("card")
-            if card is None:
-                continue
-            shaped = feed.shape(item, {})
-            message = chat.get(item.id, {})
-            had = message.get("card") or feed.on_card.get(item.id) or {}
-            now = why.of(shaped, item)
-            topic = had.get("topic") or now["topic"]
-            chip = had.get("why") or now["why"]
-            if chip and chip.get("key"):
-                chip = {**chip, "lean": leans.get(chip["key"])}
-            event = showing.get(item.id)
-            extra = event[5] if event and len(event) > 5 else {}
-            said = extra.get("why")
-            if said is None:
-                snap = extra.get("f") or {}
-                # The chat's line, unless it is only the title the message falls back to.
-                line = message.get("text") or ""
-                line = "" if item.title.startswith(line.rstrip("…")) else line
-                said = recommend.facts(item, snap, extra.get("p", ""), extra.get("s", ""),
-                                       recommend.term_of(tops.get(item.id, []), bool(snap.get("guess"))), line,
-                                       model.history(events, event[0] - 0.001) if event else {})
-            card.update(why=chip, topic=topic, rank=rank, slot=had.get("slot", ""), surface="list",
-                        reason=why.told(said, item, shaped, name, title_of),
-                        at=datetime.fromtimestamp(at).astimezone().isoformat(timespec="seconds"))
-            cards.append(card)
-        return {"items": cards, "next": got["next"]}
-
-    def kept(self) -> dict:
-        """The finds kept for the person (foryou), oldest kept first, each as the main chat draws it: with the
-        sentence that says the fact about them it was kept on (`reason`: the character's own once written and
-        checked, else the catalog's), the chip that names that fact, and `more` while the character's
-        sentence can still be asked for (POST /api/foryou/lines). None while keeping is off (`on`)."""
-        if not foryou.on(self.ws._desktop):
-            return {"items": [], "next": "", "on": False}
-        cards = []
-        for row, told, line, more, topic in self._waiting():
-            card = life.said(row["item"]).get("card")
-            if card is None:
-                continue
-            card.update(why=told["why"], topic=topic, rank=len(cards), slot="", surface="kept",
-                        reason=line or told["reason"], more=more,
-                        at=datetime.fromtimestamp(row["kept_at"]).astimezone().isoformat(timespec="seconds"))
-            cards.append(card)
-        return {"items": cards, "next": "", "on": True}
 
     def _waiting(self) -> list[tuple]:
         """The finds kept for the person that wait, oldest kept first, each (its row, what the catalog says of
@@ -115,7 +36,7 @@ class Feed:
         why = recommend.Why(runtime, feed.load_topics(runtime), self._events(), life.clock(), lang)
         writes = profile.configured(values)
         found = []
-        for row in foryou.waiting(runtime, why.now, lang, why.record)[0]:
+        for row in foryou.waiting(runtime, why.now, lang, why.record):
             told = why.kept(row["fact"], row["anchor"], row["shaped"], row["item"], name)
             line = self.ws.teller.line(row["item"].id, row["fact"]["ref"])
             found.append((row, told, line, writes and line is None and row["fact"]["k"] in recommend.SAY_KINDS,
@@ -154,10 +75,6 @@ class Feed:
             return {"item": None}
         feed.on_card[chosen[0]["id"]] = chosen[0]
         return {"item": chosen[0]}
-
-    def numbers(self) -> dict:
-        runtime = self.ws._runtime()
-        return {**model.numbers(runtime), "calls": profile.calls(runtime)}
 
     def situation(self) -> dict:
         return situation.view(self.ws._runtime())
@@ -279,12 +196,6 @@ class Feed:
 def mount(app, workspace, body) -> None:
     panel = Feed(workspace)
 
-    @app.get("/api/feed")
-    async def feed_page(limit: int = feed.LIMIT, before: str = "", kept: bool = False, tab: str = ""):
-        if tab == "foryou":
-            return await asyncio.to_thread(panel.kept)
-        return await asyncio.to_thread(panel.page, limit, before, kept)
-
     @app.get("/api/feed/next")
     async def feed_next(now: bool = False):
         return await panel.next(now)
@@ -298,10 +209,6 @@ def mount(app, workspace, body) -> None:
         while app.state.sources.busy and life.clock() - started < FIRST_WAIT_S:
             await asyncio.sleep(1)
         return await asyncio.to_thread(panel.first)
-
-    @app.get("/api/feed/numbers")
-    async def feed_numbers():
-        return await asyncio.to_thread(panel.numbers)
 
     # The situation table's view and the person's corrections (see `situation`).
     @app.get("/api/situation")
@@ -324,9 +231,8 @@ def mount(app, workspace, body) -> None:
     async def feed_lean(request: Request):
         return await panel.lean(await body(request))
 
-    # Finds kept for the person to look at when they choose (foryou.py): whether that is on, how many were
-    # kept since they last looked and how many wait. The switch is Settings › Recommendations'; turned on, a
-    # round goes through what is already found.
+    # Finds kept for the person to look at when they choose (foryou.py): whether that is on and how many wait.
+    # Turned on, a round goes through what is already found.
     @app.get("/api/foryou")
     async def foryou_view():
         return await asyncio.to_thread(workspace.kept)
@@ -341,22 +247,10 @@ def mount(app, workspace, body) -> None:
         await workspace.keep()
         return await asyncio.to_thread(workspace.kept)
 
-    # The person opened the list of what was kept for them: what is kept after this counts as new.
-    @app.post("/api/foryou/looked")
-    async def foryou_looked():
-        await asyncio.to_thread(foryou.looked, workspace._runtime(), life.clock())
-        return await asyncio.to_thread(workspace.kept)
-
     # The first find that waits, for the pet's card when the person presses its mark; {"item": None} with none.
     @app.get("/api/foryou/next")
     async def foryou_next():
         return await panel.kept_next()
-
-    # The character's sentence on each find that waits, by id, asked for when the person looks at them: one
-    # call for those that have none yet (recommend.Teller). A find without one keeps the catalog's sentence.
-    @app.post("/api/foryou/lines")
-    async def foryou_lines():
-        return {"lines": await workspace.teller.lines()}
 
     # The sentence for a find the card showed before it was written ("more" on the item): "" with `wait`
     # while it is on its way.

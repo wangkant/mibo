@@ -1,5 +1,5 @@
 """What the person waits for in the finds, measured the same way before and after a change to how they are kept: on
-a home with a year of use, the time to open 推荐记录 (and its liked list), to react to a find, to draw the next find,
+a home with a year of use, the time to react to a find, to draw the next find,
 for the model to learn from the reactions, for the address bar and the history to answer, and the size on disk.
 
     python tools/finds_bench.py make <folder>             # a year of use, in the files a home kept before mibo.db
@@ -139,6 +139,7 @@ def run(fixture: Path, copy: Path) -> dict:
     from fastapi.testclient import TestClient
 
     from mibo import taste, welcome
+    from mibo.library import Library
 
     # Nothing refits in the background while the clock runs: the fit is timed on its own below.
     taste.fit = lambda runtime, soon=False: None
@@ -155,18 +156,11 @@ def run(fixture: Path, copy: Path) -> dict:
         assert answer.status_code == 200, (path, answer.status_code, answer.text[:300])
         return took, answer.json()
 
-    first, page = timed("GET", "/api/feed?limit=20")
-    out["record_first_open_ms"] = round(first * 1000, 1)
-    out["record_open_ms"] = _median_ms([timed("GET", "/api/feed?limit=20")[0] for _ in range(5)])
-    out["record_rows"] = len(page["items"])
-    out["record_next_page_ms"] = _median_ms([timed("GET", f"/api/feed?limit=20&before={page['next']}")[0]
-                                            for _ in range(3)])
-    out["liked_open_ms"] = _median_ms([timed("GET", "/api/feed?limit=20&kept=true")[0] for _ in range(3)])
-    ids = [card["id"] for card in page["items"]]
+    ids = [item.id for item in Library(runtime).items()[:20]]
     out["react_open_ms"] = _median_ms([timed("POST", "/api/feed/react", json={
-        "id": i, "action": "open", "surface": "list"})[0] for i in ids[:10]])
+        "id": i, "action": "open", "surface": "chat"})[0] for i in ids[:10]])
     out["react_like_ms"] = _median_ms([timed("POST", "/api/feed/react", json={
-        "id": i, "action": "like", "surface": "list"})[0] for i in ids[10:20]])
+        "id": i, "action": "like", "surface": "chat"})[0] for i in ids[10:20]])
     draws = []
     for _ in range(8):
         took, drawn = timed("GET", "/api/feed/next?now=true")

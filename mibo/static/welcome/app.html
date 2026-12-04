@@ -8,7 +8,6 @@
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath fill=%22%23ad4e2b%22 d=%22M8.5 3.5h7a5.5 5.5 0 0 1 5.5 5.5v3a5.5 5.5 0 0 1-5.5 5.5h-4.6l-4.2 3.4a.6.6 0 0 1-1-.47v-3.3A5.5 5.5 0 0 1 3 12V9a5.5 5.5 0 0 1 5.5-5.5z%22/%3E%3Crect x=%228.6%22 y=%228.6%22 width=%222%22 height=%223.4%22 rx=%221%22 fill=%22%23fff%22/%3E%3Crect x=%2213.4%22 y=%228.6%22 width=%222%22 height=%223.4%22 rx=%221%22 fill=%22%23fff%22/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="/assets/app.css" />
     <link rel="stylesheet" href="/assets/chat.css" />
-    <link rel="stylesheet" href="/assets/finds.css" />
     <link rel="stylesheet" href="/assets/activity.css" />
     <link rel="stylesheet" href="/assets/linkcard.css" />
     <link rel="stylesheet" href="/assets/plus.css" />
@@ -18,9 +17,11 @@
     <link rel="stylesheet" href="/assets/characters.css" />
     <link rel="stylesheet" href="/assets/setup.css" />
     <link rel="stylesheet" href="/assets/setup/skills.css" />
-    <link rel="stylesheet" href="/assets/setup/schedule.css" />
+    <link rel="stylesheet" href="/assets/schedulechat.css" />
     <link rel="stylesheet" href="/assets/browse.css" />
     <link rel="stylesheet" href="/assets/compact.css" />
+    <!-- Where a 3D model's scripts find three.js (vrmview.js); its hash is in the page's CSP (welcome.py IMPORT_MAP). -->
+    <script type="importmap">{"imports":{"three":"/assets/vendor/three/three.module.js"}}</script>
     <script src="/assets/i18n.js" defer></script>
     <script src="/locale.js" defer></script>
     <script src="/assets/chatkit.js" defer></script>
@@ -38,7 +39,6 @@
     <script src="/assets/attach.js" defer></script>
     <script src="/assets/chatthread.js" defer></script>
     <script src="/assets/chat.js" defer></script>
-    <script src="/assets/finds.js" defer></script>
     <script src="/assets/sites.js" defer></script>
     <script src="/assets/characters.js" defer></script>
     <script src="/assets/onboard.js" defer></script>
@@ -48,9 +48,6 @@
     <script src="/assets/setup/model.js" defer></script>
     <script src="/assets/setup/connect.js" defer></script>
     <script src="/assets/setup/language.js" defer></script>
-    <script src="/assets/setup/recs.js" defer></script>
-    <script src="/assets/setup/walks.js" defer></script>
-    <script src="/assets/setup/memory.js" defer></script>
     <script src="/assets/setup/privacy.js" defer></script>
     <script src="/assets/setup/device.js" defer></script>
     <script src="/assets/setup/shell.js" defer></script>
@@ -59,7 +56,6 @@
     <script src="/assets/setup/skills.js" defer></script>
     <script src="/assets/setup/toolswords.js" defer></script>
     <script src="/assets/setup/tools.js" defer></script>
-    <script src="/assets/setup/schedule.js" defer></script>
     <script src="/assets/setup/about.js" defer></script>
     <script src="/assets/faces.js" defer></script>
     <script src="/assets/sidechats.js" defer></script>
@@ -103,14 +99,6 @@
             <span class="who-sub" id="side-main-sub"></span>
           </span>
           <span class="who-count" id="side-count" hidden></span>
-        </button>
-        <button type="button" class="side-item side-new" id="side-new">
-          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.4 2.6a1.9 1.9 0 0 1 3 3l-9 9a2 2 0 0 1-.85.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.85z" /></svg>
-          <span data-t="newChat"></span><span class="kbd">Ctrl N</span>
-        </button>
-        <button type="button" class="side-item" id="side-finds">
-          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" /><path d="M3 3.5V8h4.5M12 7.5V12l3 2" /></svg>
-          <span data-t="finds"></span><span class="side-note" id="side-kept" hidden></span>
         </button>
         <div class="side-chats" id="side-chats"></div>
         <div class="side-spacer"></div>

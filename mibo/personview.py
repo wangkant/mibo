@@ -1,5 +1,5 @@
-"""What is kept of the person (person.py), as others read it: the block a reply prompt carries, the page's memory
-view, the export, and the answer to "what do you remember". Reads the store, never writes it."""
+"""What is kept of the person (person.py), as others read it: the block a reply prompt carries, the view GET
+/api/person answers, and the answer to "what do you remember". Reads the store, never writes it."""
 from __future__ import annotations
 
 import json
@@ -406,7 +406,7 @@ def _has_source(row: dict) -> bool:
 
 
 def page_view(store: Person, notes: str = "") -> dict:
-    """What the page's memory view shows: the name, the switches, the active facts with their kind, when they
+    """What GET /api/person answers: the name, the switches, the active facts with their kind, when they
     were kept and whether the chat lines they came from are there to show, the open plans with their dates in
     their words, what can be put back (past facts of the last TRASH_DAYS and the words before a rewrite), and the rest
     kept about them: the talk's summary and topics, the hints and the character's notes (`notes`, profile.owner)."""
@@ -451,39 +451,6 @@ def page_view(store: Person, notes: str = "") -> dict:
             "notes": notes,
             # The characters each field keeps, which the page names when words past them are refused.
             "limits": {"item": TEXT_MAX, "talk": SUMMARY_MAX, "notes": profile.TEXT_EDIT_MAX}}
-
-
-def export(store: Person, fmt: str, code: str, now: float, tz, notes: str = "") -> str:
-    """Everything kept about them, to take elsewhere: what is still true, the talk's summary and topics, the
-    preferences mentioned once and the character's notes (`notes`); JSON, or Markdown with one heading per group in
-    the chat language's headings."""
-    from . import i18n
-    facts = store.held()
-    plans = [dict(p, shown=_plan_text(p)[0]) for p in store.plans("open", "asked")]
-    talk = store.data["talk"]
-    topics = [str(t.get("words") or "") for t in talk["topics"]]
-    hints = [f["text"] for f in store.hints()]
-    if fmt == "json":
-        return json.dumps({
-            "app": "Mibo", "exported": datetime.fromtimestamp(now, tz).isoformat(timespec="seconds"),
-            "name": store.data["name"],
-            "facts": [{"kind": f.get("kind", "other"), "text": f["text"],
-                       "kept": datetime.fromtimestamp(_num(f.get("born") or f.get("at")), tz).date().isoformat()}
-                      for f in facts],
-            "plans": [{"text": p["text"], "due": p.get("due", ""), "until": p.get("until", "")} for p in plans],
-            "summary": talk["summary"], "topics": topics, "notes": notes, "hints": hints,
-        }, ensure_ascii=False, indent=2)
-    heads = chatlangs.spec(code).kinds or chatlangs.SPECS["en"].kinds
-    groups: dict[int, list[str]] = {}
-    for f in facts:
-        groups.setdefault(_HEADINGS.get(f.get("kind", "other"), 3), []).append(f["text"])
-    for p in plans:
-        groups.setdefault(4, []).append(p["shown"])
-    parts = [f"## {heads[i]}\n" + "\n".join(f"- {t}" for t in groups[i]) for i in sorted(groups)]
-    parts += [f"## {i18n.t(f'setup_memory.{key}', code)}\n{body}" for key, body in (
-        ("talkTitle", talk["summary"]), ("topicsTitle", "\n".join(f"- {t}" for t in topics)),
-        ("hintsTitle", "\n".join(f"- {t}" for t in hints)), ("notesTitle", notes)) if body]
-    return "\n\n".join(parts) + "\n"
 
 
 def marks(code: str) -> tuple[str, str]:

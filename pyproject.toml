@@ -11,7 +11,8 @@ requires-python = ">=3.10"
 # Code taken from MIT and BSD projects keeps their licence (NOTICE), and the three
 # character portraits are CC BY-NC-SA 4.0 (no commercial use).
 license = "Apache-2.0 AND MIT AND BSD-2-Clause AND CC-BY-NC-SA-4.0"
-license-files = ["LICENSE", "NOTICE", "mibo/static/characters/LICENSE.md", "mibo/static/welcome/markdown-it.LICENSE.txt"]
+license-files = ["LICENSE", "NOTICE", "mibo/static/characters/LICENSE.md", "mibo/static/welcome/markdown-it.LICENSE.txt",
+                 "mibo/static/welcome/vendor/three/LICENSE", "mibo/static/welcome/vendor/three-vrm/LICENSE"]
 authors = [{ name = "Qiankang Wang" }]
 keywords = [
     "agent", "ai-agent", "llm", "browser-automation", "computer-use", "desktop", "mcp", "skills",

@@ -10,7 +10,6 @@ from .person import (
     _DISLIKE,
     _NAME_LEAD,
     OPS_MAX,
-    TEXT_MAX,
     form_of,
     refuses,
     slot_key,
@@ -134,31 +133,3 @@ def thing_of(fact: dict) -> str:
         return "" if topic == fact["text"] else topic
     slot = slot_key(fact.get("slot"))
     return slot.partition(".")[2] if slot.startswith("allergy.") else ""
-
-
-# A pasted list's own marks: bullets, numbers, bold and quote signs.
-_LIST_MARK = re.compile(r"^\s*(?:[-*•·・●○▪◦>]+|\d{1,3}[.)、．]|[（(]?\d{1,3}[)）])\s*")
-_PIECES = re.compile(r"(?<=[。；;！!？?])|(?<=\.)\s+")
-#: The items one pasted list offers at most ([own choice]).
-PASTED_MAX = 200
-
-
-def pasted_lines(text: str) -> list[str]:
-    """Another assistant's memory list as pasted: one item a line, without list marks, headings and its own lead
-    line ("以下是我记住的关于你的信息："); a line longer than an item can be is parted at its sentences, then its
-    clauses, never inside one: a clause longer than an item stays whole, and the preview says it is too long.
-    At most PASTED_MAX."""
-    out = []
-    for raw in str(text or "").splitlines():
-        line = _LIST_MARK.sub("", raw.replace("**", "").replace("__", "")).strip()
-        if not line or line.startswith("#") or line.endswith((":", "：")):
-            continue
-        for piece in (p.strip() for p in _PIECES.split(line)):
-            while piece:
-                cut = max(piece.rfind(c, 0, TEXT_MAX) for c in "，,、")
-                if len(piece) <= TEXT_MAX or cut <= 0:
-                    out.append(piece)
-                    break
-                out.append(piece[:cut].strip(" ，,、"))
-                piece = piece[cut:].strip(" ，,、")
-    return [line for line in out if line.strip(" 。.")][:PASTED_MAX]

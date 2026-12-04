@@ -14,7 +14,7 @@ from harness.app import App, quiet_start
 from harness.model import call, fail, say, think
 from harness.turn import run_turn
 
-from mibo import abilities, decision, dm, loop, schedule_tool, toolcounts, turnctx
+from mibo import abilities, decision, dm, loop, prompt, schedule_tool, toolcounts, turnctx, turns
 from mibo.endpoints import chat_completions_url
 from mibo.prompts import PersonaStyle, dm_style_guide
 from mibo.textproc import ReplyStyle
@@ -92,9 +92,6 @@ def test_a_model_measured_to_think_is_asked_to_at_the_standard_level_and_its_rea
     # Room for the answer from the context window (an eighth, at most 32768), and the thinking on top.
     assert body["max_tokens"] == 32768 + abilities.LEVELS["standard"][1]
     assert done.reply == "391."
-    abilities.set_effort(app.home / "runtime", "off")
-    off = turn("and 18 times 23?", say("414."))
-    assert "reasoning_effort" not in off.asked()[0]
 
 
 def test_what_was_said_during_an_outage_waits_whole_for_the_next_turn(turn):
@@ -206,3 +203,14 @@ def test_a_cards_emoji_choice_and_length_reach_the_guide():
     short = dm_style_guide(style, dataclasses.replace(ReplyStyle(), max_chars=120))
     assert ("In small talk stay under 120 characters; code, lists and the answer to a real question are not "
             "counted") in short
+
+
+def test_a_message_sent_to_operate_the_computer_tells_the_model_to_do_it_with_the_computers_tools():
+    assert prompt._choices_note() == ""
+    token = turns.current_turn.set(turns.Turn(["computer"]))
+    try:
+        note = prompt._choices_note()
+    finally:
+        turns.current_turn.reset(token)
+    assert note.startswith("[Asked for with their last message] They chose \"operate the computer\" for it")
+    assert "do it with those tools in this reply" in note

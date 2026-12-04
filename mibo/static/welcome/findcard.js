@@ -2,7 +2,7 @@
 // A thing the character brought, as a chat draws it: a 16:10 cover beside a body laid to its height (a find with no
 // picture is the text card: the title and its summary take the room), a fixed foot with reply, like, open and 不感兴趣; a video plays in place. What the person does with it is told to the feed
 // (POST /api/feed/react), and how long a video ran when it is folded away, scrolled out of view or the page is put
-// away. The chat (chat.js) makes one of these per chat view; 推荐记录 (finds.js) draws the main chat's.
+// away. The chat (chat.js) makes one of these per chat view.
 window.paFindCard = (() => {
   const { I, el, button, svg, iconButton, anchor, hostOf, motion } = window.paKit;
   const YOUTUBE = ["www.youtube-nocookie.com", "www.youtube.com", "youtube.com", "youtube-nocookie.com"];
@@ -173,7 +173,7 @@ window.paFindCard = (() => {
       link.textContent = card.title || site;
       heading.append(link);
       body.append(top, heading);
-      // Why it was shown, in words (panels/feedpage.py page): the 推荐记录 list's rows carry it.
+      // Why it was shown, in words: a find kept for the person carries it (panels/feedpage.py kept).
       if (card.reason) body.append(el("p", "find-reason", card.reason));
       if (card.excerpt) body.append(el("p", "find-text", card.excerpt));
       // The cover and the site's icon already say what kind it is: the foot says only how old.

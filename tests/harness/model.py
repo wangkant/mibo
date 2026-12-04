@@ -21,7 +21,14 @@ with max_tokens 1 is the endpoint probe a character makes when it starts, answer
 scripts "probe". Every request is recorded, with its key apart from its headers (None when none was sent).
 
 Each answer reports a deterministic prompt count (`tokens`) as usage.prompt_tokens. With a `window` set, a request
-whose count and max_tokens pass it is answered 400 with the window stated, as vLLM and OpenAI word it."""
+whose count and max_tokens pass it is answered 400 with the window stated, as vLLM and OpenAI word it.
+
+With `dialect` "deepseek" the server keeps DeepSeek's documented rules for a request that runs with thinking on (no
+`thinking` disabled and no `reasoning_effort` none: https://api-docs.deepseek.com/api/create-chat-completion): a
+forced tool call is answered 400, and with `tools` an assistant message without `reasoning_content` is answered 400
+(https://api-docs.deepseek.com/guides/thinking_mode); such an answer always carries reasoning, in `reasoning_content`,
+and the usage DeepSeek's cache counts. "deepseek-relay" is the same behind a relay that hands the reasoning back as
+`reasoning`. A refused request takes no scripted round."""
 from __future__ import annotations
 
 import hashlib
@@ -144,6 +151,28 @@ def tokens(body: dict) -> int:
 _WIDE = re.compile("[⺀-鿿가-힯＀-￯]")
 
 
+# DeepSeek's words for a turn sent without its reasoning, as its API returns them (quoted in reports of the 400).
+DEEPSEEK_NOT_PASSED_BACK = "The reasoning_content in the thinking mode must be passed back to the API."
+# Its 400 for a forced call while thinking: the doc states the refusal, not its words; these are the stand-in's.
+DEEPSEEK_NO_FORCED_CALL = "tool_choice required or a named function is not supported in thinking mode."
+
+
+def _deepseek_thinks(body: dict) -> bool:
+    """Thinking is on unless the request turns it off: "If both are omitted, thinking is enabled"."""
+    return body.get("thinking") != {"type": "disabled"} and body.get("reasoning_effort") != "none"
+
+
+def _deepseek_refusal(body: dict) -> str:
+    """DeepSeek's 400 for a request that runs with thinking on, or ""."""
+    choice = body.get("tool_choice")
+    if choice == "required" or isinstance(choice, dict):
+        return DEEPSEEK_NO_FORCED_CALL
+    if body.get("tools") and any(m.get("role") == "assistant" and not m.get("reasoning_content")
+                                 for m in body.get("messages") or []):
+        return DEEPSEEK_NOT_PASSED_BACK
+    return ""
+
+
 class Unscripted(AssertionError):
     """The app asked the model something no script covers."""
 
@@ -157,6 +186,8 @@ class ScriptedModel:
         self.unscripted: list[dict] = []
         # The context window in tokens; 0 takes any request.
         self.window = 0
+        # The service's own rules and answer shape (module docstring): None, "deepseek" or "deepseek-relay".
+        self.dialect: str | None = None
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
         self._released = threading.Event()
@@ -179,6 +210,7 @@ class ScriptedModel:
             self.requests.clear()
             self.unscripted.clear()
             self.window = 0
+            self.dialect = None
         self._released = threading.Event()
 
     def script(self, *rounds, purpose: str = "reply") -> ScriptedModel:
@@ -222,6 +254,13 @@ class ScriptedModel:
             return 400, {"error": {"message": f"This model's maximum context length is {self.window} tokens. However, "
                                               f"you requested {asked + room} tokens ({asked} in the messages, {room} "
                                               f"in the completion).", "type": "invalid_request_error"}}, {}
+        thinking = bool(self.dialect) and _deepseek_thinks(body)
+        refusal = _deepseek_refusal(body) if thinking else ""
+        if refusal:
+            with self._lock:
+                self.requests[-1]["purpose"] = purpose
+            return 400, {"error": {"message": refusal, "type": "invalid_request_error", "param": None,
+                                   "code": "invalid_request_error"}}, {}
         with self._lock:
             self.requests[-1]["purpose"] = purpose
             rounds = self.scripts[purpose]
@@ -240,8 +279,10 @@ class ScriptedModel:
         if "fail" in step:
             return step["fail"], step["body"], step["headers"]
         message: dict = {"role": "assistant", "content": step.get("content", "")}
-        if step.get("think"):
-            message["reasoning_content"] = step["think"]
+        if step.get("think") or thinking:
+            # DeepSeek in thinking mode always reasons; a relay may hand it back under OpenRouter's name.
+            reasoned = step.get("think") or "Thought it over."
+            message["reasoning" if self.dialect == "deepseek-relay" else "reasoning_content"] = reasoned
         if step.get("calls"):
             message["tool_calls"] = [{"id": f"call_{next(self._ids)}", "type": "function",
                                       # Arguments given as text are the model's own JSON, sent as written.
@@ -249,9 +290,12 @@ class ScriptedModel:
                                           c["arguments"], str) else json.dumps(c["arguments"], ensure_ascii=False)}}
                                      for c in step["calls"]]
         finish = step.get("finish") or ("tool_calls" if step.get("calls") else "stop")
+        usage = {"prompt_tokens": asked, "completion_tokens": 5, "total_tokens": asked + 5}
+        if self.dialect:
+            # DeepSeek's cache counts, beside the prompt's (create-chat-completion's example).
+            usage.update(prompt_cache_hit_tokens=0, prompt_cache_miss_tokens=asked)
         return 200, {"id": f"chatcmpl-{len(self.requests)}", "object": "chat.completion", "model": MODEL,
-                     "choices": [{"index": 0, "finish_reason": finish, "message": message}],
-                     "usage": {"prompt_tokens": asked, "completion_tokens": 5, "total_tokens": asked + 5}}, {}
+                     "choices": [{"index": 0, "finish_reason": finish, "message": message}], "usage": usage}, {}
 
     def _handler(self):
         model = self

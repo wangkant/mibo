@@ -35,19 +35,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.mb-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--pa-text);
-}
-.mb-tag[hidden] {
-  display: none;
-}
-.mb-tag .i {
-  width: 14px;
-  height: 14px;
-}
+
+
 .mb-pill > .i {
   flex: none;
   width: 14px;
@@ -127,37 +116,9 @@
   color: var(--pa-muted);
 }
 
-/* The thinking levels: one segmented row, its hint under it. */
-.mb-levels {
-  display: flex;
-  gap: 2px;
-  margin: 2px var(--pa-s1) 0;
-  padding: 2px;
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-sunken);
-}
-.side-menu-item.mb-level {
-  flex: 1;
-  justify-content: center;
-  min-height: 28px;
-  padding: 0 4px;
-  border-radius: var(--pa-r-xs);
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-}
-.side-menu-item.mb-level[aria-checked="true"] {
-  background: var(--pa-surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-  color: var(--pa-ink);
-  font-weight: 500;
-}
-.mb-level-hint {
-  margin: 0;
-  padding: 6px var(--pa-s2) 2px;
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  line-height: 16px;
-}
+
+
+
 /* The model list: a search box when long. */
 .mb-search {
   display: flex;

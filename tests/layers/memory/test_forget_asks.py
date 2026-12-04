@@ -1,7 +1,7 @@
 """A forget typed in a chat ("忘了今天的事") takes every kept item and every sentence of every chat that names its
 words, so it is asked first on the chat's card with what it would take, and nothing changes without the person's yes:
 any other answer, or none, keeps everything ("For dangerous operations, like deleting all memories, always require
-user confirmation": embracethered.com, 2024). A forget of one item pressed on the memory page is not asked again."""
+user confirmation": embracethered.com, 2024). "忘掉全部" asks the same of everything kept, with how many items go."""
 from __future__ import annotations
 
 import asyncio
@@ -121,3 +121,27 @@ def test_the_question_is_a_card_in_the_chat_and_only_a_yes_forgets(app) -> None:
     messages = app.get("/api/chat/history").json()["messages"]
     first = next(m for m in messages if m["role"] == "user")
     assert "今天" not in first["text"] and "晚上早点睡" in first["text"]
+
+
+async def test_forgetting_everything_asks_with_the_count_and_a_yes_takes_every_kept_item(tmp_path: Path) -> None:
+    agent = _character(tmp_path)
+    _seed(agent)
+    agent.person_store.put_fact("like", "", "喜欢爵士乐", time.time(), src="command")  # copy: voice
+    agent._save_person()
+    before = _record(tmp_path)
+    asked = []
+
+    async def ask(conversation: str, card: dict, risk: str):
+        asked.append({"card": card, "risk": risk})
+        return len(asked) > 1
+    agent.ask_in_chat = ask
+    said = await agent.answer(CHATS[0], [{"type": "text", "text": "忘掉全部"}])  # copy: voice
+    question = asked[0]
+    assert question["risk"] == "delete" and question["card"]["zh"]["title"] == "忘记关于你的全部记忆"
+    assert question["card"]["zh"]["lines"][0] == "2 条记忆及已删除的内容，无法恢复"
+    assert said[0]["text"] in ("好，没有删除", "那就先留着") and _record(tmp_path) == before
+    said = await agent.answer(CHATS[0], [{"type": "text", "text": "忘掉所有记忆"}])  # copy: voice
+    assert said[0]["text"].startswith(("忘掉了", "删了", "没了")) and said[-1]["scrub"] == {"all": True}
+    assert agent.person_store.facts() == [] and KEPT not in (tmp_path / "person.json").read_text(encoding="utf-8")
+    # The chats stay until they are forgotten themselves.
+    assert len(db.at(tmp_path).read("SELECT seq FROM chatlog")) == 9

@@ -30,7 +30,7 @@ _DDG_REGIONS = {"zh": "cn-zh", "zh-TW": "tw-tzh", "en": "us-en", "ja": "jp-jp", 
 # 2026-11-19: 3 of 6 queries, against 4 of 6 for these).
 _DDG_BACKENDS = "yahoo, startpage, mojeek, duckduckgo"
 
-# The search API the person brought (Settings › 外出, panels/walks.py), kept in the system's credential store as
+# The search API the person brought (Settings › 隐私, panels/search.py), kept in the system's credential store as
 # {"api": "brave" | "tavily", "key": "..."}. Without one the keyless engines above answer.
 SEARCH_KEY = "web_search"
 _TAG = re.compile(r"<[^>]+>")

@@ -6,10 +6,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import contextlib
 import functools
+import hashlib
 import importlib
 import json
+import logging
 import os
 import secrets
 import socket
@@ -42,11 +45,17 @@ ASSETS = Path(__file__).with_name("static") / "welcome"
 # mibo/panels with `mount(app, workspace, body)`, drawn by the app
 # page's own files (setup.js and its sections, chat.js).
 PANELS = ("runtime", "desk", "tuning", "detect", "signin", "feedpage", "sources", "look", "profile", "quiet", "remarks",
-          "browser", "colors", "compose", "links", "modelbar", "signins", "tools", "pet", "schedule", "walks")
+          "browser", "vrm", "compose", "links", "modelbar", "signins", "tools", "pet", "schedule", "walks",
+          "search")
 # The figures the pet can be, <key>.svg under the page's figures folder; the first is the
-# default, and a character of one's own is it too.
+# default, and a character of one's own is it too unless it was given a 3D model of its own (panels/vrm.py).
 PET_FIGURES = ("mibo", "chatgpt", "deepseek", "claude")
 TOKEN_HEADER = "x-mibo-setup-token"
+# The import map in pet.html and app.html, byte for byte: where vrmview.js and the vendored three-vrm find the bare
+# `three` their imports name (NOTICE), so the vendored files stay as released. Allowed in the CSP by its hash
+# (CSP Level 3, hash-source), which allows that text and nothing else.
+IMPORT_MAP = '{"imports":{"three":"/assets/vendor/three/three.module.js"}}'
+IMPORT_MAP_HASH = "sha256-" + base64.b64encode(hashlib.sha256(IMPORT_MAP.encode("utf-8")).digest()).decode("ascii")
 # Bytes; a chat message may be 8000 characters, three bytes each in Chinese.
 MAX_BODY = 32_768
 # Characters; the shipped personas are under 800, imported cards often run past 4,000,
@@ -166,8 +175,9 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
         response.headers["Referrer-Policy"] = "no-referrer"
         # media-src: the page plays only a video the person picked, from the blob it made of it, to take its
         # pictures (attach.js); nothing from the network.
+        # script-src: the page's own scripts, and the one inline import map by its hash (IMPORT_MAP).
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src blob:; "
+            f"default-src 'self'; script-src 'self' '{IMPORT_MAP_HASH}'; style-src 'self'; img-src 'self' data: blob:; media-src blob:; "
             "connect-src 'self'; frame-src " + " ".join(f"https://{host}" for host in life.PLAYER_HOSTS) + "; "
             "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         return response
@@ -334,10 +344,15 @@ def settle_keeping(desktop: Path) -> None:
 
 
 def pet_figure(desktop: Path, config: dict) -> str:
-    """Which figure the pet is: the one chosen from its menu, else the character's own, else the first."""
+    """Which figure the pet is: the one chosen from its menu, else the character's own, else the first.
+    One's own character's 3D model while it is kept (panels/vrm.py), which the pet shows as Mibo where it cannot
+    be drawn (petmodel.js); without it, the first."""
+    from .panels import vrm
     settings = app_settings(desktop)
     if settings.get("pet") in PET_FIGURES:
         return settings["pet"]
+    if settings.get("pet") == vrm.KEY and vrm.present(desktop):
+        return vrm.KEY
     avatar = config.get("PERSONA_AVATAR", "")
     return avatar if avatar in PET_FIGURES else PET_FIGURES[0]
 
@@ -445,6 +460,10 @@ def main(argv: list[str] | None = None, prog: str = "mibo start") -> int:
         desktop.mkdir(parents=True, exist_ok=True)
         # Appended: a second start must not empty the log of the one running.
         log = sys.stdout = sys.stderr = (desktop / "app.log").open("a", encoding="utf-8", buffering=1)
+        # What the app did, in its own lines (calls by name and outcome, never their content), beside the
+        # warnings: with no terminal this file is the only record of a turn (Python's logging to a stream).
+        logging.basicConfig(stream=log, format="%(asctime)s %(levelname)s %(message)s")
+        logging.getLogger("agent").setLevel(logging.INFO)
 
     def refuse(text: str) -> int:
         print(text, flush=True)

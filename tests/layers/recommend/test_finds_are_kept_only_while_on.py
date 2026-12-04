@@ -30,15 +30,15 @@ def shelf(app, monkeypatch):
 def test_nothing_is_kept_while_off_and_turning_it_on_goes_through_what_is_found(app, shelf):
     shelf.add("Braised pork: a recipe for the slow cooker", site="kitchen.example", text=FOOD)
     profile.like(shelf.runtime, "food", shelf.clock.now)
-    assert app.get("/api/foryou").json() == {"on": False, "count": 0, "waiting": 0}
+    assert app.get("/api/foryou").json() == {"on": False, "count": 0}
     # Something new came in: off, no round goes through it.
     assert app.post("/api/look/toured").status_code == 200
     assert not (shelf.runtime / foryou.FILE).exists() and app.get("/api/home").json()["foryou"] == 0
-    assert app.post("/api/foryou", {"on": True}).json() == {"on": True, "count": 1, "waiting": 1}
+    assert app.post("/api/foryou", {"on": True}).json() == {"on": True, "count": 1}
     assert app.get("/api/home").json()["foryou"] == 1
     assert app.model.asked() == []
     assert app.post("/api/foryou", {"on": "yes"}).status_code == 400
-    assert app.post("/api/foryou", {"on": False}).json() == {"on": False, "count": 0, "waiting": 0}
+    assert app.post("/api/foryou", {"on": False}).json() == {"on": False, "count": 0}
     assert app.get("/api/home").json()["foryou"] == 0
 
 

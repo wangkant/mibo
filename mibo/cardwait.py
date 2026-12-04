@@ -34,9 +34,10 @@ The asking rule, decided here and in the gates, never by the model:
 So a step in automatic review has three outcomes. It runs by rule: a read of a place that is not protected
 (shell/grants.py Places.blocked, the open places of Grants.open), a change undo gives back in an open place, a page's
 own requests to its own site carrying nothing of the person's beyond their words for that site (web/opheld.py). It
-runs once the reviewer passes it (review.py). Or it is asked, as above. A step the reviewer does not pass, or gets no
-answer for, that is none of the asked ones (a read, a move the checkpoint keeps: shell/panel.py UNDONE) is not done,
-and the tool tells the model so; it never becomes a question.
+runs once the reviewer passes it (review.py). Or it is asked, as above. A command the reviewer reads and does not
+pass is not done, and the tool tells the model so; it never becomes a question (Claude Code's auto mode blocks and
+tells the model, with no prompt). One the reviewer gives no answer for is asked, unless it is a read or a move the
+checkpoint keeps (shell/panel.py UNDONE), which is then not done either.
 
 Presence is the app running with the person's own chat turn under way for that conversation, not the page in view.
 A question stays until it is answered or the turn is stopped. When the app window is not in front the system

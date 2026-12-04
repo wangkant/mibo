@@ -169,8 +169,10 @@
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
-/* Each figure's own colour, and its lighter form for a dark window. */
-:root[data-figure="mibo"] {
+/* Each figure's own colour, and its lighter form for a dark window; a figure one's own character was given takes
+   Mibo's, as that character had before it had one. */
+:root[data-figure="mibo"],
+:root[data-figure="custom"] {
   --char: #2f7fb8;
   --char-hi: #7cc8f2;
 }
@@ -1051,7 +1053,7 @@ body.starting .side {
   font-variant-numeric: tabular-nums;
 }
 
-/* One row of the sidebar: a new chat, the list in the rail, Settings. */
+/* One row of the sidebar: the list in the rail, Settings. */
 .side-item,
 .side-chat-open {
   position: relative;
@@ -1100,33 +1102,11 @@ body.starting .side {
 .who:focus-visible {
   outline-offset: -2px;
 }
-.side-new {
+.who + .side-chats {
   margin-top: var(--pa-s2);
 }
-.kbd {
-  margin-left: auto;
-  color: var(--pa-muted);
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  opacity: 0;
-  transition: opacity var(--pa-t-fast);
-}
-.side-item:hover .kbd,
-.side-item:focus-visible .kbd {
-  opacity: 1;
-}
 
-/* Beside 推荐记录: how many finds were kept for the person since they last looked. */
-.side-note {
-  margin-left: auto;
-  overflow: hidden;
-  color: var(--pa-muted);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The plain chats, under 今天 / 前 7 天 / 更早. */
+/* The earlier chats and the 无痕对话, under 今天 / 前 7 天 / 更早. */
 .side-chats {
   flex: 1;
   min-height: 0;
@@ -1452,20 +1432,6 @@ body.side-rail:not(.side-open) .side-item {
   width: 40px;
   height: 40px;
   padding: 0;
-}
-/* On the rail the note is a small dot on the icon, with no number and no accent colour. */
-body.side-rail:not(.side-open) .side-item.has-kept {
-  position: relative;
-}
-body.side-rail:not(.side-open) .side-item.has-kept::after {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--pa-muted);
-  content: "";
 }
 body.side-rail:not(.side-open) .side-spacer {
   display: block;

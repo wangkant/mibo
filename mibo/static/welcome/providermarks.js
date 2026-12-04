@@ -1,6 +1,6 @@
 "use strict";
 // The services' own marks for Settings and the first run, keyed by preset id (setup_wizard.py) and, for the
-// web search APIs, by search.py's SEARCH_APIS key (setup/walks.js). From the
+// web search APIs, by search.py's SEARCH_APIS key (setup/privacy.js). From the
 // @lobehub/icons-static-svg package, version 1.104.0 (MIT); each mark is its owner's trademark and is shown
 // only to name that service. A one-colour mark takes the text colour, so it reads in light and dark.
 window.paProviderMarks = {

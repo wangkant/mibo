@@ -138,13 +138,11 @@ class ChatFinds:
         await asyncio.to_thread(foryou.keep, self._runtime(), life.clock(), lang, here)
 
     def kept(self) -> dict:
-        """{"on", "count", "waiting"}: whether finds are kept for the person, how many were kept since they
-        last looked, and how many wait in all."""
+        """{"on", "count"}: whether finds are kept for the person, and how many wait."""
         if not foryou.on(self._desktop):
-            return {"on": False, "count": 0, "waiting": 0}
+            return {"on": False, "count": 0}
         lang = profile.character(self.home, self.config())[2]
-        rows, count = foryou.waiting(self._runtime(), life.clock(), lang)
-        return {"on": True, "count": count, "waiting": len(rows)}
+        return {"on": True, "count": len(foryou.waiting(self._runtime(), life.clock(), lang))}
 
     def news(self) -> None:
         """The window app replaces this to have the pet look at once (window.py)."""

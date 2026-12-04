@@ -6,8 +6,6 @@
 // with the monthly limit (settings below). Reads /api/modelbar and /api/usage (panels/modelbar.py) and
 // /api/chat/context (welcome.py); the chat (chat.js) makes one control per chat view.
 window.paModelBar = (() => {
-  // The thinking levels, in the order the menu offers them.
-  const LEVELS = ["auto", "off", "standard", "deep"];
   // A list longer than this gets a search box.
   const SEARCH_FROM = 8;
   const POLL_MS = 2500;
@@ -19,15 +17,12 @@ window.paModelBar = (() => {
     check: '<path d="M20 6 9 17l-5-5"/>',
     right: '<path d="m9 18 6-6-6-6"/>',
     left: '<path d="m15 18-6-6 6-6"/>',
-    bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2V16h5v-.2c.1-.8.5-1.5 1.1-2A6 6 0 0 0 12 3z"/>',
     chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2.5v3M15 2.5v3M9 18.5v3M15 18.5v3M2.5 9h3M2.5 15h3M18.5 9h3M18.5 15h3"/>',
     gauge: '<path d="M4 19a9 9 0 1 1 16 0"/><path d="m12 14 4-5"/>',
     gear: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     out: '<path d="M14 4.5h5.5V10M19.5 4.5 11 13M18 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1H10"/>',
     layers: '<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>',
-    fold: '<path d="M4 6h16M4 10h10M4 14h16M4 18h7"/>',
-    erase: '<path d="M7 20h11M5.5 15.5l9-9a2 2 0 0 1 2.8 0l1.2 1.2a2 2 0 0 1 0 2.8L12 17H8z"/>',
   };
   // The parts of a request the gauge names, in the order a request carries them (dm.chat_context).
   const PARTS = ["system", "tools", "memory", "summary", "recent"];
@@ -163,9 +158,8 @@ window.paModelBar = (() => {
     let busyWith = "";
     let pollTimer = 0;
     let query = "";
-    // The chat's context (dm.chat_context), read each time the menu opens; 立即归纳 under way.
+    // The chat's context (dm.chat_context), read each time the menu opens.
     let held = null;
-    let compacting = false;
 
     const wrap = el("div", "mb-wrap");
     const button = el("button", "mb-pill");
@@ -173,8 +167,7 @@ window.paModelBar = (() => {
     button.setAttribute("aria-haspopup", "menu");
     button.setAttribute("aria-expanded", "false");
     const name = el("span", "mb-name");
-    const tag = el("span", "mb-tag");
-    button.append(name, tag, svg(I.down));
+    button.append(name, svg(I.down));
     const menu = el("div", "side-menu mb-menu");
     menu.setAttribute("role", "menu");
     menu.hidden = true;
@@ -185,14 +178,8 @@ window.paModelBar = (() => {
       wrap.hidden = !info.configured;
       if (!info.configured) return;
       const t = w();
-      const level = info.effort;
-      const offered = info.abilities?.efforts || [];
       name.textContent = busyWith ? t.switching : info.short;
-      const showLevel = offered.length && level !== "auto" && offered.includes(level);
-      tag.replaceChildren();
-      tag.hidden = !showLevel;
-      if (showLevel) tag.append(svg(I.bulb), el("span", "", t.levels[level]));
-      button.title = `${info.model}${showLevel ? ` · ${t.levels[level]}` : ""}`;
+      button.title = info.model;
       button.setAttribute("aria-label", `${t.open}: ${button.title}`);
       button.classList.toggle("busy", Boolean(busyWith));
     }
@@ -261,27 +248,6 @@ window.paModelBar = (() => {
     function mainView() {
       const t = w();
       const out = [];
-      const offered = info.abilities?.efforts || [];
-      if (offered.length) {
-        const level = info.effort;
-        out.push(head(t.thinking));
-        const row = el("div", "mb-levels");
-        row.setAttribute("role", "radiogroup");
-        row.setAttribute("aria-label", t.thinking);
-        for (const one of LEVELS.filter((l) => offered.includes(l))) {
-          const seg = el("button", "side-menu-item mb-level mb-item", t.levels[one]);
-          seg.type = "button";
-          seg.setAttribute("role", "radio");
-          seg.setAttribute("aria-checked", String(one === level));
-          seg.addEventListener("click", (event) => {
-            event.stopPropagation();
-            setLevel(one);
-          });
-          row.append(seg);
-        }
-        out.push(row, el("p", "mb-level-hint", t.levelHints[offered.includes(level) ? level : "auto"]));
-        out.push(rule());
-      }
       out.push(head(t.model));
       out.push(item(I.chip, info.short, () => close(true), { checked: true, hint: info.checking ? t.checking : "" }));
       const recent = models?.recent || [];
@@ -341,41 +307,11 @@ window.paModelBar = (() => {
         row.addEventListener("blur", hideTip);
         out.push(row);
       }
-      out.push(item(I.fold, compacting ? t.compacting : t.compactNow, compact,
-        { disabled: compacting || !c.compactable, hint: c.compactable || compacting ? "" : t.compactNone }));
-      out.push(item(I.erase, t.clearContext, clear, { disabled: !c.held }));
       return out;
     }
     async function readContext() {
       held = await ctx.api(`chat/context?chat=${encodeURIComponent(env.chat)}`).catch(() => held);
     }
-    async function compact() {
-      compacting = true;
-      draw();
-      const done = await ctx.api("chat/compact", { chat: env.chat }).catch(() => null);
-      compacting = false;
-      if (!done || done.failed) env.flash(w().compactFailed);
-      else if (done.compacted) {
-        // Cut without a summary (the second try after a failed one): said, as the context still shrank.
-        if (done.cut) env.flash(w().compactCut);
-        await env.changed();
-      }
-      await readContext();
-      if (open && view === "main") draw();
-    }
-    async function clear() {
-      close(true);
-      const t = w();
-      if (!(await ctx.confirm({ title: t.clearTitle, text: t.clearText, ok: t.clearOk }))) return;
-      try {
-        await ctx.api("chat/clear", { chat: env.chat });
-      } catch {
-        env.flash(t.clearFailed);
-        return;
-      }
-      await env.changed();
-    }
-
     function modelsView() {
       const t = w();
       const out = [backRow(t.more)];
@@ -484,16 +420,6 @@ window.paModelBar = (() => {
       if (open && view === "usage") draw();
     }
 
-    async function setLevel(level) {
-      try {
-        info = await ctx.api("modelbar/effort", { level });
-      } catch {
-        env.flash(w().errors.generic);
-      }
-      paint();
-      close(true);
-    }
-
     async function choose(model) {
       close();
       const before = info.abilities;
@@ -521,7 +447,6 @@ window.paModelBar = (() => {
       const lines = [];
       if (lost("pictures") && env.pictures()) lines.push(w().lostPictures);
       if (lost("tools") && env.tools()) lines.push(w().lostTools);
-      if (before.efforts.length && !after.efforts.length && info.effort !== "auto") lines.push(w().lostThinking);
       if (lines.length) env.flash(lines.join(" "));
     }
 

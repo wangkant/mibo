@@ -749,7 +749,7 @@ class Consolidation:
             store.data["fold"]["tidy_day"] = memstate._day(now)
             store.tidy(now, self._prompt_tz())
             self._save_person()
-        # Memory paused in Settings › 记忆: nothing is folded.
+        # Memory paused (memory/memory-on): nothing is folded.
         if not store.on:
             return None
         cursors = self._person_cursors(store)

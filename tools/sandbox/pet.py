@@ -18,7 +18,7 @@ import time
 from _suite import Suite, Window, scratch_home, scrub_env, stand_in_model
 from package_smoke import REPLY
 
-NAMES = ["chat", "find", "quiet", "shot", "wonder", "browser", "today", "settings"]
+NAMES = ["chat", "find", "quiet", "shot", "wonder", "browser", "settings"]
 FIND = {"id": "sandbox-1", "url": "http://127.0.0.1:9/find", "site": "127.0.0.1", "title": "一篇用来验证卡片的文章",
         "line": "你最近在看桌面伴侣，这篇讲得很细。", "slot": "model", "liked": False,  # copy: voice
         "why": {"text": "你常看的话题：桌面伴侣", "key": "topic:desk", "lean": None}}
@@ -287,12 +287,6 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
     time.sleep(0.5)
     press("browser")
     suite.check("dial", "打开浏览器 brings the app window", wait_for(shown_main, 8)[0])
-    home_again()
-    press("today")
-    v, _ = wait_for(shown_main, 8)
-    time.sleep(1.0)
-    view = main_js("document.getElementById('side-finds').classList.contains('active')")
-    suite.check("dial", "推荐记录 opens the app window on the find history", v and view is True, view)
     home_again()
     press("settings")
     v, _ = wait_for(shown_main, 8)

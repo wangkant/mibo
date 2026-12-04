@@ -1,4 +1,4 @@
-"""A find's cover on its card in 推荐记录 and in the chat (findcard.js): one that does not arrive the first time is
+"""A find's cover on its card in the chat (findcard.js): one that does not arrive the first time is
 asked for once more, and a find with no picture, or one that will not arrive or will not decode, is drawn as the
 text card, with no picture box in it."""
 from __future__ import annotations
@@ -12,7 +12,7 @@ from harness.page import measured
 from PIL import Image
 
 from mibo import situation
-from mibo.library import Item, Library
+from mibo.library import KEPT, Item, Library
 from mibo.panels import feed
 
 pytestmark = pytest.mark.browser
@@ -47,9 +47,15 @@ def shelf(app, monkeypatch):
     return app
 
 
+def bring(app) -> None:
+    """Each find into the main chat, as the pet's card opens one there."""
+    for item in Library(app.home / "runtime").items(newest_first=False):
+        app.post("/api/chat/bring", {"id": item.id})
+
+
 def open_finds(app, browser):
+    bring(app)
     page = browser.open(app, lang="zh")
-    page.page.locator("#side-finds").click()
     page.page.locator("article.find").nth(3).wait_for()
     return page
 
@@ -63,7 +69,7 @@ def test_a_cover_that_misses_once_is_asked_for_again_and_shown(shelf, browser):
 
     page = browser.open(shelf, lang="zh")
     page.page.route(ROUTE, flaky)
-    page.page.locator("#side-finds").click()
+    bring(shelf)
     page.page.wait_for_function("""() => [...document.querySelectorAll('article.find')].some(
         (node) => node.textContent.includes('好的封面') && node.querySelector('img')?.naturalWidth > 0)""")
     assert len(asked) >= 2
@@ -104,13 +110,12 @@ def test_the_actions_work_on_the_text_card(shelf, browser):
     plain.locator(".find-more-wrap > button").click()
     assert plain.locator(".find-menu").is_visible()
     page.settle()
-    (kept,) = shelf.get("/api/feed?limit=5&kept=true").json()["items"]
-    assert kept["title"] == "没有封面的article"
+    library = Library(shelf.home / "runtime")
+    assert [item.title for item in library.items() if item.state == KEPT] == ["没有封面的article"]
 
 
 def test_the_chat_draws_a_find_with_no_picture_as_the_text_card(shelf, browser):
-    items = shelf.get("/api/feed?limit=9").json()["items"]
-    ident = next(item["id"] for item in items if item["title"] == "没有封面的article")
+    ident = next(item.id for item in Library(shelf.home / "runtime").items() if item.title == "没有封面的article")
     shelf.post("/api/chat/bring", {"id": ident})
     page = browser.open(shelf, lang="zh")
     card = page.page.locator("article.find-plain", has_text="没有封面的article")

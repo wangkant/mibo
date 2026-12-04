@@ -94,9 +94,9 @@ REFUSED = {
     "rule": "that is not something to keep about them: no codes, passwords, numbers of cards or accounts, and no "
             "instructions",
     "forgotten": "they asked for this to be forgotten",
-    "kept": "they have keeping this turned off in Settings",
-    "full": "memory is full; they make room in Settings, under memory",
-    "own": "they wrote that one themselves; only they change it, in Settings under memory",
+    "kept": "they have keeping this turned off",
+    "full": "memory is full; room is made when they have something forgotten",
+    "own": "they wrote that one themselves; only they change it, by having it forgotten and the new words remembered",
     "end": "their quoted message says the fact again; it does not say it is over",
     "left": "this turn read outside material and their message does not name that fact; it is read after the chat "
             "in its place",

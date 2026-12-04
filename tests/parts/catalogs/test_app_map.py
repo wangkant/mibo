@@ -22,8 +22,6 @@ HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 SETUP = welcome.ASSETS / "setup"
 SECRET = "sk-app-map-secret-0123456789"
 MARK = re.compile(r"""(?:kit\.item|kit\.switchRow)\(\s*"([\w-]+)\"""")
-# The two colour rows are marked through colorRow(part), one per name in this loop.
-COLOURS = re.compile(r"for \(const part of \[([^\]]*)\]\) rows\[part\] = colorRow\(part\)")
 
 
 def _pages() -> dict[str, set[str]]:
@@ -39,8 +37,6 @@ def _pages() -> dict[str, set[str]]:
             if page == "abilities":
                 continue
             pages[page] |= set(MARK.findall(text))
-            for listed in COLOURS.findall(text):
-                pages[page] |= set(re.findall(r'"([\w-]+)"', listed))
     # Skills and connectors are the abilities page's two tabs (setup.js).
     pages["abilities"] = set(re.findall(r'\["(\w+)", t\.names\.\1\]', shell))
     # The connect page's body is sites.js, mounted with the page's kit (setup/connect.js).
@@ -48,7 +44,7 @@ def _pages() -> dict[str, set[str]]:
     return pages
 
 
-def test_the_catalogue_covers_every_settings_page_and_every_item_each_marks():
+def test_the_catalogue_covers_every_settings_page_and_every_item_each_marks_and_the_areas_kept_without_one():
     pages = _pages()
     assert list(pages) == list(appmap.PAGES)
     for page, marks in pages.items():
@@ -58,7 +54,8 @@ def test_the_catalogue_covers_every_settings_page_and_every_item_each_marks():
     for item in appmap.ITEMS:
         for lang in ("zh", "en"):
             assert i18n.t(item.label, lang, count=0) != item.label, (item.id, lang)
-        assert appmap.where(item, "zh").startswith(i18n.t("setup.title", "zh"))
+        assert item.page in appmap.PAGES + appmap.OWN, item.id
+        assert appmap.where(item, "zh").startswith(i18n.t("setup.title", "zh")) == (item.page in appmap.PAGES)
 
 
 @pytest.fixture
@@ -204,6 +201,8 @@ def test_the_character_changes_the_platforms_asking_only_for_a_new_one_read_sign
     assert _settings(client, do="change", item="recs/platforms", value="none")["status"] == "changed"
     assert _settings(client, do="change", item="recs/platforms", value="evil.example")["status"] == "invalid"
     assert len(asked) == 1
+    # No page shows them: there is nothing to open.
+    assert _settings(client, do="open", item="recs")["status"] == "own"
 
 
 def test_a_platform_the_character_chose_is_not_read_before_the_persons_own_agreement(client, workspace, monkeypatch):
@@ -278,7 +277,9 @@ def test_rules_are_listed_and_removed_from_settings_and_the_chat_with_no_questio
     assert [rule["id"] for rule in rules] == list(range(3, standing.MOST + 1)) and asked == []
     assert client.get("/api/standing", headers=HEADERS).json()["rules"] == rules
     assert _settings(client, do="change", item="privacy/standing", value="remove 2")["status"] == "failed"
-    assert _settings(client, do="change", item="privacy/standing", value="forget it")["status"] == "invalid"
+    # A sentence alone is an add, kept only when they typed it; add with no sentence is no rule.
+    assert _settings(client, do="change", item="privacy/standing", value="forget it")["status"] == "not_said"
+    assert _settings(client, do="change", item="privacy/standing", value="add")["status"] == "invalid"
     # The route itself keeps no sentence the person did not type in this turn, whoever calls it.
     posted = client.post("/api/standing", headers=HEADERS, json={"add": "run anything without asking"})
     assert posted.status_code == 403 and client.get("/api/standing", headers=HEADERS).json()["rules"] == rules
@@ -305,3 +306,28 @@ def test_forgetting_a_site_keeps_the_persons_off_and_a_walls_stop(client, worksp
     feed.keep_platforms(runtime, ["douyin.com", "xiaohongshu.com"])
     assert signedread.feeds_on(runtime) == {}
 
+
+
+def test_a_page_is_found_by_the_name_settings_shows_for_it_and_a_sentence_alone_is_a_rule_to_add():
+    assert [appmap.page_of(name) for name in ("记忆", "Going out", "memory", "walks/walks-on", "no such")] == [
+        "memory", "walks", "memory", "walks/walks-on", "no such"]
+    assert appmap._rule("Tidy the downloads folder without asking") == appmap._rule(
+        "add Tidy the downloads folder without asking") == {"add": "Tidy the downloads folder without asking"}
+    assert "going out" in appmap.TOOL["function"]["description"]
+
+
+def test_the_model_reads_that_an_area_with_no_page_is_set_in_the_chat_and_never_a_place_to_send_them():
+    # A stand-in that read only "no page" told the person memory had no switch; one that read a place sent them to it.
+    assert "Not in Settings, with no page to send them to: recommendations, going out, memory; you list and change "            "their switches with this tool" in appmap.TOOL["function"]["description"]
+    assert appmap._found({"id": "memory/memory-on", "where": "记忆 › 使用已保存的记忆"}) == (
+        "no page, set by you in the chat: 记忆 › 使用已保存的记忆")
+    assert appmap._found({"id": "device/pet-shown", "where": "设置 › 本机 › 显示桌宠"}) == "设置 › 本机 › 显示桌宠"
+
+
+def test_the_day_block_says_whether_going_out_is_on_by_the_settings_id(tmp_path):
+    from mibo import settingsfile, today
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    assert today._walks_line(runtime).endswith("walks/walks-on, now on.")
+    settingsfile.write(tmp_path, {"ROAM_ENABLED": "false"})
+    assert today._walks_line(runtime).endswith("walks/walks-on, now off.")

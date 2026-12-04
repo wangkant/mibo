@@ -101,10 +101,8 @@
     "sources_other": "{count} 個來源",
     "sourceOpen": "開啟{host}的網頁：{title}",
     "listSep": "、",
-    "memUsed_other": "參考了 {count} 條記憶",
-    "memManage": "管理",
     "memUpdated": "記憶已更新",
-    "memFull": "記憶已滿，新的內容未儲存。刪除部分條目後才能儲存",
+    "memFull": "記憶已滿，新的內容未儲存。忘記部分條目後才能儲存",
     "memAdded": "新增：{what}",
     "memChanged": "改為：{what}（原為：{was}）",
     "memEnded": "不再成立：{what}",
@@ -113,14 +111,16 @@
     "memCancelled": "已取消：{what}",
     "memUndo": "復原",
     "memUndone": "已復原",
-    "memForgotten": "已忘記",
     "memGone": "此條記憶已不存在。",
-    "memSep": "；"
+    "memSep": "；",
+    "memErrors": {
+      "activity_unavailable": "角色暫時無法回應。請稍後重試。",
+      "memory_full": "未保存：記憶已滿。刪除部分條目後才能新增。",
+      "memory_undo_expired": "此次更新已超過 30 天，無法復原。"
+    }
   },
   "app": {
     "someone": "你的角色",
-    "newChat": "新對話",
-    "finds": "推薦",
     "keptNote": "為你留存 {count} 則",
     "recents": "最近",
     "settings": "設定",
@@ -232,7 +232,10 @@
     "mcpLink": "{server} 請求開啟網頁",
     "mcpChanged": "此工具在上次允許後已變更，需要重新確認。",
     "mcpHard": "此操作涉及付款、刪除或帳戶安全與權限，需單獨確認。",
-    "mcpDestructive": "工具提供方標註：可能刪除或覆寫資料。"
+    "mcpDestructive": "工具提供方標註：可能刪除或覆寫資料。",
+    "forgetAll": "忘記關於你的全部記憶",
+    "forgetAllKept_other": "{count} 條記憶及已刪除的內容，無法復原",
+    "forgetAllChats": "對話記錄保留，可在對話中單獨忘記"
   },
   "browse": {
     "back": "返回",
@@ -412,6 +415,14 @@
     "pictureHelp": "在對話中顯示的頭像。選填；PNG、JPG 或 WebP，不超過 2 MB。",
     "pickPicture": "選擇圖片",
     "removePicture": "移除",
+    "model": "3D 模型",
+    "modelHelp": "桌寵的 3D 形象。選填：VRM 0.x 或 1.0 檔案，不超過 64 MB。",
+    "pickModel": "匯入 VRM 檔案",
+    "modelUntitled": "未命名的模型",
+    "modelBy": "作者：{authors}",
+    "modelLicence": "授權：",
+    "modelCredit": "此模型要求在使用時註明作者。",
+    "modelKept": "桌寵顯示為此模型；本機無法顯示 3D 模型時，顯示 Mibo 的形象。",
     "save": "儲存",
     "saving": "正在儲存…",
     "cancel": "取消",
@@ -425,12 +436,16 @@
       "avatar_too_large": "圖片超過 2 MB，請選擇較小的圖片。",
       "busy": "上一項變更仍在處理中，請稍後再試。",
       "offline": "無法連線至 Mibo，請確認它仍在執行。",
-      "generic": "操作失敗，請再試一次。"
+      "generic": "操作失敗，請再試一次。",
+      "model_too_large": "VRM 檔案超過 64 MB。",
+      "model_not_vrm": "此檔案不是 VRM 模型。請選擇 VRM 0.x 或 1.0 檔案。",
+      "model_bad_file": "VRM 檔案已損壞，無法讀取。",
+      "model_unsupported": "此模型含有 Mibo 不支援的內容：壓縮的網格或材質、外部檔案，或 PNG 與 JPG 以外的圖片。",
+      "model_bad_picture": "模型中的圖片無法讀取，或單邊超過 4096 像素。"
     }
   },
   "chat": {
     "someone": "你的角色",
-    "newChat": "新對話",
     "placeholder": "回覆 {name}…",
     "placeholderEmpty": "對 {name} 說點什麼…",
     "send": "傳送",
@@ -506,7 +521,7 @@
     "key_required": "尚未設定模型金鑰。",
     "chat_failed": "模型未回應。金鑰可能無效或額度已用完，或網路中斷。",
     "agent_failed": "角色無法啟動，其記憶檔案可能已損壞。",
-    "app_failed": "Mibo 程式內部出錯，未能回覆。請重試；仍然出錯時，請開始新對話。",
+    "app_failed": "Mibo 程式內部出錯，未能回覆。請重試。",
     "invalid_message": "此訊息過長，請分段傳送。",
     "network": "無法連線至本機的 Mibo，它可能已結束。",
     "generic": "傳送失敗，請重試。",
@@ -535,10 +550,8 @@
     "file_type": "不支援此類檔案，請傳送圖片、影片或文字檔。",
     "file_too_large": "檔案過大，文字檔最大為 512 KB。",
     "file_unreadable": "無法讀取檔案，請確認它是文字檔。",
-    "manageMemory": "管理記憶",
     "privateMark": "無痕對話",
     "privateNote": "不讀取也不更新記憶，不寫入對話紀錄，關閉應用程式後清除。",
-    "privateStart": "開始無痕對話",
     "privateLeave": "退出無痕對話",
     "compacted": "較早的對話已歸納為摘要。",
     "showSummary": "查看摘要",
@@ -558,26 +571,6 @@
   "compact": {
     "full": "在主視窗中開啟",
     "away": "收起"
-  },
-  "finds": {
-    "someone": "你的角色",
-    "title": "推薦",
-    "tabs": "顯示",
-    "foryou": "為你留存",
-    "all": "全部",
-    "kept": "已喜歡",
-    "empty": "暫無推薦",
-    "emptyText": "{name} 推薦給你的內容會保存在這裡，可隨時再次查看。",
-    "emptyKept": "暫無喜歡的內容",
-    "emptyKeptText": "你喜歡的推薦會顯示在這裡。",
-    "emptyForyou": "暫無為你留存的內容",
-    "emptyForyouText": "與你相關的內容會留存在此處，每則註明與你有關的原因。",
-    "foryouOff": "「為你留存推薦」已關閉",
-    "foryouOffText": "可在「設定 › 推薦」中開啟。",
-    "failed": "無法載入推薦內容。",
-    "retry": "重試",
-    "today": "今天",
-    "yesterday": "昨天"
   },
   "reasons": {
     "chip": {
@@ -626,20 +619,7 @@
     "new": "與你的閱讀紀錄暫無關聯，依新近程度推薦：{what}"
   },
   "modelbar": {
-    "open": "模型與思考",
-    "thinking": "思考",
-    "levels": {
-      "auto": "自動",
-      "off": "關閉",
-      "standard": "標準",
-      "deep": "深度"
-    },
-    "levelHints": {
-      "auto": "由 Mibo 決定何時思考",
-      "off": "直接回答，速度最快",
-      "standard": "回覆前稍作思考",
-      "deep": "深入思考，耗時較長"
-    },
+    "open": "模型",
     "model": "模型",
     "more": "更多模型",
     "manage": "管理模型…",
@@ -686,7 +666,6 @@
     "confirmOk": "仍要傳送",
     "lostPictures": "新模型無法讀取圖片，對話中的圖片將僅以描述傳送。",
     "lostTools": "新模型不支援工具，無法操作瀏覽器和電腦。",
-    "lostThinking": "新模型不支援推理，思考設定將不再適用。",
     "noBalanceChat": "此服務的帳戶餘額或免費額度已用完，因此沒有回覆。",
     "topUp": "前往控制台儲值",
     "errors": {
@@ -714,7 +693,7 @@
     "instead": {
       "tools": "Mibo 會自行搜尋網路並將結果交給模型；無法操作瀏覽器和電腦。",
       "pictures": "不會將圖片傳送給模型，只傳送其描述。",
-      "thinking": "訊息框旁不顯示思考設定。"
+      "thinking": "回覆時不進行深度思考。"
     },
     "unstable": "檢查結果不一致；失敗時一律視為不支援。",
     "alwaysThinks": "此模型始終進行推理，無法關閉。",
@@ -752,17 +731,7 @@
       "memory": "記憶",
       "summary": "對話摘要",
       "recent": "近期對話"
-    },
-    "compactNow": "立即歸納",
-    "compacting": "正在歸納…",
-    "compactNone": "暫無可歸納的較早對話",
-    "compactFailed": "歸納未完成，請稍後再試。",
-    "compactCut": "未能產生摘要，較早的對話已移出上下文，仍可透過搜尋歷史對話查找。",
-    "clearContext": "清空上下文",
-    "clearTitle": "清空此對話的上下文？",
-    "clearText": "清空後，模型將不再參考此前的對話，聊天記錄與記憶不受影響。",
-    "clearOk": "清空",
-    "clearFailed": "未能清空上下文，請再試一次。"
+    }
   },
   "onboard": {
     "steps": [
@@ -796,7 +765,7 @@
     "add": "新增",
     "chosenTopics_zero": "尚未選擇",
     "chosenTopics_other": "已選 {count} 項",
-    "connectLater": "我會自行瀏覽公開網頁，並將網頁摘錄傳送至所選模型。可在設定 › 外出中調整或關閉。",
+    "connectLater": "我會自行瀏覽公開網頁，並將網頁摘錄傳送至所選模型。如需調整或關閉，可在對話中說明。",
     "findsSaying": "我已經找到一些內容了，來看看哪些適合你。",
     "findsLooking": "我正在尋找你所選主題的內容，請稍候。",
     "findsWait": "最多需要 30 秒。",
@@ -875,7 +844,6 @@
     "shot": "截圖提問",
     "wonder": "瀏覽主題",
     "browser": "開啟瀏覽器",
-    "today": "推薦",
     "settings": "設定",
     "noWonder": "主題瀏覽已關閉",
     "shotName": "螢幕截圖.png"
@@ -902,13 +870,9 @@
     "browser": "操作瀏覽器",
     "computer": "操作電腦",
     "computerHint": "在其他程式中或透過命令",
-    "schedule": "排程任務",
-    "scheduleHint": "在指定時間或按週期執行",
-    "schedulePlaceholder": "說明時間和內容，例如：每天早上 8 點，彙整科技新聞",
     "find": "推薦一項內容",
     "wonder": "去探索…",
     "wonderHint": "立即外出查看指定主題",
-    "memory": "記憶內容",
     "back": "返回",
     "remove": "移除 {what}",
     "wonderPlaceholder": "想讓它探索什麼？用幾個詞描述",
@@ -916,7 +880,7 @@
     "wonderGone": "已外出查看：{what}。完成後在此告知結果。",
     "wonderOff": "外出已關閉，已記錄：{what}。開啟外出後查看。",
     "walkWhy": {
-      "walks_off": "外出已關閉，可在設定中開啟",
+      "walks_off": "外出已關閉，可在對話中開啟",
       "no_browser": "未找到 Edge 或 Chrome 瀏覽器",
       "no_driver": "缺少瀏覽器元件 Playwright"
     },
@@ -950,7 +914,7 @@
     "next": "下次 {next}",
     "undo": "復原",
     "undone": "已復原",
-    "undoGone": "已無法復原，可在「設定 › 排程任務」中變更。",
+    "undoGone": "已無法復原，可在對話中修改。",
     "offerTitle": "建立排程任務：{title}",
     "offerRequest": "執行內容",
     "offerLine": "提醒內容",
@@ -962,7 +926,7 @@
     "browser": "可在內建瀏覽器中操作網頁；傳送、發布、購買仍需你確認。",
     "yes": "建立",
     "no": "不建立",
-    "made": "已建立，可在「設定 › 排程任務」中檢視和變更。",
+    "made": "已建立，可在對話中檢視和修改。",
     "notMade": "未建立。",
     "gone": "此卡片已失效。",
     "proposals": "以下操作需要你確認，此次執行未進行：",
@@ -996,7 +960,21 @@
     "widens": "此項變更將擴大角色的權限，在聊天中確認後生效。",
     "on": "開啟",
     "off": "關閉",
-    "keep": "將此句儲存為免確認規則？「{value}」"
+    "keep": "將此句儲存為免確認規則？「{value}」",
+    "areas": {
+      "recs": "推薦",
+      "walks": "外出",
+      "memory": "記憶"
+    },
+    "items": {
+      "recsKept": "為你留存推薦",
+      "platforms": "平台",
+      "walksOn": "自動外出",
+      "walksCount": "每日外出次數",
+      "memoryOn": "使用已保存的記憶",
+      "memoryChats": "參考以前的聊天",
+      "memoryHealth": "保存健康資訊"
+    }
   },
   "setup": {
     "title": "設定",
@@ -1006,16 +984,12 @@
       "model": "模型",
       "connect": "連接",
       "language": "語言",
-      "recs": "推薦",
-      "walks": "外出",
-      "memory": "記憶",
       "privacy": "隱私",
       "shell": "檔案與命令",
       "programs": "電腦上的程式",
       "abilities": "能力",
       "skills": "技能",
       "tools": "連接器",
-      "schedule": "排程任務",
       "device": "本機",
       "about": "關於"
     },
@@ -1068,27 +1042,6 @@
       "update_badsig": "此版本的簽章無效，未安裝任何內容。",
       "update_blocked": "Windows 的保護功能（智慧型應用程式控制或防毒軟體）封鎖了安裝程式，目前版本未變更。請從發布頁面下載安裝程式後手動執行，或在「Windows 安全性」中允許。",
       "update_failed": "無法啟動安裝程式，目前版本未變更。請從發布頁面下載安裝程式。"
-    }
-  },
-  "setup_character": {
-    "colors": "Mibo 的顏色",
-    "accent": "主色",
-    "shell": "外殼",
-    "own": "自選",
-    "ownHue": {
-      "accent": "自選主色的色相",
-      "shell": "自選外殼的色相"
-    },
-    "presets": {
-      "sky": "天藍",
-      "cyan": "青色",
-      "mint": "薄荷綠",
-      "indigo": "靛藍",
-      "grey": "冷灰"
-    },
-    "errors": {
-      "invalid_accent": "此顏色無法使用。請選擇冷色調。",
-      "invalid_shell": "此顏色無法使用。請選擇淺色或冷灰。"
     }
   },
   "setup_device": {
@@ -1185,94 +1138,6 @@
     },
     "display": "介面語言",
     "displayText": "應用程式介面、選單和提示使用的語言，選擇後立即生效。"
-  },
-  "setup_memory": {
-    "groups": [
-      "關於你",
-      "偏好",
-      "不喜歡",
-      "近況",
-      "計畫"
-    ],
-    "deleted": "已刪除",
-    "deletedHint": "被新內容取代、已不再成立或編輯前的內容保留 30 天，可恢復。已忘記的內容不在此處，且無法恢復。",
-    "full": "記憶已滿。刪除部分條目後，才能儲存新的記憶。",
-    "background": "背景記憶（{n}）",
-    "backgroundHint": "這些內容仍然成立，但不會出現在每次回覆中，提到時才會讀取。記憶較多時，較少提及的條目會移到此處，不會被刪除。",
-    "toFront": "移回",
-    "why": {
-      "replaced": "被新內容取代",
-      "ended": "已不再成立",
-      "edited": "編輯前",
-      "crowded": "偏好已滿，較少提及而移出"
-    },
-    "none": "尚無關於你的記憶。與角色對話時，角色會記錄你提到的內容。",
-    "edit": "編輯",
-    "editLabel": "編輯此條",
-    "save": "儲存",
-    "cancel": "取消",
-    "forget": "忘記",
-    "forgetAsk": "忘記此條？",
-    "forgetText": "此條將從記憶和偏好中刪除，且無法復原。對話紀錄預設保留。",
-    "restore": "恢復",
-    "until": "{from} 至 {to}",
-    "allTitle": "全部忘記",
-    "allText": "刪除角色關於你的全部記憶，以及偏好中的對應內容。對話記錄將保留，可在對話中個別忘記。",
-    "allAsk": "忘記關於你的全部內容？",
-    "allAskText": "所有條目及已刪除的內容都將刪除，且無法恢復。",
-    "errors": {
-      "activity_unavailable": "角色暫時無法回應。請稍後重試。",
-      "activity_changed": "此條已變更，已重新讀取。",
-      "activity_restore_gone": "此條已無法恢復。",
-      "memory_secret": "未保存：身分證號、銀行卡號、密碼和驗證碼不會保存。",
-      "memory_not_instructions": "未保存：內容類似指令。",
-      "memory_paused": "記憶已暫停，開啟「使用已保存的記憶」後才能新增。",
-      "memory_health_off": "未保存：健康資訊已設為不保存。",
-      "memory_full": "未保存：記憶已滿。刪除部分條目後才能新增。",
-      "memory_too_long": "未保存：超過 {max} 個字元。縮短後才能儲存。",
-      "memory_undo_expired": "此次更新已超過 30 天，無法復原。可在 設定 › 記憶 中修改。",
-      "no_window": "僅可在應用程式視窗中儲存檔案。"
-    },
-    "onTitle": "使用已保存的記憶",
-    "onText": "開啟後，角色回覆時參考已保存的記憶，並從對話中記錄新的內容。關閉後不再使用或新增記憶，現有條目保留。",
-    "chatsTitle": "參考以前的聊天",
-    "chatsText": "開啟後，角色回覆時可搜尋以前的對話。對話記錄保留至該對話被刪除。關閉後不再搜尋，對話記錄不會刪除。",
-    "healthTitle": "保存健康資訊",
-    "healthText": "如過敏、病情和用藥，預設開啟，以便角色避開你不能吃或不宜做的事。關閉後不再保存此類資訊，已保存的條目不再用於回覆。",
-    "kept": "記於 {day}",
-    "saidOpen": "查看原話",
-    "saidClose": "收起原話",
-    "saidNone": "原話已不在對話紀錄中。",
-    "add": "新增",
-    "addLabel": "新增一條記憶",
-    "addPlaceholder": "例如：對芒果過敏、週末常去爬山",
-    "moreTitle": "匯出與匯入",
-    "exportTitle": "匯出",
-    "exportText": "將仍然有效的全部記憶儲存為檔案。",
-    "exportSaved": "已儲存。",
-    "importTitle": "從其他助理匯入",
-    "importText": "貼上其他 AI 助理匯出的記憶清單，每行一條。讀取後逐條確認，僅保存勾選的條目；內容僅作為資料保存，不會作為指令執行。",
-    "importLabel": "其他助理的記憶清單",
-    "importRead": "讀取",
-    "importKeep": "保存所選（{count}）",
-    "importNone": "未讀取到可匯入的條目。",
-    "importDone": "已匯入 {count} 條。",
-    "forgetChats": "同時從對話紀錄中刪除提及此條的句子",
-    "talkTitle": "概括",
-    "talkText": "角色根據你說過的話寫下的對話概括和最近的話題，每次回覆都會參考。可編輯或清空。",
-    "topicsTitle": "最近的話題",
-    "notesTitle": "角色的筆記",
-    "notesText": "角色為推薦內容和外出寫下的關於你的筆記。可編輯或清空。",
-    "hintsTitle": "只提到過一次",
-    "hintsText": "只提到過一次的偏好。再次提到後儲存為記憶，60 天內未再提到則刪除。",
-    "clear": "清空",
-    "refused": {
-      "secret": "含證件號、卡號、密碼或驗證碼，不予保存",
-      "not_instructions": "內容類似指令，不予保存",
-      "kept": "已在記憶中",
-      "health_off": "健康資訊已設為不保存",
-      "too_long": "超過 200 個字元，不予保存"
-    }
   },
   "setup_model": {
     "sendsTo": "連接後，網頁文字、視窗截圖和檔案內容將傳送至 {host} 處理。",
@@ -1553,7 +1418,9 @@
     "forgetText": "已記錄的操作方法、搜尋方式、背景讀取和「不再詢問」設定都將清除。",
     "errors": {
       "quiet_invalid": "無法變更此開關。請重新整理後重試。",
-      "remarks_invalid": "未能儲存。請重新整理後重試。"
+      "remarks_invalid": "未能儲存。請重新整理後重試。",
+      "search_key": "該服務未接受此金鑰，請核對後重新輸入。",
+      "search_invalid": "此值未被接受。請重新整理後重試。"
     },
     "permitsFold": "網站權限",
     "permitsNone": "網站要求攝影機、麥克風、位置資訊等權限後，所作的選擇會顯示在此處。",
@@ -1564,7 +1431,16 @@
     "standingTitle": "免確認規則",
     "standingText": "在聊天中說明某類操作今後無需確認時，該句原文將儲存為規則，供自動審查參考。付款、無法復原的刪除、帳號與密碼等操作仍逐次確認。移除規則後恢復確認。",
     "standingNone": "尚無規則。",
-    "standingRemove": "移除規則：{text}"
+    "standingRemove": "移除規則：{text}",
+    "searchTitle": "網頁搜尋",
+    "searchUsing": "目前方式",
+    "searchKeyless": "免金鑰搜尋",
+    "searchApi": "搜尋服務",
+    "searchKey": "API 金鑰",
+    "searchSave": "驗證並儲存",
+    "searchChecking": "正在驗證",
+    "searchRemove": "移除金鑰",
+    "searchGet": "前往 {name} 取得金鑰"
   },
   "setup_programs": {
     "hint": "角色可依你在對話中的要求，檢視或操作已允許的程式視窗，例如在記事本中輸入文字、用小算盤計算。",
@@ -1668,220 +1544,6 @@
     "blockHint": "新增詞語，例如程式名稱",
     "blockAdd": "新增",
     "unblock": "移除 {word}"
-  },
-  "setup_recs": {
-    "keptName": "為你留存推薦",
-    "keptText": "開啟後，角色會將與你相關的內容留存在「推薦」中，並註明與你有關的原因；不會主動推送。",
-    "tasteTitle": "推薦偏好",
-    "topics": "主題",
-    "addTopic": "新增主題",
-    "platforms": "平台",
-    "more": "更多",
-    "platformNote": "帶鎖的平台登入後，將讀取你在該平台的推薦流；首次選擇時會徵求同意。",
-    "platformGo": "前往連接",
-    "platformLocked": "需登入後讀取",
-    "feedNotice": {
-      "title": "是否讀取你在所選平台的推薦流？",
-      "text": "在內建瀏覽器中登入帶鎖的平台後，角色將在背景讀取你在該平台的推薦流，並從中挑選推薦。僅讀取，不發佈、不按讚，也不執行其他操作；每天最多 24 次，遇到驗證即停止。",
-      "warn": "這些網站的條款可能禁止自動讀取，帳號可能被要求驗證或受到限制。",
-      "stop": "如需停止，可在「連接」中關閉對應網站的背景讀取，或直接告知角色。",
-      "agree": "同意",
-      "decline": "暫不"
-    },
-    "remembered": "已記住的喜好（{count}）",
-    "rememberedNone": "尚無。開啟或略過推薦、在對話中表明喜好後，將顯示於此。",
-    "takesRow": "常開啟：{name}",
-    "passesRow": "常略過：{name}",
-    "learnedOff": "不再參考：{name}",
-    "kind": {
-      "video": "影片",
-      "text": "文章",
-      "page": "網頁"
-    },
-    "leanedRow": {
-      "0": "不參考：{name}",
-      "1": "多推薦：{name}",
-      "-1": "少推薦：{name}"
-    },
-    "like": "喜歡：{topic}",
-    "avoid": "不感興趣：{topic}",
-    "hidden": "封鎖來源：{name}",
-    "form": {
-      "short": "篇幅較短",
-      "long": "篇幅較長",
-      "video": "影片",
-      "text": "文章"
-    },
-    "formRow": "形式：{parts}",
-    "saidOff": "刪除 {what}",
-    "wish": "近期關注：{topic}（至 {day}）",
-    "reset": "重設偏好",
-    "resetAsk": "重設推薦偏好？",
-    "resetText": "將清除使用習慣、推薦傾向及對話中提及的偏好。關注的主題和平台保留。此操作無法復原。",
-    "resetOk": "重設",
-    "week": "本週推薦 {shown} 則，已開啟 {opened} 則。",
-    "weekNone": "本週尚無推薦。",
-    "errors": {
-      "profile_invalid": "此值未被接受。請重新整理後重試。",
-      "feed_topics": "此主題未被接受。",
-      "feed_platforms": "此平台未被接受。"
-    },
-    "listSep": "、"
-  },
-  "setup_walks": {
-    "hint": "角色會自行瀏覽公開網頁，並將網頁摘錄傳送至所選模型。",
-    "moreTitle": "更多設定",
-    "onName": "自動外出",
-    "offText": "已關閉。對話中的外出瀏覽也無法使用。",
-    "walksName": "每日外出次數",
-    "avoid": "不造訪的網站",
-    "favour": "優先造訪的網站",
-    "addSite": "例如 example.com",
-    "siteOff": "移除 {site}",
-    "recordTitle": "外出紀錄",
-    "recordNone": "暫無外出紀錄。",
-    "noTopic": "熱門內容",
-    "asked": "應要求：{topic}",
-    "sums": "閱讀 {read} · 帶回 {kept}",
-    "missed": "{site}：{why}",
-    "lists": "查找的來源",
-    "read": "閱讀的網頁",
-    "skipped": "未能閱讀",
-    "kept": "已帶回",
-    "found": "{count} 筆結果",
-    "web": "網頁搜尋",
-    "intent": {
-      "web": "搜尋",
-      "search": "站內搜尋",
-      "hot": "熱門"
-    },
-    "why": {
-      "robots": "網站不允許程式存取",
-      "sign_in": "需要登入",
-      "verification": "需要人機驗證",
-      "paywall": "需要付費訂閱",
-      "dead": "網頁不存在",
-      "error": "無法開啟",
-      "unread": "無法讀取內文",
-      "none": "沒有結果"
-    },
-    "state": {
-      "out": "外出中",
-      "outAt": "外出中 · {where}",
-      "asleep": "處於休息時段，結束後繼續外出。",
-      "limit": "今日已外出 {today} 次，次數已用完，明日繼續。",
-      "soon": "即將外出",
-      "next": "下次外出：{time}",
-      "today": "今日已外出 {today} 次",
-      "no_browser": "未找到 Edge 或 Chrome 瀏覽器，無法外出。",
-      "no_driver": "缺少瀏覽器元件 Playwright，無法外出。請重新安裝 Mibo。",
-      "no_model": "連接模型後方可外出。"
-    },
-    "searchTitle": "網頁搜尋",
-    "searchUsing": "目前方式",
-    "searchKeyless": "免金鑰搜尋",
-    "searchApi": "搜尋服務",
-    "searchKey": "API 金鑰",
-    "searchSave": "驗證並儲存",
-    "searchChecking": "正在驗證",
-    "searchRemove": "移除金鑰",
-    "searchGet": "前往 {name} 取得金鑰",
-    "sep": " · ",
-    "listSep": "；",
-    "errors": {
-      "walks_invalid": "此值未被接受。請重新整理後重試。",
-      "walks_site": "無法辨識該網站。請輸入網址或網域，例如 example.com。",
-      "walks_search_key": "該服務未接受此金鑰，請核對後重新輸入。"
-    }
-  },
-  "setup_schedule": {
-    "hint": "在指定時間提醒你、完成任務，或在條件滿足時通知你。可在對話中直接說明，例如「每天早上八點整理科技新聞」，也可在此處新增。",
-    "add": "新增排程任務",
-    "empty": "尚無排程任務。",
-    "limitsTitle": "執行規則",
-    "limits": "最多同時開啟 {active} 個任務，最短每 {floor} 分鐘執行一次。需要模型的任務每天合計最多執行 {day} 次，目前約 {now} 次；每次執行均產生模型用量，計入每月用量上限，達到上限後暫停。執行時無人值守：只讀取資訊，傳送、發布、購買等操作不會執行，而是列在結果下方，由你確認後執行。應用程式未執行時錯過的任務，會在下次開啟時補執行一次。",
-    "zone": "時區：{zone}",
-    "kinds": {
-      "remind": "提醒",
-      "task": "任務",
-      "watch": "條件檢查"
-    },
-    "kindHelp": {
-      "remind": "到時顯示一則提醒，不使用模型。",
-      "task": "每次執行時完成一項工作，例如搜尋並整理資訊。",
-      "watch": "依週期檢查條件，滿足時才通知你。"
-    },
-    "name": "名稱",
-    "namePlaceholder": "例如：整理科技新聞",
-    "kind": "類型",
-    "request": {
-      "remind": "提醒內容",
-      "task": "每次完成的事",
-      "watch": "檢查的內容"
-    },
-    "requestPlaceholder": {
-      "remind": "例如：下午三點開會",
-      "task": "例如：把科技新聞整理成五則",
-      "watch": "例如：查詢某商品在官網的價格"
-    },
-    "condition": "條件",
-    "conditionPlaceholder": "例如：價格低於 3000 元",
-    "when": "時間",
-    "whenPlaceholder": "例如：每個工作日 08:30、明天下午三點、每天 20:00",
-    "whenUnread": "無法辨識時間，請換一種寫法，例如「每天 08:00」。",
-    "acts": "允許在應用程式內建瀏覽器中操作",
-    "actsText": "執行時可在內建瀏覽器中操作網頁；傳送、發布、購買仍需你確認。",
-    "save": "儲存",
-    "cancel": "取消",
-    "next": "下次：{next}",
-    "paused": "已暫停",
-    "finished": "已完成",
-    "offer": "等待在對話中確認",
-    "running": "執行中",
-    "retry": "將於 {at} 重試",
-    "browserBadge": "可操作瀏覽器",
-    "scopeLine": "每次執行：{what}",
-    "scopeActs": {
-      "send": "傳送訊息",
-      "post": "發布",
-      "comment": "留言",
-      "like": "按讚"
-    },
-    "last": "上次：{at} · {state}",
-    "never": "尚未執行",
-    "runNow": "立即執行",
-    "edit": "編輯",
-    "remove": "刪除",
-    "removeAsk": "刪除排程任務「{title}」？",
-    "removeText": "刪除後無法復原，執行記錄一併刪除。",
-    "on": "開啟 {title}",
-    "record_zero": "執行記錄",
-    "record_other": "執行記錄（最近 {count} 次）",
-    "recordNone": "尚無執行記錄。",
-    "states": {
-      "done": "已完成",
-      "quiet": "條件未滿足",
-      "failed": "未完成",
-      "retry": "未完成，稍後重試",
-      "stopped": "已達用量上限，未執行"
-    },
-    "byHand": "手動執行",
-    "due": "原定 {due}",
-    "missed": "另有 {n} 次未執行",
-    "tokens": "{n} 個 token",
-    "cost": "${c}",
-    "costUnknown": "費用未知",
-    "proposals": "{n} 項操作待確認",
-    "errors": {
-      "schedule_invalid": "請填寫名稱和內容。",
-      "schedule_when_unclear": "無法辨識時間，請換一種寫法，例如「每天 08:00」。",
-      "schedule_past": "該時間已過去。",
-      "schedule_too_often": "執行間隔最短為 30 分鐘。",
-      "schedule_no_time": "該規則沒有下一次執行時間。",
-      "schedule_too_many": "已達任務數量上限，請先暫停或刪除部分任務。",
-      "schedule_day_full": "需要模型的任務每天合計最多執行 48 次，請降低頻率。",
-      "schedule_gone": "該任務已不存在。"
-    }
   },
   "setup_shell": {
     "hint": "角色可依你的要求，透過命令在本機檢視和整理檔案。",

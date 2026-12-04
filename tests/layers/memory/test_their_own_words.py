@@ -1,8 +1,8 @@
 """What the person writes themselves is kept as they wrote it: whole up to 200 characters and refused with the
 reason past that, never cut; a wish about how replies are written is kept as how they want to be treated; and a
-rewrite or a restore on the memory page replaces the item everywhere it is copied, its kind read again from the new
-words ("喜欢吃辣" rewritten as "不吃辣了" is a dislike, and the finds stop taking it as a like), as ChatGPT's edit and
-restore of a memory do (help.openai.com, Memory FAQ)."""
+rewrite replaces the item everywhere it is copied, its kind read again from the new words ("喜欢吃辣" rewritten as
+"不吃辣了" is a dislike, and the finds stop taking it as a like), as ChatGPT's edit of a memory does (help.openai.com,
+Memory FAQ)."""
 from __future__ import annotations
 
 import time
@@ -37,20 +37,11 @@ def test_a_remember_of_80_characters_is_kept_whole_and_one_of_250_is_refused_wit
     assert reply.endswith(long.replace("我", "你"))
     refused = agent._person_command(CONV, "remember", "这是很长的一段话。" * 28, "zh")  # copy: voice
     assert refused in memory._COMMAND_REPLIES["zh"]["too_long"] and len(_kept(agent)) == 1
-    # On the memory page: added or rewritten, the page says why.
+    # Added or rewritten, the reason is said.
     assert agent._person_keep(CONV, "x" * 250, "zh", "page") == ("too_long", [])
     item = agent.person_store.facts()[0]["id"]
     with pytest.raises(ValueError, match="memory_too_long"):
         agent._person_edit(item, "y" * 201)
-
-
-def test_a_pasted_item_is_parted_at_its_clauses_never_cut_and_one_too_long_is_refused_with_the_reason(tmp_path):
-    agent = _character(tmp_path)
-    clauses = "，".join(["周末常去城西的咖啡店看书写东西"] * 14)  # copy: voice
-    unbroken = "长" * 230  # copy: voice
-    lines = agent._person_import_preview(f"- {clauses}\n- {unbroken}")
-    assert all(line["text"] in clauses for line in lines[:-1]) and all(len(line["text"]) <= 200 for line in lines[:-1])
-    assert lines[-1] == {"text": unbroken, "ok": False, "why": "too_long"}
 
 
 @pytest.mark.parametrize("words", ["请用中文回复", "Please always reply briefly", "你以后不要用表情包回复我"])
@@ -61,7 +52,7 @@ def test_their_own_wish_about_replies_is_kept_as_manner_and_reaches_every_reply(
     assert profile.manner_lines(memory.today_runtime(agent)) == [person.neutral(words)]
 
 
-def test_a_rewrite_replaces_the_item_everywhere_and_reads_its_kind_again_and_a_restore_brings_it_back(tmp_path):
+def test_a_rewrite_replaces_the_item_everywhere_and_reads_its_kind_again(tmp_path):
     agent = _character(tmp_path)
     runtime = memory.today_runtime(agent)
     assert agent._person_keep(CONV, "喜欢吃辣", "zh", "page")[0] == ""  # copy: voice
@@ -71,11 +62,6 @@ def test_a_rewrite_replaces_the_item_everywhere_and_reads_its_kind_again_and_a_r
     agent._person_edit(item, "不吃辣了")  # copy: voice
     assert _kept(agent) == [("dislike", "不吃辣了")]  # copy: voice
     assert "辣" not in profile.liked(runtime)
-    # 已删除 holds the words before; restored, they and their like come back and the dislike goes.
-    before = next(row for row in agent.person_store.data["trash"] if row["item"]["text"] == "喜欢吃辣")  # copy: voice
-    agent._person_restore(before["id"])
-    assert _kept(agent) == [("like", "喜欢吃辣")]  # copy: voice
-    assert "辣" in profile.liked(runtime)
 
 
 def test_a_rewrite_takes_its_day_from_the_new_words_or_none(tmp_path):

@@ -60,7 +60,7 @@ class Sources:
 
 
 def _in_use(store: person.Person) -> list[dict]:
-    """The active facts a model may read: none while memory is off in Settings › 记忆, and no health detail while
+    """The active facts a model may read: none while memory is off (memory/memory-on), and no health detail while
     they keep none (Person.keeps)."""
     return [f for f in store.facts() if store.keeps(f.get("kind", ""), f["text"])]
 

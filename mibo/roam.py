@@ -60,11 +60,9 @@ from .web.read import Found
 
 logger = logging.getLogger("mibo.roam")
 
-# What stops a walk; walks switched off in Settings › 外出 are WALKS_OFF.
+# What stops a walk; walks switched off (the settings tool's walks/walks-on) are WALKS_OFF.
 OUT, ASLEEP, LIMIT, WALKS_OFF, NO_MODEL = "out", "asleep", "limit", "walks_off", "no_model"
-# What a host the person favours adds to its place in a walk's order (Settings › 外出), and one of a platform they
-# chose (推荐偏好).
-FAVOUR = 2.0
+# What a host of a platform the person chose adds to its place in a walk's order.
 CHOSEN = 1.5
 
 # The shortest and the longest the walk loop sleeps between looks.
@@ -114,13 +112,11 @@ class _Plan:
 
 @dataclass
 class _Trip:
-    """What one walk did, for the library, the walk record (Settings › 外出) and the report of a lookup."""
+    """What one walk did, for the library and the report of a lookup."""
     read: list = field(default_factory=list)        # _Read of each page read
     kept: list = field(default_factory=list)        # the ids kept
     places: list = field(default_factory=list)      # the sites whose pages it read
     missed: list = field(default_factory=list)      # (site, why) of each list or page it could not read
-    tried: list = field(default_factory=list)       # each list it asked
-    skipped: list = field(default_factory=list)     # each page it could not read
 
 
 # ---------------------------------------------------------------- the walk
@@ -226,13 +222,6 @@ class Roam:
         return (now - self.started >= FIRST_WALK_S and now - last >= self.settings.roam_gap_h * 3600
                 and now >= self._not_before(now))
 
-    def next_walk(self, now: float) -> float | None:
-        """When the next walk of its own may leave, for Settings › 外出; None while one cannot."""
-        if self._held(now):
-            return None
-        last = self.library.outing().last_end
-        return max(now, self.started + FIRST_WALK_S, last + self.settings.roam_gap_h * 3600, self._not_before(now))
-
     def _not_before(self, now: float) -> float:
         """With a set time (ROAM_AT) and no walk yet today, the day's first walk waits for it; else 0."""
         if not self.settings.roam_at or self._walks_today(now):
@@ -241,7 +230,7 @@ class Roam:
         return datetime.fromtimestamp(now).replace(hour=hour, minute=minute, second=0, microsecond=0).timestamp()
 
     def changed(self) -> None:
-        """Settings › 外出 changed `settings`: the loop looks again at once."""
+        """Its settings changed (POST /api/walks): the loop looks again at once."""
         self._wake.set()
 
     async def loop(self) -> None:
@@ -254,7 +243,7 @@ class Roam:
         try:
             while True:
                 # Asleep, switched off, out of walks for the day or just back, a look at the next wake is
-                # enough; words queued and a change in Settings › 外出 wake it at once.
+                # enough; words queued and a change of its settings wake it at once.
                 with contextlib.suppress(asyncio.TimeoutError):
                     await asyncio.wait_for(self._wake.wait(), self._nap(self.clock()))
                 self._wake.clear()
@@ -433,7 +422,7 @@ class Roam:
         else:
             learned = site_taste(runtime)
         found.sort(key=lambda c: -(situation.walk_prior(runtime, c["label"], c["region"])
-                                   + learned.get(c["label"], 0.0) + FAVOUR * c["favour"]
+                                   + learned.get(c["label"], 0.0)
                                    + CHOSEN * (c["key"] in chosen) + random.random()))
         return found
 
@@ -494,7 +483,7 @@ class Roam:
             logger.info("roam: back from a walk, read %d pages, kept %d", len(trip.read), len(trip.kept))
         finally:
             self._walking = False
-            self._back(trip, outing, plan, now)
+            self._back(trip, plan)
         return len(trip.kept)
 
     async def _ask_lists(self, plan: _Plan, now: float, trip: _Trip) -> list[list[Found]]:
@@ -510,16 +499,12 @@ class Roam:
                 self.library.at(site)
             if not found:
                 trip.missed.append((site, wall or "none"))
-            trip.tried.append({"site": site, "intent": intent, "found": len(found),
-                               "why": "" if found else wall or "none"})
             lists.append(found)
             await self._rest()
         hot = self._hosts("hot")[:1] if plan.topic and not any(lists) else []
         for card in hot:
             if self._may_visit(card["label"], now):
-                found, wall = await self._list(card["key"], "hot", "")
-                trip.tried.append({"site": card["label"], "intent": "hot", "found": len(found),
-                                   "why": "" if found else wall or "none"})
+                found, _ = await self._list(card["key"], "hot", "")
                 lists.append(found)
                 self._count_page(card["label"], now)
         return lists
@@ -543,7 +528,6 @@ class Roam:
                 unread[found.site] = unread.get(found.site, 0) + 1
                 why = walls[0] if walls else "unread"
                 trip.missed.append((found.site, why))
-                trip.skipped.append({"site": found.site, "title": found.title, "url": found.url, "why": why})
             elif all(r.item.id != page.item.id for r in trip.read):
                 # Two rows can lead to one page (a redirect, a canonical address): it is kept once.
                 trip.read.append(page)
@@ -565,16 +549,10 @@ class Roam:
             self.library.add(chosen.item)
             trip.kept.append(chosen.item.id)
 
-    def _back(self, trip: _Trip, outing: str, plan: _Plan, now: float) -> None:
-        """The walk over, kept or failed: the library, the walk record and a lookup's report are told."""
+    def _back(self, trip: _Trip, plan: _Plan) -> None:
+        """The walk over, kept or failed: the library and a lookup's report are told."""
         runtime = self.library.root.parent
         self.library.returned(len(trip.kept), trip.places, now=self.clock())
-        from .panels import walks as walk_log
-        walk_log.record(runtime, {
-            "id": outing, "at": int(now), "end": int(self.clock()), "topic": plan.topic, "asked": plan.asked,
-            "lists": trip.tried, "skipped": trip.skipped,
-            "read": [{"site": r.item.site, "title": r.item.title, "url": r.item.url, "kept": r.item.id in trip.kept}
-                     for r in trip.read]})
         if plan.wonder:
             from . import today
             today.wondered(runtime, plan.wonder, trip.kept, self.clock(), asked=plan.asked, typed=plan.typed,

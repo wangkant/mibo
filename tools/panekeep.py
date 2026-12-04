@@ -129,8 +129,8 @@ def first_run(d, results: dict) -> None:
     results["open"] = open_row
     d.log("open: " + json.dumps(open_row))
 
-    # A sidebar click: 新对话.
-    d.click("#side-new")
+    # A sidebar click: the main chat's card.
+    d.click("#side-main")
     time.sleep(2.5)
     row = {**core_facts(d), "played_s": played(d), "sound_controls": d.js(SOUND)}
     # The chip's sound switch, where there is one: two presses, back as it was.

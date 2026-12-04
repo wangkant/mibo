@@ -185,7 +185,7 @@ class Reader:
         topics = feed.load_topics(self.runtime) if topics is None else topics
         self.topics, self.avoid, self.likes = ([t.casefold() for t in words] for words in (
             topics, profile.avoided(self.runtime), profile.liked(self.runtime)))
-        # Every source this home knows, by key: the 推荐记录 list names a find's source by it (recommend.Why).
+        # Every source this home knows, by key: why a find was shown names its source by it (recommend.Why).
         self.sources = sources = catalog.all_sources(catalog.load_choice(self.runtime)["own"])
         self.langs = {k: s.lang for k, s in sources.items()}
         self.brings = {k: subjects.of("", " ".join((*s.name, *s.about))) for k, s in sources.items()}
@@ -609,15 +609,6 @@ def settle(runtime: Path) -> None:
             _fitting.wait_for(lambda: key not in _under_way)
 
 
-def reset(runtime: Path) -> None:
-    """Forget the last fit (profile.reset set where the reactions now start) and fit again at once."""
-    path = _model_path(runtime)
-    path.unlink(missing_ok=True)
-    _models.pop(path, None)
-    _kept.pop(path, None)
-    fit(runtime, soon=True)
-
-
 def due(runtime: Path, events: list, now: float) -> bool:
     """A thing shown before has since become a quiet no the last fit did not count."""
     at = load(runtime)["at"]
@@ -812,17 +803,6 @@ def shown(runtime: Path, item: Item, surface: str, rank: int | None, now: float,
         conn.execute("DELETE FROM shown WHERE n <= (SELECT n FROM shown ORDER BY n DESC LIMIT 1 OFFSET ?)", (SHOWN_MAX,))
 
 
-def first_shown(runtime: Path, ids: list[str]) -> dict[str, dict]:
-    """The first showing still kept of each of `ids`, as `shown` wrote its row."""
-    found: dict[str, dict] = {}
-    if not ids:
-        return found
-    marks = ",".join("?" * len(ids))
-    for ident, row in db.at(runtime).read(f"SELECT id, row FROM shown WHERE id IN ({marks}) ORDER BY n DESC", ids):
-        found[ident] = json.loads(row)
-    return found
-
-
 # ------------------------------------------------------------------- learned --
 
 # A weight is told once it is this large and this many of its own deviations from zero.
@@ -867,43 +847,3 @@ def taught(runtime: Path, lang: str = "en") -> dict:
     found.sort(key=lambda row: -abs(row["weight"]))
     return {"takes": [row for row in found if row["weight"] > 0][:LEARNED_MOST],
             "passes": [row for row in found if row["weight"] < 0][:LEARNED_MOST]}
-
-
-# ------------------------------------------------------------------- numbers --
-
-def numbers(runtime: Path, now: float | None = None, days: int = 7) -> dict:
-    """The week in numbers, for settings: what each surface's showings led to, play time, and the
-    character's picks against the model's."""
-    runtime = Path(runtime)
-    now = life.clock() if now is None else now
-    feed = _feed()
-    since = now - days * DAY
-    events = feed.events(runtime)
-    recent = [e for e in events if e[0] >= since]
-    surfaces: dict[str, dict] = {}
-    marks = history(recent).values()
-    for h in marks:
-        row = surfaces.setdefault(h["s"] or "other", {"shown": 0, "open": 0, "like": 0, "skip_hide": 0})
-        row["shown"] += 1
-        row["open"] += h["open"] or _played(h)
-        row["like"] += h["like"]
-        row["skip_hide"] += h["skip"]
-    for row in surfaces.values():
-        for k in ("open", "like", "skip_hide"):
-            row[k + "_rate"] = round(row[k] / row["shown"], 3)
-    played = sum(float(e[5].get(e[2] + "_s") or 0) for e in recent if e[2] in ("play", "read") and len(e) > 5)
-    picks = {"character": [0, 0], "model": [0, 0]}
-    for h in marks:
-        slot = _slot(h)
-        if slot:
-            picks[slot][0] += 1
-            picks[slot][1] += h["like"]
-    model = load(runtime)
-    # Whether its host was down when it was shown, not now.
-    gated_hosts = db.at(runtime).read("SELECT count(*) FROM shown WHERE at >= ? AND gated", (since,))[0][0]
-    return {"days": days, "surfaces": surfaces, "play_s": round(played),
-            "picks": {slot: {"shown": n, "liked": pos, "like_rate": round(pos / n, 3) if n else None}
-                      for slot, (n, pos) in picks.items()},
-            "k_c": pick_share(events),
-            "model": {"at": model["at"], "rows": model["rows"]},
-            "shown_on_gated_hosts": gated_hosts, "on": enabled(runtime)}

@@ -28,6 +28,8 @@ import time
 logger = logging.getLogger("mibo.desk")
 
 NAME = "use_program"
+# Characters of one task [own choice]: room for a paragraph to type, with the steps asked of it.
+TASK_MAX = 2000
 TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
@@ -100,13 +102,16 @@ async def use(agent, args: dict, lookups) -> str:
     from ..llm import purpose
     from . import operate
     from .names import SEVERAL
-    task = " ".join(str(args.get("task") or "").split())[:500]
+    task = " ".join(str(args.get("task") or "").split())
     program = " ".join(str(args.get("program") or "").split())[:80]
     also = args.get("also") or []
     # A weak model may give the other programs as one string.
     also = tuple(" ".join(str(a).split())[:80] for a in (also if isinstance(also, list) else [also]) if str(a).strip())[:2]
     if not task:
         return "(say the task in their words)"
+    if len(task) > TASK_MAX:
+        # Never cut: the end of a task is as much theirs as its start.
+        return f"Error: invalid arguments: task is {len(task)} characters, at most {TASK_MAX}"
     # What a window or a command was refused, or the person stopped or took over, this turn is not tried another way.
     held = getattr(lookups, "desk_held", "") or getattr(lookups, "shell_held", "")
     if held:

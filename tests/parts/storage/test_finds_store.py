@@ -63,7 +63,8 @@ def test_a_home_with_finds_in_files_moves_them_in_once_and_the_files_go(tmp_path
     assert [e[:3] for e in feed.events(runtime)] == [[NOW, library.items()[1].id, "seen"],
                                                     [NOW + 1, library.items()[1].id, "like"]]
     assert feed.events(runtime)[0][5] == {} and feed.load_topics(runtime) == ["tides"]
-    assert taste.first_shown(runtime, [library.items()[1].id])[library.items()[1].id]["surface"] == "card"
+    (shown,) = db.at(runtime).read("SELECT row FROM shown WHERE id = ?", (library.items()[1].id,))
+    assert json.loads(shown[0])["surface"] == "card"
     assert [r["url"] for r in browsed.history(runtime / "desktop")["pages"]] == ["https://shore.example/a"]
     assert weights.row(runtime, "hn") == {**weights._blank(), "reads": 3, "fails": 1, "points": 1.5}
     assert catalog.load_choice(runtime) == {"own": [{"key": "own:1", "url": "https://mine.example/feed.xml",

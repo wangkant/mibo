@@ -519,9 +519,11 @@ class Shell:
                          review=context["review"])
                 return {"status": "refused", "said": asked_said, "why": {"zh": passed.reason, "en": passed.reason},
                         "reasons": [passed.reason], "declined": passed.declined()}, context
-            elif all(a.kind in UNDONE for a in verdict.reasons):
-                # It reads, or changes only what undo gives back: not a step asked of the person (cardwait.py). The
-                # review did not pass it (or gave no answer), so it is not done and the turn goes on another way.
+            elif passed.by == "review" or all(a.kind in UNDONE for a in verdict.reasons):
+                # The review read it and did not pass it: not done, and the turn goes on another way, as Claude
+                # Code's auto mode blocks an action and tells the model with no prompt to the person
+                # (code.claude.com/docs/en/permission-modes). A step that reads, or changes only what undo gives
+                # back, is not done when the review gave no answer either; any other is then asked (cardwait.py).
                 self.log(command, cwd, read_, verdict, "not_passed", said=asked_said, how="review",
                          review=context["review"])
                 return {"status": "not_passed", "said": asked_said, "reason": passed.reason}, context

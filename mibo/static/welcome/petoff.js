@@ -16,7 +16,12 @@
       hideQuick();
       if (card.kind === "said") card.close("seen");
       pet.dataset.off = "";
-    } else delete pet.dataset.off;
+      // A model is closed while there is no figure, and drawn again when the figure comes back.
+      dropModel();
+    } else {
+      delete pet.dataset.off;
+      showFigure();
+    }
     bareBefore(edge || on);
   };
 })();

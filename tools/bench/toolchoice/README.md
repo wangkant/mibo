@@ -1,6 +1,6 @@
 # Tool choice
 
-A kept set of 125 requests that measures which tool the reply model reaches for: the right tool first, valid
+A kept set of 132 requests that measures which tool the reply model reaches for: the right tool first, valid
 arguments, going on to the right place when the first result does not answer, and no call when none is needed.
 Each case's turn is built by the app's own prompt code, with the real system prompt and the real tool definitions
 for a chosen window. Every call is answered with a canned result; nothing is carried out. Run it before and after a
@@ -14,7 +14,7 @@ change to tool descriptions, tools or results, and compare the two runs.
 
 ## Cases
 
-All 28 tools are wanted in at least one case. An expectation follows what the tools' own descriptions, the tool
+All 29 tools are wanted in at least one case. An expectation follows what the tools' own descriptions, the tool
 guide and the turn's context say. Where two of them claim a request, or contradict each other, the case is marked
 `contested` with the sentences involved; it is run and kept, and reported apart from the scores.
 
@@ -23,17 +23,17 @@ guide and the turn's context say. Where two of them claim a request, or contradi
 | `web` | 17 | 3 | Search, a link they sent, the page in front, a site they name, their own feed and orders, new messages, pages they read |
 | `files` | 18 | 1 | The file tools, `use_computer`, `update_plan`; a Word, Excel or PowerPoint file is `write_file` |
 | `program` | 7 | 3 | `use_program` and `open` |
-| `schedule` | 8 | 0 | `schedule_create` with and without a stated time, `schedule_list`, `schedule_edit` |
-| `records` | 11 | 0 | What the app's own lists and memory show against what needs a look at the account, a file or the computer |
+| `schedule` | 9 | 0 | `schedule_create` with and without a stated time, `schedule_list`, `schedule_edit`, a task refused at the limit |
+| `records` | 12 | 0 | What the app's own lists and memory show against what needs a look at the account, a file or the computer; `memory` when it is full |
 | `finds` | 9 | 1 | `bring_find`, `react`, `find_on_site` |
 | `past` | 7 | 1 | `search_past_chats`, and what the turn's context already holds |
 | `skills` | 7 | 1 | `use_skill` first where a shipped skill fits, and not where its description rules it out |
-| `settings` | 4 | 2 | `settings`, up front from 32768 |
+| `settings` | 7 | 2 | `settings`, up front from 32768; the areas with no page |
 | `signin` | 4 | 0 | `sign_in_to_site` |
 | `none` | 12 | 0 | Small talk, the character, stable knowledge, a file attached with its text |
 | `act` | 6 | 0 | `look`, then `act` |
-| `choice` | 3 | 0 | A message sent with a choice under "+" |
-| All | 113 | 12 | |
+| `choice` | 5 | 0 | A message sent with a choice under "+" |
+| All | 120 | 12 | |
 
 A case's fields:
 

@@ -50,7 +50,7 @@ LINES_SHARE, TITLES_SHARE, FEW = 0.2, 0.02, 2
 # A word of Latin letters is at least WORD_MIN long; a run of Han, kana or Hangul RUN_MIN to RUN_MAX.
 WORD_MIN, RUN_MIN, RUN_MAX = 4, 2, 8
 ORDER = ("wonder", "mentioned", "like", "memory", "took", "read")
-# An earlier find's title as a fact's word, at most this many characters (as panels/feedpage.REASON_TITLE).
+# An earlier find's title as a fact's word, at most this many characters [own choice].
 TITLE_MAX = 32
 
 _RUNS = "一-鿿ぁ-ヺー가-힣"
@@ -346,25 +346,19 @@ def keep(runtime: Path, now: float, lang: str, here: frozenset[str] = frozenset(
     return kept
 
 
-def waiting(runtime: Path, now: float, lang: str, record: Record | None = None) -> tuple[list[dict], int]:
-    """(the kept finds still to be looked at, oldest kept first, each {"id", "kept_at", "fact", "anchor",
-    "item", "shaped"}; how many of them were kept since the person last looked). `record`: the caller's own
-    of this moment, when it reads more from it."""
+def waiting(runtime: Path, now: float, lang: str, record: Record | None = None) -> list[dict]:
+    """The kept finds still to be looked at, oldest kept first, each {"id", "kept_at", "fact", "anchor", "item",
+    "shaped"}. `record`: the caller's own of this moment, when it reads more from it. The "looked" an earlier
+    version's 推荐记录 list kept is no longer read."""
     with _lock:
         saved = _load(runtime)
         if not saved["items"]:
-            return [], 0
+            return []
         was = json.dumps(saved)
         rows = _waiting(saved, record or Record(runtime, now, lang))
         if json.dumps(saved) != was:
             _save(runtime, saved)
-    return rows, sum(1 for row in rows if row["kept_at"] > saved["looked"])
-
-
-def looked(runtime: Path, now: float) -> None:
-    """The person opened the list: what is kept after this counts as new."""
-    with _lock:
-        _save(runtime, {**_load(runtime), "looked": now})
+    return rows
 
 
 def fact_of(runtime: Path, ident: str) -> dict | None:

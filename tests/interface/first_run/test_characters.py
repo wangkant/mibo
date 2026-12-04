@@ -132,3 +132,18 @@ def test_state_shows_the_portrait_of_an_unedited_shipped_character(client, works
     settingsfile.write(workspace.home, {"PERSONA_AVATAR": ""})
     sw.write_persona(workspace.home, "template", name="Mira", lang="en")
     assert avatar() == ""
+
+
+def test_colours_an_earlier_version_kept_are_ignored_and_mibo_is_drawn_in_its_own(client, workspace):
+    # As 0.1.0 to 0.3.0 kept a colour choice in app.json, from the chooser this version no longer has.
+    desktop = workspace.home / "runtime" / "desktop"
+    welcome.save_app_settings(desktop, colors={"accent": "#7f5ad6", "shell": "#e8e4f4"}, pet="mibo")
+    drawn = client.get("/assets/figures/mibo.svg")
+    assert drawn.status_code == 200 and drawn.content == (welcome.ASSETS / "figures" / "mibo.svg").read_bytes()
+    assert drawn.headers["content-type"].startswith("image/svg+xml")
+    assert client.get("/api/look", headers=HEADERS).json()["figure"] == "mibo"
+    assert client.get("/api/characters", headers=HEADERS).status_code == 200
+    assert client.get("/api/look/colors", headers=HEADERS).status_code in (404, 405)
+    assert client.post("/api/look/colors", json={"accent": "#3e9ce0", "shell": "#dbecfa"},
+                       headers=HEADERS).status_code in (404, 405)
+    assert welcome.app_settings(desktop)["colors"] == {"accent": "#7f5ad6", "shell": "#e8e4f4"}

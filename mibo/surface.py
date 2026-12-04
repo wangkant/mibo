@@ -368,7 +368,7 @@ async def _look_window(agent, home, place: places.Place, args: dict, lookups) ->
 # ---------------------------------------------------------------- act
 
 def _named(path: str, lookups) -> bool:
-    """A file the person named in their message, or that a tool's result gave this turn (find_files, a download):
+    """A file the person named in their message, or that a tool's result gave this turn (list_files, search_files, a download):
     the only files an upload may give a page."""
     want = os.path.normcase(os.path.normpath(path))
     texts = [lookups.said, *lookups.results]
@@ -385,7 +385,7 @@ def file_floor(steps: list[dict], lookups) -> str:
                 return f"Error: invalid arguments: upload_file needs the full path of a file that exists, not {path!r}"
             if not _named(path, lookups):
                 return (f"Error: {path} was neither named by them nor found by a tool this turn; nothing was done. "
-                        f"Find the file first (find_files), or ask them which file.")
+                        f"Find the file first (list_files or search_files), or ask them which file.")
     return ""
 
 

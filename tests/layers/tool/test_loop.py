@@ -354,3 +354,12 @@ def test_a_step_that_says_how_long_it_has_run_is_written_with_that_time(tmp_path
         "shell", "Listing the files in Kim", 24, "notes.txt")
     # The words stay the step's own: the time is not written into them.
     assert lookups.trace == []
+
+
+def test_each_call_of_a_turn_is_in_the_apps_log_by_name_and_outcome_without_its_content(turn, caplog):
+    caplog.set_level("INFO", logger="agent")
+    turn("Plan the weekend, then read the note", _plan("pick a secret beach"), call("no_such_tool"), say("Done."))
+    said = [r.getMessage() for r in caplog.records if r.getMessage().startswith("[Agent] call ")]
+    assert [line.rsplit(" (", 1)[0] for line in said] == ["[Agent] call update_plan -> ok",
+                                                          "[Agent] call (unknown) -> error"]
+    assert "secret" not in caplog.text and "no_such_tool" not in caplog.text

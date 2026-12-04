@@ -23,18 +23,16 @@ window.paPlus = (() => {
     monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
     spark: '<path d="M9.94 15.5a2 2 0 0 0-1.44-1.44l-6.13-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.13a.5.5 0 0 1 .96 0l1.58 6.13a2 2 0 0 0 1.44 1.44l6.13 1.58a.5.5 0 0 1 0 .96l-6.13 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.13a.5.5 0 0 1-.96 0z"/>',
     compass: '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/>',
-    memory: '<path d="M9 4.5a3 3 0 0 0-3 3 3 3 0 0 0-1.5 5.3A3 3 0 0 0 9 17.5a2.5 2.5 0 0 0 3 2V5.5a2.5 2.5 0 0 0-3-1zM15 4.5a3 3 0 0 1 3 3 3 3 0 0 1 1.5 5.3 3 3 0 0 1-4.5 4.7 2.5 2.5 0 0 1-3 2"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     right: '<path d="m9 18 6-6-6-6"/>',
     left: '<path d="m15 18-6-6 6-6"/>',
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     // A ghost: the 无痕对话.
     ghost: '<path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/>',
   };
   // What each choice for a message is called on its chip, and its icon.
   const CHOICES = { search_off: ["searchOff", "globe"], browser: ["browser", "pointer"], computer: ["computer", "monitor"],
-    schedule: ["schedule", "clock"], page: ["browser", "pointer"], page_on: ["browser", "pointer"] };
+    page: ["browser", "pointer"], page_on: ["browser", "pointer"] };
 
   const fileOf = (base64, name, type) => {
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -130,10 +128,6 @@ window.paPlus = (() => {
             ...(facts.computer
               ? [entry(I.monitor, say("computer"), () => toggle("computer"), { checked: chosen.has("computer"), hint: say("computerHint") })]
               : []),
-            // Made in the main chat, where its results arrive (panels/schedule.py).
-            ...(env.main
-              ? [entry(I.clock, say("schedule"), () => toggle("schedule"), { checked: chosen.has("schedule"), hint: say("scheduleHint") })]
-              : []),
           ]
         : [];
       const ask = [];
@@ -141,11 +135,14 @@ window.paPlus = (() => {
       // Its result comes into the main chat, so it is asked there.
       if (configured && env.main && facts.walks)
         ask.push(entry(I.compass, say("wonder"), () => (close(), startWonder()), { hint: say("wonderHint") }));
-      // A walk cannot leave: the entry says why and opens Settings › 外出.
-      else if (configured && env.main && say("walkWhy")[facts.walkWhy])
-        ask.push(entry(I.compass, say("wonder"), () => (close(), ctx.go("setup/walks")), { hint: say("walkWhy")[facts.walkWhy] }));
-      ask.push(entry(I.memory, say("memory"), () => (close(), ctx.go("setup/memory"))));
-      // A chat that neither reads nor keeps memory; ticked in one, it leaves for a plain new chat (chat.js).
+      // A walk cannot leave: the entry is there, not to be pressed, and says why.
+      else if (configured && env.main && say("walkWhy")[facts.walkWhy]) {
+        const held = entry(I.compass, say("wonder"), () => {}, { hint: say("walkWhy")[facts.walkWhy] });
+        held.disabled = true;
+        ask.push(held);
+      }
+      // A chat that neither reads nor keeps memory, opened in this one's place; ticked in one, it goes back to the
+      // main chat (chat.js).
       if (configured)
         ask.push(entry(I.ghost, say("private"), () => (close(), env.setPrivate(!env.private())),
           { checked: env.private(), hint: say("privateHint") }));
@@ -321,7 +318,7 @@ window.paPlus = (() => {
         if (chosen.has(choice)) list.push(chip(I[icon], say(key), () => chosen.delete(choice)));
       chips.replaceChildren(...list);
       chips.hidden = !list.length;
-      env.placeholder(wondering ? say("wonderPlaceholder") : chosen.has("schedule") ? say("schedulePlaceholder") : "");
+      env.placeholder(wondering ? say("wonderPlaceholder") : "");
     }
 
     return {

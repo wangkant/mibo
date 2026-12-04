@@ -1,7 +1,7 @@
 """The feed: what the character found on its walks, ranked for its person by
 what they do with it.
 
-Every reaction from the pet's card, the chat or the 推荐记录 list is kept as an event in
+Every reaction from the pet's card, the chat or the first run is kept as an event in
 the runtime database's `feed_events` table (db.py). Taste is read back from those events: the sites and
 kinds of the things the person opened and liked count for a thing, the ones
 they skipped count against it. The topics the person named on the first run
@@ -79,8 +79,6 @@ ERRAND_SITES = frozenset({"taobao", "tmall", "jd", "pinduoduo", "yangkeduo", "su
 TRACKING = ("utm_", "ref", "spm", "from", "source", "share")
 # One event per item and action at most, so this holds a few thousand things; the oldest go past it.
 EVENTS_MAX = 8000
-LIMIT = 20
-LIMIT_MAX = 100
 # Points a site or kind earns for each thing of it liked, opened or skipped, and their bound.
 LIKE, OPEN, SKIP = 2, 1, -2
 TASTE_MAX = 6
@@ -98,7 +96,7 @@ TOPIC_LEN = 40
 SOURCE = 1.0
 SOURCE_HIDDEN = 12.0
 # At most this many things from one source in any this many in a row.
-SOURCE_CAP, PAGE_WINDOW = 3, LIMIT
+SOURCE_CAP, PAGE_WINDOW = 3, 20
 
 # The topics offered on the first run, with their names and the words that find them in a title,
 # an excerpt or a site's name (subjects.py holds them, each with the finer subjects under it). A topic the
@@ -473,37 +471,6 @@ def ranked(library: Library, events: list, at: float, topics: list[str] = (), *,
     return [(row[4], row[5]) for row in rows]
 
 
-def shown(library: Library, events: list, kept: bool = False, limit: int = LIMIT, before: str = "") -> dict:
-    """One page of what the person was shown, newest first: each thing a card, the chat, the first run or the
-    app's browser put in front of them, at its first showing, unless they turned it down since; with `kept`,
-    the things they liked instead, at their last like. `before` is the `next` of the page above it: the
-    milliseconds and id of its last row. Rows are (at, rank, item), rank the row's place in the whole list."""
-    limit = max(1, min(LIMIT_MAX, int(limit or LIMIT)))
-    cursor = re.fullmatch(r"(\d{1,16})\.([0-9a-f]{16})", before) if before else None
-    if before and not cursor:
-        raise ValueError("feed_cursor")
-    first, liked = {}, {}
-    for at, ident, action, *_ in events:
-        first.setdefault(ident, at)
-        if action == "like":
-            liked[ident] = at
-    marks = _marks(events)[0]
-    states = library.states()
-    if kept:
-        rows = [(liked.get(ident, seen_at), ident) for ident, (state, seen_at) in states.items() if state == KEPT]
-    else:
-        rows = [(at, ident) for ident, at in first.items()
-                if ident in states and states[ident][0] != DISMISSED and not marks[ident]["skip"]]
-    order = sorted(((-int(at * 1000), ident), at, ident) for at, ident in rows)
-    start = 0
-    if cursor:
-        after = (-int(cursor[1]), cursor[2])
-        start = next((n for n, row in enumerate(order) if row[0] > after), len(order))
-    page = order[start:start + limit]
-    return {"rows": [(at, start + n, library.get(ident)) for n, (_, at, ident) in enumerate(page)],
-            "next": f"{-page[-1][0][0]}.{page[-1][2]}" if start + len(page) < len(order) else ""}
-
-
 def first_round(library: Library, events: list, now: float, topics: list[str], chosen: list[str] = ()) -> list[dict]:
     """The first run's sample finds, chosen to learn the most from the person's likes and skips while keeping them
     things they can judge and often like: a greedy batch design over the taste model (MacKay 1992; the
@@ -739,7 +706,7 @@ def agreed(runtime: Path) -> bool:
 
 
 def agree(runtime: Path) -> None:
-    """Their yes on the page's notice, asked once (onboard.js, setup/recs.js)."""
+    """Their yes on the page's notice, asked once (onboard.js)."""
     path = Path(runtime) / "desktop" / AGREED_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(path, json.dumps({"agreed": True}))

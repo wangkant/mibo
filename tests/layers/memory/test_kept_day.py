@@ -5,7 +5,6 @@ this computer's, the zone is the computer's named one with its rules. The comput
 winter, whatever the zone and the hour of whoever runs the tests."""
 from __future__ import annotations
 
-import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -42,14 +41,12 @@ def test_an_instant_of_last_summer_is_on_the_day_and_at_the_hour_it_had_and_now_
     assert datetime.fromtimestamp(NOW, tz).strftime("%Y-%m-%d %H:%M %z") == "2026-12-03 23:30 -0800"
 
 
-def test_the_memory_tool_the_export_and_an_earlier_chats_line_show_that_day(store):
+def test_the_memory_tool_and_an_earlier_chats_line_show_that_day(store):
     tz = Retrieval._prompt_tz()
     assert personview.kept_one(store, "f1", NOW, tz).splitlines()[1] == (
         '- [f1] "养了一只叫豆豆的柯基" (life, kept 2026-05-18, still true)')
     assert "kept 2026-05-18" in personview.kept_listing(store, NOW, tz)
     assert "kept 2026-05-18" in personview.kept_found(store, "豆豆", "zh", NOW, tz, 3)[0]
-    exported = json.loads(personview.export(store, "json", "zh", NOW, tz))
-    assert "2026-05-18" in json.dumps(exported) and "2026-05-17" not in json.dumps(exported)
     assert chatlog.quote({"t": KEPT, "name": "lin", "text": "hi"}, tz) == "2026-05-18 00:30 lin: hi"
 
 

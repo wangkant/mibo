@@ -1,9 +1,10 @@
 """The sentence under a find kept for the person: the catalog's says the one fact it was kept on, in their
 language, and the character's own is used only where it carries that fact's word, names nothing else on record
 of them and speaks of no day; any other answer, and a home with no model, leaves the catalog's. The call is made
-once when they look and counted as "say"."""
+once when they look (a find asked for, the pet's mark pressed) and counted as "say"."""
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -15,8 +16,9 @@ from harness.finds import Shelf
 from harness.model import text
 
 from mibo import chatlog, foryou, person, profile, recommend, today
-from mibo.library import BROWSED, Item
+from mibo.library import BROWSED, Item, Library
 from mibo.panels import feed
+from mibo.panels.feedpage import Feed
 
 NOW = 1_800_000_000
 CHAT = "private:browser:main"
@@ -75,7 +77,7 @@ def told(shelf: Shelf, lang: str) -> dict:
     """A round, then what the one kept find says of why: {"reason", "why"}."""
     foryou.keep(shelf.runtime, shelf.clock.now, lang)
     why = recommend.Why(shelf.runtime, feed.load_topics(shelf.runtime), shelf.events(), shelf.clock.now, lang)
-    (row,) = foryou.waiting(shelf.runtime, shelf.clock.now, lang, why.record)[0]
+    (row,) = foryou.waiting(shelf.runtime, shelf.clock.now, lang, why.record)
     return why.kept(row["fact"], row["anchor"], row["shaped"], row["item"], "Mibo")
 
 
@@ -120,13 +122,31 @@ def page(model, monkeypatch, request):
     shelf.add(KEYS, site="keys.example")
     shelf.add(ZARNAK, site="words.example")
     said(shelf, "I finally bought a mechanical keyboard yesterday", "someone showed me a zarnak this week")
-    assert served.post("/api/foryou", {"on": True}).json()["waiting"] == 4
+    assert served.post("/api/foryou", {"on": True}).json()["count"] == 4
     yield served, shelf
     served.close()
 
 
 def cards(served: App) -> dict[str, dict]:
-    return {card["title"]: card for card in served.get("/api/feed?tab=foryou").json()["items"]}
+    """The finds kept for the person by title, each with its sentence (the character's where written) and whether
+    the character's can still be asked for, as the pet's card and the chat say them (panels/feedpage.Feed)."""
+    return {row["item"].title: {"id": row["id"], "title": row["item"].title, "reason": line or told["reason"], "more": more, "why": told["why"]}
+            for row, told, line, more, _topic in Feed(served.workspace)._waiting()}
+
+
+def look(served: App) -> dict[str, str]:
+    """The character's sentences on what waits, written now for those that have none (recommend.Teller)."""
+    return asyncio.run(served.workspace.teller.lines())
+
+
+def shown_reason(served: App, ident: str) -> str:
+    """Why a find was shown, as its showing kept it and the reply model is told it (recommend.chat_finds)."""
+    runtime = served.home / "runtime"
+    events = feed.events(runtime)
+    (seen,) = [event for event in events if event[1] == ident and event[2] == "seen"]
+    item = Library(runtime).get(ident)
+    why = recommend.Why(runtime, feed.load_topics(runtime), events, NOW, "en")
+    return why.told(seen[5]["why"], item, feed.shape(item, {}), "Mibo", lambda other: "")
 
 
 def test_the_characters_sentence_is_used_only_where_it_says_the_fact_and_nothing_else_of_them(page):
@@ -135,7 +155,7 @@ def test_the_characters_sentence_is_used_only_where_it_says_the_fact_and_nothing
     assert {title: card["reason"] for title, card in before.items()} == {
         STARTER: "You asked Mibo to look into “sourdough starter”", PORK: "You said you like food",
         KEYS: "You mentioned “Mechanical” in a chat", ZARNAK: "You mentioned “zarnak” in a chat"}
-    assert all(card["more"] and card["surface"] == "kept" and card["why"]["text"] for card in before.values())
+    assert all(card["more"] and card["why"]["text"] for card in before.values())
     true = "You brought up a mechanical keyboard: this one sets the switches side by side."  # copy: voice
     served.model.script(text(json.dumps({"lines": [
         {"id": before[KEYS]["id"], "line": true},
@@ -146,7 +166,7 @@ def test_the_characters_sentence_is_used_only_where_it_says_the_fact_and_nothing
         # With a day nobody gave it.
         {"id": before[ZARNAK]["id"], "line": "You brought up a zarnak yesterday: here it is explained."},
         {"id": "0123456789abcdef", "line": "A zarnak for someone else."}]})))
-    assert served.post("/api/foryou/lines", {}).json() == {"lines": {before[KEYS]["id"]: true}}
+    assert look(served) == {before[KEYS]["id"]: true}
     system, user = (m["content"] for m in served.model.asked()[0]["body"]["messages"])
     for word in ("sourdough starter", "food", "Mechanical", "zarnak"):
         assert f"word: {word}\n" in user + "\n"
@@ -158,7 +178,7 @@ def test_the_characters_sentence_is_used_only_where_it_says_the_fact_and_nothing
         title: before[title]["reason"] for title in (STARTER, PORK, ZARNAK)}
     assert not any(card["more"] for card in after.values())
     # Asked once: a second look is answered from what was written.
-    assert served.post("/api/foryou/lines", {}).json() == {"lines": {before[KEYS]["id"]: true}}
+    assert look(served) == {before[KEYS]["id"]: true}
     assert len(served.model.asked()) == 1
     (month,) = profile.calls(shelf.runtime).values()
     assert month["say"]["calls"] == 1
@@ -177,15 +197,14 @@ def test_a_find_asked_for_in_the_chat_is_one_kept_for_them_said_with_its_sentenc
     assert (message["card"]["id"], message["text"]) == (first["id"], reason)
     # Said in the chat, it waits no longer, and its showing keeps the reason about them.
     assert first["title"] not in cards(served) and len(cards(served)) == 3
-    (shown,) = [card for card in served.get("/api/feed").json()["items"] if card["id"] == first["id"]]
-    assert shown["reason"] == reason
+    assert shown_reason(served, first["id"]) == reason
 
 
 def test_an_answer_that_cannot_be_read_leaves_the_catalogs_sentences(page):
     served, _ = page
     before = cards(served)
     served.model.script(text("Here are four lovely sentences for you!"))
-    assert served.post("/api/foryou/lines", {}).json() == {"lines": {}}
+    assert look(served) == {}
     assert {title: card["reason"] for title, card in cards(served).items()} == {
         title: card["reason"] for title, card in before.items()}
 
@@ -195,7 +214,7 @@ def test_a_find_kept_on_what_is_remembered_of_them_is_not_asked_about(tmp_path, 
     memory(shelf)
     foryou.keep(shelf.runtime, shelf.clock.now, "en")
     record = foryou.Record(shelf.runtime, shelf.clock.now, "en")
-    waiting = foryou.waiting(shelf.runtime, shelf.clock.now, "en", record)[0]
+    waiting = foryou.waiting(shelf.runtime, shelf.clock.now, "en", record)
     assert [row["fact"]["k"] for row in waiting] == ["memory"] and recommend.say_rows(record, waiting) == []
 
 
@@ -211,5 +230,5 @@ def test_with_no_model_the_catalogs_sentences_stand_and_nothing_is_asked(page):
     served, _ = page
     shown = cards(served)
     assert len(shown) == 4 and all(card["reason"] and not card["more"] for card in shown.values())
-    assert served.post("/api/foryou/lines", {}).json() == {"lines": {}}
+    assert look(served) == {}
     assert served.model.asked() == []

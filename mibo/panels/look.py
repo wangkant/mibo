@@ -14,14 +14,15 @@ from fastapi import Request
 from .. import i18n, langs, settingsfile
 from .. import setup_wizard as sw
 from ..storage import atomic_write_text
+from . import vrm
 from .modelbar import probe_error
 
 ERRORS: frozenset[str] = frozenset({"invalid_figure", "invalid_lang", "custom_name", "custom_about",
                                     "custom_empty"})
 # Seconds; the model save waits as long for the same probe.
 CHECK_S = 20
-# The characters the app offers, Mibo first; the fifth is the person's own, which is
-# Mibo's figure on the desktop (in the person's colours: panels/colors.py).
+# The characters the app offers, Mibo first; the fifth is the person's own, whose figure is
+# its 3D model where it has one (panels/vrm.py), else Mibo's.
 BUILT_IN = ("mibo", "chatgpt", "deepseek", "claude")
 CUSTOM = "custom"
 OWN_FIGURE = "mibo"
@@ -94,12 +95,17 @@ def characters(workspace, lang: str = "") -> dict:
         rows.append({"key": key, "name": name if key == now and name else character.name_in(lang),
                      "line": line, "figure": key})
     own = own_character(workspace, values, now)
+    model = vrm.state(_desktop(workspace))
     if own:
-        own["figure"] = OWN_FIGURE
+        # Its card shows its model by the still of its head once there is one, else Mibo.
+        own["figure"] = vrm.KEY if model["face"] else OWN_FIGURE
     return {"chosen": now, "set": (workspace.home / "persona.txt").is_file(), "name": name,
             "figure": pet_figure(_desktop(workspace), values), "characters": rows, "custom": own,
             "picture": workspace._own_avatar_version(sw.own_avatar(workspace.home)),
-            "limits": {"name": NAME_MAX, "about": PERSONA_LIMIT, "picture": sw.MAX_OWN_AVATAR}}
+            # A 3D model of its own (panels/vrm.py): kept, its face drawn yet, what its meta says.
+            "model": model,
+            "limits": {"name": NAME_MAX, "about": PERSONA_LIMIT, "picture": sw.MAX_OWN_AVATAR,
+                       "model": vrm.MAX_FILE}}
 
 
 def choose(workspace, payload: dict) -> dict:
@@ -148,7 +154,8 @@ def choose(workspace, payload: dict) -> dict:
             atomic_write_text(workspace.home / "persona.txt", text + "\n")
             picture = sw.OWN_AVATAR if sw.own_avatar(workspace.home) else ""
             settingsfile.write(workspace.home, {"PERSONA_NAME": name, "PERSONA_AVATAR": picture})
-            save_app_settings(desktop, pet=OWN_FIGURE, custom={"name": name, "about": about})
+            # Its 3D model while there is one; pet_figure gives Mibo's without it.
+            save_app_settings(desktop, pet=vrm.KEY, custom={"name": name, "about": about})
         workspace.character.reload()
     workspace.figure_changed()
     return characters(workspace, str(payload.get("lang") or ""))

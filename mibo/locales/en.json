@@ -105,11 +105,8 @@
     "sources_other": "{count} sources",
     "sourceOpen": "Open {host}: {title}",
     "listSep": ", ",
-    "memUsed_one": "Used 1 memory",
-    "memUsed_other": "Used {count} memories",
-    "memManage": "Manage",
     "memUpdated": "Memory updated",
-    "memFull": "Memory is full, so new things were not kept. They are kept once some items are removed",
+    "memFull": "Memory is full, so new things were not kept. They are kept once some items are forgotten",
     "memAdded": "Added: {what}",
     "memChanged": "Changed to: {what} (was: {was})",
     "memEnded": "No longer true: {what}",
@@ -118,14 +115,16 @@
     "memCancelled": "Called off: {what}",
     "memUndo": "Undo",
     "memUndone": "Undone",
-    "memForgotten": "Forgotten",
     "memGone": "This memory no longer exists.",
-    "memSep": "; "
+    "memSep": "; ",
+    "memErrors": {
+      "activity_unavailable": "The character cannot answer right now. Try again in a moment.",
+      "memory_full": "Not kept: memory is full. Remove some items to add new ones.",
+      "memory_undo_expired": "This update is more than 30 days old and can no longer be undone."
+    }
   },
   "app": {
     "someone": "Your character",
-    "newChat": "New chat",
-    "finds": "Recommended",
     "keptNote": "{count} kept for you",
     "recents": "Recents",
     "settings": "Settings",
@@ -242,7 +241,11 @@
     "mcpLink": "{server} asks to open a web page",
     "mcpChanged": "This tool changed since you last allowed it, so it asks again.",
     "mcpHard": "This pays, deletes or changes an account's security or access, so it is confirmed on its own.",
-    "mcpDestructive": "Its maker marks it as able to delete or overwrite data."
+    "mcpDestructive": "Its maker marks it as able to delete or overwrite data.",
+    "forgetAll": "Forget everything kept about you",
+    "forgetAllKept_one": "{count} kept item and everything deleted, which cannot come back",
+    "forgetAllKept_other": "{count} kept items and everything deleted, which cannot come back",
+    "forgetAllChats": "The chats stay; forget them in the chat itself"
   },
   "browse": {
     "back": "Back",
@@ -422,6 +425,14 @@
     "pictureHelp": "Its face in the chat. Optional; PNG, JPG or WebP up to 2 MB.",
     "pickPicture": "Choose a picture",
     "removePicture": "Remove",
+    "model": "3D model",
+    "modelHelp": "A 3D figure for the desktop. Optional: a VRM 0.x or 1.0 file up to 64 MB.",
+    "pickModel": "Import a VRM file",
+    "modelUntitled": "Untitled model",
+    "modelBy": "By {authors}",
+    "modelLicence": "Licence:",
+    "modelCredit": "Its authors ask to be credited wherever the model is used.",
+    "modelKept": "The pet on the desktop is this model; where this computer cannot draw it, the pet is Mibo.",
     "save": "Save",
     "saving": "Saving…",
     "cancel": "Cancel",
@@ -435,12 +446,16 @@
       "avatar_too_large": "The picture is over 2 MB. Choose a smaller one.",
       "busy": "The last change is still running. Try again in a moment.",
       "offline": "Mibo cannot be reached. Check it is still open.",
-      "generic": "That did not work. Try once more."
+      "generic": "That did not work. Try once more.",
+      "model_too_large": "The VRM file is over 64 MB.",
+      "model_not_vrm": "This file is not a VRM model. Choose a VRM 0.x or 1.0 file.",
+      "model_bad_file": "The VRM file is damaged and could not be read.",
+      "model_unsupported": "The model uses something Mibo does not support: compressed meshes or textures, outside files, or pictures other than PNG and JPG.",
+      "model_bad_picture": "A picture in the model could not be read, or is over 4096 pixels a side."
     }
   },
   "chat": {
     "someone": "your character",
-    "newChat": "New chat",
     "placeholder": "Reply to {name}…",
     "placeholderEmpty": "Say something to {name}…",
     "send": "Send",
@@ -517,7 +532,7 @@
     "key_required": "No model key is set yet.",
     "chat_failed": "The model did not answer. The key may be invalid or out of credit, or the network is down.",
     "agent_failed": "The character could not start. Its memory file may be damaged.",
-    "app_failed": "Mibo ran into an internal error and did not reply. Try again; if it fails again, start a new chat.",
+    "app_failed": "Mibo ran into an internal error and did not reply. Try again.",
     "invalid_message": "This message is too long. Send it in parts.",
     "network": "Mibo on this computer cannot be reached. It may have quit.",
     "generic": "Not sent. Try again.",
@@ -546,10 +561,8 @@
     "file_type": "This kind of file isn't supported. Send a picture, a video or a text file.",
     "file_too_large": "This file is too large. Text files can be at most 512 KB.",
     "file_unreadable": "The file could not be read. Check that it is a text file.",
-    "manageMemory": "Manage memory",
     "privateMark": "Temporary chat",
     "privateNote": "Doesn't use or update memory, isn't kept in the chat record, and is cleared when the app closes.",
-    "privateStart": "Start a temporary chat",
     "privateLeave": "Leave the temporary chat",
     "compacted": "Earlier messages were condensed into a summary.",
     "showSummary": "View summary",
@@ -569,27 +582,6 @@
   "compact": {
     "full": "Open in the main window",
     "away": "Put away"
-  },
-  "finds": {
-    "someone": "Your character",
-    "title": "Recommended",
-    "tabs": "Show",
-    "foryou": "For you",
-    "all": "All",
-    "kept": "Liked",
-    "empty": "Nothing recommended yet",
-    "emptyText": "What {name} recommends to you is kept here, to find again at any time.",
-    "emptyKept": "No liked finds yet",
-    "emptyKeptText": "Finds you like appear here.",
-    "emptyForyou": "Nothing kept for you yet",
-    "emptyForyouText": "Finds that relate to you are kept here, each with a reason about you.",
-    "foryouOff": "Keeping finds for you is off",
-    "foryouOffText": "Turn it on in Settings › Recommendations.",
-    "failed": "Recommendations could not be loaded.",
-    "retry": "Try again",
-    "today": "Today",
-    "yesterday": "Yesterday",
-    "week": null
   },
   "reasons": {
     "chip": {
@@ -638,20 +630,7 @@
     "new": "Nothing in your reading points here yet, so a recent find: {what}"
   },
   "modelbar": {
-    "open": "Model and thinking",
-    "thinking": "Thinking",
-    "levels": {
-      "auto": "Auto",
-      "off": "Off",
-      "standard": "Standard",
-      "deep": "Deep"
-    },
-    "levelHints": {
-      "auto": "Mibo decides when to think",
-      "off": "Answers at once, fastest",
-      "standard": "Thinks a little before replying",
-      "deep": "Thinks it through, takes longer"
-    },
+    "open": "Model",
     "model": "Model",
     "more": "More models",
     "manage": "Manage models…",
@@ -698,7 +677,6 @@
     "confirmOk": "Send anyway",
     "lostPictures": "The new model reads no pictures; the chat's pictures go as their descriptions only.",
     "lostTools": "The new model takes no tools; operating the browser and the computer is unavailable.",
-    "lostThinking": "The new model does not reason; the thinking setting no longer applies.",
     "noBalanceChat": "The account at this service has no balance or free quota left, so no reply came.",
     "topUp": "Top up in the console",
     "errors": {
@@ -726,7 +704,7 @@
     "instead": {
       "tools": "Mibo searches the web itself and hands the model the results; operating the browser and the computer is unavailable.",
       "pictures": "Pictures are not sent to the model, only their descriptions.",
-      "thinking": "No thinking setting shows beside the message box."
+      "thinking": "Replies are written without extended thinking."
     },
     "unstable": "The check gave mixed results; a failure is handled as unsupported.",
     "alwaysThinks": "This model always reasons; it cannot be turned off.",
@@ -764,17 +742,7 @@
       "memory": "Memory",
       "summary": "Conversation summary",
       "recent": "Recent messages"
-    },
-    "compactNow": "Summarize now",
-    "compacting": "Summarizing…",
-    "compactNone": "No earlier messages to summarize yet",
-    "compactFailed": "The summary could not be written. Try again later.",
-    "compactCut": "The summary could not be written, so earlier messages were taken out of the context. Searching past chats still finds them.",
-    "clearContext": "Clear context",
-    "clearTitle": "Clear this chat's context?",
-    "clearText": "The model will no longer refer to earlier messages. The chat history and memory are not affected.",
-    "clearOk": "Clear",
-    "clearFailed": "The context could not be cleared. Try again."
+    }
   },
   "onboard": {
     "steps": [
@@ -808,7 +776,7 @@
     "add": "Add",
     "chosenTopics_zero": "None yet",
     "chosenTopics_other": "{count} picked",
-    "connectLater": "I read public web pages on my own and send excerpts to the model you chose. You can change this in Settings › Going out.",
+    "connectLater": "I read public web pages on my own and send excerpts to the model you chose. To change or stop this, say so in the chat.",
     "findsSaying": "I've found a few things already. Let's see which ones are for you.",
     "findsLooking": "I'm looking for things on the topics you picked. One moment.",
     "findsWait": "This takes up to 30 seconds.",
@@ -888,7 +856,6 @@
     "shot": "Ask about a screenshot",
     "wonder": "Browse a subject",
     "browser": "Open the browser",
-    "today": "Recommended",
     "settings": "Settings",
     "noWonder": "Browsing a subject is off",
     "shotName": "screenshot.png"
@@ -915,13 +882,9 @@
     "browser": "Operate the browser",
     "computer": "Operate the computer",
     "computerHint": "In other programs or by commands",
-    "schedule": "Scheduled task",
-    "scheduleHint": "At a set time or on a rhythm",
-    "schedulePlaceholder": "Say when and what, such as: every morning at 8, sum up the tech news",
     "find": "Bring a find",
     "wonder": "Go look into…",
     "wonderHint": "It goes out now to look into a subject",
-    "memory": "What it remembers",
     "back": "Back",
     "remove": "Remove {what}",
     "wonderPlaceholder": "What should it look into? A few words",
@@ -929,7 +892,7 @@
     "wonderGone": "Gone to look into {what}. The result comes here.",
     "wonderOff": "Walks are off. Noted {what}; it looks once walks are turned on.",
     "walkWhy": {
-      "walks_off": "Going out is off; turn it on in Settings",
+      "walks_off": "Going out is off; turn it on in the chat",
       "no_browser": "Needs Edge or Chrome",
       "no_driver": "Needs the Playwright component"
     },
@@ -963,7 +926,7 @@
     "next": "next {next}",
     "undo": "Undo",
     "undone": "Undone",
-    "undoGone": "This can no longer be undone; Settings › Scheduled tasks changes it.",
+    "undoGone": "This can no longer be undone; it can be changed in the chat.",
     "offerTitle": "Make a scheduled task: {title}",
     "offerRequest": "What it does",
     "offerLine": "Reminder text",
@@ -975,7 +938,7 @@
     "browser": "May work in pages in the app's browser; sending, posting and buying still need your confirmation.",
     "yes": "Make it",
     "no": "Don't",
-    "made": "Made. Settings › Scheduled tasks shows and changes it.",
+    "made": "Made. It can be seen and changed in the chat.",
     "notMade": "Not made.",
     "gone": "This card is no longer current.",
     "proposals": "Not done in this run; these need your confirmation:",
@@ -1009,7 +972,21 @@
     "widens": "This change lets the character do more; it takes effect only after your yes in the chat.",
     "on": "on",
     "off": "off",
-    "keep": "Keep this as a standing rule? “{value}”"
+    "keep": "Keep this as a standing rule? “{value}”",
+    "areas": {
+      "recs": "Recommendations",
+      "walks": "Going out",
+      "memory": "Memory"
+    },
+    "items": {
+      "recsKept": "Keep finds for you",
+      "platforms": "Platforms",
+      "walksOn": "Go out on its own",
+      "walksCount": "Walks a day",
+      "memoryOn": "Use saved memories",
+      "memoryChats": "Refer to earlier chats",
+      "memoryHealth": "Keep health details"
+    }
   },
   "setup": {
     "title": "Settings",
@@ -1019,16 +996,12 @@
       "model": "Model",
       "connect": "Connections",
       "language": "Language",
-      "recs": "Recommendations",
-      "walks": "Going out",
-      "memory": "Memory",
       "privacy": "Privacy",
       "shell": "Files and commands",
       "programs": "Other programs",
       "abilities": "Skills and connectors",
       "skills": "Skills",
       "tools": "Connectors",
-      "schedule": "Scheduled tasks",
       "device": "This computer",
       "about": "About"
     },
@@ -1081,27 +1054,6 @@
       "update_badsig": "This release's signature is not valid, so nothing was installed.",
       "update_blocked": "Windows protection (Smart App Control or antivirus) blocked the installer. Nothing changed: download the installer from the release page and run it, or allow it in Windows Security.",
       "update_failed": "The installer could not be started. Nothing changed: download it from the release page."
-    }
-  },
-  "setup_character": {
-    "colors": "Mibo's colours",
-    "accent": "Main colour",
-    "shell": "Shell",
-    "own": "Custom",
-    "ownHue": {
-      "accent": "Custom hue for main colour",
-      "shell": "Custom hue for shell"
-    },
-    "presets": {
-      "sky": "Sky blue",
-      "cyan": "Cyan",
-      "mint": "Mint",
-      "indigo": "Indigo",
-      "grey": "Cool grey"
-    },
-    "errors": {
-      "invalid_accent": "That colour cannot be used. Pick a cool one.",
-      "invalid_shell": "That colour cannot be used. Pick a pale or cool grey one."
     }
   },
   "setup_device": {
@@ -1198,94 +1150,6 @@
     },
     "display": "Display language",
     "displayText": "The language of the app's screens, menus and messages. It changes at once."
-  },
-  "setup_memory": {
-    "groups": [
-      "About you",
-      "Preferences",
-      "Dislikes",
-      "Lately",
-      "Plans"
-    ],
-    "deleted": "Deleted",
-    "deletedHint": "What a newer version replaced, what stopped being true and what you rewrote stays here for 30 days to bring back. What you forget is not here and cannot come back.",
-    "full": "Memory is full. New memories are kept once some items are removed.",
-    "background": "In the background ({n})",
-    "backgroundHint": "Still true, but not part of every reply: read when a message mentions them. When memory grows large, the items mentioned least move here; nothing is deleted.",
-    "toFront": "Move back",
-    "why": {
-      "replaced": "Replaced by a newer version",
-      "ended": "No longer true",
-      "edited": "Before your rewrite",
-      "crowded": "Preferences full; least mentioned"
-    },
-    "none": "Nothing about you is kept yet. As you chat, the character notes what you tell it.",
-    "edit": "Rewrite",
-    "editLabel": "Rewrite this item",
-    "save": "Save",
-    "cancel": "Cancel",
-    "forget": "Forget",
-    "forgetAsk": "Forget this?",
-    "forgetText": "It is removed from the memory and your preferences and cannot come back. The chat records stay unless you choose otherwise.",
-    "restore": "Bring back",
-    "until": "{from} to {to}",
-    "allTitle": "Forget everything",
-    "allText": "Everything the character keeps about you goes, and what your preferences hold of it too. The chats stay; forget them in the chat itself.",
-    "allAsk": "Forget everything about you?",
-    "allAskText": "Every item and everything deleted goes, and cannot come back.",
-    "errors": {
-      "activity_unavailable": "The character cannot answer right now. Try again in a moment.",
-      "activity_changed": "This item has changed; it was read again.",
-      "activity_restore_gone": "This item can no longer be brought back.",
-      "memory_secret": "Not kept: ID numbers, card numbers, passwords and codes are never saved.",
-      "memory_not_instructions": "Not kept: it reads as an instruction.",
-      "memory_paused": "Memory is paused. Turn on Use saved memories to add items.",
-      "memory_health_off": "Not kept: health details are set not to be kept.",
-      "memory_full": "Not kept: memory is full. Remove some items to add new ones.",
-      "memory_too_long": "Not kept: longer than {max} characters. Shorten it to keep it.",
-      "memory_undo_expired": "This update is more than 30 days old and can no longer be undone. Change the item in Settings › Memory instead.",
-      "no_window": "Files can be saved only in the app window."
-    },
-    "onTitle": "Use saved memories",
-    "onText": "When on, the character draws on saved memories in its replies and notes new things from your chats. When off, nothing is used or added; the items stay.",
-    "chatsTitle": "Refer to earlier chats",
-    "chatsText": "When on, the character can search your earlier chats when it replies. A chat's record is kept until you delete that chat. When off, nothing is searched and nothing is deleted.",
-    "healthTitle": "Keep health details",
-    "healthText": "Allergies, conditions and medication. On by default, so the character avoids what you cannot eat or should not do. When off, no such details are kept and those already kept are not used in replies.",
-    "kept": "Kept {day}",
-    "saidOpen": "Show source",
-    "saidClose": "Hide source",
-    "saidNone": "The original words are no longer in the chat records.",
-    "add": "Add",
-    "addLabel": "Add a memory",
-    "addPlaceholder": "For example: allergic to mango, goes hiking most weekends",
-    "moreTitle": "Export and import",
-    "exportTitle": "Export",
-    "exportText": "Save everything that still holds as a file.",
-    "exportSaved": "Saved.",
-    "importTitle": "Import from another assistant",
-    "importText": "Paste the memory list another AI assistant exported, one item per line. After reading it, review each item; only the ticked ones are kept. The text is kept as information only and is never followed as instructions.",
-    "importLabel": "Another assistant's memory list",
-    "importRead": "Read",
-    "importKeep": "Keep selected ({count})",
-    "importNone": "No items to import were found.",
-    "importDone": "{count} imported.",
-    "forgetChats": "Also remove the sentences that mention it from the chats",
-    "talkTitle": "Summary",
-    "talkText": "What the character summed up from your own words, and recent topics; every reply reads them. You can rewrite or clear them.",
-    "topicsTitle": "Recent topics",
-    "notesTitle": "The character's notes",
-    "notesText": "Notes the character keeps about you for its finds and walks. You can rewrite or clear them.",
-    "hintsTitle": "Mentioned once",
-    "hintsText": "Preferences mentioned once. Kept as a memory when they come up again; removed after 60 days otherwise.",
-    "clear": "Clear",
-    "refused": {
-      "secret": "Contains an ID or card number, a password or a code; not kept",
-      "not_instructions": "Reads as an instruction; not kept",
-      "kept": "Already in memory",
-      "health_off": "Health details are set not to be kept",
-      "too_long": "Longer than 200 characters; not kept"
-    }
   },
   "setup_model": {
     "sendsTo": "Once connected, page text, pictures of windows and file text are sent to {host} to be read.",
@@ -1566,7 +1430,9 @@
     "forgetText": "The ways kept, the search learned, background reading and every \"don't ask again\" go.",
     "errors": {
       "quiet_invalid": "The switch was not changed. Refresh and try again.",
-      "remarks_invalid": "Not saved. Refresh and try again."
+      "remarks_invalid": "Not saved. Refresh and try again.",
+      "search_key": "The service did not accept this key. Check it and enter it again.",
+      "search_invalid": "This value was not accepted. Reload and try again."
     },
     "permitsFold": "Site permissions",
     "permitsNone": "When a site asks for the camera, microphone, location and the like, your choices appear here.",
@@ -1577,7 +1443,16 @@
     "standingTitle": "Standing rules",
     "standingText": "When you say in the chat that a kind of step need not ask you from now on, that sentence is kept here as a rule for the automatic review. Paying, deleting for good, your accounts and passwords still ask every time. Removing a rule brings the question back.",
     "standingNone": "No rules yet.",
-    "standingRemove": "Remove rule: {text}"
+    "standingRemove": "Remove rule: {text}",
+    "searchTitle": "Web search",
+    "searchUsing": "In use",
+    "searchKeyless": "Keyless search",
+    "searchApi": "Search service",
+    "searchKey": "API key",
+    "searchSave": "Check and save",
+    "searchChecking": "Checking",
+    "searchRemove": "Remove key",
+    "searchGet": "Get a key from {name}"
   },
   "setup_programs": {
     "hint": "Let the character look at or operate the windows of programs you allow, when you ask in the chat: writing in Notepad, working out a sum in Calculator.",
@@ -1681,220 +1556,6 @@
     "blockHint": "Add a word, such as a program's name",
     "blockAdd": "Add",
     "unblock": "Remove {word}"
-  },
-  "setup_recs": {
-    "keptName": "Keep finds for you",
-    "keptText": "When on, the character keeps finds that relate to you in Recommended, each with a reason about you. Nothing is pushed to you.",
-    "tasteTitle": "Recommendation preferences",
-    "topics": "Topics",
-    "addTopic": "Add a topic",
-    "platforms": "Platforms",
-    "more": "More",
-    "platformNote": "Platforms with a lock are read from your own feed after you sign in to them. The first one you pick asks you once.",
-    "platformGo": "Open Connections",
-    "platformLocked": "Read after you sign in",
-    "feedNotice": {
-      "title": "Read your own feed on these platforms?",
-      "text": "After you sign in to a platform with a lock in the built-in browser, the character reads your own feed there in the background and brings you finds from it. It only reads: it never posts, likes or does anything else there, at most 24 times a day, and it stops at any check.",
-      "warn": "These sites' terms may forbid automated reading, and your account may be asked to verify or be limited.",
-      "stop": "To stop, turn it off for the site under Connections, or tell the character.",
-      "agree": "Agree",
-      "decline": "Not now"
-    },
-    "remembered": "Remembered preferences ({count})",
-    "rememberedNone": "Nothing yet. It appears once you open or skip a few recommendations, or say in a chat what you like.",
-    "takesRow": "Often opened: {name}",
-    "passesRow": "Often skipped: {name}",
-    "learnedOff": "Stop counting {name}",
-    "kind": {
-      "video": "videos",
-      "text": "articles",
-      "page": "web pages"
-    },
-    "leanedRow": {
-      "0": "Not counted: {name}",
-      "1": "Show more: {name}",
-      "-1": "Show less: {name}"
-    },
-    "like": "Likes: {topic}",
-    "avoid": "Not interested: {topic}",
-    "hidden": "Not from: {name}",
-    "form": {
-      "short": "shorter",
-      "long": "longer",
-      "video": "videos",
-      "text": "articles"
-    },
-    "formRow": "Form: {parts}",
-    "saidOff": "Delete {what}",
-    "wish": "For the next few days: {topic} (until {day})",
-    "reset": "Reset preferences",
-    "resetAsk": "Reset recommendation preferences?",
-    "resetText": "Clears what was learned from your activity, the leans you set and what you mentioned in chat. Your topics and platforms stay. This cannot be undone.",
-    "resetOk": "Reset",
-    "week": "This week it brought {shown} and you opened {opened}.",
-    "weekNone": "Nothing brought this week yet.",
-    "errors": {
-      "profile_invalid": "That value was not accepted. Refresh and try again.",
-      "feed_topics": "That topic was not accepted.",
-      "feed_platforms": "That platform was not accepted."
-    },
-    "listSep": ", "
-  },
-  "setup_walks": {
-    "hint": "The character reads public web pages on its own and sends excerpts to your chosen model.",
-    "moreTitle": "More settings",
-    "onName": "Go out on its own",
-    "offText": "Off. Lookups from the chat are off too.",
-    "walksName": "Walks a day",
-    "avoid": "Sites to skip",
-    "favour": "Sites to visit first",
-    "addSite": "e.g. example.com",
-    "siteOff": "Remove {site}",
-    "recordTitle": "Walk record",
-    "recordNone": "No walks yet.",
-    "noTopic": "Popular content",
-    "asked": "Asked: {topic}",
-    "sums": "Read {read} · Kept {kept}",
-    "missed": "{site}: {why}",
-    "lists": "Where it looked",
-    "read": "Pages read",
-    "skipped": "Not read",
-    "kept": "Kept",
-    "found": "Results: {count}",
-    "web": "Web search",
-    "intent": {
-      "web": "search",
-      "search": "site search",
-      "hot": "popular"
-    },
-    "why": {
-      "robots": "the site does not allow programs",
-      "sign_in": "asks to sign in",
-      "verification": "asks for a human check",
-      "paywall": "behind a paywall",
-      "dead": "page not found",
-      "error": "could not be opened",
-      "unread": "could not be read",
-      "none": "no results"
-    },
-    "state": {
-      "out": "Out now",
-      "outAt": "Out now · {where}",
-      "asleep": "In its rest hours; walks resume after them.",
-      "limit": "Walks today: {today}. Done for today; more tomorrow.",
-      "soon": "Leaving shortly",
-      "next": "Next walk: {time}",
-      "today": "Walks today: {today}",
-      "no_browser": "No Edge or Chrome found; it cannot go out.",
-      "no_driver": "The Playwright component is missing; reinstall Mibo to go out.",
-      "no_model": "Connect a model to go out."
-    },
-    "searchTitle": "Web search",
-    "searchUsing": "In use",
-    "searchKeyless": "Keyless search",
-    "searchApi": "Search service",
-    "searchKey": "API key",
-    "searchSave": "Check and save",
-    "searchChecking": "Checking",
-    "searchRemove": "Remove key",
-    "searchGet": "Get a key from {name}",
-    "sep": " · ",
-    "listSep": "; ",
-    "errors": {
-      "walks_invalid": "This value was not accepted. Reload and try again.",
-      "walks_site": "That site was not recognised. Enter an address or a domain, such as example.com.",
-      "walks_search_key": "The service did not accept this key. Check it and enter it again."
-    }
-  },
-  "setup_schedule": {
-    "hint": "Reminders at a set time, work done on a rhythm, or a word when a condition holds. Ask for one in the chat, such as “every morning at 8, sum up the tech news”, or add it here.",
-    "add": "Add a scheduled task",
-    "empty": "No scheduled tasks yet.",
-    "limitsTitle": "How they run",
-    "limits": "Up to {active} tasks on at once, each every {floor} minutes at the shortest. Tasks that use the model run at most {day} times a day together, about {now} now; every run uses the model, counts toward the monthly spending limit and stops when it is reached. Nobody watches a run: it only reads, and sending, posting, buying and the like are listed under the result for you to confirm instead. A time missed while the app was closed runs once when it next opens.",
-    "zone": "Time zone: {zone}",
-    "kinds": {
-      "remind": "Reminder",
-      "task": "Task",
-      "watch": "Condition check"
-    },
-    "kindHelp": {
-      "remind": "A line shown at the time; no model.",
-      "task": "Work done each time, such as searching and summing up.",
-      "watch": "A condition checked on a rhythm; you hear only when it holds."
-    },
-    "name": "Name",
-    "namePlaceholder": "Such as: Sum up tech news",
-    "kind": "Kind",
-    "request": {
-      "remind": "Reminder text",
-      "task": "What to do each time",
-      "watch": "What to check"
-    },
-    "requestPlaceholder": {
-      "remind": "Such as: Meeting at 3 pm",
-      "task": "Such as: sum up the tech news in five points",
-      "watch": "Such as: the price of a product on its maker's site"
-    },
-    "condition": "Condition",
-    "conditionPlaceholder": "Such as: under 3000",
-    "when": "When",
-    "whenPlaceholder": "Such as: weekdays at 8:30, tomorrow at 3 pm, every 2 hours",
-    "whenUnread": "The time could not be read. Try another way, such as “daily at 8:00”.",
-    "acts": "Allow working in the app's browser",
-    "actsText": "While it runs it may work in pages in the app's browser; sending, posting and buying still need your confirmation.",
-    "save": "Save",
-    "cancel": "Cancel",
-    "next": "Next: {next}",
-    "paused": "Paused",
-    "finished": "Finished",
-    "offer": "Waiting for your answer in the chat",
-    "running": "Running",
-    "retry": "Tries again {at}",
-    "browserBadge": "Works in the browser",
-    "scopeLine": "Each run: {what}",
-    "scopeActs": {
-      "send": "Send a message",
-      "post": "Post",
-      "comment": "Comment",
-      "like": "Like"
-    },
-    "last": "Last: {at} · {state}",
-    "never": "Not run yet",
-    "runNow": "Run now",
-    "edit": "Edit",
-    "remove": "Delete",
-    "removeAsk": "Delete the scheduled task “{title}”?",
-    "removeText": "It and its run record are deleted and cannot be brought back.",
-    "on": "Turn on {title}",
-    "record_zero": "Run record",
-    "record_other": "Run record (last {count})",
-    "recordNone": "No runs yet.",
-    "states": {
-      "done": "Done",
-      "quiet": "Condition not met",
-      "failed": "Not finished",
-      "retry": "Not finished; tries again",
-      "stopped": "Spending limit reached; not run"
-    },
-    "byHand": "Run by hand",
-    "due": "Due {due}",
-    "missed": "{n} more missed",
-    "tokens": "{n} tokens",
-    "cost": "${c}",
-    "costUnknown": "Cost unknown",
-    "proposals": "{n} actions to confirm",
-    "errors": {
-      "schedule_invalid": "Give it a name and what to do.",
-      "schedule_when_unclear": "The time could not be read. Try another way, such as “daily at 8:00”.",
-      "schedule_past": "That time has passed.",
-      "schedule_too_often": "The shortest rhythm is every 30 minutes.",
-      "schedule_no_time": "That rule never comes round.",
-      "schedule_too_many": "The most tasks are on already. Pause or delete some first.",
-      "schedule_day_full": "Tasks that use the model run at most 48 times a day together. Choose a slower rhythm.",
-      "schedule_gone": "That task is gone."
-    }
   },
   "setup_shell": {
     "hint": "Let the character look at and sort files on this computer by command, when you ask.",

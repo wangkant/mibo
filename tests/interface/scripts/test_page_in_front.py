@@ -155,14 +155,15 @@ def videos(app):
 
 
 def _playing(videos, browser):
-    """The finds page with both videos playing in place, and what the stand-in players were told."""
+    """The main chat with both videos playing in place, and what the stand-in players were told."""
     heard: list[str] = []
     page = browser.open(videos)
     p = page.page
     p.expose_function("heardInFrame", lambda command: heard.append(command))
     for host in ("www.youtube-nocookie.com", "player.bilibili.com"):
         p.route(f"https://{host}/**", lambda route: route.fulfill(body=PLAYER, content_type="text/html"))
-    p.locator("#side-finds").click()
+    for item in Library(videos.home / "runtime").items(newest_first=False):
+        videos.post("/api/chat/bring", {"id": item.id})
     cards = {name: p.locator("article.find", has_text=name) for name in ("tube", "other")}
     for card in cards.values():
         card.locator(".find-play, .play").first.click()

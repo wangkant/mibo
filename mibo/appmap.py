@@ -4,7 +4,8 @@ looks one up, opens Settings at it for the person, or changes one they asked to 
 The catalogue follows the Settings pages (static/welcome/setup/*.js): every item a page marks, with switchRow's id or
 kit.item, is an Item here under the same page and key, named by the page's own words (its locale key), and
 tests/parts/catalogs/test_app_map.py fails when a page gains an item this lacks or this names one no page has.
-Settings opened at "setup/<page>/<key>" brings that item into view (setup.js).
+Settings opened at "setup/<page>/<key>" brings that item into view (setup.js). The areas the character keeps itself
+(OWN) have no page: their items are listed and changed here, and there is nothing to open.
 
 Everything runs in the page's process (/api/settings): a value is read, and a change is made, through the same
 routes the page itself calls, so there is one way to each setting. A change the character may make goes ahead when
@@ -30,6 +31,8 @@ from urllib.parse import urlsplit
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from . import i18n
+
 logger = logging.getLogger("agent.tools")
 
 NAME = "settings"
@@ -46,11 +49,23 @@ TOOL = {"type": "function", "function": {
         "required": ["do"]}}}
 
 # The pages of Settings, in the sidebar's order (setup.js ORDER).
-PAGES = ("character", "model", "connect", "language", "recs", "walks", "memory", "privacy", "shell", "programs",
-         "abilities", "schedule", "device", "about")
+PAGES = ("character", "model", "connect", "language", "privacy", "shell", "programs", "abilities", "device",
+         "about")
+# The areas the character keeps itself, with no page in Settings.
+OWN = ("recs", "walks", "memory")
+
+
+def _name(page: str) -> str:
+    """The locale key of a page's name or an own area's."""
+    return f"setup.names.{page}" if page in PAGES else f"appmap.areas.{page}"
+
+
+# The tool's description names the pages as Settings shows them, so a wish about any of them is seen to be a setting.
+TOOL["function"]["description"] += " Its pages: " + ", ".join(
+    i18n.t(_name(page), "en").lower() for page in PAGES) + ". Not in Settings, with no page to send them to: " + ", ".join(
+    i18n.t(_name(area), "en").lower() for area in OWN) + "; you list and change their switches with this tool when they ask."
 # The languages a person may read, as Settings › Language offers them (setup/language.js AUTONYMS).
 READABLE = ("zh", "en", "ja", "ko", "ru", "pt", "es", "fr", "de")
-COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 # A value the page could not read (a part this computer lacks).
 UNREAD = "unknown"
 
@@ -110,18 +125,14 @@ def _platforms(text: str) -> list[str]:
 def _rule(text: str) -> dict:
     from .standing import LONGEST
     verb, _, rest = text.strip().partition(" ")
-    if verb == "add" and 0 < len(rest.strip()) <= LONGEST:
-        return {"add": rest.strip()}
     if verb == "remove" and rest.strip().isdigit():
         return {"remove": int(rest)}
+    # Their sentence alone is an add: the item takes nothing else.
+    sentence = rest.strip() if verb == "add" else text.strip()
+    if 0 < len(sentence) <= LONGEST:
+        return {"add": sentence}
     raise ValueError(f"add and their sentence exactly as they typed it (at most {LONGEST} characters), or remove "
                      "and a rule's number")
-
-
-def _colour(text: str) -> str:
-    if not COLOUR.fullmatch(text.strip()):
-        raise ValueError("a colour as #rrggbb")
-    return text.strip().lower()
 
 
 def shown(value: Any) -> str:
@@ -249,12 +260,11 @@ async def _model(here: Here) -> str:
 
 
 async def _search(here: Here) -> str:
-    api = (await here.get("/api/walks"))["search"]
+    api = (await here.get("/api/search"))["search"]
     return f"{api}, its key set" if api else "the keyless engines, no key"
 
 
 async def _ui_lang(here: Here) -> str:
-    from . import i18n
     return i18n.lang(await asyncio.to_thread(here.workspace.config))
 
 
@@ -276,12 +286,6 @@ ITEMS = (
     Item("character", "characters", "setup.names.character",
          "Which character it is: its name, picture and persona; choosing another changes the whole character",
          field("/api/state", "name")),
-    Item("character", "accent", "setup_character.accent", "Mibo's main colour, a cool hue as #rrggbb",
-         field("/api/look/colors", "accent"), "/api/look/colors", lambda v, now: {**now, "accent": v}, _colour,
-         merged=True),
-    Item("character", "shell", "setup_character.shell", "Mibo's shell colour, a pale cool hue as #rrggbb",
-         field("/api/look/colors", "shell"), "/api/look/colors", lambda v, now: {**now, "shell": v}, _colour,
-         merged=True),
     Item("model", "service", "setup.names.model",
          "The model service, the model and its key; every reply, page text, window picture and file text it reads "
          "goes there. Only they choose it", _model),
@@ -315,36 +319,28 @@ ITEMS = (
     Item("language", "readable", "setup_language.canRead", "The languages they read; finds come in these",
          field("/api/situation", "factors", "readable", "value"), "/api/situation",
          lambda v, now: {"name": "readable", "value": v}, _codes),
-    Item("recs", "recs-kept", "setup_recs.keptName",
+    Item("recs", "recs-kept", "appmap.items.recsKept",
          "Keeping finds that relate to them, each with a reason about them, for when they look; nothing is pushed; "
          "off on a new install", field("/api/foryou", "on"), "/api/foryou", lambda v, now: {"on": v}, _switch),
-    Item("recs", "platforms", "setup_recs.platforms",
+    Item("recs", "platforms", "appmap.items.platforms",
          "The platforms they use, as keys (douyin.com, bilibili.com) or none; the list given replaces it. One read "
          "only signed in is read from their own feed in the background once they agreed and signed in to it",
          field("/api/feed/interests", "platforms"), "/api/feed/interests",
          lambda v, now: {"topics": now["topics"], "platforms": v}, _platforms, _signin_added, merged=True,
          named=_signin_names, warn="setup_privacy.feedWarn"),
-    Item("recs", "taste", "setup_recs.tasteTitle", "Their topics and platforms, and what has been remembered of their reactions and words"),
-    Item("walks", "walks-on", "setup_walks.onName", "Going out on its own to public sites, as a visitor",
+    Item("walks", "walks-on", "appmap.items.walksOn", "Going out on its own to public sites, as a visitor",
          field("/api/walks", "on"), "/api/walks", lambda v, now: {"on": v}, _switch, _turned_on),
-    Item("walks", "walks-count", "setup_walks.walksName", "Walks a day, 0 to 6",
+    Item("walks", "walks-count", "appmap.items.walksCount", "Walks a day, 0 to 6",
          field("/api/walks", "walks"), "/api/walks", lambda v, now: {"walks": v}, _count(0, 6)),
-    Item("walks", "search-key", "setup_walks.searchTitle",
-         "The web search service and its key, which they bring themselves", _search),
-    Item("walks", "sites", "setup_walks.moreTitle", "Sites walks keep off or favour"),
-    Item("walks", "record", "setup_walks.recordTitle", "What each walk read and skipped"),
-    Item("memory", "memory-on", "setup_memory.onTitle", "Memory of them used and kept",
+    Item("memory", "memory-on", "appmap.items.memoryOn", "Memory of them used and kept",
          field("/api/person", "settings", "on"), "/api/person/settings", lambda v, now: {"on": v}, _switch,
          _turned_on),
-    Item("memory", "memory-chats", "setup_memory.chatsTitle", "Their earlier chats searched for a reply",
+    Item("memory", "memory-chats", "appmap.items.memoryChats", "Their earlier chats searched for a reply",
          field("/api/person", "settings", "chats"), "/api/person/settings", lambda v, now: {"chats": v}, _switch,
          _turned_on),
-    Item("memory", "memory-health", "setup_memory.healthTitle", "Health details kept in memory",
+    Item("memory", "memory-health", "appmap.items.memoryHealth", "Health details kept in memory",
          field("/api/person", "settings", "health"), "/api/person/settings", lambda v, now: {"health": v}, _switch,
          _turned_on),
-    Item("memory", "items", "setup.names.memory", "Each thing kept about them, to rewrite or forget"),
-    Item("memory", "transfer", "setup_memory.moreTitle", "Memory exported, or another assistant's list imported"),
-    Item("memory", "all", "setup_memory.allTitle", "Forgetting everything; only they do it"),
     Item("privacy", "remarks", "setup_privacy.remarksTitle",
          "Reading the program and window title in front, for a line now and then",
          field("/api/remarks/settings", "on"), "/api/remarks/settings", lambda v, now: {"on": v}, _switch,
@@ -364,6 +360,8 @@ ITEMS = (
          "changed as douyin.com off or douyin.com on",
          _feeds, "/api/browser/sites", lambda v, now: {"site": v["site"], "feed": v["on"]}, _feed, _feed_on,
          named=lambda v, was: [v["site"]], warn="setup_privacy.feedWarn"),
+    Item("privacy", "search-key", "setup_privacy.searchTitle",
+         "The web search service and its key, which they bring themselves", _search),
     Item("privacy", "standing", "setup_privacy.standingTitle",
          "Standing rules: their own sentences for steps that need not ask them from now on, which the automatic "
          "review reads as their words (the costly steps still ask); add one as add and their sentence exactly as "
@@ -396,9 +394,6 @@ ITEMS = (
     Item("abilities", "skills", "setup.names.skills", "Skills: guidance for kinds of task, installed or switched"),
     Item("abilities", "tools", "setup.names.tools",
          "Connectors (MCP servers): their programs and services, added, signed in, switched"),
-    Item("schedule", "", "setup.names.schedule",
-         "Scheduled tasks: reminders and tasks run at set times, made in the chat or there"),
-    Item("schedule", "schedule-acts", "setup_schedule.acts", "Whether a scheduled task may work in the app's browser"),
     Item("device", "start", "setup_device.startTitle", "Starting at sign-in to this computer",
          _login, "/api/desk/shortcut", lambda v, now: {"which": "login", "on": v}, _switch),
     Item("device", "links", "setup_device.linksTitle", "Links open in the app's browser (app) or the system's (system)",
@@ -419,16 +414,14 @@ BY_ID = {item.id: item for item in ITEMS}
 
 
 def where(item: Item, lang: str) -> str:
-    """The item as the person finds it: 设置 › 本机 › 显示桌宠."""
-    from . import i18n
-    parts = [i18n.t("setup.title", lang), i18n.t(f"setup.names.{item.page}", lang)]
+    """The item as the person finds it: 设置 › 本机 › 显示桌宠; an own area's without 设置."""
+    parts = [i18n.t("setup.title", lang)] * (item.page in PAGES) + [i18n.t(_name(item.page), lang)]
     name = i18n.t(item.label, lang, count=0)
     return " › ".join(parts + ([name] if name != parts[-1] else []))
 
 
 def value_words(item: Item, value: Any, lang: str) -> str:
     """A new value as the question in the chat names it."""
-    from . import i18n
     if isinstance(value, bool):
         return i18n.t("appmap.on" if value else "appmap.off", lang)
     if isinstance(value, dict) and "site" in value:
@@ -436,6 +429,16 @@ def value_words(item: Item, value: Any, lang: str) -> str:
     if isinstance(value, dict) and "add" in value:
         return value["add"]
     return i18n.t(f"{item.values}.{value}", lang) if item.values else shown(value)
+
+
+def page_of(name: str) -> str:
+    """`name` as an item's id or a page's or own area's, also by the name shown for it in any language
+    ("记忆", "Going out")."""
+    if name in BY_ID or name in PAGES + OWN:
+        return name
+    said = name.casefold()
+    return next((page for page in PAGES + OWN for code in i18n.CODES
+                 if i18n.t(_name(page), code).casefold() == said), name)
 
 
 def selected(name: str) -> list[Item]:
@@ -538,7 +541,7 @@ def mount(app, workspace, body, token: str) -> None:
     async def settings_do(request: Request):
         """From the character's turn (appmap.use): {"do": list | open | change, "item", "value", "conversation"}."""
         payload = await body(request)
-        do, name = payload.get("do"), str(payload.get("item") or "").strip().strip("/")
+        do, name = payload.get("do"), page_of(str(payload.get("item") or "").strip().strip("/"))
         lang = i18n.lang(await asyncio.to_thread(workspace.config))
         if do == "list":
             return await listing(name, lang) if selected(name) else {"status": "unknown"}
@@ -547,6 +550,8 @@ def mount(app, workspace, body, token: str) -> None:
         if do not in ("open", "change") or item is None:
             return {"status": "unknown"}
         if do == "open":
+            if item.page in OWN:
+                return {"status": "own", "where": where(item, lang)}
             return await open_at(item, name in BY_ID, lang)
         if name not in BY_ID or item.parse is None:
             return {"status": "theirs", "where": where(item, lang)}
@@ -567,6 +572,7 @@ _SAID = {
     "unknown": "Error: there is no such item; do list gives them.",
     "no_window": "Error: the app window is not open, so nothing was opened. Tell them it is in {where}.",
     "opened": "Opened {where} for them.",
+    "own": "Error: {where} has no page to open; you keep it. Tell them how it is set.",
     "theirs": "Error: only they change this, in {where}; open it for them with do open.",
     "invalid": "Error: not changed: it takes {takes}.",
     "same": "It is already {now}; nothing changed.",
@@ -578,6 +584,11 @@ _SAID = {
     "failed": "Error: the app did not take it ({error}), so {where} stays {now}. Tell them.",
     "no_app": "Error: not done: the app's page is not there.",
 }
+
+
+def _found(row: dict) -> str:
+    """Where a listed item is found: its place in Settings, or for an area with no page that it is set in the chat."""
+    return f"no page, set by you in the chat: {row['where']}" if row["id"].split("/")[0] in OWN else row["where"]
 
 
 async def use(agent, args: dict, lookups) -> str:
@@ -600,7 +611,7 @@ async def use(agent, args: dict, lookups) -> str:
         return ("Settings by page; id | where they find it | now | change (yes: you change it when they ask; asks: "
                 "a change that widens what you may do is asked in the chat; no: only they change it there). A key "
                 "or a token is never shown.\n" + "\n".join(
-                    " | ".join(v for v in (row["id"], row["where"], row["now"] and f"now {row['now']}",
+                    " | ".join(v for v in (row["id"], _found(row), row["now"] and f"now {row['now']}",
                                            f"change {row['change']}", row["about"]) if v)
                     for row in outcome["items"]))
     values = {"where": "", "now": "", "was": "", "takes": "", "error": "", **outcome}

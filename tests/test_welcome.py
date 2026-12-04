@@ -35,8 +35,6 @@ def test_a_memory_answer_is_marked_and_a_forget_marks_the_words_on_the_page(work
     recall = asyncio.run(workspace.chat("Mira, what do you remember"))
     said = [m for m in recall["messages"] if m["role"] == "assistant"]
     assert [m.get("command") for m in said] == ["recall", "recall"]
-    # The way to Settings › Memory goes under the answer's last line only.
-    assert [bool(m.get("manage")) for m in said] == [False, True]
     # Nothing was forgotten: nothing changes on the page.
     kept = asyncio.run(workspace.chat("Mira, forget Paris"))
     assert "forgotLines" not in kept

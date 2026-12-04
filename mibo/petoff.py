@@ -1,4 +1,4 @@
-"""Settings' and the tray's 显示桌宠 (app.json "pet_shown"), for people who want no figure on the desktop.
+"""Settings' and the tray's 显示桌宠 (app.json "pet_shown"): the figure on the desktop, off until they turn it on.
 
 Off, the figure is not drawn and takes no clicks (petoff.js), and its window waits at the bottom right of
 the screen: a find asked for from the tray still comes, as its card alone in that corner, and the character's
@@ -15,7 +15,8 @@ ON_SCREEN = 104
 
 def shown(owner) -> bool:
     from .welcome import app_settings
-    return app_settings(owner.storage.parent).get("pet_shown", True) is not False
+    # Off until they turn it on: the app is its window first, the figure on the desktop a choice.
+    return app_settings(owner.storage.parent).get("pet_shown") is True
 
 
 def turn(owner, on: bool) -> None:

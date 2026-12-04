@@ -1,7 +1,7 @@
 "use strict";
-// ---- its dial: while the pointer stays on it (petpointer.js showQuick), eight round buttons on an arc over
+// ---- its dial: while the pointer stays on it (petpointer.js showQuick), seven round buttons on an arc over
 // its head, all as far from it, always in the same places, the name of the one pointed at or focused in a
-// pill above them: 聊天, 推荐一条, 勿扰, 截图提问, 外出浏览, 打开浏览器, 推荐记录, 设置. 推荐一条 and 勿扰 are petpointer.js's;
+// pill above them: 聊天, 推荐一条, 勿扰, 截图提问, 外出浏览, 打开浏览器, 设置. 推荐一条 and 勿扰 are petpointer.js's;
 // the rest are handled here, 聊天, 截图提问 and 外出浏览 in the compact chat (petchat.py). The window takes the
 // pointer over the buttons while the dial is out.
 (() => {
@@ -11,10 +11,9 @@
     shot: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/>',
     wonder: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
     browser: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M6.5 6.5h.01M9.5 6.5h.01"/>',
-    today: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3.5V8h4.5M12 7.5V12l3 2"/>',
     settings: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   };
-  const ORDER = ["chat", "find", "quiet", "shot", "wonder", "browser", "today", "settings"];
+  const ORDER = ["chat", "find", "quiet", "shot", "wonder", "browser", "settings"];
   const ACCENTS = { mibo: "#2f8fc4", chatgpt: "#10a37f", claude: "#c96442", deepseek: "#4d6bfe" };
   for (const name of ORDER.slice(3)) {
     const node = uxEl("button", `quick-${name}`);
@@ -35,7 +34,7 @@
     button.addEventListener("pointerleave", () => named(null));
     button.addEventListener("blur", () => named(null));
   }
-  // petpointer.js labels its three from the menu's words; the dial's own names win, so all eight read alike.
+  // petpointer.js labels its three from the menu's words; the dial's own names win, so all seven read alike.
   const labels = () => {
     buttons[0].setAttribute("aria-label", W.chat);
     buttons[1].setAttribute("aria-label", W.find);
@@ -47,7 +46,7 @@
     pill.classList.toggle("on", Boolean(button));
   }
 
-  // On an arc of eight over its head, centred on the head, all inside the window.
+  // On an arc of seven over its head, centred on the head, all inside the window.
   const RADIUS = 78;
   const SIZE = 26;
   // Round a button for its focus ring (petux.css: 2 px, 1 px off).
@@ -138,8 +137,6 @@
       }
       window.pywebview.api.browse(address || (paI18n.lang === "zh" ? "https://cn.bing.com/" : "https://www.bing.com/"));
     },
-    // What it recommended, today's first, and what the person liked: the app window's 推荐记录.
-    today: () => window.pywebview.api.open_at("finds"),
     settings: () => window.pywebview.api.open_at("settings"),
   };
 })();

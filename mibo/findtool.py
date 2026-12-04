@@ -62,7 +62,7 @@ WALK_SAID = {
     "": "A walk goes out for it now; its finds come as cards when it is back.",
     "out": "A walk is out now; this one goes right after it, and its finds come as cards.",
     "limit": "Today's walks are used up; it goes on tomorrow's first walk.",
-    "walks_off": "Walks are off (walks/walks-on, which the settings tool opens or turns on when they ask), so "
+    "walks_off": "Walks are off (walks/walks-on, which the settings tool turns on when they ask), so "
                  "nothing goes now; the wish waits until they turn walks on.",
 }
 

@@ -22,9 +22,7 @@ from .chatmedia import ChatMedia, read_attachments
 from .dm import OWN_FAULTS
 from .pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
 
-# Another assistant's memory list pasted into Settings › 记忆: characters read, items kept at most
-# (personsaid.PASTED_MAX).
-PERSON_PASTE_MAX = 8_000
+# Another assistant's memory list's items kept at most in one POST /api/person/import.
 PERSON_IMPORT_MAX = 200
 # What the character shared since the person last spoke, quoted in their next message so it knows.
 SHARE_QUOTED = 5
@@ -713,9 +711,6 @@ class Workspace(ChatFinds):
             # How long the turn took, shown with its steps (activity.js).
             if entry.get("trace"):
                 entry["took"] = round(time.monotonic() - began)
-        if command:
-            # Under its last line, the way to Settings › Memory (chat.js).
-            entries[-1]["manage"] = True
         return entries, command is not None
 
     def _memory_command(self, text: str):
@@ -806,17 +801,14 @@ class Workspace(ChatFinds):
     # -- what the character knows of the one person (person.json)
 
     async def person_write(self, action: str, payload: dict) -> dict:
-        """forget, edit or restore one item, forget all, add one, the switches, a pasted list read and its ticked
-        items kept, or 撤销 on a row of a 记忆已更新 line (`id` the line's update, `row` its number); the view after
-        it."""
+        """forget one item, forget all, add one, the switches, the items of a pasted list kept, or 撤销 on a row of a
+        记忆已更新 line (`id` the line's update, `row` its number); the view after it."""
         item, text, lines = str(payload.get("id") or ""), str(payload.get("text") or ""), payload.get("lines")
         row = payload.get("row")
         switches = {k: payload[k] for k in ("on", "chats", "health") if isinstance(payload.get(k), bool)}
-        if (action not in PERSON_ACTIONS or len(item) > 64
-                # The talk's summary and the character's notes are longer than an item; their own limits say why.
-                or len(text) > (PERSON_PASTE_MAX if action in ("import_preview", "talk", "notes") else 400)
-                or (action in ("forget", "forget_chats", "edit", "restore", "front", "undo") and not item)
-                or (action in ("edit", "add", "import_preview", "forget_topic") and not text.strip())
+        if (action not in PERSON_ACTIONS or len(item) > 64 or len(text) > 400
+                or (action in ("forget", "forget_chats", "undo") and not item)
+                or (action == "add" and not text.strip())
                 or (action == "settings" and not switches)
                 or (action == "undo" and not (type(row) is int and row >= 0))
                 or (action == "import" and not (isinstance(lines, list) and 0 < len(lines) <= PERSON_IMPORT_MAX

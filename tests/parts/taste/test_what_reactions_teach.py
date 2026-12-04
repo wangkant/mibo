@@ -1,13 +1,13 @@
 """What a person's reactions teach the taste model: a like and a long stay teach more of the same, a skip
 less, a no said in words and a hidden source firmly less, a glance little, and a find that opened to a
-sign-in nothing; what was taught is kept on disk and goes when the person starts their taste over."""
+sign-in nothing; what was taught is kept on disk."""
 from __future__ import annotations
 
 import pytest
 from harness.clock import Clock
 from harness.finds import Shelf
 
-from mibo import profile, taste
+from mibo import taste
 from mibo.panels import feed
 from mibo.sources import weights
 
@@ -103,15 +103,10 @@ def test_a_find_that_opened_to_a_sign_in_teaches_nothing(person):
     assert source["walled"] == source["shown"] < source["read"], source
 
 
-def test_what_was_taught_is_kept_and_goes_when_the_person_starts_over(person):
+def test_what_was_taught_is_kept(person):
     shelf = person("one")
     for item in recipes(shelf):
         shelf.react(item, "seen")
         shelf.react(item, "like")
     fitted = shelf.learn()
     assert fitted["rows"] == 3 and taste.load(shelf.runtime)["m"] == fitted["m"]
-    shelf.clock.move(60)
-    profile.reset(shelf.runtime, shelf.clock.now)
-    assert taste.load(shelf.runtime)["rows"] == 0
-    assert shelf.learn()["rows"] == 0
-    assert taste.taught(shelf.runtime) == {"takes": [], "passes": []}

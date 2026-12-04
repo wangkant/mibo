@@ -64,3 +64,22 @@ def test_a_program_card_nobody_answered_holds_the_rest_of_the_turn(monkeypatch, 
     # Nothing more is started in a program or changed by a command while nobody is there.
     assert lookups.desk_held and lookups.shell_held
     assert lookups.trace[-1]["status"] == "unanswered"
+
+
+def test_a_long_task_reaches_the_program_whole_and_one_past_the_limit_is_sent_back(monkeypatch, tmp_path):
+    started: list[str] = []
+
+    async def run(ask_model, remote, task, program, **kwargs):
+        started.append(task)
+        return {"status": "done", "result": "typed", "steps": ["typed it"], "said": [], "calls": 1}
+
+    monkeypatch.setattr(operate, "run", run)
+    agent = SimpleNamespace(roam=None, llm_dm_model="stand-in", memory_file=str(tmp_path / "memory.json"),
+                            _endpoint_for=lambda model: ("http://127.0.0.1:9/v1", None), _shows_pictures=lambda: False)
+    lookups = Lookups(conversation="main", trace=[], pictures=[], away_s=0.0, away_since=None)
+    long = "type this into Notepad: " + "word " * 180 + "and save it as notes.txt"
+    asyncio.run(desk_tool.use(agent, {"task": long, "program": "Notepad"}, lookups))
+    assert started == [" ".join(long.split())] and started[0].endswith("save it as notes.txt")
+    told = asyncio.run(desk_tool.use(agent, {"task": "x" * (desk_tool.TASK_MAX + 1), "program": "Notepad"}, lookups))
+    assert told == f"Error: invalid arguments: task is {desk_tool.TASK_MAX + 1} characters, at most {desk_tool.TASK_MAX}"
+    assert len(started) == 1

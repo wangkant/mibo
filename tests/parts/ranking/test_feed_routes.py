@@ -38,14 +38,13 @@ def brought(served: App) -> dict:
 
 
 def test_one_thing_is_brought_at_a_time_and_held_until_a_card_shows_it(page):
-    served, _ = page
+    served, shelf = page
     first = brought(served)
     assert first["why"]["text"] and brought(served)["id"] == first["id"]
     assert served.post("/api/feed/react", {"id": first["id"], "action": "seen", "surface": "card"}).status_code == 200
     second = brought(served)
     assert second["id"] != first["id"] and second["why"]["text"]
-    listed = served.get("/api/feed").json()["items"]
-    assert [card["id"] for card in listed] == [first["id"]] and listed[0]["why"]["text"]
+    assert [event[1] for event in shelf.events() if event[2] == "seen"] == [first["id"]]
 
 
 def test_a_reaction_is_kept_once_as_the_page_sent_it_and_a_malformed_one_not_at_all(page):
@@ -78,7 +77,7 @@ def test_platforms_are_kept_only_as_known_keys_and_a_save_without_them_leaves_th
                                                  "lang": "zh"}).json()
     assert chosen["platforms"] == ["douyin.com", "bilibili.com"]
     assert served.post("/api/feed/interests", {"topics": ["music"], "lang": "zh"}).json()["platforms"] == chosen["platforms"]
-    taste = served.get("/api/profile/taste?lang=en").json()
+    taste = served.get("/api/feed/interests?lang=en").json()
     assert taste["platforms"] == chosen["platforms"]
     assert next(p for p in taste["platformsOffered"] if p["key"] == "douyin.com")["name"] == "Douyin"
 

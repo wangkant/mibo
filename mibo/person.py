@@ -64,7 +64,7 @@ OWN_SRCS = ("page", "edit", "import", "command")
 #: Where a fact is a model's reading of their lines: the fold behind the chats, and the memory tool in a turn
 #: (memtool.py). Neither rewrites a preference of theirs, and 撤销 takes back what either kept.
 JUDGED_SRCS = ("fold", "turn")
-#: Settings › 记忆's preference groups (偏好: likes, form and manner; 不喜欢), each kept to PREFERENCES_MAX
+#: The preference groups (偏好: likes, form and manner; 不喜欢), each kept to PREFERENCES_MAX
 #: front facts so it stays readable and every reply prompt can carry its manner and form: past that, the fold's
 #: least important and longest unsaid move to the background, never one of the person's own.
 PREFERENCE_GROUPS = (("like", "form", "manner"), ("dislike",))
@@ -80,7 +80,7 @@ SEEN_MAX = 40
 #: 2026-02-25).
 FULL = 1000
 #: A fact that still holds, out of the standing block: read when the message names it, by the memory tool, and in
-#: Settings › 记忆 under its own heading. Said again, moved back by the person or changed by the tool, it is front.
+#: GET /api/person under its own key. Said again or changed by the tool, it is front.
 BACKGROUND = "background"
 #: Front and background facts together ([own choice]: about 2.5 MB of person.json at the longest items). At it
 #: memory is full and nothing new is kept until some go, as ChatGPT's is: "Once your memory storage is full,
@@ -94,7 +94,7 @@ MOVED_A_DAY = 20
 #: Kinds never moved by count [own choice]: every request carries them for safety, and they are few.
 STAY_KINDS = ("health", "who")
 #: Why a fact the daily tidy made one with another is past: its words live on in the merged fact, so no reply reads
-#: it as no longer true; Settings › 记忆 lists it under 已删除 for TRASH_DAYS like any other, as Claude's tidy "merges
+#: it as no longer true; GET /api/person lists it with the trash for TRASH_DAYS like any other, as Claude's tidy "merges
 #: duplicates… Lines it removes are kept for up to 30 days and may be restored" (support.claude.com, 11817273).
 MERGED = "merged"
 #: Past facts kept for "where did they live before" and for restore.
@@ -511,9 +511,9 @@ class Person:
             # What each fold (and the change of format) changed, by ids, for 撤销 on its 记忆已更新 line (`told`).
             "updates": [r for r in rows("updates") if isinstance(r.get("rows"), list)],
             "fold": fold,
-            # Settings › 记忆: whether what is kept is used and added to, whether past chats are read (ChatGPT's two
-            # switches, "Reference saved memories" and "Reference chat history": help.openai.com, Memory FAQ), and
-            # whether health details are kept. A file from before the second switch takes it from the first, so
+            # memory/memory-on, -chats, -health: whether what is kept is used and added to, whether past chats are
+            # read (ChatGPT's two switches, "Reference saved memories" and "Reference chat history": help.openai.com,
+            # Memory FAQ), and whether health details are kept. A file from before the second switch takes it from the first, so
             # memory they had turned off reads no past chat either.
             "use": {"on": use.get("on") is not False, "chats": use.get("chats", use.get("on")) is not False,
                     "health": use.get("health") is not False},
@@ -599,13 +599,13 @@ class Person:
 
     @property
     def on(self) -> bool:
-        """Memory is used and kept (Settings › 记忆 › 使用已保存的记忆); off, what is kept stays and nothing is read or
+        """Memory is used and kept (memory/memory-on); off, what is kept stays and nothing is read or
         added."""
         return self.data["use"]["on"]
 
     @property
     def chats(self) -> bool:
-        """A reply may read past chats (Settings › 记忆 › 参考以前的聊天); off, the record stays and only the fold reads
+        """A reply may read past chats (memory/memory-chats); off, the record stays and only the fold reads
         it, while memory is on."""
         return self.data["use"]["chats"]
 

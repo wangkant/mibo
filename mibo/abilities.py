@@ -17,7 +17,6 @@ the check's answers win where they differ.
     can(runtime, url, model, name)    "yes", "no", "unstable", or "" when not measured;
                                       name is one of NAMES (tools, pictures, json, thinking)
     efforts(rec)                      the thinking levels the composer offers ([] for none)
-    effort(runtime) / set_effort()    the level the person chose for replies (EFFORTS)
     reply_effort(runtime, url, model) (level, parameter) for a reply that should think, else None
     thinking_on(payload, url, level, parameter)
                                       spell thinking on for that parameter; returns the token budget
@@ -148,28 +147,16 @@ def efforts(rec: dict | None) -> list[str]:
     return [e for e in EFFORTS if e != "off" or thinking.get("off")]
 
 
-def effort(runtime) -> str:
-    value = _read(runtime).get("effort") if runtime is not None else ""
-    return value if value in EFFORTS else "auto"
-
-
-def set_effort(runtime, level: str) -> None:
-    if level not in EFFORTS:
-        raise ValueError("invalid_effort")
-    _change(runtime, lambda data: data.__setitem__("effort", level))
-
-
 def reply_effort(runtime, url: str, model: str):
-    """(level, parameter) when replies think: the model was measured to think,
-    at the person's level ("auto" is standard); None for thinking off."""
+    """(level, parameter) when replies think: the model was measured to think, at the standard level (the app's
+    choice, not a setting); None for a model that does not."""
     if runtime is None:
         return None
-    level = {"auto": "standard"}.get(effort(runtime), effort(runtime))
     rec = record(runtime, url, model)
-    if level == "off" or (rec or {}).get("thinking") != "yes":
+    if (rec or {}).get("thinking") != "yes":
         return None
     param = ((rec or {}).get("thinking_detail") or {}).get("param") or ""
-    return (level, param) if param in PARAMS else None
+    return ("standard", param) if param in PARAMS else None
 
 
 def recent(runtime, base: str) -> list[str]:

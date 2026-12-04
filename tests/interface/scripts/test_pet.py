@@ -14,7 +14,9 @@ from harness.model import text
 from harness.page import measured
 
 from mibo import chatlog, profile, situation
-from mibo.library import Item, Library
+from mibo.library import KEPT, Item, Library
+from mibo.panels import feed
+from mibo.panels.feedpage import Feed
 
 pytestmark = pytest.mark.browser
 
@@ -58,7 +60,7 @@ def test_the_dials_buttons_lie_inside_the_window_part_that_takes_the_pointer_and
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         return {name: button.className, box: [x, y, w, h], hit: button.contains(hit)};
     })""")
-    assert len(buttons) == 8
+    assert len(buttons) == 7
     outside = [b["name"] for b in buttons
                if b["box"][0] < x or b["box"][1] < y or b["box"][0] + b["box"][2] > x + wide or b["box"][1] + b["box"][3] > y + high]
     assert outside == [] and all(b["hit"] for b in buttons)
@@ -82,8 +84,7 @@ def test_a_find_the_pet_brings_shows_on_its_card_and_a_like_reaches_the_server(a
     page.page.locator("#card .card-like").click()
     page.page.locator("#card .card-like[aria-pressed='true']").wait_for()
     page.settle()
-    (kept,) = awake.get("/api/feed?limit=5&kept=true").json()["items"]
-    assert (kept["id"], kept["liked"]) == (found.id, True)
+    assert [item.id for item in Library(runtime).items() if item.state == KEPT] == [found.id]
     assert page.errors == [] and page.refused == []
 
 
@@ -118,12 +119,18 @@ def kept(awake):
     chatlog.ChatLog(runtime).take("private:browser:main", [
         {"seq": 1, "t": NOON - 1800, "user_id": "browser:main", "name": "Kim", "text": "最近在玩黑神话", "self": False}])
     profile.like(runtime, "咖啡", NOON - 1800)
-    assert awake.post("/api/foryou", {"on": True}).json() == {"on": True, "count": 2, "waiting": 2}
+    assert awake.post("/api/foryou", {"on": True}).json() == {"on": True, "count": 2}
     return awake
 
 
+def waiting(app) -> list[dict]:
+    """The finds kept for the person, oldest first, each with the sentence of why that the pet's card says."""
+    return [{"id": row["id"], "title": row["item"].title, "reason": line or told["reason"]}
+            for row, told, line, _more, _topic in Feed(app.workspace)._waiting()]
+
+
 def test_finds_kept_for_them_are_a_still_mark_and_no_card_and_a_press_brings_each_under_its_reason(kept, browser):
-    first, second = kept.get("/api/feed?tab=foryou").json()["items"]
+    first, second = waiting(kept)
     # The press is a look: the sentence of the find after this one is asked for, and here none passes.
     kept.model.script(text(json.dumps({"lines": []})))
     page = browser.open(kept, "/pet", lang="zh", bridge=True, width=560, height=420)
@@ -146,9 +153,11 @@ def test_finds_kept_for_them_are_a_still_mark_and_no_card_and_a_press_brings_eac
     card.locator(".card-like[aria-pressed='true']").wait_for()
     page.settle()
     # Shown on the card, it has left the list of what waits, and its showing keeps the reason about them.
-    assert kept.get("/api/foryou").json() == {"on": True, "count": 1, "waiting": 1}
-    (shown,) = kept.get("/api/feed").json()["items"]
-    assert (shown["title"], shown["reason"], shown["liked"]) == (first["title"], first["reason"], True)
+    assert kept.get("/api/foryou").json() == {"on": True, "count": 1}
+    runtime = kept.home / "runtime"
+    (seen,) = [event for event in feed.events(runtime) if event[1] == first["id"] and event[2] == "seen"]
+    assert seen[5]["why"]["k"] == "kept"
+    assert [item.id for item in Library(runtime).items() if item.state == KEPT] == [first["id"]]
     # Another: the other kept find, and after it there is none; the ranking's own are not brought here.
     card.locator(".card-next").click()
     card.get_by_text(second["title"]).wait_for()
@@ -157,12 +166,12 @@ def test_finds_kept_for_them_are_a_still_mark_and_no_card_and_a_press_brings_eac
     card.locator(".card-next").click()
     card.get_by_text("暂无更多内容").wait_for()
     page.settle()
-    assert kept.get("/api/foryou").json() == {"on": True, "count": 0, "waiting": 0}
+    assert kept.get("/api/foryou").json() == {"on": True, "count": 0}
     assert page.errors == [] and page.refused == []
 
 
 def test_a_find_asked_for_from_the_dial_is_one_kept_for_them_first(kept, model, browser):
-    first = kept.get("/api/feed?tab=foryou").json()["items"][0]
+    first = waiting(kept)[0]
     model.script(*[text(json.dumps({"lines": []}))] * 2)
     page = _dial(browser, kept)
     page.page.locator(".quick-find").click()
@@ -170,7 +179,7 @@ def test_a_find_asked_for_from_the_dial_is_one_kept_for_them_first(kept, model, 
     card.get_by_text(first["title"]).wait_for()
     assert card.locator(".card-line").inner_text() == first["reason"]
     page.settle()
-    assert kept.get("/api/foryou").json() == {"on": True, "count": 1, "waiting": 1}
+    assert kept.get("/api/foryou").json() == {"on": True, "count": 1}
     assert page.errors == [] and page.refused == []
 
 

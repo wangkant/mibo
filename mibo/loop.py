@@ -540,6 +540,8 @@ class ToolLoop:
         lookups.note({"place": "", "mark": module.mark if module else "", "line": _line(name, args),
                       "status": "error" if result.startswith("Error:") else "ok", "thumb": ""})
         lookups.results.append(result)
+        logger.info("[Agent] call %s -> %s (%d chars)", name if module is not None else "(unknown)",
+                    "error" if result.startswith("Error:") else "ok", len(result))
         return result
 
     async def _run(self, module, called: dict, args: dict, lookups: ChatLookups) -> str:

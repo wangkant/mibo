@@ -53,7 +53,7 @@ def _quote(row: dict) -> str:
 def scope(agent, here: str) -> dict:
     """What a search from the chat `here` (its key) reads, taken where the agent's state is safe to read (the
     event loop): the log, the page chats it holds lines of, the lines of this chat still in view, and the store of
-    what is kept while memory is on (Settings › 记忆 › 使用已保存的记忆)."""
+    what is kept while memory is on (memory/memory-on)."""
     return {"log": agent.chat_log, "convs": sorted(agent._page_convs()), "here": here,
             "in_view": {r.get("seq") for r in agent.dm_history.get(channels.dm_user(here)) or []},
             "tz": agent._prompt_tz(), "lang": agent.chat_lang, "runtime": agent.memory_file.parent,

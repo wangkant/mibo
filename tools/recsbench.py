@@ -17,7 +17,7 @@ counts calls and cost and refuses calls past --budget dollars. Then it sends the
 the other, and records per turn the reply, the card under it, the calls the model made, and the feed's events
 that turn added. A blind judge (one call of the same model per card: the request and the card's title and site,
 nothing of the reply) says whether the card is on what was asked; another reads a 'why' reply beside the reason
-the 推荐记录 list keeps for the card asked about.
+the card's showing kept, as the reply model is told it (recommend.Why.told).
 
 Checks: every card is on the subject (judge); the reply names every card's title; the feed's reactions are exactly
 those the person stated (a skip of the card before on 换个别的…短一点, a like of the APEC video, less of the New York
@@ -145,6 +145,22 @@ def events(home: Path) -> list:
         return conn.execute("SELECT n, id, action, extra FROM feed_events ORDER BY n").fetchall()
 
 
+def reasons(home: Path, lang: str) -> dict[str, str]:
+    """Why each find shown was shown, by id, as its showing kept it and the reply model is told it."""
+    from mibo import recommend
+    from mibo.library import Library
+    from mibo.panels import feed
+    runtime = home / "runtime"
+    kept, library = feed.events(runtime), Library(runtime)
+    why = recommend.Why(runtime, feed.load_topics(runtime), kept, time.time(), lang)
+    said = {}
+    for event in kept:
+        item = library.get(event[1])
+        if event[2] == "seen" and item is not None and event[5].get("why"):
+            said[item.id] = why.told(event[5]["why"], item, feed.shape(item, {}), "Mibo", lambda ident: "")
+    return said
+
+
 def judge(meter_url: str, key: str, model: str, question: str) -> str:
     """One call of the home's model through the pass-through: its yes or no."""
     body = {"model": model, "max_tokens": 60, "temperature": 0, "reasoning": {"enabled": False},
@@ -213,13 +229,13 @@ def run(args) -> int:
                          "before_card": last_card, **{k: v for k, v in step.items() if k != "say"}})
             print(f"{n} {step['say'][:24]} | card {card and card.get('title')} | calls {[x for x, _ in made]}")
             last_card = (card and {"id": card["id"], "title": card.get("title")}) or last_card
-        feed_reasons = {c["id"]: c.get("reason", "") for c in call(base, token, "feed").get("items") or []}
         call(base, token, "exit", {}, timeout=30)
     finally:
         try:
             app.wait(60)
         except subprocess.TimeoutExpired:
             app.kill()
+    feed_reasons = reasons(home, "zh")
     for row in rows:
         if row["card"]:
             row["on_subject"] = judge(meter_url, key, model,

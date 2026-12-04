@@ -106,11 +106,8 @@
     "sourceOpen": "{host} öffnen: {title}",
     "listSep": ", ",
     "sources_one": "{count} Quelle",
-    "memUsed_one": "1 Erinnerung verwendet",
-    "memUsed_other": "{count} Erinnerungen verwendet",
-    "memManage": "Verwalten",
     "memUpdated": "Gedächtnis aktualisiert",
-    "memFull": "Das Gedächtnis ist voll, Neues wurde nicht gespeichert. Es wird gespeichert, sobald Einträge gelöscht sind",
+    "memFull": "Das Gedächtnis ist voll, Neues wurde nicht gespeichert. Es wird gespeichert, sobald Einträge vergessen sind",
     "memAdded": "Hinzugefügt: {what}",
     "memChanged": "Geändert in: {what} (vorher: {was})",
     "memEnded": "Trifft nicht mehr zu: {what}",
@@ -119,14 +116,16 @@
     "memCancelled": "Abgesagt: {what}",
     "memUndo": "Rückgängig",
     "memUndone": "Rückgängig gemacht",
-    "memForgotten": "Vergessen",
     "memGone": "Diese Erinnerung gibt es nicht mehr.",
-    "memSep": "; "
+    "memSep": "; ",
+    "memErrors": {
+      "activity_unavailable": "Die Figur kann gerade nicht antworten. Versuchen Sie es gleich erneut.",
+      "memory_full": "Nicht gespeichert: Das Gedächtnis ist voll. Lösche Einträge, um neue hinzuzufügen.",
+      "memory_undo_expired": "Diese Aktualisierung ist älter als 30 Tage und lässt sich nicht mehr rückgängig machen."
+    }
   },
   "app": {
     "someone": "Ihre Figur",
-    "newChat": "Neuer Chat",
-    "finds": "Empfehlungen",
     "keptNote": "{count} für Sie",
     "recents": "Zuletzt",
     "settings": "Einstellungen",
@@ -243,7 +242,11 @@
     "mcpLink": "{server} möchte eine Webseite öffnen",
     "mcpChanged": "Dieses Tool hat sich seit Ihrer letzten Erlaubnis geändert, daher wird erneut gefragt.",
     "mcpHard": "Das zahlt, löscht oder ändert die Sicherheit oder den Zugriff eines Kontos und wird deshalb eigens bestätigt.",
-    "mcpDestructive": "Laut Anbieter kann es Daten löschen oder überschreiben."
+    "mcpDestructive": "Laut Anbieter kann es Daten löschen oder überschreiben.",
+    "forgetAll": "Alles über Sie Gespeicherte vergessen",
+    "forgetAllKept_one": "{count} gespeicherter Eintrag und alles Gelöschte; das lässt sich nicht wiederherstellen",
+    "forgetAllKept_other": "{count} gespeicherte Einträge und alles Gelöschte; das lässt sich nicht wiederherstellen",
+    "forgetAllChats": "Die Chats bleiben; sie lassen sich im Chat selbst vergessen"
   },
   "browse": {
     "back": "Zurück",
@@ -423,6 +426,14 @@
     "pictureHelp": "Ihr Gesicht im Chat. Optional; PNG, JPG oder WebP bis 2 MB.",
     "pickPicture": "Bild auswählen",
     "removePicture": "Entfernen",
+    "model": "3D-Modell",
+    "modelHelp": "Eine 3D-Figur für den Desktop. Optional: eine VRM-Datei (0.x oder 1.0) bis 64 MB.",
+    "pickModel": "VRM-Datei importieren",
+    "modelUntitled": "Unbenanntes Modell",
+    "modelBy": "Von {authors}",
+    "modelLicence": "Lizenz:",
+    "modelCredit": "Die Urheber bitten darum, überall genannt zu werden, wo das Modell verwendet wird.",
+    "modelKept": "Auf dem Desktop erscheint dieses Modell. Kann dieser Computer es nicht darstellen, erscheint Mibo.",
     "save": "Speichern",
     "saving": "Wird gespeichert…",
     "cancel": "Abbrechen",
@@ -436,12 +447,16 @@
       "avatar_too_large": "Das Bild ist größer als 2 MB. Wählen Sie ein kleineres.",
       "busy": "Die letzte Änderung läuft noch. Versuchen Sie es gleich erneut.",
       "offline": "Mibo ist nicht erreichbar. Prüfen Sie, ob Mibo noch geöffnet ist.",
-      "generic": "Das hat nicht funktioniert. Versuchen Sie es noch einmal."
+      "generic": "Das hat nicht funktioniert. Versuchen Sie es noch einmal.",
+      "model_too_large": "Die VRM-Datei ist größer als 64 MB.",
+      "model_not_vrm": "Diese Datei ist kein VRM-Modell. Wählen Sie eine VRM-Datei der Version 0.x oder 1.0.",
+      "model_bad_file": "Die VRM-Datei ist beschädigt und konnte nicht gelesen werden.",
+      "model_unsupported": "Das Modell enthält etwas, das Mibo nicht unterstützt: komprimierte Meshes oder Texturen, externe Dateien oder Bilder außer PNG und JPG.",
+      "model_bad_picture": "Ein Bild im Modell konnte nicht gelesen werden oder ist größer als 4096 Pixel je Seite."
     }
   },
   "chat": {
     "someone": "Ihre Figur",
-    "newChat": "Neuer Chat",
     "placeholder": "{name} antworten…",
     "placeholderEmpty": "Sagen Sie etwas zu {name}…",
     "send": "Senden",
@@ -517,7 +532,7 @@
     "key_required": "Es ist noch kein Modellschlüssel hinterlegt.",
     "chat_failed": "Das Modell hat nicht geantwortet. Der Schlüssel ist möglicherweise ungültig oder ohne Guthaben, oder das Netzwerk ist getrennt.",
     "agent_failed": "Die Figur konnte nicht starten. Ihre Gedächtnisdatei ist möglicherweise beschädigt.",
-    "app_failed": "In Mibo ist ein interner Fehler aufgetreten, es gab keine Antwort. Versuchen Sie es erneut; schlägt es wieder fehl, beginnen Sie einen neuen Chat.",
+    "app_failed": "In Mibo ist ein interner Fehler aufgetreten, es gab keine Antwort. Versuchen Sie es erneut.",
     "invalid_message": "Diese Nachricht ist zu lang. Senden Sie sie in Teilen.",
     "network": "Mibo auf diesem Computer ist nicht erreichbar. Es wurde möglicherweise beendet.",
     "generic": "Nicht gesendet. Versuchen Sie es erneut.",
@@ -546,10 +561,8 @@
     "file_type": "Dieser Dateityp wird nicht unterstützt. Senden Sie ein Bild, ein Video oder eine Textdatei.",
     "file_too_large": "Diese Datei ist zu groß. Textdateien dürfen höchstens 512 KB groß sein.",
     "file_unreadable": "Die Datei konnte nicht gelesen werden. Prüfen Sie, ob es eine Textdatei ist.",
-    "manageMemory": "Gedächtnis verwalten",
     "privateMark": "Temporärer Chat",
     "privateNote": "Nutzt und aktualisiert das Gedächtnis nicht, wird nicht im Chatverlauf gespeichert und beim Schließen der App gelöscht.",
-    "privateStart": "Temporären Chat starten",
     "privateLeave": "Temporären Chat verlassen",
     "compacted": "Frühere Nachrichten wurden zu einer Zusammenfassung verdichtet.",
     "showSummary": "Zusammenfassung anzeigen",
@@ -569,26 +582,6 @@
   "compact": {
     "full": "Im Hauptfenster öffnen",
     "away": "Ausblenden"
-  },
-  "finds": {
-    "someone": "Ihre Figur",
-    "title": "Empfehlungen",
-    "tabs": "Anzeigen",
-    "foryou": "Für Sie",
-    "all": "Alle",
-    "kept": "Gefällt mir",
-    "empty": "Noch keine Empfehlungen",
-    "emptyText": "Was {name} Ihnen empfiehlt, wird hier aufbewahrt und lässt sich jederzeit wiederfinden.",
-    "emptyKept": "Noch keine Empfehlungen mit „Gefällt mir“",
-    "emptyKeptText": "Empfehlungen, die Ihnen gefallen, erscheinen hier.",
-    "emptyForyou": "Noch nichts für Sie aufbewahrt",
-    "emptyForyouText": "Funde, die mit Ihnen zu tun haben, werden hier aufbewahrt, jeder mit einem Grund, der Sie betrifft.",
-    "foryouOff": "„Funde für Sie aufbewahren“ ist aus",
-    "foryouOffText": "Unter Einstellungen › Empfehlungen einschalten.",
-    "failed": "Die Empfehlungen konnten nicht geladen werden.",
-    "retry": "Erneut versuchen",
-    "today": "Heute",
-    "yesterday": "Gestern"
   },
   "reasons": {
     "chip": {
@@ -637,20 +630,7 @@
     "new": "Ihr Leseverlauf weist noch nicht hierher, daher ein aktueller Fund: {what}"
   },
   "modelbar": {
-    "open": "Modell und Denken",
-    "thinking": "Denken",
-    "levels": {
-      "auto": "Automatisch",
-      "off": "Aus",
-      "standard": "Standard",
-      "deep": "Gründlich"
-    },
-    "levelHints": {
-      "auto": "Mibo entscheidet, wann es nachdenkt",
-      "off": "Antwortet sofort, am schnellsten",
-      "standard": "Denkt vor der Antwort kurz nach",
-      "deep": "Denkt gründlich nach, dauert länger"
-    },
+    "open": "Modell",
     "model": "Modell",
     "more": "Weitere Modelle",
     "manage": "Modelle verwalten…",
@@ -697,7 +677,6 @@
     "confirmOk": "Trotzdem senden",
     "lostPictures": "Das neue Modell liest keine Bilder; die Bilder im Chat werden nur als Beschreibung übergeben.",
     "lostTools": "Das neue Modell unterstützt keine Tools; das Bedienen von Browser und Computer ist nicht verfügbar.",
-    "lostThinking": "Das neue Modell denkt nicht nach; die Denk-Einstellung gilt nicht mehr.",
     "noBalanceChat": "Das Konto bei diesem Dienst hat kein Guthaben oder Freikontingent mehr, daher kam keine Antwort.",
     "topUp": "In der Konsole aufladen",
     "errors": {
@@ -725,7 +704,7 @@
     "instead": {
       "tools": "Mibo sucht selbst im Web und übergibt dem Modell die Ergebnisse; das Bedienen von Browser und Computer ist nicht verfügbar.",
       "pictures": "Bilder werden nicht an das Modell gesendet, nur ihre Beschreibungen.",
-      "thinking": "Neben dem Nachrichtenfeld wird keine Denk-Einstellung angezeigt."
+      "thinking": "Antworten werden ohne vertieftes Nachdenken geschrieben."
     },
     "unstable": "Die Prüfung ergab wechselnde Ergebnisse; ein Fehlschlag wird als nicht unterstützt behandelt.",
     "alwaysThinks": "Dieses Modell denkt immer nach; das lässt sich nicht ausschalten.",
@@ -763,17 +742,7 @@
       "memory": "Gedächtnis",
       "summary": "Gesprächszusammenfassung",
       "recent": "Neueste Nachrichten"
-    },
-    "compactNow": "Jetzt zusammenfassen",
-    "compacting": "Wird zusammengefasst…",
-    "compactNone": "Noch keine früheren Nachrichten zum Zusammenfassen",
-    "compactFailed": "Die Zusammenfassung konnte nicht erstellt werden. Versuchen Sie es später erneut.",
-    "compactCut": "Die Zusammenfassung konnte nicht erstellt werden; frühere Nachrichten wurden aus dem Kontext entfernt. Die Suche in früheren Chats findet sie weiterhin.",
-    "clearContext": "Kontext leeren",
-    "clearTitle": "Kontext dieses Chats leeren?",
-    "clearText": "Das Modell berücksichtigt frühere Nachrichten danach nicht mehr. Chatverlauf und Gedächtnis bleiben erhalten.",
-    "clearOk": "Leeren",
-    "clearFailed": "Der Kontext konnte nicht geleert werden. Versuchen Sie es erneut."
+    }
   },
   "onboard": {
     "steps": [
@@ -807,7 +776,7 @@
     "add": "Hinzufügen",
     "chosenTopics_zero": "Noch keine",
     "chosenTopics_other": "{count} ausgewählt",
-    "connectLater": "Ich lese allein öffentliche Webseiten und sende Auszüge an das gewählte Modell. Das lässt sich unter Einstellungen › Ausflüge ändern.",
+    "connectLater": "Ich lese allein öffentliche Webseiten und sende Auszüge an das gewählte Modell. Um das zu ändern oder abzuschalten, sagen Sie es im Chat.",
     "findsSaying": "Ich habe schon ein paar Dinge gefunden. Schauen wir, was davon für dich ist.",
     "findsLooking": "Ich suche nach Inhalten zu den Themen, die du gewählt hast. Einen Moment.",
     "findsWait": "Das dauert bis zu 30 Sekunden.",
@@ -888,7 +857,6 @@
     "shot": "Zu einem Screenshot fragen",
     "wonder": "Ein Thema erkunden",
     "browser": "Browser öffnen",
-    "today": "Empfehlungen",
     "settings": "Einstellungen",
     "noWonder": "Themen erkunden ist ausgeschaltet",
     "shotName": "screenshot.png"
@@ -915,13 +883,9 @@
     "browser": "Browser bedienen",
     "computer": "Computer bedienen",
     "computerHint": "In anderen Programmen oder per Befehl",
-    "schedule": "Geplante Aufgabe",
-    "scheduleHint": "Zu einer festen Zeit oder in einem Rhythmus",
-    "schedulePlaceholder": "Geben Sie Zeit und Aufgabe an, z. B.: jeden Morgen um 8 Uhr die Tech-Nachrichten zusammenfassen",
     "find": "Eine Empfehlung bringen",
     "wonder": "Etwas erkunden…",
     "wonderHint": "Erkundet sofort ein Thema",
-    "memory": "Was es sich merkt",
     "back": "Zurück",
     "remove": "{what} entfernen",
     "wonderPlaceholder": "Was soll erkundet werden? Ein paar Wörter",
@@ -929,7 +893,7 @@
     "wonderGone": "Unterwegs, um {what} zu erkunden. Das Ergebnis erscheint hier.",
     "wonderOff": "Streifzüge sind ausgeschaltet. {what} ist notiert und wird erkundet, sobald Streifzüge eingeschaltet sind.",
     "walkWhy": {
-      "walks_off": "Ausflüge sind aus; in den Einstellungen einschalten",
+      "walks_off": "Ausflüge sind aus; im Chat einschalten",
       "no_browser": "Erfordert Edge oder Chrome",
       "no_driver": "Erfordert die Komponente Playwright"
     },
@@ -963,7 +927,7 @@
     "next": "nächster Lauf {next}",
     "undo": "Rückgängig",
     "undone": "Rückgängig gemacht",
-    "undoGone": "Das lässt sich nicht mehr rückgängig machen; änderbar unter Einstellungen › Geplante Aufgaben.",
+    "undoGone": "Das lässt sich nicht mehr rückgängig machen; im Chat lässt es sich ändern.",
     "offerTitle": "Geplante Aufgabe erstellen: {title}",
     "offerRequest": "Was sie tut",
     "offerLine": "Text der Erinnerung",
@@ -975,7 +939,7 @@
     "browser": "Darf in Seiten des App-Browsers arbeiten; Senden, Veröffentlichen und Kaufen brauchen weiterhin Ihre Bestätigung.",
     "yes": "Erstellen",
     "no": "Nicht erstellen",
-    "made": "Erstellt. Unter Einstellungen › Geplante Aufgaben anzeigen und ändern.",
+    "made": "Erstellt. Im Chat lässt es sich anzeigen und ändern.",
     "notMade": "Nicht erstellt.",
     "gone": "Diese Karte ist nicht mehr aktuell.",
     "proposals": "In diesem Lauf nicht ausgeführt; dies braucht Ihre Bestätigung:",
@@ -1009,7 +973,21 @@
     "widens": "Diese Änderung erweitert, was die Figur tun darf; sie gilt erst nach Ihrer Bestätigung im Chat.",
     "on": "an",
     "off": "aus",
-    "keep": "Als dauerhafte Regel speichern? „{value}“"
+    "keep": "Als dauerhafte Regel speichern? „{value}“",
+    "areas": {
+      "recs": "Empfehlungen",
+      "walks": "Ausflüge",
+      "memory": "Gedächtnis"
+    },
+    "items": {
+      "recsKept": "Funde für Sie aufbewahren",
+      "platforms": "Plattformen",
+      "walksOn": "Selbstständig losgehen",
+      "walksCount": "Ausflüge pro Tag",
+      "memoryOn": "Gespeicherte Erinnerungen verwenden",
+      "memoryChats": "Frühere Chats einbeziehen",
+      "memoryHealth": "Gesundheitsangaben speichern"
+    }
   },
   "setup": {
     "title": "Einstellungen",
@@ -1019,16 +997,12 @@
       "model": "Modell",
       "connect": "Verbindungen",
       "language": "Sprache",
-      "recs": "Empfehlungen",
-      "walks": "Ausflüge",
-      "memory": "Gedächtnis",
       "privacy": "Datenschutz",
       "shell": "Dateien und Befehle",
       "programs": "Andere Programme",
       "abilities": "Skills und Connectoren",
       "skills": "Skills",
       "tools": "Connectoren",
-      "schedule": "Geplante Aufgaben",
       "device": "Dieser Computer",
       "about": "Info"
     },
@@ -1081,27 +1055,6 @@
       "update_badsig": "Die Signatur dieses Releases ist ungültig; es wurde nichts installiert.",
       "update_blocked": "Ein Windows-Schutz (Intelligente App-Steuerung oder Virenschutz) hat das Installationsprogramm blockiert. Nichts wurde geändert: Laden Sie das Installationsprogramm von der Release-Seite herunter und führen Sie es aus, oder erlauben Sie es in der Windows-Sicherheit.",
       "update_failed": "Das Installationsprogramm konnte nicht gestartet werden. Nichts wurde geändert: Laden Sie es von der Release-Seite herunter."
-    }
-  },
-  "setup_character": {
-    "colors": "Farben von Mibo",
-    "accent": "Hauptfarbe",
-    "shell": "Hülle",
-    "own": "Eigene",
-    "ownHue": {
-      "accent": "Eigener Farbton der Hauptfarbe",
-      "shell": "Eigener Farbton der Hülle"
-    },
-    "presets": {
-      "sky": "Himmelblau",
-      "cyan": "Cyan",
-      "mint": "Mint",
-      "indigo": "Indigo",
-      "grey": "Kühles Grau"
-    },
-    "errors": {
-      "invalid_accent": "Diese Farbe kann nicht verwendet werden. Wählen Sie eine kühle Farbe.",
-      "invalid_shell": "Diese Farbe kann nicht verwendet werden. Wählen Sie eine helle Farbe oder ein kühles Grau."
     }
   },
   "setup_device": {
@@ -1198,94 +1151,6 @@
     },
     "display": "Anzeigesprache",
     "displayText": "Die Sprache der Bildschirme, Menüs und Meldungen der App. Sie wechselt sofort."
-  },
-  "setup_memory": {
-    "groups": [
-      "Über Sie",
-      "Vorlieben",
-      "Mag nicht",
-      "In letzter Zeit",
-      "Pläne"
-    ],
-    "deleted": "Gelöscht",
-    "deletedHint": "Was eine neuere Fassung ersetzt hat, was nicht mehr zutrifft und was Sie umgeschrieben haben, bleibt 30 Tage hier und lässt sich zurückholen. Was Sie vergessen lassen, steht nicht hier und kommt nicht zurück.",
-    "full": "Das Gedächtnis ist voll. Neue Erinnerungen werden gespeichert, sobald Einträge gelöscht sind.",
-    "background": "Im Hintergrund ({n})",
-    "backgroundHint": "Trifft weiterhin zu, gehört aber nicht zu jeder Antwort: Es wird gelesen, wenn eine Nachricht es erwähnt. Wird das Gedächtnis groß, kommen die am seltensten erwähnten Einträge hierher; gelöscht wird nichts.",
-    "toFront": "Zurückholen",
-    "why": {
-      "replaced": "Durch eine neuere Fassung ersetzt",
-      "ended": "Trifft nicht mehr zu",
-      "edited": "Vor Ihrer Überarbeitung",
-      "crowded": "Vorlieben voll; am seltensten erwähnt"
-    },
-    "none": "Über Sie ist noch nichts gespeichert. Beim Chatten notiert die Figur, was Sie ihr erzählen.",
-    "edit": "Umschreiben",
-    "editLabel": "Diesen Eintrag umschreiben",
-    "save": "Speichern",
-    "cancel": "Abbrechen",
-    "forget": "Vergessen",
-    "forgetAsk": "Das vergessen?",
-    "forgetText": "Der Eintrag wird aus dem Gedächtnis und deinen Präferenzen entfernt und kann nicht wiederhergestellt werden. Die Chatverläufe bleiben standardmäßig erhalten.",
-    "restore": "Zurückholen",
-    "until": "{from} bis {to}",
-    "allTitle": "Alles vergessen",
-    "allText": "Alles, was die Figur über Sie gespeichert hat, wird entfernt, ebenso der entsprechende Teil Ihrer Vorlieben. Die Chats bleiben; diese lassen Sie im Chat selbst vergessen.",
-    "allAsk": "Alles über Sie vergessen?",
-    "allAskText": "Alle Einträge und alles Gelöschte werden entfernt und kommen nicht zurück.",
-    "errors": {
-      "activity_unavailable": "Die Figur kann gerade nicht antworten. Versuchen Sie es gleich erneut.",
-      "activity_changed": "Dieser Eintrag hat sich geändert; er wurde neu gelesen.",
-      "activity_restore_gone": "Dieser Eintrag lässt sich nicht mehr zurückholen.",
-      "memory_secret": "Nicht gespeichert: Ausweis- und Kartennummern, Passwörter und Codes werden nie gespeichert.",
-      "memory_not_instructions": "Nicht gespeichert: Der Text liest sich wie eine Anweisung.",
-      "memory_paused": "Das Gedächtnis ist pausiert. Aktiviere „Gespeicherte Erinnerungen verwenden“, um Einträge hinzuzufügen.",
-      "memory_health_off": "Nicht gespeichert: Gesundheitsangaben werden laut Einstellung nicht gespeichert.",
-      "memory_full": "Nicht gespeichert: Das Gedächtnis ist voll. Lösche Einträge, um neue hinzuzufügen.",
-      "memory_too_long": "Nicht gespeichert: länger als {max} Zeichen. Kürze den Text, um ihn zu speichern.",
-      "memory_undo_expired": "Diese Aktualisierung ist älter als 30 Tage und lässt sich nicht mehr rückgängig machen. Ändere den Eintrag unter Einstellungen › Gedächtnis.",
-      "no_window": "Dateien können nur im App-Fenster gespeichert werden."
-    },
-    "onTitle": "Gespeicherte Erinnerungen verwenden",
-    "onText": "Wenn aktiviert, greift die Figur in ihren Antworten auf die gespeicherten Erinnerungen zurück und hält Neues aus den Chats fest. Wenn deaktiviert, wird nichts verwendet oder hinzugefügt; die Einträge bleiben erhalten.",
-    "chatsTitle": "Frühere Chats einbeziehen",
-    "chatsText": "Wenn aktiviert, kann die Figur für ihre Antworten deine früheren Chats durchsuchen. Der Verlauf eines Chats bleibt erhalten, bis du den Chat löschst. Wenn deaktiviert, wird nichts durchsucht und nichts gelöscht.",
-    "healthTitle": "Gesundheitsangaben speichern",
-    "healthText": "Allergien, Erkrankungen und Medikamente. Standardmäßig aktiviert, damit die Figur meidet, was du nicht essen oder tun solltest. Wenn deaktiviert, werden solche Angaben nicht gespeichert und bereits gespeicherte nicht in Antworten verwendet.",
-    "kept": "Gespeichert am {day}",
-    "saidOpen": "Quelle anzeigen",
-    "saidClose": "Quelle ausblenden",
-    "saidNone": "Der ursprüngliche Wortlaut ist nicht mehr in den Chatverläufen.",
-    "add": "Hinzufügen",
-    "addLabel": "Erinnerung hinzufügen",
-    "addPlaceholder": "Zum Beispiel: allergisch gegen Mango, geht am Wochenende oft wandern",
-    "moreTitle": "Export und Import",
-    "exportTitle": "Exportieren",
-    "exportText": "Alles, was noch gilt, als Datei speichern.",
-    "exportSaved": "Gespeichert.",
-    "importTitle": "Aus einem anderen Assistenten importieren",
-    "importText": "Füge die Erinnerungsliste ein, die ein anderer KI-Assistent exportiert hat, ein Eintrag pro Zeile. Nach dem Einlesen prüfst du jeden Eintrag; nur die markierten werden gespeichert. Der Text wird nur als Information gespeichert und nie als Anweisung ausgeführt.",
-    "importLabel": "Erinnerungsliste eines anderen Assistenten",
-    "importRead": "Einlesen",
-    "importKeep": "Auswahl speichern ({count})",
-    "importNone": "Keine importierbaren Einträge gefunden.",
-    "importDone": "{count} importiert.",
-    "forgetChats": "Auch die Sätze, die ihn erwähnen, aus den Chats entfernen",
-    "talkTitle": "Zusammenfassung",
-    "talkText": "Was die Figur aus deinen eigenen Worten zusammengefasst hat, und die letzten Themen; jede Antwort liest sie. Du kannst sie umschreiben oder leeren.",
-    "topicsTitle": "Letzte Themen",
-    "notesTitle": "Notizen der Figur",
-    "notesText": "Notizen, die die Figur für ihre Funde und Ausflüge über dich führt. Du kannst sie umschreiben oder leeren.",
-    "hintsTitle": "Einmal erwähnt",
-    "hintsText": "Einmal erwähnte Vorlieben. Sie werden gespeichert, wenn sie wieder vorkommen, sonst nach 60 Tagen entfernt.",
-    "clear": "Leeren",
-    "refused": {
-      "secret": "Enthält eine Ausweis- oder Kartennummer, ein Passwort oder einen Code; nicht gespeichert",
-      "not_instructions": "Liest sich wie eine Anweisung; nicht gespeichert",
-      "kept": "Bereits im Gedächtnis",
-      "health_off": "Gesundheitsangaben werden laut Einstellung nicht gespeichert",
-      "too_long": "Länger als 200 Zeichen; nicht gespeichert"
-    }
   },
   "setup_model": {
     "sendsTo": "Nach dem Verbinden werden Seitentext, Fensterbilder und Dateitext zur Verarbeitung an {host} gesendet.",
@@ -1566,7 +1431,9 @@
     "forgetText": "Gespeicherte Vorgehensweisen, die gelernte Suche, das Lesen im Hintergrund und jedes „Nicht mehr fragen“ werden entfernt.",
     "errors": {
       "quiet_invalid": "Der Schalter wurde nicht geändert. Aktualisieren Sie die Seite und versuchen Sie es erneut.",
-      "remarks_invalid": "Nicht gespeichert. Aktualisieren Sie die Seite und versuchen Sie es erneut."
+      "remarks_invalid": "Nicht gespeichert. Aktualisieren Sie die Seite und versuchen Sie es erneut.",
+      "search_key": "Der Dienst hat diesen Schlüssel nicht angenommen. Prüfen Sie ihn und geben Sie ihn erneut ein.",
+      "search_invalid": "Dieser Wert wurde nicht angenommen. Laden Sie neu und versuchen Sie es erneut."
     },
     "ignoreFold_one": "Programme, die sie nie ansieht ({count})",
     "sitesFold_one": "Websites ({count})",
@@ -1579,7 +1446,16 @@
     "standingTitle": "Dauerhafte Regeln",
     "standingText": "Wenn Sie im Chat sagen, dass eine Art von Schritt künftig keine Bestätigung braucht, wird dieser Satz hier als Regel für die automatische Prüfung gespeichert. Zahlungen, endgültiges Löschen, Ihre Konten und Passwörter werden weiterhin jedes Mal bestätigt. Wenn Sie eine Regel entfernen, wird wieder nachgefragt.",
     "standingNone": "Noch keine Regeln.",
-    "standingRemove": "Regel entfernen: {text}"
+    "standingRemove": "Regel entfernen: {text}",
+    "searchTitle": "Websuche",
+    "searchUsing": "In Verwendung",
+    "searchKeyless": "Suche ohne Schlüssel",
+    "searchApi": "Suchdienst",
+    "searchKey": "API-Schlüssel",
+    "searchSave": "Prüfen und speichern",
+    "searchChecking": "Wird geprüft",
+    "searchRemove": "Schlüssel entfernen",
+    "searchGet": "Schlüssel bei {name} erhalten"
   },
   "setup_programs": {
     "hint": "Die Figur darf auf Ihre Bitte im Chat die Fenster erlaubter Programme ansehen oder bedienen: im Editor schreiben, im Rechner etwas ausrechnen.",
@@ -1684,221 +1560,6 @@
     "blockHint": "Wort hinzufügen, etwa einen Programmnamen",
     "blockAdd": "Hinzufügen",
     "unblock": "{word} entfernen"
-  },
-  "setup_recs": {
-    "keptName": "Funde für Sie aufbewahren",
-    "keptText": "Wenn aktiviert, bewahrt die Figur Funde, die mit Ihnen zu tun haben, unter Empfehlungen auf, jeweils mit einem Grund, der Sie betrifft. Es wird Ihnen nichts zugeschickt.",
-    "tasteTitle": "Empfehlungseinstellungen",
-    "topics": "Themen",
-    "addTopic": "Thema hinzufügen",
-    "platforms": "Plattformen",
-    "more": "Mehr",
-    "platformNote": "Plattformen mit Schloss werden aus Ihrem eigenen Feed gelesen, sobald Sie sich dort angemeldet haben. Bei der ersten Auswahl werden Sie einmal gefragt.",
-    "platformGo": "Verbindungen öffnen",
-    "platformLocked": "Wird nach der Anmeldung gelesen",
-    "feedNotice": {
-      "title": "Ihren eigenen Feed auf diesen Plattformen lesen?",
-      "text": "Sobald Sie sich im integrierten Browser bei einer Plattform mit Schloss anmelden, liest die Figur dort im Hintergrund Ihren eigenen Feed und bringt Ihnen Empfehlungen daraus. Nur lesend: Es wird nichts gepostet, geliked oder sonst getan, höchstens 24-mal am Tag, und bei jeder Prüfung wird angehalten.",
-      "warn": "Die Nutzungsbedingungen dieser Websites können automatisiertes Lesen verbieten; Ihr Konto kann zur Bestätigung aufgefordert oder eingeschränkt werden.",
-      "stop": "Zum Beenden schalten Sie es für die Website unter Verbindungen aus oder sagen es der Figur.",
-      "agree": "Zustimmen",
-      "decline": "Nicht jetzt"
-    },
-    "remembered": "Gemerkte Vorlieben ({count})",
-    "rememberedNone": "Noch nichts. Erscheint, sobald Sie Empfehlungen öffnen oder überspringen oder im Chat sagen, was Ihnen gefällt.",
-    "takesRow": "Oft geöffnet: {name}",
-    "passesRow": "Oft übersprungen: {name}",
-    "learnedOff": "{name} nicht mehr berücksichtigen",
-    "kind": {
-      "video": "Videos",
-      "text": "Artikel",
-      "page": "Webseiten"
-    },
-    "leanedRow": {
-      "0": "Nicht berücksichtigt: {name}",
-      "1": "Mehr zeigen: {name}",
-      "-1": "Weniger zeigen: {name}"
-    },
-    "like": "Mag: {topic}",
-    "avoid": "Kein Interesse: {topic}",
-    "hidden": "Ausgeschlossen: {name}",
-    "form": {
-      "short": "kürzer",
-      "long": "länger",
-      "video": "Videos",
-      "text": "Artikel"
-    },
-    "formRow": "Form: {parts}",
-    "saidOff": "{what} löschen",
-    "wish": "Für die nächsten Tage: {topic} (bis {day})",
-    "reset": "Einstellungen zurücksetzen",
-    "resetAsk": "Empfehlungseinstellungen zurücksetzen?",
-    "resetText": "Was aus Ihrer Nutzung gelernt wurde, Ihre Gewichtungen und das im Chat Erwähnte werden gelöscht. Ihre Themen und Plattformen bleiben. Dies kann nicht rückgängig gemacht werden.",
-    "resetOk": "Zurücksetzen",
-    "week": "Diese Woche: {shown} gebracht, {opened} geöffnet.",
-    "weekNone": "Diese Woche wurde noch nichts gebracht.",
-    "errors": {
-      "profile_invalid": "Dieser Wert wurde nicht angenommen. Aktualisieren Sie die Seite und versuchen Sie es erneut.",
-      "feed_topics": "Dieses Thema wurde nicht angenommen.",
-      "feed_platforms": "Diese Plattform wurde nicht angenommen."
-    },
-    "listSep": ", "
-  },
-  "setup_walks": {
-    "hint": "Die Figur liest selbstständig öffentliche Webseiten und sendet Auszüge an das gewählte Modell.",
-    "moreTitle": "Weitere Einstellungen",
-    "onName": "Selbstständig losgehen",
-    "offText": "Aus. Nachforschungen aus dem Chat sind ebenfalls aus.",
-    "walksName": "Ausflüge pro Tag",
-    "avoid": "Nie besuchte Websites",
-    "favour": "Bevorzugte Websites",
-    "addSite": "z. B. example.com",
-    "siteOff": "{site} entfernen",
-    "recordTitle": "Ausflugsprotokoll",
-    "recordNone": "Noch keine Ausflüge.",
-    "noTopic": "Beliebte Inhalte",
-    "asked": "Erbeten: {topic}",
-    "sums": "Gelesen {read} · Mitgebracht {kept}",
-    "missed": "{site}: {why}",
-    "lists": "Wo gesucht wurde",
-    "read": "Gelesene Seiten",
-    "skipped": "Nicht gelesen",
-    "kept": "Mitgebracht",
-    "found": "Ergebnisse: {count}",
-    "web": "Websuche",
-    "intent": {
-      "web": "Suche",
-      "search": "Suche auf der Website",
-      "hot": "beliebt"
-    },
-    "why": {
-      "robots": "die Website erlaubt keine Programme",
-      "sign_in": "verlangt eine Anmeldung",
-      "verification": "verlangt eine menschliche Prüfung",
-      "paywall": "kostenpflichtiges Abo nötig",
-      "dead": "Seite existiert nicht",
-      "error": "ließ sich nicht öffnen",
-      "unread": "ließ sich nicht lesen",
-      "none": "keine Ergebnisse"
-    },
-    "state": {
-      "out": "Unterwegs",
-      "outAt": "Unterwegs · {where}",
-      "asleep": "In der Ruhezeit; danach geht es weiter.",
-      "limit": "Ausflüge heute: {today}. Für heute erledigt; morgen geht es weiter.",
-      "soon": "Bricht gleich auf",
-      "next": "Nächster Ausflug: {time}",
-      "today": "Ausflüge heute: {today}",
-      "no_browser": "Kein Edge oder Chrome gefunden; Ausflüge sind nicht möglich.",
-      "no_driver": "Die Komponente Playwright fehlt; installieren Sie Mibo neu.",
-      "no_model": "Verbinden Sie ein Modell, um Ausflüge zu ermöglichen."
-    },
-    "searchTitle": "Websuche",
-    "searchUsing": "In Verwendung",
-    "searchKeyless": "Suche ohne Schlüssel",
-    "searchApi": "Suchdienst",
-    "searchKey": "API-Schlüssel",
-    "searchSave": "Prüfen und speichern",
-    "searchChecking": "Wird geprüft",
-    "searchRemove": "Schlüssel entfernen",
-    "searchGet": "Schlüssel bei {name} erhalten",
-    "sep": " · ",
-    "listSep": "; ",
-    "errors": {
-      "walks_invalid": "Dieser Wert wurde nicht angenommen. Laden Sie neu und versuchen Sie es erneut.",
-      "walks_site": "Die Website wurde nicht erkannt. Geben Sie eine Adresse oder Domain ein, etwa example.com.",
-      "walks_search_key": "Der Dienst hat diesen Schlüssel nicht angenommen. Prüfen Sie ihn und geben Sie ihn erneut ein."
-    }
-  },
-  "setup_schedule": {
-    "hint": "Erinnerungen zu einer festen Zeit, Arbeit in einem festen Rhythmus oder eine Nachricht, wenn eine Bedingung eintritt. Bitten Sie im Chat darum, etwa „fasse jeden Morgen um 8 die Tech-News zusammen“, oder fügen Sie es hier hinzu.",
-    "add": "Geplante Aufgabe hinzufügen",
-    "empty": "Noch keine geplanten Aufgaben.",
-    "limitsTitle": "So laufen sie",
-    "limits": "Bis zu {active} Aufgaben gleichzeitig aktiv, jede höchstens alle {floor} Minuten. Aufgaben, die das Modell nutzen, laufen zusammen höchstens {day}-mal am Tag, derzeit etwa {now}-mal; jeder Lauf nutzt das Modell, zählt zum monatlichen Ausgabenlimit und stoppt, wenn es erreicht ist. Niemand beaufsichtigt einen Lauf: Er liest nur, und Senden, Veröffentlichen, Kaufen und Ähnliches werden unter dem Ergebnis aufgeführt, damit Sie es bestätigen. Eine Zeit, die verpasst wurde, während die App geschlossen war, wird beim nächsten Öffnen einmal ausgeführt.",
-    "zone": "Zeitzone: {zone}",
-    "kinds": {
-      "remind": "Erinnerung",
-      "task": "Aufgabe",
-      "watch": "Bedingungsprüfung"
-    },
-    "kindHelp": {
-      "remind": "Eine Zeile, die zur Zeit angezeigt wird; ohne Modell.",
-      "task": "Arbeit, die jedes Mal erledigt wird, etwa suchen und zusammenfassen.",
-      "watch": "Eine Bedingung, die regelmäßig geprüft wird; Sie hören nur davon, wenn sie eintritt."
-    },
-    "name": "Name",
-    "namePlaceholder": "Zum Beispiel: Tech-News zusammenfassen",
-    "kind": "Art",
-    "request": {
-      "remind": "Erinnerungstext",
-      "task": "Was jedes Mal zu tun ist",
-      "watch": "Was zu prüfen ist"
-    },
-    "requestPlaceholder": {
-      "remind": "Zum Beispiel: Besprechung um 15 Uhr",
-      "task": "Zum Beispiel: die Tech-News in fünf Punkten zusammenfassen",
-      "watch": "Zum Beispiel: der Preis eines Produkts auf der Website des Herstellers"
-    },
-    "condition": "Bedingung",
-    "conditionPlaceholder": "Zum Beispiel: unter 3000",
-    "when": "Wann",
-    "whenPlaceholder": "Zum Beispiel auf Englisch: weekdays at 8:30, tomorrow at 3 pm, every 2 hours",
-    "whenUnread": "Die Zeit konnte nicht gelesen werden. Schreiben Sie sie auf Englisch, etwa „daily at 8:00“.",
-    "acts": "Arbeiten im Browser der App erlauben",
-    "actsText": "Während des Laufs darf sie in Seiten des App-Browsers arbeiten; Senden, Veröffentlichen und Kaufen brauchen weiterhin Ihre Bestätigung.",
-    "save": "Speichern",
-    "cancel": "Abbrechen",
-    "next": "Nächster Lauf: {next}",
-    "paused": "Pausiert",
-    "finished": "Beendet",
-    "offer": "Wartet auf Ihre Antwort im Chat",
-    "running": "Läuft",
-    "retry": "Neuer Versuch {at}",
-    "browserBadge": "Arbeitet im Browser",
-    "scopeLine": "Bei jedem Lauf: {what}",
-    "scopeActs": {
-      "send": "Nachricht senden",
-      "post": "Beitrag veröffentlichen",
-      "comment": "Kommentieren",
-      "like": "Gefällt mir"
-    },
-    "last": "Letzter Lauf: {at} · {state}",
-    "never": "Noch nicht gelaufen",
-    "runNow": "Jetzt ausführen",
-    "edit": "Bearbeiten",
-    "remove": "Löschen",
-    "removeAsk": "Die geplante Aufgabe „{title}“ löschen?",
-    "removeText": "Die Aufgabe und ihr Laufprotokoll werden gelöscht und können nicht wiederhergestellt werden.",
-    "on": "{title} einschalten",
-    "record_zero": "Laufprotokoll",
-    "record_other": "Laufprotokoll (letzte {count})",
-    "recordNone": "Noch keine Läufe.",
-    "states": {
-      "done": "Erledigt",
-      "quiet": "Bedingung nicht erfüllt",
-      "failed": "Nicht abgeschlossen",
-      "retry": "Nicht abgeschlossen; neuer Versuch folgt",
-      "stopped": "Ausgabenlimit erreicht; nicht ausgeführt"
-    },
-    "byHand": "Von Hand ausgeführt",
-    "due": "Fällig {due}",
-    "missed": "{n} weitere verpasst",
-    "tokens": "{n} Tokens",
-    "cost": "${c}",
-    "costUnknown": "Kosten unbekannt",
-    "proposals": "{n} Aktionen zu bestätigen",
-    "errors": {
-      "schedule_invalid": "Geben Sie einen Namen und die Aufgabe an.",
-      "schedule_when_unclear": "Die Zeit konnte nicht gelesen werden. Schreiben Sie sie auf Englisch, etwa „daily at 8:00“.",
-      "schedule_past": "Diese Zeit ist bereits vorbei.",
-      "schedule_too_often": "Der kürzeste Rhythmus ist alle 30 Minuten.",
-      "schedule_no_time": "Diese Regel tritt nie ein.",
-      "schedule_too_many": "Die maximale Zahl an Aufgaben ist bereits aktiv. Pausieren oder löschen Sie zuerst einige.",
-      "schedule_day_full": "Aufgaben, die das Modell nutzen, laufen zusammen höchstens 48-mal am Tag. Wählen Sie einen langsameren Rhythmus.",
-      "schedule_gone": "Diese Aufgabe gibt es nicht mehr."
-    },
-    "record_one": "Laufprotokoll (letzter {count})"
   },
   "setup_shell": {
     "hint": "Die Figur darf auf Ihre Bitte hin per Befehl Dateien auf diesem Computer ansehen und ordnen.",

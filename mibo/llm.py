@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import abilities, context, modelcatalog, schedule_tool, spend, transport
+from . import abilities, context, dialects, modelcatalog, schedule_tool, spend, transport
 from .endpoints import (
     PROBLEMS,
     adapt_rejected_payload,
@@ -308,11 +308,15 @@ class ModelCalls:
                          timeout: float, retries: int = 0) -> dict:
         """One chat completion through the SDK: the answer's body as a dict, or the SDK's APIStatusError. A 400
         refusing a field (`thinking`, `max_tokens`, `temperature`, or `reasoning` off) is resent without it, and
-        the endpoint's answer remembered; `retries` is the SDK's own (transport.client)."""
+        the endpoint's answer remembered; `retries` is the SDK's own (transport.client). The model's family shapes
+        each request sent and the answer (dialects.py)."""
         import openai
 
         self._apply_quirks(url, payload)
         model = str(payload.get("model") or "")
+        # Whether the check saw this address honour the off switch (abilities._measure_json); None before a check.
+        off_honoured = ((abilities.measured(abilities.runtime_of(self), url, model) or {}).get(
+            "thinking_detail") or {}).get("off")
         asking = ("thinking" in payload
                   and self._thinking_verdict(url, model) is None)
         refused: list[str] = []
@@ -320,6 +324,8 @@ class ModelCalls:
         pictured = any(isinstance(m.get("content"), list) for m in payload.get("messages") or [])
         completions = transport.client(url, key, retries).chat.completions
         for tries_left in range(3, -1, -1):
+            # Again on each try: a resend without a refused switch may now run with thinking on.
+            dialects.prepare(payload, url, off_honoured)
             try:
                 body = (await completions.create(**transport.args(payload), timeout=timeout)).to_dict()
                 break
@@ -340,6 +346,7 @@ class ModelCalls:
                     refused.append(field)
                 if not field or not tries_left:
                     raise
+        body = dialects.normalise(body, url, model)
         self._count_usage(model, body)
         for field in refused:
             self._remember_refusal(url, model, field)
@@ -446,10 +453,14 @@ class ModelCalls:
         return False
 
     def _answered(self, url: str, model: str, payload: dict, body: dict) -> dict:
-        """An answer's body, or the ProviderError of one that carries an error or no choices; a reply's reported
-        prompt tokens feed the count (context.measured)."""
+        """An answer's body, or the ProviderError of one that carries an error, no choices, or a finish reason that
+        says the service stopped it (dialects.cut_short); a reply's reported prompt tokens feed the count
+        (context.measured)."""
         if body.get("error") or not body.get("choices"):
             raise ProviderError(body)
+        stopped = dialects.cut_short(body)
+        if stopped:
+            raise ProviderError(stopped)
         if _call_purpose.get() == "reply":
             context.measured(self, url, model, payload, body.get("usage"))
         return body

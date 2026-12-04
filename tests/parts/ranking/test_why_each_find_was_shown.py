@@ -1,11 +1,8 @@
-"""The sentence under each row of the 推荐记录 list, through the page's own routes on a home with no model: a
-showing keeps what its reason rests on, so the list says it later as it was; a find kept for the person keeps
-where its fact lives and none of its words, and says the fact for as long as it holds; a row shown before
-reasons were kept gets one of its own from what is known now, and when nothing in the person's reading pointed
-to it, the sentence says so and names what the thing is and where it is from."""
+"""Why each find was shown, as the reply model reads it later (recommend.chat_finds), on a home with no model: a
+showing keeps what its reason rests on, so it is said later as it was; a find kept for the person keeps where
+its fact lives and none of its words, and says the fact for as long as it holds."""
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
@@ -14,7 +11,7 @@ from harness.app import App, quiet_start
 from harness.clock import Clock
 from harness.finds import Shelf
 
-from mibo import db, i18n, profile, recommend, subjects
+from mibo import i18n, profile, recommend, subjects
 from mibo.panels import feed
 
 NOW = 1_800_000_000
@@ -34,7 +31,19 @@ def page(model, monkeypatch):
     served.close()
 
 
-def test_a_showing_keeps_its_reason_and_the_list_says_it_later(page, monkeypatch):
+def reasons(shelf: Shelf) -> dict[str, str]:
+    """Each find shown, by id, with why it was shown in the words the reply model is given (recommend.chat_finds)."""
+    events = shelf.events()
+    why = recommend.Why(shelf.runtime, feed.load_topics(shelf.runtime), events, shelf.clock.now, "en")
+    said = {}
+    for event in events:
+        item = shelf.library.get(event[1])
+        if event[2] == "seen" and item is not None:
+            said[item.id] = why.told(event[5]["why"], item, feed.shape(item, {}), "Mibo", lambda ident: "")
+    return said
+
+
+def test_a_showing_keeps_its_reason_and_says_it_later(page, monkeypatch):
     served, shelf = page
     answer = served.get("/api/feed/next?now=true")
     assert answer.status_code == 200
@@ -44,11 +53,11 @@ def test_a_showing_keeps_its_reason_and_the_list_says_it_later(page, monkeypatch
     monkeypatch.setitem(feed.on_card, first["id"], {**feed.on_card[first["id"]], "line": line})
     assert served.post("/api/feed/react", {"id": first["id"], "action": "seen", "surface": "card"}).status_code == 200
     assert [e[5]["why"] for e in shelf.events() if e[1] == first["id"]] == [{"k": "said", "words": line}]
-    # The card is gone; the list still says why it was shown.
+    # The card is gone; why it was shown is still said.
     del feed.on_card[first["id"]]
-    listed = served.get("/api/feed").json()["items"]
-    assert [card["id"] for card in listed] == [first["id"]]
-    assert listed[0]["reason"].endswith(line), listed[0]["reason"]
+    listed = reasons(shelf)
+    assert list(listed) == [first["id"]]
+    assert listed[first["id"]].endswith(line), listed[first["id"]]
 
 
 def test_a_find_kept_for_them_says_its_fact_while_the_fact_holds_and_its_showing_keeps_none_of_their_words(page):
@@ -56,39 +65,16 @@ def test_a_find_kept_for_them_says_its_fact_while_the_fact_holds_and_its_showing
     pork = shelf.add("Braised pork: a recipe for the slow cooker", site="cookbook.example",
                      text="Cooking the dish at home: the recipe, the kitchen tools, the chef's notes on cooking it.")
     profile.like(shelf.runtime, "food", shelf.clock.now, words="I love braised dishes")
-    assert served.post("/api/foryou", {"on": True}).json()["waiting"] == 1
+    assert served.post("/api/foryou", {"on": True}).json()["count"] == 1
     assert served.post("/api/feed/react", {"id": pork.id, "action": "seen", "surface": "kept"}).status_code == 200
     (event,) = [e for e in shelf.events() if e[1] == pork.id]
     assert event[5]["why"] == {"k": "kept", "fact": {"k": "like", "ref": f"like:{shelf.clock.now}", "at": shelf.clock.now}}
-    # Shown, it no longer waits, and the list says what it was kept on.
-    assert served.get("/api/feed?tab=foryou").json()["items"] == []
-    assert [card["reason"] for card in served.get("/api/feed").json()["items"]] == ["You said you like food"]
+    # Shown, it no longer waits, and what it was kept on is said.
+    assert served.get("/api/foryou").json()["count"] == 0
+    assert list(reasons(shelf).values()) == ["You said you like food"]
     # The like taken back: nothing is said of it any more.
     profile.edit(shelf.runtime, {"likes": []})
-    assert [card["reason"] for card in served.get("/api/feed").json()["items"]] == [""]
-
-
-def test_rows_shown_before_reasons_were_kept_each_say_what_and_where_when_nothing_pointed(page):
-    served, shelf = page
-    # One whose own words carry its subject beyond doubt, which the sentence then names.
-    clear = shelf.add("Braised pork: a recipe for the slow cooker", site="cookbook.example",
-                      text="Cooking the dish at home: the recipe, the kitchen tools, the chef's notes on cooking it.")
-    items = shelf.ranked()
-    for item in items:
-        shelf.react(item, "seen")
-    # As a home from before: its showings keep no reason.
-    with db.at(shelf.runtime).write() as conn:
-        for n, extra in conn.execute("SELECT n, extra FROM feed_events").fetchall():
-            extra = json.loads(extra)
-            extra.pop("why")
-            conn.execute("UPDATE feed_events SET extra = ? WHERE n = ?", (json.dumps(extra), n))
-    listed = {card["id"]: card["reason"] for card in served.get("/api/feed").json()["items"]}
-    assert set(listed) == {item.id for item in items} and len(set(listed.values())) == len(items), listed
-    words = i18n.words("reasons", "en")
-    for item in items:
-        reason = listed[item.id]
-        assert reason.startswith(words["empty"].partition("{")[0]) and item.site in reason, reason
-    assert subjects.name("food", "en") in listed[clear.id], listed[clear.id]
+    assert list(reasons(shelf).values()) == [""]
 
 
 @pytest.mark.parametrize("lang", ["zh", "zh-TW", "ja", "ko", "de", "fr", "es", "pt-BR", "ru"])

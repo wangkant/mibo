@@ -16,7 +16,7 @@ from . import models as listing
 
 logger = logging.getLogger("agent")
 
-ERRORS: frozenset[str] = frozenset({"invalid_effort", "invalid_limit", "invalid_told"})
+ERRORS: frozenset[str] = frozenset({"invalid_limit", "invalid_told"})
 TOLD = ("near", "reached", "confirmed")
 # endpoints.model_problem's kinds as the save's error codes.
 PROBE_ERRORS = {"key": "key_rejected", "limited": "model_limited", "no_balance": "model_no_balance",
@@ -85,7 +85,7 @@ def state(workspace) -> dict:
     known = sw.provider_for_base(base)
     return {"configured": True, "model": model, "short": _short(model), "baseUrl": base,
             "provider": known.key if known else "other", "abilities": _view(rec),
-            "checking": bool(task and not task.done()), "effort": abilities.effort(runtime),
+            "checking": bool(task and not task.done()),
             "console": spend.console_of(base)}
 
 
@@ -139,12 +139,6 @@ def mount(app, workspace, body) -> None:
     @app.get("/api/modelbar/models")
     async def models():
         return await model_list(workspace)
-
-    @app.post("/api/modelbar/effort")
-    async def effort(request: Request):
-        payload = await body(request)
-        await asyncio.to_thread(abilities.set_effort, _runtime(workspace), str(payload.get("level") or ""))
-        return state(workspace)
 
     @app.post("/api/modelbar/model")
     async def choose(request: Request):

@@ -5,11 +5,17 @@
 // time range at /api/browser/clear), the site permissions decided there (camera, microphone, location ...: listed
 // and taken back at /api/browser/permissions), and per site what it may
 // do there (/api/browser/sites, /api/browser/allowed): kinds let through without asking, the person's feed
-// read in the background, the ways kept from confirmed tasks; and the standing rules the person said in the chat,
-// which the automatic review reads (/api/standing, each taken out with {remove}: mibo/standing.py).
+// read in the background, the ways kept from confirmed tasks; the web search service whose key the person brings
+// (/api/search: panels/search.py); and the standing rules the person said in the chat, which the automatic review
+// reads (/api/standing, each taken out with {remove}: mibo/standing.py).
 (() => {
   // As many programs as the server keeps.
   const IGNORE_MAX = 50;
+  // The search APIs a key can be brought for (search.py SEARCH_APIS), and where each hands out its keys.
+  const SEARCH_APIS = {
+    brave: { name: "Brave Search", keys: "https://api-dashboard.search.brave.com/app/keys" },
+    tavily: { name: "Tavily", keys: "https://app.tavily.com/home" },
+  };
 
   window.paSetup.part("privacy", (kit) => {
     const { el } = kit;
@@ -22,10 +28,12 @@
     const places = {};
     const permits = {};
     const standing = {};
+    // The service in use (null until read), the one chosen for a new key, and whether a change is under way.
+    const search = { now: null, api: "brave", posting: false };
     const node = kit.section("privacy");
     const box = kit.card();
     box.classList.add("setup-options");
-    box.append(buildRemarks(), buildFewer(), buildQuiet(), ...buildBrowsing(), buildPermits(), buildSites(), buildStanding());
+    box.append(buildRemarks(), buildFewer(), buildQuiet(), ...buildBrowsing(), buildPermits(), buildSites(), buildSearch(), buildStanding());
     node.append(box);
 
     // ---- Remarks on what is in front, and the programs it never looks at.
@@ -299,14 +307,14 @@
       if (!history.list.querySelector(".setup-history-row")) loadHistory(true);
     }
 
-    // 今天 · 11月20日周五, as the 推荐记录 list's day lines read.
+    // 今天 · 11月20日周五, as the chat's day lines read.
     function dayLabel(at) {
       const date = new Date(at * 1000);
       const start = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
       const back = Math.round((start(new Date()) - start(date)) / 86400000);
       const year = date.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {};
       const day = date.toLocaleDateString(paI18n.locale, { weekday: "short", month: "short", day: "numeric", ...year });
-      const near = back === 0 ? paI18n.t("finds.today") : back === 1 ? paI18n.t("finds.yesterday") : "";
+      const near = back === 0 ? paI18n.t("chat.today") : back === 1 ? paI18n.t("chat.yesterday") : "";
       return near ? `${near} · ${day}` : day;
     }
 
@@ -466,6 +474,74 @@
       loadSites();
     }
 
+    // ---- Web search: the keyless engines, or a search API whose key the person brings; the key is never shown.
+    function buildSearch() {
+      const fold = kit.fold(t.searchTitle);
+      kit.item("search-key", fold.node);
+      const remove = kit.button("setup-button-secondary setup-button-sm", t.searchRemove, () => changeSearch({ search: "" }));
+      const using = kit.optionRow(t.searchUsing, "", remove);
+      const apis = kit.choices(t.searchApi, Object.keys(SEARCH_APIS).map((id) => [id, SEARCH_APIS[id].name]), (id) => {
+        search.api = id;
+        renderSearch();
+      });
+      for (const item of apis.group.children) item.prepend(searchMark(item.dataset.value));
+      const apiRow = kit.optionRow(t.searchApi, "", apis.group);
+      const key = kit.input();
+      key.type = "password";
+      const keyField = kit.field(t.searchKey, key);
+      const error = kit.errorLine();
+      const save = kit.button("setup-button-primary", t.searchSave, () => {
+        if (!key.value.trim()) return;
+        kit.busy(save, true, t.searchChecking);
+        changeSearch({ search: search.api, key: key.value }).then(() => {
+          kit.busy(save, false, t.searchSave);
+          if (error.hidden) key.value = "";
+        });
+      });
+      key.addEventListener("keydown", (event) => event.key === "Enter" && !event.isComposing && save.click());
+      const keyRow = el("div", "setup-inline");
+      keyRow.append(keyField.wrap, save);
+      fold.body.append(using.row, apiRow.row, keyRow, error);
+      Object.assign(search, { remove, using, apis, apiRow, key, keyField, keyRow, error });
+      return fold.node;
+    }
+
+    // The service's own mark (providermarks.js).
+    function searchMark(id) {
+      const box = el("span", "setup-search-mark");
+      box.setAttribute("aria-hidden", "true");
+      box.innerHTML = window.paProviderMarks?.[id] || "";
+      return box;
+    }
+
+    function renderSearch() {
+      const chosen = SEARCH_APIS[search.now];
+      search.using.about.hidden = search.now === null;
+      search.using.about.replaceChildren(...(chosen ? [searchMark(search.now), el("span", "", chosen.name)] : [t.searchKeyless]));
+      search.remove.hidden = !chosen;
+      search.remove.disabled = search.posting;
+      search.apiRow.row.hidden = search.keyRow.hidden = Boolean(chosen);
+      search.apis.set(search.api, search.posting);
+      const get = paI18n.t("setup_privacy.searchGet", { name: SEARCH_APIS[search.api].name });
+      search.keyField.help([kit.link(get, SEARCH_APIS[search.api].keys)]);
+      search.key.disabled = search.posting;
+    }
+
+    // The service in use, after the change `change` names when it names one.
+    async function changeSearch(change) {
+      if (search.posting) return;
+      search.posting = true;
+      search.error.hidden = true;
+      renderSearch();
+      try {
+        search.now = (await ctx.api("search", change)).search;
+      } catch (error) {
+        kit.failed(search.error, error, t);
+      }
+      search.posting = false;
+      renderSearch();
+    }
+
     // ---- The standing rules: each one the person's own sentence from the chat, with its day, taken out with its
     // cross (the steps it covered ask again). Added only in the chat.
     function buildStanding() {
@@ -510,6 +586,7 @@
       loadQuiet();
       loadBrowsing().then(loadSites);
       if (permits.fold.node.open) changePermits();
+      changeSearch();
       changeStanding();
     }
 

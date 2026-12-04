@@ -39,9 +39,9 @@ from ..crossing import downloaded
 from ..shell.pstables import EXE_INSTALL, EXE_NET, EXE_NEVER, INTERPRETERS, OPEN_RISKY
 from ..shell.tool import NAME as SHELL_TOOL
 from . import grants as g
+from .tool import TASK_MAX
 
 LAUNCH_S = 15.0
-TASK_MAX = 500
 # Programs one task may move across (copy in one, paste in another).
 PARTS = 3
 

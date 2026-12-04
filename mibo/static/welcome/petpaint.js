@@ -24,6 +24,7 @@ const LEAN_MAX = 3;
 // Where the feet are in the figure's box: the packer and Mibo's drawing both stand there.
 const FEET_Y = 180;
 
+// The shipped painted figures are the page's own.
 async function paintedFigure(key) {
   const get = (kind) => fetch(`/assets/figures/${encodeURIComponent(key)}.${kind}`);
   const [laid, packed] = await Promise.all([get("pet.json"), get("pet.webp")]);

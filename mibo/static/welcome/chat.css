@@ -1857,12 +1857,7 @@ button.find-why:hover,
 .line.typing + .mcp-form {
   margin-top: var(--pa-s2);
 }
-/* Under a memory command's answer: the way to Settings › Memory (chat.js). */
-.chat-manage {
-  margin-top: var(--pa-s1);
-  font-size: var(--pa-fs-sm);
-}
-/* A 无痕对话 (chat.js): its mark heads the chat, and a new plain chat offers the switch under its ideas. */
+/* A 无痕对话 (chat.js): its mark heads the chat, and its empty start offers the way back under its ideas. */
 .chat-private {
   display: flex;
   align-items: baseline;

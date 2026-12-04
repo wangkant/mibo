@@ -277,14 +277,9 @@ window.paThread = (() => {
       if (cards) node.append(cards);
       const from = window.paActivity.sources(item.sources, links);
       if (from) node.append(from);
-      // The memories the reply drew on, each with edit and forget (activity.js).
-      const recalled = window.paActivity.recalled(item, links);
-      if (recalled) node.append(recalled);
       // The files the reply changed, with 撤销这次的改动 (activity.js).
       const changed = window.paActivity.changes(item, links);
       if (changed) node.append(changed);
-      // Under the answer to a memory command, the way to Settings › Memory (welcome.py marks its last line).
-      if (item.manage) node.append(button("pa-btn pa-btn-link chat-manage", say("manageMemory"), () => env.go("setup/memory")));
       if (item.card) {
         node.classList.add("has-find");
         node.append(env.findCard(item.card));

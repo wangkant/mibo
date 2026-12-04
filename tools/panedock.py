@@ -189,16 +189,16 @@ def walk(d, home: Path, site: str, results: dict) -> None:
     # ---- a request typed in the chat beside the page
     results["request"] = request(d, site, "request")
 
-    # ---- the sidebar with a page in front: a new chat shows beside the page; Settings puts the page behind its chip
-    d.click("#side-new")
+    # ---- the sidebar with a page in front: the main chat shows beside the page; Settings puts the page behind its chip
+    d.click("#side-main")
     time.sleep(2)
-    new_chat = look(d, "new-chat")
+    main_chat = look(d, "main-chat")
     d.click("#side-settings")
     time.sleep(2)
     settings = look(d, "settings")
     d.click(".browse-return-go")
     time.sleep(2.5)
-    results["sidebar"] = {"new_chat": new_chat, "settings": settings, "back": look(d, "back-from-settings")}
+    results["sidebar"] = {"main_chat": main_chat, "settings": settings, "back": look(d, "back-from-settings")}
 
     # ---- minimized, and back
     d.click(".browse-minimize")

@@ -219,6 +219,17 @@ body.card-right .pet {
   opacity: 0;
 }
 
+/* ---- a 3D model (petmodel.js): one canvas the size of the box, moved as a whole. */
+.model-figure,
+.model-figure canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.model-figure {
+  transform-origin: 50% 180px;
+}
+
 /* ---- peeking over the app window */
 .pet.peek .overlay {
   visibility: hidden;

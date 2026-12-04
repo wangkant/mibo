@@ -332,12 +332,6 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         import webview
         return list(self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=many) or [])
 
-    def save_file(self, name: str) -> str:
-        """The system's Save dialog over the app window (Settings › 记忆's export), offering `name`: the path chosen, or ""."""
-        import webview
-        picked = self._window.create_file_dialog(webview.FileDialog.SAVE, save_filename=name)
-        return (picked if isinstance(picked, str) else picked[0] if picked else "") or ""
-
     def take_goto(self) -> str:
         """Where the page was asked to go, once."""
         target, self._goto = self._goto, ""

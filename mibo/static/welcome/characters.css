@@ -232,6 +232,23 @@
   height: 100%;
   object-fit: cover;
 }
+/* What a kept 3D model's file says of it: its title, then a line each, as text. */
+.pac-model {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.pac-model-title {
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-sm);
+}
+.pac-link {
+  color: var(--pa-accent);
+}
+.pac-link:hover {
+  color: var(--pa-accent-hover);
+}
 .pac-foot {
   display: flex;
   justify-content: flex-end;

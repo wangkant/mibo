@@ -33,7 +33,7 @@ def kept(shelf: Shelf, lang: str = "en") -> dict[str, dict]:
 
 
 def waiting(shelf: Shelf, lang: str = "en") -> dict[str, dict]:
-    return {row["item"].title: row for row in foryou.waiting(shelf.runtime, shelf.clock.now, lang)[0]}
+    return {row["item"].title: row for row in foryou.waiting(shelf.runtime, shelf.clock.now, lang)}
 
 
 def said(shelf: Shelf, *lines: str, theirs: bool = True, seq: int = 1) -> None:
@@ -189,11 +189,6 @@ def test_the_store_holds_none_of_their_words_and_a_find_leaves_once_shown(shelf)
     for words in ("food", "braised", "keyboard", "mechanical", "bought"):
         assert words not in stored
     assert set(json.loads(stored)) == {"looked", "items", "dropped"}
-    # Kept since they last looked: both; after a look none is new, and both still wait.
-    assert foryou.waiting(shelf.runtime, shelf.clock.now, "en")[1] == 2
-    foryou.looked(shelf.runtime, shelf.clock.move(60))
-    rows, new = foryou.waiting(shelf.runtime, shelf.clock.now, "en")
-    assert (len(rows), new) == (2, 0)
     shelf.react(pork, "seen", surface="kept")
     assert list(waiting(shelf)) == ["Mechanical keyboard switches compared"]
 

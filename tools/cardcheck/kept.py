@@ -89,7 +89,7 @@ def look(home: Path, out: Path, width: int) -> None:
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)[:200]))
         page.goto(url)
-        page.wait_for_selector("#side-new", timeout=60000)
+        page.wait_for_selector("#side-main", timeout=60000)
         time.sleep(3)
         places = {"chat": scrolled(page, "#chat-view .chat-main")}
         page.screenshot(path=str(out / f"chat-{width}.png"))

@@ -132,6 +132,7 @@ function settle() {
     timers.forEach(clearInterval);
     timers = null;
     liveOff();
+    dropModel();
     return;
   }
   timers = [setInterval(() => (showFigure(), loadHome().then(lookOut)), LOOK_MS)];
@@ -214,7 +215,7 @@ async function drawing(key) {
   return { node, shape };
 }
 
-// Called by window.py when the figure or its colours may have changed, and when it wakes.
+// Called by window.py when the figure may have changed, and when it wakes.
 function petFigure() {
   figure = "";
   return showFigure();
@@ -222,10 +223,20 @@ function petFigure() {
 async function showFigure() {
   const key = await window.pywebview.api.figure();
   if (!key || key === figure) return;
+  // A model is drawn only while the pet is to be seen (petmodel.js); asked for again when it is.
+  if (key === MODEL_FIGURE && !modelShown()) return;
   figure = key;
   try {
-    // Mibo is only ever a drawing, painted in its colours.
-    const drawn = (key !== "mibo" && (await paintedFigure(key))) || (await drawing(key));
+    // Mibo is only ever a drawing, in its own colours. One's own is its model where it can be drawn, else Mibo.
+    const drawn =
+      (key === MODEL_FIGURE ? await modelFigure() : key !== "mibo" && (await paintedFigure(key))) ||
+      (await drawing(key === MODEL_FIGURE ? "mibo" : key));
+    // Hidden, or another figure asked for, while it loaded: a model is not left drawing unseen.
+    if (drawn.rig?.view && (!modelShown() || figure !== key)) {
+      drawn.rig.view.close();
+      if (figure === key) figure = "";
+      return;
+    }
     still();
     const was = rig;
     figureBox.replaceChildren(drawn.node);
@@ -233,6 +244,7 @@ async function showFigure() {
     figureBox.classList.toggle("painted", Boolean(drawn.rig));
     rig = drawn.rig || rigOf(drawn.node);
     was?.atlas?.close();
+    was?.view?.close();
     rested();
     // The strip that peeks over the app window: from just above the head to
     // under the eyes, or for a painted figure's peek, to the arms on the edge.

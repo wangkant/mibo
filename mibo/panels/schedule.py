@@ -14,9 +14,8 @@ is marked in the store before it starts, so one the app closed in the middle of 
 start. A run that fails is tried once more RETRY_S later, then reported in the chat. Model runs stop at
 the monthly spending limit (spend.py), said once a month.
 
-GET /api/schedule is the Settings list; POST /api/schedule makes or changes one from Settings;
-GET /api/schedule/parse reads time words for the form; POST /api/schedule/offer answers the card of a task
-kept off as an offer (one a change in the chat made act or run often, or one an earlier version offered); POST
+GET /api/schedule lists the tasks and POST /api/schedule makes one or runs one now, with no page of their own;
+POST /api/schedule/offer answers the card of a task kept off as an offer (one a change in the chat made act or run often, or one an earlier version offered); POST
 /api/schedule/undo takes back what a reply did; POST /api/schedule/tool is the character's tools
 (schedule_tool.py), where a new task that waits for the person is asked about in the chat (cardwait.py) and GET
 /api/schedule/card is its question.
@@ -58,8 +57,8 @@ _TOLD = {
     "schedule_too_often": f"(not made: the shortest rhythm is every {sd.FLOOR_MIN} minutes, since each run costs a "
                           f"model turn; offer every {sd.FLOOR_MIN} minutes or hourly)",
     "schedule_no_time": "(not made: that rule never comes round)",
-    "schedule_too_many": f"(not made: at most {sd.ACTIVE_MAX} tasks run at once and {sd.STORED_MAX} are kept; they can "
-                         f"pause or delete one in Settings, 定时任务)",
+    "schedule_too_many": f"(not made: at most {sd.ACTIVE_MAX} tasks run at once and {sd.STORED_MAX} are kept; offer to "
+                         f"pause or delete one)",
     "schedule_day_full": f"(not made: all tasks together may run the model at most {sd.DAY_RUNS_MAX} times a day, "
                          f"to keep the cost down; offer a slower rhythm)",
     "schedule_gone": "(no task with that id; call schedule_list)",
@@ -76,15 +75,15 @@ _TOLD = {
 ASK_REQUEST = 120
 # Words the page says in the chat itself, not the character's.
 LINES = {
-    "zh": {"failed": "定时任务「{title}」两次运行均未完成，已记录在设置的定时任务中。",
+    "zh": {"failed": "定时任务「{title}」两次运行均未完成。",
            "limit": "本月用量已达到设置的上限，需要模型的定时任务暂停运行，下个月或调高上限后恢复。",
-           "held": "定时任务文件中的「{titles}」无法读取或间隔短于 30 分钟，已暂停，可在设置的定时任务中修改。",
+           "held": "定时任务文件中的「{titles}」无法读取或间隔短于 30 分钟，已暂停，可在对话中修改。",
            "unreadable": "定时任务文件无法读取，已另存为 schedule.unreadable.json，任务列表从空白开始。"},
-    "en": {"failed": "The scheduled task “{title}” did not finish after two tries; the record is in Settings, Scheduled tasks.",
+    "en": {"failed": "The scheduled task “{title}” did not finish after two tries.",
            "limit": "This month's spending limit is reached: scheduled tasks that need the model wait until next "
                     "month or a higher limit.",
            "held": "In the scheduled tasks file, “{titles}” could not be read or came round more often than every 30 "
-                   "minutes, so it is paused; it can be changed in Settings, Scheduled tasks.",
+                   "minutes, so it is paused; it can be changed in the chat.",
            "unreadable": "The scheduled tasks file could not be read; it was kept as schedule.unreadable.json and the "
                          "list starts empty."},
 }
@@ -209,7 +208,7 @@ class Board:
         return bool(task["acts"]) or (task["kind"] != "remind" and sd.per_day(task["rule"], now, tz) > sd.ASK_ABOVE)
 
     def make(self, fields: dict, by: str, now: float, words: tuple | list = ()) -> dict:
-        """A new task, on, from Settings or from the chat with the person's own recent messages `words`."""
+        """A new task, on, from POST /api/schedule or from the chat with the person's own recent messages `words`."""
         return self.keep(self.task_of(fields, by, now, words), now)
 
     def task_of(self, fields: dict, by: str, now: float, words: tuple | list = ()) -> dict:
@@ -219,9 +218,8 @@ class Board:
         task = {"id": sd.new_id(), "title": _clip(fields.get("title"), sd.TITLE_MAX), "kind": kind,
                 "request": _clip(fields.get("request"), sd.REQUEST_MAX),
                 "condition": _clip(fields.get("condition"), sd.REQUEST_MAX) if kind == "watch" else "",
-                # In the chat a task works in the app's browser only within a scope (`scope_of`); Settings sets it.
-                "acts": [a for a in fields.get("acts") or [] if a in sd.ACTS] if kind != "remind" and by == "settings"
-                else [],
+                # A task works in the app's browser only within a scope from their own words (`scope_of`).
+                "acts": [],
                 "active": True, "offer": False, "made": {"at": now, "by": by, "words": _clip(" ".join(words), 200)},
                 "runs": [], "checks": 0}
         if kind not in sd.KINDS or not task["title"] or not task["request"]:
@@ -254,13 +252,13 @@ class Board:
         self._save()
         return task
 
-    def change(self, ident: str, action: str, fields: dict, by: str, now: float) -> dict | None:
-        """update, pause, resume or delete; the task after it, None once deleted."""
+    def change(self, ident: str, action: str, fields: dict, now: float) -> dict | None:
+        """update, pause, resume or delete, asked for in the chat; the task after it, None once deleted."""
         store = self._store()
         task = store.get(str(ident or ""))
         if task is None:
             raise ValueError("schedule_gone")
-        if by == "chat" and task["offer"] and action != "delete":
+        if task["offer"] and action != "delete":
             # Turned on only by their press on the card, which shows it as it was offered.
             raise ValueError("schedule_offer_waits")
         _name, tz = self.zone(now)
@@ -281,15 +279,13 @@ class Board:
                     edited[key] = _clip(fields.get(key), limit)
             if fields.get("when") or isinstance(fields.get("rule"), dict):
                 edited["rule"] = self._rule(fields, now, tz, task["rule"])
-            if by == "settings" and isinstance(fields.get("acts"), list) and edited["kind"] != "remind":
-                edited["acts"] = [a for a in fields["acts"] if a in sd.ACTS]
         if edited["active"] and edited["rule"]["repeat"] != "once" and sd.problem(edited["rule"], now, tz):
             # A rhythm paused for coming round too often (`_check`) is changed before it runs again.
             raise ValueError(_PROBLEMS[sd.problem(edited["rule"], now, tz)])
         if edited["active"]:
             edited.pop("held", None)
         self._fits(edited, now, tz)
-        if by == "chat" and edited["active"] and self._asks(edited, now, tz) and not self._asks(task, now, tz):
+        if edited["active"] and self._asks(edited, now, tz) and not self._asks(task, now, tz):
             # Asked for in the chat, a change that makes it run more or act waits on a card too.
             edited["offer"], edited["active"] = True, False
         edited["next"] = sd.next_after(edited["rule"], now, tz)
@@ -452,7 +448,7 @@ class Board:
                 ident, action = str(args.get("id") or ""), str(args.get("action") or "")
                 was = self._store().get(ident)
                 kept = copy.deepcopy(was) if was is not None else None
-                task = self.change(ident, action, args, "chat", now)
+                task = self.change(ident, action, args, now)
                 self.before.setdefault(ident, kept)
                 if task is None:
                     self._note(kept, "deleted", now)
@@ -495,7 +491,7 @@ class Board:
         if notes and texts:
             texts[-1]["schedule"] = notes
 
-    # ---- what Settings shows
+    # ---- the list (GET /api/schedule)
 
     def view(self, now: float) -> dict:
         name, tz = self.zone(now)
@@ -516,19 +512,6 @@ class Board:
                 "limits": {"active": sd.ACTIVE_MAX, "stored": sd.STORED_MAX, "floor": sd.FLOOR_MIN,
                            "dayRuns": sd.DAY_RUNS_MAX, "askAbove": sd.ASK_ABOVE},
                 "dayRuns": sum(r["perDay"] for r in rows if r["active"])}
-
-    def parse(self, when: str, now: float) -> dict:
-        _name, tz = self.zone(now)
-        rule = sd.parse_when(when, now, tz)
-        if rule is None:
-            return {"error": "schedule_when_unclear"}
-        rule.pop("guess", None)
-        rule.pop("bare", None)
-        problem = sd.problem(rule, now, tz)
-        nxt = sd.next_after(rule, now, tz)
-        return {"rule": rule, "rhythm": sd.describe(rule, tz, self.lang()), "error": _PROBLEMS.get(problem, ""),
-                "nextText": sd.when_text(nxt, tz, self.lang()) if nxt else "",
-                "perDay": sd.per_day(rule, now, tz)}
 
     # ---- running
 
@@ -853,10 +836,6 @@ def mount(app, workspace, body) -> None:
     async def schedule_view():
         return board.view(life.clock())
 
-    @app.get("/api/schedule/parse")
-    async def schedule_parse(when: str = ""):
-        return board.parse(when[:200], life.clock())
-
     @app.post("/api/schedule")
     async def schedule_change(request: Request):
         payload = await body(request)
@@ -866,8 +845,6 @@ def mount(app, workspace, body) -> None:
             board.make(fields, "settings", now)
         elif action == "run":
             board.run_now(str(payload.get("id") or ""))
-        else:
-            board.change(str(payload.get("id") or ""), action, fields, "settings", now)
         return board.view(now)
 
     @app.post("/api/schedule/offer")

@@ -101,10 +101,8 @@
     "sources_other": "출처 {count}개",
     "sourceOpen": "{host} 열기: {title}",
     "listSep": ", ",
-    "memUsed_other": "기억 {count}개를 참고함",
-    "memManage": "관리",
     "memUpdated": "기억이 업데이트됨",
-    "memFull": "기억이 가득 차서 새 내용이 기록되지 않았습니다. 항목을 지우면 기록할 수 있습니다",
+    "memFull": "기억이 가득 차서 새 내용이 기록되지 않았습니다. 항목을 잊으면 기록할 수 있습니다",
     "memAdded": "추가: {what}",
     "memChanged": "변경: {what} (이전: {was})",
     "memEnded": "더 이상 사실이 아님: {what}",
@@ -113,14 +111,16 @@
     "memCancelled": "취소됨: {what}",
     "memUndo": "실행 취소",
     "memUndone": "취소됨",
-    "memForgotten": "잊었습니다",
     "memGone": "이 기억은 더 이상 없습니다.",
-    "memSep": "; "
+    "memSep": "; ",
+    "memErrors": {
+      "activity_unavailable": "캐릭터가 지금 응답할 수 없습니다. 잠시 후 다시 시도하세요.",
+      "memory_full": "저장하지 않았습니다. 기억이 가득 찼습니다. 항목을 삭제하면 추가할 수 있습니다.",
+      "memory_undo_expired": "30일이 지난 업데이트는 실행 취소할 수 없습니다."
+    }
   },
   "app": {
     "someone": "내 캐릭터",
-    "newChat": "새 채팅",
-    "finds": "추천",
     "keptNote": "{count}개 보관됨",
     "recents": "최근",
     "settings": "설정",
@@ -232,7 +232,10 @@
     "mcpLink": "{server}이(가) 웹 페이지를 열도록 요청합니다",
     "mcpChanged": "마지막으로 허용한 후 이 도구가 변경되어 다시 묻습니다.",
     "mcpHard": "결제, 삭제 또는 계정 보안·권한과 관련되어 따로 확인합니다.",
-    "mcpDestructive": "제공자가 데이터를 삭제하거나 덮어쓸 수 있는 도구로 표시했습니다."
+    "mcpDestructive": "제공자가 데이터를 삭제하거나 덮어쓸 수 있는 도구로 표시했습니다.",
+    "forgetAll": "당신에 관한 기억을 모두 잊기",
+    "forgetAllKept_other": "기억 {count}개와 삭제된 내용. 되돌릴 수 없습니다",
+    "forgetAllChats": "대화 기록은 남습니다. 채팅에서 따로 잊을 수 있습니다"
   },
   "browse": {
     "back": "뒤로",
@@ -412,6 +415,14 @@
     "pictureHelp": "채팅에 표시되는 얼굴입니다. 선택 사항이며 PNG, JPG, WebP 형식으로 최대 2MB입니다.",
     "pickPicture": "사진 선택",
     "removePicture": "제거",
+    "model": "3D 모델",
+    "modelHelp": "데스크톱에 표시되는 3D 모습입니다. 선택 사항이며 VRM 0.x 또는 1.0 파일, 최대 64MB입니다.",
+    "pickModel": "VRM 파일 가져오기",
+    "modelUntitled": "제목 없는 모델",
+    "modelBy": "제작자: {authors}",
+    "modelLicence": "라이선스:",
+    "modelCredit": "이 모델의 제작자는 사용할 때 제작자를 표기하도록 요구합니다.",
+    "modelKept": "데스크톱의 펫이 이 모델로 표시됩니다. 이 컴퓨터에서 3D 모델을 표시할 수 없으면 Mibo의 모습이 표시됩니다.",
     "save": "저장",
     "saving": "저장 중…",
     "cancel": "취소",
@@ -425,12 +436,16 @@
       "avatar_too_large": "사진이 2MB를 초과합니다. 더 작은 사진을 선택하세요.",
       "busy": "이전 변경 사항을 처리하는 중입니다. 잠시 후 다시 시도하세요.",
       "offline": "Mibo에 연결할 수 없습니다. Mibo가 열려 있는지 확인하세요.",
-      "generic": "작업에 실패했습니다. 다시 시도하세요."
+      "generic": "작업에 실패했습니다. 다시 시도하세요.",
+      "model_too_large": "VRM 파일이 64MB를 넘습니다.",
+      "model_not_vrm": "VRM 모델 파일이 아닙니다. VRM 0.x 또는 1.0 파일을 선택하세요.",
+      "model_bad_file": "VRM 파일이 손상되어 읽을 수 없습니다.",
+      "model_unsupported": "이 모델에는 Mibo가 지원하지 않는 내용이 있습니다: 압축된 메시나 텍스처, 외부 파일, PNG와 JPG 이외의 이미지.",
+      "model_bad_picture": "모델 안의 이미지를 읽을 수 없거나 한 변이 4096픽셀을 넘습니다."
     }
   },
   "chat": {
     "someone": "내 캐릭터",
-    "newChat": "새 채팅",
     "placeholder": "{name}에게 답장…",
     "placeholderEmpty": "{name}에게 말을 걸어 보세요…",
     "send": "보내기",
@@ -506,7 +521,7 @@
     "key_required": "아직 모델 키가 설정되지 않았습니다.",
     "chat_failed": "모델이 응답하지 않았습니다. 키가 유효하지 않거나 크레딧이 부족하거나 네트워크가 끊겼을 수 있습니다.",
     "agent_failed": "캐릭터를 시작할 수 없습니다. 기억 파일이 손상되었을 수 있습니다.",
-    "app_failed": "Mibo 내부에서 오류가 발생해 답변하지 못했습니다. 다시 시도하세요. 계속 실패하면 새 채팅을 시작하세요.",
+    "app_failed": "Mibo 내부에서 오류가 발생해 답변하지 못했습니다. 다시 시도하세요.",
     "invalid_message": "메시지가 너무 깁니다. 나누어 보내세요.",
     "network": "이 컴퓨터의 Mibo에 연결할 수 없습니다. 종료되었을 수 있습니다.",
     "generic": "보내지 못했습니다. 다시 시도하세요.",
@@ -535,10 +550,8 @@
     "file_type": "지원하지 않는 파일 형식입니다. 사진, 동영상 또는 텍스트 파일을 보내세요.",
     "file_too_large": "파일이 너무 큽니다. 텍스트 파일은 최대 512KB입니다.",
     "file_unreadable": "파일을 읽을 수 없습니다. 텍스트 파일인지 확인하세요.",
-    "manageMemory": "기억 관리",
     "privateMark": "임시 채팅",
     "privateNote": "기억을 읽거나 업데이트하지 않으며 채팅 기록에 남지 않습니다. 앱을 닫으면 지워집니다.",
-    "privateStart": "임시 채팅 시작",
     "privateLeave": "임시 채팅 나가기",
     "compacted": "이전 대화를 요약으로 정리했습니다.",
     "showSummary": "요약 보기",
@@ -558,26 +571,6 @@
   "compact": {
     "full": "기본 창에서 열기",
     "away": "접기"
-  },
-  "finds": {
-    "someone": "내 캐릭터",
-    "title": "추천",
-    "tabs": "보기",
-    "foryou": "보관함",
-    "all": "전체",
-    "kept": "좋아요",
-    "empty": "아직 추천이 없습니다",
-    "emptyText": "{name}이(가) 추천한 내용은 여기에 보관되며 언제든지 다시 볼 수 있습니다.",
-    "emptyKept": "아직 좋아요한 추천이 없습니다",
-    "emptyKeptText": "좋아요한 추천이 여기에 표시됩니다.",
-    "emptyForyou": "아직 보관된 추천이 없습니다",
-    "emptyForyouText": "나와 관련된 추천이 이유와 함께 여기에 보관됩니다.",
-    "foryouOff": "'추천 보관'이 꺼져 있습니다",
-    "foryouOffText": "'설정 › 추천'에서 켤 수 있습니다.",
-    "failed": "추천을 불러올 수 없습니다.",
-    "retry": "다시 시도",
-    "today": "오늘",
-    "yesterday": "어제"
   },
   "reasons": {
     "chip": {
@@ -626,20 +619,7 @@
     "new": "읽은 기록과 아직 관련이 없어 최신순으로 추천합니다: {what}"
   },
   "modelbar": {
-    "open": "모델 및 생각",
-    "thinking": "생각",
-    "levels": {
-      "auto": "자동",
-      "off": "끄기",
-      "standard": "표준",
-      "deep": "깊게"
-    },
-    "levelHints": {
-      "auto": "언제 생각할지 Mibo가 정합니다",
-      "off": "바로 답변, 가장 빠름",
-      "standard": "답장 전에 잠시 생각합니다",
-      "deep": "깊이 생각하며 시간이 더 걸립니다"
-    },
+    "open": "모델",
     "model": "모델",
     "more": "더 많은 모델",
     "manage": "모델 관리…",
@@ -686,7 +666,6 @@
     "confirmOk": "그래도 보내기",
     "lostPictures": "새 모델은 사진을 읽지 못합니다. 채팅의 사진은 설명으로만 전달됩니다.",
     "lostTools": "새 모델은 도구를 지원하지 않습니다. 브라우저와 컴퓨터 조작을 사용할 수 없습니다.",
-    "lostThinking": "새 모델은 추론을 지원하지 않습니다. 생각 설정이 더 이상 적용되지 않습니다.",
     "noBalanceChat": "이 서비스 계정의 잔액이나 무료 한도가 남아 있지 않아 답장이 오지 않았습니다.",
     "topUp": "콘솔에서 충전",
     "errors": {
@@ -714,7 +693,7 @@
     "instead": {
       "tools": "Mibo가 직접 웹을 검색해 결과를 모델에 전달합니다. 브라우저와 컴퓨터 조작은 사용할 수 없습니다.",
       "pictures": "사진은 모델에 보내지 않고 설명만 보냅니다.",
-      "thinking": "메시지 입력란 옆에 생각 설정이 표시되지 않습니다."
+      "thinking": "답변을 깊은 사고 없이 작성합니다."
     },
     "unstable": "확인 결과가 일정하지 않았습니다. 실패하면 지원하지 않는 것으로 처리합니다.",
     "alwaysThinks": "이 모델은 항상 추론하며 끌 수 없습니다.",
@@ -752,17 +731,7 @@
       "memory": "기억",
       "summary": "대화 요약",
       "recent": "최근 대화"
-    },
-    "compactNow": "지금 요약",
-    "compacting": "요약하는 중…",
-    "compactNone": "요약할 이전 대화가 아직 없습니다",
-    "compactFailed": "요약하지 못했습니다. 잠시 후 다시 시도하세요.",
-    "compactCut": "요약하지 못해 이전 메시지를 컨텍스트에서 제외했습니다. 지난 대화 검색으로 계속 찾을 수 있습니다.",
-    "clearContext": "컨텍스트 비우기",
-    "clearTitle": "이 대화의 컨텍스트를 비울까요?",
-    "clearText": "비우면 모델이 이전 대화를 더 이상 참고하지 않습니다. 채팅 기록과 기억은 그대로 유지됩니다.",
-    "clearOk": "비우기",
-    "clearFailed": "컨텍스트를 비우지 못했습니다. 다시 시도하세요."
+    }
   },
   "onboard": {
     "steps": [
@@ -796,7 +765,7 @@
     "add": "추가",
     "chosenTopics_zero": "아직 없음",
     "chosenTopics_other": "{count}개 선택함",
-    "connectLater": "공개된 웹 페이지를 직접 읽고 발췌한 내용을 선택한 모델에 보낼게. 설정 › 외출에서 바꿀 수 있어.",
+    "connectLater": "공개된 웹 페이지를 직접 읽고 발췌한 내용을 선택한 모델에 보낼게. 바꾸거나 끄려면 채팅에서 말해 줘.",
     "findsSaying": "벌써 몇 가지를 찾았어. 어떤 게 너에게 맞는지 보자.",
     "findsLooking": "네가 고른 주제로 찾는 중이야. 잠깐만 기다려 줘.",
     "findsWait": "최대 30초가 걸립니다.",
@@ -875,7 +844,6 @@
     "shot": "스크린샷으로 질문",
     "wonder": "주제 둘러보기",
     "browser": "브라우저 열기",
-    "today": "추천",
     "settings": "설정",
     "noWonder": "주제 둘러보기가 꺼져 있습니다",
     "shotName": "스크린샷.png"
@@ -902,13 +870,9 @@
     "browser": "브라우저 조작",
     "computer": "컴퓨터 조작",
     "computerHint": "다른 프로그램에서 또는 명령으로",
-    "schedule": "예약 작업",
-    "scheduleHint": "정해진 시간에 또는 주기적으로",
-    "schedulePlaceholder": "시간과 할 일을 입력하세요. 예: 매일 아침 8시에 기술 뉴스 요약",
     "find": "추천 하나 가져오기",
     "wonder": "알아보러 가기…",
     "wonderHint": "지정한 주제를 지금 바로 알아보러 나갑니다",
-    "memory": "기억하는 내용",
     "back": "뒤로",
     "remove": "{what} 제거",
     "wonderPlaceholder": "무엇을 알아볼까요? 몇 단어로 입력하세요",
@@ -916,7 +880,7 @@
     "wonderGone": "{what}을(를) 알아보러 나갔습니다. 결과는 여기에 표시됩니다.",
     "wonderOff": "외출이 꺼져 있습니다. {what}을(를) 기록했으며 외출을 켜면 알아봅니다.",
     "walkWhy": {
-      "walks_off": "외출이 꺼져 있습니다. 설정에서 켤 수 있습니다",
+      "walks_off": "외출이 꺼져 있습니다. 채팅에서 켤 수 있습니다",
       "no_browser": "Edge 또는 Chrome이 필요합니다",
       "no_driver": "Playwright 구성 요소가 필요합니다"
     },
@@ -950,7 +914,7 @@
     "next": "다음 {next}",
     "undo": "실행 취소",
     "undone": "실행 취소함",
-    "undoGone": "더 이상 실행 취소할 수 없습니다. 설정 › 예약 작업에서 변경하세요.",
+    "undoGone": "더 이상 실행 취소할 수 없습니다. 채팅에서 변경할 수 있습니다.",
     "offerTitle": "예약 작업 만들기: {title}",
     "offerRequest": "실행 내용",
     "offerLine": "알림 내용",
@@ -962,7 +926,7 @@
     "browser": "앱 브라우저의 페이지에서 작업할 수 있습니다. 보내기, 게시, 구매는 여전히 확인이 필요합니다.",
     "yes": "만들기",
     "no": "만들지 않음",
-    "made": "만들었습니다. 설정 › 예약 작업에서 보고 변경할 수 있습니다.",
+    "made": "만들었습니다. 채팅에서 보고 변경할 수 있습니다.",
     "notMade": "만들지 않았습니다.",
     "gone": "이 카드는 더 이상 유효하지 않습니다.",
     "proposals": "이번 실행에서는 하지 않았습니다. 다음 작업은 확인이 필요합니다:",
@@ -996,7 +960,21 @@
     "widens": "이 변경은 캐릭터의 권한을 넓힙니다. 채팅에서 확인하면 적용됩니다.",
     "on": "켬",
     "off": "끔",
-    "keep": "이 문장을 확인 생략 규칙으로 저장할까요? “{value}”"
+    "keep": "이 문장을 확인 생략 규칙으로 저장할까요? “{value}”",
+    "areas": {
+      "recs": "추천",
+      "walks": "외출",
+      "memory": "기억"
+    },
+    "items": {
+      "recsKept": "추천 보관",
+      "platforms": "플랫폼",
+      "walksOn": "자동 외출",
+      "walksCount": "하루 외출 횟수",
+      "memoryOn": "저장된 기억 사용",
+      "memoryChats": "이전 대화 참고",
+      "memoryHealth": "건강 정보 저장"
+    }
   },
   "setup": {
     "title": "설정",
@@ -1006,16 +984,12 @@
       "model": "모델",
       "connect": "연결",
       "language": "언어",
-      "recs": "추천",
-      "walks": "외출",
-      "memory": "기억",
       "privacy": "개인 정보",
       "shell": "파일 및 명령",
       "programs": "다른 프로그램",
       "abilities": "스킬 및 커넥터",
       "skills": "스킬",
       "tools": "커넥터",
-      "schedule": "예약 작업",
       "device": "이 컴퓨터",
       "about": "정보"
     },
@@ -1068,27 +1042,6 @@
       "update_badsig": "이 릴리스의 서명이 유효하지 않아 아무것도 설치하지 않았습니다.",
       "update_blocked": "Windows 보호 기능(스마트 앱 컨트롤 또는 바이러스 백신)이 설치 프로그램을 차단했습니다. 바뀐 것은 없습니다. 릴리스 페이지에서 설치 프로그램을 다운로드해 실행하거나 Windows 보안에서 허용하세요.",
       "update_failed": "설치 프로그램을 시작할 수 없었습니다. 바뀐 것은 없습니다. 릴리스 페이지에서 다운로드하세요."
-    }
-  },
-  "setup_character": {
-    "colors": "Mibo의 색상",
-    "accent": "주 색상",
-    "shell": "외피",
-    "own": "사용자 지정",
-    "ownHue": {
-      "accent": "주 색상의 사용자 지정 색조",
-      "shell": "외피의 사용자 지정 색조"
-    },
-    "presets": {
-      "sky": "하늘색",
-      "cyan": "청록색",
-      "mint": "민트",
-      "indigo": "남색",
-      "grey": "쿨 그레이"
-    },
-    "errors": {
-      "invalid_accent": "그 색상은 사용할 수 없습니다. 차가운 색을 고르세요.",
-      "invalid_shell": "그 색상은 사용할 수 없습니다. 옅은 색이나 쿨 그레이를 고르세요."
     }
   },
   "setup_device": {
@@ -1185,94 +1138,6 @@
     },
     "display": "표시 언어",
     "displayText": "앱의 화면, 메뉴, 메시지에 쓰이는 언어입니다. 바로 바뀝니다."
-  },
-  "setup_memory": {
-    "groups": [
-      "나에 대해",
-      "취향",
-      "싫어하는 것",
-      "요즘",
-      "계획"
-    ],
-    "deleted": "삭제됨",
-    "deletedHint": "새 버전으로 대체된 것, 더 이상 사실이 아닌 것, 다시 쓰기 전의 것은 30일 동안 여기에 남아 되돌릴 수 있습니다. 잊은 것은 여기에 없으며 되돌릴 수 없습니다.",
-    "full": "기억이 가득 찼습니다. 항목을 삭제하면 새 기억을 저장할 수 있습니다.",
-    "background": "백그라운드 기억({n})",
-    "backgroundHint": "여전히 사실이지만 모든 답변에 포함되지는 않으며, 언급될 때 읽습니다. 기억이 많아지면 덜 언급된 항목이 이곳으로 옮겨지며 삭제되지 않습니다.",
-    "toFront": "되돌리기",
-    "why": {
-      "replaced": "새 버전으로 대체됨",
-      "ended": "더 이상 사실이 아님",
-      "edited": "다시 쓰기 전",
-      "crowded": "취향이 가득 차 덜 언급된 항목"
-    },
-    "none": "아직 나에 대한 기억이 없습니다. 채팅하면서 캐릭터가 말한 내용을 기록합니다.",
-    "edit": "다시 쓰기",
-    "editLabel": "이 항목 다시 쓰기",
-    "save": "저장",
-    "cancel": "취소",
-    "forget": "잊기",
-    "forgetAsk": "이것을 잊을까요?",
-    "forgetText": "기억과 선호 설정에서 삭제되며 되돌릴 수 없습니다. 대화 기록은 기본적으로 유지됩니다.",
-    "restore": "되돌리기",
-    "until": "{from}~{to}",
-    "allTitle": "모두 잊기",
-    "allText": "캐릭터가 나에 대해 기억하는 모든 것과 취향에 담긴 해당 내용이 삭제됩니다. 채팅은 남으며, 채팅은 채팅 안에서 잊으세요.",
-    "allAsk": "나에 대한 모든 것을 잊을까요?",
-    "allAskText": "모든 항목과 삭제된 내용이 사라지며 되돌릴 수 없습니다.",
-    "errors": {
-      "activity_unavailable": "캐릭터가 지금 응답할 수 없습니다. 잠시 후 다시 시도하세요.",
-      "activity_changed": "이 항목이 변경되어 다시 읽었습니다.",
-      "activity_restore_gone": "이 항목은 더 이상 되돌릴 수 없습니다.",
-      "memory_secret": "저장하지 않았습니다. 신분증 번호, 카드 번호, 비밀번호, 인증 코드는 저장하지 않습니다.",
-      "memory_not_instructions": "저장하지 않았습니다. 지시로 보이는 내용입니다.",
-      "memory_paused": "기억이 일시 중지되어 있습니다. '저장된 기억 사용'을 켜면 추가할 수 있습니다.",
-      "memory_health_off": "저장하지 않았습니다. 건강 정보는 저장하지 않도록 설정되어 있습니다.",
-      "memory_full": "저장하지 않았습니다. 기억이 가득 찼습니다. 항목을 삭제하면 추가할 수 있습니다.",
-      "memory_too_long": "저장하지 않았습니다. {max}자를 넘습니다. 줄이면 저장할 수 있습니다.",
-      "memory_undo_expired": "30일이 지난 업데이트는 실행 취소할 수 없습니다. 설정 › 기억에서 항목을 바꾸세요.",
-      "no_window": "파일은 앱 창에서만 저장할 수 있습니다."
-    },
-    "onTitle": "저장된 기억 사용",
-    "onText": "켜면 캐릭터가 답장할 때 저장된 기억을 참고하고 대화에서 새 내용을 기록합니다. 끄면 기억을 사용하거나 추가하지 않으며, 기존 항목은 유지됩니다.",
-    "chatsTitle": "이전 대화 참고",
-    "chatsText": "켜면 캐릭터가 답장할 때 이전 대화를 검색할 수 있습니다. 대화 기록은 해당 대화를 삭제할 때까지 보관됩니다. 끄면 검색하지 않으며, 기록은 삭제되지 않습니다.",
-    "healthTitle": "건강 정보 저장",
-    "healthText": "알레르기, 질환, 복용 약 등. 기본으로 켜져 있어 캐릭터가 먹을 수 없거나 피해야 할 것을 피할 수 있습니다. 끄면 이런 정보를 저장하지 않으며, 이미 저장된 항목도 답장에 사용하지 않습니다.",
-    "kept": "{day} 기록",
-    "saidOpen": "원문 보기",
-    "saidClose": "원문 닫기",
-    "saidNone": "원문이 대화 기록에 더 이상 없습니다.",
-    "add": "추가",
-    "addLabel": "기억 추가",
-    "addPlaceholder": "예: 망고 알레르기, 주말마다 등산",
-    "moreTitle": "내보내기 및 가져오기",
-    "exportTitle": "내보내기",
-    "exportText": "여전히 유효한 기억을 모두 파일로 저장합니다.",
-    "exportSaved": "저장했습니다.",
-    "importTitle": "다른 어시스턴트에서 가져오기",
-    "importText": "다른 AI 어시스턴트가 내보낸 기억 목록을 한 줄에 한 항목씩 붙여 넣으세요. 읽은 뒤 항목별로 확인하며, 선택한 항목만 저장합니다. 내용은 정보로만 저장되며 지시로 실행되지 않습니다.",
-    "importLabel": "다른 어시스턴트의 기억 목록",
-    "importRead": "읽기",
-    "importKeep": "선택 항목 저장({count})",
-    "importNone": "가져올 항목을 찾지 못했습니다.",
-    "importDone": "{count}개를 가져왔습니다.",
-    "forgetChats": "이 항목을 언급한 문장을 대화 기록에서도 삭제",
-    "talkTitle": "요약",
-    "talkText": "캐릭터가 당신이 한 말로 정리한 대화 요약과 최근 주제입니다. 모든 답장에서 참고합니다. 다시 쓰거나 비울 수 있습니다.",
-    "topicsTitle": "최근 주제",
-    "notesTitle": "캐릭터의 메모",
-    "notesText": "추천과 외출을 위해 캐릭터가 당신에 대해 쓴 메모입니다. 다시 쓰거나 비울 수 있습니다.",
-    "hintsTitle": "한 번만 말한 것",
-    "hintsText": "한 번만 말한 취향입니다. 다시 말하면 기억으로 저장되고, 60일 동안 다시 말하지 않으면 삭제됩니다.",
-    "clear": "비우기",
-    "refused": {
-      "secret": "신분증 번호, 카드 번호, 비밀번호 또는 인증 코드가 포함되어 저장하지 않음",
-      "not_instructions": "지시로 보이는 내용이라 저장하지 않음",
-      "kept": "이미 기억에 있음",
-      "health_off": "건강 정보는 저장하지 않도록 설정됨",
-      "too_long": "200자를 넘어 저장하지 않음"
-    }
   },
   "setup_model": {
     "sendsTo": "연결 후 웹페이지 텍스트, 창 이미지, 파일 내용이 {host}(으)로 전송되어 처리됩니다.",
@@ -1553,7 +1418,9 @@
     "forgetText": "저장된 조작 방법, 학습한 검색 방법, 백그라운드 읽기, 모든 ‘다시 묻지 않기’ 설정이 삭제됩니다.",
     "errors": {
       "quiet_invalid": "스위치를 변경하지 못했습니다. 새로 고친 후 다시 시도하세요.",
-      "remarks_invalid": "저장되지 않았습니다. 새로 고친 후 다시 시도하세요."
+      "remarks_invalid": "저장되지 않았습니다. 새로 고친 후 다시 시도하세요.",
+      "search_key": "서비스에서 이 키를 받아들이지 않았습니다. 확인한 뒤 다시 입력하세요.",
+      "search_invalid": "이 값은 허용되지 않았습니다. 새로 고친 후 다시 시도하세요."
     },
     "permitsFold": "사이트 권한",
     "permitsNone": "사이트에서 카메라, 마이크, 위치 등을 요청했을 때의 선택이 여기에 표시됩니다.",
@@ -1564,7 +1431,16 @@
     "standingTitle": "확인 생략 규칙",
     "standingText": "채팅에서 앞으로 어떤 종류의 작업은 확인하지 않아도 된다고 말하면, 그 문장이 그대로 규칙으로 저장되어 자동 검토에 참고됩니다. 결제, 복구할 수 없는 삭제, 계정과 비밀번호 관련 작업은 계속 매번 확인합니다. 규칙을 삭제하면 다시 확인합니다.",
     "standingNone": "아직 규칙이 없습니다.",
-    "standingRemove": "규칙 삭제: {text}"
+    "standingRemove": "규칙 삭제: {text}",
+    "searchTitle": "웹 검색",
+    "searchUsing": "사용 중",
+    "searchKeyless": "키 없는 검색",
+    "searchApi": "검색 서비스",
+    "searchKey": "API 키",
+    "searchSave": "확인 후 저장",
+    "searchChecking": "확인 중",
+    "searchRemove": "키 삭제",
+    "searchGet": "{name}에서 키 받기"
   },
   "setup_programs": {
     "hint": "채팅에서 요청하면 캐릭터가 허용한 프로그램의 창을 살펴보거나 조작합니다. 예: 메모장에 글쓰기, 계산기로 계산하기.",
@@ -1668,220 +1544,6 @@
     "blockHint": "단어 추가(예: 프로그램 이름)",
     "blockAdd": "추가",
     "unblock": "{word} 제거"
-  },
-  "setup_recs": {
-    "keptName": "추천 보관",
-    "keptText": "켜면 캐릭터가 사용자와 관련된 콘텐츠를 '추천'에 보관하고, 사용자와 관련된 이유를 함께 적습니다. 먼저 보내지는 않습니다.",
-    "tasteTitle": "추천 선호도",
-    "topics": "주제",
-    "addTopic": "주제 추가",
-    "platforms": "플랫폼",
-    "more": "더 보기",
-    "platformNote": "자물쇠가 있는 플랫폼은 로그인하면 내 피드에서 읽습니다. 처음 고를 때 한 번 확인합니다.",
-    "platformGo": "연결 열기",
-    "platformLocked": "로그인 후 읽음",
-    "feedNotice": {
-      "title": "선택한 플랫폼에서 내 피드를 읽을까요?",
-      "text": "자물쇠가 있는 플랫폼에 내장 브라우저로 로그인하면, 캐릭터가 백그라운드에서 그 플랫폼의 내 피드를 읽고 추천을 골라 옵니다. 읽기만 하며 게시나 좋아요 같은 다른 동작은 하지 않습니다. 하루 최대 24회, 인증이 나타나면 중지합니다.",
-      "warn": "이 사이트들의 약관은 자동 읽기를 금지할 수 있으며, 계정에 인증이 요구되거나 제한될 수 있습니다.",
-      "stop": "중지하려면 연결에서 사이트별로 끄거나 캐릭터에게 말하세요.",
-      "agree": "동의",
-      "decline": "나중에"
-    },
-    "remembered": "기억한 선호({count})",
-    "rememberedNone": "아직 없습니다. 추천을 열거나 건너뛰거나 채팅에서 취향을 말하면 여기에 표시됩니다.",
-    "takesRow": "자주 연 것: {name}",
-    "passesRow": "자주 건너뜀: {name}",
-    "learnedOff": "{name} 반영 안 함",
-    "kind": {
-      "video": "동영상",
-      "text": "기사",
-      "page": "웹 페이지"
-    },
-    "leanedRow": {
-      "0": "반영 안 함: {name}",
-      "1": "더 많이: {name}",
-      "-1": "더 적게: {name}"
-    },
-    "like": "좋아함: {topic}",
-    "avoid": "관심 없음: {topic}",
-    "hidden": "제외: {name}",
-    "form": {
-      "short": "짧은 것",
-      "long": "긴 것",
-      "video": "동영상",
-      "text": "기사"
-    },
-    "formRow": "형식: {parts}",
-    "saidOff": "{what} 삭제",
-    "wish": "요즘 보고 싶은 것: {topic}({day}까지)",
-    "reset": "선호도 초기화",
-    "resetAsk": "추천 선호도를 초기화할까요?",
-    "resetText": "사용 기록에서 배운 내용, 설정한 비중, 채팅에서 언급한 내용이 지워집니다. 주제와 플랫폼은 유지됩니다. 이 작업은 되돌릴 수 없습니다.",
-    "resetOk": "초기화",
-    "week": "이번 주에 {shown}개를 추천했고 {opened}개를 열었습니다.",
-    "weekNone": "이번 주에는 아직 추천이 없습니다.",
-    "errors": {
-      "profile_invalid": "그 값은 받아들여지지 않았습니다. 새로 고친 후 다시 시도하세요.",
-      "feed_topics": "그 주제는 받아들여지지 않았습니다.",
-      "feed_platforms": "그 플랫폼은 받아들여지지 않았습니다."
-    },
-    "listSep": ", "
-  },
-  "setup_walks": {
-    "hint": "캐릭터는 공개된 웹 페이지를 직접 읽고, 발췌한 내용을 선택한 모델에 보냅니다.",
-    "moreTitle": "추가 설정",
-    "onName": "자동 외출",
-    "offText": "꺼져 있습니다. 채팅에서 요청하는 조사도 사용할 수 없습니다.",
-    "walksName": "하루 외출 횟수",
-    "avoid": "방문하지 않을 사이트",
-    "favour": "우선 방문할 사이트",
-    "addSite": "예: example.com",
-    "siteOff": "{site} 제거",
-    "recordTitle": "외출 기록",
-    "recordNone": "아직 외출 기록이 없습니다.",
-    "noTopic": "인기 콘텐츠",
-    "asked": "요청: {topic}",
-    "sums": "읽음 {read} · 가져옴 {kept}",
-    "missed": "{site}: {why}",
-    "lists": "찾아본 출처",
-    "read": "읽은 페이지",
-    "skipped": "읽지 못한 페이지",
-    "kept": "가져옴",
-    "found": "결과 {count}개",
-    "web": "웹 검색",
-    "intent": {
-      "web": "검색",
-      "search": "사이트 내 검색",
-      "hot": "인기"
-    },
-    "why": {
-      "robots": "사이트가 프로그램 접근을 허용하지 않음",
-      "sign_in": "로그인 필요",
-      "verification": "사람 확인 필요",
-      "paywall": "유료 구독 필요",
-      "dead": "페이지 없음",
-      "error": "열 수 없음",
-      "unread": "본문을 읽을 수 없음",
-      "none": "결과 없음"
-    },
-    "state": {
-      "out": "외출 중",
-      "outAt": "외출 중 · {where}",
-      "asleep": "휴식 시간입니다. 끝나면 외출을 다시 시작합니다.",
-      "limit": "오늘 외출 {today}회. 오늘 횟수를 모두 사용했으며 내일 다시 시작합니다.",
-      "soon": "곧 외출",
-      "next": "다음 외출: {time}",
-      "today": "오늘 외출 {today}회",
-      "no_browser": "Edge 또는 Chrome을 찾을 수 없어 외출할 수 없습니다.",
-      "no_driver": "Playwright 구성 요소가 없어 외출할 수 없습니다. Mibo를 다시 설치하세요.",
-      "no_model": "모델을 연결하면 외출할 수 있습니다."
-    },
-    "searchTitle": "웹 검색",
-    "searchUsing": "사용 중",
-    "searchKeyless": "키 없는 검색",
-    "searchApi": "검색 서비스",
-    "searchKey": "API 키",
-    "searchSave": "확인 후 저장",
-    "searchChecking": "확인 중",
-    "searchRemove": "키 삭제",
-    "searchGet": "{name}에서 키 받기",
-    "sep": " · ",
-    "listSep": "; ",
-    "errors": {
-      "walks_invalid": "이 값은 허용되지 않았습니다. 새로 고친 후 다시 시도하세요.",
-      "walks_site": "사이트를 인식할 수 없습니다. 주소나 도메인을 입력하세요(예: example.com).",
-      "walks_search_key": "서비스에서 이 키를 받아들이지 않았습니다. 확인한 뒤 다시 입력하세요."
-    }
-  },
-  "setup_schedule": {
-    "hint": "정해진 시간의 알림, 주기적으로 하는 작업, 조건이 충족될 때의 알림입니다. 채팅에서 “매일 아침 8시에 IT 뉴스 요약해 줘”처럼 요청하거나 여기에서 추가하세요.",
-    "add": "예약 작업 추가",
-    "empty": "아직 예약 작업이 없습니다.",
-    "limitsTitle": "실행 방식",
-    "limits": "동시에 최대 {active}개까지 켤 수 있으며, 가장 짧은 간격은 {floor}분입니다. 모델을 사용하는 작업은 합쳐서 하루 최대 {day}회(현재 약 {now}회) 실행됩니다. 실행할 때마다 모델을 사용하며 월 사용 한도에 포함되고, 한도에 도달하면 중지됩니다. 실행은 아무도 지켜보지 않으므로 읽기만 하며, 보내기, 게시, 구매 등은 결과 아래에 나열되어 사용자가 확인합니다. 앱이 닫혀 있는 동안 놓친 시간은 다음에 열 때 한 번 실행됩니다.",
-    "zone": "시간대: {zone}",
-    "kinds": {
-      "remind": "알림",
-      "task": "작업",
-      "watch": "조건 확인"
-    },
-    "kindHelp": {
-      "remind": "시간이 되면 한 줄을 표시하며, 모델을 사용하지 않습니다.",
-      "task": "매번 하는 작업입니다(검색 후 요약 등).",
-      "watch": "주기적으로 조건을 확인하고, 충족될 때만 알려 줍니다."
-    },
-    "name": "이름",
-    "namePlaceholder": "예: IT 뉴스 요약",
-    "kind": "종류",
-    "request": {
-      "remind": "알림 내용",
-      "task": "매번 할 일",
-      "watch": "확인할 내용"
-    },
-    "requestPlaceholder": {
-      "remind": "예: 오후 3시 회의",
-      "task": "예: IT 뉴스를 다섯 가지로 요약",
-      "watch": "예: 제조사 사이트의 특정 제품 가격"
-    },
-    "condition": "조건",
-    "conditionPlaceholder": "예: 3000 미만",
-    "when": "시간",
-    "whenPlaceholder": "예(영어로 입력): weekdays at 8:30, tomorrow at 3 pm, every 2 hours",
-    "whenUnread": "시간을 읽을 수 없습니다. “daily at 8:00”처럼 영어로 입력하세요.",
-    "acts": "앱 브라우저에서 작업 허용",
-    "actsText": "실행 중에 앱 브라우저의 페이지에서 작업할 수 있습니다. 보내기, 게시, 구매는 여전히 확인이 필요합니다.",
-    "save": "저장",
-    "cancel": "취소",
-    "next": "다음: {next}",
-    "paused": "일시 중지됨",
-    "finished": "종료됨",
-    "offer": "채팅에서 답변을 기다리는 중",
-    "running": "실행 중",
-    "retry": "{at}에 다시 시도",
-    "browserBadge": "브라우저에서 작업",
-    "scopeLine": "매 실행: {what}",
-    "scopeActs": {
-      "send": "메시지 보내기",
-      "post": "게시",
-      "comment": "댓글",
-      "like": "좋아요"
-    },
-    "last": "마지막: {at} · {state}",
-    "never": "아직 실행 안 됨",
-    "runNow": "지금 실행",
-    "edit": "편집",
-    "remove": "삭제",
-    "removeAsk": "예약 작업 “{title}”을(를) 삭제할까요?",
-    "removeText": "작업과 실행 기록이 삭제되며 되돌릴 수 없습니다.",
-    "on": "{title} 켜기",
-    "record_zero": "실행 기록",
-    "record_other": "실행 기록(최근 {count}회)",
-    "recordNone": "아직 실행 기록이 없습니다.",
-    "states": {
-      "done": "완료",
-      "quiet": "조건 미충족",
-      "failed": "완료되지 않음",
-      "retry": "완료되지 않음, 다시 시도함",
-      "stopped": "사용 한도 도달, 실행 안 함"
-    },
-    "byHand": "수동 실행",
-    "due": "예정 {due}",
-    "missed": "{n}회 더 놓침",
-    "tokens": "토큰 {n}개",
-    "cost": "${c}",
-    "costUnknown": "비용 알 수 없음",
-    "proposals": "확인할 작업 {n}개",
-    "errors": {
-      "schedule_invalid": "이름과 할 일을 입력하세요.",
-      "schedule_when_unclear": "시간을 읽을 수 없습니다. “daily at 8:00”처럼 영어로 입력하세요.",
-      "schedule_past": "그 시간은 이미 지났습니다.",
-      "schedule_too_often": "가장 짧은 간격은 30분입니다.",
-      "schedule_no_time": "그 규칙으로는 다음 실행 시간이 없습니다.",
-      "schedule_too_many": "켤 수 있는 작업 수가 최대입니다. 먼저 일부를 일시 중지하거나 삭제하세요.",
-      "schedule_day_full": "모델을 사용하는 작업은 합쳐서 하루 최대 48회 실행됩니다. 더 느린 간격을 선택하세요.",
-      "schedule_gone": "그 작업은 더 이상 없습니다."
-    }
   },
   "setup_shell": {
     "hint": "요청할 때 캐릭터가 명령으로 이 컴퓨터의 파일을 살펴보고 정리하도록 합니다.",
