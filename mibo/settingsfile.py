@@ -94,14 +94,10 @@ class Settings(BaseModel):
 
     # ---- memory -------------------------------------------------------------------------------------
     MEMORY_FILE: str | None = Field(None, description="The facts file under the runtime folder. Blank = memory.json")
-    MEMORY_MAX_PER_CONVERSATION: int | None = Field(None, description="Facts each chat keeps. Blank = 50")
-    MEMORY_TIDY_EVERY: int | None = Field(None, description=(
-        "Notes since the last consolidation that start one; 0 turns memory calls off. Blank = 8"))
     MEMORY_CALLS_PER_DAY: int | None = Field(None, description="Consolidation calls a day; 0 turns them off. Blank = 40")
-    MEMORY_EPISODES_MAX: int | None = Field(None, description="Events kept per chat. Blank = 120")
     MEMORY_KEEP_RECENT: bool | None = Field(None, description="Keep each chat's recent messages for 72 hours. Blank = true")
-    MEMORY_LOG_DAYS: int | None = Field(None, description=(
-        "Days each chat's record is kept; 0 keeps none. Blank = 30"))
+    MEMORY_LOG: bool | None = Field(None, description=(
+        "Keep each chat's record for as long as the chat is kept; false keeps none. Blank = true"))
 
     # ---- pictures -----------------------------------------------------------------------------------
     VISION_MODEL: str | None = Field(None, description=(
@@ -126,6 +122,10 @@ class Settings(BaseModel):
 
 
 FIELDS = frozenset(Settings.model_fields)
+#: Settings that did nothing and are gone: never reported as unknown, and dropped from the file on its next write.
+RETIRED = frozenset({"MEMORY_MAX_PER_CONVERSATION", "MEMORY_TIDY_EVERY", "MEMORY_EPISODES_MAX"})
+#: MEMORY_LOG's name while it was a number of days: 0 kept no record, any other number kept one.
+OLD_LOG = "MEMORY_LOG_DAYS"
 #: The settings that are keys: read back from the credential store with the rest.
 KEYS = tuple(name for name in Settings.model_fields if SECRET.search(name))
 
@@ -174,6 +174,8 @@ def write(home, changes: dict) -> None:
     with _lock(home):
         move_in(home)
         raw = _read(home, set_aside=True)
+        for name in RETIRED:
+            raw.pop(name, None)
         for name, value in changes.items():
             value = "" if value is None else value
             if SECRET.search(name):
@@ -211,7 +213,7 @@ def move_in(home: Path) -> None:
         old.unlink(missing_ok=True)
         return
     before = path(home).read_text(encoding="utf-8") if path(home).is_file() else None
-    merged = {**raw, **{name: _fitting(name, value) for name, value in moved.items()}}
+    merged = _renamed({**raw, **{name: _fitting(name, value) for name, value in moved.items()}})
     secret = {name: str(value) for name, value in merged.items() if SECRET.search(name)}
     kept = {name: value for name, value in merged.items() if name not in secret}
     secretstore.put_many(home, secret)
@@ -262,7 +264,7 @@ def _read(home: Path, *, set_aside: bool = False) -> dict:
     except (OSError, ValueError):
         data = None
     if isinstance(data, dict):
-        return data
+        return _renamed(data)
     if set_aside:
         path(home).replace(path(home).with_name(FILE + ".unreadable"))
         logger.warning("[Agent] %s was not a JSON object; it is kept as %s.unreadable", FILE, FILE)
@@ -270,6 +272,14 @@ def _read(home: Path, *, set_aside: bool = False) -> dict:
         _told.add((home, "unreadable", FILE))
         logger.warning("[Agent] %s is not a JSON object; the defaults stand until it is fixed", FILE)
     return {}
+
+
+def _renamed(raw: dict) -> dict:
+    """`raw` with OLD_LOG read as MEMORY_LOG, so a file from before reads as it did and takes the new name on its
+    next write; MEMORY_LOG wins where both are set."""
+    if OLD_LOG in raw:
+        raw.setdefault("MEMORY_LOG", str(raw.pop(OLD_LOG)).strip() not in ("0", "0.0"))
+    return raw
 
 
 def _check(raw: dict) -> tuple[list[str], list[str]]:
@@ -280,7 +290,7 @@ def _check(raw: dict) -> tuple[list[str], list[str]]:
         invalid: list[str] = []
     except ValidationError as error:
         invalid = sorted({str(problem["loc"][0]) for problem in error.errors()})
-    return invalid, sorted(name for name in raw if name not in FIELDS)
+    return invalid, sorted(name for name in raw if name not in FIELDS | RETIRED)
 
 
 def _tell(home: Path, invalid: list[str], unknown: list[str]) -> None:

@@ -238,10 +238,11 @@ class PromptBuilder:
         left = room - day.least - context.text_tokens(_TURN_CONTEXT_OPEN + follow_up_note + not_kept + past
                                                       + blind_note + choices + gap + clock + "\n\n" * 4)
         # What it knows of the one person, kept in one store that every chat reads (person.py); none while paused
-        # or in a 无痕对话.
-        memory_blocks, placed = (self._person_block(pkey, last_user, left) if self.person_store.on and not private
-                                 else ("", []))
-        self._remember_recalled(pkey, placed)
+        # or in a 无痕对话. Its frame sends the model to search_past_chats for the rest where the turn offers it.
+        from . import catalog, pastchats
+        search = (not follow_up and self._searches_itself()
+                  and pastchats.NAME in {t["function"]["name"] for t in catalog.definitions(self._tools_off())})
+        memory_blocks = (self._person_block(last_user, left, search) if self.person_store.on and not private else "")
         left -= context.text_tokens(memory_blocks)
         left += day.least
         day = day.fill(left)

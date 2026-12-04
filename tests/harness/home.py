@@ -3,9 +3,19 @@ after a restart, so what a turn left behind is found wherever the app put it."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from harness.app import App
+
+# storage.atomic_write_text's temporary file, .<name>.<8 random>.tmp, which becomes its final file whole: a writer
+# that outlives the app's stop (a taste refit's timer) may remove it, or still hold it, while a scan reads it.
+WRITING = re.compile(r"\..+\.[a-z0-9_]{8}\.tmp")
+
+
+def files(root: Path) -> list[Path]:
+    """Every file under `root` as a floor reads it back, but an atomic write's temporary file (WRITING)."""
+    return [path for path in sorted(root.rglob("*")) if path.is_file() and not WRITING.fullmatch(path.name)]
 
 
 def forms(words: str) -> list[bytes]:
@@ -16,9 +26,7 @@ def forms(words: str) -> list[bytes]:
 def holding(root: Path, words) -> dict[str, list[str]]:
     """{words: the files under `root` that hold them}, each file read whole as bytes."""
     found: dict[str, list[str]] = {w: [] for w in words}
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
+    for path in files(root):
         data = path.read_bytes()
         for w in words:
             if any(form in data for form in forms(w)):

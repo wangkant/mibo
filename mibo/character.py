@@ -24,9 +24,10 @@ logger = logging.getLogger("agent")
 # Seconds between looks for a plan to ask after.
 FOLLOW_UP_EVERY_S = 600.0
 # What the memory view may do: to one thing the character knows of the person (forget_chats also takes it out of
-# the chats), to all of it, add one, set the two switches, and read another assistant's list pasted and keep from it.
+# the chats), to all of it, add one, set the switches, and read another assistant's list pasted and keep from it;
+# and 撤销 on a row of a 记忆已更新 line in a chat.
 PERSON_ACTIONS = ("forget", "forget_chats", "edit", "restore", "forget_all", "add", "settings",
-                  "import_preview", "import")
+                  "import_preview", "import", "undo", "talk", "forget_topic", "notes")
 
 
 class NotReady(RuntimeError):
@@ -45,6 +46,8 @@ class Character:
         #: chats(): the chats the page lists now, by conversation.
         self.chats = chats
         self.agent = None
+        #: The page's card for a question the character asks while it answers (cardwait.Card, set by chatroutes).
+        self.cards = None
         self.problem = ""
         self._stale = False
         # The follow-up loop of each event loop the page is served on (one, but for a page opened twice).
@@ -93,10 +96,22 @@ class Character:
         agent.roam = Roam(agent, home=self.home, runtime=paths.runtime_dir())
         agent._spawn(agent.roam.loop())     # stays home without ROAM_ENABLED, a browser or a model
         agent._spawn(agent.loop_memory())   # folds self-guard on MEMORY_CALLS_PER_DAY
-        # What a fold keeps is shown in the chat it came from, as one quiet 已记住 line (activity.js).
-        agent.saved_told = lambda conversation, items: self.said and self.said(
-            conversation, [{"type": "memory", "saved": items}])
+        # What a fold changes is shown in the chat it came from, as one quiet 记忆已更新 line (activity.js).
+        agent.saved_told = lambda conversation, update: self.said and self.said(
+            conversation, [{"type": "memory", **update}])
+        agent.ask_in_chat = self._ask_in_chat
         self.agent = agent
+        # What the change of person.json's format brought back is told once, in the main chat.
+        if self.chats:
+            agent._tell_migrated(chat_key(self.chats()[0])[1])
+
+    async def _ask_in_chat(self, conversation: str, card: dict, risk: str):
+        """A question the character's own code asks in the chat (a forget, memory.py), on the page's card: what
+        cardwait.Card.ask answers; None with no page."""
+        if self.cards is None:
+            return None
+        return await self.cards.ask(card, conversation, {code: card[code]["title"] for code in ("zh", "en")},
+                                    risk=risk)
 
     async def _ready(self):
         """The character, built again first when its settings changed and no turn is under way."""
@@ -173,8 +188,10 @@ class Character:
     def person_view(self) -> dict:
         """What it knows of the one person, for the memory view."""
         if self.agent is not None:
-            return personview.page_view(self.agent.person_store)
-        return personview.page_view(person.Person(self._runtime() / person.FILE))
+            return self.agent._person_page()
+        from . import profile
+        return personview.page_view(person.Person(self._runtime() / person.FILE),
+                                     profile.load(self._runtime(), False)["owner"])
 
     async def person_write(self, action: str, conversation: str, item: str, text: str,
                            payload: dict | None = None) -> dict:
@@ -195,7 +212,7 @@ class Character:
                 if refused:
                     raise ValueError(f"memory_{refused}")
             elif action == "settings":
-                agent._person_settings(payload.get("on"), payload.get("health"))
+                agent._person_settings(payload.get("on"), payload.get("health"), payload.get("chats"))
             elif action == "import":
                 extra["imported"] = agent._person_import(payload["lines"], key)
             elif action in ("forget", "forget_chats"):
@@ -210,9 +227,21 @@ class Character:
             elif action == "restore":
                 if agent._person_restore(item) is None:
                     raise ValueError("activity_changed")
+            elif action == "undo":
+                if not agent._person_undo(item, payload["row"]):
+                    raise ValueError("activity_changed")
+            elif action == "talk":
+                agent._person_talk(text)
+            elif action == "forget_topic":
+                if not agent._person_forget_topic(text):
+                    raise ValueError("activity_changed")
+            elif action == "notes":
+                agent._person_notes(text)
             else:
                 agent._person_forget_all()
-        return {**personview.page_view(agent.person_store), **extra}
+                # Every 记忆已更新, 已记住 and 参考了 row of the page's copies goes too.
+                extra["scrub"] = {"all": True}
+        return {**agent._person_page(), **extra}
 
     async def person_said(self, item: str) -> list[dict]:
         """The chat lines one kept item came from. ValueError("activity_changed") when it is gone."""
@@ -223,13 +252,15 @@ class Character:
         return lines
 
     def person_export(self, fmt: str) -> str:
-        """Everything kept that is still true, as JSON or Markdown."""
+        """Everything kept about them, as JSON or Markdown."""
         from datetime import timedelta, timezone
 
+        from . import profile
         from .textproc import _env_tz_offset
-        store = self.agent.person_store if self.agent is not None else person.Person(self._runtime() / person.FILE)
-        lang = self.agent.chat_lang if self.agent is not None else "en"
-        return personview.export(store, fmt, lang, time.time(), timezone(timedelta(hours=_env_tz_offset())))
+        if self.agent is not None:
+            return self.agent._person_export(fmt)
+        return personview.export(person.Person(self._runtime() / person.FILE), fmt, "en", time.time(),
+                                 timezone(timedelta(hours=_env_tz_offset())), profile.load(self._runtime(), False)["owner"])
 
     # ---- its day --------------------------------------------------------------
 

@@ -19,8 +19,14 @@ CODES = ("en", "zh", "zh-TW", "ja", "ko", "es", "fr", "de", "pt-BR", "ru")
 
 #: Keys every `Spec.replies` carries, and the placeholders in each.
 REPLY_KEYS = ("remember_what", "not_instructions", "noted", "forget_what",
-              "nothing_to_forget", "forgotten", "empty", "recall_head", "secret", "paused", "health_off",
-              "private")
+              "nothing_to_forget", "forgotten", "forget_kept", "empty", "recall_head", "secret", "paused",
+              "health_off", "private", "full", "too_long")
+
+# "Don't keep this" is read only as a whole clause of a message ([own choice]: no product documents how it reads one
+# said inside a message), so "不要记账了" or "I don't remember that" stay conversation. Where a clause starts and ends;
+# a verb-last language bounds its end alone.
+CLAUSE_START = r"(?:^|(?<=[,.;:!?，。；：！？、\n]))\s*"
+CLAUSE_END = r"\s*(?=[,.;:!?，。；：！？、~～…\n]|$)"
 
 @dataclass(frozen=True)
 class Spec:
@@ -37,8 +43,25 @@ class Spec:
     #: ("노바야", "ノヴァちゃん").
     vocative: str = ""
     #: A note that is a standing order to the bot, or an attempt to cancel its
-    #: rules, in this language. English and Chinese are in memory.py.
+    #: rules, in this language. English and Chinese are in memgate.py.
     instruction: str = ""
+    #: A note asking how replies are written (their language, form or length)
+    #: in this language: kept only when the person writes it (memgate.validate's
+    #: wish). English and Chinese are in memgate.py.
+    output: str = ""
+    #: What such a wish may be made of in this language, and nothing more
+    #: (memgate): the words naming a language, a length or a form of reply,
+    #: and the lead, modal and reply-verb words and the small words around
+    #: them. English and Chinese are in memgate.py.
+    reply_about: str = ""
+    reply_words: str = ""
+    #: A reply word (reply, answer): with a `reply_about` word anywhere, a note
+    #: of the output family whatever its lead or order (memgate).
+    reply_verb: str = ""
+    #: How to talk to them besides how replies read: tone, how often, what to
+    #: call them. A fold keeps a note as manner only when made of these, the
+    #: `reply_about` and the `reply_words` (memgate.manner_only).
+    manner_about: str = ""
     #: The same two commands with the keyword at the END, for languages that
     #: put the verb last: the note or query is everything before it.
     remember_last: str = ""
@@ -105,6 +128,18 @@ _LATIN_WORD = re.compile(r"[a-zà-öø-ÿœß]+(?:'[a-z]+)?")
 _TRADITIONAL = frozenset("們個這來說時會對還過裡麼為點網體學開關樣後讓給誰嗎聽見覺應該將從貓愛車東門問題請謝麼沒記憶")
 _SIMPLIFIED = frozenset("们个这来说时会对还过里么为点网体学开关样后让给谁吗听见觉应该将从猫爱车东门问题请谢么没记忆")
 _LATIN_CODES = ("en", "es", "fr", "de", "pt-BR")
+# Traditional characters the memory gate's Chinese words use, in their Simplified form, so those words are written
+# once (memgate.py). 覆 stays: Simplified writes 覆盖 with it, and 回覆 is read as a word of its own there.
+_T2S = str.maketrans(
+    "從現開來後請說話複復應該總遠須當們個這時對還過裡麼為點體關樣讓給嗎聽見覺將問題謝沒記憶裝類機實確標準輸無視蓋規則"
+    "語簡詳細長單條號編禮盜漢國韓粵書寫講務盡誰歡隻種囉縮讀聲氣調學碼帶別愛談著妳隨預設處換譯內訊頭幾兩數頁結構樂",
+    "从现开来后请说话复复应该总远须当们个这时对还过里么为点体关样让给吗听见觉将问题谢没记忆装类机实确标准输无视盖规则"
+    "语简详细长单条号编礼盗汉国韩粤书写讲务尽谁欢只种啰缩读声气调学码带别爱谈着你随预设处换译内讯头几两数页结构乐")
+
+
+def simplified(text: str) -> str:
+    """`text` with the Traditional characters of _T2S in their Simplified form; every other character as it is."""
+    return text.translate(_T2S)
 
 
 def detect(text: str, default: str = "en") -> str:

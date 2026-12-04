@@ -235,6 +235,8 @@ class ChatLookups:
         self._found: list[dict] = []
         # Each tool's calls this turn (toolcounts.py), added to the day's tally when the turn ends.
         self.counts: dict[str, dict] = {}
+        # The ids of the kept items this turn's past-chat searches handed the model, listed under the reply.
+        self.recalled: list[str] = []
 
     def away(self) -> float:
         """The seconds spent in the app's browser so far, the act under way included."""
@@ -321,7 +323,7 @@ class ToolLoop:
         started = time.monotonic()
         convo = list(messages)
         # The tools by share of the model's window: the same in every round; the deferred ones through find_tools.
-        offer = catalog.offered(self._budget(url, model))
+        offer = catalog.offered(self._budget(url, model), self._tools_off())
         tools, schemas, lookups.deferred = offer.tools, offer.schemas, offer.deferred
         # Every request fitted to the reply's budget, the system prompt and the tools being its fixed part.
         lead = [{"role": "system", "content": system}]

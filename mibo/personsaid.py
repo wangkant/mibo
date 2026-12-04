@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import re
 
-from . import timewords
+from . import memgate, timewords
 from .person import (
     _CALL_LEAD,
     _DISLIKE,
     _NAME_LEAD,
-    FACTS_MAX,
     OPS_MAX,
     TEXT_MAX,
     form_of,
@@ -35,7 +34,8 @@ _MANNER = re.compile(r"说话|說話|回复我|回覆我|回答我|跟我说|跟
 
 def _command_kind(text: str) -> tuple[str, str]:
     """(kind, slot) of one remembered sentence: their name, where they live, an allergy, a form they want
-    things in, a food, a like or a dislike, how to treat them; ("other", "") when none says."""
+    things in, a food, a like or a dislike, how to treat them (a wish about how replies are written too);
+    ("other", "") when none says."""
     if _CALL_LEAD.search(text):
         return "who", "call_me"
     if _NAME_LEAD.match(text):
@@ -48,7 +48,8 @@ def _command_kind(text: str) -> tuple[str, str]:
     short, _form = form_of(text)
     if short is not None and _MEDIA.search(text):
         return "form", "form.length"
-    if _MANNER.search(text):
+    # How someone else, or they themself, replies is a fact about them, never how to treat them (memgate.about_replies).
+    if memgate.is_wish(text) or (_MANNER.search(text) and not memgate.about_replies(text)):
         return "manner", ""
     disliked = bool(_DISLIKE.search(text)) or (refuses(text) and not _LIKE.search(text))
     if _FOOD.search(text):
@@ -58,6 +59,13 @@ def _command_kind(text: str) -> tuple[str, str]:
     if _LIKE.search(text):
         return "like", "taste." + topic_of(text)
     return "other", ""
+
+
+def kind_of(words: str) -> tuple[str, str]:
+    """(kind, slot) of one item the person wrote on the page, read as their own 记住 would read it: Chinese
+    "喜欢爬山" as "我喜欢爬山"."""
+    chinese = re.match(r"[一-鿿]", words) and not re.search(r"[぀-ヿ가-힯]", words)
+    return ("manner", "") if memgate.is_wish(words) else _command_kind(("我" + words) if chinese else words)
 
 
 def _clause_kind(text: str) -> tuple[str, str]:
@@ -131,12 +139,15 @@ def thing_of(fact: dict) -> str:
 # A pasted list's own marks: bullets, numbers, bold and quote signs.
 _LIST_MARK = re.compile(r"^\s*(?:[-*•·・●○▪◦>]+|\d{1,3}[.)、．]|[（(]?\d{1,3}[)）])\s*")
 _PIECES = re.compile(r"(?<=[。；;！!？?])|(?<=\.)\s+")
+#: The items one pasted list offers at most ([own choice]).
+PASTED_MAX = 200
 
 
 def pasted_lines(text: str) -> list[str]:
     """Another assistant's memory list as pasted: one item a line, without list marks, headings and its own lead
-    line ("以下是我记住的关于你的信息："); a line longer than an item can be is cut at its sentences, then its
-    clauses. At most FACTS_MAX."""
+    line ("以下是我记住的关于你的信息："); a line longer than an item can be is parted at its sentences, then its
+    clauses, never inside one: a clause longer than an item stays whole, and the preview says it is too long.
+    At most PASTED_MAX."""
     out = []
     for raw in str(text or "").splitlines():
         line = _LIST_MARK.sub("", raw.replace("**", "").replace("__", "")).strip()
@@ -144,11 +155,10 @@ def pasted_lines(text: str) -> list[str]:
             continue
         for piece in (p.strip() for p in _PIECES.split(line)):
             while piece:
-                if len(piece) <= TEXT_MAX:
+                cut = max(piece.rfind(c, 0, TEXT_MAX) for c in "，,、")
+                if len(piece) <= TEXT_MAX or cut <= 0:
                     out.append(piece)
                     break
-                cut = max(piece.rfind(c, 0, TEXT_MAX) for c in "，,、 ")
-                cut = cut if cut > 0 else TEXT_MAX
                 out.append(piece[:cut].strip(" ，,、"))
                 piece = piece[cut:].strip(" ，,、")
-    return [line for line in out if line.strip(" 。.")][:FACTS_MAX]
+    return [line for line in out if line.strip(" 。.")][:PASTED_MAX]

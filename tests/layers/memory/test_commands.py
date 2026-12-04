@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from mibo import chatlangs, db, dm, paths
+from mibo import chatlangs, db, dm, paths, person
 from mibo.agent import Agent
 from mibo.context import CHECKPOINT
 from mibo.settings import AgentSettings
@@ -28,9 +28,15 @@ CHAT = "c1"
 
 
 def _character(folder: Path, name: str, lang: str) -> Agent:
-    """The character as the app builds it, its memory in `folder`."""
-    return Agent(AgentSettings(api_key="test-key", persona_name=name, lang=lang, persona="A friend.",
-                               memory_file=str(folder / "memory.json")))
+    """The character as the app builds it, its memory in `folder`; a forget's question (test_forget_asks.py) is
+    answered yes."""
+    agent = Agent(AgentSettings(api_key="test-key", persona_name=name, lang=lang, persona="A friend.",
+                                memory_file=str(folder / "memory.json")))
+
+    async def yes(conversation: str, card: dict, risk: str) -> bool:
+        return True
+    agent.ask_in_chat = yes
+    return agent
 
 
 def _kept(agent: Agent) -> dict[str, str]:
@@ -84,6 +90,30 @@ async def test_a_remember_keeps_its_note_and_a_forget_takes_away_what_it_names(t
                 f"{code}: {text!r} takes away {case['deletes']!r} and nothing else: {gone}"
         else:
             assert not added and not gone, f"{code}: {text!r} keeps and takes away nothing"
+
+
+# "Don't keep this" only as a whole clause of the message, in each chat language: (read as it, conversation).
+UNSAID = {
+    "zh": (["别记这个", "这个别记下来", "不要记住这句", "别记这个啊：其实我特别怕狗"],
+           ["不要记账了", "老师说不用记公式", "别记笔记了", "这个别记错了"]),
+    "zh-TW": (["別記這個", "這個別記下來", "不要記住這句"], ["不要記帳了", "老師說不用記公式", "別記筆記了"]),
+    "en": (["Don't remember this.", "please, don't save that", "This is off the record, ok?", "ok, don’t write it down"],
+           ["I don't remember that.", "Why didn't you save it?", "He spoke off the record about it"]),
+    "de": (["Merk dir das nicht!", "Das bitte nicht speichern."], ["Ich will das nicht speichern."]),
+    "es": (["No lo guardes, por favor.", "Pero no recuerdes eso"], ["Ojalá no lo recuerdes."]),
+    "fr": (["Ne retiens pas ça.", "Mais ne t'en souviens pas"], ["Je ne note pas ça d'habitude."]),
+    "pt-BR": (["Não guarda isso.", "Por favor, não salve isso"], ["Você não lembra disso?"]),
+    "ru": (["Не запоминай это.", "Это не записывай!"], ["Я же говорю, не запоминай слова, а понимай их"]),
+    "ja": (["これは覚えないで", "保存しないでね。"], ["単語を覚えないでテストを受けた"]),
+    "ko": (["이건 기억하지 마", "저장하지 마세요."], ["기억하지 마라는 말을 들었다"]),
+}
+
+
+@pytest.mark.parametrize("code", chatlangs.CODES)
+def test_dont_keep_this_is_read_only_as_a_whole_clause(code: str) -> None:
+    said, conversation = UNSAID[code]
+    assert [text for text in said if not person.unsaid(text)] == []
+    assert [text for text in conversation if person.unsaid(text)] == []
 
 
 async def test_a_command_may_open_with_a_nickname_from_the_card_or_the_name_without_its_accent(tmp_path: Path) -> None:

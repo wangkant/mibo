@@ -16,7 +16,7 @@ from . import (
     db,
     memgate,
     memstate,
-    memstore,
+    pastchats,
     person,
     personsaid,
     personview,
@@ -81,6 +81,25 @@ _SENTENCE_END = re.compile(r"(?<=[.!?;])\s+|(?<=[。！？；\n])\s*")
 # Beside memory.json, so a home moved by MEMORY_FILE keeps them together.
 STATE_FILE = "memory_state.json"
 
+# The kept items a forget's question names ([own choice]).
+FORGET_NAMED = 3
+
+
+def _forget_card(query: str, rows: list[dict], said: int, chats: int) -> dict:
+    """The question before a forget (asked.py, kind "forget") in every interface language: the thing, the kept items
+    it takes with the first FORGET_NAMED named, and how many sentences of how many chats."""
+    from . import i18n
+    rows = sorted(rows, key=lambda r: r.get("status", "active") not in ("active", "open", "asked"))
+    card: dict = {"type": "forget"}
+    for code in chatlangs.CODES:
+        sep = personview.marks(code)[1]
+        named = sep.join(personview.shown(r) for r in rows[:FORGET_NAMED]) + ("…" if len(rows) > FORGET_NAMED else "")
+        lines = [i18n.t("ask.forgetKept", code, count=len(rows), items=named)] if rows else []
+        if said:
+            lines.append(i18n.t("ask.forgetSaid", code, count=said, chats=i18n.t("ask.forgetChats", code, count=chats)))
+        card[code] = {"title": i18n.t("ask.forget", code, what=query), "lines": lines}
+    return card
+
 
 class Memory:
     # ---- the stores ---------------------------------------------------------
@@ -92,23 +111,26 @@ class Memory:
 
     @property
     def chat_log(self) -> chatlog.ChatLog:
-        """The chats' logs; off with MEMORY_LOG_DAYS=0 or MEMORY_KEEP_RECENT=false."""
+        """The chats' logs; off with MEMORY_LOG=false or MEMORY_KEEP_RECENT=false."""
         s = getattr(self, "settings", None)
-        days = int(getattr(s, "memory_log_days", 30) or 0) \
-            if getattr(s, "memory_keep_recent", True) else 0
+        on = bool(getattr(s, "memory_log", True) and getattr(s, "memory_keep_recent", True))
         runtime = self.memory_file.parent
         log = self.__dict__.get("_chat_log")
         if log is None or log.runtime != runtime:
-            log = self.__dict__["_chat_log"] = chatlog.ChatLog(runtime, days)
-        log.days = float(days)
+            log = self.__dict__["_chat_log"] = chatlog.ChatLog(runtime, on)
+        log.on = on
         return log
 
     def _log_rows(self, conv: str) -> list[dict]:
-        """The chat's held turns in the log's row shape; its checkpoint is no line of the chat."""
+        """The chat's held turns in the log's row shape; its checkpoint is no line of the chat, and a turn read back
+        from the page's copy (dm._rehydrate_page) is in the record already under its own number, so it is left out:
+        taken again it would be folded and found twice."""
         reader = channels.dm_user(conv)
         out = []
         for row in (getattr(self, "dm_history", {}).get(reader) or [] if reader else []):
-            if row.get("role") == CHECKPOINT:
+            # Nor a scheduled run's request (dm.py marks it `run`): the app's frame, not words they typed, so no
+            # fold takes it as theirs.
+            if row.get("role") == CHECKPOINT or row.get("paged") or row.get("run"):
                 continue
             bot = row.get("role") != "user"
             out.append({"seq": row.get("seq"), "t": row.get("t"), "t1": row.get("t1"),
@@ -132,11 +154,13 @@ class Memory:
             logger.warning("[Agent] memory state save failed: %s", e)
 
     def _memory_gen(self, conv: str) -> int:
-        """How many forgets this chat has had since the start."""
+        """How many forgets this chat has had since the start; for "", how many changes the person made to what is
+        kept."""
         return self.__dict__.get("_forget_gens", {}).get(conv, 0)
 
     def _forgot(self, conv: str) -> None:
-        """A consolidation of this chat already under way now keeps nothing."""
+        """A fold already under way now keeps nothing ([own choice]): something was forgotten in the chat `conv`, or
+        for "" the person added, rewrote, restored or forgot an item themselves, which its answer must not undo."""
         gens = self.__dict__.setdefault("_forget_gens", {})
         gens[conv] = gens.get(conv, 0) + 1
 
@@ -148,21 +172,27 @@ class Memory:
 
     # ---- hooks the turn and recall code fills in ---------------------------
 
-    def _mark_used(self, conv: str, reply_text: str) -> list[dict]:
-        """Count the remembered items a sent reply drew on, and return them (retrieval.py)."""
-        return []
+    async def _asked(self, conv: str, card: dict, risk: str) -> bool:
+        """Whether the person said yes to `card`, asked in the chat as every step is (dm.py)."""
+        return False
 
-    def _tell_saved(self, rows: list[dict]) -> None:
-        """What a fold newly kept, told to the page under the chat each came from (character.py sets
-        `saved_told(conversation, items)`)."""
+    def _tell_saved(self, uid: str, convs: list[str]) -> None:
+        """What one fold changed (the store's update `uid`, its rows from the chats `convs` in turn), told to the page
+        as one 记忆已更新 line under each chat they came from, a row for each add, change (from what to what) and end
+        with its number for 撤销, as ChatGPT says "Memory updated" (openai.com/index/memory-and-new-controls-for-
+        chatgpt/) and keeps prior versions to restore (help.openai.com, Memory FAQ). character.py sets
+        `saved_told(conversation, update)`."""
         told = getattr(self, "saved_told", None)
+        if told is None:
+            return
+        rows = personview.told_rows(self.person_store, uid)
         by_conv: dict[str, list[dict]] = {}
+        # By each row's own number: a row whose item is gone is left out, and the rest keep their chats.
         for row in rows:
-            if row.get("conv"):
-                by_conv.setdefault(row["conv"], []).append({"id": row["id"], "text": personview.shown(row)})
+            by_conv.setdefault(convs[row["n"]], []).append(row)
         for conv, items in by_conv.items():
-            if told is not None:
-                told(channels.dm_user(conv).split(":", 1)[-1], items)
+            if conv:
+                told(channels.dm_user(conv).split(":", 1)[-1], {"update": uid, "saved": items})
 
     def _parse_memory_command(self, text: str) -> tuple[str, str, str] | None:
         """(kind, what follows the keyword, chat language) when `text` is a
@@ -192,12 +222,14 @@ class Memory:
                 hit = hit or ("recall", "", lang)
         return hit
 
-    def _handle_memory_command(self, conv: str, text: str) -> str | None:
+    async def _handle_memory_command(self, conv: str, text: str) -> str | None:
         """Carry out the memory command `text` in the chat `conv`; its answer,
         or None when it is not one."""
         parsed = self._parse_memory_command(text)
         if parsed is None:
             return None
+        if parsed[0] == "forget":
+            return await self._person_forget_asked(conv, parsed[1], parsed[2])
         return self._person_command(conv, *parsed)
 
     def _own_line(self, row: dict) -> bool:
@@ -381,6 +413,10 @@ class Memory:
         except OSError as e:
             logger.warning("[Agent] person.json save failed: %s", e)
 
+    def _tools_off(self) -> frozenset:
+        """The app tools not offered now (catalog.offered): past-chat search while 参考以前的聊天 is off."""
+        return frozenset() if self.person_store.chats else frozenset({pastchats.NAME})
+
     def _page_convs(self) -> set[str]:
         """Every page chat the agent holds lines of: in the turns, the recent
         file or a log."""
@@ -475,19 +511,6 @@ class Memory:
                 return say("empty")
             lines = [_FULL_STOP_RE.sub(" ", line).strip() for line in lines]
             return say("recall_head") + "\n" + "\n".join(lines)
-        if kind == "forget":
-            query = _forget_query(arg, spec)
-            if not query or query.lower() in spec.everything:
-                return say("forget_what")
-            if len(query) < (2 if _HAS_CJK.search(query) else 3):
-                return say("forget_what")
-            gone, lines = self._forget_everywhere(conv, [query], [], now, code=code)
-            if not (gone or lines):
-                return say("nothing_to_forget")
-            # What went, named: the kept things it took, else the words it took from the chats.
-            colon, sep = personview.marks(code)
-            named = [personsaid.second_person(r["text"], code) for r in gone][:3] or [query]
-            return say("forgotten") + colon + sep.join(named)
         # forget_that: what they said just before.
         lines = self._last_said(conv)
         if not lines:
@@ -503,6 +526,40 @@ class Memory:
         colon, sep = personview.marks(code)
         named = [personsaid.second_person(r["text"], code) for r in gone][:3]
         return say("forgotten") + (colon + sep.join(named) if named else "")
+
+    async def _person_forget_asked(self, conv: str, arg: str, code: str) -> str:
+        """"忘掉X" in a chat: what it would take from the kept items and every chat is counted first and asked on the
+        chat's card, and nothing changes without their yes ("For dangerous operations, like deleting all memories,
+        always require user confirmation": embracethered.com, ChatGPT memory hacking, 2024)."""
+        spec = chatlangs.spec(code)
+        query = _forget_query(arg, spec)
+        if not query or query.lower() in spec.everything or len(query) < (2 if _HAS_CJK.search(query) else 3):
+            return self._memory_reply("forget_what", code)
+        hit = person.forget_hit([query])
+        store = self.person_store
+        rows = [r for r in store.facts(active=False) + store.plans() if hit(r["text"]) or hit(str(r.get("said") or ""))]
+        said, chats = self._said_where(conv, hit)
+        if not (rows or said):
+            return self._memory_reply("nothing_to_forget", code)
+        if not await self._asked(conv, _forget_card(query, rows, said, chats), "delete"):
+            return self._memory_reply("forget_kept", code)
+        gone, _lines = self._forget_everywhere(conv, [query], [], time.time(), code=code)
+        # What went, named: the kept things it took, else the words it took from the chats.
+        colon, sep = personview.marks(code)
+        named = [personsaid.second_person(r["text"], code) for r in gone][:3] or [query]
+        return self._memory_reply("forgotten", code) + colon + sep.join(named)
+
+    def _said_where(self, conv: str, hit: Callable[[str], bool]) -> tuple[int, int]:
+        """(how many sentences a forget would take out of the chats, from how many chats), read and never written:
+        each chat's record with what its turns hold that the record does not have yet."""
+        said, chats = 0, 0
+        for room in self._page_convs() | {conv}:
+            rows = {r["seq"]: r for r in self.chat_log.read(room)}
+            for row in self._log_rows(room):
+                rows.setdefault(row["seq"], row)
+            n = sum(person.hit_sentences(str(r.get("text") or ""), hit) for r in rows.values())
+            said, chats = said + n, chats + bool(n)
+        return said, chats
 
     def _replies_after(self, conv: str, seqs: set[int]) -> list[str]:
         """The character's lines that answered the lines `seqs` names."""
@@ -580,10 +637,11 @@ class Memory:
         for text in words + texts:
             store.tomb(text, now)
         self._save_person()
+        ids = [r["id"] for r in gone if r.get("id")]
         try:
-            memstore.refresh_backup(store.path)
+            person.refresh_copies(store.path, lambda copy: copy.forget(hit, now, ids))
         except OSError as e:
-            logger.warning("[Agent] person.json daily copy not refreshed: %s", e)
+            logger.warning("[Agent] person.json copies not refreshed: %s", e)
         from . import profile
         tokens = list(words) + [person.topic_of(r["text"]) for r in gone] + [r["text"] for r in gone]
         try:
@@ -597,11 +655,28 @@ class Memory:
                 lines += self._purge_lines(room, hit, lambda text: person.scrub(text, hit, code))
             self._forgot(room)
         self._final_copies()
+        # The page drops what went from its 记忆已更新, 已记住 and 参考了 rows, with or without the chats.
+        page = {"ids": [r["id"] for r in gone], "items": sorted({t for r in gone for t in (r["text"], personview.shown(r))})}
         if chats:
-            self.__dict__.setdefault("_page_scrub", {})[conv] = {"words": list(words), "texts": list(texts),
-                                                                 "lines": replies, "mark": code}
+            page.update(words=list(words), texts=list(texts), lines=replies, mark=code)
+        self.__dict__.setdefault("_page_scrub", {})[conv] = page
         logger.info("[Agent] forgotten: %d rows, %d chat lines", len(gone), lines)
         return gone, lines
+
+    @staticmethod
+    def _their_words(text: str) -> tuple[str, str]:
+        """Words the person typed themselves for what is kept (a 记住, an add, a rewrite or an import on the page),
+        as the gate reads them: (why they are not kept, "secret", "too_long" or "not_instructions", else ""; the
+        words on one line). Kept whole up to person.TEXT_MAX and refused past it, never cut; their wishes about how
+        replies are written pass (memgate.validate's wish), which no text from elsewhere reaches."""
+        words = " ".join(str(text or "").split())
+        if secretwords.secret(words):
+            logger.info("[Agent] person: a secret not kept")
+            return "secret", ""
+        if len(words) > person.TEXT_MAX:
+            return "too_long", ""
+        words = memgate.validate(words, wish=True)
+        return ("", words) if words else ("not_instructions", "")
 
     def _person_keep(self, conv: str, content: str, code: str, src: str) -> tuple[str, list[str]]:
         """A 记住 or an item added on the page: each thing it says, typed and slotted in code (a name names them, a
@@ -610,14 +685,11 @@ class Memory:
         store = self.person_store
         if not store.on:
             return "paused", []
-        if secretwords.secret(content):
-            logger.info("[Agent] person: a secret not kept")
-            return "secret", []
-        content = memgate.validate(content)
-        if not content:
-            return "not_instructions", []
+        refused, content = self._their_words(content)
+        if refused:
+            return refused, []
         now = time.time()
-        facts, kept = [], []
+        facts, kept, full = [], [], False
         for fact_kind, slot, text in personsaid.command_facts(content):
             if not store.keeps(fact_kind, text):
                 continue
@@ -625,34 +697,39 @@ class Memory:
             if due:
                 row = store.put_plan(text, due, now, conv=conv)
             else:
-                row, _old = store.put_fact(fact_kind, slot, text, now, src=src, conv=conv, imp=4)
+                try:
+                    row, _old = store.put_fact(fact_kind, slot, text, now, src=src, conv=conv, imp=4)
+                except person.Full:
+                    full = True
+                    continue
                 facts.append(row)
             # A 记住 is no line of the chat's record: its words are kept with what it kept, for 查看原话.
             if src == "command":
                 row["words"] = text
             kept.append(text)
         if not kept:
-            return "health_off", []
+            return "full" if full else "health_off", []
+        self._forgot("")
         self._save_person()
         self._tell_profile(facts, now)
         return "", kept
 
-    def _person_settings(self, on: bool | None, health: bool | None) -> None:
-        """Settings › 记忆's two switches. Memory turned on again does not fold what was said while it was off."""
+    def _person_settings(self, on: bool | None, health: bool | None, chats: bool | None = None) -> None:
+        """Settings › 记忆's switches; turning one off deletes nothing ("Turning off Reference chat history does not
+        delete your saved memories": help.openai.com, Memory FAQ). Memory turned on again does not fold what was said
+        while it was off."""
         store = self.person_store
         use = store.data["use"]
         if on is True and not use["on"]:
-            _rows, newest = self._person_lines(store)
             upto = store.data["fold"].setdefault("upto", {})
-            for key, seq in newest.items():
-                upto[key] = max(int(upto.get(key) or 0), seq)
-        if on is not None:
-            use["on"] = on
-        if health is not None:
-            use["health"] = health
+            for key in self._person_cursors(store):
+                upto[key] = max(int(upto.get(key) or 0), self.chat_log.last_seq(key))
+        for name, value in (("on", on), ("chats", chats), ("health", health)):
+            if value is not None:
+                use[name] = value
         self._save_person()
-        logger.info("[Agent] person: memory %s, health details %s", "on" if use["on"] else "off",
-                    "kept" if use["health"] else "not kept")
+        logger.info("[Agent] person: memory %s, past chats %s, health details %s", "on" if use["on"] else "off",
+                    "read" if use["chats"] else "not read", "kept" if use["health"] else "not kept")
 
     def _person_said(self, item_id: str) -> list[dict] | None:
         """The chat lines a fact or a plan was kept from, as the log still has them; None when the item is gone."""
@@ -668,15 +745,15 @@ class Memory:
 
     def _person_import_preview(self, text: str) -> list[dict]:
         """Another assistant's memory list, pasted: each item as it would be kept, or why it would not be (a
-        secret, words that read as instructions, kept already, a health detail they do not keep). Data only."""
+        secret, too long, words that read as instructions, kept already, a health detail they do not keep). Data
+        only."""
         store = self.person_store
         texts = {f["text"] for f in store.facts()}
         out = []
         for line in personsaid.pasted_lines(text):
             words = person.neutral(line)
-            why = ("secret" if secretwords.secret(line) else "not_instructions" if not memgate.validate(line)
-                   else "kept" if words in texts
-                   else "health_off" if not store.data["use"]["health"] and person.health("", words) else "")
+            why = (self._their_words(line)[0] or ("kept" if words in texts else "")
+                   or ("health_off" if not store.data["use"]["health"] and person.health("", words) else ""))
             out.append({"text": words, "ok": not why, "why": why})
             texts.add(words)
         return out
@@ -689,30 +766,85 @@ class Memory:
         now = time.time()
         rows = []
         for line in lines:
-            words = person.neutral(line)
-            if not words or secretwords.secret(words) or not memgate.validate(words):
+            refused, words = self._their_words(person.neutral(line))
+            if refused or not words:
                 continue
-            # Typed by what the person's own 记住 would say: Chinese "喜欢爬山" reads as "我喜欢爬山".
-            chinese = re.match(r"[一-鿿]", words) and not re.search(r"[぀-ヿ가-힯]", words)
-            kind, slot = personsaid._command_kind(("我" + words) if chinese else words)
+            kind, slot = personsaid.kind_of(words)
             if store.keeps(kind, words):
-                row, _old = store.put_fact(kind, slot, words, now, src="import", conv=conv, imp=3)
+                try:
+                    row, _old = store.put_fact(kind, slot, words, now, src="import", conv=conv, imp=3)
+                except person.Full:
+                    break
                 rows.append(row)
         if rows:
+            self._forgot("")
             self._save_person()
             self._tell_profile(rows, now)
         logger.info("[Agent] person: %d imported item(s)", len(rows))
         return len(rows)
 
-    def _person_restore(self, tid: str) -> dict | None:
-        """Put a replaced or edited fact or plan back from the person's trash;
-        a fact reaches the profile again too."""
-        now = time.time()
-        row = self.person_store.restore(tid, now)
-        if row is not None:
+    def _person_undo(self, uid: str, n: int) -> bool:
+        """撤销 on row `n` of the 记忆已更新 line `uid` (person.Person.undo): what that fold did and nothing else, and
+        the profile told the same. Whether it was undone; person.Full when memory is full, ValueError
+        ("memory_undo_expired") when the line is past the TRASH_DAYS its changes are kept for."""
+        if not any(u.get("id") == uid for u in self.person_store.data["updates"]):
+            raise ValueError("memory_undo_expired")
+        done = self.person_store.undo(uid, n, time.time())
+        if done is None:
+            return False
+        gone, back = done
+        self._forgot("")
+        self._save_person()
+        gone = [f for f in gone if f.get("kind") in person.PREFERENCE_KINDS]
+        if gone:
+            self._untell_profile(gone)
+        if back:
+            self._tell_profile(back, time.time())
+        return True
+
+    def _migrate_person(self) -> None:
+        """person.json of an earlier format, changed once (person.Person.migrate, its copies taken first), and in the
+        same pass each preference line of profile.json that no fact holds taken out once (design 5.3: the copies edits
+        left before they untold the words they replaced); what it brought back or took out is kept as one update, told
+        in the main chat when the page is there (`_tell_migrated`)."""
+        from . import profile
+        store = self.person_store
+        if store.data["format"] >= person.FORMAT:
+            return
+        rows = store.migrate(time.time())
+        try:
+            rows += [{"op": "unsay", **line} for line in profile.keep_in_step(today_runtime(self), store.facts())]
+        except OSError as e:
+            logger.warning("[Agent] profile not put in step: %s", e)
+        if rows:
+            store.data["fold"]["tell"] = store.told(rows, time.time())
+        self._save_person()
+        logger.info("[Agent] person.json changed to format %d: %d change(s)", person.FORMAT, len(rows))
+
+    def _tell_migrated(self, conv: str) -> None:
+        """The 记忆已更新 line of the change of format, once, in the chat `conv` (the main chat)."""
+        store = self.person_store
+        uid = store.data["fold"].pop("tell", "")
+        if uid:
+            # Gone with a forget of everything before the page was there: nothing to tell.
+            rows = next((u["rows"] for u in store.data["updates"] if u["id"] == uid), [])
+            self._tell_saved(uid, [conv] * len(rows))
             self._save_person()
-            if row.get("kind"):
-                self._tell_profile([row], now)
+
+    def _person_restore(self, tid: str) -> dict | None:
+        """Put a replaced or edited fact or plan back from the person's trash; a fact replaces, in the profile too,
+        the words it takes the place of, as ChatGPT restores a prior version (help.openai.com, Memory FAQ)."""
+        now = time.time()
+        done = self.person_store.restore(tid, now)
+        if done is None:
+            return None
+        row, gone = done
+        self._forgot("")
+        self._save_person()
+        if gone:
+            self._untell_profile(gone)
+        if row.get("kind"):
+            self._tell_profile([row], now)
         return row
 
     # ---- the page's own view of the store (dashboard.py) ----------------------
@@ -732,17 +864,29 @@ class Memory:
         return self.__dict__.get("_page_scrub", {}).pop(conv, {})
 
     def _person_edit(self, item_id: str, text: str) -> dict | None:
-        """The person's own words for one fact or plan; the old ones go to
-        the trash, to be put back. None when the item or the words fail."""
-        text = memgate.validate(text, max_chars=person.TEXT_MAX)
-        if not text:
-            return None
+        """The person's own words for one fact or plan; the old ones go to the trash, to be put back. A fact's kind
+        is read again from the new words ("喜欢吃辣" rewritten as "不吃辣了" is a dislike), and it replaces the old
+        words everywhere they are copied (the profile the finds and the replies read), as ChatGPT's edit does (Memory
+        FAQ). None when the item is gone; ValueError("memory_<why>") when the words are not kept."""
+        refused, text = self._their_words(text)
+        if refused:
+            raise ValueError(f"memory_{refused}")
         now = time.time()
-        row = self.person_store.edit(item_id, text, now)
-        if row is None:
+        kind = personsaid.kind_of(text)[0]
+        # Its day from the new words, as the fold dates a fact ("今天拔了智齿" is "12-03拔了智齿"); none when they name
+        # none, so an allergy written over a dated fact does not pass with that day.
+        row = self.person_store.get(item_id)
+        day = ""
+        if row is not None and "due" not in row:
+            text, day = person.dated(text, now, self._prompt_tz(), (self.chat_lang,))
+        done = self.person_store.edit(item_id, text, now, "" if kind == "other" else kind, day)
+        if done is None:
             return None
+        row, before = done
+        self._forgot("")
         self._save_person()
-        if not item_id.startswith("p"):
+        if "due" not in row:
+            self._untell_profile([before])
             self._tell_profile([row], now)
         return row
 
@@ -754,17 +898,77 @@ class Memory:
         texts = [r["text"] for r in store.facts(active=False) + store.plans()]
         now = time.time()
         n = store.forget_all(now)
+        self._forgot("")
         self._save_person()
         try:
-            memstore.refresh_backup(store.path)
+            person.refresh_copies(store.path, None)
         except OSError as e:
-            logger.warning("[Agent] person.json daily copy not refreshed: %s", e)
+            logger.warning("[Agent] person.json copies not refreshed: %s", e)
         try:
             profile.forget(today_runtime(self), texts + [person.topic_of(x) for x in texts])
+            # And the character's notes about them, which are drawn from all of it.
+            profile.forget_notes(today_runtime(self))
         except (OSError, ValueError) as e:
             logger.warning("[Agent] profile forget failed: %s", e)
         logger.info("[Agent] person: forgot everything (%d rows)", n)
         return n
+
+    # ---- the rest of what is kept about them: the talk, the hints, the character's notes (design fix 15) ----------
+
+    def _person_page(self) -> dict:
+        """The memory page's view (personview.page_view) with the character's notes about them (profile.owner)."""
+        from . import profile
+        return personview.page_view(self.person_store, profile.load(today_runtime(self), False)["owner"])
+
+    def _person_export(self, fmt: str) -> str:
+        """Everything kept about them, the character's notes too, as JSON or Markdown."""
+        from . import profile
+        return personview.export(self.person_store, fmt, self.chat_lang, time.time(), self._prompt_tz(),
+                                 profile.load(today_runtime(self), False)["owner"])
+
+    def _person_talk(self, text: str) -> None:
+        """Their own words for the talk's summary every reply reads ("" clears it), through the gate as any item of
+        theirs; ValueError("memory_<why>") when not kept."""
+        words = " ".join(str(text or "").split())
+        if len(words) > person.SUMMARY_MAX:
+            raise ValueError("memory_too_long")
+        if words and secretwords.secret(words):
+            raise ValueError("memory_secret")
+        if words and not memgate.validate(words, max_chars=person.SUMMARY_MAX):
+            raise ValueError("memory_not_instructions")
+        store = self.person_store
+        store.data["talk"].update(summary=words, at=time.time())
+        self._forgot("")
+        self._save_person()
+        # What they cleared or wrote over is forgotten for the copies too: the copy from before a change of format
+        # takes their words as well, so no copy keeps the summary's earlier sentences.
+        try:
+            person.refresh_copies(store.path, lambda copy: copy.data["talk"].update(summary=words))
+        except OSError as e:
+            logger.warning("[Agent] person.json copies not refreshed: %s", e)
+
+    def _person_forget_topic(self, words: str) -> bool:
+        """One topic of the talk forgotten, from the copies of person.json too; whether it was there."""
+        store = self.person_store
+        if not store.forget_topic(words):
+            return False
+        self._forgot("")
+        self._save_person()
+        try:
+            person.refresh_copies(store.path, lambda copy: copy.forget_topic(words))
+        except OSError as e:
+            logger.warning("[Agent] person.json copies not refreshed: %s", e)
+        return True
+
+    def _person_notes(self, text: str) -> None:
+        """Their own words for the character's notes about them ("" clears them): kept as they wrote them, and pinned
+        so the next rewrite keeps them (profile.edit), and profile.json keeps no copy of the words before;
+        ValueError("memory_too_long") past what one edit may hold, which the page names."""
+        from . import profile
+        text = str(text or "")
+        if len(text) > profile.TEXT_EDIT_MAX:
+            raise ValueError("memory_too_long")
+        profile.edit(today_runtime(self), {"owner": text})
 
     def _memory_reply(self, key: str, code: str) -> str:
         return random.choice(_COMMAND_REPLIES[code][key])

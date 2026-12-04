@@ -19,9 +19,10 @@ from . import setup_wizard as sw
 from .character import PERSON_ACTIONS, Character, NotReady
 from .chatfinds import ChatFinds
 from .chatmedia import ChatMedia, read_attachments
-from .pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso
+from .pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
 
-# Another assistant's memory list pasted into Settings › 记忆: characters read, items kept at most (person.FACTS_MAX).
+# Another assistant's memory list pasted into Settings › 记忆: characters read, items kept at most
+# (personsaid.PASTED_MAX).
 PERSON_PASTE_MAX = 8_000
 PERSON_IMPORT_MAX = 200
 # What the character shared since the person last spoke, quoted in their next message so it knows.
@@ -362,9 +363,9 @@ class Workspace(ChatFinds):
         kind = item.get("type")
         if kind == "text" and str(item.get("text") or "").strip():
             return self._text_entry(item)
-        if kind == "memory" and memories(item.get("saved")):
-            # What a fold kept from this chat: one quiet 已记住 line (character.py).
-            return {"role": "memory", "saved": memories(item["saved"])}
+        if kind == "memory" and updated(item.get("saved")):
+            # What a fold changed from this chat: one quiet 记忆已更新 line, a row for each change with 撤销 (character.py).
+            return {"role": "memory", "update": str(item.get("update") or "")[:64], "saved": updated(item["saved"])}
         if kind == "image":
             name = self.media.keep_picture(item.get("b64"))
             if name:
@@ -549,8 +550,10 @@ class Workspace(ChatFinds):
             entries, command = self._reply_entries(items, text, began)
             room.append(entries)
             scrub = next((i["scrub"] for i in items if isinstance(i.get("scrub"), dict)), None)
-            # A memory command and its answer stay as they are; a turn not to keep goes whole.
-            dropped = self._scrub_chats(scrub, room, {id(said), *map(id, entries)} if command else set()) if scrub else 0
+            # A memory command, the question it asked, its answer and the reply stay as they are; a turn not to keep
+            # goes whole.
+            turn = room.history[next(i for i, m in enumerate(room.history) if m is said):]
+            dropped = self._scrub_chats(scrub, room, set(map(id, turn)) if command else set()) if scrub else 0
             self._save_chat(room)
             if not room.private:
                 # A 无痕对话 tells the recommender nothing.
@@ -726,15 +729,44 @@ class Workspace(ChatFinds):
         lines.discard("")
         said = person.forget_hit(scrub.get("words") or [], scrub.get("texts") or [])
         mark = scrub.get("mark")
+        # The kept items that went (`ids`, their words as kept and shown in `items`), or all of them (`all`): every row
+        # that lists one goes, whether or not the chats' lines went too.
+        ids, items, everything = set(scrub.get("ids") or []), set(scrub.get("items") or []), bool(scrub.get("all"))
         changed, touched = 0, []
         for chat in self._all_chats():
 
             def hit(text: str, chat=chat) -> bool:
                 return said(text) or (chat is room and " ".join(text.split()) in lines)
+
+            def went(row: dict, hit=hit) -> bool:
+                words = [str(row.get("text") or ""), *(row.get("was") or [])]
+                return (everything or row.get("id") in ids or any(w in items for w in words)
+                        or (bool(mark) and any(map(hit, words))))
             rows = []
             for m in chat.history:
                 text = str(m.get("text") or "")
-                if id(m) in keep or not hit(text):
+                stays = id(m) in keep
+                told = ((m.get("ask") or {}).get("detail") or {}).get("lines") or []
+                if mark and any(hit(line) for line in told):
+                    # What a question named loses the words too, even where its sentence stays.
+                    changed += 1
+                    m = {**m, "ask": {**m["ask"], "detail": {**m["ask"]["detail"], "lines": [
+                        person.scrub(line, hit, mark) if hit(line) else line for line in told]}}}
+                # A kept item listed under a reply (what it looked up) or in a 记忆已更新 line, as it is now or as it
+                # was before a change, goes from the list too; a 记忆已更新 line left with none goes.
+                used = (m.get("memory") or {}).get("used") or []
+                if any(map(went, used)):
+                    changed += 1
+                    left = [row for row in used if not went(row)]
+                    m = {**{k: v for k, v in m.items() if k != "memory"}, **({"memory": {"used": left}} if left else {})}
+                saved = m.get("saved") or []
+                if any(map(went, saved)):
+                    changed += 1
+                    left = [row for row in saved if not went(row)]
+                    if not left:
+                        continue
+                    m = {**m, "saved": left}
+                if stays or not hit(text):
                     rows.append(m)
                     continue
                 changed += 1
@@ -760,21 +792,25 @@ class Workspace(ChatFinds):
     # -- what the character knows of the one person (person.json)
 
     async def person_write(self, action: str, payload: dict) -> dict:
-        """forget, edit or restore one item, forget all, add one, the two switches, or a pasted list read and its
-        ticked items kept; the view after it."""
+        """forget, edit or restore one item, forget all, add one, the switches, a pasted list read and its ticked
+        items kept, or 撤销 on a row of a 记忆已更新 line (`id` the line's update, `row` its number); the view after
+        it."""
         item, text, lines = str(payload.get("id") or ""), str(payload.get("text") or ""), payload.get("lines")
-        switches = {k: payload[k] for k in ("on", "health") if isinstance(payload.get(k), bool)}
+        row = payload.get("row")
+        switches = {k: payload[k] for k in ("on", "chats", "health") if isinstance(payload.get(k), bool)}
         if (action not in PERSON_ACTIONS or len(item) > 64
-                or len(text) > (PERSON_PASTE_MAX if action == "import_preview" else 400)
-                or (action in ("forget", "forget_chats", "edit", "restore") and not item)
-                or (action in ("edit", "add", "import_preview") and not text.strip())
+                # The talk's summary and the character's notes are longer than an item; their own limits say why.
+                or len(text) > (PERSON_PASTE_MAX if action in ("import_preview", "talk", "notes") else 400)
+                or (action in ("forget", "forget_chats", "edit", "restore", "undo") and not item)
+                or (action in ("edit", "add", "import_preview", "forget_topic") and not text.strip())
                 or (action == "settings" and not switches)
+                or (action == "undo" and not (type(row) is int and row >= 0))
                 or (action == "import" and not (isinstance(lines, list) and 0 < len(lines) <= PERSON_IMPORT_MAX
                                                 and all(isinstance(x, str) and 0 < len(x) <= 400 for x in lines)))):
             raise ValueError("invalid_chat")
         try:
             raw = await self.character.person_write(action, self._main.conversation, item, text,
-                                                    {**switches, "lines": lines})
+                                                    {**switches, "lines": lines, "row": row})
         except NotReady:
             raise ValueError("activity_unavailable") from None
         scrub = raw.pop("scrub", None)
@@ -783,6 +819,16 @@ class Workspace(ChatFinds):
             async with self._chat_lock:
                 self._scrub_chats(scrub, self._main)
                 self._save_chat()
+        if action == "undo":
+            # The line keeps the row as undone, so it shows so when the chat is opened again.
+            async with self._chat_lock:
+                for chat in self._all_chats():
+                    for m in chat.history:
+                        if m.get("role") == "memory" and m.get("update") == item:
+                            for told in m.get("saved") or []:
+                                if told.get("n") == row:
+                                    told["undone"] = True
+                                    self._save_chat(chat)
         return raw
 
     async def remark(self, text: str) -> bool:

@@ -27,26 +27,35 @@ from .storage import num as _num
 from .textproc import _focus_tokens
 
 FILE = "person.json"
-FORMAT = 1
+#: 2: a fact with no day no longer lapses by time (`migrate`).
+FORMAT = 2
 #: What a fact can be about.
 KINDS = ("who", "like", "dislike", "form", "life", "people", "health", "manner", "other")
 #: The most facts one 记住 keeps; every other fact about them is the fold's.
 OPS_MAX = 3
-TEXT_MAX = 60
+#: An item is kept whole up to this many characters and refused with the reason past it, never cut ([own choice]:
+#: memgate.validate's own bound); mem0 keeps each memory a "self-contained factual statement (15-80 words)"
+#: (mem0/configs/prompts.py), and the fold is asked for 60 characters at most.
+TEXT_MAX = 200
 SLOT_MAX = 40
 SUMMARY_MAX = 600
 TOPICS_DAYS = 14
 TOPICS_MAX = 40
+#: Trash, past facts and a fold's told changes can be put back for this long: Claude's memory keeps removed lines
+#: "for up to 30 days and may be restored" (support.claude.com, chat search and memory).
 TRASH_DAYS = 30
 #: An open plan this many days past its day is over.
 DONE_AFTER_DAYS = 7
-#: A fact of one dated day ("11-27拔了智齿") is past this many days after it, and something they are
-#: going through (kind life) once it has not been said again for LIFE_DAYS.
+#: A fact of one dated day ("11-27拔了智齿") is past this many days after it ([own choice]); a fact with no day stays
+#: until a line of theirs changes or ends it: Graphiti's facts have validity windows set by new information
+#: (github.com/getzep/graphiti), and ChatGPT moves what is less important "to the background" (Memory FAQ) rather
+#: than calling it past.
 DAY_FACT_DAYS = 3
-LIFE_DAYS = 30
 #: Kinds that stay true until changed, dated or not: who someone in their life is outlasts the day it was
-#: said with ("室友小雅…11-24跟她吵了一架").
-LASTING_KINDS = ("who", "manner", "like", "dislike", "form", "people")
+#: said with ("室友小雅…11-24跟她吵了一架"), and a health detail said with its date ("11-18确诊了糖尿病") stays among the
+#: lines every reply keeps to until their word or a quoted end changes it ([own choice], with design D8's health on by
+#: default); what happened on a day and passes (a tooth pulled, a cold) is life.
+LASTING_KINDS = ("who", "manner", "like", "dislike", "form", "people", "health")
 #: Kinds that say what they want: what they like and do not, the form things come in, how to treat them.
 PREFERENCE_KINDS = ("like", "dislike", "form", "manner")
 #: Where a fact is the person's own words: Settings' add, rewrite and import, and a 记住 in the chat. A fold never
@@ -54,7 +63,7 @@ PREFERENCE_KINDS = ("like", "dislike", "form", "manner")
 OWN_SRCS = ("page", "edit", "import", "command")
 #: Settings › 记忆's preference groups (偏好: likes, form and manner; 不喜欢), each kept to PREFERENCES_MAX
 #: active facts so it stays readable and every reply prompt can carry its manner and form: past that, the fold's
-#: least used and oldest go to the trash, never one of the person's own.
+#: least important and longest unsaid are ended, never one of the person's own.
 PREFERENCE_GROUPS = (("like", "form", "manner"), ("dislike",))
 PREFERENCES_MAX = 20
 #: A preference the fold saw once in passing waits as a hint, shown nowhere, until it comes up again in another
@@ -62,7 +71,10 @@ PREFERENCES_MAX = 20
 SEEN_APART_S = 8 * 3600
 SEEN_DAYS = 60
 SEEN_MAX = 40
-FACTS_MAX = 200
+#: Active facts at which memory is full and nothing new is kept until some go ([own choice] number); nothing is
+#: deleted by count. ChatGPT: "Once your memory storage is full, ChatGPT won't save new memories until you clear
+#: space." (help.openai.com, Memory FAQ, 2025)
+FULL = 1000
 #: Past facts kept for "where did they live before" and for restore.
 PAST_MAX = 200
 #: Past facts a reply prompt may carry, when its message names them.
@@ -307,8 +319,8 @@ def _share(a: str, b: str) -> float:
 
 
 def _clip(text) -> str:
-    text = " ".join(str(text or "").split())
-    return text[:TEXT_MAX]
+    """One line with single spaces, whole: what is too long was refused before it got here (TEXT_MAX)."""
+    return " ".join(str(text or "").split())
 
 
 def _day(t: float, tz) -> date:
@@ -320,15 +332,56 @@ def own(f: dict) -> bool:
     return f.get("kind") in PREFERENCE_KINDS and f.get("src") in OWN_SRCS
 
 
+def _back(f: dict) -> None:
+    """A past fact true again, as it was."""
+    f["status"] = "active"
+    f.pop("until", None)
+    f.pop("why", None)
+
+
+def _holds_place(active: dict, past: dict) -> bool:
+    """Whether an active fact stands where a past one was: in its slot, or for one with no slot in much the same
+    words (as put_fact replaces one)."""
+    slot = slot_key(past.get("slot"))
+    if slot:
+        return _same_slot(slot_key(active.get("slot")), slot)
+    return _share(past["text"], active["text"]) >= SAME_FACT
+
+
 def _lapses(f: dict, tz) -> float:
-    """When an active fact stops being true by itself: a dated day's DAY_FACT_DAYS on, or what they are
-    going through LIFE_DAYS after they last said it; 0 for a lasting fact."""
-    if f.get("kind") in LASTING_KINDS:
+    """When an active fact stops being true by itself: a dated day's DAY_FACT_DAYS on; 0 for a fact with no day or
+    a lasting one."""
+    if f.get("kind") in LASTING_KINDS or not f.get("day"):
         return 0.0
-    if f.get("day"):
-        d = date.fromisoformat(f["day"]) + timedelta(days=DAY_FACT_DAYS + 1)
-        return datetime(d.year, d.month, d.day, tzinfo=tz).timestamp()
-    return _num(f.get("at")) + LIFE_DAYS * 86400 if f.get("kind") == "life" else 0.0
+    d = date.fromisoformat(f["day"]) + timedelta(days=DAY_FACT_DAYS + 1)
+    return datetime(d.year, d.month, d.day, tzinfo=tz).timestamp()
+
+
+def format_copy(path: Path, old: int) -> Path:
+    """Where person.json of format `old` is kept once before a change of format (`Person.migrate`)."""
+    return Path(path).with_name(f"{Path(path).name}.format{old}.bak")
+
+
+def refresh_copies(path: Path, lose: Callable[[Person], object] | None) -> None:
+    """After a forget, or their own change of the talk's summary or topics, no copy of person.json keeps the words
+    that went. The daily copy becomes the file as it is now; a copy from before a change of format keeps its own
+    content, for going back from a faulty change, less what `lose` takes from it, the same part the change took from
+    the file (a forget's items and words, a topic, the summary); after forgetting everything (`lose` None) it goes."""
+    memstore.refresh_backup(path)
+    for kept in Path(path).parent.glob(f"{Path(path).name}.format*.bak"):
+        if lose is None:
+            kept.unlink()
+            continue
+        before = Person(kept)
+        lose(before)
+        memstore.save_json(kept, before.data)
+
+
+class Full(ValueError):
+    """Memory holds FULL active facts: a new one is not kept (the page says so)."""
+
+    def __init__(self) -> None:
+        super().__init__("memory_full")
 
 
 class Person:
@@ -357,18 +410,27 @@ class Person:
             return [r for r in value if isinstance(r, dict)] if isinstance(value, list) else []
 
         self._data = {
-            "format": FORMAT,
+            # A file from before is read as it is and changed once by `migrate`.
+            "format": (_num(raw.get("format"), int) or 1) if raw else FORMAT,
             "name": {"name": str(name.get("name") or ""), "call_me": str(name.get("call_me") or "")},
-            "facts": [r for r in rows("facts") if isinstance(r.get("text"), str)],
+            # A fact from before keeps no count of the replies that shared its words: that guess is gone.
+            "facts": [{k: v for k, v in r.items() if k not in ("uses", "used")} for r in rows("facts")
+                      if isinstance(r.get("text"), str)],
             "plans": [r for r in rows("plans") if isinstance(r.get("text"), str)],
             "talk": {"summary": str(talk.get("summary") or "")[:SUMMARY_MAX],
                      "at": _num(talk.get("at")),
                      "topics": [t for t in talk.get("topics") or [] if isinstance(t, dict)]},
             "never": [r for r in rows("never") if isinstance(r.get("h"), list)],
             "trash": rows("trash"),
+            # What each fold (and the change of format) changed, by ids, for 撤销 on its 记忆已更新 line (`told`).
+            "updates": [r for r in rows("updates") if isinstance(r.get("rows"), list)],
             "fold": fold,
-            # Settings › 记忆: whether memory is used and kept at all, and whether health details are.
-            "use": {"on": use.get("on") is not False, "health": use.get("health") is not False},
+            # Settings › 记忆: whether what is kept is used and added to, whether past chats are read (ChatGPT's two
+            # switches, "Reference saved memories" and "Reference chat history": help.openai.com, Memory FAQ), and
+            # whether health details are kept. A file from before the second switch takes it from the first, so
+            # memory they had turned off reads no past chat either.
+            "use": {"on": use.get("on") is not False, "chats": use.get("chats", use.get("on")) is not False,
+                    "health": use.get("health") is not False},
             "followed_day": str(raw.get("followed_day") or ""),
             "migrated": bool(raw.get("migrated")),
             "bak_day": str(raw.get("bak_day") or ""),
@@ -410,8 +472,15 @@ class Person:
 
     @property
     def on(self) -> bool:
-        """Memory is used and kept (Settings › 记忆 › 使用并更新记忆); off, what is kept stays and nothing is read or added."""
+        """Memory is used and kept (Settings › 记忆 › 使用已保存的记忆); off, what is kept stays and nothing is read or
+        added."""
         return self.data["use"]["on"]
+
+    @property
+    def chats(self) -> bool:
+        """A reply may read past chats (Settings › 记忆 › 参考以前的聊天); off, the record stays and only the fold reads
+        it, while memory is on."""
+        return self.data["use"]["chats"]
 
     def keeps(self, kind: str, text: str) -> bool:
         """Whether a new fact may be kept: memory is on, and a health detail only while they keep those."""
@@ -490,8 +559,6 @@ class Person:
             # Seen again in the chat it was first seen in, soon after: still one sighting.
             if once and (hint is None or (hint.get("conv") == conv and now - _num(hint.get("born")) < SEEN_APART_S)):
                 return self._hint(hint, kind, slot, text, now, conv, refs), []
-            if hint is not None:
-                self.data["facts"].remove(hint)
         if slot:
             # "cat" and "cat.health" are one thing only in much the same words, and never for what happened
             # on one day ("mother" and "mother.visit"). A reply's fact of another kind in the slot is the
@@ -506,12 +573,18 @@ class Person:
             old = [f for f in self.facts() if not f.get("slot") and f.get("kind") in (kind, "other")
                    and _tokens(f["text"]) and _share(f["text"], text) >= SAME_FACT]
         old = [f for f in old if not (src == "fold" and own(f))]
+        # The fact these words are a new version of leaves too (the fold ends it), so a correction is kept when full.
+        leaves = revises is not None and revises.get("status", "active") == "active" and not any(
+            f is revises for f in old) and not (src == "fold" and own(revises))
+        if len(self.facts()) - len(old) - leaves >= FULL:
+            raise Full()
+        if hint is not None:
+            self.data["facts"].remove(hint)
         for f in old:
             self.end_fact(f, now, "replaced")
         row = {"id": memstore.new_id("f", self._ids()), "kind": kind, "slot": slot, "text": text,
-               "at": now, "born": _num(hint.get("born")) if hint else now, "src": src, "imp": imp, "uses": 0,
-               "used": 0.0, "status": "active", "conv": conv, "refs": list(refs)[-REFS_MAX:],
-               **({"day": day} if day else {})}
+               "at": now, "born": _num(hint.get("born")) if hint else now, "src": src, "imp": imp,
+               "status": "active", "conv": conv, "refs": list(refs)[-REFS_MAX:], **({"day": day} if day else {})}
         self.data["facts"].append(row)
         if kind in ("who", "manner"):
             self._set_name(slot, said)
@@ -525,8 +598,7 @@ class Person:
             hint.update(text=text, slot=slot or hint.get("slot", ""), at=now)
             return hint
         row = {"id": memstore.new_id("f", self._ids()), "kind": kind, "slot": slot, "text": text, "at": now,
-               "born": now, "src": "fold", "imp": 3, "uses": 0, "used": 0.0, "status": "seen", "conv": conv,
-               "refs": list(refs)[-REFS_MAX:]}
+               "born": now, "src": "fold", "imp": 3, "status": "seen", "conv": conv, "refs": list(refs)[-REFS_MAX:]}
         self.data["facts"].append(row)
         for gone in sorted(self.hints(), key=lambda f: _num(f.get("at")))[:-SEEN_MAX]:
             self.data["facts"].remove(gone)
@@ -536,8 +608,8 @@ class Person:
         """No longer true from `now`: kept as past, with why ("replaced" by a newer value, else "ended")."""
         row.update(status="past", until=now, why=why)
 
-    def put_plan(self, text: str, due: timewords.Due, now: float, *, by: str = "them",
-                 conv: str = "", refs: Iterable[int] = ()) -> dict:
+    def put_plan(self, text: str, due: timewords.Due, now: float, *, conv: str = "",
+                 refs: Iterable[int] = ()) -> dict:
         """Keep a dated plan; one already open that says the same thing gets
         the new day and words instead."""
         text = _clip(_DATE_IN_TEXT.sub("", text)) or _clip(text)
@@ -558,7 +630,7 @@ class Person:
             same["text"] = text if len(text) >= len(same["text"]) else same["text"]
             return same
         row = {"id": memstore.new_id("p", self._ids()), "text": text, **fields,
-               "status": "open", "asked_at": 0.0, "by": by, "yearly": bool(_YEARLY.search(text)),
+               "status": "open", "asked_at": 0.0, "yearly": bool(_YEARLY.search(text)),
                "conv": conv, "refs": list(refs)[-REFS_MAX:], "born": now}
         self.data["plans"].append(row)
         self._cap(now)
@@ -569,17 +641,12 @@ class Person:
 
     def _cap(self, now: float) -> None:
         def kept(f: dict) -> float:
-            return ranking.retention(f.get("imp"), f.get("uses"), max(_num(f.get("at")), _num(f.get("used"))), now)
+            return ranking.retention(f.get("imp"), f.get("at"), now)
         for group in PREFERENCE_GROUPS:
             rows = [f for f in self.facts() if f.get("kind") in group]
             folded = [f for f in rows if not own(f)]
             for f in sorted(folded, key=kept)[:max(0, len(rows) - PREFERENCES_MAX)]:
                 self.end_fact(f, now, "crowded")
-        facts = self.facts()
-        while len(facts) > FACTS_MAX:
-            worst = min(facts, key=kept)
-            self.data["facts"].remove(worst)
-            facts.remove(worst)
         past = sorted((f for f in self.data["facts"] if f.get("status") == "past"), key=lambda f: _num(f.get("until")))
         for f in past[:max(0, len(past) - PAST_MAX)]:
             self.data["facts"].remove(f)
@@ -598,28 +665,41 @@ class Person:
             self.data["never"].append({"h": hashes, "at": now})
             del self.data["never"][:-NEVER_MAX]
 
-    def tombed(self, text: str) -> bool:
-        """Do `text`'s words overlap a forgotten thing by TOMB_SHARE or more?"""
+    def tombed(self, text: str, said_at: float) -> bool:
+        """Do `text`'s words, said at `said_at`, overlap by TOMB_SHARE or more a thing forgotten since? A forget blocks
+        only what was said before it, so the same thing said again later is kept ([own choice]: no product blocks
+        learning a thing again)."""
         mine = set(memstore.token_hashes(text))
         if not mine:
             return False
-        return any(len(mine & set(row["h"])) / len(mine) >= TOMB_SHARE for row in self.data["never"])
+        return any(len(mine & set(row["h"])) / len(mine) >= TOMB_SHARE
+                   for row in self.data["never"] if _num(row.get("at")) >= said_at)
 
-    def forget(self, hit: Callable[[str], bool], now: float) -> list[dict]:
+    def forget(self, hit: Callable[[str], bool], now: float, ids: Iterable[str] = ()) -> list[dict]:
         """Remove every fact, plan, trash row and topic `hit` names, and the
         summary sentences it names; nothing goes to the trash, and the words
-        are kept only as hashes. Returns what went."""
+        are kept only as hashes. `ids`: items that went from the file itself,
+        taken from a copy of it in whatever words the copy holds them. Returns
+        what went."""
         data = self.data
-        gone = [r for r in data["facts"] + data["plans"] if hit(r["text"]) or hit(str(r.get("said") or ""))]
+        ids = set(ids)
+        gone = [r for r in data["facts"] + data["plans"]
+                if r.get("id") in ids or hit(r["text"]) or hit(str(r.get("said") or ""))]
         data["facts"] = [r for r in data["facts"] if r not in gone]
         data["plans"] = [r for r in data["plans"] if r not in gone]
-        data["trash"] = [r for r in data["trash"] if not hit(str((r.get("item") or {}).get("text") or ""))]
+        data["trash"] = [r for r in data["trash"] if (r.get("item") or {}).get("id") not in ids
+                         and not hit(str((r.get("item") or {}).get("text") or ""))]
         topics = data["talk"]["topics"]
         data["talk"]["topics"] = [t for t in topics if not hit(str(t.get("words") or ""))]
         summary = data["talk"]["summary"]
         if summary and hit(summary):
             parts = re.split(r"(?<=[。！？；.!?;\n])\s*", summary)
             data["talk"]["summary"] = "".join(p for p in parts if not hit(p))
+        # A told profile line keeps its words for 撤销; forgotten, its row stays without them so the rows keep their
+        # numbers.
+        for update in data["updates"]:
+            update["rows"] = [{k: v for k, v in r.items() if k != "text"} | {"undone": True}
+                              if hit(str(r.get("text") or "")) else r for r in update["rows"]]
         for row in gone:
             self.tomb(row["text"], now)
             if row.get("kind") in ("who", "manner"):
@@ -628,55 +708,174 @@ class Person:
                         data["name"][key] = ""
         return gone
 
+    def forget_topic(self, words: str) -> bool:
+        """One topic of the talk out, and nothing else in the same words (a fact may say just that); whether it was
+        there."""
+        topics = self.data["talk"]["topics"]
+        self.data["talk"]["topics"] = [t for t in topics if t.get("words") != words]
+        return len(self.data["talk"]["topics"]) < len(topics)
+
     def forget_all(self, now: float) -> int:
         """Everything about them goes; the tombstones stay."""
         data = self.data
         n = len(data["facts"]) + len(data["plans"])
         for row in data["facts"] + data["plans"]:
             self.tomb(row["text"], now)
-        data.update(facts=[], plans=[], trash=[], name={"name": "", "call_me": ""},
+        data.update(facts=[], plans=[], trash=[], updates=[], name={"name": "", "call_me": ""},
                     talk={"summary": "", "at": 0.0, "topics": []})
         return n
 
-    def restore(self, tid: str, now: float) -> dict | None:
-        """Put a past fact, or a fact or plan from before a rewrite, back; what holds its slot now
-        becomes past in its place."""
+    def restore(self, tid: str, now: float) -> tuple[dict, list[dict]] | None:
+        """Put a past fact, or a fact or plan from before a rewrite, back: words rewritten in place come back in
+        place, the words they replace going to the trash; otherwise what holds its slot now becomes past in its
+        place. (the row, the facts whose words it took the place of). Full raised when memory is full, with
+        nothing changed."""
         past = next((f for f in self.data["facts"] if f.get("id") == tid and f.get("status") == "past"), None)
         if past is not None:
-            self.data["facts"].remove(past)
-            put, _old = self.put_fact(past.get("kind", "other"), past.get("slot", ""), past["text"], now,
-                                      src="edit", conv=past.get("conv", ""), refs=past.get("refs") or ())
+            put, old = self.put_fact(past.get("kind", "other"), past.get("slot", ""), past["text"], now,
+                                     src="edit", conv=past.get("conv", ""), refs=past.get("refs") or ())
+            # put_fact's own room-making may have let it go already (PAST_MAX).
+            self.data["facts"] = [f for f in self.data["facts"] if f is not past]
             put["born"] = _num(past.get("born")) or put["born"]
-            return put
+            return put, old
         row = next((t for t in self.data["trash"] if t.get("id") == tid), None)
         if row is None:
             return None
-        self.data["trash"].remove(row)
-        item = dict(row["item"])
-        if row["kind"] == "plan":
+        item, gone = dict(row["item"]), []
+        now_row = self.get(str(item.get("id")))
+        if now_row is not None and now_row.get("status", "active") in ("active", "open", "asked"):
+            # Rewritten since: one item, with the words before back in place.
+            gone = [] if "due" in now_row else [dict(now_row)]
+            self._trash(row["kind"], now_row, "edited", now)
+            now_row.clear()
+            now_row.update(item)
+            # The person's own words now, a plan's too (no fold's 撤销 takes them).
+            now_row.update(src="edit", **({} if "due" in item else {"at": now}))
+            item = now_row
+        elif row["kind"] == "plan":
             self.data["plans"].append(item)
-            return item
-        put, _old = self.put_fact(item.get("kind", "other"), item.get("slot", ""), item["text"], now,
-                                  src="edit", conv=item.get("conv", ""), refs=item.get("refs") or ())
-        put["born"] = _num(item.get("born")) or put["born"]
-        return put
+        else:
+            item, gone = self.put_fact(item.get("kind", "other"), item.get("slot", ""), item["text"], now,
+                                       src="edit", conv=item.get("conv", ""), refs=item.get("refs") or ())
+            item["born"] = _num(row["item"].get("born")) or item["born"]
+        self.data["trash"].remove(row)
+        return item, gone
 
-    def edit(self, item_id: str, text: str, now: float) -> dict | None:
-        """The person's own rewrite of one fact or plan; its slot stays."""
+    # ---- what a fold changed, told with 撤销 ----------------------------------------
+
+    def told(self, rows: list[dict], now: float) -> str:
+        """Keep what one fold changed (rows of {"op": add | change | end | back, "id", ...}, ids only, so a forget
+        leaves nothing here; an "unsay" row, a profile line no fact held, keeps its "kind" and "text", which a forget
+        takes) for its 记忆已更新 line's 撤销, which `undo` checks against it; its id."""
+        uid = memstore.new_id("u", (u.get("id") for u in self.data["updates"]))
+        self.data["updates"].append({"id": uid, "at": now, "rows": rows})
+        return uid
+
+    def undo(self, uid: str, n: int, now: float) -> tuple[list[dict], list[dict]] | None:
+        """撤销 on row `n` of the 记忆已更新 line `uid`: only what that fold did, while it still stands. An added fact
+        goes; a change's new words go and what it replaced is true again; an ended fact is true again; a fact brought
+        back is past again; a plan comes back as it was; a profile line taken out is kept as an item of theirs, which
+        the profile is told anew. (the facts that went or became past, the facts true again); None when the line, the
+        row or the item is gone or was changed since. Full raised when memory is full."""
+        update = next((u for u in self.data["updates"] if u.get("id") == uid), None)
+        rows = update["rows"] if update is not None else []
+        row = rows[n] if 0 <= n < len(rows) and not rows[n].get("undone") else None
+        if row is not None and row.get("op") == "unsay":
+            put, old = self.put_fact(str(row.get("kind")), "", row["text"], now, src="edit")
+            row["undone"] = True
+            return old, [put]
+        item = self.get(str(row.get("id"))) if row is not None else None
+        if item is None:
+            return None
+        op, done = row.get("op"), None
+        if "due" in item:
+            done = ([], []) if self._undo_plan(row, item) else None
+        elif op in ("add", "change") and item.get("status", "active") == "active" and item.get("src") == "fold":
+            was = [f for f in self.data["facts"] if f.get("id") in (row.get("was") or []) and f.get("status") == "past"]
+            if len(self.facts()) - 1 + len(was) > FULL:
+                raise Full()
+            self.data["facts"].remove(item)
+            for f in was:
+                _back(f)
+            done = [item], was
+        elif op == "end" and item.get("status") == "past":
+            if len(self.facts()) >= FULL:
+                raise Full()
+            _back(item)
+            done = [], [item]
+        elif op == "back" and item.get("status", "active") == "active":
+            item.update(status="past", until=_num(row.get("until")), why=str(row.get("why") or "ended"))
+            done = [item], []
+        if done is not None:
+            row["undone"] = True
+        return done
+
+    def _undo_plan(self, row: dict, plan: dict) -> bool:
+        """撤销 of a fold's plan row: an added plan goes, a moved one gets its day back from the trash, a done or
+        cancelled one is open (or asked) again. Whether it was: never once the person rewrote or restored it, or its
+        day moved since, so their words and a later move are not undone with it."""
+        op = row.get("op")
+        if plan.get("src") == "edit" or ("due" in row and plan.get("due") != row["due"]):
+            return False
+        before = next((t for t in self.data["trash"] if t.get("id") == row.get("was")), None)
+        if op == "add" and plan.get("status") in ("open", "asked"):
+            self.data["plans"].remove(plan)
+        elif op == "change" and before is not None:
+            self.data["trash"].remove(before)
+            plan.clear()
+            plan.update(before["item"])
+        elif op == "end" and plan.get("status") in ("done", "cancelled"):
+            plan["status"] = row.get("from") or "open"
+        else:
+            return False
+        return True
+
+    def migrate(self, now: float) -> list[dict]:
+        """A file of an earlier FORMAT, changed once, its daily copy taken first: the facts the 30-day rule for
+        `life` alone made past are true again (no day, why "ended", `until` 30 days after `at` within a second, and
+        nothing active in their place) [own choice]. The rows for the 记忆已更新 line ([] for none); nothing else
+        changes."""
+        if self.data["format"] >= FORMAT:
+            return []
+        if self.path.is_file():
+            shutil.copy2(self.path, self.path.with_name(self.path.name + ".bak"))
+            self.data["bak_day"] = date.today().isoformat()
+            # A lasting copy too, under a name the daily copy never writes: the move changes their real file once.
+            kept = format_copy(self.path, self.data["format"])
+            if not kept.exists():
+                shutil.copy2(self.path, kept)
+        rows = []
+        # Newest first: of two lapsed in one slot, the later is what was true last.
+        for f in sorted((f for f in self.data["facts"] if f.get("status") == "past"), key=lambda f: -_num(f.get("at"))):
+            if (f.get("kind") == "life" and not f.get("day") and f.get("why") == "ended"
+                    and abs(_num(f.get("until")) - _num(f.get("at")) - 30 * 86400) <= 1
+                    and not any(_holds_place(a, f) for a in self.facts())):
+                rows.append({"op": "back", "id": f["id"], "until": _num(f.get("until")), "why": "ended"})
+                _back(f)
+        self.data["format"] = FORMAT
+        return rows
+
+    def edit(self, item_id: str, text: str, now: float, kind: str = "", day: str = "") -> tuple[dict, dict] | None:
+        """The person's own rewrite of one fact or plan, in place: its slot stays, a fact takes `kind` when given
+        (what the new words say it is) and the one day the new words name (`day`), or none, so it passes as they say,
+        and the words before go to the trash. (the row, the row as it was)."""
         row = self.get(item_id)
         text = _clip(text)
         if row is None or not text:
             return None
-        self._trash("plan" if item_id.startswith("p") else "fact", row, "edited", now)
-        row.update(text=text, at=now, src="edit")
-        return row
+        before = dict(row)
+        self._trash("plan" if "due" in row else "fact", row, "edited", now)
+        row.update(text=text, at=now, src="edit", **({"kind": kind} if kind and "due" not in row else {}))
+        if "due" not in row:
+            row.pop("day", None)
+            row.update({"day": day} if day else {})
+        return row, before
 
     # ---- the daily tidy, code only -----------------------------------------------
 
     def tidy(self, now: float, tz: tzinfo | None = None) -> bool:
-        """Plans long past are done, birthdays come round again, a fact of a day
-        long gone and what they were going through and no longer say are past,
-        old topics and trash and hints not seen again go. Whether anything changed."""
+        """Plans long past are done, birthdays come round again, a fact of a day long gone is past, old topics,
+        trash, told changes and hints not seen again go. Whether anything changed."""
         today = _day(now, tz)
         changed = False
         for f in self.facts():
@@ -707,8 +906,10 @@ class Person:
         topics = self.data["talk"]["topics"]
         kept = [t for t in topics if str(t.get("day") or "") >= cutoff][-TOPICS_MAX:]
         trash = [t for t in self.data["trash"] if now - _num(t.get("at")) < TRASH_DAYS * 86400]
-        changed = changed or len(kept) != len(topics) or len(trash) != len(self.data["trash"])
-        self.data["talk"]["topics"], self.data["trash"] = kept, trash
+        updates = [u for u in self.data["updates"] if now - _num(u.get("at")) < TRASH_DAYS * 86400]
+        changed = (changed or len(kept) != len(topics) or len(trash) != len(self.data["trash"])
+                   or len(updates) != len(self.data["updates"]))
+        self.data["talk"]["topics"], self.data["trash"], self.data["updates"] = kept, trash, updates
         return changed
 
 
@@ -725,22 +926,6 @@ def apply_turn(store: Person, reply: str, at: float, tz: tzinfo | None) -> list[
             store.mark_asked(plan, at)
             asked.append(plan)
     return asked
-
-
-def denies(fact: str, said: str) -> bool:
-    """Do their words deny the fact right where they name it ("不住闵行了" for 住闵行)?"""
-    nots = [r"(?:不|没|沒|别|別)(?:再|是|在)?" + re.escape(t) for t in _tokens(fact) if t]
-    # Not a "not" the fact says itself ("乳糖不耐受", "不敢看").
-    return any(re.search(n, said) and not re.search(n, fact) for n in nots)
-
-
-def denied(fact: dict, said: str) -> bool:
-    """Do their words deny what the fact says first ("不住闵行了" for "住闵行，离学校近"), whatever kind or
-    slot it was kept under? Never a dislike or a fact with a "not" of its own: "别放香菜" agrees with one."""
-    if fact.get("kind") == "dislike" or timewords.has_negation(fact["text"]):
-        return False
-    head = re.split(r"[，,；;。]", fact["text"])[0]
-    return any(grounded(head, m.group(1)) for m in re.finditer(r"(?:不|没|沒|别|別)(?:再|是|在)?([^，,。；;！!？?\n]+)", said))
 
 
 def topic_of(text: str) -> str:
@@ -790,12 +975,22 @@ _CALL_LEAD = re.compile(r"^(?:以后|以後|今后|今後)?(?:请|請)?(?:就)?(
                         r"|^зови меня\s+|と呼んで(?:ください|ね)?$|(?:이)?라고 불러(?:줘|주세요)?$", re.IGNORECASE)
 
 
+# Where a chat line breaks into sentences for a forget.
+_SENTENCES = re.compile(r"(?<=[。！？；\n])|(?<=[.!?;] )|(?<=[!?;])(?=\S)")
+
+
+def hit_sentences(line: str, hit: Callable[[str], bool]) -> int:
+    """How many sentences of `line` a forget takes (`scrub`): one when only all of it together names the thing."""
+    n = sum(1 for piece in _SENTENCES.split(line) if piece.strip() and hit(piece))
+    return n or int(bool(line.strip()) and hit(line))
+
+
 def scrub(line: str, hit: Callable[[str], bool], code: str) -> str:
     """`line` with each sentence `hit` names put as the forgotten mark (one mark for a run of them); the
     whole line when only all of it together names the thing."""
     mark = FORGOTTEN.get(code, FORGOTTEN["en"])
     out, held = [], False
-    for piece in re.split(r"(?<=[。！？；\n])|(?<=[.!?;] )|(?<=[!?;])(?=\S)", line):
+    for piece in _SENTENCES.split(line):
         if piece.strip() and hit(piece):
             if not held:
                 out.append(mark + (" " if piece.endswith(" ") else ""))

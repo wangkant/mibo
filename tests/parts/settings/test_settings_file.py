@@ -51,6 +51,28 @@ def test_an_unknown_name_and_a_value_that_does_not_fit_are_kept_and_reported(tmp
                                "ROAM_ENABLED": "maybe", "ADMIN_NAME": "Kai"}
 
 
+def test_a_setting_that_is_gone_is_not_reported_and_leaves_the_file_on_its_next_write(tmp_path, caplog):
+    settingsfile.path(tmp_path).write_text(json.dumps(
+        {"PERSONA_NAME": "Ann", "MEMORY_TIDY_EVERY": 8, "MEMORY_MAX_PER_CONVERSATION": 50, "MEMORY_EPISODES_MAX": 120}))
+    with caplog.at_level(logging.WARNING, logger="agent"):
+        assert settingsfile.values(tmp_path) == {"PERSONA_NAME": "Ann"}
+    assert settingsfile.problems(tmp_path) == {"invalid": [], "unknown": []} and not caplog.records
+    settingsfile.write(tmp_path, {"ROAM_ENABLED": "false"})
+    assert saved(tmp_path) == {"PERSONA_NAME": "Ann", "ROAM_ENABLED": False}
+
+
+@pytest.mark.parametrize("days, on", [(0, False), (30, True), ("0", False)])
+def test_the_record_days_setting_reads_as_the_record_on_or_off_and_takes_its_new_name(tmp_path, days, on):
+    settingsfile.path(tmp_path).write_text(json.dumps({"PERSONA_NAME": "Ann", "MEMORY_LOG_DAYS": days}))
+    assert settingsfile.values(tmp_path) == {"PERSONA_NAME": "Ann", "MEMORY_LOG": "true" if on else "false"}
+    assert settingsfile.problems(tmp_path) == {"invalid": [], "unknown": []}
+    settingsfile.write(tmp_path, {"ROAM_ENABLED": "false"})
+    assert saved(tmp_path) == {"PERSONA_NAME": "Ann", "MEMORY_LOG": on, "ROAM_ENABLED": False}
+    # The new name wins where a file has both.
+    settingsfile.path(tmp_path).write_text(json.dumps({"MEMORY_LOG": True, "MEMORY_LOG_DAYS": 0}))
+    assert settingsfile.values(tmp_path) == {"MEMORY_LOG": "true"}
+
+
 def test_a_file_that_is_not_an_object_is_set_aside_before_a_save(tmp_path):
     settingsfile.path(tmp_path).write_text("PERSONA_NAME=Ann\n", encoding="utf-8")
     assert settingsfile.values(tmp_path) == {}

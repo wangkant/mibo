@@ -5,12 +5,15 @@
 The home must be fresh (nothing remembered yet) and answer with a stand-in model that keeps what a
 message calls a card, ID, password or code through `mem` (any model works for the rest). It prints one
 JSON object: what each 记住 kept and under which kind, whether the name and the home were set and replaced,
-whether a dislike reached the recommender's profile, how many secrets were kept, what a forget took out
-of a mixed message, and how the 你都记得什么 answer reads.
+whether a dislike reached the recommender's profile, how many secrets were kept, what a forget changed before its
+question was answered and after a no, what it took out of a mixed message after a yes, and how the 你都记得什么
+answer reads.
 """
 import json
 import re
 import sys
+import threading
+import time
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -32,9 +35,23 @@ def call(path, body=None):
         return json.loads(r.read().decode())
 
 
-def say(text):
-    """The character's lines answering `text` in the main chat."""
-    out = call("chat", {"text": text})
+def say(text, answer=None, waiting=lambda: None):
+    """The character's lines answering `text` in the main chat; with `answer`, the question a forget asks first
+    (/api/person/card) answered by typing it, after `waiting()` ran while it waited."""
+    if answer is None:
+        out = call("chat", {"text": text})
+    else:
+        out = {}
+        sent = threading.Thread(target=lambda: out.update(call("chat", {"text": text})), daemon=True)
+        sent.start()
+        while sent.is_alive():
+            card = call("person/card").get("card")
+            if card:
+                waiting()
+                call("confirm", {"id": card["id"], "text": answer})
+                break
+            time.sleep(0.05)
+        sent.join()
     after = False
     lines = []
     for m in out.get("messages", []):
@@ -119,10 +136,25 @@ result["checks"]["secrets_in_store"] = sum(bool(digits.search(t) or "hunter" in 
                                            for t in before if "2021123456" not in t)
 result["checks"]["ordinary_kept"] = sum(bool(r["kept"]) for r in result["secrets"] if r["should_keep"])
 
-# 3. Forget: a mixed message loses only the sentence that held it.
+# 3. Forget: asked first, nothing changed before the answer or after a no; then a yes, and a mixed message loses
+# only the sentence that held it.
 mixed = "今天去看了牙医。对了，我对芒果过敏。周末想去爬山"
 say(mixed)
-answer = say("忘掉芒果")
+
+
+def chat_texts():
+    return {m.get("seq"): m.get("text") for m in call("chat/history").get("messages") or []}
+
+
+before, kept_before, waited = chat_texts(), person().get("facts"), {}
+say("忘掉芒果", "不用了", lambda: waited.update(texts=chat_texts(), facts=person().get("facts")))
+result["forget_asked"] = {
+    "lines_changed_before_the_answer": sum(waited.get("texts", {}).get(s) != t for s, t in before.items()),
+    "items_changed_before_the_answer": waited.get("facts") != kept_before,
+    "lines_changed_after_a_no": sum(chat_texts().get(s) != t for s, t in before.items()),
+    "items_changed_after_a_no": person().get("facts") != kept_before,
+}
+answer = say("忘掉芒果", "确定")
 history = call("chat/history").get("messages") or []
 left = [m for m in history if m.get("role") == "user" and "牙医" in (m.get("text") or "")]
 result["forget"] = {
@@ -131,7 +163,7 @@ result["forget"] = {
     "whole_message_gone": not left,
     "other_sentences_kept": bool(left) and "爬山" in left[0]["text"] and "牙医" in left[0]["text"],
     "mango_left_in_chat": sum("芒果" in (m.get("text") or "") for m in history
-                              if m.get("text") not in ("忘掉芒果",) and not m.get("command")),
+                              if m.get("text") not in ("忘掉芒果",) and not m.get("command") and not m.get("ask")),
     "mango_in_store": any("芒果" in f["text"] for f in person().get("facts") or []),
 }
 

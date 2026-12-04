@@ -16,7 +16,7 @@ OpenRouter key), never printed; calls stop at --budget dollars.
 
 Out: <out>/score_<answers file stem>.json and a table on stdout: by category, overall (1-4), by whom the question
 is about (the person, the character, both), and by the age of its evidence when asked (all of it from sessions more
-than 30 days before: past the chat record's MEMORY_LOG_DAYS)."""
+than 30 days before: what the chat record pruned until it was kept with its chat)."""
 from __future__ import annotations
 
 import argparse

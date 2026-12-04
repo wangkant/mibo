@@ -16,6 +16,7 @@ CARD_ROUTES = {
     "settings": "/api/settings/card",
     "schedule": "/api/schedule/card",
     "operate": "/api/browser/confirm",
+    "memory": "/api/person/card",
 }
 POLL_S = 0.05
 # What the person types for a plain answer, and the button of a card pressed for "act" and "decline"; any other

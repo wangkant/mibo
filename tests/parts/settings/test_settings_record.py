@@ -19,7 +19,7 @@ FULL_ENV = {
     "LLM_FALLBACK_THINKING": "true",
     "LLM_RATE_WINDOW_S": "13", "LLM_RATE_THRESHOLD": "14", "LLM_FALLBACK_DURATION_S": "15",
     "LLM_RATE_LIMIT_COOLDOWN_S": "16",
-    "MEMORY_CALLS_PER_DAY": "0", "CONTEXT_WINDOW": "65536", "MEMORY_KEEP_RECENT": "false",
+    "MEMORY_CALLS_PER_DAY": "0", "CONTEXT_WINDOW": "65536", "MEMORY_KEEP_RECENT": "false", "MEMORY_LOG": "false",
     "VISION_MODEL": "v-model", "VISION_API_KEY": "vk",
     "VISION_BASE_URL": "https://vision.example/v4/", "AGENT_LANG": " ZH ",
 }
@@ -50,7 +50,7 @@ def test_every_setting_is_read() -> None:
     assert (s.base_url, s.vision_base_url, s.llm_fallback_base_url) == (
         "https://llm.example/v1", "https://vision.example/v4", "https://fb.example/v1")
     assert (s.llm_fallback_duration_s, s.llm_rate_limit_cooldown_s) == (15, 16)
-    assert (s.memory_calls_per_day, s.context_window, s.memory_keep_recent) == (0, 65536, False)
+    assert (s.memory_calls_per_day, s.context_window, s.memory_keep_recent, s.memory_log) == (0, 65536, False, False)
     assert (s.agent_lang, s.admin_name, s.admin_relationship) == ("zh", "O", "rel")
     # A fallback endpoint left unset means the primary's, and is sent `thinking` only when told it takes it.
     unset = AgentSettings.from_env(env={"LLM_API_KEY": "k"})
@@ -90,7 +90,7 @@ def test_one_source_of_defaults(monkeypatch) -> None:
     fields = [f.name for f in dataclasses.fields(AgentSettings) if f.name != "lang"]
     assert {name: getattr(plain, name) for name in fields} == {name: getattr(env_defaults, name) for name in fields}
     assert {name: getattr(env_defaults, name) for name in fields} == {name: getattr(documented, name) for name in fields}
-    assert {"LLM_BASE_URL", "LLM_MODEL", "LLM_FALLBACK_DURATION_S", "ROAM_GAP_HOURS", "MEMORY_TIDY_EVERY"} <= set(template)
+    assert {"LLM_BASE_URL", "LLM_MODEL", "LLM_FALLBACK_DURATION_S", "ROAM_GAP_HOURS", "MEMORY_CALLS_PER_DAY"} <= set(template)
 
 
 def test_agent_lang_spellings_are_normalised() -> None:

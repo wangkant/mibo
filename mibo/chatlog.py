@@ -1,26 +1,30 @@
 """The chat log: per chat, a record of the lines the character took in and sent, with the recent window's row
 shape and sequence numbers, kept as rows of the runtime database (db.py). The ground truth notes cite and the
-review checks them against. Kept MEMORY_LOG_DAYS days; never copied, never shared across chats, never in a
-backup. No model call here."""
+review checks them against. Kept as long as the page lists its chat, with no age or length limit: ChatGPT keeps
+"no separate storage limit for what ChatGPT can reference through chat history" (help.openai.com, Memory FAQ) and
+Letta's recall memory "preserves the complete history of interactions" (letta.com/blog/agent-memory); deleting the
+chat takes its record (memory.py). MEMORY_LOG=false keeps none. Never copied, never shared across chats, never in
+a backup. No model call here."""
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
-import time
 from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 
-from . import db, ranking
+from . import channels, db, ranking
 from .textproc import _focus_tokens
 
 __all__ = ["ChatLog", "clean_row", "merge_refs", "quote", "refs_of", "row_args"]
 
 logger = logging.getLogger("agent")
 
-DAY_S = 86400.0
-#: A second bound beside the days: a chat's newest lines kept.
-MAX_LINES = 5000
+#: The meta row that says the record took in the page's copy of what it lacked (ChatLog.backfill).
+BACKFILLED = "chatlog_backfilled"
+# How far apart the page's time of a message and its turn's time in the record may be (dm._HEARD_AFTER_S).
+_SKEW_S = 60.0
 #: The most lines one search returns.
 SEARCH_MAX = 20
 TEXT_MAX = 2000
@@ -103,15 +107,10 @@ class ChatLog:
     line that grew (a merge) and replaces the one before. A `gone` row only holds the place of a forgotten newest
     line, so it is not logged again."""
 
-    def __init__(self, runtime: Path, days: float = 30, max_lines: int = MAX_LINES):
+    def __init__(self, runtime: Path, on: bool = True):
         self.runtime = Path(runtime)
         self.db = db.at(self.runtime)
-        self.days = float(days or 0)
-        self.max_lines = int(max_lines)
-
-    @property
-    def on(self) -> bool:
-        return self.days > 0
+        self.on = on
 
     # ---- reading --------------------------------------------------------------
 
@@ -126,6 +125,25 @@ class ChatLog:
 
     def last_seq(self, conv: str) -> int:
         return self.db.read("SELECT max(seq) FROM chatlog WHERE conv = ?", (conv,))[0][0] or 0
+
+    def since(self, conv: str, seq: int, limit: int) -> list[dict]:
+        """The chat's first `limit` lines after number `seq`, in seq order."""
+        return [_row(r) for r in self.db.read(
+            f"SELECT {COLUMNS} FROM chatlog WHERE conv = ? AND seq > ? AND gone = 0 ORDER BY seq LIMIT ?",
+            (conv, seq, limit))]
+
+    def unread(self, cursors: dict[str, int]) -> dict:
+        """Over every chat's lines after its number in `cursors`: how many there are, how many are theirs, and the
+        times of the oldest and the newest; one count per chat, no line read."""
+        out = {"lines": 0, "theirs": 0, "first": 0.0, "last": 0.0}
+        for conv, seq in cursors.items():
+            lines, theirs, first, last = self.db.read(
+                "SELECT count(*), coalesce(sum(self = 0), 0), min(t), max(coalesce(t1, t)) FROM chatlog "
+                "WHERE conv = ? AND seq > ? AND gone = 0", (conv, seq))[0]
+            if lines:
+                out.update(lines=out["lines"] + lines, theirs=out["theirs"] + theirs,
+                           first=min(out["first"] or first, first), last=max(out["last"], last))
+        return out
 
     def search(self, conv: str, words: str = "", *,
                since: float = 0.0, until: float = 0.0, limit: int = SEARCH_MAX,
@@ -151,19 +169,6 @@ class ChatLog:
         hits = sorted((h for h in hits if h[0] > 0), key=lambda h: (-h[0], -h[1]))
         return [row for _s, _q, row in hits[:limit]]
 
-    def status(self, conv: str | None = None) -> dict:
-        """What the page shows: on or off, the days kept, and for one chat
-        how many lines and from when to when."""
-        out: dict = {"on": self.on, "days": int(self.days)}
-        if conv is not None:
-            rows = self.read(conv)
-            out.update(lines=len(rows),
-                       first_at=rows[0]["t"] if rows else 0.0,
-                       last_at=_end(rows[-1]) if rows else 0.0)
-        else:
-            out["chats"] = self.db.read("SELECT count(DISTINCT conv) FROM chatlog")[0][0]
-        return out
-
     # ---- writing --------------------------------------------------------------
 
     def take(self, conv: str, rows: Iterable[dict]) -> int:
@@ -182,11 +187,9 @@ class ChatLog:
                     if row["seq"] > seq or (row["seq"] == seq and len(row["text"]) > size):
                         fresh.append(row)
                         seq, size = row["seq"], len(row["text"])
-                # A line without a time (a page chat read back) cannot be dated,
-                # and one older than the kept days would only be pruned again.
-                cutoff = time.time() - self.days * DAY_S
+                # A line without a time (a page chat read back) cannot be dated.
                 conn.executemany("INSERT OR REPLACE INTO chatlog VALUES (?,?,?,?,?,?,?,?,?,?)",
-                                 [row_args(conv, r) for r in fresh if r["t"] > 0 and _end(r) >= cutoff])
+                                 [row_args(conv, r) for r in fresh if r["t"] > 0])
             return len(fresh)
         except sqlite3.Error as e:
             logger.warning("[Agent] chat log append failed: %s", e)
@@ -227,8 +230,11 @@ class ChatLog:
     def private_chats(self, platform: str) -> set[str]:
         """The one-to-one chats of `platform` that have a log."""
         prefix = f"private:{platform}:"
+        # One index step per chat rather than a scan of every line, which grows with the record.
         return {conv for (conv,) in self.db.read(
-            "SELECT DISTINCT conv FROM chatlog WHERE substr(conv, 1, ?) = ?", (len(prefix), prefix))}
+            "WITH RECURSIVE c(conv) AS (SELECT min(conv) FROM chatlog WHERE conv >= ?1 AND conv < ?2 UNION ALL "
+            "SELECT (SELECT min(conv) FROM chatlog WHERE conv > c.conv AND conv < ?2) FROM c WHERE c.conv IS NOT NULL) "
+            "SELECT conv FROM c WHERE conv IS NOT NULL", (prefix, prefix[:-1] + chr(ord(prefix[-1]) + 1)))}
 
     def clear(self) -> int:
         """Every chat's log goes (the log turned off, a reset); how many chats had one."""
@@ -238,22 +244,46 @@ class ChatLog:
         self.db.scrubbed()
         return chats
 
-    def prune(self, now: float | None = None) -> int:
-        """Drop lines older than the kept days and past the per-chat cap;
-        returns how many went."""
-        now = time.time() if now is None else now
-        count = "SELECT count(*) FROM chatlog WHERE gone = 0"
-        try:
-            with self.db.write() as conn:
-                before = conn.execute(count).fetchone()[0]
-                conn.execute("DELETE FROM chatlog WHERE coalesce(t1, t) < ?", (now - self.days * DAY_S,))
-                conn.execute("DELETE FROM chatlog WHERE (conv, seq) IN (SELECT conv, seq FROM (SELECT conv, seq, "
-                             "row_number() OVER (PARTITION BY conv ORDER BY seq DESC) AS n FROM chatlog) "
-                             "WHERE n > ?)", (self.max_lines,))
-                return before - conn.execute(count).fetchone()[0]
-        except sqlite3.Error as e:
-            logger.warning("[Agent] chat log prune failed: %s", e)
-            return 0
+    def backfill(self, name: str, them: str) -> int:
+        """Once (the meta row BACKFILLED marks it), in one transaction: each chat the page lists gets the page's copy
+        of its messages from before the record's first line, the person's and the character's that have words, by
+        time, numbered -n to -1: what the record's old age limit pruned, or what was said before there was a record.
+        The page's copy is masked (pagechat.PageChat._mask) and scrubbed by every forget, and never holds a 无痕对话
+        or a deleted chat. No fold reads a number under 1 (consolidate._chunk) and no kept item cites one (refs_of).
+        `name` and `them` are the names the record gives the character's lines and the person's. How many lines."""
+        written = 0
+        with self.db.write() as conn:
+            if conn.execute("SELECT 1 FROM meta WHERE key = ?", (BACKFILLED,)).fetchone():
+                return 0
+            for ident, conversation in conn.execute("SELECT id, conversation FROM page_chats").fetchall():
+                reader = f"{channels.PAGE_PLATFORM}:{conversation}"
+                conv = channels.dm_routing_key(reader)
+                first = [_row(r) for r in conn.execute(
+                    f"SELECT {COLUMNS} FROM chatlog WHERE conv = ? ORDER BY seq LIMIT 3", (conv,))]
+                rows = []
+                for (body,) in conn.execute("SELECT body FROM page_messages WHERE chat = ? AND kind = 'message' "
+                                            "ORDER BY seq", (ident,)):
+                    message = json.loads(body)
+                    role, text, at = message.get("role"), message.get("text"), message.get("at")
+                    at = datetime.fromisoformat(at).timestamp() if isinstance(at, str) and at else 0.0
+                    if role not in ("user", "assistant") or not isinstance(text, str) or not text.strip() or not at:
+                        continue
+                    # The record starts here: at its first line's time, or a little before it with that line's words
+                    # (the page stamps a message to the second, the record its turn when it was taken in).
+                    if first and (at >= first[0]["t"] or (at > first[0]["t"] - _SKEW_S and any(
+                            " ".join(text.split()) in " ".join(r["text"].split()) for r in first))):
+                        break
+                    mine = role == "assistant"
+                    rows.append({"t": at, "user_id": "" if mine else reader, "name": name if mine else them,
+                                 "text": text[:TEXT_MAX], "self": mine})
+                rows.sort(key=lambda r: r["t"])
+                conn.executemany("INSERT INTO chatlog VALUES (?,?,?,?,?,?,?,?,?,?)",
+                                 [row_args(conv, {**r, "seq": n - len(rows)}) for n, r in enumerate(rows)])
+                written += len(rows)
+            conn.execute("INSERT INTO meta VALUES (?, '1')", (BACKFILLED,))
+        if written:
+            logger.info("[Agent] chat record: %d earlier line(s) taken from the page's copy", written)
+        return written
 
 
 def quote(row: dict, tz=None) -> str:

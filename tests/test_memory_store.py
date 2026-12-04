@@ -20,7 +20,7 @@ def test_the_call_budget(tmp: Path) -> None:
     budget.record_call("g", now)
     check("twenty minutes apart", budget.allowed("g", now + 600, 40) == "gap"
           and budget.allowed("g", now + 1200, 40) is None)
-    check("eviction skips the gap", budget.allowed("g", now + 60, 40, reason="evict") is None)
+    check("no gap asked, none kept", budget.allowed("g", now + 60, 40, min_gap_s=0.0) is None)
     check("the total for all chats", budget.allowed("h", now + 60, 1) == "day_cap")
     for i in range(15):
         budget.record_call("g", now + (i + 1) * 1200)

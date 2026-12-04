@@ -44,6 +44,8 @@ FILE = "profile.json"
 CALLS_FILE = "character_calls.json"
 FIELDS = ("owner", "character_learned")
 OWNER_MAX = 1000
+# What one edit of the owner text or the character's lines may send, spaces and line breaks too.
+TEXT_EDIT_MAX = 2 * OWNER_MAX
 LEARNED_LINES = 3
 LINE_MAX = 200
 FREE_MAX = 1000
@@ -298,6 +300,44 @@ def unsay(runtime: Path, words: list[str]) -> None:
     if form:
         state.pop("form")
     _said(runtime, state, time.time())
+
+
+def keep_in_step(runtime: Path, facts: list[dict]) -> list[dict]:
+    """Take out each line the chat put here (a like, a rule, the form wish, a manner line) whose words are no fact's of
+    its kind in `facts` (the active ones): copies a rewrite or a restore left before they untold the words they
+    replaced. Lines set in Settings › 推荐 hold no words and stay. What went, as {"kind", "text"}."""
+    held = {(f.get("kind"), _clip(f["text"])) for f in facts}
+    state = _state(runtime)
+    gone: list[dict] = []
+
+    def kept(row, key: str, kinds: tuple[str, ...]) -> bool:
+        words = " ".join(str(row.get(key) or "").split()) if isinstance(row, dict) else ""
+        if not words or any((k, _clip(words)) in held for k in kinds):
+            return True
+        gone.append({"kind": kinds[0], "text": words})
+        return False
+    state["likes"] = [x for x in state.get("likes") or [] if kept(x, "words", ("like",))]
+    state["rules"] = [r for r in state.get("rules") or []
+                      if not isinstance(r, dict) or r.get("by") != "chat" or kept(r, "words", ("dislike",))]
+    state["pinned"] = [p for p in state.get("pinned") or []
+                       if not isinstance(p, dict) or p.get("field") != "manner" or kept(p, "text", ("manner",))]
+    # A dislike of a length or a kind of things is kept here as the form wish (`dislike`).
+    if not kept(state.get("form"), "words", ("form", "dislike")):
+        state.pop("form")
+    if not gone:
+        return []
+    _said(runtime, state, time.time())
+    return [dict(t) for t in dict.fromkeys(tuple(g.items()) for g in gone)]
+
+
+def forget_notes(runtime: Path) -> None:
+    """Forget everything: the character's notes about them, what it learned from what they showed it, their first-run
+    answer, and the lines of those they pinned, all drawn from them."""
+    state = _state(runtime)
+    for field in ("owner", "character_learned", "free_text"):
+        state.pop(field, None)
+    state["pinned"] = [p for p in state.get("pinned") or [] if not (isinstance(p, dict) and p.get("field") in FIELDS)]
+    _save(runtime, state)
 
 
 def manner_lines(runtime: Path) -> list[str]:
@@ -733,7 +773,7 @@ def _edit_texts(state: dict, current: dict, payload: dict) -> tuple[list[dict], 
     for field in FIELDS:
         if field not in payload:
             continue
-        _check(isinstance(payload[field], str) and len(payload[field]) <= OWNER_MAX * 2)
+        _check(isinstance(payload[field], str) and len(payload[field]) <= TEXT_EDIT_MAX)
         lines = _lines(payload[field])
         if field == "character_learned":
             lines = lines[:LEARNED_LINES]

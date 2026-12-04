@@ -193,7 +193,7 @@ class DirectMessages:
         self.last_dm_activity_at[user_id] = time.time()
         if self._parse_memory_command(typed) is not None:
             # No model call, no turn of the history.
-            said = self._say(self._handle_memory_command(pkey, typed) or "", by_line=True)
+            said = self._say(await self._handle_memory_command(pkey, typed) or "", by_line=True)
             # What a forget took out of every chat: the page drops it from its own copies (welcome.py).
             scrub = vars(self).get("_page_scrub", {}).pop(pkey, None)
             if scrub and said:
@@ -202,13 +202,42 @@ class DirectMessages:
         self._wake(pkey)
         self.__dict__.setdefault("_dm_heard_at", {})[user_id] = time.time()
         self._recent_dirty.add(pkey)
-        # Kept until a reply to them is committed: a turn that failed leaves its words for the next.
-        self._dm_unanswered.setdefault(user_id, []).append(text)
+        # Kept until a reply to them is committed: a turn that failed leaves its words for the next. Never a scheduled
+        # run's frame: a PASS or a failed run would leave it there for their next message to take as theirs.
+        if not run_of():
+            self._dm_unanswered.setdefault(user_id, []).append(text)
         if pictures:
             self.__dict__.setdefault("_dm_pictures", {}).setdefault(user_id, []).extend(pictures)
         # What came with their words that they did not type: a card quoted, an aside, a picture or a file.
         untyped = [str(part["type"]) for part in parts if part.get("type") in UNTYPED_PARTS and not part.get("task")]
         await self._dm_turn(user_id, pkey, text, untyped)
+
+    async def _asked(self, conv: str, card: dict, risk: str) -> bool:
+        """`card` asked in the chat `conv` while its message is answered, as every step asks (cardwait.py, on the
+        page's card set by character.py): True on the person's yes alone; any other answer, none, or no page to ask
+        on is a no. The question is no turn of the history, as the command is not."""
+        ask = getattr(self, "ask_in_chat", None)
+        if ask is None:
+            return False
+        from .cardwait import exchange
+        conversation = channels.dm_user(conv).split(":", 1)[-1]
+        # The turn the page's card is asked in (cardwait.Card.turn_on reads it), which the stop button ends as a no.
+        lookups = ChatLookups(self.memory_file.parent / "desktop" / CHAT_DOING_FILE, conversation)
+        lookups.doing("forget")
+        lookups.work = asyncio.ensure_future(ask(conversation, card, risk))
+        turns = vars(self).setdefault("_page_turns", {})
+        turns[conversation] = lookups
+        try:
+            return await lookups.work is True
+        except asyncio.CancelledError:
+            if not lookups.stopped:
+                raise
+            return False
+        finally:
+            if turns.get(conversation) is lookups:
+                del turns[conversation]
+            lookups.done()
+            exchange(conversation, lookups.turn)
 
     @staticmethod
     def _say(text: str, *, by_line: bool = False) -> list[dict]:
@@ -232,7 +261,9 @@ class DirectMessages:
     def _rehydrate_page(self, user_id: str, pkey: str) -> None:
         """A page chat with no turns held reads the page's saved copy once: its checkpoint and the newest whole
         turns after it within the history's share. The chat is woken first, so new turns are numbered after the
-        chat's record and the recent window wins over the page."""
+        chat's record and the recent window wins over the page. The turns read back are marked `paged`: the record
+        holds them already (logged when they were said, or taken from the page by ChatLog.backfill), so it never
+        takes them again."""
         self._wake(pkey)
         if user_id in self.dm_history:
             return
@@ -249,7 +280,7 @@ class DirectMessages:
         for turn in head:
             turn["seq"] = 0
         for turn in rest:
-            turn["seq"] = self._next_seq(pkey)
+            turn["seq"], turn["paged"] = self._next_seq(pkey), True
         if head or rest:
             self.dm_history[user_id] = head + rest
             self._recent_dirty.add(pkey)
@@ -428,15 +459,18 @@ class DirectMessages:
                 held = self.dm_history.get(user_id)
                 history = list(held or [])
                 # Everything taken in since the last committed reply is one
-                # user turn, so two user turns never sit in a row.
-                said = list(self._dm_unanswered.get(user_id) or [text])
+                # user turn, so two user turns never sit in a row; a run's turn is its frame alone, and the
+                # person's words waiting stay theirs.
+                said = [text] if run_of() else list(self._dm_unanswered.get(user_id) or [text])
                 # Shown with this turn only: later turns read their place as [image].
                 pictures = vars(self).get("_dm_pictures", {}).pop(user_id, [])
                 heard = vars(self).get("_dm_heard_at", {}).get(user_id)
+                # A scheduled run's request is the app's frame, not words they typed: it is marked so the chat's
+                # record never takes it as a line of theirs (memory._log_rows).
                 history.append({"role": "user",
                                 "content": "\n".join(said),
                                 "name": _THEM, "t": heard or time.time(),
-                                "seq": self._next_seq(pkey)})
+                                "seq": self._next_seq(pkey), **({"run": True} if run_of() else {})})
             # What a turn's fit compacts now is kept with the turn (_fit_history).
             lookups.history = history
 
@@ -470,7 +504,8 @@ class DirectMessages:
                 reply = stopped_reply(lookups, getattr(self, "chat_lang", "") or "zh")
                 if not reply:
                     said = []
-                    self._dm_unanswered.pop(user_id, None)
+                    if not run_of():
+                        self._dm_unanswered.pop(user_id, None)
                     return
             except Exception as e:
                 logger.warning("[Agent] model call failed: %s", e)
@@ -516,7 +551,8 @@ class DirectMessages:
                     history[-1]["steps"] = [f"{s['tool']} {s.get('what') or ''}".strip()[:160]
                                             for s in lookups.trace[-12:]]
                 self._commit_dm_history(user_id, pkey, history)
-                self._dm_unanswered.pop(user_id, None)
+                if not run_of():
+                    self._dm_unanswered.pop(user_id, None)
                 committed = True
                 private = channels.private_chat(pkey)
                 if not run_of() and not private:
@@ -527,9 +563,9 @@ class DirectMessages:
                     scrub = self._drop_unsaid(pkey, asked, reply)
                     if texts:
                         texts[-1]["scrub"] = scrub
-                used = self._mark_used(pkey, reply)
+                used = self._looked_up(lookups.recalled)
                 if used and texts:
-                    # The memories the reply drew on, listed under it with edit and forget (activity.js).
+                    # The kept items the turn looked up, listed under the reply with edit and forget (activity.js).
                     texts[-1]["memory"] = {"used": used}
                 self._maybe_consolidate(pkey, "trim")
             if lookups.sent is not None:
@@ -628,7 +664,7 @@ class DirectMessages:
     def _offered_tools(self) -> list:
         """The tool definitions the reply model's window is offered up front (catalog.offered)."""
         model = self.llm_dm_model
-        return catalog.offered(self._budget(self._endpoint_for(model)[0], model)).tools
+        return catalog.offered(self._budget(self._endpoint_for(model)[0], model), self._tools_off()).tools
 
     def _cut_message(self, history: list[dict], plan: context.Budget, ratio: float) -> None:
         """The person's newest message, when it alone passes its share of the request (half of what the system

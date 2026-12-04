@@ -209,10 +209,11 @@ EN_AGAIN = [{"op": "add", "kind": "life", "slot": "home.city", "text": "Lives in
 
 def test_an_answer_in_another_language_is_asked_for_again_once_in_theirs_and_kept(app, turn, monkeypatch):
     facts = _talk(app, turn, monkeypatch, EN, _fold(ZH_FOR_EN, summary="他们聊了波士顿的冬天。"),
-                  _fold(EN_AGAIN, summary="They talked about winters in Boston. Sam is with them."))
+                  _fold(EN_AGAIN, summary="The winters in Boston are rough. Lives with partner Sam."))
     assert [f["text"] for f in facts] == ["Lives in Boston with partner Sam"]
     kept = json.loads((app.home / "runtime" / "person.json").read_text(encoding="utf-8"))
-    assert kept["talk"]["summary"] == "They talked about winters in Boston. Sam is with them."
+    # In their words, as a summary must be (what only the character said is left out).
+    assert kept["talk"]["summary"] == "The winters in Boston are rough. Lives with partner Sam."
     again = app.model.asked("fold")[1]["body"]["messages"]
     # The same conversation, its first answer in it, then the ask.
     assert [m["role"] for m in again] == ["user", "assistant", "user"] and "波士顿" in again[1]["content"]

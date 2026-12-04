@@ -1,4 +1,4 @@
-"""Retrieval ranking: one score per row from lexical, embedding, recency, importance and use.
+"""Retrieval ranking: one score per row from lexical, embedding, recency and importance.
 
 Pure functions over fields computed ahead, so the ranking can be tested on
 hand-built rows and the prompt path never waits on anything in here."""
@@ -30,16 +30,12 @@ class Weights:
     fields: tuple[float, ...] = (1.0,)
     #: Times (imp - 1) / 4 for an importance of 1 to 5.
     importance: float = 0.0
-    #: Times min(uses, 5) / 5.
-    use: float = 0.0
-    #: The bonus of an event inside the time a message asks about.
-    time_match: float = 0.0
 
 
-#: Importance and use keep an old useful fact above new trivia.
-MEMORY_WEIGHTS = Weights(lexical=0.5, embedding=1.0, recency=0.6,
-                         half_life_days=14.0, importance=0.4, use=0.2,
-                         time_match=2.0)
+#: Relevance, recency and importance weighed alike, as Generative Agents retrieves memories: "all alphas are set to 1"
+#: (arXiv 2304.03442), each part scaled to [0, 1] over the pool (`retrieval_scores`). The 14-day half-life is
+#: [own choice]: their 0.995 per game hour and LangChain's decay_rate 0.01 per hour are hour-scale.
+MEMORY_WEIGHTS = Weights(lexical=1.0, embedding=1.0, recency=1.0, half_life_days=14.0, importance=1.0)
 
 #: Days for the recency part of `retention` to halve.
 RETENTION_HALF_LIFE_DAYS = 30.0
@@ -167,23 +163,30 @@ def age_phrase(age_s: float) -> str:
 
 def score(weights: Weights, *, lexical: float = 0.0,
           similarity: float | None = None, age_s: float | None = None,
-          importance: float | None = None, uses: int = 0,
-          time_match: bool = False) -> float:
+          importance: float | None = None) -> float:
     s = weights.lexical * lexical
     if similarity is not None:
         s += weights.embedding * max(0.0, similarity)
     if age_s is not None:
         s += weights.recency * recency(age_s, weights.half_life_days)
     if importance is not None:
-        s += weights.importance * _importance_part(importance)
-    if uses:
-        s += weights.use * _use_part(uses)
-    if time_match:
-        s += weights.time_match
+        s += weights.importance * importance_part(importance)
     return s
 
 
-def _importance_part(imp) -> float:
+def scaled(values: Sequence[float]) -> list[float]:
+    """`values` min-max scaled to [0, 1]; all 0 when they are all alike (the part tells no row apart)."""
+    low, high = min(values, default=0.0), max(values, default=0.0)
+    return [(v - low) / (high - low) if high > low else 0.0 for v in values]
+
+
+def retrieval_scores(relevance: Sequence[float], recent: Sequence[float], important: Sequence[float]) -> list[float]:
+    """Each row's score in a pool: its relevance, recency and importance, each scaled to [0, 1] over the pool and
+    weighted alike (MEMORY_WEIGHTS, Generative Agents)."""
+    return [sum(parts) for parts in zip(scaled(relevance), scaled(recent), scaled(important))]
+
+
+def importance_part(imp) -> float:
     try:
         value = float(imp)
     except (TypeError, ValueError):
@@ -191,25 +194,15 @@ def _importance_part(imp) -> float:
     return (min(5.0, max(1.0, value)) - 1.0) / 4.0
 
 
-def _use_part(uses) -> float:
-    try:
-        count = int(uses or 0)
-    except (TypeError, ValueError):
-        count = 0
-    return min(max(0, count), 5) / 5.0
-
-
-def retention(imp, uses, last_s, now: float) -> float:
-    """How much a remembered item is worth keeping: importance, use, and how
-    long since it was written, confirmed or used. Missing fields are 3, 0, 0."""
+def retention(imp, last_s, now: float) -> float:
+    """How much a remembered item is worth keeping: importance, and how long since it was last said, one of
+    ChatGPT's two factors, "how recent a detail is" (help.openai.com, Memory FAQ). Missing fields are 3 and 0."""
     try:
         last = float(last_s or 0.0)
     except (TypeError, ValueError):
         last = 0.0
     days = max(0.0, now - last) / 86400.0
-    return (0.4 * _importance_part(3 if imp is None else imp)
-            + 0.2 * _use_part(uses)
-            + 0.5 ** (days / RETENTION_HALF_LIFE_DAYS))
+    return 0.4 * importance_part(3 if imp is None else imp) + 0.5 ** (days / RETENTION_HALF_LIFE_DAYS)
 
 
 def memory_age(born, time_s, now: float) -> str:

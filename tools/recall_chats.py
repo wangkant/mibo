@@ -1,6 +1,7 @@
 """Measure recall of past chats (pastchats.py) on a home, through the page's own API.
 
-    python tools/recall_chats.py seed <home>      past chats (2 to 25 days old) into a home that is not running
+    python tools/recall_chats.py seed <home>      past chats (3 to 25 days old) into a home that is not running
+    python tools/recall_chats.py seed <home> old  the same chats 40 to 120 days old, past the record's old 30 days
     python tools/recall_chats.py run <home>       ask the probes on the running home, each in a new chat
     python tools/recall_chats.py forget <home>    on the running home: a forget and a deleted chat leave the search
 
@@ -8,10 +9,12 @@
 `run` asks five questions about them, each in a chat of its own that is deleted after, and prints one JSON object:
 for each probe the reply, whether it names the answer, and the steps under it; then how many replies named it.
 `forget` checks with search_past_chats's own search, read from the database: a fact is found, "忘掉" it in the
-chat, not found; a line of a chat is found, the chat deleted, not found, its record gone.
+chat, its question answered no (nothing changes, before the answer or after) and then yes, not found; a line of a
+chat is found, the chat deleted, not found, its record gone.
 """
 import json
 import sys
+import threading
 import time
 import urllib.request
 from datetime import timedelta, timezone
@@ -45,12 +48,14 @@ PROBES = [("上个月我跟你说我在读的那本书叫什么来着？", "克�
           ("我家猫叫什么你还记得吗", "团子")]
 
 
-def seed(home: Path) -> None:
+def seed(home: Path, old: bool = False) -> None:
     from mibo import chatlog, db, pagechat
     runtime = home / "runtime"
-    log, store = chatlog.ChatLog(runtime, 30), db.at(runtime)
+    log, store = chatlog.ChatLog(runtime), db.at(runtime)
     now = time.time()
     for ident, conversation, title, days, talk in CHATS:
+        # Old: 3 days is 40, 25 days is 120, the rest in between in the same order.
+        days = 40 + (days - 3) * 80 / 22 if old else days
         rows, t = [], now - days * DAY
         for n, (who, text) in enumerate(FILLER + talk, 1):
             t += 60
@@ -94,20 +99,47 @@ def run(home: Path) -> None:
 
 
 def found(home: Path, query: str, when: str = "") -> str:
-    """What search_past_chats hands the model now, read from the home's database as the tool reads it."""
-    from mibo import chatlog, pastchats
-    log = chatlog.ChatLog(home / "runtime", 30)
+    """What search_past_chats hands the model now, read from the home's database and person.json as the tool reads
+    them."""
+    from mibo import chatlog, pastchats, person
+    log, store = chatlog.ChatLog(home / "runtime"), person.Person(home / "runtime" / person.FILE)
     at = {"log": log, "convs": sorted(log.private_chats("browser")), "here": "", "in_view": set(),
-          "tz": timezone(timedelta(hours=-8)), "lang": "zh", "runtime": home / "runtime"}
+          "tz": timezone(timedelta(hours=-8)), "lang": "zh", "runtime": home / "runtime",
+          "store": store if store.on else None}
     return pastchats.search(at, query, when)[0]
+
+
+def answered(call, text: str, answer: str, waiting=lambda: None) -> dict:
+    """`text` sent in the main chat; the question a forget asks first (/api/person/card) answered `answer` by typing
+    it, after `waiting()` ran while it waited."""
+    out: dict = {}
+    sent = threading.Thread(target=lambda: out.update(call("chat", {"text": text})), daemon=True)
+    sent.start()
+    while sent.is_alive():
+        card = call("person/card").get("card")
+        if card:
+            waiting()
+            call("confirm", {"id": card["id"], "text": answer})
+            break
+        time.sleep(0.05)
+    sent.join()
+    return out
 
 
 def forget(home: Path) -> None:
     from mibo import chatlog
-    call, log = api(home), chatlog.ChatLog(home / "runtime", 30)
+    call, log = api(home), chatlog.ChatLog(home / "runtime")
+
+    def held() -> int:
+        return sum("野生菌子" in r["text"] for c in log.private_chats("browser") for r in log.read(c))
     checks = {"fact found before": "野生菌子" in found(home, "云南菜")}
-    call("chat", {"text": "忘掉野生菌子"})
-    checks["fact found after 忘掉"] = "野生菌子" in found(home, "云南菜")
+    before = held()
+    waited: dict = {}
+    answered(call, "忘掉野生菌子", "不用了", lambda: waited.update(lines=held()))
+    checks["lines changed before the answer"] = before - waited.get("lines", before)
+    checks["lines changed after a no"] = before - held()
+    answered(call, "忘掉野生菌子", "确定")
+    checks["fact found after 忘掉 and a yes"] = "野生菌子" in found(home, "云南菜")
     checks["fact left in any record"] = any("野生菌子" in r["text"] for c in log.private_chats("browser")
                                             for r in log.read(c))
     checks["chat line found before"] = "小星星" in found(home, "吉他")
@@ -118,4 +150,7 @@ def forget(home: Path) -> None:
 
 
 if __name__ == "__main__":
-    {"seed": seed, "run": run, "forget": forget}[sys.argv[1]](Path(sys.argv[2]))
+    if sys.argv[1] == "seed":
+        seed(Path(sys.argv[2]), old=sys.argv[3:] == ["old"])
+    else:
+        {"run": run, "forget": forget}[sys.argv[1]](Path(sys.argv[2]))

@@ -607,22 +607,38 @@ button.act-chg-name:hover {
   margin-top: 4px;
 }
 .act-saved {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
   margin: var(--pa-s2) 0 0;
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
   line-height: 18px;
+}
+.act-saved-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
 }
 .act-saved .act-mem-icon.i {
   align-self: center;
   width: 14px;
   height: 14px;
 }
-.act-saved-text {
+.act-saved-text,
+.act-saved-words {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* Each change under the line, in from the icon, with its 撤销. */
+.act-saved-list {
+  margin: 2px 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+.act-saved-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--pa-s2);
 }
 .act-saved-dot {
   color: var(--pa-faint);

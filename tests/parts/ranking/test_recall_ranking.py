@@ -1,8 +1,10 @@
 """How remembered lines are ranked for recall (person.py, chatlog.py): BM25 over the pool, Chinese by
-two-character pieces, a newer line before an older one, and the embedding cache keeping only what is used."""
+two-character pieces, a newer line before an older one, relevance, recency and importance weighed alike as Generative
+Agents weighs them, a kept fact's vector when an embedding model is set, and the embedding cache keeping only what is
+used."""
 from __future__ import annotations
 
-from mibo import embeddings, ranking
+from mibo import embeddings, personview, ranking
 from mibo.textproc import _focus_tokens
 
 DAY = 86400.0
@@ -32,6 +34,27 @@ def test_a_newer_line_ranks_before_an_older_one_that_says_the_same() -> None:
     assert ranking.recency(-30 * DAY, 14) == 1.0, "a time in the future counts as now"
     weights = ranking.MEMORY_WEIGHTS
     assert ranking.score(weights, lexical=1.0, age_s=DAY) > ranking.score(weights, lexical=1.0, age_s=30 * DAY)
+
+
+def test_relevance_recency_and_importance_weigh_alike_each_scaled_over_the_pool() -> None:
+    # Generative Agents: each part min-max scaled to [0, 1], all alphas 1 (arXiv 2304.03442).
+    scores = ranking.retrieval_scores([2.0, 0.0, 1.0], [0.5, 1.0, 0.25], [0.5, 0.0, 1.0])
+    assert scores == [1.0 + 0.25 / 0.75 + 0.5, 1.0, 0.5 + 0.0 + 1.0]
+    assert ranking.retrieval_scores([3.0, 3.0], [1.0, 1.0], [0.5, 0.5]) == [0.0, 0.0], "no part tells them apart"
+
+
+def test_a_fact_found_by_its_meaning_ranks_first_only_with_an_embedding_model() -> None:
+    # "我搬到上海了" shares no word with "住在杭州": only a vector finds it.
+    now = 1_764_000_000.0
+    rest = [{"id": "f1", "text": "住在杭州", "at": now - 10 * DAY, "imp": 3},  # copy: voice
+            {"id": "f2", "text": "喜欢在周末打羽毛球", "at": now - DAY, "imp": 3},  # copy: voice
+            {"id": "f3", "text": "养了一只橘猫", "at": now - 100 * DAY, "imp": 3}]  # copy: voice
+    vectors = {"住在杭州": [1.0, 0.0], "喜欢在周末打羽毛球": [0.0, 1.0], "养了一只橘猫": [0.0, 1.0]}  # copy: voice
+
+    def ranked(similar) -> list[str]:
+        return [f["text"] for f in personview._ranked(rest, [], "我搬到上海了", "zh", now, similar)[0]]  # copy: voice
+    assert ranked(None)[0] == "喜欢在周末打羽毛球"  # copy: voice
+    assert ranked(lambda text: ranking.cosine([1.0, 0.0], vectors[text]))[0] == "住在杭州"  # copy: voice
 
 
 def test_the_embedding_cache_keeps_only_the_vectors_still_used(tmp_path) -> None:

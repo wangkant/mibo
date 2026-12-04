@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from .cardwait import asking
+from .cardwait import Card, asking
 from .character import NotReady
 from .chatmedia import ATTACH_ROOM, PICTURE_TYPES
 from .memstore import MemoryFileDamaged
@@ -137,6 +137,14 @@ def _mount_chats(app: FastAPI, workspace: Workspace, body) -> None:
 
 
 def _mount_person(app: FastAPI, workspace: Workspace, body) -> None:
+    # A forget typed in the chat is asked here first (memory.py), as every step that deletes is (cardwait.py).
+    cards = workspace.character.cards = Card(workspace, lambda: getattr(app.state, "window", None))
+
+    @app.get("/api/person/card")
+    async def person_card():
+        """The question waiting before a forget, if any (said in the chat; /api/confirm answers it)."""
+        return {"card": cards.card}
+
     @app.get("/api/person")
     async def person_view():
         try:

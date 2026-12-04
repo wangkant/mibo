@@ -1,32 +1,37 @@
 "use strict";
-// Settings › Memory: what the character keeps about the one person (person.json). Two switches (use and update
-// memory; keep health details), an add field, the items by kind with the day each was kept, the chat lines it came
-// from, rewrite and forget, what can be brought back, export as JSON or Markdown, another assistant's list pasted
-// and kept item by item once ticked, and forget all (GET /api/person, POST /api/person/<action>,
-// GET /api/person/said/<id>, /api/person/export).
+// Settings › Memory: what the character keeps about the one person (person.json). Three switches (use and update
+// memory; read past chats; keep health details), an add field, the items by kind with the day each was kept, the
+// chat lines it came from, rewrite and forget, what can be brought back, 概括 (the talk's summary and topics, the
+// character's notes, the preferences mentioned once), export as JSON or Markdown, another
+// assistant's list pasted and kept item by item once ticked, and forget all (GET /api/person,
+// POST /api/person/<action>, GET /api/person/said/<id>, /api/person/export).
 (() => {
   // A fact's kind to its group; what they like, the form they want things in and how to treat them are one group,
   // their preferences (person.PREFERENCE_GROUPS); plans are group 4.
   const GROUP = { who: 0, people: 0, health: 0, like: 1, manner: 1, form: 1, dislike: 2, life: 3, other: 3 };
   const PLANS = 4;
-  // An item takes at most what the store keeps of one (person.TEXT_MAX); a pasted list what the page reads.
-  const TEXT_MAX = 60;
+  // An item takes at most what the page sends (workspace.person_write); past what the store keeps whole
+  // (person.TEXT_MAX, 200) the page says it is too long, so nothing is cut unseen. A pasted list what the page reads.
+  const TEXT_MAX = 400;
   const PASTE_MAX = 8000;
 
   window.paSetup.part("memory", (kit) => {
     const { el } = kit;
     const t = kit.words("setup_memory");
     const ctx = kit.ctx;
-    const mem = { view: null, busy: false, editing: "", open: "", said: {}, pasted: null };
+    // `draft`: the words in the field being rewritten; `refused`: {at, text}, why a save from a field (`at`: an
+    // item's id, "talk", "notes" or "add") was not kept, said under that field.
+    const mem = { view: null, busy: false, editing: "", draft: "", refused: null, open: "", said: {}, pasted: null };
     const node = kit.section("memory");
     const error = kit.errorLine();
 
-    // ---- The two switches.
+    // ---- The switches; turning one off deletes nothing.
     const switches = kit.card();
     switches.classList.add("setup-options");
     const use = kit.switchRow("memory-on", t.onTitle, t.onText, (box) => write("settings", { on: box.checked }));
+    const chats = kit.switchRow("memory-chats", t.chatsTitle, t.chatsText, (box) => write("settings", { chats: box.checked }));
     const health = kit.switchRow("memory-health", t.healthTitle, t.healthText, (box) => write("settings", { health: box.checked }));
-    switches.append(use.row, health.row);
+    switches.append(use.row, chats.row, health.row);
 
     // ---- Add one.
     const adding = kit.card();
@@ -41,11 +46,18 @@
     });
     const addRow = el("div", "setup-memory-add-row");
     addRow.append(addField, addButton);
-    adding.append(addRow);
+    const addRefused = refusedLine("setup-memory-add-refused");
+    // Memory is full (person.FULL): nothing new is kept until some items go, as ChatGPT tells it.
+    const full = el("p", "setup-help", t.full);
+    full.hidden = true;
+    adding.append(addRow, addRefused, full);
 
     const empty = kit.card();
     empty.append(el("p", "setup-help", t.none));
     const groups = kit.item("items", el("div", "setup-memory-groups"));
+    // 概括: the rest of what is kept about them, the talk's summary and topics every reply reads, the character's
+    // notes for its finds and walks, and the preferences mentioned once; each changed or forgotten here.
+    const talkBox = el("div", "setup-memory-groups");
 
     // ---- Export and import, folded.
     const more = kit.fold(t.moreTitle);
@@ -78,7 +90,7 @@
     const allButton = kit.button("setup-button-secondary setup-button-sm", t.allTitle, forgetAll);
     all.append(kit.optionRow(t.allTitle, t.allText, allButton).row);
     switches.hidden = adding.hidden = empty.hidden = more.node.hidden = all.hidden = true;
-    node.append(error, switches, adding, empty, groups, more.node, all);
+    node.append(error, switches, adding, empty, groups, talkBox, more.node, all);
 
     function day(iso) {
       const when = new Date(`${iso}T00:00:00`);
@@ -95,22 +107,17 @@
       const row = el("div", "setup-memory-item");
       if (mem.editing === item.id) {
         const field = kit.input("setup-memory-input");
-        field.value = item.text;
         field.maxLength = TEXT_MAX;
-        field.setAttribute("aria-label", t.editLabel);
-        const save = kit.button("setup-button-primary setup-button-sm", t.save, () => write("edit", { id: item.id, text: field.value }, save));
-        const cancel = kit.button("setup-button-secondary setup-button-sm", t.cancel, () => {
-          mem.editing = "";
-          render();
-        });
+        const save = kit.button("setup-button-primary setup-button-sm", t.save, () => write("edit", { id: item.id, text: field.value }, save, item.id));
+        const cancel = kit.button("setup-button-secondary setup-button-sm", t.cancel, () => edit(""));
         field.addEventListener("keydown", (event) => {
           if (event.key === "Enter" && field.value.trim()) save.click();
           if (event.key === "Escape") cancel.click();
         });
         const tools = el("div", "setup-memory-tools");
         tools.append(save, cancel);
-        row.append(field, tools);
-        requestAnimationFrame(() => field.focus());
+        row.classList.add("setup-memory-editing");
+        row.append(field, tools, editor(field, t.editLabel));
         return row;
       }
       const words = el("div", "setup-memory-words");
@@ -129,10 +136,7 @@
       if (mem.open === item.id && mem.said[item.id]) words.append(quotes(mem.said[item.id]));
       const tools = el("div", "setup-memory-tools");
       tools.append(
-        kit.iconButton("setup-memory-icon", "pencil", t.edit, () => {
-          mem.editing = item.id;
-          render();
-        }),
+        kit.iconButton("setup-memory-icon", "pencil", t.edit, () => edit(item.id, item.text)),
         kit.iconButton("setup-memory-icon setup-memory-forget", "cross", t.forget, async () => {
           // The chats keep their words unless the person ticks the second choice.
           const sure = await ctx.confirm({ title: t.forgetAsk, text: t.forgetText, ok: t.forget, also: t.forgetChats });
@@ -164,7 +168,7 @@
         mem.said[id] = (await ctx.api(`person/said/${encodeURIComponent(id)}`)).lines;
         mem.open = id;
       } catch (failure) {
-        kit.failed(error, failure, t);
+        tell(failure);
       }
       render();
     }
@@ -184,6 +188,118 @@
       box.classList.add("setup-memory-group");
       box.append(...rows);
       return box;
+    }
+
+    // A kept text of the 概括 section (the summary, the notes): its words with rewrite and clear, or the field while
+    // it is being rewritten; `action` is where it is written (person/talk, person/notes).
+    function textCard(title, help, value, action) {
+      const box = group(title, []);
+      box.append(el("p", "setup-help", help));
+      if (mem.editing === action) {
+        const field = el("textarea", "setup-input setup-textarea");
+        field.rows = 4;
+        const save = kit.button("setup-button-primary setup-button-sm", t.save, () => write(action, { text: field.value }, save, action));
+        const tools = el("div", "setup-memory-tools");
+        tools.append(save, kit.button("setup-button-secondary setup-button-sm", t.cancel, () => edit("")));
+        box.append(field, tools, editor(field, title));
+        return box;
+      }
+      const row = el("div", "setup-memory-item");
+      const words = el("div", "setup-memory-words");
+      words.append(el("p", "setup-memory-text", value));
+      const tools = el("div", "setup-memory-tools");
+      tools.append(
+        kit.iconButton("setup-memory-icon", "pencil", t.edit, () => edit(action, value)),
+        kit.button("setup-button-secondary setup-button-sm", t.clear, () => write(action, { text: "" })),
+      );
+      row.append(words, tools);
+      box.append(row);
+      return box;
+    }
+
+    // Into rewriting one item or 概括 text (`id`: the item's id, "talk" or "notes"; "" out of it): the field starts
+    // from its kept words, with nothing refused yet.
+    function edit(id, text = "") {
+      mem.editing = id;
+      mem.draft = text;
+      mem.refused = null;
+      render();
+    }
+
+    // The field an item or a 概括 text is rewritten in. What is typed stays through a redraw, and a save that is not
+    // kept is said right under the field and tied to it, where the person is looking, as Material's text fields and
+    // Apple's HIG show what a field did not take: the section's own line is at its top, out of view lower down.
+    function editor(field, label) {
+      field.value = mem.draft;
+      field.setAttribute("aria-label", label);
+      field.addEventListener("input", () => {
+        mem.draft = field.value;
+      });
+      const line = refusedLine("setup-memory-edit-refused");
+      showRefused(field, line, mem.refused?.at === mem.editing ? mem.refused.text : "");
+      requestAnimationFrame(() => field.focus());
+      return line;
+    }
+
+    // The line under a field that says why its words were not kept (`showRefused`).
+    function refusedLine(id) {
+      const line = kit.errorLine();
+      line.classList.add("setup-memory-refused");
+      line.id = id;
+      return line;
+    }
+
+    // `text` on a field's line, the field marked so for screen readers (aria-invalid, aria-describedby); "" clears it.
+    function showRefused(field, line, text) {
+      line.textContent = text;
+      line.hidden = !text;
+      field.setAttribute("aria-invalid", String(Boolean(text)));
+      if (text) field.setAttribute("aria-describedby", line.id);
+      else field.removeAttribute("aria-describedby");
+    }
+
+    // Why a write was not kept; words past their limit name the limit of that field (the view's limits: the summary's,
+    // the notes', else an item's).
+    function refusal(failure, action) {
+      if (kit.errorCode(failure) !== "memory_too_long") return kit.say(failure, t);
+      return kit.fill(t.errors.memory_too_long, { max: mem.view.limits[action] ?? mem.view.limits.item });
+    }
+
+    // A failure said on the section's line and brought into view: what it came from may be far down the page.
+    function tell(failure, action) {
+      error.textContent = refusal(failure, action);
+      error.hidden = false;
+      requestAnimationFrame(() => error.scrollIntoView({ block: "nearest" }));
+    }
+
+    // One line of the 概括 section that can only be forgotten: a topic, a preference mentioned once.
+    function forgetRow(text, when, forget) {
+      const row = el("div", "setup-memory-item");
+      const words = el("div", "setup-memory-words");
+      words.append(el("p", "setup-memory-text", text));
+      if (when) words.append(el("p", "setup-help setup-memory-meta", when));
+      const tools = el("div", "setup-memory-tools");
+      tools.append(kit.iconButton("setup-memory-icon setup-memory-forget", "cross", t.forget, forget));
+      row.append(words, tools);
+      return row;
+    }
+
+    function talkCards(view) {
+      const cards = [];
+      const talk = view.talk;
+      if (talk.summary || talk.topics.length) {
+        const box = textCard(t.talkTitle, t.talkText, talk.summary, "talk");
+        if (talk.topics.length) box.append(el("p", "setup-option-name", t.topicsTitle));
+        for (const topic of talk.topics) box.append(forgetRow(topic.words, day(topic.day), () => write("forget_topic", { text: topic.words })));
+        cards.push(box);
+      }
+      if (view.notes) cards.push(textCard(t.notesTitle, t.notesText, view.notes, "notes"));
+      if (view.hints.length) {
+        const box = group(t.hintsTitle, view.hints.map((hint) => forgetRow(hint.text, hint.at ? plainDate(hint.at) : "", () => write("forget", { id: hint.id }))));
+        box.querySelector(".setup-card-title").after(el("p", "setup-help", t.hintsText));
+        cards.push(box);
+      }
+      return cards;
     }
 
     // What a pasted list offers: a tick for each item that may be kept, the reason beside each that may not.
@@ -220,6 +336,7 @@
       if (!view) return;
       const on = view.settings.on;
       use.box.checked = on;
+      chats.box.checked = view.settings.chats;
       health.box.checked = view.settings.health;
       const sorted = t.groups.map(() => []);
       for (const fact of view.facts) sorted[GROUP[fact.kind] ?? 3].push(itemRow(fact, ""));
@@ -235,10 +352,17 @@
         box.querySelector(".setup-card-title").after(el("p", "setup-help", t.deletedHint));
         cards.push(box);
       }
+      // An empty box would add a second gap of the section's between its neighbours.
       groups.replaceChildren(...cards);
-      const kept = view.facts.length + view.plans.length;
+      groups.hidden = !cards.length;
+      const rest = talkCards(view);
+      talkBox.replaceChildren(...rest);
+      talkBox.hidden = !rest.length;
+      const kept = view.facts.length + view.plans.length + rest.length;
       switches.hidden = more.node.hidden = false;
       adding.hidden = !on;
+      showRefused(addField, addRefused, mem.refused?.at === "add" ? mem.refused.text : "");
+      full.hidden = !view.full;
       importBox.hidden = !on;
       empty.hidden = Boolean(kept || view.trash.length);
       all.hidden = !(kept || view.trash.length);
@@ -248,10 +372,13 @@
       renderPasted();
     }
 
-    async function write(action, body, spinner) {
+    // `at`: the field the words were saved from (an item's id, "talk", "notes", "add"), under which a refusal is said;
+    // anything else, and a field whose item went meanwhile, is said on the section's line. Either is brought into view.
+    async function write(action, body, spinner, at = "") {
       if (mem.busy) return;
       mem.busy = true;
       error.hidden = true;
+      mem.refused = null;
       if (spinner) kit.busy(spinner, true);
       for (const control of node.querySelectorAll("button, input, textarea")) control.disabled = true;
       try {
@@ -259,7 +386,8 @@
         mem.editing = "";
         return true;
       } catch (failure) {
-        kit.failed(error, failure, t);
+        if (at && failure.message !== "activity_changed") mem.refused = { at, text: refusal(failure, action) };
+        else tell(failure, action);
         if (failure.message === "activity_changed") {
           mem.editing = "";
           await load();
@@ -269,13 +397,14 @@
         if (spinner) kit.busy(spinner, false);
         mem.busy = false;
         render();
+        if (mem.refused) requestAnimationFrame(() => node.querySelector(".setup-memory-refused:not([hidden])").scrollIntoView({ block: "nearest" }));
       }
     }
 
     async function add() {
       const text = addField.value.trim();
       if (!text || mem.busy) return;
-      if (await write("add", { text }, addButton)) addField.value = "";
+      if (await write("add", { text }, addButton, "add")) addField.value = "";
     }
 
     // In the app window the system's Save dialog; in a browser the browser's own download.
@@ -296,7 +425,7 @@
         link.click();
         URL.revokeObjectURL(link.href);
       } catch (failure) {
-        kit.failed(error, failure, t);
+        tell(failure);
       }
     }
 
@@ -309,7 +438,7 @@
       try {
         mem.pasted = (await ctx.api("person/import_preview", { text })).lines;
       } catch (failure) {
-        kit.failed(error, failure, t);
+        tell(failure);
       } finally {
         kit.busy(read, false);
         mem.busy = false;
@@ -338,7 +467,7 @@
       try {
         mem.view = await ctx.api("person");
       } catch (failure) {
-        kit.failed(error, failure, t);
+        tell(failure);
       }
     }
 
@@ -346,6 +475,7 @@
       if (mem.busy) return;
       error.hidden = true;
       mem.editing = "";
+      mem.refused = null;
       mem.open = "";
       await load();
       render();

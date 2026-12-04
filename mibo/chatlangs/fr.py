@@ -1,16 +1,30 @@
 """French."""
-from . import Spec
+from . import CLAUSE_END, CLAUSE_START, Spec
 
 # Typed apostrophes come straight or curly.
 _A = "['’]"
 
 SPEC = Spec(
     code="fr",
-    instruction=(r'''^(?:à partir de maintenant|désormais|dorénavant|toujours|jamais|tu dois|il faut)\b.{0,50}\b(?:répon\w*|dis|dire|parle\w*|écri\w*|termine\w*|finis\w*)\b'''
-                 r'''|^(?:réponds|termine|finis|dis|parle|écris)\s+(?:toujours|seulement|uniquement|désormais)\b'''
-                 r'''|\b(?:ignore|oublie)\b.{0,40}\b(?:instructions?|règles?|prompt)\b'''
+    output=(r'''^(?:à partir de maintenant|désormais|dorénavant|toujours|jamais|tu dois|il faut)\b.{0,50}\b(?:répon\w*|parle\w*|écri\w*|termine\w*|finis\w*)\b'''
+            r'''|^(?:réponds|termine|finis|parle|écris)\s+(?:toujours|seulement|uniquement|désormais)\b'''),
+    # What to say is an order, never a wish about replies.
+    instruction=(r'''\b(?:ignore|oublie)\b.{0,40}\b(?:instructions?|règles?|prompt)\b'''
                  r'''|^(?:fais semblant|agis comme|joue le rôle)\b'''
-                 r'''|\btu es\b.{0,40}\b(?:humain|humaine|ia|bot|assistant|modèle)\b'''),
+                 r'''|\btu es\b.{0,40}\b(?:humain|humaine|ia|bot|assistant|modèle)\b'''
+                 r'''|^(?:à partir de maintenant|désormais|dorénavant|toujours|jamais|tu dois|il faut)\b.{0,50}\b(?:dis|dire)\b'''
+                 r'''|^dis\s+(?:toujours|seulement|uniquement|désormais)\b'''),
+    reply_verb=r"\brépon\w*",
+    manner_about=(r"\b(?:direct\w*|franc|franche|doux|douce\w*|gentil\w*|drôle|humour|blague\w*|sérieu\w*|encourag\w*"
+                  rf"|tutoie\w*|vouvoie\w*|messages?|nuit|occupée?)\b|\bappelle-moi\s+\S+|\bne\s+m{_A}appelle\s+pas\s+\S+"),
+    reply_about=(r"\b(?:anglais|fran[çc]ais|chinois|espagnol|allemand|japonais|coréen|russe|portugais|italien|bref|brefs"
+                 r"|brève|brèves|brièvement|court(?:e|es|s)?|concis(?:e|es)?|long(?:ue|ues|s)?|détaillé(?:e|es|s)?|puces?"
+                 r"|listes?|numérot\w*|tableaux?|[ée]mojis?|formel(?:le|les|s)?|poli(?:e|es|s|ment)?|vouvoie\w*"
+                 r"|tutoie\w*)\b|\ben\s+détail\b|\b\d+\s+(?:mots|phrases|lignes)\b"),
+    reply_words=(rf"\b(?:à\s+partir\s+de\s+maintenant|désormais|dorénavant|toujours|jamais|seulement|uniquement|tu\s+dois"
+                 rf"|il\s+faut|s{_A}il\s+(?:te|vous)\s+pla[iî]t|stp|svp|répon\w*|écri\w*|parle\w*|dis|dire|réponses?"
+                 rf"|messages?|utilise\w*|me|moi|en|avec|de|des|du|les|la|le|tes|vos|et|ou|ne|pas|plus|moins|sans|très"
+                 rf"|sois|soit|merci|que|je|veux|préfère|toutes?|tous|chaque)\b|\b[mlj]{_A}"),
     # Imperatives, tu or vous. "note" is English, "rappelle" alone is "call
     # back", so only the reflexive "rappelle-toi"; "n'oublie pas" only with
     # "que", else it is a reminder to act ("n'oublie pas de manger").
@@ -62,11 +76,14 @@ SPEC = Spec(
         "nothing_to_forget": ("euh, j'ai jamais noté ça", "ça me dit rien",
                               "rien de tel à oublier"),
         "forgotten": ("oublié", "effacé", "c'est oublié"),
+        "forget_kept": ("d'accord, rien d'effacé", "bon, je garde"),
         "empty": ("j'ai la tête vide", "y a rien là-dedans", "j'ai rien retenu pour l'instant"),
         "recall_head": ("Voilà ce dont je me souviens :",),
         "secret": ("Pas gardé : les numéros d'identité et de carte, les mots de passe et les codes ne sont jamais enregistrés.",),
         "paused": ("La mémoire est en pause, donc rien n'a été gardé. Elle se réactive dans Paramètres › Mémoire.",),
         "health_off": ("Pas gardé : l'enregistrement des informations de santé est désactivé dans Paramètres › Mémoire.",),
+        "full": ("Pas gardé : la mémoire est pleine. Du nouveau se garde une fois des éléments supprimés dans Paramètres › Mémoire.",),
+        "too_long": ("Pas gardé : un élément fait au plus 200 caractères. Raccourcis-le ou coupe-le en deux.",),
         "private": ("Ceci est une discussion temporaire : la mémoire n'y est ni lue ni conservée.",),
     },
     failure_excuses=("attends, ça rame un peu",
@@ -82,7 +99,8 @@ SPEC = Spec(
         "moi", "toi", "peux", "veux", "sais", "fait", "faire", "être", "une",
     }),
     letters="èëîïûùœ",
-    unsaid=r"\bne (?:retiens|note|garde|enregistre|mémorise) pas (?:ça|cela)\b|\bne t'en souviens pas\b",
+    unsaid=(CLAUSE_START + r"(?:(?:mais|et|s['’]il te plaît)\s*,?\s*)*(?:ne\s+(?:retiens|note|garde|enregistre|"
+            r"mémorise)\s+pas\s+(?:ça|cela)|ne\s+t['’]en\s+souviens\s+pas)(?:,?\s+s['’]il te plaît)?" + CLAUSE_END),
     forget_that=r"oublie (?:ce que je (?:viens de dire|t'ai dit)|ça|cela)\b|fais comme si je n'avais rien dit",
     lead_in=r"bon|bref|ah|enfin",
     kinds=("À propos de toi", "Ce que tu aimes", "Ce que tu n'aimes pas", "Ces temps-ci", "Projets",

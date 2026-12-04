@@ -9,22 +9,21 @@ from datetime import timedelta, timezone
 
 from . import channels, embeddings, ranking, transport
 from .endpoints import embedding_endpoint
-from .storage import num as _num
 from .textproc import _focus_tokens
 
 logger = logging.getLogger("agent")
 
-#: Lines of their past chats a message about the past brings, for a model that does not search them itself.
+#: Lines of their past chats and kept items a message about the past brings, for a model that does not search them
+#: itself; and the kept items it brings for one that asks what is remembered of them ([own choice]).
 _LOG_LINES = 3
-# A message asking what someone said.
+_LISTED = 20
+# A message asking what someone said, or what is remembered of them.
 _ASKS_SAID = re.compile(
-    r"\b(?:said|say|says|told|tell|mention(?:ed)?|talk(?:ed)? about)\b"
+    r"\b(?:said|say|says|told|tell|mention(?:ed)?|talk(?:ed)? about|(?:do|did) you (?:still )?remember)\b"
     r"|\u8bf4\u8fc7|\u8bf4\u4e86|\u8bf4\u7684|\u63d0\u5230|\u63d0\u8fc7|"
-    r"\u8bb2\u8fc7|\u8bb2\u7684|\u804a\u8fc7|\u804a\u4e86",
+    r"\u8bb2\u8fc7|\u8bb2\u7684|\u804a\u8fc7|\u804a\u4e86|"
+    r"\u8fd8\u8bb0\u5f97|\u9084\u8a18\u5f97|\u8bb0\u4e0d\u8bb0\u5f97|\u8a18\u4e0d\u8a18\u5f97",
     re.IGNORECASE)
-#: A reply must share this many focus tokens with an item to count as using it.
-_USE_OVERLAP = 2
-_USE_FLUSH_S = 60.0
 # A message that leans on the turn before it: it points back, or names an item of the reply by its place.
 _POINTS_BACK = re.compile(
     r"那个|这个|那篇|这篇|那条|那部|那家|那边|那里|它|上面|刚才|刚说|还有呢|然后呢|怎么办|为啥|为什么"
@@ -135,7 +134,8 @@ class Retrieval:
 
     def _start_embedding_backfill(self) -> None:
         """Embed what the character read that has no vector yet, for the
-        day's block (today.py), in the background, one task at a time."""
+        day's block (today.py), and the kept facts, for the person's block,
+        in the background, one task at a time."""
         if self._embedding_backfill is not None and not self._embedding_backfill.done():
             return
         model, cache = self.embedding_model, self.embedding_cache
@@ -145,6 +145,10 @@ class Retrieval:
         for item in today._items(Library(today.runtime_of(self))):
             text = today.vector_text(item)
             wanted[embeddings.text_key(text)] = text
+        # The kept facts too, while memory is in use; a forgotten one's vector goes with this prune.
+        if self.person_store.on:
+            for fact in self.person_store.facts():
+                wanted[embeddings.text_key(fact["text"])] = fact["text"]
         cache.prune(model, set(wanted))
         # An empty input fails the whole batch it is in.
         missing = [(key, text) for key, text in wanted.items()
@@ -174,72 +178,44 @@ class Retrieval:
         from .textproc import _env_tz_offset
         return timezone(timedelta(hours=_env_tz_offset()))
 
-    def _remember_recalled(self, conv: str, placed: list[tuple[str, str, str]]) -> None:
-        """What this chat's latest prompt placed, for `_mark_used` after the send."""
-        if not hasattr(self, "_last_recalled"):
-            self._last_recalled = {}
-        self._last_recalled[conv] = list(placed)
-
-    def _mark_used(self, conv: str, reply_text: str) -> list[dict]:
-        """After a sent reply: each item its prompt placed that shares at least
-        two focus tokens with the reply gets one more use. Counted in memory,
-        written at most once a minute (`_flush_memory_counters`). The items it
-        drew on ({id, text}), which the page lists under the reply."""
+    def _looked_up(self, ids: list[str]) -> list[dict]:
+        """The kept items a turn's searches handed the model, as the row under the reply lists them ({id, text}, the
+        ones still kept): what the turn looked up, as Claude Code says "Recalled 2 memories"
+        (code.claude.com/docs/en/memory) and ChatGPT lists sources below a response (help.openai.com, Memory FAQ),
+        never a guess from the reply's words."""
         from . import personview
-        placed = getattr(self, "_last_recalled", {}).pop(conv, None)
-        if not placed or not str(reply_text or "").strip():
-            return []
-        said = _focus_tokens(str(reply_text), "zh")
-        if len(said) < _USE_OVERLAP:
-            return []
-        now = time.time()
-        dirty = self.__dict__.setdefault("_memory_counts_dirty", set())
-        used = []
-        for _, kind, item_id in placed:
-            # None once the row is gone.
-            row = self.person_store.get(item_id)
-            if row is None:
-                continue
-            if len(_focus_tokens(str(row.get("text", "")), "zh") & said) >= _USE_OVERLAP:
-                row["uses"] = int(_num(row.get("uses"))) + 1
-                row["used"] = now
-                dirty.add(kind)
-                used.append({"id": item_id, "text": personview.shown(row)})
-        self._flush_memory_counters()
-        return used
+        rows = [self.person_store.get(ident) for ident in dict.fromkeys(ids)]
+        return [{"id": row["id"], "text": personview.shown(row)} for row in rows if row is not None]
 
-    def _flush_memory_counters(self, force: bool = False) -> None:
-        """Write use counts kept in memory; at most once a minute unless forced.
-        A count lost to a crash is harmless."""
-        dirty = getattr(self, "_memory_counts_dirty", None)
-        if not dirty:
-            return
-        tick = time.monotonic()
-        last = getattr(self, "_memory_counts_flushed", None)
-        if not force and last is not None and tick - last < _USE_FLUSH_S:
-            return
-        self._memory_counts_flushed = tick
-        self._memory_counts_dirty = set()
-        self._save_person()
+    def _searches_itself(self) -> bool:
+        """Whether the reply model is measured to call a tool by itself (abilities.py)."""
+        from . import abilities, today
+        model = self.llm_dm_model
+        return (abilities.record(today.runtime_of(self), self._endpoint_for(model)[0], model) or {}).get("tools") == "yes"
 
-    def _person_block(self, conv: str, focus_text: str, budget: float) -> tuple[str, list[tuple[str, str, str]]]:
+    def _person_block(self, focus_text: str, budget: float, search: bool) -> str:
         """What a page chat's prompt knows of its one person (person.py), within `budget` estimated tokens: the
-        same block in every chat of theirs, the facts ranked by `focus_text`."""
+        same block in every chat of theirs, the facts ranked by `focus_text`; `search`: the model searches the rest
+        itself (personview.recall_block)."""
         from . import personview, profile, today
-        block, ids = personview.recall_block(self.person_store, focus_text, time.time(), self._prompt_tz(),
-                                         self.chat_lang, budget, manner=profile.manner_lines(today.runtime_of(self)))
-        return block, [(conv, "person", i) for i in ids]
+        # With an embedding model, a kept fact is also found by its meaning ("我搬到上海了" and "住在杭州"), as mem0 fuses
+        # semantic search with BM25 (github.com/mem0ai/mem0); without one, by its words alone.
+        query = self._query_vector(focus_text)
+        similar = None if query is None else (
+            lambda text: ranking.cosine(query, self._stored_vector(embeddings.text_key(text))))
+        return personview.recall_block(self.person_store, focus_text, time.time(), self._prompt_tz(), self.chat_lang,
+                                       budget, manner=profile.manner_lines(today.runtime_of(self)), search=search,
+                                       similar=similar)[0]
 
     def _past_block(self, conv: str, text: str) -> str:
-        """Their earlier page chats for a reply model the app has not measured calling a tool by itself
-        (abilities.py), which will not call search_past_chats: when the message asks about the past (time words
-        that point back, or what was said), the best lines of those chats (pastchats.py) in the time it names.
-        "" for any other message or model."""
-        from . import abilities, pastchats, timewords, today
-        if channels.private_chat(conv):
-            return ""
-        model = self.llm_dm_model
-        if (abilities.record(today.runtime_of(self), self._endpoint_for(model)[0], model) or {}).get("tools") == "yes":
+        """Their earlier page chats and what is kept about them, for a reply model the app has not measured calling a
+        tool by itself, which will not call search_past_chats: when the message asks about the past (time words that
+        point back, what was said, what is remembered), what that search gives for its words in the time it names
+        (pastchats.py), the kept items it names listed under the reply as the tool's are. "" for any other message
+        or model, in a 无痕对话, and while 参考以前的聊天 is off."""
+        from . import pastchats, timewords
+        from .dm import chat_lookups
+        if channels.private_chat(conv) or not self.person_store.chats or self._searches_itself():
             return ""
         now = time.time()
         span = timewords.resolve(text, now, self._prompt_tz(), [self.chat_lang])
@@ -249,5 +225,9 @@ class Retrieval:
         at = pastchats.scope(self, conv)
         for key in at["convs"]:
             self._log_chat(key)
-        found, _ = pastchats.search(at, text, text if past else "", hits=_LOG_LINES)
+        found, _, kept = pastchats.search(at, text, text if past else "", hits=_LOG_LINES, listed=_LISTED)
+        # A prompt built outside a turn (tools/turn_context.py) has no row under a reply.
+        lookups = chat_lookups.get()
+        if lookups is not None:
+            lookups.recalled += kept
         return f"<past_chats>\n{found}\n</past_chats>\n\n"

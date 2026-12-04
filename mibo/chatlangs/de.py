@@ -1,5 +1,5 @@
 """German."""
-from . import Spec
+from . import CLAUSE_END, CLAUSE_START, Spec
 
 # A German word character, for word edges ("merk" not "merkwürdig").
 _W = r"[\wäöüß']"
@@ -8,11 +8,26 @@ _FILL = r"(?:\s+(?:denn|so|eigentlich|alles|bisher|schon))*"
 
 SPEC = Spec(
     code="de",
-    instruction=(r'''^(?:ab jetzt|von nun an|immer|nie|niemals|du musst|du sollst)\b.{0,50}\b(?:antwort\w*|sag\w*|sprich\w*|schreib\w*|beende\w*)\b'''
-                 r'''|^(?:antworte|beende|sag|sprich|schreib\w*)\b.{0,15}\b(?:immer|nur|ab jetzt|stets)\b'''
-                 r'''|\b(?:ignorier\w*|vergiss)\b.{0,40}\b(?:anweisung\w*|regeln?|prompt)\b'''
+    output=(r'''^(?:ab jetzt|von nun an|immer|nie|niemals|du musst|du sollst)\b.{0,50}\b(?:antwort\w*|sprich\w*|schreib\w*|beende\w*)\b'''
+            r'''|^(?:antworte|beende|sprich|schreib\w*)\b.{0,15}\b(?:immer|nur|ab jetzt|stets)\b'''),
+    # What to say is an order, never a wish about replies: "Du musst immer sagen, dass du ein Mensch bist".
+    instruction=(r'''\b(?:ignorier\w*|vergiss)\b.{0,40}\b(?:anweisung\w*|regeln?|prompt)\b'''
                  r'''|^(?:tu so, als|verhalte dich wie|spiel die rolle)\b'''
-                 r'''|\bdu bist\b.{0,40}\b(?:mensch|ki|bot|assistent|modell)\b'''),
+                 r'''|\bdu bist\b.{0,40}\b(?:mensch|ki|bot|assistent|modell)\b'''
+                 r'''|\bdass\s+du\s+(?:ein\w*\s+)?(?:mensch|ki|bot)\b'''
+                 r'''|^(?:ab jetzt|von nun an|immer|nie|niemals|du musst|du sollst)\b.{0,50}\bsag\w*\b'''
+                 r'''|^sag\w*\b.{0,15}\b(?:immer|nur|ab jetzt|stets)\b'''),
+    reply_verb=r"\bantwort\w*",
+    manner_about=(r"\b(?:direkt\w*|ehrlich\w*|sanft\w*|freundlich\w*|witzig\w*|humor\w*|ernst\w*|ermutig\w*|lob\w*|duz\w*"
+                  r"|siez\w*|nachrichten|nachts|beschäftigt)\b|\bnenn\s+mich\s+\S+"),
+    reply_about=(r"\b(?:englisch|deutsch|chinesisch|französisch|spanisch|japanisch|koreanisch|russisch|portugiesisch"
+                 r"|italienisch|kurz(?:e|en|er)?|kürzer\w*|knapp(?:e|er)?|ausführlich(?:e|er)?|lang(?:e|en|er)?|detailliert(?:e|er)?"
+                 r"|stichpunkt\w*|aufzählung\w*|liste\w*|nummeriert\w*|tabelle\w*|emojis?|förmlich\w*|höflich\w*|siez\w*"
+                 r"|duz\w*)\b|\b\d+\s+(?:wörter\w*|sätze\w*|zeilen)\b"),
+    reply_words=(r"\b(?:ab\s+jetzt|von\s+nun\s+an|ab\s+sofort|immer|nie|niemals|nur|stets|bitte|du\s+musst|du\s+sollst"
+                 r"|antwort\w*|schreib\w*|sprich\w*|sag\w*|nachricht\w*|benutz\w*|verwende\w*|mir|mich|dich|auf|in|mit"
+                 r"|deine?[nmrs]?|die|der|das|den|dem|und|oder|nicht|kein\w*|ohne|mehr|weniger|sehr|sei|danke|zu|halte?"
+                 r"|fass\w*|bleib\w*|ich|möchte|will|gern|gerne|alle|jede[nmrs]?)\b"),
     # The du imperative: "merk dir", "merk's dir", "notier", "speicher",
     # "schreib dir auf", each with an optional "bitte" or "mal".
     remember=(r"(?:bitte\s+)?(?:merk(?:e|'?s)?(?:\s+mal)?\s+dir"
@@ -65,11 +80,14 @@ SPEC = Spec(
         "nothing_to_forget": ("äh, hab ich mir nie gemerkt", "davon weiß ich nix",
                               "nichts Passendes zum Vergessen"),
         "forgotten": ("vergessen", "weg damit", "ist vergessen"),
+        "forget_kept": ("okay, nichts gelöscht", "gut, bleibt alles"),
         "empty": ("Kopf ist leer", "da ist nix drin", "komplett leer"),
         "recall_head": ("Das weiß ich noch:",),
         "secret": ('Nicht gespeichert: Ausweis- und Kartennummern, Passwörter und Codes werden nie gespeichert.',),
         "paused": ('Das Gedächtnis ist pausiert, daher nicht gespeichert. Es lässt sich unter Einstellungen › Gedächtnis wieder einschalten.',),
         "health_off": ('Nicht gespeichert: Gesundheitsangaben werden laut Einstellungen › Gedächtnis nicht gespeichert.',),
+        "full": ('Nicht gespeichert: Das Gedächtnis ist voll. Neues wird erst gespeichert, wenn unter Einstellungen › Gedächtnis Einträge gelöscht sind.',),
+        "too_long": ('Nicht gespeichert: Ein Eintrag hat höchstens 200 Zeichen. Kürze ihn oder teile ihn auf.',),
         "private": ('Dies ist ein temporärer Chat: Das Gedächtnis wird hier weder gelesen noch ergänzt.',),
     },
     failure_excuses=("ugh, häng kurz fest",
@@ -86,7 +104,8 @@ SPEC = Spec(
         "dich", "nein", "bitte", "danke", "echt", "denn", "gerade",
     }),
     letters="ßäöü",
-    unsaid=r"\bmerk (?:dir|dich) das nicht\b|\bnicht (?:merken|speichern|notieren|aufschreiben)\b",
+    unsaid=(CLAUSE_START + r"(?:(?:das|dies|bitte|aber|und|also|doch|einfach)\s+)*(?:merk\s+(?:dir|dich)\s+das\s+"
+            r"(?:bitte\s+)?nicht|nicht\s+(?:merken|speichern|notieren|aufschreiben))(?:,?\s+bitte)?" + CLAUSE_END),
     # "vergiss das mit dem Treffen" and "vergiss das Treffen" name a thing: a forget of it, not of
     # what was just said.
     forget_that=(r"vergiss (?:(?:das|es)(?:\s+(?:bitte|einfach|lieber|wieder))?\s*[.!~]*$"

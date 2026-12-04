@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -151,6 +152,65 @@ def test_clearing_the_context_leaves_the_model_no_earlier_turns_and_the_page_and
         assert "第0句" not in sent and "我们刚才聊了什么" in sent
     finally:
         again.close()
+
+
+def _kept(n: int, t: float) -> dict:
+    """A kept fact of words no other shares, as the store keeps one."""
+    words = "".join(random.Random(n).sample(HAN, 8))
+    return {"id": f"f{n}", "kind": "other", "slot": "", "text": f"记得{words}", "at": t, "born": t, "src": "fold",
+            "imp": 3, "status": "active", "conv": "", "refs": []}
+
+
+HAN = "山水风云花草鸟鱼虫石竹梅兰菊松柏桃李杏枫雪霜雨雷电星月日光影声色香味书画琴棋诗酒茶歌舞剑灯船桥塔楼亭台阁"
+
+
+def test_a_kept_fact_outside_the_block_is_found_by_the_search_the_frame_sends_the_model_to(app, turn):
+    _setup(app, 16384)
+    turn("你好", say("你好呀。"))
+    store, now = _agent(app).person_store, time.time()
+    # Three hundred kept facts; the one asked about is the oldest, so the block at this window leaves it out.
+    store.data["facts"] = [{**_kept(0, now - 200 * 86400), "kind": "life", "text": "养了一只叫豆豆的柯基"},
+                           *(_kept(n, now - n) for n in range(1, 300))]
+    _agent(app)._save_person()
+    done = turn("周末去哪儿玩", call(pastchats.NAME, query="豆豆 柯基"), say("带豆豆去公园吧。"))
+    held = _turn_context(done.asked()[0])
+    assert "豆豆" not in held and "more is kept" in held and "search_past_chats" in held
+    assert "everything you know" not in held
+    found = done.result_of(done.calls()[0]["id"])
+    assert found.startswith("Kept about them") and '"养了一只叫豆豆的柯基" (life, kept ' in found
+    # Under the reply: what the turn looked up, and nothing else.
+    assert done.entries[-1]["memory"]["used"] == [{"id": "f0", "text": "养了一只叫豆豆的柯基"}]
+
+
+def test_a_reply_that_shares_words_with_a_kept_fact_lists_nothing_it_did_not_look_up(app, turn):
+    _setup(app, 65536)
+    assert app.post("/api/person/add", {"text": "每周三晚上去打羽毛球"}).status_code == 200
+    done = turn("有点累", say("今天晚上早点睡吧，明天周三还要上班呢。"))
+    assert "羽毛球" in _turn_context(done.asked()[0]) and "memory" not in done.entries[-1]
+
+
+def test_a_search_with_no_words_lists_everything_kept_by_kind_with_its_day(app, turn):
+    _setup(app, 65536)
+    for fact in ("对花生过敏", "喜欢吃重庆小面", "养了一只叫年糕的橘猫"):
+        assert app.post("/api/person/add", {"text": fact}).status_code == 200
+    done = turn("你都记得我哪些事？", call(pastchats.NAME, query="", when=""), say("记得不少呢。"))
+    found = done.result_of(done.calls()[0]["id"])
+    day = time.strftime("%Y-%m-%d")
+    assert found.startswith("Everything kept about them, by kind")
+    assert [line.split(" (")[0] for line in found.splitlines()[1:]] == [
+        '- "对花生过敏"', '- "喜欢吃重庆小面"', '- "养了一只叫年糕的橘猫"']
+    assert all(f"kept {day}, still true)" in line for line in found.splitlines()[1:])
+    assert "memory" not in done.entries[-1]
+
+
+def test_a_model_that_does_not_call_tools_is_brought_the_kept_facts_its_question_names(app, turn):
+    app.model.script(fail(500), purpose="fold")
+    assert app.post("/api/person/add", {"text": "养了一只叫豆豆的柯基"}).status_code == 200
+    done = turn("你还记得我家柯基叫什么吗", say("豆豆。"))
+    held = _turn_context(done.asked()[0])
+    past = held[held.index("<past_chats>"):held.index("</past_chats>")]
+    assert "Kept about them" in past and "养了一只叫豆豆的柯基" in past and "search_past_chats" not in held
+    assert [m["text"] for m in done.entries[-1]["memory"]["used"]] == ["养了一只叫豆豆的柯基"]
 
 
 @pytest.mark.parametrize("budget", [40, 300, 600])

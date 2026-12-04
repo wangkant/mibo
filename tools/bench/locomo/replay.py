@@ -20,8 +20,8 @@ The rule, stated with every result (README.md):
   date.today in the app's process give the session's date). Each session starts at its date and time, a line a
   minute. After its last line the clock goes six minutes on, past the fold's five minutes of quiet, and the app's own
   trigger (Agent._maybe_fold_person, what its minute loop calls) is called at once rather than waiting for the loop.
-  The day after the last session, 10:00, the chat record is pruned as the app's daily round prunes it
-  (ChatLog.prune: MEMORY_LOG_DAYS, 30 by default) and the questions are asked.
+  The day after the last session, 10:00, the questions are asked; the chat record keeps every session, as the app
+  keeps it with its chat.
 - Questions: each in a new chat (POST /api/chats), the question's words alone, answered by the app's reply loop with
   its own recall and tools; the chat is deleted afterwards (POST /api/chats/delete) so no later question finds it.
   While the questions run the fold is held (marked running), so each question sees the same store.
@@ -121,8 +121,7 @@ socket.getaddrinfo = _here_only
 
 HOLD = '''
 agent._folding.add("person")
-return {"pruned": agent.chat_log.prune(time.time()), "facts": len(agent.person_store.facts()),
-        "plans": len(agent.person_store.plans())}
+return {"facts": len(agent.person_store.facts()), "plans": len(agent.person_store.plans())}
 '''
 
 
@@ -274,7 +273,7 @@ def home_env(work: Path, port: int, model: str, base: str, key: str, character: 
         for d in (work / "ctl", work / "out", work / "site"):
             d.mkdir(parents=True)
     (work / "site/sitecustomize.py").write_text(OFFLINE + memory_life.SITE, encoding="utf-8")
-    extra = {"MEMORY_LOG_DAYS": "0"} if off else {}
+    extra = {"MEMORY_LOG": "false"} if off else {}
     made = scratchhome.make(home, key=key, LLM_BASE_URL=base, PAGE_PORT=port, AGENT_LANG="en",
                             PERSONA_TZ_OFFSET_HOURS="-8", PERSONA_NAME=character, LLM_MODEL=model,
                             LLM_JUDGE_MODEL=model, **extra)

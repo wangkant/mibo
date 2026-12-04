@@ -16,7 +16,7 @@ from . import embeddings as embeddings_mod
 from . import recent as recent_mod
 from .consolidate import Consolidation
 from .decision import ReplyDecision
-from .dm import DirectMessages
+from .dm import _THEM, DirectMessages
 from .followup import FollowUp
 from .ingestion import ContentIngestion
 from .llm import ModelCalls
@@ -167,8 +167,6 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
         self.reply_style = ReplyStyle.from_card(card)
 
         self.memory_file = resolve_runtime_state_file(s.memory_file)
-        self.memory_max_per_conversation = s.memory_max_per_conversation
-        self.memory_tidy_every = s.memory_tidy_every
 
         self.vision_model = s.vision_model
         self.vision_api_key = s.vision_api_key
@@ -208,6 +206,9 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
         # When they last wrote in each chat: a follow-up never cuts in (followup.py).
         self.last_dm_activity_at: dict[str, float] = defaultdict(float)
         self._restore_recent()
+        # person.json is read now, so a damaged one stops the start (character.py); one of an earlier format is
+        # changed once.
+        self._migrate_person()
 
     # ---- the recent turns on disk -----------------------------------------
 
@@ -217,6 +218,9 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
         if not self.chat_log.on:
             # Off: no line of any chat stays on disk in a log either.
             self.chat_log.clear()
+        else:
+            # Once: the page's copy of what the record pruned by age before it was kept with its chat.
+            self.chat_log.backfill(self.persona_name, _THEM)
         if not getattr(self.settings, "memory_keep_recent", True):
             store.delete()
             return
@@ -372,7 +376,6 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
     def flush_state(self) -> None:
         """Force out the throttled writes before shutdown."""
         self._maybe_flush_recent(force=True)
-        self._flush_memory_counters(force=True)
         if self.memory_state._dirty:
             self._save_memory_state(force=True)
         book = self.__dict__.get("_usage_book")

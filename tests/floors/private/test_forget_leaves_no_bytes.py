@@ -4,11 +4,17 @@ with secure_delete on and cuts its write-ahead log after a forget (db.py), on wh
 the same test runs on Windows, Linux and macOS."""
 from __future__ import annotations
 
+import json
 import sqlite3
+import time
 
+import pytest
+from harness.app import App
 from harness.home import holding
-from harness.model import say
+from harness.model import say, text
 from harness.turn import run_turn
+
+from mibo import chatlog, consolidate, db
 
 PET = "芝麻糊"  # copy: voice
 SPOT = "朝南的窗台上晒太阳"  # copy: voice
@@ -35,6 +41,86 @@ def test_a_forget_leaves_the_words_in_no_byte_of_the_database(app):
     for words in (PET, SPOT):
         left = _database_files_holding(app.home, words)
         assert left == [], f"SQLite {sqlite3.sqlite_version} keeps the forgotten words in {left}"
+
+
+def test_a_forget_leaves_no_byte_of_the_lines_the_record_took_from_the_pages_copy(app, model):
+    run_turn(app, f"我家猫叫{PET}，最爱趴在{SPOT}", say("真可爱。"))  # copy: voice
+    assert app.post("/api/chat", {"text": f"记住我家猫叫{PET}"}).status_code == 200  # copy: voice
+    app.close()
+    # A home whose record had pruned these lines by age: the page's copy alone holds them until the next start.
+    runtime = app.home / "runtime"
+    with db.at(runtime).write() as conn:
+        conn.execute("DELETE FROM chatlog")
+        conn.execute("DELETE FROM meta WHERE key = ?", (chatlog.BACKFILLED,))
+    again = App(app.home, model, LLM_MAX_RETRIES="0").open()
+    try:
+        run_turn(again, "后来又聊了几句", say("嗯嗯。"))  # copy: voice
+        assert db.at(runtime).read("SELECT count(*) FROM chatlog WHERE seq < 0 AND text LIKE ?",
+                                   (f"%{PET}%",))[0][0] >= 2, "the record took the page's copy"
+        kept = next(item for item in again.get("/api/person").json()["facts"] if PET in item["text"])
+        assert again.post("/api/person/forget_chats", {"id": kept["id"]}).status_code == 200
+        for words in (PET, SPOT):
+            left = _database_files_holding(again.home, words)
+            assert left == [], f"SQLite {sqlite3.sqlite_version} keeps the forgotten words in {left}"
+    finally:
+        again.close()
+
+
+def test_a_forget_takes_the_item_from_the_row_under_a_reply_that_looked_it_up(app):
+    assert app.post("/api/person/add", {"text": f"我家猫叫{PET}"}).status_code == 200  # copy: voice
+    # A model that does not call tools is brought what the search finds; the row under the reply lists it.
+    done = run_turn(app, "你还记得我家的猫叫什么吗", say("记得。"))  # copy: voice
+    assert [PET in row["text"] for row in done.entries[-1]["memory"]["used"]] == [True]
+    kept = next(item for item in app.get("/api/person").json()["facts"] if PET in item["text"])
+    assert app.post("/api/person/forget_chats", {"id": kept["id"]}).status_code == 200
+    assert PET not in str(app.get("/api/chat/history").json())
+    left = _database_files_holding(app.home, PET)
+    assert left == [], f"SQLite {sqlite3.sqlite_version} keeps the forgotten words in {left}"
+
+
+def test_a_forget_takes_the_item_from_the_memory_updated_line(app, monkeypatch):
+    # The fold keeps the cat from the one line, and tells it in a 记忆已更新 line under the reply.
+    monkeypatch.setattr(consolidate, "PERSON_FOLD_LINES", 1)
+    app.model.script(text(json.dumps({"facts": [
+        {"op": "add", "kind": "people", "slot": "cat", "text": f"家猫叫{PET}", "quote": f"我家猫叫{PET}",  # copy: voice
+         "from": ["L1"]}], "plans": [], "summary": "", "topics": []}, ensure_ascii=False)), purpose="fold")
+    run_turn(app, f"我家猫叫{PET}", say("真可爱。"))  # copy: voice
+    told = []
+    for _ in range(500):
+        told = [m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "memory"]
+        if told:
+            break
+        time.sleep(0.02)
+    assert [PET in row["text"] for m in told for row in m["saved"]] == [True]
+    kept = next(item for item in app.get("/api/person").json()["facts"] if PET in item["text"])
+    assert app.post("/api/person/forget_chats", {"id": kept["id"]}).status_code == 200
+    assert PET not in str(app.get("/api/chat/history").json())
+    left = _database_files_holding(app.home, PET)
+    assert left == [], f"SQLite {sqlite3.sqlite_version} keeps the forgotten words in {left}"
+
+
+@pytest.mark.parametrize("forget", ["forget", "forget_all"])
+def test_a_forget_without_the_chats_or_of_everything_takes_the_item_from_every_memory_row(app, monkeypatch, forget):
+    # Told in a 记忆已更新 line, then listed under a reply that looked it up.
+    due = consolidate.PERSON_FOLD_LINES
+    monkeypatch.setattr(consolidate, "PERSON_FOLD_LINES", 1)
+    app.model.script(text(json.dumps({"facts": [
+        {"op": "add", "kind": "people", "slot": "cat", "text": f"家猫叫{PET}", "quote": f"我家猫叫{PET}",  # copy: voice
+         "from": ["L1"]}], "plans": [], "summary": "", "topics": []}, ensure_ascii=False)), purpose="fold")
+    run_turn(app, f"我家猫叫{PET}", say("真可爱。"))  # copy: voice
+    for _ in range(500):
+        if any(m["role"] == "memory" for m in app.get("/api/chat/history").json()["messages"]):
+            break
+        time.sleep(0.02)
+    monkeypatch.setattr(consolidate, "PERSON_FOLD_LINES", due)
+    done = run_turn(app, "你还记得我家的猫叫什么吗", say("记得。"))  # copy: voice
+    assert [PET in row["text"] for row in done.entries[-1]["memory"]["used"]] == [True]
+    kept = next(item for item in app.get("/api/person").json()["facts"] if PET in item["text"])
+    assert app.post(f"/api/person/{forget}", {"id": kept["id"]}).status_code == 200
+    # Their own line stays, as they chose; no memory row of the page names the item.
+    messages = app.get("/api/chat/history").json()["messages"]
+    assert [m for m in messages if m["role"] == "memory"] == []
+    assert not [m for m in messages if PET in json.dumps(m.get("memory") or {}, ensure_ascii=False)]
 
 
 def test_a_private_chat_leaves_no_byte_once_it_is_closed(app):

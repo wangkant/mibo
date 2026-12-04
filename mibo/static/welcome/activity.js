@@ -432,7 +432,8 @@ window.paActivity = (() => {
         tool(m.edit, () => {
           const field = el("input", "act-mem-field");
           field.value = text.textContent;
-          field.maxLength = 60;
+          // What the page sends at most; past the 200 an item holds, the reason is said, nothing is cut.
+          field.maxLength = 400;
           field.setAttribute("aria-label", m.edit);
           const save = async () => {
             const words = field.value.trim();
@@ -471,15 +472,44 @@ window.paActivity = (() => {
     return node;
   }
 
-  // A quiet line in the chat a memory came from, once the background memory kept it: 已记住：… · 管理.
+  // A quiet line in the chat a memory came from, once the background memory changed what it keeps: 记忆已更新 · 管理,
+  // then a row for each item added, changed (to what, from what), no longer true or true again, each with 撤销, as
+  // ChatGPT says "Memory updated" and keeps versions to restore. A line from before (no update) has no 撤销.
   function saved(item, opts = {}) {
     const w = paI18n.words("activity");
-    const node = el("p", "act-saved");
-    const words = (item.saved || []).map((row) => row.text).join(w.memSep);
+    const m = paI18n.words("setup_memory");
+    const node = el("div", "act-saved");
     // The words, the dot and 管理 run on as one line of text, so a narrow chat wraps them as a sentence.
-    const text = el("span", "act-saved-text", fill(w.memSaved, { what: words }));
+    const head = el("p", "act-saved-head");
+    const text = el("span", "act-saved-text", w.memUpdated);
     text.append(el("span", "act-saved-dot", " · "), toMemory(opts));
-    node.append(svg(MEMORY, "i act-mem-icon"), text);
+    head.append(svg(MEMORY, "i act-mem-icon"), text);
+    const label = { add: w.memAdded, change: w.memChanged, end: w.memEnded, back: w.memBack, done: w.memDone, cancel: w.memCancelled };
+    const list = el("ul", "act-saved-list");
+    for (const row of item.saved || []) {
+      const line = el("li", "act-saved-row");
+      line.append(el("span", "act-saved-words", fill(label[row.op] || w.memAdded, { what: row.text, was: (row.was || []).join(w.memSep) })));
+      if (item.update && opts.api) {
+        const tools = el("span", "act-mem-tools");
+        const told = (words) => tools.replaceChildren(el("span", "act-mem-told", words));
+        if (row.undone) told(w.memUndone);
+        else {
+          const press = el("button", "act-mem-tool", w.memUndo);
+          press.type = "button";
+          press.addEventListener("click", () => {
+            press.disabled = true;
+            opts.api("person/undo", { id: item.update, row: row.n }).then(() => {
+              row.undone = true;
+              told(w.memUndone);
+            }, (failure) => told(failure?.message === "activity_changed" ? w.memGone : m.errors?.[failure?.message] || m.generic || ""));
+          });
+          tools.append(press);
+        }
+        line.append(tools);
+      }
+      list.append(line);
+    }
+    node.append(head, list);
     return node;
   }
 

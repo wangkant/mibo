@@ -20,7 +20,7 @@ def isolated_agent(tmp: Path, **settings) -> Agent:
         "api_key": "test-key", "persona_name": "TestBot",
         "persona": "test persona", "lang": "en",
         "memory_file": str(tmp / "memory.json"),
-        "memory_tidy_every": 0, **settings})
+        "memory_calls_per_day": 0, **settings})
 
 
 def make_agent(tmp: Path, **overrides) -> Agent:

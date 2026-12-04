@@ -138,11 +138,12 @@ class Offer:
     servers: frozenset = frozenset()
 
 
-def definitions() -> list:
-    """Every app module's definitions in order, a scheduled run keeping to what it may use (schedule_tool.py). A
-    switch that is off, a skill installed or switched (their list is in the turn's context, skills/tool.py), a
-    choice under "+" or the words of a message change none of it."""
-    tools = [t for module in MODULES[:-1] for t in module.definitions()]
+def definitions(without: frozenset = frozenset()) -> list:
+    """Every app module's definitions in order but the tools named in `without`, a scheduled run keeping to what it
+    may use (schedule_tool.py). A switch that is off, a skill installed or switched (their list is in the turn's
+    context, skills/tool.py), a choice under "+" or the words of a message change none of it; the person's
+    参考以前的聊天 does (`without`)."""
+    tools = [t for module in MODULES[:-1] for t in module.definitions() if t["function"]["name"] not in without]
     return schedule_tool.offered(tools)
 
 
@@ -150,15 +151,15 @@ def _size(tools: list) -> float:
     return context.text_tokens(json.dumps(tools, ensure_ascii=False)) if tools else 0.0
 
 
-def offered(budget: context.Budget) -> Offer:
-    """The turn's tools for a window of budget.window tokens: the app modules in catalog order up front while the
-    definitions so far stay within SHARE of the window, and from the first that does not fit, the rest and the
-    always deferred behind find_tools and use_tool; a kept module goes up front, counted first. A connected MCP
-    server's tools follow under their own names, a server at a time while the servers' definitions together stay
-    within SHARE of the window too (Claude Code defers MCP tools past a tenth of the window; mcp_offer.definitions);
-    the tools of any other server are reached through find_tools. A scheduled run keeps its few tools up front and
-    offers no server's."""
-    tools = definitions()
+def offered(budget: context.Budget, without: frozenset = frozenset()) -> Offer:
+    """The turn's tools for a window of budget.window tokens, none named in `without`: the app modules in catalog
+    order up front while the definitions so far stay within SHARE of the window, and from the first that does not
+    fit, the rest and the always deferred behind find_tools and use_tool; a kept module goes up front, counted
+    first. A connected MCP server's tools follow under their own names, a server at a time while the servers'
+    definitions together stay within SHARE of the window too (Claude Code defers MCP tools past a tenth of the
+    window; mcp_offer.definitions); the tools of any other server are reached through find_tools. A scheduled run
+    keeps its few tools up front and offers no server's."""
+    tools = definitions(without)
     run = schedule_tool.run_of() is not None
     room, up, deferred, full = SHARE * budget.window, [], [], False
     kept = [module for module in MODULES[:-1] if module.kept is not None and module.kept()]

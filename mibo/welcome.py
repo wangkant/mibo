@@ -58,7 +58,7 @@ ERRORS = frozenset({
     "invalid_character", "key_rejected", "model_limited", "model_unreachable", "model_no_balance", "model_not_found",
     "model_window_small", "key_malformed", "key_again", "name_required", "invalid_message", "invalid_chat",
     "activity_unavailable", "activity_changed", "memory_secret", "memory_not_instructions", "memory_paused",
-    "memory_health_off", "avatar_type", "avatar_too_large", "item_gone", "invalid_title", "attach_too_many",
+    "memory_health_off", "memory_full", "memory_too_long", "memory_undo_expired", "avatar_type", "avatar_too_large", "item_gone", "invalid_title", "attach_too_many",
     "picture_type", "picture_too_large", "file_type", "file_too_large", "file_unreadable"})
 
 # The page listens here only: it is this computer's alone.

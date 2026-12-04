@@ -4,7 +4,8 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta
 
-#: The app's chat record keeps this many days (MEMORY_LOG_DAYS's default).
+#: The age that splits the scores: the chat record kept this many days until it was kept with its chat, so the
+#: questions past it are the ones the earlier runs could not answer from the record.
 RECORD_DAYS = 30
 
 

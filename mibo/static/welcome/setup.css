@@ -398,12 +398,14 @@
   font-size: var(--pa-fs-sm);
   line-height: 1.5;
 }
-.setup-field .setup-error {
+.setup-field .setup-error,
+.setup-memory-refused {
   display: flex;
   gap: 6px;
   font-size: var(--pa-fs-xs);
 }
-.setup-field .setup-error::before {
+.setup-field .setup-error::before,
+.setup-memory-refused::before {
   content: "!";
   flex: none;
   width: 15px;
@@ -1950,6 +1952,13 @@
 .setup-memory-input {
   flex: 1;
   min-width: 0;
+}
+/* An item being rewritten: why a save was not kept goes on its own line under the field. */
+.setup-memory-editing {
+  flex-wrap: wrap;
+}
+.setup-memory-editing > .setup-memory-refused {
+  flex-basis: 100%;
 }
 .setup-memory-icon {
   display: grid;

@@ -340,9 +340,9 @@ if _ctl:
         real_apply = agent._apply_person_fold
         def apply(store, plan, lines, facts, plans, now):
             asked = json.loads(json.dumps(plan, ensure_ascii=False, default=str))
-            done = real_apply(store, plan, lines, facts, plans, now)
-            _write("folds.jsonl", {"tag": _tag(), "plan": asked, "done": dict(done)})
-            return done
+            done, changes = real_apply(store, plan, lines, facts, plans, now)
+            _write("folds.jsonl", {"tag": _tag(), "plan": asked, "done": dict(done), "changes": changes})
+            return done, changes
         agent._apply_person_fold = apply
         (ctl / "ready").write_text("1")
         while True:

@@ -3,8 +3,9 @@ files and the page itself (headless Edge).
 
     python tools/memory_in_chat.py <home> <out folder> [<requests.jsonl of a recording stand-in model>]
 
-The home must be fresh and answer with a stand-in model whose reply names a thing <about_them> lists. The script
-adds one item in Settings › 记忆, asks for a drink in a new chat and counts the memories shown under the reply; says
+The home must be fresh and answer with a stand-in model. The script adds one item in Settings › 记忆, asks for a
+drink in a new chat and counts the memories shown under the reply (the kept items its past-chat search returned:
+none from a stand-in that does not search, whatever words the reply shares with them); says
 two plain lines there and waits up to 7 minutes for the background fold, then counts the 已记住 line in that chat.
 It asks for a 无痕对话 (POST /api/chats {private: true}), talks there with a word found nowhere else, says a 记住
 there, and then reads every file of the home for that word: the chat record, recent.json, person.json and

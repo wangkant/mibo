@@ -37,7 +37,7 @@ class Sources:
     """What the days are read from: the character's own state, or the files
     it keeps when it could not be built."""
     runtime: Path
-    # The facts it keeps about its person (person.json).
+    # The facts it keeps about its person (person.json) that a model may read.
     facts: list = field(default_factory=list)
 
     @property
@@ -46,17 +46,23 @@ class Sources:
 
     @classmethod
     def of_agent(cls, agent, runtime: Path) -> Sources:
-        return cls(Path(runtime), agent.person_store.facts())
+        return cls(Path(runtime), _in_use(agent.person_store))
 
     @classmethod
     def from_files(cls, runtime: Path) -> Sources:
         """The files alone."""
         runtime = Path(runtime)
         try:
-            facts = person.Person(runtime / person.FILE).facts()
+            facts = _in_use(person.Person(runtime / person.FILE))
         except (OSError, ValueError, memstore.MemoryFileDamaged):
             facts = []
         return cls(runtime, facts)
+
+
+def _in_use(store: person.Person) -> list[dict]:
+    """The active facts a model may read: none while memory is off in Settings › 记忆, and no health detail while
+    they keep none (Person.keeps)."""
+    return [f for f in store.facts() if store.keeps(f.get("kind", ""), f["text"])]
 
 
 # -------------------------------------------------------------------- facts --

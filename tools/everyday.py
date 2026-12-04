@@ -236,7 +236,7 @@ def _seed_chat(home: Path) -> None:
         t += 60
         rows.append({"seq": n, "t": t, "user_id": "" if who == "m" else f"browser:{conversation}",
                      "name": "Mibo" if who == "m" else "林晓", "text": text, **({"self": True} if who == "m" else {})})
-    chatlog.ChatLog(runtime, 30).take(f"private:browser:{conversation}", rows)
+    chatlog.ChatLog(runtime).take(f"private:browser:{conversation}", rows)
     chat = pagechat.PageChat(db.at(runtime), ident)
     chat.conversation, chat.title = conversation, "闲聊"
     chat.at = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(t))

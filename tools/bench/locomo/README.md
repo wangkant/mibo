@@ -37,9 +37,9 @@ which refuses calls past `--budget` dollars; `score.py` stops judging at its own
 
 - `--mode oracle` answers each question with its gold answer through the app's whole reply path: the scorer's top.
   With no `--keys` the app's memory calls go to a stand-in model and nothing is spent.
-- `--mode off` feeds a fresh home with memory off in Settings › Memory and no chat record (`MEMORY_LOG_DAYS=0`)
-  from the start, and asks only the questions whose evidence is all older than the chat record's 30 days: the floor
-  of what needs an old session. Give it its own `--out`.
+- `--mode off` feeds a fresh home with memory off in Settings › Memory and no chat record (`MEMORY_LOG=false`)
+  from the start, and asks only the questions whose evidence is all older than 30 days (what the chat record pruned
+  until it was kept with its chat): the floor of what needs an old session. Give it its own `--out`.
 - `--resume` starts a fed home again and asks the questions its answers file does not hold yet (after a budget cut).
 - `--convs N --seed S` draws N conversations with `random.Random(S).sample` over the ten ids in file order; `--only`
   names them instead. `--every N` asks the questions whose index is a multiple of N.
@@ -69,8 +69,9 @@ The app is one character talking with one person, so the conversation is put in 
   `datetime.now` and `date.today` in the app's process give the session's date (the app has no clock setting of its
   own). Each session starts at its date and time, a line a minute. Six minutes after its last line (past the fold's
   five minutes of quiet) the fold's trigger `Agent._maybe_fold_person`, which the app's minute loop calls, is called
-  at once instead of waiting up to a minute for the loop. The questions come at 10:00 the day after the last session,
-  after the chat record is pruned as the app's daily round prunes it (`ChatLog.prune`, `MEMORY_LOG_DAYS` 30).
+  at once instead of waiting up to a minute for the loop. The questions come at 10:00 the day after the last session;
+  the chat record keeps every session, as the app keeps it with its chat (runs before 2026-12-03 pruned it at 30
+  days, as the app then did).
 - **Questions.** Each in a new chat (`POST /api/chats`), the question's words alone, no instruction added; the app's
   reply loop answers with its own recall (the store, past chats) and tools. The chat is deleted afterwards, so no
   later question finds it in past-chat search. While the questions run the fold is held (marked running), so every

@@ -93,10 +93,9 @@ class CallBudget:
         return calls
 
     def allowed(self, conv: str, now: float, per_day_total: int,
-                per_conv: int = PER_CONV_PER_DAY, min_gap_s: float = MIN_GAP_S,
-                reason: str = "") -> str | None:
+                per_conv: int = PER_CONV_PER_DAY, min_gap_s: float = MIN_GAP_S) -> str | None:
         """None when a call may go now, else why not: off, paused, backoff,
-        gap, chat_cap or day_cap. Reason "evict" skips the per-chat gap."""
+        gap, chat_cap or day_cap."""
         if per_day_total <= 0:
             return "off"
         if now < float(self.state.data.get("paused_until") or 0.0):
@@ -105,7 +104,7 @@ class CallBudget:
         if isinstance(row, dict):
             if now < float(row.get("next_at") or 0.0):
                 return "backoff"
-            if reason != "evict" and now - float(row.get("last") or 0.0) < min_gap_s:
+            if now - float(row.get("last") or 0.0) < min_gap_s:
                 return "gap"
             if row.get("day") == _day(now) and int(row.get("count") or 0) >= per_conv:
                 return "chat_cap"

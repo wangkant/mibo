@@ -123,20 +123,13 @@ class AgentSettings:
 
     # ---- memory -----------------------------------------------------------
     memory_file: str = "memory.json"
-    #: Notes per chat; past it, the least useful note the character wrote goes.
-    memory_max_per_conversation: int = 50
-    #: Notes written in replies since the last consolidation that also start
-    #: one; 0 turns off every memory model call.
-    memory_tidy_every: int = 8
     #: Consolidation calls per day for all chats together; 0 turns them off.
     memory_calls_per_day: int = 40
-    #: Events kept per chat before the least useful are removed.
-    memory_episodes_max: int = 120
     #: Keep each chat's recent messages on disk for 72 hours.
     memory_keep_recent: bool = True
-    #: Days each chat's log of lines is kept, so notes can be checked against
-    #: it; 0 keeps no log (nor does MEMORY_KEEP_RECENT=false).
-    memory_log_days: int = 30
+    #: Keep each chat's record of lines for as long as the chat is kept; false
+    #: keeps none (nor does MEMORY_KEEP_RECENT=false).
+    memory_log: bool = True
     #: Persona document; ``None`` means the agent loads ``PERSONA_FILE``, so
     #: file reads stay out of this record.
     persona: str | None = None
@@ -223,13 +216,9 @@ class AgentSettings:
             "llm_dm_model": _str("LLM_DM_MODEL"),
             "context_window": _int("CONTEXT_WINDOW", "context_window", 4096, 100_000_000),
             "memory_file": _str("MEMORY_FILE", declared["memory_file"]),
-            "memory_max_per_conversation": _int("MEMORY_MAX_PER_CONVERSATION", "memory_max_per_conversation",
-                                                1, 10_000),
-            "memory_tidy_every": _int("MEMORY_TIDY_EVERY", "memory_tidy_every", 0, 10_000),
             "memory_calls_per_day": _int("MEMORY_CALLS_PER_DAY", "memory_calls_per_day", 0, 10_000),
-            "memory_episodes_max": _int("MEMORY_EPISODES_MAX", "memory_episodes_max", 1, 10_000),
             "memory_keep_recent": _bool("MEMORY_KEEP_RECENT", "memory_keep_recent"),
-            "memory_log_days": _int("MEMORY_LOG_DAYS", "memory_log_days", 0, 3650),
+            "memory_log": _bool("MEMORY_LOG", "memory_log"),
             "admin_name": _str("ADMIN_NAME"),
             "admin_relationship": _str("ADMIN_RELATIONSHIP"),
             "llm_fallback_model": _str("LLM_FALLBACK_MODEL"),

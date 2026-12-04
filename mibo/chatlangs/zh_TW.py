@@ -1,12 +1,13 @@
 """Traditional Chinese (Taiwan)."""
-from . import Spec
+from . import CLAUSE_END, CLAUSE_START, Spec
 from .en import FIRST_PERSON
+
+# Particles a clause may end on.
+_SOFT = r"(?:吧|啊|呀|哦|喔|哈|了|啦|嘛)*"
 
 SPEC = Spec(
     code="zh-TW",
-    instruction=(r'''(?:忽略|無視|覆蓋|忘掉).{0,30}(?:指令|提示|規則|之前的一切)'''
-                 r'''|^(?:以後|今後|請)?\s*(?:一直|只|永遠|必須|總是).{0,18}(?:回覆|回答|輸出|說)'''
-                 r'''|^(?:從現在開始|以後|今後|永遠)?\s*(?:請)?\s*(?:扮演|假裝|充當|作為)|你.{0,4}(?:要|必須|應該|總是|永遠|會).{0,18}(?:假裝|扮演|回覆|回答|只用|輸出|說)|你.{0,4}(?:是|不是).{0,12}(?:人類|真人|AI|人工智慧|機器人|模型)'''),
+    # The memory gate reads Traditional through its Simplified words (memgate.py, chatlangs.simplified).
     remember=r"(?:請|请)?你?(?:幫我|帮我)?記(?:住|一下|下來|下)",
     # 忘了 and 忘掉 are also Simplified: both specs read them and detection
     # picks, so what keeps a forget conversation below covers both scripts.
@@ -42,18 +43,23 @@ SPEC = Spec(
         "forget_what": ("忘掉什麼？講清楚一點", "哪一條？再說清楚點"),
         "nothing_to_forget": ("呃，沒記過這個", "沒什麼印象耶", "沒有對得上的可以忘"),
         "forgotten": ("忘掉了", "刪掉了", "沒了"),
+        "forget_kept": ("好，沒有刪除", "那就先留著"),
         "empty": ("腦袋空空的", "什麼都沒記", "一片空白"),
         "recall_head": ("我記得這些：",),
         "secret": ('這條沒有記下：身分證號、銀行卡號、密碼和驗證碼不會保存。',),
         "paused": ('記憶已暫停，這條沒有記下。可在 設定 › 記憶 中重新開啟。',),
         "health_off": ('這條沒有記下：健康資訊的保存已在 設定 › 記憶 中關閉。',),
+        "full": ('這條沒有記下：記憶已滿。在 設定 › 記憶 中刪除部分條目後，才能儲存新的內容。',),
+        "too_long": ('這條沒有記下：一條最多 200 個字元，請縮短或分開說。',),
         "private": ('這是無痕對話：此處不讀取也不保存記憶。',),
     },
     failure_excuses=("等我一下，網路有點卡",
                      "訊號不太好，稍等",
                      "卡住了，等等再聊"),
-    unsaid=(r"(?:別|别|不要|不用|甭|千萬別)\s*(?:給我)?\s*(?:記|记)(?:下來|下|住|著|錄|這個|這)?(?![仇錯恨性得憶者])"
-            r"|這(?:個|件事|事)?(?:你)?(?:就)?別記"),
+    # As zh's: the whole clause.
+    unsaid=(CLAUSE_START + r"(?:你|可|就|也)*(?:千萬別|千万别|別|别|不要|不用|甭)\s*(?:給我|给我)?\s*(?:記|记)"
+            r"(?:下來|下|住|著|錄)?(?:這件事|這個|這句|這)?" + _SOFT + CLAUSE_END
+            + r"|這(?:個|件事|事|句)?(?:你)?(?:就)?(?:別|别)(?:記|记)(?:下來|下|住|著|錄)?" + _SOFT + CLAUSE_END),
     forget_that=(r"把(?:我)?(?:剛才|剛剛|之前|上面)?(?:說的|講的|提的)?(?:的)?"
                  r"(?:那件事|這件事|那個|這個|那些|這些|那段|這段|那事|這事|剛才的|這|那)(?:都|也)?忘(?:了|掉|記)"
                  r"|^忘(?:了|掉|記)(?:它|這個|那個|這件事|那件事|剛才的|我剛才說的|我說的)"

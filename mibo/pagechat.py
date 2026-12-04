@@ -28,6 +28,14 @@ def memories(rows) -> list[dict]:
             for r in rows or [] if isinstance(r, dict) and r.get("id")][:6]
 
 
+def updated(rows) -> list[dict]:
+    """A 记忆已更新 line's rows as its message carries them: {n, op, id, text, was}, every one (a fold makes 40 at
+    most)."""
+    return [{"n": int(r.get("n") or 0), "op": str(r.get("op") or ""), "id": str(r.get("id") or "")[:64],
+             "text": str(r.get("text") or ""), **({"was": [str(w) for w in r["was"]]} if r.get("was") else {})}
+            for r in rows or [] if isinstance(r, dict) and r.get("id")]
+
+
 def now_iso() -> str:
     return datetime.fromtimestamp(life.clock()).astimezone().isoformat(timespec="seconds")
 

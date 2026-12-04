@@ -23,16 +23,16 @@ FOLLOW_UP_EVENING = 18
 
 class FollowUp:
     def _follow_up_plan(self, today: date, evening: bool = True) -> dict | None:
-        """The plan to ask after: theirs, not asked about, its day (or the end
-        of its span) 0 to FOLLOW_UP_DAYS days ago, today's only in the
-        `evening`; the latest first."""
+        """The plan to ask after: not asked about, its day (or the end of its
+        span) 0 to FOLLOW_UP_DAYS days ago, today's only in the `evening`; the
+        latest first."""
         due = []
         for plan in self.person_store.plans("open"):
             try:
                 end = date.fromisoformat(plan.get("until") or plan["due"])
             except (KeyError, ValueError):
                 continue
-            if plan.get("by") != "me" and (0 if evening else 1) <= (today - end).days <= FOLLOW_UP_DAYS:
+            if (0 if evening else 1) <= (today - end).days <= FOLLOW_UP_DAYS:
                 due.append((end, plan))
         return max(due, key=lambda d: d[0])[1] if due else None
 
@@ -79,7 +79,6 @@ class FollowUp:
                 *self.dm_history.get(user_id, []),
                 {"role": "assistant", "content": final.text,
                  "t": time.time(), "seq": self._next_seq(pkey)}])
-            self._mark_used(pkey, final.text)
             store.mark_asked(plan, now)
             self._save_person()
         logger.info("[Agent] asked after a plan (%d chars)", len(final.text))

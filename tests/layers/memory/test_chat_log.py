@@ -1,11 +1,16 @@
-"""The chat record (mibo/chatlog.py): each chat's lines in the runtime database for MEMORY_LOG_DAYS, searched by
-recall, cited by what memory keeps, and reached by every forget."""
+"""The chat record (mibo/chatlog.py): each chat's lines in the runtime database for as long as the page lists the
+chat, searched by recall, cited by what memory keeps, and reached by every forget; once, the page's copy of what it
+lacked from before its first line."""
 from __future__ import annotations
 
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from mibo import chatlog
+from harness.model import say
+from harness.turn import run_turn
+
+from mibo import chatlog, db, pagechat, pastchats
 
 CHAT = "private:page:c1"
 OTHER = "private:page:c2"
@@ -16,6 +21,22 @@ def row(seq: int, text: str, t: float = 0.0, mine: bool = False) -> dict:
     """A line as the page's chat gives it: the person's, or the character's own."""
     return {"seq": seq, "t": t or time.time(), "user_id": "" if mine else "page:me",
             "name": "Mibo" if mine else "", "text": text, "self": mine}
+
+
+def page_chat(runtime: Path, ident: str, conversation: str, said: list[tuple[str, str, float]]) -> None:
+    """A chat the page lists, with its messages as the page keeps them: (role, words, time)."""
+    chat = pagechat.PageChat(db.at(runtime), ident)
+    chat.conversation = conversation
+    for role, text, t in said:
+        (message,) = chat.append([{"role": role, "text": text}])
+        message["at"] = datetime.fromtimestamp(t).astimezone().isoformat(timespec="seconds")
+    chat.save()
+
+
+def search_at(runtime: Path, log: chatlog.ChatLog) -> dict:
+    """What a search from no chat in particular reads (pastchats.scope), with memory off."""
+    return {"log": log, "convs": sorted(log.private_chats("browser")), "here": "", "in_view": set(),
+            "tz": timezone(timedelta(hours=8)), "lang": "zh", "runtime": runtime, "store": None}
 
 
 def test_lines_are_appended_once_and_a_grown_line_is_read_at_its_newest(tmp_path: Path) -> None:
@@ -39,17 +60,69 @@ def test_a_chat_key_is_only_a_key(tmp_path: Path) -> None:
     assert not (tmp_path.parent / "evil").exists()
 
 
-def test_lines_past_their_age_or_the_cap_are_pruned(tmp_path: Path) -> None:
+def test_a_chat_keeps_every_line_whatever_its_age_and_however_many(tmp_path: Path) -> None:
     now = time.time()
-    log = chatlog.ChatLog(tmp_path, days=30, max_lines=3)
-    log.take(CHAT, [row(i, f"line {i}", t=now - 60 + i) for i in range(2, 7)])
-    log.take(OTHER, [row(1, "kept a while")])
-    assert log.prune(now) == 2
-    assert [r["seq"] for r in log.read(CHAT)] == [4, 5, 6]
-    # Thirty-one days on, every line has gone, and no chat has a record.
-    assert log.prune(now + 31 * DAY) == 4
-    assert log.status()["chats"] == 0 and log.private_chats("page") == set()
-    assert log.take(OTHER, [row(2, "stale", t=now - 31 * DAY)]) == 1 and not log.read(OTHER)
+    log = chatlog.ChatLog(tmp_path)
+    assert log.take(CHAT, [row(1, "我养了一只叫年糕的橘猫", t=now - 400 * DAY)]) == 1
+    assert log.take(CHAT, [row(n, f"第{n}句", t=now - 400 * DAY + n) for n in range(2, 6002)]) == 6000
+    assert len(log.read(CHAT)) == 6001 and log.read(CHAT)[0]["text"] == "我养了一只叫年糕的橘猫"
+    assert not hasattr(log, "prune"), "nothing removes a line by its age or by count"
+
+
+def test_past_chat_search_finds_a_line_said_ninety_days_ago(tmp_path: Path) -> None:
+    now = time.time()
+    page_chat(tmp_path, "c1", "c1", [])
+    log = chatlog.ChatLog(tmp_path)
+    log.take("private:browser:c1", [row(1, "我在读石黑一雄的《克拉拉与太阳》", t=now - 90 * DAY),
+                                    row(2, "这本很温柔。", t=now - 90 * DAY + 60, mine=True)])
+    found, chats, _kept = pastchats.search(search_at(tmp_path, log), "克拉拉与太阳", "")
+    assert "克拉拉与太阳" in found and "(90 days ago)" in found and chats
+
+
+def test_a_chat_deleted_on_the_page_leaves_no_line_in_the_record(app):
+    chat = app.post("/api/chats").json()["id"]
+    assert run_turn(app, "我在读《克拉拉与太阳》", say("好书。"), conversation=chat).status == 200
+    log = chatlog.ChatLog(app.home / "runtime")
+    (conv,) = [c for c in log.private_chats("browser") if log.read(c) and "克拉拉" in log.read(c)[0]["text"]]
+    assert app.post("/api/chats/delete", {"id": chat}).json() == {"ok": True}
+    assert log.read(conv) == [] and db.at(app.home / "runtime").read(
+        "SELECT count(*) FROM chatlog WHERE conv = ?", (conv,)) == [(0,)]
+
+
+def test_the_record_takes_the_pages_copy_of_what_it_lacked_once_and_numbered_below_one(tmp_path: Path) -> None:
+    now = time.time()
+    first = now - 30 * DAY
+    # A chat the record pruned: three old lines on the page alone, then the line the record starts with, which the
+    # page stamped a second before the record did.
+    page_chat(tmp_path, "c1", "c1", [("user", "我在杭州读研", now - 90 * DAY), ("assistant", "研几了？", now - 90 * DAY + 60),
+                                     ("user", "研二", now - 90 * DAY + 120), ("user", "今天下雨了", first - 0.5),
+                                     ("assistant", "带伞了吗", first + 60)])
+    # A chat the record never had, and one whose record has every line.
+    page_chat(tmp_path, "c2", "c2", [("user", "我养了一只橘猫", now - 200 * DAY), ("assistant", "叫什么？", now - 200 * DAY + 5)])
+    page_chat(tmp_path, "c3", "c3", [("user", "你好", now - 100)])
+    log = chatlog.ChatLog(tmp_path)
+    log.take("private:browser:c1", [row(1, "今天下雨了", t=first), row(2, "带伞了吗", t=first + 60, mine=True)])
+    log.take("private:browser:c3", [row(1, "你好", t=now - 99.5)])
+    # A record of a chat the page no longer lists gets nothing.
+    log.take("private:browser:gone", [row(1, "删掉的对话", t=now - 50)])
+    assert log.backfill("Mibo", "you") == 5
+    c1 = log.read("private:browser:c1")
+    assert [(r["seq"], r["text"], bool(r.get("self"))) for r in c1] == [
+        (-3, "我在杭州读研", False), (-2, "研几了？", True), (-1, "研二", False), (1, "今天下雨了", False),
+        (2, "带伞了吗", True)]
+    assert [r["text"] for r in log.read("private:browser:c2")] == ["我养了一只橘猫", "叫什么？"]
+    assert [r["seq"] for r in log.read("private:browser:c3")] == [1]
+    assert [r["text"] for r in log.read("private:browser:gone")] == ["删掉的对话"]
+    # No fold reads them and no kept item cites them; past-chat search does.
+    assert [r["seq"] for r in log.since("private:browser:c1", 0, 40)] == [1, 2]
+    assert log.unread({"private:browser:c2": 0})["lines"] == 0 and chatlog.refs_of({"refs": [-3, -1]}) == []
+    assert "我在杭州读研" in pastchats.search(search_at(tmp_path, log), "杭州 读研", "")[0]
+    # Once: a later start takes nothing, whatever the page holds.
+    page_chat(tmp_path, "c4", "c4", [("user", "后来的对话", now - 10 * DAY)])
+    assert log.backfill("Mibo", "you") == 0 and log.read("private:browser:c4") == []
+    # A new line of a chat that had only the page's copy is numbered from 1.
+    assert log.take("private:browser:c2", [row(1, "它叫年糕")]) == 1
+    assert [r["seq"] for r in log.read("private:browser:c2")] == [-2, -1, 1]
 
 
 def test_recall_finds_lines_across_chats_by_words_and_by_time(tmp_path: Path) -> None:
