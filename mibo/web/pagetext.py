@@ -278,8 +278,9 @@ def _field(answer: str, key: str) -> str | int:
         return ""
     got = value.get(key)
     if key == "section":
-        # A section's number, as a number or its digits; -1 for none.
-        return int(got) if str(got).lstrip("§").isdigit() and int(str(got).lstrip("§")) > 0 else -1
+        # A section's number, as a number or its digits, "§" before them or not; -1 for none.
+        digits = str(got).lstrip("§")
+        return int(digits) if digits.isdecimal() and int(digits) > 0 else -1
     return " ".join(str(got or "").split())[:RESULT_MAX]
 
 

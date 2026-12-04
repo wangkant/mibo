@@ -15,8 +15,9 @@ window.paChat = (() => {
   // only now and then besides.
   const POLL_MS = 3000;
   const TOLD_POLL_MS = 60000;
-  // Past the service's own turn budget (three minutes) a reply is not coming: the wait ends.
-  const TURN_MS = 200000;
+  // Past the service's own wait for a reply (state.turnS, workspace.turn_s) and this margin, a reply is not
+  // coming: the wait ends [own choice].
+  const TURN_MARGIN_S = 30;
   // The box grows with the text up to this height, then scrolls.
   const INPUT_MAX = 220;
   // Closer to the end than this, the chat counts as read to the end and stays there as it grows.
@@ -34,6 +35,8 @@ window.paChat = (() => {
     const words = () => paI18n.words("chat");
     // As the shell last read it, so a new chat can be typed in at once; read again on show.
     let state = ctx.state;
+    // How long a reply is waited for, from what the service says it waits (/api/state).
+    const turnMs = () => (state.turnS + TURN_MARGIN_S) * 1000;
     let seen = 0,
       tag = "",
       sending = false,
@@ -41,7 +44,7 @@ window.paChat = (() => {
       // the reply answers, as drawn.
       waiting = null,
       mine = null,
-      // Ends the wait for that reply (the stop button, or past TURN_MS), and the stop's own request.
+      // Ends the wait for that reply (the stop button, or past turnMs), and the stop's own request.
       cut = null,
       stopping = null,
       // The wait's own limit, drawn out while a step may wait on the person.
@@ -648,7 +651,7 @@ window.paChat = (() => {
       // The looks for what it sends on its own say meanwhile what it is looking up.
       waiting = thread.typingRow();
       cut = new AbortController();
-      turnLimit = setTimeout(() => stopReply("timeout"), TURN_MS);
+      turnLimit = setTimeout(() => stopReply("timeout"), turnMs());
       poll();
       // The first message of a plain chat names it: shown at once, and as kept once the list is read again.
       const naming = text.trim() || files.find((item) => item.kind === "file")?.file || "";
@@ -810,7 +813,7 @@ window.paChat = (() => {
       }
       if (!question) waiting = thread.typingRow();
     }
-    // The stop button, Esc, or the wait running past TURN_MS: the service cancels the reply, the page stops waiting.
+    // The stop button, Esc, or the wait running past turnMs: the service cancels the reply, the page stops waiting.
     function stopReply(why) {
       if (!cut || cut.signal.aborted) return;
       stopping = ctx.api("chat/stop", { chat: id, why }).catch(() => null);
@@ -838,7 +841,7 @@ window.paChat = (() => {
       const line = window.paActivity.live(waiting, step);
       if (question || ASKING_TOOLS.has(step?.tool)) {
         clearTimeout(turnLimit);
-        turnLimit = setTimeout(() => stopReply("timeout"), TURN_MS);
+        turnLimit = setTimeout(() => stopReply("timeout"), turnMs());
       }
       // A form one of their MCP servers asks them to fill in is filled in under the typing row (toolcard.js).
       if (step?.tool === "mcp") {

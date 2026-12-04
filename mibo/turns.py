@@ -19,6 +19,16 @@ _TURN_BUDGET_CALLS = 1.5
 TURN_CHOICES = ("search_off", "browser", "computer", "page", "page_on")
 
 
+# The seconds left of the running turn's budget, as `_within_turn_budget` counts them; unset outside a turn.
+_time_left: contextvars.ContextVar = contextvars.ContextVar("turn_time_left", default=None)
+
+
+def time_left() -> float | None:
+    """The seconds left of the budget of the turn being answered; None outside one."""
+    left = _time_left.get()
+    return left() if left is not None else None
+
+
 class OutOfTime(TimeoutError):
     """A turn's model work outran its budget (`_within_turn_budget`)."""
 
@@ -65,19 +75,44 @@ class Turns:
         from .loop import WITHIN_S
         lookups = chat_lookups.get()
         loop = asyncio.get_running_loop()
-        work = asyncio.ensure_future(model_work)
         began = loop.time()
+
+        def budget() -> float:
+            # A turn with tools: what its tool loop allows itself, not counting the time spent
+            # waiting on the person, ahead of the answer's own time.
+            return answer + (WITHIN_S + lookups.away() if lookups is not None else 0.0)
+
+        # The work's task copies the context here, so its model calls see what is left (llm._retry_wait).
+        token = _time_left.set(lambda: began + budget() - loop.time())
         try:
-            while True:
-                # A turn with tools: what its tool loop allows itself, not counting the time spent
-                # waiting on the person, ahead of the answer's own time.
-                budget = answer + (WITHIN_S + lookups.away() if lookups is not None else 0.0)
-                left = began + budget - loop.time()
-                if left <= 0:
-                    raise OutOfTime(f"no answer within the turn's {budget:g} s budget")
-                done, _ = await asyncio.wait({work}, timeout=left)
-                if done:
-                    return work.result()
+            work = asyncio.ensure_future(model_work)
         finally:
-            if not work.done():
-                work.cancel()
+            _time_left.reset(token)
+        return await within(work, budget)
+
+
+def budget_s(llm_timeout_s: float) -> float:
+    """The most a turn of the chat takes, the time it waits on the person aside: its tool loop's (loop.WITHIN_S) and
+    its answer's (`_within_turn_budget`), then the one last call that says what was done once those ran out
+    (dm.py, `out_of_time`)."""
+    from .loop import WITHIN_S
+    return llm_timeout_s * (_TURN_BUDGET_CALLS + 1) + WITHIN_S
+
+
+async def within(work, limit):
+    """Await `work` for `limit()` seconds from now, read again as it runs (the time spent waiting on the person
+    lengthens it); past it the work is abandoned and OutOfTime raised."""
+    loop = asyncio.get_running_loop()
+    began = loop.time()
+    work = asyncio.ensure_future(work)
+    try:
+        while True:
+            left = began + limit() - loop.time()
+            if left <= 0:
+                raise OutOfTime(f"no answer within {limit():g} s")
+            done, _ = await asyncio.wait({work}, timeout=left)
+            if done:
+                return work.result()
+    finally:
+        if not work.done():
+            work.cancel()

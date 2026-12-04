@@ -1,11 +1,13 @@
 """The tools the reply model is offered: a fixed list of tool modules, each with its definitions and the one runner
 its calls go to. Which go up front is decided by share, after Claude Code's tool search (ENABLE_TOOL_SEARCH=auto):
-the catalog order is the order of need, and the modules go up front in it while the definitions stay within a tenth
-of the window; from the first that does not fit, every tool of the rest, of the modules that are always deferred,
-and of the person's MCP servers, is named in find_tools and called through use_tool (mcp_offer.py). So a smaller
-window never sends a later module in place of an earlier one, and the list is the same in every round and turn for
-one window and tool set. A module kept up front (use_skill while a skill is on) is counted first and sent at every
-window."""
+the catalog order is the order of need, and each module in it goes up front when its definitions and those already up
+front stay within a tenth of the window; a module that does not fit is left behind find_tools and the next one is
+tried. Every tool left behind, of the modules that are always deferred and of the person's MCP servers, is named in
+find_tools (mcp_offer.py), and a tool it finds is in the list from the turn's next request on. find_tools and
+use_tool come on top of the tenth, as Claude Code's search tool does; with no MCP server connected they take from
+about 370 estimated tokens (only the always deferred behind them) to about 960 (every module behind them). The list a
+turn starts with is the same for one window and tool set. A module kept up front (use_skill while a skill is on) is
+counted first and sent at every window."""
 from __future__ import annotations
 
 import json
@@ -18,7 +20,9 @@ from .shell import tool as shell_tool
 from .skills import tool as skill_tool
 from .web import connect, inbox
 
-# The share of the window the up-front definitions may take (Claude Code's tool search threshold).
+# The share of the window the up-front definitions may take, Claude Code's tool search threshold, which measures the
+# deferrable tools alone ("Tools that would otherwise be deferred load upfront while their definitions total under
+# 10% of the context window", ENABLE_TOOL_SEARCH=auto); the loader is not counted in it.
 SHARE = 0.10
 
 
@@ -132,17 +136,36 @@ MODULES = (
 )
 
 # The calls that only read: run side by side within a round. Every other call waits its turn, in the model's order.
-READS = frozenset({"web_search", "read_page", "read_list", "look", "read_file", "find_files", "recall",
-                   "pages_they_read", pastchats.NAME})
+READS = frozenset({"web_search", "read_page", "look", "read_file", "list_files", "search_files", "pages_they_read",
+                   pastchats.NAME})
+# The call that only brings a skill's text into the turn: like a read, it still runs after an earlier call of its
+# batch failed (loop.ToolLoop._round), though it runs alone. find_tools is not one: it may start a server.
+LOADS = frozenset({skill_tool.NAME})
+
+# The fields an action of a tool needs beyond the tool's required ones, checked before the call runs
+# (loop.needs): {tool: (the field naming the action, {action: groups})}, each group a tuple of fields one of which
+# is given. JSON Schema says this with if/then or dependentRequired, which OpenAI's structured outputs list among the
+# keywords they do not take, so the app checks it, as Pydantic AI validates each variant of a discriminated union.
+NEEDS = {memtool.NAME: ("action", memtool.NEEDS), "schedule_edit": ("action", schedule_tool.EDIT_NEEDS)}
+
+# The tools a choice under "+" turns off for its message (turns.TURN_CHOICES): the list sent stays the same, the
+# cached head of every request, and a call of one is answered as off (loop.ToolLoop._call), the prompt's note alone
+# not holding a model to it. [own choice] web search off is the searches: reading a page they gave is no search.
+OFF = {"search_off": frozenset({"web_search", search.FIND_ON_SITE})}
+
+
+def off(choices) -> frozenset:
+    """The tools the message's choices turn off."""
+    return frozenset().union(*(OFF.get(choice, ()) for choice in choices))
 
 
 @dataclass(frozen=True)
 class Offer:
-    # Sent with every request of the turn.
+    # Sent with the turn's first request; the tools find_tools finds follow them (mcp_offer.load).
     tools: list
     # The parameters of every tool the turn may call by name: those sent and the deferred app tools.
     schemas: dict
-    # The app tools reached through find_tools and use_tool.
+    # The app tools reached through find_tools.
     deferred: list
     # The MCP servers whose tools are among `tools` under their own names.
     servers: frozenset = frozenset()
@@ -161,32 +184,34 @@ def _size(tools: list) -> float:
     return context.text_tokens(json.dumps(tools, ensure_ascii=False)) if tools else 0.0
 
 
-def offered(budget: context.Budget, without: frozenset = frozenset()) -> Offer:
-    """The turn's tools for a window of budget.window tokens, none named in `without`: the app modules in catalog
-    order up front while the definitions so far stay within SHARE of the window, and from the first that does not
-    fit, the rest and the always deferred behind find_tools and use_tool; a kept module goes up front, counted
-    first. A connected MCP server's tools follow under their own names, a server at a time while the servers'
-    definitions together stay within SHARE of the window too (Claude Code defers MCP tools past a tenth of the
-    window; mcp_offer.definitions); the tools of any other server are reached through find_tools. A scheduled run
-    keeps its few tools up front and offers no server's."""
+def offered(budget: context.Budget, without: frozenset = frozenset(), lean: bool = False) -> Offer:
+    """The turn's tools for a window of budget.window tokens, none named in `without`: each app module in catalog
+    order up front when its definitions and those up front so far stay within SHARE of the window, a module that
+    does not fit and the always deferred behind find_tools and use_tool, which come on top; a kept module goes up
+    front, counted first. [own choice] A module too large to fit does not hold back a later one that fits. A
+    connected MCP server's tools follow under their own names, a server at a time while the servers' definitions
+    together stay within SHARE of the window too (Claude Code defers MCP tools past a tenth of the window;
+    mcp_offer.definitions); the tools of any other server are reached through find_tools. A scheduled run keeps its
+    few tools up front and offers no server's. `lean`, for a window that cannot hold the chat's set-up otherwise
+    (dm._setup): every tool behind find_tools, which names them without their descriptions, and nothing else up
+    front; each is still called by its own name and found as at any window."""
     tools = definitions(without)
     run = schedule_tool.run_of() is not None
-    room, up, deferred, full = SHARE * budget.window, [], [], False
-    kept = [module for module in MODULES[:-1] if module.kept is not None and module.kept()]
+    room, up, deferred = (0.0 if lean else SHARE * budget.window), [], []
+    kept = [] if lean else [module for module in MODULES[:-1] if module.kept is not None and module.kept()]
     used = sum(_size([t for t in tools if module.owns(t["function"]["name"])]) for module in kept)
     for module in MODULES[:-1]:
         mine = [t for t in tools if module.owns(t["function"]["name"])]
         size = _size(mine)
         if run or module in kept:
             up += mine
-        elif not (module.deferred or full) and used + size <= room:
+        elif not module.deferred and used + size <= room:
             up, used = up + mine, used + size
         else:
-            full = full or not module.deferred
             deferred += mine
-    loader = [] if run else mcp_offer.functions(deferred, mcp_offer.servers())
+    loader = [] if run else mcp_offer.functions(deferred, mcp_offer.servers(), brief=lean)
     theirs, listed, spent = [], set(), 0.0
-    for row in [] if run else mcp_offer.current().get("servers") or []:
+    for row in [] if run or lean else mcp_offer.current().get("servers") or []:
         mine = mcp_offer.definitions(row)
         size = _size(mine)
         if mine and spent + size <= room:

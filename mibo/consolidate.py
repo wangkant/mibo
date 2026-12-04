@@ -575,7 +575,8 @@ class _FoldAnswer:
         try:
             put, old = store.put_fact(str(op.get("kind") or "other"), str(op.get("slot") or ""), text, at,
                                       src=self.src, conv=src[-1]["conv"], refs=[_seq(r) for r in src], day=day,
-                                      once=op.get("once") is True, revises=changed)
+                                      once=op.get("once") is True, revises=changed,
+                                      source_class=str(op.get("source_class") or ""))
         except person.Full:
             self.refuse("full")
             self.full = self.full or src[-1]["conv"]

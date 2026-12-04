@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import email.utils
 import json
 import logging
+import math
+import random
 import re
 import time
 from collections.abc import Iterator
@@ -12,7 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import abilities, context, dialects, modelcatalog, schedule_tool, spend, transport
+from . import abilities, context, dialects, modelcatalog, schedule_tool, spend, transport, turns
 from .endpoints import (
     PROBLEMS,
     adapt_rejected_payload,
@@ -30,6 +33,9 @@ FROM_BUDGET = 0
 
 # What the calls in this task are for, as counted in the usage tally
 # (usage.PURPOSES); a context, so no fake `_call_llm` needs a new argument.
+# Set while a request carries a picture of a window on their screen: the question that allowed it named the model
+# service it goes to (desk/panel.Desk.service), so the request is never moved to a fallback served elsewhere.
+home_only: contextvars.ContextVar[bool] = contextvars.ContextVar("model_call_home_only", default=False)
 _call_purpose: contextvars.ContextVar[str] = contextvars.ContextVar(
     "model_call_purpose", default="other")
 
@@ -45,11 +51,33 @@ def purpose(label: str) -> Iterator[None]:
 
 
 # Whether a model reasons and how far it can be lowered is the catalogue's (modelcatalog.py) or learned; the
-# spelling of the switch is not in the catalogue. These hosts spell it as Qwen's `enable_thinking` (DashScope,
-# SiliconFlow, Qianfan, Tencent TokenHub): a host that ignores DeepSeek's `thinking` looks to the check as if it
-# took it, so this spelling cannot be learned from an answer.
-_ENABLE_THINKING_HOSTS = ("aliyuncs.com", "siliconflow.cn", "siliconflow.com",
-                          "baidubce.com", "tencentmaas.com", "tencentcloudmaas.com")
+# spelling of the switch is not in the catalogue but in the host's row (dialects.py). These hosts, with no row,
+# spell it as Qwen's `enable_thinking` too (Qianfan, Tencent TokenHub): a host that ignores DeepSeek's `thinking`
+# looks to the check as if it took it, so this spelling cannot be learned from an answer.
+_ENABLE_THINKING_HOSTS = ("baidubce.com", "tencentmaas.com", "tencentcloudmaas.com")
+
+# A failed call is asked again on the same model on the OpenAI Python SDK's schedule (src/openai/_constants.py and
+# `_calculate_retry_timeout` in src/openai/_base_client.py, github.com/openai/openai-python, read 2026-12-04):
+# DEFAULT_MAX_RETRIES = 2 tries more (LLM_MAX_RETRIES, settings.py), INITIAL_RETRY_DELAY = 0.5 s doubled for each
+# one up to MAX_RETRY_DELAY = 8.0 s, less a random 0-25 %; a stated Retry-After is waited instead up to
+# MAX_RETRY_AFTER_DELAY = 2 * 60 s, and a longer one is not waited at all (`_should_retry`).
+_RETRY_FIRST_S, _RETRY_MAX_S, _RETRY_AFTER_MAX_S = 0.5, 8.0, 120.0
+# [own choice] The longest a 429's Retry-After keeps a model out after the fallback took over: a day, the bound
+# LLM_RATE_LIMIT_COOLDOWN_S itself has (settings.py), so a far-off number in it cannot keep the model out for good.
+_PARK_MAX_S = 86_400.0
+# [own choice] How long a model is kept out after the fallback took over from it, on gRPC's connection backoff
+# (github.com/grpc/grpc, doc/connection-backoff.md, read 2026-12-04: MULTIPLIER = 1.6, MAX_BACKOFF = 120 seconds, and
+# the backoff "should be reset ... when ... this connection was accepted by the server"): the settings' cooldown
+# (LiteLLM's 5 s, settings.py) or the seconds its failed tries just took, whichever is longer, so a hung model is not
+# back before the next message to cost it the same wait; each further hand-over with no answer from it in between
+# multiplies the last stay by MULTIPLIER up to MAX_BACKOFF, never below what the tries took; an answer from it
+# resets it. A 429's stated Retry-After is taken instead.
+_PARK_MULTIPLIER, _PARK_BACKOFF_MAX_S = 1.6, 120.0
+
+
+def _now() -> float:
+    """The clock a model's stay out is counted on (a test moves it)."""
+    return time.time()
 
 # Words in an error that put the account, not the request, at fault.
 _BILLING_WORDS = ("payment required", "insufficient", "balance", "quota",
@@ -72,18 +100,26 @@ def thinking_off(payload: dict, url: str, takes_thinking, lowest: str = "") -> d
     that endpoint accepts. `takes_thinking` is what is known of it and
     DeepSeek's `thinking` switch; None sends the switch to find out, so only
     a caller that survives its refusal (`_post_chat`) passes None. `lowest` is
-    the effort that lowers a model with no switch (modelcatalog.lowest_effort)."""
-    router = "openrouter.ai" in (url or "")
-    qwen_host = _on_host(_host(url), _ENABLE_THINKING_HOSTS)
-    if qwen_host:
-        payload["enable_thinking"] = False
-    elif takes_thinking is not False and not router:
-        payload["thinking"] = {"type": "disabled"}
-    # A vendor/model name on another host is most often a gateway in front of a router (LiteLLM, a local
-    # pass-through to OpenRouter), which ignores `thinking`: it gets the router's switch as well.
-    if router or (not qwen_host and "/" in str(payload.get("model") or "")):
-        # OpenRouter's own switch for every model; the exclude/max_tokens form is 400-rejected by some upstreams.
-        payload["reasoning"] = {"enabled": False}
+    the effort that lowers a model with no switch (modelcatalog.lowest_effort). A model with no off switch is sent
+    none (dialects.always_thinks); a host with a row (dialects.py) gets its own switch."""
+    model = str(payload.get("model") or "")
+    if dialects.always_thinks(model):
+        return payload
+    row = dialects.host(url)
+    router = row is not None and row.name == dialects.OPENROUTER
+    if row is not None and row.off is not None:
+        row.off(payload, model)
+    else:
+        qwen_host = _on_host(_host(url), _ENABLE_THINKING_HOSTS)
+        if qwen_host:
+            payload["enable_thinking"] = False
+        elif takes_thinking is not False:
+            payload["thinking"] = {"type": "disabled"}
+        # A vendor/model name on an address with no row is most often a gateway in front of a router (LiteLLM, a
+        # local pass-through to OpenRouter), which ignores `thinking`: it gets the router's switch as well.
+        if not qwen_host and "/" in model:
+            # The exclude/max_tokens form is 400-rejected by some upstreams.
+            payload["reasoning"] = dict(dialects.GATEWAY_OFF)
     if lowest and not router:
         payload["reasoning_effort"] = lowest
     return payload
@@ -172,6 +208,22 @@ def _error_text(e: BaseException) -> str:
     return f"http {status} {words}".lower()
 
 
+def _retry_after(e: BaseException) -> float | None:
+    """The seconds a failed answer asks to be left alone, as the SDK reads them (`_parse_retry_after_header`):
+    `retry-after-ms`, then `retry-after` in seconds, then `retry-after` as an HTTP date (RFC 9110, through
+    email.utils.parsedate_tz as the SDK does); None where it states none."""
+    headers = getattr(getattr(e, "response", None), "headers", None) or {}
+    for name, unit in (("retry-after-ms", 1000.0), ("retry-after", 1.0)):
+        try:
+            seconds = float(headers.get(name) or "nan") / unit
+        except ValueError:
+            continue
+        if math.isfinite(seconds):
+            return seconds
+    date = email.utils.parsedate_tz(str(headers.get("retry-after") or ""))
+    return email.utils.mktime_tz(date) - time.time() if date is not None else None
+
+
 class ProviderError(Exception):
     """An error a provider sent inside a 200, such as OpenRouter's upstream
     failure; `status_code` routes it as the same HTTP status would."""
@@ -193,10 +245,23 @@ class ModelCalls:
     # The context window the person set (CONTEXT_WINDOW); 0 when they did not.
     context_window = 0
 
-    def _retries(self, model: str) -> int:
-        """How many times the SDK asks `model` again after a 429, a 5xx or a dropped connection: none where a
-        distinct fallback model takes the failure at once (`_recovered`), else the person's LLM_MAX_RETRIES."""
-        return 0 if self.llm_fallback_model and model != self.llm_fallback_model else self.api_max_retries
+    def _retry_wait(self, e: BaseException, failed: int) -> float | None:
+        """The seconds to wait before asking the same model again after `e`, its `failed`-th failure in a row, on
+        the SDK's schedule (`_RETRY_FIRST_S`); None when it is not asked again: its retries are spent, the
+        answer asks for a longer wait than the SDK keeps, or the turn could no longer wait out a whole answer."""
+        if failed > self.api_max_retries:
+            return None
+        stated = _retry_after(e)
+        if stated is not None and stated > _RETRY_AFTER_MAX_S:
+            return None
+        wait = stated if stated is not None and stated > 0 else (
+            min(_RETRY_FIRST_S * 2 ** (failed - 1), _RETRY_MAX_S) * (1 - 0.25 * random.random()))
+        left = turns.time_left()
+        # [own choice] Another try is worth its wait only with a whole answer's time (LLM_TIMEOUT_S) left in the
+        # turn after it; else the fallback, or the failure line, comes now rather than when the turn runs out.
+        if left is not None and left - wait < self.llm_timeout_s:
+            return None
+        return wait
 
     def _endpoint_for(self, model: str) -> tuple[str, str]:
         """(chat-completions URL, API key) for one model name; the fallback may
@@ -250,9 +315,9 @@ class ModelCalls:
             payload["max_completion_tokens"] = payload.pop("max_tokens")
         if ("temperature", url, model) in quirks or modelcatalog.fixed_temperature(url, model):
             payload.pop("temperature", None)
-        if ("reasoning", url, model) in quirks and payload.get("reasoning") == {"enabled": False}:
+        if ("reasoning", url, model) in quirks and dialects.reasoning_off(payload.get("reasoning")):
             payload["reasoning"] = {"effort": "minimal"}
-        if ("reasoning_switch", url, model) in quirks and payload.get("reasoning") == {"enabled": False}:
+        if ("reasoning_switch", url, model) in quirks and dialects.reasoning_off(payload.get("reasoning")):
             payload.pop("reasoning")
         if ("images", url, model) in quirks:
             without_pictures(payload)
@@ -391,19 +456,20 @@ class ModelCalls:
             async def post() -> tuple[dict | None, openai.APIStatusError | None]:
                 # The body, or the refusal of this request (400, 404, 422) to look at.
                 try:
-                    return await self._post_chat(url, key, payload, timeout=timeout, retries=self._retries(mdl)), None
+                    return await self._post_chat(url, key, payload, timeout=timeout), None
                 except openai.APIStatusError as e:
                     if e.status_code not in (400, 404, 422):
                         raise
                     return None, e
 
             body, refusal = await post()
-            if refusal and choice == "none":
-                # The last call of a turn: the same request without tools.
+            if refusal and choice == "none" and "tools" in payload:
+                # The last call of a turn: the same request without tools (a dialect may have sent it so already,
+                # dialects._choose, and then the refusal is of something else).
                 payload.pop("tools")
-                payload.pop("tool_choice")
+                payload.pop("tool_choice", None)
                 body, refusal = await post()
-            elif refusal and payload["tool_choice"] != "auto":
+            elif refusal and payload.get("tool_choice", "auto") != "auto":
                 # Asked again with "auto", the round's own note saying it in words; taken that way, it is
                 # the required call this endpoint refuses.
                 payload["tool_choice"] = "auto"
@@ -440,11 +506,12 @@ class ModelCalls:
 
     async def _refuses_tools(self, url: str, key: str, model: str, timeout: float) -> bool:
         """Whether the endpoint refuses a tool in the plainest request: one message, one
-        tool, no history. A turn's own request can be refused for what that turn carries
-        (a malformed tool message), which says nothing of the endpoint."""
+        tool with the choice a turn's request leaves it (auto), no history. A turn's own
+        request can be refused for what that turn carries (a malformed tool message),
+        which says nothing of the endpoint."""
         import openai
 
-        payload = {"model": model, "max_tokens": 16, "tools": [abilities._TOOL],
+        payload = {"model": model, "max_tokens": 16, "tools": [abilities._TOOL], "tool_choice": "auto",
                    "messages": [{"role": "user", "content": "hi"}]}
         try:
             await self._post_chat(url, key, payload, timeout=timeout)
@@ -453,12 +520,13 @@ class ModelCalls:
         return False
 
     def _answered(self, url: str, model: str, payload: dict, body: dict) -> dict:
-        """An answer's body, or the ProviderError of one that carries an error, no choices, or a finish reason that
-        says the service stopped it (dialects.cut_short); a reply's reported prompt tokens feed the count
+        """An answer's body, or the ProviderError of one that carries an error, no choices, a choice that failed
+        (dialects.failed_choice) or a finish reason that says the service stopped it (dialects.cut_short), each
+        handled as the same error at the top of the body would be; a reply's reported prompt tokens feed the count
         (context.measured)."""
         if body.get("error") or not body.get("choices"):
             raise ProviderError(body)
-        stopped = dialects.cut_short(body)
+        stopped = dialects.failed_choice(body) or dialects.cut_short(body)
         if stopped:
             raise ProviderError(stopped)
         if _call_purpose.get() == "reply":
@@ -560,10 +628,10 @@ class ModelCalls:
         return "transient"
 
     async def _recovered(self, call, model: str):
-        """Await `call(model)` with the recovery every model call gets on top of the SDK's own retries
-        (`_retries`): throttling or an outage arms a cooldown and moves to a distinct fallback at once; a refused
-        request gets one last try there; a key or account problem is said once and raised. Returns (what the call
-        returned, the model that answered)."""
+        """Await `call(model)` with the recovery every model call gets: throttling, an outage, a dropped
+        connection or a timeout is asked again on the same model (`_retry_wait`), then arms a short cooldown and
+        moves to a distinct fallback; a refused request gets one last try there; a key or account problem is said
+        once and raised. Returns (what the call returned, the model that answered)."""
         import openai
 
         cur_model = model
@@ -571,26 +639,53 @@ class ModelCalls:
         # caller while it cools down: a DM would otherwise sit through the
         # retries each turn. One refused request does not count.
         skipped, last_try = "", False
-        if (self.llm_fallback_model and cur_model != self.llm_fallback_model
-                and self._unreachable_until.get(cur_model, 0.0) > time.time()):
+        # A request that stays with its service (`home_only`) has no fallback but one served at the same place.
+        elsewhere = bool(self.llm_fallback_model) and home_only.get() and _host(
+            self._endpoint_for(self.llm_fallback_model)[0]) != _host(self._endpoint_for(model)[0])
+        if (self.llm_fallback_model and cur_model != self.llm_fallback_model and not elsewhere
+                and self._unreachable_until.get(cur_model, 0.0) > _now()):
             skipped, cur_model = cur_model, self.llm_fallback_model
+        failed = 0
+        # The last stay out per model since it last answered (`_PARK_MULTIPLIER`).
+        stays: dict[str, float] = self.__dict__.setdefault("_park_stays", {})
+        began = _now()
         while True:
             try:
-                return (await call(cur_model)), cur_model
+                answer = await call(cur_model)
+                stays.pop(cur_model, None)
+                return answer, cur_model
             except Exception as e:
                 kind = self._classify_api_error(e)
+                failed += 1
+                wait = self._retry_wait(e, failed) if kind in ("transient", "rate_limit") else None
+                if wait is not None:
+                    logger.warning("[Agent] model=%s failed (%s); asking it again in %.1f s: %s",
+                                   cur_model, kind, wait, e)
+                    await asyncio.sleep(wait)
+                    continue
+                failed = 0
                 if kind in ("transient", "rate_limit") and self.llm_fallback_model:
-                    self._unreachable_until[cur_model] = time.time() + (
-                        self.llm_rate_limit_cooldown_s if kind == "rate_limit"
-                        else self.llm_fallback_duration_s)
+                    # A 429 keeps the model out as long as it asked; else `_PARK_MULTIPLIER`'s stay.
+                    stated = _retry_after(e) if kind == "rate_limit" else None
+                    if stated is not None and stated > 0:
+                        stay = min(stated, _PARK_MAX_S)
+                    else:
+                        took = max(_now() - began, 0.0)
+                        stay = max(self.llm_rate_limit_cooldown_s if kind == "rate_limit"
+                                   else self.llm_fallback_duration_s, took)
+                        if cur_model in stays:
+                            stay = max(min(stays[cur_model] * _PARK_MULTIPLIER, _PARK_BACKOFF_MAX_S), stay)
+                        stays[cur_model] = stay
+                    self._unreachable_until[cur_model] = _now() + stay
+                began = _now()
                 # The fallback it started on failed too: the model that was
                 # cooling down gets its one try after all.
                 if skipped and kind != "fatal_auth":
                     cur_model, skipped, last_try = skipped, "", True
                     self._unreachable_until.pop(cur_model, None)
                     continue
-                # Anything but the key or the account: the fallback next, which the SDK retries as it needs.
-                if (kind != "fatal_auth" and self.llm_fallback_model
+                # Anything but the key or the account: the fallback next, with retries of its own.
+                if (kind != "fatal_auth" and self.llm_fallback_model and not elsewhere
                         and cur_model != self.llm_fallback_model and not last_try):
                     logger.warning("[Agent] model=%s failed (%s); asking fallback=%s: %s",
                                    cur_model, kind, self.llm_fallback_model, e)
@@ -626,7 +721,7 @@ class ModelCalls:
         temperature: float | None = None,
         json_object: bool = False,
     ) -> str:
-        """OpenAI-compatible chat completion with the SDK's retries and
+        """OpenAI-compatible chat completion with retries on the same model and
         error-driven fallback. `json_object` sets response_format, for the
         inner calls that answer in JSON. `max_tokens` FROM_BUDGET: the
         answer's room in the model's budget, thinking included."""
@@ -655,8 +750,7 @@ class ModelCalls:
             elif disable_thinking or force_disable_thinking:
                 self._thinking_off(payload, _url)
             sent["room"] = payload["max_tokens"]
-            body = await self._post_chat(_url, _key, payload, timeout=self.llm_timeout_s,
-                                         retries=self._retries(mdl))
+            body = await self._post_chat(_url, _key, payload, timeout=self.llm_timeout_s)
             return self._answered(_url, mdl, payload, body)
 
         # OpenAI endpoint uses a single system message; provider auto prefix-caches.
@@ -766,8 +860,10 @@ class ModelCalls:
                        "messages": [{"role": "user", "content": "hi"}],
                        "max_tokens": 1}
             # A host of unknown dialect is asked about `thinking` here, before
-            # the first gate call; _post_chat remembers the answer.
-            if self._thinking_verdict(url, model) is None:
+            # the first gate call; _post_chat remembers the answer. A host whose
+            # row spells its own off switch (dialects.py) is not asked.
+            row = dialects.host(url)
+            if self._thinking_verdict(url, model) is None and (row is None or row.off is None):
                 payload["thinking"] = {"type": "disabled"}
             try:
                 with purpose("check"):

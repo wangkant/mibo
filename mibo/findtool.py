@@ -14,8 +14,8 @@ logger = logging.getLogger("agent")
 NAME, REACT = "bring_find", "react"
 # What a person's words about a find were about.
 ABOUT = ("thing", "topic", "source", "kind", "length")
-# The one instruction for a wish no find fits: the same words in the tool guide (prompts.OWNER_TOOL_GUIDE) and in
-# bring_find's results when no find fits.
+# The one instruction for a wish no find fits, in bring_find's results: read by the turns that recommend, not sent
+# with every request.
 LOOK = ("When none of your finds is on what they asked, look it up now: on a site they named with find_on_site, "
         "else with web_search and read_page; bring the item or the page you read with bring_find url, and never ask "
         "whether to look.")
@@ -27,7 +27,9 @@ TOOLS = [
             "Recommend one of your own finds, shown as a card under your reply: when they ask for something to "
             "watch or read, or for another one. Without pick it lists your finds for the wish; then call it again "
             "with pick, the id of one on what they asked, or none for no card; a page read this turn can be the card "
-            "by url. The last pick is the card. Things on a site they name are find_on_site's."),
+            "by url. The last pick is the card. Things on a site they name are find_on_site's. Recommend now, "
+            "something concrete with a line of why, from what you know of their taste; a question back only when "
+            "nothing you know could narrow it."),
         "parameters": {"type": "object", "properties": {
             "wish": {"type": "string", "description": "what they asked for, in their words and in English "
                                                       "(烘焙 baking); empty when they named nothing"},
@@ -82,7 +84,15 @@ async def bring(agent, args: dict, lookups) -> str:
     wish = " ".join(str(args.get("wish") or "").split())[:80]
     pick = str(args.get("pick") or "").strip()
     url = str(args.get("url") or "").strip()
+    # later, url and pick each make a different call: given together, none is picked for the model.
+    both = [name for name, on in (("later", args.get("later") is True), ("url", url), ("pick", pick)) if on]
+    if len(both) > 1:
+        return f"Error: invalid arguments: {' and '.join(both)} cannot go together; give one of them"
     if args.get("later") is True:
+        if "web_search" in lookups.off:
+            # A walk searches the web for the wish, which they turned off for this message.
+            from .loop import OFF
+            return OFF.format(name=f"{NAME} later")
         return await _later(runtime, wish, lookups)
     if url:
         # Only a page read this turn or an item found on a site: the library's own finds are picked from the list.
@@ -168,11 +178,14 @@ def _picked(item, chip: str) -> str:
 
 async def _later(runtime, wish: str, lookups) -> str:
     """The wish kept for a walk (the chat's "+" asks the same, panels/compose.py), and how that walk stands."""
-    from .browsed import _ask
+    from .browsed import _ask, unanswered
     if not wish:
         return "Error: later needs the wish"
     sent = await asyncio.to_thread(_ask, runtime.parent, "POST", "/api/compose/wonder", 30, json={"words": wish})
     lookups.doing("pick", wish)
+    if unanswered(sent):
+        # The wish may have been kept.
+        return unanswered(sent)
     said = WALK_SAID.get(sent.get("held") or "")
     if not sent.get("words") or said is None:
         # No browser, no driver or no model for walks.

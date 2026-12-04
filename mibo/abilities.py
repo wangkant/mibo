@@ -279,9 +279,13 @@ def thinking_on(payload: dict, url: str, level: str, param: str) -> int:
         payload["enable_thinking"] = True
         payload["thinking_budget"] = budget
     elif param == "thinking":
-        payload["thinking"] = {"type": "enabled"}
+        from . import dialects
+        row = dialects.host(url)
+        # MiniMax spells on as "adaptive": "`type` accepts `disabled` or `adaptive`" (platform.minimax.io
+        # text-openai-api).
+        payload["thinking"] = {"type": "adaptive" if row is not None and row.name == dialects.MINIMAX else "enabled"}
         # Claude's compatible endpoint wants a budget below max_tokens.
-        if "anthropic.com" in url:
+        if row is not None and row.name == dialects.ANTHROPIC:
             payload["thinking"]["budget_tokens"] = budget
             payload.pop("temperature", None)
     return budget
@@ -333,12 +337,13 @@ async def _post(caller, url: str, key: str, payload: dict) -> dict | None:
 
 
 def _params_for(caller, url: str, model: str) -> tuple[str, ...]:
-    """The spellings of thinking on to try, the host's own first."""
-    from . import llm
+    """The spellings of thinking on to try, the host's own first (dialects.py)."""
+    from . import dialects, llm
+    row = dialects.host(url)
+    if row is not None and row.on:
+        return row.on
     if llm._on_host(llm._host(url), llm._ENABLE_THINKING_HOSTS):
         return ("enable_thinking",)
-    if "openrouter.ai" in url:
-        return ("reasoning",)
     if caller._thinking_verdict(url, model):
         return ("thinking", "reasoning_effort")
     return ("reasoning_effort", "thinking")

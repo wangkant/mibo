@@ -113,3 +113,10 @@ def test_a_program_run_the_reviewer_reads_and_does_not_pass_is_not_done_and_noth
         "use_computer", command='python -c "print(1)"', folder=str(desktop)), say("好，记住了。"), cards="可以")
     assert done.cards == [] and done.questions == [] and len(done.asked("reviewer")) == 1
     assert (logged(app)[-1]["outcome"], logged(app)[-1]["review"]["decision"]) == ("not_passed", "ask")
+
+
+def test_a_step_the_reviewer_turned_down_is_not_read_a_second_time_in_the_turn(app, turn, desktop):
+    app.model.script(verdict("refuse", "没有让你列出整个桌面。"), purpose="reviewer")
+    done = turn(ASKED, listing(desktop), listing(desktop), say("没有做。"), cards="no")
+    first, again = (done.result_of(c["id"]) for c in done.calls())
+    assert len(done.asked("reviewer")) == 1 and first == again and done.cards == []

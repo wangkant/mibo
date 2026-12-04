@@ -99,6 +99,9 @@ TOOLS = [
             "rule": {"type": "object", "description": "as schedule_create's rule"}},
             "required": ["id", "action"]}}},
 ]
+# What schedule_edit's update needs beyond id and action (catalog.NEEDS): one field to change, else it changes
+# nothing and says "changed".
+EDIT_NEEDS = {"update": (("title", "request", "condition", "when", "rule"),)}
 
 PROPOSE_TOOL = {"type": "function", "function": {
     "name": PROPOSE,
@@ -289,4 +292,7 @@ async def use(agent, called: dict, lookups) -> str:
         lookups.away_s, lookups.away_since = lookups.away(), None
     if not answer:
         return "(the app window is not open, so tasks cannot be kept now; say so)"
+    if browsed.unanswered(answer):
+        # Sent with no answer: a task may have been made or changed; the list may be asked again.
+        return browsed.unanswered(answer, reads=name == "schedule_list")
     return answer.get("say") or json.dumps(answer, ensure_ascii=False)[:3000]

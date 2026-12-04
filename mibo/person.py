@@ -31,6 +31,11 @@ FILE = "person.json"
 FORMAT = 2
 #: What a fact can be about.
 KINDS = ("who", "like", "dislike", "form", "life", "people", "health", "manner", "other")
+#: The kinds of source a dislike may be of, as the reply model names one (memtool's `source_class`), kept on the fact as
+#: a typed field beside its words, as LangMem's profile schemas keep typed fields: "This ensures type safety for stored
+#: data" (langchain-ai.github.io/langmem/guides/manage_user_profile/). The first three are what the source catalogue
+#: can tell (profile.IN_CLASS); "other" is any kind it cannot, kept and applied to no source.
+SOURCE_CLASSES = ("news", "community", "platforms", "other")
 #: The most facts one 记住 keeps; every other fact about them is the fold's.
 OPS_MAX = 3
 #: An item is kept whole up to this many characters and refused with the reason past it, never cut ([own choice]:
@@ -651,15 +656,17 @@ class Person:
 
     def put_fact(self, kind: str, slot: str, text: str, now: float, *, src: str = "fold", conv: str = "",
                  refs: Iterable[int] = (), imp: int = 3, day: str = "", once: bool = False,
-                 revises: dict | None = None) -> tuple[dict, list[dict]]:
+                 revises: dict | None = None, source_class: str = "") -> tuple[dict, list[dict]]:
         """Keep one fact: (its row, the facts it ended). A fact in a slot ends the active one of its kind
         there, or one inside it in much the same words; one without a slot ends an older one whose words
         it carries. An ended fact stays as past with its `until`. `day`: the one day the fact is of.
         `revises`: the kept fact these words are a new version of, which they are not held the same as.
         A fold's preference seen `once` waits as a hint until it comes up again (SEEN_APART_S); a hint said again
-        is taken into the fact, and a fold never ends a preference the person wrote themselves."""
+        is taken into the fact, and a fold never ends a preference the person wrote themselves. `source_class`
+        (one of SOURCE_CLASSES): the kind of source a dislike is of, kept on the fact, one already held too."""
         kind = kind if kind in KINDS else "other"
         kind = "dislike" if kind == "like" and _DISLIKE.search(text) else kind
+        typed = {"source_class": source_class} if source_class in SOURCE_CLASSES and kind == "dislike" else {}
         # Kept without the first person that opens it; the name is read from the words as said.
         said, slot, text = _clip(text), slot_key(slot), _clip(neutral(text))
         facts = [f for f in self.held() if f is not revises]
@@ -672,6 +679,7 @@ class Person:
             same["at"] = now
             if slot and not same.get("slot"):
                 same["slot"] = slot
+            same.update(typed if same.get("kind") == "dislike" else {})
             return same, []
         # Its words already kept as the same kind in another slot ("橘猫" beside "年糕，家里养的橘猫"): nothing new.
         held = next((f for f in facts if f.get("kind") == kind and _share(text, f["text"]) >= SAME_FACT
@@ -680,6 +688,7 @@ class Person:
         if held is not None:
             self.to_front(held, now)
             held["at"] = now
+            held.update(typed)
             return held, []
         hint = None
         if src in JUDGED_SRCS and kind in PREFERENCE_KINDS:
@@ -723,7 +732,8 @@ class Person:
             self.end_fact(f, now, "replaced")
         row = {"id": memstore.new_id("f", self._ids()), "kind": kind, "slot": slot, "text": text,
                "at": now, "born": _num(hint.get("born")) if hint else now, "src": src, "imp": imp,
-               "status": status, "conv": conv, "refs": list(refs)[-REFS_MAX:], **({"day": day} if day else {})}
+               "status": status, "conv": conv, "refs": list(refs)[-REFS_MAX:], **({"day": day} if day else {}),
+               **typed}
         self.data["facts"].append(row)
         # Something new for the day's tidy to read (consolidate.py).
         self.data["fold"]["untidy"] = True
@@ -875,6 +885,13 @@ class Person:
         topics = self.data["talk"]["topics"]
         self.data["talk"]["topics"] = [t for t in topics if t.get("words") != words]
         return len(self.data["talk"]["topics"]) < len(topics)
+
+    def kept_beside(self) -> bool:
+        """Whether anything `forget_all` clears is kept beside the facts and plans: a name, the talk's summary and
+        topics, what was put aside."""
+        data = self.data
+        return bool(data["trash"] or data["updates"] or any(data["name"].values()) or data["talk"]["summary"]
+                    or data["talk"]["topics"])
 
     def forget_all(self, now: float) -> int:
         """Everything about them goes; the tombstones stay."""

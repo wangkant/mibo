@@ -229,6 +229,11 @@ def _turned_on(value: Any, was: Any) -> bool:
     return value is True
 
 
+def _from_none(value: Any, was: Any) -> bool:
+    """A count raised from none starts what was stopped."""
+    return not was and value > 0
+
+
 def _feed_on(value: dict, was: Any) -> bool:
     return value["on"]
 
@@ -252,11 +257,13 @@ def _signin_names(value: list[str], was: Any) -> list[str]:
 
 async def _model(here: Here) -> str:
     from . import secretstore
-    from .config_env import DEFAULT_LLM_BASE_URL, DEFAULT_LLM_MODEL
+    from .config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL
     values = await asyncio.to_thread(here.workspace.config)
-    host = urlsplit(values.get("LLM_BASE_URL") or DEFAULT_LLM_BASE_URL).hostname or ""
     keyed = await asyncio.to_thread(secretstore.get, here.workspace.home, "LLM_API_KEY")
-    return f"{host} · {values.get('LLM_MODEL') or DEFAULT_LLM_MODEL} · {'a key is set' if keyed else 'no key'}"
+    if not keyed and not values.get("LLM_BASE_URL"):
+        return "no model is chosen"
+    host = urlsplit(values.get("LLM_BASE_URL") or KEY_ONLY_BASE_URL).hostname or ""
+    return f"{host} · {values.get('LLM_MODEL') or KEY_ONLY_MODEL} · {'a key is set' if keyed else 'no key'}"
 
 
 async def _search(here: Here) -> str:
@@ -321,7 +328,8 @@ ITEMS = (
          lambda v, now: {"name": "readable", "value": v}, _codes),
     Item("recs", "recs-kept", "appmap.items.recsKept",
          "Keeping finds that relate to them, each with a reason about them, for when they look; nothing is pushed; "
-         "off on a new install", field("/api/foryou", "on"), "/api/foryou", lambda v, now: {"on": v}, _switch),
+         "off on a new install", field("/api/foryou", "on"), "/api/foryou", lambda v, now: {"on": v}, _switch,
+         _turned_on),
     Item("recs", "platforms", "appmap.items.platforms",
          "The platforms they use, as keys (douyin.com, bilibili.com) or none; the list given replaces it. One read "
          "only signed in is read from their own feed in the background once they agreed and signed in to it",
@@ -331,7 +339,7 @@ ITEMS = (
     Item("walks", "walks-on", "appmap.items.walksOn", "Going out on its own to public sites, as a visitor",
          field("/api/walks", "on"), "/api/walks", lambda v, now: {"on": v}, _switch, _turned_on),
     Item("walks", "walks-count", "appmap.items.walksCount", "Walks a day, 0 to 6",
-         field("/api/walks", "walks"), "/api/walks", lambda v, now: {"walks": v}, _count(0, 6)),
+         field("/api/walks", "walks"), "/api/walks", lambda v, now: {"walks": v}, _count(0, 6), _from_none),
     Item("memory", "memory-on", "appmap.items.memoryOn", "Memory of them used and kept",
          field("/api/person", "settings", "on"), "/api/person/settings", lambda v, now: {"on": v}, _switch,
          _turned_on),
@@ -340,7 +348,7 @@ ITEMS = (
          _turned_on),
     Item("memory", "memory-health", "appmap.items.memoryHealth", "Health details kept in memory",
          field("/api/person", "settings", "health"), "/api/person/settings", lambda v, now: {"health": v}, _switch,
-         _turned_on),
+         _turned_on, always=True),
     Item("privacy", "remarks", "setup_privacy.remarksTitle",
          "Reading the program and window title in front, for a line now and then",
          field("/api/remarks/settings", "on"), "/api/remarks/settings", lambda v, now: {"on": v}, _switch,
@@ -594,7 +602,7 @@ def _found(row: dict) -> str:
 async def use(agent, args: dict, lookups) -> str:
     """One call of `settings`: the list, Settings opened at an item, or a change, as the page answers it."""
     from . import today
-    from .browsed import _ask
+    from .browsed import _ask, unanswered
     from .cardwait import WAIT_S
     home = today.runtime_of(agent).parent
     do, item = args.get("do"), " ".join(str(args.get("item") or "").split())[:80]
@@ -606,6 +614,9 @@ async def use(agent, args: dict, lookups) -> str:
             "do": do, "item": item, "value": str(args.get("value") or ""), "conversation": lookups.conversation})
     finally:
         lookups.away_s, lookups.away_since = lookups.away(), None
+    if unanswered(outcome):
+        # Sent with no answer: a change or an opening may have been made; the list may be asked again.
+        return unanswered(outcome, reads=do == "list")
     status = outcome.get("status") or "no_app"
     if status == "ok":
         return ("Settings by page; id | where they find it | now | change (yes: you change it when they ask; asks: "

@@ -14,12 +14,12 @@ from pathlib import Path
 
 import httpx
 import pytest
-from harness.model import call, fail, hang, say, tokens
+from harness.model import call, fail, hang, object_call, say, tokens
 from harness.page import measured
 from harness.turn import run_turn
 from PIL import Image
 
-from mibo import acting, character, loop, welcome
+from mibo import acting, character, i18n, loop, pastchats, places, schedule_tool, surface, welcome
 from mibo.review import Verdict
 from mibo.shell import tool as shell_tool
 from mibo.shell.grants import Grants
@@ -64,7 +64,10 @@ def test_the_loops_own_errors_are_said_in_one_wording(turn):
     done = turn("Try these", [call("no_such_tool", x=1), call("read_page"), call("read_page", url=7)],
                 say("Those did not work."))
     unknown, missing, wrong = done.calls()
-    assert done.result_of(unknown["id"]) == 'Error: unknown tool "no_such_tool"'
+    # An unknown name is answered with the tools sent, as LangGraph's ToolNode answers one.
+    sent = [t["function"]["name"] for t in done.asked()[0]["tools"]]
+    assert done.result_of(unknown["id"]) == (f'Error: unknown tool "no_such_tool"; your tools are: {", ".join(sent)}'
+                                             + ("; find_tools finds the rest" if "find_tools" in sent else ""))
     assert done.result_of(missing["id"]) == "Error: invalid arguments: url is required"
     assert done.result_of(wrong["id"]) == "Error: invalid arguments: url must be a string"
     assert done.reply == "Those did not work."
@@ -74,28 +77,26 @@ def test_the_loops_own_errors_are_said_in_one_wording(turn):
         ("", "no_such_tool", "error"), ("web", "read_page", "error"), ("web", "read_page", "error")]
 
 
-def test_on_a_small_window_a_deferred_tool_is_found_then_called_through_use_tool_with_its_own_schema(app, turn):
+def test_on_a_small_window_a_found_tool_joins_the_next_request_and_is_called_by_its_own_name(app, turn):
     app.model.window = 16384
     measured(app, context=16384)
     steps = [{"step": "pick a beach", "status": "in_progress"}]
-    done = turn("Plan the weekend", call("find_tools", query="update_plan"),
-                call("use_tool", tool="update_plan", arguments={"steps": "pick a beach"}),
-                call("use_tool", tool="no_such_tool", arguments={}),
-                call("use_tool", tool="update_plan", arguments={"steps": steps}), say("Planned."))
+    done = turn("Plan the weekend", call("find_tools", query="update_plan"), call("update_plan", steps="pick a beach"),
+                call("no_such_tool"), call("update_plan", steps=steps), say("Planned."))
     bodies = done.asked()
-    sent = {t["function"]["name"] for t in bodies[0]["tools"]}
-    assert "update_plan" not in sent and {"find_tools", "use_tool"} <= sent
-    # The same tools block in every round, and every request fits the window with its answer's room.
-    assert len({_tools_hash(b) for b in bodies}) == 1
+    first = [t["function"]["name"] for t in bodies[0]["tools"]]
+    assert "update_plan" not in first and {"find_tools", "use_tool"} <= set(first)
+    # From the request after the search on, the tools block is the first one with the found definition after it.
+    assert all(b["tools"] == [*bodies[0]["tools"], shell_tool.PLAN_TOOL] for b in bodies[1:])
+    # Every request fits the window with its answer's room.
     assert all(tokens(b) + b["max_tokens"] <= 16384 for b in bodies)
     find, wrong, unknown, _ = done.calls()
-    found = json.loads(done.result_of(find["id"]).split("\n", 1)[1])
-    assert [(f["tool"], f["parameters"]) for f in found] == [
-        ("update_plan", shell_tool.PLAN_TOOL["function"]["parameters"])]
+    assert done.result_of(find["id"]) == "Now in your list; call them by their own names: update_plan"
+    # Checked against its own schema, and an unknown name is answered with the tools the next request sends.
     assert done.result_of(wrong["id"]) == "Error: invalid arguments: steps must be an array"
-    assert done.result_of(unknown["id"]).startswith('Error: unknown tool "no_such_tool"')
+    assert done.result_of(unknown["id"]) == (f'Error: unknown tool "no_such_tool"; your tools are: '
+                                             f'{", ".join([*first, "update_plan"])}; find_tools finds the rest')
     assert next(s for s in done.trace if s["tool"] == "plan")["what"] == "pick a beach"
-    # The call through use_tool is marked as the tool's own.
     assert [(a["mark"], a["status"]) for a in done.entries[-1]["activity"]][-1] == ("computer", "ok")
 
 
@@ -112,6 +113,82 @@ def test_an_identical_call_is_run_again_with_a_growing_reminder(turn):
     assert "<system-reminder>" not in results[0] + results[1]
     assert "made this exact call 3 times" in results[2] and "made this exact call 5 times" in results[4]
     assert "<system-reminder>" not in results[3]
+
+
+def test_an_invalid_or_unknown_call_made_again_and_again_gets_the_same_reminder(turn):
+    done = turn("Read it", *[call("read_page") for _ in range(3)], *[call("no_such_tool", x=1) for _ in range(3)],
+                say("I could not."))
+    results = [done.result_of(c["id"]) for c in done.calls()]
+    assert results[0].startswith("Error: invalid arguments") and results[3].startswith('Error: unknown tool')
+    assert ["made this exact call 3 times" in r for r in results] == [False, False, True, False, False, True]
+
+
+def _faulty(runs: list, error: Exception):
+    """A tool's runner with a fault of the app's own, which notes each run."""
+    async def use(agent, called, lookups):
+        runs.append(called)
+        raise error
+    return use
+
+
+def test_a_read_that_fails_in_the_app_is_told_to_the_model_which_may_try_once_more(turn, monkeypatch, caplog):
+    runs: list = []
+    monkeypatch.setattr(pastchats, "use", _faulty(runs, KeyError("C:/Users/kim/secret.txt")))
+    caplog.set_level("WARNING", logger="agent")
+    done = turn("What did we say about tides?", call(pastchats.NAME, query="tides"),
+                call(pastchats.NAME, query="tide pools"), call(pastchats.NAME, query="beach"),
+                say("I could not search our past chats."))
+    assert (done.status, done.reply) == (200, "I could not search our past chats.")
+    first, second, third = (done.result_of(c["id"]) for c in done.calls())
+    assert first == loop.FAULT_READ.format(name=pastchats.NAME, error="KeyError")
+    # The second fault ends the tool's calls this turn: the third is not run.
+    assert second == third == loop.FAULT_AGAIN_READ.format(name=pastchats.NAME)
+    assert len(runs) == 2
+    # The class alone reaches the model; the traceback is in the app's log.
+    assert all("secret" not in r for r in (first, second, third))
+    assert "search_past_chats failed in the app" in caplog.text and "Traceback" in caplog.text
+    assert [a["status"] for a in done.entries[-1]["activity"]] == ["error"] * 3
+
+
+def test_an_acting_call_that_fails_in_the_app_is_told_to_the_model_as_of_unknown_outcome(turn, monkeypatch):
+    monkeypatch.setattr(schedule_tool, "use", _faulty([], OSError("disk full")))
+    done = turn("pause my morning task", call("schedule_edit", id="t1", action="pause"),
+                call("schedule_edit", id="t1", action="pause"), say("I could not tell whether it paused."))
+    edit, again = done.calls()
+    assert done.status == 200
+    assert done.result_of(edit["id"]) == loop.FAULT_ACTED.format(name="schedule_edit", error="OSError")
+    # Its second fault may have acted as well, and says so.
+    assert done.result_of(again["id"]).startswith(loop.FAULT_AGAIN_ACTED.format(name="schedule_edit"))
+    assert all("may have acted" in done.result_of(c["id"]) for c in (edit, again))
+
+
+def test_after_a_tool_failed_in_the_app_the_turn_is_kept_and_the_next_message_comes_alone(turn, monkeypatch):
+    monkeypatch.setattr(schedule_tool, "use", _faulty([], OSError("disk full")))
+    turn("pause my morning task", call("schedule_edit", id="t1", action="pause"), say("It may not have paused."))
+    done = turn("what is the weather?", say("Sunny."))
+    last = done.asked()[0]["messages"][-1]["content"]
+    assert "what is the weather?" in last and "pause my morning task" not in last
+    assert any(m["role"] == "assistant" and "It may not have paused." in str(m["content"])
+               for m in done.asked()[0]["messages"])
+
+
+def test_arguments_a_host_sends_as_an_object_are_taken(turn):
+    done = turn("Plan it", object_call("update_plan", steps=[{"step": "pick a beach", "status": "in_progress"}]),
+                say("Planned."))
+    (plan,) = done.calls()
+    assert (done.status, done.reply) == (200, "Planned.")
+    assert done.result_of(plan["id"]).startswith("Plan kept")
+    # Sent back as JSON text, as the chat completions format has it.
+    assert json.loads(plan["arguments"]) == {"steps": [{"step": "pick a beach", "status": "in_progress"}]}
+
+
+def test_an_act_with_no_steps_or_a_step_that_is_not_an_object_is_an_argument_error(turn, monkeypatch):
+    async def front(home, conversation, ident):
+        return places.Place("p1", "page", "Tides", "tab-1")
+    monkeypatch.setattr(surface, "_place_of", front)
+    done = turn("Click it", call("act", steps=[]), call("act", steps=["click"]), say("I could not."))
+    assert [done.result_of(c["id"]) for c in done.calls()] == [
+        "Error: invalid arguments: steps must be a list of one or more step objects"] * 2
 
 
 def test_at_fifty_rounds_one_last_call_answers_with_no_tool(turn):
@@ -132,6 +209,19 @@ def test_out_of_time_the_last_call_goes_without_tools_where_none_is_refused(app,
     first, second = done.asked()
     assert first["tool_choice"] == "none" and "tools" not in second and "tool_choice" not in second
     assert done.reply == "Nothing was done yet."
+
+
+def test_a_service_that_refuses_tool_calls_has_them_written_from_the_same_turn(app, turn):
+    measured(app, quirks=[["thinking", False]])
+    refused = fail(400, {"error": {"message": "This model does not support tools."}})
+    # The round with tools, then the plainest request with a tool, both refused: the same round goes on in writing.
+    done = turn("Plan the weekend", refused, refused, _FIRST_ROUNDS["written"], say("Planned it."))
+    native, probe, written, after = done.asked()
+    assert native["tools"] and probe["tools"] and "tools" not in written and "tools" not in after
+    # The plainest request asks as the round did, so its refusal is of the same request.
+    assert probe["tool_choice"] == native["tool_choice"] == "auto"
+    assert "update_plan" in written["messages"][0]["content"]
+    assert [s["tool"] for s in done.trace] == ["plan"] and done.reply.endswith("Planned it.")
 
 
 def test_the_reviewer_ends_acting_at_three_refusals_in_a_row_or_twenty_in_a_turn():
@@ -268,6 +358,36 @@ def test_a_stop_ends_the_turn_with_what_was_said_and_done(app, how):
     result = done["result"]
     assert result.reply == "Let me plan it first.\n\n" + loop.STOPPED_LINE["en"]
     assert [s["tool"] for s in result.trace] == ["plan"]
+
+
+def _asked(app, count: int) -> None:
+    for _ in range(200):
+        if len(app.model.asked()) >= count:
+            return
+        time.sleep(0.05)
+
+
+def test_a_turn_the_page_gave_up_waiting_on_says_so_and_not_that_they_stopped_it(app):
+    done: dict = {}
+    worker = threading.Thread(target=lambda: done.update(
+        result=run_turn(app, "Plan the weekend", _FIRST_ROUNDS["native"], hang())), daemon=True)
+    worker.start()
+    _asked(app, 2)
+    assert app.post("/api/chat/stop", {"why": "timeout"}).json() == {"stopped": True}
+    worker.join(30)
+    result = done["result"]
+    assert result.reply == "Let me plan it first.\n\n" + i18n.t("chat.timedOutDone", "en")
+    assert [s["tool"] for s in result.trace] == ["plan"]
+
+
+def test_their_stop_ends_the_turn_at_once(app):
+    worker = threading.Thread(target=lambda: run_turn(app, "Plan the weekend", hang()), daemon=True)
+    worker.start()
+    _asked(app, 1)
+    began = time.monotonic()
+    assert app.post("/api/chat/stop", {"why": "stopped"}).json() == {"stopped": True}
+    worker.join(30)
+    assert not worker.is_alive() and time.monotonic() - began < 2
 
 
 def test_a_stop_pressed_before_the_reply_can_be_stopped_is_asked_again(app, monkeypatch):

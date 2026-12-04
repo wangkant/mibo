@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
-from mibo import acting, appmap, cardwait, crossing, i18n, secretstore, signedread, standing, welcome
+from mibo import acting, appmap, cardwait, crossing, i18n, secretstore, settingsfile, signedread, standing, welcome
 from mibo import setup_wizard as sw
 from mibo.panels import feed
 from mibo.see import when
@@ -100,6 +100,14 @@ def test_a_look_up_names_whether_a_key_is_set_and_never_the_key(client, workspac
     assert service["now"] == "models.example · m · a key is set" and service["change"] == "no"
     # Only the person chooses the service; the character opens Settings there.
     assert _settings(client, do="change", item="model/service", value="https://other.example")["status"] == "theirs"
+
+
+def test_a_look_up_says_no_model_is_chosen_until_one_is_and_a_key_alone_stays_on_its_service(client, workspace):
+    def service() -> str:
+        return next(row for row in _settings(client, do="list", item="")["items"] if row["id"] == "model/service")["now"]
+    assert service() == "no model is chosen"
+    settingsfile.write(workspace.home, {"LLM_API_KEY": SECRET, "LLM_MODEL": "", "LLM_BASE_URL": ""})
+    assert service() == "api.deepseek.com · deepseek-flash · a key is set"
 
 
 def test_a_change_that_widens_nothing_is_made_when_asked(client, asked):
@@ -331,3 +339,18 @@ def test_the_day_block_says_whether_going_out_is_on_by_the_settings_id(tmp_path)
     assert today._walks_line(runtime).endswith("walks/walks-on, now on.")
     settingsfile.write(tmp_path, {"ROAM_ENABLED": "false"})
     assert today._walks_line(runtime).endswith("walks/walks-on, now off.")
+
+
+def test_keeping_health_details_is_always_asked_and_keeping_finds_or_walks_from_none_widen(
+        client, workspace, asked, monkeypatch):
+    # Their message names neither: turning either on is asked, where both were changed with no question.
+    monkeypatch.setattr(crossing, "widening_in",
+                        lambda workspace, change: crossing.widening(change, ["今天有点累"], {}))  # copy: voice
+    # Health details kept is asked whatever their words name, as the signed-in reads are.
+    assert appmap.BY_ID["memory/memory-health"].always and appmap.BY_ID["memory/memory-health"].widening(True, False)
+    client.post("/api/foryou", headers=HEADERS, json={"on": False})
+    assert _settings(client, do="change", item="recs/recs-kept", value="on")["status"] == "declined"
+    client.post("/api/walks", headers=HEADERS, json={"walks": 0})
+    assert _settings(client, do="change", item="walks/walks-count", value="3")["status"] == "declined"
+    assert client.get("/api/walks", headers=HEADERS).json()["walks"] == 0
+    assert [row["risk"] for row in asked] == ["widen"] * 2

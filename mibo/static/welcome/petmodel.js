@@ -24,7 +24,7 @@ async function modelFigure() {
     node.className = "model-figure";
     node.append(view.canvas);
     new MutationObserver(() => view.face(node.dataset.face)).observe(node, { attributeFilter: ["data-face"] });
-    view.ready.then(() => keepFace(view));
+    view.ready.then(() => keepFace(view, id));
     return { node, shape: view.shape, rig: { kind: "whole", k: 1, face: node, parts: { root: node, body: view.canvas }, view } };
   } catch {
     // No WebGL 2 here, or nothing three-vrm can draw in the file: the fixed figure.
@@ -47,12 +47,12 @@ function dropModel() {
 }
 
 // Its round face is a still of what is drawn here, made once a model has none.
-async function keepFace(view) {
+async function keepFace(view, id) {
   if (!(await api("/api/vrm/face.webp")).ok) {
     const still = await view.still();
     await fetch("/api/vrm/face", {
       method: "POST",
-      headers: { "X-Mibo-Setup-Token": token, "Content-Type": "application/octet-stream" },
+      headers: { "X-Mibo-Setup-Token": token, "X-Mibo-Model": id, "Content-Type": "application/octet-stream" },
       body: still,
     });
   }

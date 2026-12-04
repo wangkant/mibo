@@ -126,9 +126,12 @@ PROVIDERS: tuple[Provider, ...] = (
 )
 PROVIDER_KEYS = tuple(p.key for p in PROVIDERS)
 
-# The order a person sees: DeepSeek first for Chinese, and the services
-# reachable from mainland China before the rest; elsewhere OpenRouter's free
-# models first. The tuple's own order (OpenRouter first) is the default endpoint's.
+# The order a person sees, and the first of it is the service the setup form opens on. The rule, for every
+# interface language: the services reachable in that language's region first, then those free to start before
+# the paid ones, then by key. A service moves by the rule only where both facts are on its own pages (_REACHES,
+# _FREE); one with a fact missing keeps its place in the list below, and the services that do move take the
+# places they had among themselves. The computer's own servers and "other" stay last: they are no service in a
+# region. The lists below are the places held before the rule (Chinese: the services from mainland China first).
 _ORDER_ZH = ("deepseek", "bailian", "zhipu", "moonshot", "ark", "siliconflow", "minimax", "qianfan",
              "hunyuan", "openrouter", "openai", "anthropic", "gemini", "xai", "mistral", "groq",
              "ollama", "lmstudio", "other")
@@ -136,10 +139,46 @@ _ORDER = ("openrouter", "deepseek", "openai", "anthropic", "gemini", "xai", "mis
           "bailian", "moonshot", "zhipu", "minimax", "siliconflow", "ark", "qianfan", "hunyuan",
           "ollama", "lmstudio", "other")
 
+# [own choice] The region an interface language stands for: where it is the main language (English: the
+# United States; Traditional Chinese: Taiwan).
+_REGION = {"en": "US", "zh": "CN", "zh-TW": "TW", "ja": "JP", "ko": "KR", "es": "ES", "fr": "FR", "de": "DE",
+           "pt-BR": "BR", "ru": "RU"}
+
+# Where each service's own pages (read 2026-12-04) say it can be used. OpenAI (developers.openai.com/api/docs/
+# supported-countries), Anthropic (anthropic.com/supported-countries: "available only in the countries and regions
+# listed below") and Gemini (aistudio.google.com/docs/available-regions) list Taiwan, the United States, Japan, South
+# Korea, Spain, France, Germany and Brazil, and neither China nor Russia. Bailian's Beijing region serves
+# dashscope.aliyuncs.com (alibabacloud.com/help/en/model-studio/regions) and Kimi's mainland platform serves
+# api.moonshot.cn (platform.kimi.com/docs/guide/start-using-kimi-api). No page read states it for the others.
+_LISTED = {"US", "TW", "JP", "KR", "ES", "FR", "DE", "BR"}
+_REACHES: dict[str, dict[str, bool]] = {
+    **{key: {region: region in _LISTED for region in _REGION.values()} for key in ("openai", "anthropic", "gemini")},
+    "bailian": {"CN": True}, "moonshot": {"CN": True},
+}
+
+# Whether a new account can use the address and model above without paying first, as each page says (read
+# 2026-12-04). Free: OpenRouter ("All new users receive a small free allowance", openrouter.ai/docs/faq), Gemini
+# ("Free of charge", aistudio.google.com/docs/pricing), Groq (a Free tier, console.groq.com/docs/billing-faqs), Kimi's
+# mainland platform (a 15 yuan voucher for new verified users, platform.kimi.com/docs/pricing/promotion), Zhipu
+# (GLM-4.7-Flash "免费文本模型", docs.bigmodel.cn model overview), Ark (500k free tokens,
+# ark.volcengine.com docs free-tokens-only-mode), Qianfan (free tokens for new users, cloud.baidu.com/doc/qianfan),
+# Tencent TokenHub (a free trial allowance, cloud.tencent.com/document/product/1823/130053). Paid: Anthropic ("no free
+# tier", platform.claude.com pricing), Mistral ("no API usage" in free mode, docs.mistral.ai tier), Bailian's Beijing
+# region ("Only models in the Singapore region are entitled to free quotas"). Not stated: DeepSeek, OpenAI, xAI,
+# MiniMax, SiliconFlow's mainland site.
+_FREE = {"openrouter": True, "gemini": True, "groq": True, "moonshot": True, "zhipu": True, "ark": True,
+         "qianfan": True, "hunyuan": True, "anthropic": False, "mistral": False, "bailian": False}
+
 
 def providers_for(lang: str) -> list[Provider]:
-    """PROVIDERS in the order a person speaking `lang` should see them."""
-    order = _ORDER_ZH if (lang or "").lower().startswith("zh") else _ORDER
+    """PROVIDERS in the order a person whose interface is in `lang` should see them (the rule above)."""
+    # A browser's Accept-Language ("zh-TW,zh;q=0.9") counts by its first tag.
+    code = langs.normalize(re.split(r"[,;]", lang or "")[0]) or "en"
+    region = _REGION.get(code, "US")
+    base = _ORDER_ZH if code.startswith("zh") else _ORDER
+    known = [key for key in base if region in _REACHES.get(key, {}) and key in _FREE]
+    ranked = iter(sorted(known, key=lambda key: (not _REACHES[key][region], not _FREE[key], key)))
+    order = [next(ranked) if key in known else key for key in base]
     return sorted(PROVIDERS, key=lambda p: order.index(p.key) if p.key in order else len(order))
 
 

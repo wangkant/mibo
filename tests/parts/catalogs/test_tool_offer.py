@@ -1,8 +1,8 @@
-"""Which tool definitions go up front (mibo/catalog.py): the modules in catalog order while the definitions stay within
-a tenth of the model's window, from the first that does not fit the rest and the always deferred named in find_tools
-and called through use_tool, use_skill up front while a skill is on; a connected MCP server's tools after them under
-their own names while the servers' definitions together fit a tenth of the window too, and the tools block the same
-while a server waits or starts."""
+"""Which tool definitions go up front (mibo/catalog.py): each module in catalog order when its definitions and those
+up front before it stay within a tenth of the model's window, find_tools and use_tool on top, a module that does not
+fit and the always deferred named in find_tools, use_skill up front while a skill is on; a connected MCP server's tools
+after them under their own names while the servers' definitions together fit a tenth of the window too, and the tools
+block the same while a server waits or starts."""
 from __future__ import annotations
 
 import json
@@ -34,31 +34,68 @@ def test_modules_go_up_front_in_catalog_order_while_they_fit_a_tenth_of_the_wind
     # The up-front tools keep the catalog's order, and the deferred ones are exactly the rest.
     assert up == [t for t in every if t not in offer.deferred]
     assert offer.deferred and _size(up) <= catalog.SHARE * window
-    # The up-front modules are the catalog's first ones: the first module left out would not have fit beside them,
-    # and every module after it is left out too, as are the always deferred. A kept module is up front, counted first.
+    # A module left out would not have fit beside the modules up front before it; the always deferred are left out.
+    # A kept module is up front, counted first.
     kept = [m for m in catalog.MODULES[:-1] if m.kept is not None and m.kept()]
-    used, full = sum(_size([t for t in every if m.owns(t["function"]["name"])]) for m in kept), False
+    used = sum(_size([t for t in every if m.owns(t["function"]["name"])]) for m in kept)
     for module in catalog.MODULES[:-1]:
         mine = [t for t in every if module.owns(t["function"]["name"])]
         if module in kept:
             assert all(t in up for t in mine)
-        elif module.deferred or full:
+        elif module.deferred:
             assert all(t in offer.deferred for t in mine)
         elif all(t in up for t in mine):
             used += _size(mine)
         else:
             assert all(t in offer.deferred for t in mine)
             assert used + _size(mine) > catalog.SHARE * window
-            full = True
+
+
+def test_a_module_too_large_to_fit_does_not_hold_back_a_later_one_that_fits(no_servers):
+    # At 16k open, look and act do not fit beside the ways to the web and search_past_chats; settings, after them,
+    # does.
+    offer = catalog.offered(context.budget(16384))
+    assert {"open", "look", "act"} <= set(_names(offer.deferred)) and "settings" in _names(offer.tools)
+
+
+# Up front on c43ecf5c, with the built-in skills and no MCP server, where a module too large to fit held back every
+# later one; the loader was not counted in the tenth there either.
+_WEB = ["web_search", "read_page", "read_with_their_session", "find_on_site", "pages_they_read", "sign_in_to_site",
+        "search_past_chats"]
+_MIDDLE = [*_WEB, "open", "look", "act", "settings", "memory"]
+_LARGE = [*_MIDDLE, "bring_find", "react", "use_computer", "read_file", "list_files", "search_files", "write_file",
+          "edit_file", "move_files", "delete_files", "update_plan", "use_program", "use_skill", "schedule_create",
+          "schedule_list", "schedule_edit"]
+
+
+@pytest.mark.parametrize(("window", "before"), [(16384, [*_WEB, "use_skill"]),
+                                                (context.ASSUMED, [*_MIDDLE, "use_skill"]),
+                                                (65536, _LARGE), (131072, _LARGE)])
+def test_every_tool_up_front_on_the_base_branch_is_up_front_and_the_modules_stay_within_a_tenth(no_servers, window,
+                                                                                               before):
+    offer = catalog.offered(context.budget(window))
+    up = [t for t in offer.tools if not mcp_offer.owns(t["function"]["name"])]
+    assert set(before) <= set(_names(up)) and _size(up) <= catalog.SHARE * window
+
+
+@pytest.mark.parametrize("window", [1024, 16384, context.ASSUMED, 65536, 131072])
+def test_find_tools_and_use_tool_come_on_top_of_the_tenth_within_a_bound(no_servers, window):
+    # Measured from about 370 estimated tokens (only read_messages behind them) to about 960 (every module behind
+    # them).
+    offer = catalog.offered(context.budget(window))
+    loader = [t for t in offer.tools if mcp_offer.owns(t["function"]["name"])]
+    assert _names(loader) == [mcp_offer.FIND, mcp_offer.USE] and _size(loader) <= 960
 
 
 def test_use_skill_is_counted_in_the_share_and_takes_no_tool_from_a_16k_window(no_servers, tmp_path, monkeypatch):
     # Counted in the share, as it must be: sent besides, the system prompt and tools no longer fit a 16k window at
     # all (tests/layers/chat/test_answer_room.py).
-    with_skills = _names(catalog.offered(context.budget(16384)).tools)
+    offer = catalog.offered(context.budget(16384))
+    with_skills = _names(offer.tools)
+    up = [t for t in offer.tools if not mcp_offer.owns(t["function"]["name"])]
     monkeypatch.setattr(store, "BUILTIN", tmp_path)
     without = _names(catalog.offered(context.budget(16384)).tools)
-    assert set(with_skills) - set(without) == {"use_skill"} and set(without) <= set(with_skills)
+    assert "use_skill" in with_skills and set(without) <= set(with_skills) and _size(up) <= catalog.SHARE * 16384
 
 
 def test_at_the_assumed_window_the_web_places_settings_and_memory_go_up_front_and_finds_behind_the_loader(no_servers):
@@ -77,14 +114,15 @@ def test_at_the_assumed_window_the_web_places_settings_and_memory_go_up_front_an
     assert {"bring_find", "react"} <= set(_names(catalog.offered(context.budget(40_000)).tools))
 
 
-@pytest.mark.parametrize("window", [16384, 32768])
-def test_use_skill_goes_up_front_while_a_skill_is_on_and_behind_the_loader_when_none_is(no_servers, window, tmp_path,
-                                                                                       monkeypatch):
-    # The turn's list of skills tells the model to call use_skill, so it is sent wherever the list is.
+@pytest.mark.parametrize(("window", "fits"), [(16384, True), (32768, False)])
+def test_use_skill_goes_up_front_while_a_skill_is_on_and_when_none_is_only_where_it_fits(no_servers, window, fits,
+                                                                                        tmp_path, monkeypatch):
+    # The turn's list of skills tells the model to call use_skill, so it is sent wherever the list is. With none on
+    # it is an ordinary module: at 16k it fits after settings, at 32k not after use_program.
     assert store.usable(paths.ROOT) and "use_skill" in _names(catalog.offered(context.budget(window)).tools)
     monkeypatch.setattr(store, "BUILTIN", tmp_path)
     offer = catalog.offered(context.budget(window))
-    assert "use_skill" not in _names(offer.tools) and "use_skill" in _names(offer.deferred)
+    assert ("use_skill" in _names(offer.tools)) == fits and ("use_skill" in _names(offer.deferred)) != fits
 
 
 def test_every_deferred_tool_is_named_in_find_tools_and_callable_with_its_own_schema(no_servers):
@@ -170,6 +208,15 @@ def test_a_server_with_a_tool_name_no_function_calling_takes_stays_behind_the_lo
     row["shown"][1]["tool"] = "bad name!"
     offer = _offer_of(monkeypatch, {"names": ["notes"], "servers": [row]}, 1_048_576)
     assert offer.servers == frozenset() and not [n for n in _names(offer.tools) if n.startswith("mcp__")]
+
+
+def test_a_server_whose_tool_name_would_lead_to_another_servers_stays_behind_the_loader(monkeypatch):
+    # mcp__a__b__c would be server "a__b"'s tool c, not server "a"'s tool b__c: "a" is not listed under such names.
+    row = _server("a", 1)
+    row["shown"][0]["tool"] = row["tool_names"][0] = "b__c"
+    offer = _offer_of(monkeypatch, {"names": ["a", "a__b"], "servers": [row, _server("a__b", 1)]}, 1_048_576)
+    assert offer.servers == {"a__b"} and "mcp__a__b__do_0" in _names(offer.tools)
+    assert not mcp_offer.callable_by_name("a", "b__c") and mcp_offer.callable_by_name("a__b", "do_0")
 
 
 def test_a_name_like_a_servers_tool_with_no_such_server_is_nobodys(monkeypatch):

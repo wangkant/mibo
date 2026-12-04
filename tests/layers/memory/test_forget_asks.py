@@ -145,3 +145,18 @@ async def test_forgetting_everything_asks_with_the_count_and_a_yes_takes_every_k
     assert agent.person_store.facts() == [] and KEPT not in (tmp_path / "person.json").read_text(encoding="utf-8")
     # The chats stay until they are forgotten themselves.
     assert len(db.at(tmp_path).read("SELECT seq FROM chatlog")) == 9
+
+
+async def test_forgetting_everything_with_only_a_name_kept_still_asks_and_takes_it(tmp_path: Path) -> None:
+    agent = _character(tmp_path)
+    agent.person_store.data["name"]["name"] = "阿青"  # copy: voice
+    agent._save_person()
+    asked = []
+
+    async def ask(conversation: str, card: dict, risk: str):
+        asked.append(risk)
+        return True
+    agent.ask_in_chat = ask
+    await agent.answer(CHATS[0], [{"type": "text", "text": "忘掉全部"}])  # copy: voice
+    assert asked == ["delete"] and agent.person_store.data["name"]["name"] == ""
+    assert "阿青" not in (tmp_path / "person.json").read_text(encoding="utf-8")  # copy: voice

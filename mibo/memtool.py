@@ -55,8 +55,14 @@ TOOL = {"type": "function", "function": {
         "id": {"type": "string", "description": "the fact's id; change, end: or its kept words exactly"},
         # For an add; a change keeps its fact's kind.
         "kind": {"type": "string", "enum": list(person.KINDS)},
+        # A typed field of the fact, as LangMem's profile schemas have (person.SOURCE_CLASSES).
+        "source_class": {"type": "string", "enum": list(person.SOURCE_CLASSES),
+                         "description": "add, dislike: a kind of source, not a subject (platforms: Bilibili, YouTube "
+                                        "and the like; other: any kind not listed)"},
         "quote": {"type": "string", "description": "add, change, end: their own words for it, as they typed them"}},
         "required": ["action"]}}}
+#: What each write needs beyond `action` (catalog.NEEDS): a change with no words would end its fact.
+NEEDS = {"add": (("words",),), "change": (("id",), ("words",)), "end": (("id",),)}
 
 #: Beside a change or an end refused for its quote, in a turn that read nothing from outside: the way to the question.
 UNQUOTED = (". If this is your own reading and not something they said, call again without `quote`: the app asks "
@@ -189,8 +195,10 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
     if line is None:
         own = row is not None and why == "quote" and not crossing.steered(lookups.crossing.summary())
         return f"(not kept: {REFUSED[why]}{UNQUOTED if own else ''})"
+    sources = str(args.get("source_class") or "")
     op = {"op": {"add": "add", "change": "update", "end": "end"}[action], "quote": str(args.get("quote") or ""),
-          "text": str(args.get("words") or ""), "kind": str(args.get("kind") or "other")}
+          "text": str(args.get("words") or ""), "kind": str(args.get("kind") or ("dislike" if sources else "other")),
+          "source_class": sources}
     left = ""
     if row is not None:
         # After outside material, a kept fact ends only on a line of theirs that names it: one a page talked the
@@ -216,16 +224,32 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
     said = "\n".join(r["text"] for r in typed if len(r["text"]) <= person.TEXT_MAX)
     done, changes = agent._turn_fact(store, op, line, now, [] if steered else lookups.files, "" if steered else mine,
                                      said)
+    applied = await asyncio.to_thread(_applied, agent, sources, now) if sources else ""
     if changes:
         lookups.kept.append(changes)
         kept = " ".join((store.get(c["id"]) or {}).get("text", "") for c in changes if c["op"] != "end").casefold()
-        return _told(store, changes, not steered and any(f.casefold() in kept for f in lookups.files)) + left
+        return _told(store, changes, not steered and any(f.casefold() in kept for f in lookups.files)) + left + applied
     refused = next((k.split(".", 1)[1] for k in done if k.startswith("refused.")), "")
     if refused in ("unsaid", "rule") and retold and lookups.files and not steered:
         return f"(not kept: {REFUSED['yours_filed']}{lookups.files[-1]})"
     if refused == "unsaid" and retold:
         refused = "yours_outside" if steered else "yours"
-    return f"(not kept: {REFUSED[refused]})" if refused else "(kept already: nothing changed)"
+    if refused:
+        return f"(not kept: {REFUSED[refused]})"
+    if applied:
+        # The fact kept already now carries the kind of source: written, as a change would be.
+        agent._save_person()
+    return "(kept already: nothing changed)" + applied
+
+
+def _applied(agent, sources: str, now: float) -> str:
+    """What the dislike of the kind of source `sources` this call kept, or found kept already, does to the
+    recommendations (profile.class_applied), read from the rule the profile holds of it since `now`; "" when the
+    profile holds none, so nothing is said of the recommendations that did not happen."""
+    from . import profile, today
+    rules = profile.load(today.runtime_of(agent), False)["rules"]
+    held = any(r.get("kind") == "source_class" and r.get("key") == sources and r.get("at") == now for r in rules)
+    return profile.class_applied(sources) if held else ""
 
 
 async def _ask(agent, row: dict, words: str, conv: str, lookups) -> str:
@@ -260,6 +284,8 @@ async def use(agent, args: dict, lookups) -> str:
     reply looked up, and what a write changed in the turn's `kept`, told under the reply when the turn ends
     (memory.Memory._tell_kept)."""
     action = str(args.get("action") or "read")
+    if args.get("source_class") and (action != "add" or args.get("kind") not in (None, "", "dislike")):
+        return "Error: invalid arguments: source_class goes only with add and kind dislike"
     # A 无痕对话 reads no memory and leaves none.
     if channels.private_chat(lookups.conversation):
         return ("(this is a temporary chat: it reads nothing kept about them and keeps nothing. Say so plainly; "

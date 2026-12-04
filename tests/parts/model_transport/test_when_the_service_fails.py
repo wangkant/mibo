@@ -1,20 +1,23 @@
 """What a failing model service costs the person, through the page against the scripted model (mibo/llm.py on the
-official OpenAI SDK, mibo/transport.py): a rate-limited reply waits as long as the service says and then arrives; with
-a backup model set, a throttled, failing or erroring service hands the reply to it at once; a problem with the key or
+official OpenAI SDK, mibo/transport.py): a rate-limited reply waits as long as the service says and then arrives; a
+throttled, failing or erroring service is asked again on the OpenAI SDK's schedule, with or without a backup model,
+and only one that keeps failing hands the reply to the backup, which keeps it a few seconds; a problem with the key or
 the account is not tried on the backup, nor asked again. The error bodies are stand-ins built from each service's
 public documentation (DeepSeek, Alibaba DashScope, Volcengine Ark, SiliconFlow, OpenRouter), not their servers."""
 from __future__ import annotations
 
+import asyncio
+import email.utils
 import os
 import time
 from pathlib import Path
 
 import pytest
 from harness.app import KEY, App, quiet_start
-from harness.model import drop, error_in_200, fail, hang, say
+from harness.model import drop, error_in_200, fail, failed_choice, hang, say
 from harness.turn import run_turn
 
-from mibo import transport
+from mibo import llm, loop, transport
 
 RATE_LIMITED = {"error": {"message": "Rate limit reached for requests", "type": "rate_limit_error"}}
 
@@ -36,6 +39,19 @@ def opened(model, monkeypatch):
         apps.pop().close()
 
 
+@pytest.fixture
+def clock(monkeypatch) -> list[float]:
+    """The clock a model's stay out is counted on (llm._now), moved forward by adding to [0]."""
+    shift = [0.0]
+    monkeypatch.setattr(llm, "_now", lambda: time.time() + shift[0])
+    return shift
+
+
+def stay(app, model: str = "scripted") -> float:
+    """The seconds `model` is still kept out for; 0 or less when it is not."""
+    return app.workspace.character.agent._unreachable_until.get(model, 0.0) - llm._now()
+
+
 def replies(done) -> list[str]:
     """The model each reply request of a turn went to, in order."""
     return [body["model"] for body in done.asked()]
@@ -52,17 +68,129 @@ def test_a_rate_limited_reply_waits_as_long_as_the_service_says_and_then_arrives
     assert replies(done) == ["scripted", "scripted"]
 
 
-@pytest.mark.parametrize("failure", [fail(429, RATE_LIMITED, {"Retry-After": "30"}), fail(503), drop(),
-                                     error_in_200()], ids=["throttled", "outage", "dropped", "error inside a 200"])
-def test_with_a_backup_model_a_failing_service_hands_the_reply_to_it_at_once(opened, failure):
+FAILURES = {"throttled": lambda: fail(429, RATE_LIMITED, {"Retry-After": "1"}), "outage": lambda: fail(503),
+            "dropped": drop, "error inside a 200": error_in_200, "a choice that failed mid-answer": failed_choice}
+
+
+@pytest.mark.parametrize("failure", list(FAILURES.values()), ids=list(FAILURES))
+def test_with_a_backup_model_one_failure_is_asked_again_and_the_backup_is_not_asked(opened, failure):
+    app = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
+    done = run_turn(app, "hello", failure(), say("Here I am."))
+    assert done.status == 200 and done.reply == "Here I am."
+    assert replies(done) == ["scripted", "scripted"]
+
+
+@pytest.mark.parametrize("failure", list(FAILURES.values()), ids=list(FAILURES))
+def test_a_service_that_fails_every_try_hands_the_reply_to_the_backup_once_after_its_retries(opened, failure):
     app = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
     began = time.monotonic()
-    done = run_turn(app, "hello", failure, say("From the backup."))
+    done = run_turn(app, "hello", failure(), failure(), failure(), say("From the backup."))
     assert done.status == 200 and done.reply == "From the backup."
+    assert replies(done) == ["scripted", "scripted", "scripted", "backup"]
+    # The SDK's waits (at most 0.5 s and 1 s, or the one second asked for, twice) and the turn itself: a slow
+    # machine takes a couple of seconds for that.
+    assert time.monotonic() - began < 7.0
+
+
+def test_a_choice_that_failed_mid_answer_is_never_the_reply_and_is_handled_as_its_error_would_be(opened):
+    app = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
+    # Only the finish reason "error": a 502, asked again; the partial words are not the reply.
+    done = run_turn(app, "hello", failed_choice(None), say("Here I am."))
+    assert done.reply == "Here I am." and replies(done) == ["scripted", "scripted"]
+    # A rate limit on the choice: a 429, asked again too.
+    done = run_turn(app, "and now?", failed_choice(429, "Rate limit exceeded"), say("Here again."))
+    assert done.reply == "Here again." and replies(done) == ["scripted", "scripted"]
+    # The account at fault on the choice: neither asked again nor tried on the backup, as a 402 at the top.
+    done = run_turn(app, "again", failed_choice(402, "Insufficient credits"))
+    assert done.reply == "" and replies(done) == ["scripted"]
+
+
+def test_with_a_backup_model_a_throttled_service_is_waited_for_as_it_says_and_answers_itself(opened):
+    app = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
+    began = time.monotonic()
+    done = run_turn(app, "hello", fail(429, RATE_LIMITED, {"Retry-After": "2"}), say("Here I am."))
+    assert done.reply == "Here I am." and replies(done) == ["scripted", "scripted"]
+    assert time.monotonic() - began >= 2.0
+
+
+def test_a_throttled_service_asking_for_more_than_two_minutes_hands_over_at_once(opened):
+    # The SDK waits no longer than two minutes for a Retry-After; a longer one is not waited.
+    app = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
+    done = run_turn(app, "hello", fail(429, RATE_LIMITED, {"Retry-After": "600"}), say("From the backup."))
     assert replies(done) == ["scripted", "backup"]
-    # Not after the thirty seconds the throttled service asked for, nor after a backoff: a slow machine takes a
-    # couple of seconds for the turn itself.
-    assert time.monotonic() - began < 5.0
+    # And the backup keeps the replies for as long as the service asked.
+    assert replies(run_turn(app, "still?", say("Still the backup."))) == ["backup"]
+
+
+def test_a_retry_after_given_as_a_date_is_read_as_the_seconds_until_it(opened):
+    # Ten minutes ahead, past the two minutes the SDK waits: the backup at once, the model kept out until then.
+    app = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
+    later = email.utils.formatdate(time.time() + 600, usegmt=True)
+    done = run_turn(app, "hello", fail(429, RATE_LIMITED, {"Retry-After": later}), say("From the backup."))
+    assert replies(done) == ["scripted", "backup"]
+    assert stay(app) == pytest.approx(600, abs=5)
+
+
+def test_the_turns_time_cuts_the_retries_short(opened, monkeypatch):
+    # A turn with no tool time (loop.WITHIN_S) has one and a half answer-waits, 3 s at LLM_TIMEOUT_S 2: after one
+    # wait less than a whole one is left, so the backup answers now.
+    monkeypatch.setattr(loop, "WITHIN_S", 0)
+    backed = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup", LLM_TIMEOUT_S="2")
+    began = time.monotonic()
+    done = run_turn(backed, "hello", hang(), say("From the backup."))
+    assert done.reply == "From the backup." and replies(done) == ["scripted", "backup"]
+    assert time.monotonic() - began < 4.0
+
+
+def test_after_a_hand_over_the_next_turn_tries_the_model_again_within_seconds(opened, clock):
+    app = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
+    done = run_turn(app, "hello", fail(503), fail(503), fail(503), say("From the backup."))
+    assert replies(done) == ["scripted", "scripted", "scripted", "backup"]
+    # A fast failure is kept out for the settings' cooldown, LiteLLM's five seconds.
+    assert 3.0 < stay(app) <= 5.0
+    clock[0] += 5.1
+    assert replies(run_turn(app, "and now?", say("Back."))) == ["scripted"]
+
+
+def test_a_model_that_hung_is_kept_out_as_long_as_the_hang_and_its_backup_answers_in_the_turn(opened, clock):
+    # No retries: the one hang hands the turn over; a cooldown shorter than the hang.
+    app = opened(LLM_MAX_RETRIES="0", LLM_FALLBACK_MODEL="backup", LLM_TIMEOUT_S="2", LLM_FALLBACK_DURATION_S="1")
+    began = time.monotonic()
+    done = run_turn(app, "hello", hang(), say("From the backup."))
+    assert done.reply == "From the backup." and replies(done) == ["scripted", "backup"]
+    # Inside the turn's answer budget, one and a half waits of two seconds, and the turn itself.
+    assert time.monotonic() - began < 4.0
+    kept = stay(app)
+    assert kept >= 1.5
+    # Before the stay runs out the backup is asked at once; after it, the model first again.
+    assert replies(run_turn(app, "still?", say("Still the backup."))) == ["backup"]
+    clock[0] += kept + 0.1
+    assert replies(run_turn(app, "and now?", say("Back."))) == ["scripted"]
+
+
+def test_each_hand_over_with_no_answer_between_keeps_the_model_out_longer_up_to_the_cap(opened, clock):
+    app = opened(LLM_MAX_RETRIES="0", LLM_FALLBACK_MODEL="backup")
+    kept = []
+    for _ in range(9):
+        clock[0] += 200
+        done = run_turn(app, "hello", fail(503), say("From the backup."))
+        assert replies(done) == ["scripted", "backup"]
+        kept.append(stay(app))
+    # gRPC's connection backoff: times 1.6 from the five-second cooldown, at most 120 seconds.
+    assert kept == pytest.approx([5, 8, 12.8, 20.48, 32.768, 52.43, 83.89, 120, 120], abs=0.5)
+    # An answer from it starts it over.
+    clock[0] += 200
+    assert replies(run_turn(app, "and now?", say("Back."))) == ["scripted"]
+    clock[0] += 1
+    run_turn(app, "again", fail(503), say("From the backup."))
+    assert stay(app) == pytest.approx(5, abs=0.5)
+
+
+def test_with_no_backup_a_failing_model_is_asked_again_on_the_next_turn(opened):
+    app = opened(LLM_MAX_RETRIES="0")
+    for _ in range(3):
+        assert replies(run_turn(app, "hello", fail(503))) == ["scripted"]
+    assert replies(run_turn(app, "and now?", say("Here I am."))) == ["scripted"]
 
 
 # Each service's documented answer when the account, not the request, is at fault.
@@ -93,7 +221,7 @@ def test_a_key_or_account_problem_is_neither_asked_again_nor_tried_on_the_backup
     assert replies(run_turn(backed, "hello", fail(status, body))) == ["scripted"]
 
 
-# Rate limits and outages as each service words them: asked again, or handed to the backup.
+# Rate limits and outages as each service words them: asked again, with a backup model set or not.
 BUSY = {
     "Volcengine RPM": (429, {"error": {"code": "RateLimitExceeded.EndpointRPMExceeded", "message": "The request "
                                        "exceeds the RPM limit of the endpoint.", "param": "", "type": "TooManyRequests"}}),
@@ -107,13 +235,13 @@ BUSY = {
 
 
 @pytest.mark.parametrize("status, body", list(BUSY.values()), ids=list(BUSY))
-def test_a_busy_service_is_asked_again_and_with_a_backup_hands_over(opened, monkeypatch, status, body):
+def test_a_busy_service_is_asked_again_with_or_without_a_backup(opened, monkeypatch, status, body):
     monkeypatch.setattr(transport, "WAIT_SCALE", 0)
     alone = opened(LLM_MAX_RETRIES="2")
     done = run_turn(alone, "hello", fail(status, body), say("Here I am."))
     assert done.reply == "Here I am." and replies(done) == ["scripted", "scripted"]
     backed = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
-    assert replies(run_turn(backed, "hello", fail(status, body), say("From the backup."))) == ["scripted", "backup"]
+    assert replies(run_turn(backed, "hello", fail(status, body), say("Here I am."))) == ["scripted", "scripted"]
 
 
 def test_a_request_the_service_refuses_gets_one_try_on_the_backup_in_its_own_error_shape(opened):
@@ -135,16 +263,17 @@ def test_a_400_whose_plain_text_echoes_account_words_is_still_the_requests_fault
 
 
 @pytest.mark.slow
-def test_a_hanging_service_hands_the_turn_to_the_backup_without_waiting_twice(opened):
+def test_a_hanging_service_is_asked_again_before_the_backup_takes_the_turn(opened):
     app = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup", LLM_TIMEOUT_S="2")
     began = time.monotonic()
-    done = run_turn(app, "hello", hang(), say("From the backup."))
-    assert done.reply == "From the backup." and replies(done) == ["scripted", "backup"]
-    # One wait of two seconds and the turn itself; a second wait would bring it to four.
-    assert time.monotonic() - began < 4.0
+    done = run_turn(app, "hello", hang(), hang(), hang(), say("From the backup."))
+    assert done.reply == "From the backup." and replies(done) == ["scripted", "scripted", "scripted", "backup"]
+    # Three waits of two seconds and the SDK's backoff between them, inside the turn's tool time.
+    assert 6.0 <= time.monotonic() - began < 12.0
 
 
-def test_one_refused_request_leaves_the_model_in_and_a_throttled_one_sits_out_its_cooldown(opened, monkeypatch):
+def test_one_refused_request_leaves_the_model_in_and_a_throttled_one_sits_out_its_cooldown(opened, monkeypatch,
+                                                                                          clock):
     monkeypatch.setattr(transport, "WAIT_SCALE", 0)
     # A cooldown long enough that the three turns inside it end before it does on a slow machine.
     app = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup", LLM_RATE_LIMIT_COOLDOWN_S="8")
@@ -153,11 +282,13 @@ def test_one_refused_request_leaves_the_model_in_and_a_throttled_one_sits_out_it
                        say("From the backup."))
     assert replies(refused) == ["scripted", "backup"]
     assert replies(run_turn(app, "and now?", say("Back."))) == ["scripted"]
-    assert replies(run_turn(app, "again", fail(429, RATE_LIMITED), say("From the backup."))) == ["scripted", "backup"]
+    throttled = run_turn(app, "again", fail(429, RATE_LIMITED), fail(429, RATE_LIMITED), fail(429, RATE_LIMITED),
+                         say("From the backup."))
+    assert replies(throttled) == ["scripted", "scripted", "scripted", "backup"]
     assert replies(run_turn(app, "still?", say("Still the backup."))) == ["backup"]
     # The backup failing while the model sits out: the model gets its one try after all.
     assert replies(run_turn(app, "and?", fail(400), say("Back early."))) == ["backup", "scripted"]
-    time.sleep(8.1)
+    clock[0] += 8.1
     assert replies(run_turn(app, "later", say("Back."))) == ["scripted"]
 
 
@@ -168,3 +299,22 @@ def test_a_backup_on_a_service_of_its_own_is_checked_when_the_app_starts(opened,
         time.sleep(0.05)
     assert sorted((r["body"]["model"], r["key"]) for r in model.asked("probe")) == [
         ("backup", "sk-backup-key"), ("scripted", KEY)]
+
+
+def test_a_request_with_a_window_picture_is_not_handed_to_a_backup_served_elsewhere(opened):
+    app = opened(LLM_MAX_RETRIES="0", LLM_FALLBACK_MODEL="backup", LLM_FALLBACK_BASE_URL="http://backup.invalid/v1")
+    agent, asked = app.workspace.character.agent, []
+
+    async def call(model: str):
+        asked.append(model)
+        raise TimeoutError
+
+    async def ask(home: bool) -> None:
+        llm.home_only.set(home)
+        with pytest.raises(TimeoutError):
+            await agent._recovered(call, "scripted")
+    asyncio.run(ask(True))
+    assert asked == ["scripted"]
+    asyncio.run(ask(False))
+    # Kept out after that failure, the model is skipped for the backup first, which any other request may use.
+    assert asked[1:] == ["backup", "scripted"]

@@ -401,3 +401,68 @@ def test_the_vendored_scripts_are_served_as_scripts_by_their_listed_paths(client
 @pytest.mark.parametrize("path", ["three/LICENSE", "three/../../app.html", "three/three.webgpu.js", "..%2Fpet.html"])
 def test_nothing_else_under_vendor_is_served(client, path):
     assert client.get(f"/assets/vendor/{path}").status_code == 404
+
+
+def test_a_file_of_empty_chunks_is_refused_at_its_third_with_little_memory(client):
+    # 200,000 chunks of no bytes after the header: each kept as it was read came to a tuple and a slice.
+    body = struct.pack("<II", 0, vrm.BIN_CHUNK) * 200_000
+    data = struct.pack("<4sII", b"glTF", 2, 12 + len(body)) + body
+    tracemalloc.start()
+    try:
+        assert _refused(client, data) == "model_bad_file"
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 3 * len(data), peak
+
+
+def test_zeros_an_accessor_without_a_view_asks_for_and_a_sparse_count_past_its_accessor_are_refused(client, monkeypatch):
+    monkeypatch.setattr(vrm, "MAX_BLANK", 1024)
+
+    def blank(built: dict) -> None:
+        built["accessors"].append({"componentType": 5126, "type": "MAT4", "count": 17})
+    assert _refused(client, _changed(blank)) == "model_unsupported"
+
+    def sparse(built: dict) -> None:
+        part = {"bufferView": 0, "byteOffset": 0}
+        built["accessors"].append({"componentType": 5126, "type": "SCALAR", "count": 2, "sparse": {
+            "count": 3, "indices": {**part, "componentType": 5121}, "values": part}})
+    assert _refused(client, _changed(sparse)) == "model_bad_file"
+
+
+def test_pictures_whose_pixels_as_kept_pass_the_cap_are_refused(client, monkeypatch):
+    monkeypatch.setattr(vrm, "MAX_PIXELS", 16 * 16 * 2)
+    assert _send(client, glb(*doc(pictures=[("image/png", picture())] * 2))).status_code == 200
+    assert _refused(client, glb(*doc(pictures=[("image/png", picture())] * 3))) == "model_unsupported"
+
+
+def test_a_number_too_large_to_be_one_and_a_picture_view_a_sparse_accessor_reads_are_refused(client):
+    built, laid = doc()
+    text = json.dumps(built).replace('"version": "2.0"', '"version": "2.0", "weight": 1e400')
+    assert _refused(client, glb(text=text.encode("utf-8"), laid=laid)) == "model_bad_file"
+
+    def shared(built: dict) -> None:
+        part = {"bufferView": built["images"][0]["bufferView"], "byteOffset": 0}
+        built["accessors"].append({"componentType": 5121, "type": "SCALAR", "count": 2, "sparse": {
+            "count": 1, "indices": {**part, "componentType": 5121}, "values": part}})
+    assert _refused(client, _changed(shared)) == "model_bad_file"
+
+
+def test_a_face_drawn_of_a_model_replaced_since_is_refused_and_a_swap_cut_short_is_put_back(client, workspace,
+                                                                                             monkeypatch):
+    assert _send(client, glb(*doc(meta={**META_ONE, "name": "First"}))).status_code == 200
+    first = client.get("/api/vrm/meta.json", headers=HEADERS).json()["id"]
+    assert _send(client, glb(*doc("0.x", meta={**META_ZERO, "title": "Second"}))).status_code == 200
+    late = client.post("/api/vrm/face", content=picture((320, 380)), headers={**SENT, vrm.MODEL_HEADER: first})
+    assert late.json()["error"] == "model_bad_face"
+    # Stopped between the two renames: the model is only in the folder set aside, and the next import fails to write.
+    desktop = _desktop(workspace)
+    vrm.folder(desktop).rename(desktop / "model.aside")
+
+    def write_bytes(path, data):
+        raise OSError("disk full")
+    monkeypatch.setattr(type(desktop), "write_bytes", write_bytes)
+    with pytest.raises(OSError):
+        vrm.install(desktop, glb(*doc(meta={**META_ONE, "name": "Third"})))
+    monkeypatch.undo()
+    assert client.get("/api/characters", headers=HEADERS).json()["model"]["meta"]["title"] == "Second"

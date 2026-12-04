@@ -20,6 +20,7 @@ import os
 import secrets
 import time
 
+from ..browsed import NO_ANSWER, READ_NO_ANSWER, SENT_NO_ANSWER
 from ..cardwait import WAIT_S
 from ..textproc import _WEB_DESC_CLOSE, _WEB_DESC_OPEN, _clean_prompt_source
 
@@ -148,6 +149,8 @@ _STATUS = {
                "changed, and stop.",
     "refused": "Never done.",
     "no_app": "Not done: the app's page is not there.",
+    # Sent, and the page gave no answer: it may have run (browsed._ask).
+    NO_ANSWER: SENT_NO_ANSWER,
 }
 
 
@@ -500,6 +503,9 @@ async def use_file(agent, name: str, args: dict, lookups) -> str:
     call = _call_line(name, args)
     if status != "done":
         reason, shown = _not_done(outcome or {}, status, lang)
+        if status == NO_ANSWER and op in ("read", "list", "search"):
+            # A read changed nothing: it may be made again.
+            reason = shown = READ_NO_ANSWER
         _trace(lookups, said, call, shown, status)
         return f"{name}: {reason}"
     out = outcome.get("out") or ""

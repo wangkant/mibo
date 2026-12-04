@@ -59,6 +59,24 @@ def test_stop_ends_the_turn_and_gives_the_words_back_to_the_box(app, model, brow
     assert page.errors == []
 
 
+def test_the_page_waits_for_a_reply_as_long_as_the_service_says_and_a_margin(app, model, browser):
+    page = _chat(browser, app)
+    page.page.evaluate("""() => {
+      const real = window.setTimeout;
+      window.waits = [];
+      window.setTimeout = (run, ms, ...rest) => { window.waits.push(ms); return real(run, ms, ...rest); };
+    }""")
+    model.script(hang())
+    _type(page, "Plan a week of dinners")
+    stop = page.page.locator(".chat-send.stopping")
+    stop.wait_for()
+    waits = page.page.evaluate("window.waits")
+    stop.click()
+    page.page.locator(".chat-send:not(.stopping)").wait_for()
+    assert (app.get("/api/state").json()["turnS"] + 30) * 1000 in waits
+    assert page.errors == []
+
+
 def _type(page, text: str) -> None:
     box = page.page.locator(".chat-input:visible")
     box.fill(text)

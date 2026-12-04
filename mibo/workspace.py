@@ -14,7 +14,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, channels, db, given, langs, life, recommend, settingsfile, setupform, taste, updates
+from . import __version__, channels, db, given, langs, life, recommend, settingsfile, setupform, taste, turns, updates
 from . import setup_wizard as sw
 from .character import PERSON_ACTIONS, Character, NotReady
 from .chatfinds import ChatFinds
@@ -26,9 +26,9 @@ from .pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now
 PERSON_IMPORT_MAX = 200
 # What the character shared since the person last spoke, quoted in their next message so it knows.
 SHARE_QUOTED = 5
-# Seconds a reply may take before the page stops waiting: a turn may work in the browser, waiting on
-# the person's press.
-REPLY_WITHIN_S = 900
+# Seconds past the turn's own budget (turns.budget_s) before the page process stops waiting for a reply stuck outside
+# it [own choice]: the turn's own limits come first, so it answers from what was done.
+REPLY_MARGIN_S = 15
 # Seconds a stop waits for the reply it is for to begin: the page presses stop only while a message of its own is
 # on the way, and on a slow computer the press can arrive before that message has been taken in. Shorter than the
 # page waits for the stop's answer (chat.js), so the next message cannot be the one stopped.
@@ -75,7 +75,7 @@ def chat_failure(error: BaseException) -> str:
     if isinstance(error, (AppFault, *OWN_FAULTS)):
         return "app_failed"
     # No answer in time: not the model's setup.
-    return "timeout" if isinstance(error, asyncio.TimeoutError) else "chat_failed"
+    return "timeout" if isinstance(error, (asyncio.TimeoutError, TimeoutError)) else "chat_failed"
 
 
 def _trace(item: dict) -> list[dict]:
@@ -213,9 +213,10 @@ class Workspace(ChatFinds):
                     # The update the run before began, as this start found it: the chat says it in one line.
                     "updated": updates.outcome(self.home),
                     "configured": bool(values.get("LLM_API_KEY")),
+                    # "" while nothing is chosen (no key, no address): no service is named for it.
                     "provider": known.key if known else ("other" if values.get("LLM_BASE_URL")
                                                           else "deepseek" if values.get("LLM_API_KEY")
-                                                          else sw.PROVIDERS[0].key),
+                                                          else ""),
                     "model": values.get("LLM_MODEL", ""), "baseUrl": values.get("LLM_BASE_URL", ""),
                     "name": values.get("PERSONA_NAME", ""), "lang": langs.normalize(values.get("AGENT_LANG")),
                     # What the page calls the person at it, where a name is set.
@@ -449,12 +450,18 @@ class Workspace(ChatFinds):
             return {"stopped": False}
         room, said, ended = self._replying
         said["stopping"] = why if why in ("stopped", "timeout") else "stopped"
-        stopped = self.character.stop(room.conversation)
+
+        def stop() -> bool:
+            if said["stopping"] == "timeout":
+                # The page gave up waiting: the reply says so, never that they stopped it.
+                self.character.ran_out(room.conversation)
+            return self.character.stop(room.conversation)
+        stopped = stop()
         # Pressed before the reply has reached its model call, there is nothing to cancel yet: it is asked again
         # until there is, or until the reply has ended. A slow start is waited out, so no stop is lost.
         while not stopped and not ended.is_set():
             await asyncio.sleep(0.05)
-            stopped = self.character.stop(room.conversation)
+            stopped = stop()
         if stopped:
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(ended.wait(), 10)
@@ -660,6 +667,15 @@ class Workspace(ChatFinds):
             room.save()
         return said, quotes
 
+    def turn_s(self) -> float:
+        """The seconds the page process waits for a reply, the time it waits on the person aside: the turn's own
+        budget and a margin. The page's own timer starts from it (chat.js)."""
+        from .settings import AgentSettings
+        agent = self.character.agent
+        # The running character's own; before one is built (or with a home it cannot be built for), the settings'.
+        timeout = agent.llm_timeout_s if agent is not None else AgentSettings.from_env().llm_timeout_s
+        return turns.budget_s(timeout) + REPLY_MARGIN_S
+
     async def _reply(self, room: PageChat, said: dict, quotes: list[dict], text: str, records: list[dict],
                      picked: list) -> list:
         """The character's reply to `said`, which the stop button may cancel; a failure leaves it unanswered."""
@@ -667,8 +683,10 @@ class Workspace(ChatFinds):
         try:
             # Its own line, apart from what follows it.
             words = [{"type": "text", "text": f"{text}\n" if records else text}] if text.strip() else []
-            return await asyncio.wait_for(self.character.reply(
-                room.conversation, [*quotes, *words, *self.media.parts(records)], choices=picked), REPLY_WITHIN_S)
+            # Within the turn's limit and a margin, the time it waits on the person aside, as the turn counts it.
+            return await turns.within(self.character.reply(
+                room.conversation, [*quotes, *words, *self.media.parts(records)], choices=picked),
+                lambda: self.turn_s() + self.character.away(room.conversation))
         except BaseException as error:
             self._unanswered(said, chat_failure(error), room)
             raise

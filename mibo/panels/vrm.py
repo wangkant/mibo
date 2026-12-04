@@ -22,9 +22,11 @@ import asyncio
 import hashlib
 import io
 import json
+import math
 import os
 import shutil
 import struct
+import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -40,6 +42,8 @@ BAD_FACE = "model_bad_face"
 ERRORS: frozenset[str] = frozenset({TOO_LARGE, NOT_VRM, BAD_FILE, UNSUPPORTED, BAD_PICTURE, BAD_FACE})
 # The figure key the pet and the page know it by: the person's own character's (look.CUSTOM).
 KEY = "custom"
+# The header the pet names the model with whose face it sends.
+MODEL_HEADER = "X-Mibo-Model"
 FOLDER = "model"
 # What the folder holds, and what each is served as: model/gltf-binary is GLB's registered type (glTF 2.0, GLB
 # File Format Specification, MIME type); never a type a browser would run.
@@ -54,6 +58,11 @@ MAX_PICTURES = 128
 # texture is 64 MB in the GPU uncompressed, a 2048 one 16 MB, and VRoid exports at 2048 or below by default.
 REFUSE_SIDE = 4096
 KEEP_SIDE = 2048
+# Pixels of all its pictures as kept [own choice]: 48 pictures of KEEP_SIDE square, above the 40 VRoid's largest
+# exports carry; four bytes each in the page's memory once drawn.
+MAX_PIXELS = 48 * KEEP_SIDE * KEEP_SIDE
+# Bytes of accessors that have no view, zeros the page makes [own choice]: what a file may hold itself.
+MAX_BLANK = MAX_FILE
 # The face the page draws of it, a PNG: its 320 by 380 frame (faces.js) at most twice over [own choice].
 MAX_FACE = 2 * 1024 * 1024
 FACE_SIZE = (320, 380)
@@ -118,8 +127,16 @@ def strict_json(data: bytes, error: str):
     def constant(name: str):
         raise ValueError(error)
 
+    def number(text: str) -> float:
+        # 1e400 reads as infinity, which is written back as a word no JSON parser takes.
+        value = float(text)
+        if not math.isfinite(value):
+            raise ValueError(error)
+        return value
+
     try:
-        return json.loads(data.decode("utf-8-sig"), object_pairs_hook=pairs, parse_constant=constant)
+        return json.loads(data.decode("utf-8-sig"), object_pairs_hook=pairs, parse_constant=constant,
+                          parse_float=number)
     except (UnicodeDecodeError, ValueError, RecursionError):
         raise ValueError(error) from None
 
@@ -128,6 +145,9 @@ def swap_in(desktop: Path, name: str, files: dict[str, bytes]) -> None:
     """`files` kept as the folder `name`, in place of what was there: written whole beside it first, so a write that
     fails leaves the earlier folder as it was, then swapped in by two renames."""
     target, staged, aside = desktop / name, desktop / f"{name}.new", desktop / f"{name}.aside"
+    if aside.exists() and not target.exists():
+        # A swap stopped between its two renames: the earlier folder goes back before anything is cleared.
+        os.replace(aside, target)
     for spare in (staged, aside):
         shutil.rmtree(spare, ignore_errors=True)
     staged.mkdir(parents=True)
@@ -193,11 +213,12 @@ def read_glb(data: bytes) -> tuple[dict, bytes]:
         if at + 8 > length:
             raise ValueError(BAD_FILE)
         size, kind = struct.unpack_from("<II", data, at)
-        if size % 4 or at + 8 + size > length:
+        # Refused at the third chunk's header: a file of nothing but empty chunks is millions of them.
+        if size % 4 or at + 8 + size > length or len(chunks) == 2:
             raise ValueError(BAD_FILE)
         chunks.append((kind, data[at + 8:at + 8 + size]))
         at += 8 + size
-    if not chunks or chunks[0][0] != JSON_CHUNK or len(chunks) > 2 or (len(chunks) == 2 and chunks[1][0] != BIN_CHUNK):
+    if not chunks or chunks[0][0] != JSON_CHUNK or (len(chunks) == 2 and chunks[1][0] != BIN_CHUNK):
         raise ValueError(BAD_FILE)
     if len(chunks[0][1]) > MAX_JSON:
         raise ValueError(TOO_LARGE)
@@ -255,6 +276,7 @@ def check(doc: dict, chunk: bytes) -> None:
     # bytes again and again would otherwise make it copy far more than the file holds.
     if sum(view["byteLength"] for view in views) > len(chunk):
         raise ValueError(BAD_FILE)
+    blank = 0
     for accessor in _list(doc, "accessors"):
         component = COMPONENT_BYTES.get(accessor.get("componentType"))
         components = TYPE_COMPONENTS.get(accessor.get("type"))
@@ -267,9 +289,15 @@ def check(doc: dict, chunk: bytes) -> None:
             stride = view.get("byteStride", element)
             if stride < element or _whole(accessor.get("byteOffset", 0)) + stride * (count - 1) + element > view["byteLength"]:
                 raise ValueError(BAD_FILE)
+        else:
+            # An accessor with no view is that many zeros in the page's memory (glTF 2.0, Accessors), which the
+            # file's size does not bound.
+            blank += count * component * components
+            if blank > MAX_BLANK:
+                raise ValueError(UNSUPPORTED)
         sparse = accessor.get("sparse")
         if sparse is not None:
-            _sparse(sparse, views, component * components)
+            _sparse(sparse, views, component * components, count)
     pictures = _list(doc, "images")
     if len(pictures) > MAX_PICTURES:
         raise ValueError(UNSUPPORTED)
@@ -279,11 +307,12 @@ def check(doc: dict, chunk: bytes) -> None:
         _whole(picture.get("bufferView"), 0, len(views) - 1)
 
 
-def _sparse(sparse, views: list, element: int) -> None:
-    """A sparse accessor's indices and values inside their views."""
+def _sparse(sparse, views: list, element: int, most: int) -> None:
+    """A sparse accessor's indices and values inside their views, no more of them than the accessor's `most`
+    elements (glTF 2.0, Sparse Accessors)."""
     if not isinstance(sparse, dict) or not all(isinstance(sparse.get(key), dict) for key in ("indices", "values")):
         raise ValueError(BAD_FILE)
-    count = _whole(sparse.get("count"), 1)
+    count = _whole(sparse.get("count"), 1, most)
     for part, size in ((sparse["indices"], COMPONENT_BYTES.get(sparse["indices"].get("componentType"))),
                        (sparse["values"], element)):
         if part is sparse["indices"] and part.get("componentType") not in (5121, 5123, 5125):
@@ -295,8 +324,9 @@ def _sparse(sparse, views: list, element: int) -> None:
 
 # ---- the pictures inside
 
-def read_picture(data: bytes, kind: str) -> bytes:
-    """A picture inside the file decoded as the type it says it is, at most KEEP_SIDE a side, and written again."""
+def read_picture(data: bytes, kind: str) -> tuple[bytes, int]:
+    """A picture inside the file decoded as the type it says it is, at most KEEP_SIDE a side, and written again;
+    with its pixels as kept."""
     from PIL import Image
     try:
         source = Image.open(io.BytesIO(data), formats=(kind,))
@@ -316,7 +346,7 @@ def read_picture(data: bytes, kind: str) -> bytes:
     out = io.BytesIO()
     # [own choice] JPEG at quality 95, near what it was; PNG is lossless.
     picture.save(out, kind, **({"quality": 95} if kind == "JPEG" else {}))
-    return out.getvalue()
+    return out.getvalue(), picture.size[0] * picture.size[1]
 
 
 def rewrite(doc: dict, chunk: bytes) -> bytes:
@@ -328,15 +358,22 @@ def rewrite(doc: dict, chunk: bytes) -> bytes:
     pictured: dict[int, str] = {}
     for picture in doc.get("images", []):
         pictured.setdefault(picture["bufferView"], PICTURE_TYPES[picture["mimeType"]])
-    # A view a picture is in is the picture's alone: nothing else reads those bytes.
-    if any(accessor.get("bufferView") in pictured for accessor in doc.get("accessors", [])):
+    # A view a picture is in is the picture's alone: nothing else reads those bytes, a sparse accessor's indices
+    # and values neither.
+    read = [accessor.get("bufferView") for accessor in doc.get("accessors", [])] + [
+        accessor["sparse"][part].get("bufferView") for accessor in doc.get("accessors", [])
+        if "sparse" in accessor for part in ("indices", "values")]
+    if any(view in pictured for view in read):
         raise ValueError(BAD_FILE)
-    laid = bytearray()
+    laid, pixels = bytearray(), 0
     for index, view in enumerate(views):
         start = view.get("byteOffset", 0)
         data = chunk[start:start + view["byteLength"]]
         if index in pictured:
-            data = read_picture(data, pictured[index])
+            data, drawn = read_picture(data, pictured[index])
+            pixels += drawn
+            if pixels > MAX_PIXELS:
+                raise ValueError(UNSUPPORTED)
         laid.extend(b"\0" * ((start - len(laid)) % 4))
         if len(laid) + len(data) > MAX_FILE:
             raise ValueError(TOO_LARGE)
@@ -351,6 +388,8 @@ def rewrite(doc: dict, chunk: bytes) -> bytes:
     body = struct.pack("<II", len(text), JSON_CHUNK) + text
     if views:
         body += struct.pack("<II", len(laid), BIN_CHUNK) + laid
+    if 12 + len(body) > MAX_FILE:
+        raise ValueError(TOO_LARGE)
     return struct.pack("<III", MAGIC, 2, 12 + len(body)) + body
 
 
@@ -413,6 +452,10 @@ def read_meta(doc: dict) -> dict:
 
 # ---- kept
 
+# One change to the kept model at a time: two imports share the folders swap_in stages in.
+_CHANGING = threading.Lock()
+
+
 def install(desktop: Path, data: bytes) -> None:
     """Read the file, and keep what passed in place of any model imported before; its face is drawn again."""
     doc, chunk = read_glb(data)
@@ -421,13 +464,17 @@ def install(desktop: Path, data: bytes) -> None:
     # Which file it is, for the pet to know a model it could not draw from one imported since.
     meta = {"id": hashlib.sha256(written).hexdigest()[:16], **read_meta(doc)}
     files = {"model.vrm": written, "meta.json": json.dumps(meta, ensure_ascii=False).encode("utf-8")}
-    swap_in(desktop, FOLDER, files)
+    with _CHANGING:
+        swap_in(desktop, FOLDER, files)
 
 
-def keep_face(desktop: Path, data: bytes) -> None:
-    """The face the page drew of the kept model: a PNG of its frame, decoded and written again as WebP."""
+def keep_face(desktop: Path, data: bytes, of: str = "") -> None:
+    """The face the page drew of the kept model: a PNG of its frame, decoded and written again as WebP. `of`: the
+    id of the model it was drawn of, when the page says; a face of a model replaced since is refused."""
     from PIL import Image
     if not present(desktop):
+        raise ValueError(BAD_FACE)
+    if of and json.loads((folder(desktop) / "meta.json").read_text(encoding="utf-8")).get("id") != of:
         raise ValueError(BAD_FACE)
     if len(data) > MAX_FACE:
         raise ValueError(BAD_FACE)
@@ -444,13 +491,15 @@ def keep_face(desktop: Path, data: bytes) -> None:
             raise ValueError(BAD_FACE) from None
     out = io.BytesIO()
     picture.resize(FACE_SIZE, Image.Resampling.LANCZOS).save(out, "WEBP", lossless=True)
-    staged = folder(desktop) / "face.webp.new"
-    staged.write_bytes(out.getvalue())
-    os.replace(staged, folder(desktop) / "face.webp")
+    with _CHANGING:
+        staged = folder(desktop) / "face.webp.new"
+        staged.write_bytes(out.getvalue())
+        os.replace(staged, folder(desktop) / "face.webp")
 
 
 def remove(desktop: Path) -> None:
-    shutil.rmtree(folder(desktop), ignore_errors=True)
+    with _CHANGING:
+        shutil.rmtree(folder(desktop), ignore_errors=True)
 
 
 def mount(app, workspace, body) -> None:
@@ -481,7 +530,7 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/vrm/face")
     async def model_face(request: Request):
         raw = await read_upload(request, MAX_FACE, BAD_FACE)
-        await asyncio.to_thread(keep_face, desktop, raw)
+        await asyncio.to_thread(keep_face, desktop, raw, request.headers.get(MODEL_HEADER, ""))
         return {"ok": True}
 
     @app.get("/api/vrm/{name}")

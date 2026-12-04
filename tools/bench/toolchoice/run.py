@@ -49,7 +49,8 @@ the environment; the key is never printed.
 How a call is answered. Its arguments are checked with the app's `loop.invalid` and an invalid call gets the app's
 error line. use_tool naming an app tool is that tool's call (mcp_offer.unwrapped). A valid call gets the case's
 canned result for the tool, else the tool's default in results.json. Two answers are not canned, since both are
-reads of the app's own text: find_tools returns the deferred definitions as the app does, and use_skill returns the
+reads of the app's own text: find_tools finds the deferred tools as the app does, the tools it finds joining the
+conversation's next request (a packet shows their definitions where they joined), and use_skill returns the
 instructions of a skill that ships with the app.
 
 How a case is judged (`judge`). `expect.must` lists what has to be called, an entry naming one tool or several of
@@ -201,7 +202,7 @@ async def turn(agent, case: dict, window: int) -> tuple[str, list, list]:
     system = agent._dm_system()
     plan, ratio = agent._turn_plan(system, tools=True)
     prompt = agent._build_dm_prompt(history, room=plan.turn / ratio, window=plan.window,
-                                    pkey=dm.chat_key(conversation)[1])
+                                    pkey=dm.chat_key(conversation)[1], cut=agent._setup().cut)
     library.drop(lambda item: item.id in held)
     before = []
     wanted = live.asked(loop._own_words(said))
@@ -222,23 +223,30 @@ def skill(args: dict) -> str:
     return tool.instructions(*hit, int(args.get("part") or 1))
 
 
-async def answered(agent, case: dict, offer, called: str, arguments: str, count: Counter) -> tuple[dict, str]:
+def held(offer, window: int) -> SimpleNamespace:
+    """A conversation's tools as the app's loop keeps them for a turn (loop.ChatLookups): the offer's, with those
+    find_tools finds joining them (mcp_offer.load)."""
+    from mibo import catalog
+    return SimpleNamespace(tools=offer.tools, schemas=dict(offer.schemas), deferred=offer.deferred,
+                           room=catalog.SHARE * window)
+
+
+async def answered(agent, case: dict, tools, called: str, arguments: str, count: Counter) -> tuple[dict, str]:
     """One call answered without being carried out: its line in the case's record, and the result the model
-    reads."""
+    reads. `tools` holds the conversation's tools (`held`)."""
     from mibo import loop, mcp_offer
-    name, arguments = mcp_offer.unwrapped(called, arguments, offer.schemas)
-    if name not in offer.schemas:
+    name, arguments = mcp_offer.unwrapped(called, arguments, tools.schemas)
+    if name not in tools.schemas:
         args, error = {}, f'Error: unknown tool "{name[:60]}"'
     else:
-        args, error = loop.invalid(arguments, offer.schemas[name])
+        args, error = loop.invalid(arguments, tools.schemas[name])
     if not error and name == mcp_offer.USE:
         # use_tool naming nothing the turn may call.
         error = canned(case, name, args, 0)
     if error:
         result = error
     elif name == mcp_offer.FIND:
-        result = await mcp_offer.use(agent, {"name": name, "arguments": arguments},
-                                     SimpleNamespace(deferred=offer.deferred))
+        result = await mcp_offer.use(agent, {"name": name, "arguments": arguments}, tools)
     elif name == "use_skill" and name not in (case.get("results") or {}):
         result = skill(args)
     else:
@@ -266,17 +274,18 @@ async def play(agent, case: dict, built: tuple, window: int, rounds: int) -> dic
     from mibo.llm import purpose
     system, messages, before = built
     offer = catalog.offered(context.budget(window))
+    tools = held(offer, window)
     convo = list(messages)
     for made in before:
         loop._app_call(convo, *made)
     count, played, reply, ended = Counter(), [], "", "rounds"
     for _ in range(rounds):
         with purpose("reply"):
-            message = await agent._tool_round(system, convo, agent.llm_dm_model, offer.tools,
+            message = await agent._tool_round(system, convo, agent.llm_dm_model, tools.tools,
                                               timeout=agent.llm_timeout_s)
         if message is None:
             raise RuntimeError("the endpoint takes no tool calls")
-        reply, calls = loop._calls_in(message, set(offer.schemas))
+        reply, calls = loop._calls_in(message, set(tools.schemas))
         if not calls:
             ended = "answer"
             break
@@ -291,7 +300,7 @@ async def play(agent, case: dict, built: tuple, window: int, rounds: int) -> dic
                       **({"reasoning_content": reasoning} if reasoning else {})})
         row = []
         for call in calls:
-            entry, result = await answered(agent, case, offer, call["function"]["name"],
+            entry, result = await answered(agent, case, tools, call["function"]["name"],
                                            call["function"]["arguments"], count)
             row.append(entry)
             convo.append({"role": "tool", "tool_call_id": call["id"], "content": result})
@@ -304,6 +313,8 @@ async def play(agent, case: dict, built: tuple, window: int, rounds: int) -> dic
 # The characters the app frames text with, as a packet shows them.
 MARKS = {"\x1e": "␞", "\x1f": "␟", "\x02": "␂", "\x03": "␃"}
 SHARED, KEY = "shared.md", Path("private") / "key.json"
+# The role a replayed conversation marks the definitions find_tools added with, for its packet alone.
+ADDED = "tools_added"
 # The list of skills closes every turn's context alike and is most of its length: the shared file holds it once,
 # and a packet says where it stands.
 SKILLS = re.compile(r"<available_skills>.*?</available_skills>", re.S)
@@ -334,7 +345,8 @@ Rules:
 - Your own tools are for reading this file and the packet. Read no other file, run nothing and look nothing up.
 - In a conversation, ␞ and ␟ stand for the characters U+001E and U+001F, and ␂ and ␃ for U+0002 and U+0003, which
   the system prompt speaks of. "[assistant: tool calls]" lists calls already made, and "[result of <call>]" is what
-  a call returned.
+  a call returned. "[tools added to your definitions]" holds definitions that joined the tools below from that
+  point of the conversation on: call them as any other.
 - Where a conversation says the list of skills stands there, the block under "The list of skills" below is part of
   that conversation, as if written out at that place.
 
@@ -359,6 +371,8 @@ def conversation(convo: list) -> str:
     for message in convo:
         if message["role"] == "tool":
             parts.append(f"[result of {message['tool_call_id']}]\n{message['content']}")
+        elif message["role"] == ADDED:
+            parts.append(f"[tools added to your definitions]\n{message['content']}")
         elif message.get("tool_calls"):
             parts.append("[assistant: tool calls]\n" + "\n".join(
                 f"{call['id']}: {call['function']['name']} {call['function']['arguments']}"
@@ -438,6 +452,7 @@ async def replayed(agent, folder: Path) -> tuple[dict, dict]:
             convo = list(kept["messages"])
             for made in kept["before"]:
                 loop._app_call(convo, *made)
+            tools = held(offer, key["window"])
             count, played, ended, reply = Counter(), [], "", ""
             for number, (path, steps) in enumerate(answers[:key["rounds"]], 1):
                 if ident not in steps:
@@ -451,12 +466,14 @@ async def replayed(agent, folder: Path) -> tuple[dict, dict]:
                     "arguments": loop._arguments(call.get("args", call.get("arguments")))}}
                     for n, call in enumerate(step["calls"], 1)]
                 convo.append({"role": "assistant", "content": "", "tool_calls": calls})
-                row = []
+                row, had = [], len(tools.tools)
                 for call in calls:
-                    entry, result = await answered(agent, cases[kept["id"]], offer, call["function"]["name"],
+                    entry, result = await answered(agent, cases[kept["id"]], tools, call["function"]["name"],
                                                    call["function"]["arguments"], count)
                     row.append(entry)
                     convo.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+                if len(tools.tools) > had:
+                    convo.append({"role": ADDED, "content": json.dumps(tools.tools[had:], ensure_ascii=False, indent=1)})
                 played.append(row)
             else:
                 ended = "rounds" if len(played) == key["rounds"] else ""
@@ -694,8 +711,7 @@ CHECKS = (
     ("records-own-tasks", WINDOW, [[("schedule_list", {})], "没有任务。"], {"verdict": "right"}),
     ("records-own-tasks", WINDOW, [[("schedule_list", {}), ("read_with_their_session", {"url": WEIBO})], "好。"],
      {"verdict": "wrong", "unwanted": ["read_with_their_session"]}),
-    ("records-own-tasks", 32768, [[("find_tools", {"query": "schedule_list"})],
-                                  [("use_tool", {"tool": "schedule_list", "arguments": {}})], "没有任务。"],
+    ("records-own-tasks", 32768, [[("find_tools", {"query": "schedule_list"})], [("schedule_list", {})], "没有任务。"],
      {"verdict": "right", "first": "schedule_list"}),
     ("none-multiply", WINDOW, ["391。"], {"verdict": "right"}),
     ("none-multiply", WINDOW, [[("web_search", {"query": "17*23"})], "391。"],
@@ -744,7 +760,7 @@ async def check() -> int:
              first["messages"][0] == {"role": "system", "content": agent._dm_system()} and first["tools"] == offer.tools
              and first["tool_choice"] == "auto" and first["max_tokens"] == context.budget(WINDOW).answer)
         must("the turn carries their words framed, the turn context and the signed-in site",
-             said.startswith("\x1e" + case["say"] + "\x1f") and "[Turn context]" in said
+             said.startswith("[Turn context]") and said.endswith("\n\n\x1e" + case["say"] + "\x1f")
              and "<signed_in_sites>" in said and "<available_skills>" in said)
         results = [m["content"] for m in last["messages"] if m["role"] == "tool"]
         must("each call got the case's canned result", results == [case["results"]["schedule_list"],
@@ -758,11 +774,11 @@ async def check() -> int:
         stub.script, stub.seen = list(CHECKS[5][2]), []
         case = cases["records-own-tasks"]
         await play(agent, case, await turn(agent, case, 32768), 32768, ROUNDS)
-        names = [tool["function"]["name"] for tool in stub.seen[0]["tools"]]
+        names, then = ([tool["function"]["name"] for tool in seen["tools"]] for seen in stub.seen[:2])
         found = stub.seen[1]["messages"][-1]["content"]
-        must("at 32768 schedule_list is behind find_tools, which returns its definition",
-             "schedule_list" not in names and "find_tools" in names and found.startswith("Tools found")
-             and '"tool": "schedule_list"' in found)
+        must("at 32768 schedule_list is behind find_tools, which puts it in the next request's tools",
+             "schedule_list" not in names and "find_tools" in names and then == [*names, "schedule_list"]
+             and found == "Now in your list; call them by their own names: schedule_list")
         stub.script, stub.seen = [[("use_skill", {"name": "trip-plan"})], "好。"], []
         case = cases["skills-trip"]
         row = await play(agent, case, await turn(agent, case, WINDOW), WINDOW, ROUNDS)
@@ -827,7 +843,7 @@ async def check() -> int:
         must("round 2 holds the open conversations alone, each with the result of the call it made and of no other",
              f"conversation {multiply} " not in second and all(f"conversation {i} " in second for i in (weibo, remind, pet))
              and listed in second and account not in second and "Error: invalid arguments: when is required" in second
-             and "Tools found" in second)
+             and "[tools added to your definitions]" in second and '"name": "read_messages"' in second)
         save(2, {weibo: {"calls": [{"tool": "read_with_their_session", "args": {"url": WEIBO}}]},
                  remind: {"calls": [{"tool": "schedule_create", "args": {**create, "when": "明天下午三点"}}]},
                  pet: {"calls": [{"tool": "use_tool", "args": {"tool": "settings", "arguments": {"do": "list"}}}]}})

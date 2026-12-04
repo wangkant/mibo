@@ -116,9 +116,12 @@ async def test_lines_that_match_say_how_many_matched_and_how_many_were_given() -
     assert counts and int(counts.group(1)) == 400 and 0 < int(counts.group(2)) < 400
 
 
-async def test_a_section_the_model_names_is_read_whole() -> None:
+@pytest.mark.parametrize("written", [str, lambda n: n, lambda n: f"§{n}"], ids=["digits", "number", "marked"])
+async def test_a_section_the_model_names_is_read_whole(written) -> None:
     number = int(re.search(r"§(\d+) 第50章", pagetext.give(REPORT, "东城分馆", 3000)[0]).group(1))
-    model = Model({"answer": "", "found": "no", "section": number, "look_for": ""}, {"answer": "2015年", "found": "yes"})
+    # As a number, its digits, or as the outline marks it.
+    model = Model({"answer": "", "found": "no", "section": written(number), "look_for": ""},
+                  {"answer": "2015年", "found": "yes"})
     got = await pagetext.answer(model, "图书馆在哪一年做了改变", REPORT, 3000)
     assert got["calls"] == 2 and f"§{number}" in got["read"]
     assert model.sent[1][1].count("第50季度") == 12 and "第51季度" not in model.sent[1][1]

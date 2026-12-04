@@ -11,7 +11,7 @@ once a week. A line the owner edits is pinned and kept verbatim; a "not this"
 they write becomes a hard rule.
 
 What the person says in the chat about their tastes acts at once, in code, with
-their words kept: a dislike is a rule (`dislike`), a like a prior and a walk
+their words kept: a dislike is a rule (`dislike`; of a kind of source, `dislike_sources`), a like a prior and a walk
 word (`like`), a wish for short or for one form a term on length and kind
 (`form`), and how they want to be treated a pinned "manner" line (`manner`)
 that the pick, the pet's remarks and the judge read. A like said
@@ -31,7 +31,7 @@ import time
 from datetime import date
 from pathlib import Path
 
-from . import drafting, langs, situation
+from . import drafting, langs, person, situation
 from . import setup_wizard as sw
 from .llm import _call_purpose, purpose
 from .storage import atomic_write_text
@@ -137,7 +137,44 @@ def avoided(runtime: Path) -> list[str]:
 
 
 def hidden_sources(runtime: Path) -> set[str]:
-    return {r["key"] for r in load(runtime, False)["rules"] if r.get("kind") == "hide_source"}
+    """The catalogue sources the person said they do not want: by name, and each one a kind of source they said
+    they do not want marks (`in_class`). The ranking gives each the hidden source's prior (taste.Priors)."""
+    rules = load(runtime, False)["rules"]
+    named = {r["key"] for r in rules if r.get("kind") == "hide_source"}
+    return named.union(*(in_class(r.get("key")) for r in rules if r.get("kind") == "source_class"))
+
+
+# A kind of source (person.SOURCE_CLASSES) by what the catalogue holds of each source (sources/base.Source): its
+# group, as the catalogue files it, and the platform it reads (platforms.py, "the mainstream platforms the app
+# knows"). "other" names none: the catalogue has no size, reach or kind of publisher to tell a class by, so a dislike of
+# small sites or of blogs is kept and acts on nothing ([own choice] the three; the groups tech, science and culture are
+# subjects, which topics hold, and the group video is what a dislike of videos already acts on, `form`).
+IN_CLASS = {"news": lambda s: s.group == "news", "community": lambda s: s.group == "community",
+            "platforms": lambda s: bool(s.platform)}
+CLASS_NAMES = {"news": "news outlets", "community": "forums and communities",
+               "platforms": "the large platforms (Bilibili, YouTube, Zhihu and the like)"}
+
+
+def in_class(name) -> set[str]:
+    """The keys of the public catalogue sources the kind of source `name` marks; none for one it cannot tell. The
+    person's own feeds are theirs and never in it."""
+    test = IN_CLASS.get(name)
+    if test is None:
+        return set()
+    from .sources import catalog
+    return {key for key, source in catalog.all_sources([]).items() if test(source)}
+
+
+def class_applied(name: str) -> str:
+    """What a kept dislike of the kind of source `name` does to the recommendations, as the reply model reads it."""
+    count = len(in_class(name))
+    if count:
+        return (f" Recommendations: applied now. The {count} sources the app reads that are {CLASS_NAMES[name]} come "
+                "far less; a find from anywhere else (a walk, a feed of their own) is not marked so and stays as it was.")
+    # Their words are in `told`, which every judging and picking of a find reads first (roam.knowing).
+    return (" Recommendations: counted from now. Their words are read each time a find is judged or picked, so finds of "
+            "that kind come less; one may still come, since the app's own list of sources has no such kind to mark. "
+            "Tell them fewer, not none.")
 
 
 # ------------------------------------------------- what the person said in chat --
@@ -249,6 +286,19 @@ def dislike(runtime: Path, what: str, about: str, now: float, *, words: str = ""
     # Nor a walk word inside it: walking for "动漫" brings back the 动漫解说 they said no to.
     state["walk_words"] = [w for w in state.get("walk_words") or []
                            if key not in str(w).casefold() and str(w).casefold() not in key]
+    _said(runtime, state, now)
+
+
+def dislike_sources(runtime: Path, name: str, now: float, *, words: str = "") -> None:
+    """A kind of source the person said they do not want (`name`, one of person.SOURCE_CLASSES), kept as a rule of
+    its own with their words, apart from a named source and a topic: the ranking reads it at once on every source the
+    kind marks (`hidden_sources`), and on none for one the catalogue cannot tell. A topic rule an earlier version
+    made of the same words stays as it was."""
+    rule = {"kind": "source_class", "key": name, "by": "chat", "words": _clip(words), "at": now}
+    state = _state(runtime)
+    # The same words under another kind before: the kind is replaced, not added to.
+    state["rules"] = ([r for r in state.get("rules") or [] if not (
+        r.get("kind") == "source_class" and r.get("words") == rule["words"])] + [rule])[-RULES_MAX:]
     _said(runtime, state, now)
 
 
@@ -373,6 +423,9 @@ def told(runtime: Path) -> list[str]:
         elif rule.get("kind") == "hide_source" and rule.get("by") == "chat":
             names = names or {k: s.name[0] for k, s in readable_sources(runtime).items()}
             lines.append(f"Does not want things from {names.get(rule['key'], rule['key'])}")
+        elif rule.get("kind") == "source_class":
+            lines.append(f"Does not want things from {CLASS_NAMES.get(rule.get('key'), 'a kind of source')}"
+                         + (f" (their words: {rule['words']})" if rule.get("words") else ""))
     shape = known["form"]
     wants = [w for w in ({True: "short things", False: "longer things"}.get(shape.get("short"), ""),
                          {"video": "videos", "text": "things to read"}.get(shape.get("kind"), "")) if w]
@@ -825,7 +878,8 @@ def _edit_rules(state: dict, current: dict, payload: dict) -> None:
         rules = payload["rules"]
         _check(isinstance(rules, list) and all(
             isinstance(r, dict) and ((r.get("kind") == "hide_source" and isinstance(r.get("key"), str))
-                                     or (r.get("kind") == "topic" and isinstance(r.get("topic"), str)))
+                                     or (r.get("kind") == "topic" and isinstance(r.get("topic"), str))
+                                     or (r.get("kind") == "source_class" and r.get("key") in person.SOURCE_CLASSES))
             for r in rules))
         # A rule already there keeps who made it, so removing one rule does not make the rewrite's rules the owner's.
         before = {(r.get("kind"), r.get("key"), r.get("topic")): r for r in current["rules"]}

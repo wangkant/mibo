@@ -52,10 +52,11 @@ def test_the_switch_off_is_spelled_as_each_service_takes_it():
     # A model with efforts and no switch is lowered by the effort the catalogue gives (modelcatalog.lowest_effort).
     assert thinking_off({"model": "m"}, "https://api.openai.com/v1", False, "none") == {
         "model": "m", "reasoning_effort": "none"}
-    # OpenRouter ignores `thinking` rather than refusing it, so it gets its own switch, whatever is known.
+    # OpenRouter ignores `thinking` rather than refusing it, so it gets its own switch, whatever is known: the
+    # effort "none" its reasoning page documents.
     for known in (None, True, False):
         assert thinking_off({"model": "m"}, "https://openrouter.ai/api/v1", known, "none") == {
-            "model": "m", "reasoning": {"enabled": False}}
+            "model": "m", "reasoning": {"effort": "none"}}
     # A vendor/model name on another host (a gateway or pass-through in front of OpenRouter, which ignores
     # `thinking`) gets the router's switch as well.
     assert thinking_off({"model": "deepseek/deepseek-v4.1-flash"}, "http://127.0.0.1:4000/v1", None) == {

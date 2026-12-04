@@ -43,6 +43,7 @@ def main() -> None:
     from mibo import context, paths, turnctx, welcome
     from mibo.dm import chat_key
     from mibo.prompt import _CHECKPOINT_OPEN, _TURN_CONTEXT_OPEN
+    from mibo.textproc import _USER_DATA_OPEN
 
     paths.use_home(home)
     token = secrets.token_hex(16)
@@ -75,11 +76,13 @@ def main() -> None:
         row = last_reply()
         agent = workspace.character.agent
         pkey = chat_key(workspace._main.conversation)[1]
-        plan = agent._turn_plan(agent._dm_system(), tools=True)[0]
+        setup = agent._setup()
+        plan = setup.plan
         users = [m["content"] for m in row["body"]["messages"] if m.get("role") == "user"]
-        # Without the lists modules add (skills, open places), which come last and are not charged to the share.
-        held = users[-1][users[-1].index(_TURN_CONTEXT_OPEN):].removesuffix(
-            "".join(f"\n\n{line}" for line in turnctx.lines("", pkey, plan.window)))
+        # The turn context comes before their words; without the lists modules add (skills, open places), which
+        # come last in it and are not charged to the share.
+        held = users[-1][users[-1].index(_TURN_CONTEXT_OPEN):users[-1].index(_USER_DATA_OPEN)].removesuffix(
+            "\n\n").removesuffix("".join(f"\n\n{line}" for line in turnctx.lines("", pkey, plan.window, setup.cut)))
         ratio = agent._chat_requests[pkey]["ratio"]
         sent = "".join(str(m.get("content") or "") for m in row["body"]["messages"])
         print(json.dumps({

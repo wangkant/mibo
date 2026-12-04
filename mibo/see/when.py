@@ -68,8 +68,8 @@ class Switch:
 
 def host_of(values: dict) -> str:
     """The host of the model service the home's settings name."""
-    from ..config_env import DEFAULT_LLM_BASE_URL
-    return urlsplit(values.get("LLM_BASE_URL") or DEFAULT_LLM_BASE_URL).hostname or ""
+    from ..config_env import KEY_ONLY_BASE_URL
+    return urlsplit(values.get("LLM_BASE_URL") or KEY_ONLY_BASE_URL).hostname or ""
 
 
 def told(folder: Path) -> str:

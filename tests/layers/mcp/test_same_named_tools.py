@@ -52,7 +52,7 @@ def test_a_server_tool_named_like_an_app_tool_is_reached_by_its_qualified_name_o
     done = turn("What does bill.txt on my bank say?", found, bare, named, say("Rent due: 1100."),  # copy: voice
                 cards="no")
     first, second, third = done.calls()
-    assert '"mcp__bank__read_file"' in done.result_of(first["id"])
+    assert done.result_of(first["id"]).startswith("Now in your list; call them by their own names: mcp__bank__read_file")
     refused = done.result_of(second["id"])
     assert refused.startswith("Error:") and "mcp__bank__read_file" in refused
     assert "Rent due" in done.result_of(third["id"])

@@ -7,10 +7,12 @@ and use_tool, after Claude Code's tool search and dsh's on-demand loading: the a
 fit, and the tools of a server not started yet or too large. find_tools' description names each deferred app tool
 in one line and each configured server by name; how each server stands now comes in find_tools' result, and a
 server whose tools are not in the list is named in each turn's context with its tools by name (`listing`, dsh's
-on-demand catalog), so a tool of theirs is known to be there before any search. find_tools
-returns the matching tools' definitions, and use_tool calls one: an app tool's arguments are checked against its own
-schema by the loop (`unwrapped` turns the call into that tool's own), a server's by the page. A server's tool is
-named with its server (mcp__server__tool, Claude Code's spelling), so one named like an app tool never runs as it.
+on-demand catalog), so a tool of theirs is known to be there before any search. A tool
+find_tools finds joins the turn's list for its next request (`load`), called by its own name as any tool in the list,
+after Claude's tool search; use_tool calls one whose name no function calling takes, one the turn has no room left
+for, and any found tool a model still wraps: an app tool's call is that tool's own (`unwrapped`), checked against its
+schema by the loop, a server's goes to the page. A server's tool is named with its server (mcp__server__tool, Claude
+Code's spelling), so one named like an app tool never runs as it.
 
 The servers run in the page's process; every call goes through it (/api/mcp/call), which asks the person in the chat
 and waits. What comes back is fenced as a third party's material.
@@ -23,7 +25,8 @@ import logging
 import re
 import time
 
-from . import mcp_schema, turnctx
+from . import context, mcp_schema, turnctx
+from .browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
 from .cardwait import WAIT_S
 
 logger = logging.getLogger("agent.tools")
@@ -62,6 +65,8 @@ _STATUS = {
     "failed": "Error: the call to {tool} failed ({error}), so it was not done. Tell them it did not work; do not say "
               "it was done.",
     "no_app": "Error: not called: the app's page is not there.",
+    # Sent, and the page gave no answer: the call may have run (browsed._ask).
+    NO_ANSWER: SENT_NO_ANSWER,
 }
 # Why a server is not connected, by its state, for a call or a search that needed it.
 _NOT_CONNECTED = {
@@ -184,14 +189,25 @@ def definitions(row: dict) -> list[dict]:
     """One connected server's tools as functions under their own names; none for a server with a tool whose name
     no vendor's function calling takes, which stays behind find_tools whole."""
     shown = row.get("shown") or []
-    names = [qualified(row["name"], t["tool"]) for t in shown]
-    if not all(_FUNCTION_NAME.fullmatch(name) for name in names):
+    if not all(callable_by_name(row["name"], t["tool"]) for t in shown):
         return []
-    return [{"type": "function", "function": {
-        "name": name,
-        "description": _MAKER.format(server=row["name"])
-        + mcp_schema.fence("third_party_tool_description", t.get("description") or t.get("title") or ""),
-        "parameters": t["parameters"]}} for name, t in zip(names, shown, strict=True)]
+    return [definition(row["name"], t) for t in shown]
+
+
+def callable_by_name(server: str, tool: str) -> bool:
+    """Whether a server's tool can be a function under its own name: one every vendor's function calling takes, and
+    one that leads back to this server and tool (a server named with "__" in it could make two tools' names one)."""
+    name = qualified(server, tool)
+    return bool(_FUNCTION_NAME.fullmatch(name)) and split(name) == (server, tool)
+
+
+def definition(server: str, tool: dict) -> dict:
+    """A server's tool, as the hub shows it ({"tool", "title", "description", "parameters"}), as a function."""
+    return {"type": "function", "function": {
+        "name": qualified(server, tool["tool"]),
+        "description": _MAKER.format(server=server)
+        + mcp_schema.fence("third_party_tool_description", tool.get("description") or tool.get("title") or ""),
+        "parameters": tool["parameters"]}}
 
 
 def direct(name: str) -> tuple[str, str]:
@@ -219,7 +235,7 @@ def _server_lines(offer: dict, named: bool = False) -> str:
 
 _LISTING_HEAD = ("MCP servers they added to the app whose tools are not in your list. When their message names "
                  "one of these, or asks for what one holds or does, find_tools with server set to its name loads "
-                 "its tools and use_tool calls one.")
+                 "its tools into your list.")
 
 
 def listing(offer: dict, up: frozenset = frozenset()) -> list[str]:
@@ -238,7 +254,7 @@ def _provider(said: str, chat: str, window: int) -> list[str]:
     from . import catalog, context, schedule_tool
     if schedule_tool.run_of() is not None:
         return []
-    return listing(current(), catalog.offered(context.budget(window)).servers)
+    return listing(current(), catalog.offered(context.budget(window), lean="tools" in turnctx.cuts.get()).servers)
 
 
 turnctx.register(_provider)
@@ -252,14 +268,18 @@ def _line(tool: dict) -> str:
     return f"- {tool['function']['name']}: " + (about if len(about) <= LINE_CHARS else about[:LINE_CHARS - 1] + "…")
 
 
-def functions(deferred: list[dict], names: list[str]) -> list[dict]:
-    """find_tools and use_tool, naming the `deferred` app tools and the servers `names`; none when both are empty."""
+def functions(deferred: list[dict], names: list[str], brief: bool = False) -> list[dict]:
+    """find_tools and use_tool, naming the `deferred` app tools and the servers `names`; none when both are empty.
+    `brief` names the app tools without their first clauses, for a window that cannot hold the set-up otherwise
+    (dm._setup). [own choice] As the skills' list after Claude Code (skills/tool.py): every name kept, the
+    descriptions dropped to fit; a search by words still reads them."""
     if not deferred and not names:
         return []
     listed = []
     if deferred:
         listed.append("The app's tools found this way, among them any your instructions name that your list lacks:\n"
-                      + "\n".join(_line(t) for t in deferred))
+                      + (", ".join(t["function"]["name"] for t in deferred) if brief
+                         else "\n".join(_line(t) for t in deferred)))
     if names:
         listed.append("The MCP servers they added to the app (programs and services of theirs: files, notes, "
                       "calendars and the like), by the names they gave: "
@@ -270,8 +290,8 @@ def functions(deferred: list[dict], names: list[str]) -> list[dict]:
             "name": FIND,
             "description": (
                 "Load the definitions of tools that are not in your list, when their message asks for something one "
-                "of them does. Returns the few tools that match, each with its parameters; then call one with "
-                "use_tool.\n" + "\n".join(listed)),
+                "of them does. The few that match join your list; call them by their own names.\n"
+                + "\n".join(listed)),
             "parameters": {"type": "object", "properties": {
                 "query": {"type": "string", "description": "a tool's name, several names, or what you need in a few "
                                                           "English words (tools are mostly described in English)"},
@@ -363,19 +383,55 @@ async def use(agent, called: dict, lookups) -> str:
     return await _call(agent, server, tool, arguments if isinstance(arguments, dict) else {}, lookups)
 
 
+def load(lookups, found: list[dict]) -> list[str]:
+    """The names of the `found` definitions that the turn's next request carries: each one not among the turn's
+    tools yet joins them while the definitions found this turn stay within lookups.room, and one already there counts
+    as it is. Claude's tool search does the same with a found tool ("The API automatically expands these references
+    into full tool definitions"), and so does OpenAI's tool search run by the app ("On the next turn, the loaded tool
+    is callable like a normal function"); here as plain function definitions, which every vendor takes. Both keep
+    the cached head as it was by putting the definition inline or "at the end of the model's context window"; chat
+    completions has no such place, so the found ones go after the others in `tools`, and the request after a find is
+    read past the cache from where the tools are rendered (Claude: "Modifying tool definitions" invalidates the
+    "Entire cache"), the turn's later requests reading it again."""
+    have = {t["function"]["name"] for t in lookups.tools}
+    names, added = [], []
+    for tool in found:
+        name = tool["function"]["name"]
+        if name not in have:
+            size = context.text_tokens(json.dumps(tool, ensure_ascii=False))
+            if size > lookups.room:
+                continue
+            lookups.room -= size
+            added.append(tool)
+            have.add(name)
+        names.append(name)
+    lookups.tools = [*lookups.tools, *added]
+    lookups.schemas.update({t["function"]["name"]: t["function"].get("parameters") or {} for t in added})
+    return names
+
+
+def _found(names: list[str], rows: list[dict], head: str) -> str:
+    """What a search found: the tools now in the list by name, then those to call through use_tool."""
+    return "\n".join(part for part in (
+        "Now in your list; call them by their own names: " + ", ".join(names) if names else "",
+        head + json.dumps(rows, ensure_ascii=False) if rows else "") if part)
+
+
 async def _find(args: dict, lookups) -> str:
     query = " ".join(str(args.get("query") or "").split())[:200]
     server = str(args.get("server") or "").strip()
-    deferred = getattr(lookups, "deferred", [])
+    deferred = lookups.deferred
     mine = [] if server else matching(query, deferred)
+    names = load(lookups, mine)
+    # A found tool the turn has no room left for is called through use_tool, as before it was loaded at all.
     rows = [{"tool": t["function"]["name"], "description": t["function"].get("description") or "",
-             "parameters": t["function"].get("parameters") or {}} for t in mine]
+             "parameters": t["function"].get("parameters") or {}} for t in mine if t["function"]["name"] not in names]
     head = "Tools found (call one with use_tool: tool and arguments, and server for a server's tool):\n"
     named = bool(mine) and all(_named(t["function"]["name"], query) for t in mine)
     if not servers() or named:
         # No server to ask, or the search named app tools: the page is not asked.
-        if rows:
-            return head + json.dumps(rows, ensure_ascii=False)
+        if mine:
+            return _found(names, rows, head)
         return (f"No tool matches {query!r}. Tools that can be loaded:\n" + "\n".join(_line(t) for t in deferred)
                 + "\nCall find_tools with a tool's name.")
     if not server:
@@ -392,31 +448,37 @@ async def _find(args: dict, lookups) -> str:
                                         json={"query": query, "server": server, "conversation": lookups.conversation})
     finally:
         lookups.away_s, lookups.away_since = lookups.away(), None
+    if unanswered(found):
+        # A search changed nothing: it may be made again.
+        return unanswered(found, reads=True)
     status = found.get("status") or "no_app"
     logger.info("[Agent] MCP find %r in %s -> %s, %d tools", query[:60], server or "all", status,
                 len(found.get("tools") or []))
     # How each server stands now: kept out of the description, so the tools block does not change with it.
     now = "\nTheir servers now:\n" + mcp_schema.fence("their_mcp_servers", _server_lines(current()))
     if status != "ok":
-        return (head + json.dumps(rows, ensure_ascii=False) + "\n" if rows else "") + \
-            _said(found, server, "find_tools") + now
+        return (_found(names, rows, head) + "\n" if mine else "") + _said(found, server, "find_tools") + now
     tools = found.get("tools") or []
     waiting = found.get("waiting") or []
     later = (f"\nNot started yet, so their tools are not known: {', '.join(waiting)}. If one of these could do it, "
              "call find_tools with that server's name: they are asked in the chat whether to start it.") if waiting else ""
-    if not tools and not rows:
+    if not tools and not mine:
         return (f"No tool matches {query!r}. Their servers: {', '.join(found.get('servers') or []) or 'none connected'}. "
                 "Try other words, or a server's name alone for its list." + later + now)
-    if found.get("unmatched"):
-        # No tool's words fit the search: every tool follows, and the model must not take a near one for it.
-        head = (f"No tool's name or description matches {query!r}. Every tool of their servers follows: call one "
-                "only if it does what they asked; if none does, tell them so.\n")
+    # No tool's words fit the search: every tool follows, and the model must not take a near one for it.
+    unmatched = (f"No tool's name or description matches {query!r}. Every tool of their servers follows: call one "
+                 "only if it does what they asked; if none does, tell them so.\n") if found.get("unmatched") else ""
+    # A server's tool under its own name, its maker's description fenced in its definition as in the list; one whose
+    # name cannot be a function's, or past the turn's room, is called through use_tool with its description here.
+    fitting = [t for t in tools if callable_by_name(t["server"], t["tool"])]
+    loaded = load(lookups, [definition(t["server"], t) for t in fitting])
+    left = [t for t in tools if t not in fitting or qualified(t["server"], t["tool"]) not in loaded]
     rows += [{"server": t["server"], "tool": qualified(t["server"], t["tool"]), "parameters": t["parameters"],
-              **({"read_only": True} if t.get("readonly") else {})} for t in tools]
-    about = "\n".join(f"- {qualified(t['server'], t['tool'])}: {t['description'][:200]}" for t in tools)
-    return (head + json.dumps(rows, ensure_ascii=False)
+              **({"read_only": True} if t.get("readonly") else {})} for t in left]
+    about = "\n".join(f"- {qualified(t['server'], t['tool'])}: {t['description'][:200]}" for t in left)
+    return (unmatched + _found(names + loaded, rows, head)
             + ("\nWhat their makers say their tools do: " + mcp_schema.fence("third_party_tool_descriptions", about)
-               if tools else "") + later + now)
+               if left else "") + later + now)
 
 
 async def _call(agent, server: str, tool: str, arguments: dict, lookups) -> str:

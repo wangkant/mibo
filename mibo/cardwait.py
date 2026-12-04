@@ -58,7 +58,7 @@ from fastapi.responses import JSONResponse
 
 from . import i18n
 
-# How long a question waits before its step ends unanswered; inside the reply's own limit (workspace.REPLY_WITHIN_S).
+# How long a question waits before its step ends unanswered; a step's wait on it is left out of the reply's limits (loop.ChatLookups.away).
 WAIT_S = 600.0
 TICK_S = 0.5
 
@@ -169,12 +169,13 @@ def exchange(conversation: str, token: str) -> list[dict]:
 
 
 class Asking:
-    """The questions waiting in the chat in one app, by id (the place's answer for each), and the risks a yes was
-    given to in each turn."""
+    """The questions waiting in the chat in one app, by id (the place's answer for each), the risks a yes was
+    given to in each turn, and how many steps the person said no to in each turn (`said_no`)."""
 
     def __init__(self) -> None:
         self.open: dict[str, dict] = {}
         self.said: dict[tuple, set[str]] = {}
+        self.noes: dict[tuple, int] = {}
 
     def put(self, workspace, ident: str, conversation: str, turn: tuple, risk: str, card: dict, settle,
             lang: str) -> None:
@@ -229,6 +230,11 @@ class Asking:
             return {"ok": False, "yes": False}
         if yes:
             self.yes_given(waiting["turn"], waiting["risk"])
+        else:
+            # Counted before the step goes on, so the loop reads it when the call returns.
+            self.noes[waiting["turn"]] = self.noes.get(waiting["turn"], 0) + 1
+            while len(self.noes) > 16:
+                self.noes.pop(next(iter(self.noes)))
         # A typed no is their next message of its own, which the history holds as such.
         if yes or choice is not None:
             waiting["told"]["answer"] = line
@@ -243,6 +249,13 @@ _ASKING: dict[str, Asking] = {}
 def asking(workspace) -> Asking:
     """The one Asking of the app whose home is the workspace's."""
     return _ASKING.setdefault(str(Path(workspace.home).resolve()), Asking())
+
+
+def said_no(home, turn: tuple) -> int:
+    """How many steps of the turn `turn` (conversation, the turn's own token) the person said no to in the app at
+    `home`: the loop holds the rest of a batch on one (loop.ToolLoop._round)."""
+    held = _ASKING.get(str(Path(home).resolve()))
+    return held.noes.get(turn, 0) if held is not None else 0
 
 
 def doing(workspace) -> dict:

@@ -845,6 +845,8 @@ def mount(app, workspace, body) -> None:
             board.make(fields, "settings", now)
         elif action == "run":
             board.run_now(str(payload.get("id") or ""))
+        else:
+            return JSONResponse({"error": "unknown_action"}, status_code=400)
         return board.view(now)
 
     @app.post("/api/schedule/offer")

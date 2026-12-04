@@ -2,7 +2,7 @@
 server's tool's own name: a tool its maker marks read-only runs with no reviewer and no card; any other goes to the
 reviewer and, unless passed, to the card; a no to starting a program holds for that call only; whatever was not done
 reaches the model as an error; a call that names no server goes to the one that has the tool; a server started
-in a turn has its tools in the list from the next turn on; and a file tool of the app's that found nothing on the
+in a turn has its tools in the list from the next request on; and a file tool of the app's that found nothing on the
 computer says which servers may hold it. The servers are a stand-in program here; the model is scripted."""
 from __future__ import annotations
 
@@ -164,14 +164,16 @@ def _offered(body: dict) -> list[str]:
     return [t["function"]["name"] for t in body.get("tools") or []]
 
 
-def test_a_server_started_in_a_turn_has_its_tools_in_the_list_from_the_next_turn_on(app, turn, tmp_path):
+def test_a_server_started_in_a_turn_has_its_tools_in_the_list_from_the_next_request_on(app, turn, tmp_path):
     log = add_server(app, tmp_path)
-    # Stopped at the first turn and started on its card there: that turn's tools block does not change.
+    # Stopped at the first turn and started on its card there: the tools find_tools found join the next request.
     first = turn("What can notes do?", call("find_tools", server="notes"), say("It lists notes."),  # copy: voice
                  cards="yes")
     assert [c["card"]["type"] for c in first.cards] == ["mcp_start"]
-    assert len({json.dumps(body.get("tools"), sort_keys=True) for body in first.asked()}) == 1
-    assert not [name for name in _offered(first.asked()[0]) if name.startswith("mcp__")]
+    before, after = first.asked()
+    assert not [name for name in _offered(before) if name.startswith("mcp__")]
+    assert _offered(after) == [*_offered(before), "mcp__notes__list_notes", "mcp__notes__add_note",
+                               "mcp__notes__sync_notes"]
     connected(app, "notes")
     # Connected at the second: its tools are in the list under their own names, and a call by that name runs.
     second = turn("What notes do I have?", call("mcp__notes__list_notes"), say("Shopping and ideas."),  # copy: voice

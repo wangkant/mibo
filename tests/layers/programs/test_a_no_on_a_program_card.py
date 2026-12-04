@@ -83,3 +83,6 @@ def test_a_long_task_reaches_the_program_whole_and_one_past_the_limit_is_sent_ba
     told = asyncio.run(desk_tool.use(agent, {"task": "x" * (desk_tool.TASK_MAX + 1), "program": "Notepad"}, lookups))
     assert told == f"Error: invalid arguments: task is {desk_tool.TASK_MAX + 1} characters, at most {desk_tool.TASK_MAX}"
     assert len(started) == 1
+    lines = "type these two lines:\n  first  line\nsecond line"
+    asyncio.run(desk_tool.use(agent, {"task": lines, "program": "Notepad"}, lookups))
+    assert started[-1] == "type these two lines:\nfirst line\nsecond line"

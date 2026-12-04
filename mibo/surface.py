@@ -33,6 +33,7 @@ import time
 from urllib.parse import urlsplit
 
 from . import given, places, resolve, today
+from .browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
 from .llm import purpose
 
 # What a read step's reader may answer in, in tokens.
@@ -188,6 +189,8 @@ async def _open_page(agent, home, found: resolve.Resolved, show: bool, lookups) 
             return ("Error: they turned off your opening this site on your own. Ask them, or open it with show true "
                     "for them to see.")
         tab = await _browser(home, "place", 60, url=url, show=show)
+        if unanswered(tab):
+            return unanswered(tab)
     if not tab or not tab.get("id"):
         return ("Error: the app's browser is not open, so nothing was opened. For a public page, read_page reads it "
                 "without the browser.")
@@ -212,6 +215,8 @@ async def _open_window(agent, home, found: resolve.Resolved, show: bool, lookups
     lang = _lang()
     target = {"hwnd": found.target} if found.kind == "window" else {"program": found.target}
     out = await _desk(home, "place_open", 60, conversation=lookups.conversation, show=show, lang=lang, **target)
+    if unanswered(out):
+        return unanswered(out)
     status = out.get("status")
     line = str(out.get("line") or status)
     if status == "done":
@@ -331,7 +336,7 @@ async def _look_page(agent, home, place: places.Place, args: dict, lookups) -> s
     if status == "private":
         return "Error: that tab is private: it is not read."
     if status != "ok":
-        return "Error: the app's browser is not open, so the page could not be looked at."
+        return unanswered(out, reads=True) or "Error: the app's browser is not open, so the page could not be looked at."
     url = str(out.get("url") or "")
     if not signin.chose(home / "runtime" / "desktop", url, "here" if place.shown else "task"):
         return "Error: they turned off your reading this site on your own. Ask them; do not read it another way."
@@ -356,7 +361,7 @@ async def _look_window(agent, home, place: places.Place, args: dict, lookups) ->
         places.drop(lookups.conversation, place.id)
         return f"Error: place {place.id} is closed: its window is gone."
     if status != "ok":
-        return f"Error: the window could not be looked at: {out.get('line') or status}."
+        return unanswered(out, reads=True) or f"Error: the window could not be looked at: {out.get('line') or status}."
     lookups.trace.append({"tool": "desk", "status": "done", "what": what})
     if out.get("picture"):
         lookups.pictures.append(f"data:image/jpeg;base64,{out['picture']}")
@@ -472,6 +477,15 @@ async def act(agent, args: dict, lookups) -> str:
     if place.kind != "page":
         return f"Error: act works in pages; place {place.id} is a {place.kind}."
     steps = list(args.get("steps") or [])
+    if not steps or not all(isinstance(step, dict) for step in steps):
+        # ACT's minItems and its items' type, which loop.invalid does not check.
+        return "Error: invalid arguments: steps must be a list of one or more step objects"
+    for n, step in enumerate(steps, 1):
+        # A type with no text would empty the field, a select_option with no values the choice.
+        if (step.get("do") == "type" and step.get("text") is None) or (
+                step.get("do") == "select_option" and not step.get("values")):
+            field = "text" if step["do"] == "type" else "values"
+            return f"Error: invalid arguments: {field} is required for {step['do']} (step {n}); nothing was done"
     refused = file_floor(steps, lookups)
     for step in steps:
         if not refused and step.get("do") == "go":
@@ -507,4 +521,8 @@ async def act(agent, args: dict, lookups) -> str:
         # A step the app or the person turned down is not tried another way (as a refused command, shell/tool.py).
         return (f"Error: not done (declined): the step marked [declined] was not done and is not tried another way "
                 f"this turn. Tell them how far it got.\n{body}")
+    if status == NO_ANSWER:
+        # The steps after the lines above were sent and got no answer: they may have been done (browsed._ask). The
+        # line leads, as in every result that is not done, so the call is marked as one.
+        return f"{SENT_NO_ANSWER}\n{body}"
     return body if status in ("ok", "waiting", "paused") else f"Error: not done ({status}).\n{body}"

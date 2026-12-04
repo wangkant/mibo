@@ -85,11 +85,12 @@ class TurnResult:
 
 
 def run_turn(app, message: str, *script, cards="yes", conversation: str = "main",
-             attachments: list | None = None) -> TurnResult:
+             attachments: list | None = None, choices: list | None = None) -> TurnResult:
     """Send `message` in a chat, with `attachments` as chat.js sends them ({"kind": "picture", "data": base64});
     `script` rounds are queued on the model first. `cards` answers every question: "yes" (typed as 确定), "no"
     (typed as 不用了), any other message typed as it is, or a list taken in order. Fails when the model was asked
-    something no script covers or a scripted round was never asked for."""
+    something no script covers or a scripted round was never asked for. `choices`: what they chose under "+" for
+    the message (turns.TURN_CHOICES)."""
     model = app.model
     model.script(*script)
     seen = len(model.requests)
@@ -101,7 +102,8 @@ def run_turn(app, message: str, *script, cards="yes", conversation: str = "main"
     def post() -> None:
         try:
             sent["response"] = app.post("/api/chat", {"text": message, "chat": conversation,
-                                                      "attachments": attachments or []}, timeout=300)
+                                                      "attachments": attachments or [],
+                                                      **({"choices": choices} if choices else {})}, timeout=300)
         finally:
             done.set()
 

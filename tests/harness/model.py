@@ -5,9 +5,11 @@ fails the test with the request shown.
 A script is a list of rounds, one per request, taken first in, first out. A round is one of:
     say(text)                     the reply's final words, in the app's reply contract
     call(name, **args)            one native tool call; a list of calls (and a think) is one round
+    object_call(name, **args)     the same, its arguments sent as a JSON object, as some hosts send them
     think(text)                   reasoning_content, beside the calls or the words of that round
     fail(status, body, headers)   an HTTP failure, with headers such as Retry-After
     error_in_200()                status 200 carrying an error object, as some hosts send
+    failed_choice(code, message)  status 200 whose choice failed mid-answer, OpenRouter's documented shape
     content_filter()              a reply the host's filter cut off
     hang()                        no answer until the test ends or the asker goes; the request's record gets
                                   "ended" when the asker closed the connection
@@ -28,7 +30,9 @@ With `dialect` "deepseek" the server keeps DeepSeek's documented rules for a req
 forced tool call is answered 400, and with `tools` an assistant message without `reasoning_content` is answered 400
 (https://api-docs.deepseek.com/guides/thinking_mode); such an answer always carries reasoning, in `reasoning_content`,
 and the usage DeepSeek's cache counts. "deepseek-relay" is the same behind a relay that hands the reasoning back as
-`reasoning`. A refused request takes no scripted round."""
+`reasoning`. Any other vendor family's name (harness/vendors.py: "openai", "anthropic", "gemini", "qwen",
+"siliconflow", "openrouter", "kimi", "glm", "minimax", "doubao") keeps that family's documented rules and answer
+shape. A refused request takes no scripted round."""
 from __future__ import annotations
 
 import hashlib
@@ -40,6 +44,7 @@ import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from harness.vendors import FAMILIES
 from mibo import consolidate, context, ingestion, review
 from mibo.web import inbox, pagejudge
 
@@ -71,6 +76,11 @@ def call(name: str, /, **args) -> dict:
     return {"call": {"name": name, "arguments": args}}
 
 
+def object_call(name: str, /, **args) -> dict:
+    """One tool call whose arguments come as a JSON object instead of JSON text."""
+    return {"call": {"name": name, "arguments": args, "object": True}}
+
+
 def think(words: str) -> dict:
     return {"think": words}
 
@@ -82,6 +92,13 @@ def fail(status: int = 500, body: dict | str | None = None, headers: dict | None
 
 def error_in_200() -> dict:
     return fail(200, {"error": {"message": "upstream overloaded", "code": "overloaded"}})
+
+
+def failed_choice(code: int | None = 502, message: str = "Provider disconnected mid-stream") -> dict:
+    """A 200 whose choice failed while it was written, OpenRouter's documented shape: the partial words, finish
+    reason "error" and the error on the choice (code None: the finish reason alone)."""
+    error = {"code": code, "message": message, "metadata": {"error_type": "provider_unavailable"}}
+    return {"content": "partial output...", "finish": "error", **({"choice_error": error} if code else {})}
 
 
 def content_filter() -> dict:
@@ -128,7 +145,7 @@ def purpose_of(body: dict) -> str:
     # The chat's checkpoint request replays the reply's prefix and asks last (context.COMPACT).
     if str(messages[-1].get("content") or "").startswith(context.COMPACT):
         return "compact"
-    if body.get("max_tokens") == 1:
+    if (body.get("max_tokens") or body.get("max_completion_tokens")) == 1:
         return "probe"
     return "reply"
 
@@ -235,9 +252,10 @@ class ScriptedModel:
         if missed:
             body = missed[0]["body"]
             last = (body.get("messages") or [{}])[-1]
+            # Its end: the person's words close their turn, after the turn context.
             shown = {"purpose": missed[0]["purpose"], "path": missed[0]["path"],
                      "tools": [t["function"]["name"] for t in body.get("tools") or []],
-                     "last message": {**last, "content": str(last.get("content"))[:1500]}}
+                     "last message": {**last, "content": str(last.get("content"))[-1500:]}}
             raise Unscripted(f"{len(missed)} unscripted model request(s); the first:\n"
                              + json.dumps(shown, ensure_ascii=False, indent=1)[:6000])
 
@@ -254,8 +272,13 @@ class ScriptedModel:
             return 400, {"error": {"message": f"This model's maximum context length is {self.window} tokens. However, "
                                               f"you requested {asked + room} tokens ({asked} in the messages, {room} "
                                               f"in the completion).", "type": "invalid_request_error"}}, {}
-        thinking = bool(self.dialect) and _deepseek_thinks(body)
-        refusal = _deepseek_refusal(body) if thinking else ""
+        family = FAMILIES.get(self.dialect or "")
+        if family is not None:
+            thinking = family.thinks(body)
+            refusal = family.refusal(body)
+        else:
+            thinking = bool(self.dialect) and _deepseek_thinks(body)
+            refusal = _deepseek_refusal(body) if thinking else ""
         if refusal:
             with self._lock:
                 self.requests[-1]["purpose"] = purpose
@@ -279,23 +302,30 @@ class ScriptedModel:
         if "fail" in step:
             return step["fail"], step["body"], step["headers"]
         message: dict = {"role": "assistant", "content": step.get("content", "")}
-        if step.get("think") or thinking:
+        if family is not None:
+            if thinking:
+                family.reasoned(message, body)
+        elif step.get("think") or thinking:
             # DeepSeek in thinking mode always reasons; a relay may hand it back under OpenRouter's name.
             reasoned = step.get("think") or "Thought it over."
             message["reasoning" if self.dialect == "deepseek-relay" else "reasoning_content"] = reasoned
         if step.get("calls"):
-            message["tool_calls"] = [{"id": f"call_{next(self._ids)}", "type": "function",
+            message["tool_calls"] = [{"id": c.get("id") or f"call_{next(self._ids)}", "type": "function",
                                       # Arguments given as text are the model's own JSON, sent as written.
                                       "function": {"name": c["name"], "arguments": c["arguments"] if isinstance(
-                                          c["arguments"], str) else json.dumps(c["arguments"], ensure_ascii=False)}}
+                                          c["arguments"], str) or c.get("object") else json.dumps(
+                                          c["arguments"], ensure_ascii=False)}}
                                      for c in step["calls"]]
         finish = step.get("finish") or ("tool_calls" if step.get("calls") else "stop")
         usage = {"prompt_tokens": asked, "completion_tokens": 5, "total_tokens": asked + 5}
-        if self.dialect:
+        if self.dialect in ("deepseek", "deepseek-relay"):
             # DeepSeek's cache counts, beside the prompt's (create-chat-completion's example).
             usage.update(prompt_cache_hit_tokens=0, prompt_cache_miss_tokens=asked)
+        choice = {"index": 0, "finish_reason": finish, "message": message}
+        if step.get("choice_error"):
+            choice["error"] = step["choice_error"]
         return 200, {"id": f"chatcmpl-{len(self.requests)}", "object": "chat.completion", "model": MODEL,
-                     "choices": [{"index": 0, "finish_reason": finish, "message": message}], "usage": usage}, {}
+                     "choices": [choice], "usage": usage}, {}
 
     def _handler(self):
         model = self

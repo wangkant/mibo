@@ -152,6 +152,15 @@ class Character:
         """The stop button: the reply under way in a chat is cancelled, and nothing of it is said or kept."""
         return self.agent is not None and self.agent.stop_turn(conversation)
 
+    def ran_out(self, conversation: str) -> None:
+        """The page gave up waiting on the reply under way in a chat: stopped, it says so (dm.turn_ran_out)."""
+        if self.agent is not None:
+            self.agent.turn_ran_out(conversation)
+
+    def away(self, conversation: str) -> float:
+        """The seconds the reply under way in a chat has spent waiting on the person (dm.turn_away)."""
+        return self.agent.turn_away(conversation) if self.agent is not None else 0.0
+
     def context(self, conversation: str) -> dict:
         """The chat's context gauge and what can be done with it (dm.DirectMessages.chat_context)."""
         if self.agent is None:

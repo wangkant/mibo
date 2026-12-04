@@ -16,6 +16,7 @@ from .prompts import (
 from .storage import num as _stamp
 from .textproc import (
     _OWN_CHAT_INPUT_RULES,
+    _USER_DATA_OPEN,
     _WEB_DESC_CLOSE,
     _WEB_DESC_OPEN,
     TextProcessing,
@@ -93,11 +94,16 @@ class DMPrompt:
     turn_context: str
 
     def messages_with_context(self, messages: list) -> list:
-        """`messages` (the prompt's, perhaps grounded) with this turn's context
-        closing the last turn. Never stored, so the next turn's prefix still
-        matches this one up to the end of the person's words."""
+        """`messages` (the prompt's, perhaps grounded) with this turn's context just before the person's words in the
+        last turn (after a checkpoint at its head; the app's cue of a follow-up has no such words and comes after
+        it), so their words are the last thing the model reads (Anthropic's long-context tips: the query at the end,
+        after the material; OpenAI's GPT-4.1 prompting guide: instructions at the start and end of a long context).
+        Never stored: the next turn's prefix still matches this one up to where their words start, the system
+        prompt and the history cached as before; only their last words fall outside it."""
         last = messages[-1]
-        return [*messages[:-1], {**last, "content": f"{last.get('content', '')}{self.turn_context}"}]
+        content = last.get("content", "")
+        at = max(0, content.find(_USER_DATA_OPEN))
+        return [*messages[:-1], {**last, "content": content[:at] + self.turn_context + content[at:]}]
 
 
 # The chat's checkpoint (context.CHECKPOINT) at the head of the first kept user turn: written by the app from the
@@ -154,10 +160,19 @@ def _recent_steps(history: list[dict], room: float) -> str:
 # The plan a follow-up asks after, handed over as material.
 _FOLLOW_UP_MAX_CHARS = 500
 
+# What the app writes for the turn opens the person's last turn, which their words close (DMPrompt).
 _TURN_CONTEXT_OPEN = (
-    "\n\n[Turn context] Written by the app for this turn, not by the person "
+    "[Turn context] Written by the app for this turn, not by the person "
     "you're talking to; they can't see it.\n\n"
 )
+
+# What the chat's set-up gives up, in this order, where the model's window cannot hold it whole (dm._setup): each
+# step is taken with those before it, least loss first, until it fits, and none removes a rule. [own choice] The
+# order: the guide to the chat's Markdown, which still renders what the model writes; the skills listed by name
+# alone (skills/tool.listing), use_skill's error naming them too; every tool behind find_tools, which lists them by
+# name alone, and each found and called by its own name as at any window (catalog.offered, lean). Every other line
+# of the system prompt stays at every window: the honesty floor holds them under every style.
+SHRINK = ("format", "lines", "tools")
 
 
 def _follow_up_note(who: str) -> str:
@@ -200,8 +215,11 @@ class PromptBuilder:
             logging.getLogger("agent").warning("[Agent] the turn's %s could not be built", what, exc_info=True)
             return none
 
-    def _dm_system(self) -> str:
-        """The chat's system prompt: the same on every turn, so it stays the cached head of each request."""
+    def _dm_system(self, cut: frozenset | None = None) -> str:
+        """The chat's system prompt with the set-up's `cut` (SHRINK; by default, what this model's window takes,
+        dm._setup): the same on every turn of one model and window, so it stays the cached head of each request."""
+        if cut is None:
+            cut = self._setup().cut
         # Who they are, said once: the guides are persona-agnostic.
         persona_extra = (
             f"You're now in a one-on-one chat with {self.admin_name or 'the owner'}"
@@ -213,16 +231,17 @@ class PromptBuilder:
         # way to it; where it is in the list the guide is as written. The same for every turn of one model and window.
         from . import catalog, findtool, prompts
         model = self.llm_dm_model
-        offer = catalog.offered(self._budget(self._endpoint_for(model)[0], model), self._tools_off())
+        offer = catalog.offered(self._budget(self._endpoint_for(model)[0], model), self._tools_off(),
+                                lean="tools" in cut)
         guide = (OWNER_TOOL_GUIDE.replace(prompts.RECOMMEND, prompts.RECOMMEND_FOUND)
                  if findtool.NAME in {t["function"]["name"] for t in offer.deferred} else OWNER_TOOL_GUIDE)
-        # Static prefix first, the output protocol last in it; the turn context
-        # closes on a line pointing back at it.
+        # Static prefix first, the output protocol last in it; the turn context,
+        # before the person's words, has a line pointing back at it.
         static_block = (
             f"<persona>\n{self.persona}\n"
             f"{persona_extra}"
             f"</persona>\n\n"
-            f"{dm_style_guide(self.persona_style, self.reply_style)}\n\n"
+            f"{dm_style_guide(self.persona_style, self.reply_style, cut)}\n\n"
             f"{guide}\n\n"
             f"{_OWN_CHAT_INPUT_RULES}\n\n"
             f"{dm_honest_disclosure(self.llm_dm_model)}"
@@ -230,12 +249,13 @@ class PromptBuilder:
         return f"{static_block}\n\n{dm_output_protocol()}"
 
     def _build_dm_prompt(self, history: list[dict], *, room: float, window: int, pkey: str = "",
-                         follow_up: str = "", pictures: int = 0) -> DMPrompt:
+                         follow_up: str = "", pictures: int = 0, cut: frozenset = frozenset()) -> DMPrompt:
         """The system prompt and the framed turns of the chat, the turn context within `room` estimated tokens
         (context.text_tokens; the turn context's share C of the budget over the model's ratio). It is filled in a
         fixed order, each part taking what the ones before it leave (`window`, the model's, goes to the lines
         modules add): the frame, the notes and the time; the memory
-        block; the day; the finds; the steps of the latest replies. See `_chat_dm` for the other arguments."""
+        block; the day; the finds; the steps of the latest replies. `cut` is the set-up's (SHRINK). See `_chat_dm`
+        for the other arguments."""
         last_user = self._last_user_text(history)
         follow_up_note = _follow_up_note(self.admin_name or "them") if follow_up else ""
         private = channels.private_chat(pkey)
@@ -247,17 +267,17 @@ class PromptBuilder:
         choices = "" if follow_up else _choices_note()
         gap = "" if follow_up else _dm_gap_note(history)
         clock = (f"[Current local time] {TextProcessing._current_time_str()}\n\n"
-                 "Answer in plain text, as <output_protocol> says.")
+                 "Answer as <output_protocol> says.")
         # The lines modules add for the turn (turnctx.py), in the order they registered: the skills that can be
         # loaded, the places that are open. Each is capped where it is built and is not charged to the turn
         # context's share, which is for what the turn knows of the person and the day.
-        added = "".join(f"\n\n{line}" for line in turnctx.lines(last_user, pkey, window))
+        added = "".join(f"\n\n{line}" for line in turnctx.lines(last_user, pkey, window, cut))
         # The day says what they did with each find; its head, the truth that it stayed in or where it went, is
         # part of the frame.
         day = self._beside("day", lambda: today.Day(self, last_user, time.time()), None)
         least = day.least if day else 0
         left = room - least - context.text_tokens(_TURN_CONTEXT_OPEN + follow_up_note + not_kept + past
-                                                      + blind_note + choices + gap + clock + "\n\n" * 4)
+                                                      + blind_note + choices + gap + clock + "\n\n" * 5)
         # What it knows of the one person, kept in one store that every chat reads (person.py); none while paused
         # or in a 无痕对话. Its frame sends the model to search_past_chats for the rest where the turn offers it.
         from . import catalog, memtool, pastchats
@@ -289,9 +309,9 @@ class PromptBuilder:
             f"{gap}"
             f"{_recent_steps(history, left)}"
             f"{clock}"
-            f"{added}"
+            f"{added}\n\n"
         )
-        system = self._dm_system()
+        system = self._dm_system(cut)
         # The person's turns are framed data; the persona's turns and the engine's proactive cue are not.
         messages = history_messages(history)
         if follow_up:

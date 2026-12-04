@@ -14,8 +14,9 @@ SYSTEM, LOADER, ALL_TOOLS = 2800, 600, 4975
 
 @pytest.mark.parametrize("window, level, fixed, expected", [
     # W, level, system + tools: O, S, L, A, C, h, T
-    (8192, "", SYSTEM + LOADER, (1024, 256, 6912, 3512, 527, 1580, 5875)),
-    (8192, "standard", SYSTEM + LOADER, (2048, 256, 5888, 2488, 373, 1120, 5005)),
+    # At 8k the turn context is at its floor (context.TURN_LEAST), which the history gives: 0.15 A would be 527.
+    (8192, "", SYSTEM + LOADER, (1024, 256, 6912, 3512, 600, 1507, 5875)),
+    (8192, "standard", SYSTEM + LOADER, (2048, 256, 5888, 2488, 600, 893, 5005)),
     (32768, "", SYSTEM + ALL_TOOLS, (4096, 1024, 27648, 19873, 2000, 8943, 23501)),
     (32768, "standard", SYSTEM + ALL_TOOLS, (8192, 1024, 23552, 15777, 2000, 7100, 20019)),
     (65536, "", SYSTEM + ALL_TOOLS, (8192, 2048, 55296, 47521, 2000, 16384, 47002)),

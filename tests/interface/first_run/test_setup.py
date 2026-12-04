@@ -8,6 +8,7 @@ from harness.model import fail, say
 
 from mibo import settingsfile, welcome
 from mibo import setup_wizard as sw
+from mibo.settings import AgentSettings
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 
@@ -118,3 +119,23 @@ def test_the_state_says_when_the_character_cannot_reach_its_model(app):
 def test_the_state_carries_the_admins_name(client, workspace):
     settingsfile.write(workspace.home, {"ADMIN_NAME": "Kai"})
     assert client.get("/api/state", headers=HEADERS).json()["adminName"] == "Kai"
+
+
+def test_a_home_with_nothing_chosen_names_no_service_and_opening_the_form_chooses_none(client, workspace):
+    state = client.get("/api/state", headers=HEADERS).json()
+    assert (state["configured"], state["provider"], state["model"], state["baseUrl"]) == (False, "", "", "")
+    # The form opens on the first service of the interface language's list, and opening it writes nothing.
+    for lang in sw.LANGS:
+        listed = client.get("/api/catalog", headers={**HEADERS, "accept-language": lang}).json()["providers"]
+        assert listed[0]["id"] == sw.providers_for(lang)[0].key
+    client.get("/api/model/notice", headers=HEADERS)
+    assert not {"LLM_MODEL", "LLM_BASE_URL", "LLM_API_KEY"} & set(workspace.config())
+    assert client.get("/api/state", headers=HEADERS).json()["provider"] == ""
+
+
+def test_a_home_holding_only_a_key_stays_on_the_service_it_had(client, workspace):
+    settingsfile.write(workspace.home, {"LLM_API_KEY": "kept-key-0123456789", "LLM_MODEL": "", "LLM_BASE_URL": ""})
+    state = client.get("/api/state", headers=HEADERS).json()
+    assert (state["configured"], state["provider"]) == (True, "deepseek")
+    agent = AgentSettings.from_env()
+    assert (agent.model, agent.base_url) == ("deepseek-flash", "https://api.deepseek.com")

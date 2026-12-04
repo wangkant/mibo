@@ -12,7 +12,7 @@ import pytest
 from harness.model import call, fail, say
 from harness.turn import run_turn
 
-from mibo import memtool, pastchats, person, profile
+from mibo import loop, memtool, pastchats, person, profile
 
 
 def _sent(done) -> tuple[list[str], str]:
@@ -66,3 +66,13 @@ def test_a_temporary_chat_reads_nothing_kept_through_the_memory_tool(app):
 def test_a_file_from_before_the_past_chats_switch_takes_it_from_the_memory_switch(tmp_path: Path, use, chats):
     (tmp_path / person.FILE).write_text(json.dumps({"format": 1, "use": use}), encoding="utf-8")
     assert person.Person(tmp_path / person.FILE).chats is chats
+
+
+def test_memory_switched_off_by_a_call_is_not_read_by_a_later_call_of_the_same_turn(app):
+    app.model.script(fail(500), purpose="fold")
+    assert app.post("/api/person/add", {"text": "对花生过敏"}).status_code == 200  # copy: voice
+    done = run_turn(app, "把记忆关掉", call("settings", do="change", item="memory/memory-on", value="off"),  # copy: voice
+                    call(memtool.NAME, action="read"), say("关了。"))  # copy: voice
+    _, read = (done.result_of(c["id"]) for c in done.calls())
+    assert app.get("/api/person").json()["settings"]["on"] is False
+    assert read == loop.SWITCHED_OFF.format(name=memtool.NAME) and "花生" not in read

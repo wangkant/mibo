@@ -103,7 +103,8 @@ def test_a_message_cut_when_it_came_in_is_marked_under_it(app, browser):
 
 
 def test_a_model_whose_window_cannot_hold_the_setup_is_named_under_the_message(app, browser):
-    _setup(app, 8192)
+    # Under the smallest window whose set-up still fits (about 7,040 tokens, tests/layers/chat/test_setup_fits.py).
+    _setup(app, 6144)
     page = browser.open(app)
     page.page.locator(".chat-empty .chat-input:visible").wait_for()
     box = page.page.locator(".chat-input:visible")

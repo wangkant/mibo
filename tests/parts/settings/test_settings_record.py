@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 import re
 
-from mibo.config_env import DEFAULT_LLM_BASE_URL, DEFAULT_LLM_MODEL, env_int, vision_endpoint_from_env
+from mibo.config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL, env_int, vision_endpoint_from_env
 from mibo.settings import AgentSettings, normalize_lang
 from mibo.settingsfile import Settings
 
@@ -37,8 +37,8 @@ def test_the_vision_endpoint_has_its_own_names_and_no_vendor_default() -> None:
 
 def test_plain_construction_ignores_the_settings_around_it() -> None:
     plain = AgentSettings(api_key="k")
-    assert (plain.model, plain.base_url) == (DEFAULT_LLM_MODEL, DEFAULT_LLM_BASE_URL)
-    assert (plain.llm_fallback_duration_s, plain.llm_rate_limit_cooldown_s) == (180, 20)
+    assert (plain.model, plain.base_url) == (KEY_ONLY_MODEL, KEY_ONLY_BASE_URL)
+    assert (plain.llm_fallback_duration_s, plain.llm_rate_limit_cooldown_s) == (5, 5)
     empty = AgentSettings.from_env(env={}, api_key="k")
     assert (empty.roam_walks_a_day, empty.llm_timeout_s) == (3, 120.0)
 
@@ -67,7 +67,7 @@ def test_an_out_of_range_setting_falls_back_rather_than_raising() -> None:
     s = AgentSettings.from_env(env={
         "LLM_API_KEY": "k", "ROAM_GAP_HOURS": "lots", "LLM_TIMEOUT_S": "0", "LLM_RATE_LIMIT_COOLDOWN_S": "0",
         "MEMORY_CALLS_PER_DAY": "-1", "CONTEXT_WINDOW": "5"})
-    assert (s.roam_gap_h, s.llm_timeout_s, s.llm_rate_limit_cooldown_s) == (3.0, 120.0, 20)
+    assert (s.roam_gap_h, s.llm_timeout_s, s.llm_rate_limit_cooldown_s) == (3.0, 120.0, 5)
     assert (s.memory_calls_per_day, s.context_window) == (40, 0)
 
 

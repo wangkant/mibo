@@ -94,10 +94,12 @@ def any_on() -> bool:
     return bool(offered_to_model(ROOT))
 
 
-def listing(skills: list, window: int) -> str:
+def listing(skills: list, window: int, names: bool = False) -> str:
     """The <available_skills> block of the turn's context for a model whose window is `window` tokens: one line a
-    skill, its name, version and description."""
-    lines, size, room = [], 0, max(LISTED[0], min(LISTED[1], window // 16))
+    skill, its name, version and description, the level of a skill that is always there (Agent Skills, "Level 1:
+    Metadata (always loaded)", platform.claude.com/docs/en/agents-and-tools/agent-skills/overview); with `names`, where
+    the window cannot hold the chat's set-up otherwise (dm._setup), names and versions alone, as past LISTED here."""
+    lines, size, room = [], 0, 0 if names else max(LISTED[0], min(LISTED[1], window // 16))
     for skill in skills:
         line = f"- {skill.name} (version {skill.digest[:VERSION]})"
         about = _line(skill.description, DESCRIBED)
@@ -124,7 +126,7 @@ def _provider(said: str, chat: str, window: int) -> list[str]:
     if schedule_tool.run_of() is not None:
         return []
     shown = offered_to_model(ROOT)
-    lines = [listing(shown, window)] if shown else []
+    lines = [listing(shown, window, "lines" in turnctx.cuts.get())] if shown else []
     lookups = chat_lookups.get()
     hit = gestured(said, ROOT) if lookups is not None else None
     if hit is not None:

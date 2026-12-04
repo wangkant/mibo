@@ -6,16 +6,31 @@ import asyncio
 import contextvars
 import json
 import logging
+import re
 import time
+from dataclasses import dataclass
 from datetime import datetime
 
-from . import abilities, catalog, channels, context, crossing, db, memgate, person, secretwords, today
+from . import (
+    abilities,
+    catalog,
+    channels,
+    context,
+    crossing,
+    db,
+    dialects,
+    memgate,
+    person,
+    secretwords,
+    today,
+    turnctx,
+)
 from .decision import PASS, SEND
 from .llm import FROM_BUDGET, ProviderError, answer_text, purpose
 from .loop import ANSWER_NOW, ChatLookups, stopped_reply
 from .messages import UNTYPED_PARTS, turn_pictures
 from .pastchats import NAME as PAST_CHATS
-from .prompt import history_messages
+from .prompt import SHRINK, history_messages
 from .schedule_tool import run_of
 from .textproc import (
     TextProcessing,
@@ -47,9 +62,43 @@ _FAILS_BEFORE_CUT = 2
 # The line a cut without a summary adds to the checkpoint: (zh, en).
 _CUT_LINE = ("（{span}的对话未写入摘要，可使用 {tool} 查找。）",
              "(The conversation of {span} is not in this checkpoint; {tool} finds it.)")
-# The system prompt and the tool definitions may take this share of the input limit at most; past it the model's
-# window cannot hold the chat's basic setup (context design: the window-too-small sentence).
+# The set-up (the system prompt, the tool definitions and the lines modules add to the turn context, none of which
+# is held to a share of its own) may take this share of the input limit at most: past it the set-up is made smaller
+# (prompt.SHRINK).
 _SETUP_SHARE = 0.6
+# Past this share at its smallest, the model's window cannot hold the chat's basic setup and the turn is refused
+# (context design: the window-too-small sentence). [own choice] A fifth of the input limit is left to the chat itself
+# (their message, the turn context, the newest turns), and a model whose learned tokens per estimated one rise up to
+# about 1.5 still gets a greeting through at an 8K window.
+_REFUSE_SHARE = 0.8
+
+
+@dataclass(frozen=True)
+class Setup:
+    """The chat's set-up at the model's window: what it gives up (prompt.SHRINK), the system prompt, the tools sent
+    up front (None for a turn without tools), the lines modules add to the turn context, the budget with the system
+    prompt and tools as its fixed part, the model's tokens per estimated one, and its share of the input limit."""
+    cut: frozenset
+    system: str
+    tools: list | None
+    lines: str
+    plan: context.Budget
+    ratio: float
+    share: float
+
+    @property
+    def fits(self) -> bool:
+        """Whether it is within _SETUP_SHARE, so nothing more is given up."""
+        return self.share <= _SETUP_SHARE
+
+    def parts(self) -> dict[str, float]:
+        """Its size in estimated tokens (context.text_tokens) by part: each block of the system prompt by its tag,
+        the tool definitions and the lines modules add to the turn context."""
+        blocks = {re.match(r"<(\w+)>", block).group(1): context.text_tokens(block)
+                  for block in re.split(r"\n\n(?=<\w+>\n)", self.system)}
+        return {**blocks, "tool definitions": context.estimate({"tools": self.tools}),
+                "module lines": context.text_tokens(self.lines)}
+
 
 # The owner's turn on the page looks things up itself (loop.py); a
 # context, so no fake `_chat_dm` needs a new argument or return value. None: no tools.
@@ -392,9 +441,12 @@ class DirectMessages:
             payload = {"model": model, "max_tokens": _SUMMARY_ROOM * plan.checkpoint, "messages": messages,
                        **({"tools": tools} if tools else {})}
             self._thinking_off(payload, url)
-            body = await self._post_chat(url, key, payload, timeout=self.llm_timeout_s, retries=self._retries(model))
+            body = await self._post_chat(url, key, payload, timeout=self.llm_timeout_s)
             if body.get("error") or not body.get("choices"):
                 raise ProviderError(body)
+            failed = dialects.failed_choice(body)
+            if failed:
+                raise ProviderError(failed)
             return body
 
         try:
@@ -505,8 +557,10 @@ class DirectMessages:
                     raise
                 # Python 3.11+ counts cancels; this one is handled here.
                 getattr(stoppable, "uncancel", lambda: None)()
-                # Stopped by the person: no excuse; what was said and done so far is the reply.
-                logger.info("[Agent] turn stopped by the person (chat=%s)", conversation)
+                # Stopped by the person or as the page gave up waiting: no excuse; what was said and done so far is
+                # the reply.
+                logger.info("[Agent] turn stopped %s (chat=%s)",
+                            "as the page gave up waiting" if lookups.timed_out else "by the person", conversation)
                 reply = stopped_reply(lookups, getattr(self, "chat_lang", "") or "zh")
                 if not reply:
                     said = []
@@ -621,6 +675,18 @@ class DirectMessages:
             if card:
                 said["card"] = card
 
+    def turn_ran_out(self, conversation: str) -> None:
+        """The page gave up waiting on the reply under way in `conversation`: once stopped, its reply says so, not
+        that they stopped it (loop.stopped_reply)."""
+        lookups = vars(self).get("_page_turns", {}).get(conversation)
+        if lookups is not None:
+            lookups.timed_out = True
+
+    def turn_away(self, conversation: str) -> float:
+        """The seconds the reply under way in `conversation` has spent waiting on the person; 0 with none."""
+        lookups = vars(self).get("_page_turns", {}).get(conversation)
+        return lookups.away() if lookups is not None else 0.0
+
     def stop_turn(self, conversation: str) -> bool:
         """Cancel the reply under way in the chat `conversation`: its model
         and tool calls stop, and what it said and did so far is the reply."""
@@ -638,20 +704,22 @@ class DirectMessages:
         `pictures` go with the last turn for the model to see itself. `out_of_time`: the turn's time ran
         out with work under way, so this call only says what was done, without tools."""
         await self._prepare_retrieval(self._last_user_text(history), pkey)
-        system = self._dm_system()
-        plan, ratio = self._turn_plan(system, tools=not follow_up)
-        if plan.limit - plan.available > _SETUP_SHARE * plan.limit:
-            # Not even the system prompt and the tools fit: no request is sent, and the page names why.
+        setup = self._setup(tools=not follow_up)
+        if setup.share > _REFUSE_SHARE:
+            # Not even the smallest set-up leaves the chat its room: no request is sent, and the page names why.
             abilities.note_problem(self, "window_small", self._endpoint_for(self.llm_dm_model)[0])
             raise ValueError("the model's window cannot hold the chat's system prompt and tools")
+        system, plan, ratio = setup.system, setup.plan, setup.ratio
         if not follow_up:
             self._cut_message(history, plan, ratio)
         prompt = self._build_dm_prompt(history, room=plan.turn / ratio, window=plan.window, pkey=pkey,
-                                       follow_up=follow_up, pictures=len(pictures))
+                                       follow_up=follow_up, pictures=len(pictures), cut=setup.cut)
         # The turn context's size, for the gauge's parts (`chat_context`).
         self.__dict__.setdefault("_turn_sizes", {})[pkey] = context.text_tokens(prompt.turn_context)
         # A turn of the person's: the reply model looks things up itself (loop.py).
         lookups = None if follow_up else chat_lookups.get()
+        if lookups is not None:
+            lookups.lean = "tools" in setup.cut
         messages = prompt.messages_with_context(prompt.messages)
         if pictures:
             # As many of the turn's pictures as the request still holds beside its words, taken evenly: a video's
@@ -683,9 +751,32 @@ class DirectMessages:
         return self._history_plan((system, self._offered_tools() if tools else None))
 
     def _offered_tools(self) -> list:
-        """The tool definitions the reply model's window is offered up front (catalog.offered)."""
+        """The tool definitions the reply model's window is offered up front (catalog.offered, at the set-up's)."""
+        return self._setup().tools
+
+    def _setup(self, tools: bool = True) -> Setup:
+        """The chat's set-up at this model's window: whole when the system prompt, the tools when `tools` and the
+        lines modules add to the turn context take at most _SETUP_SHARE of the input limit, else with the steps of
+        SHRINK taken in order, least loss first, up to the first that fits; when none does, the smallest, which a turn
+        takes up to _REFUSE_SHARE. The lines are counted without a message (a skill started by /name is the person's
+        own) and for no chat, so one model and window take the same set-up on every turn and its system prompt stays
+        the cached head of each request."""
+        for n in range(len(SHRINK) + 1):
+            setup = self._setup_at(frozenset(SHRINK[:n]), tools)
+            if setup.fits:
+                break
+        return setup
+
+    def _setup_at(self, cut: frozenset, tools: bool = True) -> Setup:
+        """The chat's set-up at this model's window with the steps `cut` of SHRINK taken (see `_setup`)."""
         model = self.llm_dm_model
-        return catalog.offered(self._budget(self._endpoint_for(model)[0], model), self._tools_off()).tools
+        budget = self._budget(self._endpoint_for(model)[0], model)
+        system = self._dm_system(cut)
+        offered = catalog.offered(budget, self._tools_off(), lean="tools" in cut).tools if tools else None
+        lines = "".join(f"\n\n{line}" for line in turnctx.lines("", "", budget.window, cut))
+        plan, ratio = self._history_plan((system, offered))
+        share = (plan.limit - plan.available + ratio * context.text_tokens(lines)) / plan.limit
+        return Setup(cut, system, offered, lines, plan, ratio, share)
 
     def _cut_message(self, history: list[dict], plan: context.Budget, ratio: float) -> None:
         """The person's newest message, when it alone passes its share of the request (half of what the system

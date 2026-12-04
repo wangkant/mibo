@@ -16,6 +16,7 @@ import pytest
 
 from harness.app import TOKEN
 from harness.model import MODEL
+from harness.skips import CANNOT_DRAW
 from mibo import abilities, i18n, installed_browser, welcome
 from mibo.endpoints import chat_completions_url
 from mibo.storage import atomic_write_text
@@ -148,10 +149,10 @@ def needs_webgl2(page) -> None:
     everywhere."""
     median = page.page.evaluate(FRAMES, _BUDGET)
     if median is None:
-        pytest.skip("the headless browser gives no WebGL 2 context on this machine")
+        pytest.skip(f"{CANNOT_DRAW}: the headless browser gives no WebGL 2 context on this machine")
     if median > FRAMES_MOST_MS:
-        pytest.skip(f"the headless browser's WebGL 2 frames come {median:.0f} ms apart on this machine, too near the "
-                    f"{_BUDGET['SLOW_MS']} ms past which the pet shows Mibo in place of the model")
+        pytest.skip(f"{CANNOT_DRAW}: the headless browser's WebGL 2 frames come {median:.0f} ms apart on this "
+                    f"machine, too near the {_BUDGET['SLOW_MS']} ms past which the pet shows Mibo in place of the model")
 
 
 class NoBrowser(RuntimeError):

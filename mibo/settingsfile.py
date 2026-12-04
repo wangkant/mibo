@@ -64,9 +64,9 @@ class Settings(BaseModel):
     LLM_FALLBACK_API_KEY: str | None = Field(None, description="The fallback endpoint's key; kept in the credential store")
     LLM_FALLBACK_THINKING: bool | None = Field(None, description=(
         "Send DeepSeek's thinking field to the fallback's host without asking first. Blank = false"))
-    LLM_FALLBACK_DURATION_S: int | None = Field(None, description="Seconds a failed model is skipped. Blank = 180")
+    LLM_FALLBACK_DURATION_S: int | None = Field(None, description="Seconds a failed model is skipped. Blank = 5")
     LLM_RATE_LIMIT_COOLDOWN_S: int | None = Field(None, description=(
-        "Seconds a model that answered 429 is skipped. Blank = 20"))
+        "Seconds a model that answered 429 is skipped. Blank = 5"))
 
     # ---- the character ------------------------------------------------------------------------------
     PERSONA_NAME: str | None = Field(None, description="The character's name")

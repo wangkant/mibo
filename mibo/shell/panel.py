@@ -215,6 +215,9 @@ class Shell:
         # again in that turn is refused with no second question; every other step of the turn goes on, and none
         # passes without a question but by what the person allowed themselves.
         self.said_no: dict[str, set[tuple]] = {}
+        # The steps the review turned down in each turn, with what was answered: the same step asked again gets the
+        # same answer, not a second reading.
+        self.turned_down: dict[str, dict[tuple, dict]] = {}
         # The files each turn's steps wrote, so a script among them that a later step runs is read as code (`_code`).
         self.wrote: dict[str, set[str]] = {}
 
@@ -391,6 +394,9 @@ class Shell:
         no = self.said_no.setdefault(turn, set())
         while len(self.said_no) > 16:
             self.said_no.pop(next(iter(self.said_no)))
+        down = self.turned_down.setdefault(turn, {})
+        while len(self.turned_down) > 16:
+            self.turned_down.pop(next(iter(self.turned_down)))
         asked_for: set[str] = set()
         for _ in range(4):
             read_, write = None, False
@@ -488,6 +494,8 @@ class Shell:
             # After a no in this turn, only what the person allowed themselves (an always-allow rule) skips a question.
             context["how"] = ""
         passed = None
+        if verdict.action == "ask" and step in down:
+            return down[step], context
         # A write the reviewer judges is judged with what it writes; one too long to show whole is asked.
         shown, cut = _shown(job)
         if verdict.action == "ask" and mild and not context["how"] and mode == "auto" and not no and not cut and all(
@@ -517,8 +525,9 @@ class Shell:
             elif passed.decision == "refuse":
                 self.log(command, cwd, read_, verdict, "refused", said=asked_said, how="review",
                          review=context["review"])
-                return {"status": "refused", "said": asked_said, "why": {"zh": passed.reason, "en": passed.reason},
-                        "reasons": [passed.reason], "declined": passed.declined()}, context
+                down[step] = {"status": "refused", "said": asked_said, "why": {"zh": passed.reason, "en": passed.reason},
+                              "reasons": [passed.reason], "declined": passed.declined()}
+                return down[step], context
             elif passed.by == "review" or all(a.kind in UNDONE for a in verdict.reasons):
                 # The review read it and did not pass it: not done, and the turn goes on another way, as Claude
                 # Code's auto mode blocks an action and tells the model with no prompt to the person

@@ -17,7 +17,7 @@ from harness.turn import run_turn
 from mibo import abilities, decision, dm, loop, prompt, schedule_tool, toolcounts, turnctx, turns
 from mibo.endpoints import chat_completions_url
 from mibo.prompts import PersonaStyle, dm_style_guide
-from mibo.textproc import ReplyStyle
+from mibo.textproc import _USER_DATA_CLOSE, _USER_DATA_OPEN, ReplyStyle
 
 DAY = 86400.0
 
@@ -46,7 +46,7 @@ def _abilities(app, **rec) -> None:
 
 
 def _context(body: dict) -> str:
-    """The last message's text: the person's words and the turn's context after them."""
+    """The last message's text: the turn's context and the person's words after it."""
     return body["messages"][-1]["content"]
 
 
@@ -150,6 +150,14 @@ def test_out_of_time_after_calls_were_made_the_reply_says_what_was_done(hurried)
     assert "tools" not in last and "schedule_list" in _context(last)
 
 
+def test_the_page_waits_past_every_limit_the_turn_sets_itself(hurried):
+    # One second a model call and six of tool time (`hurried`): the tools' time and the answer's, then the one last
+    # call that says what was done once those ran out.
+    inner = loop.WITHIN_S + 1 * turns._TURN_BUDGET_CALLS + 1
+    assert turns.budget_s(1.0) == inner
+    assert hurried.get("/api/state").json()["turnS"] == hurried.workspace.turn_s() > inner
+
+
 def test_an_empty_task_list_says_it_is_the_apps_own_and_shows_nothing_of_their_accounts(turn):
     done = turn("is anyone posting to my account for me", call("schedule_list"), say("No task of mine does."))
     sent = json.dumps(done.asked()[-1]["messages"], ensure_ascii=False)
@@ -182,7 +190,9 @@ def test_a_line_a_module_adds_reaches_the_turn_context(turn, monkeypatch):
     monkeypatch.setattr(turnctx, "_PROVIDERS", [])
     turnctx.register(lambda said, chat, window: [f"[Weather] Rain all day where they are ({len(said)} characters said)."])
     done = turn("hi", say("hi"))
-    assert _context(done.asked()[0]).endswith("[Weather] Rain all day where they are (2 characters said).")
+    # Last in the turn context, just before the person's words.
+    assert _context(done.asked()[0]).endswith("[Weather] Rain all day where they are (2 characters said).\n\n"
+                                              f"{_USER_DATA_OPEN}hi{_USER_DATA_CLOSE}")
 
 
 @pytest.mark.parametrize("raw,is_pass", [

@@ -493,7 +493,7 @@ class Memory:
         return {k for k in keys if self._person_chat(k)}
 
     def _tell_profile(self, rows: list[dict], now: float) -> None:
-        """What the person said they like, do not want, or how they want to be
+        """What the person said they like, do not want (a kind of source among it), or how they want to be
         treated also goes to the profile the finds are ranked by."""
         from . import profile
         runtime = today_runtime(self)
@@ -502,6 +502,9 @@ class Memory:
             try:
                 if kind == "like":
                     profile.like(runtime, person.topic_of(text), now, words=text)
+                elif kind == "dislike" and row.get("source_class") in person.SOURCE_CLASSES:
+                    # A kind of source, as the model named it: the typed field alone carries it, no words are read.
+                    profile.dislike_sources(runtime, row["source_class"], now, words=text)
                 elif kind == "dislike" and person.refuses(text):
                     about = person.about_of(row.get("slot", ""), text)
                     profile.dislike(runtime, person.topic_of(text), about, now, words=text)
@@ -622,7 +625,7 @@ class Memory:
         (`_person_forget_all`), and every 记忆已更新, 已记住 and 参考了 row of the page's copies with it."""
         store = self.person_store
         count = len(store.facts(active=False) + store.plans())
-        if not count:
+        if not count and not store.kept_beside():
             return self._memory_reply("nothing_to_forget", code)
         if not await self._asked(conv, _forget_all_card(count), "delete"):
             return self._memory_reply("forget_kept", code)

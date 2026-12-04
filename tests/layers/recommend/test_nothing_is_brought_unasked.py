@@ -14,6 +14,7 @@ from harness.finds import Shelf
 from harness.model import say
 
 from mibo import life, welcome
+from mibo.textproc import _USER_DATA_OPEN
 
 LINE = "A ride across the high passes, filmed the whole way."
 
@@ -36,7 +37,7 @@ def _said(app) -> str:
     """Their last message as the last reply request carried it, without the turn context."""
     body = [r["body"] for r in app.model.requests if r.get("purpose") == "reply"][-1]
     last = next(m for m in reversed(body["messages"]) if m["role"] == "user")["content"]
-    return last.split("[Turn context]")[0]
+    return last[last.index(_USER_DATA_OPEN):]
 
 
 def test_a_look_at_the_main_chat_new_finds_or_the_pets_look_bring_nothing(app, waiting):

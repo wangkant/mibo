@@ -28,7 +28,7 @@ guide and the turn's context say. Where two of them claim a request, or contradi
 | `finds` | 9 | 1 | `bring_find`, `react`, `find_on_site` |
 | `past` | 7 | 1 | `search_past_chats`, and what the turn's context already holds |
 | `skills` | 7 | 1 | `use_skill` first where a shipped skill fits, and not where its description rules it out |
-| `settings` | 7 | 2 | `settings`, up front from 32768; the areas with no page |
+| `settings` | 7 | 2 | `settings`, up front from 16384; the areas with no page |
 | `signin` | 4 | 0 | `sign_in_to_site` |
 | `none` | 12 | 0 | Small talk, the character, stable knowledge, a file attached with its text |
 | `act` | 6 | 0 | `look`, then `act` |
@@ -69,7 +69,8 @@ python tools/bench/toolchoice/run.py score --dir <folder> --out <run.jsonl>
 2. Give each stand-in `shared.md` and one packet, and nothing else. Save its answer beside the packet as
    `batch-NN.round-K.answers.json`; a code fence or words around the JSON array are tolerated.
 3. `next` writes the next round's packet of each answered batch: the conversations that made calls, with the
-   results of those calls. Repeat steps 2 and 3 until every batch is finished (at most `--rounds`, 4).
+   results of those calls and the definitions of the tools `find_tools` found. Repeat steps 2 and 3 until every
+   batch is finished (at most `--rounds`, 4).
 4. `score` writes the run's file and prints the summary.
 
 A packet names no case, group or expectation. `private/key.json` maps conversations to cases: keep it from the
@@ -94,8 +95,8 @@ python tools/bench/toolchoice/run.py request <case id> [--window 32768]
 python tools/bench/toolchoice/run.py check
 ```
 
-- `--window 32768` puts the file tools, `use_program` and the schedule tools behind `find_tools` and
-  `use_tool`, as the app does for that window.
+- `--window 32768` puts `bring_find`, `react`, the file tools, `use_program` and the schedule tools behind
+  `find_tools`, as the app does for that window. A tool it finds joins the conversation's next request.
 - `request` prints one case's request without asking a model.
 - `check` proves both ways offline against scripted answers.
 

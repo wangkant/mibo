@@ -232,6 +232,8 @@ def _mount_setup(app: FastAPI, workspace: Workspace) -> None:
     async def state():
         summary = await asyncio.to_thread(workspace.summary)
         summary["modelUnreachable"] = workspace.character.model_unreachable()
+        # How long the page waits for a reply before it gives up (chat.js).
+        summary["turnS"] = workspace.turn_s()
         return summary
 
     @app.get("/api/catalog")

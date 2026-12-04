@@ -1,7 +1,7 @@
 """The chat's context in the model's window (context design, stage S5): the turn context, filled memory first, then
 the day, the finds and the steps of the latest replies, never takes more than its share C, at a small window or a
-large one; a model whose window cannot hold the chat's system prompt and tools is refused before any request, with
-its own error; the chat's gauge is the last request's prompt tokens over the input limit; 立即归纳 makes the older
+large one; a model whose window cannot hold the chat's system prompt and tools even at their smallest
+(tests/layers/chat/test_setup_fits.py) is refused before any request, with its own error; the chat's gauge is the last request's prompt tokens over the input limit; 立即归纳 makes the older
 turns one checkpoint now, and 清空上下文 leaves the model none of the earlier turns while the page and the memory keep
 them, after a restart too. What the block leaves out of the kept facts it counts, and the memory tool reads them:
 by their words, ten at most, each with its id; by that id; and all of them by kind with no words."""
@@ -25,6 +25,7 @@ from mibo import catalog, context, memtool, pastchats, person, personview, promp
 from mibo.dm import chat_key
 from mibo.library import Item, Library
 from mibo.prompt import _CHECKPOINT_OPEN, _TURN_CONTEXT_OPEN
+from mibo.textproc import _USER_DATA_CLOSE, _USER_DATA_OPEN
 
 # Things the person told it, each a line of the memory block.
 FACTS = ["在一家做芯片设计的公司做验证工程师，每天要跑很多仿真", "室友小雅是学医的，经常上夜班", "喜欢吃重庆小面，尤其是豌杂面",
@@ -56,8 +57,9 @@ def _pkey(app) -> str:
 
 
 def _turn_context(body: dict) -> str:
+    """The turn context, which comes before the person's words in their last turn."""
     content = body["messages"][-1]["content"]
-    return content[content.index(_TURN_CONTEXT_OPEN):]
+    return content[content.index(_TURN_CONTEXT_OPEN):content.index(_USER_DATA_OPEN)].removesuffix("\n\n")
 
 
 def _looked_up(n: int) -> list[dict]:
@@ -89,11 +91,38 @@ def test_the_turn_context_stays_within_its_share_memory_first_at_any_window(app,
 
 
 def test_a_model_whose_window_cannot_hold_the_setup_is_refused_before_any_request(app, turn):
-    _setup(app, 8192)
+    # Below about 7,040 tokens even the smallest set-up passes its share for refusal (test_setup_fits.py).
+    _setup(app, 7000)
     done = run_turn(app, "你好")
     assert done.status == 400 and done.asked() == []
     (said,) = [m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "user"]
     assert said["failed"] == "model_window_small"
+
+
+@pytest.mark.parametrize("earlier", [0, 3])
+def test_at_an_8k_window_the_turn_context_carries_what_they_asked_it_to_keep_to(app, turn, earlier):
+    _setup(app, 8192)
+    store, now = _agent(app).person_store, time.time()
+    store.put_fact("health", "", "对花生过敏，吃到会起疹子", now)  # copy: voice
+    store.put_fact("like", "", "喜欢吃重庆小面", now)  # copy: voice
+    _agent(app)._save_person()
+    for said, answer in [("早", "早。"), ("在干嘛", "看书。"), ("什么书", "一本小说。")][:earlier]:  # copy: voice
+        turn(said, say(answer))
+    (body,) = turn("推荐个晚饭", say("小面吧。")).asked()
+    held = _turn_context(body)
+    always = held.partition("Always keep to these")[2].partition("\n\n")[0]
+    assert '"对花生过敏，吃到会起疹子" (health' in always
+    assert body["messages"][-1]["content"].endswith(f"{_USER_DATA_OPEN}推荐个晚饭{_USER_DATA_CLOSE}")
+
+
+def test_the_turn_contexts_floor_leaves_the_budget_as_it_was_from_16k_up(app):
+    for window in (16384, 32768, 131072):
+        _setup(app, window)
+        agent = _agent(app)
+        plan = agent._turn_plan(agent._dm_system(), tools=True)[0]
+        share = round(0.15 * plan.available)
+        assert share > context.TURN_LEAST and plan.turn == min(share, 2000)
+        assert plan.history == min(round(0.45 * plan.available), 16384)
 
 
 def test_the_gauge_is_the_last_requests_prompt_tokens_over_the_input_limit(app, turn):

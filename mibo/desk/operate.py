@@ -198,9 +198,12 @@ class Remote:
         self.home, self.conversation, self.lang = Path(home), conversation, lang
 
     def _post(self, op: str, timeout: float, **fields) -> dict:
-        from ..browsed import _ask
-        return _ask(self.home, "POST", "/api/programs/op", json={"op": op, **fields}, timeout=timeout) or {
+        from ..browsed import _ask, unanswered
+        out = _ask(self.home, "POST", "/api/programs/op", json={"op": op, **fields}, timeout=timeout) or {
             "status": "no_app", "line": "[failed] the app's window is not open"}
+        # Sent with no answer, never an ok: a begin, a look or a step with none ends the task with that status
+        # (tool.py: its outcome unknown), and the question about pictures with none keeps them home.
+        return {**out, "line": "[no answer] sent to the app, which did not answer"} if unanswered(out) else out
 
     async def begin(self, task: str, program: str, sight: str = "", also: tuple[str, ...] = ()) -> dict:
         # Each program may wait for the person's yes.

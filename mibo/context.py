@@ -53,6 +53,12 @@ _STATED_INPUT = re.compile(r"(\d[\d,]*) in the messages|messages resulted in (\d
 # One tool result at ingestion at most (dsh spill-policy's 12,500), and an older one once cut past the ceiling:
 # head and tail kept four to one, the characters left out counted where the cut is.
 RESULT_TOKENS, SMALL_TOKENS, HEAD_SHARE = 12_500, 1250, 0.8
+# The turn context's share at least, so the facts they asked it to keep to reach the model at the smallest window that
+# works (dm._REFUSE_SHARE). [own choice] What it must hold, in estimated tokens (text_tokens): its frame, the clock and
+# the separators 52, the day's least 118 (today.Day), the memory block's frame with the search sentence 164, the count
+# of facts it leaves out 17, the always-kept head 25 and four always-kept lines of about 15 each 61, 437 in all; at
+# RATIO_FIRST that is 546, rounded up to 600. It binds below a window of about 9,950, where 0.15 of what is left is less.
+TURN_LEAST = 600
 CUT_MARK = ("\n\n[... {n} characters of this result left out to fit the model's window; to read them, ask for a "
             "smaller part, such as a file's lines by offset and limit ...]\n\n")
 # The same cut of a result kept whole in a file (spill.py; dsh spill-policy's notice).
@@ -126,9 +132,12 @@ def budget(window: int, level: str = "", fixed: int = 0) -> Budget:
     safety = max(256, window // 32)
     limit = window - answer - safety
     available = limit - fixed
-    history = min(round(0.45 * available), 16384)
+    share = round(0.15 * available)
+    turn = min(max(share, TURN_LEAST), 2000)
+    # What the turn context's floor adds is the history's to give.
+    history = min(round(0.45 * available) - max(0, TURN_LEAST - share), 16384)
     return Budget(window=window, answer=answer, safety=safety, limit=limit, available=available,
-                  turn=min(round(0.15 * available), 2000), history=history, tail=history // 2,
+                  turn=turn, history=history, tail=history // 2,
                   checkpoint=max(300, round(0.15 * history)), ceiling=min(round(0.85 * limit), 100_000),
                   message=available // 2, result=RESULT_TOKENS, small=min(SMALL_TOKENS, round(0.1 * available)))
 

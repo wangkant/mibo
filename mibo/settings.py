@@ -22,8 +22,8 @@ from dataclasses import dataclass, field, fields
 
 from . import langs
 from .config_env import (
-    DEFAULT_LLM_BASE_URL,
-    DEFAULT_LLM_MODEL,
+    KEY_ONLY_BASE_URL,
+    KEY_ONLY_MODEL,
     env_bool,
     env_float,
     env_int,
@@ -80,8 +80,8 @@ class AgentSettings:
 
     # ---- the LLM endpoint -------------------------------------------------
     api_key: str
-    base_url: str = DEFAULT_LLM_BASE_URL
-    model: str = DEFAULT_LLM_MODEL
+    base_url: str = KEY_ONLY_BASE_URL
+    model: str = KEY_ONLY_MODEL
     #: Model name for the chat's replies, on the primary endpoint unless it is the fallback's
     #: name (``endpoints.endpoint_for``). Blank resolves to ``model``, never "".
     llm_dm_model: str = ""
@@ -149,11 +149,14 @@ class AgentSettings:
     embedding_api_key: str = ""
 
     # ---- model-error fallback ---------------------------------------------
-    #: A failed model is skipped for this long (the per-model error fallback).
-    llm_fallback_duration_s: int = 180
-    #: How long a model that answered 429 is skipped: metered, not broken, so
-    #: only the next few turns avoid it.
-    llm_rate_limit_cooldown_s: int = 20
+    #: A model that still failed after its retries (llm._retry_wait) is skipped
+    #: for this long while the fallback answers, then tried again: LiteLLM's
+    #: router cooldown, DEFAULT_COOLDOWN_TIME_SECONDS = 5 in litellm/constants.py
+    #: (github.com/BerriAI/litellm, read 2026-12-04).
+    llm_fallback_duration_s: int = 5
+    #: The same for a model that answered 429 and stated no Retry-After (one
+    #: that did is skipped as long as it asked); LiteLLM's same 5 s.
+    llm_rate_limit_cooldown_s: int = 5
 
     # ---- walks (roam.py) ----------------------------------------------------
     #: Going out on its own as a signed-out visitor; it also needs a browser

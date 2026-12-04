@@ -25,6 +25,8 @@ import sys
 import threading
 import time
 
+from ..browsed import NO_ANSWER, SENT_NO_ANSWER
+
 logger = logging.getLogger("mibo.desk")
 
 NAME = "use_program"
@@ -76,6 +78,8 @@ _SAID = {
               "place in the app's check, so nothing was pressed",
     "cap": "too many steps, so it stopped",
     "no_app": "the app window is not open",
+    # Sent with no answer (browsed._ask): the steps may have been done.
+    NO_ANSWER: SENT_NO_ANSWER,
 }
 
 
@@ -99,10 +103,11 @@ def _lang() -> str:
 async def use(agent, args: dict, lookups) -> str:
     """One task in a program, through the app's page; how it went, for the reply."""
     from .. import today
-    from ..llm import purpose
+    from ..llm import home_only, purpose
     from . import operate
     from .names import SEVERAL
-    task = " ".join(str(args.get("task") or "").split())
+    # Its lines are kept: text to type may be several.
+    task = "\n".join(" ".join(line.split()) for line in str(args.get("task") or "").strip().splitlines())
     program = " ".join(str(args.get("program") or "").split())[:80]
     also = args.get("also") or []
     # A weak model may give the other programs as one string.
@@ -130,6 +135,8 @@ async def use(agent, args: dict, lookups) -> str:
     lookups.doing("desk", f"{named}：{task[:60]}" if lang == "zh" else f"{named}: {task[:60]}")
 
     async def ask_model(system: str, messages: list[dict]) -> str:
+        # A request with the window's picture stays with the service their yes named.
+        home_only.set(any(isinstance(m.get("content"), list) for m in messages))
         with purpose("operate"):
             return await agent._call_llm(system, messages, agent.llm_dm_model, max_tokens=900,
                                          disable_thinking=True, temperature=0.2, json_object=True)

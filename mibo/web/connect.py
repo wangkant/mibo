@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from ..browsed import NO_ANSWER, unanswered
 from . import signin
 
 NAME = "sign_in_to_site"
@@ -52,6 +53,9 @@ async def use(home: Path, args: dict, lang: str) -> str:
         return "(say which site: its name as they said it, or its address)"
     ask = signin.asker(home)
     first = await asyncio.to_thread(ask, "connect", 40, home=found["home"], url=found["url"], name=found["name"])
+    if unanswered(first):
+        # Its sign-in page may be up in the pane already.
+        return unanswered(first)
     status = first.get("status")
     what = signin.example(first.get("site") or found["site"], lang)
     if status == "in":
@@ -71,7 +75,8 @@ async def use(home: Path, args: dict, lang: str) -> str:
             return (f"[signed in] {found['name']} is signed in in the app's browser now; they did it themselves. Tell "
                     f"them in one or two sentences that it is connected and what they can ask you there, such as "
                     f"\"{what}\". Nothing on the site was read or sent.")
-        if now != "waiting":
+        # A look that got no answer is asked again at the next look.
+        if now not in ("waiting", NO_ANSWER):
             return (f"[not signed in] they closed or stopped the sign-in of {found['name']}; it is not connected. Say "
                     f"so in a sentence; they can ask again any time.")
     return f"[not signed in] no sign-in to {found['name']} came in time; it is not connected."

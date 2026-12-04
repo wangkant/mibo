@@ -79,6 +79,25 @@ def test_past_chat_search_finds_a_line_said_ninety_days_ago(tmp_path: Path) -> N
     assert "克拉拉与太阳" in found and "(90 days ago)" in found and chats
 
 
+def test_a_past_chat_search_says_when_its_lines_are_past_the_time_or_the_words_asked(tmp_path: Path) -> None:
+    now = time.time()
+    page_chat(tmp_path, "c1", "c1", [])
+    log = chatlog.ChatLog(tmp_path)
+    log.take("private:browser:c1", [row(1, "我在读石黑一雄的《克拉拉与太阳》", t=now - 90 * DAY),
+                                    row(2, "今天下雨了", t=now - DAY)])  # copy: voice
+    at = search_at(tmp_path, log)
+    # Nothing yesterday holds the words: the line from ninety days ago is said to be from another time.
+    other_time, _, _ = pastchats.search(at, "克拉拉与太阳", "昨天")  # copy: voice
+    assert "克拉拉与太阳" in other_time and "these lines are from other times" in other_time
+    assert "they asked about the time" not in other_time
+    # Nothing at all holds them: yesterday's latest lines are said to be no match.
+    no_match, _, _ = pastchats.search(at, "橘猫", "昨天")  # copy: voice
+    assert "今天下雨了" in no_match and "these are the latest lines from then, not matches" in no_match  # copy: voice
+    # Found where they asked: no such line.
+    asked, _, _ = pastchats.search(at, "下雨", "昨天")  # copy: voice
+    assert "今天下雨了" in asked and "Nothing said" not in asked and "they asked about the time" in asked  # copy: voice
+
+
 def test_a_chat_deleted_on_the_page_leaves_no_line_in_the_record(app):
     chat = app.post("/api/chats").json()["id"]
     assert run_turn(app, "我在读《克拉拉与太阳》", say("好书。"), conversation=chat).status == 200
