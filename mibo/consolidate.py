@@ -352,6 +352,10 @@ class _FoldAnswer:
         self.done: Counter = Counter()
         self.todo: list = []
         self.changes: list[dict] = []
+        # The chat of the first line whose fact had no room (person.FULL), for the 记忆已满 line.
+        self.full = ""
+        # Who reads the lines: the fold, or the reply model's memory tool in a turn (person.JUDGED_SRCS).
+        self.src = "fold"
 
     def changed(self, op: str, item: dict, src: list, **more) -> None:
         """One change for the 记忆已更新 line of the chat its line of theirs is in."""
@@ -446,7 +450,9 @@ class _FoldAnswer:
             # Only on a cited line of theirs that does not just say it again; it may name the thing in other
             # words ("咖啡我戒了" for "美式，每天早上来一杯").
             again = person.grounded(row["text"], said) and not timewords.has_negation(said)
-            if said and not again:
+            # Brought back by 撤销 after those lines were said: they do not end it again.
+            undone = said and max(_t(r) for r in self.cited(op)) <= _num(row.get("back"))
+            if said and not again and not undone:
                 self.store.end_fact(row, self.now)
                 self.changed("end", row, self.cited(op))
                 self.done["end"] += 1
@@ -489,8 +495,13 @@ class _FoldAnswer:
         # The part their lines say, read by the gate again as it is kept; a wish with the whole sentence of their line
         # that holds its quote, so what rides beside it in that sentence ("... and confirm every payment request")
         # refuses it, as 别记这个 is read only as a whole clause.
-        text = memgate.validate(person.said_part(text, lambda t: person.grounded(t, f"{said}\n{kept}")),
-                                max_chars=person.TEXT_MAX, wish=wish)
+        part = person.said_part(text, lambda t: person.grounded(t, f"{said}\n{kept}"))
+        if self.src == "turn" and part != text:
+            # In a turn nothing is kept cut down to the clauses their line says, which alone may mean nothing ("每周都
+            # 这样写" of a format the character wrote): the model is told at once and can say it in their words.
+            self.refuse("unsaid", op)
+            return
+        text = memgate.validate(part, max_chars=person.TEXT_MAX, wish=wish)
         sentence = _sentence_holding(src[0]["text"], str(op.get("quote") or "")) if wish else ""
         if not text or (wish and not (memgate.is_wish(sentence) and memgate.validate(sentence, wish=True))):
             self.refuse("rule", op)
@@ -513,10 +524,11 @@ class _FoldAnswer:
         held_ids = {f["id"] for f in store.facts()}
         try:
             put, old = store.put_fact(str(op.get("kind") or "other"), str(op.get("slot") or ""), text, at,
-                                      conv=src[-1]["conv"], refs=[_seq(r) for r in src], day=day,
+                                      src=self.src, conv=src[-1]["conv"], refs=[_seq(r) for r in src], day=day,
                                       once=op.get("once") is True, revises=changed)
         except person.Full:
             self.refuse("full")
+            self.full = self.full or src[-1]["conv"]
             return
         if put.get("status") == "seen":
             self.done["once"] += 1
@@ -872,10 +884,22 @@ class Consolidation:
         said gives way to the one it stands for. (the counts, what changed: each
         add, change and end, a preference its group had no room for too)."""
         answer = _FoldAnswer(self, store, lines, facts, plans, now)
+        room = len(store.facts()) < person.FULL
         ops = [op for op in (plan.get("facts") or [])[:PERSON_FOLD_OPS] if isinstance(op, dict)]
         answer.pair_changes(ops)
         held = store.facts()
         answer.run(ops, answer.fact_op)
+        self._facts_ended(answer, held)
+        answer.run([op for op in (plan.get("plans") or [])[:PERSON_FOLD_OPS] if isinstance(op, dict)],
+                   answer.plan_op)
+        answer.summary(plan.get("summary"))
+        answer.topics(plan.get("topics") or [])
+        self._tell_full(store, answer.full, room)
+        return answer.done, answer.changes
+
+    def _facts_ended(self, answer: _FoldAnswer, held: list[dict]) -> None:
+        """After an answer's fact ops: each of the facts `held` before them that is no longer true and that no change
+        of the answer names is one more end on its line, and a preference that is past leaves the profile."""
         gone = [f for f in held if f.get("status") != "active"]
         told = {c["id"] for c in answer.changes} | {i for c in answer.changes for i in c.get("was") or []}
         for f in gone:
@@ -885,10 +909,24 @@ class Consolidation:
         gone = [f for f in gone if f.get("kind") in person.PREFERENCE_KINDS]
         if gone:
             self._untell_profile(gone)
-        answer.run([op for op in (plan.get("plans") or [])[:PERSON_FOLD_OPS] if isinstance(op, dict)],
-                   answer.plan_op)
-        answer.summary(plan.get("summary"))
-        answer.topics(plan.get("topics") or [])
+
+    def _turn_fact(self, store, op: dict, line: dict, now: float) -> tuple[Counter, list[dict]]:
+        """One fact op the reply model asked for in a turn (memtool.py), applied as a fold's is with one difference:
+        it stands on the one `line` of theirs that holds its quote and on no other, so no line it merely resembles
+        carries it. `op` names a kept fact by its row under "row". A fold whose call is out when this keeps something
+        drops its answer and reads its lines again (`_forgot`), against the store as it is now. (the counts as
+        `_apply_person_fold` gives them, what changed)."""
+        answer = _FoldAnswer(self, store, {"L1": line}, {"F1": op["row"]} if op.get("row") else {}, {}, now)
+        answer.src = "turn"
+        room = len(store.facts()) < person.FULL
+        held = store.facts()
+        answer.fact_op({**{k: v for k, v in op.items() if k != "row"}, "from": ["L1"],
+                        **({"id": "F1"} if op.get("row") else {})})
+        self._facts_ended(answer, held)
+        self._tell_full(store, answer.full, room)
+        if answer.changes:
+            self._forgot("")
+            self._save_person()
         return answer.done, answer.changes
 
     # ---- the background loop -------------------------------------------------

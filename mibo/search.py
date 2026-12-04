@@ -183,7 +183,8 @@ def _page_words(page: dict, question: str, room: int, args: dict) -> str:
     if listed:
         return f"{page.get('title', '')}\n{page['url']}\n\n{listed}"
     body = "\n\n".join(t for t in (page.get("description"), page.get("text")) if t)
-    given, note = pagetext.give(body, question, room, *_part(args))
+    given, note = pagetext.give(body, question, room - pagetext.tokens(f"{page.get('title', '')}\n{page['url']}"),
+                                *_part(args))
     return f"{page.get('title', '')}\n{page['url']}\n\n{given}\n\n({note})"
 
 
@@ -353,7 +354,8 @@ class WebSearch:
             lookups.took("\n".join(links))
             today.read_in_chat(self, final, title, text, time.time())
             from .web import pagetext
-            given, note = pagetext.give(text, lookups.said, self._page_room(), *_part(args))
+            given, note = pagetext.give(text, lookups.said, self._page_room() - pagetext.tokens(f"{title}\n{final}"),
+                                        *_part(args))
             return fence_pages(f"{title}\n{final}\n\n{given}\n\n({note})")
         # The rest reach the app's own browser: their time is not the turn's.
         lookups.away_since = time.monotonic()
@@ -453,12 +455,17 @@ class WebSearch:
                            + (listed or "(nothing found)")) + site_note(place["name"], address, items, why)
 
     def _page_room(self) -> int:
-        """Tokens of page one tool result may carry: the reader's room in the reply model's budget
-        (web/pagetext.room), within the share one result takes in the turn (context.Budget.result), so a long page
-        comes as its outline and the lines that match rather than cut blind."""
+        """Tokens of page one tool result may carry, by the estimate a page is measured with (web/pagetext.tokens):
+        the reader's room in the reply model's budget (web/pagetext.room), within the share one result takes in
+        the turn (context.Budget.result). Both are the endpoint's own tokens, so they are divided by its tokens
+        per estimated one, as context.Fit divides them, less the note and the fence a result puts round the page.
+        So a long page comes as its outline and the lines that match rather than cut blind, and a page given
+        whole is not cut again where the turn is fitted."""
+        from . import context
         from .web import pagetext
-        plan = self._budget(self._endpoint_for(self.llm_dm_model)[0], self.llm_dm_model)
-        return min(pagetext.room(plan), plan.result)
+        url = self._endpoint_for(self.llm_dm_model)[0]
+        plan = self._budget(url, self.llm_dm_model)
+        return int(min(pagetext.room(plan), plan.result) / context.ratio(self, url, self.llm_dm_model)) - pagetext.FRAME
 
     async def _read_for_chat(self, url: str, said: str = "") -> tuple[str, str, str, list[str]] | None:
         """(title, readable text, final address, its links) of a public page (web/fetch.py): fetched plainly, and

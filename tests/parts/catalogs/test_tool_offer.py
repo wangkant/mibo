@@ -52,23 +52,29 @@ def test_modules_go_up_front_in_catalog_order_while_they_fit_a_tenth_of_the_wind
             full = True
 
 
-def test_at_16k_use_skill_takes_the_room_of_the_last_tools_that_fit(no_servers, tmp_path, monkeypatch):
+def test_use_skill_is_counted_in_the_share_and_takes_no_tool_from_a_16k_window(no_servers, tmp_path, monkeypatch):
     # Counted in the share, as it must be: sent besides, the system prompt and tools no longer fit a 16k window at
-    # all (tests/layers/chat/test_answer_room.py). The cost is known: the tools for finds go behind the loader there.
+    # all (tests/layers/chat/test_answer_room.py).
     with_skills = _names(catalog.offered(context.budget(16384)).tools)
     monkeypatch.setattr(store, "BUILTIN", tmp_path)
     without = _names(catalog.offered(context.budget(16384)).tools)
-    assert set(without) - set(with_skills) == {"bring_find", "react"} and "use_skill" in with_skills
-    assert set(_names(catalog.offered(context.budget(32768)).tools)) >= {"bring_find", "react"}
+    assert set(with_skills) - set(without) == {"use_skill"} and set(without) <= set(with_skills)
 
 
-def test_at_32k_the_tools_the_prompt_names_for_the_web_and_for_places_go_up_front(no_servers):
-    # The tool guide's ways to the web and to places (prompts.OWNER_TOOL_GUIDE) and bring_find, which it names for
-    # every recommendation, are sent with a 32k window's first request.
-    names = _names(catalog.offered(context.budget(32768)).tools)
-    for name in ("web_search", "read_page", "read_with_their_session", "find_on_site", "bring_find", "open", "look",
-                 "act"):
+def test_at_the_assumed_window_the_web_places_settings_and_memory_go_up_front_and_finds_behind_the_loader(no_servers):
+    # The tool guide's ways to the web and to places (prompts.OWNER_TOOL_GUIDE), settings (a standing rule is kept
+    # only by a call in that reply) and memory are sent with the first request of the window assumed when none is
+    # stated; bring_find and react, which do not fit beside them there, are named in find_tools, and go up front
+    # once the window has room for all.
+    offer = catalog.offered(context.budget(context.ASSUMED))
+    names = _names(offer.tools)
+    for name in ("web_search", "read_page", "read_with_their_session", "find_on_site", "open", "look", "act",
+                 "settings", "memory", "use_skill"):
         assert name in names
+    assert {"bring_find", "react"} <= set(_names(offer.deferred))
+    find = next(t for t in offer.tools if t["function"]["name"] == mcp_offer.FIND)
+    assert "- bring_find:" in find["function"]["description"]
+    assert {"bring_find", "react"} <= set(_names(catalog.offered(context.budget(40_000)).tools))
 
 
 @pytest.mark.parametrize("window", [16384, 32768])

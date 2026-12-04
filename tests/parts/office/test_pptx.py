@@ -59,11 +59,11 @@ def _body(slide):
     return next(s for s in slide.placeholders if s.placeholder_format.idx == 1)
 
 
-def test_a_deck_is_16_by_9_on_its_own_theme_with_four_layouts() -> None:
+def test_a_deck_is_16_by_9_on_its_own_theme_with_five_layouts() -> None:
     data = office.make(DECK)
     deck = _open(data)
     assert (deck.slide_width, deck.slide_height) == (12192000, 6858000)
-    assert [layout.name for layout in deck.slide_layouts] == ["Cover", "Content", "Section", "Table"]
+    assert [layout.name for layout in deck.slide_layouts] == ["Cover", "Content", "Section", "Picture", "Title Only"]
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         theme = etree.fromstring(archive.read("ppt/theme/theme1.xml"))
         names = archive.namelist()
@@ -94,7 +94,7 @@ def test_the_same_text_makes_the_same_parts() -> None:
 def test_cover_section_content_and_table_slides_come_from_what_is_written() -> None:
     deck = _open(office.make(DECK))
     slides = list(deck.slides)
-    assert [s.slide_layout.name for s in slides] == ["Cover", "Content", "Section", "Content", "Table"]
+    assert [s.slide_layout.name for s in slides] == ["Cover", "Content", "Section", "Content", "Title Only"]
     cover, _, section, points, _ = slides
     assert cover.shapes.title.text == "2026 年度用户研究报告"
     assert _body(cover).text_frame.text == "桌面助手产品线 · 用户体验部"

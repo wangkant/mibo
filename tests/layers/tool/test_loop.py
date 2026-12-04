@@ -180,7 +180,9 @@ def test_reads_after_reads_each_result_is_cut_at_most_once_and_the_newest_reads_
         app, site, turn):
     app.model.window = 65536
     measured(app, context=65536)
-    pages = [site.put(f"/long{n}", _long_page(n)) for n in range(12)]
+    # Each page fits one result's room at the endpoint's own count, so it comes whole and is cut once, when later
+    # reads need the room.
+    pages = [site.put(f"/long{n}", _long_page(n, 10_000)) for n in range(12)]
     # The person names the site: an address on it is theirs to give, round after round.
     done = turn(f"一轮一轮地读 {site.url} 上的页面", *[[call("read_page", url=page) for page in pages[k:k + 3]] for k in range(0, 12, 3)],
                 say("读完了。"))

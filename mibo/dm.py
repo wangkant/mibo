@@ -579,6 +579,7 @@ class DirectMessages:
             if said and not committed and not run_of():
                 self._dm_unanswered[user_id] = said
                 self._recent_dirty.add(pkey)
+            current_turn.get().said.extend(self._tell_kept(lookups.kept))
             chat_lookups.reset(context)
             if lookups.crossing.outside or lookups.crossing.came_in:
                 read_outside.add(conversation)
@@ -642,11 +643,20 @@ class DirectMessages:
         lookups = None if follow_up else chat_lookups.get()
         messages = prompt.messages_with_context(prompt.messages)
         if pictures:
+            # As many of the turn's pictures as the request still holds beside its words, taken evenly: a video's
+            # are many, and a small window holds few.
+            left_out = ""
+            room = plan.available / ratio - sum(map(context.message_tokens, messages))
+            most = max(1, int(room // context.PICTURE_TOKENS))
+            if len(pictures) > most:
+                left_out = (f"\n[{most} of the {len(pictures)} pictures are shown to you, taken evenly: your window "
+                            "holds no more]")
+                pictures = [pictures[len(pictures) * n // most] for n in range(most)]
             # Image parts after the words; an endpoint that refuses them gets the words alone (endpoints.py).
             urls = [await self._vision_data_url(data, _detect_image_mime(data)) for data in pictures]
             last = messages[-1]
             messages = [*messages[:-1], {**last, "content": [
-                {"type": "text", "text": last["content"]},
+                {"type": "text", "text": last["content"] + left_out},
                 *({"type": "image_url", "image_url": {"url": url}} for url in urls if url)]}]
         if lookups is None or out_of_time:
             if out_of_time:

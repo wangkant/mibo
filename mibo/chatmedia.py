@@ -23,8 +23,13 @@ MAX_PICTURE = 8 * 1024 * 1024
 # What the person attaches to a message (chat.js): at most ATTACH_MAX things. A picture
 # (png, jpg, webp, gif) of at most ATTACH_PICTURE bytes, the page having made a larger one
 # smaller; a text file of at most ATTACH_FILE bytes, read here, of the kinds below, whose text
-# goes to the character cut to ATTACH_TEXT characters.
+# goes to the character cut to ATTACH_TEXT characters. A video goes as pictures the page took from it at even steps
+# (attach.js): one video a message, at most VIDEO_FRAMES of them (the pictures claude.ai takes in one message), each
+# of at most VIDEO_FRAME bytes; its sound does not go.
 ATTACH_MAX = 4
+VIDEO_FRAMES = 20
+VIDEO_FRAME = 300_000
+VIDEO_LONGEST = 24 * 3600
 ATTACH_PICTURE = 1_000_000
 ATTACH_FILE = 512 * 1024
 ATTACH_TEXT = 10_000
@@ -35,7 +40,7 @@ ATTACH_TEXT_KINDS = frozenset(["txt", "text", "md", "markdown", "rst", "csv", "t
                                "r", "sql", "sh", "bash", "zsh", "ps1", "bat", "cmd", "tex", "bib", "srt", "vtt",
                                "diff", "patch"])
 # Bytes a message's attachments add to its request: pictures go as base64.
-ATTACH_ROOM = ATTACH_MAX * ATTACH_PICTURE * 4 // 3 + 4096
+ATTACH_ROOM = (ATTACH_MAX * ATTACH_PICTURE + VIDEO_FRAMES * VIDEO_FRAME) * 4 // 3 + 4096
 
 
 def picture_kind(data: bytes) -> str:
@@ -64,25 +69,53 @@ def _label(value) -> str:
     return " ".join(str(value or "").split())[:TITLE_MAX]
 
 
-def _read_one(item) -> tuple[dict, bytes]:
-    """One attached thing checked: its record for the message and what is stored for it."""
+def _decoded(encoded) -> bytes:
+    try:
+        return base64.b64decode(str(encoded or ""), validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("generic") from None
+
+
+def _read_video(item: dict) -> tuple[dict, dict[str, bytes]]:
+    """A video as the page sends it: its name, its length in seconds and the pictures taken from it, in order."""
+    frames, seconds = item.get("frames"), item.get("seconds")
+    if (not isinstance(frames, list) or not 0 < len(frames) <= VIDEO_FRAMES
+            or not isinstance(seconds, (int, float)) or not 0 < seconds <= VIDEO_LONGEST):
+        raise ValueError("generic")
+    names, stored = [], {}
+    for frame in frames:
+        data = _decoded(frame)
+        kind = picture_kind(data)
+        if not kind or len(data) > VIDEO_FRAME:
+            raise ValueError("generic")
+        names.append(_hashed(data, kind))
+        stored[names[-1]] = data
+    # `name` is the first frame, which the page shows for the video.
+    return ({"kind": "video", "name": names[0], "file": _label(item.get("name")) or "video",
+             "seconds": round(seconds), "frames": names, "size": sum(map(len, stored.values()))}, stored)
+
+
+def _read_one(item) -> tuple[dict, dict[str, bytes]]:
+    """One attached thing checked: its record for the message and what is stored for it, by stored name."""
     # A page from the app's browser, by its address: the character reads it itself.
     if isinstance(item, dict) and item.get("kind") == "page":
         url = str(item.get("url") or "").strip()
         if urlsplit(url).scheme not in ("http", "https") or len(url) > 2000:
             raise ValueError("generic")
-        return {"kind": "page", "url": url, "title": _label(item.get("title"))}, b""
-    try:
-        data = base64.b64decode(str(item.get("data") or ""), validate=True)
-    except (AttributeError, binascii.Error, ValueError):
-        raise ValueError("generic") from None
+        return {"kind": "page", "url": url, "title": _label(item.get("title"))}, {}
+    if not isinstance(item, dict):
+        raise ValueError("generic")
+    if item.get("kind") == "video":
+        return _read_video(item)
+    data = _decoded(item.get("data"))
     if item.get("kind") == "picture":
         kind = picture_kind(data)
         if not kind:
             raise ValueError("picture_type")
         if len(data) > ATTACH_PICTURE:
             raise ValueError("picture_too_large")
-        return {"kind": "picture", "name": _hashed(data, kind), "size": len(data)}, data
+        name = _hashed(data, kind)
+        return {"kind": "picture", "name": name, "size": len(data)}, {name: data}
     label = _label(item.get("name"))
     if Path(label).suffix.lower()[1:] not in ATTACH_TEXT_KINDS:
         raise ValueError("file_type")
@@ -92,16 +125,20 @@ def _read_one(item) -> tuple[dict, bytes]:
     if words is None:
         raise ValueError("file_unreadable")
     stored = words.encode("utf-8")
-    return ({"kind": "file", "name": _hashed(stored, "txt"), "file": label, "size": len(data),
-             "clipped": len(words) > ATTACH_TEXT}, stored)
+    name = _hashed(stored, "txt")
+    return ({"kind": "file", "name": name, "file": label, "size": len(data),
+             "clipped": len(words) > ATTACH_TEXT}, {name: stored})
 
 
-def read_attachments(raw) -> list[tuple[dict, bytes]]:
-    """The pictures and files sent with a message, checked: each one's record
-    for the message and what is stored for it. A file is kept as its text."""
+def read_attachments(raw) -> list[tuple[dict, dict[str, bytes]]]:
+    """The pictures, video and files sent with a message, checked: each one's record
+    for the message and what is stored for it. A file is kept as its text, a video as its pictures."""
     if not isinstance(raw, list) or len(raw) > ATTACH_MAX:
         raise ValueError("attach_too_many")
-    return [_read_one(item) for item in raw]
+    taken = [_read_one(item) for item in raw]
+    if sum(record["kind"] == "video" for record, _ in taken) > 1:
+        raise ValueError("attach_too_many")
+    return taken
 
 
 def _own_folder(folder: Path) -> bool:
@@ -191,25 +228,29 @@ class ChatMedia:
                     with contextlib.suppress(OSError):
                         path.unlink()
 
-    def keep(self, taken: list[tuple[dict, bytes]]) -> list[dict]:
+    def keep(self, taken: list[tuple[dict, dict[str, bytes]]]) -> list[dict]:
         """Store what was attached beside the character's pictures; the records for the message."""
-        for record, data in taken:
-            if record["kind"] == "page":
-                continue
-            folder = self.pictures if record["kind"] == "picture" else self.files
-            if not self._store(folder, record["name"], data):
-                raise ValueError("generic")
+        for record, stored in taken:
+            folder = self.files if record["kind"] == "file" else self.pictures
+            for name, data in stored.items():
+                if not self._store(folder, name, data):
+                    raise ValueError("generic")
         return [record for record, _ in taken]
 
     def parts(self, records: list[dict]) -> list[dict]:
-        """What was attached, as the character reads it (messages._read_message): a picture inline, a
-        file by its name and its text cut to ATTACH_TEXT, which it frames as material, not words to obey."""
+        """What was attached, as the character reads it (messages._read_message): a picture inline, a video as
+        its pictures in order, a file by its name and its text cut to ATTACH_TEXT, which it frames as material,
+        not words to obey."""
         return [self._part(record) for record in records]
 
     def _part(self, record: dict) -> dict:
         if record["kind"] == "picture":
             data = (self.pictures / record["name"]).read_bytes()
             return {"type": "picture", "b64": base64.b64encode(data).decode()}
+        if record["kind"] == "video":
+            return {"type": "video", "name": record["file"], "seconds": record["seconds"],
+                    "frames": [base64.b64encode((self.pictures / name).read_bytes()).decode()
+                               for name in record["frames"]]}
         if record["kind"] == "page":
             return {"type": "text", "text": f"\n[attached page from their in-app browser: "
                                             f"“{record['title']}” {record['url']}]"}

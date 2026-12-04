@@ -193,10 +193,10 @@ class Retrieval:
         model = self.llm_dm_model
         return (abilities.record(today.runtime_of(self), self._endpoint_for(model)[0], model) or {}).get("tools") == "yes"
 
-    def _person_block(self, focus_text: str, budget: float, search: bool) -> str:
+    def _person_block(self, focus_text: str, budget: float, search: bool, read: bool = False) -> str:
         """What a page chat's prompt knows of its one person (person.py), within `budget` estimated tokens: the
         same block in every chat of theirs, the facts ranked by `focus_text`; `search`: the model searches the rest
-        itself (personview.recall_block)."""
+        itself, and `read`: it is offered the memory tool for the facts left out (personview.recall_block)."""
         from . import personview, profile, today
         # With an embedding model, a kept fact is also found by its meaning ("我搬到上海了" and "住在杭州"), as mem0 fuses
         # semantic search with BM25 (github.com/mem0ai/mem0); without one, by its words alone.
@@ -205,7 +205,7 @@ class Retrieval:
             lambda text: ranking.cosine(query, self._stored_vector(embeddings.text_key(text))))
         return personview.recall_block(self.person_store, focus_text, time.time(), self._prompt_tz(), self.chat_lang,
                                        budget, manner=profile.manner_lines(today.runtime_of(self)), search=search,
-                                       similar=similar)[0]
+                                       similar=similar, read=read)[0]
 
     def _past_block(self, conv: str, text: str) -> str:
         """Their earlier page chats and what is kept about them, for a reply model the app has not measured calling a

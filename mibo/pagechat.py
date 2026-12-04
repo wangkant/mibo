@@ -17,9 +17,10 @@ TITLE_FIRST, TITLE_MAX = 40, 60
 
 def stored_names(message: dict) -> set:
     """The stored pictures and files a message shows: the character's picture, a question's picture under its
-    fold, the person's attachments."""
+    fold, the person's attachments, a video's by each picture taken from it."""
+    attached = message.get("attachments") or ()
     return {message.get("picture"), ((message.get("ask") or {}).get("detail") or {}).get("picture"),
-            *(a.get("name") for a in message.get("attachments") or ())} - {None}
+            *(a.get("name") for a in attached), *(name for a in attached for name in a.get("frames") or ())} - {None}
 
 
 def memories(rows) -> list[dict]:

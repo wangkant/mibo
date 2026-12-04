@@ -5,9 +5,11 @@ the module for the format (docx.py, xlsx.py, pptx.py, each on the library made f
 document, so a document someone asks for is a file and no program's window is driven for it. edit_file's exact
 replacement is done inside the document, which keeps its styles, pictures and layout.
 
-Each module has make(text), replaced(data, old, new, every) and summary(data); this one picks it by the file's
-extension, turns away bytes from disk that are not a document of that kind before a library reads them, and
-writes every document the same way: the same text makes the same bytes.
+Each module has make(text), replaced(data, old, new, every) and summary(data); a deck's make also takes the bytes
+of the pictures it places, which pptx.pictures(text) names and the file tool reads as read_file would (filejob.py),
+and pptx.notes(text) says what in it was made otherwise than written. This one picks the module by the file's
+extension, turns away bytes from disk that are not a document of that kind before a library reads them, and writes
+every document the same way: the same text makes the same bytes.
 """
 from __future__ import annotations
 
@@ -30,16 +32,18 @@ _MAIN = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/off
 # The main part's content type for each kind (a template or a macro-enabled file has its own).
 _TYPES = {".docx": "wordprocessingml.document.main", ".xlsx": "spreadsheetml.sheet.main",
           ".pptx": "presentationml.presentation.main"}
-# What a document made here cannot hold, by the Markdown that asks for it, and the one kind that is so for when it
-# is not all three (a code block in a document or on a slide is the code shown, as asked); write_file's result names
-# it so the person is told.
+# What a document made here cannot hold, by the Markdown that asks for it, and the kinds it is so for (a code block
+# in a document or on a slide is the code shown, as asked; a deck places pictures and draws a chart from a table in
+# a ```chart block, pptx.py); write_file's result names it so the person is told.
 _NOT_MADE = (
-    ("pictures", re.compile(r"!\[[^\]]*\]\([^)]*\)")),
-    ("footnotes", re.compile(r"\[\^[^\]\s]+\]")),
+    ("pictures", re.compile(r"!\[[^\]]*\]\([^)]*\)"), (".docx", ".xlsx")),
+    ("footnotes", re.compile(r"\[\^[^\]\s]+\]"), KINDS),
     ("table of contents", re.compile(r"^\s*(?:\[TOC\]|\[\[_TOC_\]\]|\\tableofcontents|\{:\s*toc\s*\})\s*$",
-                                       re.I | re.M)),
-    ("charts or diagrams", re.compile(r"^\s*(?:```|~~~)\s*(?:mermaid|chart|vega|plantuml)", re.I | re.M)),
-    ("macros", re.compile(r"^\s*(?:```|~~~)\s*(?:vba|vb)\b", re.I | re.M), ".xlsx"),
+                                       re.I | re.M), KINDS),
+    ("charts or diagrams", re.compile(r"^\s*(?:```|~~~)\s*(?:mermaid|chart|vega|plantuml)", re.I | re.M),
+     (".docx", ".xlsx")),
+    ("diagrams", re.compile(r"^\s*(?:```|~~~)\s*(?:mermaid|vega|plantuml)", re.I | re.M), (".pptx",)),
+    ("macros", re.compile(r"^\s*(?:```|~~~)\s*(?:vba|vb)\b", re.I | re.M), (".xlsx",)),
 )
 
 
@@ -93,12 +97,23 @@ def check(ext: str, data: bytes, name: str) -> None:
 
 def not_made(ext: str, text: str) -> list[str]:
     """What the Markdown `text` asks for that a document of kind `ext` made here cannot hold."""
-    return [name for name, pattern, *only in _NOT_MADE if pattern.search(text) and (not only or ext in only)]
+    return [name for name, pattern, kinds in _NOT_MADE if ext in kinds and pattern.search(text)]
 
 
-def make(ext: str, text: str) -> bytes:
-    """The document of kind `ext` that `text`, written as Markdown, describes."""
-    return _fixed(_module(ext).make(text))
+def pictures(ext: str, text: str) -> list[str]:
+    """The picture files a document of kind `ext` made from `text` places, by their paths as written."""
+    return _module(ext).pictures(text) if ext == ".pptx" else []
+
+
+def notes(ext: str, text: str) -> list[str]:
+    """What else in `text` a document of kind `ext` is made otherwise than written, for write_file's result."""
+    return _module(ext).notes(text) if ext == ".pptx" else []
+
+
+def make(ext: str, text: str, images: dict[str, bytes] | None = None) -> bytes:
+    """The document of kind `ext` that `text`, written as Markdown, describes; a deck holds the pictures in `images`
+    (each one's bytes by its path as written)."""
+    return _fixed(_module(ext).make(text, images) if ext == ".pptx" else _module(ext).make(text))
 
 
 def replaced(ext: str, data: bytes, old: str, new: str, every: bool, name: str = "the file") -> bytes:

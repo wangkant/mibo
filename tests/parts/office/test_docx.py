@@ -294,4 +294,8 @@ def test_what_a_document_cannot_hold_is_named_for_its_own_kind():
     # A code block in a document or on a slide is the code shown, as asked; in a workbook it would be a macro.
     macro = "# Notes\n\n```vba\nSub A()\nEnd Sub\n```\n"
     assert office.not_made(".docx", macro) == [] and office.not_made(".xlsx", macro) == ["macros"]
-    assert office.not_made(".pptx", "```mermaid\ngraph TD\n```\n") == ["charts or diagrams"]
+    # A deck places pictures and draws a chart from a table in a chart block; a document or a workbook does neither.
+    pictured = "# 店面\n![门口](front.jpg)\n```chart\n| 月 | 客流 |\n|---|---:|\n| 4 月 | 120 |\n| 5 月 | 140 |\n```\n"
+    assert office.not_made(".pptx", pictured) == []
+    assert office.not_made(".docx", pictured) == ["pictures", "charts or diagrams"]
+    assert office.not_made(".pptx", "```mermaid\ngraph TD\n```\n") == ["diagrams"]

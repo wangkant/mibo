@@ -14,7 +14,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, channels, db, given, langs, life, recommend, settingsfile, setupform, updates
+from . import __version__, channels, db, given, langs, life, recommend, settingsfile, setupform, taste, updates
 from . import setup_wizard as sw
 from .character import PERSON_ACTIONS, Character, NotReady
 from .chatfinds import ChatFinds
@@ -363,6 +363,9 @@ class Workspace(ChatFinds):
         kind = item.get("type")
         if kind == "text" and str(item.get("text") or "").strip():
             return self._text_entry(item)
+        if kind == "memory" and item.get("full") is True:
+            # A fold had no room for something said in this chat: one quiet 记忆已满 line (memory.py, _tell_full).
+            return {"role": "memory", "full": True}
         if kind == "memory" and updated(item.get("saved")):
             # What a fold changed from this chat: one quiet 记忆已更新 line, a row for each change with 撤销 (character.py).
             return {"role": "memory", "update": str(item.get("update") or "")[:64], "saved": updated(item["saved"])}
@@ -844,3 +847,4 @@ class Workspace(ChatFinds):
     def close(self) -> None:
         with self._lock:
             self._closed = True
+        taste.settle(self._runtime())

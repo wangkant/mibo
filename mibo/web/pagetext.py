@@ -38,6 +38,9 @@ from .. import context
 PROMPT_TOKENS = 1500
 SHARE = 0.5
 PAGE_MOST = 100_000
+# Estimated tokens a tool result puts round the page it gives: the note of what was given (the longest is about 85)
+# and the fence that marks it as outside material. This app's own figure.
+FRAME = 120
 # A short line with no digit shown this many times or more is the page's own chrome (分享, 举报, Reply).
 REPEATS, REPEAT_LEN = 4, 24
 # The outline: the page's top (characters), sections and tables listed at most, short labelled numbers near the top.

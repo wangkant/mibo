@@ -548,14 +548,17 @@ def train(runtime: Path, now: float | None = None) -> dict:
     return model
 
 
-_fitting = threading.Lock()
+_fitting = threading.Condition()
 _pending: dict[str, threading.Timer] = {}
 _last: dict[str, float] = {}
+# The homes a fit is under way for, and whether another was asked for meanwhile.
+_under_way: dict[str, bool] = {}
 
 
 def fit(runtime: Path, soon: bool = False) -> None:
     """Refit soon in a worker thread, at most once every REFIT_S, or at once when `soon` (the person said
-    something in the chat that changes the priors); never inside the feed's lock."""
+    something in the chat that changes the priors); never inside the feed's lock, and one fit of a home at
+    a time."""
     key = str(Path(runtime))
     with _fitting:
         if key in _pending:
@@ -570,13 +573,40 @@ def fit(runtime: Path, soon: bool = False) -> None:
 
 def _refit(runtime: Path, key: str) -> None:
     with _fitting:
-        # A timer `soon` replaced may already have been on its way here.
-        _pending.pop(key, None)
-        _last[key] = time.monotonic()
-    try:
-        train(runtime)
-    except Exception:
-        logger.exception("taste: the fit failed; the last model stays")
+        # A timer `soon` replaced or `settle` dropped may already have been on its way here.
+        if _pending.get(key) is not threading.current_thread():
+            return
+        del _pending[key]
+        if key in _under_way:
+            # The fit under way read the priors before this change: it fits once more when it ends.
+            _under_way[key] = True
+            return
+        _under_way[key] = False
+    while True:
+        with _fitting:
+            _last[key] = time.monotonic()
+        try:
+            train(runtime)
+        except Exception:
+            logger.exception("taste: the fit failed; the last model stays")
+        with _fitting:
+            if not _under_way[key]:
+                del _under_way[key]
+                _fitting.notify_all()
+                return
+            _under_way[key] = False
+
+
+def settle(runtime: Path) -> None:
+    """The app is stopping: a fit that waits is dropped (the model is fitted again when the feed is next
+    read) and one under way is waited for, so nothing writes to the home after the stop."""
+    key = str(Path(runtime))
+    with _fitting:
+        if key in _pending:
+            _pending.pop(key).cancel()
+        if key in _under_way:
+            _under_way[key] = False
+            _fitting.wait_for(lambda: key not in _under_way)
 
 
 def reset(runtime: Path) -> None:

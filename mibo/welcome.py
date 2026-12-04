@@ -164,8 +164,10 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
         response.headers.setdefault("Cache-Control", "no-store")
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
+        # media-src: the page plays only a video the person picked, from the blob it made of it, to take its
+        # pictures (attach.js); nothing from the network.
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src blob:; "
             "connect-src 'self'; frame-src " + " ".join(f"https://{host}" for host in life.PLAYER_HOSTS) + "; "
             "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         return response

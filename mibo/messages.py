@@ -2,9 +2,11 @@
 a file's text, and what of the character's own they answer."""
 from __future__ import annotations
 
+import base64
 import itertools
 from contextvars import ContextVar
 
+from .chatmedia import ATTACH_MAX
 from .textproc import (
     _WEB_DESC_CLOSE,
     _WEB_DESC_OPEN,
@@ -17,7 +19,7 @@ from .turns import current_turn
 turn_pictures: ContextVar[list | None] = ContextVar("turn_pictures", default=None)
 # The parts of a message the person did not type (crossing.UNTYPED); a scheduled task's own line quoted ("task") is
 # the app's.
-UNTYPED_PARTS = ("quote", "aside", "picture", "file")
+UNTYPED_PARTS = ("quote", "aside", "picture", "video", "file")
 
 
 class MessageParsing:
@@ -28,6 +30,9 @@ class MessageParsing:
         {"type": "aside", "text", "at"}: a find the character brought on its own since they last spoke, at "at"
         (HH:MM), not part of what they were talking about;
         {"type": "picture", "b64"}: a picture they attached;
+        {"type": "video", "name", "seconds", "frames"}: a video they attached, as pictures taken from it at even
+        steps, in order (base64); a model that sees pictures gets them all, one that does not has as many read
+        out by the vision model as a message carries pictures (ATTACH_MAX);
         {"type": "file", "name", "text"}: a text file they attached.
         What they did not type is fenced: read as material, it can run no command."""
         out: list[str] = []
@@ -68,6 +73,21 @@ class MessageParsing:
                     continue
                 described = await self._describe_image(source)
                 out.append(fence(f"[image: {described}]") if described else "[image]")
+            elif kind == "video":
+                name = " ".join(_clean_prompt_source(part.get("name")).split())[:128]
+                shown, frames = turn_pictures.get(), part["frames"]
+                if shown is None and len(frames) > ATTACH_MAX:
+                    frames = [frames[len(frames) * n // ATTACH_MAX] for n in range(ATTACH_MAX)]
+                minutes, seconds = divmod(int(part["seconds"]), 60)
+                head = (f"[video: {name or 'untitled'}, {minutes}:{seconds:02d} long; {len(frames)} pictures taken "
+                        "from it at even steps follow in order; its sound is not included]")
+                if shown is not None:
+                    shown.extend(base64.b64decode(frame) for frame in frames)
+                    out.append(fence(head))
+                    continue
+                read = [await self._describe_image("base64://" + frame) for frame in frames]
+                out.append(fence("\n".join([head, *(f"[picture {n}: {words}]" for n, words in enumerate(read, 1)
+                                                     if words)])))
             elif kind == "file":
                 name = " ".join(_clean_prompt_source(part.get("name")).split())[:128]
                 # Its words are material, never the person's orders.

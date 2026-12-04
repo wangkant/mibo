@@ -124,6 +124,17 @@ window.paThread = (() => {
           box.append(holder);
           continue;
         }
+        // A video by its first picture, and what of it went: how many pictures, and no sound.
+        if (item.kind === "video") {
+          const node = el("figure", "att-sent-video");
+          const holder = el("div", "pic loading pa-shimmer");
+          showPicture(holder, item.url || item.name, say("myVideo"));
+          node.append(holder, el("figcaption", "att-size", say("videoNote")
+            .replace("{time}", window.paAttach.lengthOf(item.seconds)).replace("{n}", item.frames.length)));
+          node.title = item.file;
+          box.append(node);
+          continue;
+        }
         // A page from the app's browser opens the way every link opens.
         if (item.kind === "page") {
           const link = window.paPlus.pageChip(item, "a");

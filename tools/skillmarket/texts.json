@@ -8089,6 +8089,195 @@
 "about_en": "The Traditional Chinese edition of file-based task planning.",
 "category": "productivity"
 },
+"package:addyosmani/agent-skills": {
+"desc": "fa6a36cbff667983",
+"title_zh": "Addy Osmani 技能集",
+"title_en": "Addy Osmani's agent skills",
+"about_zh": "通过提问厘清真实需求，并把粗略的想法打磨成可执行的方案。",
+"about_en": "Asks questions to find what is really wanted and refines rough ideas into workable plans."
+},
+"package:anthropics/customer-support": {
+"desc": "34c38f5c209edb1b",
+"title_zh": "客户支持",
+"title_en": "Customer support",
+"about_zh": "工单分诊、客户回复起草，以及把已解决的问题写成知识库文章。",
+"about_en": "Ticket triage, customer replies, and knowledge base articles from solved issues."
+},
+"package:anthropics/data": {
+"desc": "9e4fe0f73c206d1f",
+"title_zh": "数据分析",
+"title_en": "Data analysis",
+"about_zh": "统计分析、图表与仪表盘制作，以及发布前的分析复核。",
+"about_en": "Statistics, charts and dashboards, and a check of an analysis before it goes out."
+},
+"package:anthropics/design": {
+"desc": "78456f6a0a26a296",
+"title_zh": "设计",
+"title_en": "Design",
+"about_zh": "界面文案的撰写与审查，以及按 WCAG 标准的无障碍审查。",
+"about_en": "Interface copy and accessibility audits against WCAG."
+},
+"package:anthropics/document-skills": {
+"desc": "433f04fa4103b6af",
+"title_zh": "文档处理套件",
+"title_en": "Document skills",
+"about_zh": "读取、编辑和生成 Excel 表格与 Word 文档。",
+"about_en": "Reads, edits and creates Excel workbooks and Word documents."
+},
+"package:anthropics/example-skills": {
+"desc": "91ae64f1d801ae63",
+"title_zh": "Anthropic 示例技能",
+"title_en": "Anthropic example skills",
+"about_zh": "海报设计、内部沟通文稿、Slack 动图和文档主题样式。",
+"about_en": "Poster design, internal communications, Slack GIFs and document themes."
+},
+"package:anthropics/finance": {
+"desc": "91898f5d23aeb152",
+"title_zh": "财务与会计",
+"title_en": "Finance and accounting",
+"about_zh": "月末分录、对账、差异分析与 SOX 审计底稿。",
+"about_en": "Month-end entries, reconciliations, variance analysis and SOX audit workpapers."
+},
+"package:anthropics/human-resources": {
+"desc": "ef783150e55f5e56",
+"title_zh": "人力资源",
+"title_en": "Human resources",
+"about_zh": "新员工入职计划、绩效评估准备和人力数据报告。",
+"about_en": "Onboarding plans, performance review preparation and people reports."
+},
+"package:anthropics/legal": {
+"desc": "060efea145436f8c",
+"title_zh": "法务",
+"title_en": "Legal",
+"about_zh": "保密协议分诊、合规检查和涉法会议简报。",
+"about_en": "NDA triage, compliance checks and briefings for meetings with legal stakes."
+},
+"package:anthropics/marketing": {
+"desc": "5c8c008fe5717f9f",
+"title_zh": "市场营销",
+"title_en": "Marketing",
+"about_zh": "营销内容创作、活动策划、邮件序列、品牌审查、竞品分析和效果报告。",
+"about_en": "Marketing content, campaign plans, email sequences, brand review, competitor briefs and results reports."
+},
+"package:anthropics/operations": {
+"desc": "5cb99684593365ec",
+"title_zh": "运营",
+"title_en": "Operations",
+"about_zh": "流程文档、状态报告和供应商评估。",
+"about_en": "Process documents, status reports and vendor evaluations."
+},
+"package:anthropics/product-management": {
+"desc": "03b593697d6fc46e",
+"title_zh": "产品管理",
+"title_en": "Product management",
+"about_zh": "需求文档、路线图、干系人更新、指标复盘、用户研究整理和竞品分析。",
+"about_en": "Specs, roadmaps, stakeholder updates, metrics reviews, research synthesis and competitor briefs."
+},
+"package:anthropics/sales": {
+"desc": "647f6c7300b8e06a",
+"title_zh": "销售",
+"title_en": "Sales",
+"about_zh": "调研目标客户，并把通话记录整理成跟进邮件和总结。",
+"about_en": "Researches target accounts and turns call notes into follow-ups and summaries."
+},
+"package:anthropics/small-business": {
+"desc": "f62dc67c568d1797",
+"title_zh": "小企业经营",
+"title_en": "Small business",
+"about_zh": "招聘材料与简历筛选、报价方案、资助申请，以及搜索可见度审查。",
+"about_en": "Hiring materials and screening, proposals, grant applications and a search visibility audit."
+},
+"package:coreyhaines31/marketing-skills": {
+"desc": "20eda853c2036477",
+"title_zh": "增长营销技能集",
+"title_en": "Growth marketing skills",
+"about_zh": "面向软件产品的增长营销：页面文案、转化率、定价、发布、推荐计划、社区与客户研究等。",
+"about_en": "Growth marketing for software: page copy, conversion, pricing, launches, referrals, community and customer research."
+},
+"package:kkkkhazix/khazix-skills": {
+"desc": "d260c697fd8866b1",
+"title_zh": "卡兹克技能集",
+"title_en": "Khazix's skills",
+"about_zh": "磁盘占用分析、横纵对比研究和公众号长文写作。",
+"about_en": "Disk use analysis, history-and-peers research and long-form WeChat articles."
+},
+"package:lijigang/ljg-skills": {
+"desc": "20f29bc24821c7c8",
+"title_zh": "李继刚思考工具集",
+"title_en": "Li Jigang's thinking skills",
+"about_zh": "以讲解、类比、追问、结构提炼和伴读等方法理解概念与文本，并写成文章。",
+"about_en": "Understands concepts and texts by explaining, analogy, questioning, structure and close reading, and writes them up."
+},
+"package:mattpocock/mattpocock-skills": {
+"desc": "68a77b866f09355e",
+"title_zh": "Matt Pocock 技能集",
+"title_en": "Matt Pocock's skills",
+"about_zh": "在工作区中讲授新概念，以及把待定的决策整理成问卷。",
+"about_en": "Teaches a new concept in the workspace and turns an open decision into a questionnaire."
+},
+"package:obsidianmd/obsidian": {
+"desc": "a64b7c99b8279272",
+"title_zh": "Obsidian",
+"title_en": "Obsidian",
+"about_zh": "编写 Obsidian 笔记库中的 Markdown 笔记、Bases 视图和 Canvas 画布文件。",
+"about_en": "Writes Obsidian Markdown, Bases views and Canvas files for a vault."
+},
+"package:phuryn/pm-data-analytics": {
+"desc": "41f0fc3dc7b3d2b5",
+"title_zh": "产品数据分析",
+"title_en": "Product data analysis",
+"about_zh": "A/B 测试结果分析与同期群留存分析。",
+"about_en": "A/B test results and cohort retention analysis."
+},
+"package:phuryn/pm-execution": {
+"desc": "912bd0a7d78e876d",
+"title_zh": "产品执行",
+"title_en": "Product execution",
+"about_zh": "需求文档、OKR、成果导向路线图、事前验尸、迭代回顾和发布说明。",
+"about_en": "PRDs, OKRs, outcome roadmaps, pre-mortems, retrospectives and release notes."
+},
+"package:phuryn/pm-go-to-market": {
+"desc": "978fbef03758dd55",
+"title_zh": "产品上市",
+"title_en": "Go to market",
+"about_zh": "选择滩头市场、寻找增长飞轮，并制作竞品对比卡。",
+"about_en": "Picks a beachhead market, finds growth loops and makes competitor battlecards."
+},
+"package:phuryn/pm-market-research": {
+"desc": "36983685cf7e8e31",
+"title_zh": "市场研究",
+"title_en": "Market research",
+"about_zh": "市场规模测算、竞品分析、问卷设计和用户反馈的情感分析。",
+"about_en": "Market sizing, competitor analysis, survey design and sentiment in user feedback."
+},
+"package:phuryn/pm-product-discovery": {
+"desc": "215d0deed4fe48d9",
+"title_zh": "产品探索",
+"title_en": "Product discovery",
+"about_zh": "识别并排序产品假设、设计实验，以及编写访谈提纲与总结访谈。",
+"about_en": "Finds and ranks product assumptions, designs experiments, and writes and sums up customer interviews."
+},
+"package:phuryn/pm-product-strategy": {
+"desc": "c0a1328ddb60a57c",
+"title_zh": "产品战略",
+"title_en": "Product strategy",
+"about_zh": "价值主张、定价策略和创业画布。",
+"about_en": "Value propositions, pricing strategy and a startup canvas."
+},
+"package:phuryn/pm-toolkit": {
+"desc": "55b8fbb73ade6641",
+"title_zh": "产品经理工具箱",
+"title_en": "PM toolkit",
+"about_zh": "保密协议与隐私政策草稿、语法与逻辑检查，以及产品经理简历审阅。",
+"about_en": "NDA and privacy policy drafts, grammar and logic checks, and PM resume reviews."
+},
+"package:slavingia/minimalist-entrepreneur": {
+"desc": "6f1d9eb8fa18f976",
+"title_zh": "极简创业",
+"title_en": "Minimalist entrepreneur",
+"about_zh": "按《极简创业者》一书的方法经营小生意：寻找社区、首批客户、定价、营销与稳步增长。",
+"about_en": "Runs a small business by The Minimalist Entrepreneur: community, first customers, pricing, marketing and steady growth."
+},
 "phuryn/ab-test-analysis": {
 "desc": "c5d1c23ef26f8bb9",
 "title_zh": "A/B 测试分析",

@@ -1350,6 +1350,26 @@ button.find-why:hover,
   border-radius: inherit;
   object-fit: cover;
 }
+/* A video's length, over the corner of its first picture. */
+.att-length {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 0 4px;
+  border-radius: var(--pa-r-sm);
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+}
+/* A sent video: its first picture, and under it what of it went. */
+.att-sent-video {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--pa-s1);
+  margin: 0;
+}
 .att-file {
   display: flex;
   align-items: center;

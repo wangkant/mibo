@@ -2,18 +2,23 @@
 the model's Markdown and the answer says what was made and that it is finished; replacing one shows the difference
 of the two documents' text on the card; an exact replacement changes it in place; the turn's checkpoint shows the
 change and takes it back byte for byte; a declined document is not asked again in the turn; the formats from
-before 2007 are refused with the name to use instead."""
+before 2007 are refused with the name to use instead. A deck holds only the pictures read_file would read with no
+question, and the answer names each one left out and why."""
 from __future__ import annotations
 
+import io
 import os
 
 import pytest
 from docx import Document
 from harness.model import call, say
+from PIL import Image
+from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
 
-from mibo.shell import checkpoint, office
+from mibo.shell import checkpoint, filejob, office
 from mibo.shell import files as file_tools
-from mibo.shell.grants import Grants
+from mibo.shell.grants import DIRS_ENV, Grants
 
 REPORT = "# 季度总结\n\n## 一、概况\n\n本季度完成了全部目标。\n\n| 指标 | 实际 |\n|---|---|\n| 收入 | 286 |\n"
 
@@ -119,6 +124,52 @@ def test_an_edit_that_is_not_found_says_how_to_correct_it_and_a_pdf_is_not_writt
     assert "old_string was not found in the document" in done.result_of(first["id"])
     assert "write_file does not make PDFs" in done.result_of(second["id"])
     assert not (folder / "总结.pdf").exists()
+
+
+def _png() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (640, 480), (43, 122, 120)).save(out, "PNG")
+    return out.getvalue()
+
+
+def test_a_deck_holds_the_pictures_read_file_may_read_and_names_each_one_left_out(app, turn, folder):
+    (folder / "pics").mkdir()
+    (folder / "pics" / "front.png").write_bytes(_png())
+    # The app's own folder is never read, by read_file or by a deck.
+    (app.home / "inside.png").write_bytes(_png())
+    content = ("# 店面\n- **吧台区**：6 个高脚座\n- **阅读角**：两面书墙\n![门口](pics/front.png)\n\n"
+               "# 平面图\n![平面图](pics/missing.png)\n\n# 标志\n![标志](https://example.com/logo.png)\n\n"
+               f"# 内部\n![内部]({app.home / 'inside.png'})\n\n"
+               "# 营收\n```chart\n| 月份 | 营收 |\n|---|---:|\n| 4 月 | 13 |\n| 5 月 | 18 |\n```\n")
+    write = call("write_file", path="开业计划.pptx", content=content, folder=str(folder))
+    done = turn("做个 PPT", write, say("已生成。"))  # copy: voice
+    answer = done.result_of(done.calls()[0]["id"])
+    assert "It has no" not in answer and "The file is finished and saved" in answer
+    assert "Pictures left out: pics/missing.png (there is no " in answer
+    assert "https://example.com/logo.png (pictures are not fetched from the web" in answer
+    assert "inside.png is in a protected place, which is never read)" in answer and "Tell them." in answer
+    deck = Presentation(str(folder / "开业计划.pptx"))
+    placed = [s for slide in deck.slides for s in slide.shapes if s.shape_type == MSO_SHAPE_TYPE.PICTURE]
+    assert len(placed) == 1 and deck.slides[0].slide_layout.name == "Picture"
+    assert any(s.has_chart for s in deck.slides[-1].shapes)
+
+
+def test_a_picture_outside_the_places_read_file_reads_freely_waits_for_its_folder(tmp_path, monkeypatch):
+    profile, elsewhere = tmp_path / "profile", tmp_path / "elsewhere"
+    profile.mkdir()
+    elsewhere.mkdir()
+    (elsewhere / "plan.png").write_bytes(_png())
+    # A stand-in profile on Windows' own drive: the folder beside it is no open place.
+    for name, value in (("USERPROFILE", profile), ("HOME", profile), ("SystemDrive", tmp_path.drive)):
+        monkeypatch.setenv(name, str(value))
+    monkeypatch.setenv(DIRS_ENV, os.pathsep)
+    grants = Grants(profile / "mibo" / "runtime" / "desktop", profile / "mibo")
+    data, why = filejob._picture(str(elsewhere / "plan.png"), str(profile), grants)
+    assert data == b"" and "is outside the folders they granted: read_file on it asks them for its folder" in why
+    assert grants.add(str(elsewhere)) == ""
+    # A relative path is from the deck's own folder.
+    data, why = filejob._picture("../elsewhere/plan.png", str(profile), grants)
+    assert why == "" and data == (elsewhere / "plan.png").read_bytes()
 
 
 def test_a_damaged_document_is_refused_and_left_as_it_is(app, turn, folder):

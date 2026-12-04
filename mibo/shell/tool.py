@@ -54,7 +54,8 @@ def _tool(name: str, description: str, properties: dict, required: list[str]) ->
 
 _PATH = {"type": "string", "description": "a file name or path, relative to `folder`, or a full path"}
 FILE_TOOLS = [
-    _tool("read_file", "Read a text file in any encoding, or the text of a .docx, .xlsx, .pptx or PDF. Lines come "
+    _tool("read_file", "Read a text file in any encoding, the text of a .docx, .xlsx, .pptx or PDF, or a picture "
+                       "or video file, which you are shown (a video as pictures of it). Lines come "
                        "numbered; a long file comes in parts (offset, limit).",
           {"path": _PATH, "offset": {"type": "integer", "description": "first line, from 1"},
            "limit": {"type": "integer", "description": "how many lines, 2000 when left out"}}, ["path"]),
@@ -75,8 +76,9 @@ FILE_TOOLS = [
           {"path": _PATH, "content": {"type": "string", "description": (
               "the whole text. .docx: # title, ## headings, - or 1. lists, | tables |, > quotes, **bold**, "
               "\\newpage. .xlsx: a # line naming each sheet, then its table, header first; totals as "
-              "formulas, =SUM(B2:B9). .pptx: a # line starts each slide, its title; - items or a table; > lines are "
-              "notes. In each: plain numbers with the unit in the header, dates as 2026-11-30, 【待填写】 for a fact "
+              "formulas, =SUM(B2:B9). .pptx: a first line theme: warm or plain recolors it; a # line starts each "
+              "slide, its title; - items, a table (in a ```chart block: a chart) or ![caption](picture file); > lines "
+              "are notes. In each: plain numbers with the unit in the header, dates as 2026-11-30, 【待填写】 for a fact "
               "not known.")}},
           ["path", "content"]),
     _tool("edit_file", "Change part of a text file, .docx, .xlsx or .pptx by exact replacement: old_string must be "
@@ -418,6 +420,43 @@ def _named(op: str, args: dict) -> list[str]:
     return [str(args.get("path") or "")]
 
 
+# The share of what the system prompt and tools leave that the pictures of one file may take, at context.py's size
+# of a picture [own choice]; the vision model reads out as many as a message carries pictures.
+PICTURES_SHARE = 0.25
+
+
+async def _shown(agent, pictures: list[str], lookups) -> str:
+    """The pictures read_file took of a file (a picture file itself, a video's at even steps), given to whoever can
+    see them: the reply model when it was measured to take pictures (after the round's results, as a window's
+    picture goes), as many as its window has room for, taken evenly; else read out by the vision model when one is
+    set; what the result says of it."""
+    from .. import abilities, context
+    from ..chatmedia import ATTACH_MAX
+    url, _ = agent._endpoint_for(agent.llm_dm_model)
+
+    def evenly(most: int) -> list[str]:
+        most = min(most, len(pictures))
+        return [pictures[len(pictures) * n // most] for n in range(most)]
+
+    if agent._shows_pictures() and (abilities.record(abilities.runtime_of(agent), url, agent.llm_dm_model)
+                                    or {}).get("pictures") == "yes":
+        room = agent._budget(url, agent.llm_dm_model).available * PICTURES_SHARE
+        sent = evenly(max(1, int(room // context.PICTURE_TOKENS)))
+        lookups.pictures += [f"data:image/jpeg;base64,{picture}" for picture in sent]
+        if len(pictures) == 1:
+            return " You are shown it after these results."
+        return (f" You are shown {len(sent)} of them after these results"
+                + (", taken evenly: your window holds no more." if len(sent) < len(pictures) else "."))
+    read = [await agent._describe_image("base64://" + picture) for picture in evenly(ATTACH_MAX)]
+    if any(read):
+        if len(pictures) == 1:
+            return f" You cannot see it yourself; the vision model read it out:\n{read[0]}"
+        return (f" You cannot see them yourself; the vision model read out {len(read)} of them, taken evenly:\n"
+                + "\n".join(f"[picture {n}: {words}]" for n, words in enumerate(read, 1) if words))
+    return (" You cannot be shown it: their model is not measured to take pictures and no vision model is set. "
+            "Say so; do not guess what it shows.")
+
+
 async def use_file(agent, name: str, args: dict, lookups) -> str:
     """One file tool from the model, through the app's page and its gate; what came of it, for the reply."""
     from .. import today
@@ -458,6 +497,8 @@ async def use_file(agent, name: str, args: dict, lookups) -> str:
         _trace(lookups, said, call, shown, status)
         return f"{name}: {reason}"
     out = outcome.get("out") or ""
+    if outcome.get("pictures"):
+        out += await _shown(agent, outcome["pictures"], lookups)
     _trace(lookups, said, call, (_past_bin(outcome.get("past_bin")) + chr(10) + out).lstrip(), "done", "0")
     return (f"{name} (working folder {outcome.get('cwd', '')})"
             + ("; they said yes in the chat first" if outcome.get("asked") else "") + ":\n" + _fence(out)

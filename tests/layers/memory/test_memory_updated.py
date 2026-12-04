@@ -3,7 +3,8 @@ changed something, a row for each fact added, changed (from what to what) or no 
 line with 管理, as ChatGPT says "Memory updated" (openai.com/index/memory-and-new-controls-for-chatgpt/) and keeps
 prior versions to restore. 撤销 undoes what that fold did and nothing else. A person.json from before is changed
 once, after a copy of it is kept: the facts the old 30-day rule alone made past are true again, said with the same
-line in the main chat."""
+line in the main chat. When memory is full and a fold has no room for something they said, the chat it was said in
+gets one 记忆已满 line, once until there is room again."""
 from __future__ import annotations
 
 import asyncio
@@ -101,6 +102,41 @@ async def test_one_fold_tells_one_line_with_a_row_for_each_add_change_and_end_ea
     # A line whose changes are no longer kept (past 30 days) says so, not that the item is gone.
     with pytest.raises(ValueError, match="memory_undo_expired"):
         agent._person_undo("u0000000000", 0)
+
+
+async def test_a_fold_with_no_room_says_memory_is_full_once_until_there_is_room_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(person, "FULL", 2)
+    agent = _character(tmp_path)
+    now = time.time()
+    store = agent.person_store
+    store.put_fact("life", "job", "在上海一家银行做柜员", now - 86400, conv="c0")
+    store.put_fact("people", "cat", "养了一只橘猫叫年糕", now - 86400, conv="c0")
+    told = _told(agent)
+
+    user, conv = dm.chat_key(CHAT)
+    said: list[str] = []
+
+    async def fold(line: str) -> None:
+        # Each an hour after the one before, past the least time between two folds.
+        said.append(line)
+        at = now + 3600 * len(said)
+        agent.chat_log.take(conv, [{"seq": len(said), "t": at - 600, "text": line, "user_id": user, "name": ""}])
+        _judge(agent, lambda payload: {"facts": [
+            {"op": "add", "kind": "health", "slot": "", "text": line[1:], "quote": line, "from": ["L1"]}]})
+        assert agent._maybe_fold_person(at)
+        while agent._bg_tasks:
+            await asyncio.gather(*list(agent._bg_tasks))
+    await fold("我对芒果过敏")
+    assert told == [(CHAT, {"full": True})] and "对芒果过敏" not in _active(agent)
+    # Still full at the next fold: nothing more is said.
+    await fold("我对花生过敏")
+    assert told == [(CHAT, {"full": True})]
+    # Room again, and a fold that keeps all it is given; full once more, and it is said once more.
+    agent._person_forget(conv, next(f for f in store.facts() if f["slot"] == "cat")["id"])
+    await fold("我对虾过敏")
+    assert "对虾过敏" in _active(agent) and len(told) == 2 and "saved" in told[1][1]
+    await fold("我对牛奶过敏")
+    assert [update for _, update in told if update.get("full")] == [{"full": True}, {"full": True}]
 
 
 async def test_an_added_fact_and_plan_go_with_their_undo(tmp_path):

@@ -10,6 +10,9 @@ up the entry's folder hash), scans what arrived, and writes it through the store
 so an update can be told. Nothing in it is run. An entry whose licence does not
 allow it, or whose scan finds a high risk, is never installed from here; a repository with no stated licence is
 installed only when the person agreed to that on the page.
+
+Skills their publisher ships as one plugin are grouped in the catalog's `packages`, a key an app from before them
+does not read. A package installs its skills one by one, each as above; nothing is installed as a package.
 """
 from __future__ import annotations
 
@@ -60,6 +63,9 @@ _ID = re.compile(r"^[\w.-]{1,80}/[\w.-]{1,80}$")
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 _HASH = re.compile(r"^[0-9a-f]{64}$")
 _PATH = re.compile(r"^[\w.@+ -]+(?:/[\w.@+ -]+)*$")
+# A plugin's name in the marketplace format: "letters, digits, `.`, `_`, and `-`, starting with a letter or digit"
+# (https://code.claude.com/docs/en/plugins/marketplace-reference, Plugin entries).
+_PLUGIN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 _UA = {"User-Agent": "Mibo"}
 _lock = asyncio.Lock()
 
@@ -266,28 +272,36 @@ def _plain_member(path: str) -> bool:
         return False
 
 
-def entry(raw) -> dict | None:
-    """One catalog entry in the fixed shape, its strings clipped, or None when it does not hold that shape or
-    points anywhere but a public https git host."""
-    if not isinstance(raw, dict):
-        return None
-    source = raw.get("source") if isinstance(raw.get("source"), dict) else {}
-    licence = raw.get("licence") if isinstance(raw.get("licence"), dict) else {}
-    found = raw.get("scan") if isinstance(raw.get("scan"), dict) else {}
-    needs = raw.get("needs") if isinstance(raw.get("needs"), dict) else {}
-    popular = raw.get("popularity") if isinstance(raw.get("popularity"), dict) else {}
-    listed = raw.get("files") if isinstance(raw.get("files"), dict) else {}
-    ident, name = str(raw.get("id") or ""), str(raw.get("name") or "")
+def _where(source) -> dict | None:
+    """Where an entry or a package lives, in the fixed shape, or None unless it is a folder of a repository on a
+    public https git host at a full commit."""
+    source = source if isinstance(source, dict) else {}
     repo, path, sha = str(source.get("repo") or ""), str(source.get("path") or "").strip("/"), str(
         source.get("commit") or "")
     url = str(source.get("url") or "")
     # The page a person opens must be the repository's own, on the host the archive comes from.
     link = url.lower().removeprefix("https://").removeprefix("www.") if url.startswith("https://") else ""
     host = link.split("/", 1)[0]
-    if (not _ID.match(ident) or not store.NAME.match(name) or len(name) > store.MAX_NAME or host not in HOSTS
-            or not _REPO.match(repo) or ".." in repo.split("/") or not _https(url, host)
+    if (host not in HOSTS or not _REPO.match(repo) or ".." in repo.split("/") or not _https(url, host)
             or not (link == f"{host}/{repo.lower()}" or link.startswith(f"{host}/{repo.lower()}/"))
-            or (path and (not _PATH.match(path) or ".." in path.split("/"))) or not _SHA.match(sha)
+            or (path and (not _PATH.match(path) or ".." in path.split("/"))) or not _SHA.match(sha)):
+        return None
+    return {"host": host, "repo": repo, "path": path, "commit": sha, "url": _https(url, host)}
+
+
+def entry(raw) -> dict | None:
+    """One catalog entry in the fixed shape, its strings clipped, or None when it does not hold that shape or
+    points anywhere but a public https git host."""
+    if not isinstance(raw, dict):
+        return None
+    where = _where(raw.get("source"))
+    licence = raw.get("licence") if isinstance(raw.get("licence"), dict) else {}
+    found = raw.get("scan") if isinstance(raw.get("scan"), dict) else {}
+    needs = raw.get("needs") if isinstance(raw.get("needs"), dict) else {}
+    popular = raw.get("popularity") if isinstance(raw.get("popularity"), dict) else {}
+    listed = raw.get("files") if isinstance(raw.get("files"), dict) else {}
+    ident, name = str(raw.get("id") or ""), str(raw.get("name") or "")
+    if (not _ID.match(ident) or not store.NAME.match(name) or len(name) > store.MAX_NAME or where is None
             or not _HASH.match(str(raw.get("hash") or "")) or found.get("risk") not in RISKS
             or raw.get("fit") not in FITS or not 0 < len(listed) <= store.MAX_MEMBERS
             or not all(isinstance(v, str) and _HASH.match(v) and _plain_member(k) for k, v in listed.items())
@@ -299,8 +313,8 @@ def entry(raw) -> dict | None:
     spdx = _text(licence.get("spdx", ""), 60) or "NONE"
     return {
         "id": ident, "name": name, "title": _pair(raw.get("title"), 60), "about": _pair(raw.get("about"), 300),
-        "publisher": _text(raw.get("publisher", ""), 80) or repo.split("/")[0],
-        "source": {"host": host, "repo": repo, "path": path, "commit": sha, "url": _https(url, host)},
+        "publisher": _text(raw.get("publisher", ""), 80) or where["repo"].split("/")[0],
+        "source": where,
         "licence": {"spdx": spdx, "url": _https(licence.get("url")),
                     "installable": licence.get("installable") is True, "note": _text(licence.get("note", ""), 300)},
         "category": category, "sub": sub,
@@ -321,6 +335,26 @@ def entry(raw) -> dict | None:
     }
 
 
+def package(raw, free: dict[str, dict]) -> dict | None:
+    """One package in the fixed shape: a publisher's plugin (tools/skillmarket/build.py, "packages") that groups two
+    or more of `free`, the catalog's entries by id not yet in a package, from its own repository at its own commit;
+    or None. A package only groups: each of its skills is still checked and installed as its own entry."""
+    if not isinstance(raw, dict):
+        return None
+    where = _where(raw.get("source"))
+    ident, name = str(raw.get("id") or ""), str(raw.get("name") or "")
+    if not _ID.match(ident) or not _PLUGIN.match(name) or where is None:
+        return None
+    named = raw.get("skills") if isinstance(raw.get("skills"), list) else []
+    members = [s for s in dict.fromkeys(n for n in named[:500] if isinstance(n, str)) if s in free
+               and (free[s]["source"]["repo"], free[s]["source"]["commit"]) == (where["repo"], where["commit"])]
+    if len(members) < 2:
+        return None
+    return {"id": ident, "name": name, "title": _pair(raw.get("title"), 60), "about": _pair(raw.get("about"), 300),
+            "publisher": _text(raw.get("publisher", ""), 80) or where["repo"].split("/")[0], "source": where,
+            "skills": members, "held": max(_count(raw.get("held")) or 0, len(members))}
+
+
 def _catalog(data) -> dict | None:
     if not isinstance(data, dict) or data.get("version") != VERSION or not isinstance(data.get("skills"), list):
         return None
@@ -330,11 +364,20 @@ def _catalog(data) -> dict | None:
         if one and one["id"] not in seen:
             seen.add(one["id"])
             entries.append(one)
+    # A catalog from before packages has none; a skill two packages claim stays with the first.
+    free, packages = {e["id"]: e for e in entries}, []
+    for raw in (data.get("packages") if isinstance(data.get("packages"), list) else [])[:1000]:
+        one = package(raw, free)
+        if one and one["id"] not in seen:
+            seen.add(one["id"])
+            packages.append(one)
+            for ident in one["skills"]:
+                del free[ident]
     sources = [{"id": _text(s.get("id", ""), 80), "name": _text(s.get("name", ""), 80), "url": _https(s.get("url")),
                 "note": _text(s.get("note", ""), 300)}
                for s in (data.get("sources") if isinstance(data.get("sources"), list) else []) if isinstance(s, dict)]
     return {"version": VERSION, "built_at": _text(data.get("built_at", ""), 40), "sources": sources[:200],
-            "skills": entries}
+            "skills": entries, "packages": packages}
 
 
 def snapshot_path() -> Path:
@@ -372,7 +415,7 @@ def catalog(home: Path) -> tuple[dict, str]:
         return live, "live"
     if shipped:
         return shipped, "snapshot"
-    return {"version": VERSION, "built_at": "", "sources": [], "skills": []}, "none"
+    return {"version": VERSION, "built_at": "", "sources": [], "skills": [], "packages": []}, "none"
 
 
 def _refresh_state(home: Path) -> dict:
@@ -437,11 +480,13 @@ def can_install(one: dict, unlicensed_ok: bool) -> str:
 
 
 def view(home: Path) -> dict:
-    """What the page shows: the catalog, how it was got, and per entry whether it is installed or has an update."""
+    """What the page shows: the catalog, how it was got, and per entry whether it is installed or has an update;
+    per package, the same said of its skills together."""
     data, came = catalog(home)
     have = installed(home)
     names = {s.name for s in store.all_skills(home)}
     state = _refresh_state(home)
+    within = {ident: pack["id"] for pack in data["packages"] for ident in pack["skills"]}
     skills = []
     for one in data["skills"]:
         mine = have.get(one["id"])
@@ -450,9 +495,27 @@ def view(home: Path) -> dict:
                        "update": bool(mine) and (mine["commit"], mine["hash"]) != (one["source"]["commit"], one["hash"]),
                        "name_taken": not mine and one["name"] in names,
                        # Why it may not be installed from here ("" when it may, after a word on a missing licence).
-                       "blocked": can_install(one, True)})
+                       "blocked": can_install(one, True), "package": within.get(one["id"], "")})
+    rows = {row["id"]: row for row in skills}
     return {"built_at": data["built_at"], "from": came, "refresh_failed": state.get("ok") is False,
-            "sources": data["sources"], "categories": layout(), "skills": skills}
+            "sources": data["sources"], "categories": layout(), "skills": skills,
+            "packages": [_together(pack, [rows[ident] for ident in pack["skills"]]) for pack in data["packages"]]}
+
+
+def _together(pack: dict, members: list[dict]) -> dict:
+    """A package as the page shows it, from its skills' rows: how many are installed or wait for an update, the
+    worst scan any of them has, each licence with how many skills carry it, and how many may not be installed from
+    here or stand without a stated licence."""
+    done = sum(m["installed"] for m in members)
+    licences: dict[str, int] = {}
+    for m in members:
+        licences[m["licence"]["spdx"]] = licences.get(m["licence"]["spdx"], 0) + 1
+    return {**pack, "installed": done, "state": "installed" if done == len(members) else "partly" if done else "none",
+            "update": sum(m["update"] for m in members),
+            "risk": max((m["scan"]["risk"] for m in members), key=RISKS.index),
+            "licences": sorted(licences.items(), key=lambda kv: (-kv[1], kv[0])),
+            "blocked": sum(bool(m["blocked"]) for m in members),
+            "unlicensed": sum(m["licence"]["spdx"].upper() == "NONE" and not m["installed"] for m in members)}
 
 
 @cache
@@ -540,6 +603,29 @@ async def install(home: Path, ident: str, unlicensed_ok: bool = False) -> str:
         store.keep_titles(home, skill, {"title_zh": one["title"]["zh"], "description_zh": one["about"]["zh"]})
     logger.info("[Skills] %s installed from the market at %s", ident, one["source"]["commit"][:12])
     return added[0]
+
+
+async def install_package(home: Path, ident: str, unlicensed_ok: bool = False) -> dict:
+    """Installs each skill of a package not installed yet, one after another, each exactly as install() does (its
+    fetch at the pinned commit, its hashes, its scan, its licence, the word on a missing licence). A skill that
+    fails is left out and named with its reason, and the others are installed all the same: each stays its own
+    install, removed, updated and switched alone, and the package then shows as partly installed.
+    {"installed": [ids], "failed": {id: code}}."""
+    pack = next((p for p in catalog(home)[0]["packages"] if p["id"] == ident), None)
+    if pack is None:
+        raise ValueError("market_gone")
+    have = installed(home)
+    done, failed = [], {}
+    for one in pack["skills"]:
+        if one in have:
+            continue
+        try:
+            await install(home, one, unlicensed_ok)
+            done.append(one)
+        except ValueError as why:
+            failed[one] = str(why)
+    logger.info("[Skills] package %s: %d installed, %d not", ident, len(done), len(failed))
+    return {"installed": done, "failed": failed}
 
 
 def remove(home: Path, ident: str) -> None:

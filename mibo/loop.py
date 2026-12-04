@@ -237,6 +237,8 @@ class ChatLookups:
         self.counts: dict[str, dict] = {}
         # The ids of the kept items this turn's past-chat searches handed the model, listed under the reply.
         self.recalled: list[str] = []
+        # What each write of the memory tool changed this turn (memtool.py), told under the reply when the turn ends.
+        self.kept: list[list[dict]] = []
 
     def away(self) -> float:
         """The seconds spent in the app's browser so far, the act under way included."""

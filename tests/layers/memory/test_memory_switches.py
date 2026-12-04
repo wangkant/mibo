@@ -1,17 +1,18 @@
 """Settings › 记忆's switches for what a reply reads, as ChatGPT has them ("Reference saved memories" and "Reference
 chat history"): with 参考以前的聊天 off no past-chat search is offered and no past line is brought; with
-使用已保存的记忆 off no reply and no profile rewrite reads a kept fact; turning either off deletes nothing; a
-person.json from before the second switch takes it from the first."""
+使用已保存的记忆 off no reply and no profile rewrite reads a kept fact, and the memory tool is not offered; turning
+either off deletes nothing; a person.json from before the second switch takes it from the first. A 无痕对话 reads
+nothing kept through the memory tool."""
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
 import pytest
-from harness.model import fail, say
+from harness.model import call, fail, say
 from harness.turn import run_turn
 
-from mibo import pastchats, person, profile
+from mibo import memtool, pastchats, person, profile
 
 
 def _sent(done) -> tuple[list[str], str]:
@@ -38,15 +39,26 @@ def test_with_memory_off_no_reply_and_no_profile_rewrite_reads_a_kept_fact(app):
     app.model.script(fail(500), purpose="fold")
     runtime = app.home / "runtime"
     assert app.post("/api/person/add", {"text": "对花生过敏"}).status_code == 200  # copy: voice
-    assert "花生" in _sent(run_turn(app, "晚饭吃什么好", say("吃面吧。")))[1]  # copy: voice
+    tools, sent = _sent(run_turn(app, "晚饭吃什么好", say("吃面吧。")))  # copy: voice
+    assert "花生" in sent and memtool.NAME in tools
     assert app.post("/api/person/settings", {"on": False}).json()["settings"]["on"] is False
-    sent = _sent(run_turn(app, "那夜宵呢", say("煮个粥吧。")))[1]  # copy: voice
-    assert "<about_them>" not in sent and "花生" not in sent
+    tools, sent = _sent(run_turn(app, "那夜宵呢", say("煮个粥吧。")))  # copy: voice
+    assert "<about_them>" not in sent and "花生" not in sent and memtool.NAME not in tools
     assert profile._owner_notes(runtime) == []
     # Nothing was deleted, and memory on again reads it again.
     assert [f["text"] for f in app.get("/api/person").json()["facts"]] == ["对花生过敏"]
     app.post("/api/person/settings", {"on": True})
     assert profile._owner_notes(runtime) == ["对花生过敏"]
+
+
+def test_a_temporary_chat_reads_nothing_kept_through_the_memory_tool(app):
+    app.model.script(fail(500), purpose="fold")
+    assert app.post("/api/person/add", {"text": "对花生过敏"}).status_code == 200  # copy: voice
+    chat = app.post("/api/chats", {"private": True}).json()["id"]
+    done = run_turn(app, "我对什么过敏", call(memtool.NAME, action="read", words="过敏"),  # copy: voice
+                    say("这里看不到。"), conversation=chat)  # copy: voice
+    read = done.result_of(done.calls()[0]["id"])
+    assert read.startswith("(this is a temporary chat: it reads nothing kept about them") and "花生" not in read
 
 
 @pytest.mark.parametrize("use, chats", [({"on": False}, False), ({"on": True}, True), ({}, True),

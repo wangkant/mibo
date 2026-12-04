@@ -15088,5 +15088,769 @@
    },
    "updated": "2026-11-19"
   }
+ ],
+ "packages": [
+  {
+   "id": "mattpocock/mattpocock-skills",
+   "name": "mattpocock-skills",
+   "title": {
+    "zh": "Matt Pocock 技能集",
+    "en": "Matt Pocock's skills"
+   },
+   "about": {
+    "zh": "在工作区中讲授新概念，以及把待定的决策整理成问卷。",
+    "en": "Teaches a new concept in the workspace and turns an open decision into a questionnaire."
+   },
+   "publisher": "Matt Pocock",
+   "source": {
+    "repo": "mattpocock/skills",
+    "path": "",
+    "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/mattpocock/skills/tree/abeeaf95660ba9e8b7c753eb38f441ca707a8823"
+   },
+   "skills": [
+    "mattpocock/teach",
+    "mattpocock/to-questionnaire"
+   ],
+   "held": 27
+  },
+  {
+   "id": "coreyhaines31/marketing-skills",
+   "name": "marketing-skills",
+   "title": {
+    "zh": "增长营销技能集",
+    "en": "Growth marketing skills"
+   },
+   "about": {
+    "zh": "面向软件产品的增长营销：页面文案、转化率、定价、发布、推荐计划、社区与客户研究等。",
+    "en": "Growth marketing for software: page copy, conversion, pricing, launches, referrals, community and customer research."
+   },
+   "publisher": "Corey Haines",
+   "source": {
+    "repo": "coreyhaines31/marketingskills",
+    "path": "",
+    "commit": "5b2b400eec1e7e1cec76245a715d0b0d4fd2a9c1",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/coreyhaines31/marketingskills/tree/5b2b400eec1e7e1cec76245a715d0b0d4fd2a9c1"
+   },
+   "skills": [
+    "coreyhaines31/ab-testing",
+    "coreyhaines31/aso",
+    "coreyhaines31/churn-prevention",
+    "coreyhaines31/co-marketing",
+    "coreyhaines31/community-marketing",
+    "coreyhaines31/competitors",
+    "coreyhaines31/content-strategy",
+    "coreyhaines31/copy-editing",
+    "coreyhaines31/copywriting",
+    "coreyhaines31/cro",
+    "coreyhaines31/customer-research",
+    "coreyhaines31/events",
+    "coreyhaines31/free-tools",
+    "coreyhaines31/influencer-marketing",
+    "coreyhaines31/launch",
+    "coreyhaines31/lead-magnets",
+    "coreyhaines31/marketing-ideas",
+    "coreyhaines31/offers",
+    "coreyhaines31/onboarding",
+    "coreyhaines31/paywalls",
+    "coreyhaines31/popups",
+    "coreyhaines31/pricing",
+    "coreyhaines31/product-marketing",
+    "coreyhaines31/programmatic-seo",
+    "coreyhaines31/referrals",
+    "coreyhaines31/sales-enablement",
+    "coreyhaines31/signup"
+   ],
+   "held": 53
+  },
+  {
+   "id": "anthropics/document-skills",
+   "name": "document-skills",
+   "title": {
+    "zh": "文档处理套件",
+    "en": "Document skills"
+   },
+   "about": {
+    "zh": "读取、编辑和生成 Excel 表格与 Word 文档。",
+    "en": "Reads, edits and creates Excel workbooks and Word documents."
+   },
+   "publisher": "Anthropic",
+   "source": {
+    "repo": "anthropics/skills",
+    "path": "",
+    "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/anthropics/skills/tree/e4bb5d960d87126ff3b3a8af1a104b7db67560ba"
+   },
+   "skills": [
+    "anthropics/xlsx",
+    "anthropics/docx"
+   ],
+   "held": 4
+  },
+  {
+   "id": "anthropics/example-skills",
+   "name": "example-skills",
+   "title": {
+    "zh": "Anthropic 示例技能",
+    "en": "Anthropic example skills"
+   },
+   "about": {
+    "zh": "海报设计、内部沟通文稿、Slack 动图和文档主题样式。",
+    "en": "Poster design, internal communications, Slack GIFs and document themes."
+   },
+   "publisher": "Anthropic",
+   "source": {
+    "repo": "anthropics/skills",
+    "path": "",
+    "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/anthropics/skills/tree/e4bb5d960d87126ff3b3a8af1a104b7db67560ba"
+   },
+   "skills": [
+    "anthropics/canvas-design",
+    "anthropics/internal-comms",
+    "anthropics/slack-gif-creator",
+    "anthropics/theme-factory"
+   ],
+   "held": 12
+  },
+  {
+   "id": "obsidianmd/obsidian",
+   "name": "obsidian",
+   "title": {
+    "zh": "Obsidian",
+    "en": "Obsidian"
+   },
+   "about": {
+    "zh": "编写 Obsidian 笔记库中的 Markdown 笔记、Bases 视图和 Canvas 画布文件。",
+    "en": "Writes Obsidian Markdown, Bases views and Canvas files for a vault."
+   },
+   "publisher": "Obsidian",
+   "source": {
+    "repo": "obsidianmd/obsidian-skills",
+    "path": "plugins/obsidian",
+    "commit": "462a27fa456e43a68bd645fef457217326bfd369",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/obsidianmd/obsidian-skills/tree/462a27fa456e43a68bd645fef457217326bfd369/plugins/obsidian"
+   },
+   "skills": [
+    "obsidianmd/json-canvas",
+    "obsidianmd/obsidian-bases",
+    "obsidianmd/obsidian-markdown"
+   ],
+   "held": 7
+  },
+  {
+   "id": "addyosmani/agent-skills",
+   "name": "agent-skills",
+   "title": {
+    "zh": "Addy Osmani 技能集",
+    "en": "Addy Osmani's agent skills"
+   },
+   "about": {
+    "zh": "通过提问厘清真实需求，并把粗略的想法打磨成可执行的方案。",
+    "en": "Asks questions to find what is really wanted and refines rough ideas into workable plans."
+   },
+   "publisher": "Addy Osmani",
+   "source": {
+    "repo": "addyosmani/agent-skills",
+    "path": "",
+    "commit": "8c99fa36d90068c82d547f7c12a9d67a3e95f4ee",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/addyosmani/agent-skills/tree/8c99fa36d90068c82d547f7c12a9d67a3e95f4ee"
+   },
+   "skills": [
+    "addyosmani/idea-refine",
+    "addyosmani/interview-me"
+   ],
+   "held": 26
+  },
+  {
+   "id": "anthropics/data",
+   "name": "data",
+   "title": {
+    "zh": "数据分析",
+    "en": "Data analysis"
+   },
+   "about": {
+    "zh": "统计分析、图表与仪表盘制作，以及发布前的分析复核。",
+    "en": "Statistics, charts and dashboards, and a check of an analysis before it goes out."
+   },
+   "publisher": "Anthropic",
+   "source": {
+    "repo": "anthropics/knowledge-work-plugins",
+    "path": "data",
+    "commit": "0e0fcacddcc892eb92a1b7873ff9d68159c47571",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/anthropics/knowledge-work-plugins/tree/0e0fcacddcc892eb92a1b7873ff9d68159c47571/data"
+   },
+   "skills": [
+    "anthropics/build-dashboard",
+    "anthropics/data-visualization",
+    "anthropics/statistical-analysis",
+    "anthropics/validate-data"
+   ],
+   "held": 10
+  },
+  {
+   "id": "phuryn/pm-execution",
+   "name": "pm-execution",
+   "title": {
+    "zh": "产品执行",
+    "en": "Product execution"
+   },
+   "about": {
+    "zh": "需求文档、OKR、成果导向路线图、事前验尸、迭代回顾和发布说明。",
+    "en": "PRDs, OKRs, outcome roadmaps, pre-mortems, retrospectives and release notes."
+   },
+   "publisher": "Paweł Huryn",
+   "source": {
+    "repo": "phuryn/pm-skills",
+    "path": "pm-execution",
+    "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/phuryn/pm-skills/tree/9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef/pm-execution"
+   },
+   "skills": [
+    "phuryn/brainstorm-okrs",
+    "phuryn/create-prd",
+    "phuryn/dummy-dataset",
+    "phuryn/outcome-roadmap",
+    "phuryn/pre-mortem",
+    "phuryn/release-notes",
+    "phuryn/retro",
+    "phuryn/strategy-red-team"
+   ],
+   "held": 18
+  },
+  {
+   "id": "lijigang/ljg-skills",
+   "name": "ljg-skills",
+   "title": {
+    "zh": "李继刚思考工具集",
+    "en": "Li Jigang's thinking skills"
+   },
+   "about": {
+    "zh": "以讲解、类比、追问、结构提炼和伴读等方法理解概念与文本，并写成文章。",
+    "en": "Understands concepts and texts by explaining, analogy, questioning, structure and close reading, and writes them up."
+   },
+   "publisher": "李继刚",
+   "source": {
+    "repo": "lijigang/ljg-skills",
+    "path": "",
+    "commit": "76b5fb9b657f420287a421737a3a9778c9e53379",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/lijigang/ljg-skills/tree/76b5fb9b657f420287a421737a3a9778c9e53379"
+   },
+   "skills": [
+    "lijigang/ljg-analogy",
+    "lijigang/ljg-constraint",
+    "lijigang/ljg-explain",
+    "lijigang/ljg-learn",
+    "lijigang/ljg-map",
+    "lijigang/ljg-mechanism",
+    "lijigang/ljg-qa",
+    "lijigang/ljg-rank",
+    "lijigang/ljg-read",
+    "lijigang/ljg-roundtable",
+    "lijigang/ljg-structure",
+    "lijigang/ljg-teach",
+    "lijigang/ljg-think",
+    "lijigang/ljg-word",
+    "lijigang/ljg-writes"
+   ],
+   "held": 25
+  },
+  {
+   "id": "anthropics/product-management",
+   "name": "product-management",
+   "title": {
+    "zh": "产品管理",
+    "en": "Product management"
+   },
+   "about": {
+    "zh": "需求文档、路线图、干系人更新、指标复盘、用户研究整理和竞品分析。",
+    "en": "Specs, roadmaps, stakeholder updates, metrics reviews, research synthesis and competitor briefs."
+   },
+   "publisher": "Anthropic",
+   "source": {
+    "repo": "anthropics/knowledge-work-plugins",
+    "path": "product-management",
+    "commit": "0e0fcacddcc892eb92a1b7873ff9d68159c47571",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/anthropics/knowledge-work-plugins/tree/0e0fcacddcc892eb92a1b7873ff9d68159c47571/product-management"
+   },
+   "skills": [
+    "anthropics/product-management-competitive-brief",
+    "anthropics/metrics-review",
+    "anthropics/product-brainstorming",
+    "anthropics/roadmap-update",
+    "anthropics/stakeholder-update",
+    "anthropics/synthesize-research",
+    "anthropics/write-spec"
+   ],
+   "held": 8
+  },
+  {
+   "id": "anthropics/design",
+   "name": "design",
+   "title": {
+    "zh": "设计",
+    "en": "Design"
+   },
+   "about": {
+    "zh": "界面文案的撰写与审查，以及按 WCAG 标准的无障碍审查。",
+    "en": "Interface copy and accessibility audits against WCAG."
+   },
+   "publisher": "Anthropic",
+   "source": {
+    "repo": "anthropics/knowledge-work-plugins",
+    "path": "design",
+    "commit": "0e0fcacddcc892eb92a1b7873ff9d68159c47571",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/anthropics/knowledge-work-plugins/tree/0e0fcacddcc892eb92a1b7873ff9d68159c47571/design"
+   },
+   "skills": [
+    "anthropics/accessibility-review",
+    "anthropics/ux-copy"
+   ],
+   "held": 7
+  },
+  {
+   "id": "anthropics/marketing",
+   "name": "marketing",
+   "title": {
+    "zh": "市场营销",
+    "en": "Marketing"
+   },
+   "about": {
+    "zh": "营销内容创作、活动策划、邮件序列、品牌审查、竞品分析和效果报告。",
+    "en": "Marketing content, campaign plans, email sequences, brand review, competitor briefs and results reports."
+   },
+   "publisher": "Anthropic",
+   "source": {
+    "repo": "anthropics/knowledge-work-plugins",
+    "path": "marketing",
+    "commit": "0e0fcacddcc892eb92a1b7873ff9d68159c47571",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/anthropics/knowledge-work-plugins/tree/0e0fcacddcc892eb92a1b7873ff9d68159c47571/marketing"
+   },
+   "skills": [
+    "anthropics/brand-review",
+    "anthropics/campaign-plan",
+    "anthropics/competitive-brief",
+    "anthropics/content-creation",
+    "anthropics/email-sequence",
+    "anthropics/performance-report"
+   ],
+   "held": 8
+  },
+  {
+   "id": "phuryn/pm-market-research",
+   "name": "pm-market-research",
+   "title": {
+    "zh": "市场研究",
+    "en": "Market research"
+   },
+   "about": {
+    "zh": "市场规模测算、竞品分析、问卷设计和用户反馈的情感分析。",
+    "en": "Market sizing, competitor analysis, survey design and sentiment in user feedback."
+   },
+   "publisher": "Paweł Huryn",
+   "source": {
+    "repo": "phuryn/pm-skills",
+    "path": "pm-market-research",
+    "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/phuryn/pm-skills/tree/9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef/pm-market-research"
+   },
+   "skills": [
+    "phuryn/competitor-analysis",
+    "phuryn/market-sizing",
+    "phuryn/sentiment-analysis",
+    "phuryn/survey-design"
+   ],
+   "held": 8
+  },
+  {
+   "id": "phuryn/pm-toolkit",
+   "name": "pm-toolkit",
+   "title": {
+    "zh": "产品经理工具箱",
+    "en": "PM toolkit"
+   },
+   "about": {
+    "zh": "保密协议与隐私政策草稿、语法与逻辑检查，以及产品经理简历审阅。",
+    "en": "NDA and privacy policy drafts, grammar and logic checks, and PM resume reviews."
+   },
+   "publisher": "Paweł Huryn",
+   "source": {
+    "repo": "phuryn/pm-skills",
+    "path": "pm-toolkit",
+    "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/phuryn/pm-skills/tree/9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef/pm-toolkit"
+   },
+   "skills": [
+    "phuryn/draft-nda",
+    "phuryn/grammar-check",
+    "phuryn/privacy-policy",
+    "phuryn/review-resume"
+   ],
+   "held": 4
+  },
+  {
+   "id": "anthropics/finance",
+   "name": "finance",
+   "title": {
+    "zh": "财务与会计",
+    "en": "Finance and accounting"
+   },
+   "about": {
+    "zh": "月末分录、对账、差异分析与 SOX 审计底稿。",
+    "en": "Month-end entries, reconciliations, variance analysis and SOX audit workpapers."
+   },
+   "publisher": "Anthropic",
+   "source": {
+    "repo": "anthropics/knowledge-work-plugins",
+    "path": "finance",
+    "commit": "0e0fcacddcc892eb92a1b7873ff9d68159c47571",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/anthropics/knowledge-work-plugins/tree/0e0fcacddcc892eb92a1b7873ff9d68159c47571/finance"
+   },
+   "skills": [
+    "anthropics/audit-support",
+    "anthropics/journal-entry-prep",
+    "anthropics/reconciliation",
+    "anthropics/sox-testing",
+    "anthropics/variance-analysis"
+   ],
+   "held": 8
+  },
+  {
+   "id": "anthropics/sales",
+   "name": "sales",
+   "title": {
+    "zh": "销售",
+    "en": "Sales"
+   },
+   "about": {
+    "zh": "调研目标客户，并把通话记录整理成跟进邮件和总结。",
+    "en": "Researches target accounts and turns call notes into follow-ups and summaries."
+   },
+   "publisher": "Anthropic",
+   "source": {
+    "repo": "anthropics/knowledge-work-plugins",
+    "path": "sales",
+    "commit": "0e0fcacddcc892eb92a1b7873ff9d68159c47571",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/anthropics/knowledge-work-plugins/tree/0e0fcacddcc892eb92a1b7873ff9d68159c47571/sales"
+   },
+   "skills": [
+    "anthropics/account-research",
+    "anthropics/call-summary"
+   ],
+   "held": 36
+  },
+  {
+   "id": "anthropics/legal",
+   "name": "legal",
+   "title": {
+    "zh": "法务",
+    "en": "Legal"
+   },
+   "about": {
+    "zh": "保密协议分诊、合规检查和涉法会议简报。",
+    "en": "NDA triage, compliance checks and briefings for meetings with legal stakes."
+   },
+   "publisher": "Anthropic",
+   "source": {
+    "repo": "anthropics/knowledge-work-plugins",
+    "path": "legal",
+    "commit": "0e0fcacddcc892eb92a1b7873ff9d68159c47571",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/anthropics/knowledge-work-plugins/tree/0e0fcacddcc892eb92a1b7873ff9d68159c47571/legal"
+   },
+   "skills": [
+    "anthropics/compliance-check",
+    "anthropics/meeting-briefing",
+    "anthropics/triage-nda"
+   ],
+   "held": 9
+  },
+  {
+   "id": "anthropics/human-resources",
+   "name": "human-resources",
+   "title": {
+    "zh": "人力资源",
+    "en": "Human resources"
+   },
+   "about": {
+    "zh": "新员工入职计划、绩效评估准备和人力数据报告。",
+    "en": "Onboarding plans, performance review preparation and people reports."
+   },
+   "publisher": "Anthropic",
+   "source": {
+    "repo": "anthropics/knowledge-work-plugins",
+    "path": "human-resources",
+    "commit": "0e0fcacddcc892eb92a1b7873ff9d68159c47571",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/anthropics/knowledge-work-plugins/tree/0e0fcacddcc892eb92a1b7873ff9d68159c47571/human-resources"
+   },
+   "skills": [
+    "anthropics/onboarding",
+    "anthropics/people-report",
+    "anthropics/performance-review"
+   ],
+   "held": 9
+  },
+  {
+   "id": "phuryn/pm-product-strategy",
+   "name": "pm-product-strategy",
+   "title": {
+    "zh": "产品战略",
+    "en": "Product strategy"
+   },
+   "about": {
+    "zh": "价值主张、定价策略和创业画布。",
+    "en": "Value propositions, pricing strategy and a startup canvas."
+   },
+   "publisher": "Paweł Huryn",
+   "source": {
+    "repo": "phuryn/pm-skills",
+    "path": "pm-product-strategy",
+    "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/phuryn/pm-skills/tree/9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef/pm-product-strategy"
+   },
+   "skills": [
+    "phuryn/pricing-strategy",
+    "phuryn/startup-canvas",
+    "phuryn/value-proposition"
+   ],
+   "held": 12
+  },
+  {
+   "id": "anthropics/operations",
+   "name": "operations",
+   "title": {
+    "zh": "运营",
+    "en": "Operations"
+   },
+   "about": {
+    "zh": "流程文档、状态报告和供应商评估。",
+    "en": "Process documents, status reports and vendor evaluations."
+   },
+   "publisher": "Anthropic",
+   "source": {
+    "repo": "anthropics/knowledge-work-plugins",
+    "path": "operations",
+    "commit": "0e0fcacddcc892eb92a1b7873ff9d68159c47571",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/anthropics/knowledge-work-plugins/tree/0e0fcacddcc892eb92a1b7873ff9d68159c47571/operations"
+   },
+   "skills": [
+    "anthropics/process-doc",
+    "anthropics/status-report",
+    "anthropics/vendor-review"
+   ],
+   "held": 9
+  },
+  {
+   "id": "phuryn/pm-product-discovery",
+   "name": "pm-product-discovery",
+   "title": {
+    "zh": "产品探索",
+    "en": "Product discovery"
+   },
+   "about": {
+    "zh": "识别并排序产品假设、设计实验，以及编写访谈提纲与总结访谈。",
+    "en": "Finds and ranks product assumptions, designs experiments, and writes and sums up customer interviews."
+   },
+   "publisher": "Paweł Huryn",
+   "source": {
+    "repo": "phuryn/pm-skills",
+    "path": "pm-product-discovery",
+    "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/phuryn/pm-skills/tree/9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef/pm-product-discovery"
+   },
+   "skills": [
+    "phuryn/brainstorm-experiments-new",
+    "phuryn/identify-assumptions-new",
+    "phuryn/interview-script",
+    "phuryn/metrics-dashboard",
+    "phuryn/opportunity-solution-tree",
+    "phuryn/prioritize-assumptions",
+    "phuryn/summarize-interview"
+   ],
+   "held": 13
+  },
+  {
+   "id": "kkkkhazix/khazix-skills",
+   "name": "khazix-skills",
+   "title": {
+    "zh": "卡兹克技能集",
+    "en": "Khazix's skills"
+   },
+   "about": {
+    "zh": "磁盘占用分析、横纵对比研究和公众号长文写作。",
+    "en": "Disk use analysis, history-and-peers research and long-form WeChat articles."
+   },
+   "publisher": "数字生命卡兹克",
+   "source": {
+    "repo": "KKKKhazix/khazix-skills",
+    "path": "",
+    "commit": "76fc0f8e8245b40a809d8eed89b27f04cbcf81bb",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/KKKKhazix/khazix-skills/tree/76fc0f8e8245b40a809d8eed89b27f04cbcf81bb"
+   },
+   "skills": [
+    "kkkkhazix/storage-analyzer",
+    "kkkkhazix/hv-analysis",
+    "kkkkhazix/khazix-writer"
+   ],
+   "held": 6
+  },
+  {
+   "id": "anthropics/customer-support",
+   "name": "customer-support",
+   "title": {
+    "zh": "客户支持",
+    "en": "Customer support"
+   },
+   "about": {
+    "zh": "工单分诊、客户回复起草，以及把已解决的问题写成知识库文章。",
+    "en": "Ticket triage, customer replies, and knowledge base articles from solved issues."
+   },
+   "publisher": "Anthropic",
+   "source": {
+    "repo": "anthropics/knowledge-work-plugins",
+    "path": "customer-support",
+    "commit": "0e0fcacddcc892eb92a1b7873ff9d68159c47571",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/anthropics/knowledge-work-plugins/tree/0e0fcacddcc892eb92a1b7873ff9d68159c47571/customer-support"
+   },
+   "skills": [
+    "anthropics/draft-response",
+    "anthropics/kb-article",
+    "anthropics/ticket-triage"
+   ],
+   "held": 5
+  },
+  {
+   "id": "phuryn/pm-data-analytics",
+   "name": "pm-data-analytics",
+   "title": {
+    "zh": "产品数据分析",
+    "en": "Product data analysis"
+   },
+   "about": {
+    "zh": "A/B 测试结果分析与同期群留存分析。",
+    "en": "A/B test results and cohort retention analysis."
+   },
+   "publisher": "Paweł Huryn",
+   "source": {
+    "repo": "phuryn/pm-skills",
+    "path": "pm-data-analytics",
+    "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/phuryn/pm-skills/tree/9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef/pm-data-analytics"
+   },
+   "skills": [
+    "phuryn/ab-test-analysis",
+    "phuryn/cohort-analysis"
+   ],
+   "held": 3
+  },
+  {
+   "id": "phuryn/pm-go-to-market",
+   "name": "pm-go-to-market",
+   "title": {
+    "zh": "产品上市",
+    "en": "Go to market"
+   },
+   "about": {
+    "zh": "选择滩头市场、寻找增长飞轮，并制作竞品对比卡。",
+    "en": "Picks a beachhead market, finds growth loops and makes competitor battlecards."
+   },
+   "publisher": "Paweł Huryn",
+   "source": {
+    "repo": "phuryn/pm-skills",
+    "path": "pm-go-to-market",
+    "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/phuryn/pm-skills/tree/9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef/pm-go-to-market"
+   },
+   "skills": [
+    "phuryn/beachhead-segment",
+    "phuryn/competitive-battlecard",
+    "phuryn/growth-loops"
+   ],
+   "held": 6
+  },
+  {
+   "id": "slavingia/minimalist-entrepreneur",
+   "name": "minimalist-entrepreneur",
+   "title": {
+    "zh": "极简创业",
+    "en": "Minimalist entrepreneur"
+   },
+   "about": {
+    "zh": "按《极简创业者》一书的方法经营小生意：寻找社区、首批客户、定价、营销与稳步增长。",
+    "en": "Runs a small business by The Minimalist Entrepreneur: community, first customers, pricing, marketing and steady growth."
+   },
+   "publisher": "Sahil Lavingia",
+   "source": {
+    "repo": "slavingia/skills",
+    "path": "",
+    "commit": "eb9f57fba03ddb0382ed3bfe6654d3d7df128c70",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/slavingia/skills/tree/eb9f57fba03ddb0382ed3bfe6654d3d7df128c70"
+   },
+   "skills": [
+    "slavingia/company-values",
+    "slavingia/find-community",
+    "slavingia/first-customers",
+    "slavingia/grow-sustainably",
+    "slavingia/marketing-plan",
+    "slavingia/minimalist-review",
+    "slavingia/mvp",
+    "slavingia/pricing",
+    "slavingia/processize"
+   ],
+   "held": 10
+  },
+  {
+   "id": "anthropics/small-business",
+   "name": "small-business",
+   "title": {
+    "zh": "小企业经营",
+    "en": "Small business"
+   },
+   "about": {
+    "zh": "招聘材料与简历筛选、报价方案、资助申请，以及搜索可见度审查。",
+    "en": "Hiring materials and screening, proposals, grant applications and a search visibility audit."
+   },
+   "publisher": "Anthropic",
+   "source": {
+    "repo": "anthropics/knowledge-work-plugins",
+    "path": "small-business",
+    "commit": "0e0fcacddcc892eb92a1b7873ff9d68159c47571",
+    "manifest": ".claude-plugin/marketplace.json",
+    "url": "https://github.com/anthropics/knowledge-work-plugins/tree/0e0fcacddcc892eb92a1b7873ff9d68159c47571/small-business"
+   },
+   "skills": [
+    "anthropics/grant-rfp-writer",
+    "anthropics/hiring-screener",
+    "anthropics/job-post-builder",
+    "anthropics/proposal-builder",
+    "anthropics/seo-ai-visibility"
+   ],
+   "held": 44
+  }
  ]
 }

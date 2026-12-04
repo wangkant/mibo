@@ -170,6 +170,27 @@ def test_a_short_result_such_as_a_card_said_no_to_stays_whole_while_older_result
     assert any(m["content"] == context.RESULT_GONE for m in convo)
 
 
+def test_many_results_that_came_in_short_give_way_oldest_first_once_they_alone_crowd_the_newest_out():
+    # Long pages read one after another each come as an outline under the small size, which nothing cuts: once
+    # they fill the window the oldest are cleared, so the turn reads on and each newest result comes whole.
+    plan = context.budget(131072)
+    fit = context.Fit(plan, lambda c: round(1.25 * _count(c)), 1.25, PICTURES)
+    declined = "[declined] the person said no to order (Buy now); nothing was pressed"
+    convo = [{"role": "user", "content": "一页一页地读"}]
+    for n in range(130):
+        outline = _han(n, 1500)
+        assert context.text_tokens(outline) <= plan.small / 1.25
+        convo += _calls(n, outline)
+        assert fit(convo), n
+        assert convo[-1]["content"] == outline and round(1.25 * _count(convo)) <= plan.limit, n
+        if n == 120:
+            convo += _calls(1000, declined)
+    results = [m["content"] for m in convo if m.get("role") == "tool"]
+    assert results[0] == context.RESULT_GONE and results.count(context.RESULT_GONE) >= 20
+    # A late refusal is among the newest: it is still there for the model to see.
+    assert declined in results and not fit.partial
+
+
 def test_many_short_results_beside_one_long_one_leave_the_long_one_its_room():
     # One read and many calls each answered by a one-line error: the short lines take only
     # what they hold, so the read is not counted as unreadable.

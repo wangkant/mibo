@@ -357,6 +357,29 @@
   margin-top: auto;
   min-height: 30px;
 }
+/* A skill found by a search names the package it is in, under what it does. */
+.skm-card-pack {
+  overflow: hidden;
+  color: var(--pa-faint);
+  font-size: var(--pa-fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A package's worst scan reads a shade stronger when the scan noted anything. */
+.skm-risk-badge-low,
+.skm-risk-badge-high {
+  color: var(--pa-ink);
+}
+/* A package's view lists its skills under its facts. */
+.skm-package-skills {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pa-s3);
+}
+/* What of a package was not installed: one skill and its reason a line. */
+.skm-failed {
+  white-space: pre-line;
+}
 /* An installed tile's foot: where it came from, then the switch. */
 .skm-tag {
   display: block;

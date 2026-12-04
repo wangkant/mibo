@@ -17,6 +17,7 @@ Before both, 38 copies of a skill already listed and 4 folders the app could not
 
 - Licence: 166 MIT, 71 Apache-2.0, 13 BSD-3-Clause, 9 with no licence stated.
 - Scan: 161 `none`, 98 `low`.
+- Packages: 141 of the skills are grouped in 27 packages, read on 2026-12-03 at the same commits (see "Packages" below).
 
 Left out on purpose: repositories made only for building on one cloud (google/skills, microsoft/azure-skills), for ML engineering (Orchestra-Research/AI-Research-SKILLs) or for code auditing (trailofbits/skills); Composio's 832 generated per-app wrappers; link lists that hold no skills of their own (the awesome lists); and large aggregators of copied skills. Skills distributed outside git, such as ClawHub's registry, are not included because they carry no readable licence and no commit to check against.
 
@@ -37,6 +38,9 @@ python tools/skillmarket/check.py --cache <folder>
 - Dates each folder by the last commit that touched it, from a blobless clone that is deleted afterwards.
 - Reads stars from GitHub's API, one call per repository, cached for the day.
 - Reads install counts from the repository's public page on skills.sh. Those counts are rounded the way the page shows them.
+- Reads the repository's plugin manifests at the same commit from `raw.githubusercontent.com` (see "Packages").
+
+`--offline` builds from the cache alone and keeps the date the cache was read on.
 
 The builder files each skill in one of the fixed categories, judges how well it fits Mibo and runs the market's own scan (`market.scan`, the same scan the app repeats on the downloaded folder before it installs). It leaves out forks and copies: when two folders are the same skill (same hash, same instructions, or same name and description), the first in source order is kept. Titles and descriptions come from `tools/skillmarket/texts.json`. A new skill, or one whose description changed, stops the build and is listed in `<cache>/pending_texts.json` until its texts are written.
 
@@ -54,6 +58,7 @@ The fit values are:
 - A licence marked installable only when it was read and is open, or when no licence is stated.
 - No written text that repeats a long run of the skill's own description.
 - No spoken Chinese.
+- Packages: the same checks of shape, ids, source and texts; each skill a listed skill of the package's own repository and commit and in no other package; `held` and the skill folders as the plugin read in the cache gives them; and no plugin holding two or more listed skills left without a package.
 
 Online, it takes a sample from every repository, fetches each folder fresh from its host the way the installer does, compares the hash and opens the source page.
 
@@ -95,6 +100,45 @@ A skill can pass every rule above and still give the person nothing. On 2026-12-
 | `not-a-skill` | 1 | An index, a template or a support folder for other skills. |
 
 A narrow audience, length or language was not a reason to leave a skill out. `reviewed.json` keeps each left-out skill's folder, rule and hash, and none of its words. The builder leaves those folders out. A skill that changed since it was read stays out, and the builder names it to be read again. A skill added after the reading is listed by the rule alone until it is read.
+
+## Packages
+
+Some publishers ship several skills as one plugin in the plugin marketplace format (<https://code.claude.com/docs/en/plugins/marketplace-reference>): `.claude-plugin/marketplace.json` lists a repository's plugins and where each lives, and a plugin's `.claude-plugin/plugin.json` may name more skill folders. `packages` lists each plugin that holds two or more listed skills, so the page shows them as one entry.
+
+- A package only groups. It holds skills the rule and the reading already passed, and each keeps its own entry in `skills`. A plugin with one listed skill is shown as that skill alone; a plugin with none is not shown.
+- A plugin's skills are found as the format defines them: the `<name>/SKILL.md` folders under its `skills/`, and the folders its marketplace entry or `plugin.json` names under `skills`. An entry at the repository root that names skills holds only those. A plugin in another repository, a path outside the plugin, or a `strict: false` entry that also declares components holds nothing here.
+- A skill two plugins claim goes to the plugin that holds fewer skills, then to the one listed first. No skill in this build is claimed twice.
+- Each package's title and one sentence, in Chinese and English, were written for the catalog from the plugin's own description (`package:<id>` in `texts.json`). A new plugin, or one whose description changed, stops the build until its texts are written. Nothing of the plugin is copied.
+
+| Field | Holds |
+| --- | --- |
+| `id` | `owner/plugin`, in lower case |
+| `name` | The plugin's own name |
+| `title`, `about` | Chinese and English |
+| `publisher` | As for its skills |
+| `source` | Repository, plugin folder, commit, the manifest it was read from, and a page to open |
+| `skills` | The ids of the listed skills it holds |
+| `held` | How many skills the plugin holds in all; the page says when the market lists fewer |
+
+Installing a package installs each of its skills not yet installed, one after another, each exactly as a single install: its own fetch at its commit, hash, scan and licence rule, and the person's word on a missing licence, asked once for the package. A skill that fails is named with its reason, and the others stay installed; the package then shows as partly installed. Updating, switching off and removing stay per skill.
+
+`packages` is a key of its own. An app from before it reads `version`, `built_at`, `sources` and `skills` only, and shows the same 259 skills. The 2026-11-20 build was not walked again: its skills, sources and date are unchanged, and the packages were added to it.
+
+This build has 27 packages from 9 publishers in 10 repositories. They hold 141 of the 259 skills; 118 stay alone.
+
+| Publisher | Packages |
+| --- | --- |
+| Anthropic | 13: Document skills and Anthropic example skills (`anthropics/skills`); Customer support, Data analysis, Design, Finance and accounting, Human resources, Legal, Marketing, Operations, Product management, Sales and Small business (`anthropics/knowledge-work-plugins`) |
+| Paweł Huryn | 7: Product discovery, Product strategy, Product execution, Market research, Product data analysis, Go to market, PM toolkit |
+| Corey Haines | Growth marketing skills (27 skills) |
+| 李继刚 | Li Jigang's thinking skills (15) |
+| Sahil Lavingia | Minimalist entrepreneur (9) |
+| Obsidian | Obsidian (3) |
+| 数字生命卡兹克 | Khazix's skills (3) |
+| Matt Pocock | Matt Pocock's skills (2) |
+| Addy Osmani | Addy Osmani's agent skills (2) |
+
+Only PM toolkit is listed whole. The other plugins also hold skills the rule or the reading left out.
 
 ## Removal and corrections
 

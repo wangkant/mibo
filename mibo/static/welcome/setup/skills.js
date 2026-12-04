@@ -7,6 +7,8 @@
 // folder of the person's own takes says so in place of its switch.
 // Market: the catalog of public skills (/api/skills/market), searched and sorted here, a detail view with what a
 // skill needs, its licence, its source and the scan's result, and its SKILL.md read from the source at that moment.
+// Skills their publisher ships as one plugin are one tile, a package, that opens to its skills; each is still
+// installed, updated and removed on its own, and a search finds it alone, its package named.
 // The catalog is data from the network: every string goes on the page as text, never as markup. What a skill may
 // do is decided by the app (mibo/skills): it is guidance only, and every action is still asked in the chat.
 (() => {
@@ -23,6 +25,9 @@
     let shown = "installed";
     const query = { text: "", category: "", sub: "", sort: "popular" };
     let detailId = "";
+    // The package open, and the one a skill's view was opened from, which its back returns to.
+    let packId = "";
+    let detailFrom = "";
 
     const short = (sha) => String(sha || "").slice(0, 7);
     function count(n) {
@@ -31,6 +36,13 @@
     }
     const title = (one) => (zh ? one.title.zh : one.title.en) || one.title.en || one.title.zh || one.name;
     const about = (one) => (zh ? one.about.zh : one.about.en) || one.about.en || one.about.zh || "";
+    const skillOf = (id) => market.skills.find((one) => one.id === id);
+    const packageOf = (id) => market.packages.find((pack) => pack.id === id);
+    const membersOf = (pack) => pack.skills.map(skillOf).filter(Boolean);
+    function licenceName(spdx) {
+      const code = String(spdx).toUpperCase();
+      return code === "NONE" ? t.licenceNone : code === "CUSTOM" ? t.licenceCustom : String(spdx);
+    }
 
     // ---- The three views
     const head = el("div", "skm-head");
@@ -493,8 +505,10 @@
         return;
       }
       renderChips();
-      const one = market.skills.find((entry) => entry.id === detailId);
+      const one = detailId && skillOf(detailId);
+      const pack = packId && packageOf(packId);
       if (one) renderDetail(one);
+      else if (pack) renderPackage(pack);
       else renderGrid();
     }
 
@@ -556,6 +570,21 @@
       return words.length ? total : 1;
     }
     const popularity = (one) => one.popularity.installs ?? one.popularity.stars ?? -1;
+    // A package is searched by its own words, placed where any of its skills is, and ranked by its most popular and
+    // most recently updated skill.
+    const packFacts = new WeakMap();
+    function factsOf(pack) {
+      if (!packFacts.has(pack)) {
+        const members = membersOf(pack);
+        packFacts.set(pack, {
+          members,
+          text: [pack.name, pack.id, pack.title.zh, pack.title.en, pack.about.zh, pack.about.en, pack.publisher].join(" ").toLowerCase(),
+          popular: Math.max(-1, ...members.map(popularity)),
+          updated: members.map((one) => String(one.updated)).sort().pop() || "",
+        });
+      }
+      return packFacts.get(pack);
+    }
     const USABLE = ["ready", "partial", "no"];
     // A need said as a request ("查文献", "帮我整理表格") is looked up by its object.
     const ASKING = /^(?:帮我|请|我想|我要|想要|需要|如何|怎么|怎样|给我|做个|做|写|查|找|搜|整理|生成|制作|处理|分析)+/; // copy: voice
@@ -568,17 +597,23 @@
         for (const one of market.skills) for (const pair of weight.keys()) if (textOf(one).includes(pair)) weight.set(pair, weight.get(pair) + 1);
         for (const [pair, seen] of weight) weight.set(pair, Math.log((market.skills.length + 1) / (seen + 1)));
       }
+      const placed = (one) => (!query.category || one.category === query.category) && (!query.sub || one.sub === query.sub);
       const rows = [];
       for (const one of market.skills) {
-        const placed = (!query.category || one.category === query.category) && (!query.sub || one.sub === query.sub);
-        const fit = placed ? fitOf(textOf(one), words, weight) : 0;
-        if (fit > 0) rows.push({ one, fit: Math.round(fit), use: words.length ? USABLE.indexOf(one.fit) : 0 });
+        // Looking around, a skill in a package is on its package's tile; a search finds it on its own.
+        if (one.package && !words.length) continue;
+        const fit = placed(one) ? fitOf(textOf(one), words, weight) : 0;
+        if (fit > 0) rows.push({ one, fit: Math.round(fit), use: words.length ? USABLE.indexOf(one.fit) : 0, popular: popularity(one), updated: String(one.updated) });
+      }
+      for (const pack of market.packages) {
+        const facts = factsOf(pack);
+        const fit = facts.members.some(placed) ? fitOf(facts.text, words, weight) : 0;
+        if (fit > 0) rows.push({ one: pack, pack: true, fit: Math.round(fit), use: 0, popular: facts.popular, updated: facts.updated });
       }
       // The closer fits first and, for a search, the ones that work in Mibo as they are; then the chosen order.
       return rows.sort((a, b) => b.fit - a.fit || a.use - b.use || (query.sort === "recent"
-        ? String(b.one.updated).localeCompare(String(a.one.updated)) || popularity(b.one) - popularity(a.one)
-        : popularity(b.one) - popularity(a.one) || String(b.one.updated).localeCompare(String(a.one.updated))))
-        .map((row) => row.one);
+        ? b.updated.localeCompare(a.updated) || b.popular - a.popular
+        : b.popular - a.popular || b.updated.localeCompare(a.updated)));
     }
 
     // What an entry is from here: installable as it is, after a word on its licence, or only to be looked at.
@@ -638,20 +673,160 @@
         }
         return grid.replaceChildren(empty);
       }
-      grid.replaceChildren(...rows.map((one) => {
-        const foot = el("div", "skm-card-foot");
-        const left = badges(one);
-        if (popularity(one) >= 0) {
-          const pop = el("span", "skm-pop");
-          pop.append(icon("star", "skm-pop-icon"), el("span", "", count(popularity(one))));
-          left.prepend(pop);
+      grid.replaceChildren(...rows.map((row) => (row.pack ? packTile(row.one) : marketTile(row.one))));
+    }
+
+    // A skill's tile in the market; in a package's view `from` is that package, which its own view goes back to.
+    // Found by a search, a skill in a package names it.
+    function marketTile(one, from = "") {
+      const foot = el("div", "skm-card-foot");
+      const left = badges(one);
+      if (popularity(one) >= 0) {
+        const pop = el("span", "skm-pop");
+        pop.append(icon("star", "skm-pop-icon"), el("span", "", count(popularity(one))));
+        left.prepend(pop);
+      }
+      foot.append(left);
+      const action = actionFor(one, true);
+      if (action) foot.append(action);
+      const card = kit.pressable(el("article", "skm-card"), title(one), () => openDetail(one.id, from));
+      const pack = !from && one.package ? packageOf(one.package) : null;
+      const line = pack ? [el("p", "skm-card-pack", kit.fill(t.packageOf, { name: title(pack) }))] : [];
+      return tile(card, publisherMark(one, "sm"), el("h4", "", title(one)), one.publisher, about(one), foot, ...line);
+    }
+
+    // ---- Packages: a publisher's plugin holding two or more of the market's skills (mibo/skills/market.py)
+    // What of a package may still be installed from here: its skills not installed that the app does not refuse.
+    const restOf = (pack) => membersOf(pack).filter((one) => !one.installed && !one.blocked);
+    function packBadges(pack) {
+      const row = el("div", "skm-badges");
+      if (pack.state === "partly") row.append(el("span", "skm-badge", kit.fill(t.packagePartly, { installed: pack.installed, count: pack.skills.length })));
+      // Each licence by name when there is one; more than one is said as such, never as the first.
+      row.append(el("span", "skm-badge", pack.licences.length > 1 ? t.licencesMixed : licenceName(pack.licences[0][0])));
+      row.append(el("span", `skm-badge skm-risk-badge-${pack.risk}`, t.packageRisk[pack.risk]));
+      return row;
+    }
+    function packAction(pack, small) {
+      const rest = restOf(pack);
+      if (!rest.length) {
+        if (pack.state !== "installed") return null;
+        const done = el("span", "skm-installed");
+        done.append(icon("check", "skm-installed-icon"), el("span", "", t.packageInstalled));
+        return done;
+      }
+      const label = pack.installed ? kit.fill(t.packageInstallRest, { count: rest.length }) : t.packageInstall;
+      const go = kit.button(small ? "setup-button-secondary setup-button-sm" : "setup-button-primary", label, (event) => {
+        event.stopPropagation();
+        installPack(pack, go, label);
+      });
+      return go;
+    }
+    function packTile(pack) {
+      const foot = el("div", "skm-card-foot");
+      foot.append(packBadges(pack));
+      const action = packAction(pack, true);
+      if (action) foot.append(action);
+      const card = kit.pressable(el("article", "skm-card skm-card-package"), title(pack), () => openPackage(pack.id));
+      card.dataset.package = pack.id;
+      const by = `${pack.publisher} · ${paI18n.t("setup_skills.packageCount", { count: pack.skills.length })}`;
+      return tile(card, publisherMark(pack, "sm"), el("h4", "", title(pack)), by, about(pack), foot);
+    }
+
+    function openPackage(id) {
+      packId = id;
+      detailId = detailFrom = "";
+      renderPackage(packageOf(id));
+      toTop();
+    }
+    function closePackage() {
+      packId = "";
+      renderGrid();
+    }
+
+    function backButton(text, run) {
+      const back = el("button", "skm-back");
+      back.type = "button";
+      back.append(icon("back", "skm-back-icon"), el("span", "", text));
+      back.addEventListener("click", run);
+      return back;
+    }
+
+    function renderPackage(pack) {
+      controls.hidden = status.hidden = grid.hidden = true;
+      marketError.hidden = true;
+      detail.hidden = false;
+      detailError = kit.errorLine();
+      const top = el("div", "skm-detail-top");
+      const names = el("div", "skm-detail-names");
+      names.append(el("h3", "skm-detail-title", title(pack)));
+      const by = el("p", "skm-detail-by");
+      by.append(el("span", "", pack.publisher), el("span", "", pack.name),
+        el("span", "", paI18n.t("setup_skills.packageCount", { count: pack.skills.length })));
+      names.append(by);
+      const act = el("div", "skm-detail-act");
+      const action = packAction(pack, false);
+      if (action) act.append(action);
+      if (pack.state === "partly") act.append(el("span", "skm-view-only", kit.fill(t.packagePartly, { installed: pack.installed, count: pack.skills.length })));
+      else if (!action) act.append(el("span", "skm-view-only", t.viewOnly));
+      top.append(publisherMark(pack, "lg"), names, act);
+
+      const lead = el("div", "skm-detail-lead");
+      if (pack.unlicensed) lead.append(el("p", "skm-reason", paI18n.t("setup_skills.packageUnlicensedNote", { count: pack.unlicensed })));
+      lead.append(el("p", "skm-detail-about", about(pack)), el("p", "skm-own", t.packageLead));
+      // The publisher's plugin may hold skills the market leaves out: said, with how many.
+      if (pack.held > pack.skills.length) lead.append(el("p", "skm-own", kit.fill(t.packageHeld, { held: pack.held, count: pack.skills.length })));
+
+      const dl = el("dl", "skm-facts");
+      const licences = pack.licences.map(([spdx, n]) => kit.fill(t.packageLicenceCount, { name: licenceName(spdx), count: n }));
+      if (pack.licences.length > 1) fact(dl, t.licence, t.licencesMixed, licences.join(t.listSep));
+      else fact(dl, t.licence, licenceName(pack.licences[0][0]));
+      const scan = el("div", "skm-scan");
+      scan.append(el("p", `skm-scan-head skm-risk-${pack.risk}`, pack.risk === "high" ? t.scanHigh : pack.risk === "low" ? t.scanLow : t.scanNone),
+        el("p", "skm-own", t.packageScan));
+      fact(dl, t.scan, scan);
+      const sourceLine = el("p", "skm-inline");
+      sourceLine.append(link(`${pack.source.repo}${pack.source.path ? `/${pack.source.path}` : ""}`, pack.source.url));
+      fact(dl, t.source, sourceLine);
+      fact(dl, t.reviewed, kit.fill(t.reviewedLine, { commit: short(pack.source.commit), date: factsOf(pack).updated }));
+
+      const members = el("section", "skm-package-skills");
+      const membersGrid = el("div", "skm-grid");
+      membersGrid.append(...membersOf(pack).map((one) => marketTile(one, pack.id)));
+      members.append(el("h4", "skm-group-title", t.packageSkills), membersGrid);
+      detail.replaceChildren(backButton(t.back, closePackage), top, detailError, lead, dl, members);
+    }
+
+    // A package's skills not installed yet, each installed on its own by the app; what failed is named with why.
+    async function installPack(pack, button, label) {
+      marketError.hidden = detailError.hidden = true;
+      const unlicensed = restOf(pack).filter((one) => String(one.licence.spdx).toUpperCase() === "NONE");
+      let unlicensedOk = false;
+      if (unlicensed.length) {
+        unlicensedOk = await ctx.confirm({
+          title: t.unlicensedAsk,
+          text: paI18n.t("setup_skills.packageUnlicensed", { name: title(pack), count: unlicensed.length }),
+          ok: t.unlicensedOk,
+        });
+        if (!unlicensedOk) return;
+      }
+      kit.busy(button, true, t.installing);
+      try {
+        const value = await ctx.api("skills/market", { install_package: pack.id, unlicensed_ok: unlicensedOk });
+        took(value);
+        const done = value.package.installed.length;
+        if (done) flash(paI18n.t("setup_skills.packageDone", { name: title(pack), count: done }));
+        const failed = Object.entries(value.package.failed);
+        if (failed.length) {
+          const line = detail.hidden ? marketError : detailError;
+          line.textContent = [t.packageFailed, ...failed.map(([id, code]) => kit.fill(t.packageFailedOne,
+            { name: title(skillOf(id)), why: t.errors[code] || t.errors.generic }))].join("\n");
+          line.classList.add("skm-failed");
+          line.hidden = false;
         }
-        foot.append(left);
-        const action = actionFor(one, true);
-        if (action) foot.append(action);
-        const card = kit.pressable(el("article", "skm-card"), title(one), () => openDetail(one.id));
-        return tile(card, publisherMark(one, "sm"), el("h4", "", title(one)), one.publisher, about(one), foot);
-      }));
+      } catch (error) {
+        kit.busy(button, false, label);
+        kit.failed(detail.hidden ? marketError : detailError, error, t);
+      }
     }
 
     let detailError = kit.errorLine();
@@ -673,14 +848,17 @@
     }
 
     // ---- One entry, in full
-    function openDetail(id) {
+    const toTop = () => node.closest(".setup-page")?.parentElement?.scrollTo({ top: 0 });
+    function openDetail(id, from = "") {
       detailId = id;
-      renderDetail(market.skills.find((one) => one.id === id));
-      node.closest(".setup-page")?.parentElement?.scrollTo({ top: 0 });
+      detailFrom = from;
+      renderDetail(skillOf(id));
+      toTop();
     }
     function closeDetail() {
       detailId = "";
-      renderGrid();
+      if (detailFrom && packageOf(detailFrom)) openPackage(detailFrom);
+      else renderGrid();
     }
 
     // A skill that needs an MCP server offers the connector the connector market lists for it (setup/tools.js).
@@ -718,10 +896,8 @@
       marketError.hidden = true;
       detail.hidden = false;
       detailError = kit.errorLine();
-      const back = el("button", "skm-back");
-      back.type = "button";
-      back.append(icon("back", "skm-back-icon"), el("span", "", t.back));
-      back.addEventListener("click", closeDetail);
+      const from = detailFrom && packageOf(detailFrom);
+      const back = backButton(from ? kit.fill(t.packageBack, { name: title(from) }) : t.back, closeDetail);
 
       const top = el("div", "skm-detail-top");
       const names = el("div", "skm-detail-names");
@@ -775,10 +951,14 @@
           : kit.button("setup-button-secondary setup-button-sm", kit.fill(t.connectorGet, { name }), () => ctx.go(`setup/tools/market/${server.id}`)));
         fact(dl, t.connector, line);
       }
-      const spdx = String(one.licence.spdx);
-      const licenceName = spdx.toUpperCase() === "NONE" ? t.licenceNone : spdx.toUpperCase() === "CUSTOM" ? t.licenceCustom : spdx;
+      const pack = one.package ? packageOf(one.package) : null;
+      if (pack) {
+        const line = el("p", "skm-inline");
+        line.append(kit.button("setup-button-link", title(pack), () => openPackage(pack.id)));
+        fact(dl, t.packageFact, line);
+      }
       const licenceLine = el("p", "skm-inline");
-      licenceLine.append(el("span", "", licenceName));
+      licenceLine.append(el("span", "", licenceName(one.licence.spdx)));
       if (one.licence.url) licenceLine.append(link(t.licenceLink, one.licence.url));
       fact(dl, t.licence, licenceLine, one.licence.note);
       const sourceLine = el("p", "skm-inline");

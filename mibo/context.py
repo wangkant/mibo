@@ -258,8 +258,9 @@ class Fit:
     size, shared among the round's results when they are many). Past T, older results and the pictures tools
     returned give way first, oldest first, until the request is under FIT_TO of T: cut to their small size (dsh
     compaction-tool-result-pruner), and where the newest round would still not fit at its floor, cleared to one
-    line (Claude Code's microcompact, opencode's prune), never one that came in at the small size or under it (a
-    card said no to, an error the model must keep seeing). `count(convo)` is the request's tokens with `convo` as its
+    line (Claude Code's microcompact, opencode's prune); one that came in at the small size or under it (a card
+    said no to, an error the model should keep seeing) only when the newest round could not have its small size
+    with every other result cleared, and after those. `count(convo)` is the request's tokens with `convo` as its
     conversation, `ratio` the endpoint's tokens per estimated one, and a user message whose first words are
     `pictures` holds pictures a tool returned (the person's own are never cut). With `spill(text)`, which saves a
     text and gives its file's path, a result cut when it comes in is kept whole in a file its cut names (dsh
@@ -274,7 +275,7 @@ class Fit:
         self.cut: set[int] = set()
         self.gone: set[int] = set()
         # Whether each result of this turn came in at or below the small size (a card said no to, a refusal, an
-        # error): such a result is never cleared.
+        # error): such a result is cleared last, and only for the newest round's small size.
         self.short: dict[int, bool] = {}
         self.rewrites = 0
         # The newest round's floor in estimated tokens, and whether a result of this turn reached the model cut.
@@ -331,12 +332,13 @@ class Fit:
             self.short.setdefault(id(m), text_tokens(self.whole[id(m)]) <= self.plan.small / self.ratio)
         return start, newest
 
-    def _clearable(self, message: dict) -> float:
+    def _clearable(self, message: dict, short: bool = False) -> float:
         """The estimated tokens clearing an older result or message of returned pictures would save; 0 for one that
-        came in short (a result from before this turn, as it is now) or that clearing would not make smaller."""
+        clearing would not make smaller and, unless `short`, for one that came in short (a result from before
+        this turn, as it is now)."""
         if id(message) in self.gone:
             return 0.0
-        if message.get("role") == "tool" and (self.short[id(message)] if id(message) in self.short else (
+        if not short and message.get("role") == "tool" and (self.short[id(message)] if id(message) in self.short else (
                 id(message) not in self.cut and text_tokens(message["content"]) <= self.plan.small / self.ratio)):
             return 0.0
         return max(0.0, message_tokens(message) - message_tokens(self._cleared(message)))
@@ -362,30 +364,38 @@ class Fit:
                 self.rewrites += 1
         # The newest round's floor: the small size each, or when the round is large a share of the room under L it
         # could have with every older result it may clear cleared, FIT_TO of it for the estimate's error on new text;
-        # its short results take only what they hold, the others share the rest. Below LEAST of the small size it
-        # cannot be read and the request does not fit: the history is compacted, or the turn takes its last word.
-        room = plan.limit - total + ratio * (sum(map(self._clearable, older))
-                                              + sum(text_tokens(m["content"]) for m in fresh))
-        floor = plan.small
-        for n, message in enumerate(sorted(fresh, key=lambda m: text_tokens(m["content"]))):
-            each = FIT_TO * room / (len(fresh) - n)
-            if ratio * text_tokens(message["content"]) > min(plan.small, each):
-                floor = min(plan.small, each)
+        # its short results take only what they hold, the others share the rest. Where that leaves it less than
+        # the small size, the older results that came in short count as room too (`short`): many of them, such as
+        # the outlines of long pages read one after another, would otherwise crowd the newest out. Below LEAST of
+        # the small size it cannot be read and the request does not fit: the history is compacted, or the turn
+        # takes its last word.
+        for short in (False, True):
+            room = plan.limit - total + ratio * (sum(self._clearable(m, short) for m in older)
+                                                  + sum(text_tokens(m["content"]) for m in fresh))
+            floor = plan.small
+            for n, message in enumerate(sorted(fresh, key=lambda m: text_tokens(m["content"]))):
+                each = FIT_TO * room / (len(fresh) - n)
+                if ratio * text_tokens(message["content"]) > min(plan.small, each):
+                    floor = min(plan.small, each)
+                    break
+                room -= ratio * text_tokens(message["content"])
+            if floor >= plan.small:
                 break
-            room -= ratio * text_tokens(message["content"])
         floor /= ratio
         readable = floor >= LEAST * plan.small / ratio
         self.floor = floor = max(floor, LEAST * plan.small / ratio)
         above = ratio * sum(max(0.0, text_tokens(m["content"]) - floor) for m in fresh)
         if total - above > plan.ceiling:
             # Even at its floor the newest round would pass T: older results are cleared to a line, oldest first; a
-            # short one (a card said no to, an error) stays as the model must keep seeing it.
-            for message in older:
-                if total - above < FIT_TO * plan.ceiling:
-                    break
-                if self._clearable(message):
-                    total -= ratio * self._clear(message)
-                    self.rewrites += 1
+            # short one (a card said no to, an error) stays for the model to keep seeing, unless the newest round
+            # had no room without it: then the short ones go after the others, oldest first.
+            for last in (False, True) if short else (False,):
+                for message in older:
+                    if total - above < FIT_TO * plan.ceiling:
+                        break
+                    if self._clearable(message, last):
+                        total -= ratio * self._clear(message)
+                        self.rewrites += 1
         if total > plan.ceiling and fresh:
             # The newest round shares FIT_TO of what is left under T, a small result taking only what it needs and
             # none less than its floor; each is cut once, from what came in: new text is where the estimate errs (a

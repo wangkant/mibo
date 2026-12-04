@@ -658,8 +658,8 @@ window.paChat = (() => {
       let ended = false;
       try {
         // A message sent again after a reload has only its stored attachments: the chat sends those again.
-        const attachments = files.filter((item) => item.data).map(({ kind, file, data, url }) =>
-          kind === "page" ? { kind, url, title: file } : { kind, name: file, data });
+        const attachments = files.filter((item) => item.data).map(({ kind, file, data, url, seconds, frames }) =>
+          kind === "page" ? { kind, url, title: file } : kind === "video" ? { kind, name: file, seconds, frames } : { kind, name: file, data });
         const value = await ctx.api("chat", { text, after: seen, retry: retrySeq, chat: id, reply_to: quote?.id || "", attachments, choices,
           ...(held.seq ? { answering: held.seq } : {}) }, { signal: cut.signal });
         ended = true;

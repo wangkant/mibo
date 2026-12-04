@@ -38,7 +38,7 @@ MATERIAL = {
     "read_messages": OUTSIDE,
     # open gives a first look of what it opened out of sight, a page as often as a file.
     "bring_find": OUTSIDE, "open": OUTSIDE, "look": OUTSIDE, "act": OUTSIDE,
-    "pages_they_read": LOCAL, "search_past_chats": LOCAL, "read_file": LOCAL, "list_files": LOCAL,
+    "pages_they_read": LOCAL, "search_past_chats": LOCAL, "memory": LOCAL, "read_file": LOCAL, "list_files": LOCAL,
     "search_files": LOCAL, "use_computer": LOCAL, "use_program": LOCAL,
     # A skill is a file on this computer, often one fetched from the skills market: its commands are material too.
     "use_skill": LOCAL,

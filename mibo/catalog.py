@@ -12,7 +12,7 @@ import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from . import appmap, context, findtool, mcp_offer, pastchats, schedule_tool, search, surface
+from . import appmap, context, findtool, mcp_offer, memtool, pastchats, schedule_tool, search, surface
 from .desk import tool as desk_tool
 from .shell import tool as shell_tool
 from .skills import tool as skill_tool
@@ -98,18 +98,28 @@ async def _settings(agent, called: dict, args: dict, lookups) -> str:
     return await appmap.use(agent, args, lookups)
 
 
+async def _memory(agent, called: dict, args: dict, lookups) -> str:
+    return await memtool.use(agent, args, lookups)
+
+
 MODULES = (
     Module("web", lambda: [*search.TOOLS, connect.TOOL], _web),
     # search_past_chats next: the prompt's rules never name it, so even a small window sends it.
     Module("chats", lambda: [pastchats.TOOL], _chats),
-    # bring_find and react: the person's finds in the chat (findtool.py).
-    Module("web", lambda: findtool.TOOLS, _finds),
     # open and look: pages, windows, files and folders by one name (surface.py). Opening what the person named
     # is free; reading another program's window asks for the programs switch inside the call.
     Module("place", lambda: surface.TOOLS, _place),
     # settings: the app's own settings and abilities, looked up, opened for the person, changed (appmap.py). Up front
     # wherever it fits, since a standing rule they state is kept only by a call in that same reply.
     Module("settings", lambda: [appmap.TOOL], _settings),
+    # memory: the kept facts the block does not show, read when the turn needs them (memtool.py). Up front with
+    # settings at the window assumed when none is stated (context.ASSUMED), use_skill counted first.
+    Module("memory", lambda: [memtool.TOOL], _memory),
+    # bring_find and react: the person's finds in the chat (findtool.py). After memory and settings: at the assumed
+    # window the three do not fit together, and getting the person's own things right comes before bringing them
+    # something (the order 安全 > 把事办成 > 主动), so up to a window of about 34,000 tokens a find is reached through
+    # find_tools.
+    Module("web", lambda: findtool.TOOLS, _finds),
     Module("computer", lambda: shell_tool.TOOLS, _shell, "computer", frozenset({shell_tool.PLAN_TOOL["function"]["name"]})),
     Module("program", lambda: desk_tool.OFFERED, _desk, "programs"),
     # use_skill: the turn's list of skills tells the model to call it, so it is sent whenever that list is.

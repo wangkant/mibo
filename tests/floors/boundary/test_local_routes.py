@@ -90,6 +90,8 @@ def test_the_page_may_frame_the_listed_players_only(client):
     # A platform's own site is not its player: the bare host would let any of its pages in.
     assert "https://www.youtube.com/embed/" in frames and "https://www.youtube.com" not in frames
     assert "img-src 'self' data: blob:" in policy
+    # A video the person picked is played from the page's own blob of it, and from nowhere else.
+    assert "media-src blob:;" in policy
 
 
 def test_large_and_malformed_bodies_are_refused(client):

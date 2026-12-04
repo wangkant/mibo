@@ -1,0 +1,156 @@
+"""Settings › Skills › 市场 (setup/skills.js): skills a publisher ships as one plugin are one tile, which says how
+many skills it holds, its licences (mixed said as such) and the worst scan among them; the tile opens to its
+skills, each installable on its own; a search still finds a skill in a package and names its package; installing
+the rest installs what is missing and names the skill that failed."""
+from __future__ import annotations
+
+import hashlib
+import json
+
+import pytest
+from harness.page import measured
+
+from mibo.skills import market
+
+pytestmark = pytest.mark.browser
+
+COMMIT = "a" * 40
+CATEGORY, SUB = "work", "plan"
+# Each tile's boxes against the tile's own, for the tiles under `scope`: the tile's columns, and what of its text
+# sits outside it (as test_skills_tiles.py measures the installed tiles).
+TILES = """
+(scope) => {
+  const tiles = [...document.querySelectorAll(scope)];
+  const outside = tiles.flatMap((tile) => {
+    const box = tile.getBoundingClientRect();
+    return [...tile.querySelectorAll("*")].filter((node) => {
+      const r = node.getBoundingClientRect();
+      return r.width && (r.left < box.left - 1 || r.right > box.right + 1 || r.bottom > box.bottom + 1);
+    }).map((node) => node.className);
+  });
+  return { count: tiles.length, outside };
+}
+"""
+GRID = ".skm-pane:not([hidden]) .skm-grid:not([hidden]) > .skm-card"
+MEMBERS = ".skm-pane:not([hidden]) .skm-package-skills .skm-grid > .skm-card"
+
+
+def _files(name: str) -> dict[str, bytes]:
+    return {"SKILL.md": f"---\nname: {name}\ndescription: Does {name}.\n---\n\nSteps.\n".encode()}
+
+
+def _entry(name: str, zh: str, spdx: str = "MIT", risk: str = "none") -> dict:
+    listed = {path: hashlib.sha256(data).hexdigest() for path, data in _files(name).items()}
+    return {"id": f"someone/{name}", "name": name, "title": {"zh": zh, "en": name},
+            "about": {"zh": f"{zh}的说明。", "en": f"Does {name}."}, "publisher": "Someone",
+            "source": {"repo": "someone/skills", "path": f"skills/{name}", "commit": COMMIT,
+                       "url": f"https://github.com/someone/skills/tree/{COMMIT}/skills/{name}"},
+            "licence": {"spdx": spdx, "installable": True}, "fit": "ready", "files": listed,
+            "hash": market.listed_hash(listed), "scan": {"risk": risk, "notes": []},
+            "category": CATEGORY, "sub": SUB, "popularity": {"stars": 40}, "updated": "2026-11-01"}
+
+
+def _catalog(home) -> None:
+    """A refreshed catalog newer than the shipped one: three skills of one plugin, and one skill on its own."""
+    skills = [_entry("tidy-notes", "整理笔记"), _entry("sort-mail", "分拣邮件", risk="low"),
+              _entry("plan-week", "安排一周", spdx="Apache-2.0"), _entry("loose-one", "单独技能")]
+    package = {"id": "someone/tidy-kit", "name": "tidy-kit", "title": {"zh": "整理工具", "en": "Tidy kit"},
+               "about": {"zh": "整理笔记、邮件与日程。", "en": "Tidies notes, mail and plans."}, "publisher": "Someone",
+               "source": {"repo": "someone/skills", "path": "", "commit": COMMIT,
+                          "manifest": ".claude-plugin/marketplace.json",
+                          "url": f"https://github.com/someone/skills/tree/{COMMIT}"},
+               "skills": [s["id"] for s in skills[:3]], "held": 5}
+    kept = market._cache_path(home)
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(json.dumps({"version": market.VERSION, "built_at": "9999", "sources": [], "skills": skills,
+                                "packages": [package]}), encoding="utf-8")
+
+
+def test_a_package_is_one_tile_that_opens_to_its_skills_and_installs_what_is_missing_naming_the_one_that_failed(
+        app, browser, monkeypatch):
+    _catalog(app.home)
+    failing = {"someone/plan-week"}
+
+    async def fetched(home, one):
+        if one["id"] in failing:
+            raise ValueError("market_fetch_failed")
+        return _files(one["name"])
+
+    async def nothing(*args, **kwargs):
+        return None
+
+    # Nothing leaves the computer: no catalog refresh, no SKILL.md preview, no publisher picture.
+    monkeypatch.setattr(market, "fetch", fetched)
+    for name in ("refresh", "preview", "changed", "mark"):
+        monkeypatch.setattr(market, name, nothing)
+    app.post("/api/look/toured")
+    measured(app)
+    page = browser.open(app, lang="zh", width=1400, settle=False)
+    p = page.page
+    p.locator("#side-settings").click()
+    p.locator(".setup-nav-item[data-part=abilities]").click()
+    p.locator(".skm-head .setup-segment[data-value=market]").click()
+    p.locator(".skm-card-package").wait_for()
+    page.settle()
+
+    # Looking around: the package's tile and the skill on its own; the package's skills have no tiles of their own.
+    shown = p.evaluate(TILES, GRID)
+    assert shown == {"count": 2, "outside": []}
+    tile = p.locator("[data-package='someone/tidy-kit']")
+    assert tile.locator(".skm-card-title").inner_text() == "整理工具"
+    assert tile.locator(".skm-card-by").inner_text() == "Someone · 3 个技能"
+    assert tile.locator(".skm-badge").all_inner_texts() == ["许可不一", "含低风险项"]
+    assert tile.locator("button").inner_text() == "全部安装"
+
+    # A search finds a skill of the package and names the package on its tile.
+    p.locator(".skm-search-input").fill("sort-mail")
+    p.locator(".skm-card-pack").wait_for()
+    assert p.evaluate(TILES, GRID)["count"] == 1
+    assert p.locator(".skm-card-pack").inner_text() == "属于技能包“整理工具”"
+    p.locator(".skm-search-input").fill("")
+    tile.wait_for()
+
+    # The package's own view: its skills as tiles, what the plugin holds beyond them, each licence with its count.
+    tile.locator(".skm-card-title").click()
+    p.locator(MEMBERS).first.wait_for()
+    assert p.locator(".skm-detail-title").inner_text() == "整理工具"
+    assert p.evaluate(TILES, MEMBERS) == {"count": 3, "outside": []}
+    lead = p.locator(".skm-detail-lead").inner_text()
+    assert "该插件共含 5 个技能，市场审核后列出其中 3 个。" in lead
+    facts = p.locator(".skm-facts").inner_text()
+    assert "许可不一" in facts and "MIT（2）、Apache-2.0（1）" in facts
+
+    # One skill installed on its own: the package is partly installed and offers the rest.
+    p.locator(MEMBERS).filter(has_text="整理笔记").locator("button").click()
+    page.settle()
+    assert p.locator(".skm-detail-act .skm-view-only").inner_text() == "已安装 1/3"
+    rest = p.locator(".skm-detail-act button")
+    assert rest.inner_text() == "安装其余（2）"
+    assert sorted(market.installed(app.home)) == ["someone/tidy-notes"]
+
+    # A skill opened from the package goes back to it, and names it.
+    p.locator(MEMBERS).filter(has_text="分拣邮件").locator(".skm-card-title").click()
+    back = p.locator(".skm-back")
+    assert back.inner_text() == "返回“整理工具”"
+    assert p.locator(".skm-facts button", has_text="整理工具").count() == 1
+    back.click()
+    p.locator(MEMBERS).first.wait_for()
+
+    # The rest: each installed on its own; the one whose download fails is named with why, the other is kept.
+    p.locator(".skm-detail-act button").click()
+    page.settle()
+    failed = p.locator(".skm-detail .skm-failed")
+    assert failed.inner_text().splitlines() == ["以下技能未安装：", "安排一周：无法从来源下载。请检查网络后重试。"]
+    assert p.locator(".skm-detail-act .skm-view-only").inner_text() == "已安装 2/3"
+    assert sorted(market.installed(app.home)) == ["someone/sort-mail", "someone/tidy-notes"]
+
+    # Once it can be fetched, the last one completes the package.
+    failing.clear()
+    p.locator(".skm-detail-act button").click()
+    page.settle()
+    assert p.locator(".skm-detail-act .skm-installed").inner_text() == "已全部安装"
+    p.locator(".skm-back").click()
+    tile.wait_for()
+    assert tile.locator(".skm-installed").inner_text() == "已全部安装"
+    assert page.missing_words("zh") == []
+    assert page.errors == [] and page.refused == []

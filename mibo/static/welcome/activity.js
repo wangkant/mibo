@@ -481,7 +481,8 @@ window.paActivity = (() => {
     const node = el("div", "act-saved");
     // The words, the dot and 管理 run on as one line of text, so a narrow chat wraps them as a sentence.
     const head = el("p", "act-saved-head");
-    const text = el("span", "act-saved-text", w.memUpdated);
+    // Memory had no room for something said here: 记忆已满 and what makes room, with 管理 and no rows.
+    const text = el("span", "act-saved-text", item.full ? w.memFull : w.memUpdated);
     text.append(el("span", "act-saved-dot", " · "), toMemory(opts));
     head.append(svg(MEMORY, "i act-mem-icon"), text);
     const label = { add: w.memAdded, change: w.memChanged, end: w.memEnded, back: w.memBack, done: w.memDone, cancel: w.memCancelled };
@@ -509,7 +510,8 @@ window.paActivity = (() => {
       }
       list.append(line);
     }
-    node.append(head, list);
+    node.append(head);
+    if (list.childElementCount) node.append(list);
     return node;
   }
 

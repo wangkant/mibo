@@ -37,6 +37,10 @@ class App:
         self.server = welcome.page_server(self.app)
         self.url = ""
         self._thread: threading.Thread | None = None
+        # One client for the app's life, so its requests share kept-alive connections: a connection a request
+        # closes holds its port for minutes on Windows, and a run of every test on several workers used them up
+        # (WinError 10048 on the next connect).
+        self._client = httpx.Client(trust_env=False)
 
     def open(self) -> App:
         sock = welcome._listen(0)
@@ -51,6 +55,7 @@ class App:
         return self
 
     def close(self) -> None:
+        self._client.close()
         self.server.should_exit = True
         self._thread.join(30)
         if self._thread.is_alive():
@@ -74,7 +79,7 @@ class App:
         window = getattr(self.app.state, "window", None)
         if own_page and window is not None:
             headers["X-Mibo-Window"] = window.frame_key
-        return httpx.request(method, self.url + path, headers=headers, timeout=timeout, trust_env=False, **sent)
+        return self._client.request(method, self.url + path, headers=headers, timeout=timeout, **sent)
 
     def get(self, path: str, **sent) -> httpx.Response:
         return self.request("GET", path, **sent)

@@ -9,6 +9,7 @@ show an edit as a difference, and delete to the Recycle Bin.
 """
 from __future__ import annotations
 
+import base64
 import codecs
 import contextlib
 import difflib
@@ -18,6 +19,7 @@ import mimetypes
 import os
 import re
 import shutil
+import subprocess
 import sys
 import time
 import zipfile
@@ -35,6 +37,19 @@ from .pstables import EXE_NEVER, EXE_OPEN, INSTALLERS, OPEN_RISKY, VERBED
 # characters of one read (dsh's read: 2000 lines, 2000 characters a line, 50 KiB; Claude Code's Read the same
 # lines). The reply loop holds the answer to its share of a smaller window (context.Fit).
 READ_LINES = 2000
+# A picture file is shown to the model at most this long on its long edge: past it the API scales a picture down
+# itself and the larger one only costs time (Anthropic's vision guide, "resize images to no more than 1568 pixels").
+PICTURE_EDGE = 1568
+PICTURE_KINDS = (".png", ".jpg", ".jpeg", ".jfif", ".webp", ".gif", ".bmp", ".tif", ".tiff")
+# A video file goes as a video attached in the chat goes (static/welcome/attach.js): a picture for each second, at
+# most VIDEO_FRAMES, each at most VIDEO_EDGE on its long edge, taken by ffmpeg when this computer has it.
+VIDEO_KINDS = (".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".wmv", ".flv", ".mpg", ".mpeg", ".ts", ".3gp")
+VIDEO_FRAMES, VIDEO_EDGE = 20, 768
+# What ffmpeg may read a video file as and from (its format_whitelist and protocol_whitelist): the containers of the
+# kinds above and this one file, so a playlist under a video's name leads it to no other file and no address.
+_FFMPEG_READS = ("-format_whitelist", "mov,matroska,avi,asf,flv,mpeg,mpegts", "-protocol_whitelist", "file")
+# Seconds one ffmpeg or ffprobe call may take.
+_FFMPEG_S = 30
 READ_MAX = 2000
 LINE_CHARS = 2000
 ANSWER_CHARS = 50 * 1024
@@ -355,6 +370,82 @@ def pdf_lines(path: str) -> list[str] | str:
 
 
 # ---------------------------------------------------------------- read, list, search
+
+def picture(path: str) -> tuple[str, str] | None:
+    """A picture file for the model: (what it is, in words; the picture as a JPEG in base64, upright, on white where
+    it was clear, an animation's first frame, its long edge at most PICTURE_EDGE). None for any other file, and for
+    one Pillow cannot open or that unpacks past its limit, which read() then names as a binary file."""
+    if os.path.splitext(path)[1].lower() not in PICTURE_KINDS or not os.path.isfile(path):
+        return None
+    from PIL import Image, ImageOps
+
+    from ..see.frame import b64, fit
+    try:
+        with Image.open(path) as opened:
+            kind, frames = opened.format, getattr(opened, "n_frames", 1)
+            image = ImageOps.exif_transpose(opened).convert("RGBA")
+    except (OSError, Image.DecompressionBombError):
+        return None
+    flat = Image.new("RGB", image.size, "white")
+    flat.paste(image, mask=image)
+    stat = os.stat(path)
+    shown, k = fit(flat, PICTURE_EDGE)
+    what = (f"{os.path.basename(path)} is a picture: {kind}, {image.size[0]} x {image.size[1]} pixels, "
+            f"{size(stat.st_size)}, last changed {time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime))}"
+            + (f", an animation of {frames} frames (the first is shown)" if frames > 1 else "")
+            + (f", shown at {shown.size[0]} x {shown.size[1]}" if k < 1 else "") + ".")
+    return what, b64(shown, "JPEG", quality=80)
+
+
+def _ffmpeg(program: str, *args: str) -> bytes | None:
+    """What ffmpeg or ffprobe printed for `args`, in no window; None when it failed or took too long."""
+    from ..consoles import NO_WINDOW
+    try:
+        done = subprocess.run([program, "-v", "error", *args], stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=_FFMPEG_S, creationflags=NO_WINDOW)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def video(path: str) -> tuple[str, list[str]] | None:
+    """A video file for the model: (what it is, in words; pictures taken from it at even steps, JPEG in base64, in
+    order). No pictures, and the words say why, when this computer has no ffmpeg or it cannot read the file. None
+    for any other file."""
+    if os.path.splitext(path)[1].lower() not in VIDEO_KINDS or not os.path.isfile(path):
+        return None
+    stat = os.stat(path)
+    what = (f"{os.path.basename(path)} is a video: {kind_of(path)}, {size(stat.st_size)}, last changed "
+            f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime))}")
+    ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
+    if not ffmpeg or not ffprobe:
+        return (f"{what}. Its pictures cannot be taken here: ffmpeg is not installed on this computer. Attached to "
+                "a message in the chat, it is looked at there.", [])
+    told = _ffmpeg(ffprobe, *_FFMPEG_READS, "-show_entries", "format=duration", "-of", "csv=p=0", path)
+    try:
+        seconds = float(told or b"")
+    except ValueError:
+        seconds = 0.0
+    if seconds <= 0:
+        return f"{what}. It could not be read as a video.", []
+    count = min(VIDEO_FRAMES, max(1, round(seconds)))
+    # Never larger than it is.
+    fit = (f"scale='min({VIDEO_EDGE},iw)':'min({VIDEO_EDGE},ih)':force_original_aspect_ratio=decrease:"
+           "force_divisible_by=2")
+    frames = []
+    for n in range(count):
+        # Each from the middle of its stretch; the seek before the input goes by key frames, so a long file costs
+        # no more than a short one.
+        shot = _ffmpeg(ffmpeg, "-nostdin", "-ss", f"{seconds * (n + 0.5) / count:.3f}", *_FFMPEG_READS, "-i", path, "-frames:v",
+                       "1", "-vf", fit, "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "5", "-")
+        if shot:
+            frames.append(base64.b64encode(shot).decode())
+    if not frames:
+        return f"{what}. It could not be read as a video.", []
+    minutes, rest = divmod(int(seconds), 60)
+    return (f"{what}, {minutes}:{rest:02d} long. {len(frames)} pictures were taken from it at even steps, in order; "
+            "its sound is not included.", frames)
+
 
 def read(path: str, offset: int = 1, limit: int = READ_LINES) -> str:
     """A file for the model: numbered lines of text in any common encoding, a document's text, or a sentence

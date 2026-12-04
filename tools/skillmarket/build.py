@@ -5,13 +5,14 @@
 It walks the public repositories in sources.json, finds every skill (a folder holding SKILL.md), and records facts
 about it: its front matter, the licence that governs it, the files beside it, the commit it was read at and the
 last commit that touched it, its popularity where a public count exists, a category, what it needs, how well it
-fits Mibo, and what a safety scan of its files found. The catalog points at skills; no skill's text or files are
-written into it, only the title and one sentence about each, written for the catalog (texts.json beside this
-file). Every download is kept under --cache, so a second run asks the network only for what changed.
+fits Mibo, and what a safety scan of its files found. Skills their publisher ships as one plugin are grouped into a
+package. The catalog points at skills; no skill's text or files are written into it, only the title and one
+sentence about each skill and package, written for the catalog (texts.json beside this file). Every download is
+kept under --cache, so a second run asks the network only for what changed; --offline rebuilds from the cache alone.
 
 Each repository costs one `git ls-remote`, one archive at its commit (codeload.github.com, not the rate-limited
-API), one blobless clone for folder dates (deleted after), one GitHub API call for stars, and one skills.sh page
-for install counts.
+API), one blobless clone for folder dates (deleted after), one GitHub API call for stars, one skills.sh page for
+install counts, and its plugin manifests from raw.githubusercontent.com at the commit.
 """
 from __future__ import annotations
 
@@ -29,10 +30,12 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from places import place  # noqa: E402
+from plugins import MARKETPLACE, json_object, manifest_paths, plugins_of  # noqa: E402
 
 from mibo.skills import market  # noqa: E402
 from mibo.skills.store import (  # noqa: E402
@@ -68,6 +71,10 @@ def log(*parts) -> None:
 
 # ---------------------------------------------------------------- the network, cached
 
+class Limited(Exception):
+    """GitHub's API refused for its hourly limit."""
+
+
 class Net:
     def __init__(self, cache: Path, today: str, offline: bool):
         self.cache, self.today, self.offline = cache, today, offline
@@ -86,6 +93,17 @@ class Net:
         if self.offline:
             older = sorted(path.parent.glob(re.sub(r"@\d{4}-\d\d-\d\d$", "", path.name) + "@*")) if daily else []
             return older[-1].read_bytes() if older else None
+        try:
+            data = self.read(url, headers)
+        except Limited:
+            log("  GitHub API limit reached; stars left empty for", url)
+            return None
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"\0404" if data is None else data)
+        return data
+
+    def read(self, url: str, headers: dict | None = None) -> bytes | None:
+        """The body at url from the network; None on 404, Limited when GitHub's API limit is reached."""
         req = urllib.request.Request(url, headers={"User-Agent": AGENT, **(headers or {})})
         for attempt in range(3):
             try:
@@ -96,21 +114,18 @@ class Net:
                 break
             except urllib.error.HTTPError as e:
                 if e.code == 404:
-                    data = b"\0404"
+                    data = None
                     break
                 if e.code in (403, 429) and "api.github.com" in url:
-                    log("  GitHub API limit reached; stars left empty for", url)
-                    return None
+                    raise Limited(url) from e
                 if attempt == 2:
                     raise
             except (urllib.error.URLError, TimeoutError):
                 if attempt == 2:
                     raise
             time.sleep(3 * (attempt + 1))
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
         time.sleep(0.5)
-        return None if data == b"\0404" else data
+        return data
 
     def download(self, url: str, dest: Path) -> None:
         req = urllib.request.Request(url, headers={"User-Agent": AGENT})
@@ -545,6 +560,75 @@ def offered(entry: dict) -> bool:
     return entry["fit"] == "ready" and entry["licence"]["installable"] and entry["scan"]["risk"] != "high"
 
 
+# ---------------------------------------------------------------- packages
+
+def manifests(net: Net, repo: str, commit: str) -> dict[str, dict | None]:
+    """The plugin manifests Claude Code reads in the repository at `commit`, by path (plugins.py): the marketplace
+    file at its root and the plugin.json files it leads to, each from the host's raw address at the commit, kept in
+    the cache by commit; offline, only what the cache holds."""
+    kept = net.cache / "manifests" / f"{repo.replace('/', '__')}@{commit}.json"
+    if kept.exists():
+        return json.loads(kept.read_text(encoding="utf-8"))
+    if net.offline:
+        return {}
+
+    def read(path: str) -> dict | None:
+        return json_object(net.read(f"https://raw.githubusercontent.com/{repo}/{commit}/{quote(path)}"))
+
+    found = {MARKETPLACE: read(MARKETPLACE)}
+    found.update((path, read(path)) for path in manifest_paths(found[MARKETPLACE], repo, commit))
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
+    return found
+
+
+def packages_of(walked: list[tuple], entries: list[dict], texts: dict, pending: dict) -> list[dict]:
+    """The catalog's packages: each plugin that names two or more listed skills, with those skills in its order.
+    [own choice] A skill named by two such plugins belongs to the one that names fewer skills (the narrower
+    grouping), the first of equals in the manifest's order. Texts are written per plugin description, as for skills;
+    a missing one is added to `pending`."""
+    by_folder = {(e["source"]["repo"], e["source"]["path"]): e for e in entries}
+    taken_ids = {e["id"] for e in entries}
+    offers = []
+    for src, result, *_ in walked:
+        for p in result["plugins"]:
+            members = [by_folder[(src["repo"], f)] for f in p["skills"] if (src["repo"], f) in by_folder]
+            if len(members) >= 2:
+                offers.append((len(p["skills"]), len(offers), src, result, p, members))
+    claimed, out = set(), []
+    for _, _, src, result, p, members in sorted(offers, key=lambda o: o[:2]):
+        members = [m for m in members if m["id"] not in claimed]
+        if len(members) < 2:
+            continue
+        claimed.update(m["id"] for m in members)
+        repo, commit = src["repo"], result["commit"]
+        pid = f"{repo.split('/')[0].lower()}/{p['name']}"
+        if pid in taken_ids:
+            pid = f"{pid}-plugin"
+        taken_ids.add(pid)
+        text = texts.get(f"package:{pid}") or {}
+        digest = hashlib.sha256((p["description"] or p["name"]).encode("utf-8")).hexdigest()[:16]
+        if text.get("desc") != digest:
+            pending[f"package:{pid}"] = {"name": p["name"], "description": p["description"][:400], "repo": repo,
+                                         "skills": [m["name"] for m in members], "desc": digest}
+            text = {}
+        root = p["root"]
+        out.append({
+            "id": pid,
+            "name": p["name"],
+            "title": {"zh": text.get("title_zh", ""), "en": text.get("title_en") or humanize(p["name"])},
+            "about": {"zh": text.get("about_zh", ""), "en": text.get("about_en", "")},
+            "publisher": src["publisher"],
+            "source": {"repo": repo, "path": root, "commit": commit, "manifest": p["manifest"],
+                       "url": f"https://github.com/{repo}/tree/{commit}/{root}".rstrip("/")},
+            "skills": [m["id"] for m in members],
+            # How many skills the publisher's plugin holds; the package lists those the market lists.
+            "held": len(p["skills"]),
+        })
+    rank = {e["id"]: n for n, e in enumerate(entries)}
+    return sorted(out, key=lambda p: (min(rank[s] for s in p["skills"]), p["id"]))
+
+
 # ---------------------------------------------------------------- popularity
 
 def stars_of(net: Net, repo: str, seed: dict) -> int | None:
@@ -595,8 +679,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--only", default="", help="comma-separated repositories to walk (for trying a change)")
     args = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
-    today = dt.date.today().isoformat()
     cache = args.cache.resolve()
+    # Offline nothing newer than the cache is read, so the build is of the day its heads were resolved.
+    days = sorted(p.name.rsplit("@", 1)[1] for p in (cache / "heads").glob("*@*")) if args.offline else []
+    today = days[-1] if days else dt.date.today().isoformat()
     net = Net(cache, today, args.offline)
     work = cache / "work"
     work.mkdir(parents=True, exist_ok=True)
@@ -619,6 +705,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             commit = head_commit(net, repo)
             result = walk_repo(net, src, commit, work)
+            result["plugins"] = plugins_of(manifests(net, repo, commit), repo, commit,
+                                           [s["path"] for s in result["skills"]])
         except (subprocess.CalledProcessError, urllib.error.URLError, OSError, zipfile.BadZipFile) as e:
             log("  FAILED", repo, repr(e)[:200])
             failed.append(repo)
@@ -717,6 +805,9 @@ def main(argv: list[str] | None = None) -> int:
                 dropped["unfit"].append(f"{where}: {fit}, {entry['scan']['risk']}")
                 continue
             entries.append(entry)
+    entries.sort(key=lambda e: (-(e["popularity"]["installs"] or 0), -(e["popularity"]["stars"] or 0), e["id"]))
+    # Grouped after the rule and the reading, so a package holds only listed skills.
+    packages = packages_of(walked, entries, texts, pending)
     (cache / "pending_texts.json").write_text(json.dumps(pending, ensure_ascii=False, indent=1), encoding="utf-8")
     (cache / "dropped.json").write_text(json.dumps(dropped, ensure_ascii=False, indent=1), encoding="utf-8")
     (cache / "draft.json").write_text(json.dumps(entries, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -724,17 +815,19 @@ def main(argv: list[str] | None = None) -> int:
     (cache / "facts.json").write_text(json.dumps([r for _, r, _, _ in walked], ensure_ascii=False), encoding="utf-8")
     if dropped["reread"]:
         log("changed since they were read and left out, to be read again:", ", ".join(dropped["reread"]))
-    log(f"\n{len(entries)} entries, {len(dropped['duplicate'])} duplicates and {len(dropped['unusable'])} "
-        f"unreadable skills left out, {len(pending)} without written texts, failed: {failed or 'none'}")
+    log(f"\n{len(entries)} entries in {len(packages)} packages and alone, {len(dropped['duplicate'])} duplicates and "
+        f"{len(dropped['unusable'])} unreadable skills left out, {len(pending)} without written texts, "
+        f"failed: {failed or 'none'}")
     if pending:
         log("texts missing: see", cache / "pending_texts.json", "- the catalog is not written until every entry has them")
         return 2
-    entries.sort(key=lambda e: (-(e["popularity"]["installs"] or 0), -(e["popularity"]["stars"] or 0), e["id"]))
     OUT.mkdir(parents=True, exist_ok=True)
     # A repository is named as a source only while a skill from it is listed.
     listed = {e["source"]["repo"] for e in entries} | {d["id"] for d in config.get("directories", [])}
     sources = [s for s in sources if s["id"] in listed]
-    catalog = {"version": market.VERSION, "built_at": today, "sources": sources, "skills": entries}
+    # `packages` is a key of its own: an app that does not know it reads the skills as before.
+    catalog = {"version": market.VERSION, "built_at": today, "sources": sources, "skills": entries,
+               "packages": packages}
     (OUT / "skills.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=1) + "\n", encoding="utf-8",
                                      newline="\n")
     log("wrote", OUT / "skills.json")

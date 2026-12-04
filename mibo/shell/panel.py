@@ -828,6 +828,7 @@ class Shell:
             return {"status": "done", "out": out, "said": said,
                     "asked": context["how"] in PRESSED, "how": context["how"], "cwd": context["cwd"], "changes": changes,
                     "came_in": await asyncio.to_thread(_came_in, context["read"]),
+                    **({"pictures": job["pictures"]} if job.get("pictures") else {}),
                     **({"past_bin": past} if past else {})}
 
     async def _watch(self, conversation: str, stop: threading.Event) -> None:

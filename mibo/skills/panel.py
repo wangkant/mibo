@@ -195,11 +195,16 @@ def mount(app, workspace, body) -> None:
 
     @app.post("/api/skills/market")
     async def market_change(request: Request):
-        """Install, update or remove an entry, or update every one with an update; every check is market.py's."""
+        """Install, update or remove an entry, install the skills of a package, or update every one with an update;
+        every check is market.py's. A package's answer says which of its skills were installed and why any was not."""
         payload = await body(request)
+        together = {}
         try:
             if isinstance(payload.get("install"), str):
                 await market.install(home, payload["install"], payload.get("unlicensed_ok") is True)
+            elif isinstance(payload.get("install_package"), str):
+                together["package"] = await market.install_package(home, payload["install_package"],
+                                                                   payload.get("unlicensed_ok") is True)
             elif payload.get("update_all") is True:
                 waiting = [s["id"] for s in (await asyncio.to_thread(market.view, home))["skills"] if s["update"]]
                 for ident in waiting:
@@ -210,7 +215,8 @@ def mount(app, workspace, body) -> None:
                 return _error("generic")
         except ValueError as e:
             return _error(str(e))
-        return {**await asyncio.to_thread(market.view, home), "installed_view": await asyncio.to_thread(view)}
+        return {**await asyncio.to_thread(market.view, home), "installed_view": await asyncio.to_thread(view),
+                **together}
 
     @app.get("/api/skills/market/detail")
     async def market_detail(id: str = ""):

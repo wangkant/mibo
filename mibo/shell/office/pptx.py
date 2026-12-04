@@ -1,13 +1,15 @@
 """PowerPoint decks: made from Markdown the model writes, and changed by exact replacement.
 
-deck_layout.py reads the Markdown and shares it out over slides so nothing runs off one; this module sets it. The
-first slide with no more than two short plain lines under its title is the cover, and a later slide with a title
-and nothing else is a section divider.
+deck_layout.py reads the Markdown and shares it out over slides so nothing runs off one, deck_looks.py chooses how
+each slide is drawn from the shape of what it holds; this module sets it. The first slide with no more than two
+short plain lines (and a picture) under its title is the cover, and a later slide with a title and nothing else is a
+section divider.
 
-Every deck is built on one theme of its own: 16:9, a deep slate and teal palette with one amber accent, Segoe UI
-for Latin text and Microsoft YaHei for Chinese, and four layouts (cover, section, content, table) that share one
-title position, one margin and one slide-number mark. Text stays in placeholders and tables are real tables, so
-the deck is edited in PowerPoint like any other.
+Every deck is built on a theme of its own (deck_theme.py: slate, warm or plain): 16:9, Segoe UI for Latin text and
+Microsoft YaHei for Chinese, and five layouts (cover, content, section, picture, title only) that share one title
+position, one margin and one slide-number mark. Text stays in placeholders and text boxes, cards and steps are
+shapes, tables are real tables, charts are PowerPoint's own with their numbers in an embedded workbook, and pictures
+are pictures, so the deck is edited in PowerPoint like any other.
 """
 from __future__ import annotations
 
@@ -18,9 +20,11 @@ import zipfile
 
 from lxml import etree
 from pptx import Presentation
+from pptx.chart.data import CategoryChartData
+from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_MARKER_STYLE, XL_TICK_MARK
 from pptx.enum.dml import MSO_THEME_COLOR
 from pptx.enum.lang import MSO_LANGUAGE_ID
-from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE, MSO_SHAPE_TYPE, PP_PLACEHOLDER
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.exc import PackageNotFoundError
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
@@ -29,6 +33,7 @@ from pptx.oxml.ns import nsdecls, qn
 from pptx.text.text import _Run
 from pptx.util import Emu, Inches, Pt
 
+from . import deck_media
 from .deck_layout import (
     BODY,
     BODY_SIZES,
@@ -38,39 +43,33 @@ from .deck_layout import (
     INSET,
     LINE,
     SPACE_BEFORE,
+    UNIT,
+    Box,
+    Chart,
     Page,
     Para,
+    Picture,
+    Row,
     Seg,
     Source,
     Table,
     column_widths,
     lines,
-    pages,
     para_size,
     parse,
     plain,
     room,
     row_heights,
     text_height,
+    theme_of,
     title_size,
 )
+from .deck_looks import PICTURE_AREA, PICTURE_TEXT, PICTURE_TITLE, RADIUS, RULE, slides
+from .deck_theme import DEFAULT, MUTED, THEMES, Theme, resolve, theme_named
 
 # ---------------------------------------------------------------- the theme
 
-PALETTE = {
-    "dk1": "1F2A30",      # body text
-    "lt1": "FFFFFF",
-    "dk2": "17323D",      # titles, the cover and section background, the table header
-    "lt2": "EEF2F3",      # banded table rows
-    "accent1": "2B7A78",  # bullets
-    "accent2": "D9893A",  # the one warm accent: section numbers and the dot beside the slide number
-    "accent3": "5E7380",
-    "accent4": "9DBFBC",  # subtitles on the dark slides
-    "accent5": "B4583F",
-    "accent6": "7A8C99",
-    "hlink": "2B7A78",
-    "folHlink": "5E7380",
-}
+PALETTE = THEMES[DEFAULT].slots
 HEAD_FONT = BODY_FONT = "Segoe UI"
 EAST_ASIAN_FONT = "Microsoft YaHei"
 CODE_FONT = "Consolas"
@@ -80,8 +79,19 @@ WIDE, HIGH = Emu(12192000), Emu(6858000)  # 13.333 in by 7.5 in
 TITLE = (0.7, 0.5, 11.933, 1.1)
 NUMBER = (12.18, 6.88, 0.5, 0.32)
 DOT = (12.03, 6.985, 0.11, 0.11)
-COVER_TITLE = (0.9, 1.9, 7.4, 2.3)
-COVER_SUB = (0.9, 4.4, 7.4, 1.5)
+# On the picture layout the number and its dot stand left of the picture.
+PICTURE_NUMBER = (PICTURE_AREA[0] - 0.62, 6.88, 0.5, 0.32)
+PICTURE_DOT = (PICTURE_AREA[0] - 0.77, 6.985, 0.11, 0.11)
+# The cover's text keeps left of its panel, the part of the cover a picture fills.
+COVER_TITLE = (0.9, 1.9, PICTURE_AREA[0] - 0.9 - 0.5, 2.3)
+COVER_SUB = (0.9, 4.4, COVER_TITLE[2], 1.5)
+# The short accent bar above the cover's title, and the gaps under it and under the title [own choice: the approved
+# mock's 44 by 5 px bar].
+COVER_BAR = (0.6, 0.08)
+COVER_GAPS = (0.3, 0.15)
+COVER_RING = (PICTURE_AREA[0] + (PICTURE_AREA[2] - 3.6) / 2, (7.5 - 3.6) / 2, 3.6, 3.6)
+# On the ring, up and to the left of its centre.
+COVER_DOT = (COVER_RING[0] + 1.8 - 1.8 * 0.7071 - 0.14, COVER_RING[1] + 1.8 - 1.8 * 0.7071 - 0.14, 0.28, 0.28)
 SECTION_NO = (0.9, 1.5, 4.0, 1.3)
 SECTION_TITLE = (0.9, 2.9, 7.4, 2.6)
 RING = (8.55, 1.6, 4.3, 4.3)
@@ -90,12 +100,24 @@ RING_DOT = (9.04, 2.09, 0.28, 0.28)  # on the ring, up and to the left of its ce
 TITLE_SIZES = (32, 28, 24, 20)
 COVER_SIZES = (40, 36, 32, 28)
 SUB_SIZES = (20, 18, 16)
+# A chart's text [own choice: the body's smallest size for categories and the legend, the table's for labels]; the
+# colour of each series in turn and of a pie's slices; the room between bars as a share of a bar (PowerPoint's own
+# is 219%; the approved mock's bars are wider) and a line series' width [own choice].
+CHART_TEXT, CHART_LABELS = 14, 12
+SERIES = ("accent1", "accent2", "accent3")
+SLICES = ("accent1", "accent2", "accent3", "accent5", "accent6")
+GAP_WIDTH = 80
+LINE_WIDTH = 2.5
+STEP_LINE = 2.25  # the line joining steps' circles [own choice: the mock's 2 px]
 
 _CJK = re.compile(r"[　-〿㐀-鿿豈-﫿＀-￯]")
 _NUMERIC = re.compile(r"[+\-−]?[¥$€£]?\d[\d,]*(\.\d+)?\s*(%|‰|万|亿|元|个|人|次|k|K|M|B)?")
 # A section title that already carries its own number gets no big number above it.
 _NUMBERED_TITLE = re.compile(r"(第[一二三四五六七八九十百\d]+[部分章节篇]|[一二三四五六七八九十]+[、.．]|\d+[、.．\s]|"
                              r"(Part|Chapter|Section)\s+\w+)", re.IGNORECASE)
+_SCHEME = {"tx1": MSO_THEME_COLOR.TEXT_1, "tx2": MSO_THEME_COLOR.TEXT_2, "bg1": MSO_THEME_COLOR.BACKGROUND_1,
+           "bg2": MSO_THEME_COLOR.BACKGROUND_2,
+           **{f"accent{n}": getattr(MSO_THEME_COLOR, f"ACCENT_{n}") for n in range(1, 7)}}
 
 
 # ---------------------------------------------------------------- the deck's frame
@@ -114,7 +136,8 @@ def _style(placeholder, anchor: str, size: int, color: str, bold: bool = False, 
     pr.set("anchor", anchor)
     old = body.find(qn("a:lstStyle"))
     style = parse_xml(
-        f'<a:lstStyle {nsdecls("a")}><a:lvl1pPr marL="0" indent="0" algn="{align}"><a:buNone/>'
+        f'<a:lstStyle {nsdecls("a")}><a:lvl1pPr marL="0" indent="0" algn="{align}">'
+        f'<a:spcBef><a:spcPts val="0"/></a:spcBef><a:buNone/>'
         f'<a:defRPr sz="{size * 100}" b="{int(bold)}" cap="none">{_fill(color)}'
         f'<a:latin typeface="{font}-lt"/><a:ea typeface="{font}-ea"/></a:defRPr></a:lvl1pPr></a:lstStyle>')
     body.replace(old, style)
@@ -157,14 +180,14 @@ def _master_styles(master) -> None:
     styles.replace(styles.find(qn("p:bodyStyle")), body)
 
 
-def _retheme(part) -> None:
+def _retheme(part, theme: Theme) -> None:
     """The theme part with this deck's colors and fonts, Chinese text given its typeface outright."""
     a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     root = etree.fromstring(part.blob)
     root.set("name", "Mibo")
     scheme = root.find(f".//{a}clrScheme")
-    scheme.set("name", "Mibo")
-    for name, value in PALETTE.items():
+    scheme.set("name", f"Mibo {theme.name.title()}")
+    for name, value in theme.slots.items():
         slot = scheme.find(a + name)
         for child in list(slot):
             slot.remove(child)
@@ -183,9 +206,9 @@ def _retheme(part) -> None:
     part._blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
-def _mark(layout, name: str, box: tuple, fill: str = "", line: str = "") -> None:
-    """A circle drawn on the layout, so it is part of the frame and not of any slide's content: filled with a
-    scheme color, or outlined in one ("accent4/40" is that color at 40% opacity)."""
+def _mark(layout, name: str, box: tuple, fill: str = "", line: str = "", shape: str = "ellipse") -> None:
+    """A circle (or another preset `shape`) drawn on the layout, so it is part of the frame and not of any slide's
+    content: filled with a scheme color, or outlined in one ("accent4/40" is that color at 40% opacity)."""
     tree = layout.shapes._spTree
     ids = [int(e.get("id")) for e in tree.iter(qn("p:cNvPr"))]
     x, y, w, h = (Inches(v) for v in box)
@@ -198,17 +221,17 @@ def _mark(layout, name: str, box: tuple, fill: str = "", line: str = "") -> None
     sp = parse_xml(
         f'<p:sp {nsdecls("a", "p")}><p:nvSpPr><p:cNvPr id="{max(ids) + 1}" name="{name}"/><p:cNvSpPr/><p:nvPr/>'
         f'</p:nvSpPr><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>'
-        f'<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>{color(fill) if fill else "<a:noFill/>"}'
+        f'<a:prstGeom prst="{shape}"><a:avLst/></a:prstGeom>{color(fill) if fill else "<a:noFill/>"}'
         f'<a:ln w="{Pt(1.5)}">{color(line) if line else "<a:noFill/>"}</a:ln></p:spPr></p:sp>')
     # Drawn first, so it sits behind the placeholders.
     tree.insert(2, sp)
 
 
-def _masters(deck) -> None:
+def _masters(deck, theme: Theme) -> None:
     """The slide master and the notes master in this deck's theme, their placeholders where the layouts put them."""
     master = deck.slide_master
-    _retheme(master.part.part_related_by(RT.THEME))
-    _retheme(deck.notes_master.part.part_related_by(RT.THEME))
+    _retheme(master.part.part_related_by(RT.THEME), theme)
+    _retheme(deck.notes_master.part.part_related_by(RT.THEME), theme)
     _master_styles(master)
     spots = {PP_PLACEHOLDER.TITLE: TITLE, PP_PLACEHOLDER.BODY: BODY, PP_PLACEHOLDER.SLIDE_NUMBER: NUMBER,
              PP_PLACEHOLDER.DATE: (0.7, 6.88, 3.0, 0.32), PP_PLACEHOLDER.FOOTER: (4.5, 6.88, 4.3, 0.32)}
@@ -221,56 +244,68 @@ def _masters(deck) -> None:
             _xfrm(placeholder, (0.75, 0.75, 6.0, 3.375))
 
 
-def _frame(name: str, layout) -> None:
-    """A kept layout named, without the date and footer (and the slide number on the dark ones), and its marks."""
+def _frame(name: str, layout, theme: Theme) -> None:
+    """A kept layout named, without the date and footer (and the slide number on the cover and section slides),
+    and its marks: the cover's panel and ring, the section's ring, the dot beside every other slide's number."""
     layout._element.cSld.set("name", name)
-    dark = name in ("Cover", "Section")
+    framed = name in ("Cover", "Section")
     for placeholder in list(layout.placeholders):
         kind = placeholder.placeholder_format.type
-        if kind in (PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.FOOTER) or (kind == PP_PLACEHOLDER.SLIDE_NUMBER and dark):
+        if kind in (PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.FOOTER) or (kind == PP_PLACEHOLDER.SLIDE_NUMBER and framed):
             _drop(placeholder)
         elif kind == PP_PLACEHOLDER.SLIDE_NUMBER:
-            _xfrm(placeholder, NUMBER)
-            _style(placeholder, "ctr", 11, "tx1/60")
-    if dark:
+            _xfrm(placeholder, PICTURE_NUMBER if name == "Picture" else NUMBER)
+            _style(placeholder, "ctr", 11, MUTED)
+    if framed and theme.dark:
         layout.background.fill.solid()
         layout.background.fill.fore_color.theme_color = MSO_THEME_COLOR.TEXT_2
-        _mark(layout, "Ring", RING, line="accent4/45")
+    # Each mark goes under the ones before it, so the last drawn here is the lowest.
+    if name == "Cover":
+        _mark(layout, "Dot", COVER_DOT, fill="accent2")
+        _mark(layout, "Ring", COVER_RING, line=theme.ring)
+        _mark(layout, "Panel", PICTURE_AREA, fill=theme.panel, shape="rect")
+    elif name == "Section":
         _mark(layout, "Dot", RING_DOT, fill="accent2")
+        _mark(layout, "Ring", RING, line="accent4/45" if theme.dark else "accent3/45")
     else:
-        _mark(layout, "Dot", DOT, fill="accent2")
+        _mark(layout, "Dot", PICTURE_DOT if name == "Picture" else DOT, fill="accent2")
 
 
-def _layouts(deck) -> dict:
-    """The four layouts kept from the template, by name, each placeholder where this deck puts it."""
+def _layouts(deck, theme: Theme) -> dict:
+    """The five layouts kept from the template, by name, each placeholder where this deck puts it."""
     layouts = list(deck.slide_layouts)
-    keep = {"Cover": layouts[0], "Content": layouts[1], "Section": layouts[2], "Table": layouts[5]}
+    keep = {"Cover": layouts[0], "Content": layouts[1], "Section": layouts[2], "Picture": layouts[3],
+            "Title Only": layouts[5]}
     for layout in layouts:
         if layout not in keep.values():
             deck.slide_layouts.remove(layout)
+    # The picture layout is the template's two-content one with its right-hand content placeholder taken out: the
+    # picture fills that part of the slide.
+    _drop(next(p for p in keep["Picture"].placeholders if p.placeholder_format.idx == 2))
     for name, layout in keep.items():
-        _frame(name, layout)
+        _frame(name, layout, theme)
     title, sub = keep["Cover"].placeholders[0], keep["Cover"].placeholders[1]
     _xfrm(title, COVER_TITLE)
-    _style(title, "b", COVER_SIZES[0], "bg1", bold=True, font="+mj")
+    _style(title, "b", COVER_SIZES[0], theme.cover_title, bold=True, font="+mj")
     _xfrm(sub, COVER_SUB)
-    _style(sub, "t", SUB_SIZES[0], "accent4")
+    _style(sub, "t", SUB_SIZES[0], theme.cover_sub)
     title, number = keep["Section"].placeholders[0], keep["Section"].placeholders[1]
     _xfrm(title, SECTION_TITLE)
-    _style(title, "t", COVER_SIZES[0], "bg1", bold=True, font="+mj")
+    _style(title, "t", COVER_SIZES[0], theme.cover_title, bold=True, font="+mj")
     _xfrm(number, SECTION_NO)
     _style(number, "b", 60, "accent2", bold=True, font="+mj")
-    for name in ("Content", "Table"):
-        _xfrm(keep[name].placeholders[0], TITLE)
+    for name in ("Content", "Title Only", "Picture"):
+        _xfrm(keep[name].placeholders[0], PICTURE_TITLE if name == "Picture" else TITLE)
         _style(keep[name].placeholders[0], "t", TITLE_SIZES[0], "tx2", bold=True, font="+mj")
-    _xfrm(keep["Content"].placeholders[1], BODY)
-    body = keep["Content"].placeholders[1]._element.txBody
-    body.find(qn("a:bodyPr")).set("anchor", "t")
+    # Points beside a picture sit in the middle of its height, as the picture fills it.
+    for name, box, anchor in (("Content", BODY, "t"), ("Picture", PICTURE_TEXT, "ctr")):
+        _xfrm(keep[name].placeholders[1], box)
+        keep[name].placeholders[1]._element.txBody.find(qn("a:bodyPr")).set("anchor", anchor)
     return keep
 
 
-def _deck():
-    """A presentation holding this deck's theme, master and four layouts, and no slides."""
+def _deck(theme: Theme):
+    """A presentation holding this deck's theme, master and five layouts, and no slides."""
     deck = Presentation()
     deck.slide_width, deck.slide_height = WIDE, HIGH
     deck.part._element.find(qn("p:sldSz")).attrib.pop("type", None)
@@ -283,8 +318,8 @@ def _deck():
     for rid, rel in list(deck.part.rels.items()):
         if rel.reltype == RT.PRINTER_SETTINGS:
             deck.part.drop_rel(rid)
-    _masters(deck)
-    return deck, _layouts(deck)
+    _masters(deck, theme)
+    return deck, _layouts(deck, theme)
 
 
 # ---------------------------------------------------------------- filling slides
@@ -418,43 +453,248 @@ def _table(slide, table: Table, size: int, top: int) -> int:
 
 
 def _page(deck, layouts, page: Page, n: int):
-    slide = deck.slides.add_slide(layouts["Table" if page.table and not (page.before or page.after) else "Content"])
+    slide = deck.slides.add_slide(layouts["Title Only" if page.table and not (page.before or page.after)
+                                          else "Content"])
     _title(slide, page.title, TITLE, TITLE_SIZES)
     _number(slide, n)
     if page.table is None:
-        _text(slide.placeholders[1].text_frame, page.before, page.text_size)
+        frame = slide.placeholders[1].text_frame
+        _text(frame, page.before, page.text_size)
+        if not page.continued:
+            frame.vertical_anchor = MSO_ANCHOR.MIDDLE
         return slide
-    top = Inches(BODY[1])
     body = slide.placeholders[1] if (page.before or page.after) else None
+    before, after = (Pt(text_height(paras, page.text_size, BODY[2])) + Inches(2 * INSET[1]) if paras else 0
+                     for paras in (page.before, page.after))
+    total = Pt(sum(row_heights(page.table, page.table_size, Inches(BODY[2])))) + sum(
+        height + Inches(GAP) for height in (before, after) if height)
+    top = Inches(BODY[1]) + (0 if page.continued else max(Inches(BODY[3]) - total, 0) // 2)
     if page.before:
-        height = Pt(text_height(page.before, page.text_size, BODY[2])) + Inches(2 * INSET[1])
         _xfrm(body, BODY)
-        body.height = height
+        body.top, body.height = top, before
         _text(body.text_frame, page.before, page.text_size)
-        top += height + Inches(GAP)
+        top += before + Inches(GAP)
     end = _table(slide, page.table, page.table_size, top)
     if page.after:
-        height = Pt(text_height(page.after, page.text_size, BODY[2])) + Inches(2 * INSET[1])
         if page.before:
-            box = slide.shapes.add_textbox(Inches(BODY[0]), end + Inches(GAP), Inches(BODY[2]), height)
+            box = slide.shapes.add_textbox(Inches(BODY[0]), end + Inches(GAP), Inches(BODY[2]), after)
             _text(box.text_frame, page.after, page.text_size, explicit=True)
         else:
             _xfrm(body, BODY)
-            body.top, body.height = end + Inches(GAP), height
+            body.top, body.height = end + Inches(GAP), after
             _text(body.text_frame, page.after, page.text_size)
     return slide
 
 
-def _cover(deck, layouts, source: Source, size: int):
+# ---------------------------------------------------------------- the looks
+
+def _paint(color, spec: str, theme: Theme) -> None:
+    """A colour format set to a scheme colour ("accent2"), or one at a share of its luminance ("tx1/75")."""
+    name, _, keep = resolve(theme, spec).partition("/")
+    color.theme_color = _SCHEME[name]
+    if keep:
+        color.brightness = 1 - int(keep) / 100
+
+
+def _solid(shape, spec: str, theme: Theme) -> None:
+    """A shape filled with one colour, with no outline and no shadow (the template's shape style gives both)."""
+    shape.fill.solid()
+    _paint(shape.fill.fore_color, spec, theme)
+    shape.line.fill.background()
+    shape.shadow.inherit = False
+
+
+def _frame_at(frame, pad: tuple, anchor: str) -> None:
+    frame.word_wrap = True
+    frame.margin_left = frame.margin_right = Inches(pad[0])
+    frame.margin_top = frame.margin_bottom = Inches(pad[1])
+    frame.vertical_anchor = MSO_ANCHOR.MIDDLE if anchor == "ctr" else MSO_ANCHOR.TOP
+
+
+def _rows(frame, rows: list[Row], theme: Theme, bullet: str = "accent1") -> None:
+    """A look's rows as paragraphs, each with the size, weight, colour, spacing and bullet it was measured with."""
+    for n, row in enumerate(rows):
+        paragraph = frame.paragraphs[0] if n == 0 else frame.add_paragraph()
+        paragraph.alignment = PP_ALIGN.CENTER if row.align == "c" else PP_ALIGN.LEFT
+        pr = paragraph._p.get_or_add_pPr()
+        if row.bullet:
+            pr.set("marL", str(Inches(INDENT[row.level])))
+            pr.set("indent", str(-Inches(INDENT[0] if row.level == 0 else INDENT[1] - INDENT[0])))
+            pr.append(parse_xml(f'<a:buClr {nsdecls("a")}><a:schemeClr val="{bullet}"/></a:buClr>'))
+            pr.append(parse_xml(f'<a:buFont {nsdecls("a")} typeface="Arial"/>'))
+            pr.append(parse_xml(f'<a:buChar {nsdecls("a")} char="{"•" if row.level == 0 else "–"}"/>'))
+        else:
+            pr.set("marL", "0")
+            pr.set("indent", "0")
+            pr.append(parse_xml(f'<a:buNone {nsdecls("a")}/>'))
+        paragraph.space_before = Pt(row.before)
+        _write(paragraph, row.segs, size=row.size, bold=row.bold or None)
+        if row.unit:
+            _write(paragraph, [Seg(row.unit)], size=round(row.size * UNIT), bold=row.bold or None)
+        for run in paragraph.runs:
+            _paint(run.font.color, row.color, theme)
+            if row.font:
+                run.font.name = row.font
+
+
+def _card(slide, box: Box, theme: Theme) -> None:
+    """A rounded card holding its rows; with a rule, the card lies on a card of the rule's colour that shows
+    above it, so the rule follows the rounded corners. The two are one group, moved as one."""
+    x, y, w, h = box.at
+    group = slide.shapes.add_group_shape()
+    if box.rule:
+        under = group.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, *(Inches(v) for v in box.at))
+        under.adjustments[0] = RADIUS / min(w, h)
+        _solid(under, box.rule, theme)
+        y, h = y + RULE, h - RULE
+    card = group.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, *(Inches(v) for v in (x, y, w, h)))
+    card.adjustments[0] = RADIUS / min(w, h)
+    _solid(card, box.fill, theme)
+    _frame_at(card.text_frame, box.pad, box.anchor)
+    _rows(card.text_frame, box.rows, theme, "accent4" if box.fill == "tx2" else "accent1")
+
+
+def _chart(slide, at: tuple, chart: Chart, theme: Theme) -> None:
+    """A PowerPoint chart of the numbers, in the theme's colours, with its values shown on it; its workbook holds
+    the numbers so they are changed in PowerPoint."""
+    data = CategoryChartData()
+    data.categories = chart.categories
+    for (name, values), form in zip(chart.series, chart.formats):
+        data.add_series(name, values, number_format=form)
+    kind = {"bar": XL_CHART_TYPE.COLUMN_CLUSTERED, "line": XL_CHART_TYPE.LINE_MARKERS, "pie": XL_CHART_TYPE.PIE}
+    frame = slide.shapes.add_chart(kind[chart.kind], *(Inches(v) for v in at), data)
+    graph = frame.chart
+    graph.has_title = False
+    graph.font.size = Pt(CHART_TEXT)
+    _paint(graph.font.color, "tx1", theme)
+    graph.has_legend = len(chart.series) > 1
+    if graph.has_legend:
+        graph.legend.position = XL_LEGEND_POSITION.TOP
+        graph.legend.include_in_layout = False
+    plot = graph.plots[0]
+    for n, (series, form) in enumerate(zip(plot.series, chart.formats)):
+        labels = series.data_labels
+        labels.show_value = True
+        labels.number_format, labels.number_format_is_linked = form, False
+        labels.font.size = Pt(CHART_LABELS)
+        _paint(labels.font.color, "tx1", theme)
+        if chart.kind == "pie":
+            labels.show_category_name = True
+            labels.position = XL_LABEL_POSITION.OUTSIDE_END
+            for k, point in enumerate(series.points):
+                # Past the fifth slice the colours come round again, lighter; slices are parted by the background.
+                point.format.fill.solid()
+                _paint(point.format.fill.fore_color, SLICES[k % len(SLICES)] + ("" if k < len(SLICES) else "/60"), theme)
+                _paint(point.format.line.color, "bg1", theme)
+            continue
+        if chart.kind == "line":
+            labels.position = XL_LABEL_POSITION.ABOVE
+            series.smooth = False
+            series.format.line.width = Pt(LINE_WIDTH)
+            _paint(series.format.line.color, SERIES[n], theme)
+            series.marker.style, series.marker.size = XL_MARKER_STYLE.CIRCLE, 7
+            series.marker.format.fill.solid()
+            _paint(series.marker.format.fill.fore_color, SERIES[n], theme)
+            series.marker.format.line.fill.background()
+        else:
+            labels.position = XL_LABEL_POSITION.OUTSIDE_END
+            series.format.fill.solid()
+            _paint(series.format.fill.fore_color, SERIES[n], theme)
+    if chart.kind != "pie":
+        if chart.kind == "bar":
+            plot.gap_width = GAP_WIDTH
+        value, category = graph.value_axis, graph.category_axis
+        value.has_major_gridlines = True
+        _paint(value.major_gridlines.format.line.color, "bg2", theme)
+        value.format.line.fill.background()
+        value.major_tick_mark = category.major_tick_mark = XL_TICK_MARK.NONE
+        value.tick_labels.font.size = Pt(CHART_LABELS)
+        _paint(value.tick_labels.font.color, MUTED, theme)
+        value.tick_labels.number_format, value.tick_labels.number_format_is_linked = chart.formats[0], False
+        _paint(category.format.line.color, "accent3", theme)
+    workbook = frame.chart_part.chart_workbook
+    workbook.update_from_xlsx_blob(deck_media.fixed_workbook(workbook.xlsx_part.blob))
+
+
+def _picture(slide, at: tuple, picture: Picture, data: bytes, fill: bool) -> None:
+    """The picture in its box: filling it, cropped about its centre, or whole; its caption is its alt text."""
+    blob, crop = deck_media.placed(data, at[2], at[3], fill)
+    shape = slide.shapes.add_picture(io.BytesIO(blob), *(Inches(v) for v in at))
+    shape.crop_left, shape.crop_top, shape.crop_right, shape.crop_bottom = crop
+    shape._element.nvPicPr.cNvPr.set("descr", plain(picture.caption))
+
+
+def _draw(slide, box: Box, page: Page, theme: Theme, images: dict) -> None:
+    look = page.look
+    at = tuple(Inches(v) for v in box.at)
+    if box.kind in ("text", "paras"):
+        frame = slide.shapes.add_textbox(*at).text_frame
+        _frame_at(frame, box.pad if box.kind == "text" else INSET, box.anchor)
+        if box.kind == "text":
+            _rows(frame, box.rows, theme)
+        else:
+            _text(frame, box.paras, box.size, explicit=True)
+    elif box.kind == "body":
+        _text(slide.placeholders[1].text_frame, box.paras, box.size)
+    elif box.kind == "card":
+        _card(slide, box, theme)
+    elif box.kind == "circle":
+        circle = slide.shapes.add_shape(MSO_SHAPE.OVAL, *at)
+        _solid(circle, box.fill, theme)
+        _frame_at(circle.text_frame, box.pad, box.anchor)
+        _rows(circle.text_frame, box.rows, theme)
+    elif box.kind == "line":
+        line = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, at[0], at[1], at[0] + at[2], at[1])
+        line.line.width = Pt(STEP_LINE)
+        _paint(line.line.color, box.fill, theme)
+        line.shadow.inherit = False
+    elif box.kind == "chart":
+        _chart(slide, box.at, look.chart, theme)
+    else:
+        _picture(slide, box.at, look.picture, images[look.picture.path], look.kind == "picture")
+
+
+def _look(deck, layouts, page: Page, n: int, theme: Theme, images: dict):
+    slide = deck.slides.add_slide(layouts[page.look.layout])
+    _title(slide, page.title, PICTURE_TITLE if page.look.layout == "Picture" else TITLE, TITLE_SIZES)
+    _number(slide, n)
+    if page.look.background:
+        slide.background.fill.solid()
+        _paint(slide.background.fill.fore_color, page.look.background, theme)
+    for box in page.look.boxes:
+        _draw(slide, box, page, theme, images)
+    return slide
+
+
+def _cover(deck, layouts, source: Source, size: int, theme: Theme, images: dict):
+    """The cover: an accent bar, the title and the subtitle one under the other, centred on the slide's height; a
+    picture written on it fills the right-hand panel."""
     slide = deck.slides.add_slide(layouts["Cover"])
+    paras = [b for b in source.blocks if isinstance(b, Para)]
+    left, _, width, _ = COVER_TITLE
+    inner = (width - 2 * INSET[0]) * 72
+    title = title_size(source.title, COVER_TITLE, COVER_SIZES)
+    title_h = (lines(plain(source.title), title, inner) * title * LINE / 72 + 2 * INSET[1]) if source.title else 0
+    sub_h = sum(lines(plain(p.segs), size, inner) for p in paras) * size * LINE / 72 + 2 * INSET[1]
+    top = (HIGH.inches - (COVER_BAR[1] + COVER_GAPS[0] + title_h + (COVER_GAPS[1] + sub_h if paras else 0))) / 2
+    bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, *(Inches(v) for v in (left + INSET[0], top, *COVER_BAR)))
+    _solid(bar, "accent2", theme)
+    top += COVER_BAR[1] + COVER_GAPS[0]
+    if source.title:
+        _xfrm(slide.shapes.title, (left, top, width, title_h))
+        top += title_h + COVER_GAPS[1]
     _title(slide, source.title, COVER_TITLE, COVER_SIZES)
     sub = slide.placeholders[1]
-    if not source.blocks:
+    if paras:
+        _xfrm(sub, (left, top, width, sub_h))
+        for row, para in enumerate(paras):
+            paragraph = sub.text_frame.paragraphs[0] if row == 0 else sub.text_frame.add_paragraph()
+            _write(paragraph, para.segs, size=None if size == SUB_SIZES[0] else size)
+    else:
         _drop(sub)
-        return slide
-    for row, para in enumerate(source.blocks):
-        paragraph = sub.text_frame.paragraphs[0] if row == 0 else sub.text_frame.add_paragraph()
-        _write(paragraph, para.segs, size=None if size == SUB_SIZES[0] else size)
+    picture = next((b for b in source.blocks if isinstance(b, Picture) and b.size[0]), None)
+    if picture:
+        _picture(slide, PICTURE_AREA, picture, images[picture.path], True)
     return slide
 
 
@@ -476,31 +716,57 @@ def _notes(slide, notes: list[list[Seg]]) -> None:
 
 
 def _subtitle_size(source: Source) -> int | None:
-    """The size the cover's subtitle takes when the slide can be the cover: no more than two plain lines under the
-    title, short enough to fit the subtitle at one of its sizes. None when the slide is not a cover."""
-    if len(source.blocks) > 2 or not all(isinstance(b, Para) and b.kind == "line" for b in source.blocks):
+    """The size the cover's subtitle takes when the slide can be the cover: no more than two plain lines and one
+    picture under the title, the lines short enough to fit the subtitle at one of its sizes. None when the slide is
+    not a cover."""
+    paras = [b for b in source.blocks if not isinstance(b, Picture)]
+    if len(paras) > 2 or len(source.blocks) - len(paras) > 1 or not all(
+            isinstance(b, Para) and b.kind == "line" for b in paras):
         return None
     width = (COVER_SUB[2] - 2 * INSET[0]) * 72
-    return next((s for s in SUB_SIZES if sum(lines(plain(p.segs), s, width) for p in source.blocks) * s * LINE
+    return next((s for s in SUB_SIZES if sum(lines(plain(p.segs), s, width) for p in paras) * s * LINE
                  <= room(COVER_SUB[3])), None)
 
 
-def make(text: str) -> bytes:
-    """The deck that `text`, written as Markdown, describes."""
+def pictures(text: str) -> list[str]:
+    """The picture files the Markdown places, by their paths as written, each once."""
+    return list(dict.fromkeys(b.path for source in parse(text) for b in source.blocks if isinstance(b, Picture)))
+
+
+def notes(text: str) -> list[str]:
+    """What in the Markdown is made otherwise than written, for write_file's result."""
+    out = list(dict.fromkeys(item for source in parse(text) for item in source.unmade))
+    name = theme_of(text)
+    if name and name not in THEMES:
+        out.insert(0, f"theme: {name} is not one of slate, warm and plain, so the deck is in {DEFAULT}")
+    return out
+
+
+def make(text: str, pictures: dict[str, bytes] | None = None) -> bytes:
+    """The deck that `text`, written as Markdown, describes, holding the pictures it names that are in `pictures`
+    (each one's bytes by its path as written, checked with deck_media.problem); a picture not there is left out."""
     sources = parse(text)
     if not sources:
         raise ValueError("The text is empty: write the deck as Markdown, a '# ' line for each slide's title "
                          "and '- ' lines for its points.")
-    deck, layouts = _deck()
+    theme = theme_named(theme_of(text))
+    deck, layouts = _deck(theme)
+    images = {}
+    for block in (b for source in sources for b in source.blocks if isinstance(b, Picture)):
+        if block.path in (pictures or {}):
+            images[block.path] = pictures[block.path]
+            block.size = deck_media.size(pictures[block.path])
     sections = 0
     for index, source in enumerate(sources):
         if index == 0 and (size := _subtitle_size(source)):
-            made = [_cover(deck, layouts, source, size)]
+            made = [_cover(deck, layouts, source, size, theme, images)]
         elif not source.blocks:
             sections += 1
             made = [_section(deck, layouts, source, sections)]
         else:
-            made = [_page(deck, layouts, page, len(deck.slides) + 1) for page in pages(source)]
+            # A slide whose only picture could not be placed keeps its title.
+            made = [_look(deck, layouts, page, len(deck.slides) + 1, theme, images) if page.look else
+                    _page(deck, layouts, page, len(deck.slides) + 1) for page in slides(source) or [Page(source.title)]]
         if source.notes:
             _notes(made[0], source.notes)
     # The file's properties: its title, and nothing of the library's template (its author, its dates), so the same
@@ -513,12 +779,12 @@ def make(text: str) -> bytes:
         for found in props._element.findall(qn(tag)):
             props._element.remove(found)
     # The template's application properties describe a 4:3 deck from another program; these describe this one.
-    notes = sum(slide.has_notes_slide for slide in deck.slides)
+    noted = sum(slide.has_notes_slide for slide in deck.slides)
     deck.part.package.part_related_by(RT.EXTENDED_PROPERTIES)._blob = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Properties xmlns="http://schemas.openxmlformats.org/'
         'officeDocument/2006/extended-properties"><TotalTime>0</TotalTime><Application>Mibo</Application>'
         f'<PresentationFormat>Widescreen</PresentationFormat><Slides>{len(deck.slides)}</Slides>'
-        f'<Notes>{notes}</Notes></Properties>').encode()
+        f'<Notes>{noted}</Notes></Properties>').encode()
     out = io.BytesIO()
     deck.save(out)
     return out.getvalue()

@@ -5,9 +5,11 @@
 Offline, every entry: the fixed shape, one entry per skill (ids, folders and hashes unique), sources only on public
 https git hosts at a full commit, a licence marked installable only when it was read from a file or field and is
 an open one (or none was stated), and no third-party text beyond the skill's name (the written titles and
-sentences share no long run of words with the skill's own description). Online, a sample per repository: the
-source page opens at its commit, and the installer's own fetch (file by file, mirrors included) brings the folder
-whole.
+sentences share no long run of words with the skill's own description). Every package: the fixed shape, two or more
+listed skills from its own repository and commit, each in one package only, exactly the listed skills its plugin
+holds as the build read it, and texts held to the same rules against the plugin's own description. Online, a sample
+per repository: the source page opens at its commit, and the installer's own fetch (file by file, mirrors included)
+brings the folder whole.
 """
 from __future__ import annotations
 
@@ -32,6 +34,10 @@ from places import layout  # noqa: E402
 HOSTS = ("https://github.com/", "https://gitlab.com/", "https://codeberg.org/", "https://gitee.com/")
 SHAPE = {"id", "name", "title", "about", "publisher", "source", "licence", "category", "sub", "tags", "needs", "fit",
          "fit_note", "popularity", "hash", "files", "scan", "updated"}
+PACKAGE_SHAPE = {"id", "name", "title", "about", "publisher", "source", "skills", "held"}
+PACKAGE_SOURCE = {"repo", "path", "commit", "manifest", "url"}
+# Written text may share no longer run than this with the publisher's own description.
+LONGEST_RUN = 60
 PLACES = layout()
 # The spoken forms tools/copy_check.py lists; the catalog's Chinese is interface text too.
 SPOKEN = re.compile(r"[吧啦呀哦嘛呗]|呢[。？！”\"]|一下|看看|试试|做了什么|先问你|替你|帮你|等你|[搞弄]|啥|咋|没找到|找不到|"
@@ -84,12 +90,72 @@ def problems_offline(catalog: dict, cache: Path) -> list[str]:
                                        or read["spdx"] == "NONE"):
             out.append(f"{sid}: installable licence that was not read")
         # Third-party text: nothing written may share a long run with the skill's own description.
-        desc = fact["description"].lower()
-        for text in (e["about"]["en"], e["title"]["en"]):
-            m = difflib.SequenceMatcher(None, desc, text.lower(), autojunk=False)
-            run = m.find_longest_match(0, len(desc), 0, len(text))
-            if run.size > 60:
-                out.append(f"{sid}: about repeats {run.size} characters of the description")
+        out.extend(f"{sid}: about repeats {run} characters of the description"
+                   for run in _runs(fact["description"], e))
+    return out + problems_packages(catalog, cache)
+
+
+def _runs(desc: str, e: dict) -> list[int]:
+    """The runs over LONGEST_RUN characters a written title or sentence shares with the publisher's description."""
+    desc = desc.lower()
+    out = []
+    for text in (e["about"]["en"], e["title"]["en"]):
+        m = difflib.SequenceMatcher(None, desc, text.lower(), autojunk=False)
+        run = m.find_longest_match(0, len(desc), 0, len(text))
+        if run.size > LONGEST_RUN:
+            out.append(run.size)
+    return out
+
+
+def problems_packages(catalog: dict, cache: Path) -> list[str]:
+    out = []
+    plugins = {}
+    for data in json.loads((cache / "facts.json").read_text(encoding="utf-8")):
+        for p in data.get("plugins", []):
+            plugins[(data["repo"], data["commit"], p["name"])] = p
+    skills = {e["id"]: e for e in catalog["skills"]}
+    by_folder = {(e["source"]["repo"], e["source"]["path"]): e["id"] for e in catalog["skills"]}
+    packed: dict[str, str] = {}
+    ids = set(skills)
+    for p in catalog.get("packages", []):
+        pid = p.get("id", "?")
+        if set(p) != PACKAGE_SHAPE or set(p["source"]) != PACKAGE_SOURCE:
+            out.append(f"{pid}: package keys {sorted(set(p) ^ PACKAGE_SHAPE)}")
+            continue
+        src = p["source"]
+        if pid in ids:
+            out.append(f"{pid}: package id taken")
+        ids.add(pid)
+        if not src["url"].startswith(HOSTS) or not re.fullmatch(r"[0-9a-f]{40}", src["commit"]) \
+                or not re.fullmatch(r"[\w.-]+/[\w.-]+", src["repo"]) or ".." in src["path"].split("/"):
+            out.append(f"{pid}: source not a public git host at a full commit")
+        if len(p["skills"]) < 2:
+            out.append(f"{pid}: fewer than two skills")
+        for sid in p["skills"]:
+            one = skills.get(sid)
+            if not one or (one["source"]["repo"], one["source"]["commit"]) != (src["repo"], src["commit"]):
+                out.append(f"{pid}: {sid} is not a listed skill of its repository at its commit")
+            if sid in packed:
+                out.append(f"{pid}: {sid} is also in {packed[sid]}")
+            packed[sid] = pid
+        out.extend(f"{pid}: missing {lang} text" for lang in ("zh", "en") if not p["title"][lang] or not p["about"][lang])
+        out.extend(f"{pid}: spoken Chinese in {text!r}" for text in (p["title"]["zh"], p["about"]["zh"])
+                   if SPOKEN.search(text))
+        plugin = plugins.get((src["repo"], src["commit"], p["name"]))
+        if not plugin or plugin["root"] != src["path"]:
+            out.append(f"{pid}: no plugin of that name at that folder in the build record")
+            continue
+        if p["held"] != len(plugin["skills"]):
+            out.append(f"{pid}: held {p['held']}, the plugin holds {len(plugin['skills'])}")
+        out.extend(f"{pid}: {sid} is not in the plugin" for sid in p["skills"]
+                   if sid in skills and skills[sid]["source"]["path"] not in plugin["skills"])
+        out.extend(f"{pid}: about repeats {run} characters of the plugin's description"
+                   for run in _runs(plugin["description"], p))
+    # Two or more listed skills of one plugin are never left outside a package.
+    for (repo, _commit, name), plugin in plugins.items():
+        loose = [f for f in plugin["skills"] if (repo, f) in by_folder and by_folder[(repo, f)] not in packed]
+        if len(loose) >= 2:
+            out.append(f"{repo}/{name}: {len(loose)} listed skills of the plugin outside any package")
     return out
 
 
@@ -134,6 +200,8 @@ def main(argv: list[str] | None = None) -> int:
     print("  licence:", dict(Counter(e["licence"]["spdx"] for e in skills).most_common()))
     print("  installable:", dict(Counter(e["licence"]["installable"] for e in skills)))
     print("  risk:", dict(Counter(e["scan"]["risk"] for e in skills).most_common()))
+    packages = catalog.get("packages", [])
+    print(f"  packages: {len(packages)}, holding {sum(len(p['skills']) for p in packages)} skills")
     out = problems_offline(catalog, args.cache.resolve())
     if args.sample:
         checked, more = check_online(catalog, args.sample)

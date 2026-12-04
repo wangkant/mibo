@@ -6,8 +6,9 @@ import os
 import re
 import time
 
-from . import files, office, words
+from . import files, office, read, words
 from .grants import Grants, norm, under
+from .office import deck_media
 from .run import _junction
 
 # Items looked at in the granted folders when finding a file the model named badly.
@@ -92,17 +93,48 @@ def _text_change(op: str, path: str, args: dict) -> tuple[dict, list[str], list[
     return job, before.splitlines(), after.splitlines()
 
 
-def _document(op: str, path: str, ext: str, args: dict) -> tuple[dict, list[str], list[str]]:
+def _picture(raw: str, folder: str, grants: Grants) -> tuple[bytes, str]:
+    """A picture a deck names, from the deck's own folder when relative: its bytes, read only when read_file would
+    read it with no question (the same judge, read.judge, on the same acts); or why it is left out."""
+    if _WEB.match(raw):
+        return b"", f"{raw} (pictures are not fetched from the web; save it to a file first)"
+    path = _place(raw, folder, grants)
+    if not os.path.isfile(path):
+        return b"", f"{raw} (there is no {path})"
+    job = {"op": "read", "path": path, "folder": os.path.dirname(path)}
+    verdict = read.judge(read.Reading(files.call(job), folder, files.acts(job, folder), []), grants)
+    if verdict.action == "refuse":
+        return b"", f"{raw} ({path} is in a protected place, which is never read)"
+    if verdict.action != "run":
+        return b"", (f"{raw} ({path} is outside the folders they granted: read_file on it asks them for its folder; "
+                     "then write the deck again)")
+    if os.path.getsize(path) > deck_media.FILE_MOST:
+        return b"", f"{raw} (larger than {deck_media.FILE_MOST >> 20} MB)"
+    with open(path, "rb") as f:
+        data = f.read()
+    problem = deck_media.problem(data)
+    return (b"", f"{raw} ({problem})") if problem else (data, "")
+
+
+def _document(op: str, path: str, ext: str, args: dict, grants: Grants) -> tuple[dict, list[str], list[str]]:
     """write_file or edit_file on a Word, Excel or PowerPoint file (office/): the document made from the model's
     Markdown, or the one there changed by exact replacement inside it; with the two documents' text, from which
     the question's difference is taken."""
     name = os.path.basename(path)
     data = files.document_for_change(path) if op == "edit" or os.path.isfile(path) else None
+    left_out: list[str] = []
     if op == "write":
         text = str(args.get("content") or "")
         if not text.strip():
             raise ValueError(f"content is empty: give what {name} holds, written as Markdown.")
-        made = office.make(ext, text)
+        images = {}
+        for raw in office.pictures(ext, text):
+            image, why = _picture(raw, os.path.dirname(path), grants)
+            if why:
+                left_out.append(why)
+            else:
+                images[raw] = image
+        made = office.make(ext, text, images)
     else:
         old, new = str(args.get("old_string") or ""), str(args.get("new_string") or "")
         if old == new:
@@ -110,7 +142,8 @@ def _document(op: str, path: str, ext: str, args: dict) -> tuple[dict, list[str]
         made = office.replaced(ext, data, old, new, bool(args.get("replace_all")), name)
     job = {"op": "write", "kind": op, "path": path, "folder": os.path.dirname(path), "bytes": made,
            "before": data, "document": office.summary(ext, made),
-           "not_made": office.not_made(ext, text) if op == "write" else []}
+           "not_made": office.not_made(ext, text) if op == "write" else [],
+           "notes": office.notes(ext, text) if op == "write" else [], "left_out": left_out}
     # A file there that is not a readable document is replaced whole; its question shows all of the new text.
     before = (files.document_lines(path, data) if data is not None else None) or []
     return job, before, files.document_lines(path, made) or []
@@ -130,7 +163,7 @@ def _write(op: str, args: dict, base: str, grants: Grants) -> dict:
         raise ValueError("write_file does not make PDFs. Make the document as a .docx instead; Word saves it "
                          "as a PDF (另存为 PDF) when they need one.")
     if ext in office.KINDS:
-        job, before_lines, after_lines = _document(op, path, ext, args)
+        job, before_lines, after_lines = _document(op, path, ext, args, grants)
     else:
         job, before_lines, after_lines = _text_change(op, path, args)
     # What the reviewer reads of it (shell/panel.py): the new text, or its whole difference from the file there.
@@ -229,10 +262,12 @@ def _write_file(job: dict) -> str:
                                "there, then write it again", job["path"]) from e
     done = f"{'Changed' if job['before'] is not None else 'Made'} {job['path']} ({files.size(len(job['bytes']))})"
     if job.get("document"):
-        lacking = (f" It has no {' and no '.join(job['not_made'])}: those are not made this way. Tell them."
-                   if job["not_made"] else "")
-        return (f"{done}: {job['document']}.{lacking} The file is finished and saved; no program has to be opened to "
-                "make it. open with show true shows it to them if they want to see it.")
+        told = "".join((
+            f" It has no {' and no '.join(job['not_made'])}: those are not made this way." if job["not_made"] else "",
+            f" Made otherwise than written: {'; '.join(job['notes'])}." if job.get("notes") else "",
+            f" Pictures left out: {'; '.join(job['left_out'])}." if job.get("left_out") else ""))
+        return (f"{done}: {job['document']}.{told}{' Tell them.' if told else ''} The file is finished and saved; no "
+                "program has to be opened to make it. open with show true shows it to them if they want to see it.")
     return done + "."
 
 
@@ -240,6 +275,14 @@ def perform(job: dict, grants: Grants, home) -> str:
     """Does a judged file tool's work; what came of it, for the model. OSError says what failed."""
     op = job["op"]
     if op == "read":
+        shown = files.picture(job["path"])
+        if shown:
+            job["pictures"] = [shown[1]]
+            return shown[0]
+        filmed = files.video(job["path"])
+        if filmed:
+            job["pictures"] = filmed[1]
+            return filmed[0]
         return files.read(job["path"], job["offset"], job["limit"])
     if op == "list":
         return files.listing(job["path"], grants.places, job["pattern"], job["recursive"], job["sort"])

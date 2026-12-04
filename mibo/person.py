@@ -61,6 +61,9 @@ PREFERENCE_KINDS = ("like", "dislike", "form", "manner")
 #: Where a fact is the person's own words: Settings' add, rewrite and import, and a 记住 in the chat. A fold never
 #: rewrites or ends a preference of theirs.
 OWN_SRCS = ("page", "edit", "import", "command")
+#: Where a fact is a model's reading of their lines: the fold behind the chats, and the memory tool in a turn
+#: (memtool.py). Neither rewrites a preference of theirs, and 撤销 takes back what either kept.
+JUDGED_SRCS = ("fold", "turn")
 #: Settings › 记忆's preference groups (偏好: likes, form and manner; 不喜欢), each kept to PREFERENCES_MAX
 #: active facts so it stays readable and every reply prompt can carry its manner and form: past that, the fold's
 #: least important and longest unsaid are ended, never one of the person's own.
@@ -552,7 +555,7 @@ class Person:
             held["at"] = now
             return held, []
         hint = None
-        if src == "fold" and kind in PREFERENCE_KINDS:
+        if src in JUDGED_SRCS and kind in PREFERENCE_KINDS:
             hint = revises if revises is not None and revises.get("status") == "seen" else next(
                 (f for f in self.hints() if f.get("kind") == kind
                  and ((slot and slot_key(f.get("slot")) == slot) or _share(text, f["text"]) >= SAME_FACT)), None)
@@ -572,10 +575,10 @@ class Person:
         else:
             old = [f for f in self.facts() if not f.get("slot") and f.get("kind") in (kind, "other")
                    and _tokens(f["text"]) and _share(f["text"], text) >= SAME_FACT]
-        old = [f for f in old if not (src == "fold" and own(f))]
+        old = [f for f in old if not (src in JUDGED_SRCS and own(f))]
         # The fact these words are a new version of leaves too (the fold ends it), so a correction is kept when full.
         leaves = revises is not None and revises.get("status", "active") == "active" and not any(
-            f is revises for f in old) and not (src == "fold" and own(revises))
+            f is revises for f in old) and not (src in JUDGED_SRCS and own(revises))
         if len(self.facts()) - len(old) - leaves >= FULL:
             raise Full()
         if hint is not None:
@@ -790,18 +793,25 @@ class Person:
         op, done = row.get("op"), None
         if "due" in item:
             done = ([], []) if self._undo_plan(row, item) else None
-        elif op in ("add", "change") and item.get("status", "active") == "active" and item.get("src") == "fold":
+        elif op in ("add", "change") and item.get("status", "active") == "active" and item.get("src") in JUDGED_SRCS:
             was = [f for f in self.data["facts"] if f.get("id") in (row.get("was") or []) and f.get("status") == "past"]
             if len(self.facts()) - 1 + len(was) > FULL:
                 raise Full()
             self.data["facts"].remove(item)
             for f in was:
                 _back(f)
+                f["back"] = now
+            if item.get("src") == "turn":
+                # The fold has not read the line it stood on yet: its words leave a forget's hashes, so the fold does
+                # not keep them again from what was said before now.
+                self.tomb(item["text"], now)
             done = [item], was
         elif op == "end" and item.get("status") == "past":
             if len(self.facts()) >= FULL:
                 raise Full()
             _back(item)
+            # No line said before now ends it again (consolidate._FoldAnswer.fact_op).
+            item["back"] = now
             done = [], [item]
         elif op == "back" and item.get("status", "active") == "active":
             item.update(status="past", until=_num(row.get("until")), why=str(row.get("why") or "ended"))

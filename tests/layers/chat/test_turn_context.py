@@ -3,12 +3,14 @@ the day, the finds and the steps of the latest replies, never takes more than it
 large one; a model whose window cannot hold the chat's system prompt and tools is refused before any request, with
 its own error; the chat's gauge is the last request's prompt tokens over the input limit; 立即归纳 makes the older
 turns one checkpoint now, and 清空上下文 leaves the model none of the earlier turns while the page and the memory keep
-them, after a restart too."""
+them, after a restart too. What the block leaves out of the kept facts it counts, and the memory tool reads them:
+by their words, ten at most, each with its id; by that id; and all of them by kind with no words."""
 from __future__ import annotations
 
 import json
 import os
 import random
+import re
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,7 +21,7 @@ from harness.model import call, fail, say, tokens
 from harness.page import measured
 from harness.turn import run_turn
 
-from mibo import context, pastchats, person, personview, today, turnctx
+from mibo import catalog, context, memtool, pastchats, person, personview, prompts, today, turnctx
 from mibo.dm import chat_key
 from mibo.library import Item, Library
 from mibo.prompt import _CHECKPOINT_OPEN, _TURN_CONTEXT_OPEN
@@ -177,7 +179,7 @@ def test_a_kept_fact_outside_the_block_is_found_by_the_search_the_frame_sends_th
     assert "豆豆" not in held and "more is kept" in held and "search_past_chats" in held
     assert "everything you know" not in held
     found = done.result_of(done.calls()[0]["id"])
-    assert found.startswith("Kept about them") and '"养了一只叫豆豆的柯基" (life, kept ' in found
+    assert found.startswith("Kept about them") and '- [f0] "养了一只叫豆豆的柯基" (life, kept ' in found
     # Under the reply: what the turn looked up, and nothing else.
     assert done.entries[-1]["memory"]["used"] == [{"id": "f0", "text": "养了一只叫豆豆的柯基"}]
 
@@ -197,10 +199,84 @@ def test_a_search_with_no_words_lists_everything_kept_by_kind_with_its_day(app, 
     found = done.result_of(done.calls()[0]["id"])
     day = time.strftime("%Y-%m-%d")
     assert found.startswith("Everything kept about them, by kind")
-    assert [line.split(" (")[0] for line in found.splitlines()[1:]] == [
+    assert [re.sub(r"\[f[0-9a-f]{10}\] ", "", line).split(" (")[0] for line in found.splitlines()[1:]] == [
         '- "对花生过敏"', '- "喜欢吃重庆小面"', '- "养了一只叫年糕的橘猫"']
     assert all(f"kept {day}, still true)" in line for line in found.splitlines()[1:])
     assert "memory" not in done.entries[-1]
+
+
+def test_the_block_counts_the_kept_facts_it_leaves_out_and_the_memory_tool_reads_them_with_their_ids(app, turn):
+    _setup(app, 65536)
+    turn("你好", say("你好呀。"))
+    store, now = _agent(app).person_store, time.time()
+    # Three hundred kept facts, more than the turn's share holds; the one asked about is the oldest.
+    store.data["facts"] = [{**_kept(0, now - 200 * 86400), "kind": "life", "text": "养了一只叫豆豆的柯基"},
+                           *(_kept(n, now - n) for n in range(1, 300))]
+    # Said again a month after it was kept.
+    store.data["facts"][1].update(born=now - 40 * 86400, at=now - 5 * 86400)
+    _agent(app)._save_person()
+    done = turn("周末去哪儿玩", call(memtool.NAME, action="read", words="豆豆 柯基"),
+                call(memtool.NAME, action="read", id="f1"), call(memtool.NAME, action="read", id="f999"),
+                say("带豆豆去公园吧。"))
+    (first, *_) = done.asked()
+    assert memtool.NAME in [t["function"]["name"] for t in first["tools"]]
+    held = _turn_context(first)
+    (left_out,) = re.findall(r"\((\d+) more kept facts are not shown here: the memory tool reads them\)", held)
+    shown = sum(f'"{f["text"]}"' in held for f in store.facts())
+    assert "豆豆" not in held and 0 < shown < 300 and int(left_out) == 300 - shown
+    by_words, by_id, no_such = (done.result_of(c["id"]) for c in done.calls())
+    day = time.strftime("%Y-%m-%d", time.localtime(now - 200 * 86400))
+    assert by_words.splitlines() == [personview._KEPT_HEAD,
+                                     f'- [f0] "养了一只叫豆豆的柯基" (life, kept {day}, still true)']
+    kept, said = (time.strftime("%Y-%m-%d", time.localtime(now - n * 86400)) for n in (40, 5))
+    assert by_id.splitlines()[1] == f'- [f1] "{store.get("f1")["text"]}" (other, kept {kept}, last said {said}, still true)'
+    assert no_such == "(no kept fact has that id: read by its words)"
+    # Under the reply: the facts the read by words named.
+    assert done.entries[-1]["memory"]["used"] == [{"id": "f0", "text": "养了一只叫豆豆的柯基"}]
+
+
+def test_a_read_by_words_hands_over_ten_facts_at_most_and_one_with_no_words_lists_them_by_kind(app, turn):
+    _setup(app, 65536)
+    turn("你好", say("你好呀。"))
+    store, now = _agent(app).person_store, time.time()
+    store.data["facts"] = [{**_kept(n, now - n), "text": f"第{n}次去看了银杏"} for n in range(30)]
+    store.data["facts"].append({**_kept(30, now - 90 * 86400), "text": "以前住在银杏路", "status": "past",
+                                "until": now - 30 * 86400})
+    _agent(app)._save_person()
+    done = turn("银杏", call(memtool.NAME, action="read", words="银杏"), call(memtool.NAME, action="read"),
+                say("嗯。"))
+    by_words, listing = (done.result_of(c["id"]) for c in done.calls())
+    assert len(by_words.splitlines()) == 1 + personview.READ == 11
+    assert listing.startswith("Everything kept about them, by kind") and len(listing.splitlines()) == 31
+    assert "no longer true since" not in listing and all(line.startswith("- [f") for line in listing.splitlines()[1:])
+    # A fact no longer true is found by its words, and said to be so.
+    done = turn("以前", call(memtool.NAME, action="read", words="银杏路"), say("嗯。"))
+    assert '- [f30] "以前住在银杏路" (other, kept ' in (found := done.result_of(done.calls()[0]["id"]))
+    assert "no longer true since" in found.splitlines()[1]
+
+
+def test_with_every_kept_fact_in_the_block_it_counts_none_left_out(app, turn):
+    _setup(app, 65536)
+    assert app.post("/api/person/add", {"text": "每周三晚上去打羽毛球"}).status_code == 200
+    held = _turn_context(turn("有点累", say("早点睡。")).asked()[0])
+    assert "羽毛球" in held and "more kept facts" not in held
+
+
+def test_the_memory_tool_goes_up_front_with_settings_at_the_window_assumed_when_none_is_stated():
+    names = [t["function"]["name"] for t in catalog.offered(context.budget(context.ASSUMED)).tools]
+    assert names.index(memtool.NAME) == names.index("settings") + 1
+
+
+@pytest.mark.parametrize("window, behind", [(context.ASSUMED, True), (65536, False)])
+def test_the_guide_says_the_way_to_bring_find_only_where_the_window_leaves_it_behind_the_tool_search(app, turn,
+                                                                                                    window, behind):
+    _setup(app, window)
+    (body, *_) = turn("你好", say("你好呀。")).asked()
+    system = body["messages"][0]["content"]
+    assert ("bring_find" not in [t["function"]["name"] for t in body["tools"]]) is behind
+    # In the list, the guide is as written, to the character; behind find_tools, its one sentence says so.
+    assert (prompts.OWNER_TOOL_GUIDE in system) is not behind
+    assert (prompts.OWNER_TOOL_GUIDE.replace(prompts.RECOMMEND, prompts.RECOMMEND_FOUND) in system) is behind
 
 
 def test_a_model_that_does_not_call_tools_is_brought_the_kept_facts_its_question_names(app, turn):

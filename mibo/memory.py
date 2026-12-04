@@ -16,6 +16,7 @@ from . import (
     db,
     memgate,
     memstate,
+    memtool,
     pastchats,
     person,
     personsaid,
@@ -193,6 +194,32 @@ class Memory:
         for conv, items in by_conv.items():
             if conv:
                 told(channels.dm_user(conv).split(":", 1)[-1], {"update": uid, "saved": items})
+
+    def _tell_kept(self, writes: list[list[dict]]) -> list[dict]:
+        """What the memory tool changed in one turn (loop.ChatLookups.kept), kept as one update for 撤销 as a fold's
+        is: the turn's one 记忆已更新 item, which goes under its reply, or nothing. Never waits."""
+        rows = [{k: v for k, v in row.items() if k != "conv"} for write in writes for row in write]
+        if not rows:
+            return []
+        store = self.person_store
+        uid = store.told(rows, time.time())
+        self._save_person()
+        saved = personview.told_rows(store, uid)
+        return [{"type": "memory", "update": uid, "saved": saved}] if saved else []
+
+    def _tell_full(self, store, conv: str, room: bool) -> None:
+        """A fold had no room for something they said in the chat `conv` (person.FULL): one quiet 记忆已满 line there,
+        as ChatGPT says "Memory full" under a reply with a way to manage it (help.openai.com, Memory FAQ), and not
+        again until a fold has found room once more (`room`: there was some when it began) [own choice: once, so a
+        full memory does not write a line after every fold]. With `conv` empty the fold kept all it was given."""
+        fold = store.data["fold"]
+        if room:
+            fold.pop("full_told", None)
+        told = getattr(self, "saved_told", None)
+        if not conv or told is None or fold.get("full_told"):
+            return
+        fold["full_told"] = True
+        told(channels.dm_user(conv).split(":", 1)[-1], {"full": True})
 
     def _parse_memory_command(self, text: str) -> tuple[str, str, str] | None:
         """(kind, what follows the keyword, chat language) when `text` is a
@@ -414,8 +441,10 @@ class Memory:
             logger.warning("[Agent] person.json save failed: %s", e)
 
     def _tools_off(self) -> frozenset:
-        """The app tools not offered now (catalog.offered): past-chat search while 参考以前的聊天 is off."""
-        return frozenset() if self.person_store.chats else frozenset({pastchats.NAME})
+        """The app tools not offered now (catalog.offered): past-chat search while 参考以前的聊天 is off, and the
+        read of what is kept while 使用已保存的记忆 is."""
+        return frozenset({name for name, on in ((pastchats.NAME, self.person_store.chats),
+                                                (memtool.NAME, self.person_store.on)) if not on})
 
     def _page_convs(self) -> set[str]:
         """Every page chat the agent holds lines of: in the turns, the recent

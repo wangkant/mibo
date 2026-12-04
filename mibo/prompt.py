@@ -197,6 +197,13 @@ class PromptBuilder:
             + ", the person this app belongs to. You know them: asked who they are or whether "
             "you remember them, answer warmly with what you know.\n"
         )
+        # Where this model's window leaves bring_find behind find_tools, the guide's sentence that names it says the
+        # way to it; where it is in the list the guide is as written. The same for every turn of one model and window.
+        from . import catalog, findtool, prompts
+        model = self.llm_dm_model
+        offer = catalog.offered(self._budget(self._endpoint_for(model)[0], model), self._tools_off())
+        guide = (OWNER_TOOL_GUIDE.replace(prompts.RECOMMEND, prompts.RECOMMEND_FOUND)
+                 if findtool.NAME in {t["function"]["name"] for t in offer.deferred} else OWNER_TOOL_GUIDE)
         # Static prefix first, the output protocol last in it; the turn context
         # closes on a line pointing back at it.
         static_block = (
@@ -204,7 +211,7 @@ class PromptBuilder:
             f"{persona_extra}"
             f"</persona>\n\n"
             f"{dm_style_guide(self.persona_style, self.reply_style)}\n\n"
-            f"{OWNER_TOOL_GUIDE}\n\n"
+            f"{guide}\n\n"
             f"{_OWN_CHAT_INPUT_RULES}\n\n"
             f"{dm_honest_disclosure(self.llm_dm_model)}"
         )
@@ -239,10 +246,12 @@ class PromptBuilder:
                                                       + blind_note + choices + gap + clock + "\n\n" * 4)
         # What it knows of the one person, kept in one store that every chat reads (person.py); none while paused
         # or in a 无痕对话. Its frame sends the model to search_past_chats for the rest where the turn offers it.
-        from . import catalog, pastchats
-        search = (not follow_up and self._searches_itself()
-                  and pastchats.NAME in {t["function"]["name"] for t in catalog.definitions(self._tools_off())})
-        memory_blocks = (self._person_block(last_user, left, search) if self.person_store.on and not private else "")
+        from . import catalog, memtool, pastchats
+        named = ({t["function"]["name"] for t in catalog.definitions(self._tools_off())}
+                 if not follow_up and self._searches_itself() else set())
+        search = pastchats.NAME in named
+        memory_blocks = (self._person_block(last_user, left, search, memtool.NAME in named)
+                         if self.person_store.on and not private else "")
         left -= context.text_tokens(memory_blocks)
         left += day.least
         day = day.fill(left)
