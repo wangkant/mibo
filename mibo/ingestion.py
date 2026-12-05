@@ -285,6 +285,21 @@ async def _bounded_result(response: httpx.Response, current: str, max_wire_bytes
     )
 
 
+# What may follow a redirect to another origin: Authorization, Cookie and any key header the caller set stay behind,
+# as httpx drops Authorization (Client._redirect_headers), requests does (Session.rebuild_auth) and the Fetch
+# standard does ("redirect" step: a cross-origin hop removes Authorization). Names are an allowlist, since a custom
+# key header has no fixed name. A hop that leaves https is a different origin, so it carries none either.
+_CROSS_ORIGIN_HEADERS = frozenset({"user-agent", "accept", "accept-language", "accept-encoding", "range"})
+
+
+def _origin(url: httpx.URL) -> tuple[str, str, int | None]:
+    return url.scheme, url.host, url.port
+
+
+def _without_credentials(headers: dict) -> dict:
+    return {k: v for k, v in headers.items() if k.lower() in _CROSS_ORIGIN_HEADERS}
+
+
 async def safe_fetch_url(
     url: str,
     *,
@@ -324,7 +339,10 @@ async def safe_fetch_url(
                     location = response.headers.get("location", "")
                     if not location:
                         return None
-                    current = str(httpx.URL(current).join(location))
+                    following = httpx.URL(current).join(location)
+                    if _origin(following) != _origin(httpx.URL(current)):
+                        request_headers = _without_credentials(request_headers)
+                    current = str(following)
                     continue
                 if response.status_code != 200 or not _type_allowed(
                         response, allowed_content_types, require_content_type):

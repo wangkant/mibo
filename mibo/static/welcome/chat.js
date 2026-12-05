@@ -78,7 +78,9 @@ window.paChat = (() => {
     const blobs = new Map();
     const parts = {};
 
-    const displayName = () => state?.name || ctx.name || words().someone;
+    // The agent whose own chat this is (sideagents.js), else none: its name stands for the character's here.
+    const agent = () => (main ? null : hooks.agent(id));
+    const displayName = () => agent()?.name || state?.name || ctx.name || words().someone;
     const say = (key, name = displayName()) => String(words()[key] ?? words().generic).replaceAll("{name}", name);
     const settingsButton = (className = "pa-btn pa-btn-secondary pa-btn-sm") =>
       button(className, say("settings"), () => ctx.go("setup/model"));
@@ -326,14 +328,17 @@ window.paChat = (() => {
 
     function renderText() {
       root.lang = paI18n.locale;
-      parts.greet.textContent = greeting();
+      // An agent's chat starts with its name and its instructions, and no ideas: it has a job of its own.
+      const own = agent();
+      root.classList.toggle("chat-agent", Boolean(own));
+      parts.greet.textContent = own ? own.name : greeting();
       // A plain chat needs no words of its own: the greeting and the ideas say it.
-      parts.emptyText.hidden = !main;
-      parts.emptyText.textContent = main ? say("emptyMain") : "";
+      parts.emptyText.hidden = !main && !own;
+      parts.emptyText.textContent = own ? own.task : main ? say("emptyMain") : "";
       // The main chat's ideas may point at its outings; a plain chat's do not.
       const icons = IDEA_ICONS[main ? "main" : "plain"];
       parts.ideas.replaceChildren(
-        ...words()[main ? "ideas" : "ideasPlain"].map((idea, index) => {
+        ...(own ? [] : words()[main ? "ideas" : "ideasPlain"]).map((idea, index) => {
           const chip = button("chat-idea", "", () => {
             parts.input.value = idea;
             grow();
@@ -1054,6 +1059,8 @@ window.paChat = (() => {
       title(text) {
         title = text;
       },
+      // Its agent was renamed or given other instructions (app.js): said again where they show.
+      retell: () => renderText(),
       // A suggestion or a goto may fill the box from outside.
       focus() {
         if (state?.configured) parts.input.focus();

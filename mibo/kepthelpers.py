@@ -6,11 +6,14 @@ person's yes to the app's question in the chat. It is never kept in a turn that 
 steered (crossing.steered), so a page cannot plant one. The turn's context lists the kept helpers (`context`) and,
 when the person's message is like ones they sent REPEATS - 1 times in the last DAYS days with no helper kept or
 declined for it, says so with those messages: the evidence the model may offer one on. The model offers it by
-calling keep_subagent, and the app asks them."""
+calling keep_subagent, and the app asks them. The same records are the agents in the app's sidebar (agentchats.py),
+which the person also makes, renames, edits and deletes there on the app's own page (`make`, `change`, `drop`)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import secrets
 import time
 from collections import Counter
 from datetime import datetime
@@ -22,8 +25,12 @@ from .textproc import _focus_tokens, _strip_web_desc
 
 FILE = "helpers.json"
 NAME = "keep_subagent"
-# [own choice] Helpers kept at most; the one used longest ago gives way.
+# [own choice] Helpers kept at most: kept by the model, the one used longest ago gives way; made on the page, the form
+# refuses one more.
 MOST = 20
+# [own choice] The longest name, and the longest standing instructions (a page or so).
+NAME_MAX = 40
+TASK_MAX = 2000
 # [own choice] A message and two like it within thirty days are a task they keep asking for; a past message is
 # like it at a cosine similarity of NEAR (`_alike`), and a declined offer is not made again for a like message
 # within the same days.
@@ -55,25 +62,36 @@ def _path(runtime: Path) -> Path:
 
 
 def load(runtime: Path) -> dict:
-    """{"kept": [{"name", "task", "reads_only", "asked", "at", "used"}], "declined": [{"name", "task", "asked", "at"}]}.
-    `asked` is the person's message of the turn it was offered in."""
+    """{"kept": [{"id", "name", "task", "reads_only", "asked", "at", "used"}], "declined": [{"name", "task", "asked",
+    "at"}]}. `asked` is the person's message of the turn it was offered in, "" for one made on the page. A helper kept
+    before helpers had ids is given one from when it was kept and its name, the same at every read until a save keeps
+    it."""
     try:
         data = json.loads(_path(runtime).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         data = {}
     data = data if isinstance(data, dict) else {}
-    return {"kept": [h for h in data.get("kept") or [] if isinstance(h, dict) and h.get("name")],
-            "declined": [d for d in data.get("declined") or [] if isinstance(d, dict)]}
+    kept = [h for h in data.get("kept") or [] if isinstance(h, dict) and h.get("name")]
+    for helper in kept:
+        helper.setdefault("id", hashlib.sha256(f"{helper.get('at')}:{helper['name']}".encode()).hexdigest()[:16])
+    return {"kept": kept, "declined": [d for d in data.get("declined") or [] if isinstance(d, dict)]}
 
 
 def _save(runtime: Path, data: dict) -> None:
     atomic_write_text(_path(runtime), json.dumps(data, ensure_ascii=False))
 
 
+def _key(name: str) -> str:
+    return " ".join(name.split()).casefold()
+
+
 def named(runtime: Path, name: str) -> dict | None:
     """The kept helper of that name, its case and spacing aside."""
-    key = " ".join(name.split()).casefold()
-    return next((h for h in load(runtime)["kept"] if " ".join(h["name"].split()).casefold() == key), None)
+    return next((h for h in load(runtime)["kept"] if _key(h["name"]) == _key(name)), None)
+
+
+def by_id(runtime: Path, ident: str) -> dict | None:
+    return next((h for h in load(runtime)["kept"] if h["id"] == ident), None)
 
 
 def used(runtime: Path, name: str, now: float) -> None:
@@ -82,6 +100,56 @@ def used(runtime: Path, name: str, now: float) -> None:
         if helper["name"] == name:
             helper["used"] = now
     _save(runtime, data)
+
+
+def _written(data: dict, name: str, task: str, own: dict | None = None) -> tuple[str, str]:
+    """A name and standing instructions as the page's form gave them, as kept: the name on one line, the instructions
+    with their lines. A ValueError with the page's code for an empty or overlong one, or a name another helper has,
+    its case and spacing aside."""
+    name = " ".join(str(name or "").split())
+    task = "\n".join(line.rstrip() for line in str(task or "").strip().splitlines())
+    if not name:
+        raise ValueError("agent_name_required")
+    if len(name) > NAME_MAX:
+        raise ValueError("agent_name_long")
+    if any(h is not own and _key(h["name"]) == _key(name) for h in data["kept"]):
+        raise ValueError("agent_name_taken")
+    if not task:
+        raise ValueError("agent_task_required")
+    if len(task) > TASK_MAX:
+        raise ValueError("agent_task_long")
+    return name, task
+
+
+def make(runtime: Path, name: str, task: str, reads_only: bool, now: float) -> dict:
+    """A helper made on the app's own page: the person wrote it there, so it is kept as written with no question."""
+    data = load(runtime)
+    if len(data["kept"]) >= MOST:
+        raise ValueError("agent_too_many")
+    name, task = _written(data, name, task)
+    helper = {"id": secrets.token_hex(8), "name": name, "task": task, "reads_only": reads_only is True, "asked": "",
+              "at": now, "used": now}
+    _save(runtime, {**data, "kept": [*data["kept"], helper]})
+    return helper
+
+
+def change(runtime: Path, ident: str, name: str | None = None, task: str | None = None,
+           reads_only: bool | None = None) -> dict:
+    """A helper renamed, given other instructions or switched to reading only, on the app's own page."""
+    data = load(runtime)
+    helper = next((h for h in data["kept"] if h["id"] == ident), None)
+    if helper is None:
+        raise ValueError("agent_gone")
+    name, task = _written(data, helper["name"] if name is None else name, helper["task"] if task is None else task,
+                          helper)
+    helper.update(name=name, task=task, **({} if reads_only is None else {"reads_only": reads_only is True}))
+    _save(runtime, data)
+    return helper
+
+
+def drop(runtime: Path, ident: str) -> None:
+    data = load(runtime)
+    _save(runtime, {**data, "kept": [h for h in data["kept"] if h["id"] != ident]})
 
 
 def _alike(said: str, texts: list[str], lang: str) -> list[int]:
@@ -145,7 +213,7 @@ def _card(name: str, task: str) -> dict:
 async def use(agent, args: dict, lookups) -> str:
     """keep_subagent: a helper kept on their yes, or forgotten; what the model reads of it."""
     runtime = agent.memory_file.parent
-    name = " ".join(str(args.get("name") or "").split())[:40]
+    name = " ".join(str(args.get("name") or "").split())[:NAME_MAX]
     if not name:
         return "Error: give the helper's name."
     data = load(runtime)
@@ -155,7 +223,7 @@ async def use(agent, args: dict, lookups) -> str:
             return f"(no helper is kept by the name \"{name}\")"
         _save(runtime, {**data, "kept": left})
         return f"(forgotten: the helper \"{name}\")"
-    task = " ".join(str(args.get("task") or "").split())[:2000]
+    task = " ".join(str(args.get("task") or "").split())[:TASK_MAX]
     if not task:
         return "Error: give its standing instructions in task."
     if crossing.steered(lookups.crossing.summary()):
@@ -171,9 +239,12 @@ async def use(agent, args: dict, lookups) -> str:
         data["declined"] = [*data["declined"], {"name": name, "task": task, "asked": asked, "at": now}][-MOST:]
         _save(runtime, data)
         return "(not kept: they said no; it is not offered again for a like task this month)"
-    kept = [h for h in data["kept"] if h["name"] != name]
-    kept.append({"name": name, "task": task, "reads_only": args.get("reads_only") is True, "asked": asked,
-                 "at": now, "used": now})
+    # Kept again under its name, it keeps its id and its place, and with them its chat in the sidebar (agentchats.py).
+    same = next((h for h in data["kept"] if _key(h["name"]) == _key(name)), None)
+    kept = [h for h in data["kept"] if h is not same]
+    kept.append({"id": same["id"] if same else secrets.token_hex(8), "name": name, "task": task,
+                 "reads_only": args.get("reads_only") is True, "asked": asked, "at": same["at"] if same else now,
+                 "used": now})
     kept.sort(key=lambda h: -float(h.get("used") or 0))
     _save(runtime, {**data, "kept": kept[:MOST]})
     return f"(kept: the helper \"{name}\"; start it with subagent and this name)"

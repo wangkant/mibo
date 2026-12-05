@@ -13,6 +13,7 @@ from datetime import datetime
 
 from . import (
     abilities,
+    agentchats,
     catalog,
     channels,
     context,
@@ -750,6 +751,9 @@ class DirectMessages:
             abilities.note_problem(self, "window_small", self._endpoint_for(self.llm_dm_model)[0])
             raise ValueError("the model's window cannot hold the chat's system prompt and tools")
         system, plan, ratio = setup.system, setup.plan, setup.ratio
+        # In the chat of an agent of theirs, its standing instructions after the system prompt (agentchats.py).
+        agent = agentchats.of(self.memory_file.parent, pkey)
+        system += agentchats.instructions(agent)
         if not follow_up:
             self._cut_message(history, plan, ratio)
         prompt = self._build_dm_prompt(history, room=plan.turn / ratio, window=plan.window, pkey=pkey,
@@ -760,6 +764,8 @@ class DirectMessages:
         lookups = None if follow_up else chat_lookups.get()
         if lookups is not None:
             lookups.lean = "tools" in setup.cut
+            # An agent that only reads takes a reading helper's tools (subagent.py) for the whole turn.
+            lookups.reads_only = bool(agent and agent.get("reads_only"))
         messages = prompt.messages_with_context(prompt.messages)
         if pictures:
             # As many of the turn's pictures as the request still holds beside its words, taken evenly: a video's

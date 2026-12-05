@@ -27,6 +27,16 @@ PAGE_PLATFORM = "browser"
 PRIVATE_CHAT = "incognito-"
 
 
+#: How the conversation of an agent's own chat of the page starts, the agent's id after it (agentchats.py).
+AGENT_CHAT = "agent-"
+
+
+def agent_of(key: str) -> str:
+    """The id of the agent whose own chat this conversation, its user id or its key is; "" for any other."""
+    last = str(key or "").rsplit(":", 1)[-1]
+    return last[len(AGENT_CHAT):] if last.startswith(AGENT_CHAT) else ""
+
+
 def private_chat(key: str) -> bool:
     """Is this conversation, its user id or its key a 无痕对话: never logged, kept on disk or folded."""
     return str(key or "").rsplit(":", 1)[-1].startswith(PRIVATE_CHAT)

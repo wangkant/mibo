@@ -1,0 +1,143 @@
+/* ---- The agents of theirs under the character's card (sideagents.js): a row each, as the chats below have, its
+   initial in a small square, and the row that makes one; its form beside the sidebar; its chat's empty start. */
+.side-agents .side-group-label {
+  margin-top: var(--pa-s6);
+}
+.side-agent-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: calc(-1 * var(--pa-s1));
+  border-radius: var(--pa-r-xs);
+  background: var(--pa-n150);
+  color: var(--pa-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+.side-chat.active .side-agent-mark {
+  background: var(--pa-n100);
+}
+.side-agent-new {
+  color: var(--pa-muted);
+}
+.side-agent-new .side-agent-mark {
+  background: none;
+  color: var(--pa-muted);
+}
+.side-agent-new .side-agent-mark svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+.side-agent-new:hover,
+.side-agent-new:hover .side-agent-mark {
+  color: var(--pa-ink);
+}
+.side-agent-new.active {
+  background: var(--pa-side-hover);
+  color: var(--pa-ink);
+}
+.side-agent-new:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A new agent, its name or its instructions: a small form on the page beside the sidebar, over everything. */
+.agent-form {
+  position: fixed;
+  z-index: 40;
+  width: min(340px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: var(--pa-s3);
+  margin: 0;
+  padding: var(--pa-s4);
+  border: 1px solid var(--pa-line);
+  border-radius: var(--pa-r-lg);
+  background: var(--pa-surface);
+  box-shadow: var(--pa-shadow-pop);
+  animation: side-menu-in var(--pa-t-fast) var(--pa-ease);
+}
+.agent-form[hidden] {
+  display: none;
+}
+.agent-form-title {
+  margin: 0;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-lg);
+  font-weight: 650;
+  line-height: var(--pa-lh-tight);
+}
+.agent-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--pa-text);
+  font-size: var(--pa-fs-sm);
+  font-weight: 500;
+}
+.agent-field[hidden] {
+  display: none;
+}
+.agent-field textarea.pa-input {
+  min-height: 112px;
+  max-height: 40vh;
+  font-weight: 400;
+}
+.agent-field .pa-input {
+  font-weight: 400;
+}
+.agent-hint {
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  font-weight: 400;
+  line-height: 18px;
+}
+.agent-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--pa-s3);
+  cursor: pointer;
+}
+.agent-switch[hidden] {
+  display: none;
+}
+.agent-switch-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--pa-text);
+  font-size: var(--pa-fs-sm);
+  font-weight: 500;
+}
+.agent-error {
+  margin: 0;
+  color: var(--pa-error);
+  font-size: var(--pa-fs-sm);
+}
+.agent-error[hidden] {
+  display: none;
+}
+.agent-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--pa-s2);
+  margin-top: var(--pa-s1);
+}
+
+/* An agent's chat before its first message: its initial, its name and its instructions in place of the greeting. */
+.chat-agent .chat-hello p {
+  display: -webkit-box;
+  max-width: 520px;
+  margin-inline: auto;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: pre-line;
+}

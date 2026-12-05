@@ -87,7 +87,7 @@ The interface ships in ten languages: English, 简体中文, 繁體中文, 日�
 
 - Catalogs: `mibo/locales/<code>.json`, in i18next's JSON layout. `tools/locale_gaps.py` lists what a catalog lacks; `tests/parts/catalogs/test_locales.py` fails on a gap.
 - Chinese interface text is written, formal Chinese. `tools/copy_check.py` lists spoken forms; a line that is the character's or the person's own words carries a `copy: voice` comment.
-- Documents: `README.md`, `README.zh-CN.md`, `docs/readme/README.<code>.md` and `docs/DISCLAIMER[.<code>].md`. English is the source; a change of fact goes into every translation.
+- Documents: `README.md`, `README.zh-CN.md`, and `docs/readme/README.<code>.md`, each with its own Disclaimer section. English is the source; a change of fact goes into every translation.
 
 ## Style
 

@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 768" role="img" aria-label="Navigateur intégré, Autres programmes, Fichiers et commandes, Web, Tâches planifiées, Agents, Compétences et MCP, Recommandations, Un personnage, Mémoire, Votre modèle, Dix langues">
+<defs><linearGradient id="ground" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7f8fa"/><stop offset="1" stop-color="#eceef2"/></linearGradient><filter id="lift" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#0f172a" flood-opacity=".06"/></filter></defs>
+<rect width="1200" height="768" rx="24" fill="url(#ground)"/>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+<text x="44" y="60" font-size="16" font-weight="600" fill="#6b7280" letter-spacing="1.4">FAIT LE TRAVAIL</text>
+<g transform="translate(40 80)">
+<rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
+<rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
+<g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18"/><circle cx="6.2" cy="6.5" r=".6" fill="currentColor"/><circle cx="8.6" cy="6.5" r=".6" fill="currentColor"/></g>
+<text x="82" y="54" font-size="22" font-weight="600" fill="#111827">Navigateur intégré</text>
+<text x="336" y="53" font-size="13" text-anchor="end" fill="#9ca3af" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">Windows</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Onglets à côté du chat ; il clique,</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">saisit et téléverse.</text>
+</g>
+<g transform="translate(40 246)">
+<rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
+<rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
+<g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="13" height="11" rx="2"/><path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h10A1.5 1.5 0 0 1 21 5.5v8a1.5 1.5 0 0 1-1.5 1.5H16"/></g>
+<text x="82" y="54" font-size="20" font-weight="600" fill="#111827">Autres programmes</text>
+<text x="336" y="53" font-size="13" text-anchor="end" fill="#9ca3af" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">Windows</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Pilote les fenêtres d'autres</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">applications via UI Automation.</text>
+</g>
+<g transform="translate(40 412)">
+<rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
+<rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
+<g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 10l3 2.5L7 15M12.5 15H17"/></g>
+<text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Fichiers et commandes</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Travaille dans vos dossiers ;</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">chaque tour est annulable.</text>
+</g>
+<g transform="translate(40 578)">
+<rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
+<rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
+<g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></g>
+<text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Web</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Lit des pages et cherche sur le</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">web, sans clé.</text>
+</g>
+<text x="424" y="60" font-size="16" font-weight="600" fill="#6b7280" letter-spacing="1.4">AGIT SEUL</text>
+<g transform="translate(420 80)">
+<rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
+<rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
+<g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></g>
+<text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Tâches planifiées</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Rappels, tâches et vérifications à</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">intervalle régulier.</text>
+</g>
+<g transform="translate(420 246)">
+<rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
+<rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
+<g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.9-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9.5" r="2.4"/><path d="M16.6 14.2c2.2.2 3.6 1.8 4 4.3"/></g>
+<text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Agents</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Assistants nommés, avec consignes</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">et conversations propres.</text>
+</g>
+<g transform="translate(420 412)">
+<rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
+<rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
+<g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></g>
+<text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Compétences et MCP</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Compétences SKILL.md et</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">serveurs MCP de marchés choisis.</text>
+</g>
+<g transform="translate(420 578)">
+<rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
+<rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
+<g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></g>
+<text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Recommandations</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Une trouvaille à la fois, de sources</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">publiques, avec sa raison.</text>
+</g>
+<text x="804" y="60" font-size="16" font-weight="600" fill="#6b7280" letter-spacing="1.4">FAIT POUR VOUS</text>
+<g transform="translate(800 80)">
+<rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
+<rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
+<g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.6 14.4c.9 1.2 2 1.8 3.4 1.8s2.5-.6 3.4-1.8"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></g>
+<text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Un personnage</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Nom et apparence ; sous Windows,</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">aussi sur le bureau.</text>
+</g>
+<g transform="translate(800 246)">
+<rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
+<rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
+<g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h10a1 1 0 0 1 1 1V20l-6-3.6L6 20V4.5a1 1 0 0 1 1-1z"/></g>
+<text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Mémoire</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Faits et projets datés sur vous,</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">modifiés ou oubliés sur demande.</text>
+</g>
+<g transform="translate(800 412)">
+<rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
+<rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
+<g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></g>
+<text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Votre modèle</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Tout service compatible OpenAI, ou</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">Ollama et LM Studio.</text>
+</g>
+<g transform="translate(800 578)">
+<rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
+<rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
+<g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4 3.5V16H5.5A1.5 1.5 0 0 1 4 14.5z"/><path d="M8 8.5h8M8 11.5h5"/></g>
+<text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Dix langues</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Toute l'interface en dix langues.</text>
+</g>
+</g></svg>

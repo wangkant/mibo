@@ -63,18 +63,21 @@ def _arguments(base: str, kind: str) -> str:
 # WScript.Shell saves and reads only a path the system code page can spell, so
 # a link under a profile outside it goes through Public (or Windows\Temp). A
 # file put there directly is open to every local account, and a link moved on
-# keeps that, so it goes in a new folder that only this user can open, with
+# keeps that, so it goes in a new folder (under whichever of the two takes one) that only this user can open, with
 # that access set when the folder is created.
 _PRIVATE_FOLDER = "\n".join([
     "function Private-Folder {",
-    "  $base = $env:PUBLIC; if (-not $base) { $base = Join-Path $env:SystemRoot 'Temp' }",
     "  $acl = New-Object Security.AccessControl.DirectorySecurity",
     "  $acl.SetAccessRuleProtection($true, $false)",
     "  $me = [Security.Principal.WindowsIdentity]::GetCurrent().User",
     "  $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule("
     "$me, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))",
-    "  $path = Join-Path $base ('mibo-' + [Guid]::NewGuid().ToString('N'))",
-    "  [IO.Directory]::CreateDirectory($path, $acl).FullName",
+    "  foreach ($base in @($env:PUBLIC, (Join-Path $env:SystemRoot 'Temp'))) {",
+    "    if (-not $base) { continue }",
+    "    $path = Join-Path $base ('mibo-' + [Guid]::NewGuid().ToString('N'))",
+    "    try { return [IO.Directory]::CreateDirectory($path, $acl).FullName } catch { $failure = $_ }",
+    "  }",
+    "  throw $failure",
     "}"])
 
 
@@ -108,7 +111,7 @@ def script(home: Path, *, remove: bool = False, folders: list[Path] | None = Non
         "  try { Save-Link $final } catch {",
         "    $staging = Private-Folder; $staged = Join-Path $staging 'Mibo.lnk'",
         "    try { Save-Link $staged; Move-Item -LiteralPath $staged -Destination $final -Force }",
-        "    finally { Remove-Item -LiteralPath $staging -Recurse -Force }",
+        "    finally { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue }",
         "  }",
         "}"])
 
@@ -161,7 +164,7 @@ def status(home: Path) -> dict[str, str]:
         "    try {",
         "      $link = $shell.CreateShortcut($read)",
         "      $found += [pscustomobject]@{kind = $pair[0]; target = $link.TargetPath; arguments = $link.Arguments}",
-        "    } finally { if ($staging) { Remove-Item -LiteralPath $staging -Recurse -Force } }",
+        "    } finally { if ($staging) { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue } }",
         "  }",
         "}",
         "ConvertTo-Json -InputObject @($found) -Compress"])

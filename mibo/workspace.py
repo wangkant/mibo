@@ -13,7 +13,21 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, channels, db, given, langs, life, recommend, settingsfile, setupform, taste, turns, updates
+from . import (
+    __version__,
+    agentchats,
+    channels,
+    db,
+    given,
+    langs,
+    life,
+    recommend,
+    settingsfile,
+    setupform,
+    taste,
+    turns,
+    updates,
+)
 from . import setup_wizard as sw
 from .character import PERSON_ACTIONS, Character, NotReady
 from .chatfinds import ChatFinds
@@ -316,18 +330,28 @@ class Workspace(ChatFinds):
     def _append(self, entries: list[dict], chat: PageChat | None = None) -> list[dict]:
         return (chat or self._main).append(entries)
 
+    def helpers_folder(self) -> Path:
+        """Where the kept helpers are, the agents of the sidebar (kepthelpers.py): beside the character's memory file,
+        in the runtime folder before the character is running."""
+        agent = self.character.agent
+        return agent.memory_file.parent if agent is not None else self._runtime()
+
     def chats(self) -> dict:
-        """The main chat and the plain chats, the latest first."""
+        """The main chat, the plain chats, the latest first, and the agents with their own chats (agentchats.py)."""
         main = self._main
-        listed = sorted(self._chats.values(), key=lambda c: datetime.fromisoformat(c.at), reverse=True)
+        agents = agentchats.listed(self.helpers_folder(), self._chats.values())
+        own = {agent["chat"] for agent in agents}
+        listed = sorted((c for c in self._chats.values() if c.id not in own),
+                        key=lambda c: datetime.fromisoformat(c.at), reverse=True)
         return {"main": {"id": MAIN_CHAT, "name": self.config().get("PERSONA_NAME", "").strip(),
                          "last": main.history[-1]["seq"] if main.history else 0},
-                "chats": [chat.listed() for chat in listed]}
+                "chats": [chat.listed() for chat in listed], "agents": agents}
 
     async def new_chat(self, private: bool = False) -> dict:
         """A new plain chat, or with `private` a 无痕对话; one of that kind not written in yet is given again."""
         async with self._chat_lock:
-            blank = next((c for c in self._chats.values() if not c.history and c.private == private), None)
+            blank = next((c for c in self._chats.values() if not c.history and c.private == private
+                          and not channels.agent_of(c.conversation)), None)
             if blank is not None:
                 return blank.listed()
             ident = secrets.token_hex(8)
@@ -337,6 +361,18 @@ class Workspace(ChatFinds):
             chat.at = now_iso()
             self._chats[ident] = chat
             self._save_chat(chat)
+            return chat.listed()
+
+    async def agent_chat(self, ident: str) -> dict:
+        """The own chat of the agent `ident` (agentchats.py), made the first time it is opened."""
+        async with self._chat_lock:
+            chat = next((c for c in self._chats.values() if channels.agent_of(c.conversation) == ident), None)
+            if chat is None:
+                chat = PageChat(self.db, secrets.token_hex(8))
+                chat.conversation = channels.AGENT_CHAT + ident
+                chat.at = now_iso()
+                self._chats[chat.id] = chat
+                self._save_chat(chat)
             return chat.listed()
 
     async def rename_chat(self, payload: dict) -> dict:

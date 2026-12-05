@@ -3,7 +3,8 @@
 // and the window's own bar. At the top of the sidebar is the character's main chat, the one chat
 // with it, where it also brings what it found; under it, newest first, the plain chats earlier
 // versions made (kept, opened and written in as before) and the 无痕对话 of this run. No new plain
-// chat is made: a 无痕对话 is the only other chat, started from the composer's "+" (plus.js).
+// chat is made: a 无痕对话 is the only other chat, started from the composer's "+" (plus.js). Above those chats,
+// the agents of theirs, each with a chat of its own (sideagents.js).
 // chat.js draws the chats, setup.js Settings, faces.js the character's figure and sidechats.js the
 // list under the main chat; onboard.js, when present, takes the whole window on the first run.
 (() => {
@@ -40,9 +41,10 @@
       headers: {
         "Content-Type": raw ? "application/octet-stream" : "application/json",
         ...authHeaders(),
-        // Settings › Privacy & security widens what the character may do, and About starts an update, only from this
-        // window's own page.
-        ...(frameKey && (path === "window" || path === "shell" || path === "programs" || path === "runtime/update")
+        // Settings › Privacy & security widens what the character may do, About starts an update, and an agent's
+        // instructions are written, only from this window's own page.
+        ...(frameKey && (path === "window" || path === "shell" || path === "programs" || path === "runtime/update"
+          || path === "agents" || path.startsWith("agents/"))
           ? { "X-Mibo-Window": frameKey } : {}),
       },
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
@@ -100,6 +102,8 @@
   // The main chat as the list says it, the plain chats newest first, and the newest main message seen here.
   let main = { id: MAIN, name: "", last: 0 };
   let chats = [];
+  // The agents of theirs, each with the id of its own chat once it was opened (agentchats.py).
+  let agents = [];
   let listed = false;
   let read = Number(stored("mibo-main-read")) || 0;
   const say = (key) => paI18n.t(`app.${key}`);
@@ -113,6 +117,15 @@
     reload: () => loadChats(),
     rerender: () => renderSide(),
   });
+  const sideAgents = window.paSideAgents({
+    api,
+    confirm: confirmBox,
+    agents: () => agents,
+    open: (id) => openChat(id),
+    reload: () => loadChats(),
+  });
+  const agentOf = (chat) => agents.find((agent) => agent.chat && agent.chat === chat) || null;
+  const known = (id) => chats.some((chat) => chat.id === id) || Boolean(agentOf(id));
 
   const ctx = {
     api,
@@ -175,6 +188,8 @@
   // ---- Pages
   // What a chat view tells the shell: what it has shown, a new title, a chat gone elsewhere.
   const hooks = {
+    // The agent whose own chat `id` is, else null: its name and instructions in the chat (chat.js).
+    agent: (id) => agentOf(id),
     seen(id, seq) {
       if (id !== MAIN || seq <= read) return;
       read = seq;
@@ -217,7 +232,7 @@
 
   function openChat(id, then) {
     // A plain chat the list no longer has (deleted in another window) opens the main chat instead.
-    if (id !== MAIN && listed && !chats.some((chat) => chat.id === id)) id = MAIN;
+    if (id !== MAIN && listed && !known(id)) id = MAIN;
     // Back from Settings: what was connected there shows on the sidebar.
     if (current?.page === "setup")
       api("state")
@@ -324,16 +339,22 @@
   const liveState = () => (!now ? "off" : now.state === "asleep" ? "asleep" : "on");
 
   async function loadChats() {
+    const told = new Map(agents.map((agent) => [agent.chat, JSON.stringify([agent.name, agent.task])]));
     try {
       const value = await api("chats");
       main = value.main;
       chats = value.chats;
+      agents = value.agents;
       listed = true;
     } catch {
       // The list stays as it was; the next look tries again.
       return;
     }
-    for (const id of [...views.keys()]) if (id !== MAIN && !chats.some((chat) => chat.id === id)) forget(id);
+    for (const id of [...views.keys()]) if (id !== MAIN && !known(id)) forget(id);
+    // An agent renamed or given other instructions: its open chat says them again.
+    for (const agent of agents)
+      if (told.has(agent.chat) && told.get(agent.chat) !== JSON.stringify([agent.name, agent.task]))
+        views.get(agent.chat)?.retell();
     renderSide();
   }
 
@@ -371,6 +392,7 @@
     mainButton.dataset.tip = mainName();
     $("side-settings").classList.toggle("active", current?.page === "setup");
 
+    sideAgents.draw(open);
     sideChats.draw(open);
     renderTitle();
     for (const [id, view] of views) if (id !== MAIN) view.title(chats.find((chat) => chat.id === id)?.title || "");
@@ -384,19 +406,27 @@
     const bar = $("page-title");
     if (bar.querySelector("input")) return;
     const chat = current?.page === "chat" && current.chat !== MAIN ? chats.find((one) => one.id === current.chat) : null;
-    if (!chat) return bar.replaceChildren();
+    // An agent's chat is named by the agent, renamed in its form (sideagents.js).
+    const agent = current?.page === "chat" ? agentOf(current.chat) : null;
+    if (!chat && !agent) return bar.replaceChildren();
     let name = bar.querySelector(".titlebar-title");
     if (!name) {
       name = document.createElement("button");
       name.type = "button";
       name.className = "titlebar-title";
       name.innerHTML = `<span></span>${PENCIL}`;
-      name.addEventListener("click", () => sideChats.rename(current.chat, "bar"));
+      name.addEventListener("click", () => {
+        const own = agentOf(current.chat);
+        if (own) sideAgents.rename(own.id, name);
+        else sideChats.rename(current.chat, "bar");
+      });
       bar.replaceChildren(name);
     }
-    name.querySelector("span").textContent = sideChats.titleOf(chat);
-    name.title = say("renameChat");
-    name.setAttribute("aria-label", `${sideChats.titleOf(chat)} · ${say("renameChat")}`);
+    const shown = agent ? agent.name : sideChats.titleOf(chat);
+    const how = agent ? paI18n.t("agents.renameTitle") : say("renameChat");
+    name.querySelector("span").textContent = shown;
+    name.title = how;
+    name.setAttribute("aria-label", `${shown} · ${how}`);
   }
 
   // One question in the middle of the window before something that cannot be undone: true on its yes. With
@@ -487,6 +517,7 @@
     if (!document.body.classList.contains("side-open")) return;
     document.body.classList.remove("side-open");
     sideChats.closeMenu();
+    sideAgents.close();
     renderSideState();
     if (focusBack) $("side-toggle").focus();
   }
@@ -516,13 +547,14 @@
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       if (sideChats.menuOpen()) sideChats.closeMenu(true);
+      else if (sideAgents.open()) sideAgents.close(true);
       else closeDrawer(true);
       return;
     }
     // A key typed while nothing takes text goes into the open chat's box, as chat apps have it.
     const typed = event.key.trim().length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing;
     const field = event.target.closest?.("input, textarea, select, [contenteditable]");
-    if (typed && !field && !sideChats.menuOpen() && ready && current?.page === "chat" && !document.body.classList.contains("side-open"))
+    if (typed && !field && !sideChats.menuOpen() && !sideAgents.open() && ready && current?.page === "chat" && !document.body.classList.contains("side-open"))
       views.get(current.chat)?.focus();
   });
 

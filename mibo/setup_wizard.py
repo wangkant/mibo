@@ -537,12 +537,26 @@ def _is_loopback(url: str) -> bool:
     return (urllib.parse.urlsplit(url).hostname or "").lower() in ("localhost", "127.0.0.1", "::1")
 
 
+class _SameOrigin(urllib.request.HTTPRedirectHandler):
+    """A key probe follows a redirect only within the endpoint's origin, or from http to https on the same host
+    (what httpx's own redirect handling treats as staying put): urllib copies Authorization to wherever Location
+    points, where requests and httpx drop it across origins. Elsewhere the answer is the 3xx itself."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
+        stays = (old.scheme, old.hostname, old.port) == (new.scheme, new.hostname, new.port) or (
+            old.scheme == "http" and new.scheme == "https" and old.hostname == new.hostname
+            and old.port in (None, 80) and new.port in (None, 443))
+        return super().redirect_request(req, fp, code, msg, headers, newurl) if stays else None
+
+
 def _post(url: str, api_key: str, payload: dict, timeout: float) -> tuple[int, str]:
     request = urllib.request.Request(
         url, data=json.dumps(payload).encode("utf-8"), method="POST",
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
     # A loopback server (Ollama, a test server) must not go through a proxy.
     handlers = [urllib.request.ProxyHandler({})] if _is_loopback(url) else []
+    handlers.append(_SameOrigin())
     opener = urllib.request.build_opener(*handlers)
     try:
         with opener.open(request, timeout=timeout) as response:

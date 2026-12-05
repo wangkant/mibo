@@ -112,9 +112,31 @@ ELECTRON = {"title": "Electron", "version": "44.11.5", "source": "github.com/ele
 COMMANDS = {"npx": "node", "npm": "node", "node": "node", "uvx": "uv", "uv": "uv"}
 
 
+def _machine() -> str:
+    """The CPU architecture as the OS reports it. platform.machine() reads the PROCESSOR_ARCHITECTURE variable on
+    Windows and is empty where that is missing, so Windows is then asked through IsWow64Process2, which names the
+    native machine even for an emulated process."""
+    machine = platform.machine().lower()
+    if machine or sys.platform != "win32":
+        return machine
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.IsWow64Process2.argtypes = [wintypes.HANDLE, ctypes.POINTER(ctypes.c_ushort),
+                                       ctypes.POINTER(ctypes.c_ushort)]
+    process, native = ctypes.c_ushort(), ctypes.c_ushort()
+    try:
+        kernel.IsWow64Process2(kernel.GetCurrentProcess(), ctypes.byref(process), ctypes.byref(native))
+    except (AttributeError, OSError):
+        return ""
+    # IMAGE_FILE_MACHINE_AMD64, _ARM64
+    return {0x8664: "amd64", 0xAA64: "arm64"}.get(native.value, "")
+
+
 def _build(name: str):
     system = {"win32": "windows", "darwin": "darwin"}.get(sys.platform, "linux")
-    machine = platform.machine().lower()
+    machine = _machine()
     machine = "arm64" if machine in ("arm64", "aarch64") else "x64" if machine in ("amd64", "x86_64") else machine
     return (ELECTRON if name == "electron" else RELEASES[name])["builds"].get((system, machine))
 
@@ -239,7 +261,7 @@ def _unpack(data: bytes, url: str, into: Path) -> None:
 async def install(home: Path, name: str) -> None:
     """Fetches, checks and unpacks one runtime; ValueError with the page's code when it could not."""
     from .ingestion import safe_fetch_url
-    where = {url: (sha256, size) for url, sha256, size in _build(name)}
+    where = {url: (sha256, size) for url, sha256, size in _build(name) or ()}
     got, wrong = None, False
     for url in await reach.order(reach.runtime_of(home), list(where)):
         sha256, size = where[url]

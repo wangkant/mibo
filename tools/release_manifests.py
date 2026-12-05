@@ -3,7 +3,7 @@
     python tools/release_manifests.py 0.4.1 --sums SHA256SUMS.txt --out manifests/
 
 It writes, under --out:
-    scoop/mibo.json                      a Scoop bucket's manifest (the Windows zip)
+    scoop/mibo.json                      a Scoop bucket's manifest (the Windows installer, unpacked by Scoop)
     homebrew/Casks/mibo.rb               a Homebrew tap's cask (the macOS disk image)
     winget/manifests/w/wangkant/Mibo/<version>/   the three files winget-pkgs takes (the Windows installer)
 
@@ -37,7 +37,9 @@ def sums(text: str) -> dict[str, str]:
 
 
 def scoop(version: str, digest: str) -> str:
-    asset = f"{REPO}/releases/download/v$version/mibo-$version-windows-x64.zip"
+    # A release carries only the installers: Scoop unpacks an Inno Setup one itself ("innosetup": true, its
+    # manifest format), so the program is installed without running setup.
+    asset = f"{REPO}/releases/download/v$version/mibo-$version-setup.exe"
     return json.dumps({
         "version": version,
         "description": SHORT,
@@ -45,7 +47,7 @@ def scoop(version: str, digest: str) -> str:
         "license": {"identifier": LICENSE, "url": f"{REPO}/blob/main/LICENSE"},
         "notes": "Mibo is not signed yet: the first start may show Windows SmartScreen (More info > Run anyway).",
         "architecture": {"64bit": {"url": asset.replace("$version", version), "hash": digest}},
-        "extract_dir": "mibo",
+        "innosetup": True,
         "bin": "mibo.exe",
         "shortcuts": [["mibo.exe", "Mibo"]],
         "checkver": {"github": REPO},
@@ -105,14 +107,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     version = args.version.lstrip("v")
     found = sums(Path(args.sums).read_text(encoding="utf-8"))
-    names = {"zip": f"mibo-{version}-windows-x64.zip", "dmg": f"mibo-{version}-macos-arm64.dmg",
-             "setup": f"mibo-{version}-setup.exe"}
+    names = {"dmg": f"mibo-{version}-macos-arm64.dmg", "setup": f"mibo-{version}-setup.exe"}
     missing = [name for name in names.values() if name not in found]
     if missing:
         print(f"SHA256SUMS has no line for: {', '.join(missing)}", file=sys.stderr)
         return 1
     out = Path(args.out)
-    files = {out / "scoop" / "mibo.json": scoop(version, found[names["zip"]]),
+    files = {out / "scoop" / "mibo.json": scoop(version, found[names["setup"]]),
              out / "homebrew" / "Casks" / "mibo.rb": cask(version, found[names["dmg"]])}
     folder = out / "winget" / "manifests" / "w" / "wangkant" / "Mibo" / version
     files.update({folder / name: text for name, text in winget(version, found[names["setup"]]).items()})

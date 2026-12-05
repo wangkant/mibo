@@ -15,7 +15,8 @@ from .workspace import Workspace
 
 # The page's own files, served by name.
 PAGE_ASSETS = ("i18n.js", "app.js", "app.css", "chat.js", "chat.css", "signin.css",
-               "onboard.js", "onboard.css", "setup.js", "setup.css", "faces.js", "sidechats.js", "browserun.js",
+               "onboard.js", "onboard.css", "setup.js", "setup.css", "faces.js", "sidechats.js", "sideagents.js",
+               "agents.css", "browserun.js",
                "pet.js", "petclips.js", "petwalk.js", "petpaint.js", "petlife.js", "petbring.js", "pethand.js",
                "petpointer.js", "pet.css", "card.js", "card.css", "characters.js", "characters.css",
                "browse.js", "browsetabs.js", "browsemenu.js", "browsestrip.js", "browse.css", "plus.js", "plus.css",

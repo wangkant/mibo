@@ -65,3 +65,21 @@ def test_removing_absent_shortcuts_succeeds_and_a_failed_removal_says_so(tmp_pat
     (stuck / shortcut.LINK).mkdir(parents=True)
     (stuck / shortcut.LINK / "keep.txt").write_text("x", encoding="utf-8")
     assert shortcut.run(shortcut.script(tmp_path, remove=True, folders=[stuck])) != ""
+
+
+@on_windows
+def test_a_public_folder_that_cannot_be_written_does_not_stop_a_link_in_a_folder_no_code_page_spells(
+        tmp_path: Path, monkeypatch) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    folder = tmp_path / "Desktop 桌面 바탕 デスク"
+    folder.mkdir()
+    monkeypatch.setenv("PUBLIC", str(tmp_path / "missing" / "public"))
+    assert shortcut.run(shortcut.script(home, folders=[folder])) == ""
+    assert (folder / shortcut.LINK).is_file()
+
+
+def test_a_staging_folder_that_cannot_be_removed_never_fails_the_link() -> None:
+    source = shortcut.script(Path("home"), folders=[Path("Desktop")]) + shortcut._PRIVATE_FOLDER
+    for removal in [line for line in source.splitlines() if "Remove-Item" in line and "$staging" in line]:
+        assert "-ErrorAction SilentlyContinue" in removal

@@ -200,3 +200,15 @@ def test_an_installed_build_starts_the_electron_it_carries(tmp_path, monkeypatch
     app = app.resolve()
     assert carried == {"win32": app / "Mibo.exe", "darwin": app / "MacOS" / "Mibo"}.get(sys.platform, app / "mibo")
     assert launch.command(carried) == [str(carried)]
+
+
+def test_an_architecture_the_runtime_variable_does_not_name_is_asked_of_the_os(monkeypatch):
+    # platform.machine() is '' on Windows where PROCESSOR_ARCHITECTURE is missing.
+    monkeypatch.setattr(runtimes.platform, "machine", lambda: "")
+    if sys.platform == "win32":
+        assert runtimes._machine() in ("amd64", "arm64")
+        assert runtimes._build("electron") is not None
+    monkeypatch.setattr(runtimes, "_machine", lambda: "")
+    assert runtimes._build("electron") is None and runtimes.offer("node") is None
+    with pytest.raises(ValueError, match="runtime_fetch_failed"):
+        asyncio.run(runtimes.install(Path("unused"), "electron"))
