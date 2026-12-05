@@ -2,7 +2,7 @@
 shared by many owners' sites (github.io, vercel.app) is one site per owner; a site is named by its host or a name the
 app knows for it as whole words, never by a few letters inside other words; and only a whole span of the person's own
 words is theirs to type. (2026-11-23 review of 8b57f6f: alice.github.io and bob.github.io were one site; "translate
-this" named ate.xyz, "go translate" named go.dev, "打开deepl翻译" named deepl.xyz; typing "1" counted as the person's
+this" named ate.xyz, "go translate" named go.dev, "open deepl translate" named deepl.xyz; typing "1" counted as the person's
 words.)"""
 from __future__ import annotations
 

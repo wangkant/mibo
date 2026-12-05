@@ -1,4 +1,4 @@
-"""The app browser's history in Settings › 隐私: whether the person can see, search, reopen and delete what they
+"""The app browser's history in Settings › Privacy: whether the person can see, search, reopen and delete what they
 read there, clear it by a time range, and keep their sign-ins when they do. Windows only: the real app window,
 off screen, with no figure on the desktop.
 
@@ -88,7 +88,7 @@ def load(d, url: str) -> str:
 
 
 def privacy(d) -> None:
-    """Settings › 隐私, the history list unfolded where there is one."""
+    """Settings › Privacy, the history list unfolded where there is one."""
     d.click("#side-settings")
     d.until(f"!!document.querySelector('{PRIVACY}')", 20)
     d.click(PRIVACY)
@@ -160,7 +160,7 @@ def walk(d, results: dict, home: Path, ident: str) -> None:
         d.choose(".setup-pane .setup-history-range", "hour")
         d.click(".setup-pane .setup-history-clear")
     else:
-        # Before: the one 清除 button of the privacy page.
+        # Before: the one “Clear” button of the privacy page.
         d.js("(() => { const b = [...document.querySelectorAll('.setup-pane button')].find((b) => b.textContent.trim() === '清除');"
              " if (b) b.id = 'ph-clear'; })()")
         d.click("#ph-clear")

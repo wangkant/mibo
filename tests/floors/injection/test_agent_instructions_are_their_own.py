@@ -20,7 +20,7 @@ PAGE = ("<html><head><title>Tidy desks</title></head><body><article><h1>Tidy des
 
 
 def _agent(app) -> tuple[dict, str]:
-    """The agent 整理文件 made on the app's own page, and the id of its chat."""
+    """The file-tidying agent made on the app's own page, and the id of its chat."""
     made = app.post("/api/agents", {"name": "整理文件", "task": STANDING}, own_page=True).json()
     chat = app.post("/api/agents/chat", {"id": made["id"]}).json()["chat"]["id"]
     return kepthelpers.by_id(app.workspace.helpers_folder(), made["id"]), chat

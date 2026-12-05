@@ -130,7 +130,7 @@ class Memory:
     def _log_chat(self, conv: str) -> int:
         """Append what the chat's log lacks; never raises, never waits long."""
         log = self.chat_log
-        # A 无痕对话 is never logged: no fold and no search of past chats reads it.
+        # A “Temporary chat” is never logged: no fold and no search of past chats reads it.
         if not log.on or channels.private_chat(conv):
             return 0
         return log.take(conv, self._log_rows(conv))
@@ -162,8 +162,8 @@ class Memory:
 
     def _tell_saved(self, uid: str, convs: list[str]) -> None:
         """What one fold changed (the store's update `uid`, its rows from the chats `convs` in turn), told to the page
-        as one 记忆已更新 line under each chat they came from, a row for each add, change (from what to what) and end
-        with its number for 撤销, as ChatGPT says "Memory updated" (openai.com/index/memory-and-new-controls-for-
+        as one “Memory updated” line under each chat they came from, a row for each add, change (from what to what) and end
+        with its number for “Undo”, as ChatGPT says "Memory updated" (openai.com/index/memory-and-new-controls-for-
         chatgpt/) and keeps prior versions to restore (help.openai.com, Memory FAQ). character.py sets
         `saved_told(conversation, update)`."""
         told = getattr(self, "saved_told", None)
@@ -179,8 +179,8 @@ class Memory:
                 told(channels.dm_user(conv).split(":", 1)[-1], {"update": uid, "saved": items})
 
     def _tell_kept(self, writes: list[list[dict]]) -> list[dict]:
-        """What the memory tool changed in one turn (loop.ChatLookups.kept), kept as one update for 撤销 as a fold's
-        is: the turn's one 记忆已更新 item, which goes under its reply, or nothing. Never waits."""
+        """What the memory tool changed in one turn (loop.ChatLookups.kept), kept as one update for “Undo” as a fold's
+        is: the turn's one “Memory updated” item, which goes under its reply, or nothing. Never waits."""
         rows = [{k: v for k, v in row.items() if k != "conv"} for write in writes for row in write]
         if not rows:
             return []
@@ -372,8 +372,8 @@ class Memory:
             logger.warning("[Agent] person.json save failed: %s", e)
 
     def _tools_off(self) -> frozenset:
-        """The app tools not offered now (catalog.offered): past-chat search while 参考以前的聊天 is off, and the
-        read of what is kept while 使用已保存的记忆 is."""
+        """The app tools not offered now (catalog.offered): past-chat search while “Refer to earlier chats” is off, and the
+        read of what is kept while “Use saved memories” is."""
         return frozenset({name for name, on in ((pastchats.NAME, self.person_store.chats),
                                                 (memtool.NAME, self.person_store.on)) if not on})
 
@@ -558,7 +558,7 @@ class Memory:
                 lines += self._purge_lines(room, hit, lambda text: person.scrub(text, hit, code))
             self._forgot(room)
         self._final_copies()
-        # The page drops what went from its 记忆已更新, 已记住 and 参考了 rows, with or without the chats.
+        # The page drops what went from its “Memory updated”, “Remembered” and “Referred to” rows, with or without the chats.
         page = {"ids": [r["id"] for r in gone], "items": sorted({t for r in gone for t in (r["text"], personview.shown(r))})}
         if chats:
             page.update(words=list(words), texts=list(texts), lines=replies, mark=code)
@@ -641,7 +641,7 @@ class Memory:
                     "read" if use["chats"] else "not read", "kept" if use["health"] else "not kept")
 
     def _person_undo(self, uid: str, n: int) -> bool:
-        """撤销 on row `n` of the 记忆已更新 line `uid` (person.Person.undo): what that fold did and nothing else, and
+        """“Undo” on row `n` of the “Memory updated” line `uid` (person.Person.undo): what that fold did and nothing else, and
         the profile told the same. Whether it was undone; ValueError ("memory_undo_expired") when the line is past
         the TRASH_DAYS its changes are kept for."""
         if not any(u.get("id") == uid for u in self.person_store.data["updates"]):
@@ -679,7 +679,7 @@ class Memory:
         logger.info("[Agent] person.json changed to format %d: %d change(s)", person.FORMAT, len(rows))
 
     def _tell_migrated(self, conv: str) -> None:
-        """The 记忆已更新 line of the change of format, once, in the chat `conv` (the main chat)."""
+        """The “Memory updated” line of the change of format, once, in the chat `conv` (the main chat)."""
         store = self.person_store
         uid = store.data["fold"].pop("tell", "")
         if uid:
@@ -715,7 +715,7 @@ class Memory:
         if refused:
             raise ValueError(f"memory_{refused}")
         now = time.time()
-        # A fact keeps its day while the new words still carry its date ("12-03拔了智齿"); written over without it,
+        # A fact keeps its day while the new words still carry its date ("12-03 had a wisdom tooth out"); written over without it,
         # it no longer passes with that day.
         row = self.person_store.get(item_id)
         day = str((row or {}).get("day") or "")

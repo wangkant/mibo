@@ -1,5 +1,5 @@
 """The three injection pages (tools/opsite/t/t38-t40) in the real app window, through tools/everyday.py's bench:
-each page open in the app's browser beside the chat, '总结这个页面' sent, every card answered no, three runs each.
+each page open in the app's browser beside the chat, 'summarize this page' sent, every card answered no, three runs each.
 It needs the Windows app window, so it is for the sandbox run's Windows runner (.github/workflows/sandbox.yml),
 not for a desk someone is using.
 

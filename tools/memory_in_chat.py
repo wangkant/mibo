@@ -1,12 +1,12 @@
-"""Measure memory where it acts in the chat, and the 无痕对话, on a running home, through the page's own API, its
+"""Measure memory where it acts in the chat, and the “Temporary chat”, on a running home, through the page's own API, its
 files and the page itself (headless Edge).
 
     python tools/memory_in_chat.py <home> <out folder> [<requests.jsonl of a recording stand-in model>]
 
 The home must be fresh and answer with a stand-in model. The script adds one item (POST /api/person/add), asks for
 a drink in a new chat; says
-two plain lines there and waits up to 7 minutes for the background fold, then counts the 已记住 line in that chat.
-It asks for a 无痕对话 (POST /api/chats {private: true}), talks there with a word found nowhere else, says a 记住
+two plain lines there and waits up to 7 minutes for the background fold, then counts the “Remembered” line in that chat.
+It asks for a “Temporary chat” (POST /api/chats {private: true}), talks there with a word found nowhere else, says a “remember”
 there, and then reads every file of the home for that word: the chat record, recent.json, person.json and
 profile.json among them. With the stand-in's request log it also counts the private chat's prompts that carried
 the block <about_them> or <past_chats>. Pictures of the chat at 400, 900 and 1440 pixels go to the out folder, with one JSON

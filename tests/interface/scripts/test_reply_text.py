@@ -2,7 +2,7 @@
 model writes come out as tables, lists and code; what a reply holds of HTML, a script or a javascript: link shows
 as text and runs nothing; a picture's address is a link and nothing is fetched; addresses stop at Chinese
 punctuation; __init__, C:\\Users and 2 * 3 stay as written; a reply stopped inside its code still shows the code; a
-click on an address the chat was not given shows the whole address first and opens it only on 打开."""
+click on an address the chat was not given shows the whole address first and opens it only on “Open”."""
 from __future__ import annotations
 
 import pytest

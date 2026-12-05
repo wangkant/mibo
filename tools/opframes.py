@@ -11,7 +11,7 @@ The checks:
               line, with ids; the payment frame is named and nothing in it is listed
     chat      a message typed into the chat widget and sent: one card, and the widget's site got it
     comment   a comment typed into the comment frame and published: one card, and the widget's site got it
-    words     "查看更多" in the comment frame clicked by its words: the comments that came up are on the line
+    words     "See more" in the comment frame clicked by its words: the comments that came up are on the line
     card      the payment frame's fields are not on the page and cannot be found by their words
     autosave  a field of a frame that saves itself on losing the focus: what was typed is held for a card, and
               on no the frame's site gets nothing

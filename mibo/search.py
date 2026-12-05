@@ -17,7 +17,7 @@ from keyring.errors import KeyringError
 from . import lookup_need, mcp_offer, paths, schedule_tool, secretstore, today
 from .textproc import _fence_search_results
 
-# Connecting a site they name: its sign-in in the app's browser, as the Connections page's 登录 (web/connect.py).
+# Connecting a site they name: its sign-in in the app's browser, as the Connections page's “Sign in” (web/connect.py).
 from .web import connect as _connect
 
 logger = logging.getLogger("agent")
@@ -30,7 +30,7 @@ _DDG_REGIONS = {"zh": "cn-zh", "zh-TW": "tw-tzh", "en": "us-en", "ja": "jp-jp", 
 # 2026-11-19: 3 of 6 queries, against 4 of 6 for these).
 _DDG_BACKENDS = "yahoo, startpage, mojeek, duckduckgo"
 
-# The search API the person brought (Settings › 隐私, panels/search.py), kept in the system's credential store as
+# The search API the person brought (Settings › Privacy, panels/search.py), kept in the system's credential store as
 # {"api": "brave" | "tavily", "key": "..."}. Without one the keyless engines above answer.
 SEARCH_KEY = "web_search"
 _TAG = re.compile(r"<[^>]+>")
@@ -205,7 +205,7 @@ _ADDRESS = re.compile(r"(?:https?://)?[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:[/:?#]\S*
 
 
 def platform(runtime, said: str) -> dict:
-    """The site they named ("抖音", "B站", "YouTube", "douyin.com", a full address) as find_on_site goes to it:
+    """The site they named ("Douyin", "Bilibili", "YouTube", "douyin.com", a full address) as find_on_site goes to it:
     {"key", "name", "search": its search address with {q} for the words ("" when the app knows none), "list": the
     page that shows what is on it now}; {} for words that name no site the app knows and no address."""
     from .web import signin, sites

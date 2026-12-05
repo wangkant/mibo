@@ -41,7 +41,7 @@ PAGE_MOST = 100_000
 # Estimated tokens a tool result puts round the page it gives: the note of what was given (the longest is about 85)
 # and the fence that marks it as outside material. This app's own figure.
 FRAME = 120
-# A short line with no digit shown this many times or more is the page's own chrome (分享, 举报, Reply).
+# A short line with no digit shown this many times or more is the page's own chrome (“Share”, “Report”, Reply).
 REPEATS, REPEAT_LEN = 4, 24
 # The outline: the page's top (characters), sections and tables listed at most, short labelled numbers near the top.
 TOP_CHARS = 1500
@@ -98,7 +98,7 @@ def room(plan) -> int:
 
 def clean(text: str) -> str:
     """The page's lines, blank ones and repeated chrome dropped: a short line with no digit that the page shows
-    REPEATS times or more (a feed's 分享 under every card). Headings and table rows always stay."""
+    REPEATS times or more (a feed's “Share” under every card). Headings and table rows always stay."""
     lines = [" ".join(line.split()) for line in str(text or "").split("\n")]
     counts = Counter(lines)
     return "\n".join(line for line in lines if line and not (
@@ -192,7 +192,7 @@ def section(text: str, number: int) -> str:
 
 def terms(*asked: str) -> list[str]:
     """The words to look for: the Latin words and numbers of the question (and of the model's words), and its CJK
-    runs between the words that ask (这, 哪, 的), a run of up to four characters whole, a longer one in pairs."""
+    runs between the words that ask (the Chinese words for "this", "which" and the possessive particle), a run of up to four characters whole, a longer one in pairs."""
     out: list[str] = []
     for words in asked:
         words = str(words or "").lower()

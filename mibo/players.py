@@ -69,7 +69,7 @@ _FACEBOOK_VIDEO = re.compile(r"/([\w.-]+/videos/(?:[\w-]+/)?\d+|reel/\d+|watch)/
 _SHORT_VIDEO = (
     ("douyin.com", r"/(?:video|share/video|light)/(\d{6,})/?", "https://www.douyin.com/video/{0}"),
     ("douyin.com", r"/(?:note|share/note|share/slides)/(\d{6,})/?", "https://www.douyin.com/note/{0}"),
-    # A video opened over a list (精选, a profile, search) keeps the list's address with modal_id.
+    # A video opened over a list (“Featured”, a profile, search) keeps the list's address with modal_id.
     ("douyin.com", r"?(?:.*&)?modal_id=(\d{6,})(?:&.*)?", "https://www.douyin.com/video/{0}"),
     ("iesdouyin.com", r"/share/video/(\d{6,})/?", "https://www.douyin.com/video/{0}"),
     ("iesdouyin.com", r"/share/(?:note|slides)/(\d{6,})/?", "https://www.douyin.com/note/{0}"),

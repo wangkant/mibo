@@ -684,7 +684,7 @@ def supply(runtime: Path, topics: list[str], now: float, unread: frozenset = fro
 
 def search_words(topic: str, lang: str) -> list[str]:
     """Words to search for a topic: a subject's name and the names of the finer subjects under it in the reader's
-    language (so "科学" also goes out as 天文航天, and each walk on it looks somewhere else); a typed one as itself."""
+    language (so "science" also goes out as astronomy and spaceflight, and each walk on it looks somewhere else); a typed one as itself."""
     key = subjects.catalogued(topic)
     return [subjects.name(k, lang) for k in subjects.under(key)] if key else [topic]
 

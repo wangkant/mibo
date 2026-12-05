@@ -1638,7 +1638,8 @@
       "auto_edit": "automatisch bearbeiten",
       "review": "durch Prüfung freigegeben",
       "said": "im Chat bestätigt",
-      "carried": "durch dein Ja in dieser Aufgabe gedeckt"
+      "carried": "durch dein Ja in dieser Aufgabe gedeckt",
+      "scratch": "im Arbeitsordner des Chats"
     },
     "addPlaceholder": "Adresse eines Ordners einfügen, z. B. D:\\Fotos",
     "add": "Hinzufügen",

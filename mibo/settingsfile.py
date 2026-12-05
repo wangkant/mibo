@@ -6,7 +6,7 @@ JSON rather than TOML: the standard library reads and writes it on every Python 
 reads from 3.11 only and writes nowhere, so TOML would add two packages), pydantic checks it as it is, and
 storage.atomic_write_text keeps it whole.
 
-* A setting that does not fit its type is kept in the file as written, logged, named in Settings › 本机, and
+* A setting that does not fit its type is kept in the file as written, logged, named in Settings › This computer, and
   read as its default. A name the model does not know is kept, logged and named there too; it changes nothing.
 * A variable set in the environment the app started with wins over the file (load), so a developer's shell
   and CI keep working.

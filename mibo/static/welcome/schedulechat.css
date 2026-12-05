@@ -30,7 +30,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--pa-text);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

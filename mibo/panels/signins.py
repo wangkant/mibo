@@ -1,4 +1,4 @@
-"""Signing in to sites in the app's own browser, and what Settings › 连接 shows of it (web/signin.py).
+"""Signing in to sites in the app's own browser, and what Settings › Connections shows of it (web/signin.py).
 
 /api/browser/signin is the service's: a run (web/operate.py) or a read with the
 person's session that met a sign-in asks the pane to wait for the person
@@ -7,7 +7,7 @@ chat's sign_in_to_site (web/connect.py) brings a site's sign-in to the pane
 ("connect") and asks how it stands ("connected"). While it waits, the column
 beside the page says what is needed, the person's moves in the page do not
 pause the run, and if the browser filled a saved password the site's own
-sign-in button is pressed, once allowed on the 自动登录 card.
+sign-in button is pressed, once allowed on the “Sign in automatically” card.
 
 /api/signins is Settings': the sites signed in to (from the profile's cookie
 names and the evidence kept, nothing loaded from the site) and those signed out
@@ -71,7 +71,7 @@ def _lang(app) -> str:
 
 class Waiting:
     """The one wait in the pane: for which wall, on which page and site, whose the column's run is when it is its
-    own ("read", or the site's name from Settings or the chat), whether a wall has been seen yet, the 自动登录 card
+    own ("read", or the site's name from Settings or the chat), whether a wall has been seen yet, the “Sign in automatically” card
     and its answer, and where the site's sign-in button was pressed. Whether the page still asks for an account or
     a check is the model's judgment (web/pagejudge.py), asked with `ask` when the page changed."""
 
@@ -82,7 +82,7 @@ class Waiting:
 
     def begin(self, pane, wall: str, lang: str, own: str = "", seen: bool = True, say: str = "") -> None:
         """The column waits: its sentence (the judgment's, else the site's name in a plain one), and where its
-        登录 button goes: the page's own sign-in link, else the site's sign-in as the hints know it, else its
+        “Sign in” button goes: the page's own sign-in link, else the site's sign-in as the hints know it, else its
         front page; none on a page that is a sign-in itself or for a check."""
         from ..web import signin
         url = pane.address()
@@ -162,7 +162,7 @@ class Waiting:
         return {"status": "ok", "url": url, "signed": signed}
 
     def skip(self, pane) -> bool:
-        """The person's 跳过 on the column: the wait ends at its next look, and the task goes on without the site."""
+        """The person's “Skip” on the column: the wait ends at its next look, and the task goes on without the site."""
         if self.state is None or pane.op is None or not pane.op.get("wait"):
             return False
         self.state["skipped"] = True
@@ -204,7 +204,7 @@ class Waiting:
             pane._tell_op()
 
     def answer(self, pane, ident: str, said: str) -> bool:
-        """The person's press on the 自动登录 card: "once", "always" or "no" ("always" and "no" kept for the
+        """The person's press on the “Sign in automatically” card: "once", "always" or "no" ("always" and "no" kept for the
         site, changeable in Settings)."""
         from ..web import signin
         state = self.state
@@ -312,7 +312,7 @@ def mount(app, workspace, body) -> None:
             pane.op_end("stopped", "")
 
     def start_sign_in(window, name: str, home: str, url: str) -> dict:
-        """Settings' 登录 or the chat's: a site already signed in just opens; else its sign-in waits in the pane."""
+        """Settings' “Sign in” or the chat's: a site already signed in just opens; else its sign-in waits in the pane."""
         from ..signwatch import check
         site = signin.key(home)
         if state_of(window, site) == "in" and window.pane.op is None:
@@ -393,7 +393,7 @@ def mount(app, workspace, body) -> None:
 
     @app.post("/api/signins/card")
     async def signin_card(request: Request):
-        """The person's press on the 自动登录 card, from the app window's own page alone."""
+        """The person's press on the “Sign in automatically” card, from the app window's own page alone."""
         window = own_window(request)
         payload = await body(request)
         ident, said = payload.get("id"), payload.get("answer")

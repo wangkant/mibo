@@ -7,10 +7,10 @@ Four checks, each over the product's own Hands (and, for the pause, its own loop
 - idle: real keys while the person is using the computer. Their use is a stand-in for the reading the layer takes
   (win32.idle_s, GetLastInputInfo), driven by this script; their own keyboard and mouse are never touched. Counted:
   keystrokes sent while the stand-in said they were busy, and how long the layer waited.
-- pause: the person uses the window in the middle of a task (a stand-in for the strip's watch), then presses 继续
+- pause: the person uses the window in the middle of a task (a stand-in for the strip's watch), then presses “Continue”
   on the strip (a click message to the strip's own button). Counted: whether the task still gets done.
 - menu: the right-click menu of a list item, in a small test program and in File Explorer on a folder of its own;
-  whether its 删除 (Delete) and 打开 (Open) items raise the card, and that nothing happens when the card says no.
+  whether its “Delete” and “Open” items raise the card, and that nothing happens when the card says no.
 - double: a double click on a list item of the test program, on a folder and on a file in File Explorer.
 
 It only operates windows it starts itself, on the second monitor when there is one, and closes them. Real input is
@@ -221,7 +221,7 @@ class Bench:
         return str(path)
 
     def go(self, hands) -> bool:
-        """The person presses 继续 on the strip: a click message to the strip's own button, when it has one."""
+        """The person presses “Continue” on the strip: a click message to the strip's own button, when it has one."""
         button = getattr(self.strip_mod, "GO_ID", 0)
         if not button:
             return False
@@ -269,7 +269,7 @@ def close(b: Bench, hwnd: int) -> None:
 
 def idle(b: Bench) -> dict:
     """Real keys into the test program while the person is busy: moving the mouse for 4 s, typing for 2 s, and
-    typing for 14 s (past the layer's longest wait, after which they press 继续 if the strip offers it)."""
+    typing for 14 s (past the layer's longest wait, after which they press “Continue” if the strip offers it)."""
     hwnd, events = testprog(b)
     out = {}
     try:
@@ -306,8 +306,8 @@ def idle(b: Bench) -> dict:
 
 
 def pause(b: Bench) -> dict:
-    """A task of two presses of 下一步 through the product's loop; after the first, the person uses the window (the
-    strip's watch is told so), and a second later presses 继续 if the strip offers it."""
+    """A task of two presses of “Next” through the product's loop; after the first, the person uses the window (the
+    strip's watch is told so), and a second later presses “Continue” if the strip offers it."""
     hwnd, events = testprog(b)
     try:
         hands = b.hands(hwnd, "在测试程序里点两次“下一步”")

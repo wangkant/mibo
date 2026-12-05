@@ -28,7 +28,7 @@ reads a value out. What is kept per site, in FILE under the desktop folder:
 whether it is signed in, since when and on what evidence, the names of the
 cookies its session showed, when it was last used, whether the browser filled
 a saved password there, the person's choices (read while they are on it, read
-on the character's own request during a task) and their answer on 自动登录. The
+on the character's own request during a task) and their answer on “Sign in automatically”. The
 background choice is the site card's feed (web/sites.py). A site with no choice
 of its own follows the general switch for it (GENERAL_FILE), except that
 background browsing and automatic sign-in reach only the content platforms the
@@ -166,7 +166,7 @@ def in_flow(url: str) -> bool:
 
 
 # What the model is shown of a page while the person signs in (web/pagejudge.py), and the page's own sign-in link
-# for the column's 登录 button.
+# for the column's “Sign in” button.
 PAGE_JS = r"""(() => {
   const shown = (e) => { const b = e.getBoundingClientRect(); return b.width > 2 && b.height > 2; };
   const text = ((document.body && document.body.innerText) || '').replace(/\s+/g, ' ').trim();
@@ -211,7 +211,7 @@ def hint(site: str) -> dict:
 
 
 def find(words: str) -> dict:
-    """The hinted site the person named ("抖音", "b站", "Gmail", "douyin.com"), or {}."""
+    """The hinted site the person named ("Douyin", "Bilibili", "Gmail", "douyin.com"), or {}."""
     said = " ".join(str(words or "").lower().split())
     if not said:
         return {}
@@ -271,7 +271,7 @@ def has_session(present, site: str, entry: dict | None = None) -> bool | None:
 
 
 def status(entry: dict | None, present, site: str) -> str:
-    """"in", "out", or "unsure" (未确认) when the app cannot tell. `present`: the cookie names the profile holds for
+    """"in", "out", or "unsure" (“Not confirmed”) when the app cannot tell. `present`: the cookie names the profile holds for
     the site, or None when they could not be read."""
     entry = entry or {}
     if entry.get("gone"):
@@ -354,7 +354,7 @@ def chose(desktop: Path, url: str, name: str) -> bool:
 
 
 def auto(desktop: Path, url: str) -> str:
-    """Their answer on 自动登录 for the site of `url`: "always", "never", or "" (asked on the card); a site with no
+    """Their answer on “Sign in automatically” for the site of `url`: "always", "never", or "" (asked on the card); a site with no
     answer of its own is "always" while the general switch is on, unless it is guarded."""
     site = key(url)
     entry = load(desktop).get(site) or {}
@@ -462,7 +462,7 @@ def used(desktop: Path, url: str) -> None:
 
 
 def note_flow(desktop: Path, url: str) -> None:
-    """Where Settings' 登录 opens for a site met only in use: its sign-in page's address, without its query."""
+    """Where Settings' “Sign in” opens for a site met only in use: its sign-in page's address, without its query."""
     parts = urlsplit(url)
     site = key(url)
     if site in load(desktop):

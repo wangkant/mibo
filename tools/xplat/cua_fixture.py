@@ -1,5 +1,5 @@
 """One small program for checking how other programs are read and worked on all
-three systems: a chat line from 小林, a text box, a send button, a list and a
+three systems: a chat line from Xiaolin, a text box, a send button, a list and a
 keyboard shortcut (Ctrl+L). Every change is written to a state file, so a check
 reads what the program itself holds, never what the driver says it did.
 

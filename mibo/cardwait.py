@@ -30,6 +30,8 @@ The asking rule, decided here and in the gates, never by the model:
   that one task alone: on a card when each run acts by itself ("standing"), else as a plain question ("schedule").
 - A step the person did not ask for, or one whose place the person did not name after the turn read outside or
   local material (crossing.py), is asked once; that yes reaches the rest of the turn for its own kind (`reaches`).
+- A step the reviewer was asked about and gave no full reading of (an outage, an answer it could not read, a field
+  left out: `UNREAD`) is of a cost nobody read: it is asked on its own, and no earlier yes reaches it.
 - Every other step the person asked for runs to the end with no question.
 
 So a step in automatic review has three outcomes. It runs by rule: a read of a place that is not protected
@@ -43,7 +45,7 @@ checkpoint keeps (shell/panel.py UNDONE), which is then not done either.
 Presence is the app running with the person's own chat turn under way for that conversation, not the page in view.
 A question stays until it is answered or the turn is stopped. When the app window is not in front the system
 notification says so once (window.notify), and the pet's line shows that a reply is awaited (petline.js). A
-question left WAIT_S ends its step unanswered, and the reply offers 继续 (activity.js), which asks again.
+question left WAIT_S ends its step unanswered, and the reply offers “Continue” (activity.js), which asks again.
 """
 from __future__ import annotations
 
@@ -74,10 +76,13 @@ COSTLY = frozenset({"order", "delete", "account", "grant", "bind", "setting", "s
 # and a delete of a critical place to the Recycle Bin ("critical", shell/panel.py `critical`): Claude Code asks for
 # those every time, and no allow rule, hook or bypass mode approves one (code.claude.com/docs/en/permission-modes).
 ALONE = COSTLY | {"widen", "standing", "critical"}
-# Risks asked each on their own as a plain question: a scheduled task that only reads ("schedule"), and a kept fact
-# the character would change or end with no words of theirs for it ("memory", memtool.py). No other yes reaches
-# one, and its yes reaches nothing else: it answers that one task or that one fact.
-PLAIN_ALONE = frozenset({"schedule", "memory"})
+# An act the reviewer was asked about and gave no full reading of (review.Verdict.unread: an outage, an answer that
+# could not be read, one with a field left out): what it costs is not known, so no yes before reaches it.
+UNREAD = "unread"
+# Risks asked each on their own as a plain question: a scheduled task that only reads ("schedule"), a kept fact the
+# character would change or end with no words of theirs for it ("memory", memtool.py), and an act of a cost nobody
+# read (UNREAD). No other yes reaches one, and its yes reaches nothing else: it answers that one task, fact or act.
+PLAIN_ALONE = frozenset({"schedule", "memory", UNREAD})
 # Kinds that are not costly but are asked as their own risk, which a yes to an ordinary step does not reach: a delete
 # the Recycle Bin gives back ("recycle"), and opening a file in its program ("open").
 OWN = frozenset({"recycle", "open"})
@@ -94,6 +99,16 @@ def risk_of(kind: str) -> str:
     """The risk a gate's kind of act is asked about as: a costly kind or one of OWN as itself, else an ordinary
     step."""
     return kind if kind in COSTLY | OWN else "act"
+
+
+def reviewed_risk(kind: str, verdict) -> str:
+    """The risk an act the reviewer was asked about is asked as (`verdict`, a review.Verdict; None when it was not
+    asked): the cost it read, whatever the gate's kind; UNREAD when it gave no full reading; else as its kind."""
+    if verdict is not None and verdict.costly:
+        return verdict.costly
+    if verdict is not None and verdict.unread:
+        return UNREAD
+    return risk_of(kind)
 
 
 def reaches(answered: str, step: str) -> bool:

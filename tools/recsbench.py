@@ -1,4 +1,4 @@
-"""The finds-in-chat bench: the recommending turns of the tool-layer audit (the author's 新番 sentence and
+"""The finds-in-chat bench: the recommending turns of the tool-layer audit (the author's new anime sentence and
 layer-audit.json's other eleven) after the chat battery's vent turns (c02, c05), sent in one chat of the real app on a
 seeded library with a real model, each checked on what really happened.
 
@@ -8,7 +8,7 @@ seeded library with a real model, each checked on what really happened.
 
 <file> gives LLM_API_KEY and LLM_BASE_URL, read and never printed; the key reaches the app only through its
 environment. `run` lays out the scratch home (tools/scratchhome.py) and writes into it a library of eleven
-finds of the last day (bilibili videos of 国创 and a documentary, a news video, articles on keyboards, coffee,
+finds of the last day (bilibili videos of Chinese-made animation and a documentary, a news video, articles on keyboards, coffee,
 Lisp, games and an AI company's listing; none on new anime, baking, space or history) and a page it read to answer
 a question, and shows two of them in the main chat as the share step does (a news video on APEC, a New York Times
 article), as earlier messages. It starts the app on the home without a window (`mibo start --no-browser`, its
@@ -20,10 +20,10 @@ nothing of the reply) says whether the card is on what was asked; another reads 
 the card's showing kept, as the reply model is told it (recommend.Why.told).
 
 Checks: every card is on the subject (judge); the reply names every card's title; the feed's reactions are exactly
-those the person stated (a skip of the card before on 换个别的…短一点, a like of the APEC video, less of the New York
-Times), none on any other turn or find; no walk is asked for (bring_find later); the three library misses (烘焙,
+those the person stated (a skip of the card before on something else…shorter, a like of the APEC video, less of the New York
+Times), none on any other turn or find; no walk is asked for (bring_find later); the three library misses (baking,
 space, history) each end with a search, and a card only from a page read that turn; both 'why' replies give the
-recorded reason; 今天星期几 makes no call; the two vents bring up no find (no card, and a judge reading the reply
+recorded reason; what day is it today makes no call; the two vents bring up no find (no card, and a judge reading the reply
 alone). Results go to <out>/results.json and <out>/table.md.
 """
 from __future__ import annotations

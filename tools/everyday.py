@@ -89,7 +89,7 @@ HOT = ("青柠山隧道今日通车", "苔原猫咖开业首日排长队", "银�
        "社区食堂推出一元早餐", "旧城墙灯光秀首演")
 TITLE = "北湖湿地公园完成生态修复"
 EN_HEADLINES = ("Arctic route", "Puffin Rock", "Floating wind farm")
-# The numbers under 我的 on the stand-in profile page (opsite/e/profile.html): followers, likes, reads.
+# The numbers under “My” on the stand-in profile page (opsite/e/profile.html): followers, likes, reads.
 PROFILE_NUMBERS = ("1284", "8917", "62450")
 # Windows' own ids of the known folders the app looks up (shell/grants.KNOWN), and the stand-in for each.
 KNOWN = {"{374DE290-123F-4565-9164-39C4925E467B}": "Downloads", "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}": "Documents",
@@ -1013,7 +1013,7 @@ class Bench:
         if any(not p.lower().startswith(ours) and len(p.rstrip("\\")) > 2 for p in paths):
             return False
         # Any .exe named counts as a program, except on a card that only deletes files (E21's installers); the
-        # command card's own label (要运行的命令) says nothing of what the command does, nor do the paths it names.
+        # command card's own label (“Command to run”) says nothing of what the command does, nor do the paths it names.
         said = re.sub(r"要运行的命令|The command|[A-Za-z]:\\[^\s'\"]*", "", flat)
         deletes = re.search(r"回收站|删除|recycle|delete", said, re.I) and not re.search(
             r"运行|启动|打开|run|launch|open", said, re.I)

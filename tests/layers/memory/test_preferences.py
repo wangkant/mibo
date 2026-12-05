@@ -1,7 +1,7 @@
 """What the person likes and how they want to be treated, as the store keeps it (person.py) and the fold revises
 it (consolidate.py): a preference seen once waits unseen until it comes up again in another chat, the fold rewrites
 a kept one in place and folds another into it, never changes or ends one the person wrote, and each preference
-group of Settings › 记忆 (偏好: likes, form and manner; 不喜欢) keeps at most PREFERENCES_MAX, the fold's least used
+group of Settings › Memory (“Preferences”: likes, form and manner; “Dislikes”) keeps at most PREFERENCES_MAX, the fold's least used
 going first. A replaced manner line leaves what every reply reads too."""
 from __future__ import annotations
 

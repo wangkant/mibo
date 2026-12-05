@@ -12,7 +12,7 @@ TAKE = ("(() => { const q = [...document.querySelectorAll('.line[data-ask]')]"
 
 
 def answer(yes: bool) -> str:
-    """The newest question answered: its card's button when it has one, else 确定 or 不用了 typed in the chat box on
+    """The newest question answered: its card's button when it has one, else “OK” or “no need” typed in the chat box on
     screen and sent. Gives the words pressed or typed."""
     return ("(yes => { const q = [...document.querySelectorAll('.line[data-ask]')].pop();"
             " const b = q?.querySelector(`.ask-card-buttons .pa-btn-${yes ? 'primary' : 'secondary'}`);"

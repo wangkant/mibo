@@ -242,7 +242,7 @@ def _focus_tokens(text: str, lang: str = "en") -> set:
     for pattern in _BIGRAM_RUNS:
         for run in pattern.findall(focus_lc):
             if len(run) == 1:
-                # A lone 草 would otherwise match nothing.
+                # A lone one-character Chinese word would otherwise match nothing.
                 if lang == "zh" and pattern is _HAN_RUN_RE:
                     tokens.add(run)
             else:
@@ -368,7 +368,7 @@ _UNSEEN_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff\u202a-\u202e
 # The place of a picture the model was neither shown nor had described (messages._read_message).
 _BLIND_NOTE_RE = re.compile(r"\[image\]")
 
-# A Chinese or Japanese full stop that ends a sentence, not the one in "3。5" (memory.py).
+# A Chinese or Japanese full stop that ends a sentence, not the one in "3" + ideographic full stop + "5" (memory.py).
 _FULL_STOP_RE = re.compile(r"。+(?!\d)")
 
 

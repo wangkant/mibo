@@ -71,7 +71,7 @@ def listed(kept, places) -> list[dict]:
 
 
 def opens(name: str) -> bool:
-    """Whether 打开 may start the file's own program: never for a file that runs code, installs or changes settings
+    """Whether “Open” may start the file's own program: never for a file that runs code, installs or changes settings
     when opened (pstables.OPEN_RISKY), nor for one with no extension, which Windows runs or asks a program for."""
     ext = os.path.splitext(name)[1].lower()
     return bool(ext) and ext not in OPEN_RISKY

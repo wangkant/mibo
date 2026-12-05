@@ -82,7 +82,7 @@ def _wiki_mostread(lang: str):
     return fetch
 
 
-# A year's own article ("1991", "1991年") says nothing about the event.
+# A year's own article ("1991", "1991" with the Chinese year mark) says nothing about the event.
 _YEAR_PAGE = re.compile(r"(AD )?\d{1,4}( BC)?年?")
 
 

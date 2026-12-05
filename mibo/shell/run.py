@@ -40,7 +40,7 @@ import time
 import typing
 from pathlib import Path
 
-from . import confine, guards
+from . import confine, guards, scratch
 from .grants import SECRET_NAMES, SECRET_STARTS, SECRET_SUFFIXES
 
 
@@ -260,6 +260,21 @@ public static class Bin {
 }
 '@
 [Mibo.Bin]::Plain()
+# Deletes one item for good, for `destroy` and the scratch folder: a folder's items first, then the folder, by .NET's
+# plain deletes. A link or junction is removed as itself and never entered (.NET Framework's own recursive
+# Directory.Delete fails on a junction with "Access to the path is denied"); a read-only file or folder has the
+# attribute cleared first.
+function __Gone([string]$p) {
+  $a = [IO.File]::GetAttributes($p)
+  $folder = [bool]($a -band [IO.FileAttributes]::Directory)
+  if ($folder -and -not ($a -band [IO.FileAttributes]::ReparsePoint)) {
+    foreach ($inside in [IO.Directory]::GetFileSystemEntries($p)) { __Gone $inside }
+  }
+  if ($a -band [IO.FileAttributes]::ReadOnly) {
+    [IO.File]::SetAttributes($p, $a -band -bnot [IO.FileAttributes]::ReadOnly)
+  }
+  if ($folder) { [IO.Directory]::Delete($p) } else { [IO.File]::Delete($p) }
+}
 function Remove-Item {
   [CmdletBinding()]
   param([Parameter(Position = 0, ValueFromPipeline = $true)][string[]]$Path,
@@ -296,6 +311,12 @@ function Remove-Item {
       }
       # Gone with a folder this same call already moved.
       if (-not (Test-Path -LiteralPath $full)) { continue }
+      # Inside the chat's scratch folder, where a command of the scratch tier runs (scratch.py), it is deleted for good:
+      # the Recycle Bin is out of that command's reach.
+      if ($__scratch -and $full.StartsWith($__scratch + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        __Gone $full
+        continue
+      }
       $went = [Mibo.Bin]::Recycle($full)
       if ($went -eq 0) { [IO.File]::AppendAllText($__bin, $full + "`n") }
       elseif (-not (Test-Path -LiteralPath $full)) {
@@ -310,21 +331,8 @@ function Remove-Item {
   }
 }
 """
-# Deletes each of $__gone for good, for `destroy`: a folder's items first, then the folder, by .NET's plain deletes. A
-# link or junction is removed as itself and never entered (.NET Framework's own recursive Directory.Delete fails on a
-# junction with "Access to the path is denied"); a read-only file or folder has the attribute cleared first.
-DESTROY = """function __Gone([string]$p) {
-  $a = [IO.File]::GetAttributes($p)
-  $folder = [bool]($a -band [IO.FileAttributes]::Directory)
-  if ($folder -and -not ($a -band [IO.FileAttributes]::ReparsePoint)) {
-    foreach ($inside in [IO.Directory]::GetFileSystemEntries($p)) { __Gone $inside }
-  }
-  if ($a -band [IO.FileAttributes]::ReadOnly) {
-    [IO.File]::SetAttributes($p, $a -band -bnot [IO.FileAttributes]::ReadOnly)
-  }
-  if ($folder) { [IO.Directory]::Delete($p) } else { [IO.File]::Delete($p) }
-}
-foreach ($p in $__gone) { try { __Gone $p } catch { Write-Error $_ } }"""
+# Deletes each of $__gone for good, for `destroy`, by the preamble's __Gone (BIN).
+DESTROY = "foreach ($p in $__gone) { try { __Gone $p } catch { Write-Error $_ } }"
 # How long a delete for good may take: a folder larger than its Recycle Bin holds many files.
 DESTROY_LIMIT_S = 600
 # What the PowerShell's command line itself holds: it takes the rest of its start (PREAMBLE, BIN and WAIT) as one
@@ -386,8 +394,8 @@ class Spare:
     when first needed and then kept waiting too."""
 
     # (tier, read as using the network) of each token: confine.sids gives what it carries.
-    KINDS: typing.ClassVar[dict] = {"read": ("read", False), "change": ("change", False), "online": ("change", True),
-             "program": ("program", True)}
+    KINDS: typing.ClassVar[dict] = {"read": ("read", False), "scratch": ("scratch", False), "change": ("change", False),
+                                    "online": ("change", True), "program": ("program", True)}
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -395,7 +403,7 @@ class Spare:
 
     @staticmethod
     def kind(tier: str, online: bool) -> str:
-        if tier in ("read", "program"):
+        if tier in ("read", "scratch", "program"):
             return tier
         return "online" if online else "change"
 
@@ -404,10 +412,11 @@ class Spare:
         encoded = base64.b64encode(BOOT.encode("utf-16-le")).decode("ascii")
         tier, online = cls.KINDS[kind]
         # It waits in Windows' own folder, so it holds no granted folder open.
+        env = scratch.offline(environment()) if tier == "scratch" else environment()
         try:
             process, job = confine.start(subprocess.list2cmdline(
                 [POWERSHELL, "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]),
-                _windows(), environment(), tier, online=online)
+                _windows(), env, tier, online=online)
         except confine.Unconfined:
             raise
         except OSError as e:
@@ -513,7 +522,8 @@ def errors_of(raw: bytes) -> str:
 
 
 def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path | None = None,
-        limit_s: float = TIME_LIMIT_S, stop: threading.Event | None = None, progress: dict | None = None) -> dict:
+        limit_s: float = TIME_LIMIT_S, stop: threading.Event | None = None, progress: dict | None = None,
+        scratch_folder: str = "") -> dict:
     """Runs `command` in `cwd` under the limits of `tier` (confine.TIERS, as acts.tier read it) and of `online` (read
     as using the network), with the app's `home` and the guarded places (guards.py) denied to it: {"code", "out",
     "err", "clipped", "timed_out", "unready", "stopped", "seconds", "recycled", "unbinned"}. `limit_s` and
@@ -521,14 +531,17 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     ready is not in them and has its own cap (START_TIMEOUT_S), past which nothing of the command has run and
     `unready` says so. `stop` set from another thread ends the whole tree at once, ready or not; `progress` gets
     the last line printed as it runs; `recycled` lists what Remove-Item moved to the Recycle Bin, `unbinned` what
-    it was given that Windows would not move there and left as it was. confine.Unconfined, with nothing run, when
-    the limits cannot be set."""
+    it was given that Windows would not move there and left as it was. A command of the scratch tier is given its
+    `scratch_folder`, where its Remove-Item deletes for good. confine.Unconfined, with nothing run, when the limits
+    cannot be set."""
     if home is not None:
         guards.keeper(home).ready()
     process, job = SPARE.take(tier, online)
     logs = []
     for prefix in ("mibo-bin-", "mibo-nobin-"):
-        handle, log = tempfile.mkstemp(prefix=prefix, suffix=".txt")
+        # Where a command at low integrity may write them too.
+        handle, log = tempfile.mkstemp(prefix=prefix, suffix=".txt",
+                                       dir=confine.low_folder() if tier in confine.LOW_TIERS else None)
         os.close(handle)
         logs.append(log)
     bin_log, nobin_log = logs
@@ -537,6 +550,7 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     # there. Then it moves into `cwd`, and runs nothing anywhere else when that is gone.
     mark = "mibo-begun-" + secrets.token_hex(8)
     script = (f"$__out.WriteLine('{mark}')\n$__bin = {_quoted(bin_log)}\n$__nobin = {_quoted(nobin_log)}\n"
+              f"$__scratch = {_quoted(scratch_folder.rstrip(chr(92)) if tier == 'scratch' else '')}\n"
               f"try {{ Set-Location -LiteralPath {quoted} -ErrorAction Stop }} catch {{ $__err.WriteLine($_); exit 1 }}\n"
               f"[Environment]::CurrentDirectory = {quoted}\n" + WRAP.format(command=command))
     taken = time.monotonic()

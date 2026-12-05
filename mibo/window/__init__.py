@@ -333,7 +333,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         return list(self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=many) or [])
 
     def pick_save(self, name: str) -> str:
-        """The system's Save As dialog over the app window, `name` in it (a file the chat made, its 保存副本): the
+        """The system's Save As dialog over the app window, `name` in it (a file the chat made, its “Save a copy”): the
         place chosen, or "" when cancelled. Windows asks there before a file is replaced."""
         import webview
         picked = self._window.create_file_dialog(webview.FileDialog.SAVE, save_filename=name)
@@ -393,7 +393,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
     def browse_clear(self, since: float = 0.0) -> None:
         """The history from `since` on (all of it with 0): its rows and the library items they made (browsed.clear),
         what the pane keeps of it (Pane.forget), and the profile's own history, download history and cache of that
-        time. Sign-ins and saved passwords stay: Settings › 连接 has them."""
+        time. Sign-ins and saved passwords stay: Settings › Connections has them."""
         from ..signwatch import Profile
         if self._browser is not None:
             # On the form's thread in this order, so the page open now is read as from now before the rows go.

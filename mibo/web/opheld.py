@@ -291,7 +291,11 @@ class Holding:
     async def _held_card(self, params: dict, carried: list[dict], top: bool = False) -> dict:
         """The card for one held request, and the request let go on yes, dropped on no: {"status", "line",
         "kind"}. A navigation of the page itself said no to is answered 204, so the page stays as it was. Once the
-        person said no to a press, nothing more it sends goes, and nobody is asked again."""
+        person said no to a press, nothing more it sends goes, and nobody is asked again. A yes to a costly request
+        goes with the step it was given in (one typed after its turn ended, with the next step), the retries of that
+        request among what its press sends; the same request from a later step is another act, asked again
+        (cardwait.reaches)."""
+        from .. import acting
         first = carried[0]
         card, what = await self._card_of_held(params.get("request") or {}, carried, top)
         if first.get("declined"):
@@ -300,6 +304,12 @@ class Holding:
                     "line": f"[declined] {what[1]}; the person said no to this press, so it was dropped"}
         act = card["act"]
         kept = self.kept.get(act)
+        if kept and kept.get("yes") and kept.get("costly"):
+            if "step" not in kept:
+                # A yes typed for it after its turn ended (Operating.keep): it goes with this step alone.
+                kept = self.kept[act] = {**kept, "step": self._step}
+            elif kept["step"] is not self._step:
+                kept = None
         decision, passed, read = await self._held_decided(card, params.get("request") or {}, carried, kept)
         costly_read(card, read)
         if decision == "read":
@@ -335,7 +345,7 @@ class Holding:
                 card["picture"] = ""
             answer = await self.ask(card)
             if answer is not None and not answer.get("waiting"):
-                self.kept[act] = {**answer, "read": read}
+                self.kept[act] = {**answer, "read": read, "costly": card["kind"] in acting.HARD, "step": self._step}
         elif decision == "go":
             self.kept[act] = {"yes": True, "line": passed, "read": read}
         if answer and answer.get("waiting"):

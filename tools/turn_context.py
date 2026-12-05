@@ -1,6 +1,6 @@
 """The main chat's turn context against its share of the window (context design, stage S5), measured offline.
 
-    python tools/turn_context.py <home copy> [--heavy] [--say 你好]
+    python tools/turn_context.py <home copy> [--heavy] [--say hello]
 
 Builds the next request of the home's busiest page chat with Mibo's own prompt builder at windows of 16k, 64k and
 1M (the CONTEXT_WINDOW setting), and prints, per window, the turn context's tokens (the model's ratio times the

@@ -2,8 +2,8 @@
 
 Every address here answers a visitor without a key, a sign-in or a cookie.
 Places that refused a plain visitor when this was written (Weibo's hot search
-sends one to a visitor check, Douyin answers empty, Qidian and 什么值得买 answer
-with a script challenge, Bilibili's 每周必看 and its search with a risk-control
+sends one to a visitor check, Douyin answers empty, Qidian and SMZDM answer
+with a script challenge, Bilibili's “Weekly Must-Reads” and its search with a risk-control
 code) are not here, nor are those whose robots.txt turns programs away
 (Hupu's boards).
 """
@@ -74,7 +74,7 @@ async def _bili_hot(http: httpx.AsyncClient, limit: int = PER_SOURCE) -> list[Fi
 
 
 async def _bili_articles(http: httpx.AsyncClient) -> list[Find]:
-    # The 专栏 ranking: Bilibili's written posts, one list whatever category is asked for.
+    # The “Columns” ranking: Bilibili's written posts, one list whatever category is asked for.
     data = await get_json(http, "https://api.bilibili.com/x/article/rank/list", cid=1)
     if data.get("code") != 0:
         raise ValueError(f"Bilibili refused the ranking: {data.get('message')}")
@@ -302,8 +302,8 @@ async def _jjwxc(http: httpx.AsyncClient) -> list[Find]:
     return found[:PER_SOURCE]
 
 
-# Chinese places that tech.py, world.py and culture.py already list (IT之家, 爱范儿, 量子位,
-# 开源中国, InfoQ, cnBeta, Solidot, 掘金, 阮一峰, BBC/纽约时报/法广 中文, 豆瓣热映 and 影评书评, 机核, 游研社)
+# Chinese places that tech.py, world.py and culture.py already list (IT Home, ifanr, QbitAI,
+# OSChina, InfoQ, cnBeta, Solidot, Juejin, Ruan Yifeng, BBC/New York Times/RFI Chinese, Douban Now Showing and film and book reviews, GCORES, Yystv)
 # are left to them so a person does not see one place twice.
 SOURCES: list[Source] = [
     # video

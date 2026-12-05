@@ -141,7 +141,7 @@ MODULES = (
     Module("memory", lambda: [memtool.TOOL], _memory),
     # bring_find and react: the person's finds in the chat (findtool.py). After memory and settings: at the assumed
     # window the three do not fit together, and getting the person's own things right comes before bringing them
-    # something (the order 安全 > 把事办成 > 主动), so up to a window of about 34,000 tokens a find is reached through
+    # something (the order safety > getting things done > initiative), so up to a window of about 34,000 tokens a find is reached through
     # find_tools.
     Module("web", lambda: findtool.TOOLS, _finds),
     Module("computer", lambda: shell_tool.TOOLS, _shell, "computer", frozenset({shell_tool.PLAN_TOOL["function"]["name"]})),
@@ -200,7 +200,7 @@ def definitions(without: frozenset = frozenset()) -> list:
     """Every app module's definitions in order but the tools named in `without`, a scheduled run keeping to what it
     may use (schedule_tool.py). A switch that is off, a skill installed or switched (their list is in the turn's
     context, skills/tool.py), a choice under "+" or the words of a message change none of it; the person's
-    参考以前的聊天 does (`without`)."""
+    “Refer to earlier chats” does (`without`)."""
     tools = [t for module in MODULES[:-1] for t in module.definitions() if t["function"]["name"] not in without]
     return schedule_tool.offered(tools)
 

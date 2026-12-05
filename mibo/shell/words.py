@@ -7,7 +7,7 @@ import re
 import shutil
 import sys
 
-from . import office
+from . import office, scratch
 from .acts import CODE_SIGNS, NEVER_KINDS, Act, Reading
 from .grants import known_folders, norm
 from .read import Verdict
@@ -30,11 +30,17 @@ def _known() -> dict:
     return _NAMES
 
 
+# A chat's scratch folder (scratch.py), named for the person by what it is, not by its folder's own name.
+SCRATCH_SHOWN = ("临时区", "scratch folder")
+
+
 def folder_name(path: str, lang: str) -> str:
-    """A folder as the person knows it: 下载 for Downloads, else its own name."""
+    """A folder as the person knows it: the localized name for Downloads or for a chat's scratch folder, else its own name."""
     named = _known().get(norm(path))
     if named:
         return named[0] if lang == "zh" else named[1]
+    if os.path.dirname(os.path.dirname(norm(path))) == norm(scratch.BASE):
+        return SCRATCH_SHOWN[0] if lang == "zh" else SCRATCH_SHOWN[1]
     return os.path.basename(path.rstrip("\\/")) or path
 
 
@@ -152,7 +158,7 @@ def phrase(act: Act, lang: str, form: str) -> str:
 
 
 def summary(reading: Reading, lang: str, form: str) -> str:
-    """The step log line: what the command does, its first two acts; "正在…" while it runs."""
+    """The step log line: what the command does, its first two acts; "Working on…" while it runs."""
     parts = list(dict.fromkeys(p for p in (phrase(a, lang, form) for a in reading.acts if a.what != "look"
                                            or len(reading.acts) == 1) if p))
     if not parts:
@@ -389,7 +395,7 @@ def refused(verdict: Verdict, lang: str) -> str:
 
 def file_doing(op: str, args: dict, lang: str, done: bool = False) -> str:
     """The waiting row's words for a file tool before it is judged (and the step's words when nothing better
-    came back): 正在读取「a.txt」, Reading “a.txt”."""
+    came back): Reading “a.txt”."""
     zh = lang == "zh"
 
     def name(key: str) -> str:
@@ -423,7 +429,7 @@ def file_doing(op: str, args: dict, lang: str, done: bool = False) -> str:
 
 
 def move_said(moves: list[dict], copy: bool, lang: str) -> str:
-    """The step's words for a move: 把「a.txt」改名为「b.txt」, 移动 3 项到「图片」「文档」."""
+    """The step's words for a move: Rename “a.txt” to “b.txt”, Move 3 items to “Pictures”, “Documents”."""
     zh = lang == "zh"
     first = moves[0]
     if len(moves) == 1 and not copy and os.path.dirname(first["from"]).lower() == os.path.dirname(first["to"]).lower():

@@ -76,7 +76,7 @@ _lock = threading.Lock()
 _ID = re.compile(r"\d{3,}|(?=[^/]*\d)[A-Za-z0-9_.~%-]{8,}")
 _XML = "() => new XMLSerializer().serializeToString(document)"
 _TEXT = "() => document.body ? document.body.innerText : ''"
-# A row's time that says how long ago (3天前, 2 years ago) or names a day (2026-06-08, 2026年6月8日).
+# A row's time that says how long ago (3 days ago, 2 years ago) or names a day (2026-06-08, 8 June 2026).
 _AGO = re.compile(r"(\d+)\s*(年|个月|個月|周|週|天|日|years?|months?|weeks?|days?)\s*(前|ago)", re.I)
 _AGO_DAYS = {"年": 365, "year": 365, "个月": 30, "個月": 30, "month": 30, "周": 7, "週": 7, "week": 7,
              "天": 1, "日": 1, "day": 1}

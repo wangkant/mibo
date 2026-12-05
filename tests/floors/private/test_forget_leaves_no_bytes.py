@@ -1,5 +1,5 @@
-"""What a person forgets, and what they said in a 无痕对话, is in no byte of the runtime database once the forget
-is done or the 无痕对话 is closed: not in mibo.db, not in mibo.db-wal, not in mibo.db-shm. The database deletes
+"""What a person forgets, and what they said in a “Temporary chat”, is in no byte of the runtime database once the forget
+is done or the “Temporary chat” is closed: not in mibo.db, not in mibo.db-wal, not in mibo.db-shm. The database deletes
 with secure_delete on and cuts its write-ahead log after a forget (db.py), on whatever SQLite this Python brings;
 the same test runs on Windows, Linux and macOS."""
 from __future__ import annotations
@@ -36,7 +36,7 @@ def test_a_forget_leaves_the_words_in_no_byte_of_the_database(app):
     for n in range(6):
         run_turn(app, f"后来又聊了第{n}件事", say("嗯嗯，我在听。"))  # copy: voice
     assert _database_files_holding(app.home, PET), "the chat is kept before the forget"
-    # Forgotten from Settings › 记忆, with the lines of the chats that name it.
+    # Forgotten from Settings › Memory, with the lines of the chats that name it.
     kept = next(item for item in app.get("/api/person").json()["facts"] if PET in item["text"])
     assert app.post("/api/person/forget_chats", {"id": kept["id"]}).status_code == 200
     assert not any(words in str(app.get("/api/chat/history").json()) for words in (PET, SPOT))
@@ -84,7 +84,7 @@ def test_a_forget_takes_the_item_from_the_row_under_a_reply_that_looked_it_up(ap
 
 
 def test_a_forget_takes_the_item_from_the_memory_updated_line(app, monkeypatch):
-    # The fold keeps the cat from the one line, and tells it in a 记忆已更新 line under the reply.
+    # The fold keeps the cat from the one line, and tells it in a “Memory updated” line under the reply.
     monkeypatch.setattr(consolidate, "PERSON_FOLD_LINES", 1)
     app.model.script(text(json.dumps({"facts": [
         {"op": "add", "kind": "people", "slot": "cat", "text": f"家猫叫{PET}", "quote": f"我家猫叫{PET}",  # copy: voice
@@ -106,7 +106,7 @@ def test_a_forget_takes_the_item_from_the_memory_updated_line(app, monkeypatch):
 
 @pytest.mark.parametrize("forget", ["forget", "forget_all"])
 def test_a_forget_without_the_chats_or_of_everything_takes_the_item_from_every_memory_row(app, monkeypatch, forget):
-    # Told in a 记忆已更新 line, then listed under a reply that looked it up.
+    # Told in a “Memory updated” line, then listed under a reply that looked it up.
     due = consolidate.PERSON_FOLD_LINES
     monkeypatch.setattr(consolidate, "PERSON_FOLD_LINES", 1)
     app.model.script(text(json.dumps({"facts": [

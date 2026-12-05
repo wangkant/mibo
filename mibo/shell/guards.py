@@ -691,6 +691,9 @@ def refused_line(err: str, tier: str, online: bool, home: Path) -> str:
     if tier == "read":
         return ("Windows refused the change because this command was read as only reading; run the change as a "
                 "command of its own that plainly makes it.")
+    if tier == "scratch":
+        return ("Windows refused it because a command in the scratch folder changes nothing outside that folder and "
+                "has no network; a step that reaches their folders is its own command, with folder set to theirs.")
     return ""
 
 

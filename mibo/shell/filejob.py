@@ -21,8 +21,8 @@ def _missing(path: str) -> ValueError:
 
 
 def _found(raw: str, grants: Grants) -> str:
-    """The one item in the granted folders named as a badly built path ends ("t27 里 预算.xlsx" finds
-    t27/预算.xlsx), as coding agents point a missing path to the file that is there; "" for none or several.
+    """The one item in the granted folders named as a badly built path ends ("t27 in budget.xlsx" finds
+    t27/budget.xlsx), as coding agents point a missing path to the file that is there; "" for none or several.
     Folder names written before the name pick among several. Nothing outside the granted folders is looked at."""
     parts = [w.lower() for w in re.split(r"[\\/\s]+", raw) if w]
     hits: dict[str, str] = {}

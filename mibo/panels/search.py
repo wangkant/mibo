@@ -1,4 +1,4 @@
-"""The web search service the person brings, with its key (Settings › 隐私, static/welcome/setup/privacy.js).
+"""The web search service the person brings, with its key (Settings › Privacy, static/welcome/setup/privacy.js).
 
 GET /api/search is the service in use ("" for the keyless engines). POST /api/search {search, key} keeps "brave" or
 "tavily" with its key once the service took it (search.key_taken), in the system's credential store

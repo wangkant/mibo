@@ -47,7 +47,7 @@ STEP = 420
 COLUMN_LEAST, COLUMN_MOST = 4, 30
 
 _HEADING = re.compile(r"(#{1,6})(?:\s+(.*?))?\s*#*\s*")
-# A list item: its indent, then a bullet or a number with a dot or a bracket. "1、" is left as written.
+# A list item: its indent, then a bullet or a number with a dot or a bracket. "1" followed by an ideographic comma is left as written.
 _ITEM = re.compile(r"([ \t]*)(?:([-*+])\s+|•\s*|(\d{1,3})[.)]\s+)(.*)")
 _TASK = re.compile(r"\[([ xX])\]\s+(.*)")
 _RULE_LINE = re.compile(r"(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|={3,}")

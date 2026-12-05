@@ -134,7 +134,7 @@ class Hands(Outside):
         prog = g.identify(g.program_pid(hwnd))
         why = g.never(prog, hwnd)
         if not why:
-            # Cards, the strip, Settings and the log call it what Start does (文件资源管理器, not Windows Explorer).
+            # Cards, the strip, Settings and the log call it what Start does (File Explorer, not Windows Explorer).
             shown = names.start_name(prog["exe"])
             word = g.NEVER_WORDS.search(shown)
             if word:

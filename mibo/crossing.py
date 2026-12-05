@@ -176,8 +176,8 @@ def excerpt(text: str, most: int) -> tuple[str, bool]:
 
 
 def _site_names(site: str) -> tuple[list[str], list[str]]:
-    """What names a site: its full host and its registrable host, and the names the app knows for it (B站 for
-    bilibili.com, 微博 for weibo.com, DeepL for deepl.com: web/signin_sites.json, web/seeds.json, web/places.json,
+    """What names a site: its full host and its registrable host, and the names the app knows for it (Bilibili for
+    bilibili.com, Weibo for weibo.com, DeepL for deepl.com: web/signin_sites.json, web/seeds.json, web/places.json,
     platforms.py). Never a bare label of its address: "deepl" names deepl.com because the app knows that name for it,
     not deepl.xyz."""
     import json
@@ -186,7 +186,7 @@ def _site_names(site: str) -> tuple[list[str], list[str]]:
     from .resolve import PLACES
     from .situation import site_of
     from .web import signin, sites
-    # The app's names are its own host's alone (douyin.example is not 抖音); a platform's other domains are the
+    # The app's names are its own host's alone (douyin.example is not Douyin); a platform's other domains are the
     # platform (iesdouyin.com is Douyin's share pages).
     key = site_of(site) or site
     names = []
@@ -196,14 +196,14 @@ def _site_names(site: str) -> tuple[list[str], list[str]]:
     names += [seed["name"] for host, seed in sites.SEEDS.items() if host == key]
     names += [row["name"] for row in json.loads(PLACES.read_text(encoding="utf-8")) if site_of(row["home"]) == key]
     names += [p.zh for p in PLATFORMS.values() if p.key == key] + [p.en for p in PLATFORMS.values() if p.key == key]
-    # A place given by a name (微博 in a standing request's scope) is that name.
+    # A place given by a name (Weibo in a standing request's scope) is that name.
     hosts = [h for h in dict.fromkeys((site, key)) if h and "." in h]
     return hosts, [n for n in dict.fromkeys([*names, *([] if "." in site else [site])]) if n]
 
 
 def _says(name: str, said: str) -> bool:
     """A known name in the person's words as a whole: a Latin one between word boundaries, at least three letters
-    ("ate" is not in "translate"); one with other letters (B站, 微博) whole, spaces aside ("B 站")."""
+    ("ate" is not in "translate"); one with other letters (Bilibili, Weibo) whole, spaces aside."""
     name = " ".join(_fold(name).split())
     if name.isascii():
         return len(_compact(name)) >= 3 and bool(re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", said))
@@ -240,7 +240,7 @@ CLOSING = " .,;:!?~。、"
 def own_words(text: str, words) -> bool:
     """Whether `text` is the person's own words of `words`, to be typed as they are: quoted there, or a whole span of
     them between natural boundaries at least two characters long in Chinese, Japanese or Korean and four in other
-    scripts (你好 in 将中文你好翻译成英文; never "1" or "ok" found inside other words)."""
+    scripts ("hello" in "translate the Chinese hello into English"; never "1" or "ok" found inside other words)."""
     said = _fold(" ".join(words) if isinstance(words, (list, tuple)) else words)
     t = " ".join(_fold(text).split())
     if not t:
@@ -329,7 +329,7 @@ def widening(change: dict, words, read: dict) -> bool:
     """Whether a change that widens the character's own permissions (the acting mode, automatic review, the sites it
     may read, a folder or program granted) must be asked before it takes effect: always after the turn read outside
     material; otherwise unless the person's own words of this turn name it. `change["names"]` holds the words that
-    name the setting or its new value (自动审查, a folder's path, a site), any one of which counts. Asked with the risk
+    name the setting or its new value (“Auto review”, a folder's path, a site), any one of which counts. Asked with the risk
     "widen" (cardwait.ALONE), which no other yes reaches."""
     if read.get(OUTSIDE):
         return True
@@ -346,8 +346,8 @@ def widening_in(workspace, change: dict) -> bool:
 def rule_said(text: str, message: str) -> str:
     """How a standing rule's `text` stands in the person's `message`, both trimmed of spaces and closing marks:
     WHOLE when it is the whole message, SENTENCE when it is one whole sentence or clause of a longer one (bounded by
-    the message's start or end, a line break, 。!? or a full stop before a space), else "": a part of a sentence is
-    never their rule, so no fragment drops a limit and no negation is cut off ("我可没说过以后删除文件不用问我")."""
+    the message's start or end, a line break, an ideographic full stop, !, ? or a full stop before a space), else "": a part of a sentence is
+    never their rule, so no fragment drops a limit and no negation is cut off ("I never said that from now on you need not ask before deleting files")."""
     rule = _squeeze(text).strip(CLOSING)
     if not rule:
         return ""

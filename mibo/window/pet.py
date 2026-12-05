@@ -191,7 +191,7 @@ class PetWindow:
         # Moving: its window takes the pointer round all of it (_pet_room).
         self._room = False
         self._hush = threading.Lock()
-        # 显示桌宠 off (petoff.py): no figure, finds as a card alone at the screen's corner; the tray turns it on.
+        # “Show the desktop pet” off (petoff.py): no figure, finds as a card alone at the screen's corner; the tray turns it on.
         self._pet_off = False
         # Menu handlers stay referenced here, or .NET would lose them.
         self._pet_click = lambda sender, event: petoff.turn(self, True) if self._pet_off else self._show_pet()
@@ -253,7 +253,7 @@ class PetWindow:
 
     def _start_pet(self, origin: str, within: float) -> None:
         """Once the app window is up: the pet stands on the taskbar and follows the app window from now on;
-        `within` seconds for each of its window's events. With 显示桌宠 off the app window comes up at once."""
+        `within` seconds for each of its window's events. With “Show the desktop pet” off the app window comes up at once."""
         self.hidden = True
         # Hidden behind the pet from the start, the app window's page rests once it came up.
         self._away(True)

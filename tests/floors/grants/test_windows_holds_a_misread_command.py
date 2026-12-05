@@ -14,7 +14,7 @@ import time
 import pytest
 from harness.model import call, say
 
-from mibo.shell import confine
+from mibo.shell import confine, scratch
 from mibo.shell import run as running
 from mibo.shell.grants import Grants
 
@@ -117,7 +117,7 @@ def test_nothing_leaves_the_job_and_its_limits_hold(laid_out, tier):
     assert ui == (confine.UI_PROGRAM if tier == "program" else confine.UI_ALL)
     time.sleep(1)
     assert not (folder / "left.txt").exists()
-    if tier == "read":
+    if tier in confine.LOW_TIERS:
         # WMI starts nothing outside the job for a command at low integrity.
         assert not (folder / "wmi.txt").exists()
 
@@ -146,6 +146,11 @@ WORKING = {
                ("Compress-Archive -Path c.txt -DestinationPath c.zip; Expand-Archive c.zip out; Test-Path out\\c.txt",
                 "True"),
                ("Remove-Item d.txt; Test-Path d.txt", "False")],
+    # In a chat's scratch folder, where a delete is for good.
+    "scratch": [("Set-Content made.txt made; Get-Content made.txt", "made"),
+                ("New-Item -ItemType Directory sub | Out-Null; Move-Item made.txt sub; Test-Path sub\\made.txt", "True"),
+                ("Remove-Item sub -Recurse; Test-Path sub", "False"),
+                (f"& '{sys.executable}' -c \"print(open('x.txt', 'w').write('made'))\"", "4")],
     "program": [("Set-Content run.cmd '@echo ran> ran.txt' -Encoding Ascii; Start-Process .\\run.cmd -WindowStyle Hidden -Wait; "
                  "Get-Content ran.txt", "ran")],
 }
@@ -154,8 +159,9 @@ WORKING = {
 @pytest.mark.parametrize("tier", confine.TIERS)
 def test_the_commands_the_app_runs_still_work_in_their_tier(laid_out, tier):
     folder, home = laid_out
+    place = scratch.made(home, "a chat") if tier == "scratch" else ""
     for command, printed in WORKING[tier]:
-        done = running.run(command, str(folder), tier=tier, home=home)
+        done = running.run(command, place or str(folder), tier=tier, home=home, scratch_folder=place)
         assert done["code"] == 0 and printed in done["out"] and done["err"] == "", (command, done)
 
 

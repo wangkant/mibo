@@ -144,7 +144,7 @@ def test_reply_and_forward_in_one_bar_are_a_control_each_and_the_send_arrow_is_n
     got = p.steps({"do": "type", "ref": p.ref(r"textbox"), "text": "bob@example.com"},
                   {"do": "click", "ref": send})
     assert got["status"] == "ok", got["lines"]
-    # The gate reads 转发 as a repost and asks about it too; the send is put to the person with what it sends.
+    # The gate reads Repost as a repost and asks about it too; the send is put to the person with what it sends.
     assert [c["kind"] for c in p.cards][-1] == "submit" and p.cards[-1]["text"] == "收件人：bob@example.com"
     assert p.check("P2")["ok"], p.check("P2")
 

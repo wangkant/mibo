@@ -1,7 +1,7 @@
 """The chat page's scripts (chat.js, app.js) against the app and the scripted model: what a person types reaches
 the model and its reply shows, stop ends a turn and gives the words back, a reply whose request was lost on the way
 still shows and the message is offered again only once the service kept it unanswered, a message typed while a reply
-runs waits in a row above the box until the reply ends by itself, and a 无痕对话 opened from the "+" menu leaves
+runs waits in a row above the box until the reply ends by itself, and a “Temporary chat” opened from the "+" menu leaves
 nothing behind."""
 from __future__ import annotations
 

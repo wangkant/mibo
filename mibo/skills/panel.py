@@ -1,4 +1,4 @@
-"""Settings › 技能: the list of skills, a switch each, adding one (a folder or a zip from this computer, or an
+"""Settings › Skills: the list of skills, a switch each, adding one (a folder or a zip from this computer, or an
 address on a public git host, fetched through the app's guarded fetch), removing one, and opening the folder.
 
 Changes are made only from the computer the app runs on. Adding writes files and nothing else: no script in a
@@ -24,7 +24,7 @@ ERRORS = frozenset({"skill_bad_archive", "skill_too_large", "skill_high_risk", "
 # What one upload or fetched archive may be.
 MAX_ARCHIVE = 64 * 1024 * 1024
 ORIGINS = ("folder", "zip")
-# Settings › Skills › 内置: the built-in skills in three groups, in this order.
+# Settings › Skills › Built in: the built-in skills in three groups, in this order.
 GROUPS = (
     ("research", ("research-brief", "trip-plan")),
     ("documents", ("translate-document", "meeting-minutes", "study-notes", "draft-in-their-voice", "invoices-to-sheet")),
@@ -186,7 +186,7 @@ def mount(app, workspace, body) -> None:
 
     @app.get("/api/skills/market")
     async def market_view(again: bool = False):
-        # 重试 on the page: fetched now and waited for; else in the background once a day.
+        # “Try again” on the page: fetched now and waited for; else in the background once a day.
         if again:
             await market.refresh(home, force=True)
         else:

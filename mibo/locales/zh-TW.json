@@ -1621,7 +1621,8 @@
       "auto_edit": "自動編輯",
       "review": "審查通過",
       "said": "已在對話中確認",
-      "carried": "隨本次任務的確認執行"
+      "carried": "隨本次任務的確認執行",
+      "scratch": "暫存區內執行"
     },
     "addPlaceholder": "輸入資料夾路徑，例如 D:\\相片",
     "add": "新增",

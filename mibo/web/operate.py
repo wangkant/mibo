@@ -11,7 +11,7 @@ app saw meanwhile (what went out, the page's dialogs, text typed and not sent).
 
 While it acts, Hands also hears the page's own requests that can change something (any that is not an image, a
 script, a style or a font) and its navigations. What is judged is the act, as Claude in Chrome, ChatGPT agent and
-Gemini's computer use judge it: the press and what it does for the person, by its name, its place (a 好的 in a box
+Gemini's computer use judge it: the press and what it does for the person, by its name, its place (a “OK” in a box
 that asks about deleting deletes: gate.py), the form it submits and what was typed. The page's own traffic counts
 only where it carries the act: a request that carries text typed here (a form that saves by itself when a field
 loses the focus) or a choice made here is held before it leaves and put to the person on the same card as a send;
@@ -33,7 +33,7 @@ browser_press_key, browser_hover, browser_drag, browser_wait_for, browser_file_u
 browser_navigate_back; Claude in Chrome's scroll_to), each with a short line of what it does (Playwright MCP's
 `element`, Claude's action_summary) that a gate card shows: `action_of` maps them to what Hands.act takes. A press
 that changed nothing says so. A double click on a control with an effect outside is refused (it would press it
-twice); a right click, a drag and a keyboard shortcut are watched as a bare 确认 is, so what they send waits for a
+twice); a right click, a drag and a keyboard shortcut are watched as a bare “Confirm” is, so what they send waits for a
 card; a chord ending in Enter is Enter; the clipboard is never used. `read` answers a question from what the page's
 document holds, nothing scrolled, loading more only when the answer needs it (`read_page`, web/pagetext.py).
 
@@ -186,6 +186,9 @@ class Hands(Holding, PageAsks, Steps, Outside):
         # The step under way's own line of what it does, for its card; while an act call runs, the requests let out
         # and the page's dialogs, for its Noticed line.
         self._what = ""
+        # The step under way, for a costly yes to be spent on: the requests its press sends (a retry among them) go
+        # on it, and the same request from a later step is asked again (opheld `_held_card`).
+        self._step = object()
         self._noting = False
         self._went: list[tuple[str, str]] = []
         self._dialogs: list[str] = []
@@ -361,6 +364,7 @@ class Hands(Holding, PageAsks, Steps, Outside):
             return {"status": why, "line": f"[{why}]"}
         self._last_do = action.get("do")
         self._what = clip(" ".join(str(action.get("what") or "").split()), 80)
+        self._step = object()
         self._acting = True
         try:
             result = await self._act(action)
@@ -411,8 +415,9 @@ class Hands(Holding, PageAsks, Steps, Outside):
         "go" (the reviewer passed it), "turned" (the reviewer turned it down), "down" (the reviewer could not be
         reached, the first time this turn: not done, with review.DOWN as the line) or "ask" (the card), with the
         reviewer's line and its reading of the act: {"does": what it does in the person's words, "costly": one of
-        review.COSTS, "by": "review" when the model itself decided, else code's floor or a failure}, empty where
-        nothing read it. The reviewer sees only the kinds acting.decide sends it."""
+        review.COSTS, "by": "review" when the model itself decided, else code's floor or a failure, "complete": its
+        answer held every field (only then is a "costly" of "" a reading of none), "unread": it was asked and gave
+        no full reading}, empty where nothing read it. The reviewer sees only the kinds acting.decide sends it."""
         from .. import acting
         from ..review import DOWN
         decision = acting.decide(self.mode(), kind)
@@ -429,7 +434,8 @@ class Hands(Holding, PageAsks, Steps, Outside):
             self._verdicts[key] = verdict
         verdict = self._verdicts[key]
         line = verdict.line(self.lang)
-        read = {"does": verdict.does, "costly": verdict.costly, "by": verdict.by}
+        read = {"does": verdict.does, "costly": verdict.costly, "by": verdict.by, "complete": verdict.complete,
+                "unread": verdict.unread}
         if verdict.decision == "go":
             return "go", line, read
         if verdict.decision == "refuse":

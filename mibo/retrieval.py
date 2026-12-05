@@ -22,7 +22,7 @@ _LEANS, _FOLLOWS = 0.8, 0.25
 
 def turn_before(turns: list, text: str, lang: str) -> tuple[str, float]:
     """What the last exchange before `text` adds to its ranking, and its weight: much for a message that says little
-    by itself ("第二个呢", "why"), a little otherwise, as a retriever condenses a follow-up with the turn before it
+    by itself ("what about the second one", "why"), a little otherwise, as a retriever condenses a follow-up with the turn before it
     (LangChain's history-aware retriever) [own choice: by how much the message says, not by which words]."""
     said = [(str(m.get("role") or ""), str(m.get("content") or "")) for m in turns[-2:]
             if isinstance(m, dict)]
@@ -164,7 +164,7 @@ class Retrieval:
         same block in every chat of theirs, the facts ranked by `focus_text`; `search`: the model searches the rest
         itself, and `read`: it is offered the memory tool for the facts left out (personview.recall_block)."""
         from . import personview, profile, today
-        # With an embedding model, a kept fact is also found by its meaning ("我搬到上海了" and "住在杭州"), as mem0 fuses
+        # With an embedding model, a kept fact is also found by its meaning ("I moved to Shanghai" and "lives in Hangzhou"), as mem0 fuses
         # semantic search with BM25 (github.com/mem0ai/mem0); without one, by its words alone.
         query = self._query_vector(focus_text)
         similar = None if query is None else (
@@ -177,8 +177,8 @@ class Retrieval:
         """Their earlier page chats and what is kept about them, for a reply model the app has not measured calling a
         tool by itself, which will not call search_past_chats: what that search finds for the message's words
         (pastchats.py), as ChatGPT's reference chat history brings what is relevant to every message, the kept items
-        it names listed under the reply as the tool's are. "" when it finds nothing, for any other model, in a 无痕对话,
-        and while 参考以前的聊天 is off."""
+        it names listed under the reply as the tool's are. "" when it finds nothing, for any other model, in a “Temporary chat”,
+        and while “Refer to earlier chats” is off."""
         from . import pastchats
         from .dm import chat_lookups
         if channels.private_chat(conv) or not self.person_store.chats or self._searches_itself():

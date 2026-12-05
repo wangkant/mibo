@@ -1,7 +1,7 @@
 """The pane suite: the built-in browser in the app's real window, through tools/'s own measuring scripts, each on a
 new home with its stand-in model and practice site: a page of tools/opsite opened and a request typed beside it done
 in the page (panedock.py), the one compact bar at four window widths (panebar.py), tabs, a sign-in popup and the
-private tab (panetabs.py), and the sign-in wait card with its 前往登录 and the character never typing a password
+private tab (panetabs.py), and the sign-in wait card with its “Go to sign in” and the character never typing a password
 (signincheck.py), and a profile above an endless feed read for its numbers in one call with nothing scrolled (panereading.py). Their
 pictures and results.json are kept under <out>/<script>.
 

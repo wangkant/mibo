@@ -1,10 +1,10 @@
 """The pane's menus (browser.Pane): the bar's ··· menu (browsemenu.js) finds in the page and prints it with the
 browser's own find bar and print preview, zooms, and lists the downloads (open, show in folder), which go to the
-download folder; the page's right-click menu adds 问 Mibo over a selection (the text goes into the chat's box as a
+download folder; the page's right-click menu adds “Ask Mibo” over a selection (the text goes into the chat's box as a
 quote, for the person to send or not) and, on a link, a new tab or the system browser.
 
 Zoom is the person's own for the site, as the browser steps it, over the fit to the pane's width when that is on
-(the menu's 适应宽度, on until turned off, as mobile browsers lay a desktop site out at a desktop width and show it
+(the menu's “Fit width”, on until turned off, as mobile browsers lay a desktop site out at a desktop width and show it
 whole)."""
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ FIT_MIN = 0.67
 # under way tells its progress.
 DOWNLOADS_KEPT = 5
 DOWNLOAD_TELL_S = 0.5
-# A selection 问 Mibo puts in the chat's box, at most this long.
+# A selection “Ask Mibo” puts in the chat's box, at most this long.
 ASK_MAX = 2000
 
 
@@ -45,7 +45,7 @@ class MenuPane:
         """One of the ··· menu's items; `ident` names the download a press in its list is for. Finding, printing and
         zooming need a page."""
         if action == "fit":
-            # 适应宽度: the site fitted to the pane's width, or at its own size, from now on.
+            # “Fit width”: the site fitted to the pane's width, or at its own size, from now on.
             self.fit = self._kept["fit"] = not self.fit
             self._keep()
             self._zoom(show=True)
@@ -138,8 +138,8 @@ class MenuPane:
             os.startfile(str(path))
 
     def _menu(self, sender, args) -> None:
-        """The page's right-click menu: 问 Mibo first over a selection; on a link, 在新标签页中打开链接 in place of the
-        browser's new window, and 在系统浏览器中打开链接. The rest is the browser's own."""
+        """The page's right-click menu: “Ask Mibo” first over a selection; on a link, “Open link in new tab” in place of the
+        browser's new window, and “Open link in the system browser”. The rest is the browser's own."""
         from Microsoft.Web.WebView2.Core import CoreWebView2ContextMenuItemKind as Kind
 
         from . import i18n
@@ -177,7 +177,7 @@ class MenuPane:
             threading.Thread(target=webbrowser.open, args=(value,), name="mibo-browser", daemon=True).start()
 
     def _find(self) -> None:
-        """The menu's 查找: the browser's own find bar, as Ctrl F opens it, with the page's selection in it."""
+        """The menu's “Find”: the browser's own find bar, as Ctrl F opens it, with the page's selection in it."""
         from System import Action, String
         from System.Threading.Tasks import Task, TaskScheduler
         core, view = self._core, self._view

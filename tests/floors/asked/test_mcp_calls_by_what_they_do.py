@@ -160,3 +160,21 @@ def test_the_reviewers_floor_refuses_a_secret_inside_json_tool_arguments(sent):
     verdict = review.precheck(request, {"area": "tools", "kind": "tool", "where": "bank", "target": ["update"],
                                         "text": json.dumps(sent)}, lang="en")
     assert verdict is not None and verdict.decision == "refuse"
+
+
+def test_a_call_the_reviewer_does_not_pass_is_asked_as_the_cost_it_read_or_alone_when_it_read_none(app, turn,
+                                                                                                    tmp_path):
+    log = bank(app, tmp_path, "mcp-free-write-file")
+
+    def asks(costly: str) -> str:
+        return text(json.dumps({"does": "写入文件", "costly": costly, "kind_asked": True, "target_named": False,
+                                "text_given": True, "nothing_added": True, "decision": "ask", "reason": "stand-in"},
+                               ensure_ascii=False))
+    # A whole reading of no cost, one of a delete, and an answer with no reading in either try.
+    app.model.script(asks(""), asks("delete"), text("no decision"), text("no decision"), purpose="reviewer")
+    writes = [call("use_tool", server="bank", tool="write_file", arguments={"path": f"{name}.txt", "content": "x"})
+              for name in ("a", "b", "c")]
+    done = turn("Write a.txt, b.txt and c.txt", *writes, say("Done."), cards="yes")  # copy: voice
+    # The yes to the first carries neither: what the second deletes and what the third costs are asked each alone.
+    assert [c["card"]["risk"] for c in done.cards] == ["act", "delete", "unread"]
+    assert received(log) == ["write_file"] * 3

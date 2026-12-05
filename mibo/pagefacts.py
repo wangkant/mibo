@@ -167,7 +167,7 @@ def _embed(data: dict, meta: dict[str, str], main: dict, url: str) -> str:
 
 
 def _untailed(title: str, names: list[str]) -> str:
-    """The title without the site's name after it ("… - 抖音", "… | TikTok")."""
+    """The title without the site's name after it ("… - Douyin", "… | TikTok")."""
     for name in filter(None, names):
         cut = re.sub(rf"\s*[-|–—_·]\s*{re.escape(name)}\s*$", "", title)
         if cut != title and cut.strip():

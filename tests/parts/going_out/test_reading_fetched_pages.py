@@ -28,7 +28,7 @@ def read(turn, url: str):
 
 
 def test_a_page_that_names_gb2312_only_in_its_meta_reads_in_its_own_words(turn, web) -> None:
-    # The server names no charset, and the page holds 堃, which GB2312 lacks: browsers read it as GB18030.
+    # The server names no charset, and the page holds a rare character that GB2312 lacks: browsers read it as GB18030.
     url = put(web, "/tides", "gbk-meta-only.html")
     given, told = read(turn, url)
     assert "当地志愿者王堃带领十二名中学生沿着礁石记录物种" in given and "�" not in given

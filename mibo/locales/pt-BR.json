@@ -1644,7 +1644,8 @@
       "auto_edit": "edição automática",
       "review": "aprovado pela revisão",
       "said": "confirmado na conversa",
-      "carried": "coberto pelo seu sim nesta tarefa"
+      "carried": "coberto pelo seu sim nesta tarefa",
+      "scratch": "na pasta temporária do chat"
     },
     "addPlaceholder": "Cole o endereço de uma pasta, como D:\\Fotos",
     "add": "Adicionar",

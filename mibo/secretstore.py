@@ -8,7 +8,7 @@ an OAuth token, is kept in parts: the first entry says how many.
 A system with no credential store at all (a Linux box with no Secret Service: a server, a minimal
 desktop, CI) makes keyring raise NoKeyringError. There the values are kept in credentials.json in the
 home, readable only by its user, as the GitHub CLI and Docker keep theirs without one, and Settings ›
-本机 says that is where they are (kept_in). A store that is there but refuses (locked, a prompt
+“This computer” says that is where they are (kept_in). A store that is there but refuses (locked, a prompt
 dismissed) still raises: nothing then goes to the file.
 """
 from __future__ import annotations

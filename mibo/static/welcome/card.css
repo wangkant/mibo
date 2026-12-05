@@ -8,7 +8,8 @@
   --card-line: #d8d8dc;
   --card-ink: #1a1a1c;
   --card-text: #68686f;
-  --card-faint: #a1a1a8;
+  /* Quiet text (the site, the ask) at 4.5:1 on the card, as the app's --pa-faint is. */
+  --card-faint: #6f6f76;
   --card-wash: rgba(20, 20, 24, 0.06);
   --card-sunken: #f0f0f2;
   --card-love: #ce435b;
@@ -22,7 +23,7 @@
   border: 1px solid var(--card-line);
   border-radius: 14px;
   color: var(--card-ink);
-  font: 13px/1.45 system-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font: 13px/1.45 var(--pet-font);
   cursor: pointer;
 }
 @media (prefers-color-scheme: dark) {
@@ -31,7 +32,7 @@
     --card-line: #414145;
     --card-ink: #f2f2f4;
     --card-text: #b9b9bf;
-    --card-faint: #86868d;
+    --card-faint: #8e8e94;
     --card-wash: rgba(255, 255, 255, 0.08);
     --card-sunken: #313134;
     --card-love: #f37988;

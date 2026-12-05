@@ -42,6 +42,6 @@ A way around any of the following is a vulnerability:
 | Kept | Where |
 |---|---|
 | Settings | `settings.json` in the home folder, readable only by its user; it never holds a key |
-| Model, search, MCP and connector keys and tokens | The system credential store (Windows Credential Manager, macOS Keychain, Secret Service); on a system with none, `credentials.json` in the home folder, readable only by its user, and Settings › 本机 says so |
+| Model, search, MCP and connector keys and tokens | The system credential store (Windows Credential Manager, macOS Keychain, Secret Service); on a system with none, `credentials.json` in the home folder, readable only by its user, and Settings › This computer says so |
 | Built-in browser sign-ins | A browser profile in the home folder (`runtime/desktop/browser`); saved passwords stay in the browser's own store and are never read by the app |
 | Memory, chats and history | `runtime/` in the home folder |

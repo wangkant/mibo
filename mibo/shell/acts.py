@@ -69,6 +69,9 @@ class Act:
     listing: list[str] | None = None
     # A program run by its own file (paths[0]): its arguments as written, for the person's always-allow rules.
     args: list[str] | None = None
+    # Python given as text (python -c): the code whole, whose places a step in the scratch folder is judged by
+    # (code.places).
+    code: str = ""
 
 
 @dataclass

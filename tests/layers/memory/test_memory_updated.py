@@ -1,7 +1,7 @@
-"""Every change memory makes is shown where it came from, and each can be undone: one 记忆已更新 line per fold that
-changed something, a row for each fact added, changed (from what to what) or no longer true, each with 撤销, and the
-line with 管理, as ChatGPT says "Memory updated" (openai.com/index/memory-and-new-controls-for-chatgpt/) and keeps
-prior versions to restore. 撤销 undoes what that fold did and nothing else. A person.json from before is changed
+"""Every change memory makes is shown where it came from, and each can be undone: one “Memory updated” line per fold that
+changed something, a row for each fact added, changed (from what to what) or no longer true, each with “Undo”, and the
+line with “Manage”, as ChatGPT says "Memory updated" (openai.com/index/memory-and-new-controls-for-chatgpt/) and keeps
+prior versions to restore. “Undo” undoes what that fold did and nothing else. A person.json from before is changed
 once, after a copy of it is kept: the facts the old 30-day rule alone made past are true again, said with the same
 line in the main chat. Memory is never full: past what it holds a fold keeps what they said all the same, what gives
 way for it leaves for the trash, and no chat is told memory is full."""
@@ -89,7 +89,7 @@ async def test_one_fold_tells_one_line_with_a_row_for_each_add_change_and_end_ea
         (0, "add", "养了一只橘猫叫年糕", None), (1, "change", "在上海一家银行做客户经理", ["在上海一家银行做柜员"]),
         (2, "end", "感冒了", None)]
     uid = update["update"]
-    # 撤销 on the end: true again, and once only.
+    # “Undo” on the end: true again, and once only.
     assert agent._person_undo(uid, 2) and "感冒了" in _active(agent)
     assert not agent._person_undo(uid, 2)
     # On the change: the old words back, the new gone.
@@ -126,7 +126,7 @@ async def test_a_fold_past_what_memory_holds_keeps_what_they_said_and_tells_only
     assert conversation == CHAT and [(r["op"], r["text"]) for r in update["saved"]] == [("add", "对芒果过敏")]  # copy: voice
     [faded] = [t for t in store.data["trash"] if t["why"] == person.FADED]
     assert faded["item"]["text"] == "在上海一家银行做柜员"  # copy: voice
-    # 撤销 of the add needs no room, and brings nothing back by itself.
+    # “Undo” of the add needs no room, and brings nothing back by itself.
     assert agent._person_undo(update["update"], 0) and _active(agent) == ["养了一只橘猫叫年糕"]  # copy: voice
 
 
@@ -236,7 +236,7 @@ def test_a_file_from_before_loads_and_is_changed_once_bringing_back_what_the_30_
         "f1": "active", "f2": "active", "f3": "past", "f4": "past", "f5": "past", "f6": "past", "f7": "active",
         "f8": "past"}
     assert "until" not in store.get("f1") and "uses" not in store.get("f1")
-    # Told once, in the main chat, each row with 撤销.
+    # Told once, in the main chat, each row with “Undo”.
     told = _told(agent)
     main = dm.chat_key("main-chat")[1]
     agent._tell_migrated(main)
@@ -266,7 +266,7 @@ def test_the_change_of_format_takes_out_once_the_profile_lines_no_fact_holds_eac
     runtime = paths.runtime_dir()
     runtime.mkdir(parents=True, exist_ok=True)
     # Copies an edit left before edits untold the words they replaced, beside a copy a fact holds and lines Settings ›
-    # 推荐 set by hand.
+    # “Recommendations” set by hand.
     (runtime / profile.FILE).write_text(json.dumps({
         "likes": [{"topic": "辣", "words": "喜欢吃辣", "at": at}, {"topic": "猫", "words": "喜欢猫", "at": at},  # copy: voice
                   {"topic": "F1", "words": "", "at": at}],
@@ -280,7 +280,7 @@ def test_the_change_of_format_takes_out_once_the_profile_lines_no_fact_holds_eac
     [(_conversation, update)] = told
     rows = {r["text"]: r for r in update["saved"]}
     assert {(r["op"], text) for text, r in rows.items()} == {("end", "喜欢吃辣"), ("end", "叫我阿杰")}  # copy: voice
-    # 撤销 keeps it as an item of theirs, which the profile is told again.
+    # “Undo” keeps it as an item of theirs, which the profile is told again.
     assert agent._person_undo(update["update"], rows["喜欢吃辣"]["n"])  # copy: voice
     assert ("like", "喜欢吃辣") in [(f["kind"], f["text"]) for f in agent.person_store.facts()]  # copy: voice
     assert "辣" in profile.liked(runtime)  # copy: voice

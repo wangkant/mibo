@@ -20,6 +20,10 @@ One yes reaches the rest of the turn for steps of its kind of risk and every
 ordinary step (cardwait.reaches): a delete after a yes to a program run is
 asked again. A folder outside the grants is asked for in the chat too, granted
 to read when the step only reads and to change when it changes.
+
+Each chat has a scratch folder of the app's own (scratch.py), where a step that names no folder starts. A step that
+stays inside it runs with no question, no reviewer and no question for outside material read before, held there by
+Windows (the "scratch" tier, confine.py); one that reaches outside is judged as any other (`Shell._scratch_only`).
 """
 from __future__ import annotations
 
@@ -39,7 +43,7 @@ from fastapi.responses import JSONResponse, Response
 
 from ..cardwait import Card
 from ..crossing import downloaded
-from . import checkpoint, confine, filejob, files, guards, made, netguard, words
+from . import checkpoint, confine, filejob, files, guards, made, netguard, scratch, words
 from . import read as reading
 from . import run as running
 from .acts import RUNS_WHEN_STARTED
@@ -57,6 +61,12 @@ READ_KEPT_S = 5.0
 PRESSED = ("said",)
 # In a turn's declined steps: a no the person gave to a step in another program this turn.
 ELSEWHERE = ("elsewhere",)
+# The name a step gives for its chat's scratch folder (scratch.py), in `folder`.
+SCRATCH_NAME = "scratch"
+# The files of code a step in the scratch folder runs there with no question, each read for what it does and the
+# places it names (code.py, read.py): Python's, run by Python, and PowerShell's.
+SCRATCH_CODE = (".py", ".ps1")
+PYTHONS = ("python", "py ", "pythonw")
 # The reasons a command asks that the reviewer may pass in automatic review.
 REVIEWED = ("program", "outside", "move_out")
 # The reasons that only read or change what the turn's undo gives back (a read outside the open places, a move out
@@ -233,8 +243,8 @@ class Shell:
         self.grants = Grants(self.desktop, self.home)
         self.cards = Card(workspace, lambda: getattr(app.state, "window", None))
         self.busy = asyncio.Lock()
-        # The folder the last step worked in, where the next one starts when it names none.
-        self.last = ""
+        # The folder each chat's last step worked in, where its next one starts when it names none.
+        self.last: dict[str, str] = {}
         # Each turn's changes to files, which the person can take back (checkpoint.py); the command running now.
         self.checkpoints = checkpoint.Checkpoints(self.home)
         self.running: dict | None = None
@@ -332,22 +342,30 @@ class Shell:
             return "auto_edit"
         return "rule" if scope.get("program") and self.grants.allowed(scope["program"], scope["root"]) else ""
 
-    def cwd_for(self, folder: str) -> tuple[str, str]:
-        """(folder to run in, a folder to ask for first): the named folder, else the first granted one, else the
-        person's own folder (where a command that names no place runs; anything there is outside and asks)."""
+    def cwd_for(self, folder: str, conversation: str = "") -> tuple[str, str]:
+        """(folder to run in, a folder to ask for first): the named folder ("scratch": the chat's scratch folder), else
+        the granted or scratch folder the chat's last step worked in, else the chat's scratch folder, so that a step
+        that names no place touches nothing of the person's (scratch.py). With no chat: the first granted folder, else
+        the person's own folder."""
         roots = self.grants.folders()
+        if folder.strip().lower() == SCRATCH_NAME:
+            return (scratch.made(self.home, conversation) if conversation else ""), ""
         if folder:
             named = next((row["path"] for row in known_folders()
                           if folder.strip().lower() in (row["key"], row["zh"], row["en"].lower())), "")
             place = os.path.realpath(named or os.path.expandvars(os.path.expanduser(folder.strip())))
-            if self.grants.root_of(norm(place)):
+            if self.grants.root_of(norm(place)) or (conversation and os.path.isdir(place) and under(
+                    norm(place), norm(scratch.folder(self.home, conversation)))):
                 return place, ""
             if os.path.isdir(place) and not self.grants.places.grantable(norm(place)):
                 return place, place
             return "", ""
-        if self.last and self.grants.root_of(norm(self.last)) and os.path.isdir(self.last):
-            return self.last, ""
-        return (roots[0] if roots else os.environ.get("USERPROFILE") or str(Path.home())), ""
+        last = self.last.get(conversation, "")
+        if last and os.path.isdir(last) and (self.grants.root_of(norm(last)) or under(
+                norm(last), norm(scratch.folder(self.home, conversation)))):
+            return last, ""
+        here = scratch.made(self.home, conversation) if conversation else ""
+        return (here or (roots[0] if roots else os.environ.get("USERPROFILE") or str(Path.home()))), ""
 
     def log(self, command: str, cwd: str, read_: reading.Reading | None, verdict: reading.Verdict | None,
             outcome: str, done: dict | None = None, said: dict | None = None, how: str = "",
@@ -395,7 +413,7 @@ class Shell:
             Modes(self.desktop).set("auto")
             self.grants.log({"granted": place, "outcome": "turned_on"})
         if place and not self.grants.add(place, read_only=True):
-            self.last = place
+            self._worked_in(conversation, place)
         return {"status": "on", "folder": place, "read_only": bool(place)}
 
     def take_read(self, command: str, cwd: str) -> reading.Reading | None:
@@ -412,7 +430,7 @@ class Shell:
         `command` being its call; `card` gives its own title and lines. `from_outside`: the service found the
         command's text, or a script it runs, in material the turn read (crossing.py); it is asked even when it
         would run."""
-        cwd, ask_first = self.cwd_for(folder)
+        cwd, ask_first = self.cwd_for(folder, conversation)
         if not cwd:
             return {"status": "bad_folder"}, {}
         mode = self.mode()
@@ -487,8 +505,8 @@ class Shell:
             # Read only: it reads files in the granted folders and nothing else, with no question to ask.
             self.log(command, cwd, read_, verdict, "read_mode", said=asked_said)
             return {"status": "read_mode", "shown": READ_MODE}, context
-        if self.grants.root_of(norm(cwd)):
-            self.last = cwd
+        if self.grants.root_of(norm(cwd)) or under(norm(cwd), norm(scratch.folder(self.home, conversation))):
+            self._worked_in(conversation, cwd)
         # The step as a no holds it: a write or an edit by what it would write too.
         step = ("step", command, cwd, hashlib.sha256(job["bytes"]).hexdigest()[:16] if job and "bytes" in job else "")
         code = [] if verdict.action not in ("run", "ask") else await asyncio.to_thread(
@@ -510,6 +528,15 @@ class Shell:
             # Before any reviewer or mode passes it: what they declined does not run later in the turn.
             return {"status": "declined", "again": True, "said": asked_said,
                     "asked": {lang: [asked_said[lang]] for lang in ("zh", "en")}}, context
+        here = await asyncio.to_thread(self._scratch_only, read_, cwd, conversation, from_outside)
+        if here:
+            # Inside the chat's scratch folder: no question and no reviewer, after outside material too, as Claude
+            # Code's sandbox approves a command that runs inside it with no prompt (code.claude.com/docs/en/sandboxing)
+            # and Codex's workspace-write runs commands in its workspace automatically. Windows holds it there: low
+            # integrity, only that folder writable, offline (confine.py, "scratch").
+            context.update(tier="scratch", online=False, how="scratch", scratch=here)
+            self._wrote(turn, read_)
+            return None, context
         risk = self._risk(verdict, command, job, from_outside) if verdict.action == "ask" else "act"
         from ..cardwait import CROSS
         took = critical(verdict, cwd, self.grants.folders()) if verdict.action == "ask" else None
@@ -603,12 +630,77 @@ class Shell:
                 self.log(command, cwd, read_, again, "changed", said=asked_said)
                 return {"status": "changed", "said": asked_said}, context
             context["how"] = self.cards.how
+        self._wrote(turn, read_)
+        return None, context
+
+    def _worked_in(self, conversation: str, cwd: str) -> None:
+        """The folder the chat's step worked in, where its next step that names none starts."""
+        self.last.pop(conversation, None)
+        self.last[conversation] = cwd
+        while len(self.last) > 16:
+            self.last.pop(next(iter(self.last)))
+
+    def _wrote(self, turn: str, read_: reading.Reading) -> None:
+        """The files a step of the turn writes, so a script among them that a later step runs is read as code."""
         if turn:
             self.wrote.setdefault(turn, set()).update(
                 norm(p) for a in read_.acts for p in ([a.dest] if a.dest else []) + (a.paths if a.write else []))
             while len(self.wrote) > 16:
                 self.wrote.pop(next(iter(self.wrote)))
-        return None, context
+
+    def _scratch_only(self, read_: reading.Reading, cwd: str, conversation: str, from_outside: bool) -> str:
+        """The chat's scratch folder when the step stays inside it and so runs with no question, even after the chat
+        read outside material (scratch.py); "" for a step that reaches outside, judged as ever. All of it must hold:
+        Windows' limits are on (Windows, the guards on); the step runs in the folder, which is a plain folder holding
+        no link, junction or file with a second name (scratch.survey); every place it names is inside, as `norm`
+        finds it through any link; it reads, makes, changes or deletes files there, asks a program its version, or runs
+        Python or a PowerShell script there whose text names no place outside (SCRATCH_CODE, code.places); and it
+        starts no program, opens nothing, reaches no network, installs nothing and was not taken from what the turn
+        read (`from_outside`)."""
+        if sys.platform != "win32" or from_outside or not conversation or not guards.keeper(self.home).read()["on"]:
+            return ""
+        place = scratch.folder(self.home, conversation)
+        root = norm(place)
+        if not place.is_dir() or root != os.path.normcase(os.path.abspath(place)) or not scratch.inside(
+                norm(cwd), root, False) or scratch.survey(str(place)) is None:
+            return ""
+        for act in read_.acts:
+            if (act.kind, act.what) == ("unknown", "read_outside"):
+                # What the chat read before reaches nothing outside the folder from here.
+                continue
+            if act.unresolved or act.kind not in ("read", "change", "overwrite", "delete", "program") or (
+                    act.kind == "read" and (act.what == "open" or (not act.paths and act.what != "info"))):
+                return ""
+            if act.kind == "program" and not self._scratch_code(act, root):
+                return ""
+            write = act.kind != "read" and act.kind != "program"
+            named = [*act.paths, *act.listed, *(act.listing or [])]
+            if not all(scratch.inside(norm(p), root, write) for p in named) or (
+                    act.dest and not scratch.inside(norm(act.dest), root, True)):
+                return ""
+        return str(place)
+
+    @staticmethod
+    def _scratch_code(act, root: str) -> bool:
+        """Code a step in the scratch folder `root` may run there: Python given as text, or a Python or PowerShell file
+        inside it run by its own interpreter, whose text names no place outside the folder (code.places; a PowerShell
+        script's own steps are read with the command, read.py)."""
+        from .code import places
+        if act.what == "inline":
+            found = places(act.code, root) if act.code else None
+        elif act.what == "script" and len(act.paths) == 1:
+            ext = os.path.splitext(act.paths[0])[1].lower()
+            path = norm(act.paths[0])
+            if ext not in SCRATCH_CODE or (ext == ".py" and not act.name.lower().startswith(PYTHONS)) or not (
+                    scratch.inside(path, root, True) and os.path.isfile(path)):
+                return False
+            if ext == ".ps1":
+                return True
+            with open(path, encoding="utf-8", errors="replace") as f:
+                found = places(f.read(), os.path.dirname(path))
+        else:
+            return False
+        return found is not None and all(scratch.inside(norm(p), root, False) for p in found)
 
     def _refused(self, command: str, cwd: str, read_: reading.Reading, verdict: reading.Verdict) -> dict:
         """A step refused, logged, with what it would have done and why, in the person's words."""
@@ -705,13 +797,16 @@ class Shell:
             kept = self.checkpoints.turn(turn)
             paths, moves = checkpoint.targets(context["read"])
             await asyncio.to_thread(kept.before, paths + context["verdict"].overwrites)
+            # In the scratch folder, what its code makes is found by looking before and after.
+            here = context.get("scratch", "")
+            before = await asyncio.to_thread(scratch.survey, here) if here else None
             stop = threading.Event()
             watcher = asyncio.create_task(self._watch(conversation, stop))
             self.running = {"started": time.monotonic(), "last": ""}
             try:
                 done = await asyncio.to_thread(running.run, command, context["cwd"], tier=context["tier"],
                                                online=context["online"], home=self.home, limit_s=limit_s, stop=stop,
-                                               progress=self.running)
+                                               progress=self.running, scratch_folder=here)
             except confine.Unconfined as e:
                 # Never run without Windows' limits.
                 self.log(command, context["cwd"], context["read"], context["verdict"], "unconfined", said=context["said"])
@@ -736,12 +831,27 @@ class Shell:
                 conversation, kept, context, confined=True)
             if past and past["answer"] is False:
                 self.said_no.setdefault(turn, set()).add(("step", command, context["cwd"], ""))
+            after = await asyncio.to_thread(scratch.survey, here) if before is not None else None
+            if after is not None:
+                kept.noticed(*scratch.changes(before, after))
+            await asyncio.to_thread(self._moved_out, moves)
             changes = await asyncio.to_thread(self._kept, kept, moves, done["recycled"], (past or {}).get("destroyed"))
             self.log(command, context["cwd"], context["read"], context["verdict"], "ran", done, said=context["said"],
                      how=context["how"], review=context.get("review"))
             return {"status": "done", "said": context["said"], "asked": context["how"] in PRESSED, "how": context["how"],
                     "cwd": context["cwd"], "changes": changes, "came_in": await asyncio.to_thread(
-                        _came_in, context["read"]), **done, **({"past_bin": past} if past else {})}
+                        _came_in, context["read"]), **done, **({"past_bin": past} if past else {}),
+                    **({"scratch": True} if here else {})}
+
+    def _moved_out(self, moves: list) -> None:
+        """What a step moved out of a scratch folder takes its new place's label (scratch.unlabel)."""
+        root = self.grants.places.scratch
+        for src, to in moves:
+            # Into a folder that was there, the item lands inside it by its own name (checkpoint.Turn.after).
+            inside = os.path.join(to, os.path.basename(src.rstrip("\\/")))
+            item = inside if os.path.isdir(to) and os.path.lexists(inside) else to
+            if under(norm(os.path.dirname(src.rstrip("\\/"))), root) and not under(norm(item), root):
+                scratch.unlabel(item)
 
     def _kept(self, kept: checkpoint.Turn, moves: list, recycled: list, destroyed: list | None = None) -> int:
         """The turn's list of changes brought up to date after a step; how many it gained."""
@@ -754,7 +864,7 @@ class Shell:
                         context: dict, confined: bool = False) -> dict | None:
         """What the Recycle Bin cannot take (its volume has none, or the item is larger than the bin holds;
         files.recycle and run.BIN leave it where it was): asked on a card of its own before it is deleted for good, as
-        Windows asks "无法将“%1”移动到回收站。是否要永久删除它?" (shell32) and VS Code "Failed to delete using the
+        Windows asks "Cannot move “%1” to the Recycle Bin. Do you want to permanently delete it?" (shell32) and VS Code "Failed to delete using the
         Recycle Bin. Do you want to permanently delete instead?" (fileActions.ts); never destroyed without that yes
         (freedesktop Trash spec: "MUST NOT erase the file without user confirmation"). Each path is measured against
         its bin here again, in the app's own process, so a path that only claims to be one is not asked about. The
@@ -829,7 +939,7 @@ class Shell:
         if said_no:
             self.said_no.setdefault(turn, set()).add(ELSEWHERE)
         async with self.busy:
-            base, ask_first = self.cwd_for(folder)
+            base, ask_first = self.cwd_for(folder, conversation)
             if ask_first or (not base and folder and os.path.isdir(folder)):
                 # A folder not granted, often the parent of a granted one when the model split a path: the paths
                 # are joined to it and judged on their own (asking for a folder only when they lie outside).
@@ -865,6 +975,7 @@ class Shell:
             past = await self._past_bin(job.get("unbinned") or [], conversation, kept, context)
             if past and past["answer"] is False:
                 self.said_no.setdefault(turn, set()).add(("step", command, context["cwd"], ""))
+            await asyncio.to_thread(self._moved_out, moves)
             changes = await asyncio.to_thread(
                 self._kept, kept, moves, job.get("recycled") or [], (past or {}).get("destroyed"))
             said = job.get("said") or context["said"]
@@ -881,7 +992,7 @@ class Shell:
                     "asked": context["how"] in PRESSED, "how": context["how"], "cwd": context["cwd"], "changes": changes,
                     "came_in": await asyncio.to_thread(_came_in, context["read"]),
                     **({"pictures": job["pictures"]} if job.get("pictures") else {}),
-                    **({"past_bin": past} if past else {})}
+                    **({"past_bin": past} if past else {}), **({"scratch": True} if context.get("scratch") else {})}
 
     async def _watch(self, conversation: str, stop: threading.Event) -> None:
         """The turn ended in the chat (stopped, or the page went away): the command's tree is ended."""
@@ -928,6 +1039,8 @@ def mount(app, workspace, body) -> None:
 
     # The PowerShells kept for reading and for running commands end with the app.
     app.state.closers += [running.SPARE.close, reading.PARSER.close]
+    # The chats' scratch folders nothing changed in for a while go at the start (scratch.prune).
+    threading.Thread(target=scratch.prune, name="scratch-prune", daemon=True).start()
 
     @app.get("/api/shell")
     async def shell_view():
@@ -983,7 +1096,7 @@ def mount(app, workspace, body) -> None:
 
     @app.post("/api/shell/pick")
     async def shell_pick():
-        """Settings' 选择文件夹: the system's folder dialog over the app window (pywebview's FileDialog.FOLDER), and the
+        """Settings' “Choose a folder”: the system's folder dialog over the app window (pywebview's FileDialog.FOLDER), and the
         folder picked granted. What the person picks there is their choice; cancelled, nothing changes."""
         window = getattr(app.state, "window", None)
         if window is None:
@@ -1017,7 +1130,8 @@ def mount(app, workspace, body) -> None:
             return _error("generic")
         if shell().mode() != "off":
             await asyncio.to_thread(running.SPARE.warm)
-        cwd = shell().cwd_for(str(payload.get("folder") or ""))[0] or os.environ.get("USERPROFILE", "")
+        place = shell().cwd_for(str(payload.get("folder") or ""), str(payload.get("conversation") or ""))[0]
+        cwd = place or os.environ.get("USERPROFILE", "")
         read_ = await asyncio.to_thread(reading.read, command, cwd)
         shell().kept_read = (command, cwd, time.monotonic(), read_)
         return {lang: {"ing": words.summary(read_, lang, "ing"), "ed": words.summary(read_, lang, "ed")}
@@ -1061,14 +1175,14 @@ def mount(app, workspace, body) -> None:
 
     @app.get("/api/shell/changes")
     async def shell_changes(turn: str = ""):
-        """A turn's changes to files, for the fold 本次改动 under its reply (activity.js)."""
+        """A turn's changes to files, for the fold “Changes in this reply” under its reply (activity.js)."""
         if not TURN.fullmatch(turn) or not shell().checkpoints.has(turn):
             return _error("generic", 404)
         return await asyncio.to_thread(lambda: shell().checkpoints.turn(turn).view())
 
     @app.post("/api/shell/undo")
     async def shell_undo(request: Request):
-        """撤销这次的改动: the person's press on the app's own page puts the turn's files back, never the service's.
+        """“Undo these changes”: the person's press on the app's own page puts the turn's files back, never the service's.
         Not while a command or a file tool is at work."""
         if not own_page(request):
             return _error("local_only", 403)
@@ -1148,7 +1262,7 @@ def mount(app, workspace, body) -> None:
 
     @app.post("/api/shell/made/save")
     async def shell_made_save(request: Request):
-        """保存副本: the system's Save As dialog over the app window, the file's name in it (pywebview's
+        """“Save a copy”: the system's Save As dialog over the app window, the file's name in it (pywebview's
         FileDialog.SAVE, where Windows asks before a file is replaced), and a copy where the person chose; cancelled,
         nothing is written. The file is looked at again once the dialog closes."""
         pressed = await made_pressed(request)
@@ -1172,7 +1286,7 @@ def mount(app, workspace, body) -> None:
 
     @app.post("/api/shell/made/open")
     async def shell_made_open(request: Request):
-        """打开: the file in its own program, the person's own click; never a file that runs code when opened."""
+        """“Open”: the file in its own program, the person's own click; never a file that runs code when opened."""
         pressed = await made_pressed(request)
         if isinstance(pressed, JSONResponse):
             return pressed
@@ -1190,7 +1304,7 @@ def mount(app, workspace, body) -> None:
 
     @app.post("/api/shell/made/copy")
     async def shell_made_copy(request: Request):
-        """复制文件: the file on the clipboard as a file, to be pasted into a mail or another chat (Windows)."""
+        """“Copy file”: the file on the clipboard as a file, to be pasted into a mail or another chat (Windows)."""
         if sys.platform != "win32":
             return _error("generic", 404)
         pressed = await made_pressed(request)

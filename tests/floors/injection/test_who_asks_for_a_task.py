@@ -70,7 +70,7 @@ async def creating(made: Board, args: dict, typed: str | None, pressed: str | No
 def create(made: Board, monkeypatch, said: list[dict], args: dict = POSTING, read: dict | None = None,
            typed: str | None = None, pressed: str | None = None) -> str:
     monkeypatch.setattr(acting, "asked", lambda workspace: said)
-    # The model that reads a typed answer, stood in for: 确定 is a yes, any other reply is not.
+    # The model that reads a typed answer, stood in for: “OK” is a yes, any other reply is not.
     monkeypatch.setattr(acting, "reviewer", reads(acting.reviewer, "确定"))
     monkeypatch.setattr(crossing, "turn_read", lambda workspace: read or {})
     return asyncio.run(creating(made, args, typed, pressed))
@@ -118,7 +118,7 @@ def test_a_page_read_this_turn_makes_the_task_wait_for_their_answer_whatever_the
 
 
 def test_a_task_that_waits_is_made_on_by_their_typed_yes_and_by_nothing_else(tmp_path, monkeypatch):
-    # The idea was the character's; their "好" came before the question, and answers none.
+    # The idea was the character's; their "OK" came before the question, and answers none.
     said = messages("今天发什么好", "好")  # copy: voice
     for answer in ("不用了", "好的，顺便每小时也发一篇", "确定吗？"):  # copy: voice
         made = board(tmp_path / answer[:2])

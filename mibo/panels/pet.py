@@ -1,4 +1,4 @@
-"""Settings' 显示桌宠 (petoff.py): whether the figure is on the desktop."""
+"""Settings' “Show the desktop pet” (petoff.py): whether the figure is on the desktop."""
 from __future__ import annotations
 
 import asyncio

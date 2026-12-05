@@ -1,6 +1,6 @@
 """Whether the person's typed answer to a question a step waits on (cardwait.py) is a yes, read by a model.
 
-The person answers in their own words, in any language: "好", "行吧", "发吧", "はい", "👍", "ok go". Which of them
+The person answers in their own words, in any language: "OK", "fine" and "send it" in Chinese, "yes" in Japanese, "👍", "ok go". Which of them
 agree to the step is the model's reading, not a word list: the reply is read as an intent, as Rasa's starter bot
 (`rasa init`) tells its `affirm` and `deny` intents apart with a trained classifier and not keywords (DIETClassifier,
 rasa.com/docs/rasa/components), and as the OpenAI Agents SDK's guardrails ask a small model for one structured
@@ -19,7 +19,7 @@ import asyncio
 import json
 import re
 
-from .review import ASK_MODEL, TIMEOUT_S
+from .review import ASK_MODEL, TIMEOUT_S, one_object
 
 SYSTEM = """You read one reply a person typed in a chat with their assistant app. Before doing one step for them, \
 the app asked them a question, and the reply came under it. Decide whether the reply is a yes: they want that step \
@@ -44,19 +44,13 @@ LONGEST_S = TRIES * TIMEOUT_S
 
 
 def parse(answer: str) -> bool | None:
-    """The reading in the model's answer: the first JSON object in it, after any <think> reasoning and wherever a
-    fence or a word around it puts it, that holds exactly "yes" as true or false; None when there is none."""
-    text = re.sub(r"<think>.*?</think>", "", str(answer or ""), flags=re.S)
-    decoder = json.JSONDecoder()
-    start = text.find("{")
-    while start != -1:
-        try:
-            value = decoder.raw_decode(text, start)[0]
-        except ValueError:
-            value = None
-        if isinstance(value, dict) and set(value) == {"yes"} and isinstance(value["yes"], bool):
-            return value["yes"]
-        start = text.find("{", start + 1)
+    """The reading in the model's answer: its one JSON object, after any <think> reasoning and with a fence or words
+    around it left out (review.one_object), holding exactly "yes" as true or false; None for anything else. Two
+    objects, a "yes" given twice or one nested in another object is no reading: which one the model meant would be a
+    guess, and only a reading is ever a yes."""
+    value = one_object(re.sub(r"<think>.*?</think>", "", str(answer or ""), flags=re.S))
+    if value is not None and set(value) == {"yes"} and isinstance(value["yes"], bool):
+        return value["yes"]
     return None
 
 

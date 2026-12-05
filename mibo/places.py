@@ -1,6 +1,6 @@
 """The places a chat works on: pages in the app's browser, other programs' windows, files and folders, each by an
 id (p1, p2, …) that open gives and look takes (surface.py). A place stays while it is open, across turns of the
-same chat, and the turn's context lists the open ones in a line each (turnctx.py), so "这个网页" and "刚才那个窗口"
+same chat, and the turn's context lists the open ones in a line each (turnctx.py), so "this web page" and "that window just now"
 find their place without a word list.
 
     Place     {id, kind page|window|file|folder, title, handle (tab id, window handle or path), where (site or

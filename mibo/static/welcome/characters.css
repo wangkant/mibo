@@ -183,7 +183,7 @@
 .pac-label {
   color: var(--pa-ink);
   font-size: var(--pa-fs-sm);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .pac-help {
   color: var(--pa-faint);
@@ -263,7 +263,7 @@
   color: var(--pa-ink);
   font: inherit;
   font-size: var(--pa-fs-sm);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   cursor: pointer;
 }
 .pac-button:hover:not(:disabled) {

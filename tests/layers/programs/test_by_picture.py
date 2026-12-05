@@ -257,3 +257,38 @@ def test_a_send_in_a_program_with_the_reviewer_unreachable_is_not_pressed_until_
         assert gate.send()["status"] == after
     # Pressed once, on the reviewer's pass; the second turn's second outage was asked, and the no pressed nothing.
     assert gate.pressed == 1 and [card["type"] for card in desk.cards_seen] == ["desk_action"]
+
+
+# A reviewer's answer that does not pass a step, and the risk its card is asked as: the cost it read, an ordinary
+# step on a whole reading of no cost, and on its own ("unread") when the answer held no full reading.
+READ_AS = (({**json.loads(answer("ask")), "costly": "order"}, "order"), (json.loads(answer("ask")), "act"),
+           ({"decision": "ask"}, "unread"))
+
+
+@pytest.mark.parametrize("said, risk", READ_AS, ids=("costly", "of no cost", "with a gap"))
+def test_a_card_by_sight_is_asked_as_the_cost_the_reviewer_read_or_alone_when_it_read_none(said, risk):
+    reviewer, cards = Reviewer("ask"), []
+    reviewer.said = json.dumps(said, ensure_ascii=False)
+    seen, window = sight(reviewer, cards)
+    done = run(seen, {"do": "type", "text": "hello", "at": (100, 100)}, {"do": "key", "key": "Enter"})
+    assert [d["status"] for d in done] == ["ok", "declined"] and ("key", "Enter") not in window.sent
+    assert [(card["type"], card["risk"]) for card in cards] == [("see_key", risk)]
+
+
+@pytest.mark.parametrize("said, risk", READ_AS, ids=("costly", "of no cost", "with a gap"))
+def test_a_send_in_a_program_is_asked_as_the_cost_the_reviewer_read_or_alone_when_it_read_none(desk, monkeypatch,
+                                                                                               said, risk):
+    def no_capture(hwnd):
+        raise OSError("no window in a test")
+    monkeypatch.setattr(win32, "capture", no_capture)
+    monkeypatch.setattr(acting, "kept", lambda workspace: [])
+    desk.title = "Grok Bot"
+    desk.workspace._main.history[0]["seq"] = 1
+    (desk.workspace.home / "runtime" / "desktop" / "chat-doing.json").write_text(
+        json.dumps({"conversation": "c1", "turn": secrets.token_hex(4)}), encoding="utf-8")
+    reviewer = Reviewer("ask")
+    reviewer.said = json.dumps(said, ensure_ascii=False)
+    monkeypatch.setattr(acting, "reviewer", lambda workspace: reviewer)
+    gate = Pressing(desk)
+    assert gate.send()["status"] == "declined" and gate.pressed == 0
+    assert [(card["type"], card["risk"]) for card in desk.cards_seen] == [("desk_action", risk)]

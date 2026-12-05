@@ -10,12 +10,21 @@ A `${NAME}` the app does not hold is asked for in Settings, never read from
 the app's own settings.
 
 The person's choices per tool (auto, always, never), per server for its tools
-that write or delete (auto or never), and the local programs allowed to start
-live in `<home>/runtime/desktop/mcp-grants.json`. A tool is known by a
-fingerprint of its whole description, so a tool renamed or changed after it was
-allowed asks again. What a server says (descriptions, results) is third-party
-material: fenced, cut to size, never obeyed (mcp_schema.py). Its annotations are
-hints the specification says not to trust alone: they can only add a question,
+that write or delete (auto or never), the local programs allowed to start, and
+where each kept value and sign-in may go live in
+`<home>/runtime/desktop/mcp-grants.json`, which stays on this computer. A value
+is bound to the server it was given for and that server's destination then: a
+remote server's origin (RFC 6454), a local one's start key. It reaches no other
+server, and when its own server's file names another destination it waits to
+be given again (or, for a local program, for a fresh yes to start it), as a
+model key saved for one address is asked for again when the address changes
+(setupform), an OAuth token is meant for the one resource it was issued for
+(MCP authorization, RFC 8707), and the Fetch standard drops Authorization on a
+redirect to another origin. A tool is known by a fingerprint of its whole
+description, so a tool renamed or changed after it was allowed asks again.
+What a server says (descriptions, results) is third-party material: fenced, cut
+to size, never obeyed (mcp_schema.py). Its annotations are hints the
+specification says not to trust alone: they can only add a question,
 never take one away. What a tool and each call of it does (whether it pays,
 deletes or changes an account's security or access) is decided by code from
 its name, parameters, description and the call's arguments (mcp_floor.py), and
@@ -42,6 +51,10 @@ CONFIG_FILE = "mcp.json"
 GRANTS_FILE = "mcp-grants.json"
 LOG_FILE = "mcp-log.jsonl"
 SECRET_PREFIX = "MIBO_MCP_"
+#: Where mcp_client.KeptTokens keeps a server's sign-in.
+SIGN_IN_PREFIX = "MIBO_OAUTH_"
+#: mcp-grants.json's form: 2 binds each value to its server and destination, and a start key covers values.
+GRANTS_FORM = 2
 MAX_SERVERS = 30
 #: Tools kept per server: a server listing more is cut here (and says so in Settings).
 MAX_TOOLS = 200
@@ -403,11 +416,46 @@ def remove_server(home: Path, server: str) -> list[str]:
 
 
 def start_key(spec: dict) -> str:
-    """What starting a local program was allowed for: its command, arguments, folder and which values
-    it gets (not the values). Any change asks again."""
+    """What starting a local program was allowed for: its command, arguments, folder and environment, values
+    included, since a variable such as NODE_OPTIONS or PYTHONSTARTUP runs code (Node.js, Python;
+    shell/bashtables.DANGEROUS_VARS). A kept value is its ${MIBO_MCP_…} reference here, so the grant holds no
+    secret; what it refers to changes only by the person's own entry on Settings, or by a restore, after which the
+    program asks again (Grants.restored). Any change asks again."""
+    shown = {"command": spec.get("command", ""), "args": spec.get("args", []), "cwd": spec.get("cwd", ""),
+             "env": spec.get("env") or {}}
+    return hashlib.sha256(json.dumps(shown, sort_keys=True).encode()).hexdigest()[:24]
+
+
+def _start_key_of_names(spec: dict) -> str:
+    """The start key of mcp-grants.json before GRANTS_FORM 2: the variables' names only."""
     shown = {"command": spec.get("command", ""), "args": spec.get("args", []), "cwd": spec.get("cwd", ""),
              "env": sorted(spec.get("env") or {})}
     return hashlib.sha256(json.dumps(shown, sort_keys=True).encode()).hexdigest()[:24]
+
+
+def destination(spec: dict) -> str:
+    """Where a server's values go: a local program's start key, a remote server's origin (RFC 6454: scheme, host,
+    port, the scheme's default port left out) as the file writes it."""
+    if spec.get("command"):
+        return start_key(spec)
+    parts = urlsplit(str(spec.get("url") or "").replace("${", "").replace("}", ""))
+    scheme = parts.scheme.lower()
+    return f"{scheme}://{parts.netloc.lower().removesuffix({'http': ':80', 'https': ':443'}.get(scheme, ''))}"
+
+
+def refs(spec: dict) -> set[str]:
+    """The MIBO_MCP_ names a server's spec refers to."""
+    return {m.group(1) for m in REF_RE.finditer(json.dumps(spec)) if m.group(1).startswith(SECRET_PREFIX)}
+
+
+def _bind(data: dict, servers: dict, names=None) -> None:
+    """Binds the values of `servers` ({name: spec}), only `names` when given, to each server's destination now."""
+    for server, spec in servers.items():
+        place = destination(spec)
+        own = refs(spec) | (set() if spec.get("command") else {SIGN_IN_PREFIX + server})
+        for name in own if names is None else own & set(names):
+            row = data["bound"].get(name)
+            data["bound"][name] = {**(row if isinstance(row, dict) else {}), server: place}
 
 
 def program_of(spec: dict) -> str:
@@ -479,9 +527,9 @@ def clean_tools(raw: list) -> list[dict]:
 
 class Grants:
     """The person's choices, in the desktop folder: per tool, per server for its tools that write or delete (Claude's
-    connectors set that group at once the same way), and local programs allowed to start. A tool's own choice comes
-    before its group's. A tool its provider marks destructive, or one that pays, deletes or changes an account or
-    access (`hard`), is never always allowed."""
+    connectors set that group at once the same way), local programs allowed to start, and the server and destination
+    each kept value and sign-in was given for. A tool's own choice comes before its group's. A tool its provider
+    marks destructive, or one that pays, deletes or changes an account or access (`hard`), is never always allowed."""
 
     def __init__(self, home: Path):
         self.path = desktop_dir(home) / GRANTS_FILE
@@ -489,7 +537,7 @@ class Grants:
 
     def read(self) -> dict:
         data = _read(self.path)
-        for key in ("tools", "start", "groups"):
+        for key in ("tools", "start", "groups", "bound"):
             if not isinstance(data.get(key), dict):
                 data[key] = {}
         return data
@@ -541,12 +589,65 @@ class Grants:
             data["start"][server] = start_key(spec)
         self._change(change)
 
+    def kept_for(self, server: str, spec: dict) -> set[str]:
+        """The names of the values and sign-in given for this server at the destination it has now: only those
+        reach it."""
+        place = destination(spec)
+        return {name for name, row in self.read()["bound"].items() if isinstance(row, dict) and row.get(server) == place}
+
+    def bind(self, servers: dict, names) -> None:
+        """Values the person just gave (`names`, kept in the credential store) go to these servers ({name: spec}),
+        at their destinations now."""
+        self._change(lambda data: _bind(data, servers, names))
+
+    def follow(self, server: str, spec: dict) -> None:
+        """A fresh yes to starting a local program: the values given for this server before go with it to what it
+        starts now. A value given for another server stays with that one."""
+        place = destination(spec)
+
+        def change(data: dict) -> None:
+            for name in refs(spec):
+                row = data["bound"].get(name)
+                if isinstance(row, dict) and server in row:
+                    row[server] = place
+        self._change(change)
+
+    def restored(self, servers: dict, names) -> None:
+        """An archive's own values (`names`) go to the archive's servers ({name: spec}); a local program that gets
+        one of them asks again before it starts, a value being part of what its start was allowed for."""
+        def change(data: dict) -> None:
+            _bind(data, servers, names)
+            for server, spec in servers.items():
+                if spec.get("command") and refs(spec) & set(names):
+                    data["start"].pop(server, None)
+        self._change(change)
+
+    def adopt(self, servers: dict) -> None:
+        """Once, for a home from before GRANTS_FORM 2: the servers as configured now (`servers`, {name: spec}) keep
+        their values and sign-ins, and a start allowed for a program as it is now still holds under the key that
+        covers its values. What the app sent where before goes on as it did; nothing is asked again."""
+        if self.read().get("form") == GRANTS_FORM:
+            return
+
+        def change(data: dict) -> None:
+            if data.get("form") == GRANTS_FORM:
+                return
+            for server, spec in servers.items():
+                if spec.get("command") and data["start"].get(server) == _start_key_of_names(spec):
+                    data["start"][server] = start_key(spec)
+            _bind(data, servers)
+            data["form"] = GRANTS_FORM
+        self._change(change)
+
     def forget(self, server: str) -> None:
         def change(data: dict) -> None:
             data["start"].pop(server, None)
             data["groups"].pop(server, None)
             for key in [k for k in data["tools"] if k.startswith(server + "/")]:
                 data["tools"].pop(key)
+            for row in data["bound"].values():
+                if isinstance(row, dict):
+                    row.pop(server, None)
         self._change(change)
 
     def log(self, entry: dict) -> None:

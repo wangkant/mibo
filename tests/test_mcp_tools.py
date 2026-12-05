@@ -326,7 +326,7 @@ async def _stop(hub) -> None:
 
 
 async def test_a_local_program_starts_only_once_allowed_and_each_call_asks(tmp: Path, monkeypatch) -> None:
-    # The model that reads a typed answer, stood in for: 确定 and ok are a yes, any other reply is not.
+    # The model that reads a typed answer, stood in for: “OK” and ok are a yes, any other reply is not.
     monkeypatch.setattr(acting, "reviewer", reads(acting.reviewer, "确定", "ok"))
     mcp_tools.write_servers(tmp, {"stand": {**STDIO}}, _env_writer(tmp))
     turn = _Turn(tmp)

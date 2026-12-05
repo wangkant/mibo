@@ -18,6 +18,21 @@ body {
   background: transparent;
   user-select: none;
 }
+/* Type as the app sets it (app.css, which this page does not load): Latin in Segoe UI Variable, then the font
+   Windows gives the language's own interface. */
+:root {
+  --pet-cjk: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC";
+  --pet-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", var(--pet-cjk), system-ui, sans-serif;
+}
+:root:lang(zh-TW) {
+  --pet-cjk: "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC";
+}
+:root:lang(ja) {
+  --pet-cjk: "Yu Gothic UI", "Meiryo UI", "Hiragino Sans";
+}
+:root:lang(ko) {
+  --pet-cjk: "Malgun Gothic", "Apple SD Gothic Neo";
+}
 /* The figure keeps the window's bottom corner: a card beside it grows the
    window away from it (window.py), on the left unless the screen ends there. */
 .pet {

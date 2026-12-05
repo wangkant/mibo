@@ -46,9 +46,9 @@ are removed after each person.
 | app field | filled from | note |
 |---|---|---|
 | title | caption, else cover text, else hashtags | 4% of library videos have no caption |
-| excerpt (description) | cover text, hashtags, `分类：一级/二级/三级` | so the category reaches the topic matcher and the variety rule the way a card's words do |
+| excerpt (description) | cover text, hashtags, a Chinese "category: first/second/third level" line | so the category reaches the topic matcher and the variety rule the way a card's words do |
 | source (origin feature) | `ks-<first-level category>`, like `bili-rank-<partition>` | `app_author`: the uploader; `app_site`: none |
-| site | 快手 | |
+| site | Kuaishou | |
 | kind | video | Kuaishou's player is not on the app's list; a listed player address stands in, else every video would be a text card |
 | length | video duration | 99.9% are under 240 s, so `len:short` for nearly all; `secs` (log seconds) tells them apart |
 | language | the caption's script: zh, read | no signal |

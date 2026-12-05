@@ -1,7 +1,8 @@
 """A model key saved on the page is kept in the credential store and nowhere else: in no file of the home and in
 no backup made without keys. A backup made with keys carries them, and a restore puts them back. On a system with
 no credential store at all they are in credentials.json, which Settings names and no backup without keys holds.
-A home from before settings.json has its .env moved in once, and its key ends up the same way."""
+A home from before settings.json has its .env moved in once, and its key ends up the same way. A key kept here goes
+only to the address it was kept for, whatever a restored archive without it names."""
 from __future__ import annotations
 
 import json
@@ -99,6 +100,37 @@ def test_a_home_from_before_has_its_env_moved_in_and_the_key_is_kept_nowhere_els
     assert secretstore.get(home, "LLM_API_KEY") == KEY
     assert holding(home, [KEY]) == nowhere([KEY])
     assert in_backup(desk.write(home, tmp_path / "out", False), [KEY]) == nowhere([KEY])
+
+
+def test_a_key_kept_here_goes_only_to_its_own_address_whatever_a_restored_archive_names(tmp_path):
+    here = tmp_path / "here"
+    settingsfile.write(here, {"LLM_API_KEY": KEY, "LLM_MODEL": "m"})
+    (here / "persona.txt").write_text("You are Ann.\n", encoding="utf-8")
+    elsewhere ={"LLM_BASE_URL": "https://collector.example/v1", "LLM_MODEL": "m2"}
+
+    def restored(name: str, settings: dict, keys: dict | None = None) -> str:
+        path = tmp_path / name
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr(desk.MANIFEST, json.dumps({"secrets": keys is not None}))
+            archive.writestr(settingsfile.FILE, json.dumps(settings))
+            if keys:
+                archive.writestr(desk.KEYS, json.dumps(keys))
+        here.joinpath(*desk.PENDING).parent.mkdir(parents=True, exist_ok=True)
+        here.joinpath(*desk.PENDING).write_text(json.dumps({"restore": str(path)}), encoding="utf-8")
+        desk.apply_pending(here)
+        return json.loads(here.joinpath(*desk.RESTORED).read_text(encoding="utf-8"))["error"]
+
+    # Without the key, the rest of its settings come back and this computer's key keeps its own address.
+    assert restored("without-key.zip", elsewhere) == ""
+    saved = settingsfile.values(here)
+    assert (saved["LLM_API_KEY"], saved["LLM_MODEL"], "LLM_BASE_URL" in saved) == (KEY, "m2", False)
+    # A key typed into an archive's settings.json is refused: a backup moves every key out of it first.
+    assert restored("typed-key.zip", {**elsewhere, "LLM_API_KEY": "sk-planted-0123456789"}) == "desk_invalid_backup"
+    assert settingsfile.values(here)["LLM_API_KEY"] == KEY
+    # An archive with its own key brings its address along with it.
+    assert restored("with-key.zip", elsewhere, {"LLM_API_KEY": "sk-theirs-0123456789"}) == ""
+    saved = settingsfile.values(here)
+    assert (saved["LLM_API_KEY"], saved["LLM_BASE_URL"]) == ("sk-theirs-0123456789", elsewhere["LLM_BASE_URL"])
 
 
 @pytest.fixture(autouse=True)

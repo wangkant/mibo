@@ -1,7 +1,7 @@
-"""Asks a running app to look something up, as the chat's "+ 外出浏览" does, and times what follows: the
+"""Asks a running app to look something up, as the chat's "+ Browse a subject" does, and times what follows: the
 answer the menu shows, when the walk leaves and comes back, and the line the main chat gets about it.
 
-    python tools/walknow.py --home <home> --words 水豚 [--state back|limit] [--wait 600] [--out run.json]
+    python tools/walknow.py --home <home> --words capybara [--state back|limit] [--wait 600] [--out run.json]
 
 The app must be running on that home (runtime/desktop/welcome.json). --state sets the walk record first:
 "back" as if a walk ended ten minutes ago (the next walk of its own is hours away), "limit" as if today's

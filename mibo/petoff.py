@@ -1,8 +1,8 @@
-"""Settings' and the tray's 显示桌宠 (app.json "pet_shown"): the figure on the desktop, off until they turn it on.
+"""Settings' and the tray's “Show the desktop pet” (app.json "pet_shown"): the figure on the desktop, off until they turn it on.
 
 Off, the figure is not drawn and takes no clicks (petoff.js), and its window waits at the bottom right of
 the screen: a find asked for from the tray still comes, as its card alone in that corner, and the character's
-lines go to the chat only. The tray icon stays, to turn it on again. The pet's menu's 隐藏桌宠 turns it off too."""
+lines go to the chat only. The tray icon stays, to turn it on again. The pet's menu's “Hide the pet” turns it off too."""
 from __future__ import annotations
 
 import json

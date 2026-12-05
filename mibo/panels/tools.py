@@ -81,9 +81,16 @@ def mount(app, workspace, body) -> None:
     app.state.mcp = hub = Hub(workspace)
     hub.cards.window = lambda: getattr(app.state, "window", None)
 
-    def keep(values: dict) -> None:
-        """A server's values, to the credential store; an empty one is deleted."""
-        secretstore.put_many(workspace.home, values)
+    def keeping() -> tuple:
+        """One press's writer of a server's values to the credential store (an empty one is deleted), and the names
+        it kept: those go only to the servers the same press wrote (Hub.bind), as a browser saves a password for
+        the site it was typed on."""
+        kept: set[str] = set()
+
+        def keep(values: dict) -> None:
+            secretstore.put_many(workspace.home, values)
+            kept.update(name for name, value in values.items() if value)
+        return keep, kept
 
     def own_page(request: Request) -> bool:
         """A press only the app's own page on this computer can give, never the service or another device."""
@@ -120,6 +127,7 @@ def mount(app, workspace, body) -> None:
         payload = await body(request)
         home = workspace.home
         added: list[str] = []
+        keep, kept = keeping()
         if isinstance(payload.get("install"), str):
             values = payload.get("values") if isinstance(payload.get("values"), dict) else {}
             way = payload.get("way") if isinstance(payload.get("way"), int) else 0
@@ -139,6 +147,8 @@ def mount(app, workspace, body) -> None:
             added = await mcp_market.sync_modelscope(home, payload["modelscope"][:500], keep)
         else:
             return _error("generic")
+        if kept:
+            await asyncio.to_thread(hub.bind, added, kept)
         hub.reconcile()
         view, market = await asyncio.gather(asyncio.to_thread(seen), asyncio.to_thread(mcp_market.view, home))
         return {"view": view, "market": market, "added": added}
@@ -149,11 +159,13 @@ def mount(app, workspace, body) -> None:
         tools that write, a value."""
         payload = await body(request)
         home = workspace.home
+        written: list[str] = []
+        keep, kept = keeping()
         if isinstance(payload.get("add"), str):
             if len(payload["add"]) > MAX_TEXT:
                 return _error("tools_bad_snippet")
             servers = mt.parse_snippet(payload["add"], str(payload.get("name") or ""))
-            await asyncio.to_thread(mt.write_servers, home, servers, keep)
+            written = await asyncio.to_thread(mt.write_servers, home, servers, keep)
         elif isinstance(payload.get("remove"), str):
             keys = await asyncio.to_thread(mt.remove_server, home, payload["remove"])
             if keys:
@@ -202,10 +214,13 @@ def mount(app, workspace, body) -> None:
             await asyncio.to_thread(hub.grants.set_group, runner.name, row["mode"], runner.tools)
         elif isinstance(payload.get("value"), dict):
             row = payload["value"]
-            await asyncio.to_thread(mt.set_value, home, str(row.get("server") or ""), str(row.get("kind") or ""),
+            written = [str(row.get("server") or "")]
+            await asyncio.to_thread(mt.set_value, home, written[0], str(row.get("kind") or ""),
                                     str(row.get("name") or ""), str(row.get("value") or ""), keep)
         else:
             return _error("generic")
+        if kept:
+            await asyncio.to_thread(hub.bind, written, kept)
         hub.reconcile()
         if isinstance(payload.get("value"), dict):
             hub.poke(str(payload["value"].get("server") or ""))

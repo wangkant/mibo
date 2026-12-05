@@ -208,7 +208,7 @@ class Item:
     # The locale key of the question's title.
     question: str = "appmap.ask"
     # A widening asked every time, whatever their words name: one that acts with their account on sites unasked,
-    # which a mention of it ("千万别给我开自动登录") must not turn on.
+    # which a mention of it ("never turn on automatic sign-in for me") must not turn on.
     always: bool = False
 
     @property
@@ -425,7 +425,7 @@ BY_ID = {item.id: item for item in ITEMS}
 
 
 def where(item: Item, lang: str) -> str:
-    """The item as the person finds it: 设置 › 本机 › 显示桌宠; an own area's without 设置."""
+    """The item as the person finds it: “Settings” › This computer › Show the desktop pet; an own area's without “Settings”."""
     parts = [i18n.t("setup.title", lang)] * (item.page in PAGES) + [i18n.t(_name(item.page), lang)]
     name = i18n.t(item.label, lang, count=0)
     return " › ".join(parts + ([name] if name != parts[-1] else []))
@@ -444,7 +444,7 @@ def value_words(item: Item, value: Any, lang: str) -> str:
 
 def page_of(name: str) -> str:
     """`name` as an item's id or a page's or own area's, also by the name shown for it in any language
-    ("记忆", "Going out")."""
+    ("Memory", "Going out")."""
     if name in BY_ID or name in PAGES + OWN:
         return name
     said = name.casefold()

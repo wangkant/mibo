@@ -14,6 +14,11 @@ Tiers, from the reading (acts.tier):
 - "read": a command read as only reading also runs at low integrity. Windows refuses it every write to the person's
   files and their registry, and WMI and the Task Scheduler refuse to start anything for it outside the job. Its
   temporary folder is its own, in one of the app's labelled low, and is removed after it.
+- "scratch": a command that stays inside the chat's scratch folder (scratch.py) runs as one that only reads does,
+  at low integrity, but its scratch folder is labelled low as well: there, and in its own temporary folder, it may
+  write, and nowhere else. It carries OFFLINE_SID always, as Codex's workspace-write sandbox runs offline (Agent
+  approvals and security: "Defaults include no network access and write permissions limited to the active
+  workspace"), and its environment points every proxy at a closed port (scratch.offline).
 - "change": the integrity level of the person's own programs; its tree is ended with its job when the command ends.
 - "program": as "change", but what it opens outlives the command, and the clipboard and other windows stay usable
   to it, since a program opened for the person is theirs to use; it carries neither GUARD_SID nor OFFLINE_SID.
@@ -37,7 +42,9 @@ import tempfile
 import threading
 import time
 
-TIERS = ("read", "change", "program")
+TIERS = ("read", "scratch", "change", "program")
+# The tiers run at low integrity, each with a temporary folder of its own in the app's low one.
+LOW_TIERS = ("read", "scratch")
 # Windows' types, spelled with ctypes' own so that importing this on another system works.
 DWORD, WORD, UINT, BOOL, LPWSTR = ctypes.c_uint32, ctypes.c_uint16, ctypes.c_uint32, ctypes.c_int, ctypes.c_wchar_p
 # The app's own SID for commands: of the resource-manager authority, which no account or group is given, so no
@@ -228,10 +235,11 @@ def sids(tier: str, online: bool) -> list[str]:
     """The app's SIDs a command's token carries: COMMANDS_SID always (the app's own places); GUARD_SID unless it runs
     a program (secrets and the places that make code run later; a program opened or installed for the person may need
     its browser profile, its credentials or a startup entry); OFFLINE_SID when it is neither a program's run nor read
-    as using the network (network tools' credentials, and the network itself with the hardening on)."""
+    as using the network (network tools' credentials, and the network itself with the hardening on), and always in
+    the scratch tier."""
     if tier == "program":
         return [COMMANDS_SID]
-    return [COMMANDS_SID, GUARD_SID] + ([] if online else [OFFLINE_SID])
+    return [COMMANDS_SID, GUARD_SID] + ([] if online and tier != "scratch" else [OFFLINE_SID])
 
 
 def _token(tier: str, online: bool = False):
@@ -260,7 +268,7 @@ def _token(tier: str, online: bool = False):
                                       ctypes.byref(token)), "CreateRestrictedToken")
     finally:
         k32.CloseHandle(own)
-    if tier != "read":
+    if tier not in LOW_TIERS:
         # The app's own level, which is medium: commands are not run while it runs as administrator (panel.ready).
         return token
     try:
@@ -409,7 +417,7 @@ def start(command_line: str, cwd: str, env: dict, tier: str, online: bool = Fals
         raise Unconfined(0, f"no such tier: {tier}")
     k32, _ = _api()
     temp = ""
-    if tier == "read":
+    if tier in LOW_TIERS:
         # A folder of its own in the app's low one, which it inherits the label from; removed after it (`clean`).
         try:
             temp = tempfile.mkdtemp(prefix="run-", dir=low_folder())
@@ -506,6 +514,31 @@ def _entry(path: str, sid: str, mode: int, rights: int) -> None:
         k32.LocalFree(descriptor)
 
 
+# A mandatory label: low, no write up, inherited by files and folders.
+LOW_LABEL = "S:(ML;OICI;NW;;;LW)"
+UNPROTECTED_SACL_SECURITY_INFORMATION = 0x10000000
+
+
+def label(path: str, sacl_sddl: str, extra: int = 0) -> None:
+    """Sets `path`'s mandatory label to the one `sacl_sddl` gives ("S:" for none). With
+    UNPROTECTED_SACL_SECURITY_INFORMATION in `extra`, the labels it inherits are worked out again from its parent, and
+    Windows carries the change down to what is inside it. Changing a label takes the right to change the owner, which
+    only full control gives the person."""
+    k32, adv = _api()
+    descriptor, sacl = ctypes.c_void_p(), ctypes.c_void_p()
+    present, defaulted = BOOL(), BOOL()
+    _ok(adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(sacl_sddl, SDDL_REVISION_1, ctypes.byref(descriptor),
+                                                                None),
+        "ConvertStringSecurityDescriptorToSecurityDescriptor")
+    try:
+        _ok(adv.GetSecurityDescriptorSacl(descriptor, ctypes.byref(present), ctypes.byref(sacl),
+                                          ctypes.byref(defaulted)), "GetSecurityDescriptorSacl")
+        _done(adv.SetNamedSecurityInfoW(path, SE_FILE_OBJECT, LABEL_SECURITY_INFORMATION | extra, None, None, None,
+                                        sacl), "SetNamedSecurityInfo")
+    finally:
+        k32.LocalFree(descriptor)
+
+
 @functools.cache
 def low_folder() -> str:
     """The temporary folder of a command that only reads: the app's own, labelled low so that such a command may
@@ -522,19 +555,7 @@ def low_folder() -> str:
     finally:
         k32.CloseHandle(own)
     _entry(path, me, GRANT_ACCESS, FILE_ALL_ACCESS)
-    descriptor, sacl = ctypes.c_void_p(), ctypes.c_void_p()
-    present, defaulted = BOOL(), BOOL()
-    # A mandatory label: low, no write up, inherited by files and folders.
-    _ok(adv.ConvertStringSecurityDescriptorToSecurityDescriptorW("S:(ML;OICI;NW;;;LW)", SDDL_REVISION_1,
-                                                                ctypes.byref(descriptor), None),
-        "ConvertStringSecurityDescriptorToSecurityDescriptor")
-    try:
-        _ok(adv.GetSecurityDescriptorSacl(descriptor, ctypes.byref(present), ctypes.byref(sacl),
-                                          ctypes.byref(defaulted)), "GetSecurityDescriptorSacl")
-        _done(adv.SetNamedSecurityInfoW(path, SE_FILE_OBJECT, LABEL_SECURITY_INFORMATION, None, None, None, sacl),
-              "SetNamedSecurityInfo")
-    finally:
-        k32.LocalFree(descriptor)
+    label(path, LOW_LABEL)
     # Folders of commands that never ended cleanly (the app was stopped), a day on.
     for entry in os.scandir(path):
         with contextlib.suppress(OSError):

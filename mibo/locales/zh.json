@@ -1630,7 +1630,8 @@
       "auto_edit": "自动编辑",
       "review": "审查通过",
       "said": "已在对话中确认",
-      "carried": "随本次任务的确认执行"
+      "carried": "随本次任务的确认执行",
+      "scratch": "临时区内执行"
     },
     "addPlaceholder": "输入文件夹路径，例如 D:\\照片",
     "add": "添加",

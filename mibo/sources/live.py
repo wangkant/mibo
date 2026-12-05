@@ -1,6 +1,6 @@
 """Hot lists and rankings a chat message asks for, read straight from where they are kept.
 
-A message that names one of these lists ("今天的微博热点", "what's on Hacker News") gets the list itself as
+A message that names one of these lists ("today Weibo trending list", "what's on Hacker News") gets the list itself as
 data before the reply model's first round, the way the search assistants answer a known live list from
 its source instead of searching for pages about it: the source's own public API where the catalogue
 has one (china.py, tech.py), else the list's page, read for the chat (web/fetch.py: rendered when a script

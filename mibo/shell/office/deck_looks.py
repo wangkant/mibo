@@ -3,13 +3,13 @@ where each part goes (pptx.py draws it). Every look is measured first and taken 
 
 A slide of text alone (no table, chart or picture) is tried for these looks, in this order:
 - number cards: 2 to 4 top-level points that each lead with a number and its unit, followed by a colon, a space or
-  the end of a bold stretch ("180 人：日均客流", "**45%** 复购率"); the rest is the card's label, its sub-points its notes.
+  the end of a bold stretch ("180 people: daily footfall", "**45%** repurchase rate"); the rest is the card's label, its sub-points its notes.
 - lead cards: 2 to 4 top-level points that each start with a bold stretch and say more after it or under it
-  ("**吧台区**：6 个高脚座"); the bold stretch is the card's heading, its sub-points the card's notes.
+  ("**Bar area**: 6 bar stools"); the bold stretch is the card's heading, its sub-points the card's notes.
 - process: 3 to 5 numbered items; a bold lead, or the text before a colon, is the step's name and the rest its text,
   its sub-points its small lines; numbered circles joined by a line, the last in the accent colour.
 - columns: 2 or 3 "###" headings, each followed by points; a heading written in bold is the emphasised dark card.
-- quote: one paragraph in quotation marks (“…”, "…", 「…」, 『…』), and optionally a line after it starting with — or
+- quote: one paragraph in quotation marks (“…”, "…", or corner brackets), and optionally a line after it starting with — or
   ——, its source.
 Plain lines before the list stand above the cards or steps and plain lines after it below, and the whole is centred
 in the body. A look whose parts are longer than a card, step or quote holds (LIMITS) or that does not fit at its
@@ -108,7 +108,7 @@ def _number_lead(segs: list[Seg]) -> tuple[str, str, list[Seg]] | None:
     first = next((seg for seg in segs if seg.text.strip()), None)
     found = _STAT.fullmatch(text)
     if not found and first and first.bold:
-        # "**45%**复购率": the bold stretch ends the number.
+        # "**45%** repurchase rate": the bold stretch ends the number.
         found = _STAT.fullmatch(f"{first.text.strip()} {text[text.index(first.text) + len(first.text):]}")
     if not found:
         return None

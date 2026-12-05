@@ -30,7 +30,7 @@ The chat's link cards fetch a preview or an icon only for a given address, or on
 
 Kept per conversation in runtime/desktop/given.json (MOST_CHATS conversations, MOST hashes each, the newest kept): a
 truncated SHA-256 of each given address's normal form and of its host (`digest`), never the address, so a chat's words
-forgotten leave none of their bytes there; and whether it read outside material. A 无痕对话's are kept in this process
+forgotten leave none of their bytes there; and whether it read outside material. A “Temporary chat”'s are kept in this process
 only.
 """
 from __future__ import annotations
@@ -197,7 +197,7 @@ def host_given(host: str, kept: set[str], words: list[str]) -> bool:
 
 class Given:
     """The hashes of each conversation's given addresses and whether it read outside material, in
-    runtime/desktop/given.json: {conversation: {"at", "outside", "given": [hashes, the newest last]}}; a 无痕对话's in
+    runtime/desktop/given.json: {conversation: {"at", "outside", "given": [hashes, the newest last]}}; a “Temporary chat”'s in
     `private`."""
 
     def __init__(self, desktop: Path) -> None:

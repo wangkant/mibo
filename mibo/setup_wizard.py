@@ -160,7 +160,7 @@ _REACHES: dict[str, dict[str, bool]] = {
 # 2026-12-04). Free: OpenRouter ("All new users receive a small free allowance", openrouter.ai/docs/faq), Gemini
 # ("Free of charge", aistudio.google.com/docs/pricing), Groq (a Free tier, console.groq.com/docs/billing-faqs), Kimi's
 # mainland platform (a 15 yuan voucher for new verified users, platform.kimi.com/docs/pricing/promotion), Zhipu
-# (GLM-4.7-Flash "免费文本模型", docs.bigmodel.cn model overview), Ark (500k free tokens,
+# (GLM-4.7-Flash "free text model", docs.bigmodel.cn model overview), Ark (500k free tokens,
 # ark.volcengine.com docs free-tokens-only-mode), Qianfan (free tokens for new users, cloud.baidu.com/doc/qianfan),
 # Tencent TokenHub (a free trial allowance, cloud.tencent.com/document/product/1823/130053). Paid: Anthropic ("no free
 # tier", platform.claude.com pricing), Mistral ("no API usage" in free mode, docs.mistral.ai tier), Bailian's Beijing

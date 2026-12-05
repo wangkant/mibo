@@ -1,7 +1,7 @@
 """A new person's first minutes on a fresh home, timed with the real network and model: the first run's
 topics, its round of sample finds, and the first cards after it.
 
-    python tools/firstday.py --home <fresh home> --keys <file> --port <page port> --topics 美食,历史,天文
+    python tools/firstday.py --home <fresh home> --keys <file> --port <page port> --topics food,history,astronomy
                              [--model deepseek/deepseek-v4.1-flash] [--after 60] [--cards 10] [--out first.json]
 
 The home is a fresh scratch one (tools/scratchhome.py) holding only its settings; <file> gives LLM_API_KEY and

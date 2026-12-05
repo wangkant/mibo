@@ -123,7 +123,7 @@ def ask(d, key: str, answer: str = "", shot: str = "") -> dict:
 
 
 def privacy_list(d) -> list[str]:
-    """Settings › 隐私, the site permissions unfolded: each row's words."""
+    """Settings › Privacy, the site permissions unfolded: each row's words."""
     d.click("#side-settings")
     d.until(f"!!document.querySelector('{PRIVACY}')", 20)
     d.click(PRIVACY)

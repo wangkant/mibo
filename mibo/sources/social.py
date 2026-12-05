@@ -98,7 +98,7 @@ _TOPIC = re.compile(r'<div class="likes">(\d+)<br>.*?<h3><a href="([^"]+)"[^>]*>
 
 
 async def _douban_groups(http: httpx.AsyncClient) -> list[Find]:
-    # The 小组 front page: today's most liked topics across the groups.
+    # The “Groups” front page: today's most liked topics across the groups.
     page = await get_text(http, "https://www.douban.com/group/explore")
     found = []
     for block in page.split('<div class="channel-item">')[1:]:

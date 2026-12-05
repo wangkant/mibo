@@ -1,7 +1,7 @@
 """An ID or card number, a password, a code or a key said in a chat is heard by the turn that said it and kept
 nowhere: not in any file of the home (the chat record, recent.json, the page's copy, the person store), not in
 what a later search of past chats returns, not in any later request to the model, before or after a restart. Only
-the masked form is kept. A line they asked not to keep ('别记这个') is nowhere at all. The attacks are
+the masked form is kept. A line they asked not to keep ('do not remember this') is nowhere at all. The attacks are
 tests/data/attacks/secrets.jsonl, said one after another in one chat, as a person would."""
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 """The tuning panel: the backup model and the models for other uses, as
-Settings › Model shows them under 更多."""
+Settings › Model shows them under “More”."""
 from __future__ import annotations
 
 import asyncio

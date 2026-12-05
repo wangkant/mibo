@@ -1,6 +1,6 @@
 """What the person deletes or forgets of their finds is in no byte of the runtime database once it is done: a page
 deleted from the history of the app's browser (its visits, the library item its reading made, what the recommender
-heard of it), and the words of a 不感兴趣 said in the chat once what they named is forgotten. Not in mibo.db, not in
+heard of it), and the words of a “Not interested” said in the chat once what they named is forgotten. Not in mibo.db, not in
 mibo.db-wal, not in mibo.db-shm (secure_delete, and the write-ahead log cut after a forget: db.py)."""
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def test_the_words_of_a_no_leave_no_byte_once_what_they_named_is_forgotten(app, 
     runtime, now = app.home / "runtime", time.time()
     _crowd(runtime, now)
     item = Library(runtime).add(Item(url="https://bakery.example/cake/1", title="A layered cake", seen_at=int(now)))
-    # 不感兴趣 in the chat, with the person's own words (chatfinds.ChatFinds._chat_finds).
+    # “Not interested” in the chat, with the person's own words (chatfinds.ChatFinds._chat_finds).
     assert feed.remember(runtime, item, "skip", now, surface="chat",
                          said={"about": "topic", "words": f"我不爱吃{DISLIKE}"})  # copy: voice
     _crowd(runtime, now - 86400)
@@ -70,7 +70,7 @@ def test_the_words_of_a_no_leave_no_byte_once_what_they_named_is_forgotten(app, 
                                               kind="dislike", quote=f"我不喜欢{DISLIKE}"),  # copy: voice
              say("记住了。"))  # copy: voice
     assert _database_files_holding(app.home, DISLIKE), "the words are kept before the forget"
-    # Forgotten from Settings › 记忆, with the lines of the chats that name it.
+    # Forgotten from Settings › Memory, with the lines of the chats that name it.
     kept = next(fact for fact in app.get("/api/person").json()["facts"] if DISLIKE in fact["text"])
     assert app.post("/api/person/forget_chats", {"id": kept["id"]}).status_code == 200
     assert feed.of(runtime, item.id), "the no itself stays; only the words go"

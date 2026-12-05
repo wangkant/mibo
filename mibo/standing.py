@@ -1,5 +1,5 @@
 """The person's standing rules: sentences they typed in the chat for steps that need not ask them from then on
-("以后在 D:\\work 里运行脚本不用问我"), each kept as they typed it with the time and the chat it came from. (A
+("from now on, in D:\\work run scripts without asking me"), each kept as they typed it with the time and the chat it came from. (A
 scheduled task's standing request is another thing: its scope is crossing.within's.)
 
 A rule is the person's own words and nothing else. It is added only through the settings tool (appmap.py, the item

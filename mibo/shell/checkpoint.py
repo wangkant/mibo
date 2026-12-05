@@ -3,7 +3,7 @@
 As Claude Code's checkpoints and Gemini CLI's /restore do: before a file tool or a command changes a file, the
 file as it was is copied to runtime/checkpoints/<turn>/; what was made, moved or moved to the Recycle Bin is listed
 beside it (turn.json), and so is what the bin would not take and the person then had deleted for good, a plain
-file's copy kept first, as VS Code keeps undo data for a file it deletes permanently. Under the reply the fold 本次改动 lists them with their differences, and 撤销这次的改动 puts
+file's copy kept first, as VS Code keeps undo data for a file it deletes permanently. Under the reply the fold “Changes in this reply” lists them with their differences, and “Undo these changes” puts
 each back, newest first, leaving alone a file that was changed again since. Every turn keeps its own, so any
 earlier turn can be taken back too. A command's other effects (a program it ran, the network) are not kept.
 """
@@ -175,6 +175,15 @@ class Turn:
                 self.pending[path] = ("file", _hash(path), self._copy(path, "before"))
             else:
                 self.pending[path] = ("dir" if os.path.isdir(path) else "none", "", "")
+
+    def noticed(self, made: list[str], changed: list[str]) -> None:
+        """Files a step in a scratch folder made or changed that its reading could not name (its code wrote them,
+        scratch.changes), listed by `after` as a command's are; with no copy from before, what was changed there is
+        not put back."""
+        for path in made:
+            self.pending.setdefault(path, ("none", "", ""))
+        for path in changed:
+            self.pending.setdefault(path, ("file", "", ""))
 
     def after(self, moves: list[tuple[str, str]] = (), recycled: list[str] = (), destroyed: list[str] = ()) -> int:
         """Called after the change: what was made, changed, moved, moved to the bin or deleted for good (`destroyed`,

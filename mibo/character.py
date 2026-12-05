@@ -25,7 +25,7 @@ logger = logging.getLogger("agent")
 FOLLOW_UP_EVERY_S = 600.0
 # What the memory view may do: to one thing the character knows of the person (forget_chats also takes it out of
 # the chats), to all of it, add one, set the switches, and read another assistant's list pasted and keep from it;
-# and 撤销 on a row of a 记忆已更新 line in a chat.
+# and “Undo” on a row of a “Memory updated” line in a chat.
 PERSON_ACTIONS = ("forget", "forget_chats", "forget_all", "add", "settings", "import", "undo")
 
 
@@ -95,7 +95,7 @@ class Character:
         agent.roam = Roam(agent, home=self.home, runtime=paths.runtime_dir())
         agent._spawn(agent.roam.loop())     # stays home without ROAM_ENABLED, a browser or a model
         agent._spawn(agent.loop_memory())   # folds self-guard on MEMORY_CALLS_PER_DAY
-        # What a fold changes is shown in the chat it came from, as one quiet 记忆已更新 line (activity.js).
+        # What a fold changes is shown in the chat it came from, as one quiet “Memory updated” line (activity.js).
         agent.saved_told = lambda conversation, update: self.said and self.said(
             conversation, [{"type": "memory", **update}])
         agent.ask_in_chat = self._ask_in_chat
@@ -172,12 +172,12 @@ class Character:
         return self.agent.chat_context(conversation)
 
     async def compact(self, conversation: str) -> dict:
-        """立即归纳 in a chat (dm.DirectMessages.compact_now)."""
+        """“Summarize now” in a chat (dm.DirectMessages.compact_now)."""
         agent = await self._ready()
         return await agent.compact_now(conversation)
 
     async def clear_context(self, conversation: str) -> dict:
-        """清空上下文 in a chat (dm.DirectMessages.clear_context): the mark it leaves."""
+        """“Clear context” in a chat (dm.DirectMessages.clear_context): the mark it leaves."""
         agent = await self._ready()
         return await agent.clear_context(conversation)
 
@@ -210,7 +210,7 @@ class Character:
     async def person_write(self, action: str, conversation: str, item: str, text: str,
                            payload: dict | None = None) -> dict:
         """forget one thing it knows, forget all, add one, set the switches, keep the items of a pasted list, or
-        撤销 a row of a 记忆已更新 line; the view after it, and for a forget from the chats too what the page marks in
+        “Undo” a row of a “Memory updated” line; the view after it, and for a forget from the chats too what the page marks in
         its own copies (`scrub`). ValueError("activity_changed") when the thing is gone; ValueError("memory_<why>")
         when an added item is not kept."""
         agent = await self._ready()
@@ -237,7 +237,7 @@ class Character:
                     raise ValueError("activity_changed")
             else:
                 agent._person_forget_all()
-                # Every 记忆已更新, 已记住 and 参考了 row of the page's copies goes too.
+                # Every “Memory updated”, “Remembered” and “Referred to” row of the page's copies goes too.
                 extra["scrub"] = {"all": True}
         return {**agent._person_page(), **extra}
 

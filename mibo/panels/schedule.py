@@ -183,7 +183,7 @@ class Board:
         given = sd.clean_rule(fields["rule"], now, tz) if isinstance(fields.get("rule"), dict) else None
         bare = rule.pop("bare", False) if rule else False
         if bare and old and old.get("time"):
-            # "改到九点" for a repeating task: the same rhythm at the new time.
+            # "move it to nine" for a repeating task: the same rhythm at the new time.
             rule = {**old, "time": sd.when_text(rule["at"], tz)[-5:]}
         if rule is None or (rule.pop("guess", False) and given):
             rule = given

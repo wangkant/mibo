@@ -127,6 +127,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         Handler.count += 1
+        # What an in-process server was sent as Authorization, for the tests that say where a value went.
+        getattr(self.server, "seen", []).append(self.headers.get("Authorization", ""))
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
         if "--redirect" in self.options() and self.path == "/mcp":
             self.send_response(307)
@@ -187,6 +189,7 @@ def serve(options=()) -> ThreadingHTTPServer:
     """An HTTP stand-in in this process, on a free port, until `shutdown()`."""
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.options = list(options)
+    server.seen = []
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

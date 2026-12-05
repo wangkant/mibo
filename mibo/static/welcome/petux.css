@@ -50,7 +50,7 @@
   border-radius: 10px;
   background: var(--quick-bg);
   color: var(--quick-ink);
-  font: 12px/16px system-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font: 12px/16px var(--pet-font);
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
@@ -75,7 +75,7 @@
   background: var(--ux-bg);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   color: var(--ux-text);
-  font: 12px/16px system-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font: 12px/16px var(--pet-font);
   cursor: pointer;
   opacity: 0;
   transform: translate(-50%, 4px);
@@ -223,7 +223,7 @@
   border-radius: 7px;
   background: none;
   color: var(--card-ink);
-  font: 13px/1.4 system-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font: 13px/1.4 var(--pet-font);
   text-align: left;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -244,7 +244,7 @@
   border-radius: 14px;
   background: var(--card-bg);
   color: var(--card-ink);
-  font: 13px system-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font: 13px var(--pet-font);
   cursor: pointer;
 }
 .box-act:hover {

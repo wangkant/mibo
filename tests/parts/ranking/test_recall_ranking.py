@@ -44,7 +44,7 @@ def test_relevance_recency_and_importance_weigh_alike_each_scaled_over_the_pool(
 
 
 def test_a_fact_found_by_its_meaning_ranks_first_only_with_an_embedding_model() -> None:
-    # "我搬到上海了" shares no word with "住在杭州": only a vector finds it.
+    # "I moved to Shanghai" shares no word with "lives in Hangzhou": only a vector finds it.
     now = 1_764_000_000.0
     rest = [{"id": "f1", "text": "住在杭州", "at": now - 10 * DAY, "imp": 3},  # copy: voice
             {"id": "f2", "text": "喜欢在周末打羽毛球", "at": now - DAY, "imp": 3},  # copy: voice

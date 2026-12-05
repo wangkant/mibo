@@ -23,7 +23,7 @@ NATIVE_PLATFORM = "qq"
 #: The platform name in the keys of the app's chats (dm.chat_key). Stored in ids, so keep it.
 PAGE_PLATFORM = "browser"
 
-#: How the conversation of a 无痕对话 of the page starts: a chat that reads no memory and leaves none.
+#: How the conversation of a “Temporary chat” of the page starts: a chat that reads no memory and leaves none.
 PRIVATE_CHAT = "incognito-"
 
 
@@ -38,7 +38,7 @@ def agent_of(key: str) -> str:
 
 
 def private_chat(key: str) -> bool:
-    """Is this conversation, its user id or its key a 无痕对话: never logged, kept on disk or folded."""
+    """Is this conversation, its user id or its key a “Temporary chat”: never logged, kept on disk or folded."""
     return str(key or "").rsplit(":", 1)[-1].startswith(PRIVATE_CHAT)
 
 

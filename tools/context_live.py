@@ -6,7 +6,7 @@ against the prompt tokens the model reported for the last reply request, and the
 The home's .env names the model, the key and CONTEXT_WINDOW; its LLM_BASE_URL points at `context_check.py record`,
 which keeps each request with the usage its answer reported and stops at its budget. The app is served in this
 process on 127.0.0.1:<port>. The script gives the person a few things to remember, talks four turns, asks for
-立即归纳, talks once, clears the context and talks once more; after each step it prints one line: the gauge, the
+“Summarize now”, talks once, clears the context and talks once more; after each step it prints one line: the gauge, the
 reported prompt tokens, the turn context against C, and whether the last request holds a checkpoint or the first
 turn. Run it on a scratch home: the app writes to it."""
 from __future__ import annotations

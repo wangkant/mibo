@@ -2,7 +2,7 @@
 step whose only effect is what is shown next (mibo/review.py, check 1a), so which button that is, in any language, is
 the reviewer's reading and never a list of button names; the press that sends it goes to the reviewer as every
 other press does, and what the reviewer says decides it.
-(2026-11-21, T09: the banner covered the like the person asked for, and the reviewer turned 仅必要 Cookie down as
+(2026-11-21, T09: the banner covered the like the person asked for, and the reviewer turned Only necessary Cookie down as
 not what they asked, so the errand ended.)"""
 from __future__ import annotations
 

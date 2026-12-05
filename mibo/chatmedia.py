@@ -214,7 +214,7 @@ class ChatMedia:
 
     def prune(self, names: set | None = None) -> None:
         """Pictures and attached files of `names` that no message shows any more are removed with the messages;
-        with no names (a start), every one stored that no chat shows, a 无痕对话's of before the start among them."""
+        with no names (a start), every one stored that no chat shows, a “Temporary chat”'s of before the start among them."""
         kept = self._shown()
         for folder, pattern in ((self.pictures, PICTURE_NAME), (self.files, FILE_NAME)):
             if not _own_folder(folder):

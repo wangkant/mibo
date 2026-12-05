@@ -10,10 +10,10 @@ sign-in, account and payment pages, and anything but http(s).
 Also the guard of reading with the person's session (signedread.Reader): one host's
 reads a day, and the hosts where a check or a sign-in wall stopped it.
 
-The setting SHARE_KEY in the app's settings ("角色可以参考你在应用内浏览器里看过的
-内容", on unless turned off) lets the rows reach the library and the character's
+The setting SHARE_KEY in the app's settings ("The character may refer to what you viewed in
+the app browser", on unless turned off) lets the rows reach the library and the character's
 tools; off, they stay in the file alone and the tools get nothing. The person's
-own address bar suggests from them either way (suggest), and Settings › 隐私
+own address bar suggests from them either way (suggest), and Settings › Privacy
 lists them as history (history): an entry or a time range deleted there takes
 the library item its reading made with it (delete, clear), and leaves no byte of
 them in the database.

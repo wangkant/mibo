@@ -226,7 +226,7 @@ def test_a_platform_the_character_chose_is_not_read_before_the_persons_own_agree
 
 
 def test_a_generic_word_for_sites_or_platforms_does_not_skip_the_question(client, workspace, asked, monkeypatch):
-    # Only the site's or platform's own name counts, not the item's label (网站, 平台) in their message.
+    # Only the site's or platform's own name counts, not the item's label (site, platform) in their message.
     said = ["这个网站好慢，我用的平台也不多"]
     monkeypatch.setattr(crossing, "widening_in",
                         lambda workspace, change: crossing.widening(change, said, {}))

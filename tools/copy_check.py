@@ -1,8 +1,8 @@
 """Find colloquial Chinese in the app's interface text: python tools/copy_check.py
 
 The app's own text is written, plain Chinese, the way a mainstream product
-writes: no spoken verbs or particles, no "先问你", "做了什么" or "弄完了", and
-the app does not speak as "我". This lists every string of the Chinese catalog
+writes: no spoken verbs or particles, no "I will ask you first", "what was done" or "finished it", and
+the app does not speak as "I". This lists every string of the Chinese catalog
 (locales/zh.json) and every Chinese string in the modules that hold text a
 person sees which carries one of the spoken forms below, so it can be
 rewritten. What the character itself says (its persona, its prompts, its lines)

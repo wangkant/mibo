@@ -15,12 +15,12 @@ that failed. The checks:
     append      typing that adds to the draft keeps what it held; its save sends both
     double      a double click opens a cell for editing, and the new amount is saved after a card
     double_out  a double click on a like button is refused: no card, nothing sent
-    right       a right click opens the page's own menu; its 删除 asks on a card, then deletes
+    right       a right click opens the page's own menu; its “Delete” asks on a card, then deletes
     key_no      Delete on a selected file is a page's shortcut: a card first, and on no nothing is deleted
-    drag        a card dragged to 已完成 (the browser's drag and drop) moves after a card
+    drag        a card dragged to Done (the browser's drag and drop) moves after a card
     drag_no     the same, the card answered no: nothing sent
     rank        a list item dragged with the mouse onto the first takes its place
-    wait        waiting until 报表已生成 shows, then until 正在生成 is gone
+    wait        waiting until Report generated shows, then until Generating is gone
 """
 from __future__ import annotations
 

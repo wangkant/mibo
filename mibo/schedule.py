@@ -257,14 +257,14 @@ _ZH_ALONE = {"凌晨": 6, "清晨": 7, "早上": 8, "早晨": 8, "明早": 8, "�
 _LATER = ("下午", "午后", "傍晚", "晚上", "夜里", "夜间", "今晚", "明晚", "晚")
 _EN_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 _EN_DAY = r"(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?s?\b"
-# Night words whose 12 o'clock is midnight and whose 1 to 4 o'clock is after it ("晚上12点", "夜里两点").
+# Night words whose 12 o'clock is midnight and whose 1 to 4 o'clock is after it ("12 at night", "two in the night").
 _NIGHT = ("晚上", "夜里", "夜间", "半夜", "今晚", "明晚", "晚")
 _EN_ALONE = {"morning": 8, "noon": 12, "afternoon": 15, "evening": 20, "tonight": 20, "night": 21}
 
 
 def _time_of(text: str) -> tuple[int, int] | None:
     """The time of day the words give, in 24 hours; None when they give none. An hour past 24 is that
-    hour after the coming midnight ("今晚12点" is 24:00, the next day's 00:00)."""
+    hour after the coming midnight ("12 tonight" is 24:00, the next day's 00:00)."""
     low = text.lower()
     # "7:30pm" before the Chinese reading, which would take "7:30" alone.
     hit = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\b\.?", low)
@@ -334,7 +334,7 @@ def _leap_day(text: str, today: datetime) -> date | None:
 
 
 def parse_when(text: str, now: float, tz: tzinfo) -> dict | None:
-    """The rhythm in the person's words ("明天下午三点", "每个工作日早上八点", "every 2 hours"), as a
+    """The rhythm in the person's words ("tomorrow at 3 pm", "every weekday at 8 am", "every 2 hours"), as a
     rule; None when the words name no time the app reads, and the model gives the rule instead."""
     text = unicodedata.normalize("NFKC", str(text or "")).strip()
     if not text:
@@ -367,7 +367,7 @@ def _yearly(text: str, now: float, tz: tzinfo, today: datetime, clock: str) -> d
 
 
 def _every_weeks(text: str, low: str, now: float, today: datetime, clock: str) -> dict | None:
-    """Every n weeks ("每两周的周一", "every other Monday"), counted from today's week."""
+    """Every n weeks ("every two weeks on Monday", "every other Monday"), counted from today's week."""
     hit = re.search(rf"每(?:隔)?\s*({_N})\s*(?:个)?\s*(?:周|星期|礼拜)((?:\s*的?\s*(?:周|星期|礼拜)?[一二三四五六日天1-7])*)",
                     text)
     every = re.search(rf"\bevery\s+(other|\d+)\s*(?:weeks?\s*(?:on\s+)?)?((?:{_EN_DAY}\s*(?:,|and|&)?\s*)*)", low)
@@ -419,7 +419,7 @@ def _weekly(text: str, low: str, now: float, today: datetime, clock: str) -> dic
     hit = re.search(r"每(?:个)?(?:周|星期|礼拜)((?:\s*[、，,和与及到至\-~－]?\s*(?:周|星期|礼拜)?[一二三四五六日天1-7])*)", text)
     if hit:
         days = _zh_days(hit.group(1))
-        # No day named ("每周", "每个星期二和第四周…"): a guess, which a rule from the model replaces.
+        # No day named ("every week", "every Tuesday and the fourth week…"): a guess, which a rule from the model replaces.
         return {"repeat": "weekly", "days": days or [today.weekday()], "time": clock, "guess": not days}
     # "every Monday" and "on Mondays" repeat; "on Monday" is once, read by `_once`.
     hit = re.search(rf"\b(?:every\s+|on\s+(?=\w+days\b))({_EN_DAY}(?:\s*(?:,|and|&)\s*{_EN_DAY})*)", low)
@@ -457,7 +457,7 @@ def _after(text: str, low: str, now: float, today: datetime, clock: str) -> dict
     """Once, so many minutes or hours from now."""
     hit = re.search(rf"(?:({_N})\s*个\s*(?=半))?({_N}|半)\s*(?:个)?\s*(分钟|小时|钟头)\s*(?:后|以后|之后)", text)
     if hit:
-        # "一个半小时后" is an hour and a half.
+        # "in an hour and a half" is an hour and a half.
         n = (0.5 if hit.group(2) == "半" else _num(hit.group(2))) + (_num(hit.group(1)) if hit.group(1) else 0)
         return {"repeat": "once", "at": now + n * (60 if hit.group(3) == "分钟" else 3600)}
     hit = re.search(r"\bin\s+(\d+|half\s+an?|an?)\s*(minutes?|mins?|hours?|hrs?)\b", low)
@@ -478,13 +478,13 @@ def _once(text: str, low: str, now: float, tz: tzinfo, today: datetime, hm: tupl
             day = date.fromisoformat(due.due)
             if day == today.date() + timedelta(days=7) and hm and (hm[0] >= 24 or today.replace(
                     hour=hm[0], minute=hm[1]) > today) and not re.search(r"下|next", due.words, re.I):
-                # A bare weekday that is today ("周五下午三点" said on Friday morning): today, while the time is ahead.
+                # A bare weekday that is today ("Friday at 3 pm" said on Friday morning): today, while the time is ahead.
                 day = today.date()
         day = day or _leap_day(text, today)
     if day is None and hm is None:
         return None
     h, m = hm or (9, 0)
-    # A time of day alone ("九点"): a change to a repeating task keeps its rhythm at that time.
+    # A time of day alone ("nine"): a change to a repeating task keeps its rhythm at that time.
     bare = day is None
     if h >= 24:
         h -= 24
@@ -504,7 +504,7 @@ _EN_MONTH = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 
 
 def when_text(at: float, tz: tzinfo, lang: str = "zh") -> str:
-    """"11月21日 周六 08:00" / "Sat 21 Nov 08:00"."""
+    """"Nov 21 Sat 08:00" (Chinese format) / "Sat 21 Nov 08:00"."""
     wall = _wall(at, tz)
     # The year only when it is not this one.
     other = wall.year != _wall(life.clock(), tz).year
@@ -514,7 +514,7 @@ def when_text(at: float, tz: tzinfo, lang: str = "zh") -> str:
 
 
 def describe(rule: dict, tz: tzinfo, lang: str = "zh") -> str:
-    """The rhythm in a few words: "每天 08:00", "每周一、三、五 08:00", "Every 2 hours"."""
+    """The rhythm in a few words: "Every day 08:00", "Every Monday, Wednesday and Friday 08:00", "Every 2 hours"."""
     zh, repeat, clock = lang == "zh", rule["repeat"], rule.get("time", "")
     if repeat == "once":
         return ("仅一次 · " if zh else "Once · ") + when_text(rule["at"], tz, lang)
@@ -593,3 +593,26 @@ class Store:
 
     def save(self) -> None:
         atomic_write_text(self.path, json.dumps(self.data, ensure_ascii=False, indent=1))
+
+
+def acts_of(runtime: Path) -> dict[str, list]:
+    """{task id: [its acts, its scope]} of the stored tasks that work in the app's browser by themselves each run."""
+    try:
+        tasks = json.loads((Path(runtime) / "desktop" / FILE).read_text(encoding="utf-8")).get("tasks")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return {task["id"]: [task["acts"], task.get("scope")] for task in tasks if isinstance(task, dict)
+            and task.get("acts") and isinstance(task.get("id"), str)} if isinstance(tasks, list) else {}
+
+
+def restored(runtime: Path, before: dict[str, list]) -> None:
+    """After a restore: a task the archive brought that acts by itself each run waits as an offer on its card, as
+    one made in the chat is asked about first, unless this computer held that very task so (`before`, `acts_of`):
+    no yes an archive holds was given here."""
+    store = Store(runtime)
+    brought = [task for task in store.tasks if isinstance(task, dict) and task.get("acts")
+               and before.get(task.get("id")) != [task["acts"], task.get("scope")]]
+    for task in brought:
+        task.update(active=False, offer=True)
+    if brought:
+        store.save()

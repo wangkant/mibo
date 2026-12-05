@@ -21,6 +21,7 @@ from mibo import settingsfile as _settingsfile
 from mibo import today as _today
 from mibo import transport as _transport
 from mibo.shell import run as _shell_run
+from mibo.shell import scratch as _scratch
 
 SUITE = Path(__file__).resolve().parent
 # The shared harness's fixtures (model, app, turn) for every folder.
@@ -162,6 +163,15 @@ def _no_real_guards(monkeypatch: pytest.MonkeyPatch) -> None:
     """No test places an entry on a real folder or key of this computer (shell/guards.py): only the test's own home is
     guarded; the guards' tests lay out stand-ins of their own."""
     monkeypatch.setenv("MIBO_GUARD_PLACES", "")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _scratch_in_the_runs_folder(tmp_path_factory):
+    """The chats' scratch folders (shell/scratch.py) are made in the run's own temporary folder, which pytest clears,
+    not in this computer's."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(_scratch, "BASE", tmp_path_factory.mktemp("scratch"))
+        yield
 
 
 @pytest.fixture(autouse=True)

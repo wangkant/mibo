@@ -1,4 +1,4 @@
-"""Settings › Skills › 市场 (setup/skills.js): skills a publisher ships as one plugin are one tile, which says how
+"""Settings › Skills › Market (setup/skills.js): skills a publisher ships as one plugin are one tile, which says how
 many skills it holds, its licences (mixed said as such) and the worst scan among them; the tile opens to its
 skills, each installable on its own; a search still finds a skill in a package and names its package; installing
 the rest installs what is missing and names the skill that failed."""

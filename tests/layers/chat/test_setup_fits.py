@@ -1,6 +1,6 @@
 """The chat's set-up at the model's window (dm._setup, prompt.SHRINK): past its share of the input limit it gives up,
 in a fixed order, the Markdown line, the skills' descriptions and the tools up front, and no other line of the system
-prompt; a model whose window holds the smallest set-up within its refusal share is asked: 你好 at 8K is one request
+prompt; a model whose window holds the smallest set-up within its refusal share is asked: hello at 8K is one request
 and its reply, and so is a turn with history. A tool the smallest set-up leaves behind find_tools is found and called
 by its own name; what is never given up is in every set-up. The
 person's words close the request, the turn context before them ending with the end of the character's last reply; how

@@ -248,7 +248,7 @@ class ChatLog:
         """Once (the meta row BACKFILLED marks it), in one transaction: each chat the page lists gets the page's copy
         of its messages from before the record's first line, the person's and the character's that have words, by
         time, numbered -n to -1: what the record's old age limit pruned, or what was said before there was a record.
-        The page's copy is masked (pagechat.PageChat._mask) and scrubbed by every forget, and never holds a 无痕对话
+        The page's copy is masked (pagechat.PageChat._mask) and scrubbed by every forget, and never holds a “Temporary chat”
         or a deleted chat. No fold reads a number under 1 (consolidate._chunk) and no kept item cites one (refs_of).
         `name` and `them` are the names the record gives the character's lines and the person's. How many lines."""
         written = 0

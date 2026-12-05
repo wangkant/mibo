@@ -4,7 +4,7 @@ card nobody answered in time leaves the act waiting with the card still answerab
 next turn; a press on the chat laid over the page is no press on the page; and the reviewer's answer is read as a
 weak model gives it.
 
-The site is a stand-in on 127.0.0.1 in the headless browser: a signed-in creator page whose 我的 tab draws the
+The site is a stand-in on 127.0.0.1 in the headless browser: a signed-in creator page whose “My” tab draws the
 numbers, and which posts device data to another host (localhost) on load and on every click, as short-video sites
 do. No model runs; the card's answers and the reviewer are scripted."""
 from __future__ import annotations

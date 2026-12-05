@@ -225,7 +225,7 @@ def walk(d, results: dict, downloads: Path) -> None:
                           "text_labels": [label for _, label in on_text.get("items", [])][:4],
                           "link_items": [n for n, _ in on_link.get("items", [])],
                           "link_labels": [label for _, label in on_link.get("items", [])][:4]}
-    # The press on 问 Mibo and on 在新标签页中打开链接, made in code: the native menu is not shown here.
+    # The press on “Ask Mibo” and on “Open link in new tab”, made in code: the native menu is not shown here.
     asked = ""
     if hasattr(pane, "_picked") and on_text.get("selection"):
         d._ui(lambda: pane._picked("ask", on_text["selection"]))

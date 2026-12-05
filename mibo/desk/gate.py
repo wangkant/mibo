@@ -23,8 +23,8 @@ and Enter or Ctrl+Enter in a one-line field are only readings of it, passed to
 the reviewer as a hint and naming the question, never deciding whether it goes. A
 name that says nothing is not taken as harmless: in a window where the task
 typed into a field, a button may send what was typed unless it only closes,
-goes back or opens another dialog; and a 整理 of the program's own menu goes to
-the reviewer as a 删除 would go to the person. It errs inclusive: a false
+goes back or opens another dialog; and a “Organize” of the program's own menu goes to
+the reviewer as a “Delete” would go to the person. It errs inclusive: a false
 positive costs one review or one press.
 """
 from __future__ import annotations
@@ -60,7 +60,7 @@ SEARCH = re.compile(r"search|find|filter|查找|搜索|筛选|过滤", re.I)
 # Windows' own find and replace dialog (class #32770, as in Notepad): its Replace buttons edit the document.
 REPLACE_IN_TEXT = re.compile(r"(?:replace(?: all)?|全部替换|替换)(?:\s*\(&?\w\))?", re.I)
 FIND_FIELD = re.compile(r"find what|查找内容", re.I)
-# The menu item that opens that dialog ("Replace...", "替换(R)..."): it changes nothing by itself.
+# The menu item that opens that dialog ("Replace...", "Replace(R)..."): it changes nothing by itself.
 OPENS_REPLACE = re.compile(r"(?:replace|替换)(?:\s*\(&?\w\))?\s*(?:\.\.\.|…)", re.I)
 # A delete past the Recycle Bin, by its words; one into it.
 FOR_GOOD = re.compile(r"permanent|for good|永久|彻底|徹底", re.I)

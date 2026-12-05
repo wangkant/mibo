@@ -1,4 +1,4 @@
-"""A standing rule ("以后在 D:\\work 里运行脚本不用问我") is the person's own sentence of the turn, kept as they typed it;
+"""A standing rule ("from now on, in D:\\work run scripts without asking me") is the person's own sentence of the turn, kept as they typed it;
 text they did not type never becomes one. The reviewer reads the rules as their standing words, dated and marked so,
 and nothing else does: a costly act still asks with no reviewer, and a link or address they did not give is still
 asked by code, whatever a rule says (standing.py, review.py)."""

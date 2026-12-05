@@ -136,7 +136,7 @@ async def _cctv(http: httpx.AsyncClient) -> list[Find]:
         cover = re.search(r'<img[^>]+src="([^"]+)"', inner)
         if cover and not row["picture"]:
             row["picture"] = _https(cover.group(1) if cover.group(1).startswith("http") else "https:" + cover.group(1))
-        # The 完整版 badge is an <i> in the title's link.
+        # The “Full version” badge is an <i> in the title's link.
         words = plain(re.sub(r"<i[^>]*>.*?</i>", "", inner))
         if words and not row["title"]:
             row["title"] = words
@@ -150,7 +150,7 @@ _PEAR_TIME = re.compile(r'cm-duration">(?:(\d+):)?(\d+):(\d+)<')
 
 
 async def _pearvideo(http: httpx.AsyncClient) -> list[Find]:
-    # The 排行榜 page's server-rendered rows; any address with a query is off limits to programs there.
+    # The “Rankings” page's server-rendered rows; any address with a query is off limits to programs there.
     page = await get_text(http, "https://www.pearvideo.com/popular")
     found = []
     for row in page.split('<li class="popularem')[1:]:

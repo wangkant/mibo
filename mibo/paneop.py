@@ -259,7 +259,7 @@ class OperatedPane:
         self.tell({"operating": None if op is None else {k: op.get(k) for k in SHOWN}})
 
     def _take(self, stop: bool) -> None:
-        """The bar's 停止 (or Esc) and 我来接手: the run stops at its next step."""
+        """The bar's “Stop” (or Esc) and “Take over”: the run stops at its next step."""
         if self.op is not None:
             self.op["held"] = "stopped" if stop else "paused"
             self._tell_op()

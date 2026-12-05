@@ -89,7 +89,7 @@
 .places-service-name {
   color: var(--pa-ink);
   font-size: var(--pa-fs-md);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .places-service-line {
   color: var(--pa-muted);
@@ -137,7 +137,7 @@
   background: var(--pa-n100);
   color: var(--pa-n600);
   font-size: var(--pa-fs-xs);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   white-space: nowrap;
 }
 .places-pill::before {
@@ -248,7 +248,7 @@
   color: var(--pa-text);
   font: inherit;
   font-size: var(--pa-fs-md);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   line-height: 1;
   white-space: nowrap;
   text-decoration: none;
@@ -523,7 +523,7 @@
 }
 .sites-choice-name {
   color: var(--pa-ink);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .sites-choice-help {
   color: var(--pa-muted);

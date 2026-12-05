@@ -1644,7 +1644,8 @@
       "auto_edit": "edición automática",
       "review": "aprobado por revisión",
       "said": "confirmado en el chat",
-      "carried": "cubierto por tu sí en esta tarea"
+      "carried": "cubierto por tu sí en esta tarea",
+      "scratch": "en la carpeta temporal del chat"
     },
     "addPlaceholder": "Pegue la dirección de una carpeta, como D:\\Fotos",
     "add": "Añadir",

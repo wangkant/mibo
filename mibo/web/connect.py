@@ -1,4 +1,4 @@
-"""The chat's way to connect a site: "帮我链接一下抖音" does what 登录 on the Connections page does.
+"""The chat's way to connect a site: "connect Douyin for me" does what “Sign in” on the Connections page does.
 
 The site is found by the name the person used (web/signin.SITES, in any of the
 chat languages) or by its address; its sign-in page comes up in the app's own

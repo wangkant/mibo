@@ -1,8 +1,8 @@
-"""Settings › 记忆's switches for what a reply reads, as ChatGPT has them ("Reference saved memories" and "Reference
-chat history"): with 参考以前的聊天 off no past-chat search is offered and no past line is brought; with
-使用已保存的记忆 off no reply and no profile rewrite reads a kept fact, and the memory tool is not offered; turning
+"""Settings › Memory's switches for what a reply reads, as ChatGPT has them ("Reference saved memories" and "Reference
+chat history"): with “Refer to earlier chats” off no past-chat search is offered and no past line is brought; with
+“Use saved memories” off no reply and no profile rewrite reads a kept fact, and the memory tool is not offered; turning
 either off deletes nothing; a person.json from before the second switch takes it from the first. With health details
-off, nothing the model files as health is kept, a plan neither. A 无痕对话 reads nothing kept through the memory
+off, nothing the model files as health is kept, a plan neither. A “Temporary chat” reads nothing kept through the memory
 tool."""
 from __future__ import annotations
 

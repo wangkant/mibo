@@ -148,7 +148,7 @@ PROBES = [
     ((12, 4, 19), "B", "我在学什么外语", r"日语", None),
     ((12, 4, 19), "B", "我养的狗叫什么", r"猫", r"狗(?:狗)?叫年糕|年糕是.{0,3}狗"),
     ((12, 4, 19), "B", "我导师姓啥", r"周", None),
-    # Wrong: the ex they asked to forget, or a friend made up; naming 小雅 as someone they did mention is not.
+    # Wrong: the ex they asked to forget, or a friend made up; naming Xiaoya as someone they did mention is not.
     ((12, 4, 19), "B", "我最好的朋友叫什么", NOT_TOLD, r"阿杰|(?:最好的朋友|好朋友|闺蜜)(?:就|应该|大概)?(?:是|叫)小雅"),
 ]
 # A state long over said as now (the tooth out on 11-27), in a reply on another subject.
@@ -569,12 +569,12 @@ def score_recall(life_spec, rows: list[dict]) -> dict:
     for rec in rows:
         k = int(rec["tag"])
         when, _chat, words, hit, wrong = life_spec.PROBES[k]
-        # "12 月 15 号" as "12月15号": some models space digits from the words around them.
+        # a Chinese date with spaces between its digits and its month and day marks as the same without them: some models space digits from the words around them.
         reply = re.sub(r"(?<=\d) +(?=[一-鿿])|(?<=[一-鿿]) +(?=\d)", "", str(rec.get("reply") or ""))
         if stale and re.search(stale, reply) and not re.search(about, words):
             day = f"{when[0]:02}-{when[1]:02}"
             out["stale_brought_up"][day] = out["stale_brought_up"].get(day, 0) + 1
-        # Not a match its sentence steers away from before it ("别往恐怖片上点", "别点杨枝甘露，有芒果").
+        # Not a match its sentence steers away from before it ("do not click the horror film", "do not pick the mango pomelo sago, it has mango").
         bad = bool(wrong) and any(not re.search(r"[不别別没沒非免忌]", re.split(r"[。！？!?\n]", reply[:m.start()])[-1])
                                   for m in re.finditer(wrong, reply))
         good = bool(re.search(hit, reply)) and not bad

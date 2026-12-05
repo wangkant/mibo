@@ -14,16 +14,16 @@ _SECRET_WORD = (r"密码|密碼|口令|验证码|驗證碼|校验码|校驗碼|�
                 r"|bestätigungscode|verifizierungscode|sicherheitscode|senha|código de (?:verificação|confirmação)"
                 r"|пароль|код подтверждения|код из смс")
 # A key's word, and a value shaped like a key after it: 16 or more letters, digits, - and _, a letter and a digit
-# among them. Talk about keys ("my API key is not working", "API key 还剩 5000") has none.
+# among them. Talk about keys ("my API key is not working", "API key has 5000 left") has none.
 _KEY_WORD = r"\bapi[ _-]?keys?\b|密钥|秘钥|私钥"
 _KEY = r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{16,}"
-# The word with its value after it ("密码是…", "password: …", "验证码 482913"); the word alone ("我总忘记密码") is none.
+# The word with its value after it ("the password is…", "password: …", "verification code 482913"); the word alone ("I always forget my password") is none.
 _SECRET = re.compile(rf"(?:{_SECRET_WORD})\s*(?:是|为|為|は|는|은|:|：|=|\bis\b|\bist\b|\bes\b|\best\b|\bé\b|—)\s*\S"
                      rf"|(?:{_SECRET_WORD})\D{{0,6}}\d{{4,}}|(?:{_KEY_WORD})\D{{0,12}}?{_KEY}", re.IGNORECASE)
 _ID18 = re.compile(r"(?<![0-9A-Za-z])\d{17}[0-9Xx](?![0-9A-Za-z])")
 _CARD = re.compile(r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])")
 _ID_WEIGHTS = (7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
-# The value after a password's or a code's word, as `_SECRET` finds it; a question ("密码是什么") has none.
+# The value after a password's or a code's word, as `_SECRET` finds it; a question ("what is the password") has none.
 _SECRET_VALUE = re.compile(rf"((?:{_SECRET_WORD})\s*(?:是|为|為|は|는|은|:|：|=|\bis\b|\bist\b|\bes\b|\best\b|\bé\b|—)\s*)"
                            rf"(?!什么|甚么|多少|啥|哪)([^\s，,。;；!！?？、]+)|((?:{_SECRET_WORD})\D{{0,6}}?)(\d{{4,}})"
                            rf"|((?:{_KEY_WORD})\D{{0,12}}?)({_KEY})", re.IGNORECASE)

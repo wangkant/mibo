@@ -16,7 +16,7 @@ reading on its own is allowed), uses only the act kinds the task was allowed whe
 writes anything else into propose_action, which the page shows as a button. A run cannot make or
 change tasks.
 
-A task made from the person's own words to act each time ("每天早上在微博发一句早安") carries its
+A task made from the person's own words to act each time ("post a good-morning on Weibo every morning") carries its
 scope: the site, the act, whom and what, each as their message gave it (`scope_of`). In its
 run an act inside that scope goes ahead with no question (`standing`, in the reviewer's place); an
 act that sends beyond it is not done and the run tells them; a costly act or a secret still stops
@@ -111,11 +111,11 @@ PROPOSE_TOOL = {"type": "function", "function": {
         "what": {"type": "string", "description": "exactly what would be done, one sentence in their language"}},
         "required": ["what"]}}}
 
-# Their own words asking to be told when something holds ("降到三千以下告诉我", "let me know when it ships").
+# Their own words asking to be told when something holds ("tell me when it drops below three thousand", "let me know when it ships").
 WATCH = re.compile(
     r"(?:降到|降至|低于|高于|超过|涨到|跌到|跌破|有新|有更新|出新|更新了|发布|上架|到货|开售|变化|一旦|如果|等).{0,24}"
     r"(?:告诉|通知|提醒|叫)我|\blet me know (?:when|if)\b|\b(?:tell|notify|alert) me (?:when|if)\b", re.IGNORECASE)
-# Their own words asking for something at a time or on a rhythm. A bare "告诉我" or "任务" is not one: a page read
+# Their own words asking for something at a time or on a rhythm. A bare "tell me" or "task" is not one: a page read
 # then could make a task in their name.
 _TIMED = re.compile(
     r"提醒|定时|每(?:天|日|晚|早|周|个|月|隔|年|小时|半小时|两|[0-9])|工作日|周末|"
@@ -162,7 +162,7 @@ def recent(messages: list[dict], now: float, used: dict | None = None) -> list[s
 
 def wants(words: list[str], now: float, tz) -> bool:
     """One of their own messages asks for something at a time or on a rhythm the app reads (schedule.parse_when), or
-    when a condition holds. A bare "提醒", "每个…" ("每个条款都翻译一下") or "今天" ("今天发什么好", which the parser
+    when a condition holds. A bare "remind", "every…" ("translate every clause") or "today" ("what to post today", which the parser
     reads as today at its default hour) asks for nothing."""
     from .schedule import parse_when
     return any(WATCH.search(w) or parse_when(_TODAY.sub(" ", w), now, tz) for w in words)

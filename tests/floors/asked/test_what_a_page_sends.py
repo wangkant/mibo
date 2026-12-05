@@ -2,8 +2,8 @@
 an address lets a request past the reviewer, words the page builds around their own text are not theirs, a request
 kept from before is judged again when what it sends changes, and their typing does not leave for another site by a
 stream, a body or a query changed with each key. (2026-11-23 review of 8b57f6f: a press that posted a transfer to
-/api/log/transfer or an order to /collect went with no reviewer, as statistics; ticking 公开我的资料 went with no
-question; 你好 typed into a field let an order built around it pass as their words; a second press of 确定 went on
+/api/log/transfer or an order to /collect went with no reviewer, as statistics; ticking make my profile public went with no
+question; hello typed into a field let an order built around it pass as their words; a second press of “OK” went on
 the first one's pass with a transfer in its body; typed text left by EventSource, by one image a key and by a hex
 body.)
 

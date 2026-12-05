@@ -32,6 +32,9 @@ ASKED = turnon.card_of("programs")
 QUESTION = "Delete a.txt in work? Shall I go on?"
 # Answers that hold no reading: not one object holding exactly "yes" as true or false.
 UNREAD = ["yes", "", '{"yes": "true"}', '{"yes": true, "why": "agreed"}', '{"decision": "go"}', "[true]"]
+# Answers that contradict themselves or hide a yes inside something else: which one the model meant is a guess.
+TORN = ['{"yes": false, "yes": true}', '{"example": {"yes": true}, "decision": "no"}', '{"yes": true} {"yes": false}',
+        'For example {"yes": true}; here {"yes": false}', '{"yes": true}\n```json\n{"yes": false}\n```']
 
 
 def asks(*answers):
@@ -66,7 +69,7 @@ async def test_a_reply_is_a_yes_only_as_the_model_reads_it(answer, yes):
     assert await answered.read(QUESTION, "ok", ask=ask) is yes and len(given) == 1
 
 
-@pytest.mark.parametrize("answer", UNREAD)
+@pytest.mark.parametrize("answer", [*UNREAD, *TORN])
 async def test_an_answer_with_no_reading_is_asked_once_more_and_then_is_none(answer):
     ask, given = asks(answer)
     assert await answered.read(QUESTION, "ok", ask=ask) is None and len(given) == answered.TRIES == 2
@@ -177,7 +180,7 @@ async def test_a_yes_answers_its_own_question_only_and_carries_the_turn_by_risk(
         assert await task is None
 
 
-@pytest.mark.parametrize("answer", ['{"yes": false}', "no decision", ConnectionError("down")])
+@pytest.mark.parametrize("answer", ['{"yes": false}', "no decision", ConnectionError("down"), *TORN])
 async def test_an_answer_read_as_no_or_not_read_at_all_runs_nothing(workspace, monkeypatch, answer):
     ask, given = asks(answer)
     monkeypatch.setattr(acting, "reviewer", lambda workspace: ask)

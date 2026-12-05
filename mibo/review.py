@@ -234,13 +234,22 @@ class Verdict:
     by: str
     checks: dict = field(default_factory=dict)
     stop: bool = False
-    # What the reviewer said the act does, in the person's words ("点赞这个视频"), or "" when it did not.
+    # What the reviewer said the act does, in the person's words ("like this video"), or "" when it did not.
     does: str = ""
     # What the act costs the person by the reviewer's reading (one of COSTS): asked every time when not "".
     costly: str = ""
     # No try reached the reviewer: "again" for the turn's first such outage (the step is not done and the model calls
     # it once more, DOWN), "ask" for any later one or one outside a turn (asked of the person); "" when it answered.
     down: str = ""
+    # The reviewer's answer held every field with its type and a known value: only then is a cost of "" a reading of
+    # none and the checks a reading at all. False for any verdict not read from a whole answer.
+    complete: bool = False
+
+    @property
+    def unread(self) -> bool:
+        """The reviewer was asked and gave no full reading of the act (an outage, an answer that could not be read,
+        one with a field left out or of an unknown value): what the act costs is not known."""
+        return self.by == "failed" or (self.by == "review" and not self.complete)
 
     def line(self, lang: str) -> str:
         """The step log's line, written by code, with the reviewer's sentence second."""
@@ -706,6 +715,22 @@ def _no_repeats(pairs: list) -> dict:
     return dict(pairs)
 
 
+def one_object(text: str) -> dict | None:
+    """The one JSON object a model's answer holds: from its first "{" to its last "}", prose or a fence around it
+    left out, as Instructor's MD_JSON mode cuts the object out of an answer (instructor.utils
+    extract_json_from_codeblock), parsed whole with each name once at every depth (I-JSON, RFC 7493 2.3). None when
+    that span is not exactly one object: two objects, one cut short, a name given twice. Which of two answers, or of
+    a name's two values, is meant would be a guess."""
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end < start:
+        return None
+    try:
+        value = json.loads(text[start:end + 1], object_pairs_hook=_no_repeats)
+    except (ValueError, RecursionError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
 def parse(answer: str) -> dict | None:
     """The reviewer's answer, or None. Reasoning in <think> tags may come first, and one ```json fence may wrap
     the object; otherwise exactly one object with exactly KEYS: a short string for what the act does, one of COSTS,
@@ -718,7 +743,7 @@ def parse(answer: str) -> dict | None:
         return None
     try:
         value = json.loads(text, object_pairs_hook=_no_repeats)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     if not isinstance(value, dict) or set(value) != set(KEYS):
         return None
@@ -735,29 +760,23 @@ def parse(answer: str) -> dict | None:
 
 
 def lenient(answer: str) -> dict | None:
-    """The reviewer's answer read as a weak model gives it (prose around the object, a key left out, "Go"): the
-    first JSON object in it with a decision; a check left out or not true counts as false, and a cost left out or not
-    one of COSTS as unknown, so "go" without all four checks true and a cost of "" reads as "ask". None when no
-    object has a decision."""
-    text = re.sub(r"<think>.*?</think>", "", str(answer or ""), flags=re.S)
-    decoder = json.JSONDecoder(object_pairs_hook=_no_repeats)
-    start = text.find("{")
-    while start != -1:
-        try:
-            value = decoder.raw_decode(text, start)[0]
-        except ValueError:
-            value = None
-        decision = str(value.get("decision") or "").strip().lower() if isinstance(value, dict) else ""
-        if decision in DECISIONS:
-            checks = {k: value.get(k) is True for k in CHECKS}
-            costly = value.get("costly")
-            free = costly == ""
-            reason = value.get("reason") if isinstance(value.get("reason"), str) else ""
-            does = value.get("does") if isinstance(value.get("does"), str) else ""
-            return {**checks, "decision": decision if decision != "go" or (all(checks.values()) and free) else "ask",
-                    "reason": reason[:400], "does": does, "costly": costly if costly in COSTS else ""}
-        start = text.find("{", start + 1)
-    return None
+    """The reviewer's answer read as a weak model gives it (prose around the object, a key left out, "Go"): its one
+    JSON object (`one_object`, so never an object nested in it or a second one), with a decision; a check left out or
+    not true counts as false, and a cost left out or not one of COSTS as unknown, so "go" without all four checks
+    true and a cost of "" reads as "ask". `complete` says whether the object held exactly KEYS, each of its type and
+    a known value: only then is its cost of "" a reading of none. None when there is no such object or it has no
+    decision."""
+    value = one_object(re.sub(r"<think>.*?</think>", "", str(answer or ""), flags=re.S))
+    decision = str(value.get("decision") or "").strip().lower() if value is not None else ""
+    if decision not in DECISIONS:
+        return None
+    checks = {k: value.get(k) is True for k in CHECKS}
+    costly, reason, does = value.get("costly"), value.get("reason"), value.get("does")
+    complete = (set(value) == set(KEYS) and all(isinstance(value[k], bool) for k in CHECKS)
+                and isinstance(costly, str) and costly in COSTS and isinstance(reason, str) and isinstance(does, str))
+    return {**checks, "decision": decision if decision != "go" or (all(checks.values()) and costly == "") else "ask",
+            "reason": reason[:400] if isinstance(reason, str) else "", "does": does if isinstance(does, str) else "",
+            "costly": costly if isinstance(costly, str) and costly in COSTS else "", "complete": complete}
 
 
 def _reason(text: str) -> str:
@@ -790,13 +809,15 @@ async def review(request, action: dict, *, ask: ASK_MODEL, lang: str = "zh", now
         reached = True
         # An empty answer (the model said nothing, even with more room) is no answer, not an unclear one.
         answered = answered or bool(str(answer or "").strip())
-        value = parse(answer) or lenient(answer)
+        strict = parse(answer)
+        value = {**strict, "complete": True} if strict is not None else lenient(answer)
         if value is not None:
             break
     if value is None:
         return Verdict("ask", said("unclear" if answered else "failed", lang), "failed", down="" if reached else "ask")
     return Verdict(value["decision"], _reason(value["reason"]) or said("unclear", lang), "review",
-                   {k: value[k] for k in CHECKS}, does=_reason(value["does"])[:DOES_MAX], costly=value["costly"])
+                   {k: value[k] for k in CHECKS}, does=_reason(value["does"])[:DOES_MAX], costly=value["costly"],
+                   complete=value["complete"])
 
 
 # ---------------------------------------------------------------- the one call a gate makes

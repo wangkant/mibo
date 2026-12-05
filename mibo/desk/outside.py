@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from ..cardwait import reviewed_risk
 from ..review import DOWN
 from ..web.pagewords import clip, quote
 from . import gate, uia, win32
@@ -72,6 +73,9 @@ class Outside:
                     "program": self.program["name"], "exe": self.program["exe"], "window": window,
                     "target": f"{node.role} {quote(clip(name, 80))}" if node is not None else "",
                     "text": text[:2000], "files": files[:50], "why": why[:200], "task": self.task, "picture": picture,
+                    # Asked as the cost the reviewer read, or on its own when it gave no full reading: no earlier yes
+                    # reaches either (cardwait.reaches).
+                    "risk": reviewed_risk(kind, verdict),
                     # Why the reviewer did not pass it, in one line.
                     **({"review": verdict.line(self.lang)} if verdict is not None else {})}
             answer = self.ask(card)

@@ -59,11 +59,14 @@ def strictness(judged: dict) -> int:
 def costly_read(card: dict, read: dict) -> None:
     """The reviewer's reading on the card: what the act does, in the person's words, for the card to name it; a
     costly reading makes the card that cost's (order, delete, account, grant, bind), asked every time and never let
-    through by a site's always-allow."""
+    through by a site's always-allow. A reviewer asked that gave no full reading leaves the act's cost unknown: the
+    card is "unread", which no earlier yes reaches (cardwait.UNREAD)."""
     if read.get("does"):
         card["does"] = read["does"]
     if read.get("costly"):
         card["kind"], card["skippable"] = read["costly"], False
+    elif read.get("unread"):
+        card["unread"] = True
 
 
 class Outside:
@@ -82,7 +85,7 @@ class Outside:
         return line
 
     def _fields(self, facts: dict) -> str:
-        """The filled fields a press sends, one a line, as the card lists them: 就诊日期：2026-12-05, a label's own
+        """The filled fields a press sends, one a line, as the card lists them: Visit date: 2026-12-05, a label's own
         colon not doubled."""
         colon = "：" if self.lang == "zh" else ": "
         return "\n".join(f"{c.rstrip(' :：')}{colon}{v}" if c.rstrip(" :：") else v
@@ -273,7 +276,8 @@ class Outside:
         """Whether the person's always-allow for this site lets the press through with no card, and what decides it:
         "kept" (their yes before in this turn), "ask" (the card), or the reviewer's "go", "turned" or "down" with its
         words. The card takes the reviewer's reading (costly_read). The always-allow turns only the model's own "ask"
-        on an act it does not read as costly into a press; code's floor and a refusal stand."""
+        on an act it read whole and as costing nothing into a press: an answer with a field left out or of an unknown
+        value reads no cost, so it is asked; code's floor and a refusal stand."""
         from .. import acting
         kind, site = card["kind"], card["site"]
         # A yes to a costly act before carries no second one (cardwait.reaches).
@@ -292,8 +296,8 @@ class Outside:
         costly_read(card, read)
         if card["kind"] == "order" and facts.get("money"):
             card["amount"] = str(facts["money"])[:40]
-        skipped = (decision == "ask" and read.get("by") == "review" and card["skippable"] and self.attended()
-                   and self.allowed.skips(site))
+        skipped = (decision == "ask" and read.get("by") == "review" and read.get("complete") and card["skippable"]
+                   and self.attended() and self.allowed.skips(site))
         return skipped, decision, passed
 
     async def _asked_outside(self, card: dict, ident: int, facts: dict) -> tuple[dict | None, int]:

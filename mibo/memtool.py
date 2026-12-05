@@ -10,7 +10,7 @@ concepts/conceptual_guide/) and Letta's memory_replace: here add, change and end
 own ops pass (consolidate._FoldAnswer), and narrower than the fold's in one way: a write stands on the one short
 message they typed that holds its quote word for word. A page, a file and a tool's result are never theirs, so none
 of them carries a write; what the gate leaves, the fold reads after the chat. The character's own reply is kept in
-one case: they point at it and ask ("记住这个"), the chat has read nothing from outside, and the fact repeats the
+one case: they point at it and ask ("remember this"), the chat has read nothing from outside, and the fact repeats the
 reply word for word (person.repeats), as ChatGPT saves what it wrote when asked to remember it; past person.TEXT_MAX
 it goes to a file and one fact names the file. [own choice] the code cannot read that they pointed at it: their line
 only has to hold the quote, and what was kept is under the reply with its undo. A
@@ -171,7 +171,7 @@ def _named(store, ident: str) -> dict | None:
 
 def _own(agent, conv: str) -> str:
     """The character's own lines among the last of this chat's record (LINES): a format it wrote or a summary it
-    gave, which they may point at and ask to keep ("按刚才这个格式")."""
+    gave, which they may point at and ask to keep ("in the format you just used")."""
     log = agent.chat_log
     return "\n".join(r["text"] for r in log.since(conv, max(0, log.last_seq(conv) - LINES), LINES)
                      if agent._own_line(r))
@@ -252,7 +252,7 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
     # the file it then points memory at.
     mine = await asyncio.to_thread(_own, agent, conv)
     # By the store's own measure of said (person.grounded), over the whole of it: a model retells a format in its
-    # words ("编号列表" for "1."), and clause by clause one retold clause sent it away with no way on.
+    # words ("numbered list" for "1."), and clause by clause one retold clause sent it away with no way on.
     retold = bool(mine) and person.grounded(op["text"], f"{line['text']}\n{mine}")
     if retold and not steered and not lookups.files and len(" ".join(op["text"].split())) > person.TEXT_MAX:
         return f"(not kept: {REFUSED['yours_long']})"
@@ -337,10 +337,10 @@ async def use(agent, args: dict, lookups) -> str:
     if args.get("source_class") and (action != "add" or args.get("kind") not in (None, "", "dislike")):
         return "Error: invalid arguments: source_class goes only with add and kind dislike"
     if action == "forget":
-        # A forget works in a 无痕对话 too: it takes what was kept before.
+        # A forget works in a “Temporary chat” too: it takes what was kept before.
         lookups.doing("recall")
         return await _forget(agent, " ".join(str(args.get("words") or "").split()), lookups)
-    # A 无痕对话 reads no memory and leaves none.
+    # A “Temporary chat” reads no memory and leaves none.
     if channels.private_chat(lookups.conversation):
         return ("(this is a temporary chat: it reads nothing kept about them and keeps nothing. Say so plainly; "
                 "never make anything up)")

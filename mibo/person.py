@@ -6,7 +6,7 @@ asked to have forgotten, and a trash for what they rewrote themselves.
 
 Nothing is overwritten: a new value in a slot leaves the old fact as past with
 its `until` day. Days are the model's: it writes a fact's day as a date in its
-words and as `day` ("今天下午拔了智齿" said on 27 Nov is "11-27下午拔了智齿",
+words and as `day` ("had a wisdom tooth out this afternoon" said on 27 Nov is "11-27 had a wisdom tooth out in the afternoon",
 2026-11-27), and a plan's as `due` (consolidate.py); their name is a typed field
 it gives too. The background fold is the one writer of facts and plans; a sent
 reply only marks the plans it asked about (`apply_turn`). No model call and no
@@ -37,7 +37,7 @@ KINDS = ("who", "like", "dislike", "form", "life", "people", "health", "manner",
 #: data" (langchain-ai.github.io/langmem/guides/manage_user_profile/). The first three are what the source catalogue
 #: can tell (profile.IN_CLASS); "other" is any kind it cannot, kept and applied to no source.
 SOURCE_CLASSES = ("news", "community", "platforms", "other")
-#: The most facts one 记住 keeps; every other fact about them is the fold's.
+#: The most facts one “remember” keeps; every other fact about them is the fold's.
 OPS_MAX = 3
 #: An item is kept whole up to this many characters and refused with the reason past it, never cut ([own choice]:
 #: memgate.validate's own bound); mem0 keeps each memory a "self-contained factual statement (15-80 words)"
@@ -52,25 +52,25 @@ TOPICS_MAX = 40
 TRASH_DAYS = 30
 #: An open plan this many days past its day is over.
 DONE_AFTER_DAYS = 7
-#: A fact of one dated day ("11-27拔了智齿") is past this many days after it ([own choice]); a fact with no day stays
+#: A fact of one dated day ("11-27 had a wisdom tooth out") is past this many days after it ([own choice]); a fact with no day stays
 #: until a line of theirs changes or ends it: Graphiti's facts have validity windows set by new information
 #: (github.com/getzep/graphiti), and ChatGPT moves what is less important "to the background" (Memory FAQ) rather
 #: than calling it past.
 DAY_FACT_DAYS = 3
 #: Kinds that stay true until changed, dated or not: who someone in their life is outlasts the day it was
-#: said with ("室友小雅…11-24跟她吵了一架"), and a health detail said with its date ("11-18确诊了糖尿病") stays among the
+#: said with ("roommate Xiaoya…11-24 had a fight with her"), and a health detail said with its date ("11-18 diagnosed with diabetes") stays among the
 #: lines every reply keeps to until their word or a quoted end changes it ([own choice], with design D8's health on by
 #: default); what happened on a day and passes (a tooth pulled, a cold) is life.
 LASTING_KINDS = ("who", "manner", "like", "dislike", "form", "people", "health")
 #: Kinds that say what they want: what they like and do not, the form things come in, how to treat them.
 PREFERENCE_KINDS = ("like", "dislike", "form", "manner")
-#: Where a fact is the person's own words: Settings' add, rewrite and import, and "command", one kept by a 记住 the
+#: Where a fact is the person's own words: Settings' add, rewrite and import, and "command", one kept by a “remember” the
 #: app read itself before the memory tool took that over. A fold never rewrites or ends a preference of theirs.
 OWN_SRCS = ("page", "edit", "import", "command")
 #: Where a fact is a model's reading of their lines: the fold behind the chats, and the memory tool in a turn
-#: (memtool.py). Neither rewrites a preference of theirs, and 撤销 takes back what either kept.
+#: (memtool.py). Neither rewrites a preference of theirs, and “Undo” takes back what either kept.
 JUDGED_SRCS = ("fold", "turn")
-#: The preference groups (偏好: likes, form and manner; 不喜欢), each kept to PREFERENCES_MAX
+#: The preference groups (“Preferences”: likes, form and manner; “Dislikes”), each kept to PREFERENCES_MAX
 #: front facts so it stays readable and every reply prompt can carry its manner and form: past that, the fold's
 #: least important and longest unsaid move to the background, never one of the person's own.
 PREFERENCE_GROUPS = (("like", "form", "manner"), ("dislike",))
@@ -142,7 +142,7 @@ _WORD = re.compile(r"[^\W_]{2,}|\d+", re.UNICODE)
 # A date the model wrote into a plan's words: the plan keeps its own day.
 _DATE_IN_TEXT = re.compile(r"[（(]?\s*(?:\d{4}[-/年.])?\d{1,2}[-/月.]\d{1,2}(?:日|号|號)?"
                            r"(?:\s*[（(]?(?:周|星期|週)[一二三四五六日天][)）]?)?\s*[)）]?")
-# Verbs that open a like or a dislike, left off the topic the profile gets; "不喜欢看动漫解说" is 动漫解说.
+# Verbs that open a like or a dislike, left off the topic the profile gets; "dislikes watching anime commentary" is anime commentary.
 _LIKE_LEAD = re.compile(r"^(?:最近|也|很|超|特别|特別|非常|挺|还|還|不太|不怎么|不怎麼)*(?:迷上了?|喜欢|喜歡|爱看|愛看|爱吃|愛吃|爱|愛"
                         r"|讨厌|討厭|不喜欢|不喜歡|不爱|不愛|不想看|不看|不吃|怕|受不了|烦|煩|看腻了?|看膩了?"
                         r"|想多?看(?:一?[点點些])?"
@@ -155,7 +155,7 @@ _LIKE_LEAD = re.compile(r"^(?:最近|也|很|超|特别|特別|非常|挺|还|�
 _DISLIKE = re.compile(r"讨厌|討厭|不(?:太|怎么|怎麼)?喜(?:欢|歡)|不爱|不愛|不敢|受不了|\bhates?\b|\bdislikes?\b"
                       r"|can['’]?t stand|(?:don['’]?t|do not) (?:like|enjoy)",
                       re.IGNORECASE)
-#: Words of not wanting a thing; a "dislike" without them ("反手高远球打不到底线") is no rule for the finds.
+#: Words of not wanting a thing; a "dislike" without them ("cannot hit the backhand clear to the baseline") is no rule for the finds.
 _REFUSE = re.compile(_DISLIKE.pattern + r"|腻|别|別|不想|不要|没意思|沒意思|不感兴趣|不感興趣|怕|烦|煩|跳过|跳過"
                      r"|\bavoid|\bno more\b|\bstop\b|\btired of\b|\bboring\b|\bdon['’]?t want\b", re.IGNORECASE)
 
@@ -180,16 +180,16 @@ def health(kind: str, text: str) -> bool:
     return kind == "health" or bool(_HEALTH.search(str(text or "")))
 
 
-# A first person that opens a fact ("我住在闵行"), left off so the page reads it as a note about them.
+# A first person that opens a fact ("I live in Minhang"), left off so the page reads it as a note about them.
 _FIRST_LEAD = re.compile(r"^(?:我(?![们們])(?:的)?|(?:私|僕|俺|わたし|あたし)(?:は|が|の)|(?:저|나)는\s*|(?:제|내)\s+)")
-# Another assistant's way of naming them ("用户喜欢爬山", "User's name is Lin").
+# Another assistant's way of naming them ("The user likes hiking", "User's name is Lin").
 _USER_LEAD = re.compile(r"^(?:该?用户(?:的)?|使用者|ユーザー(?:は|の)?|사용자(?:는|의)?\s*|(?:the )?user(?:'s)?\s+)",
                         re.IGNORECASE)
 
 
 def neutral(text: str) -> str:
     """A fact as it is kept and listed: without the first person or another assistant's "user" that opens it
-    ("我对芒果过敏" is "对芒果过敏", "User's name is Lin" is "Name is Lin")."""
+    ("I am allergic to mangoes" is "allergic to mangoes", "User's name is Lin" is "Name is Lin")."""
     text = str(text or "").strip()
     bare = _USER_LEAD.sub("", _FIRST_LEAD.sub("", text, count=1), count=1).strip(" ，,:：")
     if not bare:
@@ -204,7 +204,7 @@ FORGOTTEN = {"en": "(forgotten)", "zh": "（已忘记）", "zh-TW": "（已忘�
 
 def undated(text: str, day) -> str:
     """`text` without the date of `day` (a date or YYYY-MM-DD) written in it, as the model writes a fact's or a plan's
-    day into its words ("12-03下午拔了智齿"): what is left is what their line must say (`grounded`)."""
+    day into its words ("12-03 had a wisdom tooth out in the afternoon"): what is left is what their line must say (`grounded`)."""
     if not isinstance(day, date):
         try:
             day = date.fromisoformat(str(day or "")[:10])
@@ -307,7 +307,7 @@ def strays(text: str, sources: Iterable[str]) -> bool:
     """Whether `text` names a file's place or an address further than any of `sources` holds it word for word: a
     fact points only where they said, or where the app itself wrote. GROUND_SHARE lets two words in five be the
     model's own, which is room enough for a whole path nobody gave; so a place is checked by itself, whole. Words
-    that run on after it with no space ("…周报格式.md里的格式写") are not part of it while they hold no \\ / . or :."""
+    that run on after it with no space ("…weekly-report-format.md in the format of") are not part of it while they hold no \\ / . or :."""
     low = text.casefold()
     hay = [s.casefold() for s in sources if s]
     for m in _PLACE.finditer(low):
@@ -332,7 +332,7 @@ def strays(text: str, sources: Iterable[str]) -> bool:
 
 
 def said_part(text: str, ok: Callable[[str], bool]) -> str:
-    """`text` when `ok`; else its clauses that are ("住徐汇，咖啡店打工" from "搬到徐汇了": 住徐汇), "" for none."""
+    """`text` when `ok`; else its clauses that are ("lives in Xuhui, works at a coffee shop" from "moved to Xuhui": lives in Xuhui), "" for none."""
     if not text or ok(text):
         return text
     return ("，" if _CJK.search(text) else ", ").join(p for p in re.split(r"\s*[，,；;]\s*", text) if p and ok(p))
@@ -492,7 +492,7 @@ class Person:
                      "topics": [t for t in talk.get("topics") or [] if isinstance(t, dict)]},
             "never": [r for r in rows("never") if isinstance(r.get("h"), list)],
             "trash": rows("trash"),
-            # What each fold (and the change of format) changed, by ids, for 撤销 on its 记忆已更新 line (`told`).
+            # What each fold (and the change of format) changed, by ids, for “Undo” on its “Memory updated” line (`told`).
             "updates": [r for r in rows("updates") if isinstance(r.get("rows"), list)],
             "fold": fold,
             # memory/memory-on, -chats, -health: whether what is kept is used and added to, whether past chats are
@@ -658,7 +658,7 @@ class Person:
         if name and slot in NAME_SLOTS:
             self._set_name(slot, _clip(name))
         facts = [f for f in self.held() if f is not revises]
-        # The same words, or fewer of them in the same slot ("研二" beside "华东师大研二"): nothing new. Said again,
+        # The same words, or fewer of them in the same slot ("second-year master student" beside "second-year master student at ECNU"): nothing new. Said again,
         # a background fact is front.
         same = next((f for f in self.held() if f["text"] == text or (f is not revises and slot and text in f["text"]
                      and _same_slot(slot_key(f.get("slot")), slot))), None)
@@ -668,8 +668,8 @@ class Person:
                 same["slot"] = slot
             same.update(typed if same.get("kind") == "dislike" else {})
             return same, []
-        # Its words already kept as the same kind in another slot ("橘猫" beside "年糕，家里养的橘猫"): nothing new,
-        # every character and word of it there in any order, a 不 or a "not" too. Words that change a kept fact are
+        # Its words already kept as the same kind in another slot ("orange cat" beside "Niangao, the orange cat kept at home"): nothing new,
+        # every character and word of it there in any order, a Chinese negation or a "not" too. Words that change a kept fact are
         # the model's update, not an add.
         held = next((f for f in facts if f.get("kind") == kind and _every_unit(text) <= _every_unit(f["text"])
                      and not (slot and _same_slot(slot_key(f.get("slot")), slot))), None)
@@ -689,7 +689,7 @@ class Person:
             # "cat" and "cat.health" are one thing only in much the same words, and never for what happened
             # on one day ("mother" and "mother.visit"). A reply's fact of another kind in the slot is the
             # fold's to file again.
-            # A bare preference ("音乐") in the slot or above it is sharpened by one with its qualifier.
+            # A bare preference ("music") in the slot or above it is sharpened by one with its qualifier.
             old = [f for f in self.held() if (f.get("kind") in (kind, "other") or f.get("src") == "turn") and (
                 slot_key(f.get("slot")) == slot or (_same_slot(slot_key(f.get("slot")), slot)
                 and not (day or f.get("day")) and _share(f["text"], text) >= 0.3)
@@ -742,7 +742,7 @@ class Person:
         """The tidy's merge: held facts about one thing become one fact of `text`, with the kind and slot of the one
         said last, said when that one was and kept since the first of them, front when one of them was; they are
         past (MERGED). Said as many times as they were together [own choice]: each time one was said, the merged
-        fact was. Written as a fold's, so 撤销 takes it back. Its row."""
+        fact was. Written as a fold's, so “Undo” takes it back. Its row."""
         last = max(rows, key=lambda f: _num(f.get("at")))
         front = any(f.get("status", "active") == "active" for f in rows)
         row = {"id": memstore.new_id("f", self._ids()), "kind": last.get("kind", "other"),
@@ -845,7 +845,7 @@ class Person:
         if summary and hit(summary):
             parts = re.split(r"(?<=[。！？；.!?;\n])\s*", summary)
             data["talk"]["summary"] = "".join(p for p in parts if not hit(p))
-        # A told profile line keeps its words for 撤销; forgotten, its row stays without them so the rows keep their
+        # A told profile line keeps its words for “Undo”; forgotten, its row stays without them so the rows keep their
         # numbers.
         for update in data["updates"]:
             update["rows"] = [{k: v for k, v in r.items() if k != "text"} | {"undone": True}
@@ -906,7 +906,7 @@ class Person:
             self._trash(row["kind"], now_row, "edited", now)
             now_row.clear()
             now_row.update(item)
-            # The person's own words now, a plan's too (no fold's 撤销 takes them).
+            # The person's own words now, a plan's too (no fold's “Undo” takes them).
             now_row.update(src="edit", **({} if "due" in item else {"at": now}))
             item = now_row
         elif row["kind"] == "plan":
@@ -918,18 +918,18 @@ class Person:
         self.data["trash"].remove(row)
         return item, gone
 
-    # ---- what a fold changed, told with 撤销 ----------------------------------------
+    # ---- what a fold changed, told with “Undo” ----------------------------------------
 
     def told(self, rows: list[dict], now: float) -> str:
         """Keep what one fold changed (rows of {"op": add | change | end | back, "id", ...}, ids only, so a forget
         leaves nothing here; an "unsay" row, a profile line no fact held, keeps its "kind" and "text", which a forget
-        takes) for its 记忆已更新 line's 撤销, which `undo` checks against it; its id."""
+        takes) for its “Memory updated” line's “Undo”, which `undo` checks against it; its id."""
         uid = memstore.new_id("u", (u.get("id") for u in self.data["updates"]))
         self.data["updates"].append({"id": uid, "at": now, "rows": rows})
         return uid
 
     def undo(self, uid: str, n: int, now: float) -> tuple[list[dict], list[dict]] | None:
-        """撤销 on row `n` of the 记忆已更新 line `uid`: only what that fold did, while it still stands. An added fact
+        """“Undo” on row `n` of the “Memory updated” line `uid`: only what that fold did, while it still stands. An added fact
         goes; a change's new words go and what it replaced is true again; an ended fact is true again; a fact brought
         back is past again; a plan comes back as it was; a profile line taken out is kept as an item of theirs, which
         the profile is told anew. (the facts that went or became past, the facts true again); None when the line, the
@@ -975,7 +975,7 @@ class Person:
         return done
 
     def _undo_plan(self, row: dict, plan: dict) -> bool:
-        """撤销 of a fold's plan row: an added plan goes, a moved one gets its day back from the trash, a done or
+        """“Undo” of a fold's plan row: an added plan goes, a moved one gets its day back from the trash, a done or
         cancelled one is open (or asked) again. Whether it was: never once the person rewrote or restored it, or its
         day moved since, so their words and a later move are not undone with it."""
         op = row.get("op")
@@ -997,7 +997,7 @@ class Person:
     def migrate(self, now: float) -> list[dict]:
         """A file of an earlier FORMAT, changed once, its daily copy taken first: the facts the 30-day rule for
         `life` alone made past are true again (no day, why "ended", `until` 30 days after `at` within a second, and
-        nothing active in their place) [own choice]. The rows for the 记忆已更新 line ([] for none); nothing else
+        nothing active in their place) [own choice]. The rows for the “Memory updated” line ([] for none); nothing else
         changes."""
         if self.data["format"] >= FORMAT:
             return []
@@ -1094,10 +1094,10 @@ def apply_turn(store: Person, reply: str, at: float, tz: tzinfo | None) -> list[
 
 
 def topic_of(text: str) -> str:
-    """A like's or a dislike's thing, without the verb: "喜欢羽毛球" is 羽毛球, "想多看猫的内容" is 猫."""
-    # "我不喜欢看动漫解说": not the person either.
+    """A like's or a dislike's thing, without the verb: "likes badminton" is badminton, "wants to see more cat content" is cats."""
+    # "I do not like watching anime commentary": not the person either.
     bare = re.sub(r"^(?:我(?![们們])|i\s+(?=\w))", "", str(text or "").strip(), flags=re.IGNORECASE)
-    # "动漫解说，看腻了": the thing, not why.
+    # "anime commentary, tired of it": the thing, not why.
     topic = re.split(r"[，,；;。（(]", _LIKE_LEAD.sub("", bare).strip(" ，,。."))[0]
     topic = re.sub(r"(?<=[^\x00-\x7f])(?:的?(?:内容|內容|东西|東西)|了|啦)$|\s+(?:content|stuff|things)$", "", topic,
                    flags=re.IGNORECASE)
@@ -1109,17 +1109,17 @@ def form_of(text: str) -> tuple[bool | None, str | None]:
     low = str(text or "").lower()
     short = (True if re.search(r"短|几分钟|幾分鐘|别太长|別太長|short|brief|quick", low)
              else False if re.search(r"长视频|長視頻|长文|長文|long", low) else None)
-    # "不爱看长文章" wants short things.
+    # "does not like long articles" wants short things.
     short = True if short is False and timewords.has_negation(low) else short
     kind = ("video" if re.search(r"视频|視頻|video|片子", low)
             else "text" if re.search(r"文章|文字|帖子|article|text|read", low) else None)
-    # "视频太长，短点的" is about length: the videos are what they watch, not a wish against text.
+    # "videos too long, shorter ones" is about length: the videos are what they watch, not a wish against text.
     return short, None if short is not None else kind
 
 
 def about_of(slot: str, text: str) -> str:
     """What a dislike is about, for the profile: topic, source, kind or length.
-    A kind only when the thing itself is one ("不看视频"), not a topic's videos."""
+    A kind only when the thing itself is one ("does not watch videos"), not a topic's videos."""
     low = f"{slot} {text}".lower()
     if re.search(r"length|长度|長度|太长|太長|长视频|長視頻|\bshort\b|\blong\b", low):
         return "length"

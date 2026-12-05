@@ -1,6 +1,6 @@
 """The pet suite: the figure on the desktop with the runner's own pointer and keys. Its dial with all eight buttons
 whole at rest and under the pointer, each button's effect, a click and a second click on the figure, a drag, tucked
-at the screen's side, a find's card, the line over its head while it works, its menu, and 退出 from that menu.
+at the screen's side, a find's card, the line over its head while it works, its menu, and “Quit” from that menu.
 
     python tools/sandbox/pet.py --out <folder>
 
@@ -448,7 +448,7 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
     suite.check("line", "停止, pointed at and pressed, stops the turn", stops == 3, f"{stops}/3")
     pet_js("window.__busy = false; petActivity(''); true")
 
-    # ---- its menu, and 退出 from it
+    # ---- its menu, and “Quit” from it
     reset()
     desk.click(body_point(), right=True)
     v, _ = wait_for(lambda: bool(app._pet_strip is not None and app._pet_strip.Visible), 3)

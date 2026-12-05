@@ -1,8 +1,8 @@
 """The chat's context in the model's window (context design, stage S5): the turn context, filled memory first, then
 the day, the finds and the steps of the latest replies, never takes more than its share C, at a small window or a
 large one; a model whose window cannot hold the chat's system prompt and tools even at their smallest
-(tests/layers/chat/test_setup_fits.py) is refused before any request, with its own error; the chat's gauge is the last request's prompt tokens over the input limit; 立即归纳 makes the older
-turns one checkpoint now, and 清空上下文 leaves the model none of the earlier turns while the page and the memory keep
+(tests/layers/chat/test_setup_fits.py) is refused before any request, with its own error; the chat's gauge is the last request's prompt tokens over the input limit; “Summarize now” makes the older
+turns one checkpoint now, and “Clear context” leaves the model none of the earlier turns while the page and the memory keep
 them, after a restart too. What the block leaves out of the kept facts it counts, and the memory tool reads them:
 by their words, ten at most, each with its id; by that id; and all of them by kind with no words."""
 from __future__ import annotations

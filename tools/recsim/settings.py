@@ -9,7 +9,7 @@ Scenarios, each set through profile.edit or the chat says it
 - less, more: the pace;
 - quiet: quiet hours QUIET (cards inside them are counted);
 - topic_more, topic_less: a lean on the first picked topic the person cares least about (its share of cards);
-- wish, like: on the first chat evening from day WISH_DAY, "这周想多看点 X" or "喜欢 X" about a subject the person
+- wish, like: on the first chat evening from day WISH_DAY, "I want to see more X this week" or "I like X" about a subject the person
   is indifferent to (its share while a wish lasts and after);
 - remove: on the first chat evening from day REMOVE_DAY, the strongest source the reactions taught is taken out
   (its share before and after).

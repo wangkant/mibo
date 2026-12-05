@@ -102,7 +102,7 @@ def plain(word) -> str:
 
 
 def catalogued(word) -> str:
-    """The subject a word is the key or a name of ("科学", "Science"), or ""."""
+    """The subject a word is the key or a name of ("science", "Science"), or ""."""
     return _NAMED.get(plain(word), "")
 
 
@@ -137,7 +137,7 @@ def says(word, text: str) -> bool:
 def bears(word, on: set, text: str, said: dict) -> bool:
     """Whether a thing on the subjects `on`, whose words are `text`, is on a person's word, taken as one
     interest: a subject's own name when the thing is on that subject; any other word when the thing says it, or
-    is on every subject the word stands for ("AI 绘画" needs AI and art)."""
+    is on every subject the word stands for ("AI art" needs AI and art)."""
     found = groups(word, said)
     on_all = bool(found) and all(set(group) & on for group in found)
     return on_all if catalogued(word) else on_all or says(word, text)

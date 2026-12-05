@@ -1644,7 +1644,8 @@
       "auto_edit": "modification automatique",
       "review": "validé par vérification",
       "said": "confirmé dans la discussion",
-      "carried": "couvert par votre accord pour cette tâche"
+      "carried": "couvert par votre accord pour cette tâche",
+      "scratch": "dans le dossier temporaire du chat"
     },
     "addPlaceholder": "Collez l'adresse d'un dossier, par exemple D:\\Photos",
     "add": "Ajouter",

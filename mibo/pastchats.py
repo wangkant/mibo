@@ -90,7 +90,7 @@ def search(at: dict, query: str, since: str = "", until: str = "", hits: int = H
     store only."""
     log, tz, lang, store = at["log"], at["tz"], at["lang"], at["store"]
     now = time.time()
-    # The words that say what it is about, without the ones that frame a question ("什么", "记得").
+    # The words that say what it is about, without the ones that frame a question ("what", "remember").
     words = " ".join(ranking.plain_terms(_focus_tokens(query, lang)))
     span = _span(since, until, tz)
     if store is not None and not words and span is None:
@@ -157,7 +157,7 @@ async def use(agent, args: dict, lookups) -> str:
     named in the row of what the reply looked up."""
     query = " ".join(str(args.get("query") or "").split())[:120]
     since, until = (" ".join(str(args.get(k) or "").split())[:10] for k in ("since", "until"))
-    # A 无痕对话 reads no memory, earlier chats included.
+    # A “Temporary chat” reads no memory, earlier chats included.
     if channels.private_chat(lookups.conversation):
         return "(this is a temporary chat: it reads no earlier chats. Say so plainly; never guess what was said)"
     lookups.doing("chats", query or " – ".join(filter(None, (since, until))))

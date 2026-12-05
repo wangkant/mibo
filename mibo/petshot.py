@@ -1,4 +1,4 @@
-"""The pet's menu's 保存为图片: the figure as it is now, with its card or bubble, as a PNG with a
+"""The pet's menu's “Save as a picture”: the figure as it is now, with its card or bubble, as a PNG with a
 see-through background, cut to what shows. Saved under Pictures\\Mibo and put on the clipboard."""
 from __future__ import annotations
 

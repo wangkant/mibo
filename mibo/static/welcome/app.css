@@ -40,14 +40,15 @@
   --pa-a700: #30578b;
   --pa-a800: #234572;
 
-  /* Danger, warning and success at the accent's lightness, none louder than it. */
+  /* Danger, warning and success at the accent's lightness, none louder than it; success text keeps 4.5:1 on
+     the greys and green tints it sits on. */
   --pa-red600: #b6322d;
   --pa-red50: #fef3f1;
   --pa-red200: #facfc9;
   --pa-amber700: #905c16;
   --pa-amber50: #fff6e7;
   --pa-amber200: #f5daae;
-  --pa-green600: #357d4d;
+  --pa-green600: #317649;
   /* Windows' own close button. */
   --pa-close: #c42b1c;
   --pa-close-press: #a92a1d;
@@ -97,11 +98,7 @@
   --pa-tip-bg: #1a1a1c;
   --pa-tip-ink: #f7f7f8;
 
-  /* Type: Segoe UI Variable for Latin, YaHei UI for Chinese, both Windows' own. */
-  --pa-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
-    "PingFang SC", system-ui, sans-serif;
-  --pa-font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI",
-    "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  /* Type: the families and the weight of a label are set per language below. */
   --pa-fs-xs: 12px;
   --pa-fs-sm: 13px;
   --pa-fs-md: 14px;
@@ -159,7 +156,6 @@
      window's top edge here (window.py: 160px wide, 190px in from the right). */
   --pa-pet-zone: 240px;
 
-  font-family: var(--pa-font);
   font-size: var(--pa-fs-md);
   line-height: var(--pa-lh);
   color: var(--pa-text);
@@ -168,6 +164,49 @@
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+/* Type, per language. Latin draws in Segoe UI Variable; then comes the font Windows gives the language's own
+   interface (learn.microsoft.com, Typography in Windows: Microsoft YaHei UI for Simplified Chinese, JhengHei UI
+   for Traditional, Yu Gothic UI for Japanese, Malgun Gothic for Korean), since a Han character takes the shapes
+   of the font it is drawn in. Code ends on the same font before the generic monospace, which in Chinese is
+   NSimSun and drew whole blocks of code, Latin and all. */
+:root {
+  --pa-cjk: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC";
+  --pa-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", var(--pa-cjk), system-ui, sans-serif;
+  --pa-font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", var(--pa-cjk), system-ui,
+    sans-serif;
+  --pa-font-mono: ui-monospace, "Cascadia Mono", Consolas, var(--pa-cjk), monospace;
+  /* A label, button or chosen item set apart by weight: Semibold. */
+  --pa-fw-label: 600;
+  /* Letter-spacing is written as this times the Latin value. */
+  --pa-track: 1;
+  font-family: var(--pa-font);
+}
+:root:lang(zh-TW) {
+  --pa-cjk: "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC";
+}
+:root:lang(ja) {
+  --pa-cjk: "Yu Gothic UI", "Meiryo UI", "Hiragino Sans";
+}
+:root:lang(ko) {
+  --pa-cjk: "Malgun Gothic", "Apple SD Gothic Neo";
+}
+/* CJK. A label stays Regular and stands apart by its ink and size, as Windows' own pages set theirs: YaHei UI,
+   JhengHei UI and Malgun Gothic have no face between Regular and Bold, so 600 drew Bold, and Windows holds
+   Semibold to 14px and up (the same page: "text smaller than these sizes and weights are illegible in some
+   languages"). Headings keep 600 and draw Bold. Characters are set solid, with no letter-spacing (W3C clreq
+   §6.3.1). Lines stand a little further apart: Ant Design sets Chinese 14px on 22px lines and 12px on 20px
+   (ant.design/docs/spec/font), and 1.65 [own choice] lies between the two for the 12 to 14px of these pages. */
+:root:is(:lang(zh), :lang(ja), :lang(ko)) {
+  --pa-fw-label: 400;
+  --pa-track: 0;
+  --pa-lh: 1.65;
+}
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--pa-font-mono);
 }
 /* Each figure's own colour, and its lighter form for a dark window; a figure one's own character was given takes
    Mibo's, as that character had before it had one. */
@@ -373,7 +412,7 @@ svg.i {
   border: 1px solid transparent;
   border-radius: var(--pa-r-sm);
   font-size: var(--pa-fs-md);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   line-height: 1;
   white-space: nowrap;
   text-decoration: none;
@@ -448,7 +487,7 @@ svg.i {
   border-radius: 4px;
   background: none;
   color: var(--pa-accent);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .pa-btn-link:hover:not(:disabled) {
   color: var(--pa-accent-hover);
@@ -801,7 +840,7 @@ body.frameless .side-top button {
   background: none;
   color: var(--pa-ink);
   font-size: var(--pa-fs-md);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   pointer-events: auto;
   transition:
     background var(--pa-t-fast),
@@ -839,7 +878,7 @@ body.frameless .side-top button {
   background: var(--pa-surface);
   color: var(--pa-ink);
   font-size: var(--pa-fs-md);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   box-shadow: var(--pa-ring);
   pointer-events: auto;
 }
@@ -1022,7 +1061,7 @@ body.starting .side {
   overflow: hidden;
   color: var(--pa-ink);
   font-size: var(--pa-fs-md);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1120,7 +1159,7 @@ body.starting .side {
   font-size: var(--pa-fs-xs);
   font-weight: 500;
   line-height: 18px;
-  letter-spacing: 0.02em;
+  letter-spacing: calc(0.02em * var(--pa-track));
 }
 .side-group:first-child .side-group-label {
   margin-top: var(--pa-s6);
@@ -1334,7 +1373,7 @@ body.starting .side {
   background: none;
   color: var(--pa-ink);
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   cursor: pointer;
 }
 .confirm-btn:hover {

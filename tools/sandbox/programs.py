@@ -1,7 +1,7 @@
 """The programs suite: Mibo operating other programs (mibo/desk) with the runner's real pointer and keys, on
 stand-in programs it starts itself (a small test program built here, and File Explorer on a folder of its own),
 through tools/desk_manners.py: keys held back while the person is busy, a task paused and resumed, the right-click
-menu whose 删除 raises the card and does nothing on no, and double clicks. desk_manners writes numbers; the verdicts
+menu whose “Delete” raises the card and does nothing on no, and double clicks. desk_manners writes numbers; the verdicts
 on them are here.
 
 A hosted runner has no UAC: every program started there runs as administrator, and Mibo never operates one

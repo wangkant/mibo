@@ -56,7 +56,7 @@ STEP: dict = {"n": 0}
 
 
 class StandIn(FakeModel):
-    """Answers 好的。 in the chat; asked to operate a page, the next step of PLAN."""
+    """Answers “OK.” in the chat; asked to operate a page, the next step of PLAN."""
 
     def do_POST(self) -> None:
         sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")

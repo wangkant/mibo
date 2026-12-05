@@ -2,7 +2,7 @@
 typed there go to that site as the field's content; what a choice or a press sends is the reviewer's, and what it
 does not pass that carries nothing of theirs is not sent and asks nobody (a site's statistics); what they typed going
 to another site is still held for them, and a costly act stays asked whatever its button or its request is called.
-(2026-11-23: asked to open DeepL and translate 你好 into English, the reviewer passed the statistics endpoint once and
+(2026-11-23: asked to open DeepL and translate hello into English, the reviewer passed the statistics endpoint once and
 not the next time, so a click on the target-language list asked the person and waited 42 seconds.)
 
 The site is a stand-in translator on 127.0.0.1 in the headless browser, which posts statistics on every click and
@@ -87,7 +87,7 @@ class Run:
 
         async def judge(action):
             # A stand-in reviewer that passes only the addresses in `passes`, as a reviewer passes the translation
-            # the person asked for and doubts the site's own counting, and reads a press named 支付 as costly.
+            # the person asked for and doubts the site's own counting, and reads a press named Pay as costly.
             self.reviews.append(action)
             address = (action.get("request") or {}).get("address", "")
             costly = "order" if "支付" in str(action.get("page_says") or "") else ""

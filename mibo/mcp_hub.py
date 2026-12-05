@@ -9,7 +9,10 @@ leave this process. A server that stops is started again with a growing pause,
 unless what stopped it needs the person (a missing program or value, a sign-in).
 A missing npx or uvx is said before any start is asked for, with a download of
 Node.js or uv into the home on the server's row (runtimes.py).
-Values and sign-in tokens live in the system's credential store (secretstore.py).
+Values and sign-in tokens live in the system's credential store (secretstore.py),
+and each reaches only the server and destination it was given for
+(mcp_tools.Grants.kept_for): one the file now sends elsewhere is asked for
+again, or signed in again.
 
 A remote server that answers 401 needs a sign-in. Only the person's press on
 Settings' row starts one: the SDK's OAuth client finds the server's
@@ -54,7 +57,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import mcp_schema, runtimes, secretstore
 from . import mcp_tools as mt
-from .cardwait import Card, risk_of
+from .cardwait import Card, reviewed_risk, risk_of
 from .mcp_client import Connection, KeptTokens, McpError, describe, find_program, oauth_client, program_env, revoke
 from .mcp_floor import asks_each_time, cut, group_of, hard
 from .textproc import scrub_third_party_text
@@ -139,6 +142,11 @@ class Hub:
         self.workspace = workspace
         self.home = Path(workspace.home)
         self.grants = mt.Grants(self.home)
+        try:
+            self.grants.adopt(mt.load_config(self.home)["mcpServers"])
+        except OSError as e:
+            # The servers start; values not yet bound are asked for, and the next start tries again.
+            logger.warning("[Tools] the grants were not brought to their present form (%s)", e)
         self.runners: dict[str, Runner] = {}
         self.bad: list[str] = []
         #: The card waiting for the person; panels/tools.py gives it the app window.
@@ -202,10 +210,21 @@ class Hub:
             await runner.conn.close()
             runner.conn = None
 
-    def _held(self, spec: dict) -> dict:
-        """The values the credential store holds for the MIBO_MCP_ names `spec` refers to."""
-        names = {m.group(1) for m in mt.REF_RE.finditer(json.dumps(spec)) if m.group(1).startswith(mt.SECRET_PREFIX)}
+    def _held(self, server: str, spec: dict) -> dict:
+        """The values the credential store holds for the MIBO_MCP_ names `spec` refers to that were given for this
+        server at its destination now; any other is missing, and Settings asks for it."""
+        names = mt.refs(spec) & self.grants.kept_for(server, spec)
         return {name: value for name in names if (value := secretstore.get(self.home, name))}
+
+    def _signed_in(self, server: str, spec: dict) -> bool:
+        """Tokens kept from a sign-in at this server's present origin."""
+        store = KeptTokens(self.home, server)
+        return store.signed_in() and store.key in self.grants.kept_for(server, spec)
+
+    def bind(self, servers: list[str], names: set[str]) -> None:
+        """Values a press of the person's just kept (`names`) go to the servers the same press wrote."""
+        config = mt.load_config(self.home)["mcpServers"]
+        self.grants.bind({name: config[name] for name in servers if name in config}, names)
 
     def _set(self, runner: Runner, state: str, error: str = "", detail: str = "") -> None:
         runner.state, runner.error, runner.detail = state, error, detail[:2000]
@@ -261,7 +280,7 @@ class Hub:
         if not self.may_start(runner):
             self._set(runner, "declined" if runner.declined else "waiting")
             return None
-        spec, missing = mt.expand(runner.spec, self._held(runner.spec))
+        spec, missing = mt.expand(runner.spec, self._held(runner.name, runner.spec))
         if missing:
             self._set(runner, "failed", "missing_value", ", ".join(missing))
             return None
@@ -280,7 +299,7 @@ class Hub:
         """One run of the server, from its start until it stops: (why it stopped, the detail)."""
         # A sign-in the person started, or tokens kept from one: the SDK's OAuth client goes along.
         attempt, auth = runner.attempt, None
-        if not runner.local and (attempt or KeptTokens(self.home, runner.name).signed_in()):
+        if not runner.local and (attempt or self._signed_in(runner.name, runner.spec)):
             store = KeptTokens(self.home, runner.name, attempt.callback if attempt else "")
             auth = oauth_client(spec["url"], store, attempt and attempt.opened, attempt and attempt.returned)
         self._set(runner, "signing_in" if attempt else "starting")
@@ -366,7 +385,10 @@ class Hub:
         if runner is None or runner.state != "signin":
             raise mt.ToolsError("tools_unknown_server")
         # A fresh registration with each sign-in: one the server has since forgotten would stop at its page.
-        KeptTokens(self.home, name).clear()
+        store = KeptTokens(self.home, name)
+        store.clear()
+        # What it brings is for the origin on the row the person pressed (RFC 8707's resource), and no other.
+        self.grants.bind({name: runner.spec}, {store.key})
         runner.attempt = Attempt(callback, lang)
         self._set(runner, "signing_in")
         runner.wake.set()
@@ -556,11 +578,14 @@ class Hub:
             how = "review" if passed.decision == "go" else how
         if how != mt.AUTO:
             return how, None
-        card = self._tool_card(runner, tool, arguments, changed, floor)
+        # Code's floor, else the cost the reviewer read, or on its own when it gave no full reading: no earlier yes
+        # reaches any of them (cardwait.reaches).
+        risk = risk_of(floor) if floor else reviewed_risk("", passed)
+        card = self._tool_card(runner, tool, arguments, changed, floor or (passed.costly if passed is not None else ""))
         if passed is not None:
             # Why the reviewer did not pass it, in one line (the fold beside its question shows it, activity.js).
             card["review"] = passed.line(str(self.workspace.config().get("AGENT_LANG") or "zh"))
-        answer = await self.ask(card, conversation, risk_of(floor))
+        answer = await self.ask(card, conversation, risk)
         if answer in (None, "no"):
             status = "declined" if answer == "no" else "unanswered"
             self._log(server, tool_name, arguments, status, "review" if passed is not None else "",
@@ -657,6 +682,8 @@ class Hub:
             raise mt.ToolsError("tools_unknown_server")
         runner.declined = answer == "no"
         runner.allowed_once = answer in ("once", "always")
+        if runner.allowed_once and runner.local:
+            self.grants.follow(name, runner.spec)
         if answer == "always":
             self.grants.allow_start(name, runner.spec)
         self.grants.log({"server": name, "outcome": "start_" + answer, "args": mt.command_line(runner.spec)})
@@ -710,7 +737,7 @@ class Hub:
         servers = []
         for name, runner in list(self.runners.items()):
             spec = runner.spec
-            missing = set(mt.expand(spec, self._held(spec))[1])
+            missing = set(mt.expand(spec, self._held(name, spec))[1])
             # A value is saved when its ${NAME} is one the app holds.
             values = [{"kind": row["kind"], "name": row["name"],
                        "set": row["ref"] and all(m.group(1) not in missing for m in mt.REF_RE.finditer(row["text"]))}
@@ -737,7 +764,7 @@ class Hub:
                 "write": self.grants.group(name),
                 "always_start": self.grants.started(name, spec) if runner.local else False,
                 "folder": str(mt.server_folder(self.home, name)),
-                "signed_in": not runner.local and KeptTokens(self.home, name).signed_in(),
+                "signed_in": not runner.local and self._signed_in(name, spec),
                 "signin_url": runner.attempt.url if runner.attempt else "",
                 "need": need,
             })

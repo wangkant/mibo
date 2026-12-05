@@ -2,7 +2,7 @@
 those bear on the person's interests, and the model tokens and money the walk took.
 
     python tools/walkcheck.py --home <home> --keys <file> --walks 10 [--model deepseek/deepseek-v4.1-flash]
-                              [--topics 美食,历史,天文] [--out walks.json]
+                              [--topics food,history,astronomy] [--out walks.json]
 
 The home is a scratch one (tools/scratchhome.py); <file> gives LLM_API_KEY and LLM_BASE_URL, read into this
 process's environment only and never printed. The walks run in this process through

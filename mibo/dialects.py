@@ -93,8 +93,8 @@ _ROWS = (
     # not currently support `required`" and "Models in thinking mode do not support forcing a specific tool".
     Dialect(QWEN, ("aliyuncs.com",), off=lambda payload, model: payload.update(enable_thinking=False),
             on=("enable_thinking",), length="max_completion_tokens", forced="required+thinking"),
-    # https://docs.siliconflow.cn/en/api-reference/chat-completions/chat-completions: `enable_thinking`, "适用于大多数
-    # 推理模型"; `max_tokens`.
+    # https://docs.siliconflow.cn/en/api-reference/chat-completions/chat-completions: `enable_thinking`, "applies to most
+    # reasoning models"; `max_tokens`.
     Dialect(SILICONFLOW, ("siliconflow.cn", "siliconflow.com"),
             off=lambda payload, model: payload.update(enable_thinking=False), on=("enable_thinking",)),
     # https://openrouter.ai/docs/use-cases/reasoning-tokens: `reasoning` {"effort"}, "none" disabling it; a tool
@@ -116,8 +116,8 @@ _ROWS = (
     # `max_tokens` "Legacy", `max_completion_tokens` "use this field for new integrations".
     Dialect(MINIMAX, ("minimax.io", "minimax.cn", "minimaxi.com"), off=_disabled, on=("thinking",),
             length="max_completion_tokens", always={"reasoning_split": True}),
-    # https://docs.volcengine.com/docs/82379/1449737: `thinking` {"type": "enabled" | "disabled"}; "在多轮工具调用场景
-    # （如 agent 场景），必须原样回传思考内容加密原文" (`encrypted_content`).
+    # https://docs.volcengine.com/docs/82379/1449737: `thinking` {"type": "enabled" | "disabled"}; "in multi-turn tool-calling scenarios
+    # (such as agent scenarios), the encrypted original thinking content must be passed back unchanged" (`encrypted_content`).
     Dialect(DOUBAO, ("volces.com",), off=_disabled, on=("thinking", "reasoning_effort"),
             keeps=("encrypted_content",)),
 )
@@ -207,8 +207,8 @@ def effort(model: str, word: str) -> str:
 
 # Alibaba's own deployment of Kimi K3, named with no vendor prefix at its host (the `kimi/` ones are Moonshot's,
 # passed through). https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions: "kimi-k3.1-pro
-# （阿里云百炼部署）默认值为 `true`，可设为 `false` 关闭思考", "kimi-k3 支持传入 `false` 关闭思考", and of `thinking_budget`
-# "kimi-k3.1-pro 和 kimi-k3 不支持该参数".
+# (Alibaba Cloud Bailian deployment) the default is `true`, and it can be set to `false` to turn thinking off", "kimi-k3 accepts `false` to turn thinking off", and of `thinking_budget`
+# "kimi-k3.1-pro and kimi-k3 do not support this parameter".
 _ALIBABA_KIMI = re.compile(r"kimi-k3(?:\.1-pro)?$", re.IGNORECASE)
 
 

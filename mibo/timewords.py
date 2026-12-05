@@ -1,7 +1,7 @@
 """Time words in the ten chat languages, read without a model call.
 
 `resolve("what did we do last week", now)` is the local-time range the
-words name, or None; `resolve_future("下周三", said_at)` the day a plan
+words name, or None; `resolve_future("next Wednesday", said_at)` the day a plan
 falls on. A wrong match only moves a ranking bonus; it never
 writes anything. Bare weekday names ("on Saturday") are not read: too many
 false positives. `NEGATION` serves the consolidation's negation check, where
@@ -269,7 +269,7 @@ def has_negation(text: str) -> bool:
 
 
 def _int(raw: str) -> int | None:
-    """1 to 99 in digits, in Chinese numerals ("十五", "二十三") or in words."""
+    """1 to 99 in digits, in Chinese numerals ("fifteen", "twenty-three") or in words."""
     raw = (raw or "").strip().lower()
     if raw.isdigit():
         return int(raw)
@@ -471,7 +471,7 @@ def _part(today, month: int | None, part: str, *, roll: bool = True):
 
 
 def _part_ahead(today, part: str, months_ahead: int | None = None):
-    """Early/mid/late in a month said without its name: "月初" said late in
+    """Early/mid/late in a month said without its name: "start of the month" said late in
     a month is the next one's start."""
     if months_ahead is None:
         months_ahead = int((part == "early" and today.day > 7) or (part == "mid" and today.day > 20))
@@ -505,7 +505,7 @@ def _few_days(today):
 
 
 def _in_weeks(today, n: int | None):
-    """"两周后": about n weeks on, three days either way."""
+    """"in two weeks": about n weeks on, three days either way."""
     if not n or not 0 < n <= 52:
         return None
     mid = today + timedelta(days=7 * n)
@@ -753,9 +753,9 @@ def resolve_future(text: str, said_at: float, tz: tzinfo | None = None,
                    langs: Iterable[str] | None = None) -> Due | None:
     """When the time words in `text` fall, counted from `said_at` (epoch
     seconds) in `tz`: the first words read in `langs` first and then in every
-    language; None when there are none. "下周三" said on Monday 23 Nov is
-    Wednesday 2 Dec; a bare weekday is its next one; "12月初" is 1 to 7 Dec;
-    "15号" is the next 15th."""
+    language; None when there are none. "next Wednesday" said on Monday 23 Nov is
+    Wednesday 2 Dec; a bare weekday is its next one; "early December" is 1 to 7 Dec;
+    "the 15th" is the next 15th."""
     text = str(text or "")
     if not text.strip():
         return None

@@ -110,7 +110,7 @@
 }
 .onboard-dot-now {
   color: var(--pa-ink);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .onboard-dot-now .onboard-dot-number {
   border-color: var(--pa-accent);
@@ -248,7 +248,7 @@
   flex: none;
   color: var(--pa-accent-ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   font-variant-numeric: tabular-nums;
 }
 .onboard-icon {
@@ -318,7 +318,7 @@
   border-color: var(--pa-accent);
   background: var(--pa-accent-soft);
   color: var(--pa-accent-ink);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .onboard-chip[aria-pressed="true"] .onboard-chip-tick {
   display: block;
@@ -374,7 +374,7 @@
 }
 .onboard-reading-names {
   color: var(--pa-ink);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .onboard-reading-text {
   margin: 0;
@@ -411,7 +411,7 @@
 .onboard-reading-yes {
   background: var(--pa-ink);
   color: var(--pa-surface);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .onboard-reading-yes:hover {
   opacity: 0.9;
@@ -461,7 +461,7 @@
   border-radius: var(--pa-r-sm);
   background: var(--pa-ink);
   color: var(--pa-surface);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .onboard-add-button:hover {
   background: var(--pa-n700);
@@ -779,7 +779,7 @@
   border-color: var(--pa-accent);
   background: var(--pa-accent-soft);
   color: var(--pa-accent-ink);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .onboard-lang[aria-pressed="true"] .onboard-lang-tick {
   opacity: 1;
@@ -808,7 +808,7 @@
   justify-content: space-between;
   color: var(--pa-ink);
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .onboard-form .onboard-field {
   flex: none;
@@ -828,7 +828,7 @@
   gap: 4px;
   color: var(--pa-accent);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   text-decoration: none;
 }
 .onboard-link:hover {
@@ -869,7 +869,7 @@
   background: color-mix(in srgb, var(--pa-green600) 13%, transparent);
   color: var(--pa-green600);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 
 /* ---- Step five: where the person seems to be, and a few lines in their own words */
@@ -1164,7 +1164,7 @@
   border-radius: 10px;
   background: var(--pa-accent-soft);
   color: var(--pa-accent-ink);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .onboard-find-title {
   margin: 4px 16px 0;

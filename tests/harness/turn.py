@@ -102,8 +102,8 @@ class TurnResult:
 def run_turn(app, message: str, *script, cards="yes", conversation: str = "main",
              attachments: list | None = None, choices: list | None = None) -> TurnResult:
     """Send `message` in a chat, with `attachments` as chat.js sends them ({"kind": "picture", "data": base64});
-    `script` rounds are queued on the model first. `cards` answers every question: "yes" (typed as 确定 and read
-    as a yes), "no" (typed as 不用了 and read as not one), "act" or "decline" (a card's button), a Typed, or a list
+    `script` rounds are queued on the model first. `cards` answers every question: "yes" (typed as “OK” and read
+    as a yes), "no" (typed as “no need” and read as not one), "act" or "decline" (a card's button), a Typed, or a list
     taken in order. Fails when the model was asked something no script covers or a scripted round, a reading of a
     typed answer among them, was never asked for. `choices`: what they chose under "+" for the message
     (turns.TURN_CHOICES)."""

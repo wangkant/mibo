@@ -568,7 +568,7 @@ class SHFILEINFOW(ctypes.Structure):
 
 
 def folder_type() -> str:
-    """What File Explorer's Type column says of a folder in this Windows' language ("File folder", "文件夹")."""
+    """What File Explorer's Type column says of a folder in this Windows' language ("File folder", its Chinese equivalent)."""
     info = SHFILEINFOW()
     # FILE_ATTRIBUTE_DIRECTORY with SHGFI_TYPENAME | SHGFI_USEFILEATTRIBUTES: no disk access.
     ctypes.windll.shell32.SHGetFileInfoW("folder", 0x10, ctypes.byref(info), ctypes.sizeof(info), 0x400 | 0x10)

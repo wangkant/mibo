@@ -15,10 +15,10 @@ their words kept: a dislike is a rule (`dislike`; of a kind of source, `dislike_
 word (`like`), a wish for short or for one form a term on length and kind
 (`form`), and how they want to be treated a pinned "manner" line (`manner`)
 that the pick, the pet's remarks and the judge read. A like said
-for now ("这周想多看点 F1") is a wish that runs out after WISH_S. `forget`
+for now ("I want to see more F1 this week") is a wish that runs out after WISH_S. `forget`
 takes any of it out again, and a change asks for a rewrite within the hour.
 A card's chip keeps here a lean per feature of the taste model ("leans"), and
-a start-over from an earlier version (`reset_at`) still holds; Settings › 隐私 keeps the pace the remarks read. The
+a start-over from an earlier version (`reset_at`) still holds; Settings › Privacy keeps the pace the remarks read. The
 model calls here, in `sources.judge` and in `recommend` are counted in `<runtime>/character_calls.json`.
 """
 from __future__ import annotations
@@ -67,9 +67,9 @@ LIKES_MAX, MANNER_MAX, SAID_LEN = 20, 8, 120
 WALK_LEN, WALK_LEN_LATIN = 10, 30
 # What the person said in the chat asks for a rewrite at most this often.
 SAID_GAP_S = 3600
-# A wish for now ("这周想多看点 F1") lasts this long and is kept apart from lasting likes (Threads' Dear Algo: 3 days).
+# A wish for now ("I want to see more F1 this week") lasts this long and is kept apart from lasting likes (Threads' Dear Algo: 3 days).
 WISH_S = 3 * 86400
-# How often the character speaks on its own (remarks.py): "less" is what Settings › 隐私's switch and asking for
+# How often the character speaks on its own (remarks.py): "less" is what Settings › Privacy's switch and asking for
 # fewer messages in the chat set; "more" is a value older versions kept, read as "normal".
 PACES = ("less", "normal", "more")
 # A lean on one of the taste model's features (taste.LEANS): more, less, or not counted at all.
@@ -230,11 +230,11 @@ def _said(runtime: Path, state: dict, now: float) -> None:
 def like(runtime: Path, what: str, now: float, *, words: str = "") -> None:
     """A topic the person said they like (`words`: what they said): a prior the ranking reads at once
     (LIKE_TOPIC) and, when short, a walk's search words. A rule against the same topic goes: they changed
-    their mind. Said for now ("这周想多看点 F1"), it is a wish that runs out after WISH_S, takes no walk word
+    their mind. Said for now ("I want to see more F1 this week"), it is a wish that runs out after WISH_S, takes no walk word
     and leaves a lasting like of the same topic as it is."""
     passing = bool(_PASSING.search(f"{what} {words}"))
     if passing:
-        # "这周想多看点 F1": the thing without the time words.
+        # "I want to see more F1 this week": the thing without the time words.
         from .person import topic_of
         what = topic_of(_PASSING.sub(" ", str(what or "")).strip(" ，,"))
     topic = _clip(what, WORD_LEN)
@@ -283,7 +283,7 @@ def dislike(runtime: Path, what: str, about: str, now: float, *, words: str = ""
     state["rules"] = ([r for r in state.get("rules") or []
                        if (r.get("kind"), r.get("key"), r.get("topic")) not in named] + new)[-RULES_MAX:]
     state["likes"] = [x for x in state.get("likes") or [] if str(x.get("topic")).casefold() != key]
-    # Nor a walk word inside it: walking for "动漫" brings back the 动漫解说 they said no to.
+    # Nor a walk word inside it: walking for "anime" brings back the anime commentary they said no to.
     state["walk_words"] = [w for w in state.get("walk_words") or []
                            if key not in str(w).casefold() and str(w).casefold() not in key]
     _said(runtime, state, now)
@@ -315,7 +315,7 @@ def form(runtime: Path, short: bool | None, kind: str | None, now: float, *, wor
 
 
 def manner(runtime: Path, text: str, now: float) -> None:
-    """How the person wants to be treated, in their words ("叫我阿杰，别叫鱼片", "忙时别老发消息"): a pinned
+    """How the person wants to be treated, in their words ("call me Ajie, not Fish Fillet", "do not message me all the time when I am busy"): a pinned
     line every prompt that speaks to them reads (`manner_lines`). One asking for fewer messages sets the pace
     to "less", as Settings would: the remarks come half as often (`load()["fewer"]`)."""
     line = _clip(text, LINE_MAX)

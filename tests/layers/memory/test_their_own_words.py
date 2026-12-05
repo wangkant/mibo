@@ -101,7 +101,7 @@ def test_a_rewrite_keeps_its_day_only_while_the_new_words_carry_its_date(tmp_pat
 
 async def test_a_rewritten_way_of_being_addressed_leaves_the_replies(tmp_path):
     words = "我喜欢你说话简短一点"  # copy: voice
-    # The judge reads their item as the store keeps it, without the 我 it opens with.
+    # The judge reads their item as the store keeps it, without the first-person word it opens with.
     line = person.neutral(words)
     agent = _character(tmp_path, {"facts": [{"op": "add", "kind": "manner", "slot": "reply.length", "text": line,
                                              "quote": line, "from": ["L1"]}]})

@@ -3,7 +3,7 @@ or ends one in the turn, as ChatGPT says "Memory updated" under the reply that d
 memory in the "hot path" beside their background pass. Each write passes the fold's gate and stands on one short
 message the person typed that holds its quote word for word: never on a page, a file, a long text pasted as their
 message, the character's own line or words they did not say. After outside material a kept fact changes or ends
-only on a line of theirs that names it. The turn's changes are one 记忆已更新 line under its reply, each row with 撤销,
+only on a line of theirs that names it. The turn's changes are one “Memory updated” line under its reply, each row with “Undo”,
 and what an undo took back the fold does not keep again from the same line."""
 from __future__ import annotations
 
@@ -236,7 +236,7 @@ async def test_an_undo_takes_back_what_the_turn_kept_and_the_fold_does_not_keep_
     lookups = _turn(lines[1], seq=2, at=now - 60)
     await _use(agent, lookups, action="add", words="对芒果过敏", kind="health", quote=lines[0])
     await _use(agent, lookups, action="end", id=cold["id"], quote="全好了")  # copy: voice
-    # One 记忆已更新 item for the turn, a row for each change.
+    # One “Memory updated” item for the turn, a row for each change.
     [item] = agent._tell_kept(lookups.kept)
     assert item["type"] == "memory" and [(r["n"], r["op"], r["text"]) for r in item["saved"]] == [
         (0, "add", "对芒果过敏"), (1, "end", "感冒了")]

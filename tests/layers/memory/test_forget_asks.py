@@ -1,4 +1,4 @@
-"""A forget they ask for in a chat ("忘了今天的事") is read by the reply model, which names the thing in their words to
+"""A forget they ask for in a chat ("forget what happened today") is read by the reply model, which names the thing in their words to
 the memory tool (memtool.py, action forget): it takes every kept item and every sentence of every chat that holds
 those words, so it is asked first on the chat's card with what it would take, and nothing changes without the
 person's yes: any other answer, or none, keeps everything ("For dangerous operations, like deleting all memories,
@@ -32,7 +32,7 @@ def _character(folder: Path) -> Agent:
 
 
 def _seed(agent: Agent) -> None:
-    """One kept item and three chats, each with two sentences that name 今天 and one that does not."""
+    """One kept item and three chats, each with two sentences that name today and one that does not."""
     now = time.time()
     agent.person_store.put_fact("other", "", KEPT, now, src="page")
     agent._save_person()

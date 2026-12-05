@@ -266,7 +266,7 @@ def carries(word: str, shaped: dict, own: str, subj, said: dict) -> bool:
     reason: `own` is its `own_subject`, `subj` the subjects the ranking read it under, `said` what the model read
     the person's words as. A subject's own name holds when it is the thing's main subject's; any other word when
     the thing says it, or when the word stands for several subjects and the thing is on each, its main subject
-    among them. A word that stands for one subject ("足球" for sports) is not told on that subject alone: the
+    among them. A word that stands for one subject ("football" for sports) is not told on that subject alone: the
     thing may be on another part of it."""
     found = subjects.groups(word, said)
     if subjects.catalogued(word):
@@ -537,7 +537,7 @@ def say_prompt(runtime, name: str, persona: str, lang: str, rows: list[dict]) ->
 
 def checked(answer: str, rows: list[dict], lang: str, held: list, now: float) -> dict[str, str]:
     """The answer's sentences that say only what is true, by id. One is kept when it is for a thing asked
-    about, carries that thing's word (spaces aside: "机械键盘 轴体" is said as one word), names nothing else
+    about, carries that thing's word (spaces aside: "mechanical keyboard switch type" is said as one word), names nothing else
     on record of the person (`held`: Record.held) that the thing's own words do not have, and, the word aside,
     speaks of no day or time."""
     value = salvage_json_object(strip_json_fences(str(answer or "")))

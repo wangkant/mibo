@@ -1634,7 +1634,8 @@
       "auto_edit": "auto-edit",
       "review": "passed by review",
       "said": "confirmed in the chat",
-      "carried": "covered by your yes in this task"
+      "carried": "covered by your yes in this task",
+      "scratch": "in the scratch folder"
     },
     "addPlaceholder": "Paste a folder's address, such as D:\\Photos",
     "add": "Add",

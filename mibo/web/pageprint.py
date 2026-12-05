@@ -44,7 +44,7 @@ STATE_MOST = 20_000
 ID_LINE = re.compile(r"\*?\[\d+\]")
 FIND_MAX = 20
 SECRET_MASK = "•••"
-# A name that says nothing by itself: empty, a count, a sign; and a count with its unit (1.2万, 11.8K).
+# A name that says nothing by itself: empty, a count, a sign; and a count with its unit (1.2 wan (12,000), 11.8K).
 NAMELESS = re.compile(r"^[\W\d_]{0,6}$")
 COUNT = re.compile(r"^\d[\d.,]*\s*[万萬亿億千kKmMbBwW]?\+?$")
 # How long a blank page is given to draw.

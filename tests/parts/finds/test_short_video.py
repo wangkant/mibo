@@ -90,11 +90,11 @@ def _sample(name: str) -> dict:
 def test_a_douyin_video_page_gives_its_caption_author_cover_and_player():
     page = _sample("douyin-video.json")
     facts = facts_from(page["data"], page["url"])
-    # The document's title without "- 抖音"; the author from its breadcrumb; the cover from its Lark preview meta.
+    # The document's title without "- Douyin"; the author from its breadcrumb; the cover from its Lark preview meta.
     assert facts["title"] == "韩国🇰🇷便利店🏪沉浸式体验 #便利店 #冰杯 #韩国美食 #便利店美食 #马克定食"
     assert (facts["author"], facts["site"], facts["kind"], facts["embed"]) == ("Jonice111", "抖音", "video", DY_PLAYER)
     assert facts["picture"].startswith("https://p3-pc-sign.douyinpic.com/image-cut-tos-priv/77e7dc43b9e6419fefea339fba619ee4")
-    # Opened as a modal over 精选, the same video and player.
+    # Opened as a modal over “Featured”, the same video and player.
     over = facts_from(page["data"], f"https://www.douyin.com/jingxuan?modal_id={DY}")
     assert (over["embed"], over["author"]) == (DY_PLAYER, "Jonice111")
 
@@ -148,7 +148,7 @@ def test_a_douyin_feed_is_kept_as_videos_at_their_own_addresses(saved, tmp_path,
     first = kept[DY_VIDEO]
     assert first.title == "韩国🇰🇷便利店🏪沉浸式体验 #便利店 #冰杯 #韩国美食 #便利店美食 #马克定食"
     assert (first.author, first.kind, first.embed, first.site) == ("Jonice111", "video", DY_PLAYER, "抖音")
-    # The card linked as a modal over 精选 is kept at its video's address.
+    # The card linked as a modal over “Featured” is kept at its video's address.
     assert kept["https://www.douyin.com/video/7688942545711222025"].embed.endswith("vid=7688942545711222025&autoplay=0")
     assert all(item.picture for item in kept.values()) and len(covers) == 5
     assert all(c.startswith("https://p3-pc-sign.douyinpic.com/") for c in covers)
@@ -178,7 +178,7 @@ def test_a_tiktok_feed_keeps_each_caption_without_the_sound_line(saved, tmp_path
 @needs_browser
 def test_douyins_sign_in_box_is_no_check_and_its_check_is_one(saved):
     data, check = saved("douyin-search-signin.html")
-    # Its 验证码 is the code it texts to the phone number: a sign-in, the person's.
+    # Its verification code is the code it texts to the phone number: a sign-in, the person's.
     assert data["wall"]["kind"] == "sign_in_overlay" and check["kind"] != "verification" and check["form"]
     data, check = saved("douyin-check.html")
     assert data["wall"]["kind"] == "verification" == check["kind"]

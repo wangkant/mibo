@@ -1,6 +1,6 @@
 """The audit's check for the runtime database (mibo/db.py), on this Python and the SQLite it brings: after a forget,
 after a chat is deleted, and after a find goes (a page deleted from the history of the app's browser, with the library
-item its reading made, its reactions and showings; the words of a 不感兴趣 forgotten), are the words absent from every
+item its reading made, its reactions and showings; the words of a “Not interested” forgotten), are the words absent from every
 raw byte of mibo.db, mibo.db-wal and mibo.db-shm?
 
     python tools/forget_bytes.py [folder]
@@ -62,7 +62,7 @@ def main(argv: list[str]) -> int:
                          [(json.dumps({"role": "user", "text": "(forgotten)", "seq": n}), n)
                           for n, body in page if FORGOTTEN in body])
     store.scrubbed()
-    # A 无痕对话 is never written (PageChat.save); a plain chat deleted goes as a forget does.
+    # A “Temporary chat” is never written (PageChat.save); a plain chat deleted goes as a forget does.
     with store.write() as conn:
         conn.execute("INSERT INTO page_messages(chat, seq, body) VALUES ('0123456789abcdef', 1, ?)",
                      (json.dumps({"role": "user", "text": PRIVATE, "seq": 1}),))

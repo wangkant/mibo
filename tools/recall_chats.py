@@ -8,7 +8,7 @@
 `seed` writes eight page chats with their chat records (runtime/mibo.db) into a fresh home that already has its settings.
 `run` asks five questions about them, each in a chat of its own that is deleted after, and prints one JSON object:
 for each probe the reply, whether it names the answer, and the steps under it; then how many replies named it.
-`forget` checks with search_past_chats's own search, read from the database: a fact is found, "忘掉" it in the
+`forget` checks with search_past_chats's own search, read from the database: a fact is found, "forget" it in the
 chat, its question answered no (nothing changes, before the answer or after) and then yes, not found; a line of a
 chat is found, the chat deleted, not found, its record gone.
 """

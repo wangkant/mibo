@@ -99,7 +99,7 @@ def test_formulas_stay_live_as_written_and_calculate_on_opening() -> None:
 
 def test_a_formula_in_a_column_without_values_takes_a_format_from_its_row_or_its_references() -> None:
     ws = _book(xlsx.make(BUDGET + "储蓄率,=收支!D2\n住房,=SUMIF(收支!B2:B5,\"固定\",收支!C2:C5)\n"))["汇总"]
-    assert ws["B2"].number_format == "#,##0.00"   # what 收支!C6 shows
+    assert ws["B2"].number_format == "#,##0.00"   # what Income_Expense!C6 shows
     assert ws["B4"].number_format == "0.0%" and ws["B5"].number_format == "#,##0.00"
     assert ws["B5"].alignment.horizontal == "right"
 

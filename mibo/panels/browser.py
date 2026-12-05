@@ -90,8 +90,8 @@ def address_of(text: str, lang: str) -> tuple[str, bool]:
 
 
 def act_of(card: dict, lang: str) -> str:
-    """What a card asks about, as a person says it: the reviewer's reading of the act (点赞这个视频), else the gate's
-    own words for its kind (提交「预约挂号」)."""
+    """What a card asks about, as a person says it: the reviewer's reading of the act (like this video), else the gate's
+    own words for its kind (Submit “Book an appointment”)."""
     plain, aimed = SAID[lang]["acts"].get(card.get("kind"), SAID[lang]["acts"]["submit"])
     to = " ".join(str(card.get("to") or "").split())[:40]
     button = " ".join(str(card.get("button") or "").split())[:30]
@@ -307,12 +307,14 @@ class Operating:
         no question. A tab worked on out of sight comes to the middle for it. Time up with the question still up:
         {"waiting": the act}, and it stays (`left`). An upload with no file named opens the system's Open dialog
         on their yes: the files they choose there are the answer."""
-        from ..cardwait import CROSS, asking, risk_of, turn_of
+        from ..cardwait import CROSS, UNREAD, asking, risk_of, turn_of
         from ..web.operate import CARD_S
         pane = self.window.pane
         everyone, turn = asking(self.workspace), turn_of(self.workspace)
-        # A file of this computer handed to a page is asked for that site; a costly act every time (cardwait.reaches).
-        risk = CROSS + str(card.get("site") or "") if card.get("kind") == "upload" else risk_of(str(card.get("kind") or ""))
+        # A file of this computer handed to a page is asked for that site; a costly act every time, and one the
+        # reviewer gave no full reading of (opoutside.costly_read) on its own (cardwait.reaches).
+        risk = CROSS + str(card.get("site") or "") if card.get("kind") == "upload" else UNREAD if card.get(
+            "unread") else risk_of(str(card.get("kind") or ""))
         if card.get("kind") != "upload" and everyone.carried(turn, risk):
             return {"yes": True}
         async with self.one:
@@ -372,12 +374,14 @@ class Operating:
 
     def keep(self, yes: bool) -> bool:
         """The person's answer to the question a turn ended waiting on, from their next message in the chat beside
-        the page (a yes as answered.py read it, or a no), kept for its act."""
+        the page (a yes as answered.py read it, or a no), kept for its act. A yes to a costly act is marked so: it is
+        spent on the next try of that act alone, and any later one is asked again (cardwait.reaches); a no stands."""
+        from ..cardwait import costly
         left = self.left
         if left is None:
             return False
         self.left = None
-        self.kept[left["act"]] = {"yes": yes}
+        self.kept[left["act"]] = {"yes": yes, **({"costly": True} if costly(str(left.get("kind") or "")) else {})}
         # Their message itself is the answer in the chat; the question is marked with it.
         self.workspace.answer_said(left["id"], "yes" if yes else "no")
         if self.window.pane is not None:

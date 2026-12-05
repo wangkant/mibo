@@ -38,7 +38,7 @@ _WRAP = 40     # text wider than this wraps
 
 _TABLE_RULE = re.compile(r"\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?")
 _HEADING = re.compile(r"#{1,6}\s+(.*?)\s*#*")
-# A number as people write it: a sign, a currency sign, thousands separators, decimals, a percent sign or 元.
+# A number as people write it: a sign, a currency sign, thousands separators, decimals, a percent sign or yuan.
 _NUMBER = re.compile(r"([-+]?)([¥￥$€£]?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(%|％|元)?")
 _DATE = re.compile(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?")
 _MOBILE = re.compile(r"1[3-9]\d{9}")
@@ -71,7 +71,7 @@ class _Typed:
 
 
 def _meant_formula(text: str) -> bool:
-    """A cell starting with = is a formula unless it plainly is not one: "=", "== 注意 ==", "=> 下一步"."""
+    """A cell starting with = is a formula unless it plainly is not one: "=", "== Note ==", "=> Next"."""
     rest = text[1:].lstrip()
     return bool(rest) and rest[0] not in "=<>" and re.search(r"[A-Za-z0-9]", rest) is not None
 
@@ -365,7 +365,7 @@ def _shape_of(formula: str, sheet: str, written: dict[tuple[str, int, int], str]
 
 
 def _totals(body: list[list[tuple[_Typed, bool]]]) -> set[int]:
-    """The body rows that are totals: their first value is a word such as 合计, and they hold a number."""
+    """The body rows that are totals: their first value is a word such as Total, and they hold a number."""
     return {r for r, row in enumerate(body)
             if (first := next((t for t, _ in row if t.kind != "empty"), None)) is not None
             and first.kind == "text" and _TOTAL.fullmatch(first.value)
@@ -690,7 +690,7 @@ def _replace(ws, cell, whole: bool, old: str, new: str, every: bool, sheets: dic
 
 
 def summary(data: bytes) -> str:
-    """A few words for the model: "an Excel workbook with 收支 (14 rows), 汇总 (3 rows)"."""
+    """A few words for the model: "an Excel workbook with Income_Expense (14 rows), Summary (3 rows)"."""
     book = load_workbook(io.BytesIO(data), read_only=True)
     parts = []
     for ws in book.worksheets[:6]:

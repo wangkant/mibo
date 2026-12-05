@@ -85,24 +85,24 @@ class Lexicon:
 _HAN_COMMON = frozenset(
     "我你他她它们的了是在吗呢吧啊呀哦嗯么什那这个有没不也就都还要会说去来到上下得过着和与跟很太好"
     "人一些点儿被把给让对从为以而且又再才只能可想看做咋啥呗嘛哪谁怎样多少几次回最近记小老阿大"
-    # Places in a list ("第二个"): they say which one, not what it is.
+    # Places in a list ("the second one"): they say which one, not what it is.
     "第二三四五六七八九十两")
 # Pairs that frame a question about the past rather than say what it is about.
 _HAN_FILLER = frozenset({"最近", "上次", "上回", "之前", "以前", "记得", "还记", "觉得", "知道", "一直", "其实",
                          "然后", "因为", "所以", "但是", "可是", "就是", "还是", "已经", "现在", "感觉", "来着",
-                         # and pairs that ask for more of something ("再展开讲讲", "帮我看看这个讲了啥")
+                         # and pairs that ask for more of something ("tell me more", "see what this says for me")
                          "展开", "讲讲", "说说", "细说", "具体", "详细", "介绍", "讲了", "讲的", "帮我", "帮忙",
-                         # or ask about a day or a kind of thing, not a topic ("今天有啥好玩的发现", "那个视频")
+                         # or ask about a day or a kind of thing, not a topic ("any fun finds today", "that video")
                          "今天", "昨天", "上午", "下午", "早上", "晚上", "视频", "文章", "好玩", "有趣", "发现"})
 _PRONOUNS = frozenset("我你他她它咱")
 _HAN = re.compile(r"[一-鿿]")
-#: A paraphrase often keeps one character of the word it replaces (练琴, 练吉他).
+#: A paraphrase in Chinese often keeps one character of the word it replaces (practising piano, practising guitar).
 CHAR_WEIGHT = 0.3
 
 
 def plain_terms(tokens: Iterable[str]) -> set[str]:
-    """`tokens` without the Han pairs made of two common characters (什么, 那个), led by a pronoun
-    (我最) or framing a question (最近)."""
+    """`tokens` without the Han pairs made of two common characters (what, that one), led by a pronoun
+    (I most) or framing a question (recently)."""
     return {t for t in tokens if t not in _HAN_FILLER and not (
         len(t) == 2 and (t[0] in _PRONOUNS or all(c in _HAN_COMMON for c in t)))}
 
@@ -117,7 +117,7 @@ def han_chars(text: str) -> set[str]:
 class Query:
     """One message's lexical ask of a pool: its terms, its uncommon Han
     characters at CHAR_WEIGHT, and the turn before at `before_weight` for a
-    message that leans on it ("那个呢", "第二个"). Each part is BM25 of its own."""
+    message that leans on it ("what about that one", "the second one"). Each part is BM25 of its own."""
 
     def __init__(self, tokens: Iterable[str], text: str, docs: Sequence[Sequence[str]], *,
                  before_tokens: Iterable[str] = (), before: str = "", before_weight: float = 0.0):

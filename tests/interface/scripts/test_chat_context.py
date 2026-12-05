@@ -1,6 +1,6 @@
 """The chat's context on the page (chat.js, modelbar.js) against the app and the scripted model: a checkpoint shows
 as one quiet line before the turns the model still reads whole, its summary under it on request; the model menu's
-gauge is the last request's share of the input limit, its parts on hover; 立即归纳 and 清空上下文 from the menu
+gauge is the last request's share of the input limit, its parts on hover; “Summarize now” and “Clear context” from the menu
 change what the next request holds; a message cut when it came in and a model whose window cannot hold the setup
 are each said under the message."""
 from __future__ import annotations

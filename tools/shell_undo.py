@@ -3,13 +3,13 @@
 Starts the app with no window on a fresh home and a stand-in model that makes a fixed set of file tool and command
 calls over three turns, in a folder of the script's own (--work, on the drive whose Recycle Bin is checked):
 
-  1. edit_file on an indented a.py (a question, answered 确定), write_file of a new note.txt
-  2. a command overwriting b.txt (a question), a command making 日志 and moving the .log files into it (no
-     question), Remove-Item of the folder 临时 (a question)
+  1. edit_file on an indented a.py (a question, answered “OK”), write_file of a new note.txt
+  2. a command overwriting b.txt (a question), a command making logs and moving the .log files into it (no
+     question), Remove-Item of the folder temp (a question)
   3. delete_files of c.txt (a question)
 
-Then it prints: whether what was deleted is in the Recycle Bin, what the fold 本次改动 lists for each turn and the
-lines of a.py's difference, and after 撤销这次的改动 for turn 2, then 1 (from the API) and 3 (from the page, pressed
+Then it prints: whether what was deleted is in the Recycle Bin, what the fold “Changes in this reply” lists for each turn and the
+lines of a.py's difference, and after “Undo these changes” for turn 2, then 1 (from the API) and 3 (from the page, pressed
 in headless Edge), whether every file is back byte for byte. A picture of the page goes to --shots.
 
   python tools/shell_undo.py --home F:/scratch/home --work F:/scratch/work --ports 59460 59461 59462 --shots F:/scratch
@@ -128,7 +128,7 @@ def stand_in(port: int, work: Path) -> None:
 
 
 def turn(page: Page, chat: str, text: str) -> dict:
-    """One message; every question it asks is answered 确定, as typed in the chat box (POST /api/confirm). The
+    """One message; every question it asks is answered “OK”, as typed in the chat box (POST /api/confirm). The
     reply's steps and the turn's name."""
     box: dict = {}
     worker = threading.Thread(target=lambda: box.update(page("chat", {"text": text, "chat": chat,
@@ -218,7 +218,7 @@ def main() -> int:
 
 def page_undo(home: Path, shots: Path) -> dict:
     """The chat page in headless Edge: the folds under the replies, one opened with its difference (a picture), and
-    撤销这次的改动 pressed on the last reply's fold."""
+    “Undo these changes” pressed on the last reply's fold."""
     from playwright.sync_api import sync_playwright
     url = json.loads((home / "runtime" / "desktop" / "welcome.json").read_text(encoding="utf-8"))["url"]
     with sync_playwright() as play:

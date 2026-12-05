@@ -135,3 +135,21 @@ async def test_a_question_left_waiting_is_answered_by_the_next_words_beside_the_
     assert not run.keep(True)
     # The question stays in the chat, left for the next words; their message is the answer, marked on it.
     assert run.workspace.answers == [("c1", "left", ""), ("c1", "no", "")]
+
+
+async def test_a_yes_to_an_ordinary_act_never_reaches_one_the_reviewer_gave_no_reading_of(tmp_path, monkeypatch):
+    monkeypatch.setattr(operate, "CARD_S", 0.3)
+    run = operating(tmp_path)
+    assert (await answered(run, card_of("comment", "c1"), ("c1", "确定")))["answer"]["yes"] is True
+    assert await run.ask(card_of("submit", "c2"), 1) == {"yes": True}
+    # The reviewer was down, or its answer left a field out (opoutside.costly_read): what it costs is unknown.
+    assert "waiting" in await run.ask({**card_of("submit", "c3"), "unread": True}, 1)
+
+
+async def test_a_yes_typed_for_a_costly_question_left_waiting_is_kept_as_costly(tmp_path, monkeypatch):
+    monkeypatch.setattr(operate, "CARD_S", 0.3)
+    run = operating(tmp_path)
+    card = card_of("order", "c1")
+    assert "waiting" in await run.ask(card, 1)
+    # Marked so that it goes to the next try of that act alone (opasks._card, opheld._held_card).
+    assert run.keep(True) and run.kept == {card["act"]: {"yes": True, "costly": True}}

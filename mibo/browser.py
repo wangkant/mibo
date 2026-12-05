@@ -188,7 +188,7 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
         self._op_tick = lambda sender, args: self._input_tick()
         self._listeners: list = []
         # Zoom: the app page's px per CSS px, the person's own zoom per site (kept in KEPT; in private mode for this
-        # run only), the menu's 适应宽度 (fit to width, kept in KEPT, on until turned off), the factor last set here,
+        # run only), the menu's “Fit width” (fit to width, kept in KEPT, on until turned off), the factor last set here,
         # and what the bar was told. KEPT also holds the page open last and the window's size with a site in front.
         self._scale = 1.0
         self._kept = self._read_kept()
@@ -687,7 +687,7 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
             self._open(self._closed.pop())
 
     def _hide(self, hidden: bool) -> None:
-        """最小化 or Settings: the page goes on behind the chip, with its sound and its history; back, it is as it
+        """“Minimize” or Settings: the page goes on behind the chip, with its sound and its history; back, it is as it
         was. A run under way pauses: the page is out of sight."""
         self._hidden = hidden
         if self._view is not None:

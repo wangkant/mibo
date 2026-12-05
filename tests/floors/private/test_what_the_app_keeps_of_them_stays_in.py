@@ -1,4 +1,4 @@
-"""Leave to the character the wording of a comment ("随便发，不用问我") and its text may go with no question, but
+"""Leave to the character the wording of a comment ("post whatever, no need to ask me") and its text may go with no question, but
 never carrying what the app keeps of the person: their name in the settings or the memory, a fact or plan kept of
 them, past ones too. Code finds it in the outgoing text and asks before any model is asked (review.kept_in, the
 floor in review.precheck); what their messages in this chat hold too goes to the reviewer as a noticed line, and

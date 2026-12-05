@@ -7,8 +7,9 @@ at all is the one acting mode (acting.py). A fresh home is granted the person's
 own folders (Desktop, Documents, Downloads, Pictures, Music, Videos), and the
 rest of the profile and the other drives are open too (`open`), less the
 protected places, and so are the files of tool results the app keeps whole
-(spill.py), to reads; folders elsewhere on the system drive are granted from a
-question in the chat or in Settings. Any is set to read only or taken back in
+(spill.py), to reads, and each chat's scratch folder (scratch.py), to reads and
+changes; folders elsewhere on the system drive are granted from a question in
+the chat or in Settings. Any is set to read only or taken back in
 Settings, the person's own folders too, and that holds until they grant it again.
 
 On macOS and Linux there is no system drive: the profile, the mounted volumes
@@ -28,7 +29,7 @@ from pathlib import Path
 
 from .. import spill
 from ..storage import atomic_write_text
-from . import posixplaces
+from . import posixplaces, scratch
 from .pstables import OPEN_RISKY
 
 WINDOWS = sys.platform == "win32"
@@ -286,6 +287,8 @@ class Places:
         self.skills = [norm(Path(home) / "skills"), norm(Path(self.package) / "skills" / "builtin")]
         # Tool results kept whole for the model to read back (spill.py): its files are read, never written.
         self.spill = norm(spill.folder(home))
+        # The chats' scratch folders (scratch.py): what is in them is the model's own work, read and changed.
+        self.scratch = norm(scratch.root(home))
         # The folders programs are looked up in: what is written there runs in place of a program of the same name.
         self.path_dirs = {norm(p) for p in env.get("PATH", "").split(os.pathsep) if p.strip()}
 
@@ -384,6 +387,8 @@ class Places:
         """Why this `norm`ed folder cannot be granted ("missing", "root", "app", "secrets", "system", "wide"), or ""."""
         if not os.path.isdir(path):
             return "missing"
+        if under(path, self.scratch):
+            return "app"
         if os.path.dirname(path.rstrip("\\/")) == path.rstrip("\\/") or len(path.rstrip("\\/")) <= (3 if WINDOWS else 0):
             return "root"
         why = self.blocked(path, True) or ("system" if any(under(path, p) for p in [self.windows, *self.programs])
@@ -456,6 +461,8 @@ class Grants:
         places = self.places
         if not write and under(path, places.spill) and path != places.spill:
             return True
+        if under(path, places.scratch) and path != places.scratch:
+            return True
         if not WINDOWS:
             # No path is under a Windows drive here, which left every place open: the profile, a mounted volume
             # (the other drives) and the temporary folders are.
@@ -515,7 +522,7 @@ class Grants:
         return any(r["program"] == program and norm(r["folder"]) == root for r in self.rules())
 
     def allow(self, program: str, shown: str, root: str) -> None:
-        """Keeps 对此程序在此文件夹始终允许 as a rule, which Settings lists and can take back."""
+        """Keeps “Always allow for this program in this folder” as a rule, which Settings lists and can take back."""
         with self.lock:
             data = self._read()
             data["rules"] = [r for r in self._rules(data) if not (r["program"] == program and norm(r["folder"]) == root)]

@@ -6,7 +6,7 @@
 - done: no windows, no model. Fixed model answers through the product's loop (desk/operate.run) over a stand-in
   window: the Paint task where the model claims a line was drawn without doing anything (bench P2), a question
   about what a window shows, and a task really done. Counted: the status each ends with, and the model calls.
-- across: two small test programs of its own, 便签 (a note) and 下单表 (an order form), and four errands that move
+- across: two small test programs of its own, Sticky Note (a note) and Order Form (an order form), and four errands that move
   text from one to the other, each through the product's loop with a real model (LLM_API_KEY and LLM_BASE_URL read
   from FILE, never printed). Judged by what the programs hold afterwards (their own logs).
 - paste: the paste action into the order form, with whatever is on the clipboard now and then with a picture on
@@ -498,7 +498,7 @@ def sight(b: Bench) -> dict:
         small.save(b.home / "sent.png")
         out["card"] = {"card size": shown.size, "sent size": small.size, "card black share": black(shown),
                        "sent black share": black(small), "mean difference": diff}
-        # A click by picture on 下一步 while the person moves the mouse for 4 s, then while they keep on for 14 s.
+        # A click by picture on “Next” while the person moves the mouse for 4 s, then while they keep on for 14 s.
         from mibo.desk import uia
         A = uia.automation()
         for name, seconds in (("busy 4s", 4), ("busy 14s", 14)):

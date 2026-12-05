@@ -34,6 +34,7 @@ from .chatfinds import ChatFinds
 from .chatmedia import ChatMedia, read_attachments
 from .dm import OWN_FAULTS
 from .pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
+from .shell import scratch
 
 # Another assistant's memory list's items kept at most in one POST /api/person/import.
 PERSON_IMPORT_MAX = 200
@@ -348,7 +349,7 @@ class Workspace(ChatFinds):
                 "chats": [chat.listed() for chat in listed], "agents": agents}
 
     async def new_chat(self, private: bool = False) -> dict:
-        """A new plain chat, or with `private` a 无痕对话; one of that kind not written in yet is given again."""
+        """A new plain chat, or with `private` a “Temporary chat”; one of that kind not written in yet is given again."""
         async with self._chat_lock:
             blank = next((c for c in self._chats.values() if not c.history and c.private == private
                           and not channels.agent_of(c.conversation)), None)
@@ -395,6 +396,8 @@ class Workspace(ChatFinds):
             del self._chats[chat.id]
             self.media.prune(chat.delete())
             given.kept(self._desktop).forget(chat.conversation)
+            # Its scratch folder goes with it (shell/scratch.py).
+            await asyncio.to_thread(scratch.forget, self.home, chat.conversation)
             # Its chat record goes with it (what was kept about them stays), so no search of past chats finds it.
             with contextlib.suppress(NotReady):
                 await self.character.forget_chat(chat.conversation, [c.conversation for c in self._all_chats()])
@@ -407,7 +410,7 @@ class Workspace(ChatFinds):
         if kind == "text" and str(item.get("text") or "").strip():
             return self._text_entry(item)
         if kind == "memory" and updated(item.get("saved")):
-            # What a fold changed from this chat: one quiet 记忆已更新 line, a row for each change with 撤销 (character.py).
+            # What a fold changed from this chat: one quiet “Memory updated” line, a row for each change with “Undo” (character.py).
             return {"role": "memory", "update": str(item.get("update") or "")[:64], "saved": updated(item["saved"])}
         if kind == "image":
             name = self.media.keep_picture(item.get("b64"))
@@ -543,7 +546,7 @@ class Workspace(ChatFinds):
             self.reset_chat()
             return {"ok": True, "forgotten": forgotten}
 
-    # -- what the model reads of a chat (context design, stage S5): the gauge, 立即归纳 and 清空上下文
+    # -- what the model reads of a chat (context design, stage S5): the gauge, “Summarize now” and “Clear context”
 
     def chat_context(self, chat: str = MAIN_CHAT) -> dict:
         return self.character.context(self._chat(chat).conversation)
@@ -631,7 +634,7 @@ class Workspace(ChatFinds):
             dropped = self._scrub_chats(scrub, room, set() if scrub.get("unsaid") else set(map(id, turn))) if scrub else 0
             self._save_chat(room)
             if not room.private:
-                # A 无痕对话 tells the recommender nothing.
+                # A “Temporary chat” tells the recommender nothing.
                 await self._chat_finds(items, entries, said.get("quote"))
             reply = "\n".join(str(i.get("text", "")) for i in items if i.get("type") == "text")
             if dropped:
@@ -823,8 +826,8 @@ class Workspace(ChatFinds):
                     changed += 1
                     m = {**m, "ask": {**m["ask"], "detail": {**m["ask"]["detail"], "lines": [
                         person.scrub(line, hit, mark) if hit(line) else line for line in told]}}}
-                # A kept item listed under a reply (what it looked up) or in a 记忆已更新 line, as it is now or as it
-                # was before a change, goes from the list too; a 记忆已更新 line left with none goes.
+                # A kept item listed under a reply (what it looked up) or in a “Memory updated” line, as it is now or as it
+                # was before a change, goes from the list too; a “Memory updated” line left with none goes.
                 used = (m.get("memory") or {}).get("used") or []
                 if any(map(went, used)):
                     changed += 1
@@ -863,8 +866,8 @@ class Workspace(ChatFinds):
     # -- what the character knows of the one person (person.json)
 
     async def person_write(self, action: str, payload: dict) -> dict:
-        """forget one item, forget all, add one, the switches, the items of a pasted list kept, or 撤销 on a row of a
-        记忆已更新 line (`id` the line's update, `row` its number); the view after it."""
+        """forget one item, forget all, add one, the switches, the items of a pasted list kept, or “Undo” on a row of a
+        “Memory updated” line (`id` the line's update, `row` its number); the view after it."""
         item, text, lines = str(payload.get("id") or ""), str(payload.get("text") or ""), payload.get("lines")
         row = payload.get("row")
         switches = {k: payload[k] for k in ("on", "chats", "health") if isinstance(payload.get(k), bool)}

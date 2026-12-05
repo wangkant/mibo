@@ -1,7 +1,5 @@
 # What Mibo is
 
-**English** · [简体中文](POSITIONING.zh-CN.md)
-
 This page is for deciding what to build. A new feature is held against it before work starts.
 
 ## In one sentence

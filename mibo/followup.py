@@ -1,5 +1,5 @@
 """Asking after a plan: the one thing the character says in a chat unasked.
-The person told it of something with a day ("面试在周四"); once the day has
+The person told it of something with a day ("the interview is on Thursday"); once the day has
 come it asks, once, how it went."""
 from __future__ import annotations
 

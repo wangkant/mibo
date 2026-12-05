@@ -123,11 +123,11 @@ class Programs:
             # Code written out on the command line hides nothing: the reader cannot read it, so it is a code run
             # whose code the reviewer and the question show, under a change's limits (acts.tier), with what its
             # text shows (code.py).
-            self.add("program", "inline", f"runs {base} with this code: {' '.join(args)[:300]}",
-                     name=f"{base} {' '.join(args)}"[:160])
             at = next(n for n, a in enumerate(words) if a in INLINE_CODE)
-            self.acts += python(args[at + 1] if at + 1 < len(args) else "", self.paths.cwd) if base.startswith(
-                "py") and words[at] == "-c" else code_acts(" ".join(args))
+            given = (args[at + 1] if at + 1 < len(args) else "") if base.startswith("py") and words[at] == "-c" else None
+            self.add("program", "inline", f"runs {base} with this code: {' '.join(args)[:300]}",
+                     name=f"{base} {' '.join(args)}"[:160], code=given or "")
+            self.acts += python(given, self.paths.cwd) if given is not None else code_acts(" ".join(args))
         elif words[:2] == ["-m", "pip"]:
             self.pip(words[2:], base)
         elif words and words[0] in ("--version", "-v", "-version"):

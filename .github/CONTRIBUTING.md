@@ -83,15 +83,16 @@ To add a setting, add it to `AgentSettings` in `settings.py`, read it with the `
 
 ## Languages
 
-The interface ships in ten languages: English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil) and Русский.
+The interface ships in ten languages: English, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French, German, Portuguese (Brazil) and Russian.
 
 - Catalogs: `mibo/locales/<code>.json`, in i18next's JSON layout. `tools/locale_gaps.py` lists what a catalog lacks; `tests/parts/catalogs/test_locales.py` fails on a gap.
 - Chinese interface text is written, formal Chinese. `tools/copy_check.py` lists spoken forms; a line that is the character's or the person's own words carries a `copy: voice` comment.
-- Documents: `README.md`, `README.zh-CN.md`, and `docs/readme/README.<code>.md`, each with its own Disclaimer section. English is the source; a change of fact goes into every translation.
+- Documents: the README is translated into every language (`README.md`, `README.zh-CN.md`, `docs/readme/README.<code>.md`), each with its own Disclaimer section; English is the source, and a change of fact goes into every translation. Every other document, the changelog and commit messages are English only.
 
 ## Style
 
 - Code, comments, logs and commit messages are in English.
+- Commits are few and themed, about five or six a day, each with a short imperative English subject.
 - Comments state what the code cannot show; they do not narrate the next line.
 - A change to prompt text changes behaviour: describe the failure it fixes in the pull request.
 - No AI-assistant tooling files (`CLAUDE.md`, `.cursor*`, agent scratch folders) in the repository.
@@ -99,7 +100,7 @@ The interface ships in ten languages: English, 简体中文, 繁體中文, 日�
 
 ## Releasing
 
-A release is a tag on `main`, built into the Windows installer and the macOS disk image and published as a GitHub Release. There is no PyPI package. Only the maintainer cuts a release.
+A release is a tag on `main`, built once into the sdist and wheel, the Windows installer and the macOS disk image. The sdist and wheel go to PyPI; the GitHub Release carries the two installers, `SHA256SUMS.txt` and its signature `SHA256SUMS.txt.sig`, which the in-app updater checks before it installs. Only the maintainer cuts a release.
 
 1. Set the version in `pyproject.toml` and `mibo/__init__.py`; a test fails if they differ.
 2. Refresh the model catalogue with `python tools/modelcatalog.py`: it downloads models.dev's `api.json`, keeps the services the provider list in Settings offers, and writes `mibo/modelcatalog.json` with the day and sha256. Commit it if it changed; the line it prints names the Settings services the catalogue does not hold.
@@ -115,12 +116,13 @@ The tag starts `.github/workflows/release.yml`:
 
 | Job | Does |
 |---|---|
-| `test` | Refuses a tag not on `main`, runs the suite, checks the tag against `pyproject.toml` and takes the notes from `CHANGELOG.md` (`tools/release_notes.py`) |
-| `windows-installer` | `packaging/windows/build.ps1`: PyInstaller, then Inno Setup, giving `mibo-X.Y.Z-setup.exe` |
-| `macos-app` | The same PyInstaller spec, giving an unsigned `mibo-X.Y.Z-macos-arm64.dmg` |
-| `github-release` | Creates the GitHub Release for the tag with both files and the notes |
+| `build` | Refuses a tag not on `main`, runs the suite, checks the tag against `pyproject.toml` and takes the notes from `CHANGELOG.md` (`tools/release_notes.py`). Builds the sdist and the wheel, checks them with `twine check --strict`, installs the wheel in a clean venv and runs both smoke scripts |
+| `windows-installer` | Needs `build`. `packaging/windows/build.ps1`: PyInstaller, then Inno Setup, giving `mibo-X.Y.Z-setup.exe`. Installs it silently and starts it, then installs a copy of the commit versioned 0.0.0 and checks that it updates itself to this installer from inside the app (`tools/update_e2e.py`) |
+| `macos-app` | Needs `build`. The same PyInstaller spec, giving an unsigned `mibo-X.Y.Z-macos-arm64.dmg`; the app is copied out of the image and started |
+| `pypi` | Needs `build` and both app jobs. Publishes the sdist and the wheel to PyPI by trusted publishing (the `pypi` environment) |
+| `github-release` | Needs all of the above. Writes `SHA256SUMS.txt` for the two installers, signs it with the `RELEASE_SIGNING_KEY` secret (`SHA256SUMS.txt.sig`; without the secret the release carries the checksums alone) and creates the GitHub Release for the tag with the installers, both checksum files and the notes |
 
-A manual run from a branch builds the two files as workflow artifacts and publishes nothing. To build the installer locally:
+Nothing is published unless the suite, the wheel and both apps pass. A manual run from a branch builds the files as workflow artifacts and publishes nothing. To build the installer locally:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1   # dist\mibo-X.Y.Z-setup.exe

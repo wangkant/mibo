@@ -193,7 +193,7 @@ def _page_turns(runtime, conversation: str) -> list[dict]:
     from where the checkpoint's verbatim turns began; [] if the page keeps no such chat."""
     mark = _page_mark(runtime, conversation)
     since = float(mark.get("from") or 0.0)
-    # Nothing said before the last 清空上下文 comes back, whatever the grace.
+    # Nothing said before the last “Clear context” comes back, whatever the grace.
     after = max(since - _HEARD_AFTER_S, float(mark.get("floor") or 0.0))
     turns: list[dict] = []
     store = db.at(runtime)
@@ -288,7 +288,7 @@ class DirectMessages:
         if not run_of():
             waiting = self._dm_unanswered.setdefault(user_id, [])
             if any(part.get("again") for part in parts):
-                # 重新发送 (workspace.chat `retry`): these words take the place of their copy still waiting, so the
+                # “Send again” (workspace.chat `retry`): these words take the place of their copy still waiting, so the
                 # model reads them once. Told apart by what they typed: what was read of a link or a picture may
                 # come out differently the second time.
                 waiting[:] = [words for words in waiting if _strip_web_desc(words) != typed]
@@ -494,7 +494,7 @@ class DirectMessages:
     def _keep_checkpoint(self, user_id: str, head: dict) -> None:
         """The checkpoint as the page's summary row of the chat (page_messages kind 'summary', seq 0, which the
         page's own messages never take), replaced on each compaction with the floor of the last clear carried on;
-        a 无痕对话 has no row on the page."""
+        a “Temporary chat” has no row on the page."""
         conversation = user_id.split(":", 1)[-1]
         runtime = self.memory_file.parent
         floor = _page_mark(runtime, conversation).get("floor")
@@ -652,7 +652,7 @@ class DirectMessages:
                 private = channels.private_chat(pkey)
                 if not run_of() and not private and not unfinished:
                     # The one person's store, which every chat reads (person.py); a scheduled run's
-                    # request is not something they said now, and a 无痕对话 keeps nothing.
+                    # request is not something they said now, and a “Temporary chat” keeps nothing.
                     _after_reply("the person's store", lambda: self._person_turn(pkey, asked, reply, unsaid))
                 # What a forget took out of every chat (memtool.py): the page drops it from its own copies.
                 scrub = vars(self).get("_page_scrub", {}).pop(pkey, None)
@@ -894,7 +894,7 @@ class DirectMessages:
                 "parts": {name: round(scale * value) for name, value in parts.items()}}
 
     async def compact_now(self, conversation: str) -> dict:
-        """立即归纳: the chat's turns before its newest exchange made one checkpoint now, on the prefix of its last
+        """“Summarize now”: the chat's turns before its newest exchange made one checkpoint now, on the prefix of its last
         request (dsh's manual compaction, its retained tail none but the newest turn). {"compacted": bool};
         {"failed": True} when nothing was written, and {"cut": True} when the turns went without a summary (after
         a failed one, `_compacted`)."""
@@ -916,7 +916,7 @@ class DirectMessages:
             return {"compacted": True, **({"cut": True} if done[1] else {})}
 
     async def clear_context(self, conversation: str) -> dict:
-        """清空上下文: the model no longer reads the chat's turns or checkpoint; the page's copy, the chat's record
+        """“Clear context”: the model no longer reads the chat's turns or checkpoint; the page's copy, the chat's record
         and the memory keep everything. The page's summary row becomes the clear's mark, so the turns before it
         never come back on a restart, nor after a later compaction, which carries its floor on. The mark ({"text",
         "from", "at", "cleared", "floor"})."""

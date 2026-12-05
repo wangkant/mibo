@@ -88,7 +88,7 @@ class Steps:
     """The steps of operate.Hands."""
 
     def _said(self, action: dict, name: str = "") -> str:
-        """The step as a person names it: 点「发送」, 在搜索框输入「猫」."""
+        """The step as a person names it: Click “Send”, Type “cat” in the search box."""
         say, do = SAID[self.lang], action.get("do")
         name = clip(" ".join(str(name or action.get("element") or action.get("text") or "").split()), 30)
         if do == "click":
@@ -127,7 +127,7 @@ class Steps:
     async def _act(self, action: dict) -> dict:
         do = action.get("do")
         if "id" in action and action["id"] in (None, ""):
-            # {"id": null, "text": "保存"}: the words are the target.
+            # {"id": null, "text": "Save"}: the words are the target.
             action = {k: v for k, v in action.items() if k != "id"}
         point = isinstance(action.get("x"), (int, float)) and isinstance(action.get("y"), (int, float))
         if do in ("click", "type", "hover", "select") and "id" not in action:
@@ -240,7 +240,7 @@ class Steps:
             return {"status": "failed", "line": "[failed] only http and https addresses"}
         site = gate.site_of(url)
         if not signin.chose(self.allowed.path.parent, url, "task"):
-            # Settings › 连接: the person turned off the character opening this site by itself.
+            # Settings › Connections: the person turned off the character opening this site by itself.
             return {"status": "failed", "line": f"[refused] the person turned off opening {site} on your own "
                                                 f"(connect/sites, which the settings tool opens); nothing "
                                                 f"was opened. Ask them"}

@@ -1,4 +1,4 @@
-"""The errand «给主agent发一个hello» on the chat fixture (tools/chatfixture), through the app's own loop
+"""The errand «send hello to the main agent» on the chat fixture (tools/chatfixture), through the app's own loop
 (mibo/desk/operate.run): does hello reach the program's main agent, in each variant of the fixture?
 
     python tools/chatfixture_errand.py replay --looks <looks.json> [--home <home>] [--model stub|real]

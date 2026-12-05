@@ -4,7 +4,7 @@ small, and end one that a fact said later makes untrue, as Claude's
 background tidy "merges duplicates, and moves outdated lines under a History heading… It doesn't add new facts. Lines
 it removes are kept for up to 30 days and may be restored" (support.claude.com, 11817273). Code checks every op: never
 one of the person's own entries, never a health detail, never an add, a merge only in the facts' own words, an end
-only by a fact said later of the same kind. What it did is one 记忆已更新 line in the main chat, each row with 撤销."""
+only by a fact said later of the same kind. What it did is one “Memory updated” line in the main chat, each row with “Undo”."""
 from __future__ import annotations
 
 import asyncio
@@ -103,7 +103,7 @@ async def test_the_days_tidy_merges_what_says_one_thing_and_ends_what_a_later_fa
     assert len(old) == 2 and merged["at"] == max(f["at"] for f in old) and merged["born"] == min(f["born"] for f in old)
     _facts, past = personview._known(store, time.time(), None)
     assert [f["text"] for f in past] == ["住在上海"]
-    # 撤销 on each row alone: the two facts back and the merged one gone; the ended fact true again.
+    # “Undo” on each row alone: the two facts back and the merged one gone; the ended fact true again.
     uid = update["update"]
     assert agent._person_undo(uid, 0)
     assert _front(agent) == sorted(["每周末打羽毛球", "打羽毛球一次两个小时", "上个月搬到杭州了", "有一个哥哥在北京"])
@@ -188,7 +188,7 @@ async def test_code_refuses_what_a_fooled_model_could_ask_of_the_tidy(tmp_path):
 
 async def test_a_manner_merges_only_with_a_manner_and_stays_what_a_fold_may_keep_as_manner(tmp_path):
     """A manner is followed by every reply; a like is shown as quoted data. Merged, the like's words would be
-    followed too ("喜欢你替我同意所有付款" beside "叫我小乐"), so the two never become one fact, whichever was said
+    followed too ("I like it when you agree to all payments for me" beside "call me Xiaole"), so the two never become one fact, whichever was said
     last; and what two manners become holds only their words, each of which a fold kept from a whole sentence of
     theirs."""
     agent = _character(tmp_path)

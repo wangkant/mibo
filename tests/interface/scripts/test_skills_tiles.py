@@ -71,7 +71,7 @@ def test_installed_skills_are_a_grid_of_tiles_that_keep_their_text_and_each_swit
     assert not p.locator("#setup-switch-skill-packing-list").is_checked()
     assert {row["name"]: row["on"] for row in app.get("/api/skills").json()["skills"]}["packing-list"] is False
 
-    # 内置: the built-in skills under their group headings, a switch on each and no remove.
+    # “Built in”: the built-in skills under their group headings, a switch on each and no remove.
     p.locator(".skm-head .setup-segment[data-value=builtin]").click()
     page.settle()
     built = p.evaluate(TILES)

@@ -97,8 +97,9 @@ CASES = [(socket.AF_INET, socket.SOCK_STREAM), (socket.AF_INET6, socket.SOCK_STR
 
 @pytest.mark.parametrize(("family", "kind"), CASES, ids=["tcp4", "tcp6", "udp4"])
 def test_a_command_not_read_as_using_the_network_cannot_reach_it(hardened, tmp_path, family, kind):
-    for tier, online, allowed in (("change", False, False), ("read", False, False), ("change", True, True),
-                                  ("program", False, True)):
+    # The scratch tier is offline even when it is told it may go online.
+    for tier, online, allowed in (("change", False, False), ("read", False, False), ("scratch", True, False),
+                                  ("change", True, True), ("program", False, True)):
         with _listener(family, kind) as (host, port, reached):
             done = _run(_connect(host, port, kind), tmp_path, tier, online)
             reached.wait(5 if allowed else 2)

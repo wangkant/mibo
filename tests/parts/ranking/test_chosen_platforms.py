@@ -1,4 +1,4 @@
-"""The platforms the person chose (推荐偏好) as a preference, not a filter: a lift in the sources' prior shared
+"""The platforms the person chose (“Recommendation preferences”) as a preference, not a filter: a lift in the sources' prior shared
 among a platform's lists that the person reads, a place in the first run's samples for each chosen platform that
 has a find. A chosen platform read only signed in has its own feed read once the person agreed and is signed in to
 it, never a feed they turned off or a wall stopped, and only the feeds a choice turned on go with that choice; a

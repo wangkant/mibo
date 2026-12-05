@@ -1,4 +1,4 @@
-"""What Settings › 能力 gets on a network that blocks GitHub, or GitHub and the vendors' own registries, measured.
+"""What Settings › Skills and connectors gets on a network that blocks GitHub, or GitHub and the vendors' own registries, measured.
 
     python tools/reach_check.py --home F:/scratch/reach --scenario github|strict|offline [--block dns|hang]
                                 [--steps catalog,refresh,install,preview,mark,registry,latest,node,uv,npx,uvx]

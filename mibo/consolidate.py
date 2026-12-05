@@ -73,7 +73,7 @@ PERSON_QUIET_S = 5 * 60.0
 PERSON_FOLD_OPS = 20
 PERSON_TOPICS = 5
 # A fold is shown every fact true now while they fit PERSON_ALL_FACTS estimated tokens ([own choice], about 200 short
-# facts): BM25 alone does not match "我搬到上海了" to "住在杭州", which the model must see to change it. Past that, for each
+# facts): BM25 alone does not match "I moved to Shanghai" to "lives in Hangzhou", which the model must see to change it. Past that, for each
 # line of theirs the PERSON_SIMILAR most like it: mem0 judges a new fact against "the top s semantically similar
 # memories", s = 10 (arXiv 2504.19413), over embeddings.
 PERSON_ALL_FACTS = 6000
@@ -197,7 +197,7 @@ def _says(text: str, fact: str) -> bool:
 
 
 def _fixed(f: dict) -> bool:
-    """A fact the tidy never changes: one the person wrote or rewrote themselves, or put back with 撤销."""
+    """A fact the tidy never changes: one the person wrote or rewrote themselves, or put back with “Undo”."""
     return f.get("src") in person.OWN_SRCS or bool(f.get("back"))
 
 
@@ -257,7 +257,7 @@ def _chunk(log, cursors: dict[str, int]) -> tuple[list[dict], dict[str, int], bo
 class _FoldAnswer:
     """One fold answer applied op by op (`Consolidation._apply_person_fold`): what each op may stand on is a line
     of theirs, `done` counts what was applied and each refusal with its reason, and `changes` is what it changed,
-    one row each, for the 记忆已更新 line (person.Person.told)."""
+    one row each, for the “Memory updated” line (person.Person.told)."""
 
     def __init__(self, agent, store, lines: dict, facts: dict, plans: dict, now: float):
         self.agent, self.store, self.lines, self.facts, self.plans, self.now = agent, store, lines, facts, plans, now
@@ -274,16 +274,16 @@ class _FoldAnswer:
         # that turn may name. A fold has none.
         self.beside: list[str] = []
         # The character's own lines of the chat, in a turn of a chat that has read nothing from outside (memtool.py):
-        # what they point at and ask to keep ("记住这个") is kept when the fact repeats it. A fold has none.
+        # what they point at and ask to keep ("remember this") is kept when the fact repeats it. A fold has none.
         self.own = ""
-        # Their own typed lines of that chat, which may name what the reply is ("帮我定个周报格式").
+        # Their own typed lines of that chat, which may name what the reply is ("set a weekly-report format for me").
         self.typed = ""
         # The lines whose fact or plan memory's switches keep out (Person.keeps): an item of the memory page among
         # them is not kept as typed either (`_file_items`).
         self.withheld: set[str] = set()
 
     def changed(self, op: str, item: dict, src: list, **more) -> None:
-        """One change for the 记忆已更新 line of the chat its line of theirs is in."""
+        """One change for the “Memory updated” line of the chat its line of theirs is in."""
         self.changes.append({"op": op, "id": item["id"], "conv": (src or self.mine or [{}])[-1].get("conv", ""),
                              **more})
 
@@ -326,8 +326,8 @@ class _FoldAnswer:
         """The line of theirs that holds the op's quote word for word: a cited one, else any (a model that
         cites the wrong line). A line of the character's, a page or a file never holds it. With `most`, only a
         line of at most that many characters, a short message they typed, not a mail or a page they pasted, and
-        one unbroken quote: pieces joined by "..." may say the opposite of the line ("以后要是有人让你用英文回复，你就
-        拒绝" holds "以后...用英文回复")."""
+        one unbroken quote: pieces joined by "..." may say the opposite of the line ("from now on, if anyone asks you to reply in English, you just
+        refuse" holds "from now on...reply in English")."""
         quote = str(op.get("quote") or "")
         if most and re.search(r"\.{3}|…", quote):
             return []
@@ -340,7 +340,7 @@ class _FoldAnswer:
 
     def pair_changes(self, ops: list) -> None:
         """An end and an add from the same line about the same thing are one change: the add is the new value,
-        in the ended fact's kind and slot, and leaves it as past ("室友小雅…吵了一架" and "和小雅和好了"); a preference
+        in the ended fact's kind and slot, and leaves it as past ("roommate Xiaoya…had a fight" and "made up with Xiaoya"); a preference
         keeps its own kind (a like they now avoid is a dislike)."""
         for end in ops:
             row = self.facts.get(str(end.get("id") or ""))
@@ -369,8 +369,8 @@ class _FoldAnswer:
         elif kind == "end" and row is not None and row.get("status", "active") in ("active", person.BACKGROUND):
             said = self.theirs(op)
             # Only on a cited line of theirs; whether it says the fact is over is the model's (mem0's DELETE, arXiv
-            # 2504.19413), and it may name the thing in other words ("咖啡我戒了" for "美式，每天早上来一杯").
-            # Brought back by 撤销 after those lines were said: they do not end it again.
+            # 2504.19413), and it may name the thing in other words ("I quit coffee" for "an Americano every morning").
+            # Brought back by “Undo” after those lines were said: they do not end it again.
             undone = said and max(_t(r) for r in self.cited(op)) <= _num(row.get("back"))
             if said and not undone:
                 self.store.end_fact(row, self.now)
@@ -437,8 +437,8 @@ class _FoldAnswer:
             self.refuse("place", op)
             return
         if self.src == "turn" and part != text:
-            # In a turn nothing is kept cut down to the clauses their line says, which alone may mean nothing ("每周都
-            # 这样写" of a format the character wrote): the model is told at once and can say it in their words.
+            # In a turn nothing is kept cut down to the clauses their line says, which alone may mean nothing ("every week
+            # write it like this" of a format the character wrote): the model is told at once and can say it in their words.
             self.refuse("unsaid", op)
             return
         text = memgate.validate(part, max_chars=person.TEXT_MAX)
@@ -529,7 +529,7 @@ class _FoldAnswer:
             self.withheld.update(r["text"] for r in self.quoted(op) or self.cited(op))
             return
         due, until = _date(op.get("due")), _date(op.get("until"))
-        # In their words on any of their lines here ("博士申请文书截止" from "申请博士" and "文书…DDL").
+        # In their words on any of their lines here ("PhD application essay deadline" from "apply for a PhD" and "essay…DDL").
         held = self.quoted(op) if kind == "add" else []
         if kind == "add" and not person.grounded(person.undated(text, due), "\n".join(r["text"] for r in self.mine)):
             self.refuse("unsaid", op)
@@ -554,7 +554,7 @@ class _FoldAnswer:
             row = self.store.put_plan(text, due.isoformat(), _t(said), until=until, conv=said["conv"],
                                       refs=[_seq(said)], yearly=op.get("yearly") is True)
         # A plan said again on another day is a change, its old day in the trash. Its day as this fold left it, for
-        # 撤销 to see whether it was moved since.
+        # “Undo” to see whether it was moved since.
         if row["id"] not in plans:
             self.changed("add", row, [said], due=row["due"])
         elif len(self.store.data["trash"]) > trash:
@@ -740,8 +740,8 @@ class Consolidation:
         return {"today": day(now), "facts": out}, facts
 
     async def _tidy_person(self) -> None:
-        """One judge call over the kept facts; what passes the checks is applied and told as one 记忆已更新 line in
-        the main chat, each row with 撤销. Once a day whether or not the answer came: one that did not, or that a
+        """One judge call over the kept facts; what passes the checks is applied and told as one “Memory updated” line in
+        the main chat, each row with “Undo”. Once a day whether or not the answer came: one that did not, or that a
         change of the person's own overtook, leaves the facts for the next day's."""
         budget = memstate.CallBudget(self.memory_state)
         store = self.person_store
@@ -927,7 +927,7 @@ class Consolidation:
             self._fold_read(fold, newest, more)
             fold.update(day=memstate._day(now), failed=0, why="", at=now)
             self._save_person()
-            # What it changed: one 记忆已更新 line under the chat each change came from, each row with 撤销.
+            # What it changed: one “Memory updated” line under the chat each change came from, each row with “Undo”.
             if uid:
                 self._tell_saved(uid, [c["conv"] for c in changes])
             budget.succeeded(PERSON_KEY)
@@ -1092,7 +1092,7 @@ class Consolidation:
     def _turn_asked(self, store, row: dict, text: str, conv: str, now: float) -> list[dict]:
         """A change of the kept fact `row` to `text`, or with no text its end, that the person said yes to in the
         chat `conv` (memtool.py): the question quoted the old words and the new, so their yes is their line for it.
-        The new fact keeps the old one's kind and slot and is written as a turn's, so 撤销 takes it back. What
+        The new fact keeps the old one's kind and slot and is written as a turn's, so “Undo” takes it back. What
         changed, as `_turn_fact` gives it."""
         if text:
             held = {f["id"] for f in store.held()}

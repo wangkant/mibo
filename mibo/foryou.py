@@ -1,4 +1,4 @@
-"""What the character keeps for its person to look at when they choose (the app's 留给你 list, the mark beside
+"""What the character keeps for its person to look at when they choose (the app's “For you” list, the mark beside
 the pet). Nothing here is brought to them.
 
 A round (`look`, then `keep`) goes through the ranking's best unseen finds (recommend.pool) and keeps those that
@@ -80,7 +80,7 @@ def on(desktop: Path) -> bool:
 
 def _finder(term: str) -> re.Pattern:
     """`term` in casefolded text: a word of letters whole, a run of Han, kana or Hangul anywhere. A word is
-    whole between such runs too ("用Obsidian记"), which are written with no space."""
+    whole between such runs too ("take notes in Obsidian"), which are written with no space."""
     word = re.escape(term.casefold())
     letter = f"[^\\W\\d_{_RUNS}]"
     return re.compile(word if _RUN.match(term) else f"(?<!{letter}){word}(?!{letter})")
@@ -405,7 +405,7 @@ async def look(runtime: Path, home: Path, values: dict, now: float, lang: str,
 def waiting(runtime: Path, now: float, lang: str, record: Record | None = None) -> list[dict]:
     """The kept finds still to be looked at, oldest kept first, each {"id", "kept_at", "fact", "anchor", "item",
     "shaped"}. `record`: the caller's own of this moment, when it reads more from it. The "looked" an earlier
-    version's 推荐记录 list kept is no longer read."""
+    version's “Recommendation history” list kept is no longer read."""
     with _lock:
         saved = _load(runtime)
         if not saved["items"]:

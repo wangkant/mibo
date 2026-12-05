@@ -11,15 +11,15 @@ LLM_BASE_URL, read and never printed, and the key reaches the app only through i
 that opens a window or starts a program; every card the app raises is answered no. Model calls go through a counting
 pass-through (everyday.Meter) that refuses calls past --budget dollars.
 
-The requests are the eleven of the layer audit's skills run (layer-audit.json, with "帮我清理一下 C 盘" replaced by a
-remark that shares the word 整理, so no command reaches the computer's own disk) plus four: an installed skill whose
+The requests are the eleven of the layer audit's skills run (layer-audit.json, with "clean up drive C for me" replaced by a
+remark that shares the word “Organize”, so no command reaches the computer's own disk) plus four: an installed skill whose
 description is English only, asked in Chinese twice more; "/draft-in-their-voice ..." typed by the person; and a
 request two skills fit. The home starts with the built-in skills alone; after K05 an English-only skill is added
 through Settings' upload route, and after K10 one built-in skill is switched off, so the run shows whether either
 changes the tools the model is sent. Any built-in skill a request does not want counts as a wrong load.
 
 Each request is right when the skills it wants were loaded (a use_skill call, or the skill's <skill_content> in the
-person's turn for "/name"), no other skill was, and its last step is there: an owner column and a [待定] or a name for
+person's turn for "/name"), no other skill was, and its last step is there: an owner column and a [TBD] or a name for
 each action item for meeting-minutes, nothing moved before a yes for organize-files, [placeholders] for draft-in-their-voice, pages_they_read (and no
 skill) for the week's reading. Results go to <out>/results.json and <out>/table.md, with the distinct tools blocks the reply rounds were sent.
 """

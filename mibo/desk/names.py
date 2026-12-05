@@ -1,6 +1,6 @@
 """Which program a name means, found the way Start and the Desktop find one.
 
-The person says 微信, Word or 网易云; the files are Weixin.exe, WINWORD.EXE and cloudmusic.exe. What joins them
+The person says Weixin, Word or NetEase Cloud; the files are Weixin.exe, WINWORD.EXE and cloudmusic.exe. What joins them
 is Start's own list (win32.start_apps): each entry's name in this Windows' language and the file it starts; and
 the shortcuts on the Desktop and in Start, by their file names (win32.shortcuts). A name is matched against
 those names, against what each open window's program says of itself (its file description, product and file
@@ -25,7 +25,7 @@ from ..resolve import CLOSE, FOUND, plain, score
 from . import grants as g
 from . import win32
 
-# The model may give a program's other name after a slash (微信/WeChat).
+# The model may give a program's other name after a slash (Weixin/WeChat).
 SEVERAL = re.compile(r"[/|、，,]")
 # Start's entry for File Explorer starts no file of its own name; its windows are explorer.exe's.
 EXPLORER = "Microsoft.Windows.Explorer"
@@ -87,7 +87,7 @@ def runs(app: App, exe: str) -> bool:
 
 def beside(app: App, exe: str) -> bool:
     """Whether a running file lies under the folder of the file this entry starts: a launcher's program
-    (钉钉's entry starts DingtalkLauncher.exe, its windows are main\\current\\DingTalk.exe's). Not for a folder
+    (DingTalk's entry starts DingtalkLauncher.exe, its windows are main\\current\\DingTalk.exe's). Not for a folder
     many programs share (Windows' own)."""
     folder = os.path.normcase(os.path.dirname(app.target))
     system = os.path.normcase(os.environ.get("SYSTEMROOT", r"C:\Windows"))
@@ -219,7 +219,7 @@ def find(asked: str) -> Found:
 
 
 def start_name(exe: str) -> str:
-    """What Start calls the program a running file belongs to (文件资源管理器 for explorer.exe); "" when Start
+    """What Start calls the program a running file belongs to (File Explorer for explorer.exe); "" when Start
     lists none, or more than one."""
     mine = {app.name for app in apps() if app.whole and runs(app, exe)}
     return mine.pop() if len(mine) == 1 else ""

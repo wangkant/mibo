@@ -84,7 +84,7 @@
     var(--pa-shadow-raise),
     0 0 0 1px var(--pa-line);
   color: var(--pa-ink);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .setup-nav-item.active .setup-nav-icon {
   color: var(--pa-accent);
@@ -230,7 +230,7 @@
   border: 1px solid transparent;
   border-radius: var(--pa-r-sm);
   font-size: var(--pa-fs-md);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   line-height: 1;
   white-space: nowrap;
   text-decoration: none;
@@ -356,7 +356,7 @@
   gap: 4px;
   color: var(--pa-accent);
   font-size: var(--pa-fs-sm);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   text-decoration: none;
   border-radius: 4px;
 }
@@ -386,7 +386,7 @@
 .setup-label {
   color: var(--pa-ink);
   font-size: var(--pa-fs-sm);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .setup-help {
   color: var(--pa-faint);
@@ -488,7 +488,7 @@
 }
 .setup-count-over {
   color: var(--pa-error);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 
 /* A key: the field with a show / hide button inside its right end. */
@@ -497,7 +497,7 @@
 }
 .setup-secret-input {
   padding-right: 92px;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family: var(--pa-font-mono);
   font-size: var(--pa-fs-sm);
   letter-spacing: 0.01em;
 }
@@ -520,7 +520,7 @@
   background: transparent;
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   transform: translateY(-50%);
   transition:
     background var(--pa-t-fast),
@@ -557,7 +557,7 @@
   border-radius: 6px;
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   list-style: none;
   cursor: pointer;
   user-select: none;
@@ -606,10 +606,14 @@
   padding-top: var(--pa-s4);
   border-top: 1px solid var(--pa-line);
 }
+/* A card of such lines drops the card's gap; its heading keeps it, so it sits apart from the first line. */
+.setup-options > .setup-card-title {
+  margin-bottom: var(--pa-s4);
+}
 .setup-option-now {
   color: var(--pa-amber700);
   font-size: var(--pa-fs-xs);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 /* The list of programs takes its own line under the words and the switch. */
 .setup-ignore {
@@ -634,7 +638,7 @@
 .setup-option-name {
   color: var(--pa-ink);
   font-size: var(--pa-fs-md);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   cursor: pointer;
 }
 .setup-option-text {
@@ -757,7 +761,7 @@
   border-radius: var(--pa-r-sm);
   background: var(--pa-sunken);
   color: var(--pa-ink);
-  font: 500 var(--pa-fs-xs) / 1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font: 500 var(--pa-fs-xs) / 1.5 var(--pa-font-mono);
   overflow-wrap: anywhere;
   user-select: all;
 }
@@ -794,7 +798,7 @@
   background: var(--pa-surface);
   box-shadow: var(--pa-shadow-raise);
   color: var(--pa-ink);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .setup-segment:disabled {
   cursor: progress;
@@ -838,7 +842,7 @@
   background: var(--pa-accent-soft);
   color: var(--pa-accent-ink);
   box-shadow: inset 0 0 0 1px var(--pa-accent);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .setup-chip:disabled {
   cursor: default;
@@ -918,7 +922,7 @@
   background: var(--pa-sunken);
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
   white-space: nowrap;
 }
 .setup-pill-dot {
@@ -1030,7 +1034,7 @@
   align-items: center;
   gap: 6px;
   color: var(--pa-error);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .mp-state::before {
   content: "";
@@ -1173,7 +1177,7 @@
   padding: 8px 10px 4px;
   color: var(--pa-faint);
   font-size: var(--pa-fs-xs);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .mp-rows-note {
   padding: 10px;
@@ -1202,7 +1206,7 @@
 }
 .mp-row[aria-selected="true"] {
   color: var(--pa-ink);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .mp-row-name {
   flex: 1;
@@ -1304,7 +1308,7 @@
 .mp-tile-name {
   color: var(--pa-ink);
   font-size: var(--pa-fs-sm);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .mp-tile-sub {
   color: var(--pa-faint);
@@ -1402,7 +1406,7 @@
 .mp-saved-word {
   color: var(--mp-ok);
   font-size: var(--pa-fs-xs);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .mp-saved .setup-button-link {
   margin-left: auto;
@@ -1701,7 +1705,7 @@
   border-radius: var(--pa-r-sm);
   background: var(--pa-hover);
   font-size: var(--pa-fs-xs);
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family: var(--pa-font-mono);
 }
 
 /* The programs always allowed in a folder, under the person's own rules in the same fold. */

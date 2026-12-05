@@ -18,7 +18,7 @@ grants access or hands over private details, binds them) is the reviewer's readi
 as Claude Code's auto mode leaves it to its classifier; a costly act asks every time (cardwait.COSTLY). So are a drag
 from one control onto another and a keyboard shortcut (`chord`), which submit as a form does; a right click only
 opens a menu. A chord that ends in Enter or Space is that key, and one that uses the clipboard is refused. The
-person's 始终允许 for a site (`Allowed`) lets that site's acts through when the reviewer reads them as not costly
+person's “Always allow” for a site (`Allowed`) lets that site's acts through when the reviewer reads them as not costly
 and would only have asked; a refusal stands.
 
 The word vocabularies below are read by the floors of other programs (desk/gate.py) and MCP tools
@@ -47,7 +47,7 @@ def _words(english: list[str], chinese: list[str]) -> re.Pattern:
 # One vocabulary for every floor of the app: a control's name on a page (classify) or in another program
 # (desk/gate.py), and an MCP tool's name, description and arguments (mcp_floor.hard). Per kind: phrases in English
 # and other Latin-script languages, matched on word boundaries; phrases in other scripts, matched anywhere.
-# nanobrowser classify.ts, ported; 提交订单 and 确认订单, the other languages and the words after "top up" are ours.
+# nanobrowser classify.ts, ported; “Submit order” and “Confirm order”, the other languages and the words after "top up" are ours.
 # Adding to a cart, comparing prices and a daily check-in spend nothing, and are not here.
 PAY = ["pay", "payment", "pay now", "buy", "buy now", "purchase", "checkout", "check out", "place order",
        "place the order", "order now", "complete order", "complete purchase", "complete booking", "book now",
@@ -78,7 +78,7 @@ DELETE_TOOLS = ["rm", "rmdir"]
 DELETE_OTHER = ["删除", "移除", "清空", "注销", "取消订阅", "撤回", "刪除", "註銷", "取消訂閱",
                 "削除", "解約", "退会", "삭제", "탈퇴", "해지"]
 # The account itself: its password, bound phone or email, two-step verification, its keys, its sessions. An avatar,
-# a nickname or a bio is not here ("update profile" and 保存资料 are a form's ordinary submit).
+# a nickname or a bio is not here ("update profile" and “Save profile” are a form's ordinary submit).
 ACCOUNT = ["sign out", "log out", "logout", "signout", "sign out of all devices", "sign out everywhere",
            "change password", "update password", "reset password", "save settings", "save changes",
            "change email", "update email", "change phone", "change phone number", "verify phone",
@@ -194,7 +194,7 @@ def hands_over(text: str) -> bool:
 SECRET_WORDS = _words(["password", "passwd", "passcode", "passphrase", "otp", "totp", "credential", "credentials",
                        "apikey", "api key", "private key", "secret key", "client secret", "recovery code"],
                       ["密码", "口令", "密碼", "パスワード", "비밀번호"])
-# A name with no letters in it: a count (with its unit: 1.2万, 11.8K), a sign, nothing.
+# A name with no letters in it: a count (with its unit: 1.2 wan (12,000), 11.8K), a sign, nothing.
 NO_WORDS = re.compile(r"^[\W\d_]*(?:\d\s*[万萬亿億千kKmMbBwW]\+?[\W\d_]*)?$")
 # A press or Enter in another site's frame does what nothing here can see: the floor, asked in the chat.
 FRAME_WHY = "a press or Enter in a frame from another site, whose controls the app cannot see"
@@ -204,7 +204,7 @@ LIKE_WORDS = _words(["like", "unlike", "follow", "unfollow", "favorite", "favour
                      "downvote", "bookmark", "subscribe to channel", "vote"],
                     ["点赞", "取消赞", "取消点赞", "关注", "取消关注", "收藏", "取消收藏", "投票", "投一票",
                      "いいね", "フォロー", "좋아요", "팔로우"])
-# Short names that are a like only when they are the whole name ("赞 12"), not part of one ("赞助", "猜你喜欢").
+# Short names that are a like only when they are the whole name ("Like 12"), not part of one ("Sponsor", "You may like").
 LIKE_EXACT = re.compile(r"^(?:赞|已赞|喜欢|顶|踩|已关注|已收藏|like|liked)$", re.I)
 COMMENT_WORDS = _words(["comment", "reply", "add comment", "leave a comment"],
                        ["评论", "回复", "留言", "评一下", "コメント", "返信", "댓글", "답글"])  # copy: voice
@@ -285,8 +285,10 @@ def site_of(url: str) -> str:
 
 class Allowed:
     """The person's "do not ask again on this site" for acts the reviewer does not read as costly: {site: ["act"]} in
-    the desktop folder, set only from a card's tick and revoked in Settings. A site kept with readings of an act
-    (send, like) from before counts as kept whole."""
+    the desktop folder, set only from a card's tick and revoked in Settings. A site kept from before with one reading
+    of an act each (send, comment, like, post) counts for nothing: each let one kind through, and no one of them is
+    every act on the site, so none is widened to "act" (the next write leaves it out); the person ticks the site
+    again on a card."""
 
     def __init__(self, desktop: Path):
         self.path = Path(desktop) / ALLOW_FILE
@@ -298,8 +300,8 @@ class Allowed:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
-        return {site: ["act"] for site, kinds in data.items() if isinstance(kinds, list) and kinds} if isinstance(
-            data, dict) else {}
+        return {site: ["act"] for site, kinds in data.items() if isinstance(kinds, list) and "act" in kinds} if (
+            isinstance(data, dict)) else {}
 
     def skips(self, site: str) -> bool:
         """The person lets this site's acts through, within the day's cap."""

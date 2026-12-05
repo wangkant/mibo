@@ -40,7 +40,7 @@ body.compact .chat-col {
   min-width: 0;
   overflow: hidden;
   color: var(--pa-ink);
-  font: 600 var(--pa-fs-md) / 1 var(--pa-font);
+  font: var(--pa-fw-label) var(--pa-fs-md) / 1 var(--pa-font);
   white-space: nowrap;
   text-overflow: ellipsis;
 }

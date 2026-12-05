@@ -142,9 +142,9 @@ def _ranked(rest: list[dict], past: list[dict], focus: str, lang: str, now: floa
             similar: Callable[[str], float | None] | None = None) -> tuple[list[dict], list[dict]]:
     """The facts in `rest` by how well they answer `focus` (ranking.retrieval_scores: relevance, recency and importance
     alike), and the past ones its words name, last ended first (PAST_SHOWN): what was true before only when the message
-    asks of it ("我以前住哪"). `similar(text)`: a fact's cosine with the message when an embedding model is set, None
+    asks of it ("where did I live before"). `similar(text)`: a fact's cosine with the message when an embedding model is set, None
     for one with no vector."""
-    # A fact is found by the words of those it replaced in its slot too: "室友" finds "和小雅和好了" there.
+    # A fact is found by the words of those it replaced in its slot too: "roommate" finds "made up with Xiaoya" there.
     before: dict[str, str] = {}
     for f in past:
         if f.get("why") == "replaced" and f.get("slot"):
@@ -354,7 +354,7 @@ def private(store: Person) -> list[str]:
 
 
 def _plan_text(plan: dict) -> tuple[str, bool]:
-    """A plan's words with its day words written as its date ("下周三要考统计推断" is "11-25要考统计推断"), and
+    """A plan's words with its day words written as its date ("has a statistical inference exam next Wednesday" is "11-25 has a statistical inference exam"), and
     whether they were: a relative day read later points at the wrong day."""
     text, said = neutral(plan["text"]), str(plan.get("said") or "")
     due, until = str(plan.get("due") or ""), str(plan.get("until") or "")
@@ -370,8 +370,8 @@ def shown(row: dict) -> str:
 
 
 def told_rows(store: Person, uid: str) -> list[dict]:
-    """The rows of the 记忆已更新 line for the store's update `uid`, as a chat message carries them: its number for
-    撤销, the op (add, change, end, back; a plan's end as done or cancel), the item's id and words, and for a change
+    """The rows of the “Memory updated” line for the store's update `uid`, as a chat message carries them: its number for
+    “Undo”, the op (add, change, end, back; a plan's end as done or cancel), the item's id and words, and for a change
     the words it replaced. A profile line taken out (op "unsay") is told as an end."""
     update = next((u for u in store.data["updates"] if u.get("id") == uid), {"rows": []})
     trash = {t.get("id"): t.get("item") for t in store.data["trash"]}
@@ -397,7 +397,7 @@ def told_rows(store: Person, uid: str) -> list[dict]:
 
 
 def _has_source(row: dict) -> bool:
-    """Whether the words an item came from can be shown: the 记住 that said it, or the chat lines it cites."""
+    """Whether the words an item came from can be shown: the “remember” that said it, or the chat lines it cites."""
     return bool(row.get("words") or (row.get("refs") and row.get("conv")))
 
 
@@ -432,11 +432,11 @@ def page_view(store: Person, notes: str = "") -> dict:
     return {"name": store.name(), "settings": dict(store.data["use"]), "facts": facts,
             "plans": sorted(plans, key=lambda p: p["due"]), "trash": sorted(trash, key=lambda r: -r["at"]),
             # What still holds and is out of every reply's reach until named (person.BACKGROUND), the last moved
-            # first: its own heading on the page, each row with 移回.
+            # first: its own heading on the page, each row with “Move back”.
             "background": [{"id": f["id"], "kind": f.get("kind", "other"), "text": f["text"],
                             "at": _num(f.get("born") or f.get("at")), "said": _has_source(f)}
                            for f in sorted(store.background(), key=lambda f: -_num(f.get("moved"))) if f.get("id")],
-            # The rest of what is kept about them (概括): the talk's summary and topics every reply reads, the
+            # The rest of what is kept about them (“Summary”): the talk's summary and topics every reply reads, the
             # preferences mentioned once, and the character's notes for its finds and walks (profile.owner).
             "talk": {"summary": talk["summary"],
                      "topics": [{"day": str(t.get("day") or ""), "words": str(t.get("words") or "")}

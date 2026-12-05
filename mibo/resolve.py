@@ -44,8 +44,8 @@ def _words(text: str) -> set[str]:
 
 def score(asked: str, text: str) -> float:
     """How well the person's word names `text`, 0 to 1: the same name; each word of it (Word for Microsoft
-    Word); its beginning (网易云 for 网易云音乐); the name with its maker's in front (腾讯QQ for QQ); a part of
-    it (资源管理器 for 文件资源管理器); or a slip of the hand."""
+    Word); its beginning (NetEase Cloud for NetEase Cloud Music); the name with its maker's in front (Tencent QQ for QQ); a part of
+    it (Explorer for File Explorer); or a slip of the hand."""
     a, t = plain(asked), plain(text)
     if not a or not t:
         return 0.0
@@ -93,8 +93,8 @@ def address(text: str) -> str:
 
 
 def known_site(name: str) -> tuple[str, str]:
-    """(home page, name) of a site the app knows by the name the person used (抖音, b站, Gmail, YouTube), "首页"
-    or "官网" after it or not (B站首页)."""
+    """(home page, name) of a site the app knows by the name the person used (Douyin, Bilibili, Gmail, YouTube), "home page"
+    or "official site" after it or not (Bilibili home page)."""
     from .web import signin
     name = _HOME.sub("", name).strip() or name
     row = signin.find(name)

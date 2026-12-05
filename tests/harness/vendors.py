@@ -69,7 +69,7 @@ def _qwen_thinks(body: dict) -> bool:
 def _qwen_refusal(body: dict) -> str:
     # alibabacloud.com qwen-api-via-openai-chat-completions: "Qwen series models do not currently support
     # `required`"; "Models in thinking mode do not support forcing a specific tool".
-    # help.aliyun.com the same page: of `thinking_budget`, "kimi-k3.1-pro 和 kimi-k3 不支持该参数".
+    # help.aliyun.com the same page: of `thinking_budget`, "kimi-k3.1-pro and kimi-k3 do not support this parameter".
     if re.fullmatch(r"kimi-k3(?:\.1-pro)?", _model(body)) and "thinking_budget" in body:
         return "thinking_budget is not supported by this model."
     if body.get("tool_choice") == "required":

@@ -1,15 +1,15 @@
 """Measure how Mibo finds and opens a program by the name a person uses for it (mibo/desk/names.py).
 
     python tools/desk_names.py                              the fixed cases on a recorded Start menu
-    python tools/desk_names.py --here 微信/WeChat Word 飞书   what each name comes to on this computer
+    python tools/desk_names.py --here Weixin/WeChat Word Feishu   what each name comes to on this computer
     python tools/desk_names.py --open "Character Map" --home DIR
                                                             open one program by name through the app's own
                                                             path, show the card it asks and close it again
 
 The fixed cases need no window and no model. They run on a Start menu written down here: the names a Chinese
 Windows shows for everyday programs and the files those entries start, taken from each program's documented
-install (微信 4 is Weixin.exe, 钉钉's entry starts DingtalkLauncher.exe and its windows are DingTalk.exe's,
-飞书's are app\\Feishu.exe's), twice over: with the programs open, where the right answer is their window, and
+install (Weixin 4 is Weixin.exe, DingTalk's entry starts DingtalkLauncher.exe and its windows are DingTalk.exe's,
+Feishu's are app\\Feishu.exe's), twice over: with the programs open, where the right answer is their window, and
 with none open, where it is the Start entry to open. `--here` reads this computer's real Start menu and open
 windows, and prints programs' names only. `--open` starts the program (answering the card "this once"), moves
 its window to the second monitor when there is one, prints the card and the first lines of the look, and

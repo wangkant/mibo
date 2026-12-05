@@ -99,7 +99,7 @@ def _error(code: str, status: int = 400) -> JSONResponse:
     return JSONResponse({"error": code}, status_code=status)
 
 
-# A never-list program named in the task itself ("用计算器打开注册表"): names of programs only, not words that
+# A never-list program named in the task itself ("open the registry with the calculator"): names of programs only, not words that
 # ordinary text holds.
 NEVER_IN_TASK = re.compile(
     r"注册表|regedit|命令提示符|(?<![a-z])cmd(?![a-z])|powershell|windows terminal|终端|任务管理器|taskmgr|task manager|"
@@ -234,7 +234,7 @@ class Desk:
 
     def fronted(self) -> None:
         """Told each time the window in front changes (quiet.py's watch of the system's own events): keeps the
-        last one that is another program's, which is what 当前窗口 means once the person has come to the app
+        last one that is another program's, which is what the current window means once the person has come to the app
         to ask. The taskbar, Start and the window switcher pass in front on the way and are not it."""
         from .. import quiet
         front = quiet.front()
@@ -259,8 +259,9 @@ class Desk:
         from ..cardwait import risk_of
         program = card.get("program") or ""
         what = {"zh": f"在{program}中操作", "en": f"An action in {program}"}
-        # Sending a window's pictures out is its own risk; any other step is asked as its kind is.
-        risk = "send" if card.get("type") == "see_grant" else risk_of(str(card.get("kind") or ""))
+        # Sending a window's pictures out is its own risk; a step the reviewer looked at as the gate says
+        # (cardwait.reviewed_risk); any other step as its kind is.
+        risk = "send" if card.get("type") == "see_grant" else card.get("risk") or risk_of(str(card.get("kind") or ""))
 
         def halted() -> bool:
             return self.hands is not None and self.hands.strip is not None and self.hands.strip.halted

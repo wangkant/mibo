@@ -171,7 +171,7 @@ async def test_past_1000_front_facts_the_least_worth_keeping_moves_to_the_backgr
     assert store.get("f00000")["status"] == "past"
     view = personview.page_view(store)
     assert "full" not in view and [r["id"] for r in view["background"]] == ["f00001"]
-    # Front and background together hold KEPT_MAX: a new fact is kept all the same, a 记住 on the page too, and each
+    # Front and background together hold KEPT_MAX: a new fact is kept all the same, a “remember” on the page too, and each
     # time the one least worth keeping leaves memory for the trash, to be put back; nothing says memory is full.
     store.data["facts"] += [{"id": f"b{n:05d}", "kind": "other", "slot": "", "text": _words(10_000 + n),
                              "at": 1_764_000_000.0, "born": 1_764_000_000.0, "src": "fold", "imp": 3,

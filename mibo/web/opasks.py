@@ -43,36 +43,53 @@ class PageAsks:
             self._told.append(f"[dialog] the page asked {said}; answered OK, as part of the press the person confirmed")
         elif self._acting and press is None:
             self._asked = {"type": kind, "words": words, "kind": "dialog"}
+        elif press:
+            self._told.append(f"[dialog] the page asked {said} as the press went out, and nothing read it as part of "
+                              f"what the person confirmed; answered Cancel, so the press may not have taken effect: "
+                              f"tell them what the page asked, for them to answer it")
         else:
-            self._told.append(f"[dialog] the page asked {said} " + ("as the press went out, which is not what the "
-                              "person confirmed" if press else "by itself") + "; answered Cancel")
+            self._told.append(f"[dialog] the page asked {said} by itself; answered Cancel")
 
     async def _belongs(self, press: dict, words: str, params: dict) -> bool:
-        """Whether the page's own question as a confirmed press goes out is that press's: yes, unless the reviewer
-        turns it down or reads it as costing something the press does not (a comment's confirm that would pay). The
-        page waits on its question, so its address is the dialog's own."""
+        """Whether the page's own question as a confirmed press goes out is that press's: only when the reviewer read
+        it whole and either passed it or read in it the very cost the person confirmed the press for (a payment's
+        own "Pay $20?"; the reviewer never passes a costly act). An outage, an answer it could not read, one with a
+        field left out, code's floor, read only, a refusal, its doubt about an act of no cost, or another cost (a
+        comment's confirm that would pay) leave it not shown to be the press's: Cancel, as Playwright dismisses a
+        dialog nothing handles. The page waits on its question, so its address is the dialog's own."""
         if not words:
             return True
         decision, _, read = await self._decided("dialog", gate.site_of(str(params.get("url") or "")),
                                                 {"text": words, "page_says": words})
-        return decision != "turned" and read.get("costly", "") in ("", press["kind"])
+        if read.get("by") != "review" or not read.get("complete"):
+            return False
+        return decision == "go" or (decision == "ask" and bool(read["costly"]) and read["costly"] == press["kind"])
 
     async def _card(self, kind: str, button: str, to: str, text: str, why: str, review: dict | None = None,
                     **more) -> dict | None:
         """A card for something the page asks for itself, with the page as the person sees it: their answer. With
         `review` (the action as the reviewer reads it) the mode is asked first: {"yes": True, "passed": line} when
-        the reviewer passed it, {"turned": line} when it turned it down, {"down": line} when it could not be reached
-        (the first time this turn; never kept), else the card. An act answered before in this turn gets that answer
-        again."""
+        the reviewer passed it, {"turned": line} when it turned it down or the person set the browser to read only,
+        {"down": line} when it could not be reached (the first time this turn; never kept), else the card. An act
+        answered before in this turn gets that answer again, except a yes to a costly one: that yes is spent on the
+        act it was given for (cardwait.reaches), and the same words on another page are another payment; one typed
+        after its turn ended goes to the next try alone."""
+        from .. import acting
         url = await self._url()
         card = {"id": secrets.token_urlsafe(8), "kind": kind, "site": gate.site_of(url), "url": url, "button": button,
                 "to": to, "text": text, "label": "", "why": why, "skippable": False, **more}
         card["act"] = act = ("card", kind, card["site"], button, text)
-        if act in self.kept:
-            return self.kept[act]
+        kept = self.kept.get(act)
+        if kept is not None and kept.get("yes") and kept.get("costly"):
+            # A yes typed for this costly act after its turn ended (Operating.keep): spent on this one try.
+            return self.kept.pop(act)
+        if kept is not None:
+            return kept
         if review is not None:
             decision, passed, read = await self._decided(kind, card["site"], review)
             costly_read(card, read)
+            if decision == "read":
+                return {"turned": "the person set the browser to read only, so nothing the page asks is answered OK"}
             if decision == "down":
                 return {"down": passed}
             if decision in ("go", "turned"):
@@ -83,7 +100,7 @@ class PageAsks:
         except Exception:
             card["picture"] = ""
         answer = await self.ask(card)
-        if answer is not None and not answer.get("waiting"):
+        if answer is not None and not answer.get("waiting") and not (answer.get("yes") and card["kind"] in acting.HARD):
             self.kept[act] = answer
         return answer
 

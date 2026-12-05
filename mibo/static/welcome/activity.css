@@ -410,7 +410,7 @@
   overflow-wrap: anywhere;
 }
 .act-more-pre {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family: var(--pa-font-mono);
 }
 
 /* ---- Under the reply: one button for the pages it drew on, as ChatGPT's Sources button and Gemini's pill, quieter
@@ -630,7 +630,7 @@ button.act-chg-name:hover {
   border-radius: var(--pa-r-sm);
   background: var(--pa-sunken);
   color: var(--pa-muted);
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family: var(--pa-font-mono);
   font-size: var(--pa-fs-xs);
   line-height: 1.6;
   white-space: pre;

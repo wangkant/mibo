@@ -69,6 +69,14 @@ DECODERS = {"fromhex", "b64decode", "b32decode", "b16decode", "a85decode", "b85d
 ADDRESS = re.compile(r"^(?!file:)[a-z][a-z0-9+.-]*://([^/\s'\"?#]*)|^(?:\\\\|//)([\w.$-]+)[\\/]", re.IGNORECASE)
 # Notebook magics that only set how output shows; any other, and a line given to the shell (!), runs more than Python.
 QUIET_MAGICS = re.compile(r"^%{1,2}(?:matplotlib|config|time|timeit|pylab|precision|load_ext autoreload|autoreload)\b")
+# A string that names a place past the folder code runs in: a drive's ("C:x" starts in that drive's own folder, taken
+# here as its root), a share's, one from the root of the drive, the person's own (~), a file address, or one that
+# climbs out (..). Separators alone and patterns are not places.
+PLACE = re.compile(r"^(?:[A-Za-z]:(?!\s)|\\\\\w|//\w|/(?=[A-Za-z])|~|file:)|(?:^|[\\/])\.\.(?:[\\/]|$)",
+                   re.IGNORECASE)
+# What finds the person's own places, or moves where relative names start: what code reaches through them is not
+# in its text.
+HOMES = {"expanduser", "expandvars", "home", "environ", "getenv", "putenv", "chdir"}
 # How far code is followed into its own modules and the commands it starts, and how many files are read.
 DEPTH_MAX, FILES_MOST, READ_MOST = 3, 30, 1 << 18
 _depth = threading.local()
@@ -105,6 +113,9 @@ class _Python(ast.NodeVisitor):
         self.fed = False
         self.tainted: set[str] = set()
         self.docs: set[int] = set()
+        # The places its strings name past its folder (PLACE), and how it finds others (HOMES).
+        self.places: list[str] = []
+        self.homes: list[str] = []
 
     # ---------------------------------------------------------------- what a value is built from
 
@@ -169,6 +180,8 @@ class _Python(ast.NodeVisitor):
             self.unproven.append(f"its module {os.path.basename(path)} does not parse")
         self.unproven += sub.unproven
         self.hosts += sub.hosts
+        self.places += sub.places
+        self.homes += sub.homes
         self.started += sub.started
         self.fed = self.fed or sub.fed
 
@@ -220,8 +233,12 @@ class _Python(ast.NodeVisitor):
             found = ADDRESS.search(node.value.strip())
             if found:
                 self.hosts.append(found.group(1) or found.group(2) or "?")
+            if PLACE.search(node.value.strip()):
+                self.places.append(node.value.strip())
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
+        if node.attr in HOMES:
+            self.homes.append(node.attr)
         if node.attr in ESCAPES or (node.attr == "path" and self.module_of(node.value) == "sys"):
             self.unproven.append(f"it reaches {node.attr}")
         elif NET_ATTRS.match(node.attr):
@@ -232,6 +249,8 @@ class _Python(ast.NodeVisitor):
 
     def visit_Name(self, node: ast.Name) -> None:
         module, _, name = self.aliases.get(node.id, "").rpartition(".")
+        if name in HOMES:
+            self.homes.append(name)
         if not getattr(node, "called", False) and (node.id in {"__builtins__", "globals", "locals", "vars", *DYNAMIC}
                                                    or name in RUN_CALLS.get(module, ())):
             self.unproven.append(f"it reaches {node.id}")
@@ -313,6 +332,17 @@ def python(code: str, where: str) -> list[Act]:
     elif reader.unproven and not _blocking():
         acts.append(_act_net("?", f"its code may reach the network: {reader.unproven[0]}"))
     return acts
+
+
+def places(code: str, where: str) -> list[str] | None:
+    """The places Python code names past `where`, the folder it runs in, as full paths (its own modules' too); None
+    when that cannot be told from its text: it does not parse, finds the person's places or the temporary folder by
+    asking (HOMES), names their own folder (~) or a file address."""
+    reader = _Python(where, set())
+    if not reader.read(code) or reader.homes or any(p.startswith(("~", "file:")) for p in reader.places):
+        return None
+    return [os.path.abspath(os.path.join(where, re.sub(r"^([A-Za-z]:)(?![\\/])", lambda m: m[1] + os.sep, p)))
+            for p in reader.places]
 
 
 def _blocking() -> bool:

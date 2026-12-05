@@ -30,7 +30,7 @@ def memories(rows) -> list[dict]:
 
 
 def updated(rows) -> list[dict]:
-    """A 记忆已更新 line's rows as its message carries them: {n, op, id, text, was}, every one (a fold makes 40 at
+    """A “Memory updated” line's rows as its message carries them: {n, op, id, text, was}, every one (a fold makes 40 at
     most)."""
     return [{"n": int(r.get("n") or 0), "op": str(r.get("op") or ""), "id": str(r.get("id") or "")[:64],
              "text": str(r.get("text") or ""), **({"was": [str(w) for w in r["was"]]} if r.get("was") else {})}
@@ -53,7 +53,7 @@ class PageChat:
         # {seq: the message as stored}: what a save compares with to write only what changed.
         self._stored = dict(messages)
         self._wipe = False
-        # A 无痕对话's mark of a cleared context, held here as it has no rows (`summary`).
+        # A “Temporary chat”'s mark of a cleared context, held here as it has no rows (`summary`).
         self.mark: dict | None = None
         # The secrets said in this chat since the page started, masked wherever a reply repeats them.
         self._secrets: dict = {}
@@ -104,7 +104,7 @@ class PageChat:
 
     @property
     def private(self) -> bool:
-        """A 无痕对话: kept in this process only, and never in the character's record or memory."""
+        """A “Temporary chat”: kept in this process only, and never in the character's record or memory."""
         return channels.private_chat(self.conversation)
 
     def _mask(self, messages: list[dict]) -> None:
@@ -129,7 +129,7 @@ class PageChat:
 
     def save(self) -> set:
         """Write the messages that changed, masked, and remove those that left, in one transaction; the stored
-        pictures and files of the messages that left. A 无痕对话 is never written."""
+        pictures and files of the messages that left. A “Temporary chat” is never written."""
         if self.private:
             return set()
         changed = [m for m in self.history

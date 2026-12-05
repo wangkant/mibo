@@ -644,7 +644,7 @@
 }
 .skm-risk-high {
   color: var(--pa-error);
-  font-weight: 600;
+  font-weight: var(--pa-fw-label);
 }
 .skm-scan-notes {
   margin: 0;
@@ -684,7 +684,7 @@
   overflow: auto;
   background: var(--pa-canvas);
   color: var(--pa-text);
-  font: 12.5px / 1.6 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font: 12.5px / 1.6 var(--pa-font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

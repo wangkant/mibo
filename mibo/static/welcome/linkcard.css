@@ -151,7 +151,7 @@
   border-radius: var(--pa-r-md);
   background: var(--pa-sunken);
   color: var(--pa-ink);
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family: var(--pa-font-mono);
   font-size: var(--pa-fs-sm);
   line-height: 1.45;
   overflow-wrap: anywhere;
