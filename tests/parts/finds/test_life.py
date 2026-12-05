@@ -1,7 +1,6 @@
 """The character's life: what it does now, and the finds it keeps."""
 from __future__ import annotations
 
-
 import pytest
 from harness.clock import Clock
 

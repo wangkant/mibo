@@ -800,8 +800,10 @@ class ToolLoop:
             lookups.wrote.append(arguments)
             result = await self._run_once(module, {"name": name, "arguments": arguments}, args, lookups)
             # What the result brought is material, outside or local, never an instruction (crossing.py); an MCP
-            # server's answer is outside material.
-            material = crossing.MATERIAL.get(name) or (crossing.OUTSIDE if module.mark == "mcp" else "")
+            # server's answer is outside material. find_tools marks what it found itself: only their servers' tools
+            # are outside, the app's own are not (mcp_offer._find).
+            material = crossing.MATERIAL.get(name) or (
+                crossing.OUTSIDE if module.mark == "mcp" and name != mcp_offer.FIND else "")
             if material and not result.startswith("Error:"):
                 # A command's result repeats the command at its head: that is the model's own call, not material it
                 # read, so the same command made again (as a step not run is told to be) is not taken from it.

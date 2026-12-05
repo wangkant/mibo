@@ -14,9 +14,10 @@ from types import SimpleNamespace
 
 import pytest
 from harness.clock import Clock
-from harness.model import call, say
+from harness.model import call, fail, say
+from harness.page import measured
 
-from mibo import life
+from mibo import life, mcp_offer
 from mibo import schedule as sd
 from mibo.panels.schedule import Board
 
@@ -163,3 +164,45 @@ def test_a_runs_reply_in_the_chat_before_the_app_closed_is_neither_run_nor_said_
     (kept,) = restarted.store.tasks
     assert "running" not in kept and not kept.get("retry") and [run["state"] for run in kept["runs"]] == ["done"]
     assert [m["text"] for m in app.get("/api/chat/history").json()["messages"]] == ["High tide at 7."]
+
+
+def test_a_reminder_the_smallest_set_up_finds_behind_find_tools_is_made_without_a_question(app, turn, monkeypatch):
+    # The smallest window leaves schedule_create behind find_tools; loading the app's own tool reads nothing outside.
+    app.model.window = 8192
+    measured(app, context=8192)
+    app.model.script(fail(500), purpose="fold")
+    Clock(monkeypatch, NOW)
+    daily = {"repeat": "daily", "time": "08:00"}
+    done = turn("每天早上八点提醒我喝水", [call(mcp_offer.FIND, query="schedule_create")],  # copy: voice
+                [call("schedule_create", **DRINK, when="每天早上八点", rule=daily)], say("好。"))  # copy: voice
+    found, made = (done.result_of(one["id"]) for one in done.calls())
+    (task,) = _tasks(app)
+    assert "schedule_create" in found and "schedule_create" not in [t["function"]["name"] for t in
+                                                                     done.asked()[0]["tools"]]
+    assert made.startswith("(made: 喝水 · Daily 08:00") and task["active"] and not task["offer"]
+    assert done.questions == []
+
+
+async def test_a_once_that_came_is_set_again_by_a_new_time_and_one_they_paused_stays_paused(tmp_path, monkeypatch):
+    clock, saved = Clock(monkeypatch, NOW), []
+    made = board(tmp_path, saved)
+    came = made.make({**DRINK, "rule": HALF_PAST_ELEVEN}, "settings", NOW)
+    paused = made.make({**DRINK, "title": "吃药", "rule": HALF_PAST_ELEVEN}, "settings", NOW)  # copy: voice
+    made.change(paused["id"], "pause", {}, NOW)
+    clock.move(90 * 60)
+    await made.run(made._due(clock.now), clock.now)
+    assert (came["active"], came["next"]) == (False, None) and saved
+    three = {"repeat": "once", "at": "2026-12-07 15:00"}
+    for task in (came, paused):
+        made.change(task["id"], "update", {"rule": three}, clock.now)
+    assert (came["active"], came["next"]) == (True, datetime(2026, 12, 7, 15, 0).timestamp())
+    assert paused["active"] is False
+
+
+def test_a_reminder_may_come_every_few_minutes_and_a_task_that_runs_the_model_may_not(app):
+    every_five = {"repeat": "every", "minutes": 5}
+    (made,) = app.post("/api/schedule", {"action": "create", "fields": {**DRINK, "rule": every_five}}).json()["tasks"]
+    assert made["active"] and made["rule"]["minutes"] == 5
+    refused = app.post("/api/schedule", {"action": "create", "fields": {
+        "title": "Tides", "kind": "task", "request": "Look up today's tides", "rule": every_five}})
+    assert (refused.status_code, refused.json()) == (400, {"error": "schedule_too_often"})

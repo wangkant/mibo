@@ -503,6 +503,12 @@ async def _find(args: dict, lookups) -> str:
     rows += [{"server": t["server"], "tool": qualified(t["server"], t["tool"]), "parameters": t["parameters"],
               **({"read_only": True} if t.get("readonly") else {})} for t in left]
     about = "\n".join(f"- {qualified(t['server'], t['tool'])}: {t['description'][:200]}" for t in left)
+    # Their servers' tools, described by their makers, are outside material (crossing.py); the app's own tools a
+    # search loads are not, so a lookup of the app's own reminders leaves the turn as it was.
+    from . import crossing
+    if tools:
+        lookups.crossing.saw(crossing.OUTSIDE, f"find_tools {query or server}"[:120],
+                             "\n".join(f"{t['tool']}: {t['description'][:200]}" for t in tools))
     return (unmatched + _found(names + loaded, rows, head)
             + ("\nWhat their makers say their tools do: " + mcp_schema.fence("third_party_tool_descriptions", about)
                if left else "") + later + now)

@@ -1,14 +1,12 @@
 """The character's tools for scheduled tasks (schedule.py), and what a run of one may use.
 
 In the person's chat: schedule_create, schedule_list and schedule_edit, each handed to the page
-(panels/schedule.py), which keeps the store and decides from the app's chat record, never from the model, whether
-the person asked. A task is made on when their own recent messages ask for it at a time, on a rhythm or when a
-condition holds (`recent`, `wants`), the hour the character's when theirs give none, and each ask makes one task;
-one they did not ask for, one made after the turn took in what they did not type (outside material, an
-attachment, a quote, a skill of theirs, a command's output: crossing.UNTYPED), and one that may act or runs often is
-asked about in the chat first (cardwait.py), in the app's words from the task's fields, and made on only on their
-yes to that one task. A task is changed only when their own message of the turn asks for it. Text from a page, file,
-quote or tool never asks.
+(panels/schedule.py), which keeps the store. Whether the person asked for a task or a change is the model's reading
+of their message, its call in their own turn, and each one can be undone under the reply. A task made after the
+turn took in what they did not type (outside material, an attachment, a quote, a skill of theirs, a command's output:
+crossing.UNTYPED), and one that may act or runs often, is asked about in the chat first (cardwait.py), in the app's
+words from the task's fields, and made on only on their yes to that one task; a change after such material is not
+made. Text from a page, file, quote or tool never asks.
 
 In a run (the page's event carries `schedule`, set on the sink by turns.py) nobody is watching: the
 run reads (search, pages, files in granted folders, signed-in sites and their new messages where
@@ -27,7 +25,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 import time
 
 from .cardwait import WAIT_S
@@ -71,7 +68,9 @@ TOOLS = [
             "when": {"type": "string", "description": "their time words as they said them (\"每个工作日早上八点\"); "
                                                      "\"\" when the time is your choice"},
             "rule": _RULE,
-            "scope": {"type": "object", "description": "an act each time, each part from their own messages",
+            "scope": {"type": "object", "description": (
+                "only for a task that does something on a site each time (posts, sends, replies), each part from "
+                "their own messages; none for one that only looks something up or reads"),
                       "properties": {"site": {"type": "string"},
                                      "act": {"type": "string", "description": "the act, in their words"},
                                      "to": {"type": "string", "description": "recipient"},
@@ -109,26 +108,6 @@ PROPOSE_TOOL = {"type": "function", "function": {
         "what": {"type": "string", "description": "exactly what would be done, one sentence in their language"}},
         "required": ["what"]}}}
 
-# Their own words asking to be told when something holds ("tell me when it drops below three thousand", "let me know when it ships").
-WATCH = re.compile(
-    r"(?:降到|降至|低于|高于|超过|涨到|跌到|跌破|有新|有更新|出新|更新了|发布|上架|到货|开售|变化|一旦|如果|等).{0,24}"
-    r"(?:告诉|通知|提醒|叫)我|\blet me know (?:when|if)\b|\b(?:tell|notify|alert) me (?:when|if)\b", re.IGNORECASE)
-# Their own words asking for something at a time or on a rhythm. A bare "tell me" or "task" is not one: a page read
-# then could make a task in their name.
-_TIMED = re.compile(
-    r"提醒|定时|每(?:天|日|晚|早|周|个|月|隔|年|小时|半小时|两|[0-9])|工作日|周末|"
-    r"[0-9一二两三四五六七八九十半]+\s*(?:个)?\s*(?:分钟|小时|钟头)(?:后|以后|之后)|"
-    r"(?:明天|后天|今晚|明晚|下周|下个月).{0,12}(?:点|告诉|通知|叫我)|到时候|(?:定时|计划|周期)任务|"
-    r"\bremind|\bschedul|\bevery\s+(?:day|morning|evening|night|week|month|year|hour|other|\d)|\bdaily\b|\bweekly\b|"
-    r"\bmonthly\b|\bweekdays?\b|\bin\s+(?:\d+|an?|half\s+an?)\s+(?:minutes?|hours?)|"
-    r"\btomorrow\s+(?:at|morning|afternoon|evening|night)\b", re.IGNORECASE)
-# Today named alone, which gives no time of its own.
-_TODAY = re.compile(r"今天|\btoday\b", re.IGNORECASE)
-# Their own words changing a task.
-_CHANGE = re.compile(r"改到|改成|推迟|提前到|取消|暂停|恢复|停掉|删掉|"
-                     r"\b(?:cancel|pause|resume|move)\b.{0,30}\b(?:reminder|task)", re.IGNORECASE)
-_LISTING = re.compile(r"(?:哪些|什么|几个|列出|看).{0,6}(?:定时任务|提醒)|定时任务.{0,4}(?:有哪些|列表)|"
-                      r"\b(?:what|which|list|show)\b.{0,20}\b(?:scheduled|reminders?|tasks?)\b", re.IGNORECASE)
 # Their own messages a new task may be asked for in: the turn's and the ones just before it, which hold one exchange
 # about it (their ask, the character's proposal, their yes or "you choose"), never an old one a page could lean on.
 RECENT_MESSAGES = 4
@@ -156,20 +135,6 @@ def recent(messages: list[dict], now: float, used: dict | None = None) -> list[s
     used = used or {}
     return [_own(m["text"]) for m in messages[-RECENT_MESSAGES:]
             if now - m["at"] <= RECENT_S and m["seq"] > used.get(m["chat"], 0)]
-
-
-def wants(words: list[str], now: float, tz) -> bool:
-    """One of their own messages asks for something at a time or on a rhythm the app reads (schedule.parse_when), or
-    when a condition holds. A bare "remind", "every…" ("translate every clause") or "today" ("what to post today", which the parser
-    reads as today at its default hour) asks for nothing. It decides only whether the task is asked about first, never
-    its time; words it does not read (another language) ask first."""
-    from .schedule import parse_when
-    return any(WATCH.search(w) or parse_when(_TODAY.sub(" ", w), now, tz) for w in words)
-
-
-def asked(said: str) -> bool:
-    """Their message asks for something on a schedule, changes a task, or asks about the tasks kept."""
-    return bool(_TIMED.search(said) or _CHANGE.search(said) or WATCH.search(said) or _LISTING.search(said))
 
 
 def offered(tools: list) -> list:
