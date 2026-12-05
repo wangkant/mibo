@@ -721,16 +721,10 @@
       reads.append(sep(), el("span", "", paI18n.t("onboard.reads", { names: f.readable.value.map((c) => AUTONYMS[c] || c).join(t.listSep) })));
       line.append(reads);
     }
-    const fix = el("button", "onboard-link onboard-where-fix", t.fixWhere);
-    fix.type = "button";
-    // Settings opens on its sites and languages once the first run is done; what was picked here is kept.
-    fix.addEventListener("click", () => {
-      fix.disabled = true;
-      ctx.go("setup/where");
-      finish();
-    });
+    // What it read from this computer, shown and not set here: the character keeps the languages from what they
+    // say and open (appmap.py, recs/readable).
     const card = el("div", "onboard-where");
-    card.append(line, fix);
+    card.append(line);
     whereBox.replaceChildren(hint, card);
   }
 

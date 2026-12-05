@@ -826,7 +826,6 @@
       "down": "nicht erreichbar",
       "unknown": "noch nicht geprüft"
     },
-    "fixWhere": "Stimmt nicht? Ändern",
     "tellLabel": "Erzählen Sie {name}, was Sie mögen und womit Sie gerade beschäftigt sind",
     "tellPlaceholder": "Zum Beispiel: lerne gerade kochen, mag Science-Fiction und Dokumentationen, wandere fast jedes Wochenende.",
     "tell": "{name} erzählen",
@@ -1048,6 +1047,7 @@
     "items": {
       "recsKept": "Funde für Sie aufbewahren",
       "platforms": "Plattformen",
+      "readable": "Sprachen, die Sie lesen",
       "walksOn": "Selbstständig losgehen",
       "walksCount": "Ausflüge pro Tag",
       "memoryOn": "Gespeicherte Erinnerungen verwenden",
@@ -1216,9 +1216,7 @@
     }
   },
   "setup_language": {
-    "canRead": "Ich kann lesen",
     "errors": {
-      "situation_invalid": "Dieser Wert wurde nicht angenommen. Wählen Sie einen aus der Liste.",
       "invalid_lang": "Diese Sprache ist nicht verfügbar. Wählen Sie eine aus der Liste."
     },
     "display": "Anzeigesprache",

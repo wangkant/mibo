@@ -39,9 +39,9 @@ NAME = "settings"
 TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
-        "The app's own settings, what it may do, and the steps they said need not ask them: list them with their "
-        "values, open Settings at one for them to see, or change one they asked to change. When they say a kind "
-        "of step need not ask them from now on, keep their sentence as a rule: change privacy/standing."),
+        "The app's own settings and what it may do: list them, open Settings at one, or change one they asked to "
+        "change. When they say a kind of step need not ask them from now on, keep their sentence as a rule: change "
+        "privacy/standing."),
     "parameters": {"type": "object", "properties": {
         "do": {"type": "string", "enum": ["list", "open", "change"]},
         "item": {"type": "string", "description": "page/item as list gives it (device/pet-shown), or a page"},
@@ -59,11 +59,15 @@ def _name(page: str) -> str:
     return f"setup.names.{page}" if page in PAGES else f"appmap.areas.{page}"
 
 
-# The tool's description names the pages as Settings shows them, so a wish about any of them is seen to be a setting.
+# The tool's description names the pages as Settings shows them, so a wish about any of them is seen to be a setting;
+# the languages they read are the one item set unasked, from what their words show (Settings › Language has only the
+# display language).
 TOOL["function"]["description"] += " Its pages: " + ", ".join(
     i18n.t(_name(page), "en").lower() for page in PAGES) + ". Not in Settings, with no page to send them to: " + ", ".join(
-    i18n.t(_name(area), "en").lower() for area in OWN) + "; you list and change their switches with this tool when they ask."
-# The languages a person may read, as Settings › Language offers them (setup/language.js AUTONYMS).
+    i18n.t(_name(area), "en").lower() for area in OWN) + ("; you list and change their switches with this tool when "
+                                                          "they ask, and recs/readable, the languages they read, once "
+                                                          "their words show one.")
+# The languages a person may read, as the first run names them (onboard.js AUTONYMS).
 READABLE = ("zh", "en", "ja", "ko", "ru", "pt", "es", "fr", "de")
 # A value the page could not read (a part this computer lacks).
 UNREAD = "unknown"
@@ -334,9 +338,6 @@ ITEMS = (
     Item("language", "display", "setup_language.display", "The language of the app's screens",
          _ui_lang, "/api/look/ui", lambda v, now: {"lang": v}, _one_of("zh", "zh-TW", "en", "ja", "ko", "es", "fr",
                                                                      "de", "pt-BR", "ru")),
-    Item("language", "readable", "setup_language.canRead", "The languages they read; finds come in these",
-         field("/api/situation", "factors", "readable", "value"), "/api/situation",
-         lambda v, now: {"name": "readable", "value": v}, _codes),
     Item("recs", "recs-kept", "appmap.items.recsKept",
          "Keeping finds that relate to them, each with a reason about them, for when they look; nothing is pushed; "
          "off on a new install", field("/api/foryou", "on"), "/api/foryou", lambda v, now: {"on": v}, _switch,
@@ -347,6 +348,10 @@ ITEMS = (
          field("/api/feed/interests", "platforms"), "/api/feed/interests",
          lambda v, now: {"topics": now["topics"], "platforms": v}, _platforms, _signin_added, merged=True,
          named=_signin_names, warn="setup_privacy.feedWarn"),
+    Item("recs", "readable", "appmap.items.readable",
+         "The languages they read, which finds and sources come in; yours to set when their words show one they read "
+         "or cannot", field("/api/situation", "factors", "readable", "value"), "/api/situation",
+         lambda v, now: {"name": "readable", "value": v}, _codes),
     Item("walks", "walks-on", "appmap.items.walksOn", "Going out on its own to public sites, as a visitor",
          field("/api/walks", "on"), "/api/walks", lambda v, now: {"on": v}, _switch, _turned_on),
     Item("walks", "walks-count", "appmap.items.walksCount", "Walks a day, 0 to 6",

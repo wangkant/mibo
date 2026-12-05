@@ -824,7 +824,6 @@
       "down": "无法连接",
       "unknown": "未检查"
     },
-    "fixWhere": "修改",
     "tellLabel": "告诉{name}你的喜好和近况",
     "tellPlaceholder": "例如：最近在学做饭，爱看科幻和纪录片，周末常去爬山。",
     "tell": "告诉{name}",
@@ -1042,6 +1041,7 @@
     "items": {
       "recsKept": "为你留存推荐",
       "platforms": "平台",
+      "readable": "可阅读的语言",
       "walksOn": "自动外出",
       "walksCount": "每日外出次数",
       "memoryOn": "使用已保存的记忆",
@@ -1210,9 +1210,7 @@
     }
   },
   "setup_language": {
-    "canRead": "可阅读的语言",
     "errors": {
-      "situation_invalid": "此值未被接受。请从列表中选择。",
       "invalid_lang": "此语言不可用。请从列表中选择。"
     },
     "display": "界面语言",

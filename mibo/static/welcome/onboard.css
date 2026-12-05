@@ -928,12 +928,6 @@
 .onboard-where-unknown .onboard-icon {
   color: var(--pa-faint);
 }
-.onboard-where-fix {
-  flex: none;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
 .onboard-sr {
   position: absolute;
   width: 1px;

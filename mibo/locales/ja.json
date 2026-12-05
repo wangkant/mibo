@@ -815,7 +815,6 @@
       "down": "接続不可",
       "unknown": "未確認"
     },
-    "fixWhere": "違う場合は変更",
     "tellLabel": "好きなことや最近忙しいことを {name} に教えてください",
     "tellPlaceholder": "例：最近料理を習っている、SF とドキュメンタリーが好き、週末はよくハイキングに行く。",
     "tell": "{name} に伝える",
@@ -1033,6 +1032,7 @@
     "items": {
       "recsKept": "おすすめを取り置く",
       "platforms": "プラットフォーム",
+      "readable": "読める言語",
       "walksOn": "自動で外出",
       "walksCount": "1 日の外出回数",
       "memoryOn": "保存した記憶を使用する",
@@ -1201,9 +1201,7 @@
     }
   },
   "setup_language": {
-    "canRead": "読める言語",
     "errors": {
-      "situation_invalid": "その値は受け付けられませんでした。一覧から選んでください。",
       "invalid_lang": "その言語は利用できません。一覧から選んでください。"
     },
     "display": "表示言語",

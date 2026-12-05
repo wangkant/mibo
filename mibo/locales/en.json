@@ -827,7 +827,6 @@
       "down": "unreachable",
       "unknown": "not checked yet"
     },
-    "fixWhere": "Not right? Change it",
     "tellLabel": "Tell {name} what you like and what you're busy with lately",
     "tellPlaceholder": "For example: learning to cook lately, into sci-fi and documentaries, hiking most weekends.",
     "tell": "Tell {name}",
@@ -1048,6 +1047,7 @@
     "items": {
       "recsKept": "Keep finds for you",
       "platforms": "Platforms",
+      "readable": "Languages you read",
       "walksOn": "Go out on its own",
       "walksCount": "Walks a day",
       "memoryOn": "Use saved memories",
@@ -1216,9 +1216,7 @@
     }
   },
   "setup_language": {
-    "canRead": "I can read",
     "errors": {
-      "situation_invalid": "That value was not accepted. Pick one from the list.",
       "invalid_lang": "That language is not available. Pick one from the list."
     },
     "display": "Display language",

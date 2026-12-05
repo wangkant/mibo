@@ -832,7 +832,6 @@
       "down": "inaccesible",
       "unknown": "sin comprobar"
     },
-    "fixWhere": "¿No es correcto? Cámbielo",
     "tellLabel": "Cuente a {name} qué le gusta y en qué anda ocupado últimamente",
     "tellPlaceholder": "Por ejemplo: últimamente aprendo a cocinar, me gustan la ciencia ficción y los documentales, casi todos los fines de semana hago senderismo.",
     "tell": "Contárselo a {name}",
@@ -1054,6 +1053,7 @@
     "items": {
       "recsKept": "Guardar hallazgos para usted",
       "platforms": "Plataformas",
+      "readable": "Idiomas que lee",
       "walksOn": "Salir por su cuenta",
       "walksCount": "Salidas al día",
       "memoryOn": "Usar los recuerdos guardados",
@@ -1222,9 +1222,7 @@
     }
   },
   "setup_language": {
-    "canRead": "Idiomas que leo",
     "errors": {
-      "situation_invalid": "No se aceptó ese valor. Elija uno de la lista.",
       "invalid_lang": "Ese idioma no está disponible. Elija uno de la lista."
     },
     "display": "Idioma de la interfaz",

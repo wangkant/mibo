@@ -832,7 +832,6 @@
       "down": "inaccessible",
       "unknown": "pas encore vérifié"
     },
-    "fixWhere": "Ce n'est pas juste ? Modifier",
     "tellLabel": "Dites à {name} ce que vous aimez et ce qui vous occupe en ce moment",
     "tellPlaceholder": "Par exemple : j'apprends à cuisiner, j'aime la science-fiction et les documentaires, je randonne presque tous les week-ends.",
     "tell": "Le dire à {name}",
@@ -1054,6 +1053,7 @@
     "items": {
       "recsKept": "Garder des trouvailles pour vous",
       "platforms": "Plateformes",
+      "readable": "Langues que vous lisez",
       "walksOn": "Sortir de lui-même",
       "walksCount": "Sorties par jour",
       "memoryOn": "Utiliser les souvenirs enregistrés",
@@ -1222,9 +1222,7 @@
     }
   },
   "setup_language": {
-    "canRead": "Je sais lire",
     "errors": {
-      "situation_invalid": "Cette valeur n'a pas été acceptée. Choisissez-en une dans la liste.",
       "invalid_lang": "Cette langue n'est pas disponible. Choisissez-en une dans la liste."
     },
     "display": "Langue de l'interface",

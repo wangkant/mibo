@@ -815,7 +815,6 @@
       "down": "연결 불가",
       "unknown": "아직 확인 안 됨"
     },
-    "fixWhere": "틀렸나요? 변경",
     "tellLabel": "좋아하는 것과 요즘 바쁜 일을 {name}에게 알려 주세요",
     "tellPlaceholder": "예: 요즘 요리를 배우는 중이고, SF와 다큐멘터리를 좋아하며, 주말에는 자주 등산을 갑니다.",
     "tell": "{name}에게 알려 주기",
@@ -1033,6 +1032,7 @@
     "items": {
       "recsKept": "추천 보관",
       "platforms": "플랫폼",
+      "readable": "읽을 수 있는 언어",
       "walksOn": "자동 외출",
       "walksCount": "하루 외출 횟수",
       "memoryOn": "저장된 기억 사용",
@@ -1201,9 +1201,7 @@
     }
   },
   "setup_language": {
-    "canRead": "읽을 수 있는 언어",
     "errors": {
-      "situation_invalid": "그 값은 받아들여지지 않았습니다. 목록에서 고르세요.",
       "invalid_lang": "그 언어는 사용할 수 없습니다. 목록에서 고르세요."
     },
     "display": "표시 언어",
