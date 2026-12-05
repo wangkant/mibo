@@ -21,11 +21,22 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "recsim"))
 
-from subjects_check import TO
 
 from mibo import recommend, subjects, taste
 from mibo.library import Library
 from mibo.panels import feed
+
+# The app's subjects mapped onto the simulated people's thirty (tools/recsim/people.py).
+TO = {"ai": "ai", "programming": "programming", "security": "programming", "gadgets": "gadgets", "internet": "gadgets",
+      "tech": "gadgets", "games": "games", "anime": "anime", "film": "film", "music": "music", "books": "books",
+      "philosophy": "books", "history": "history", "space": "space", "physics": "physics_chem",
+      "biology": "biology_med", "science": "physics_chem", "health": "health", "fitness": "health", "food": "food",
+      "travel": "travel", "outdoors": "travel", "design": "design_art", "art": "design_art", "architecture": "design_art",
+      "fashion": "design_art", "photography": "photography", "finance": "finance", "crypto": "finance",
+      "economy": "finance", "business": "business", "career": "business", "politics": "world_politics",
+      "society": "china_society", "relationships": "china_society", "law": "law_crime", "environment": "environment",
+      "sports": "sports", "cars": "cars", "military": "military", "education": "education", "parenting": "education",
+      "humor": "humor", "celebrity": "celebrity", "nature": "nature", "pets": "nature", "diy": "design_art"}
 
 
 def main() -> None:

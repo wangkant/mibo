@@ -26,7 +26,7 @@ from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 from . import installed_browser as web
-from . import profile, quiet, situation
+from . import profile, quiet, situation, subjects
 from .library import TEXT_MAX, Item, Library, item_id
 from .llm import purpose
 from .pagefacts import (
@@ -673,30 +673,20 @@ def supply(runtime: Path, topics: list[str], now: float, unread: frozenset = fro
     person does not read) do not count."""
     from .panels import feed
     shown = feed._marks(feed.events(runtime))[0]
-    matchers = {t: feed.topic_matcher([t]) for t in topics}
+    said = profile.said_subjects(runtime)
     held = dict.fromkeys(topics, 0)
-    for item in Library(runtime).items():
-        if item.seen_at < now - SUPPLY_DAYS * 86400:
-            break
-        if item.id in shown or item.source in unread:
-            continue
-        text = " ".join((item.title, item.description[:300], item.site)).casefold()
-        for topic, matcher in matchers.items():
-            if matcher and matcher.search(text):
+    for item in Library(runtime).items(since=now - SUPPLY_DAYS * 86400):
+        if item.id not in shown and item.source not in unread:
+            for topic in feed.topics_on(topics, item, said):
                 held[topic] += 1
     return held
 
 
 def search_words(topic: str, lang: str) -> list[str]:
-    """Words to search for a topic: an offered topic's own name and its words in the reader's script (so
-    "科学" also goes out as 天文 or 航天, and each walk on it looks somewhere else); a typed one as itself."""
-    from .panels import feed
-    zh = str(lang).startswith("zh")
-    for key, (names, words) in feed.SUGGESTED.items():
-        if topic.casefold() in (key, *(n.casefold() for n in names)):
-            # Latin words of three letters or less (ai, ui, nba) find too much elsewhere.
-            return [names[zh]] + [w for w in words if (not w.isascii()) == zh and (zh or len(w) > 3)]
-    return [topic]
+    """Words to search for a topic: a subject's name and the names of the finer subjects under it in the reader's
+    language (so "科学" also goes out as 天文航天, and each walk on it looks somewhere else); a typed one as itself."""
+    key = subjects.catalogued(topic)
+    return [subjects.name(k, lang) for k in subjects.under(key)] if key else [topic]
 
 
 def manner(runtime: Path) -> str:

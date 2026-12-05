@@ -22,7 +22,6 @@ The page's routes for all of it are in feedpage.py.
 """
 from __future__ import annotations
 
-import functools
 import json
 import re
 from collections import Counter, deque
@@ -98,10 +97,9 @@ SOURCE_HIDDEN = 12.0
 # At most this many things from one source in any this many in a row.
 SOURCE_CAP, PAGE_WINDOW = 3, 20
 
-# The topics offered on the first run, with their names and the words that find them in a title,
-# an excerpt or a site's name (subjects.py holds them, each with the finer subjects under it). A topic the
-# person typed is found as itself.
-SUGGESTED = {key: (subjects.SUBJECTS[key][1], subjects.words(key)) for key in subjects.OFFERED}
+# The topics offered on the first run and their (English, Chinese) names: subjects of subjects.py, each with the
+# finer subjects under it.
+SUGGESTED = {key: subjects.SUBJECTS[key][1] for key in subjects.OFFERED}
 
 # ------------------------------------------------------------------ events --
 
@@ -253,7 +251,7 @@ def _names(lang: str) -> int:
 
 def suggested(lang: str) -> list[dict]:
     zh = _names(lang)
-    return [{"key": key, "name": names[zh]} for key, (names, _) in SUGGESTED.items()]
+    return [{"key": key, "name": names[zh]} for key, names in SUGGESTED.items()]
 
 
 def clean_topics(raw) -> list[str]:
@@ -298,43 +296,27 @@ def _word(word: str) -> str:
     return re.escape(word)
 
 
-def topic_matcher(topics: list[str]) -> re.Pattern | None:
-    """One pattern for every word the person's topics stand for, or None without topics."""
-    named = {}
-    for key, (names, words) in SUGGESTED.items():
-        for name in (key, *names):
-            named[name.casefold()] = words
-    words = set()
-    for topic in topics:
-        words.update(named.get(topic.casefold(), (topic,)))
-    if not words:
-        return None
-    # Longest first, so "open source" is tried before "source" would be.
-    return re.compile("|".join(subjects._word(w.casefold()) for w in sorted(words, key=len, reverse=True)))
-
-
-def on_topic(shaped: dict, matcher: re.Pattern | None) -> bool:
-    return bool(matcher and matcher.search(" ".join((shaped["title"], shaped["text"], shaped["site"])).casefold()))
-
-
-@functools.lru_cache(maxsize=8)
-def _matchers(topics: tuple) -> tuple:
-    # The person's own topics that no subject stands for: found as themselves.
-    return tuple((t.casefold(), topic_matcher([t])) for t in topics if not subjects.named(t))
+def topics_on(words: list[str], item: Item, said: dict) -> list[str]:
+    """The person's words (topics, likes, nos) a thing is on, each as one interest (subjects.bears): what the model
+    filed it under against what it read the word as (`said`: profile.said_subjects), or the word itself in its
+    title, excerpt or site."""
+    text = " ".join((item.title, item.description or item.text[:300], item.site))
+    return [word for word in words if subjects.bears(word, set(item.subjects), text, said)]
 
 
 class Veins:
     """A thing's source (its site for a walk's find) and what it is about, its subjects and the person's
     own topics: no two in a row share either where there is a choice."""
 
-    def __init__(self, topics: list[str]):
-        self.matchers = _matchers(tuple(topics))
+    def __init__(self, runtime: Path, topics: list[str]):
+        # The person's own topics no subject stands for: found as themselves.
+        said = profile.said_subjects(runtime)
+        self.own = [t for t in topics if not subjects.groups(t, said)]
 
     def of(self, shaped: dict, item: Item) -> tuple[str, frozenset]:
-        text = " ".join((shaped["title"], shaped["text"], shaped["site"])).casefold()
-        about = subjects.of(shaped["title"], " ".join((shaped["text"], shaped["site"], *map(str, item.tags))))
+        text = " ".join((shaped["title"], shaped["text"], shaped["site"]))
         return (item.source or "site:" + shaped["site"],
-                frozenset(about) | frozenset(name for name, matcher in self.matchers if matcher.search(text)))
+                frozenset(item.subjects) | frozenset(t.casefold() for t in self.own if subjects.says(t, text)))
 
     @staticmethod
     def same(a: tuple | None, b: tuple | None, topics: bool = True) -> bool:
@@ -413,7 +395,7 @@ def ranked(library: Library, events: list, at: float, topics: list[str] = (), *,
             model.fit(runtime)
     else:
         taste = _taste(then)
-        matcher = topic_matcher(list(topics))
+        said = profile.said_subjects(runtime)
         acted = sum(1 for mark in then.values() if mark["open"] or mark["like"] or mark["skip"])
         topical = TOPIC * 0.5 ** (acted / TOPIC_HALF)
     reachable: dict[str, bool] = {}
@@ -448,13 +430,14 @@ def ranked(library: Library, events: list, at: float, topics: list[str] = (), *,
                 points = ranker.score(item, shaped)
             else:
                 points = score(shaped, item.seen_at, item.fits, taste, at,
-                               topical if on_topic(shaped, matcher) else 0, source_points(learned.get(item.source)))
+                               topical if topics_on(list(topics), item, said) else 0,
+                               source_points(learned.get(item.source)))
             rows.append((seen, -points, -item.seen_at, item.id, shaped, item))
     rows.sort(key=lambda row: row[:4])
     # A topic the person said they do not want is a rule, not a weight: its things go after everything
     # else, whatever a draw gives them.
-    avoid = None if ranker else topic_matcher(profile.avoided(runtime))
-    away = {row[3] for row in rows if (ranker.info[row[3]]["away"] if ranker else on_topic(row[4], avoid))}
+    avoid = [] if ranker else profile.avoided(runtime)
+    away = {row[3] for row in rows if (ranker.info[row[3]]["away"] if ranker else topics_on(avoid, row[5], said))}
     # A walk's finds have no source: their site stands in. A source the person asked to see less of
     # goes after everything, so the cap never pulls its things up.
     shown = spread([row for row in rows if row[5].source not in hidden and row[3] not in away],

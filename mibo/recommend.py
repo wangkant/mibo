@@ -109,7 +109,7 @@ def candidates(library, events: list, now: float, topics: list[str], here: set[s
     person has said or shown which they take to."""
     from .panels import feed
     best = pool(library, events, now, topics, here)
-    veins = feed.Veins(topics)
+    veins = feed.Veins(library.root.parent, topics)
     last = veins.last(library, events)
     apart = ([row for row in best if not veins.same(veins.of(*row), last)]
              or [row for row in best if not veins.same(veins.of(*row), last, False)] or best)
@@ -250,39 +250,29 @@ def parse(answer: str, rows: list, lang: str, found: dict | None = None) -> tupl
 # ------------------------------------------------------------ why this one
 
 # The chip under a card's site and the sentence of why a find was shown are the catalogs' "reasons" (locales/).
-# A thing's words carry a subject when they name it OWN times (a word in the title counts twice) and twice
-# as often as any other. The word lists' plain reading (subjects.of) is wrong for about a quarter of the
-# things it puts under a ticked topic, too often to tell a person "a topic you picked"; this one was a
-# model's label for 95% of 322 such things, and leaves the rest to a weaker reason (tools/cardcheck).
-OWN = 4
 # "Often": this many things of the source or on the subject opened, played or liked.
 OFTEN = 3
 # A find is new for this long after it was found.
 NEW_S = 2 * 86400
 
 
-def own_subject(item: Item, shaped: dict) -> str:
-    """The one subject a thing's own words carry beyond doubt, or ""."""
-    found = subjects.mentioned(shaped["title"], " ".join((shaped["text"], shaped["site"], *map(str, item.tags))))
-    first, *rest = sorted(found, key=lambda k: -found[k]) or [""]
-    return first if first and found[first] >= OWN and (not rest or found[first] >= 2 * found[rest[0]]) else ""
+def own_subject(item: Item) -> str:
+    """The main subject the model filed a thing under (labels.py), or "" before it did."""
+    return item.subjects[0] if item.subjects else ""
 
 
-def carries(word: str, shaped: dict, own: str, subj) -> bool:
-    """Whether a thing's own words carry `word`, a topic or a like in the person's spelling, casefolded: `own`
-    is its `own_subject`, `subj` the subjects the ranking read it under. A word that stands for subjects holds
-    when the thing's own subject is one of them; any other when the thing's words have it. A typed phrase holds
-    when the thing says it, or when it names several subjects and the thing is on each, its own subject among
-    them: one that names a single subject beside words no list knows ("电影配乐") is not told on that subject
-    alone."""
-    text = " ".join((shaped["title"], shaped["text"])).casefold()
-    keys = subjects.named(word)
-    if not keys:
-        return word in text
-    if subjects.whole(word):
-        return own in keys
-    return subjects.holds(word, set(), text) or (
-        len(subjects.parts(word)) > 1 and own in keys and subjects.holds(word, {own, *subj}, text))
+def carries(word: str, shaped: dict, own: str, subj, said: dict) -> bool:
+    """Whether a thing carries `word`, a topic or a like in the person's spelling, so it may be told as the
+    reason: `own` is its `own_subject`, `subj` the subjects the ranking read it under, `said` what the model read
+    the person's words as. A subject's own name holds when it is the thing's main subject's; any other word when
+    the thing says it, or when the word stands for several subjects and the thing is on each, its main subject
+    among them. A word that stands for one subject ("足球" for sports) is not told on that subject alone: the
+    thing may be on another part of it."""
+    found = subjects.groups(word, said)
+    if subjects.catalogued(word):
+        return own in found[0]
+    return subjects.says(word, " ".join((shaped["title"], shaped["text"]))) or (
+        len(found) > 1 and any(own in group for group in found) and all(set(group) & {own, *subj} for group in found))
 
 
 class Why:
@@ -319,7 +309,7 @@ class Why:
         `word` (Record.anchor): the sentence that says the fact, and the chip that names it with the feature a
         tap on it leans."""
         kind = fact["k"]
-        own = own_subject(item, shaped)
+        own = own_subject(item)
         topic = subjects.name(own, self.lang) if own else ""
         words = i18n.words("reasons", self.lang)
         if kind == "took":
@@ -328,8 +318,8 @@ class Why:
             reason = words["kept"][kind].format(name=name, words=word, title=word, topic=topic)
         chip, named, key = {"wonder": ("wonder", word, ""), "mentioned": ("mentioned", word, ""),
                             "like": ("said", word, "like:" + word.casefold()),
-                            "memory": ("memory", word, "subj:" + own), "took": ("about", topic, "subj:" + own),
-                            "read": ("read", word, "subj:" + own)}[kind]
+                            "memory": ("memory", word, "subj:" + own if own else ""),
+                            "took": ("about", topic, "subj:" + own), "read": ("read", word, "subj:" + own)}[kind]
         return {"reason": reason,
                 "why": {"text": self.words[chip].format(name=named), "key": key, "lean": self.leans.get(key)}}
 
@@ -342,11 +332,11 @@ class Why:
         "topic": {"name", "key"}, what "less of this topic" would turn down, or None: the ticked topic or
         the like the ranking files the thing under (a no to it leans that very feature, so it names what
         would be turned down even where the thing is filed wrongly), else the subject its words carry."""
-        own = own_subject(item, shaped)
+        own = own_subject(item)
         snap = self.reader.snapshot(item, shaped, self.now)
 
         def on(word: str) -> bool:
-            return carries(word, shaped, own, snap["subj"])
+            return carries(word, shaped, own, snap["subj"], self.reader.said)
 
         filed = [] if snap["guess"] else [("topic:" + t, self._topic(t)) for t in snap["topics"]] + [
             ("like:" + t, self.likes[t]) for t in snap["likes"]]
@@ -392,7 +382,7 @@ class Why:
         source = known.name[zh] if known else shaped["site"].removeprefix("www.")
         kind = said["k"]
         if kind == "kept":
-            word = self.record.anchor(said["fact"], shaped, item)
+            word = self.record.anchor(said["fact"], item)
             return self.kept(said["fact"], word, shaped, item, name)["reason"] if word else ""
         if kind == "browsed":
             return words["browsed"].format(site=source)
@@ -412,9 +402,9 @@ class Why:
                 topic=subjects.name(rest, self.lang) if rest in subjects.SUBJECTS else rest)
         if kind == "said":
             return words["said"].format(name=name, words=said["words"])
-        # What it is, for a reason the ranking could not give: its subject beyond doubt, else what its source
-        # says it brings, else its own tags, else its kind.
-        own = own_subject(item, shaped)
+        # What it is, for a reason the ranking could not give: its main subject, else what its source says it
+        # brings, else its own tags, else its kind.
+        own = own_subject(item)
         about = known.about[zh] if known else ""
         if own:
             what = words["what"].format(src=source, topic=subjects.name(own, self.lang))
@@ -526,7 +516,7 @@ def say_rows(record, waiting: list[dict]) -> list[dict]:
             continue
         if kind in ("took", "read"):
             word = word.rstrip("…")[:SAY_TITLE].strip()
-        names = [subjects.name(key, record.lang) for key in subjects.mentioned(shaped["title"], shaped["text"])]
+        names = [subjects.name(key, record.lang) for key in item.subjects]
         text = " ".join(shaped["text"].split())[:SUMMARY_MAX]
         rows.append({"id": item.id, "ref": fact["ref"], "title": shaped["title"], "site": shaped["site"],
                      "text": text, "word": word, "own": _fold(" ".join((shaped["title"], text, word, *names))),
@@ -730,7 +720,7 @@ def matching(runtime, wish: str, avoid: list[dict], kind: str, length: str, now:
     from .textproc import _focus_tokens
     events, topics = feed.events(runtime), feed.load_topics(runtime)
     library = Library(runtime)
-    veins = feed.Veins(topics)
+    veins = feed.Veins(runtime, topics)
     keep = []
     for row in avoid:
         item = library.get(row["id"])

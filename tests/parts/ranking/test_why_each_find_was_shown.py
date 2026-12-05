@@ -11,7 +11,7 @@ from harness.app import App, quiet_start
 from harness.clock import Clock
 from harness.finds import Shelf
 
-from mibo import i18n, profile, recommend, subjects
+from mibo import i18n, recommend, subjects
 from mibo.panels import feed
 
 NOW = 1_800_000_000
@@ -62,19 +62,24 @@ def test_a_showing_keeps_its_reason_and_says_it_later(page, monkeypatch):
 
 def test_a_find_kept_for_them_says_its_fact_while_the_fact_holds_and_its_showing_keeps_none_of_their_words(page):
     served, shelf = page
+    # With no model, a find is kept on a fact that needs no reading: an earlier find on its subject they liked.
+    bread = "Sourdough bread: a home recipe"
+    earlier = shelf.add(bread, site="bakery.example", text="A loaf from a starter.", hours_ago=30, subjects=["food"])
+    shelf.react(earlier, "seen")
+    shelf.react(earlier, "like")
     pork = shelf.add("Braised pork: a recipe for the slow cooker", site="cookbook.example",
-                     text="Cooking the dish at home: the recipe, the kitchen tools, the chef's notes on cooking it.")
-    profile.like(shelf.runtime, "food", shelf.clock.now, words="I love braised dishes")
+                     text="Cooking the dish at home: the recipe, the kitchen tools, the chef's notes on cooking it.",
+                     subjects=["food"])
     assert served.post("/api/foryou", {"on": True}).json()["count"] == 1
     assert served.post("/api/feed/react", {"id": pork.id, "action": "seen", "surface": "kept"}).status_code == 200
     (event,) = [e for e in shelf.events() if e[1] == pork.id]
-    assert event[5]["why"] == {"k": "kept", "fact": {"k": "like", "ref": f"like:{shelf.clock.now}", "at": shelf.clock.now}}
+    assert event[5]["why"] == {"k": "kept", "fact": {"k": "took", "ref": f"item:{earlier.id}", "at": shelf.clock.now}}
     # Shown, it no longer waits, and what it was kept on is said.
     assert served.get("/api/foryou").json()["count"] == 0
-    assert list(reasons(shelf).values()) == ["You said you like food"]
+    assert reasons(shelf)[pork.id] == f"You liked “{bread}”, also on Food"
     # The like taken back: nothing is said of it any more.
-    profile.edit(shelf.runtime, {"likes": []})
-    assert list(reasons(shelf).values()) == [""]
+    shelf.react(earlier, "unlike")
+    assert reasons(shelf)[pork.id] == ""
 
 
 @pytest.mark.parametrize("lang", ["zh", "zh-TW", "ja", "ko", "de", "fr", "es", "pt-BR", "ru"])

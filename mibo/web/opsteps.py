@@ -526,7 +526,7 @@ class Steps:
             fresh = await self._fresh(int(ident))
             if fresh is None:
                 return {"status": "failed", "line": f"[failed] [{ident}] is not on the latest page; look again"}
-            role, name = self.page.last.get(fresh, ("", ""))
+            _role, name = self.page.last.get(fresh, ("", ""))
             ends.append(({"id": fresh, **at}, name or str(element or "")))
         return ends
 

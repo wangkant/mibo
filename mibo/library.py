@@ -63,6 +63,10 @@ class Item:
     love: int = -1
     tags: list = field(default_factory=list)
     judged: bool = False
+    # What it is about, as the model filed it (labels.py): subject keys of subjects.py, the main one first, and
+    # whether it was filed at all, so "not filed yet" and "filed under none" differ.
+    subjects: list = field(default_factory=list)
+    labelled: bool = False
     # CHAT when the character read it during a chat, BROWSED when the person read it in the app's browser;
     # "" for a walk's find or a source's.
     via: str = ""
@@ -128,6 +132,8 @@ class Library:
                 item.state, item.told = before.state, before.told or item.told
                 if not item.judged:
                     item.judged, item.love, item.tags = before.judged, before.love, before.tags
+                if not item.labelled:
+                    item.labelled, item.subjects = before.labelled, before.subjects
             conn.execute("INSERT OR REPLACE INTO library VALUES (?,?,?,?,?,?)", row(item))
             self._wrote()
         return item
@@ -166,7 +172,7 @@ class Library:
             if item is None:
                 return None
             for name, value in values.items():
-                if name in ("state", "told", "why", "fits", "love", "tags", "judged", "picture"):
+                if name in ("state", "told", "why", "fits", "love", "tags", "judged", "picture", "subjects", "labelled"):
                     setattr(item, name, value)
             conn.execute("INSERT OR REPLACE INTO library VALUES (?,?,?,?,?,?)", row(item))
             self._wrote()

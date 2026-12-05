@@ -959,11 +959,6 @@
     "askText": "Merci de faire ceci : {what}",
     "offerScope": "À chaque fois",
     "scopeRule": "Ce qui entre dans le périmètre se fait sans question ; ce qu'une page ou un message demande au-delà ne se fait pas et vous est signalé dans le chat ; les paiements, les suppressions et les autres étapes importantes, ainsi que les mots de passe, restent confirmés par vous à chaque fois.",
-    "acts": {
-      "submit": "Soumettre",
-      "upload": "Téléverser",
-      "outward": "Action vers l'extérieur"
-    },
     "scopeSep": "; ",
     "scopeDone": "Tâche planifiée « {title} » effectuée comme prévu : {acts}.",
     "scopeBeyond": "Hors du périmètre prévu, non effectué : {acts}.",
@@ -1403,7 +1398,7 @@
   },
   "setup_privacy": {
     "remarksTitle": "Le personnage remarque ce que vous faites",
-    "remarksText": "Il lit le programme et le titre de la fenêtre au premier plan, uniquement sur cet ordinateur ; le modèle ne reçoit que le type d'activité (devoirs, code, une vidéo…). Il reste silencieux tant que le micro est activé.",
+    "remarksText": "Il repère le programme au premier plan, uniquement sur cet ordinateur, sans lire ce qu'affiche la fenêtre ; le modèle ne reçoit que le type d'activité (code, une vidéo, un jeu…). Il reste silencieux tant que le micro ou la caméra est activé.",
     "fewerTitle": "Moins de messages spontanés",
     "fewerText": "Lorsque cette option est activée, le personnage prend la parole de lui-même deux fois moins souvent. Elle s'active quand vous demandez moins de messages dans la discussion ; vous pouvez la désactiver ici.",
     "ignoreFold_zero": "Programmes qu'il ne regarde jamais",
@@ -1412,7 +1407,7 @@
     "ignoreAdd": "Ajouter un programme",
     "ignoreRemove": "Retirer {name}",
     "ignoreAsk": "Retirer {name} ?",
-    "ignoreAskText": "Une fois retiré, le personnage lira les titres des fenêtres de ce programme.",
+    "ignoreAskText": "Une fois retiré, le personnage remarquera quand ce programme est au premier plan.",
     "remove": "Retirer",
     "browsingTitle": "Le personnage peut utiliser ce que vous lisez dans le navigateur de l'application",
     "browsingText": "Lorsque le personnage les utilise, les titres et le texte des pages peuvent être envoyés au service de modèles ; les mots de passe et les données de connexion jamais. Les pages de connexion, de paiement et celles lues en navigation privée ne sont pas conservées.",

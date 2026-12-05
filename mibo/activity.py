@@ -1,15 +1,16 @@
 """What the person is doing at the computer, read on this machine only.
 
-`sense` reads the program in front, its window title, how long since the last
-key or mouse input, and whether that window fills the screen; `classify`
-turns the program and title into one kind of activity. The program's name and
-the title are used here and dropped: only the kind leaves this module, and it
-is never written to disk.
+`sense` reads the program in front, how long since the last key or mouse
+input, and whether that window fills the screen; `classify` turns the program
+into one kind of activity by a catalogue of program identities. The program's
+name is used here and dropped: only the kind leaves this module, and it is
+never written to disk. A window's title is read only to tell which program a
+hosted window is; what a window or a page holds is not read.
 
-Windows reads them through user32 and counts any open microphone as a call;
-macOS reads the frontmost application's name from `lsappinfo` and the idle
-time from `ioreg`, neither of which asks for any permission, and gives no
-title (a title would need one). Full screen is what quiet mode sees.
+Windows reads them through user32 and counts any open microphone or camera as
+a call (the capability consent store Windows keeps for both); macOS reads the
+frontmost application's name from `lsappinfo` and the idle time from `ioreg`,
+neither of which asks for any permission. Full screen is what quiet mode sees.
 """
 from __future__ import annotations
 
@@ -33,20 +34,6 @@ def _norm(name: str) -> str:
     return name
 
 
-def _words(*words: str) -> re.Pattern:
-    """One pattern for words in any of the ten languages. A word in Latin or
-    Cyrillic letters matches whole (digits may touch it: "hw3"); a `*` in it
-    stands for any letters, for endings. CJK and Hangul match anywhere."""
-    parts = []
-    for word in words:
-        body = r"\s+".join(r"[^\W\d_]*".join(map(re.escape, piece.split("*"))) for piece in word.split())
-        if re.search(r"[぀-ヿ㐀-鿿가-힯]", word):
-            parts.append(body)
-        else:
-            parts.append(r"(?<![^\W\d_])" + body + r"(?![^\W\d_])")
-    return re.compile("|".join(parts))
-
-
 # ---- programs, by what they are for. Windows process names without .exe, and
 # macOS application names, lower case.
 _PROGRAMS = {
@@ -57,7 +44,7 @@ _PROGRAMS = {
                 "iexplore", "orion"),
     "meeting": ("zoom", "zoom.us", "wemeetapp", "tencentmeeting", "腾讯会议", "voovmeeting", "webex",
                 "ciscowebexstart", "cisco webex meetings", "facetime", "gotomeeting", "classin", "around"),
-    # Chat programs that also hold calls: a call's window says so in its title.
+    # Chat programs that also hold calls: a call holds the microphone or the camera open (_call_on).
     "chat": ("wechat", "weixin", "微信", "qq", "tim", "discord", "slack", "telegram", "whatsapp", "line",
              "kakaotalk", "signal", "dingtalk", "钉钉", "feishu", "飞书", "lark", "messenger", "element",
              "wxwork", "企业微信", "skype", "viber", "teams", "ms-teams", "microsoft teams",
@@ -77,7 +64,7 @@ _PROGRAMS = {
                 "joplin", "notepad", "textedit", "文本编辑", "wordpad", "marktext", "ia writer", "craft",
                 "yuque", "语雀", "youdaonote", "有道云笔记", "siyuan", "思源笔记", "lyx", "texstudio",
                 "texworks", "texmaker", "notes", "备忘录", "メモ", "메모"),
-    # Office suites with one window for every kind of file: the file's ending says which.
+    # Office suites with one window for every kind of file.
     "office": ("wps", "soffice", "libreoffice", "wps office"),
     "spreadsheet": ("excel", "microsoft excel", "et", "numbers"),
     "slides": ("powerpnt", "microsoft powerpoint", "powerpoint", "wpp", "keynote"),
@@ -119,149 +106,25 @@ PROGRAMS = {name: kind for kind, names in _PROGRAMS.items() for name in names}
 
 # Unreal games are named <game>-Win64-Shipping.
 _GAME_NAME = re.compile(r"-win64-shipping$|-wingdk-shipping$")
-# What a file's ending says it is, for programs not listed and office suites.
-_ENDINGS = {"pdf": "reading", "epub": "reading", "mobi": "reading", "djvu": "reading", "caj": "reading",
-            "doc": "writing", "docx": "writing", "odt": "writing", "rtf": "writing", "md": "writing",
-            "tex": "writing", "pages": "writing",
-            "xls": "spreadsheet", "xlsx": "spreadsheet", "csv": "spreadsheet", "ods": "spreadsheet",
-            "numbers": "spreadsheet",
-            "ppt": "studying", "pptx": "studying", "odp": "studying", "dps": "studying",
-            "ipynb": "coding", "py": "coding", "java": "coding", "cpp": "coding", "rmd": "coding"}
-_ENDING = re.compile(r"(?<=\w)\.(" + "|".join(sorted(_ENDINGS, key=len, reverse=True)) + r")(?!\w)", re.IGNORECASE)
-# Where a document can be homework: documents, PDFs, notebooks, slides and code (pages: `_page`).
-_DOCUMENT_KINDS = {"writing", "office", "spreadsheet", "slides", "studying", "reading", "coding"}
-
-HOMEWORK = _words(
-    "homework*", "home work", "assignment*", "problem set*", "pset*", "worksheet*", "lab report*", "coursework",
-    "takehome", "take-home", "作业", "作業", "习题", "習題", "练习题", "練習題", "课后题", "課後題", "实验报告",
-    "實驗報告", "功课", "功課", "大作业", "宿題", "課題", "演習", "問題集", "レポート課題", "과제", "숙제",
-    "문제집", "실험 보고서", "tarea*", "deberes", "ejercicios", "trabajo práctico", "informe de laboratorio",
-    "devoir*", "exercices", "compte rendu de tp", "rapport de laboratoire", "hausaufgabe*", "übungsblatt*",
-    "aufgabenblatt*", "laborbericht*", "hausarbeit*", "lição de casa", "dever* de casa", "lista de exercícios",
-    "exercícios", "relatório de laboratório", "домашн* задан*", "домашк*", "лабораторн* работ*",
-    "лабораторк*", "контрольн* работ*", "практическ* работ*", "курсов* работ*")
-_HW_NUMBER = re.compile(r"(?<![^\W\d_])(hw|lab)\s?#?\d", re.IGNORECASE)
-# Course sites, where a page is homework whatever its title says. Canvas only
-# as a part of the title of its own ("Quiz 2 - Canvas"), not "Canvas API".
-COURSE_SITES = _words(
-    "gradescope", "blackboard", "moodle", "雨课堂", "学习通", "學習通", "超星", "智慧树", "知到",
-    "piazza", "ed discussion", "edstem", "google classroom", "schoology", "brightspace", "webassign",
-    "wileyplus", "mymathlab", "pearson mylab", "prairielearn", "课堂派", "优学院", "manaba", "webclass",
-    "instructure", "pearson mastering", "mastering physics", "mastering chemistry", "作业帮", "学而思")
-_CANVAS = re.compile(r"(?:^|[-|–—]\s*)canvas(?:\s+lms)?\s*(?:[-|–—]|$)")
-# A Google Meet tab: "Meet - abc-defg-hij" or "Meet – Team sync".
-_MEET_TAB = re.compile(r"^meet\s*[-–—:|]|^[a-z]{3}-[a-z]{4}-[a-z]{3}\b")
-MEETING_WORDS = _words(
-    "meeting*", "call", "video call", "huddle", "会议", "會議", "通话", "通話", "视频聊天", "語音", "语音",
-    "会議", "ミーティング", "회의", "통화", "reunión", "llamada", "videollamada", "réunion", "appel",
-    "visio*", "besprechung", "anruf", "videoanruf", "reunião", "chamada", "videochamada", "встреча",
-    "звонок", "созвон", "видеозвонок", "конференц*")
-MEETING_SITES = _words("google meet", "meet.google", "zoom meeting*", "zoom webinar*", "zoom workplace",
-                       "腾讯会议", "騰訊會議", "voov", "webex", "jitsi", "whereby", "飞书会议", "飛書會議",
-                       "lark meetings", "teams meeting*")
-# Pages, in the order they are tried: music before video for "YouTube Music".
-_SITES = (
-    ("music", _words("spotify", "youtube music", "soundcloud", "apple music", "网易云音乐", "網易雲音樂",
-                     "qq音乐", "qq音樂", "酷狗", "酷我", "bandcamp", "deezer", "tidal", "pandora", "melon", "멜론",
-                     "яндекс музык*", "yandex music", "amazon music")),
-    ("video", _words("youtube", "bilibili", "哔哩哔哩", "嗶哩嗶哩", "netflix", "twitch", "优酷", "優酷", "爱奇艺",
-                     "愛奇藝", "腾讯视频", "騰訊視頻", "芒果tv", "西瓜视频", "抖音", "douyin", "tiktok", "niconico",
-                     "ニコニコ", "abema", "prime video", "disney+", "hulu", "vimeo", "crunchyroll", "dailymotion",
-                     "유튜브", "치지직", "chzzk", "afreecatv", "soop", "tving", "wavve", "globoplay", "rutube",
-                     "кинопоиск", "vk видео", "okko", "动画", "動画", "番剧", "影片", "동영상")),
-    ("chatting", _words("whatsapp", "discord", "slack", "telegram", "messenger", "微信", "wechat", "kakaotalk",
-                        "카카오톡", "vk мессенджер", "microsoft teams")),
-    ("coding", _words("github", "gitlab", "stack overflow", "stackoverflow", "leetcode", "力扣", "codeforces",
-                      "atcoder", "colab", "jupyter", "kaggle", "replit", "codesandbox", "codepen", "localhost",
-                      "127.0.0.1", "pull request", "牛客", "洛谷", "luogu", "hugging face", "vercel")),
-    ("spreadsheet", _words("google sheets", "google 表格", "google 試算表", "google スプレッドシート",
-                           "google 스프레드시트", "hojas de cálculo de google", "google tabellen",
-                           "planilhas google", "google таблицы", "airtable", "飞书表格", "excel online")),
-    ("studying", _words("google slides", "google 幻灯片", "google 簡報", "google スライド", "google 프레젠테이션",
-                        "presentaciones de google", "google präsentationen", "apresentações google",
-                        "google презентации", "coursera", "edx", "khan academy", "udemy", "mooc", "慕课",
-                        "学堂在线", "网易公开课", "公开课", "网课", "網課", "quizlet", "anki", "duolingo",
-                        "brilliant", "lecture*", "课件", "課件", "講義", "강의", "lección", "clase*", "cours",
-                        "vorlesung*", "aula*", "лекци*", "flashcard*", "単語帳", "背单词", "百词斩", "扇贝")),
-    ("writing", _words("google docs", "google 文档", "google 文件", "google ドキュメント", "google 문서",
-                       "documentos de google", "google dokumente", "documentos google", "google документы",
-                       "overleaf", "notion", "语雀", "飞书文档", "飛書文件", "石墨文档", "腾讯文档", "騰訊文檔",
-                       "hackmd", "dropbox paper", "word online", "office online")),
-    ("designing", _words("figma", "canva", "photopea", "excalidraw", "framer", "penpot", "稿定设计", "即时设计",
-                         "墨刀", "mastergo", "pixso", "miro")),
-    ("shopping", _words("amazon", "淘宝", "淘寶", "天猫", "天貓", "京东", "京東", "jd.com", "拼多多", "闲鱼",
-                        "ebay", "aliexpress", "etsy", "shein", "temu", "楽天", "rakuten", "メルカリ", "mercari",
-                        "coupang", "쿠팡", "gmarket", "11번가", "mercado livre", "mercadolibre", "otto.de",
-                        "zalando", "cdiscount", "ozon", "wildberries", "walmart", "best buy", "ikea", "购物车",
-                        "購物車", "ショッピング", "쇼핑", "carrito", "panier", "warenkorb", "carrinho", "корзина",
-                        "shopping cart")),
-    ("reading", _words("arxiv", "wikipedia", "维基百科", "維基百科", "ウィキペディア", "위키백과", "википедия",
-                       "medium", "substack", "pubmed", "google scholar", "谷歌学术", "semantic scholar",
-                       "sciencedirect", "springer", "nature", "researchgate", "jstor", "知乎", "微信读书",
-                       "起点中文网", "晋江", "kindle", "小说", "小說", "小説", "소설", "documentation", "readme",
-                       "manual", "pdf")),
-)
-
-
-def _homework(text: str) -> bool:
-    return bool(HOMEWORK.search(text) or _HW_NUMBER.search(text))
-
-
-def _numbered(text: str) -> bool:
-    """A homework word with its number, at most a word between: "Homework 3", "Devoir maison n°2", "作业3", "第3次作业"."""
-    return bool(_HW_NUMBER.search(text)) or any(
-        re.match(r"\s*(?:\S+\s+)?(?:[#№]|n[°º]|no\.)?\s*\d", text[m.end():])
-        or re.search(r"\d\s*次?\s*$", text[:m.start()])
-        for m in HOMEWORK.finditer(text))
-
-
-def _page(text: str, ending) -> str:
-    """The kind of a browser tab, from its title."""
-    site = next((found for found, words in _SITES if words.search(text)), None)
-    if MEETING_SITES.search(text) or _MEET_TAB.search(text) or (site == "chatting" and MEETING_WORDS.search(text)):
-        return "meeting"
-    # A video about homework is a video.
-    if site in ("music", "video"):
-        return site
-    if COURSE_SITES.search(text) or _CANVAS.search(text):
-        return "homework"
-    # Elsewhere a homework word needs a document, a file or its number: "Homework help" is not homework.
-    if _homework(text) and (site in ("writing", "spreadsheet", "studying") or ending or _numbered(text)):
-        return "homework"
-    return site or (_ENDINGS[ending[1].lower()] if ending else "browsing")
+# What a kind of program is said to be doing, where the kind is not the doing itself: an office suite holds
+# documents, sheets and slides alike, and is said to be writing; slides are studying [own choice].
+_DOING = {"browser": "browsing", "office": "writing", "slides": "studying", "chat": "chatting", "shell": "none"}
 
 
 def classify(program: str, title: str) -> str:
-    """The kind of activity a window shows, from its program's name and its title: homework, writing, coding,
-    reading, studying, video, music, gaming, chatting, meeting, designing, spreadsheet, shopping, browsing or none."""
+    """The kind of activity a window shows, by the program's identity alone, as Screen Time and RescueTime file
+    apps by category (and macOS by the app's LSApplicationCategoryType): writing, coding, reading, studying,
+    video, music, gaming, chatting, meeting, designing, spreadsheet, browsing or none. A title says which
+    program a hosted window is (a Store app's frame, Minecraft's Java) and nothing more: what a window or a page
+    holds is not read, so a page in a browser is browsing."""
     name = _norm(program)
     kind = PROGRAMS.get(name)
     if kind is None and name == "applicationframehost":
         # A Store app's window belongs to its frame host; its title is the app's name.
         kind = PROGRAMS.get(_norm(title.rsplit(" - ", 1)[-1]))
-    text = title.casefold()
-    if kind is None and (_GAME_NAME.search(name) or (name in ("java", "javaw") and "minecraft" in text)):
+    if kind is None and (_GAME_NAME.search(name) or (name in ("java", "javaw") and "minecraft" in title.casefold())):
         kind = "gaming"
-    ending = _ENDING.search(text)
-    if kind == "meeting":
-        return "meeting"
-    if kind == "chat" and MEETING_WORDS.search(text):
-        return "meeting"
-    if kind == "browser":
-        return _page(text, ending)
-    if (kind in _DOCUMENT_KINDS or ending) and _homework(text):
-        return "homework"
-    if kind == "chat":
-        return "chatting"
-    if kind == "office":
-        return _ENDINGS[ending[1].lower()] if ending else "writing"
-    if kind == "slides":
-        return "studying"
-    if kind == "shell":
-        return "none"
-    if kind:
-        return kind
-    return _ENDINGS[ending[1].lower()] if ending else "none"
+    return _DOING.get(kind, kind) or "none"
 
 
 # Names a person may type for a program that runs under another name.
@@ -286,69 +149,52 @@ def _ignored(program: str, ignore) -> bool:
 # ---- Windows
 
 _CONSENT = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore"
-_MIC = _CONSENT + r"\microphone"
-# Whether some program has the microphone open, as the watcher last read it.
-_mic = {"on": False, "watched": False}
+# The capabilities a call holds open, as Windows' privacy indicator in the taskbar reads them from the same store.
+_CALL = ("microphone", "webcam")
+# Whether some program has the microphone or the camera open, as the watcher last read it.
+_call = {"on": False, "watched": False}
 
 
-def _watch_mic() -> None:
-    """On a thread of its own: read the microphone again each time Windows
-    writes there that a program started or stopped using it, and sleep in
-    between (RegNotifyChangeKeyValue blocks until then)."""
+def _watch_call() -> None:
+    """On a thread of its own: read the microphone and the camera again each time Windows writes below the
+    consent store that a program started or stopped using a capability, and sleep in between
+    (RegNotifyChangeKeyValue blocks until then)."""
     import ctypes
     import winreg
 
     advapi32 = ctypes.WinDLL("advapi32")
-    try:
-        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, _MIC)
-    except OSError:
-        # No program has used a microphone here yet: wait for its key to be made, and
-        # sleep through what the other capabilities (location, the camera) write.
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _CONSENT) as parent:
-            while not _mic_key():
-                advapi32.RegNotifyChangeKeyValue(ctypes.c_void_p(parent.handle), False, 0x1, None, False)
-        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, _MIC)
-    with key:
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _CONSENT) as key:
         while True:
-            _mic["on"] = _mic_on()
-            # A key added (a program's first use) or a value written, anywhere below the microphone's key.
+            _call["on"] = _call_on()
+            # A key added (a program's first use) or a value written, anywhere below the store.
             advapi32.RegNotifyChangeKeyValue(ctypes.c_void_p(key.handle), True, 0x1 | 0x4, None, False)
 
 
-def _mic_key() -> bool:
+def _call_on() -> bool:
+    """Some program has the microphone or the camera open now: a call, whatever its window says.
+    Windows keeps when each program last started and stopped using one; a stop of 0 is still on."""
     import winreg
 
-    try:
-        winreg.OpenKey(winreg.HKEY_CURRENT_USER, _MIC).Close()
-        return True
-    except OSError:
-        return False
-
-
-def _mic_on() -> bool:
-    """Some program has the microphone open now: a call, whatever its window says.
-    Windows keeps when each program last started and stopped using it; a stop of 0 is still on."""
-    import winreg
-
-    def in_use(key, sub: str) -> bool:
-        with winreg.OpenKey(key, sub) as app:
-            try:
+    def in_use(path: str) -> bool:
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as app:
                 return bool(winreg.QueryValueEx(app, "LastUsedTimeStart")[0]) and \
                     not winreg.QueryValueEx(app, "LastUsedTimeStop")[0]
-            except OSError:
-                # Never used by this program.
-                return False
+        except OSError:
+            # Never used by this program, or its entry went between the listing and now.
+            return False
 
     def on(path: str) -> bool:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
-            subs = [winreg.EnumKey(key, i) for i in range(winreg.QueryInfoKey(key)[0])]
-            return any(on(path + "\\" + sub) if sub == "NonPackaged" else in_use(key, sub) for sub in subs)
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+                subs = [winreg.EnumKey(key, i) for i in range(winreg.QueryInfoKey(key)[0])]
+        except OSError:
+            # No program has used this capability here yet.
+            return False
+        # Each entry opened by its own path: the listing's key is closed once the list is read.
+        return any((on if sub == "NonPackaged" else in_use)(path + "\\" + sub) for sub in subs)
 
-    try:
-        return on(_MIC)
-    except OSError:
-        # No microphone has ever been used here.
-        return False
+    return any(on(_CONSENT + "\\" + name) for name in _CALL)
 
 
 def _windows_idle() -> float:
@@ -367,15 +213,15 @@ def _windows_idle() -> float:
 
 def _windows(ignore) -> Sample:
     """The window in front as quiet's hook last saw it (it looks each time the
-    front changes), the microphone as its watcher last read it, and the idle
+    front changes), the microphone and the camera as their watcher last read them, and the idle
     time: the one thing read here."""
     import threading
 
     from . import quiet
 
-    if not _mic["watched"]:
-        _mic["watched"] = True
-        threading.Thread(target=_watch_mic, name="mibo-mic", daemon=True).start()
+    if not _call["watched"]:
+        _call["watched"] = True
+        threading.Thread(target=_watch_call, name="mibo-call", daemon=True).start()
 
     idle = _windows_idle()
     seen = quiet.front()
@@ -385,7 +231,7 @@ def _windows(ignore) -> Sample:
     program = seen["path"].replace("\\", "/").rsplit("/", 1)[-1]
     if not program or _ignored(program, ignore):
         return Sample("none", idle, False)
-    if _mic["on"]:
+    if _call["on"]:
         return Sample("meeting", idle, False)
     kind = classify(program, seen["title"])
     # A game, a slide show or a window that fills its screen, as quiet mode tells them.

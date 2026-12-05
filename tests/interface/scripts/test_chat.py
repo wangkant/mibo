@@ -308,6 +308,31 @@ def test_a_file_let_go_on_the_chat_rides_on_the_next_message_and_one_let_go_else
     assert page.errors == [] and page.refused == []
 
 
+def test_an_arc_turns_about_the_face_while_its_turn_runs(app, model, browser):
+    gate = threading.Event()
+    model.script(held(gate, say("Here it is.")))
+    page = _chat(browser, app)
+    # Asked to move less, from before the row is drawn: a still ring, whole.
+    page.page.emulate_media(reduced_motion="reduce")
+    box = page.page.locator(".chat-input:visible")
+    box.fill("Hello")
+    box.press("Enter")
+    page.page.locator(".line.typing").wait_for()
+    # The last message's arc: whether it is drawn, how it moves, and whether it is one colour all the way.
+    arc = """() => {
+        const drawn = getComputedStyle([...document.querySelectorAll(".ai")].at(-1), "::before");
+        return [drawn.content, drawn.animationName, drawn.borderTopColor === drawn.borderLeftColor];
+    }"""
+    assert page.page.evaluate(arc) == ['""', "none", True]
+    page.page.emulate_media(reduced_motion="no-preference")
+    assert page.page.evaluate(arc) == ['""', "act-turn", False]
+    gate.set()
+    page.page.get_by_text("Here it is.").wait_for()
+    page.page.locator(".line.typing").wait_for(state="detached")
+    assert page.page.evaluate(arc)[0] == "none"
+    assert page.errors == []
+
+
 def test_a_running_command_is_said_by_what_it_does_and_its_time_counts_on_each_second(app, model, browser):
     page = _chat(browser, app)
     model.script(hang())
@@ -333,6 +358,9 @@ def test_a_running_command_is_said_by_what_it_does_and_its_time_counts_on_each_s
     # The sentence itself, with no "Running a command" before it.
     assert row.locator(".act-live-head").inner_text() == "Listing the files in Kim"
     assert row.locator(".act-live-what").inner_text() == "· notes.txt"
+    # The step's icon moves while the step is under way.
+    icon = page.page.locator(".line.typing .act-live-icon")
+    assert icon.evaluate("(n) => getComputedStyle(n).animationName") == "act-breathe"
     first = int(re.fullmatch(r"· (\d+)s", clock.inner_text()).group(1))
     assert first >= 24
     # Counted on by the page itself: the same words change with no new answer from the service, which draws

@@ -952,11 +952,6 @@
     "askText": "Please do this: {what}",
     "offerScope": "Each time",
     "scopeRule": "What is inside the scope is done with no question; what a page or a message asks beyond it is not done and is told in the chat; paying, deleting and other costly steps, and passwords, are still confirmed by you every time.",
-    "acts": {
-      "submit": "Submit",
-      "upload": "Upload",
-      "outward": "Outward act"
-    },
     "scopeSep": "; ",
     "scopeDone": "Scheduled task “{title}” did as set up: {acts}.",
     "scopeBeyond": "Beyond the set scope, not done: {acts}.",
@@ -1396,7 +1391,7 @@
   },
   "setup_privacy": {
     "remarksTitle": "The character notices what you are doing",
-    "remarksText": "It reads the program and window title in front, on this computer only; the model is sent just the kind of activity (homework, code, a video…). It stays quiet while the microphone is on.",
+    "remarksText": "It notes which program is in front, on this computer only, and does not read what the window shows; the model is sent just the kind of activity (code, a video, a game…). It stays quiet while the microphone or camera is on.",
     "fewerTitle": "Fewer messages of its own",
     "fewerText": "When on, the character speaks up on its own half as often. Asking for fewer messages in the chat turns this on; you can turn it off here.",
     "ignoreFold_zero": "Programs it never looks at",
@@ -1405,7 +1400,7 @@
     "ignoreAdd": "Add a program",
     "ignoreRemove": "Remove {name}",
     "ignoreAsk": "Remove {name}?",
-    "ignoreAskText": "Once removed, the character reads this program's window titles.",
+    "ignoreAskText": "Once removed, the character notes when this program is in front.",
     "remove": "Remove",
     "browsingTitle": "The character may use what you read in the app's browser",
     "browsingText": "When the character uses them, page titles and text may be sent to the model service; passwords and sign-in data never are. Sign-in pages, payment pages and pages read in private mode are not kept.",

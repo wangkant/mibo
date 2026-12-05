@@ -11,7 +11,7 @@ language, character and model steps) the topics are saved as the first run saves
 sample finds is asked for (GET /api/feed/first) and answered by a stand-in person who wants what is on a
 topic and skips the rest; then the first run finishes (look/toured, sources/refresh, start) and the pet's
 card is asked for at once each time (GET /api/feed/next?now=true), as many times as --cards. A card or
-find "bears on" the topics by the feed's own matcher (feed.topic_matcher); titles are printed to judge
+find "bears on" the topics by the feed's own reading (feed.topics_on); titles are printed to judge
 by eye. The app is stopped through /api/exit at the end. Keys are never printed.
 """
 from __future__ import annotations
@@ -61,12 +61,13 @@ def main() -> None:
     args = parser.parse_args()
     home = args.home.resolve()
     topics = [t for t in args.topics.split(",") if t]
+    from mibo import profile
+    from mibo.library import Library
     from mibo.panels import feed
-    matcher = feed.topic_matcher(topics)
 
     def bears(row: dict) -> bool:
-        return bool(matcher.search(" ".join((row.get("title") or "", row.get("text") or "",
-                                              row.get("site") or "")).casefold()))
+        item = Library(home / "runtime").get(row["id"])
+        return bool(item and feed.topics_on(topics, item, profile.said_subjects(home / "runtime")))
 
     sys.path.insert(0, str(ROOT / "tools"))
     import scratchhome

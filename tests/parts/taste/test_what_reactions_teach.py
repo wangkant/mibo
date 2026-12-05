@@ -25,12 +25,12 @@ def person(tmp_path, monkeypatch):
 
 def recipes(shelf: Shelf, count: int = 3, **made) -> list:
     return [shelf.add(f"Braised pork recipe {n}", site=f"kitchen{n}.example",
-                      text="Slow cooking at home in a cast iron pot.", **made) for n in range(count)]
+                      text="Slow cooking at home in a cast iron pot.", subjects=["food"], **made) for n in range(count)]
 
 
 def matches(shelf: Shelf, count: int = 3) -> list:
     return [shelf.add(f"Football match recap {n}", site=f"pitch{n}.example",
-                      text="Every goal of the night's football.") for n in range(count)]
+                      text="Every goal of the night's football.", subjects=["sports"]) for n in range(count)]
 
 
 def weight(shelf: Shelf, feature: str = FOOD) -> float:

@@ -12,6 +12,7 @@ import pytest
 from harness.clock import Clock
 from harness.model import text
 from harness.page import measured
+from harness.reader import Reader
 
 from mibo import chatlog, profile, situation
 from mibo.library import KEPT, Item, Library
@@ -107,8 +108,9 @@ GAME, COFFEE = "黑神话悟空通关心得", "手冲咖啡入门"
 
 
 @pytest.fixture
-def kept(awake):
-    """Two finds kept for the person: one on a word of theirs in the chat, one on a like they said."""
+def kept(awake, monkeypatch):
+    """Two finds kept for the person: one on a word of theirs in the chat, one on a like they said, as a
+    stand-in for the model reads them (harness.reader)."""
     runtime = awake.home / "runtime"
     situation.set_value(runtime, "readable", ["zh"])
     library = Library(runtime)
@@ -119,6 +121,7 @@ def kept(awake):
     chatlog.ChatLog(runtime).take("private:browser:main", [
         {"seq": 1, "t": NOON - 1800, "user_id": "browser:main", "name": "Kim", "text": "最近在玩黑神话", "self": False}])
     profile.like(runtime, "咖啡", NOON - 1800)
+    Reader(monkeypatch).reads.update({GAME: "黑神话", COFFEE: "咖啡"})
     assert awake.post("/api/foryou", {"on": True}).json() == {"on": True, "count": 2}
     return awake
 

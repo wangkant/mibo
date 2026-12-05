@@ -28,17 +28,17 @@ def source(key: str, platform: str = "", lang: str = "zh") -> Source:
 def test_a_chosen_platform_lifts_its_sources_prior_shared_among_its_lists():
     listed = [source("bili-a", "bilibili.com"), source("bili-b", "bilibili.com"), source("douyu-hot", "douyu.com"),
               source("news")]
-    prior = {row["source"].key: row["prior"] for row in weights.weigh(listed, {}, "zh", None)}
+    prior = {row["source"].key: row["prior"] for row in weights.weigh(listed, {}, "zh")}
     assert prior == dict.fromkeys(prior, 1.0)
     chosen = {row["source"].key: row["prior"]
-              for row in weights.weigh(listed, {}, "zh", None, platforms={"bilibili.com", "douyu.com"})}
+              for row in weights.weigh(listed, {}, "zh", platforms={"bilibili.com", "douyu.com"})}
     assert chosen == {"bili-a": 1 + weights.PLATFORM / 2, "bili-b": 1 + weights.PLATFORM / 2,
                       "douyu-hot": 1 + weights.PLATFORM, "news": 1.0}
 
 
 def test_a_chosen_platform_is_shared_only_among_the_lists_in_languages_the_person_reads():
     listed = [source("apple-zh", "apple.com"), source("apple-de", "apple.com", "de"), source("apple-fr", "apple.com", "fr")]
-    prior = {row["source"].key: row["prior"] for row in weights.weigh(listed, {}, "zh", None, platforms={"apple.com"})}
+    prior = {row["source"].key: row["prior"] for row in weights.weigh(listed, {}, "zh", platforms={"apple.com"})}
     assert prior == {"apple-zh": 1 + weights.PLATFORM, "apple-de": weights.OTHER_LANG, "apple-fr": weights.OTHER_LANG}
 
 

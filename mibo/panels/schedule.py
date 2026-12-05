@@ -470,18 +470,18 @@ class Board:
         verdict = await standing(self._store().get(self.running), action, lang, ask, kept)
         if verdict is not None and verdict.checks.get("scope"):
             self.acted.append({"inside": verdict.checks["scope"] == "inside", "site": str(action.get("where") or ""),
-                               "kind": str(action.get("kind") or ""), "does": verdict.does,
+                               "does": verdict.does,
                                "to": " ".join(map(str, action.get("target") or []))})
         return verdict
 
     def _acted_line(self, task: dict) -> str:
-        """After a run, what the scope let through and what it stopped, where and which act; "" for none."""
+        """After a run, what the scope let through and what it stopped: where, the act as the reviewer read it (none
+        when code stopped it first) and to whom; "" for none."""
         lang = i18n.lang(self.ws.config())
 
         def listed(rows: list[dict]) -> str:
             return i18n.t("schedulechat.scopeSep", lang).join(dict.fromkeys(
-                " · ".join(p for p in (r["site"], r["does"] or i18n.t(f"schedulechat.acts.{r['kind']}", lang), r["to"])
-                           if p)
+                " · ".join(p for p in (r["site"], r["does"], r["to"]) if p)
                 for r in rows))
         done, beyond = [r for r in self.acted if r["inside"]], [r for r in self.acted if not r["inside"]]
         return " ".join(([i18n.t("schedulechat.scopeDone", lang, title=task["title"], acts=listed(done))] if done else [])

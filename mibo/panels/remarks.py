@@ -1,12 +1,12 @@
 """The remarks panel: the character now and then says a line of its own about
-what its person is doing ("Doing homework, huh? You're working hard.").
+what its person is doing ("Coding again? Hope the bugs behave today.").
 
 The lifespan starts `app.state.remarks.loop()`: every EVERY_S it reads what is
 in front (`activity.sense`, on this computer only) and, when `remarks.Pace`
-says a line is due and the character is neither asleep nor out, has one
-written. The pet is told at once, and `GET /api/remark/next` gives it the
-line once, to say in a bubble; the same line goes into the main chat through
-`workspace.remark`. What is in front comes from quiet's hook (activity.py).
+says a line is due and the character is neither asleep nor out, has the
+person's model write one (none without a model). The pet is told at once, and
+`GET /api/remark/next` gives it the line once, to say in a bubble; the same
+line goes into the main chat through `workspace.remark`. What is in front comes from quiet's hook (activity.py).
 `GET/POST /api/remarks/settings` is the switch, the programs never looked at, and whether fewer lines are said.
 """
 from __future__ import annotations
@@ -100,6 +100,10 @@ class Remarks:
         # How the person asked to be treated holds for the pet's lines too.
         manner = await asyncio.to_thread(profile.manner_rule, runtime)
         text = await remarks.write(self.ws.home, values, due, now, manner)
+        if not text:
+            # No model, or it failed: this line is let go, not asked for again at every tick.
+            self.pace.done(due["kind"])
+            return
         # Into the main chat first; while a reply is under way there it says False, and the line waits a tick.
         if not await self.ws.remark(text):
             return

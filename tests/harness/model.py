@@ -22,7 +22,8 @@ reasoning and the words in two pieces each, a call's arguments in two (an object
 usage when `stream_options` asks for it, and [DONE].
 
 Inner calls go to their own scripts by purpose, recognised from the constant each module sends first
-(review.POLICY, answered.SYSTEM, pagejudge.SYSTEM, consolidate's prompt, ingestion's vision prompt), or the
+(review.POLICY, answered.SYSTEM, pagejudge.SYSTEM, consolidate's prompt, ingestion's vision prompt, the
+finds' reading and labelling: foryou._ASK, labels.LEAD), or the
 chat's checkpoint request by the constant it asks with last (context.COMPACT), never from prose. A request
 with max_tokens 1 is the endpoint probe a character makes when it starts, answered "ok" unless the test
 scripts "probe". Every request is recorded, with its key apart from its headers (None when none was sent).
@@ -50,7 +51,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from harness.vendors import FAMILIES
-from mibo import answered, consolidate, context, ingestion, review
+from mibo import answered, consolidate, context, foryou, ingestion, labels, review
 from mibo.web import inbox, pagejudge
 
 MODEL = "scripted"
@@ -63,6 +64,8 @@ SYSTEM_OF = {
     "tidy": consolidate._TIDY_PROMPT,
     "vision": ingestion.ContentIngestion.VISION_READ_PROMPT,
     "inbox": inbox.DIGEST,
+    "keep": foryou._ASK,
+    "label": labels.LEAD,
 }
 PURPOSES = ("reply", "probe", "compact", *SYSTEM_OF)
 

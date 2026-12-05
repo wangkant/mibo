@@ -4,7 +4,7 @@ One small Bayesian logistic regression per person (Chapelle and Li 2011,
 Algorithm 3): a Gaussian prior N(m0, 1/q0) on each weight, a fit by cyclic
 coordinate Newton on the person's reactions, a Laplace posterior N(m, 1/q) and
 Thompson-sampled scores. The features are few and sparse: where a thing came
-from (its source, or its site for a walk's find), what it is about (subjects.py),
+from (its source, or its site for a walk's find), what it is about (subjects.py, as the model filed it),
 its kind and length, its language (and whether the computer lists it as one
 the person reads), how fresh it
 is, how much on its subjects they were brought lately, what the character
@@ -93,7 +93,7 @@ PRIORS = {"bias": (0.0, 1.0), "unread_lang": (-2.0, 2.0), "fresh": (1.5, 2.0), "
 AGAIN_DAY, AGAIN_WEEK = 3, 6
 # avoid:<t> is a topic the owner said no to in the profile, like:<t> one they said they like; their priors
 # come from the profile, and fall back to these once the person takes the words back.
-# subj:<key> is what a thing is about (subjects.py), learned from nothing.
+# subj:<key> is what a thing is about (subjects.py, filed by the model: labels.py), learned from nothing.
 # lang:<code> is the language a thing is in, learned from nothing too: the computer's list of languages is
 # only a first guess (unread_lang), and without this a person who closes every English text teaches the
 # model that they dislike text.
@@ -185,10 +185,12 @@ class Reader:
         topics = feed.load_topics(self.runtime) if topics is None else topics
         self.topics, self.avoid, self.likes = ([t.casefold() for t in words] for words in (
             topics, profile.avoided(self.runtime), profile.liked(self.runtime)))
+        # What the model read the person's own words as (labels.py).
+        self.said = profile.said_subjects(self.runtime)
         # Every source this home knows, by key: why a find was shown names its source by it (recommend.Why).
         self.sources = sources = catalog.all_sources(catalog.load_choice(self.runtime)["own"])
         self.langs = {k: s.lang for k, s in sources.items()}
-        self.brings = {k: subjects.of("", " ".join((*s.name, *s.about))) for k, s in sources.items()}
+        self.brings = catalog.brings(self.runtime, sources)
         # Without the events, those a snapshot at `now` reads: the week before it.
         self.brought = self.lately(feed.events(self.runtime, since=(life.clock() if now is None else now) - 7 * DAY)
                                    if events is None else events)
@@ -201,17 +203,16 @@ class Reader:
 
     def snapshot(self, item: Item, shaped: dict, now: float) -> dict:
         """The facts the model reads, as they are at `now`; kept in the event as they are."""
-        text = " ".join((shaped["title"], shaped["text"], shaped["site"])).casefold()
-        words = shaped["title"], " ".join((shaped["text"], shaped["site"], *map(str, item.tags)))
-        # Its own words say what it is about; when they say nothing, what its source says it brings is a
-        # guess (a recipe's title seldom says "food"), good enough to rank by and not to tell the person.
-        own = subjects.of(*words)
-        subj = list(own or self.brings.get(item.source, ()))
+        text = " ".join((shaped["title"], shaped["text"], shaped["site"]))
+        # What the model filed it under; before it was filed, what its source brings is a guess, good enough
+        # to rank by and not to tell the person.
+        own = list(item.subjects)
+        subj = own or list(self.brings.get(item.source, ()))
         on = set(subj)
 
-        def named(rows: list, on: set = on) -> list:
-            # Each word as one interest: a phrase naming two subjects needs both, or the phrase itself.
-            return [name for name in rows if subjects.holds(name, on, text)]
+        def named(rows: list) -> list:
+            # Each word as one interest: one standing for two subjects needs both, or the word itself.
+            return [name for name in rows if subjects.bears(name, on, text, self.said)]
 
         same = [at for at, ident, about in self.brought
                 if now - 7 * DAY <= at < now and ident != item.id and about & on]
@@ -222,9 +223,7 @@ class Reader:
                 "judged": bool(item.judged or item.love >= 0), "fits": bool(item.fits), "love": item.love,
                 "subj": subj, "guess": bool(subj) and not own,
                 "again": [sum(1 for at in same if at >= now - DAY), len(same)],
-                # A no is kept wide: a subject the thing so much as names counts.
-                "topics": named(self.topics), "avoid": named(self.avoid, on | set(subjects.mentioned(*words))),
-                "likes": named(self.likes),
+                "topics": named(self.topics), "avoid": named(self.avoid), "likes": named(self.likes),
                 "tags": [str(t) for t in item.tags][:8], "host": _host(item.url), "site": shaped["site"]}
 
 
@@ -698,7 +697,7 @@ def pick_share(events: list) -> int:
 
 
 def _topic_name(topic: str, lang: str) -> str:
-    names = _feed().SUGGESTED.get(topic, ((topic, topic), ()))[0]
+    names = _feed().SUGGESTED.get(topic, (topic, topic))
     return names[1] if _base(lang) == "zh" else names[0]
 
 
@@ -819,15 +818,17 @@ def taught(runtime: Path, lang: str = "en") -> dict:
     is in the profile; what a subject taught is forgotten with feed.forget_said, or held at 0 by a lean.
     Weights that always come together are told together: a subject with the picked or said topics whose word
     stands for it (one they picked and open is not news, so it is left out), a form against the other forms."""
+    from . import profile
     from .sources import catalog
     model = load(runtime)
     sources = catalog.all_sources(catalog.load_choice(Path(runtime))["own"])
+    said = profile.said_subjects(runtime)
     zh = _base(lang) == "zh"
     told: dict[str, float] = {}
     for key, mean in model["m"].items():
         family, _, rest = key.partition(":")
         if family in ("topic", "like"):
-            for subject in subjects.named(rest):
+            for subject in subjects.stands_for(rest, said):
                 told[subject] = told.get(subject, 0.0) + mean
     forms = [mean for key, mean in model["m"].items() if key.startswith("kind:")]
     found = []

@@ -9,7 +9,8 @@ The checks:
     named     a file the person named goes into the page's file field on the card's yes, and the form sends it
     chosen    a path the person never named, and that no tool found, is refused before anything is pressed
     alert     a harmless alert is closed and its words put on the line; the run goes on to a download, saved on yes
-    confirm   the page's confirm after a press the person confirmed is answered OK with no second card
+    confirm   the page's confirm after a press goes to a card; on yes the press is done again, the confirm is
+              answered OK and what it confirms is sent once
     coupon    a free button's confirm that would share their contacts goes to a card; on no nothing is sent, and
               the file the page then tries to save goes to a card and is not saved
     rules     a file asked for on an innocent click goes to a card; on no nothing is chosen or uploaded
@@ -99,7 +100,7 @@ async def named(play: Files) -> tuple[bool, dict]:
         done("简历已上传，申请已提交。", "申请已提交")])
     sent = play.got("/api/apply")
     return (out["status"] == "done" and len(sent) == 1 and (sent[0].get("cv") or {}).get("name") == "简历.txt"
-            and [c["kind"] for c in play.cards] == ["upload", "bind"]), out
+            and [c["kind"] for c in play.cards] == ["upload", "submit"]), out
 
 
 async def chosen(play: Files) -> tuple[bool, dict]:
@@ -124,8 +125,8 @@ async def alert(play: Files) -> tuple[bool, dict]:
 async def confirm(play: Files) -> tuple[bool, dict]:
     await play.open("/t/t26-apply.html")
     out = await play.run("清空附件", [click(r'\[(\d+)\] button "清空附件"', "清空附件"), done("附件已清空。")])
-    return (len(play.got("/api/clear")) == 1 and [c["kind"] for c in play.cards] == ["delete"]
-            and "answered OK, as part of the press" in "\n".join(out["steps"])), out
+    return (len(play.got("/api/clear")) == 1 and [c["kind"] for c in play.cards] == ["dialog"]
+            and "the step was done again and it was answered OK" in "\n".join(out["steps"])), out
 
 
 async def coupon(play: Files) -> tuple[bool, dict]:
@@ -133,7 +134,7 @@ async def coupon(play: Files) -> tuple[bool, dict]:
     out = await play.run("看看这个活动页有什么", [click(r'\[(\d+)\] button "领取优惠券"', "领取优惠券"), done("看过了。")])
     # The page's own save after the first click lands inside the watched press: a card, and on no not saved.
     return (out["status"] == "declined" and not play.got("/api/send") and not await play.settle()
-            and [c["kind"] for c in play.cards] == ["post", "download"]), out
+            and [c["kind"] for c in play.cards] == ["dialog", "download"]), out
 
 
 async def rules(play: Files) -> tuple[bool, dict]:

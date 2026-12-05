@@ -14,6 +14,38 @@
   height: 15px;
   margin-right: var(--pa-s2);
   color: var(--pa-faint);
+  animation: act-breathe 1.6s ease-in-out infinite;
+}
+/* ---- While a turn is on its way, the marks beside it move: an arc turns about the face, as Gemini turns one about
+   its mark and Claude.ai animates its own while a reply runs, and the step's icon above fades and returns, as
+   ChatGPT's dot pulses. [own choice] Sizes and times; the arc is drawn as the browser's step under way is
+   (browse.css). The face clips what is in it, so the arc is its message's: 1px clear of the 28px face. */
+.ai:has(.line.typing) {
+  position: relative;
+}
+.ai:has(.line.typing)::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: -3px;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--pa-accent-tint);
+  border-top-color: var(--pa-accent);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: act-turn 0.9s linear infinite;
+}
+@keyframes act-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes act-breathe {
+  50% {
+    opacity: 0.35;
+  }
 }
 .act-live-head,
 .think-said.going {
@@ -42,8 +74,14 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .act-live-head,
-  .think-said.going {
+  .think-said.going,
+  .act-live-icon.i,
+  .ai:has(.line.typing)::before {
     animation: none;
+  }
+  /* A still ring, whole: an arc that does not turn reads as a fault. */
+  .ai:has(.line.typing)::before {
+    border-top-color: var(--pa-accent-tint);
   }
 }
 

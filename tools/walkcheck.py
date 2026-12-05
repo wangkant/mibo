@@ -8,7 +8,7 @@ The home is a scratch one (tools/scratchhome.py); <file> gives LLM_API_KEY and L
 process's environment only and never printed. The walks run in this process through
 roam.Roam with the app's own agent, headless and signed out, as the service would walk them, only one
 after another instead of hours apart. --topics are written as the first run's topics before the first
-walk. "Bears on" is the feed's own topic matcher (feed.topic_matcher) over title, excerpt and site, so
+walk. "Bears on" is the feed's own reading (feed.topics_on: the model's subjects, or the word itself), so
 it counts what the ranking can see, not what a reader would judge; the titles are printed for that.
 """
 from __future__ import annotations
@@ -44,7 +44,7 @@ def main() -> None:
 
 
 async def walks(home: Path, count: int, topics: list[str], out: Path | None) -> None:
-    from mibo import roam, usage
+    from mibo import profile, roam, usage
     from mibo.agent import Agent
     from mibo.panels import feed
     from mibo.paths import runtime_dir
@@ -67,7 +67,7 @@ async def walks(home: Path, count: int, topics: list[str], out: Path | None) -> 
     walker = roam.Roam(agent, home=home, runtime=runtime)
     walker.settings.roam_site_pages_a_day = 60
     named = roam.interests(runtime)
-    matchers = {t: feed.topic_matcher([t]) for t in named}
+    said = profile.said_subjects(runtime)
     read_counts: list[int] = []
     choose = walker._choose
 
@@ -91,13 +91,10 @@ async def walks(home: Path, count: int, topics: list[str], out: Path | None) -> 
             kept = await walker.walk()
             walker._plan = plan
             new = [i for i in walker.library.items() if i.id not in ids]
-            bearing = {t: sum(1 for i in new if m and m.search(" ".join((i.title, i.description[:300], i.site)).casefold()))
-                       for t, m in matchers.items()}
+            bearing = {t: sum(1 for i in new if feed.topics_on([t], i, said)) for t in named}
             spent = calls[before:]
             row = {"walk": n + 1, "words": words[0] if words else "", "read": read_counts[-1] if read_counts else 0,
-                   "kept": kept, "bearing": sum(1 for i in new if any(
-                       m and m.search(" ".join((i.title, i.description[:300], i.site)).casefold())
-                       for m in matchers.values())),
+                   "kept": kept, "bearing": sum(1 for i in new if feed.topics_on(named, i, said)),
                    "by_interest": bearing, "seconds": round(time.time() - started),
                    "calls": {p: sum(1 for c in spent if c["purpose"] == p) for p in {c["purpose"] for c in spent}},
                    "tokens_in": sum(c["in"] for c in spent), "tokens_out": sum(c["out"] for c in spent),

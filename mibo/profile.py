@@ -448,6 +448,35 @@ def walk_topics(runtime: Path) -> list[str]:
     return [w for w in dict.fromkeys(words) if not unwanted(runtime, w)]
 
 
+def said_words(runtime: Path) -> list[str]:
+    """The person's own words for what they like or do not want, as subjects.plain spells them: the topics they
+    typed on the first run, the likes and the topics they said no to in the chat, the walk words; none that is a
+    subject's own name. What the model reads into subjects (labels.py)."""
+    from . import subjects
+    from .panels import feed
+    known = load(runtime, False)
+    words = [*feed.load_topics(runtime), *(x["topic"] for x in known["likes"]),
+             *(r.get("topic") for r in known["rules"] if r.get("kind") == "topic"), *known["walk_words"]]
+    return [w for w in dict.fromkeys(subjects.plain(w) for w in words) if w and not subjects.catalogued(w)]
+
+
+def said_subjects(runtime: Path) -> dict[str, list[str]]:
+    """{word: subject keys} the model read the person's words as (labels.py), for the words they still hold to."""
+    saved = _state(runtime).get("said_subj")
+    words = set(said_words(runtime))
+    return {w: list(keys) for w, keys in saved.items() if w in words} if isinstance(saved, dict) else {}
+
+
+def read_words(runtime: Path, found: dict[str, list[str]]) -> None:
+    """Keep what the model read words as, beside the words: those no longer held to go with it."""
+    from . import subjects
+    state = _state(runtime)
+    words = set(said_words(runtime))
+    known = {**said_subjects(runtime), **found}
+    state["said_subj"] = {w: subjects.clean(keys) for w, keys in known.items() if w in words}
+    _save(runtime, state)
+
+
 def _matcher(tokens: list[str]) -> re.Pattern | None:
     from .panels import feed
     words = {w for w in (" ".join(str(t or "").split()).casefold() for t in tokens) if len(w) >= 2}
@@ -502,6 +531,9 @@ def forget(runtime: Path, tokens: list[str]) -> list[str]:
     words = [str(w) for w in state.get("walk_words") or []]
     gone.extend(w for w in words if hit(w))
     state["walk_words"] = [w for w in words if not hit(w)]
+    read = state.get("said_subj") if isinstance(state.get("said_subj"), dict) else {}
+    gone.extend(w for w in read if hit(w))
+    state["said_subj"] = {w: keys for w, keys in read.items() if not hit(w)}
     for field in ("owner", "character_learned", "free_text"):
         if state.get(field):
             state[field] = sentences(state[field])
@@ -554,7 +586,7 @@ def configured(values: dict) -> bool:
 
 
 def count(runtime: Path, kind: str, prompt: int, answer: int, now: float) -> None:
-    """One call of `kind` ("judge", "profile", "pick" or "say") and its tokens, in this month's row."""
+    """One call of `kind` ("judge", "profile", "pick", "say", "label" or "keep") and its tokens, in this month's row."""
     path = Path(runtime) / CALLS_FILE
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))

@@ -77,7 +77,7 @@ APP = ("app", *VARIANTS)
 T0 = datetime(2026, 11, 19).timestamp()
 NEW_SHARE, ROUND_HOURS = 0.25, (8, 12, 16, 20)
 TELL_S = life.TELL_DAYS * DAY
-TYPING = {"coding", "writing", "homework", "spreadsheet", "chatting"}
+TYPING = {"coding", "writing", "spreadsheet", "chatting"}
 CHAT_HOUR = 21.25
 
 ALPHA, HALF, UNREAD = taste.ALPHA, taste.HALF_DAYS, situation.UNREAD_LANG

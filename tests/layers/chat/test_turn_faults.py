@@ -115,7 +115,7 @@ def test_a_scheduled_run_that_acted_and_failed_is_said_as_not_run_again(app, mon
     board, failed = app.workspace.schedule, Board._failed
 
     async def acted(self, *args):
-        self.acted.append({"inside": True, "site": "example.com", "kind": "post", "to": ""})
+        self.acted.append({"inside": True, "site": "example.com", "does": "posted an update", "to": ""})
         await failed(self, *args)
     monkeypatch.setattr(Board, "_failed", acted)
     (task,) = app.post("/api/schedule", {"action": "create", "fields": {

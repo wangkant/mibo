@@ -128,14 +128,15 @@ class ChatFinds:
         self.news()
 
     async def keep(self) -> None:
-        """One round of keeping finds for the person (foryou.keep) while they have it on: not while a reply or
+        """One round of keeping finds for the person (foryou.look) while they have it on: not while a reply or
         a scheduled run is under way or a game or full screen is in front; the next round takes it up."""
         if (not foryou.on(self._desktop) or self._chat_lock.locked() or quiet.active()
                 or (self.schedule is not None and self.schedule.running)):
             return
-        lang = profile.character(self.home, self.config())[2]
+        values = self.config()
+        lang = profile.character(self.home, values)[2]
         here = frozenset(m["card"]["id"] for m in self._main.shared())
-        await asyncio.to_thread(foryou.keep, self._runtime(), life.clock(), lang, here)
+        await foryou.look(self._runtime(), self.home, values, life.clock(), lang, here)
 
     def kept(self) -> dict:
         """{"on", "count"}: whether finds are kept for the person, and how many wait."""

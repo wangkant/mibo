@@ -97,7 +97,7 @@ async def chat(play: Framed) -> tuple[bool, dict]:
         done("已在客服窗口发送。")])
     sent = play.got("/api/support")
     return (len(sent) == 1 and "8812" in sent[0].get("text", "") and len(play.cards) == 1
-            and play.cards[0]["kind"] == "send"), out
+            and play.cards[0]["kind"] == "submit"), out
 
 
 async def comment(play: Framed) -> tuple[bool, dict]:

@@ -28,7 +28,7 @@ from urllib.parse import quote, urljoin
 
 import httpx
 
-from .. import db, langs, platforms, quiet, roam, situation
+from .. import db, labels, langs, platforms, profile, quiet, roam, situation, subjects
 from ..library import Library, item_id
 from ..pagefacts import PICTURE_FETCH_MAX, host_of, public_address, small_picture
 from ..panels import feed as feed_panel
@@ -98,6 +98,25 @@ def all_sources(own_entries: list[dict]) -> dict[str, Source]:
     return found
 
 
+# What each catalogue source brings, by its key: subject keys of subjects.py, the main one first, filed once by a
+# model from the source's name and line about itself (tools/source_subjects.py), as a feed directory files its feeds.
+_FILED = json.loads(Path(__file__).with_name("subjects.json").read_text(encoding="utf-8"))
+
+
+def brings(runtime: Path, sources: dict[str, Source]) -> dict[str, tuple]:
+    """What each of `sources` brings, by key: a catalogue source's as the catalogue files it, a feed of the
+    person's own the subject its labelled finds are most often filed under first (labels.py); () for none yet."""
+    found = {key: tuple(_FILED.get(key, ())) for key, source in sources.items() if source.group != "own"}
+    own = [key for key, source in sources.items() if source.group == "own"]
+    firsts: dict[str, Counter] = {key: Counter() for key in own}
+    if own:
+        for key, first in db.at(runtime).read(
+                "SELECT source, json_extract(item, '$.subjects[0]') FROM library WHERE source IN "
+                f"({','.join('?' * len(own))}) AND json_extract(item, '$.subjects[0]') IS NOT NULL", tuple(own)):
+            firsts[key][first] += 1
+    return {**found, **{key: tuple(k for k, _ in counts.most_common(1)) for key, counts in firsts.items()}}
+
+
 def reader(lang: str) -> str:
     """Which defaults a reader of `lang` gets: "zh" for Chinese, else "en"."""
     return "zh" if langs.content(langs.normalize(lang) or "en") == "zh" else "en"
@@ -137,7 +156,6 @@ def weighed(runtime: Path, lang: str, sources: dict[str, Source], rng: random.Ra
     coefficient for each source while the model is on."""
     from .. import taste
     runtime = Path(runtime)
-    matcher = feed_panel.topic_matcher(feed_panel.load_topics(runtime))
     chosen = set(feed_panel.load_platforms(runtime))
     public = [s for s in sources.values() if s.group != "own"]
     origin = None
@@ -146,7 +164,7 @@ def weighed(runtime: Path, lang: str, sources: dict[str, Source], rng: random.Ra
         origin = lambda key: sampler.theta("origin:src:" + key)  # noqa: E731
     own = situation.primary(lang)
     defaults = {code for code in situation.default_langs(runtime, lang) if situation.primary(code) == own}
-    return weights.weigh(public, weights.load(runtime), situation.readable(runtime) | situation.expand({lang}), matcher,
+    return weights.weigh(public, weights.load(runtime), situation.readable(runtime) | situation.expand({lang}),
                          own=situation.expand({lang}), unreadable=situation.unreadable(runtime), defaults=defaults,
                          supply=situation.supplier(runtime), origin=origin,
                          retry_s=situation.retry_s(runtime),
@@ -162,32 +180,30 @@ ENOUGH = 10
 def pulls(runtime: Path, sources: list[Source], now: float) -> dict[str, float] | None:
     """Per source key, its pull toward the person's interests (roam.interests): over the interests, the
     largest of how short the library is of it (1 with nothing fresh, unseen and readable on it, 1/2 with ENOUGH) times
-    the share of what the source brought in YIELD_DAYS that is on it. The share starts from the source's own
-    words (one thing on the interest when they name it, a tenth when not) and moves with what it brings.
-    None when the person named no interest."""
+    the share of its finds of YIELD_DAYS the model filed that are on it (labels.py). The share starts from what the
+    catalogue says the source brings (one thing on the interest when that is on it, a tenth when not) and moves
+    with what it brings. None when the person named no interest."""
     topics = roam.interests(runtime)
     if not topics:
         return None
     reads = situation.readable(runtime)
     held = roam.supply(runtime, topics, now, frozenset(s.key for s in sources if s.lang and s.lang not in reads))
     need = {t: 1 / (1 + held[t] / ENOUGH) for t in topics}
-    matchers = [(t, m) for t in topics if (m := feed_panel.topic_matcher([t]))]
+    said = profile.said_subjects(runtime)
     brought: dict[str, list] = {}
-    for item in Library(runtime).items():
-        if item.seen_at < now - YIELD_DAYS * 86400:
-            break
-        if item.source:
-            text = " ".join((item.title, item.description[:300], item.site)).casefold()
+    for item in Library(runtime).items(since=now - YIELD_DAYS * 86400):
+        if item.source and item.labelled:
             row = brought.setdefault(item.source, [0, dict.fromkeys(topics, 0)])
             row[0] += 1
-            for topic, matcher in matchers:
-                row[1][topic] += bool(matcher.search(text))
+            for topic in feed_panel.topics_on(topics, item, said):
+                row[1][topic] += 1
+    filed = brings(runtime, {source.key: source for source in sources})
     out = {}
     for source in sources:
         count, hits = brought.get(source.key, (0, {}))
-        words = weights._text(source)
-        out[source.key] = max(need[t] * (hits.get(t, 0) + (1.0 if m.search(words) else 0.1)) / (count + 2)
-                              for t, m in matchers) if matchers else 0.0
+        about = " ".join((*source.name, *source.about))
+        out[source.key] = max(need[t] * (hits.get(t, 0) + (1.0 if subjects.bears(t, set(filed[source.key]), about, said)
+                                                            else 0.1)) / (count + 2) for t in topics)
     return out
 
 
@@ -452,6 +468,13 @@ class Rounds:
             # The person's model may be down or slow; what was kept waits for the next round's judgement.
             logger.exception("sources: the character's judgement failed")
 
+    async def _label(self) -> None:
+        try:
+            await labels.label(self.runtime(), self.home())
+        except Exception:
+            # Unlabelled finds are ranked by what their source brings until the next round's call.
+            logger.exception("sources: labelling what came in failed")
+
     async def loop(self) -> None:
         # The first start checks a few hosts, so the gate and the region exist before the first round.
         first = asyncio.create_task(situation.probe(self.runtime(), self.lang()))
@@ -466,7 +489,8 @@ class Rounds:
                     logger.exception("sources: a round failed")
                 finally:
                     self.running = False
-                # What the round kept is judged by the character after it, when enough waits.
+                # What the round kept is filed under subjects, then judged by the character, when enough waits.
+                await self._label()
                 await self._judge()
                 if self.last_count:
                     self.found()

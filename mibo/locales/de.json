@@ -953,11 +953,6 @@
     "askText": "Bitte erledigen Sie Folgendes: {what}",
     "offerScope": "Jedes Mal",
     "scopeRule": "Was im Rahmen liegt, geschieht ohne Rückfrage; was eine Seite oder Nachricht darüber hinaus verlangt, geschieht nicht und wird im Chat gemeldet; Zahlungen, Löschungen und andere folgenreiche Schritte sowie Passwörter bestätigen Sie weiterhin jedes Mal selbst.",
-    "acts": {
-      "submit": "Absenden",
-      "upload": "Hochladen",
-      "outward": "Handlung nach außen"
-    },
     "scopeSep": "; ",
     "scopeDone": "Geplante Aufgabe „{title}“ wie eingerichtet ausgeführt: {acts}.",
     "scopeBeyond": "Außerhalb des festgelegten Rahmens, nicht ausgeführt: {acts}.",
@@ -1397,7 +1392,7 @@
   },
   "setup_privacy": {
     "remarksTitle": "Die Figur bemerkt, was Sie gerade tun",
-    "remarksText": "Sie liest das Programm und den Fenstertitel im Vordergrund, nur auf diesem Computer; an das Modell geht nur die Art der Tätigkeit (Hausaufgaben, Code, ein Video…). Solange das Mikrofon an ist, bleibt sie still.",
+    "remarksText": "Sie erkennt das Programm im Vordergrund, nur auf diesem Computer, und liest nicht, was das Fenster zeigt; an das Modell geht nur die Art der Tätigkeit (Code, ein Video, ein Spiel…). Solange Mikrofon oder Kamera an sind, bleibt sie still.",
     "fewerTitle": "Weniger eigene Nachrichten",
     "fewerText": "Wenn aktiviert, meldet sich die Figur nur halb so oft von sich aus. Wird eingeschaltet, wenn Sie im Chat um weniger Nachrichten bitten; hier können Sie es wieder ausschalten.",
     "ignoreFold_zero": "Programme, die sie nie ansieht",
@@ -1406,7 +1401,7 @@
     "ignoreAdd": "Programm hinzufügen",
     "ignoreRemove": "{name} entfernen",
     "ignoreAsk": "{name} entfernen?",
-    "ignoreAskText": "Nach dem Entfernen liest die Figur die Fenstertitel dieses Programms.",
+    "ignoreAskText": "Nach dem Entfernen bemerkt die Figur, wenn dieses Programm im Vordergrund ist.",
     "remove": "Entfernen",
     "browsingTitle": "Die Figur darf nutzen, was Sie im Browser der App lesen",
     "browsingText": "Wenn die Figur sie nutzt, können Seitentitel und Text an den Modelldienst gesendet werden; Passwörter und Anmeldedaten nie. Anmeldeseiten, Zahlungsseiten und im privaten Modus gelesene Seiten werden nicht gespeichert.",

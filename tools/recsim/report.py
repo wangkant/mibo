@@ -101,7 +101,7 @@ def per_person(run: dict, items: dict, labels: dict, days: int) -> dict:
     return out
 
 
-WORK_KINDS = ("coding", "writing", "reading", "studying", "designing", "spreadsheet", "homework")
+WORK_KINDS = ("coding", "writing", "reading", "studying", "designing", "spreadsheet")
 
 
 def measures(results: list[dict], items: dict, labels: dict, days: int) -> dict:

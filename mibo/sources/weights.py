@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import math
 import random
-import re
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -39,9 +38,8 @@ OTHER_LANG = 0.05
 # defaults, 3 others drawn by weight and 3 explored.
 DEFAULT = 30.0
 DEFAULT_HALF = 40
-# Added when a source's group, name or line about it names a topic the person chose; with `topical`, this
-# many times its pull instead (the share of what it brought that is on an interest the library holds little of).
-TOPIC = 3.0
+# This many times a source's pull toward the person's interests (`topical`: the share of what it brings that is on
+# an interest the library holds little of).
 PULL = 40.0
 # Added for the sources of a platform the person chose, shared among them: a platform with many lists is not
 # drawn more for it than one with a single list. About the language defaults' weight, so a chosen platform has
@@ -151,11 +149,7 @@ def learned(row: dict | None) -> float:
 
 # --------------------------------------------------------------------------- weights --
 
-def _text(source) -> str:
-    return " ".join((source.group, *source.name, *source.about)).casefold()
-
-
-def weigh(sources: list, state: dict[str, dict], reader: str | set[str], matcher: re.Pattern | None, *,
+def weigh(sources: list, state: dict[str, dict], reader: str | set[str], *,
           unreadable: set[str] = frozenset(), defaults: set[str] | None = None, supply: Callable | None = None,
           origin: Callable[[str], float] | None = None, retry_s: float = RETRY_S,
           now: float | None = None, topical: dict[str, float] | None = None,
@@ -163,8 +157,8 @@ def weigh(sources: list, state: dict[str, dict], reader: str | set[str], matcher
     """Each source's gate, prior, learned exponent and weight, highest weight first.
 
     w = G * prior * exp(supply(s) + theta) * HIDE^hides * FAILED^min(fails, FAILS_MAX), with
-    prior = L * (1 + default * is_default + TOPIC * on_topic + chosen), or with `topical` (source key -> pull,
-    0-1) L * (1 + default * is_default + PULL * pull + chosen), chosen being PLATFORM over the number of sources
+    prior = L * (1 + default * is_default + PULL * pull + chosen), pull being `topical`'s (source key -> 0-1, none
+    without interests), chosen being PLATFORM over the number of sources
     on the source's platform that the person reads when it is one of `platforms`, else 0. G is 0 for a blocked
     source not yet due a retry; L is 1 for the person's own language (`own`, all they read when None), READ_TOO
     for another language they read, 0 for one they said they cannot, OTHER_LANG otherwise;
@@ -189,8 +183,7 @@ def weigh(sources: list, state: dict[str, dict], reader: str | set[str], matcher
         gate = 1.0 if open_to(row, now, retry_s) else 0.0
         lang = (1.0 if source.lang in own or not source.lang else READ_TOO if source.lang in readable
                 else 0.0 if source.lang in unreadable else OTHER_LANG)
-        topic = (PULL * topical.get(source.key, 0.0) if topical is not None
-                 else TOPIC * bool(matcher and matcher.search(_text(source))))
+        topic = PULL * topical.get(source.key, 0.0) if topical else 0.0
         chosen = PLATFORM / lists[source.platform] if chosen_by(source) else 0.0
         prior = lang * (1 + default * (source.default in defaults or source.default == "all") + topic + chosen)
         exponent = origin(source.key) if origin else math.log(2) * learned(row)

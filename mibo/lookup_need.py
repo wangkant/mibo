@@ -38,22 +38,6 @@ def written_calls(content: str, offered: set) -> list[dict]:
     return calls[:3]
 
 
-# Chat filler that a search engine does not need.
-_FILLER = re.compile(
-    r"帮我|幫我|请问|請問|麻烦|麻煩|你知道|知道吗|搜一下|搜搜|查一下|查查|看看|一下|吗|嗎|呢|呀|啊|吧|了没|了沒|"
-    r"\b(?:please|can you|could you|tell me|do you know|search for|look up|google)\b|[?？!！。，,~]", re.I)
-
-
-def simpler(query: str) -> str:
-    """Other words for a second search when the first found nothing: the query without chat filler,
-    else without its years; "" when nothing is left to change."""
-    for step in (lambda q: _FILLER.sub(" ", q), lambda q: re.sub(r"(?<!\d)20\d\d(?:[年/.-]\d{1,2}(?:月(?:\d{1,2}日?)?|[/.-]\d{1,2})?|年)?(?!\d)", " ", q)):
-        other = " ".join(step(query).split())
-        if other and other != " ".join(query.split()):
-            return other
-    return ""
-
-
 def after_search(found: bool, queries: list[str]) -> str:
     """The app's note under a search's results, outside their fence."""
     if not found:

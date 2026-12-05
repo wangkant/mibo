@@ -90,6 +90,9 @@ def own_pages(window, origin: str, open_link: Callable[[str], None]) -> None:
         # it off the page never hears of a drop, and no file can be dragged onto a chat.
         form.browser.webview.AllowExternalDrop = True
         core = form.browser.webview.CoreWebView2
+        # A link's address shown in the bottom left on hover is a browser's, and on an app's page it covers the
+        # page's own corner: off, as CoreWebView2Settings.IsStatusBarEnabled lets a host that is not a browser.
+        core.Settings.IsStatusBarEnabled = False
         core.NavigationStarting += on_navigation
         # pywebview's own handler gives any address at all to the system.
         core.NewWindowRequested -= form.browser.on_new_window_request

@@ -85,7 +85,9 @@ def test_helpers_that_only_read_run_side_by_side_and_others_one_after_another(ap
     if reads_only:
         assert all(set(_named(body)) <= {"web_search", "read_page", "pages_they_read", "search_past_chats", "look",
                                          "read_file", "list_files", "search_files"} for body in helpers)
-    assert [step["what"] for step in done.trace if step["tool"] == "helper"] == ["东京", "大阪"]
+    helped = [step["what"] for step in done.trace if step["tool"] == "helper"]
+    # Helpers side by side are traced as each ends; one after another, in the model's order.
+    assert (sorted(helped) if reads_only else helped) == ["东京", "大阪"]
 
 
 def test_a_helpers_step_that_needs_their_yes_is_asked_in_the_chat_and_a_no_holds_for_the_turn(app, turn, folder):

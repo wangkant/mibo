@@ -323,21 +323,16 @@ class WebSearch:
             if not query:
                 return _fence_search_results("(no query given)")
             lookups.doing("search", query)
+            # Nothing found: the note below has the model search again in other words of its own choosing, as
+            # a ReAct loop reformulates a query, rather than the app cutting words from it.
             rows = await self._search_rows(query, _ROWS_A_SEARCH)
-            tried = [query]
-            if not rows and lookup_need.simpler(query):
-                # Nothing found: once more with other words.
-                query = lookup_need.simpler(query)
-                tried.append(query)
-                lookups.doing("search", query)
-                rows = await self._search_rows(query, _ROWS_A_SEARCH)
             logger.info("[Agent] web_search (%d-char query) -> %d results", len(query), len(rows))
             for row in rows[:2]:
                 lookups.source(row["title"], row["url"], read=False)
             return _fence_search_results(
                 f"Results for: {query}\n" + ("\n".join(f"- {r['title']} ({r['url']})\n  {r['snippet']}"
                                                          for r in rows) or "(nothing found)")) + lookup_need.after_search(
-                bool(rows), tried) + ("" if rows else mcp_offer.elsewhere("Nothing was found on the web."))
+                bool(rows), [query]) + ("" if rows else mcp_offer.elsewhere("Nothing was found on the web."))
         if name == "read_page":
             url = str(args.get("url") or "").strip()
             lookups.doing("read", site_name(url) if url.startswith(("http://", "https://")) else url[:80])

@@ -1,7 +1,8 @@
 """A question a step waits on, in the chat (chat.js, chatthread.js, cardwait.py): the app's question is the
 character's message and the person's answer is their own message, in order, as the chat keeps them. An ordinary
 question has no card and no button: what the person types decides it, a plain yes runs the step and anything else is
-a no that is then answered as the ordinary message it is. A very important step (cardwait.ALONE) is one card in the
+a no that is then answered as the ordinary message it is; whether typed words are a yes is a model's reading
+(answered.py), scripted here. A very important step (cardwait.ALONE) is one card in the
 conversation, its act's button named in the app's words; a press or a typed yes answers it, and it stays answered."""
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ import json
 
 import pytest
 from harness.folders import Profile
-from harness.model import call, say
+from harness.model import call, reading, say
 from harness.page import measured
 
 from mibo import i18n
@@ -78,6 +79,7 @@ def _listed(model) -> bool:
 
 def test_a_typed_yes_is_the_persons_message_after_the_question_and_the_reply_follows(app, model, browser, desktop):
     model.script(call("list_files", path=str(desktop)), say("Here is what I found."))
+    model.script(reading(True), purpose="answer")
     page = _chat(browser, app)
     _type(page, "What is on my desktop?")
     question = page.page.locator(".chat-messages .line[data-ask]")
@@ -106,6 +108,7 @@ def test_a_typed_yes_is_the_persons_message_after_the_question_and_the_reply_fol
 
 def test_words_typed_while_a_question_waits_answer_it_and_are_not_queued(app, model, browser, desktop):
     model.script(call("list_files", path=str(desktop)), say("Here is what I found."))
+    model.script(reading(True), purpose="answer")
     page = _chat(browser, app)
     _type(page, "What is on my desktop?")
     page.page.locator(".chat-messages .line[data-ask]").wait_for()
@@ -125,6 +128,7 @@ def test_anything_else_typed_shows_as_their_message_leaves_the_step_undone_and_i
                                                                                          desktop):
     # The turn's reply after the declined step, then the reply to their words as a message of their own.
     model.script(call("list_files", path=str(desktop)), say("I did not look."), say("好的，我先不看。"))
+    model.script(reading(False), purpose="answer")
     page = _chat(browser, app)
     _type(page, "What is on my desktop?")
     page.page.locator(".chat-messages .line[data-ask]").wait_for()
@@ -188,6 +192,7 @@ def test_declining_a_card_leaves_the_step_undone(app, model, browser, notes):
 
 def test_a_typed_yes_answers_a_card_too(app, model, browser, notes):
     model.script(call("write_file", path="notes.txt", content="new\n", folder=str(notes.parent)), say("Rewritten."))
+    model.script(reading(True), purpose="answer")
     page = _chat(browser, app)
     _type(page, "Rewrite notes.txt")
     page.page.locator(".chat-messages .ask-card .pa-btn-primary").wait_for()

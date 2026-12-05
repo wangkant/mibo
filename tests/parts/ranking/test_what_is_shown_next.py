@@ -24,15 +24,19 @@ def shelf(tmp_path, monkeypatch):
 
 
 def stock(shelf: Shelf, each: int = 6) -> dict[str, list]:
-    """Things on three subjects from three sites each, found over the last few hours."""
+    """Things on three subjects from three sites each, found over the last few hours, labelled as the model's
+    labelling files them (labels.py)."""
     made = {"food": [], "sports": [], "tech": []}
     for n in range(each):
         made["food"].append(shelf.add(f"Braised pork recipe {n}", site=f"kitchen{n % 3}.example",
-                                      text="Slow cooking at home in a cast iron pot.", hours_ago=1 + n / 3))
+                                      text="Slow cooking at home in a cast iron pot.", hours_ago=1 + n / 3,
+                                      subjects=["food"]))
         made["sports"].append(shelf.add(f"Football match recap {n}", site=f"pitch{n % 3}.example",
-                                        text="Every goal of the night's football.", hours_ago=1 + n / 3))
+                                        text="Every goal of the night's football.", hours_ago=1 + n / 3,
+                                        subjects=["sports"]))
         made["tech"].append(shelf.add(f"New laptop review {n}", site=f"gadget{n % 3}.example",
-                                      text="A laptop and its battery, tested.", hours_ago=1 + n / 3))
+                                      text="A laptop and its battery, tested.", hours_ago=1 + n / 3,
+                                      subjects=["gadgets"]))
     return made
 
 

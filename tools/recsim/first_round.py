@@ -7,8 +7,9 @@ against no round at all, on recsim's twenty-four people and a synthetic fresh li
 
 The library: the sources a fresh install's two first rounds read for the person (catalog.weighed and
 weights.pick, once on the language's defaults and once after the ticks), PER things each, whose true subjects
-come from what the source says it brings (a hot list or a front page brings a broad mix); NAMED of the titles
-name their subject in subjects.py's words, the rest say nothing, so the app falls back on the source's guess.
+come from what the catalogue says the source brings (a hot list or a front page brings a broad mix); NAMED of the
+things are filed under their true subjects as the model files them (labels.py), the rest wait to be, so the app
+falls back on the source's guess.
 The person ticks what sim.py's arms tick, picks platforms from their form and interests in "plat", and answers
 each sample with a like at the chance of their `worth`, as sim.py draws a reaction. After the round the model is
 fitted (taste.train) and read:
@@ -82,13 +83,8 @@ SOURCES = {k: s for k, s in catalog.all_sources([]).items() if s.lang in ("zh", 
 # ------------------------------------------------------------------ library --
 
 
-def _words(app: str, zh: bool) -> list[str]:
-    words = [w for w in subjects.SUBJECTS[app][2] if len(w) > 1]
-    return [w for w in words if (not w.isascii()) == zh] or words
-
-
 def _brings(source) -> dict:
-    found = subjects.of("", " ".join((*source.name, *source.about)))
+    found = catalog.brings(Path(), {source.key: source})[source.key]
     if not found or (any(w in source.key for w in BROAD) and len(found) < 2):
         mix = dict(HOT["zh" if source.lang.startswith("zh") else "en"])
         for key in found:
@@ -112,7 +108,7 @@ def _things(source, rng: random.Random) -> list[tuple[Item, dict]]:
         if rng.random() < 0.3:
             second = rng.choice([k for k in APP if k != main])
             about = {main: 0.8, second: 0.4}
-        word, named = rng.choice(_words(APP[main], zh)), rng.random() < NAMED
+        word, named = subjects.name(APP[main], "zh" if zh else "en"), rng.random() < NAMED
         if zh:
             filler = rng.choice(FILLER["zh"])
             title = f"{word}：{filler}{i}" if named else f"{filler}（第{i}期）"
@@ -122,7 +118,7 @@ def _things(source, rng: random.Random) -> list[tuple[Item, dict]]:
             title = f"{word.title()}: {filler} {i}" if named else f"{filler}, part {i}"
             text = (f"On {word}: " if rng.random() < 0.5 else "") + "the whole story, told from the start. " * rng.randint(1, 5)
         if second and rng.random() < 0.5:
-            text += " " + rng.choice(_words(APP[second], zh))
+            text += " " + subjects.name(APP[second], "zh" if zh else "en")
         if not video and rng.random() < 0.2:
             text = text[:20]
         length = int(rng.lognormvariate(5.8, 1.0)) if video else None
@@ -132,7 +128,8 @@ def _things(source, rng: random.Random) -> list[tuple[Item, dict]]:
                          text=text * 3 if not video and rng.random() < 0.5 else "", length=length,
                          embed=f"https://www.youtube-nocookie.com/embed/{ident}" if video else "",
                          picture="cover.jpg" if rng.random() < pictured else "", source=source.key,
-                         seen_at=int(NOW - rng.uniform(0.05, 6) * 3600), love=-1, judged=False),
+                         seen_at=int(NOW - rng.uniform(0.05, 6) * 3600), love=-1, judged=False,
+                         subjects=[APP[k] for k in (main, second) if k] if named else [], labelled=named),
                     {"subjects": about, "quality": max(1.0, min(5.0, rng.gauss(3, 1))),
                      "lang": "zh" if zh else "en" if source.lang == "en" else "other"}))
     return out
@@ -246,7 +243,7 @@ def old_round(library: Library, events: list, now: float, topics: list[str], cho
     rows.sort(key=lambda row: not row[1].judged)
     kept = {item.id for _, item in reserved.values()}
     shown, room = [], feed.FIRST_MAX - len(kept)
-    for row in _varied(feed.Veins(topics), [*reserved.values(), *rows]):
+    for row in _varied(feed.Veins(library.root.parent, topics), [*reserved.values(), *rows]):
         if row[1].id in kept or room > 0:
             shown.append(row)
             room -= row[1].id not in kept

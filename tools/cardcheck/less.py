@@ -2,8 +2,8 @@
 
     python tools/cardcheck/less.py <home> --subject games [--about topic] [--cards 12] [--undo] [--out file.json]
 
-Brings finds the way the card does until one is on `--subject` (a key of mibo/subjects.py, read
-from the find's own title and words), turns it down as the card's "Not interested" does with `--about`
+Brings finds the way the card does until one is on `--subject` (a key of mibo/subjects.py, as the model
+filed the find: labels.py), turns it down as the card's "Not interested" does with `--about`
 (thing: this one; topic: this kind of topic), then brings `--cards` more and counts how many are on that
 subject again. With `--undo` the no is taken back first (POST /api/feed/undo) and the same count is made.
 """
@@ -17,13 +17,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from mibo import subjects
+from mibo.library import Library
 from tools.cardcheck.another import App, ask, react
 
 
-def about(found: dict) -> set[str]:
-    """The subjects a find's own words name, each with the one it sits under."""
-    keys = subjects.of(found["title"], " ".join((found.get("text") or "", found.get("site") or "")))
-    return {k for key in keys for k in (key, subjects.SUBJECTS[key][0]) if k}
+def about(found: dict, library: Library) -> set[str]:
+    """The subjects the model filed a find under, each with the one it sits under."""
+    item = library.get(found["id"])
+    return {k for key in (item.subjects if item else ()) for k in (key, subjects.SUBJECTS[key][0]) if k}
 
 
 def main() -> None:
@@ -36,9 +37,10 @@ def main() -> None:
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     app = App(args.home)
+    library = Library(args.home / "runtime")
     found, _ = ask(app, wait_s=60.0)
     passed = 0
-    while found and args.subject not in about(found):
+    while found and args.subject not in about(found, library):
         react(app, found, "seen")
         react(app, found, "end", end="hushed", shown_s=1)
         found, _ = ask(app, skip=found["id"])
@@ -60,7 +62,7 @@ def main() -> None:
             break
         react(app, after, "seen")
         react(app, after, "end", end="hushed", shown_s=1)
-        rows.append({"again": args.subject in about(after), "subjects": sorted(about(after)), "title": after["title"][:60],
+        rows.append({"again": args.subject in about(after, library), "subjects": sorted(about(after, library)), "title": after["title"][:60],
                      "why": (after.get("why") or {}).get("text", ""), "seconds": round(took, 2)})
         print(("  SAME " if rows[-1]["again"] else "       ") + f"{rows[-1]['title']} | {rows[-1]['why']}")
         last = after

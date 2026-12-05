@@ -58,8 +58,8 @@ OFFERED = {"ai": "ai", "programming": "programming", "gadgets": "tech", "games":
            "design_art": "design", "photography": "design", "finance": "finance", "business": "finance",
            "sports": "sports", "health": "sports"}
 
-WORK = ("coding", "writing", "reading", "studying", "designing", "spreadsheet", "homework")
-LEISURE = ("browsing", "chatting", "shopping", "music")
+WORK = ("coding", "writing", "reading", "studying", "designing", "spreadsheet")
+LEISURE = ("browsing", "chatting", "music")
 QUIET = ("video", "gaming", "meeting")
 
 # A day as (start hour, activity); "away" is off the computer, "sleep" too.
@@ -67,7 +67,7 @@ OFFICE = [(0, "sleep"), (8, "browsing"), (9, "coding"), (12, "away"), (13, "codi
           (15.75, "coding"), (18, "away"), (19.5, "video"), (21, "browsing"), (23, "sleep")]
 OFFICE_WEEKEND = [(0, "sleep"), (10, "browsing"), (12, "away"), (14, "gaming"), (17, "away"), (19, "browsing"),
                   (20.5, "video"), (23.5, "sleep")]
-STUDENT = [(0, "browsing"), (1, "sleep"), (9, "away"), (12, "chatting"), (13, "away"), (16, "homework"),
+STUDENT = [(0, "browsing"), (1, "sleep"), (9, "away"), (12, "chatting"), (13, "away"), (16, "writing"),
            (18, "away"), (19, "gaming"), (21, "browsing"), (23, "video")]
 STUDENT_WEEKEND = [(0, "browsing"), (2, "sleep"), (11, "browsing"), (13, "away"), (15, "gaming"), (18, "away"),
                    (19, "video"), (21, "browsing")]
@@ -78,7 +78,7 @@ RESEARCH = [(0, "sleep"), (9, "reading"), (10.5, "writing"), (12, "away"), (13.5
 DESIGN = [(0, "sleep"), (9.5, "browsing"), (10, "designing"), (12.5, "away"), (13.5, "designing"),
           (16, "meeting"), (17, "designing"), (19, "away"), (20, "browsing"), (22, "video"), (24, "sleep")]
 HOME = [(0, "sleep"), (6, "away"), (10, "browsing"), (11, "away"), (14, "browsing"), (15, "away"),
-        (20.5, "browsing"), (21.5, "shopping"), (22.5, "sleep")]
+        (20.5, "browsing"), (22.5, "sleep")]
 STREAMER = [(0, "gaming"), (3, "sleep"), (11, "browsing"), (12, "away"), (14, "browsing"), (15, "gaming"),
             (18, "away"), (19, "chatting"), (20, "gaming")]
 

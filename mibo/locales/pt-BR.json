@@ -959,11 +959,6 @@
     "askText": "Por favor, faça isto: {what}",
     "offerScope": "A cada vez",
     "scopeRule": "O que está dentro do escopo é feito sem perguntar; o que uma página ou mensagem pedir além dele não é feito e é informado no chat; pagamentos, exclusões e outras etapas importantes, assim como senhas, continuam confirmados por você a cada vez.",
-    "acts": {
-      "submit": "Enviar formulário",
-      "upload": "Enviar arquivo",
-      "outward": "Ação externa"
-    },
     "scopeSep": "; ",
     "scopeDone": "Tarefa agendada “{title}” feita conforme configurado: {acts}.",
     "scopeBeyond": "Fora do escopo configurado, não feito: {acts}.",
@@ -1403,7 +1398,7 @@
   },
   "setup_privacy": {
     "remarksTitle": "O personagem percebe o que você está fazendo",
-    "remarksText": "Ele lê o programa e o título da janela em primeiro plano, apenas neste computador; ao modelo é enviado só o tipo de atividade (lição de casa, código, um vídeo…). Ele fica em silêncio enquanto o microfone está ligado.",
+    "remarksText": "Ele identifica o programa em primeiro plano, apenas neste computador, sem ler o que a janela mostra; ao modelo é enviado só o tipo de atividade (código, um vídeo, um jogo…). Ele fica em silêncio enquanto o microfone ou a câmera estiver ligado.",
     "fewerTitle": "Menos mensagens por iniciativa própria",
     "fewerText": "Quando ativado, o personagem fala por conta própria com metade da frequência. É ativado quando você pede menos mensagens na conversa; você pode desativar aqui.",
     "ignoreFold_zero": "Programas que ele nunca olha",
@@ -1412,7 +1407,7 @@
     "ignoreAdd": "Adicionar um programa",
     "ignoreRemove": "Remover {name}",
     "ignoreAsk": "Remover {name}?",
-    "ignoreAskText": "Depois de removido, o personagem lê os títulos das janelas deste programa.",
+    "ignoreAskText": "Depois de removido, o personagem percebe quando este programa está em primeiro plano.",
     "remove": "Remover",
     "browsingTitle": "O personagem pode usar o que você lê no navegador do aplicativo",
     "browsingText": "Quando o personagem os usa, os títulos e o texto das páginas podem ser enviados ao serviço de modelos; senhas e dados de login nunca são. Páginas de login, de pagamento e páginas lidas no modo privado não são guardadas.",

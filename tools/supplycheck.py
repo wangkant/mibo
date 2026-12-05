@@ -7,7 +7,8 @@ written in their language, the spread over subjects, and text against video.
 The first form saves the topics as the first run does, starts the first start's host check, waits as the
 app waits before its first round (catalog.FIRST_ROUND_S), and runs catalog.run_round twice. Every new
 library thing is counted: written in the person's language (for zh: Han characters and no kana in its
-title), its subjects (subjects.of), video or not, bearing on a topic (feed.topic_matcher), with a picture.
+title), its subjects (the model's labels, else what the catalogue says its source brings), video or not,
+bearing on a topic (subjects.bears on those subjects), with a picture.
 The second form needs no network: the expected share of a round's sources in the person's language, and
 their groups, over that many draws of weights.pick on an empty runtime.
 """
@@ -45,17 +46,18 @@ def entropy(counts: Counter) -> float:
 
 def summary(items: list, lang: str, topics: list[str]) -> dict:
     from mibo import subjects
-    from mibo.panels import feed
-    matcher = feed.topic_matcher(topics)
+    from mibo.sources import catalog
+    filed = catalog.brings(Path(), catalog.all_sources([]))
     subj, sources = Counter(), Counter()
     ours = video = bearing = pictured = 0
     for item in items:
         ours += in_lang(item.title, lang)
         video += item.kind == "video"
         pictured += bool(item.picture)
-        text = " ".join((item.title, item.description[:300], item.site)).casefold()
-        bearing += bool(matcher and matcher.search(text))
-        for key in subjects.of(item.title, item.description) or ("(none)",):
+        on = item.subjects or filed.get(item.source, ())
+        text = " ".join((item.title, item.description[:300], item.site))
+        bearing += any(subjects.bears(t, set(on), text, {}) for t in topics)
+        for key in on or ("(none)",):
             subj[key] += 1
         sources[item.source] += 1
     n = len(items) or 1
