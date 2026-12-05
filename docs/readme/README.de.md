@@ -16,8 +16,8 @@ Mibo läuft auf Ihrem Computer mit einem Modelldienst Ihrer Wahl. Es gibt keinen
 
 | Bereich | |
 |---|---|
-| **Unterhaltung** | Eine Figur im Fenster und unter Windows auch auf dem Desktop. Mitgelieferte oder eigene Figuren. Jeder OpenAI-kompatible Dienst oder Ollama und LM Studio auf Ihrem Computer. Das Modellmenü zeigt, wie voll der Kontext ist, und bietet „Jetzt zusammenfassen“ und „Kontext leeren“. |
-| **Gedächtnis** | Datierte Fakten und Pläne über Sie, einsehbar und bearbeitbar unter Einstellungen › Gedächtnis. Ausweis- und Kartennummern, Passwörter und Codes werden nie gespeichert. Temporäre Chats hinterlassen keine Aufzeichnung. |
+| **Unterhaltung** | Eine Figur im Fenster und unter Windows auch auf dem Desktop. Mitgelieferte oder eigene Figuren. Jeder OpenAI-kompatible Dienst oder Ollama und LM Studio auf Ihrem Computer. Das Modellmenü zeigt, wie voll der Kontext ist. |
+| **Gedächtnis** | Datierte Fakten und Pläne über Sie, auf Ihre Bitte im Chat geändert oder vergessen. Ausweis- und Kartennummern, Passwörter und Codes werden nie gespeichert. Temporäre Chats hinterlassen keine Aufzeichnung. |
 | **Ausflüge** | Besucht öffentliche Seiten als Gast, ohne Anmeldung und unter Beachtung von robots.txt. Eine Seite wird in einem Zug gelesen, mit Überschriften und Tabellen. Die Websuche braucht keinen Schlüssel. |
 | **Integrierter Browser** (Windows) | Links öffnen sich neben der Unterhaltung, mit Tabs, privaten Tabs und Downloads. Die Figur sieht sich die Seite an und klickt, tippt, wählt aus, zieht und lädt Dateien hoch. |
 | **Nachrichten** | Auf die Frage nach Ihren Nachrichten liest die Figur die Seiten, bei denen Sie angemeldet sind, und berichtet, was neu ist. Dieser Schritt liest nur: Die Seiten gehen an einen Modellaufruf ohne Werkzeuge. |
@@ -41,8 +41,8 @@ Laden Sie Mibo aus der [neuesten Version](https://github.com/wangkant/mibo/relea
 
 | System | Datei | Erster Start |
 |---|---|---|
-| Windows 10 oder 11 (x64) | `mibo-0.3.0-setup.exe` | Warnt der Browser vor der Datei, wählen Sie **Beibehalten**. Zeigt SmartScreen „Der Computer wurde durch Windows geschützt“, wählen Sie **Weitere Informationen** und dann **Trotzdem ausführen**. Die Installation erfolgt nur für Ihr Konto und ohne Administratorrechte. |
-| macOS (Apple Silicon) | `mibo-0.3.0-macos-arm64.dmg` | Öffnen Sie das Image und ziehen Sie `mibo.app` in den Ordner „Programme“. Das erste Öffnen wird blockiert, weil die App nicht notarisiert ist: Schließen Sie die Meldung und wählen Sie dann unter Systemeinstellungen › Datenschutz & Sicherheit **Dennoch öffnen** und bestätigen Sie. |
+| Windows 10 oder 11 (x64) | `mibo-0.4.0-setup.exe` | Warnt der Browser vor der Datei, wählen Sie **Beibehalten**. Zeigt SmartScreen „Der Computer wurde durch Windows geschützt“, wählen Sie **Weitere Informationen** und dann **Trotzdem ausführen**. Die Installation erfolgt nur für Ihr Konto und ohne Administratorrechte. |
+| macOS (Apple Silicon) | `mibo-0.4.0-macos-arm64.dmg` | Öffnen Sie das Image und ziehen Sie `mibo.app` in den Ordner „Programme“. Das erste Öffnen wird blockiert, weil die App nicht notarisiert ist: Schließen Sie die Meldung und wählen Sie dann unter Systemeinstellungen › Datenschutz & Sicherheit **Dennoch öffnen** und bestätigen Sie. |
 
 Eine neue Version wird auf dieselbe Weise über die alte installiert. Die installierte Windows-App kann sich auch selbst aktualisieren: Unter Einstellungen › Info bietet sie die neue Version an, prüft den Download anhand der Prüfsummen der Version, installiert sie mit denselben Optionen über die alte und startet neu. Beim Deinstallieren bleibt der Datenordner erhalten.
 
@@ -50,7 +50,7 @@ Eine neue Version wird auf dieselbe Weise über die alte installiert. Die instal
 
 | | |
 |---|---|
-| **Windows, portable Version** | Laden Sie `mibo-0.3.0-windows-x64.zip` herunter, entpacken Sie die Datei an einem beliebigen Ort und starten Sie `mibo.exe`. Auch diese Datei ist nicht signiert. |
+| **Windows, portable Version** | Laden Sie `mibo-0.4.0-windows-x64.zip` herunter, entpacken Sie die Datei an einem beliebigen Ort und starten Sie `mibo.exe`. Auch diese Datei ist nicht signiert. |
 | **Scoop** (Windows) | Führen Sie `scoop bucket add mibo https://github.com/wangkant/scoop-mibo` und anschließend `scoop install mibo` aus. |
 | **Homebrew** (macOS, Apple Silicon) | Führen Sie `brew install --cask wangkant/mibo/mibo` aus. |
 | **Mit Python** (3.10–3.14, jedes System) | Führen Sie `pipx install "mibo[app,web]"` oder `uv tool install "mibo[app,web]"` aus und starten Sie anschließend `mibo`. |

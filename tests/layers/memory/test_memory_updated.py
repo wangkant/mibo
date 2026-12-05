@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -192,8 +193,10 @@ async def test_an_undo_leaves_a_plan_the_person_rewrote_or_a_later_update_moved(
                                   if row["id"] == again["update"])["rows"][0]["due"]
     # Moved since by a later update: the add is not undone under it.
     assert not agent._person_undo(again["update"], 0) and checkup in agent.person_store.plans()
-    # A plan that ended is told as done, not as no longer true.
-    done = await _fold(agent, ["体检做完了"], now + 10 * 86400, lambda payload: {  # copy: voice
+    # A plan that ended is told as done, not as no longer true: two days after the day it was moved to, whichever
+    # weekday the test runs on.
+    after = (date.fromisoformat(checkup["due"]) - date.fromtimestamp(now)).days + 2
+    done = await _fold(agent, ["体检做完了"], now + after * 86400, lambda payload: {  # copy: voice
         "plans": [{"op": "done", "id": next(p["id"] for p in payload["plans"] if "体检" in p["text"]),  # copy: voice
                    "from": ["L1"]}]})
     assert [row["op"] for row in done["saved"]] == ["done"]

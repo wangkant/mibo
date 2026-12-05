@@ -16,8 +16,8 @@ Mibo s'exécute sur votre ordinateur avec le service de modèles de votre choix.
 
 | Domaine | |
 |---|---|
-| **Conversation** | Un personnage dans une fenêtre et, sous Windows, sous forme de figurine sur le bureau. Personnages fournis ou personnels. Tout service compatible OpenAI, ou Ollama et LM Studio sur votre ordinateur. Le menu du modèle indique l'occupation du contexte et propose Résumer maintenant et Effacer le contexte. |
-| **Mémoire** | Faits et projets datés vous concernant, consultables et modifiables dans Paramètres › Mémoire. Les numéros d'identité ou de carte, mots de passe et codes ne sont jamais conservés. Les discussions temporaires ne laissent aucune trace. |
+| **Conversation** | Un personnage dans une fenêtre et, sous Windows, sous forme de figurine sur le bureau. Personnages fournis ou personnels. Tout service compatible OpenAI, ou Ollama et LM Studio sur votre ordinateur. Le menu du modèle indique l'occupation du contexte. |
+| **Mémoire** | Faits et projets datés vous concernant, modifiés ou oubliés sur demande dans la discussion. Les numéros d'identité ou de carte, mots de passe et codes ne sont jamais conservés. Les discussions temporaires ne laissent aucune trace. |
 | **Sorties** | Parcourt les pages publiques en tant que visiteur, sans connexion et dans le respect de robots.txt. Une page est lue en une fois, titres et tableaux compris. La recherche web ne demande aucune clé. |
 | **Navigateur intégré** (Windows) | Les liens s'ouvrent à côté de la conversation, avec onglets, onglets privés et téléchargements. Le personnage examine la page et y clique, saisit, choisit, fait glisser et téléverse des fichiers. |
 | **Messages** | Interrogé sur vos messages, le personnage lit les sites où vous êtes connecté et signale ce qui est nouveau. Cette étape ne fait que lire : les pages vont à un appel au modèle sans outils. |
@@ -41,8 +41,8 @@ Téléchargez-le depuis la [dernière version](https://github.com/wangkant/mibo/
 
 | Système | Fichier | Premier lancement |
 |---|---|---|
-| Windows 10 ou 11 (x64) | `mibo-0.3.0-setup.exe` | Si le navigateur signale le fichier, choisissez **Conserver**. Lorsque SmartScreen affiche « Windows a protégé votre ordinateur », choisissez **Informations complémentaires**, puis **Exécuter quand même**. L'installation se fait pour votre compte seul, sans droits d'administrateur. |
-| macOS (Apple silicon) | `mibo-0.3.0-macos-arm64.dmg` | Ouvrez l'image disque et faites glisser `mibo.app` dans Applications. La première ouverture est bloquée, car l'application n'est pas notarisée : fermez le message, puis choisissez **Ouvrir quand même** dans Réglages Système › Confidentialité et sécurité, et confirmez. |
+| Windows 10 ou 11 (x64) | `mibo-0.4.0-setup.exe` | Si le navigateur signale le fichier, choisissez **Conserver**. Lorsque SmartScreen affiche « Windows a protégé votre ordinateur », choisissez **Informations complémentaires**, puis **Exécuter quand même**. L'installation se fait pour votre compte seul, sans droits d'administrateur. |
+| macOS (Apple silicon) | `mibo-0.4.0-macos-arm64.dmg` | Ouvrez l'image disque et faites glisser `mibo.app` dans Applications. La première ouverture est bloquée, car l'application n'est pas notarisée : fermez le message, puis choisissez **Ouvrir quand même** dans Réglages Système › Confidentialité et sécurité, et confirmez. |
 
 Une nouvelle version s'installe de la même manière, par-dessus l'ancienne. L'application installée sous Windows peut aussi se mettre à jour elle-même : Paramètres › À propos propose la nouvelle version, vérifie le téléchargement avec les sommes de contrôle de la version, l'installe par-dessus l'ancienne avec les mêmes options et se rouvre. La désinstallation conserve le dossier de données.
 
@@ -50,7 +50,7 @@ Une nouvelle version s'installe de la même manière, par-dessus l'ancienne. L'a
 
 | | |
 |---|---|
-| **Windows, version portable** | Téléchargez `mibo-0.3.0-windows-x64.zip`, décompressez-le où vous voulez et lancez `mibo.exe`. Ce fichier n'est pas signé non plus. |
+| **Windows, version portable** | Téléchargez `mibo-0.4.0-windows-x64.zip`, décompressez-le où vous voulez et lancez `mibo.exe`. Ce fichier n'est pas signé non plus. |
 | **Scoop** (Windows) | Exécutez `scoop bucket add mibo https://github.com/wangkant/scoop-mibo`, puis `scoop install mibo`. |
 | **Homebrew** (macOS, Apple silicon) | Exécutez `brew install --cask wangkant/mibo/mibo`. |
 | **Avec Python** (3.10–3.14, tout système) | Exécutez `pipx install "mibo[app,web]"` ou `uv tool install "mibo[app,web]"`, puis `mibo`. |

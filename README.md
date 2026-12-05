@@ -16,8 +16,8 @@ Mibo runs on your computer with a model service you choose. There is no cloud ma
 
 | Area | |
 |---|---|
-| **Conversation** | One character, in a window and, on Windows, as a figure on the desktop. Built-in characters or your own. Any OpenAI-compatible service, or Ollama and LM Studio on your computer. The model menu shows how full the context is, with Summarize now and Clear context. |
-| **Memory** | Dated facts and plans about you, shown and edited in Settings › Memory. Identity numbers, card numbers, passwords and codes are never stored. Temporary chats leave no record. |
+| **Conversation** | One character, in a window and, on Windows, as a figure on the desktop. Built-in characters or your own. Any OpenAI-compatible service, or Ollama and LM Studio on your computer. The model menu shows how full the context is. |
+| **Memory** | Dated facts and plans about you, changed or forgotten when you ask in the chat. Identity numbers, card numbers, passwords and codes are never stored. Temporary chats leave no record. |
 | **Going out** | Walks on public pages as a visitor, signed out and honouring robots.txt. A page is read at once, with its headings and tables. Web search needs no key. |
 | **Built-in browser** (Windows) | Links open beside the chat, with tabs, private tabs and downloads. The character looks at a page and clicks, types, chooses, drags and uploads on it. |
 | **Messages** | Asked about your messages, it reads the sites you signed in to and reports what is new. That step only reads: the pages go to a model call with no tools. |
@@ -41,8 +41,8 @@ Download from the [latest release](https://github.com/wangkant/mibo/releases/lat
 
 | System | File | First start |
 |---|---|---|
-| Windows 10 or 11 (x64) | `mibo-0.3.0-setup.exe` | If the browser says the file is not commonly downloaded, choose **Keep**. When SmartScreen shows "Windows protected your PC", choose **More info**, then **Run anyway**. Setup installs for your account only and needs no administrator rights. |
-| macOS (Apple silicon) | `mibo-0.3.0-macos-arm64.dmg` | Open the disk image and drag `mibo.app` to Applications. The first open is blocked because the app is not notarized: close the message, then choose **Open Anyway** in System Settings › Privacy & Security, and confirm. |
+| Windows 10 or 11 (x64) | `mibo-0.4.0-setup.exe` | If the browser says the file is not commonly downloaded, choose **Keep**. When SmartScreen shows "Windows protected your PC", choose **More info**, then **Run anyway**. Setup installs for your account only and needs no administrator rights. |
+| macOS (Apple silicon) | `mibo-0.4.0-macos-arm64.dmg` | Open the disk image and drag `mibo.app` to Applications. The first open is blocked because the app is not notarized: close the message, then choose **Open Anyway** in System Settings › Privacy & Security, and confirm. |
 
 A new release installs the same way, over the old one. The installed Windows app can also update itself: Settings › About offers the new version, checks the download against the release's checksums, installs it over the old one with the same options and opens again. Uninstalling keeps the data folder.
 
@@ -50,7 +50,7 @@ A new release installs the same way, over the old one. The installed Windows app
 
 | | |
 |---|---|
-| **Windows, portable** | Download `mibo-0.3.0-windows-x64.zip`, unzip it anywhere and run `mibo.exe`. It is not code-signed either. |
+| **Windows, portable** | Download `mibo-0.4.0-windows-x64.zip`, unzip it anywhere and run `mibo.exe`. It is not code-signed either. |
 | **Scoop** (Windows) | Run `scoop bucket add mibo https://github.com/wangkant/scoop-mibo`, then `scoop install mibo`. |
 | **Homebrew** (macOS, Apple silicon) | Run `brew install --cask wangkant/mibo/mibo`. |
 | **With Python** (3.10–3.14, any system) | Run `pipx install "mibo[app,web]"` or `uv tool install "mibo[app,web]"`, then `mibo`. |

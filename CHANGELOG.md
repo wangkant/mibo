@@ -7,6 +7,62 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
+### One chat, fewer pages
+
+- There is one chat with Mibo. New chat and Ctrl N are gone; chats made by earlier versions stay in the sidebar, and a temporary chat starts from the composer's plus menu.
+- The 推荐记录 page and the Settings pages 推荐, 外出, 记忆 and 定时任务 are gone. Mibo changes these itself when asked in the chat: memory's switches, walks, kept finds and scheduled tasks. Asked where one of them is turned off, it offers the switch in the chat instead of pointing to Settings.
+- 忘记全部记忆 typed in the chat asks with the count before everything kept goes; the 记忆已更新 line keeps its 撤销.
+- Settings' 文件与命令 and 电脑上的程序 pages join 隐私 as one page, 隐私和安全性, with one acting mode: 关闭, 仅查看 or 自动审查. 全屏或游戏时隐藏 moves to 本机.
+- The composer's model menu lists the models, the usage and the context in use. The thinking level, summarise-now and clear-context controls are gone; replies think at the app's standard level wherever the model can.
+
+### Acting and review
+
+- A command the automatic review reads and does not pass is not run and the model is told, with no question to you. A question is left for costly steps and for a review that gave no answer.
+- A reviewer that cannot be reached is not a refusal: the step is not run, the model calls it once more, and a second outage in the turn is asked of you.
+- When the model sends several calls at once and one fails or is turned down, the later calls of that batch that are not reads are answered as not run. A command that exited with an error or a program task that was not done holds them the same way.
+- The settings tool raises the acting mode without a question only when your own words of the turn name the mode it goes to.
+- With web search switched off under + for a message, a search call answers that it is off and runs nothing.
+- A page whose secret fields could not be read shows what none of its fields hold.
+
+### When something fails
+
+- A model that fails with an outage, a dropped connection, a timeout, a 429 or an answer cut short is asked again on the same model (two more tries, half a second doubling, a stated Retry-After honoured up to two minutes), with or without a backup model set.
+- A reply that failed says what the service reported: the key, the model's name, a rate limit, the conversation's length or the content review. A fault of the app's own is no longer told as a model that did not answer.
+- A fault of the app's own while a tool runs is that call's result, which the model reads and answers, where it used to end the turn. A call whose answer never came is told as of unknown outcome, to be checked before it is made again.
+- A reply whose model fails after it has used tools is asked once more to say what was done; if that fails too, the turn is kept with what was done.
+- A call cut off at the length limit is told to be split, and a written call that cannot be read is asked for once more.
+- The page waits for a reply as long as the service says a turn can take, where it gave up after a fixed 200 seconds.
+- A scheduled run that acted and then failed is said as not run again, where it was said to have failed twice.
+
+### Model services
+
+- Each of the ten vendor families the app knows is asked in its own spelling, from its own API page: the thinking switch, the output-length field, the tool choices it takes and what a tool round must send back.
+- DeepSeek keeps working past its first turn with tools; Gemini 3 and 4 calls the app made itself carry the stand-in signature Google's page gives; Kimi K3 and MiniMax are sent their own effort words; Alibaba's own Kimi K3 follows Alibaba's page.
+- A service that refuses tool calls goes on in the same round with the tools called in writing, on the backup model too.
+- A request carries at most 128 function definitions; a server's tools past that stay behind the loader. A tool found by find_tools joins the turn's list and is called by its own name.
+- A home with no key and no address has nothing chosen, and the setup form says so instead of naming a service.
+- Where a model's window cannot hold the chat's set-up, the app gives up the Markdown line, then the skills' descriptions, then the tools up front, and refuses a turn only past four fifths of the input limit. The facts you asked it to keep reach the model at an 8K window.
+
+### Character
+
+- Mibo is drawn in its own colours everywhere; the colour chooser is gone.
+- Your own character can import a 3D model from a VRM file (0.x or 1.0, up to 64 MB), read as outside material and written anew. It stands on the desktop as the pet where the computer can draw it, and shows Mibo where it cannot. The page carries three.js 0.187.0 and @pixiv/three-vrm 3.6.1, recorded in NOTICE.
+- The desktop pet is off until it is turned on.
+
+### Recommendations
+
+- A dislike of a kind of source, said in the chat, is kept and acts at once: news outlets, forums and the large platforms come far less.
+- Judging what the sources brought, and a walk's own choice, now hold that a page does not fit when its main text is copied, auto-generated or too thin, when ads get in the way, or when its title promises what the text does not give.
+
+### Fixed
+
+- The installed app's log records each tool call of a turn by name and outcome.
+- A task for another program reaches it whole, up to 2000 characters.
+- A fresh install answered every request with a 500 after opentelemetry-api 1.46 was released; the package is held below it.
+- A message sent while the chat's summary is being written is answered and not kept waiting.
+
 ## [0.3.0] - 2026-12-04
 
 The character's instructions put getting a task done first. Changes below follow runs of Harness-Bench and AgentDojo with one model held fixed, set beside Claude Code and AgentDojo's own pipeline on the same tasks.
@@ -366,7 +422,8 @@ First release. Attached below: an installer and a zip that needs no installing f
 - **Walks** need Edge, Chrome or Chromium installed.
 - **Spending** shown from catalogue prices ignores peak-hour and long-context pricing, so it can read low for some services.
 
-[Unreleased]: https://github.com/wangkant/mibo/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/wangkant/mibo/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/wangkant/mibo/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/wangkant/mibo/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/wangkant/mibo/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/wangkant/mibo/releases/tag/v0.1.0
