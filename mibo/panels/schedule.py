@@ -367,7 +367,7 @@ class Board:
                           request=request)
             acts = "" if task["kind"] == "remind" else i18n.t("schedulechat.askReads", code) if not scope else \
                 i18n.t("schedulechat.askScope", code, scope=" · ".join(p for p in (
-                    scope["site"], i18n.t(f"schedulechat.acts.{scope['act']}", code), scope.get("to"),
+                    scope["site"], scope["act"], scope.get("to"),
                     scope.get("text") or scope.get("about")) if p))
             card[code] = {"title": " ".join(i18n.t("schedulechat.ask", code, title=task["title"], when=when, runs=runs,
                                                    acts=acts).split())}
@@ -464,13 +464,13 @@ class Board:
             return {"say": _TOLD.get(str(error), "(not done)")}
         return {"say": "(no such tool)"}
 
-    def standing(self, action: dict, lang: str, kept=()):
-        """The verdict on one act in the app's browser during the run under way (schedule_tool.standing), kept for
-        the line said after the run; None for the reviewer's."""
-        verdict = standing(self._store().get(self.running), action, lang, kept)
+    async def standing(self, action: dict, lang: str, ask, kept=()):
+        """The verdict on one act in the app's browser during the run under way (schedule_tool.standing, its reviewer
+        by `ask`), kept for the line said after the run; None for the reviewer's."""
+        verdict = await standing(self._store().get(self.running), action, lang, ask, kept)
         if verdict is not None and verdict.checks.get("scope"):
             self.acted.append({"inside": verdict.checks["scope"] == "inside", "site": str(action.get("where") or ""),
-                               "kind": verdict.does or str(action.get("kind") or ""),
+                               "kind": str(action.get("kind") or ""), "does": verdict.does,
                                "to": " ".join(map(str, action.get("target") or []))})
         return verdict
 
@@ -480,7 +480,8 @@ class Board:
 
         def listed(rows: list[dict]) -> str:
             return i18n.t("schedulechat.scopeSep", lang).join(dict.fromkeys(
-                " · ".join(p for p in (r["site"], i18n.t(f"schedulechat.acts.{r['kind']}", lang), r["to"]) if p)
+                " · ".join(p for p in (r["site"], r["does"] or i18n.t(f"schedulechat.acts.{r['kind']}", lang), r["to"])
+                           if p)
                 for r in rows))
         done, beyond = [r for r in self.acted if r["inside"]], [r for r in self.acted if not r["inside"]]
         return " ".join(([i18n.t("schedulechat.scopeDone", lang, title=task["title"], acts=listed(done))] if done else [])

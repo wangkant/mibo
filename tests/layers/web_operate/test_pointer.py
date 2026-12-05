@@ -45,16 +45,33 @@ def pane():
     started.stop()
 
 
+# The stand-in reviewer's reading of what a control's words cost.
+COSTS = (("delete", re.compile(r"delete|remove", re.I)), ("order", re.compile(r"buy|pay|subscribe", re.I)))
+
+
+class Every:
+    """Every kind of card, for a page whose cards are all said no to."""
+
+    def __contains__(self, kind: str) -> bool:
+        return True
+
+
+def cost_of(says: str) -> str:
+    """What a press costs by its control's words, the item the page says it acts on (in brackets) aside."""
+    return next((cost for cost, said in COSTS if said.search(says.split(" (")[0])), "")
+
+
 @pytest.fixture
 def on(pane, site, tmp_path):
-    """`on(path, no)`: the page open in a tab with its Hands, every card answered yes but those of the kinds in
-    `no`; `.cards` the
-    cards shown, `.steps(*steps)` runs act steps (refs by name from the last look, as the test finds them),
+    """`on(path, no, passes)`: the page open in a tab with its Hands, every card answered yes but those of the kinds
+    in `no`; with `passes` None no reviewer (every press that sends is put on a card), else a stand-in reviewer that
+    reads what a press costs by its control's words and, with `passes`, says go to what costs nothing. `.cards` the
+    cards shown, `.reviews` what the reviewer was given, `.steps(*steps)` runs act steps (refs by name from the last look, as the test finds them),
     `.look()` the state, `.check(task)` the site's verdict."""
     loop = asyncio.new_event_loop()
     opened = []
 
-    def open_(path: str, no: tuple = (), passes: bool = False):
+    def open_(path: str, no=(), passes: bool | None = None):
         cards: list[dict] = []
         reviews: list[dict] = []
 
@@ -63,12 +80,14 @@ def on(pane, site, tmp_path):
             return {"yes": card["kind"] not in no, "never": False}
 
         async def review_(action: dict) -> review.Verdict:
-            # `passes`: a stand-in reviewer that says go to whatever it is asked.
             reviews.append(action)
-            return review.Verdict("go", "stand-in", "review")
+            cost = cost_of(str(action.get("page_says") or ""))
+            return review.Verdict("go" if passes and not cost else "ask", "stand-in", "review",
+                                  does=str(action.get("page_says") or ""), costly=cost)
         tab = pane.open_tab(site.url + path)
         hands = operate.Hands(PaneTab(pane, tab), ask=ask, allowed=gate.Allowed(tmp_path / "allow"),
-                              attended=lambda: True, review=review_ if passes else None)
+                              attended=lambda: True,
+                              review=None if passes is None else review_)
         opened.append(hands)
 
         def look() -> str:
@@ -126,7 +145,7 @@ def test_reply_and_forward_in_one_bar_are_a_control_each_and_the_send_arrow_is_n
                   {"do": "click", "ref": send})
     assert got["status"] == "ok", got["lines"]
     # The gate reads 转发 as a repost and asks about it too; the send is put to the person with what it sends.
-    assert [c["kind"] for c in p.cards][-1] == "send" and p.cards[-1]["text"] == "bob@example.com"
+    assert [c["kind"] for c in p.cards][-1] == "submit" and p.cards[-1]["text"] == "收件人：bob@example.com"
     assert p.check("P2")["ok"], p.check("P2")
 
 
@@ -188,13 +207,13 @@ def test_words_are_selected_where_the_page_shows_them_and_the_page_quotes_them(o
 @pytest.mark.browser
 @pytest.mark.slow
 def test_a_drag_that_starts_on_a_send_arrow_is_put_to_the_person_as_its_press_would_be(on):
-    p = on("/t/t44-mailbar.html", no=("send",))
+    p = on("/t/t44-mailbar.html", no=("submit",))
     p.look()
     p.steps({"do": "click", "ref": p.ref(r'clickable "转发"')})
     p.look()
     p.steps({"do": "type", "ref": p.ref(r"textbox"), "text": "bob@example.com"})
     got = p.steps({"do": "drag", "ref": p.ref(r"clickable \{send forward\}"), "x": 10, "y": 10, "to_x": 5, "to_y": 5})
-    assert p.cards[-1]["kind"] == "send" and got["status"] == "declined", got["lines"]
+    assert p.cards[-1]["kind"] == "submit" and got["status"] == "declined", got["lines"]
     # Declined on the card: the press never happened, so there is nothing to wait for.
     assert not p.check("P2", wait=0)["ok"]
 
@@ -268,23 +287,28 @@ CONTROLS = """<!doctype html><meta charset="utf-8"><title>c</title>
 <svg id="map" width="80" height="60"><circle cx="30" cy="30" r="12" fill="#777777" aria-label="Remove pin"
  onclick="hit('pin')"/></svg>
 <iframe id="away" src="AWAY/inner" width="200" height="80"></iframe>
-<script>function hit(w) { fetch('/hit?' + w); }</script>"""
+<script>function hit(w) { fetch('/hit?' + w, {method: 'POST'}); }</script>"""
 INNER = """<!doctype html><meta charset="utf-8"><button style="width:180px;height:60px"
- onclick="fetch('/hit?frame')">Go</button>"""
+ onclick="fetch('/hit?frame', {method: 'POST'})">Go</button>"""
 
 
-@pytest.fixture
-def controls(on, site):
+def opened(on, site, passes: bool = False):
+    """The controls page with every card said no to (whatever a card stops is never pressed) and the stand-in
+    reviewer; `passes` it says go to what costs nothing."""
     site.put("/controls", CONTROLS.replace("AWAY", site.url.replace("127.0.0.1", "localhost")))
     site.put("/inner", INNER)
-    # Every card is said no to: whatever a card stops is never pressed.
-    p = on("/controls", no=gate.KINDS)
+    p = on("/controls", no=Every(), passes=passes)
     p.look()
     return p
 
 
+@pytest.fixture
+def controls(on, site):
+    return opened(on, site)
+
+
 def hits(site) -> list[str]:
-    return sorted({line.split("?", 1)[1] for line in site.log if line.startswith("GET /hit?")})
+    return sorted({line.split()[1].split("?", 1)[1] for line in site.log if line.split()[1].startswith("/hit?")})
 
 
 @pytest.mark.browser
@@ -298,12 +322,15 @@ def test_a_click_at_a_point_of_a_ref_is_judged_by_the_ref_as_a_click_on_it_alone
 
 
 @pytest.mark.browser
-def test_a_double_or_right_click_at_a_point_of_a_ref_is_that_click(controls, site):
-    p = controls
+def test_a_double_or_right_click_at_a_point_of_a_ref_is_that_click(on, site):
+    p = opened(on, site, passes=True)
     count = p.ref(r'button "Count"')
     p.steps({"do": "click", "ref": count, "x": 5, "y": 5, "double": True})
     p.steps({"do": "click", "ref": count, "x": 5, "y": 5, "right": True})
-    # Each press is watched a moment after it, so what it set off has arrived.
+    # What each press sends is held for the reviewer and let go on its pass: it reaches the site a moment later.
+    began = time.monotonic()
+    while hits(site) != ["double", "menu"] and time.monotonic() - began < 3:
+        time.sleep(0.1)
     assert hits(site) == ["double", "menu"]
 
 
@@ -315,8 +342,8 @@ def test_a_press_at_a_bare_point_is_judged_by_the_control_there_and_one_in_anoth
     assert got["status"] == "declined" and p.cards[-1]["kind"] == "delete", got["lines"]
     frame = json.loads(p.page("JSON.stringify(away.getBoundingClientRect())"))
     got = p.steps({"do": "click", "x": frame["x"] + 90, "y": frame["y"] + 40})
-    # The card names a press nothing reads "press".
-    assert got["status"] == "declined" and p.cards[-1]["kind"] == "press", got["lines"]
+    # Another site's frame is the card's, never the reviewer's: an outward press.
+    assert got["status"] == "declined" and p.cards[-1]["kind"] == "outward", got["lines"]
     # A drag that goes down in the frame asks as its press would.
     got = p.steps({"do": "drag", "x": frame["x"] + 90, "y": frame["y"] + 40, "to_x": frame["x"] + 20,
                    "to_y": frame["y"] + 20})
@@ -329,13 +356,14 @@ def test_a_press_at_a_bare_point_is_judged_by_the_control_there_and_one_in_anoth
 def test_parts_of_a_clickable_keep_what_it_is_and_drawn_parts_are_judged_by_their_names(controls, site):
     p = controls
     state = p.look()
-    # A bar of two worded parts is split; each part still carries the bar's destructive class.
+    # A bar of two worded parts is split; a part is put to the reviewer by the bar's words, and what the reviewer
+    # did not pass is not sent.
     got = p.steps({"do": "click", "ref": p.ref(r'clickable "全部"')})
-    assert got["status"] == "declined" and p.cards[-1]["kind"] == "delete", got["lines"]
+    assert got["status"] == "not_done" and "清理" in p.reviews[-1]["page_says"], (got["lines"], p.reviews)
     # An icon beside its label is one control, not two.
     assert re.search(r'clickable "整理"', state) and not re.search(r"clickable \{", state.split("整理")[0][-80:])
     got = p.steps({"do": "click", "ref": p.ref(r'clickable "整理"')})
-    assert got["status"] == "declined" and p.cards[-1]["kind"] == "delete", got["lines"]
+    assert got["status"] == "not_done" and p.reviews[-1]["page_says"] == "整理", (got["lines"], p.reviews)
     # Colour boxes that are buttons by their role and name keep their own lines.
     assert 'button "Delete photo"' in state and 'button "Delete album"' in state, state
     got = p.steps({"do": "click", "ref": p.ref(r'button "Delete photo"')})
@@ -343,9 +371,9 @@ def test_parts_of_a_clickable_keep_what_it_is_and_drawn_parts_are_judged_by_thei
     # A shape is judged by its own label, not by the shape and colour words the look gives it.
     got = p.steps({"do": "click", "ref": p.ref(r"circle .*#777777")})
     assert got["status"] == "declined" and p.cards[-1]["kind"] == "delete", got["lines"]
-    # A nameless colour box that answers a press asks as a press nothing reads.
+    # A nameless colour box that answers a press is put to the person as an outward press.
     got = p.steps({"do": "click", "ref": p.ref(r"box blue")})
-    assert got["status"] == "declined" and p.cards[-1]["kind"] == "press", got["lines"]
+    assert got["status"] == "declined" and p.cards[-1]["kind"] == "outward", got["lines"]
     # An svg icon's own title names it.
     assert re.search(r"clickable \{Account settings", state), state
     time.sleep(0.5)
@@ -398,22 +426,23 @@ STRICT = """<!doctype html><meta charset="utf-8"><title>s</title>
 <p id="note" onclick="hit('note')">A note on the page</p>
 <iframe id="away" src="AWAY/pay" width="200" height="80"></iframe>
 <div style="height:400px"></div>
-<script>function hit(w) { fetch('/hit?' + w); }
+<script>function hit(w) { fetch('/hit?' + w, {method: 'POST'}); }
 let held = false;
 photo.addEventListener('mousedown', (e) => { held = true; e.preventDefault(); });
 bin.addEventListener('mouseup', () => { if (held) hit('dropped'); held = false; });</script>"""
 PAY = """<!doctype html><meta charset="utf-8"><button style="width:180px;height:60px"
- onclick="fetch('/hit?pay')">Pay $20</button>"""
+ onclick="fetch('/hit?pay', {method: 'POST'})">Pay $20</button>"""
 
 
 @pytest.fixture
 def strict(on, site):
-    """`strict(passes)`: the page open with every card said no to; `passes` a reviewer that says go."""
+    """`strict(passes)`: the page open with every card said no to and the stand-in reviewer; `passes` it says go
+    to what costs nothing."""
     site.put("/strict", STRICT.replace("AWAY", site.url.replace("127.0.0.1", "localhost")))
     site.put("/pay", PAY)
 
     def open_(passes: bool = False):
-        p = on("/strict", no=gate.KINDS, passes=passes)
+        p = on("/strict", no=Every(), passes=passes)
         p.look()
         return p
     return open_
@@ -483,7 +512,7 @@ def test_a_point_on_blank_page_is_free_and_one_on_an_unlisted_element_that_hears
     assert got["status"] == "ok" and p.cards == [], got["lines"]
     note = box(p, "note")
     got = p.steps({"do": "click", "x": note["x"] + 10, "y": note["y"] + note["height"] / 2})
-    assert got["status"] == "declined" and p.cards[-1]["kind"] == "press", got["lines"]
+    assert got["status"] == "declined" and p.cards[-1]["kind"] == "outward", got["lines"]
     time.sleep(0.5)
     assert hits(site) == []
 

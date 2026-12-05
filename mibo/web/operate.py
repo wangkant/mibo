@@ -159,8 +159,8 @@ class Hands(Holding, PageAsks, Steps, Outside):
         # What was typed this run into fields that are not search boxes: {"text", "field", "site", "node",
         # "before", "out"}; "out" once the person let it out. Requests carrying one of these are held, all run long.
         self.typed: list[dict] = []
-        # Outside actions pressed in this run, with what the page showed after: a like pressed twice is undone, and
-        # anything pressed again on a page that has not changed since is done twice.
+        # Outside actions pressed in this run, with what the page showed after: pressed again on a page that has not
+        # changed since, it is done twice, or undone.
         self.pressed: dict[tuple, int] = {}
         # Words that went out in this run on the person's yes, by kind, page and recipient: the same again would
         # send them twice.
@@ -391,36 +391,37 @@ class Hands(Holding, PageAsks, Steps, Outside):
     async def _url(self) -> str:
         return str(await self.page._evaluate("() => location.href") or "")
 
-    async def _decided(self, kind: str, site: str, action: dict, key: str = "",
-                       where: str = "") -> tuple[str, str, str]:
+    async def _decided(self, kind: str, site: str, action: dict, key: str = "") -> tuple[str, str, dict]:
         """What the person's mode makes of an outside action before any card: "read" (read only: nothing goes),
         "go" (the reviewer passed it), "turned" (the reviewer turned it down), "down" (the reviewer could not be
         reached, the first time this turn: not done, with review.DOWN as the line) or "ask" (the card), with the
-        reviewer's line and its reading of an outward act (review.DOES, or ""). The reviewer sees only kinds and
-        sites acting.decide sends it; a sensitive page is judged by its full address `where` (mail.google.com)."""
+        reviewer's line and its reading of the act: {"does": what it does in the person's words, "costly": one of
+        review.COSTS, "by": "review" when the model itself decided, else code's floor or a failure}, empty where
+        nothing read it. The reviewer sees only the kinds acting.decide sends it."""
         from .. import acting
         from ..review import DOWN
-        decision = acting.decide(self.mode(), kind, where or site)
+        decision = acting.decide(self.mode(), kind)
         if decision == "refuse":
-            return "read", "", ""
+            return "read", "", {}
         if decision != "review" or self.review is None:
-            return "ask", "", ""
+            return "ask", "", {}
         key = key or json.dumps([kind, site, action], ensure_ascii=False, sort_keys=True, default=str)
         if key not in self._verdicts:
             verdict = await self.review({"kind": kind, "where": site, **action})
             if verdict.down == "again":
                 # Not kept: the same act made again asks the reviewer again.
-                return "down", DOWN, ""
+                return "down", DOWN, {}
             self._verdicts[key] = verdict
         verdict = self._verdicts[key]
         line = verdict.line(self.lang)
+        read = {"does": verdict.does, "costly": verdict.costly, "by": verdict.by}
         if verdict.decision == "go":
-            return "go", line, verdict.does
+            return "go", line, read
         if verdict.decision == "refuse":
             return "turned", verdict.declined() + ("; turned down three times in a row: stop and hand the task back "
-                                                   "to the person" if verdict.stop else ""), verdict.does
+                                                   "to the person" if verdict.stop else ""), read
         self.tell(line)
-        return "ask", line, verdict.does
+        return "ask", line, read
 
 
 async def picture_of(page: Page) -> dict:

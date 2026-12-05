@@ -11,16 +11,16 @@ import threading
 import time
 
 import pytest
-from harness.model import fail, hang, held, say, think
+from harness.model import fail, hang, held, paused, say, think
 from harness.page import measured
 
 pytestmark = pytest.mark.browser
 
 
-def _chat(browser, app):
-    """The app's page past its first run, on the main chat."""
+def _chat(browser, app, **found):
+    """The app's page past its first run, on the main chat; `found` what the check of the model found."""
     app.post("/api/look/toured")
-    measured(app)
+    measured(app, **found)
     page = browser.open(app)
     # The box sits in the empty start once the chat's history is read; words sent before that are drawn over.
     page.page.locator(".chat-empty .chat-input:visible").wait_for()
@@ -361,20 +361,43 @@ def test_the_models_reasoning_is_kept_folded_above_its_reply_and_a_reply_with_no
     box.fill("What is 17 times 23?")
     box.press("Enter")
     page.page.get_by_text("It is 391.", exact=True).wait_for()
-    fold = page.page.locator(".chat-messages details.act")
-    assert fold.locator(".act-sentence").inner_text() == "Thought process"
-    thought = fold.locator(".act-thought")
+    fold = page.page.locator(".chat-messages details.think")
+    assert fold.locator(".think-said").inner_text() == "Thought process"
+    thought = fold.locator(".think-text")
     assert not thought.is_visible()
     fold.locator("summary").click()
     # Its own words as they came, lines kept and markup shown as text.
     assert thought.is_visible() and thought.inner_text() == reasoning
-    assert thought.locator("b").count() == 0 and fold.locator(".act-title").count() == 0
+    assert thought.locator("b").count() == 0 and page.page.locator(".chat-messages details.act").count() == 0
     model.script(say("Yes."))
     box.fill("Sure?")
     box.press("Enter")
     page.page.get_by_text("Yes.", exact=True).wait_for()
-    assert page.page.locator(".chat-messages details.act").count() == 1
+    assert page.page.locator(".chat-messages details.think").count() == 1
     # Kept with the chat: there again when the page is opened anew.
     page.reload()
-    page.page.locator(".chat-messages details.act .act-sentence", has_text="Thought process").wait_for()
+    page.page.locator(".chat-messages details.think .think-said", has_text="Thought process").wait_for()
     assert page.errors == []
+
+
+def test_reasoning_shows_as_it_is_written_then_folds_to_the_time_it_took(app, model, browser):
+    page = _chat(browser, app, thinking="yes", context=400_000,
+                 thinking_detail={"param": "reasoning_effort", "reasons": True})
+    box = page.page.locator(".chat-input:visible")
+    gate = threading.Event()
+    model.script(paused(gate, [think("Seventeen twenties, then seventeen threes."), say("It is 391.")]))
+    box.fill("What is 17 times 23?")
+    box.press("Enter")
+    row = page.page.locator(".line.typing")
+    live = row.locator("details.think[open]")
+    live.locator(".think-text", has_text="Seventeen twenties, then seventeen threes.").wait_for()
+    # In place of the dots while the model is at it.
+    assert live.locator(".think-said").inner_text() == "Thinking" and not row.locator(".dots").is_visible()
+    # Long enough that the time it took is a second or more.
+    live.locator(".think-time", has_text="1s").wait_for()
+    gate.set()
+    page.page.get_by_text("It is 391.", exact=True).wait_for()
+    fold = page.page.locator(".chat-messages details.think:not([open])")
+    assert re.fullmatch(r"Thought for \d+s", fold.locator(".think-said").inner_text())
+    assert page.page.locator(".line.typing").count() == 0
+    assert page.errors == [] and page.refused == []

@@ -1,7 +1,10 @@
 """A command or a file tool is read and sorted before anything runs (mibo/shell/read.py, files.py), and judged
 against the granted folders: what plainly reads or changes inside them runs, a delete, an overwrite, the network,
 an install and a program ask, the never list is refused, a folder nobody granted is asked for, and a delete past
-the Recycle Bin is sent back to be written another way."""
+the Recycle Bin is sent back to be written another way. The tier of Windows' own limits a command runs under
+(shell/confine.py) is the one its reading gives (acts.tier): low integrity only for a command read as doing nothing
+but read, a program's tier for one that runs or opens a program, and the change tier for everything else, what the
+reader does not know among it."""
 from __future__ import annotations
 
 import os
@@ -9,7 +12,7 @@ import sys
 
 import pytest
 
-from mibo.shell import files
+from mibo.shell import acts, files
 from mibo.shell import read as reading
 from mibo.shell.grants import Grants
 
@@ -201,6 +204,28 @@ def test_a_variable_the_command_itself_changes_is_read_as_it_is_when_the_command
     assert deleted("Set-Item env:GONE 临时; Remove-Item \"$env:GONE\\x.log\"")[2] is True
     # Set through .NET, it is not run at all.
     assert deleted("[Environment]::SetEnvironmentVariable('GONE', '临时'); Remove-Item $env:GONE -Recurse")[0] == "refuse"
+
+
+# (PowerShell command, the tier it runs in), run from a folder with notes.txt in it.
+TIERS = (
+    ("Get-ChildItem -Recurse | Sort-Object Length", "read"),
+    ("Get-Content notes.txt | Select-String total", "read"),
+    ("Get-PSDrive -PSProvider FileSystem", "read"),
+    ("Copy-Item notes.txt notes-copy.txt", "change"),
+    ("Remove-Item notes.txt", "change"),
+    ("Get-Content notes.txt | Set-Content copy.txt", "change"),
+    ("Start-Process notes.txt", "program"),
+    ("Invoke-Item notes.txt", "program"),
+    ("& ./tool.exe --help", "program"),
+    ("Some-UnknownThing -Do it", "change"),
+)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's own parser")
+def test_each_command_runs_in_the_tier_its_reading_gives(tmp_path):
+    (tmp_path / "notes.txt").write_text("total 3\n", encoding="utf-8")
+    got = [(command, acts.tier(reading.read(command, str(tmp_path)).acts)) for command, _ in TIERS]
+    assert got == list(TIERS)
 
 
 def filled(value, folder: str):

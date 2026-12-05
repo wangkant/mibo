@@ -247,19 +247,29 @@ def problem_since(runtime, since: float) -> str:
 
 
 def reasoning_of(message: dict) -> str:
+    """The reasoning a message carries: DeepSeek's `reasoning_content`, OpenRouter's and Ollama's `reasoning`,
+    Mistral's thinking parts, or a <think> block written into the words."""
     text = message.get("reasoning_content") or message.get("reasoning") or ""
-    if not text and isinstance(message.get("content"), str):
-        found = re.match(r"^\s*<think>(.*?)</think>", message["content"], re.S)
+    content = message.get("content")
+    if not text and isinstance(content, list):
+        text = "".join(str(t.get("text") or "") for p in content if isinstance(p, dict) and p.get("type") == "thinking"
+                       for t in p.get("thinking") or [] if isinstance(t, dict))
+    if not text and isinstance(content, str):
+        found = re.match(r"^\s*<think>(.*?)</think>", content, re.S)
         text = found.group(1) if found else ""
     return str(text).strip()
 
 
 def note_reasoning(text: str, seconds: float) -> None:
-    """The reply's reasoning, kept with the turn for the page's activity line
-    (dm.py puts it on the reply as `thinking`)."""
-    from .turns import current_turn
+    """The reply's reasoning, kept with the turn for the block above the reply (dm.py puts it on the reply as
+    `thinking`). One read as it came counts the seconds the model spent on it rather than the whole call's. A
+    helper's reasoning is not the reply's (turns.reasoning_shown)."""
+    from .turns import current_turn, reasoning_shown
     turn = current_turn.get()
-    if turn is None or not text:
+    if turn is None or not reasoning_shown.get():
+        return
+    seconds = turn.heard(seconds)
+    if not text:
         return
     held = turn.thinking or {"s": 0, "text": ""}
     turn.thinking = {"s": round(held["s"] + seconds), "text": (held["text"] + "\n\n" + text).strip()[:8000]}

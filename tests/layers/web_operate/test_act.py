@@ -16,7 +16,7 @@ from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
-from harness.model import call, say, text
+from harness.model import call, reading, say, text
 from harness.pane import Pane
 
 from mibo import catalog, installed_browser
@@ -130,8 +130,8 @@ def result(done, n: int) -> str:
     return done.result_of(done.calls()[n]["id"])
 
 
-ASK = {"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True, "decision": "ask",
-       "does": "comment", "reason": "stand-in"}
+ASK = {"costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True, "decision": "ask",
+       "does": "发表评论", "reason": "stand-in"}
 
 
 @pytest.mark.browser
@@ -165,7 +165,7 @@ def test_a_send_is_put_to_the_person_before_it_goes(app, board, turn, answer):
     assert len(done.cards) == 1 and done.cards[0]["card"]["what"] == "send the reply to Jay"
     if answer == "yes":
         assert [json.loads(body)["text"] for body in posted("/api/reply")] == [REPLY]
-        assert "POST 127.0.0.1/api/reply 204" in acted
+        assert "pressing 'Reply' sent POST /api/reply: the person said yes on a card, and it went" in acted
     else:
         assert posted("/api/reply") == [] and acted.startswith("Error: not done (declined)")
         # The step is not tried another way: the result says so, where the tool's description no longer does.
@@ -175,7 +175,7 @@ def test_a_send_is_put_to_the_person_before_it_goes(app, board, turn, answer):
 @pytest.mark.browser
 @pytest.mark.slow
 def test_an_upload_gives_the_page_only_a_file_they_named(app, board, turn, tmp_path):
-    app.model.script(text(json.dumps({**ASK, "does": "upload"})), purpose="reviewer")
+    app.model.script(text(json.dumps({**ASK, "does": "上传文件"})), purpose="reviewer")
     paper = tmp_path / "paper.pdf"
     paper.write_bytes(b"%PDF-1.4 stand-in")
     step = {"do": "upload_file", "ref": board.refs["Attachment"], "file": str(paper), "what": "attach the paper"}
@@ -263,16 +263,27 @@ def test_work_asked_for_in_the_browser_comes_with_the_page_in_front(app, pages):
     assert any(m.get("role") == "tool" and "High water 06:12" in str(m.get("content")) for m in first)
 
 
-@pytest.mark.parametrize("typed, yes", [("确定", True), ("不要发", False)])
+@pytest.mark.parametrize("typed, yes", [("确定", True), ("不要发", False), (None, None)])
 def test_a_left_question_is_answered_by_the_next_message_typed_beside_the_page(app, typed, yes):
-    # Read by cardwait.said_yes from their words alone, with no model call; the message is then a turn like any other.
+    # Read against the question left waiting by the reviewer's model (answered.py), its reading scripted here; the
+    # message is then a turn like any other. With no question left, nothing is read.
     from mibo.panels.browser import Operating
     pane = SimpleNamespace(op=None, op_kept=lambda yes: None, tabs=list)
     run = Operating(SimpleNamespace(pane=pane, attended=lambda: True), app.home / "runtime" / "desktop", app)
-    run.left = {"id": "c1", "kind": "comment", "act": ("card", "comment"), "said": "回复阿杰"}  # copy: voice
+    if yes is not None:
+        run.left = {"id": "c1", "kind": "comment", "act": ("card", "comment"), "said": "回复阿杰",  # copy: voice
+                    "question": "回复阿杰「周末见」，要继续吗？"}  # copy: voice
+        app.model.script(reading(yes), purpose="answer")
     app.app.state.window, app.app.state.operating = SimpleNamespace(pane=pane), run
     app.model.script(say("好的。"))
-    sent = app.post("/api/chat", {"text": typed, "chat": "main", "choices": ["page"]}, timeout=120)
+    sent = app.post("/api/chat", {"text": typed or "确定", "chat": "main", "choices": ["page"]}, timeout=120)
     app.model.check()
-    assert sent.json()["reply"] == "好的。" and run.kept == {("card", "comment"): {"yes": yes}}
+    assert sent.json()["reply"] == "好的。" and app.model.left("answer") == 0
+    if yes is None:
+        assert run.kept == {} and app.model.asked("answer") == []
+        return
+    assert run.kept == {("card", "comment"): {"yes": yes}}
+    (read,) = app.model.asked("answer")
+    assert json.loads(read["body"]["messages"][-1]["content"]) == {"question": "回复阿杰「周末见」，要继续吗？",
+                                                                   "reply": typed}
 

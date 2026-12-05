@@ -14,6 +14,7 @@
       "shell": "Führt einen Befehl aus",
       "skill": "Liest einen Skill",
       "mcp": "Verwendet ein Tool",
+      "helper": "Ein Helfer arbeitet",
       "other": "Arbeitet"
     },
     "title": {
@@ -28,6 +29,7 @@
       "desk": "In einem Programm gearbeitet",
       "skill": "Einen Skill verwendet",
       "mcp": "Ein Tool verwendet",
+      "helper": "Helfer",
       "other": "Schritt"
     },
     "mcped": "Das Tool „{name}“ verwendet",
@@ -51,9 +53,12 @@
     "shellNot": "Der Befehl wurde nicht abgeschlossen",
     "shellDeclined": "Befehl abgebrochen",
     "skilled": "Den Skill „{name}“ verwendet",
+    "helped": "„{name}“ an einen Helfer übergeben",
+    "helpNot": "Helfer „{name}“ nicht abgeschlossen",
     "took": "{t}",
     "elapsed": "{t}",
     "thought": "Gedankengang",
+    "thoughtFor": "{t} nachgedacht",
     "seconds": "{s} s",
     "minutes": "{m} min {s} s",
     "more": "Details",
@@ -185,6 +190,7 @@
     "decline": "Nicht ausführen",
     "forget": "„{what}“ vergessen",
     "memoryChange": "Die Erinnerung „{old}“ in „{new}“ ändern",
+    "keepHelper": "Einen Helfer „{name}“ für solche Aufgaben behalten?",
     "memoryEnd": "Die Erinnerung „{old}“ als nicht mehr zutreffend markieren",
     "forgetKept_one": "{count} gespeicherter Eintrag: {items}",
     "forgetKept_other": "{count} gespeicherte Einträge: {items}",
@@ -374,7 +380,8 @@
       "live": "{name} arbeitet im Browser",
       "done": "{name} hat im Browser gearbeitet",
       "show": "Diese Seite im Browser anzeigen",
-      "gone": "Diese Seite wurde geschlossen"
+      "gone": "Diese Seite wurde geschlossen",
+      "picture": "Bild der Seite"
     }
   },
   "card": {
@@ -947,10 +954,6 @@
     "offerScope": "Jedes Mal",
     "scopeRule": "Was im Rahmen liegt, geschieht ohne Rückfrage; was eine Seite oder Nachricht darüber hinaus verlangt, geschieht nicht und wird im Chat gemeldet; Zahlungen, Löschungen und andere folgenreiche Schritte sowie Passwörter bestätigen Sie weiterhin jedes Mal selbst.",
     "acts": {
-      "send": "Nachricht senden",
-      "post": "Beitrag veröffentlichen",
-      "comment": "Kommentieren",
-      "like": "Gefällt mir",
       "submit": "Absenden",
       "upload": "Hochladen",
       "outward": "Handlung nach außen"
@@ -1433,10 +1436,7 @@
     "sitesFold_other": "Websites ({count})",
     "sitesNone": "Websites, die Sie im Browser der App lesen, werden hier aufgeführt.",
     "allowedKind": {
-      "send": "Sendet Nachrichten ohne Nachfrage",
-      "comment": "Kommentiert ohne Nachfrage",
-      "like": "Liked und folgt ohne Nachfrage",
-      "post": "Veröffentlicht ohne Nachfrage"
+      "act": "Handelt auf dieser Website ohne Nachfrage"
     },
     "allowedOff": "Wieder nachfragen: {what}",
     "feedTitle": "Meine Startseite dieser Website im Hintergrund lesen",
@@ -1997,10 +1997,7 @@
     },
     "allowedTitle": "Immer erlaubt",
     "allowedKind": {
-      "send": "Nachrichten senden",
-      "comment": "Kommentieren",
-      "like": "Liken oder folgen",
-      "post": "Posten"
+      "act": "Aktionen auf dieser Website"
     },
     "allowedOff": "Widerrufen",
     "allowedNote": "Bezahlen, Löschen und Kontoänderungen werden immer bestätigt.",

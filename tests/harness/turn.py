@@ -7,6 +7,8 @@ from __future__ import annotations
 import threading
 from dataclasses import dataclass, field
 
+from harness.model import reading
+
 # The question routes the page polls (chat.js), one per place a step can wait.
 CARD_ROUTES = {
     "shell": "/api/shell/card",
@@ -19,21 +21,34 @@ CARD_ROUTES = {
     "memory": "/api/person/card",
 }
 POLL_S = 0.05
+
+
+@dataclass(frozen=True)
+class Typed:
+    """What the person types in the chat box under a question, and how the model that reads it takes it
+    (answered.py): that reading is scripted just before the words are sent."""
+    words: str
+    yes: bool
+
+
 # What the person types for a plain answer, and the button of a card pressed for "act" and "decline"; any other
-# answer is typed as it is.
-TYPED = {"yes": "确定", "no": "不用了"}
+# answer is a Typed.
+TYPED = {"yes": Typed("确定", True), "no": Typed("不用了", False)}
 PRESSED = {"act": "yes", "decline": "no"}
 
 
-def _answer(app, kind: str, card: dict, answer: str) -> dict:
+def _answer(app, kind: str, card: dict, answer: str | Typed) -> dict:
     """Answers one question as the page does: an MCP server's form by its own controls, a card's button by its
-    choice, every other answer by the person's message typed in the chat box. What /api/confirm said."""
+    choice, every other answer by the person's message typed in the chat box, its reading scripted on the model.
+    What /api/confirm said."""
     if card.get("typed") is False:
         app.post("/api/mcp/card", {"id": card["id"], "answer": "once" if answer == "yes" else "no"}, own_page=True)
         return {}
     if answer in PRESSED:
         return app.post("/api/confirm", {"id": card["id"], "choice": PRESSED[answer]}, own_page=True).json()
-    return app.post("/api/confirm", {"id": card["id"], "text": TYPED.get(answer, answer)}, own_page=True).json()
+    typed = TYPED.get(answer, answer)
+    app.model.script(reading(typed.yes), purpose="answer")
+    return app.post("/api/confirm", {"id": card["id"], "text": typed.words}, own_page=True).json()
 
 
 @dataclass
@@ -87,14 +102,15 @@ class TurnResult:
 def run_turn(app, message: str, *script, cards="yes", conversation: str = "main",
              attachments: list | None = None, choices: list | None = None) -> TurnResult:
     """Send `message` in a chat, with `attachments` as chat.js sends them ({"kind": "picture", "data": base64});
-    `script` rounds are queued on the model first. `cards` answers every question: "yes" (typed as 确定), "no"
-    (typed as 不用了), any other message typed as it is, or a list taken in order. Fails when the model was asked
-    something no script covers or a scripted round was never asked for. `choices`: what they chose under "+" for
-    the message (turns.TURN_CHOICES)."""
+    `script` rounds are queued on the model first. `cards` answers every question: "yes" (typed as 确定 and read
+    as a yes), "no" (typed as 不用了 and read as not one), "act" or "decline" (a card's button), a Typed, or a list
+    taken in order. Fails when the model was asked something no script covers or a scripted round, a reading of a
+    typed answer among them, was never asked for. `choices`: what they chose under "+" for the message
+    (turns.TURN_CHOICES)."""
     model = app.model
     model.script(*script)
     seen = len(model.requests)
-    answers = [cards] if isinstance(cards, str) else list(cards)
+    answers = [cards] if isinstance(cards, (str, Typed)) else list(cards)
     raised: list = []
     done = threading.Event()
     sent: dict = {}
@@ -118,6 +134,7 @@ def run_turn(app, message: str, *script, cards="yes", conversation: str = "main"
     response = sent["response"]
     model.check()
     assert model.left() == 0, f"{model.left()} scripted reply round(s) were never asked for"
+    assert model.left("answer") == 0, f"{model.left('answer')} typed answer(s) were never read"
     body = response.json()
     messages = body.get("messages") or []
     entries = [m for m in messages if m.get("role") != "user"]

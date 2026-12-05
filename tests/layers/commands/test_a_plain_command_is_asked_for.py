@@ -11,8 +11,9 @@ from harness.model import call, say
 from mibo import loop
 from mibo.shell.grants import Grants
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's "
-                                                                "parser")
+pytestmark = [pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's "
+                                                                 "parser"),
+              pytest.mark.usefixtures("kept_powershells")]
 
 
 def test_a_command_in_another_shell_is_sent_back_to_be_written_plainly(app, turn, tmp_path):

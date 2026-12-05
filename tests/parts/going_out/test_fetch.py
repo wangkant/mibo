@@ -1,9 +1,7 @@
-"""What the guarded fetch hands back when it may fetch: the decoded page, after redirects between public pages,
-of the types its caller takes; and where it stops (the redirect cap, an address too long). The refusals are
-floors (floors/boundary/test_safe_fetch.py)."""
+"""What the guarded fetch hands back when it may fetch: the page after redirects between public pages, of the
+types its caller takes; and where it stops (the redirect cap, an address too long). The refusals, and a compressed
+page that arrives decoded, are floors (floors/boundary/test_safe_fetch.py)."""
 from __future__ import annotations
-
-import gzip
 
 from mibo.ingestion import MAX_URL_LENGTH, safe_fetch_url
 
@@ -12,13 +10,6 @@ PAGE = "<html><head><title>Shore Notes</title></head><body><p>Tide pools at dawn
 
 async def fetch(url: str, **taken):
     return await safe_fetch_url(url, timeout=5, max_wire_bytes=128 * 1024, max_decoded_bytes=128 * 1024, **taken)
-
-
-async def test_a_gzip_served_page_arrives_decoded_with_its_final_address(web) -> None:
-    base = web.name("shore.example", "93.184.216.34")
-    web.site.put("/page", gzip.compress(PAGE.encode()), headers={"Content-Encoding": "gzip"})
-    got = await fetch(f"{base}/page")
-    assert got.status_code == 200 and got.content == PAGE.encode() and got.url == f"{base}/page"
 
 
 async def test_only_the_types_the_caller_takes_are_kept(web) -> None:

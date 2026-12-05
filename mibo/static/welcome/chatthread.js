@@ -251,17 +251,21 @@ window.paThread = (() => {
     // One of the character's messages, a line in `body` (its run).
     function replyLine(item, body) {
       const node = el("div", "line");
-      // What it did for the reply, above its words (activity.js): above the first of them when it said several.
-      const did = window.paActivity.summary(item, links);
-      const first = did && body.querySelector(":scope > .line:not(.typing)");
-      if (first) first.before(did);
-      else if (did) node.append(did);
+      // Its reasoning and what it did for the reply, above its words (activity.js): above the first of them when it
+      // said several.
+      const above = [window.paActivity.thought(item), window.paActivity.summary(item, links)].filter(Boolean);
+      const first = above.length && body.querySelector(":scope > .line:not(.typing)");
+      if (first) first.before(...above);
+      else node.append(...above);
       // A question a step waits on is the app's own sentence, as plain text; a very important one is a card.
       if (item.ask) {
         node.dataset.ask = item.ask.id;
         if (item.ask.tier === "card") node.append(askCard(item));
         else {
           node.append(el("p", "say", item.text));
+          // A page's question keeps in sight only the words that leave with the press, or the page's own question
+          // (asked.question), as page text quoted under the sentence; it has nothing to fold.
+          if (item.ask.detail?.quote) node.append(el("blockquote", "ask-quote", item.ask.detail.quote));
           if (item.ask.detail?.picture) node.append(pictureNode({ picture: item.ask.detail.picture }));
           const fold = window.paActivity.asked(item.ask, { grew: env.grew });
           if (fold) node.append(fold);
@@ -275,8 +279,8 @@ window.paThread = (() => {
       else if (!(item.card && saysTitle(item.text, item.card)) && words) node.append(window.paChatText.sayNode(words, links, say));
       const cards = item.picture === undefined && linkCards(item.text, item.card?.url);
       if (cards) node.append(cards);
-      // The turn worked in the app's browser: its box, which brings that page up (browsechip.js).
-      const browsed = window.paBrowseChip.done(item, env.displayName());
+      // The turn worked in the app's browser: its card of the page, which brings that page up (browsechip.js).
+      const browsed = window.paBrowseChip.done(item, env.displayName(), links);
       if (browsed) node.append(browsed);
       const from = window.paActivity.sources(item.sources, links);
       if (from) node.append(from);

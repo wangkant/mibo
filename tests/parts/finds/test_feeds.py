@@ -86,10 +86,12 @@ def test_an_atom_entry_without_a_title_is_titled_by_its_opening_words() -> None:
     assert post.item.url == "https://social.example/@ada/1"
 
 
-def test_a_page_that_is_no_feed_is_refused() -> None:
+@pytest.mark.parametrize("body", [b"<!doctype html><html><head><title>Shop</title></head><body><p>Hello</p></body></html>",
+                                  b""], ids=["a page", "an empty answer"])
+def test_what_is_no_feed_is_refused(body) -> None:
+    # An empty answer leaves feedparser with no version at all, which a walk once met as an AttributeError.
     with pytest.raises(ValueError):
-        parse_feed(b"<!doctype html><html><head><title>Shop</title></head><body><p>Hello</p></body></html>",
-                   "https://shop.example/")
+        parse_feed(body, "https://shop.example/", content_type="text/html")
 
 
 @pytest.fixture

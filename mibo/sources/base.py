@@ -164,7 +164,8 @@ def feed_document(body: bytes, base_url: str, content_type: str = "") -> feedpar
     import feedparser
     doc = feedparser.parse(io.BytesIO(body), resolve_relative_uris=False, sanitize_html=False,
                            response_headers={"content-location": base_url, "content-type": content_type})
-    if not doc.version:
+    # An empty answer leaves no version at all, where one that is no feed has an empty one.
+    if not doc.get("version"):
         raise ValueError(f"not a feed: {base_url}")
     return doc
 

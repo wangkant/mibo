@@ -190,9 +190,10 @@ def test_tiktoks_login_box_is_a_sign_in_layer(saved):
     assert data["wall"]["kind"] == "sign_in_overlay" == check["kind"]
 
 
-def test_their_icon_buttons_read_as_likes_by_count_and_test_id():
-    # Douyin's like: only a count for a name, its test id says digg; TikTok's follow: a plus with feed-follow.
-    assert gate.classify("click", "1.2万", "generic", {"classes": "wn9Oh5bX video-player-digg"})[0] == "like"
-    assert gate.classify("click", "11.8K", "button", {"classes": "css-x like-icon"})[0] == "like"
-    assert gate.classify("click", "", "button", {"classes": "css-co7ut0 feed-follow", "iconOnly": True})[0] == "like"
-    assert gate.classify("click", "1.2万", "generic", {"classes": "wn9Oh5bX"})[0] == ""
+def test_their_icon_buttons_are_pressed_and_watched_whatever_their_counts_or_test_ids_say():
+    # Douyin's like: only a count for a name, its test id says digg; TikTok's follow: a plus with feed-follow. What
+    # the press sends to its own site is held, and the reviewer reads what it does.
+    for name, role, facts in (("1.2万", "generic", {"classes": "wn9Oh5bX video-player-digg"}),
+                              ("11.8K", "button", {"classes": "css-x like-icon"}),
+                              ("", "button", {"classes": "css-co7ut0 feed-follow", "iconOnly": True})):
+        assert gate.classify("click", name, role, facts)[0] == "", (name, facts)

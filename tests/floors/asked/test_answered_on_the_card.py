@@ -1,7 +1,8 @@
 """An act in the app's browser waits for the person's own message typed in the chat (panels/browser.py,
-cardwait.py): a plain yes runs it, anything else does not, and only under its own id. A question a turn left
-waiting is answered by their next message beside the page, read the same way, and kept for its act; a yes earlier
-in the turn reaches it only when it is of the kind described (cardwait.reaches), and an upload is always asked."""
+cardwait.py): a reply the model reads as a yes runs it (answered.py, stood in for here), anything else does not,
+and only under its own id. A question a turn left waiting is answered by their next message beside the page, read
+the same way against the question the chat showed, and kept for its act; a yes earlier in the turn reaches it only
+when it is of the kind described (cardwait.reaches), and an upload is always asked."""
 from __future__ import annotations
 
 import asyncio
@@ -9,6 +10,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from harness.model import reads
 
 from mibo import acting
 from mibo.cardwait import asking
@@ -55,6 +57,12 @@ class Chat:
         return len(self.answers) if line else None
 
 
+@pytest.fixture(autouse=True)
+def _read(monkeypatch):
+    """The model that reads a typed answer, stood in for: these replies are a yes, any other is not."""
+    monkeypatch.setattr(acting, "reviewer", reads(acting.reviewer, "确定", "你做", "ok"))
+
+
 def operating(tmp_path) -> Operating:
     home = tmp_path / "home"
     (home / "runtime" / "desktop").mkdir(parents=True)
@@ -83,7 +91,7 @@ async def answered(run: Operating, card: dict, *typed: tuple) -> dict | None:
 
 async def test_a_typed_yes_runs_the_act_and_only_under_its_own_id(tmp_path):
     run = operating(tmp_path)
-    got = await answered(run, card_of("comment", "c1"), ("c0", "确定"), ("c1", "好，发吧"))
+    got = await answered(run, card_of("comment", "c1"), ("c0", "确定"), ("c1", "先别发"))  # copy: voice
     assert got["said"] == [{"ok": False, "yes": False}, {"ok": True, "yes": False, "seq": 1}]
     assert got["answer"]["yes"] is False
     got = await answered(run, card_of("comment", "c2"), ("c2", "确定"))
@@ -93,7 +101,7 @@ async def test_a_typed_yes_runs_the_act_and_only_under_its_own_id(tmp_path):
     assert [(c, e["ask"]["id"], e["ask"]["tier"]) for c, e in chat.said] == [("main", "c1", "plain"),
                                                                             ("main", "c2", "plain")]
     assert "作品《周末》" in chat.said[0][1]["text"] and "好的" not in chat.said[0][1]["text"]
-    assert chat.answers == [("c1", "no", "好，发吧"), ("c2", "yes", "确定")]
+    assert chat.answers == [("c1", "no", "先别发"), ("c2", "yes", "确定")]
 
 
 async def test_one_yes_carries_ordinary_acts_and_never_an_upload(tmp_path):
@@ -120,7 +128,8 @@ async def test_a_question_left_waiting_is_answered_by_the_next_words_beside_the_
     run = operating(tmp_path)
     card = card_of("comment", "c1")
     assert "waiting" in await run.ask(card, 1)
-    assert run.left["id"] == "c1"
+    # Their next words are read against the question as the chat showed it.
+    assert run.left["id"] == "c1" and run.left["question"] == run.workspace.said[0][1]["text"]
     assert run.keep(False)
     assert run.left is None and run.kept == {card["act"]: {"yes": False}} and run.window.pane.kept == [False]
     assert not run.keep(True)

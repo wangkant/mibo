@@ -17,9 +17,10 @@ chat box (cardwait.py, /api/confirm), never the service's or the page's words;
 the column beside the page shows what waits (/api/browser/confirm). One
 question at a time, and one whose time ran out stays answerable after the
 turn ends waiting on it (`left`): the person's next message beside the page
-answers it, a plain yes as a yes and anything else as a no, and the answer is
-kept for the next turn (`kept`). The kinds the person let through per site are
-listed and revoked at /api/browser/allowed, and the person's mode for the pane
+answers it, a yes when read as one against its question (answered.py) and
+anything else as a no, and the answer is kept for the next turn (`kept`). The
+kinds the person let through per site are listed and revoked at
+/api/browser/allowed, and the person's mode for the pane
 (acting.py) is read and set at /api/browser/acting. What the person types in
 the chat beside the page is a chat message like any other, marked for the page
 by its turn choice (turns.TURN_CHOICES)."""
@@ -53,14 +54,13 @@ SITES_LATELY = 8
 TURNS_KEPT = 200
 # A turn's token as the service makes it (loop.ChatLookups.turn).
 TURN = re.compile(r"[0-9a-f]{16}")
-# The column beside the page (browse.js): a card's step, how a step came out, and the act a card is about,
-# plain (nobody named) and with whom or what it goes to.
+# The column beside the page (browse.js): a card's step, how a step came out, and the act a card is about when the
+# reviewer did not name it (act_of), by the gate's structural kind or the cost the reviewer read, plain (nobody named)
+# and with whom or what it goes to.
 SAID = {
     "zh": {"wait": "等待确认：{act}", "yes": "已确认：{act}", "no": "已拒绝：{act}", "none": "确认超时：{act}",
            "failed": "未成功", "unfinished": "已在此步停止",
-           "acts": {"send": ("发送消息", "发送给 {to}"), "comment": ("发表评论", "发表评论：{to}"),
-                    "like": ("按「{button}」", "按「{button}」"), "post": ("公开发布", "公开发布：{to}"),
-                    "order": ("下单", "下单：{to}"), "delete": ("删除", "删除：{to}"),
+           "acts": {"outward": ("按「{button}」", "按「{button}」"), "order": ("下单", "下单：{to}"), "delete": ("删除", "删除：{to}"),
                     "account": ("更改账号设置", "更改账号设置：{to}"), "grant": ("授权访问或提交个人信息", "授权给 {to}"),
                     "bind": ("签署或提交正式申请", "签署或提交：{to}"),
                     "submit": ("提交表单", "提交「{to}」"), "upload": ("上传文件", "上传「{to}」"),
@@ -68,9 +68,7 @@ SAID = {
                     "leave": ("前往其他网站", "前往 {to}"), "press": ("按「{button}」", "按「{button}」")}},
     "en": {"wait": "Waiting for you: {act}", "yes": "You confirmed: {act}", "no": "You said no: {act}",
            "none": "No answer came: {act}", "failed": "It did not work", "unfinished": "Stopped at this step",
-           "acts": {"send": ("Send the message", "Send to {to}"), "comment": ("Post a comment", "Comment on {to}"),
-                    "like": ("Press “{button}”", "Press “{button}”"), "post": ("Post publicly", "Post to {to}"),
-                    "order": ("Place the order", "Order {to}"), "delete": ("Delete", "Delete {to}"),
+           "acts": {"outward": ("Press “{button}”", "Press “{button}”"), "order": ("Place the order", "Order {to}"), "delete": ("Delete", "Delete {to}"),
                     "account": ("Change account settings", "Change {to}"),
                     "grant": ("Grant access or hand over private details", "Grant {to} access"),
                     "bind": ("Sign or submit a formal application", "Sign or submit: {to}"),
@@ -92,11 +90,12 @@ def address_of(text: str, lang: str) -> tuple[str, bool]:
 
 
 def act_of(card: dict, lang: str) -> str:
-    """What a card asks about, as a person says it: 发送给 Alice, 提交「预约挂号」."""
+    """What a card asks about, as a person says it: the reviewer's reading of the act (点赞这个视频), else the gate's
+    own words for its kind (提交「预约挂号」)."""
     plain, aimed = SAID[lang]["acts"].get(card.get("kind"), SAID[lang]["acts"]["submit"])
     to = " ".join(str(card.get("to") or "").split())[:40]
     button = " ".join(str(card.get("button") or "").split())[:30]
-    said = (aimed if to else plain).format(to=to, button=button)
+    said = " ".join(str(card.get("does") or "").split()) or (aimed if to else plain).format(to=to, button=button)
     # What a payment costs, as the page shows it beside the control, when it reads as an amount.
     amount = amount_of(card)
     return (f"{said}（{amount}）" if lang == "zh" else f"{said} ({amount})") if amount else said
@@ -285,7 +284,7 @@ class Operating:
         board = self.workspace.schedule
         kept = await asyncio.to_thread(acting.kept, self.workspace)
         if board is not None and board.running:
-            verdict = board.standing(action, self.lang, kept)
+            verdict = await board.standing(action, self.lang, acting.reviewer(self.workspace), kept)
             if verdict is not None:
                 return verdict
         from ..cardwait import turn_of
@@ -334,7 +333,7 @@ class Operating:
                 self.answer.set_result({"yes": yes, "never": False, **({"files": files} if files else {})})
                 return yes
             # Said in the chat as the character's message, in the app's words for the act (cardwait.Asking.put).
-            everyone.put(self.workspace, card["id"], turn[0], turn, risk, card, settle, self.lang)
+            question = everyone.put(self.workspace, card["id"], turn[0], turn, risk, card, settle, self.lang)
             await asyncio.to_thread(pane.op_card, {**shown, "ringed": card.get("node") is not None},
                                     said["wait"].format(act=act))
             page = self._page(tab)
@@ -350,7 +349,7 @@ class Operating:
                         return answer
                 if not self.held() and card.get("act"):
                     answer = {"waiting": act}
-                    self.left = {**card, "said": act}
+                    self.left = {**card, "said": act, "question": question}
                 return answer
             finally:
                 everyone.close(card["id"], "left" if answer and answer.get("waiting") else "unanswered")
@@ -367,7 +366,7 @@ class Operating:
 
     def keep(self, yes: bool) -> bool:
         """The person's answer to the question a turn ended waiting on, from their next message in the chat beside
-        the page (a plain yes, or a no), kept for its act."""
+        the page (a yes as answered.py read it, or a no), kept for its act."""
         left = self.left
         if left is None:
             return False
@@ -550,14 +549,17 @@ def mount(app, workspace, body) -> None:
         payload = await body(request)
         op, run = payload.get("op"), operating()
         if op == "keep":
-            # The person's own message in the chat answered the question a turn ended waiting on (loop._beside_page).
-            yes, left = payload.get("yes"), run.left
-            if not isinstance(yes, bool):
+            # The person's own message in the chat, typed beside the page, answers the question a turn ended waiting
+            # on (loop._beside_page): read against it by the reviewer's model (answered.py), a yes only when read so.
+            text, left = payload.get("text"), run.left
+            if not isinstance(text, str):
                 raise ValueError("browse_invalid")
-            return {"status": "ok", "said": left["said"]} if left and run.keep(yes) else {"status": "none"}
-        if op == "left":
-            # The act the question a turn ended waiting on is about, if one waits.
-            return {"status": "ok", "said": run.left["said"] if run.left else ""}
+            if left is None:
+                return {"status": "none"}
+            from .. import acting, answered
+            yes = await answered.read(left["question"], text, ask=acting.reviewer(workspace)) is True
+            # A new question asked meanwhile stands in its place, and this answer is not its.
+            return {"status": "ok", "said": left["said"]} if run.left is left and run.keep(yes) else {"status": "none"}
         if op == "place_done":
             await run.place_done(payload.get("stopped") is True)
             return {"status": "ok"}
@@ -618,6 +620,27 @@ def mount(app, workspace, body) -> None:
         return {**await run.place_act(tab, steps, str(payload.get("lang") or "zh")[:8],
                                       str(payload.get("what") or "")[:200]), "tab": tab}
 
+    @app.get("/api/browser/turn")
+    async def browser_turn_view(request: Request, turn: str = ""):
+        """What the chat's box of a turn shows (browsechip.js): the title, address and picture of the tab that turn
+        worked in, as it stands now, the way ChatGPT agent and Claude in Chrome show the browser at work in the
+        conversation. From the app window's own page alone; {"ok": false} when the tab is gone or the turn is from an
+        earlier run of the app. A page that gives no picture in time is told by its title and address."""
+        window = own_window(request)
+        ident = operating().turns.get(turn)
+        if ident is None or window.pane is None:
+            return {"ok": False}
+        tab = next((t for t in await asyncio.to_thread(window.pane.tabs) if t["id"] == ident), None)
+        if tab is None:
+            return {"ok": False}
+        picture = ""
+        # The view as it is, with no `clip`: a clipped or scaled capture lays the page out anew for the picture, which
+        # a page being worked in must not be [own choice]. Time as a card's picture has (opasks.py).
+        with contextlib.suppress(Exception):
+            picture = (await asyncio.to_thread(window.pane.cdp, "Page.captureScreenshot",
+                                               {"format": "jpeg", "quality": 60}, 3, tab=ident))["data"]
+        return {"ok": True, "title": tab["title"], "url": tab["url"], "picture": picture}
+
     @app.post("/api/browser/turn")
     async def browser_turn(request: Request):
         """The person pressed a turn's box in the chat: the tab that turn worked in comes to the front of the pane,
@@ -661,15 +684,15 @@ def mount(app, workspace, body) -> None:
 
     @app.post("/api/browser/allowed")
     async def browser_allow_off(request: Request):
-        """Settings takes a kind back for a site; letting one through is only ever done from a card."""
+        """Settings takes a site's always-allow back; letting a site through is only ever done from a card."""
         from ..web import gate
         payload = await body(request)
-        site, kind = payload.get("site"), payload.get("kind")
-        if not isinstance(site, str) or kind not in gate.SKIPPABLE or payload.get("on") is not False:
+        site = payload.get("site")
+        if not isinstance(site, str) or payload.get("on") is not False:
             raise ValueError("browse_invalid")
         allowed = getattr(app.state, "operating", None)
         allowed = allowed.allowed if allowed is not None else gate.Allowed(desktop)
-        return {"sites": await asyncio.to_thread(allowed.set, site, kind, False)}
+        return {"sites": await asyncio.to_thread(allowed.set, site, False)}
 
     def site_rows() -> list[dict]:
         """Per site, what Settings shows: the kinds let through, its feed read in the background (its own switch,
@@ -711,10 +734,9 @@ def mount(app, workspace, body) -> None:
             if feed and not feed.get("on"):
                 sites._change(runtime, key, lambda card: card.update(feed=feed))
             allowed = gate.Allowed(desktop)
-            for site, kinds in allowed.all().items():
+            for site in allowed.all():
                 if sites.key_of(f"http://{site}") == key:
-                    for kind in kinds:
-                        allowed.set(site, kind, False)
+                    allowed.set(site, False)
         return site_rows()
 
     @app.get("/api/browser/sites")

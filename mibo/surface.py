@@ -218,14 +218,16 @@ async def _open_page(agent, home, found: resolve.Resolved, show: bool, lookups) 
         return (f"Opened {url} for them as place {place.id}, in a tab out of sight: a box in the chat brings it to "
                 f"the front when they press it. look with place {place.id} reads it.")
     first = await _look_page(agent, home, place, {}, lookups)
+    # The page has loaded by now: the turn's box keeps its own title.
+    lookups.browsed(place.where, place.title)
     return f"Opened {url} out of sight as place {place.id}.\n{first}"
 
 
 async def _worked(home, lookups, place: places.Place) -> None:
     """The turn works in the page of `place`: the app learns its tab for the turn's box in the chat, which a press
-    brings to the front (/api/browser/turn), and the box names the site (loop.ChatLookups.browsed)."""
+    brings to the front (/api/browser/turn), and the box names the page and its site (loop.ChatLookups.browsed)."""
     await _browser(home, "worked", 15, tab=place.handle, turn=lookups.turn)
-    lookups.browsed(place.where)
+    lookups.browsed(place.where, place.title)
 
 
 async def _open_window(agent, home, found: resolve.Resolved, show: bool, lookups) -> str:
@@ -526,7 +528,7 @@ async def act(agent, args: dict, lookups) -> str:
     # Where the page is now, after its own redirects, is given (given.py); the turn's box names the site it is on.
     lookups.took(url)
     if host := urlsplit(url).hostname:
-        lookups.browsed(host)
+        lookups.browsed(host, place.title)
     if status in ("stopped", "paused", "declined"):
         # How the person ended it: no new act until they ask.
         lookups.errand_held = status

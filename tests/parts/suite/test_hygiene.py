@@ -23,7 +23,6 @@ WAITING = (
     "test_memory_store.py",
     "test_page_chat_media.py",
     "test_panel_tools.py",
-    "test_textproc.py",
     "test_updates.py",
     "test_welcome.py",
 )

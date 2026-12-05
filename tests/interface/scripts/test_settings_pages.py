@@ -6,12 +6,15 @@ from __future__ import annotations
 import pytest
 from harness.page import measured
 
-from mibo import appmap, langs
+from mibo import appmap, langs, shortcut
 
 pytestmark = pytest.mark.browser
 
 
-def test_every_settings_section_draws_in_each_language_with_every_word_in_its_catalog(app, browser):
+def test_every_settings_section_draws_in_each_language_with_every_word_in_its_catalog(app, browser, monkeypatch):
+    # Windows' answer about starting at sign-in as on a machine where Mibo does not: the device section draws the
+    # same words on every machine, the one who runs the test's own Startup folder unread.
+    monkeypatch.setattr(shortcut, "_powershell", lambda source: ("[]", ""))
     app.post("/api/look/toured")
     measured(app)
     pages = {code: browser.open(app, lang=code, settle=False) for code in langs.CODES}

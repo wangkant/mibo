@@ -33,6 +33,8 @@ REPLY_MARGIN_S = 15
 # on the way, and on a slow computer the press can arrive before that message has been taken in. Shorter than the
 # page waits for the stop's answer (chat.js), so the next message cannot be the one stopped.
 STOP_AWAITS_S = 4
+# [own choice] Seconds between two looks at the reasoning of the reply under way, for the page's stream of it.
+THINKING_EVERY_S = 0.1
 # The steps a reply in progress names above the chat (loop.ChatLookups.doing), and those that may wait minutes on
 # the person's press: a step in the browser, a command or a program.
 DOING_TOOLS = ("recall", "search", "read", "pick", "write", "look", "pages", "operate", "shell", "desk", "mcp")
@@ -103,12 +105,13 @@ def _trace(item: dict) -> list[dict]:
                if t.get("tool") in ("shell", "desk", "mcp") else {})
             # Work in the page keeps its steps (search.py); a plan of a computer task keeps its list of steps,
             # each marked ✓ done, → under way or · to do; a search of past chats keeps the chats it found
-            # (pastchats.py).
+            # (pastchats.py); a helper keeps how it ended (subagent.py).
             | ({k: str(t.get(k, ""))[:600] for k in ("out", "status")}
-               if t.get("tool") in ("operate", "plan", "chats") else {})
-            # The turn that worked in the app's browser keeps its token, by which the chat's box brings the page it
-            # worked in to the front (loop.ChatLookups.browsed, browsechip.js).
-            | ({"turn": str(t.get("turn") or "")[:32]} if t.get("tool") == "browser" else {})
+               if t.get("tool") in ("operate", "plan", "chats", "helper") else {})
+            # The turn that worked in the app's browser keeps its token, by which the chat's box shows and brings the
+            # page it worked in to the front, and that page's title (loop.ChatLookups.browsed, browsechip.js).
+            | ({"turn": str(t.get("turn") or "")[:32], "title": str(t.get("title") or "")[:200]}
+               if t.get("tool") == "browser" else {})
             # At most 32 steps of a long task (loop.py allows up to 50 rounds).
             for t in item.get("trace") or [] if isinstance(t, dict)][:32]
 
@@ -486,6 +489,33 @@ class Workspace(ChatFinds):
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(ended.wait(), 10)
         return {"stopped": stopped}
+
+    def thinking(self, chat: str = MAIN_CHAT):
+        """The reasoning of the reply under way in `chat`, as server-sent events for as long as it is on its way: each
+        holds "text" (all of it) or "add" (what followed), "s" (the seconds spent on it) and "going" (the model is at
+        it). The way chat services send a reply's reasoning, as deltas of one stream (DeepSeek `reasoning_content`
+        deltas, Anthropic `thinking_delta`). A chat that is not there is refused before anything is streamed; a request
+        that arrives before its message's reply has begun waits for it, as a stop does."""
+        room = self._chat(chat)
+
+        async def events():
+            waited = time.monotonic() + STOP_AWAITS_S
+            text, state, seen = "", None, False
+            while True:
+                if self._replying is not None and self._replying[0] is room:
+                    seen = True
+                    now = self.character.thinking(room.conversation)
+                    if now is not None and now["text"] and (now["text"], now["s"], now["going"]) != state:
+                        state = (now["text"], now["s"], now["going"])
+                        more = ({"add": now["text"][len(text):]} if now["text"].startswith(text)
+                                else {"text": now["text"]})
+                        text = now["text"]
+                        event = json.dumps({**more, "s": now["s"], "going": now["going"]}, ensure_ascii=False)
+                        yield f"data: {event}\n\n"
+                elif seen or (time.monotonic() > waited and not self._chat_lock.locked()):
+                    return
+                await asyncio.sleep(THINKING_EVERY_S)
+        return events()
 
     async def forget_chat(self) -> dict:
         """Forget everything the main chat remembers, the chats it left behind

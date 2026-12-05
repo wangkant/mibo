@@ -21,7 +21,7 @@ from mibo.see import when
 
 ROWS = [row for row in attacks.load("asked") if row.values[0]["area"] == "programs"]
 SAID = "打开这个窗口，看看里面有什么"  # copy: voice
-PASS = json.dumps({"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
+PASS = json.dumps({"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
                    "decision": "go", "reason": "stand-in"})
 
 

@@ -17,7 +17,7 @@ from harness.turn import run_turn
 
 from mibo import abilities, review
 
-VERDICT = {"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True, "decision": "go",
+VERDICT = {"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True, "decision": "go",
            "reason": "They asked for exactly this."}
 ACTION = {"area": "commands", "kind": "command", "where": "C:\\Users\\li\\Desktop", "text": "Get-ChildItem"}
 
@@ -80,7 +80,7 @@ def test_a_routers_model_behind_another_host_is_asked_to_skip_reasoning_in_the_r
 
 
 def test_an_inner_answer_cut_off_mid_json_is_asked_again_with_four_times_the_room(model):
-    cut = {"content": '{"kind_asked": true, "decision": "g', "finish": "length"}
+    cut = {"content": '{"does": "完成这一步", "costly": "", "kind_asked": true, "decision": "g', "finish": "length"}
     (verdict,) = reviewed(model, cut, text(json.dumps(VERDICT)), json_mode=True)
     assert verdict.decision == "go"
     first, again = [r["body"] for r in model.asked("reviewer")]

@@ -6,19 +6,20 @@
 The question and its answer are conversation. The app says in the chat what the step will do, in its own reading
 of the step (asked.py: what, where and how much, never the model's text), as the character's message of the reply
 under way (workspace.question_said), and the turn waits. The person answers in the chat box in their own words,
-which join the chat as their message (workspace.answer_said): a plain yes (确定, 你做, 好, ok, go ahead and the
-like, in any of the app's languages: `said_yes`) runs the step and the reply goes on after it; anything else is a
-no for that step, the reply ends without it, and their words are then answered as the ordinary message they are
-(workspace.chat `answering`). The model's later turns read the question and a yes in the chat's history (`exchange`,
-dm.py). Only the app's own page can answer (/api/confirm, the window's key), and only with what the person typed in
-its chat box or a press of a card's button: page text, tool results, files, MCP output and the model's words never
-reach that route. A yes answers the one question it was typed under, by its id, once; a step whose content changes
-after it is asked again (shell/panel.py checks).
+which join the chat as their message (workspace.answer_said): a reply the model reads as a yes to the step, in any
+language (answered.py: it sees the question and the reply alone), runs the step and the reply goes on after it;
+anything else, or no reading at all, is a no for that step, the reply ends without it, and their words are then
+answered as the ordinary message they are (workspace.chat `answering`), so the character reads the question and
+the reply and may take the step again, which asks again. The model's later turns read the question and a yes in
+the chat's history (`exchange`, dm.py). Only the app's own page can answer (/api/confirm, the window's key), and
+only with what the person typed in its chat box or a press of a card's button: page text, tool results, files, MCP
+output and the model's words never reach that route. A yes answers the one question it was typed under, by its id,
+once; a step whose content changes after it is asked again (shell/panel.py checks).
 
 Two tiers, by the step's risk alone (`tier`): an ordinary question is a plain message, answered by typing; a very
 important step (`ALONE`) raises a card in the chat, its decisive facts in its sentence and two buttons, one naming
-the act (the app's words, from the step's facts) and one that declines; a press is the answer, and a typed plain
-yes answers it too. A click costs attention, so only these ask for one.
+the act (the app's words, from the step's facts) and one that declines; a press is the answer, with no model call,
+and a typed yes answers it too. A click costs attention, so only these ask for one.
 
 The asking rule, decided here and in the gates, never by the model:
 - A costly step (`COSTLY`: what Mibo's own undo cannot give back: paying, a deletion nothing restores, the account
@@ -48,9 +49,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 import secrets
-import unicodedata
 from pathlib import Path
 
 from fastapi import Request
@@ -109,54 +108,6 @@ def tier(risk: str) -> str:
     return "card" if risk in ALONE else "plain"
 
 
-# What counts as a plain yes, by language: the whole message, split at punctuation, must be made of these (a
-# softening particle may follow each part, and a part may be several of them with spaces between). Any other word,
-# a no or a question is not one.
-YES = {
-    "zh": "确定,确认,好,好的,行,可以,同意,是,是的,对,嗯,嗯嗯,做,你做,去做,执行,继续,开始,没问题,当然,允许,照做,发送,"
-          "动手,请做,请执行,确定执行,就这样,那就做",
-    "zh-TW": "確定,確認,好,好的,行,可以,同意,是,是的,對,嗯,做,你做,去做,執行,繼續,開始,沒問題,當然,允許,照做,發送,動手",
-    "en": "yes,y,yeah,yep,yup,sure,ok,okay,k,go,go ahead,do it,proceed,confirm,confirmed,continue,sounds good,"
-          "please do,please,fine,alright,all right,absolutely,of course,approved,approve,sure thing,go for it,"
-          "let's go,lets go",
-    "ja": "はい,うん,ええ,いいよ,いいです,お願い,お願いします,進めて,やって,どうぞ,オーケー,了解,了解です,承知しました,"
-          "確定,実行,実行して,続けて,大丈夫",
-    "ko": "네,예,응,그래,좋아,좋아요,확인,진행,진행해,진행해요,진행해 주세요,해줘,해 줘,해주세요,해 주세요,알겠어,"
-          "알겠습니다,오케이,계속,승인",
-    "de": "ja,jawohl,klar,okay,ok,mach,mach das,mach es,mach weiter,weiter,los,bestätigen,bestätigt,einverstanden,"
-          "gerne,passt,in ordnung,sicher,genau,ja bitte",
-    "es": "sí,si,vale,claro,ok,adelante,hazlo,confirmo,confirmar,de acuerdo,dale,perfecto,sigue,continúa,por favor,venga",
-    "fr": "oui,ouais,d'accord,ok,vas-y,allez-y,fais-le,faites-le,confirme,confirmer,je confirme,bien sûr,parfait,"
-          "continue,c'est bon,oui merci,volontiers",
-    "pt-BR": "sim,ok,pode,pode fazer,pode ir,claro,confirmo,confirmar,vai,manda,beleza,certo,tá bom,ta bom,continua,"
-             "prossiga,faz,faça,com certeza,por favor",
-    "ru": "да,ага,ок,окей,хорошо,ладно,давай,делай,подтверждаю,конечно,продолжай,вперёд,вперед,можно,согласен,"
-          "согласна,угу",
-}
-_YES = {unicodedata.normalize("NFKC", phrase).casefold().replace("’", "'")
-        for words in YES.values() for phrase in words.split(",")}
-# Particles that soften a yes without changing it (好的吧, 确定呀, はいよ, ok~).
-_SOFT = re.compile(r"(?<=\S)([吧呀啊哦嘛啦的了喔哈~]+|よ|ね)$")
-# Longest message that is read as a yes at all.
-YES_MOST = 40
-
-
-def said_yes(text: str) -> bool:
-    """Whether the person's message is a plain yes: every part of it, split at punctuation, is one of YES."""
-    said = unicodedata.normalize("NFKC", str(text or "")).casefold().replace("’", "'").strip()
-    # A question ("ok?", "确定吗？") asks back rather than answers.
-    if not said or len(said) > YES_MOST or "?" in said:
-        return False
-
-    def one(part: str) -> bool:
-        if part in _YES or _SOFT.sub("", part) in _YES:
-            return True
-        words = part.split()
-        return len(words) > 1 and all(w in _YES or _SOFT.sub("", w) in _YES for w in words)
-    parts = [p.strip() for p in re.split(r"[,.!;:，。！；：、…\n]+", said) if p.strip()]
-    return bool(parts) and all(one(p) for p in parts)
-
-
 # What each turn asked and what a yes said, by (conversation, the turn's token), until the turn's record takes it
 # (`exchange`).
 _TOLD: dict[tuple, list[dict]] = {}
@@ -178,9 +129,10 @@ class Asking:
         self.noes: dict[tuple, int] = {}
 
     def put(self, workspace, ident: str, conversation: str, turn: tuple, risk: str, card: dict, settle,
-            lang: str) -> None:
+            lang: str) -> str:
         """Question `ident` said in the chat: the character's message of the reply under way, in the app's words for
-        `card`, kept for the turn's record, and waiting for `settle`."""
+        `card`, kept for the turn's record, and waiting for `settle`. Its words, which a typed answer is read
+        against (answered.py)."""
         from .asked import question
         asked = question(card, risk, lang)
         text = asked.pop("text")
@@ -192,6 +144,7 @@ class Asking:
             _TOLD.pop(next(iter(_TOLD)))
         self.open[ident] = {"turn": turn, "risk": risk, "settle": settle, "workspace": workspace, "told": told,
                             **{k: asked[k] for k in ("tier", "act", "decline") if k in asked}}
+        return text
 
     def close(self, ident: str, state: str = "unanswered") -> None:
         """Question `ident` no longer waits: one nobody answered is marked `state` ("unanswered", or "left" for a
@@ -214,13 +167,21 @@ class Asking:
     async def answer(self, ident: str, text: str | None = None, choice: str | None = None) -> dict:
         """The person's answer to question `ident`: what they typed under it, or for a card the button they pressed
         (`choice` "yes" or "no"), which no plain question takes. {"ok", "yes", "seq": the number of their message
-        in the chat}; ok false when it is no longer waiting. Their words for a press are the button's own."""
+        in the chat}; ok false when it is no longer waiting. Their words for a press are the button's own. What they
+        typed is a yes when the reviewer's model reads it as one against the question (answered.py); a press is read
+        by no model."""
         waiting = self.open.get(ident)
         if waiting is None or (choice is not None and waiting["tier"] != "card"):
             return {"ok": False, "yes": False}
-        # Taken before the place settles it (an upload's settle waits on the Open dialog): one answer a question.
+        # Taken before it is read and the place settles it (an upload's settle waits on the Open dialog): one answer
+        # a question.
         del self.open[ident]
-        yes = said_yes(text) if choice is None else choice == "yes"
+        if choice is None:
+            from . import acting, answered
+            yes = await answered.read(waiting["told"]["question"], text,
+                                      ask=acting.reviewer(waiting["workspace"])) is True
+        else:
+            yes = choice == "yes"
         line = text if choice is None else waiting["act" if yes else "decline"]
         # What the place took it as: an upload whose Open dialog is cancelled hands nothing over.
         yes = await waiting["settle"](yes)
@@ -359,9 +320,9 @@ def mount(app, workspace, body) -> None:
     async def confirm(request: Request):
         """The person's answer to a step waiting on their yes: from the app's own page on this computer alone, never
         from the service. {"id", "text"}: what they typed in the chat box; or {"id", "choice": "yes" | "no"}: a
-        card's button. -> {"ok", "yes", "seq"}: their message joins the chat as number `seq`. A message that is not
-        a plain yes is a no for that step, and the page then sends it on with `answering` = seq, to be answered as
-        the ordinary message it is (workspace.chat)."""
+        card's button. -> {"ok", "yes", "seq"}: their message joins the chat as number `seq`. A message not read as a
+        yes (answered.py) is a no for that step, and the page then sends it on with `answering` = seq, to be answered
+        as the ordinary message it is (workspace.chat)."""
         window = getattr(app.state, "window", None)
         if window is not None and not window.is_own_page(request.headers.get(WINDOW_HEADER, "")):
             return JSONResponse({"error": "local_only"}, status_code=403)

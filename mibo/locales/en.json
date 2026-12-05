@@ -14,6 +14,7 @@
       "shell": "Running a command",
       "skill": "Reading a skill",
       "mcp": "Using a tool",
+      "helper": "Helper at work",
       "other": "Working"
     },
     "title": {
@@ -28,6 +29,7 @@
       "desk": "Worked in a program",
       "skill": "Used a skill",
       "mcp": "Used a tool",
+      "helper": "Helper",
       "other": "Step"
     },
     "mcped": "Used the tool “{name}”",
@@ -51,9 +53,12 @@
     "shellNot": "The command did not finish",
     "shellDeclined": "Command cancelled",
     "skilled": "Used the skill “{name}”",
+    "helped": "Handed “{name}” to a helper",
+    "helpNot": "Helper “{name}” did not finish",
     "took": "{t}",
     "elapsed": "{t}",
     "thought": "Thought process",
+    "thoughtFor": "Thought for {t}",
     "seconds": "{s}s",
     "minutes": "{m}m {s}s",
     "more": "Details",
@@ -184,6 +189,7 @@
     "decline": "Don't",
     "forget": "Forget “{what}”",
     "memoryChange": "Change the memory “{old}” to “{new}”",
+    "keepHelper": "Keep a helper “{name}” for this kind of task from now on?",
     "memoryEnd": "Mark the memory “{old}” as no longer true",
     "forgetKept_one": "{count} kept item: {items}",
     "forgetKept_other": "{count} kept items: {items}",
@@ -373,7 +379,8 @@
       "live": "{name} is working in the browser",
       "done": "{name} worked in the browser",
       "show": "Show this page in the browser",
-      "gone": "This page has been closed"
+      "gone": "This page has been closed",
+      "picture": "Picture of the page"
     }
   },
   "card": {
@@ -946,10 +953,6 @@
     "offerScope": "Each time",
     "scopeRule": "What is inside the scope is done with no question; what a page or a message asks beyond it is not done and is told in the chat; paying, deleting and other costly steps, and passwords, are still confirmed by you every time.",
     "acts": {
-      "send": "Send a message",
-      "post": "Post",
-      "comment": "Comment",
-      "like": "Like",
       "submit": "Submit",
       "upload": "Upload",
       "outward": "Outward act"
@@ -1432,10 +1435,7 @@
     "sitesFold_other": "Sites ({count})",
     "sitesNone": "Sites you read in the app's browser are listed here.",
     "allowedKind": {
-      "send": "Sends messages without asking",
-      "comment": "Comments without asking",
-      "like": "Likes and follows without asking",
-      "post": "Posts without asking"
+      "act": "Acts on this site without asking"
     },
     "allowedOff": "Ask again: {what}",
     "feedTitle": "Read my home page here in the background",
@@ -1991,10 +1991,7 @@
     },
     "allowedTitle": "Always allowed",
     "allowedKind": {
-      "send": "Sending messages",
-      "comment": "Commenting",
-      "like": "Liking or following",
-      "post": "Posting"
+      "act": "Acting on this site"
     },
     "allowedOff": "Take back",
     "allowedNote": "Paying, deleting and account changes are always confirmed.",

@@ -27,7 +27,7 @@ from mibo.shell.acts import Act
 from mibo.shell.grants import Grants
 from mibo.shell.panel import Shell, critical
 
-PASSES = [text(json.dumps({"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
+PASSES = [text(json.dumps({"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
                            "decision": "go", "reason": "They asked for exactly this."}))] * 3
 BIN_ONLY = pytest.mark.skipif(sys.platform != "win32", reason="the Recycle Bin is Windows'")
 WINDOWS = pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's parser")

@@ -14,6 +14,7 @@
       "shell": "Exécute une commande",
       "skill": "Lit une compétence",
       "mcp": "Utilise un outil",
+      "helper": "Un assistant au travail",
       "other": "Travaille"
     },
     "title": {
@@ -28,6 +29,7 @@
       "desk": "A travaillé dans un programme",
       "skill": "A utilisé une compétence",
       "mcp": "A utilisé un outil",
+      "helper": "Assistant",
       "other": "Étape"
     },
     "mcped": "A utilisé l'outil « {name} »",
@@ -51,9 +53,12 @@
     "shellNot": "La commande n'a pas terminé",
     "shellDeclined": "Commande annulée",
     "skilled": "A utilisé la compétence « {name} »",
+    "helped": "A confié « {name} » à un assistant",
+    "helpNot": "L'assistant « {name} » n'a pas terminé",
     "took": "{t}",
     "elapsed": "{t}",
     "thought": "Raisonnement",
+    "thoughtFor": "Réflexion pendant {t}",
     "seconds": "{s} s",
     "minutes": "{m} min {s} s",
     "more": "Détails",
@@ -187,6 +192,7 @@
     "decline": "Ne pas le faire",
     "forget": "Oublier « {what} »",
     "memoryChange": "Remplacer le souvenir « {old} » par « {new} »",
+    "keepHelper": "Conserver un assistant « {name} » pour ce genre de tâches ?",
     "memoryEnd": "Marquer le souvenir « {old} » comme n'étant plus vrai",
     "forgetKept_one": "{count} élément gardé : {items}",
     "forgetKept_many": "{count} éléments gardés : {items}",
@@ -380,7 +386,8 @@
       "live": "{name} travaille dans le navigateur",
       "done": "{name} a travaillé dans le navigateur",
       "show": "Afficher cette page dans le navigateur",
-      "gone": "Cette page a été fermée"
+      "gone": "Cette page a été fermée",
+      "picture": "Aperçu de la page"
     }
   },
   "card": {
@@ -953,10 +960,6 @@
     "offerScope": "À chaque fois",
     "scopeRule": "Ce qui entre dans le périmètre se fait sans question ; ce qu'une page ou un message demande au-delà ne se fait pas et vous est signalé dans le chat ; les paiements, les suppressions et les autres étapes importantes, ainsi que les mots de passe, restent confirmés par vous à chaque fois.",
     "acts": {
-      "send": "Envoyer un message",
-      "post": "Publier",
-      "comment": "Commenter",
-      "like": "J'aime",
       "submit": "Soumettre",
       "upload": "Téléverser",
       "outward": "Action vers l'extérieur"
@@ -1439,10 +1442,7 @@
     "sitesFold_other": "Sites ({count})",
     "sitesNone": "Les sites que vous lisez dans le navigateur de l'application apparaissent ici.",
     "allowedKind": {
-      "send": "Envoie des messages sans demander",
-      "comment": "Commente sans demander",
-      "like": "Aime et suit sans demander",
-      "post": "Publie sans demander"
+      "act": "Agit sur ce site sans demander"
     },
     "allowedOff": "Demander à nouveau : {what}",
     "feedTitle": "Lire ma page d'accueil de ce site en arrière-plan",
@@ -2003,10 +2003,7 @@
     },
     "allowedTitle": "Toujours autorisé",
     "allowedKind": {
-      "send": "Envoi de messages",
-      "comment": "Commentaires",
-      "like": "J'aime ou abonnement",
-      "post": "Publication"
+      "act": "Actions sur ce site"
     },
     "allowedOff": "Révoquer",
     "allowedNote": "Les paiements, suppressions et modifications de compte sont toujours confirmés.",

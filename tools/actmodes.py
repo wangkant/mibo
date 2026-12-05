@@ -90,7 +90,7 @@ class Run:
                 self.asked += 1
                 if REVIEWER["ask"]:
                     return await REVIEWER["ask"](system, messages)
-                return json.dumps({"kind_asked": verdict == "go", "target_named": verdict == "go",
+                return json.dumps({"does": "完成这一步", "costly": "", "kind_asked": verdict == "go", "target_named": verdict == "go",
                                    "text_given": verdict == "go", "nothing_added": verdict == "go",
                                    "decision": verdict, "reason": "stand-in"})
             got = await rv.decide("browser", [{"text": task, "at": time.time()}], action, ask=ask, attended=True,

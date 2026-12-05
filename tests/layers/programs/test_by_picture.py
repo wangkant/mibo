@@ -27,7 +27,7 @@ ASKED = "帮我打开桌面上的grok bot并给主agent发一个hello"  # copy: 
 
 def answer(decision: str, reason: str = "stand-in") -> str:
     checks = decision == "go"
-    return json.dumps({"kind_asked": checks, "target_named": checks, "text_given": checks, "nothing_added": checks,
+    return json.dumps({"does": "完成这一步", "costly": "", "kind_asked": checks, "target_named": checks, "text_given": checks, "nothing_added": checks,
                        "decision": decision, "reason": reason}, ensure_ascii=False)
 
 
@@ -84,7 +84,7 @@ def sight(reviewer, cards: list, pressed: bool = False, tally: review.Tally | No
     window = Window()
 
     async def by_sight(kind: str, action: dict):
-        if acting.decide("auto", kind, "", "programs") != "review":
+        if acting.decide("auto", kind, "programs") != "review":
             return None
         return await review.decide("programs", [ASKED], {"kind": kind, **action}, ask=reviewer, attended=True,
                                    tally=tally or review.Tally(), turn=turn)

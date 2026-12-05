@@ -1,7 +1,7 @@
 """open finds a program by the name the person says, as Start's search does (mibo/desk/names.py, win32.py): Start's
 shortcuts for the person and for everyone, the Desktop's, and the programs registered by file name (App Paths);
-the closest name wins, and none is said plainly. A program a launcher starts (DeepL through Zero Install, whose
-window is neither the launcher's file nor beside it) is known by its window's own name. (2026-11-23: open: DeepL
+the closest name wins, and a name nothing answers to finds nothing. A program a launcher starts (DeepL through Zero
+Install, whose window is neither the launcher's file nor beside it) is known by its window's own name. (2026-11-23: open: DeepL
 started DeepL, saw no window of the launcher's, answered with an error and told the model not to try another way;
 it went to the web page instead.) The Start menu, the Desktop and the registry are stand-ins in a temp folder;
 nothing is started."""
@@ -58,16 +58,10 @@ def test_a_program_is_found_by_its_name_in_start_on_the_desktop_or_by_its_file_n
     assert names.find("vlc").app.target == r"C:\stand-in\VLC\vlc.exe"
 
 
-def test_a_name_nothing_answers_to_is_said_plainly_and_the_model_may_use_the_web(start):
-    import inspect
-
-    from mibo import surface
+def test_a_name_nothing_answers_to_finds_nothing(start):
     from mibo.desk import names
     found = names.find("Grammarly")
     assert (found.hwnd, found.app, found.several) == (0, None, False)
-    # The answer leaves the web open to the model in the same turn; only a program on the never list says not to.
-    said = inspect.getsource(surface)
-    assert "If a website does what they" in said and "If the program's website does what they asked" in said
 
 
 def test_a_launchers_program_is_known_by_its_windows_name_and_started_once_with_no_question(start, monkeypatch):

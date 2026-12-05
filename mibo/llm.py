@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import abilities, context, dialects, modelcatalog, schedule_tool, spend, transport, turns
+from . import abilities, context, dialects, llmstream, modelcatalog, schedule_tool, spend, transport, turns
 from .endpoints import (
     PROBLEMS,
     adapt_rejected_payload,
@@ -365,16 +365,32 @@ class ModelCalls:
                    "images": "sending the words alone",
                    "tools": "answering without them",
                    "response_format": "asking for JSON in the prompt alone",
-                   "reasoning_effort_none": "asking for low effort instead"}.get(field, "leaving it out")
+                   "reasoning_effort_none": "asking for low effort instead",
+                   "stream": "asking for the answer whole instead"}.get(field, "leaving it out")
         logger.info("[Agent] %s does not take `%s` for model %s; %s from now on",
                     _host(url) or url, field, model, instead)
 
+    def _reply_turn(self) -> turns.Turn | None:
+        """The turn whose reply the model call made now is, or None: a message of the person's (not a scheduled
+        task's run), in the reply's own call and not a helper's."""
+        turn = turns.current_turn.get()
+        if turn is None or turn.run is not None or _call_purpose.get() != "reply" or not turns.reasoning_shown.get():
+            return None
+        return turn
+
+    def _reasons(self, url: str, model: str, payload: dict, off_honoured: bool | None) -> bool:
+        """Whether the request goes to a model known to reason and asks it with thinking on."""
+        return ((abilities.can(abilities.runtime_of(self), url, model, "thinking") == "yes"
+                 or dialects.always_thinks(model, url)) and dialects.thinks(payload, off_honoured))
+
     async def _post_chat(self, url: str, key: str, payload: dict, *,
-                         timeout: float, retries: int = 0) -> dict:
+                         timeout: float, retries: int = 0, shown: bool = False) -> dict:
         """One chat completion through the SDK: the answer's body as a dict, or the SDK's APIStatusError. A 400
         refusing a field (`thinking`, `max_tokens`, `temperature`, or `reasoning` off) is resent without it, and
         the endpoint's answer remembered; `retries` is the SDK's own (transport.client). The model's family shapes
-        each request sent and the answer (dialects.py)."""
+        each request sent and the answer (dialects.py). `shown`: the answer is the reply's, so one that reasons is
+        read as it is written (llmstream.py), the turn told its reasoning as it comes; a request refused that way is
+        asked whole, and the endpoint remembered once that is answered."""
         import openai
 
         self._apply_quirks(url, payload)
@@ -388,11 +404,22 @@ class ModelCalls:
         # OpenRouter answers 404 ("no endpoints found that support image input") for pictures to a model without eyes.
         pictured = any(isinstance(m.get("content"), list) for m in payload.get("messages") or [])
         completions = transport.client(url, key, retries).chat.completions
+        turn = self._reply_turn() if shown else None
+        streaming = (turn is not None and ("stream", url, model) not in self._api_quirks
+                     and self._reasons(url, model, payload, off_honoured))
+        # The stream was refused, and nothing else of the request was changed since.
+        whole_only = False
         for tries_left in range(3, -1, -1):
             # Again on each try: a resend without a refused switch may now run with thinking on.
             dialects.prepare(payload, url, off_honoured)
+            if turn is not None:
+                turn.hear_start()
             try:
-                body = (await completions.create(**transport.args(payload), timeout=timeout)).to_dict()
+                if streaming:
+                    body = await llmstream.completion(completions, transport.args({**payload, **llmstream.ASK}),
+                                                      timeout, turn.hear)
+                else:
+                    body = (await completions.create(**transport.args(payload), timeout=timeout)).to_dict()
                 break
             except openai.APIStatusError as e:
                 # It answers 404 the same way when no host of the model takes JSON mode.
@@ -404,6 +431,10 @@ class ModelCalls:
                 if field:
                     # The service named the field it refuses: known from now on, to a call made beside this one too.
                     self._remember_refusal(url, model, field)
+                elif streaming and tries_left and not model_problem(e.status_code, e.response.text):
+                    # No field named and nothing known of the failure: the stream may be what is refused.
+                    streaming, whole_only = False, True
+                    continue
                 elif asking and "thinking" in payload and model_problem(e.status_code, e.response.text) != "context":
                     # An endpoint being asked may refuse it in words of its own: a guess, kept once the resend is
                     # answered. A request past the window refused no field: the turn fits it again (loop._reply).
@@ -412,8 +443,12 @@ class ModelCalls:
                     refused.append(field)
                 if not field or not tries_left:
                     raise
+                # The refusal was of the field, so the stream is asked again on the next call.
+                whole_only = False
         body = dialects.normalise(body, url, model)
         self._count_usage(model, body)
+        if whole_only:
+            refused.append("stream")
         for field in refused:
             self._remember_refusal(url, model, field)
         if asking and "thinking" in payload:
@@ -457,7 +492,7 @@ class ModelCalls:
             async def post() -> tuple[dict | None, openai.APIStatusError | None]:
                 # The body, or the refusal of this request (400, 404, 422) to look at.
                 try:
-                    return await self._post_chat(url, key, payload, timeout=timeout), None
+                    return await self._post_chat(url, key, payload, timeout=timeout, shown=True), None
                 except openai.APIStatusError as e:
                     if e.status_code not in (400, 404, 422):
                         raise
@@ -753,7 +788,7 @@ class ModelCalls:
             elif disable_thinking or force_disable_thinking:
                 self._thinking_off(payload, _url)
             sent["room"] = payload["max_tokens"]
-            body = await self._post_chat(_url, _key, payload, timeout=self.llm_timeout_s)
+            body = await self._post_chat(_url, _key, payload, timeout=self.llm_timeout_s, shown=True)
             return self._answered(_url, mdl, payload, body)
 
         # OpenAI endpoint uses a single system message; provider auto prefix-caches.

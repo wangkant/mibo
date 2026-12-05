@@ -15,8 +15,9 @@ from types import SimpleNamespace
 
 import mcp_standin
 import pytest
+from harness.model import reads
 
-from mibo import cardwait, mcp_hub, mcp_schema, mcp_tools
+from mibo import acting, cardwait, mcp_hub, mcp_schema, mcp_tools
 from mibo.mcp_client import Connection, McpError
 from mibo.textproc import _WEB_DESC_CLOSE, _WEB_DESC_OPEN
 
@@ -324,7 +325,9 @@ async def _stop(hub) -> None:
     await asyncio.gather(*(hub._stop(r) for r in hub.runners.values()))
 
 
-async def test_a_local_program_starts_only_once_allowed_and_each_call_asks(tmp: Path) -> None:
+async def test_a_local_program_starts_only_once_allowed_and_each_call_asks(tmp: Path, monkeypatch) -> None:
+    # The model that reads a typed answer, stood in for: 确定 and ok are a yes, any other reply is not.
+    monkeypatch.setattr(acting, "reviewer", reads(acting.reviewer, "确定", "ok"))
     mcp_tools.write_servers(tmp, {"stand": {**STDIO}}, _env_writer(tmp))
     turn = _Turn(tmp)
     hub = mcp_hub.Hub(turn.workspace)

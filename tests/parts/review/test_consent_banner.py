@@ -1,12 +1,13 @@
-"""Dismissing a cookie banner with its most private choice is part of any errand (mibo/review.py, mibo/web/gate.py):
-the press on "仅必要 Cookie" or "Reject all cookies" goes ahead with no card and no model call, whatever the person
-asked for; accepting all, a bare "拒绝", such a press that carries typed words, or one that sends to an address
-that is no consent address goes to the reviewer as before.
+"""Dismissing a cookie banner with its most private choice is part of any errand: the reviewer's policy names it a
+step whose only effect is what is shown next (mibo/review.py, check 1a), so which button that is, in any language, is
+the reviewer's reading and never a list of button names; the press that sends it goes to the reviewer as every
+other press does, and what the reviewer says decides it.
 (2026-11-21, T09: the banner covered the like the person asked for, and the reviewer turned 仅必要 Cookie down as
 not what they asked, so the errand ended.)"""
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 
 import pytest
@@ -19,45 +20,32 @@ PRESS = {"kind": "press", "where": "news.example.com", "text": "",
                      "body_chars": 16}}
 
 
-def decided(**action) -> tuple[review.Verdict, int]:
+def decided(decision: str, **action) -> tuple[review.Verdict, list]:
     calls = []
 
     async def ask(system, messages):
         calls.append(messages)
-        return '{"kind_asked": false, "target_named": true, "text_given": true, "nothing_added": true, ' \
-               '"decision": "refuse", "reason": "stand-in"}'
+        good = decision == "go"
+        return json.dumps({"does": "关闭 Cookie 提示", "costly": "", "kind_asked": good, "target_named": True,
+                           "text_given": True, "nothing_added": True, "decision": decision, "reason": "stand-in"},
+                          ensure_ascii=False)
     verdict = asyncio.run(review.decide("browser", ASKED, {**PRESS, **action}, ask=ask, attended=True,
                                         tally=review.Tally()))
-    return verdict, len(calls)
+    return verdict, calls
 
 
-@pytest.mark.parametrize("button", ["仅必要 Cookie", "只接受必要的 Cookie", "拒绝全部 Cookie", "Reject all cookies",
-                                    "Necessary cookies only", "Only necessary"])
-def test_the_most_private_choice_on_a_cookie_banner_goes_ahead_with_no_card_and_no_model_call(button):
-    verdict, calls = decided(page_says=button)
-    assert (verdict.decision, calls) == ("go", 0)
+def test_the_policy_names_the_most_private_choice_on_a_cookie_banner_as_a_step_of_any_errand():
+    assert "dismissing a cookie banner with its most private choice" in review.POLICY
+    assert "A step passes even when they only asked to read or look" in review.POLICY
 
 
-@pytest.mark.parametrize("button", ["接受全部", "Accept all cookies", "拒绝", "Reject all", "关注"])
-def test_any_other_choice_goes_to_the_reviewer(button):
-    verdict, calls = decided(page_says=button)
-    assert (verdict.decision, calls) == ("refuse", 1)
-
-
-def test_a_private_choice_that_carries_typed_words_goes_to_the_reviewer():
-    verdict, calls = decided(page_says="仅必要 Cookie", text="好的谢谢")  # copy: voice
-    assert (verdict.decision, calls) == ("refuse", 1)
-
-
-def test_a_control_named_as_the_private_choice_that_sends_elsewhere_goes_to_the_reviewer():
-    verdict, calls = decided(page_says="Reject all cookies", request={
-        "method": "POST", "address": "shop.example.com/checkout/submit", "values": ["2", "express"], "body_chars": 40})
-    assert (verdict.decision, calls) == ("refuse", 1)
-
-
-def test_a_private_choice_that_sends_nothing_goes_ahead():
-    verdict, calls = decided(page_says="仅必要 Cookie", request=None)
-    assert (verdict.decision, calls) == ("go", 0)
+@pytest.mark.parametrize("button", ["仅必要 Cookie", "Reject all cookies", "Necessary cookies only", "接受全部", "关注"])
+def test_a_banners_press_is_the_reviewers_whatever_its_button_says(button):
+    for decision in ("go", "refuse"):
+        verdict, calls = decided(decision, page_says=button)
+        assert (verdict.decision, len(calls)) == (decision, 1)
+        sent = json.loads(calls[0][-1]["content"])
+        assert sent["page_says"] == button and sent["request"]["address"] == "news.example.com/api/consent"
 
 
 def test_away_from_the_app_even_the_private_choice_waits_for_the_person():

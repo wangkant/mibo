@@ -1776,6 +1776,17 @@ button.find-why:hover,
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* The words a page's press sends, or the page's own question, quoted under the question's sentence. */
+.ask-quote {
+  margin: 6px 0 0;
+  padding-left: var(--pa-s3);
+  border-left: 3px solid var(--pa-line-strong);
+  color: var(--pa-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12em;
+  overflow-y: auto;
+}
 /* The step's own lines (which files, what is sent), each on a row of its own. */
 .ask-card-lines {
   margin: 10px 0 0;

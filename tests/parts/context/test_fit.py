@@ -3,6 +3,7 @@ its share when it comes in, older results and the pictures tools returned giving
 round never cut below a floor the model can read from, and a request that cannot fit said so."""
 from __future__ import annotations
 
+import functools
 import re
 
 import pytest
@@ -122,11 +123,18 @@ def _readable(text: str) -> int:
     return len(re.findall("[一-鿿]", text))
 
 
+@pytest.fixture
+def counted_once(monkeypatch) -> None:
+    """Each text's tokens counted once (context.text_tokens is a function of the text alone): a turn read result
+    after result counts the same results again at every step."""
+    monkeypatch.setattr(context, "text_tokens", functools.lru_cache(maxsize=8192)(context.text_tokens))
+
+
 # The design's fixed part at each window: the system prompt and the tools up front.
 @pytest.mark.parametrize("window, fixed", [(16384, 6600), (32768, 7800), (131072, 7800)],
                          ids=["16k", "32k-assumed", "128k"])
 def test_read_after_read_of_large_results_the_newest_stays_readable_and_the_request_within_its_limit(
-        window, fixed):
+        counted_once, window, fixed):
     plan = context.budget(window, fixed=fixed)
     fit = context.Fit(plan, lambda c: fixed + _count(c), 1.0, PICTURES)
     convo = [{"role": "user", "content": "一份一份地读"}]
@@ -170,7 +178,7 @@ def test_a_short_result_such_as_a_card_said_no_to_stays_whole_while_older_result
     assert any(m["content"] == context.RESULT_GONE for m in convo)
 
 
-def test_many_results_that_came_in_short_give_way_oldest_first_once_they_alone_crowd_the_newest_out():
+def test_many_results_that_came_in_short_give_way_oldest_first_once_they_alone_crowd_the_newest_out(counted_once):
     # Long pages read one after another each come as an outline under the small size, which nothing cuts: once
     # they fill the window the oldest are cleared, so the turn reads on and each newest result comes whole.
     plan = context.budget(131072)

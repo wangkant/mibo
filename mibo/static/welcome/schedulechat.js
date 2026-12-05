@@ -92,7 +92,7 @@ window.paScheduleChat = (() => {
     const scope = note.scope || {};
     if (scope.act) {
       // An act each time, as their message gave it: site, act, recipient, then the words or what to write about.
-      fact(t.offerScope, [scope.site, t.acts[scope.act], scope.to, scope.text || scope.about].filter(Boolean).join(" · "));
+      fact(t.offerScope, [scope.site, scope.act, scope.to, scope.text || scope.about].filter(Boolean).join(" · "));
       fact(t.offerActs, t.scopeRule);
     } else {
       fact(t.offerActs, (note.acts || []).includes("browser") ? t.browser : t.readOnly);

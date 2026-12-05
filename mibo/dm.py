@@ -250,7 +250,13 @@ class DirectMessages:
         try:
             # One turn of a chat at a time; the follow-up of a plan waits its turn too.
             async with self.turn_locks[pkey]:
-                await self._answer(user_id, pkey, parts)
+                # The turn being answered in each chat, for the reasoning the page shows as it comes.
+                answering = vars(self).setdefault("_answering", {})
+                answering[conversation] = turn
+                try:
+                    await self._answer(user_id, pkey, parts)
+                finally:
+                    del answering[conversation]
         finally:
             current_turn.reset(token)
         texts = [item for item in turn.said if item.get("type") == "text"]
@@ -736,6 +742,12 @@ class DirectMessages:
             if card:
                 said["card"] = card
 
+    def live_thinking(self, conversation: str) -> dict | None:
+        """The reasoning so far of the reply under way in `conversation` (turns.Turn.live_thinking); None with
+        none under way."""
+        turn = vars(self).get("_answering", {}).get(conversation)
+        return turn.live_thinking() if turn is not None else None
+
     def turn_ran_out(self, conversation: str) -> None:
         """The page gave up waiting on the reply under way in `conversation`: once stopped, its reply says so, not
         that they stopped it (loop.stopped_reply)."""
@@ -785,12 +797,17 @@ class DirectMessages:
         if pictures:
             # As many of the turn's pictures as the request still holds beside its words, taken evenly: a video's
             # are many, and a small window holds few.
+            def told(most: int) -> str:
+                return (f"\n[{most} of the {len(pictures)} pictures are shown to you, taken evenly: your window holds "
+                        "no more]")
             left_out = ""
             room = plan.available / ratio - sum(map(context.message_tokens, messages))
+            if room < len(pictures) * context.PICTURE_TOKENS:
+                # The line that says so is sent too, so it is counted in the room.
+                room -= context.text_tokens(told(len(pictures)))
             most = max(1, int(room // context.PICTURE_TOKENS))
             if len(pictures) > most:
-                left_out = (f"\n[{most} of the {len(pictures)} pictures are shown to you, taken evenly: your window "
-                            "holds no more]")
+                left_out = told(most)
                 pictures = [pictures[len(pictures) * n // most] for n in range(most)]
             # Image parts after the words; an endpoint that refuses them gets the words alone (endpoints.py).
             urls = [await self._vision_data_url(data, _detect_image_mime(data)) for data in pictures]

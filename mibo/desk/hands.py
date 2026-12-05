@@ -656,7 +656,7 @@ class Hands(Outside):
         """The reviewer on an act by picture that acting.decide sends it, off the picture loop's thread; None when
         the kind is the person's (a delete, paying, an account) or nobody reviews."""
         from .. import acting
-        if self.review is None or acting.decide(self.modes.mode(), kind, "", "programs") != "review":
+        if self.review is None or acting.decide(self.modes.mode(), kind, "programs") != "review":
             return None
         return await asyncio.to_thread(self.review, {"kind": kind, **action,
                                                      "where": f"{self.program['name']} — {action.get('where', '')}"})

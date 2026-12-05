@@ -47,7 +47,7 @@ class Outside:
         window = clip(win32.title_of(node.top if node else v.hwnd), 120)
         how = "confirmed by the person"
         answer = verdict = None
-        if self.review is not None and acting.decide(self.modes.mode(), kind, "", "programs") == "review":
+        if self.review is not None and acting.decide(self.modes.mode(), kind, "programs") == "review":
             verdict = self.review({"kind": kind, "where": f"{self.program['name']} — {window}",
                                    "target": files[:50] or ([name] if name else []), "text": text[:2000],
                                    "page_says": name})

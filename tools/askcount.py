@@ -102,7 +102,7 @@ def stand_in(verdict: str) -> None:
             REVIEWED["calls"] += 1
             if verdict != "go":
                 raise RuntimeError("no reviewer")
-            return json.dumps({"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
+            return json.dumps({"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
                                "decision": "go", "reason": "stand-in"})
         return ask
     acting.reviewer = reviewer

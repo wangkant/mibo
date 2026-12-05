@@ -14,6 +14,7 @@
       "shell": "正在运行命令",
       "skill": "正在读取技能",
       "mcp": "正在使用工具",
+      "helper": "子智能体正在处理",
       "other": "正在处理"
     },
     "title": {
@@ -28,6 +29,7 @@
       "desk": "操作程序",
       "skill": "使用技能",
       "mcp": "使用工具",
+      "helper": "子智能体",
       "other": "处理"
     },
     "mcped": "已使用工具「{name}」",
@@ -51,9 +53,12 @@
     "shellNot": "命令未完成",
     "shellDeclined": "已取消运行命令",
     "skilled": "已使用技能「{name}」",
+    "helped": "已交给子智能体「{name}」",
+    "helpNot": "子智能体「{name}」未完成",
     "took": "用时 {t}",
     "elapsed": "已用时 {t}",
     "thought": "思考过程",
+    "thoughtFor": "已思考 {t}",
     "seconds": "{s} 秒",
     "minutes": "{m} 分 {s} 秒",
     "more": "详细信息",
@@ -178,6 +183,7 @@
     "decline": "不执行",
     "forget": "忘记「{what}」",
     "memoryChange": "把记忆中的「{old}」改为「{new}」",
+    "keepHelper": "保存子智能体「{name}」，并将此类任务交由其处理？",
     "memoryEnd": "把记忆中的「{old}」标为不再成立",
     "forgetKept_other": "{count} 条记忆：{items}",
     "forgetSaid_other": "对话记录中的 {count} 句（{chats}）",
@@ -363,7 +369,8 @@
       "live": "{name}正在操作浏览器",
       "done": "{name}操作了浏览器",
       "show": "在浏览器中显示此网页",
-      "gone": "此网页已关闭"
+      "gone": "此网页已关闭",
+      "picture": "网页画面"
     }
   },
   "card": {
@@ -943,10 +950,6 @@
     "offerScope": "每次的操作",
     "scopeRule": "范围内的操作直接执行；网页或消息要求的范围外操作不执行，并在对话中告知；付款、删除等关键操作及密码类信息仍每次由你确认。",
     "acts": {
-      "send": "发送消息",
-      "post": "发布",
-      "comment": "评论",
-      "like": "点赞",
       "submit": "提交",
       "upload": "上传",
       "outward": "对外操作"
@@ -1429,10 +1432,7 @@
     "sitesFold_other": "网站（{count}）",
     "sitesNone": "在内置浏览器中访问过的网站将列在此处。",
     "allowedKind": {
-      "send": "发送消息不再询问",
-      "comment": "发表评论不再询问",
-      "like": "点赞或关注不再询问",
-      "post": "发布内容不再询问"
+      "act": "此网站的操作不再询问"
     },
     "allowedOff": "恢复询问：{what}",
     "feedTitle": "在后台读取此网站的个人首页",
@@ -1983,10 +1983,7 @@
     },
     "allowedTitle": "始终允许的操作",
     "allowedKind": {
-      "send": "发送消息",
-      "comment": "发表评论",
-      "like": "点赞或关注",
-      "post": "发布内容"
+      "act": "此网站的操作"
     },
     "allowedOff": "撤销",
     "allowedNote": "付款、删除和更改账号的操作始终需要确认。",

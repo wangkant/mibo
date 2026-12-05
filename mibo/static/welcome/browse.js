@@ -30,7 +30,7 @@
     plus: '<path d="M12 6v12M6 12h12" />',
     // The address field: a search, a site, a site reached without encryption.
     search: '<circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />',
-    globe: '<circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z" />',
+    globe: window.paKit.I.globe,
     warn: '<path d="M12 4 21 19.5H3z" /><path d="M12 10v4.5M12 17.2v.3" />',
   };
   const say = (key) => paI18n.words("browse")[key];

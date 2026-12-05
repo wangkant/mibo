@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import random
+import time
 
 from . import chatlangs
 
@@ -45,13 +46,50 @@ class Turn:
         self.run = run
         # The reply's reasoning where the model returned it (abilities.note_reasoning).
         self.thinking: dict | None = None
+        # The reasoning of the reply's call under way as it is written (llm._post_chat), "" once the call is over,
+        # and when that call was sent and the model moved on from reasoning (monotonic; 0 while it has not).
+        self._coming = ""
+        self._sent = self._moved = 0.0
         # Whether the app read ahead a link in their message (messages.py): its page is outside material for the
         # addresses the model writes (given.py).
         self.linked = False
 
+    def hear_start(self) -> None:
+        """A call of the reply's is sent: what a call before it had written is not part of the reply."""
+        self._coming, self._sent, self._moved = "", time.monotonic(), 0.0
+
+    def hear(self, reasoning: str, answering: bool) -> None:
+        """The reasoning of the call under way so far; `answering` once the model has moved on to its words or calls."""
+        self._coming = reasoning
+        if answering and not self._moved:
+            self._moved = time.monotonic()
+
+    def _coming_s(self) -> float:
+        return (self._moved or time.monotonic()) - self._sent
+
+    def heard(self, seconds: float) -> float:
+        """The call is over: the seconds the model spent on reasoning read as it came, else `seconds`, the call's."""
+        if not self._coming:
+            return seconds
+        spent = self._coming_s()
+        self._coming = ""
+        return spent
+
+    def live_thinking(self) -> dict:
+        """The reply's reasoning so far for the page: {"text", "s" the seconds spent on it, "going" while the model
+        is reasoning}."""
+        held = self.thinking or {"s": 0, "text": ""}
+        if not self._coming:
+            return {"text": held["text"], "s": held["s"], "going": False}
+        return {"text": "\n\n".join(t for t in (held["text"], self._coming) if t),
+                "s": round(held["s"] + self._coming_s()), "going": not self._moved}
+
 
 # Set for the length of one `Agent.answer` call; None outside a turn.
 current_turn: contextvars.ContextVar[Turn | None] = contextvars.ContextVar("current_turn", default=None)
+# Whether the reasoning of the model calls made now is the reply's own, shown to the person: not in a helper's run
+# (subagent.py), whose steps the chat shows under its name, and several of which may run at once.
+reasoning_shown: contextvars.ContextVar[bool] = contextvars.ContextVar("reasoning_shown", default=True)
 
 
 def turn_choices() -> frozenset[str]:

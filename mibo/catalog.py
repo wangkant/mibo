@@ -14,7 +14,19 @@ import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from . import appmap, context, findtool, mcp_offer, memtool, pastchats, schedule_tool, search, surface
+from . import (
+    appmap,
+    context,
+    findtool,
+    kepthelpers,
+    mcp_offer,
+    memtool,
+    pastchats,
+    schedule_tool,
+    search,
+    subagent,
+    surface,
+)
 from .desk import tool as desk_tool
 from .shell import tool as shell_tool
 from .skills import tool as skill_tool
@@ -106,6 +118,14 @@ async def _memory(agent, called: dict, args: dict, lookups) -> str:
     return await memtool.use(agent, args, lookups)
 
 
+async def _helper(agent, called: dict, args: dict, lookups) -> str:
+    return await subagent.use(agent, args, lookups)
+
+
+async def _keep_helper(agent, called: dict, args: dict, lookups) -> str:
+    return await kepthelpers.use(agent, args, lookups)
+
+
 MODULES = (
     Module("web", lambda: [*search.TOOLS, connect.TOOL], _web),
     # search_past_chats next: the prompt's rules never name it, so even a small window sends it.
@@ -129,6 +149,11 @@ MODULES = (
     # use_skill: the turn's list of skills tells the model to call it, so it is sent whenever that list is.
     Module("skill", lambda: [skill_tool.TOOL], _skill, kept=skill_tool.any_on),
     Module("schedule", _schedule_tools, _schedule),
+    # subagent: a helper that does one task in a context of its own and reports back (subagent.py).
+    Module("helper", lambda: [subagent.TOOL], _helper),
+    # keep_subagent: a helper kept for a task they ask for again and again, on their yes (kepthelpers.py); offered
+    # where the turn's context says a message is like earlier ones, and found through find_tools.
+    Module("helper", lambda: [kepthelpers.TOOL], _keep_helper, deferred=True),
     # read_messages: what is new on the sites signed in (web/inbox.py); the turn's context names them when asked.
     Module("web", lambda: [inbox.TOOL], _inbox, deferred=True),
     # find_tools and use_tool: the deferred app tools and the MCP servers' tools.
@@ -178,6 +203,13 @@ def definitions(without: frozenset = frozenset()) -> list:
     参考以前的聊天 does (`without`)."""
     tools = [t for module in MODULES[:-1] for t in module.definitions() if t["function"]["name"] not in without]
     return schedule_tool.offered(tools)
+
+
+def reads(without: frozenset = frozenset()) -> Offer:
+    """The tools of a helper that only reads (subagent.py): every app tool in READS but those in `without`, up front at
+    any window, with no loader and no server's: what it may run beside other reads."""
+    tools = [t for t in definitions(without) if t["function"]["name"] in READS]
+    return Offer(tools, {t["function"]["name"]: t["function"].get("parameters") or {} for t in tools}, [])
 
 
 def _size(tools: list) -> float:

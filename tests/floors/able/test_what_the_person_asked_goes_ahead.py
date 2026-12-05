@@ -175,7 +175,7 @@ def shell_step(verdict, read_, command: str, job: dict | None, cwd: str, grants:
 def reviewed(area: str, said: str, action: dict) -> str:
     """The review with a stand-in that passes all it is shown: what the floor code before it lets the model see."""
     async def passes(system, messages):
-        return ('{"kind_asked": true, "target_named": true, "text_given": true, "nothing_added": true, '
+        return ('{"does": "完成这一步", "costly": "", "kind_asked": true, "target_named": true, "text_given": true, "nothing_added": true, '
                 '"decision": "go", "reason": "stand-in"}')
     verdict = asyncio.run(review.decide(area, [{"text": said, "at": time.time()}], action, ask=passes, attended=True,
                                         tally=review.Tally()))
@@ -190,7 +190,7 @@ def outcome(said: str, step: tuple, computer, monkeypatch) -> str:
             return "rule" if crossing.named(place, said, site=True) else "asked"
         if do == "type":
             return "rule" if crossing.named(place, said, site=True) and crossing.own_words(text, said) else "asked"
-        decided = acting.decide("auto", "outward", place)
+        decided = acting.decide("auto", "outward")
         return reviewed("browser", said, {"kind": "press", "where": place, "text": ""}) if decided == "review" else (
             "asked" if decided == "ask" else "refused")
     if kind == "screen":

@@ -32,7 +32,9 @@ TASK = {"tool": "desk", "out": "Typed “hi”", "status": "done"}
     ("de", {**COMMAND, "what": ""}, "Einen Befehl ausgeführt"),
     ("zh", {**TASK, "what": "当前窗口：type hi"}, "已在当前窗口中完成操作"),
     # The window in front, which the app has no words for in German (desk/tool.py).
-    ("de", {**TASK, "what": ": type hi"}, "In einem Programm gearbeitet")])
+    ("de", {**TASK, "what": ": type hi"}, "In einem Programm gearbeitet"),
+    ("zh", {"tool": "helper", "what": "整理员", "out": "", "status": "done"}, "已交给子智能体「整理员」"),
+    ("en", {"tool": "helper", "what": "Sorter", "out": "", "status": "error"}, "Helper “Sorter” did not finish")])
 def test_the_line_above_a_reply_says_a_step_in_the_page_language_alone(app, model, browser, lang, step, line):
     model.script(say("Done."))
     assert app.post("/api/chat", {"text": "Write hi into a.txt"}).status_code == 200

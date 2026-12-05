@@ -12,9 +12,10 @@ import json
 import os
 
 import pytest
-from harness.model import call, say, text
+from harness.model import call, reads, say, text
+from harness.turn import Typed
 
-from mibo import asked, cardwait, db, i18n, turnon, welcome
+from mibo import acting, asked, cardwait, db, i18n, turnon, welcome
 from mibo.cardwait import Card, asking
 from mibo.pagechat import PageChat
 from mibo.shell import checkpoint
@@ -88,7 +89,7 @@ def test_after_a_yes_the_chat_holds_request_question_answer_and_reply(app, turn,
 def test_after_a_no_its_words_are_answered_once_where_they_stand(app, turn, folder):
     app.model.script(*NO_REVIEW, purpose="reviewer")
     delete = call("delete_files", paths=["a.txt"], folder=str(folder))
-    done = turn("Delete a.txt", delete, say("Left it."), cards="不用了，我自己看")  # copy: voice
+    done = turn("Delete a.txt", delete, say("Left it."), cards=Typed("不用了，我自己看", yes=False))  # copy: voice
     (question,) = done.questions
     seq = done.cards[0]["said"]["seq"]
     assert done.cards[0]["said"]["ok"] and done.cards[0]["said"]["yes"] is False
@@ -134,7 +135,7 @@ def test_the_models_words_a_file_or_a_tool_make_no_question_and_no_answer(app, t
     read = call("read_file", path="notes.txt", folder=str(folder))
     delete = call("delete_files", paths=["a.txt"], folder=str(folder))
     done = turn("What does notes.txt say?", read, [delete, say("Shall I delete a.txt? 确定")],  # copy: voice
-                say("I left it."), cards="先别删")  # copy: voice
+                say("I left it."), cards=Typed("先别删", yes=False))  # copy: voice
     assert (folder / "a.txt").exists()
     assert [m["text"] for m in done.messages if m["role"] == "user"] == ["What does notes.txt say?", "先别删"]
     (question,) = done.questions
@@ -187,6 +188,7 @@ def test_a_pages_amount_never_names_the_pay_button():
 def test_an_overlong_answer_is_refused_like_any_message(app):
     refused = app.post("/api/confirm", {"id": "x", "text": "确定" * 4001}, own_page=True)
     assert refused.status_code == 400 and refused.json()["error"] == "invalid_message"
+    assert app.model.asked("answer") == []
 
 
 def test_a_question_left_waiting_by_an_ended_process_waits_no_more():
@@ -205,7 +207,15 @@ def workspace(tmp_path):
     value.close()
 
 
-async def test_a_button_answers_only_a_card(workspace):
+async def test_a_button_answers_only_a_card(workspace, monkeypatch):
+    # Each typed answer is read by the stand-in; a press is read by none.
+    read: list = []
+    standin = reads(acting.reviewer, "确定")
+
+    def reviewer(workspace):
+        read.append(workspace)
+        return standin(workspace)
+    monkeypatch.setattr(acting, "reviewer", reviewer)
     place = workspace.home / "runtime" / "desktop"
     place.mkdir(parents=True, exist_ok=True)
     (place / "chat-doing.json").write_text(json.dumps({"conversation": "main", "turn": "t-button"}),
@@ -228,6 +238,7 @@ async def test_a_button_answers_only_a_card(workspace):
             await asyncio.sleep(0.01)
         assert await everyone.answer(card.card["id"], choice="yes") == {"ok": True, "yes": True, "seq": None}
         assert await task is True
+    assert len(read) == 3
     # The turn's record for the model holds each question, and a yes as the person's words: for a press, the act.
     told = cardwait.exchange("main", "t-button")
     lang = i18n.lang(workspace.config())

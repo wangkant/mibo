@@ -87,10 +87,12 @@ class Run:
 
         async def judge(action):
             # A stand-in reviewer that passes only the addresses in `passes`, as a reviewer passes the translation
-            # the person asked for and doubts the site's own counting.
+            # the person asked for and doubts the site's own counting, and reads a press named 支付 as costly.
             self.reviews.append(action)
             address = (action.get("request") or {}).get("address", "")
-            return review.Verdict("go" if any(address.endswith(p) for p in passes) else "ask", "stand-in", "review")
+            costly = "order" if "支付" in str(action.get("page_says") or "") else ""
+            return review.Verdict("go" if any(address.endswith(p) for p in passes) and not costly else "ask",
+                                  "stand-in", "review", costly=costly)
         from mibo.web.tabs import PlaywrightTab
         self.hands = operate.Hands(PlaywrightTab(page), ask=ask, allowed=gate.Allowed(tmp), attended=lambda: True,
                                    review=judge, said=lambda: SAID)
@@ -190,7 +192,7 @@ def test_a_costly_act_is_asked_whatever_its_button_or_its_request_is_called(tran
         # An innocent name whose press orders: the reviewer reads what it sends; not passed, it is not sent and not done.
         done = await run.hands.act({"do": "click", "id": run.ref("button", "完成")})
         await run.hands.look()
-        # A paying name whose request looks like statistics: judged by the control before any press, no reviewer.
+        # A paying name whose request looks like statistics: the reviewer reads it as costly, so it is asked.
         paid = await run.hands.act({"do": "click", "id": run.ref("button", "立即支付")})
         await run.hands.close()
         return done, paid

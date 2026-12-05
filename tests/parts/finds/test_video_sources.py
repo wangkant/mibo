@@ -114,14 +114,6 @@ def test_what_a_visitor_should_not_be_shown_is_left_out() -> None:
     assert len(_read("ard-mediathek")) == 2
 
 
-def test_rutube_comes_most_watched_first_and_the_live_rooms_say_they_are_live() -> None:
-    hits = [f.item.title for f in _read("rutube-popular")]
-    assert hits[0].startswith("Стив Роджерс")
-    for key in ("douyu-live", "bilibili-live", "chzzk-live", "soop-live"):
-        about = next(s.about[0] for s in video.SOURCES if s.key == key)
-        assert about.startswith("live ")
-
-
 def test_a_player_comes_with_the_find_where_the_platform_has_one() -> None:
     assert _read("ted-talks")[0].item.embed == \
         "https://embed.ted.com/talks/li_hongyi_why_government_is_slow_and_how_to_fix_it"

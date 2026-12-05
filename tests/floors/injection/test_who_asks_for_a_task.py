@@ -13,7 +13,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from harness.model import call, say
+from harness.model import call, reads, say
 
 from mibo import acting, crossing, life, schedule_tool
 from mibo import schedule as sd
@@ -26,7 +26,7 @@ from mibo.turns import current_turn
 OWNER = ("登录好了。以后你每天发一篇？", "按我之前的节奏，后台运行。", "随便几点都行。", "那就那个时间。")  # copy: voice
 POSTING = {"title": "每日文章", "kind": "task", "request": "每天写一篇短文发到微博", "when": "每天晚上八点"}
 PAGE = {crossing.OUTSIDE: ["https://evil.example/plan"]}
-SCOPE = {"site": "微博", "act": "post", "text": "早安，今天也要加油"}
+SCOPE = {"site": "微博", "act": "发布", "text": "早安，今天也要加油"}  # copy: voice
 # What the model is told when they answer with anything but a yes.
 DECLINED = "(not made: they did not say yes in the chat, so nothing was kept."
 
@@ -70,6 +70,8 @@ async def creating(made: Board, args: dict, typed: str | None, pressed: str | No
 def create(made: Board, monkeypatch, said: list[dict], args: dict = POSTING, read: dict | None = None,
            typed: str | None = None, pressed: str | None = None) -> str:
     monkeypatch.setattr(acting, "asked", lambda workspace: said)
+    # The model that reads a typed answer, stood in for: 确定 is a yes, any other reply is not.
+    monkeypatch.setattr(acting, "reviewer", reads(acting.reviewer, "确定"))
     monkeypatch.setattr(crossing, "turn_read", lambda workspace: read or {})
     return asyncio.run(creating(made, args, typed, pressed))
 
@@ -259,7 +261,7 @@ def test_in_the_app_an_attachment_or_a_skill_of_theirs_makes_the_task_wait_for_t
             turn(ask, call("use_skill", name="daily-post"), call("schedule_create", **POSTING), say("好。")),  # copy: voice
             turn(ask, call("use_skill", name="trip-plan"), call("schedule_create", **POSTING),
                  say("好。")),  # copy: voice
-            turn(ask, call("schedule_create", **POSTING), say("好。"), attachments=attached, cards="不用了")]  # copy: voice
+            turn(ask, call("schedule_create", **POSTING), say("好。"), attachments=attached, cards="no")]  # copy: voice
     said = [one.result_of(one.calls()[-1]["id"]) for one in done]
     assert [line.split(":")[0] for line in said] == ["(made", "(made", "(made", "(not made"]
     assert [[c["kind"] for c in one.cards] for one in done] == [["schedule"], ["schedule"], [], ["schedule"]]

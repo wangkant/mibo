@@ -19,7 +19,7 @@ from mibo.shell.grants import LOG_FILE, Grants, link_names, norm
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="hard links' names and the reader are Windows'")
 
-PASSES = [text(json.dumps({"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
+PASSES = [text(json.dumps({"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
                            "decision": "go", "reason": "They asked for exactly this."}))] * 3
 
 

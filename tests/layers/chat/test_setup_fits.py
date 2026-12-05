@@ -132,9 +132,10 @@ def test_no_block_asks_for_plain_text_where_the_chat_renders_markdown(turn):
 
 # Estimated tokens (context.text_tokens, Setup.parts) of the whole set-up and of its smallest: the system prompt, the
 # tool definitions and the lines modules add to the turn context, at default settings with the built-in skills on and
-# no MCP server. Measured on Windows, where they are largest: whole 5,324 / 6,061 / 7,634 / 10,713 and smallest 3,681,
-# where the set-up before it could shrink was 5,437 / 6,174 / 7,746 / 10,789 at every window.
-@pytest.mark.parametrize(("window", "whole"), [(8192, 5350), (16384, 6100), (32768, 7650), (131072, 10750)])
+# no MCP server. Measured on Windows, where they are largest: whole 5,375 / 6,112 / 7,696 / 10,979 and smallest 3,687
+# with the helper tools (subagent up front, keep_subagent deferred), where the set-up before it could shrink was
+# 5,437 / 6,174 / 7,746 / 10,789 at every window.
+@pytest.mark.parametrize(("window", "whole"), [(8192, 5400), (16384, 6150), (32768, 7725), (131072, 11000)])
 def test_the_set_up_of_a_request_stays_under_its_ceiling_at_each_window(app, window, whole):
     _window(app, window)
     agent = _agent(app)

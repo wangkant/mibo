@@ -97,7 +97,8 @@ def test_each_state_of_the_update_has_its_sentence_and_only_its_controls(app, br
     seen = {}
     for name in STATES:
         stage(app, monkeypatch, name)
-        page.page.locator('.setup-nav-item[data-part="device"]').click()
+        # Away through a section that only reads a table, and back: About reads the state again as it opens.
+        page.page.locator('.setup-nav-item[data-part="language"]').click()
         page.page.locator('.setup-nav-item[data-part="about"]').click()
         page.settle()
         # The row is drawn again once the state has been read: waited for, not read on the way.

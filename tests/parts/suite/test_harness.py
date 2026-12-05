@@ -95,8 +95,8 @@ def test_each_inner_call_is_answered_from_its_own_script(model, purpose):
 
 
 def test_the_apps_reviewer_reaches_the_reviewer_script_and_never_the_reply(model):
-    verdict = {"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
-               "does": "send", "decision": "go", "reason": "They asked to send exactly this to Ana."}
+    verdict = {"costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
+               "does": "send the message to Ana", "decision": "go", "reason": "They asked to send exactly this to Ana."}
     model.script(say("the reply script")).script(text(json.dumps(verdict)), purpose="reviewer")
     action = {"area": "browser", "kind": "outward", "where": "chat.example", "target": ["Ana"],
               "text": "see you at six"}

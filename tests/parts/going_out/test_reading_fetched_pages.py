@@ -78,7 +78,11 @@ def test_a_title_with_an_apostrophe_reaches_the_model_whole(turn, web) -> None:
     assert "It's low tide at four" in told and "The pools open at dawn." in told
 
 
-async def test_a_link_card_takes_its_title_and_summary_from_the_page_in_its_charset(web, tmp_path) -> None:
+async def test_a_link_card_takes_its_title_and_summary_from_the_page_in_its_charset(web, tmp_path, monkeypatch) -> None:
+    async def no_icon(self, urls):
+        return ""
+    # The site's icon is not asked for: the card's words are what this reads (the floors' given addresses fetch it).
+    monkeypatch.setattr(Links, "_icon", no_icon)
     url = put(web, "/tides", "gbk-meta-only.html")
     card = await Links(tmp_path).preview(url)
     assert card["title"] == "潮汐池的清晨·海岸日报"

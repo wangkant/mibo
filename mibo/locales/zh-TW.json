@@ -14,6 +14,7 @@
       "shell": "正在執行命令",
       "skill": "正在閱讀技能",
       "mcp": "正在使用工具",
+      "helper": "子智能體正在處理",
       "other": "正在處理"
     },
     "title": {
@@ -28,6 +29,7 @@
       "desk": "已操作程式",
       "skill": "已使用技能",
       "mcp": "已使用工具",
+      "helper": "子智能體",
       "other": "步驟"
     },
     "mcped": "已使用工具「{name}」",
@@ -51,9 +53,12 @@
     "shellNot": "命令未完成",
     "shellDeclined": "已取消命令",
     "skilled": "已使用技能「{name}」",
+    "helped": "已交給子智能體「{name}」",
+    "helpNot": "子智能體「{name}」未完成",
     "took": "{t}",
     "elapsed": "已用時 {t}",
     "thought": "思考過程",
+    "thoughtFor": "已思考 {t}",
     "seconds": "{s} 秒",
     "minutes": "{m} 分 {s} 秒",
     "more": "詳細資料",
@@ -178,6 +183,7 @@
     "decline": "不執行",
     "forget": "忘記「{what}」",
     "memoryChange": "把記憶中的「{old}」改為「{new}」",
+    "keepHelper": "儲存子智能體「{name}」，並將此類任務交由其處理？",
     "memoryEnd": "把記憶中的「{old}」標為不再成立",
     "forgetKept_other": "{count} 條記憶：{items}",
     "forgetSaid_other": "對話記錄中的 {count} 句（{chats}）",
@@ -363,7 +369,8 @@
       "live": "{name} 正在操作瀏覽器",
       "done": "{name} 操作了瀏覽器",
       "show": "在瀏覽器中顯示此網頁",
-      "gone": "此網頁已關閉"
+      "gone": "此網頁已關閉",
+      "picture": "網頁畫面"
     }
   },
   "card": {
@@ -934,10 +941,6 @@
     "offerScope": "每次的操作",
     "scopeRule": "範圍內的操作直接執行；網頁或訊息要求的範圍外操作不執行，並在對話中告知；付款、刪除等關鍵操作及密碼類資訊仍每次由你確認。",
     "acts": {
-      "send": "傳送訊息",
-      "post": "發布",
-      "comment": "留言",
-      "like": "按讚",
       "submit": "提交",
       "upload": "上傳",
       "outward": "對外操作"
@@ -1420,10 +1423,7 @@
     "sitesFold_other": "網站（{count}）",
     "sitesNone": "在內建瀏覽器中造訪過的網站將列於此處。",
     "allowedKind": {
-      "send": "傳送訊息不再詢問",
-      "comment": "發表留言不再詢問",
-      "like": "按讚或追蹤不再詢問",
-      "post": "發布內容不再詢問"
+      "act": "此網站的操作不再詢問"
     },
     "allowedOff": "恢復詢問：{what}",
     "feedTitle": "在背景讀取此網站的個人首頁",
@@ -1974,10 +1974,7 @@
     },
     "allowedTitle": "永遠允許",
     "allowedKind": {
-      "send": "傳送訊息",
-      "comment": "留言",
-      "like": "按讚或追蹤",
-      "post": "發布"
+      "act": "此網站的操作"
     },
     "allowedOff": "撤銷",
     "allowedNote": "付款、刪除和帳戶變更一律需要確認。",

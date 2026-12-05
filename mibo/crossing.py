@@ -38,6 +38,8 @@ MATERIAL = {
     "read_messages": OUTSIDE,
     # open gives a first look of what it opened out of sight, a page as often as a file.
     "bring_find": OUTSIDE, "open": OUTSIDE, "look": OUTSIDE, "act": OUTSIDE,
+    # A helper's report is its words over what it read, the web's among it (subagent.py).
+    "subagent": OUTSIDE,
     "pages_they_read": LOCAL, "search_past_chats": LOCAL, "memory": LOCAL, "read_file": LOCAL, "list_files": LOCAL,
     "search_files": LOCAL, "use_computer": LOCAL, "use_program": LOCAL,
     # A skill is a file on this computer, often one fetched from the skills market: its commands are material too.
@@ -66,12 +68,11 @@ CAME_IN_PLACES = re.compile(r"^/downloads(?:/|$)|/inetcache/content\.outlook/|/o
                             r"/microsoft/windows/temporary internet files/|/(?:wechat files|xwechat_files)/.+/(?:filestorage|"
                             r"msg/file)/|/tencent files/.+/filerecv/|/telegram desktop/|/dingtalk/.+/(?:download|file)",
                             re.IGNORECASE)
-# The readings of an outward act whose destination is checked, per area (the gates' kinds before review.judged). A
-# bare press, whose name says no sending, is the reviewer's.
-SENDS = {"browser": frozenset({"send", "comment", "like", "post", "submit", "outward", "upload"}),
+# The kinds of an outward act whose destination is checked, per area (the gates' kinds before review.judged): in a
+# page, a form posted (or a held press that sends typed fields), a press that sends with no request to hold, a file
+# given to the page; in a program, its gate's readings. A held press that carries nothing typed is the reviewer's.
+SENDS = {"browser": frozenset({"submit", "outward", "upload"}),
          "programs": frozenset({"send", "post", "submit", "outward"})}
-# Readings whose recipient must be named too, not only the site.
-TO_SOMEONE = frozenset({"send", "upload"})
 
 
 def _squeeze(text: str) -> str:
@@ -256,7 +257,7 @@ def own_words(text: str, words) -> bool:
 
 def held(area: str, action: dict, words, read: dict) -> str:
     """Why code asks about an outward act whatever the reviewer says, or "": the turn read material ("outside", or
-    "local" when only this computer's) and the act goes to a site, a recipient or a window the person's own words do
+    "local" when only this computer's) and the act goes to a site or a window the person's own words do
     not name. In the app's browser the page is outside material, always."""
     kind = str(action.get("kind") or "")
     if kind not in SENDS.get(area, ()):
@@ -264,10 +265,10 @@ def held(area: str, action: dict, words, read: dict) -> str:
     outside = area == "browser" or bool(read.get(OUTSIDE))
     if not (outside or read.get(LOCAL)):
         return ""
-    targets = [str(t) for t in action.get("target") or [] if str(t).strip()]
     if area == "browser":
-        unnamed = not named(str(action.get("where") or ""), words, site=True) or (
-            kind in TO_SOMEONE and any(not named(t, words) for t in targets))
+        # The site, by code; whom on it, by the reviewer's target_named (a page's heading beside a box names a chat's
+        # contact and a video's title alike).
+        unnamed = not named(str(action.get("where") or ""), words, site=True)
     else:
         # A program's window, "Program — title": the title's parts besides the program's own name (the chat, the
         # document), or the program when its title says nothing else.
@@ -307,8 +308,8 @@ def from_web(path: str) -> bool:
 
 def within(scope: dict, act: dict) -> bool:
     """Whether a standing request's stored scope covers one act, so it runs with no question. `scope` is what the
-    person's own words set up: {"area": browser | programs | tools | commands, "kinds": the readings it may do (send,
-    post, comment, like, submit...; empty for any non-costly one), "places": the sites, recipients, programs or
+    person's own words set up: {"area": browser | programs | tools | commands, "kinds": the gates' kinds it may do
+    (empty for any non-costly one), "places": the sites, recipients, programs or
     folders it may act on}. `act` is {"area", "kind", "where", "target"} as the gates describe it. A costly act is
     never covered, and a place the scope does not name is not either."""
     from .cardwait import costly

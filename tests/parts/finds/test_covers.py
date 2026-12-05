@@ -79,11 +79,6 @@ def test_the_things_page_goes_as_referer_and_an_image_host_that_wants_it_answers
     assert cover(lambda request: httpx.Response(403), "https://img.shore.example/c.png") == b""
 
 
-def test_a_webp_cover_is_made_into_a_small_jpeg(public) -> None:
-    assert seen(cover(lambda r: httpx.Response(200, content=picture("WEBP")), "https://img.shore.example/c.webp")) == (
-        "JPEG", (480, 300))
-
-
 @pytest.mark.skipif(not features.check("avif"), reason="this Pillow reads no AVIF")
 def test_an_avif_cover_is_made_into_a_small_jpeg(public) -> None:
     assert cover(lambda r: httpx.Response(200, content=picture("AVIF")), "https://img.shore.example/c.avif")

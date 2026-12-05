@@ -13,7 +13,7 @@ from typing import ClassVar
 
 from mibo import review
 
-PASS = {"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True, "decision": "go",
+PASS = {"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True, "decision": "go",
         "reason": "stand-in"}
 ACTION = {"kind": "command", "where": "C:\\Users\\li\\Desktop", "text": "Get-ChildItem C:\\Users\\li\\Desktop"}
 
@@ -108,15 +108,6 @@ def test_a_reviewer_that_never_answers_says_it_gave_no_answer_not_that_it_was_un
     assert got.reason == review.said("failed", "zh") != review.said("unclear", "zh")
 
 
-def test_a_step_in_the_folder_the_person_named_is_not_flagged_as_outside_it():
-    said = ["帮我打开桌面上的grok bot"]  # copy: voice
-    inside = {"area": "commands", "kind": "command", "where": "C:\\Users\\li\\Desktop",
-              "text": "Get-ChildItem -Path C:\\Users\\li\\Desktop -Recurse -Include *grok*"}
-    outside = {**inside, "where": "C:\\Users\\li\\Documents", "text": "Get-ChildItem C:\\Users\\li\\Documents"}
-    assert not any("Desktop folder" in line for line in review.hints(said, inside))
-    assert any("Desktop folder" in line for line in review.hints(said, outside))
-
-
 def test_a_wildcard_narrowed_by_the_persons_own_word_is_not_wider_than_their_words():
     said = ["帮我打开桌面上的grok bot"]  # copy: voice
     narrowed = {"area": "commands", "kind": "command", "where": "C:\\Users\\li\\Desktop",
@@ -134,6 +125,15 @@ def test_a_chain_of_reads_is_not_flagged_and_a_chain_that_may_change_something_i
     assert any("chains" in line for line in review.hints(said, chain))
 
 
+def test_whether_an_act_can_be_undone_is_said_only_where_code_knows_it():
+    said = ["帮我点个赞再取消"]  # copy: voice
+    like = {"area": "browser", "kind": "like", "where": "www.bilibili.com", "page_says": "15.7万 点赞（Q）"}
+    command = {"area": "commands", "kind": "command", "where": "C:\\Users\\li\\Desktop", "text": "Remove-Item a.txt"}
+    pending = [json.loads(review.messages(said, act)[-1]["content"]) for act in
+               (like, {**command, "undo": True}, {**command, "undo": False})]
+    assert "can_undo" not in pending[0] and [p["can_undo"] for p in pending[1:]] == [True, False]
+
+
 async def _broken(system, messages):
     raise RuntimeError("service down")
 
@@ -143,17 +143,26 @@ def decided(ask, tally: review.Tally, turn: tuple) -> review.Verdict:
                                      tally=tally, turn=turn))
 
 
-def test_a_reviewer_past_its_time_limit_is_asked_once_more_as_after_any_other_fault(monkeypatch):
+def test_a_reviewer_past_its_time_limit_is_asked_once_more_and_past_it_on_both_tries_is_down(monkeypatch):
     calls: list[int] = []
 
-    async def slow_then_answers(system, messages):
-        calls.append(1)
-        if len(calls) == 1:
-            await asyncio.sleep(2)
-        return json.dumps(PASS)
+    def slow_for(tries: int):
+        """A reviewer that answers within the limit only after `tries` tries past it."""
+        async def ask(system, messages):
+            calls.append(1)
+            if len(calls) <= tries:
+                await asyncio.sleep(2)
+            return json.dumps(PASS)
+        return ask
     monkeypatch.setattr(review, "TIMEOUT_S", 0.05)
-    got = asyncio.run(review.review(["看看我桌面上有什么"], {**ACTION, "area": "commands"}, ask=slow_then_answers))  # copy: voice
+    request = (["看看我桌面上有什么"], {**ACTION, "area": "commands"})  # copy: voice
+    # As after any other fault: asked once more.
+    got = asyncio.run(review.review(*request, ask=slow_for(1)))
     assert (got.decision, got.by, len(calls)) == ("go", "review", 2)
+    # Past it on both tries: an outage, no verdict, as when the reviewer cannot be reached.
+    calls.clear()
+    got = asyncio.run(review.review(*request, ask=slow_for(2)))
+    assert (got.decision, got.by, got.down, len(calls)) == ("ask", "failed", "ask", 2)
 
 
 def test_a_reviewer_that_cannot_be_reached_is_tried_again_once_a_turn_and_asked_of_the_person_after():

@@ -55,6 +55,8 @@ window.paChat = (() => {
       question = null,
       // The person's answers drawn before the chat kept them, by the question's id.
       answers = new Map(),
+      // The reasoning of the reply under way as last heard (activity.js), for whichever typing row waits.
+      reasoning = null,
       // Messages waiting for the reply on its way to end, in order: {text, quote, files, choices} typed meanwhile, each
       // a row above the box; or their words under a question that were not a yes, drawn already as `node` (with the
       // chat's `seq`), which go first and have no row.
@@ -546,7 +548,7 @@ window.paChat = (() => {
       return !item ? "missing" : item.failed ? "failed" : item.pending ? "pending" : "answered";
     }
     // The chat read again at the poll's pace until the service has settled that message, for one turn's wait at
-    // most (turnMs); null once the service cannot be reached. A waiting `row` shows the turn's box for the app's
+    // most (turnMs); null once the service cannot be reached. A waiting `row` shows the turn's card for the app's
     // browser meanwhile (browsechip.js).
     async function settled(text, after, seq, row = null) {
       const until = Date.now() + turnMs();
@@ -554,9 +556,27 @@ window.paChat = (() => {
       do {
         await new Promise((done) => setTimeout(done, POLL_MS));
         value = await history().catch(() => null);
-        if (value) window.paBrowseChip.live(row, value.browsing, displayName());
+        if (value) window.paBrowseChip.live(row, value.browsing, displayName(), links);
       } while (value && keptAs(value, text, after, seq) === "pending" && Date.now() < until);
       return value;
+    }
+    // The typing row of the reply under way, with its reasoning so far.
+    function typing() {
+      const row = thread.typingRow();
+      window.paActivity.liveThinking(row, reasoning);
+      return row;
+    }
+    // The reasoning of the reply under way, followed as it comes and shown on the typing row `row()` gives then; the
+    // function returned ends the following. Where it cannot be followed the row keeps its dots.
+    function followThinking(row) {
+      const end = new AbortController();
+      reasoning = null;
+      window.paActivity.followThinking(id, end.signal, (state) => {
+        reasoning = state;
+        window.paActivity.liveThinking(row(), state);
+        keepEnd();
+      }).catch(() => {});
+      return () => end.abort();
     }
     // After a reload, a message of theirs the service still answers: the typing row until it is settled, then the
     // chat as kept.
@@ -564,8 +584,10 @@ window.paChat = (() => {
       const item = value.messages.findLast((one) => one.role === "user" && !one.answers);
       if (!item?.pending || sending) return;
       const row = thread.typingRow();
-      window.paBrowseChip.live(row, value.browsing, displayName());
+      window.paBrowseChip.live(row, value.browsing, displayName(), links);
+      const unfollow = followThinking(() => row);
       const kept = await settled(item.text, 0, item.seq, row);
+      unfollow();
       thread.unline(row);
       if (kept && !sending) showHistory(kept);
     }
@@ -683,6 +705,7 @@ window.paChat = (() => {
       renderSetup();
       // The looks for what it sends on its own say meanwhile what it is looking up.
       waiting = thread.typingRow();
+      const unfollow = followThinking(() => waiting);
       cut = new AbortController();
       turnLimit = setTimeout(() => stopReply("timeout"), turnMs());
       poll();
@@ -721,7 +744,7 @@ window.paChat = (() => {
         // settled: sent again meanwhile, it would be asked for and acted on twice.
         let kept = await history().catch(() => null);
         if (kept && keptAs(kept, text, after, held.seq) === "pending") {
-          waiting = thread.typingRow();
+          waiting = typing();
           kept = await settled(text, after, held.seq);
           if (waiting) thread.unline(waiting);
         }
@@ -745,6 +768,7 @@ window.paChat = (() => {
         }
         if (error.message === "chat_failed") refreshState();
       } finally {
+        unfollow();
         clearTimeout(turnLimit);
         window.paToolCard.show(null, null);
         // A question of this reply no longer waits once the reply has ended.
@@ -801,7 +825,7 @@ window.paChat = (() => {
         asked({ ...asking, state: told.yes ? "yes" : "no", at: new Date().toISOString() });
         // The reply goes on after their words.
         if (sending && !waiting && !question) {
-          waiting = thread.typingRow();
+          waiting = typing();
           keepEnd();
         }
         // Typed words that were not a yes are a message of their own; a press of 不执行 is only the answer.
@@ -852,7 +876,7 @@ window.paChat = (() => {
         const node = showMessage(item);
         if (request) mine = node;
       }
-      if (!question) waiting = thread.typingRow();
+      if (!question) waiting = typing();
     }
     // The stop button, Esc, or the wait running past turnMs: the service cancels the reply, the page stops waiting.
     function stopReply(why) {
@@ -880,8 +904,8 @@ window.paChat = (() => {
       during(value.messages);
       const step = value.doing;
       const line = window.paActivity.live(waiting, step);
-      // Working in the app's browser: the turn's box under the step, which brings that page up (browsechip.js).
-      window.paBrowseChip.live(waiting, value.browsing, displayName());
+      // Working in the app's browser: the turn's card under the step, which brings that page up (browsechip.js).
+      window.paBrowseChip.live(waiting, value.browsing, displayName(), links);
       if (question || ASKING_TOOLS.has(step?.tool)) {
         clearTimeout(turnLimit);
         turnLimit = setTimeout(() => stopReply("timeout"), turnMs());

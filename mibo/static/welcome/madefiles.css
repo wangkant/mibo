@@ -51,36 +51,6 @@
   white-space: nowrap;
 }
 
-/* The turn's box for the app's browser (browsechip.js): a chip of this kind, on a line of its own in the waiting row
-   while the turn runs, under the reply after; the site beside its words, fainter. */
-.line.typing:has(> .browse-chips) {
-  height: auto;
-  min-height: 28px;
-  flex-wrap: wrap;
-}
-.line.typing > .browse-chips {
-  flex: 0 0 100%;
-  margin-top: var(--pa-s2);
-}
-.browse-chip.is-live {
-  color: var(--pa-ink);
-}
-.browse-chip-host {
-  flex: none;
-  color: var(--pa-faint);
-  white-space: nowrap;
-}
-.browse-chip-host:empty {
-  display: none;
-}
-.browse-chip[aria-disabled="true"] {
-  cursor: default;
-}
-.browse-chip[aria-disabled="true"]:hover {
-  border-color: var(--pa-line);
-  background: var(--pa-surface);
-}
-
 /* ---- The panel: the chat view's own, at its right edge. */
 .chat {
   --made-w: clamp(320px, 40%, 560px);

@@ -6,6 +6,7 @@ import pytest
 from harness.page import measured
 
 from mibo import settingsfile
+from mibo.panels import feedpage
 
 pytestmark = pytest.mark.browser
 
@@ -102,7 +103,9 @@ def test_a_platform_picked_in_the_tour_stays_through_a_language_change_and_is_dr
     assert page.errors == [] and page.refused == []
 
 
-def test_a_no_on_the_notice_keeps_the_pick_a_preference_and_skip_drops_a_yes(app, browser):
+def test_a_no_on_the_notice_keeps_the_pick_a_preference_and_skip_drops_a_yes(app, browser, monkeypatch):
+    # No finds are waited for: this is the notice's no, yes and Skip; the five steps' test keeps the wait.
+    monkeypatch.setattr(feedpage, "FIRST_WAIT_S", 0)
     measured(app)
     page = browser.open(app)
     p = page.page

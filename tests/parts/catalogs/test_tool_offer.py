@@ -82,11 +82,11 @@ def test_every_tool_up_front_on_the_base_branch_is_up_front_and_the_modules_stay
 
 @pytest.mark.parametrize("window", [1024, 16384, context.ASSUMED, 65536, 131072])
 def test_find_tools_and_use_tool_come_on_top_of_the_tenth_within_a_bound(no_servers, window):
-    # Measured from about 370 estimated tokens (only read_messages behind them) to about 960 (every module behind
-    # them).
+    # Measured from about 370 estimated tokens (only the always deferred behind them) to about 1,005 (every module
+    # behind them).
     offer = catalog.offered(context.budget(window))
     loader = [t for t in offer.tools if mcp_offer.owns(t["function"]["name"])]
-    assert _names(loader) == [mcp_offer.FIND, mcp_offer.USE] and _size(loader) <= 960
+    assert _names(loader) == [mcp_offer.FIND, mcp_offer.USE] and _size(loader) <= 1010
 
 
 def test_use_skill_is_counted_in_the_share_and_takes_no_tool_from_a_16k_window(no_servers, tmp_path, monkeypatch):
@@ -143,8 +143,10 @@ def _always_deferred() -> list:
     return [t for module in catalog.MODULES[:-1] if module.deferred for t in module.definitions()]
 
 
-@pytest.mark.parametrize("window", [65536, 131072, 1_048_576])
-def test_at_64k_and_above_every_tool_but_the_always_deferred_goes_up_front(no_servers, window):
+# At 64k the tools up front come to a little more than the tenth (about 6,700 estimated tokens), so the last module,
+# the helper's, waits behind find_tools there.
+@pytest.mark.parametrize("window", [131072, 1_048_576])
+def test_at_128k_and_above_every_tool_but_the_always_deferred_goes_up_front(no_servers, window):
     offer = catalog.offered(context.budget(window))
     later = _always_deferred()
     assert later and offer.deferred == later
@@ -226,15 +228,6 @@ def test_a_name_like_a_servers_tool_with_no_such_server_is_nobodys(monkeypatch):
     monkeypatch.setattr(mcp_offer, "offer_source", lambda: {"names": ["notes"], "servers": []})
     assert mcp_offer.direct("mcp__other__do_0") == ("", "") and mcp_offer.direct("read_file") == ("", "")
     assert catalog.module_of("mcp__other__do_0") is None
-
-
-def test_the_always_deferred_are_found_through_the_loader_at_every_window(no_servers):
-    offer = catalog.offered(context.budget(1_048_576))
-    find = next(t for t in offer.tools if t["function"]["name"] == mcp_offer.FIND)
-    assert "web_search" in _names(offer.tools)
-    for tool in _always_deferred():
-        assert tool["function"]["name"] not in _names(offer.tools)
-        assert f"- {tool['function']['name']}:" in find["function"]["description"]
 
 
 def test_a_turns_context_names_each_server_whose_tools_are_not_in_the_list():

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from .cardwait import Card, asking
 from .chatmedia import ATTACH_ROOM, PICTURE_TYPES
@@ -59,6 +59,11 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
         return {"busy": workspace._chat_lock.locked(), "doing": view.get("doing"),
                 "asked": any(w["turn"][0] == main for w in asking(workspace).open.values()),
                 "last": view["last"], "said": said[-1] if after is not None and said else ""}
+
+    @app.get("/api/chat/thinking")
+    async def chat_thinking(chat: str = MAIN_CHAT):
+        # The reasoning of the reply under way, as it comes (workspace.thinking, activity.js).
+        return StreamingResponse(workspace.thinking(chat), media_type="text/event-stream")
 
     @app.post("/api/chat/stop")
     async def stop(request: Request):

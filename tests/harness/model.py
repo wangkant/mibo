@@ -14,10 +14,15 @@ A script is a list of rounds, one per request, taken first in, first out. A roun
     hang()                        no answer until the test ends or the asker goes; the request's record gets
                                   "ended" when the asker closed the connection
     held(gate, round)             the round, answered once the test sets the threading.Event `gate`
+    paused(gate, round)           the round, a stream of it held after its reasoning until the test sets `gate`
     drop()                       the connection closed with no answer
 
+A request with `stream` true is answered as server-sent events, the chunks a chat completions service sends: the
+reasoning and the words in two pieces each, a call's arguments in two (an object whole), then the finish reason, the
+usage when `stream_options` asks for it, and [DONE].
+
 Inner calls go to their own scripts by purpose, recognised from the constant each module sends first
-(review.POLICY, pagejudge.SYSTEM, consolidate's prompt, ingestion's vision prompt), or the
+(review.POLICY, answered.SYSTEM, pagejudge.SYSTEM, consolidate's prompt, ingestion's vision prompt), or the
 chat's checkpoint request by the constant it asks with last (context.COMPACT), never from prose. A request
 with max_tokens 1 is the endpoint probe a character makes when it starts, answered "ok" unless the test
 scripts "probe". Every request is recorded, with its key apart from its headers (None when none was sent).
@@ -45,13 +50,14 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from harness.vendors import FAMILIES
-from mibo import consolidate, context, ingestion, review
+from mibo import answered, consolidate, context, ingestion, review
 from mibo.web import inbox, pagejudge
 
 MODEL = "scripted"
 # What each purpose's request sends first: the router reads it, in this order.
 SYSTEM_OF = {
     "reviewer": review.POLICY,
+    "answer": answered.SYSTEM,
     "judge": pagejudge.SYSTEM,
     "fold": consolidate._PERSON_PROMPT,
     "tidy": consolidate._TIDY_PROMPT,
@@ -69,6 +75,24 @@ def say(text: str) -> dict:
 def text(words: str) -> dict:
     """A round's plain words, as an inner call (reviewer, judge, fold, vision) answers."""
     return {"content": words}
+
+
+def reading(yes: bool) -> dict:
+    """The round of the call that reads a typed answer (answered.py): the reply read as a yes, or not."""
+    return text(json.dumps({"yes": yes}))
+
+
+def reads(real, *yes: str):
+    """acting.reviewer's place in a test with no model service: the call that reads a typed answer (answered.SYSTEM)
+    answered by a stand-in, {"yes": true} for a reply among `yes` and false for any other; every other call is
+    `real`'s, the reviewer's own."""
+    def reviewer(workspace):
+        async def ask(system: str, messages: list[dict]) -> str:
+            if system != answered.SYSTEM:
+                return await real(workspace)(system, messages)
+            return json.dumps({"yes": json.loads(messages[-1]["content"])["reply"] in yes})
+        return ask
+    return reviewer
 
 
 def call(name: str, /, **args) -> dict:
@@ -114,8 +138,40 @@ def held(gate: threading.Event, item) -> dict:
     return {**_step(item), "gate": gate}
 
 
+def paused(gate: threading.Event, item) -> dict:
+    """`item`, whose stream stops after its reasoning until the test sets `gate` (at most 30 seconds)."""
+    return {**_step(item), "pause": gate}
+
+
 def drop() -> dict:
     return {"drop": True}
+
+
+def _halves(text: str) -> list[str]:
+    return [part for part in (text[:len(text) // 2], text[len(text) // 2:]) if part]
+
+
+def _deltas(message: dict) -> tuple[list[dict], list[dict]]:
+    """A whole answer's message as stream deltas: (its reasoning's, the rest's)."""
+    reasoning: list[dict] = []
+    rest: list[dict] = []
+    for key, value in message.items():
+        if key in ("reasoning_content", "reasoning"):
+            reasoning += [{key: piece} for piece in _halves(value)]
+        elif key == "reasoning_details":
+            for n, detail in enumerate(value):
+                reasoning += [{key: [{**detail, "index": n, "text": piece}]} for piece in _halves(detail["text"])]
+        elif key == "content" and value:
+            rest += [{key: piece} for piece in _halves(value)]
+        elif key == "tool_calls":
+            for n, made in enumerate(value):
+                given = made["function"]["arguments"]
+                pieces = _halves(given) if isinstance(given, str) else [given]
+                rest.append({key: [{**made, "index": n, "function": {**made["function"], "arguments": ""}}]})
+                rest += [{key: [{"index": n, "function": {"arguments": piece}}]} for piece in pieces]
+        elif key not in ("role", "content"):
+            rest.append({key: value})
+    return reasoning, rest
 
 
 def _step(item) -> dict:
@@ -327,7 +383,7 @@ class ScriptedModel:
         if step.get("choice_error"):
             choice["error"] = step["choice_error"]
         return 200, {"id": f"chatcmpl-{len(self.requests)}", "object": "chat.completion", "model": MODEL,
-                     "choices": [choice], "usage": usage}, {}
+                     "choices": [choice], "usage": usage, **({"pause": step["pause"]} if "pause" in step else {})}, {}
 
     def _handler(self):
         model = self
@@ -347,6 +403,31 @@ class ScriptedModel:
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
+
+            def _stream(self, answer: dict, usage: bool, pause: threading.Event | None) -> None:
+                head = {"id": answer["id"], "object": "chat.completion.chunk", "model": MODEL}
+                (choice,) = answer["choices"]
+                reasoning, rest = _deltas(choice["message"])
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+
+                def event(**chunk) -> None:
+                    self.wfile.write(f"data: {json.dumps({**head, **chunk}, ensure_ascii=False)}\n\n".encode())
+                    self.wfile.flush()
+
+                for delta in ({"role": "assistant", "content": ""}, *reasoning):
+                    event(choices=[{"index": 0, "delta": delta, "finish_reason": None}])
+                if pause is not None:
+                    pause.wait(30)
+                for delta in rest:
+                    event(choices=[{"index": 0, "delta": delta, "finish_reason": None}])
+                event(choices=[{**{k: v for k, v in choice.items() if k != "message"}, "delta": {}}])
+                if usage:
+                    event(choices=[], usage=answer["usage"])
+                self.wfile.write(b"data: [DONE]\n\n")
 
             def do_GET(self) -> None:
                 with model._lock:
@@ -381,7 +462,11 @@ class ScriptedModel:
                     # Nothing is sent, and the connection closes rather than waiting for another request.
                     self.close_connection = True
                 else:
-                    self._send(status, answer, headers)
+                    pause = answer.pop("pause", None) if isinstance(answer, dict) else None
+                    if status == 200 and body.get("stream") and isinstance(answer, dict) and answer.get("choices"):
+                        self._stream(answer, bool((body.get("stream_options") or {}).get("include_usage")), pause)
+                    else:
+                        self._send(status, answer, headers)
 
         return Handler
 

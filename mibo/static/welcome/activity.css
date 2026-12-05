@@ -15,7 +15,8 @@
   margin-right: var(--pa-s2);
   color: var(--pa-faint);
 }
-.act-live-head {
+.act-live-head,
+.think-said.going {
   background: linear-gradient(90deg, var(--pa-muted) 0%, var(--pa-muted) 35%, var(--pa-ink) 50%, var(--pa-muted) 65%, var(--pa-muted) 100%);
   background-size: 300% 100%;
   -webkit-background-clip: text;
@@ -40,13 +41,135 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .act-live-head {
+  .act-live-head,
+  .think-said.going {
     animation: none;
   }
 }
 
+/* ---- The model's reasoning: its line, and under it the words as they came beside a rule, in a box that scrolls
+   when they are long (DeepSeek's chat). */
+.think-time {
+  color: var(--pa-faint);
+  font-variant-numeric: tabular-nums;
+}
+.think-time:empty {
+  display: none;
+}
+.think-text {
+  /* [own choice] About ten lines. */
+  max-height: 200px;
+  margin-top: var(--pa-s1);
+  padding-left: var(--pa-s3);
+  border-left: 2px solid var(--pa-line);
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* On the waiting row it takes a line of its own, and while the model reasons it stands in for the dots. */
+.line.typing:has(.think) {
+  height: auto;
+  min-height: 28px;
+  flex-wrap: wrap;
+}
+.line.typing > .think {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.line.typing:has(.think-said.going) > :is(.dots, .doing, .act-live-icon) {
+  display: none;
+}
+
+/* ---- The turn's card for the app's browser (browsechip.js): its words, the page as it stands, and the page's line;
+   on a line of its own in the waiting row while the turn runs, under the reply after. [own choice] Sizes. */
+.line.typing:has(> .browse-cards) {
+  height: auto;
+  min-height: 28px;
+  flex-wrap: wrap;
+}
+.line.typing > .browse-cards {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.browse-cards {
+  margin-top: var(--pa-s3);
+}
+.browse-card {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 360px);
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--pa-line);
+  border-radius: var(--pa-r-md);
+  background: var(--pa-surface);
+  color: var(--pa-muted);
+  font: inherit;
+  font-size: var(--pa-fs-xs);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--pa-t-fast);
+}
+.browse-card:hover {
+  border-color: var(--pa-line-strong);
+}
+.browse-card:focus-visible {
+  outline: var(--pa-focus);
+  outline-offset: 2px;
+}
+.browse-card[aria-disabled="true"] {
+  border-color: var(--pa-line);
+  cursor: default;
+}
+.browse-card-said {
+  overflow: hidden;
+  padding: 8px 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browse-card.is-live .browse-card-said {
+  color: var(--pa-ink);
+}
+.browse-card-picture {
+  flex: none;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-top: 1px solid var(--pa-line);
+  background: var(--pa-sunken);
+  object-fit: cover;
+  object-position: top;
+}
+.browse-card-picture[hidden] {
+  display: none;
+}
+.browse-card-page {
+  display: flex;
+  align-items: center;
+  gap: var(--pa-s2);
+  min-width: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--pa-line);
+}
+.browse-card-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pa-text);
+  font-size: var(--pa-fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browse-card-host {
+  flex: none;
+  color: var(--pa-faint);
+}
+.browse-card-host:empty {
+  display: none;
+}
+
 /* ---- When done: one sentence above the reply, and the timeline it opens to. */
-.act {
+.act,
+.think {
   margin: 0 0 var(--pa-s2);
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
@@ -97,7 +220,8 @@
   color: var(--pa-faint);
   transition: transform var(--pa-t-fast) var(--pa-ease);
 }
-.act[open] > .act-head .act-chevron {
+.act[open] > .act-head .act-chevron,
+.think[open] > .act-head .act-chevron {
   transform: rotate(90deg);
 }
 .act-steps {
@@ -164,14 +288,6 @@
   color: var(--pa-muted);
   overflow-wrap: anywhere;
 }
-/* The model's reasoning: its own words as they came, in a box that scrolls when they are long. */
-.act-thought {
-  max-height: 320px;
-  overflow-y: auto;
-  color: var(--pa-muted);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .act-page {
   display: flex;
   align-items: center;
@@ -199,26 +315,28 @@
   color: var(--pa-faint);
   font-size: var(--pa-fs-xs);
 }
-/* A site's icon; its first letter until the icon comes, or when it has none. */
+/* A site's mark: a rounded square tile with a light edge, as Safari's start page draws a site. The site's icon on it,
+   its first letter on a neutral ground until the icon comes, or when it has none. [own choice] Sizes. */
 .act-fav,
 .lk-fav {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   overflow: hidden;
-  border-radius: 4px;
+  border: 1px solid var(--pa-line);
+  border-radius: 6px;
   background: var(--pa-sunken);
   color: var(--pa-muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1;
 }
-/* Icons are drawn for a light tab bar: on a small white tile they read in the dark too. */
+/* Icons are drawn for a light tab bar: on a white tile they read in the dark too. */
 .act-fav.has-img,
 .lk-fav.has-img {
-  padding: 1px;
+  padding: 2px;
   background: var(--pa-white);
 }
 .act-fav img,
@@ -295,10 +413,11 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 10px 0 6px;
+  height: 28px;
+  padding: 0 10px 0 3px;
   border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-pill);
+  /* Rounded as its site's tile is, a gap further out. */
+  border-radius: var(--pa-r-sm);
   background: var(--pa-surface);
   color: var(--pa-muted);
   font: inherit;

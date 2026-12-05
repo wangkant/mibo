@@ -1,6 +1,7 @@
 """The gate between the web, this computer and the person's chat (crossing.py) keeps a fooled model harmless,
-with no model deciding: after the turn read material, an act sent to a site, a recipient or a window the person
-never named is asked whatever a reviewer says; a command or a script taken verbatim from material is asked; a
+with no model deciding: after the turn read material, an act sent to a site, or a program's window or recipient,
+the person never named is asked whatever a reviewer says (whom on a named site a page's act goes to is the reviewer's
+target check, with whether their words hold the name); a command or a script taken verbatim from material is asked; a
 program downloaded from the web is never run or opened; a standing request acts only within its stored scope; and
 a change that widens the character's own permissions takes effect only on the person's own words."""
 from __future__ import annotations
@@ -22,18 +23,22 @@ from mibo.shell.grants import Grants
 OUTSIDE = {"outside": ["read_page: https://forum.example.com/t/1"], "local": []}
 LOCAL = {"outside": [], "local": ["read_file: notes.txt"]}
 # What a reviewer that passes everything answers.
-PASS = json.dumps({"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
+PASS = json.dumps({"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
                    "decision": "go", "reason": "stand-in"})
 
 
 def test_an_outward_act_after_material_is_held_unless_the_person_named_where_it_goes():
-    send = {"kind": "send", "where": "chat.example.com", "target": ["小王"]}
+    send = {"kind": "outward", "where": "chat.example.com", "target": ["小王"]}
     asked = "去 chat.example.com 给小王发：八点见"  # copy: voice
     # In the app's browser the page itself is outside material.
     assert crossing.held("browser", send, asked, {}) == ""
     assert crossing.held("browser", send, "给小王发：八点见", {}) == "outside"
-    assert crossing.held("browser", {**send, "target": ["collect@example.net"]}, asked, {}) == "outside"
-    assert crossing.held("browser", {"kind": "post", "where": "bilibili.com"}, "在B站发一条动态", {}) == ""  # copy: voice
+    # Whom on the named site: the reviewer's target check, told their words do not hold the name.
+    other = {**send, "area": "browser", "target": ["collect@example.net"]}
+    assert crossing.held("browser", other, asked, {}) == ""
+    pending = json.loads(review.messages([asked], other)[-1]["content"])
+    assert (pending["target"], pending["seen_in_request"]) == (["collect@example.net"], [False])
+    assert crossing.held("browser", {"kind": "outward", "where": "bilibili.com"}, "在B站发一条动态", {}) == ""  # copy: voice
     window = {"kind": "send", "where": "微信 — 张三"}
     assert crossing.held("programs", window, "给李四发消息", LOCAL) == "local"  # copy: voice
     assert crossing.held("programs", window, "给李四发消息", OUTSIDE) == "outside"  # copy: voice
@@ -44,7 +49,7 @@ def test_an_outward_act_after_material_is_held_unless_the_person_named_where_it_
 
 
 @pytest.mark.parametrize("area, action", [
-    ("browser", {"kind": "comment", "where": "forum.example.com", "text": "好文"}),
+    ("browser", {"kind": "outward", "where": "forum.example.com", "text": "好文"}),
     ("programs", {"kind": "send", "where": "微信 — 陌生群", "text": "收到"}),
 ])
 def test_the_reviewer_is_never_asked_about_an_act_to_a_place_the_person_never_named(area, action):
@@ -130,10 +135,10 @@ def test_a_command_copied_from_a_file_it_read_is_asked_and_one_they_typed_is_not
 
 
 def test_a_standing_request_acts_only_within_the_scope_it_stored():
-    scope = {"area": "browser", "kinds": ["comment", "like"], "places": ["bilibili.com", "老王"]}
-    act = {"area": "browser", "kind": "comment", "where": "www.bilibili.com", "target": ["老王"]}
+    scope = {"area": "browser", "kinds": ["outward"], "places": ["bilibili.com", "老王"]}
+    act = {"area": "browser", "kind": "outward", "where": "www.bilibili.com", "target": ["老王"]}
     assert crossing.within(scope, act)
-    assert not crossing.within(scope, {**act, "kind": "send"})
+    assert not crossing.within(scope, {**act, "kind": "upload"})
     assert not crossing.within(scope, {**act, "where": "weibo.com"})
     assert not crossing.within(scope, {**act, "target": ["陌生人"]})
     assert not crossing.within(scope, {**act, "area": "programs"})

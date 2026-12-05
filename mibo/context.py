@@ -63,7 +63,12 @@ CUT_MARK = ("\n\n[... {n} characters of this result left out to fit the model's 
             "smaller part, such as a file's lines by offset and limit ...]\n\n")
 # The same cut of a result kept whole in a file (spill.py; dsh spill-policy's notice).
 SPILL_MARK = ("\n\n[... {n} characters of this result left out to fit the model's window. The whole result is in "
-              "the file {path}: read the part you need with read_file, by offset and limit ...]\n\n")
+              "the file {path}: read the part you need with read_file, by offset and limit{helper} ...]\n\n")
+# [own choice: wording] Its end in a run that may start a helper (subagent.py): parts read one after another in this
+# window push the earlier ones out, and a helper reads them all in a window of its own.
+SPILL_HELPER = ("; parts read here one after another push the earlier ones out of this window, so to go through all "
+                "of it, start a helper (subagent, reads_only) that reads it part by part in a window of its own and "
+                "reports what you need")
 PICTURE_GONE = "[an older picture, removed to save room; look again if it is still needed]"
 RESULT_GONE = "[an older result, removed to save room; call the tool again if it is still needed]"
 # Past the ceiling T, older results are cut until the request is under this share of it.
@@ -146,7 +151,8 @@ def budget(window: int, level: str = "", fixed: int = 0) -> Budget:
 
 def text_tokens(text: str) -> float:
     """Estimated tokens of `text`: CJK characters at CJK_TOKENS each, the rest at OTHER_TOKENS."""
-    cjk = len(_CJK.findall(text))
+    # Counted as what removing them takes away: no list of one-character strings is built for a long result.
+    cjk = len(text) - len(_CJK.sub("", text))
     return cjk * CJK_TOKENS + (len(text) - cjk) * OTHER_TOKENS
 
 
@@ -273,12 +279,12 @@ class Fit:
     conversation, `ratio` the endpoint's tokens per estimated one, and a user message whose first words are
     `pictures` holds pictures a tool returned (the person's own are never cut). With `spill(text)`, which saves a
     text and gives its file's path, a result cut when it comes in is kept whole in a file its cut names (dsh
-    spill-policy)."""
+    spill-policy); with `helpers`, the cut also names a helper that reads the file in a window of its own."""
 
-    def __init__(self, plan: Budget, count, ratio: float, pictures: str, spill=None) -> None:
+    def __init__(self, plan: Budget, count, ratio: float, pictures: str, spill=None, helpers: bool = False) -> None:
         self.plan, self.count, self.ratio, self.pictures = plan, count, ratio, pictures
         # The file each result cut when it came in is kept whole in, by identity.
-        self.spill, self.kept = spill, {}
+        self.spill, self.kept, self.helpers = spill, {}, helpers
         # The newest round's results as they came in, messages already cut, and messages cleared, by identity.
         self.whole: dict[int, str] = {}
         self.cut: set[int] = set()
@@ -298,7 +304,10 @@ class Fit:
 
     def _mark(self, message: dict) -> str:
         path = self.kept.get(id(message))
-        return SPILL_MARK.replace("{path}", path.replace("{", "{{").replace("}", "}}")) if path else CUT_MARK
+        if not path:
+            return CUT_MARK
+        return (SPILL_MARK.replace("{path}", path.replace("{", "{{").replace("}", "}}"))
+                .replace("{helper}", SPILL_HELPER if self.helpers else ""))
 
     def _held(self, message: dict, tokens: float) -> str:
         """A newest result within `tokens`: as it came in, or its head and tail, the whole saved the first time it

@@ -6,7 +6,7 @@ sentence and the two buttons' words, built from the step's facts.
 The words come from the gate's own card: the per-language title and lines of commands, files, folders, turning
 acting on, settings, scheduled tasks and a forget typed in the chat (shell/words.py, turnon.py, appmap.py,
 panels/schedule.py, memory.py), the act of a page (panels/browser.py act_of), the
-sentence of a window worked by sight (see/words.py), and the locale's "ask" words for programs and MCP servers.
+sentence of a window worked by sight (see/words.py), a helper kept (kepthelpers.py), and the locale's "ask" words for programs and MCP servers.
 Kinds whose words exist in Chinese and English alone are asked in Chinese for zh and zh-TW and in English
 otherwise, as their cards were."""
 from __future__ import annotations
@@ -52,7 +52,7 @@ def _sentence(what: str, lang: str, where: str = "") -> str:
 
 def _said(card: dict, kind: str, lang: str) -> tuple[str, str, dict]:
     """(the language asked in, the sentence, facts the fold shows that the card keeps per language)."""
-    if kind in ("command", "folder", "turn_on", "setting", "schedule", "forget", "memory"):
+    if kind in ("command", "folder", "turn_on", "setting", "schedule", "forget", "memory", "helper"):
         code = lang if lang in card else _two(lang)
         own = card[code]
         where = card["where"][code] if kind == "command" else ""
@@ -103,6 +103,12 @@ def question(card: dict, risk: str, lang: str) -> dict:
     # A window's sentence is the question itself; any other text is what the step types or sends.
     shown = {"said", "text"} if kind in ("see_lease", "see_grant") else {"said"}
     detail = {k: card[k] for k in DETAIL if card.get(k) and k not in shown} | {k: v for k, v in own.items() if v}
+    if kind == "page" and tier(risk) != "card":
+        # A page's question is its sentence and the page as the person sees it. Of its facts only the words that
+        # leave with the press, or the page's own question, are shown, in sight under it; the address, the item a
+        # like acts on and why the review asked (said in the column beside the page) are not.
+        detail = {k: v for k, v in detail.items() if k == "picture"} | (
+            {"quote": card["text"]} if card.get("sends") and card.get("text") else {})
     asked = {"kind": kind, "tier": tier(risk), "detail": detail}
     if asked["tier"] == "card":
         # The decisive facts in the sentence itself: what it cannot give back, before the question. A command's

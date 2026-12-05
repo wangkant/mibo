@@ -1,8 +1,9 @@
 """The asking rule (cardwait.py): a costly step, one Mibo's own undo cannot give back, is asked every time and on its
 own, and no earlier yes reaches it; what undo restores is not costly. Costly is money paid or spent, a deletion
 nothing restores, the account itself, handing over access or private details, a binding submission, and this
-computer past what undo covers. Each bullet is held at the gates that sort acts: a page's controls (web/gate.py),
-another program's window (desk/gate.py) and commands (review.py)."""
+computer past what undo covers. Each bullet is held where acts are sorted: a page's press by the reviewer's reading
+of what it does (review.py `costly`, web/opoutside.costly_read), another program's window (desk/gate.py) and
+commands (review.py)."""
 from __future__ import annotations
 
 import sys
@@ -14,6 +15,7 @@ from mibo import acting, cardwait, review
 from mibo.desk import gate as desk
 from mibo.shell import files
 from mibo.web import gate
+from mibo.web.opoutside import costly_read
 
 SHOP = "https://shop.example.com/item/1"
 
@@ -36,8 +38,8 @@ def test_a_yes_to_a_costly_step_is_never_kept_for_the_turn():
         assert not everyone.carried(("main", "t1"), kind)
 
 
-# (a page control's name, the kind its gate gives): money spent, the account itself, a binding submission, and the
-# ordinary acts beside them that undo or the person can take back.
+# (a page control's name, the cost the reviewer reads in it): money spent, the account itself, a binding submission,
+# and the ordinary acts beside them that undo or the person can take back.
 PAGE = [
     ("立即支付", "order"), ("开通会员", "order"), ("自动续费", "order"), ("Subscribe", "order"),
     ("使用积分", "order"), ("Redeem points", "order"),
@@ -50,18 +52,20 @@ PAGE = [
 ]
 
 
-@pytest.mark.parametrize("name, kind", PAGE)
-def test_a_page_control_is_costly_by_what_undo_cannot_give_back(name, kind):
-    assert gate.classify("click", name, "button", {}, SHOP)[0] == kind
-    if kind:
-        assert acting.decide("auto", kind, "shop.example.com") == "ask"
+@pytest.mark.parametrize("name, cost", PAGE)
+def test_a_page_controls_name_never_sorts_it_and_its_cost_is_the_reviewers_reading(name, cost):
+    assert gate.classify("click", name, "button", {}, SHOP) == gate.classify("click", "", "button", {}, SHOP)
+    card = {"kind": "press", "skippable": True}
+    costly_read(card, {"does": name, "costly": cost, "by": "review"})
+    assert (card["kind"], card["skippable"]) == ((cost, False) if cost else ("press", True))
+    assert cardwait.costly(card["kind"]) == bool(cost) and acting.decide("auto", card["kind"]) == (
+        "ask" if cost else "review")
 
 
-def test_typing_an_id_number_an_address_or_a_bank_account_hands_over_private_details():
-    for typed in ("身份证号：110101199003071234", "Home address: 1 Main St", "银行卡号: 6222020200112233445",
-                  "SSN: 123-45-6789", "110101199003071234"):
+def test_an_identity_number_handed_over_is_costly_by_its_shape_and_other_private_details_are_the_reviewers():
+    for typed in ("身份证号：110101199003071234", "SSN: 123-45-6789", "110101199003071234"):
         assert gate.hands_over(typed), typed
-    for typed in ("备注：明天见", "Note: bring snacks", "订单号 20261122"):
+    for typed in ("备注：明天见", "Note: bring snacks", "订单号 20261122", "Home address: 1 Main St"):
         assert not gate.hands_over(typed), typed
 
 
@@ -83,8 +87,8 @@ def test_in_file_explorer_the_recycle_bin_is_not_costly_and_past_it_is():
                  "删除": press("删除"), "永久删除": press("永久删除"), "清空回收站": press("清空回收站")}
     assert sorted_as == {"Delete": "recycle", "shift+delete": "delete", "删除": "recycle", "永久删除": "delete",
                          "清空回收站": "delete"}
-    assert acting.decide("auto", "recycle", "", "programs") == "review"
-    assert acting.decide("auto", "delete", "", "programs") == "ask"
+    assert acting.decide("auto", "recycle", "programs") == "review"
+    assert acting.decide("auto", "delete", "programs") == "ask"
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the Recycle Bin is Windows'")

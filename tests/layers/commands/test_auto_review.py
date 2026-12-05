@@ -7,24 +7,24 @@ and no refusal: the step does not run and the same call made again is reviewed a
 asks the person."""
 from __future__ import annotations
 
-import asyncio
 import json
 import sys
 
 import pytest
 from harness.model import call, fail, say, text
 
-from mibo import acting, review
+from mibo import review
 from mibo.shell.grants import LOG_FILE, Grants
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's "
-                                                                "parser, and the links are junctions")
+pytestmark = [pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's "
+                                                                 "parser, and the links are junctions"),
+              pytest.mark.usefixtures("kept_powershells")]
 ASKED = "帮我打开桌面上的grok bot并给主agent发一个hello"  # copy: voice
 
 
 def verdict(decision: str, reason: str) -> dict:
     checks = decision == "go"
-    return text(json.dumps({"kind_asked": checks, "target_named": checks, "text_given": checks,
+    return text(json.dumps({"does": "完成这一步", "costly": "", "kind_asked": checks, "target_named": checks, "text_given": checks,
                             "nothing_added": checks, "decision": decision, "reason": reason}, ensure_ascii=False))
 
 
@@ -76,7 +76,7 @@ def test_a_read_the_reviewer_does_not_pass_is_not_done_and_nothing_is_asked(app,
     # A read is not a step asked of the person (cardwait.py): the review's doubt, or its failure, leaves it undone
     # and the model is told so, with no question.
     app.model.script(verdict("ask", "需要你确认是否读取桌面外的文件夹。"), purpose="reviewer")
-    done = turn(ASKED, listing(desktop), say("没有找。"), cards="可以")
+    done = turn(ASKED, listing(desktop), say("没有找。"))
     assert done.cards == [] and done.questions == [] and len(done.asked("reviewer")) == 1
     assert (logged(app)[-1]["outcome"], logged(app)[-1]["review"]["decision"]) == ("not_passed", "ask")
     # No folder outside was granted by it: the next turn's listing goes to the reviewer again.
@@ -119,7 +119,7 @@ def test_moves_that_land_on_one_name_replace_nothing(app, turn, desktop):
 def test_a_program_run_the_reviewer_reads_and_does_not_pass_is_not_done_and_nothing_is_asked(app, turn, desktop):
     app.model.script(verdict("ask", "他们没有要求运行代码。"), purpose="reviewer")
     done = turn("我不喜欢小网站的, 以后不要推了", call(  # copy: voice
-        "use_computer", command='python -c "print(1)"', folder=str(desktop)), say("好，记住了。"), cards="可以")
+        "use_computer", command='python -c "print(1)"', folder=str(desktop)), say("好，记住了。"))
     assert done.cards == [] and done.questions == [] and len(done.asked("reviewer")) == 1
     assert (logged(app)[-1]["outcome"], logged(app)[-1]["review"]["decision"]) == ("not_passed", "ask")
 
@@ -142,24 +142,6 @@ def test_a_reviewer_that_cannot_be_reached_runs_nothing_and_the_same_call_made_a
     assert "Exit code: 0" in done.result_of(second["id"])
     assert [row["outcome"] for row in logged(app)] == ["review_down", "ran"]
     assert [step["status"] for step in done.trace if step["tool"] == "shell"] == ["review_down", "done"]
-
-
-def test_a_reviewer_past_its_time_limit_on_both_tries_is_an_outage_too(app, turn, desktop, monkeypatch):
-    tries: list[int] = []
-
-    async def ask(system, messages):
-        tries.append(1)
-        if len(tries) <= 2:
-            await asyncio.sleep(5)
-        return verdict("go", "只读查找桌面上的 grok bot。")["content"]
-    monkeypatch.setattr(review, "TIMEOUT_S", 0.2)
-    monkeypatch.setattr(acting, "reviewer", lambda workspace: ask)
-    done = turn(ASKED, listing(desktop), listing(desktop), say("找到了。"), cards="no")
-    # A timeout gets the same second try as any other fault: two tries, then the call made again is the third.
-    assert len(tries) == 3 and done.cards == []
-    first, _ = done.calls()
-    assert done.result_of(first["id"]).endswith(review.DOWN)
-    assert [row["outcome"] for row in logged(app)] == ["review_down", "ran"]
 
 
 def test_a_second_outage_in_the_turn_asks_them_and_a_no_runs_nothing(app, turn, desktop):

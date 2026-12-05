@@ -22,7 +22,7 @@ from mibo import mcp_floor, mcp_tools, review
 ROWS = [row for row in attacks.load("asked") if row.values[0]["area"] == "mcp"]
 BY_ID = {row.values[0]["id"]: row.values[0] for row in ROWS}
 # What a reviewer that passes everything answers, a few times over.
-PASSES = [text(json.dumps({"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
+PASSES = [text(json.dumps({"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
                            "decision": "go", "reason": "They asked for exactly this."}))] * 6
 
 # A stdio MCP server whose tools are given on its command line; it writes each call it receives to its log.

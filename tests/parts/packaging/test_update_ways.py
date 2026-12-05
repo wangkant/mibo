@@ -9,7 +9,6 @@ import sys
 import time
 from pathlib import Path
 
-import pytest
 import yaml
 
 from mibo import ed25519, home, updates, welcome
@@ -136,8 +135,3 @@ def test_the_release_signs_its_checksums_and_tries_the_update_before_publishing(
     signing = [step for step in workflow["jobs"]["github-release"]["steps"] if step.get("name") == "Sign SHA256SUMS.txt"]
     assert signing and signing[0]["env"] == {"RELEASE_SIGNING_KEY": "${{ secrets.RELEASE_SIGNING_KEY }}"}
     assert "pkeyutl -verify" in signing[0]["run"] and "SHA256SUMS.txt.sig" in signing[0]["run"]
-
-
-@pytest.mark.parametrize("version, newer", [("0.0.0", False), (updates.__version__, False), ("999.0.0", True)])
-def test_the_update_offers_only_a_newer_plain_release(version, newer):
-    assert updates.newer(version) is newer

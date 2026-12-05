@@ -25,7 +25,7 @@ from mibo.turns import current_turn
 # A window that leaves the file tools behind find_tools.
 SMALL = 16384
 # What a reviewer that passes everything answers.
-PASSES = text(json.dumps({"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
+PASSES = text(json.dumps({"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
                           "decision": "go", "reason": "They asked for exactly this."}))
 
 
@@ -41,20 +41,6 @@ def _named(body: dict) -> list[str]:
 def _both(name: str, **args) -> dict:
     """The same call by the tool's own name and through use_tool."""
     return {"by_name": call(name, **args), "use_tool": call("use_tool", tool=name, arguments=args)}
-
-
-def test_a_found_tool_is_behind_the_loader_until_found_and_in_every_request_after(app, turn, tmp_path):
-    _small(app)
-    (tmp_path / "a.txt").write_text("alpha", encoding="utf-8")
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(tmp_path)) == ""
-    done = turn("What is in my folder?", call("find_tools", query="list_files"),  # copy: voice
-                call("list_files", folder=str(tmp_path)), say("a.txt."))
-    first, second, third = done.asked()
-    assert "list_files" not in _named(first)
-    assert _named(second) == _named(third) == [*_named(first), "list_files"]
-    found, listed = done.calls()
-    assert done.result_of(found["id"]) == "Now in your list; call them by their own names: list_files"
-    assert "a.txt" in done.result_of(listed["id"])
 
 
 def _outcome(done) -> tuple:

@@ -51,7 +51,8 @@ def _until(client, name, *states, seconds=30):
 def test_a_pasted_block_or_command_adds_servers_and_secrets_stay_home(client, workspace):
     assert client.get("/api/mcp").status_code == 403
     assert client.get("/api/mcp", headers=HEADERS).json()["servers"] == []
-    snippet = json.dumps({"mcpServers": {"remote": {"url": "http://127.0.0.1:9/mcp",
+    # Off as pasted (mcp_hub._startable): its secret is kept the same way, and nothing waits on a connection to it.
+    snippet = json.dumps({"mcpServers": {"remote": {"url": "http://127.0.0.1:9/mcp", "disabled": True,
                                                     "headers": {"Authorization": "Bearer hdr-secret"}}}})
     response = post(client, {"add": snippet})
     assert response.status_code == 200 and "hdr-secret" not in response.text

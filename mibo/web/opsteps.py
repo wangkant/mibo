@@ -74,25 +74,6 @@ SEEN_JS = r"""function() {
 CAME_UP = 2
 CAME_UP_HOVER = 8
 
-# What a role is called, beside its own word: a control named only by its kind ("输入框", "the button") is not
-# taken for another one.
-KINDS = {"textbox": "input field box 输入框 文本框", "searchbox": "search box 搜索框", "button": "btn 按钮",
-         "link": "链接", "checkbox": "check 复选框 勾选", "radio": "单选", "combobox": "dropdown select list 下拉 选择 列表",
-         "select": "dropdown list 下拉 选择 列表", "listbox": "list 列表", "option": "选项", "tab": "标签 选项卡",
-         "menuitem": "menu item 菜单", "switch": "toggle 开关", "slider": "滑块", "clickable": "", "text": ""}
-CJK = "぀-ヿ㐀-鿿가-힯"
-CJK_RUN = re.compile(rf"[{CJK}]+")
-WORD_RUN = re.compile(rf"[^\W_{CJK}]+")
-
-
-def words_of(text: str) -> tuple[set[str], set[str]]:
-    """A name's words, for telling one control from another: runs of letters and digits and pairs of CJK
-    characters (a CJK character alone where it stands alone), and its CJK characters one by one."""
-    low = fold(text)
-    runs = CJK_RUN.findall(low)
-    return (set(WORD_RUN.findall(low)) | {run[i:i + 2] for run in runs for i in range(max(len(run) - 1, 1))},
-            {c for run in runs for c in run})
-
 
 def shown_name(name: str, facts: dict) -> str:
     """A control as the person sees it: an icon is named on the card by its tooltip, as it shows on hover."""
@@ -313,35 +294,6 @@ class Steps:
                         + (f" and {len(new) - most} more" if len(new) > most else ""))
         return "".join(f"; {s}" for s in said)
 
-    def _other(self, ident: int, element: str, role: str, name: str, facts: dict) -> str:
-        """The refusal for an id whose control is not the one the model names: `element` shares no word with this
-        control (its name, tooltip, label, class, kind, the text before it; for one with no words of its own, the
-        item it sits in), while those words do stand elsewhere on the page. "" when it may go on: a control
-        named loosely, by its kind or in another language, is none of the page's other words."""
-        nameless = bool(gate.NO_WORDS.match(name))
-        # Its own words share by a single CJK character too (收藏 for 藏品); what stands round it, by whole words.
-        own = " ".join(str(x or "") for x in (name, facts.get("text"), facts.get("label"), facts.get("tip"), role,
-                                              KINDS.get(role, "")))
-        round_it = " ".join(str(x or "") for x in (facts.get("hint"), facts.get("classes"), self.page.near.get(ident, ""),
-                                                   facts.get("row") if nameless else ""))
-        wanted, wanted_chars = words_of(element)
-        mine, mine_chars = words_of(own)
-        mine |= words_of(round_it)[0]
-        if not wanted or wanted & mine or wanted_chars & mine_chars or any(
-                len(w) > 2 and (w in m or m in w) for w in wanted for m in mine if len(m) > 2):
-            return ""
-        here = self.page.describe(ident)
-        elsewhere = [x for x in self.page.lines if not x.lstrip("*").startswith(f"[{ident}] ") and wanted & words_of(x)[0]]
-        if not elsewhere:
-            return ""
-        # The line that holds most of the words named, when it is a control's.
-        best = max(elsewhere, key=lambda x: len(wanted & words_of(x)[0]))
-        there = re.match(r"\*?(\[\d+\] \S+(?: \"[^\"]*\")?)", best)
-        return (f"[failed] {here} is not {quote(clip(element, 60))}: nothing was done. "
-                + (f"{there.group(1)} holds those words" if there else
-                   f"Those words are shown with no id ({quote(clip(best, 60))}): click or hover them by their text")
-                + "; look again")
-
     async def _click(self, ident: int, element: str, times: int = 1, how: str = "",
                      at: tuple[float, float] | None = None) -> dict:
         """A click; `how` "double" or "right"; `at` a point from its top left to press it at; judged by the strictest
@@ -354,9 +306,6 @@ class Steps:
         ident = fresh
         role, name = self.page.last.get(ident, ("", ""))
         facts = await self.page.facts(ident)
-        other = self._other(ident, element, role, name, facts)
-        if other:
-            return {"status": "failed", "line": other}
         url = await self._url()
         try:
             judged = await self._pressed(ident, *(at or (None, None)), url)
@@ -381,21 +330,24 @@ class Steps:
         # The control pressed and what it and the page showed just before, to say after what the press changed.
         seen: dict = {}
         press = functools.partial(self._press_control, ident, how, at, self._named_more(role, name, shown, facts), seen)
+        # The card and the reviewer name what decided: a control under the point, or the clickable a part is of; a
+        # drawn part by its own label, never by the shape and colour words the look gives it.
+        on = judged["facts"]
+        button = (on.get("label") or on.get("tip") or shown) if judged["role"] in DRAWN else shown if (
+            judged["id"], judged["name"]) == (ident, name) else (judged["name"] or on.get("text") or on.get("label")
+                                                                 or shown)
         if kind and kind != "watch":
             # A press that cannot land (covered, hidden, turned off) is not put to the person on a card; a point
             # was checked as it was judged.
             stuck = None if at else await self._cannot_land(ident, said)
             if stuck:
                 return stuck
-            # The card names what decided: a control under the point, or the clickable a part is of.
-            on = judged["facts"]
-            button = shown if (judged["id"], judged["name"]) == (ident, name) else (
-                judged["name"] or on.get("text") or on.get("label") or shown)
             result = await self._outside(kind, why, judged["id"], button, on, url, element, lambda: press(said))
             if result.get("outside"):
                 result["line"] += await self._changed(seen["target"], seen, result["line"])
             return {**result, "said": said}
-        line, said = await self._click_free(ident, role, facts, kind, how, times, said, shown or element, url, press)
+        line, said = await self._click_free(ident, role, facts, kind, how, times, said, button or element, url,
+                                             press)
         line, still = await self._landed(line, seen)
         return {"status": "ok" if line.startswith("[ok]") else "failed", "line": line, "said": said, "still": still}
 
@@ -497,18 +449,16 @@ class Steps:
             return {"status": "failed", "line": f"[failed] click at {round(x)},{round(y)}: {clip(str(error), 200)}; "
                                                 f"nothing was pressed"}
         kind, why, facts, role, name = (judged[k] for k in ("kind", "why", "facts", "role", "name"))
-        said = self._said({"do": "click"}, (name if role not in DRAWN else "") or facts.get("text") or element)
+        button = (name if role not in DRAWN else "") or facts.get("text") or facts.get("label") or ""
+        said = self._said({"do": "click"}, button or element)
 
         async def press() -> str:
             self.tell(said)
             return await self.page.click_point(x, y)
         if kind and kind != "watch":
-            return {**await self._outside(kind, why, judged["id"], (name if role not in DRAWN else "")
-                                          or facts.get("text") or facts.get("label") or "", facts, url, "", press),
-                    "said": said}
+            return {**await self._outside(kind, why, judged["id"], button, facts, url, "", press), "said": said}
         before = await self._seen(None)
-        line = await self._watched(press, str(facts.get("text") or element), facts,
-                                   PRESS_TAIL_S if kind == "watch" else HEAR_S)
+        line = await self._watched(press, button or element, facts, PRESS_TAIL_S if kind == "watch" else HEAR_S)
         return {"status": "ok" if line.startswith("[ok]") else "failed", "line": line + await self._changed(
             None, before, line), "said": said}
 
@@ -577,21 +527,17 @@ class Steps:
             if fresh is None:
                 return {"status": "failed", "line": f"[failed] [{ident}] is not on the latest page; look again"}
             role, name = self.page.last.get(fresh, ("", ""))
-            other = self._other(fresh, str(element or ""), role, name, await self.page.facts(fresh))
-            if other:
-                return {"status": "failed", "line": other}
             ends.append(({"id": fresh, **at}, name or str(element or "")))
         return ends
 
-    def _theirs(self, text: str, site: str, url: str) -> bool:
+    def _theirs(self, text: str, site: str) -> bool:
         """What was typed is the person's own words of this turn (crossing.own_words), typed on a site their words
-        name (crossing.named: DeepL for deepl.com), holding no identity number, address or account
-        (gate.hands_over), on a page that is not a sensitive one: the page may take it to that site as the field's
-        own content with no card while nothing is pressed (Holding._carries). A request a press or a choice sends is
-        judged whatever it holds."""
-        from .. import acting, crossing
+        name (crossing.named: DeepL for deepl.com), holding no identity number (gate.hands_over): the page may take
+        it to that site as the field's own content with no card while nothing is pressed (Holding._carries). A
+        request a press or a choice sends is judged whatever it holds."""
+        from .. import crossing
         said = self.said()
-        return (bool(site) and not acting.sensitive(url) and not gate.hands_over(text)
+        return (bool(site) and not gate.hands_over(text)
                 and crossing.own_words(text, said) and crossing.named(site, said, site=True))
 
     async def _select(self, ident: int, words: str, element: str) -> dict:
@@ -623,9 +569,6 @@ class Steps:
             return {"status": "refused", "line": f"[handover] {self.page.describe(ident)} is a secret field, never "
                                                  f"typed for them; it has the focus now, and they say 继续 once it is in"}
         facts = await self.page.facts(ident)
-        other = self._other(ident, element, role, name, facts)
-        if other:
-            return {"status": "failed", "line": other}
         self.tell(said)
         if text.strip() and not facts.get("search"):
             # What a request may not carry out of the page without the person's press; what the field held, to
@@ -638,7 +581,7 @@ class Steps:
             site = gate.site_of(self.page.frame_url(ident) or url)
             self.typed.append({"text": text.strip(), "field": clip(name or str(facts.get("label") or ""), 40),
                                "site": site, "node": ident, "before": before, "out": False,
-                               "asked": self._theirs(text, site, self.page.frame_url(ident) or url)})
+                               "asked": self._theirs(text, site)})
         if facts.get("tag") == "select":
             line = await self._choosing(lambda: self.page.type(ident, text), name or str(facts.get("label") or ""), url,
                                         text)

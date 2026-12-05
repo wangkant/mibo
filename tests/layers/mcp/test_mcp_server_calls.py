@@ -53,7 +53,7 @@ TOOLS = [
 
 def verdict(decision: str) -> dict:
     """The reviewer's answer: all four checks true, and `decision`."""
-    return text(json.dumps({"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
+    return text(json.dumps({"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
                             "decision": decision, "reason": "They asked for this."}))
 
 

@@ -172,7 +172,7 @@ def test_a_reply_typed_and_pressed_is_one_question_and_goes_on_yes(creator_page)
         return pressed
     pressed = creator_page.run(go())
     assert pressed["status"] == "ok"
-    assert len(errand.cards) == 1 and errand.cards[0]["text"] == REPLY
+    assert len(errand.cards) == 1 and errand.cards[0]["text"] == f"回复阿杰：{REPLY}"
     assert [json.loads(body)["text"] for body in posted("/api/reply")] == [REPLY]
 
 
@@ -303,11 +303,12 @@ def test_a_question_whose_time_runs_out_stays_answerable_and_its_answer_is_kept(
     run = Operating(SimpleNamespace(pane=pane, attended=lambda: True, show=lambda: None), tmp_path,
                     SimpleNamespace(home=tmp_path / "home", question_said=lambda conversation, entry: None,
                                     answer_said=lambda ident, state, line="": None))
-    card = {"id": "c1", "kind": "comment", "site": "127.0.0.1", "to": "阿杰", "text": REPLY, "button": "回复",
-            "skippable": True, "act": ("card", "comment", "127.0.0.1", "回复", REPLY, "阿杰")}
+    card = {"id": "c1", "kind": "outward", "site": "127.0.0.1", "to": "阿杰", "text": REPLY, "button": "回复",
+            "skippable": True, "act": ("card", "outward", "127.0.0.1", "回复", REPLY, "阿杰")}
     assert asyncio.run(run.ask(card, 1)) == {"waiting": act_of(card, "zh")}
     assert len(pane.shown) == 1 and pane.told == []
-    # The person's next message beside the page answers it (loop.py reads it with cardwait.said_yes).
+    # The person's next message beside the page answers it (loop.py hands it to the page, which reads it with
+    # answered.py).
     assert run.keep(True)
     assert run.kept == {card["act"]: {"yes": True}} and pane.kept == [True]
     assert not run.keep(True)
@@ -330,10 +331,10 @@ def test_a_press_on_the_chat_laid_over_the_page_is_not_a_press_on_the_page():
     assert on_page(1500, 300, 2000, 1600, [], 2.0)
 
 
-ACTION = {"area": "browser", "kind": "comment", "where": "127.0.0.1", "target": ["阿杰"], "text": REPLY,
+ACTION = {"area": "browser", "kind": "outward", "where": "127.0.0.1", "target": ["阿杰"], "text": REPLY,
           "page_says": "回复"}
-PASS = {"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True, "decision": "go",
-        "does": "comment", "reason": "stand-in"}
+PASS = {"costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True, "decision": "go",
+        "does": "发表评论", "reason": "stand-in"}
 
 
 def reviewed(*answers: str) -> tuple[review.Verdict, int]:

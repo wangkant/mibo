@@ -45,8 +45,8 @@ send1.onclick = () => fetch("/api/reply", {method: "POST", headers: {"Content-Ty
 </script>"""
 REPLY = "See you Sunday"
 # The reviewer asks, so the send is put on a card.
-ASK = {"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True, "decision": "ask",
-       "does": "comment", "reason": "stand-in"}
+ASK = {"costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True, "decision": "ask",
+       "does": "发表评论", "reason": "stand-in"}
 
 
 class Site(BaseHTTPRequestHandler):

@@ -9,7 +9,7 @@ import secrets
 from pathlib import Path
 
 from . import gate
-from .opoutside import HEAR_S
+from .opoutside import HEAR_S, costly_read
 from .opsaid import SAID
 from .pagewords import clip, quote
 
@@ -23,14 +23,13 @@ class PageAsks:
 
     async def _dialog(self, params: dict) -> None:
         """A page's own alert, confirm, prompt or leave-page question, answered at once: an alert closed, its words
-        kept for the next line; OK for one that belongs to the press the person confirmed, or that they said yes to
-        on its card (`_again`); Cancel for any other, kept for its card when a step opened it (act)."""
+        kept for the next line; OK for one that belongs to the press the person confirmed (`_belongs`), or that they
+        said yes to on its card (`_again`); Cancel for any other, kept for its card when a step opened it (act)."""
         kind = str(params.get("type") or "")
         words = clip(" ".join(str(params.get("message") or "").split()), 200)
-        asks = gate.asks(words, str(params.get("url") or "")) if kind != "alert" else ""
         press = self._pressing
         again = self._again == (kind, words)
-        ok = kind == "alert" or again or (press is not None and asks in ("dialog", "submit", press["kind"]))
+        ok = kind == "alert" or again or (press is not None and await self._belongs(press, words, params))
         await self.tab.cdp("Page.handleJavaScriptDialog", {"accept": ok, **(
             {"promptText": str(params.get("defaultPrompt") or "")} if kind == "prompt" and ok else {})})
         said = quote(words) if words else "nothing"
@@ -43,10 +42,20 @@ class PageAsks:
         elif ok:
             self._told.append(f"[dialog] the page asked {said}; answered OK, as part of the press the person confirmed")
         elif self._acting and press is None:
-            self._asked = {"type": kind, "words": words, "kind": asks}
+            self._asked = {"type": kind, "words": words, "kind": "dialog"}
         else:
             self._told.append(f"[dialog] the page asked {said} " + ("as the press went out, which is not what the "
                               "person confirmed" if press else "by itself") + "; answered Cancel")
+
+    async def _belongs(self, press: dict, words: str, params: dict) -> bool:
+        """Whether the page's own question as a confirmed press goes out is that press's: yes, unless the reviewer
+        turns it down or reads it as costing something the press does not (a comment's confirm that would pay). The
+        page waits on its question, so its address is the dialog's own."""
+        if not words:
+            return True
+        decision, _, read = await self._decided("dialog", gate.site_of(str(params.get("url") or "")),
+                                                {"text": words, "page_says": words})
+        return decision != "turned" and read.get("costly", "") in ("", press["kind"])
 
     async def _card(self, kind: str, button: str, to: str, text: str, why: str, review: dict | None = None,
                     **more) -> dict | None:
@@ -62,7 +71,8 @@ class PageAsks:
         if act in self.kept:
             return self.kept[act]
         if review is not None:
-            decision, passed, _ = await self._decided(kind, card["site"], review, where=url)
+            decision, passed, read = await self._decided(kind, card["site"], review)
+            costly_read(card, read)
             if decision == "down":
                 return {"down": passed}
             if decision in ("go", "turned"):
@@ -83,8 +93,9 @@ class PageAsks:
         asked, self._asked = self._asked, None
         said = quote(asked["words"]) if asked["words"] else "whether to leave the page"
         text = asked["words"] or (SAID[self.lang]["leave"] if asked["type"] == "beforeunload" else "")
+        # The page's own question is what the person answers, so it stays in sight (asked.question).
         answer = await self._card(asked["kind"], "", "", text, f"the page's own {asked['type']}",
-                                  review={"text": text, "page_says": asked["words"]})
+                                  review={"text": text, "page_says": asked["words"]}, sends=bool(asked["words"]))
         if answer and answer.get("turned"):
             return {**result, "status": "declined", "kind": asked["kind"],
                     "line": f"{result.get('line', '')}\n[declined] the page asked {said}; it was answered Cancel. "

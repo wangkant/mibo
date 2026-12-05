@@ -10,9 +10,10 @@ import json
 
 import pytest
 
-from mibo import mcp_floor, review
+from mibo import acting, mcp_floor, review
 from mibo import mcp_tools as mt
 from mibo.web import gate
+from mibo.web.opoutside import costly_read
 
 
 def tool(name: str, description: str = "", fields: tuple = (), read_only: bool | None = None) -> dict:
@@ -95,8 +96,12 @@ def test_a_page_control_named_with_a_tools_word_is_no_floor(name):
     ("Change password", "account"), ("Ban user", "account"), ("Terminate instance", "delete"),
     ("Disable two-factor", "account"), ("Empty trash", "delete"), ("Cancel subscription", "delete"),
     ("Make public", "grant"), ("Place order", "order"), ("删除", "delete"), ("送金", "order")])
-def test_a_page_control_that_pays_deletes_or_changes_an_account_is_a_floor(name, kind):
-    assert page(name) == kind
+def test_a_page_control_that_pays_deletes_or_changes_an_account_asks_once_the_reviewer_reads_it_so(name, kind):
+    # Pressed and watched by its structure (what it sends to its own site is held as its act), whatever it is called.
+    assert page(name) == ""
+    card = {"kind": "press", "skippable": True}
+    costly_read(card, {"does": name, "costly": kind, "by": "review"})
+    assert (card["kind"], card["skippable"]) == (kind, False) and acting.decide("auto", kind) == "ask"
 
 
 @pytest.mark.parametrize("name, kind", [

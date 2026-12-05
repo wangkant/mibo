@@ -227,7 +227,7 @@ class Replay:
         if self.go and system.startswith("You review ONE action"):
             return {"role": "assistant", "content": json.dumps({
                 "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
-                "decision": "go", "does": "other", "reason": "As asked."})}
+                "decision": "go", "does": "as asked", "costly": "", "reason": "As asked."})}
         if "use_tool" not in names:
             return {"role": "assistant", "content": "OK"}
         messages = sent.get("messages") or []

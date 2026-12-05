@@ -22,12 +22,14 @@ from . import (
     context,
     crossing,
     dialects,
+    findtool,
     given,
     i18n,
     lookup_need,
     mcp_offer,
     review,
     spill,
+    subagent,
     surface,
     today,
     toolcounts,
@@ -342,6 +344,16 @@ class ChatLookups:
         # step written last, which a change of it writes again.
         self.browser = ""
         self._step: dict = {"tool": "write", "what": ""}
+        # The turn's system prompt, which a helper it starts works under (subagent.py); the helper's own run: the turn
+        # that started it, its name, and what its tools leave out or keep to. The seconds the run may take, and when
+        # it began.
+        self.system = ""
+        self.parent: ChatLookups | None = None
+        self.name = ""
+        self.without: frozenset = frozenset()
+        self.reads_only = False
+        self.within = WITHIN_S
+        self.began = time.monotonic()
 
     def away(self) -> float:
         """The seconds spent in the app's browser so far, the act under way included."""
@@ -369,17 +381,17 @@ class ChatLookups:
         self.activity.append(entry)
         self._write({"tool": "write", "what": ""})
 
-    def browsed(self, host: str) -> None:
-        """The turn opened or acted in a page of the app's browser on `host`: one browser record in the trace for the
-        whole turn, naming the site worked in last and the turn ({"tool": "browser", "what", "turn"}), which the
-        chat's box is drawn from again (browsechip.js); first, as the page keeps a trace's first steps
-        (workspace._trace). Said in the status file at once."""
+    def browsed(self, host: str, title: str) -> None:
+        """The turn opened or acted in a page of the app's browser on `host`, titled `title`: one browser record in
+        the trace for the whole turn, naming the page worked in last and the turn ({"tool": "browser", "what",
+        "title", "turn"}), which the chat's box is drawn from again (browsechip.js); first, as the page keeps a
+        trace's first steps (workspace._trace). The site said in the status file at once."""
         self.browser = host
         record = next((step for step in self.trace if step.get("tool") == "browser"), None)
         if record is None:
-            self.trace.insert(0, {"tool": "browser", "what": host, "turn": self.turn})
+            self.trace.insert(0, {"tool": "browser", "what": host, "title": title, "turn": self.turn})
         else:
-            record["what"] = host
+            record.update(what=host, title=title)
         self._write(self._step)
 
     def _write(self, step: dict) -> None:
@@ -389,7 +401,8 @@ class ChatLookups:
         try:
             atomic_write_text(self.path, json.dumps({"conversation": self.conversation, "turn": self.turn, **step,
                                                      "at": time.time(), "entries": self.activity[-12:],
-                                                     "read": self.crossing.summary(), "browser": self.browser},
+                                                     "read": self.crossing.summary(), "browser": self.browser,
+                                                     **({"helper": self.name} if self.name else {})},
                                                     ensure_ascii=False))
         except OSError as e:
             logger.debug("[Agent] chat status not written: %s", e)
@@ -417,6 +430,62 @@ class ChatLookups:
         """Whether the reviewer has ended this turn's acting: three refusals in a row, or REFUSALS in all."""
         return any(v.stop for v in self.verdicts) or sum(v.decision == "refuse" for v in self.verdicts) >= REFUSALS
 
+    def helper(self, name: str, *, reads_only: bool) -> ChatLookups:
+        """The lookups of a helper this turn starts (subagent.py). Its own trace, tools, words and tally; this turn's
+        token, chat, activity entries, reviewer verdicts, material read, addresses given and files written, so a
+        question it asks is this turn's, a refusal it meets counts toward this turn's ceiling, and what it read
+        weighs on what this turn does after it. It is stopped with the turn, and has the turn's time left."""
+        child = _Helper(self)
+        child.name, child.reads_only, child.system, child.lean = name, reads_only, self.system, self.lean
+        child.turn, child.activity, child.verdicts = self.turn, self.activity, self.verdicts
+        child.crossing, child.given, child.files, child.kept = self.crossing, self.given, self.files, self.kept
+        child.recalled, child.errand_held, child.kept_asked = self.recalled, self.errand_held, self.kept_asked
+        # No helper of its own, as Claude Code's ("subagents cannot spawn other subagents"), and no find card: the
+        # chat's cards are the turn's.
+        child.without = self.without | {subagent.NAME, *(t["function"]["name"] for t in findtool.TOOLS)}
+        child.within = max(0.0, self.within - (time.monotonic() - self.began - self.away()))
+        return child
+
+    def merge(self, helper: ChatLookups, status: str) -> None:
+        """What a helper this turn started did, kept with the turn: its record and steps under the reply, the pages it
+        read and found, its time in the app's browser, how the person ended an act of its, and whether it asked about
+        a kept fact."""
+        self.trace.append({"tool": "helper", "what": helper.name, "status": status})
+        self.trace += [step for step in helper.trace if step.get("tool") != "browser"]
+        for step in helper.trace:
+            if step.get("tool") == "browser":
+                self.browsed(step["what"], step["title"])
+        self._read += helper._read
+        self._found += helper._found
+        self.away_s += helper.away()
+        self.errand_held = self.errand_held or helper.errand_held
+        self.kept_asked = self.kept_asked or helper.kept_asked
+
+
+class _Helper(ChatLookups):
+    """A helper's lookups (ChatLookups.helper): stopped when the turn that started it is, by the person or the page."""
+
+    def __init__(self, parent: ChatLookups) -> None:
+        self._parent = parent
+        super().__init__(parent.path, parent.conversation)
+        self.parent = parent
+
+    @property
+    def stopped(self) -> bool:
+        return self._parent.stopped
+
+    @stopped.setter
+    def stopped(self, value: bool) -> None:
+        pass
+
+    @property
+    def timed_out(self) -> bool:
+        return self._parent.timed_out
+
+    @timed_out.setter
+    def timed_out(self, value: bool) -> None:
+        pass
+
 
 def stopped_reply(lookups: ChatLookups, lang: str) -> str:
     """The reply of a turn stopped by them or by the page that gave up waiting: the words said so far, and the line
@@ -438,13 +507,14 @@ class ToolLoop:
 
         from .panels import modelbar
         from .turns import turn_choices
-        if turn_choices() & _BESIDE_PAGE:
+        if turn_choices() & _BESIDE_PAGE and lookups.parent is None:
             # Typed beside the page (the column's input, panels/browser.py): it answers the question the last turn
-            # left waiting, a plain yes as a yes and anything else as a no; then the turn goes on as any other.
+            # left waiting, a yes when read as one and anything else as a no; then the turn goes on as any other.
             await self._beside_page(said)
         url = self._endpoint_for(model)[0]
         await modelbar.measured(url, model, MEASURE_WAIT_S)
-        started = time.monotonic()
+        started = lookups.began = time.monotonic()
+        lookups.system = system
         convo = list(messages)
         # The tools by share of the model's window; the deferred ones through find_tools, a tool it finds joining the
         # list from the next request on for the rest of the turn (mcp_offer.load). Claude's tool search keeps a found
@@ -455,7 +525,8 @@ class ToolLoop:
         # (prompt.history_messages), so the search is not in it, and each turn starts on the same list, the cached
         # head of its requests. The found definitions take at most the same share of the window as those up front.
         budget = self._budget(url, model)
-        offer = catalog.offered(budget, self._tools_off(), lean=lookups.lean)
+        without = self._tools_off() | lookups.without
+        offer = catalog.reads(without) if lookups.reads_only else catalog.offered(budget, without, lean=lookups.lean)
         lookups.off = catalog.off(turn_choices())
         home_only.set(False)
         lookups.tools, lookups.schemas = offer.tools, dict(offer.schemas)
@@ -472,7 +543,8 @@ class ToolLoop:
                                     fixed=round(ratio * context.estimate({"messages": lead, "tools": lookups.tools})))
         fit = context.Fit(planned(), lambda c: context.count(self, url, model,
                                                              {"messages": lead + c, "tools": lookups.tools}),
-                          ratio, TOOL_PICTURES, lambda text: spill.save(today.runtime_of(self).parent, text))
+                          ratio, TOOL_PICTURES, lambda text: spill.save(today.runtime_of(self).parent, text),
+                          helpers=subagent.NAME in offer.schemas)
 
         async def fitted() -> bool:
             # The fit ladder: results held and cut (context.Fit), then the history compacted now (dm.py).
@@ -512,9 +584,10 @@ class ToolLoop:
         overflowed = False
         token = review.turn_verdicts.set(lookups.verdicts)
         try:
-            await self._before_rounds(said, convo, schemas, lookups)
+            if lookups.parent is None:
+                await self._before_rounds(said, convo, schemas, lookups)
             for _ in range(ROUNDS):
-                left = WITHIN_S - (time.monotonic() - started - lookups.away())
+                left = lookups.within - (time.monotonic() - started - lookups.away())
                 if left < 5 or lookups.refused():
                     break
                 if not await fitted():
@@ -642,7 +715,8 @@ class ToolLoop:
             failed = ""
             batch: list = []
             for c in [*calls, None]:
-                if c is not None and c["function"]["name"] in catalog.READS:
+                if c is not None and (c["function"]["name"] in catalog.READS
+                                      or subagent.reads_only(c["function"]["name"], c["function"]["arguments"])):
                     batch.append(c)
                     continue
                 for one in batch:
@@ -844,14 +918,14 @@ class ToolLoop:
         return True
 
     async def _beside_page(self, said: str) -> None:
-        """What they typed beside the page, when the last turn left a question waiting there: a plain yes
-        (cardwait.said_yes) answers it yes and anything else no, read from their own message alone."""
-        from .cardwait import said_yes
+        """What they typed beside the page, when the last turn left a question waiting there: the page reads their
+        own message alone against that question (answered.py) and keeps it as the answer, a yes only when read as
+        one. Waited for, so the turn's acts find the answer kept."""
+        from .answered import LONGEST_S
         home = today.runtime_of(self).parent
-        waits_on = (await asyncio.to_thread(surface._ask, home, "/api/browser/op", 10, {"op": "left"})).get("said")
-        if waits_on:
-            await asyncio.to_thread(surface._ask, home, "/api/browser/op", 10,
-                                    {"op": "keep", "yes": said_yes(_own_words(said))})
+        # The page's own ten seconds beside the longest reading.
+        await asyncio.to_thread(surface._ask, home, "/api/browser/op", LONGEST_S + 10,
+                                {"op": "keep", "text": _own_words(said)})
 
 
 def _flat(convo: list[dict]) -> list[dict]:

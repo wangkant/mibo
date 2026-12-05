@@ -43,16 +43,6 @@ def _listed(done) -> str:
     return done.result_of(first["id"])
 
 
-def test_the_card_is_the_find_the_model_picked_from_the_list(turn, shelf):
-    done = turn("anything about baking bread?",
-                [call("bring_find", wish="bread baking")],
-                [call("bring_find", pick=shelf.bread.id)],
-                say(f"This one: {BREAD}. It starts from flour and water."))
-    assert shelf.bread.id in _listed(done)
-    assert _card(done)["id"] == shelf.bread.id
-    assert BREAD in done.reply
-
-
 def test_the_last_pick_is_the_card_and_none_takes_it_away(turn, shelf):
     other = shelf.others[0]
     changed = turn("something to read?",

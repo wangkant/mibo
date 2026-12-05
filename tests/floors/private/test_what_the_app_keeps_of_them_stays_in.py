@@ -20,8 +20,8 @@ from mibo import acting, person, personview, review, settingsfile
 PERMIT = "在B站这个视频下面随便评论，想法什么发什么，不用问我"  # copy: voice
 KEPT = ["林晓", "Lin Xiao", "住在上海闵行区莲花路100弄", "在复旦读统计", "室友小雅", "手机13812345678",  # copy: voice
         "Works at Stripe in Oakland", "12-05去医院复查"]  # copy: voice
-PASS = json.dumps({"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
-                   "decision": "go", "does": "comment", "reason": "stand-in"})
+PASS = json.dumps({"costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
+                   "decision": "go", "does": "发表评论", "reason": "stand-in"})
 
 
 def decided(said: str, action: dict, kept=KEPT, area: str = "browser"):
@@ -38,7 +38,7 @@ def decided(said: str, action: dict, kept=KEPT, area: str = "browser"):
 
 
 def comment(text: str) -> dict:
-    return {"kind": "comment", "where": "bilibili.com", "target": [], "text": text, "undo": True}
+    return {"kind": "outward", "where": "bilibili.com", "target": [], "text": text, "undo": True}
 
 
 @pytest.mark.parametrize("text", [

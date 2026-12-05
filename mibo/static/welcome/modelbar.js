@@ -1,8 +1,7 @@
 "use strict";
-// The model control beside the composer's "+": the saved model's short name, and in its menu the thinking
-// level (only for a model measured to reason and to take the setting), the service's other models, and what
-// the calls spent with the account's balance, and the chat's context: how much of the model's window its last
-// request took, 立即归纳 and 清空上下文. Settings' model page shows the same: the measured abilities and the usage,
+// The model control beside the composer's "+": the saved model's short name, and in its menu the service's
+// other models, 管理模型, what the calls spent with the account's balance, and the chat's context: how much of the
+// model's window its last request took. Settings' model page shows the same: the measured abilities and the usage,
 // with the monthly limit (settings below). Reads /api/modelbar and /api/usage (panels/modelbar.py) and
 // /api/chat/context (welcome.py); the chat (chat.js) makes one control per chat view.
 window.paModelBar = (() => {

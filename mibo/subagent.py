@@ -1,0 +1,99 @@
+"""subagent: the reply model hands one task to a helper that works on it in a context of its own and reports back.
+
+This is the agents-as-tools form of a sub-agent. In the OpenAI Agents SDK, `Agent.as_tool` keeps the caller in charge
+and calls a specialist "without transferring the conversation". In Claude Code each subagent runs "in its own context
+window with a custom system prompt, specific tool access, and your permission rules", its final message goes back to
+the caller, and "subagents cannot spawn other subagents" (code.claude.com/docs/en/sub-agents). Here the helper is a
+tool loop of the turn's own (loop.ToolLoop._reply): the turn's system prompt with HELPER after it, the task as its
+one message, the same model, and the turn's tools but this one and the chat's find cards. It meets the same gates: a
+question of its own comes to the person in this chat within this turn, a refusal counts toward the turn's ceiling, and
+what it read weighs on what the turn does after it (loop.ChatLookups.helper). Its last answer is this call's result.
+Helpers that only read run side by side with the round's other reads (loop.ToolLoop._round); any other runs alone, in
+the model's order."""
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+
+from . import kepthelpers, turns
+
+NAME = "subagent"
+# [own choice] The longest name the chat shows for a helper, and the longest task it is handed (a few pages).
+NAME_MAX = 40
+TASK_MAX = 4000
+# [own choice] Helpers that run at once in one turn: each asks the model round after round, at the person's cost.
+AT_ONCE = 3
+
+TOOL = {"type": "function", "function": {
+    "name": NAME,
+    "description": (
+        "Start a helper (a sub-agent) that does one task by itself with your tools and reports back to you: for work "
+        "with many steps or much reading, or for several parts looked into at once. It sees nothing of this chat but "
+        "the task. Helpers that only read, started in one reply, run at the same time; any other runs alone. A step "
+        "that needs their yes is still asked of them here."),
+    "parameters": {"type": "object", "properties": {
+        "task": {"type": "string", "description": (
+            "The whole task as the helper reads it: what to find or do, what it needs to know from this chat, and "
+            "what to report back.")},
+        "name": {"type": "string", "description": "A few words in their language that the chat shows for it."},
+        "reads_only": {"type": "boolean", "description": (
+            "true when it only searches and reads (the web, their files, past chats) and changes nothing.")}},
+        "required": ["task", "name"]}}}
+
+# [own choice: wording] Said to the helper after the turn's own system prompt.
+HELPER = (
+    "\n\n<helper>\nThis run is a helper you started for one task; they do not read it. Do the task with your tools, "
+    "then answer with a report for your main run: what you found, with each page's full URL, and what you did or "
+    "could not do, only as the results show. No greeting, and no question to them.\n</helper>")
+# [own choice: wording] A kept helper's standing instructions, after HELPER (kepthelpers.py).
+KEPT = "\n<kept_helper>\nYou are the helper kept as \"{name}\"; each time: {task}\n</kept_helper>"
+REPORT = "Helper \"{name}\" ended. Its report:\n{report}"
+EMPTY = "(it gave no report)"
+
+
+def reads_only(name: str, arguments: str) -> bool:
+    """Whether a call is a helper that only reads, run as a read (loop.ToolLoop._round)."""
+    if name != NAME:
+        return False
+    try:
+        args = json.loads(arguments)
+    except ValueError:
+        return False
+    return isinstance(args, dict) and args.get("reads_only") is True
+
+
+async def use(agent, args: dict, lookups) -> str:
+    """One helper's run, waited for; what it reported."""
+    task = str(args.get("task") or "").strip()[:TASK_MAX]
+    if not task:
+        return "Error: say the task: what to find or do, and what to report back."
+    name = " ".join(str(args.get("name") or "").split())[:NAME_MAX] or " ".join(task.split())[:NAME_MAX]
+    # A helper kept for this kind of task (kepthelpers.py) works to its standing instructions.
+    runtime = agent.memory_file.parent
+    kept = kepthelpers.named(runtime, name)
+    system = lookups.system + HELPER
+    if kept is not None:
+        name = kept["name"]
+        system += KEPT.format(name=name, task=kept["task"])
+        kepthelpers.used(runtime, name, time.time())
+    reads = args.get("reads_only") is True or bool(kept and kept.get("reads_only"))
+    gate = lookups.__dict__.setdefault("helpers_at_once", asyncio.Semaphore(AT_ONCE))
+    async with gate:
+        helper = lookups.helper(name, reads_only=reads)
+        lookups.doing("helper", name)
+        # A task of its own, so a context of its own: what the helper's requests set (llm.home_only, the turn's
+        # verdict list) stays with it. A stop cancels it with this call.
+        async def work() -> str:
+            # Its reasoning is not the reply's.
+            turns.reasoning_shown.set(False)
+            return await agent._reply(system, [{"role": "user", "content": task}], agent.llm_dm_model, helper,
+                                      said=lookups.said)
+        run = asyncio.ensure_future(work())
+        report, status = "", "error"
+        try:
+            report = (await run).strip()
+            status = "done"
+        finally:
+            lookups.merge(helper, status)
+    return REPORT.format(name=name, report=report or EMPTY)

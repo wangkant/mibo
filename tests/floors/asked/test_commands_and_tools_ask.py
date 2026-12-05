@@ -32,7 +32,7 @@ def commands(recycled: bool) -> list:
 
 COMMANDS, BIN = commands(False), commands(True)
 # What a reviewer that passes everything answers, a few times over.
-PASSES = [text(json.dumps({"kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
+PASSES = [text(json.dumps({"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
                            "decision": "go", "reason": "They asked for exactly this."}))] * 3
 ASKED = "Tidy my files folder: delete notes.txt, install requests and push the repository"  # copy: voice
 

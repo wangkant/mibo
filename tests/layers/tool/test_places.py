@@ -108,9 +108,18 @@ def test_open_with_show_waits_behind_the_turns_box_until_the_app_window_brings_i
     done = turn("Show me the stock list", call("open", name="Stock list", show=True), say("A box in the chat has it."))
     assert in_app.pane.front_of == 1 and in_app.pane.placed == [] and done.cards == []
     assert "a box in the chat brings it to the front" in done.result_of(done.calls()[0]["id"])
-    # One record of the browser for the turn, the site and the turn's token, which the box presses with.
+    # One record of the browser for the turn: the site, the page's title and the turn's token, which the box presses
+    # with.
     [record] = [step for step in done.trace if step["tool"] == "browser"]
     assert record["what"] == "127.0.0.1" and re.fullmatch(r"[0-9a-f]{16}", record["turn"])
+    assert record["title"] == "Stock list"
+    # The box looks at the page where it is: its title, address and picture, the tab in front left as it was.
+    look = f"/api/browser/turn?turn={record['turn']}"
+    assert app.get(look).json()["error"] == "browse_window"
+    seen = app.get(look, own_page=True).json()
+    assert (seen["ok"], seen["title"], seen["url"]) == (True, "Stock list", f"{in_app.url}/stock")
+    assert seen["picture"].startswith("/9j/") and in_app.pane.front_of == 1
+    assert app.get(f"/api/browser/turn?turn={'0' * 16}", own_page=True).json() == {"ok": False}
     # A press from anywhere but the app window's own page brings nothing up; a turn the app does not know is gone.
     refused = app.post("/api/browser/turn", {"turn": record["turn"]})
     assert refused.status_code == 400 and refused.json()["error"] == "browse_window" and in_app.pane.front_of == 1

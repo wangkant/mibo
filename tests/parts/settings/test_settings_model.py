@@ -7,6 +7,8 @@ import re
 import warnings
 from pathlib import Path
 
+import pytest
+
 from mibo.settingsfile import Settings
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -68,20 +70,33 @@ def _reads_the_environment(call: ast.Call) -> bool:
             and isinstance(fn.value.value, ast.Name) and fn.value.value.id == "os")
 
 
-def _settings_read() -> dict[str, str]:
-    """Each upper-case name the code reads from the environment, with the first place it does."""
+@pytest.fixture(scope="module")
+def scanned() -> tuple[dict[str, str], list[str]]:
+    """One walk over the sources: each upper-case name the code reads from the environment, with the first place it
+    does; and each name like a setting's in a log line under mibo/ that the settings model does not know, with its
+    place. Each tree is read once for both and none is kept."""
+    known = set(Settings.model_fields) | {"AGENT_HOME"}
+    name = re.compile(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b")
     read: dict[str, str] = {}
+    unknown: list[str] = []
     for path in _sources():
+        where, logged = path.relative_to(ROOT).as_posix(), path.parts[len(ROOT.parts)] == "mibo"
         for node in ast.walk(_tree(path)):
-            if (isinstance(node, ast.Call) and _reads_the_environment(node) and node.args
-                    and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)
-                    and node.args[0].value.isupper()):
-                read.setdefault(node.args[0].value, f"{path.relative_to(ROOT).as_posix()}:{node.lineno}")
-    return read
+            if not isinstance(node, ast.Call) or not node.args:
+                continue
+            if (_reads_the_environment(node) and isinstance(node.args[0], ast.Constant)
+                    and isinstance(node.args[0].value, str) and node.args[0].value.isupper()):
+                read.setdefault(node.args[0].value, f"{where}:{node.lineno}")
+            if (logged and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "logger"):
+                unknown += [f"{where}:{node.lineno} {setting}" for part in ast.walk(node.args[0])
+                            if isinstance(part, ast.Constant) and isinstance(part.value, str)
+                            for setting in name.findall(part.value) if setting not in known]
+    return read, unknown
 
 
-def test_every_setting_the_code_reads_is_declared_and_described() -> None:
-    read = _settings_read()
+def test_every_setting_the_code_reads_is_declared_and_described(scanned) -> None:
+    read, _ = scanned
     documented = set(Settings.model_fields)
     assert len(read) > 30, "the scan found the settings at all"
     missing = sorted(f"{key} ({where})" for key, where in read.items()
@@ -92,20 +107,7 @@ def test_every_setting_the_code_reads_is_declared_and_described() -> None:
     assert sorted((NOT_SETTINGS | SWITCHES) - set(read)) == []
 
 
-def test_settings_named_in_log_messages_exist() -> None:
+def test_settings_named_in_log_messages_exist(scanned) -> None:
     """A log line that tells the person to change a setting names one the settings model knows."""
-    known = set(Settings.model_fields) | {"AGENT_HOME"}
-    name = re.compile(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b")
-    unknown = []
-    for path in _sources():
-        if path.parts[len(ROOT.parts)] != "mibo":
-            continue
-        for node in ast.walk(_tree(path)):
-            if not (isinstance(node, ast.Call) and node.args and isinstance(node.func, ast.Attribute)
-                    and isinstance(node.func.value, ast.Name) and node.func.value.id == "logger"):
-                continue
-            for part in ast.walk(node.args[0]):
-                if isinstance(part, ast.Constant) and isinstance(part.value, str):
-                    unknown += [f"{path.relative_to(ROOT).as_posix()}:{node.lineno} {setting}"
-                                for setting in name.findall(part.value) if setting not in known]
+    _, unknown = scanned
     assert unknown == []

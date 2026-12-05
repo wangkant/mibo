@@ -41,8 +41,6 @@ UNATTENDED = ("web_search", "read_page", "read_with_their_session", "read_messag
               "search_files")
 # The tools each allowed act kind adds to a run.
 ACT_TOOLS = {"browser": ("open", "look", "act")}
-# The outward acts a standing request may do each time, as the browser's gates name them.
-SCOPE_ACTS = ("send", "post", "comment", "like")
 
 _RULE = {"type": "object", "description": (
     "only when the app could not read `when`: at \"YYYY-MM-DD HH:MM\" for once, days (0 is Monday) for weekly, "
@@ -76,7 +74,7 @@ TOOLS = [
             "rule": _RULE,
             "scope": {"type": "object", "description": "an act each time, each part from their own messages",
                       "properties": {"site": {"type": "string"},
-                                     "act": {"type": "string", "enum": list(SCOPE_ACTS)},
+                                     "act": {"type": "string", "description": "the act, in their words"},
                                      "to": {"type": "string", "description": "recipient"},
                                      "text": {"type": "string", "description": "their exact words"},
                                      "about": {"type": "string", "description": "or what to write about"}},
@@ -186,48 +184,54 @@ def offered(tools: list) -> list:
 
 def scope_of(fields: dict, words: list[str]) -> dict | None:
     """The scope of a standing request as schedule_create gave it, kept only where the person's own messages `words`
-    give each part: the site and the recipient named there, a fixed text said word for word in one of them, and a
-    recipient for a message. None when no scope was given or a part is not theirs: the task then keeps no scope, and
-    each run's outward act goes to the person."""
-    from .crossing import TO_SOMEONE, _squeeze, named
+    give each part code can check: the site and the recipient named there, and a fixed text said word for word in
+    one of them. What the act is stays the reviewer's to judge in each run (`standing`). None when no scope was given
+    or a part is not theirs: the task then keeps no scope, and each run's outward act goes to the person."""
+    from .crossing import _squeeze, named
     given = fields.get("scope")
     if not isinstance(given, dict):
         return None
     scope = {key: " ".join(str(given.get(key) or "").split())[:200] for key in ("site", "act", "to", "text", "about")}
-    if (scope["act"] not in SCOPE_ACTS or not named(scope["site"], words, site=True)
-            or (scope["act"] in TO_SOMEONE and not scope["to"]) or (scope["to"] and not named(scope["to"], words))
-            or (scope["text"] and not any(_squeeze(scope["text"]) in _squeeze(w) for w in words))
-            or (scope["act"] != "like" and not (scope["text"] or scope["about"]))):
+    if (not scope["act"] or not named(scope["site"], words, site=True)
+            or (scope["to"] and not named(scope["to"], words))
+            or (scope["text"] and not any(_squeeze(scope["text"]) in _squeeze(w) for w in words))):
         return None
     return {key: value for key, value in scope.items() if value}
 
 
-def standing(task: dict, action: dict, lang: str, kept=()):
+async def standing(task: dict, action: dict, lang: str, ask, kept=()):
     """In a run of `task`, the verdict on one act in the app's browser in the reviewer's place (review.Verdict, its
-    `checks["scope"]` inside or beyond): an act inside the scope the person stored goes with no question unless the
-    floor stops it (review.precheck: a secret, a link or number they never gave, what the app keeps of them in `kept`,
-    acting.kept); an outward act beyond it is not done. None when the task keeps no scope or the act sends nothing out. A costly act never comes here (acting.HARD
-    asks by card first)."""
+    `checks["scope"]` inside or beyond). Code checks what it can of the scope the person stored: the site and the
+    recipient (crossing.within) and their exact text. The reviewer (review.review, by `ask`) then judges the act
+    against the words the task was stored with, as the person's own messages, behind code's floor (a secret, a link
+    or number they never gave, what the app keeps of them in `kept`, acting.kept): only its "go" goes, so never a
+    costly act; any other verdict is not done, as nobody is there to ask. None when the task keeps no scope or the
+    act sends nothing out. A costly reading, code's floor and an outage stand as review.review gives them, for the
+    person."""
     from . import review
-    from .crossing import SENDS, TO_SOMEONE, within
+    from .crossing import SENDS, within
     from .i18n import t
     scope = task.get("scope")
     kind = str(action.get("kind") or "")
     if not scope or kind not in SENDS["browser"]:
         return None
-    # A press whose name says no kind (an Enter in a text box, an icon by one) sends what was typed: it is read as
-    # the scope's act when that act sends words, and its site, recipient and text still decide; a like sends none.
-    kind = scope["act"] if kind == "outward" and scope["act"] != "like" else kind
     act = {"area": "browser", "kind": kind, "where": action.get("where"), "target": review._targets(action)}
-    inside = (within({"area": "browser", "kinds": [scope["act"]], "places": [scope["site"], scope.get("to", "")]}, act)
-              and (kind not in TO_SOMEONE or bool(act["target"]))
-              and not (scope.get("text") and review.unsaid(str(action.get("text") or ""), [scope["text"]])))
-    if not inside:
-        return review.Verdict("refuse", t("schedulechat.beyondScope", lang), "code", checks={"scope": "beyond"})
+    beyond = review.Verdict("refuse", t("schedulechat.beyondScope", lang), "code", checks={"scope": "beyond"})
+    if not (within({"area": "browser", "places": [scope["site"], scope.get("to", "")]}, act)
+            and not (scope.get("text") and review.unsaid(str(action.get("text") or ""), [scope["text"]]))):
+        return beyond
     words = [task["made"].get("words", ""), task["request"], scope.get("text", ""), scope.get("about", "")]
-    floor = review.precheck([w for w in words if w], {**action, "area": "browser"}, lang, kept=kept)
-    return floor or review.Verdict("go", t("schedulechat.inScope", lang), "code", checks={"scope": "inside"},
-                                   does=kind)
+    verdict = await review.review([w for w in words if w], {**action, "area": "browser"}, ask=ask, lang=lang,
+                                  kept=kept)
+    if verdict.decision == "go":
+        return review.Verdict("go", t("schedulechat.inScope", lang), "code", checks={"scope": "inside"},
+                              does=verdict.does)
+    if verdict.by == "review" and not verdict.costly:
+        # The reviewer does not read it as the act they stored: beyond the scope.
+        return review.Verdict("refuse", verdict.reason or beyond.reason, "review", checks={"scope": "beyond"},
+                              does=verdict.does)
+    # Code's floor, a costly reading and a reviewer that could not be reached stand as they are: the person's.
+    return verdict
 
 
 def owns(name: str) -> bool:

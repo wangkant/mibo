@@ -14,6 +14,7 @@
       "shell": "Executando um comando",
       "skill": "Lendo uma habilidade",
       "mcp": "Usando uma ferramenta",
+      "helper": "Assistente trabalhando",
       "other": "Trabalhando"
     },
     "title": {
@@ -28,6 +29,7 @@
       "desk": "Trabalhou em um programa",
       "skill": "Usou uma habilidade",
       "mcp": "Usou uma ferramenta",
+      "helper": "Assistente",
       "other": "Etapa"
     },
     "mcped": "Usou a ferramenta “{name}”",
@@ -51,9 +53,12 @@
     "shellNot": "O comando não terminou",
     "shellDeclined": "Comando cancelado",
     "skilled": "Usou a habilidade “{name}”",
+    "helped": "Entregou “{name}” a um assistente",
+    "helpNot": "O assistente “{name}” não concluiu",
     "took": "{t}",
     "elapsed": "{t}",
     "thought": "Raciocínio",
+    "thoughtFor": "Pensou por {t}",
     "seconds": "{s} s",
     "minutes": "{m} min {s} s",
     "more": "Detalhes",
@@ -187,6 +192,7 @@
     "decline": "Não fazer",
     "forget": "Esquecer “{what}”",
     "memoryChange": "Alterar a memória “{old}” para “{new}”",
+    "keepHelper": "Manter um assistente “{name}” para este tipo de tarefa daqui em diante?",
     "memoryEnd": "Marcar a memória “{old}” como não mais verdadeira",
     "forgetKept_one": "{count} item guardado: {items}",
     "forgetKept_many": "{count} itens guardados: {items}",
@@ -380,7 +386,8 @@
       "live": "{name} está trabalhando no navegador",
       "done": "{name} trabalhou no navegador",
       "show": "Mostrar esta página no navegador",
-      "gone": "Esta página foi fechada"
+      "gone": "Esta página foi fechada",
+      "picture": "Imagem da página"
     }
   },
   "card": {
@@ -953,10 +960,6 @@
     "offerScope": "A cada vez",
     "scopeRule": "O que está dentro do escopo é feito sem perguntar; o que uma página ou mensagem pedir além dele não é feito e é informado no chat; pagamentos, exclusões e outras etapas importantes, assim como senhas, continuam confirmados por você a cada vez.",
     "acts": {
-      "send": "Enviar mensagem",
-      "post": "Publicar",
-      "comment": "Comentar",
-      "like": "Curtir",
       "submit": "Enviar formulário",
       "upload": "Enviar arquivo",
       "outward": "Ação externa"
@@ -1439,10 +1442,7 @@
     "sitesFold_other": "Sites ({count})",
     "sitesNone": "Os sites que você lê no navegador do aplicativo aparecem aqui.",
     "allowedKind": {
-      "send": "Envia mensagens sem perguntar",
-      "comment": "Comenta sem perguntar",
-      "like": "Curte e segue sem perguntar",
-      "post": "Publica sem perguntar"
+      "act": "Age neste site sem perguntar"
     },
     "allowedOff": "Perguntar de novo: {what}",
     "feedTitle": "Ler minha página inicial deste site em segundo plano",
@@ -2003,10 +2003,7 @@
     },
     "allowedTitle": "Sempre permitido",
     "allowedKind": {
-      "send": "Enviar mensagens",
-      "comment": "Comentar",
-      "like": "Curtir ou seguir",
-      "post": "Publicar"
+      "act": "Ações neste site"
     },
     "allowedOff": "Revogar",
     "allowedNote": "Pagamentos, exclusões e alterações de conta são sempre confirmados.",

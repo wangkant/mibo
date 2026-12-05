@@ -21,8 +21,8 @@ window.paActivity = (() => {
     write: '<path d="M12 3v3.5M12 17.5V21M3 12h3.5M17.5 12H21M5.6 5.6l2.5 2.5M15.9 15.9l2.5 2.5M5.6 18.4l2.5-2.5M15.9 8.1l2.5-2.5"/>',
     skill: '<path d="M6 3.5h8.5L19 8v11.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M14 3.5V8h5M8.5 12.5h7M8.5 16h4.5"/>',
     mcp: '<path d="M14.7 6.3a4 4 0 0 0-5.2 5.2l-5 5a1.5 1.5 0 0 0 2.1 2.1l5-5a4 4 0 0 0 5.2-5.2l-2.4 2.4-2.1-.4-.4-2.1z"/>',
+    helper: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1M16.5 4.8a3.2 3.2 0 0 1 0 6.4M21 20v-1a5 5 0 0 0-3.5-4.8"/>',
     chats: '<path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/>',
-    think: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2V16h5v-.2c.1-.8.5-1.5 1.1-2A6 6 0 0 0 12 3z"/>',
     other: '<circle cx="12" cy="12" r="2.5"/>',
     chevron: '<path d="m9 6 6 6-6 6"/>',
   };
@@ -81,6 +81,8 @@ window.paActivity = (() => {
     // A command is said by what it does (shell/words.py), a sentence of its own, in a language the app has those
     // words in (else by the page's own words, i18n.step_lang); then how long it has run and the last line it printed.
     if (kind === "shell") [head, detail] = [what || head, step.last ? `· ${step.last}` : ""];
+    // A step a helper takes says whose it is before its own words.
+    if (step.helper) detail = detail ? `${step.helper} · ${detail}` : String(step.helper);
     const time = step.seconds == null ? null : el("span", "act-live-time");
     label.replaceChildren(
       el("span", "act-live-head", head),
@@ -120,13 +122,14 @@ window.paActivity = (() => {
         const what = String(step.what || "").replace(/^运行了/, "运行");
         parts.push(status === "declined" ? w.shellDeclined : !OK.has(status) ? w.shellNot : what ? fill(w.shelled, { what }) : w.title.shell);
       } else if (step.tool === "skill") parts.push(fill(w.skilled, { name: step.what }));
+      else if (step.tool === "helper") parts.push(fill(OK.has(status) ? w.helped : w.helpNot, { name: step.what }));
       else if (step.tool === "mcp") {
         // "server · title": the tool's own name is what the sentence says.
         const name = String(step.what || "").split(" · ").pop();
         parts.push(fill(["declined", "start_declined", "never"].includes(status) ? w.mcpDeclined : OK.has(status) ? w.mcped : w.mcpNot, { name }));
       }
     }
-    const known = new Set(["search", "read", "pick", "look", "pages", "chats", "operate", "desk", "shell", "skill", "mcp", "recall", "write"]);
+    const known = new Set(["search", "read", "pick", "look", "pages", "chats", "operate", "desk", "shell", "skill", "mcp", "helper", "recall", "write"]);
     const others = trace.filter((step) => !known.has(step.tool)).length;
     if (others) parts.push(paI18n.t("activity.otherSteps", { count: others }));
     const unique = [...new Set(parts)];
@@ -222,36 +225,91 @@ window.paActivity = (() => {
     return item;
   }
 
-  // The model's own reasoning for the reply, where its service returned it (abilities.note_reasoning): the first
-  // line of the timeline, as plain text.
-  function thoughtNode(text, title) {
-    const item = el("li", "act-step act-think");
-    const mark = el("span", "act-mark");
-    mark.append(svg(ICONS.think));
-    const body = el("div", "act-body");
-    if (title) body.append(el("div", "act-title", title));
-    body.append(el("div", "act-thought", text));
-    item.append(mark, body);
-    return item;
+  // ---- The model's reasoning, where its service returns it: a block that fills as it is written and, once the model
+  // has moved on, folds to one line that says how long it took and opens on a press, the way ChatGPT, Claude.ai and
+  // DeepSeek's chat show reasoning. A reply with none keeps the typing dots.
+
+  // The reasoning of the reply under way in `chat`, heard as it comes (GET /api/chat/thinking, server-sent events):
+  // `heard({ text, s, going })` after each event, until the reply ends or `signal` aborts.
+  async function followThinking(chat, signal, heard) {
+    const response = await fetch(`/api/chat/thinking?chat=${encodeURIComponent(chat)}`,
+      { credentials: "same-origin", headers: pressHeaders(), signal });
+    if (!response.ok) return;
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let held = "",
+      text = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      const events = (held + value).split("\n\n");
+      held = events.pop();
+      for (const event of events) {
+        const said = JSON.parse(event.slice("data: ".length));
+        text = said.text ?? text + said.add;
+        heard({ text, s: said.s, going: said.going });
+      }
+    }
   }
 
-  // Above the reply: null when it took no steps worth telling and gave no reasoning. The turn's changes to files
-  // are drawn under it.
+  function thinkBlock() {
+    const node = el("details", "think");
+    const head = el("summary", "act-head");
+    head.append(el("span", "think-said"), el("span", "think-time"), svg(ICONS.chevron, "i act-chevron"));
+    // A press is theirs: from then on the block stays as they left it.
+    head.addEventListener("click", () => (node.dataset.chose = "1"));
+    node.append(head, el("div", "think-text"));
+    return node;
+  }
+
+  // The block as the reasoning now stands: open while the model is at it, folded to its line once it has moved on.
+  function paintThinking(node, { text, s, going }) {
+    const w = paI18n.words("activity");
+    const said = node.querySelector(".think-said");
+    said.classList.toggle("going", going);
+    said.textContent = going ? w.live.write : s > 0 ? fill(w.thoughtFor, { t: clock(s, w) }) : w.thought;
+    node.querySelector(".think-time").textContent = going && s > 0 ? `· ${clock(s, w)}` : "";
+    const body = node.querySelector(".think-text");
+    // [own choice] The box stays at its end as it fills, unless they scrolled up in it.
+    const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 8;
+    if (body.textContent !== text) body.textContent = text;
+    if (!node.dataset.chose) node.open = going;
+    if (going && atEnd) body.scrollTop = body.scrollHeight;
+  }
+
+  // On the waiting row (chatthread.js typingRow), above the step under way; nothing before any reasoning came.
+  function liveThinking(row, state) {
+    if (!row || !state) return;
+    let node = row.querySelector(":scope > .think");
+    if (!node) {
+      node = thinkBlock();
+      row.prepend(node);
+    }
+    paintThinking(node, state);
+  }
+
+  // Above a reply's words, folded: null for a reply that came with no reasoning.
+  function thought(item) {
+    const text = String(item.thinking?.text || "");
+    if (!text) return null;
+    const node = thinkBlock();
+    paintThinking(node, { text, s: item.thinking.s, going: false });
+    return node;
+  }
+
+  // Above the reply: null when it took no steps worth telling. The turn's changes to files are drawn under it.
   function summary(item, opts = {}) {
     // The turn's record of the browser is its box under the reply (browsechip.js).
     const trace = (item.trace || []).filter((step) => step && step.tool && !["write", "recall", "changes", "browser"].includes(step.tool));
-    const thought = String(item.thinking?.text || "");
-    if (!trace.length && !thought) return null;
+    if (!trace.length) return null;
     const w = paI18n.words("activity");
     const node = el("details", "act");
     const head = el("summary", "act-head");
-    const said = trace.length ? sentence(trace, w) : w.thought;
+    const said = sentence(trace, w);
     head.append(el("span", "act-sentence", said));
     if (item.took > 0) head.append(el("span", "act-took", fill(w.took, { t: clock(item.took, w) })));
     head.append(svg(ICONS.chevron, "i act-chevron"));
     const list = el("ol", "act-steps");
     const used = new Set();
-    if (thought) list.append(thoughtNode(thought, trace.length ? w.thought : ""));
     for (const step of trace) list.append(stepNode(step, item.sources || [], used, w, opts, said));
     node.append(head, list);
     // A question nobody answered in time ended its step (cardwait.py): 继续 under the latest reply asks again.
@@ -440,5 +498,5 @@ window.paActivity = (() => {
     return box;
   }
 
-  return { live, summary, sources, changes, diff, asked };
+  return { live, followThinking, liveThinking, thought, summary, sources, siteMark, changes, diff, asked };
 })();

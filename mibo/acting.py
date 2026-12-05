@@ -14,12 +14,12 @@ task runs holds from its next step.
 
 What no mode loosens, decided here in code: a costly act (`HARD`, cardwait.COSTLY: paying or spending, a deletion
 nothing restores, the account itself, access or private details handed over, a binding submission, settings, a
-command past the checkpoint) is asked in the chat every time, with no always-allow and no reviewer, and no earlier
-yes reaches it (cardwait.reaches); a password, payment detail or code is never typed or read by the character (the
-gates); an outward act skips the question only by the person's always-allow for that site, a yes earlier in the turn
-or the reviewer's pass, never the reviewer's on a sensitive site (`sensitive`: banks and payment, health, mail and
-accounts), where every kind asks, and never after the turn read material when it goes to a place the person did not
-name (crossing.held). The reviewer passes nothing while no request of the person's own is under way.
+command past the checkpoint), whether code's structure names it or the reviewer reads it so (review.py `costly`), is
+asked in the chat every time, with no always-allow, and no earlier yes reaches it (cardwait.reaches); a password,
+payment detail or code is never typed or read by the character (the gates); an outward act skips the question only
+by the reviewer's pass, the person's always-allow for that site where the reviewer would only have asked, or a yes
+earlier in the turn, and never after the turn read material when it goes to a place the person did not name
+(crossing.held). The reviewer passes nothing while no request of the person's own is under way.
 
 Claude Code's auto mode with its classifier, Claude in Chrome's act-without-asking with its plan, Codex's
 approvals reviewer and Qwen Code's approval modes are what this follows.
@@ -32,7 +32,6 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
 
 from .cardwait import COSTLY, doing
 
@@ -41,38 +40,6 @@ DEFAULT = "auto"
 FILE = "acting.json"
 # The kinds that ask in every mode, each time: the costly ones.
 HARD = COSTLY
-# Sites where every kind asks and nothing is let through: banks, payment, brokers, health, mail and accounts, by any
-# label of the full host (mail.google.com, console.aws.amazon.com), not only the registrable one.
-SENSITIVE = re.compile(
-    r"(?:^|\.)(?:bank|banking|pay|payment|payments|checkout|billing|wallet|alipay|paypal|stripe|venmo|broker|"
-    r"securities|stock|fund|insurance|health|hospital|clinic|medical|pharmacy|mail|webmail|outlook|icloud|account|"
-    r"accounts|myaccount|console|login|signin|passport|id|gov|tax|"
-    r"icbc|ccb|abchina|boc|bankcomm|cmbchina|psbc|spdb|cib|citicbank|cebbank|cmbc|pingan|webank|mybank|95516|"
-    r"unionpay|chase|wellsfargo|citi|hsbc|barclays|schwab|fidelity|vanguard|robinhood|coinbase|binance|okx|gmail|"
-    r"proton|bankofamerica|capitalone|americanexpress|usbank|wise|revolut|cash|fastmail|aol|zoho)\.", re.I)
-# A registrable host whose name holds this is a bank's (usbank.com, bankofamerica.com).
-BANK = "bank"
-
-
-# The same on a large site's own pages: its account, billing, payment and security pages.
-SENSITIVE_PATH = re.compile(r"/(?:account|accounts|myaccount|billing|checkout|payment|payments|pay|wallet|security|"
-                            r"signin|login|password|settings?|subscriptions?|admin|tokens?)(?:[/?#._-]|$)", re.I)
-
-
-def sensitive(where: str) -> bool:
-    """A bank's, a payment service's, a broker's, a health service's or a mail service's site or page: `where` is
-    an address, a full host or a site, judged by every label of its host, by its registrable name holding BANK, and
-    by its path, as the site reads it (percent-encoding undone, case folded)."""
-    from .situation import site_of
-    where = str(where or "").strip().lower()
-    parts = urlsplit(where if "://" in where else "//" + where)
-    host, path = parts.hostname or "", parts.path
-    for _ in range(3):
-        path = unquote(path)
-    return bool(host) and bool(SENSITIVE.search(host) or BANK in site_of(host).split(".")[0]
-                               or SENSITIVE_PATH.search(path.casefold()))
-
-
 # Windows whose pictures always ask before they go to a model service: password managers, banks and payment, mail.
 SENSITIVE_WINDOW = re.compile(
     r"password|passwort|keepass|bitwarden|1password|lastpass|dashlane|enpass|keeper|authenticator|密码|凭据|"
@@ -86,14 +53,14 @@ def sensitive_window(*names: str) -> bool:
     return any(SENSITIVE_WINDOW.search(str(name or "")) for name in names)
 
 
-def decide(mode: str, kind: str, site: str = "", area: str = "browser") -> str:
+def decide(mode: str, kind: str, area: str = "browser") -> str:
     """What an action of an outside `kind` gets in `mode`: "refuse" (read only), "review" (a kind the reviewer
-    may pass, on a site that is not sensitive) or "ask" (a card). A gate's reading of a press (send, like, a
-    form) is judged as the one kind "outward" (review.judged)."""
+    reads) or "ask" (the person's: a costly kind code's structure already names, or one the reviewer does not read).
+    A gate's structural sort of a press that sends is judged as the one kind "outward" (review.judged)."""
     from .review import REVIEWABLE, judged
     if mode in ("off", "read"):
         return "refuse"
-    if kind not in HARD and judged(area, kind) in REVIEWABLE[area] and not sensitive(site):
+    if kind not in HARD and judged(area, kind) in REVIEWABLE[area]:
         return "review"
     return "ask"
 

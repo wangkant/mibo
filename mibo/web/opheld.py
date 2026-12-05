@@ -25,7 +25,7 @@ from .opcarry import (
     summary_of,
     texts_of,
 )
-from .opoutside import HEAR_S, RESTORE_JS, reading
+from .opoutside import HEAR_S, RESTORE_JS, costly_read
 from .opsaid import SAID
 from .pagewords import clip
 
@@ -202,14 +202,13 @@ class Holding:
     def _cancels(self, card: dict, request: dict, top: bool) -> bool:
         """A held request the review did not pass that is cancelled with no question: the page's own request to its
         own site, from a press or a choice that is not a costly kind, carrying nothing typed in the run (the person's
-        words for the site too) and nothing private, on a page and to an address that are not sensitive. Cancelled,
-        a site's statistics cost nothing and a real act does not happen."""
+        words for the site too) and no identity number. Cancelled, a site's statistics cost nothing and a real act
+        does not happen."""
         from .. import acting
         url = str(request.get("url") or "")
         texts = texts_of(request)
         return (not top and card["kind"] not in acting.HARD and card["kind"] != "leave"
                 and (gate.site_of(url) == gate.site_of(self._address) or measuring(url))
-                and not acting.sensitive(url) and not acting.sensitive(self._address)
                 and not any(bears(texts, t["text"]) for t in self.typed)
                 and not gate.hands_over("\n".join(leaves_of(request)[2])))
 
@@ -284,19 +283,24 @@ class Holding:
 
     async def _held_card(self, params: dict, carried: list[dict], top: bool = False) -> dict:
         """The card for one held request, and the request let go on yes, dropped on no: {"status", "line",
-        "kind"}. A navigation of the page itself said no to is answered 204, so the page stays as it was."""
+        "kind"}. A navigation of the page itself said no to is answered 204, so the page stays as it was. Once the
+        person said no to a press, nothing more it sends goes, and nobody is asked again."""
         first = carried[0]
         card, what = await self._card_of_held(params.get("request") or {}, carried, top)
+        if first.get("declined"):
+            await self._drop(params, top)
+            return {"status": "declined", "kind": card["kind"],
+                    "line": f"[declined] {what[1]}; the person said no to this press, so it was dropped"}
         act = card["act"]
         kept = self.kept.get(act)
-        decision, passed, does = await self._held_decided(card, params.get("request") or {}, carried, kept)
-        card["kind"] = reading(card["kind"], does)
+        decision, passed, read = await self._held_decided(card, params.get("request") or {}, carried, kept)
+        costly_read(card, read)
         if decision == "read":
             await self._drop(params, top)
             return {"status": "failed", "kind": card["kind"], "line": f"[read-only] {what[1]}; the person set the "
                     f"browser to read only, so it was dropped"}
         if decision == "turned" or (kept or {}).get("turned"):
-            self.kept[act] = {"turned": True, "line": passed, "does": does}
+            self.kept[act] = {"turned": True, "line": passed, "read": read}
             await self._drop(params, top)
             return {"status": "declined", "kind": card["kind"], "line": f"[declined] {what[1]}; {passed}"}
         if decision == "down":
@@ -324,9 +328,9 @@ class Holding:
                 card["picture"] = ""
             answer = await self.ask(card)
             if answer is not None and not answer.get("waiting"):
-                self.kept[act] = {**answer, "does": does}
+                self.kept[act] = {**answer, "read": read}
         elif decision == "go":
-            self.kept[act] = {"yes": True, "line": passed, "does": does}
+            self.kept[act] = {"yes": True, "line": passed, "read": read}
         if answer and answer.get("waiting"):
             # Nobody answered in time: the card waits, and so does the act; nothing of it goes meanwhile.
             await self._drop(params, top)
@@ -349,6 +353,8 @@ class Holding:
         await self._drop(params, top)
         for t in self.typed if first.get("watch") else carried:
             t["no"] = True
+        if first.get("watch") or first.get("choice"):
+            first["declined"] = True
         return {"status": "declined", "kind": card["kind"], "line": f"[declined] {what[1]}; the person "
                 f"{'said no' if answer else 'did not answer'}, so it was dropped"}
 
@@ -405,23 +411,23 @@ class Holding:
         return card, what
 
     async def _held_decided(self, card: dict, request: dict, carried: list[dict],
-                            kept: dict | None) -> tuple[str, str, str]:
+                            kept: dict | None) -> tuple[str, str, dict]:
         """_decided for a held request: the answer kept for its act, else the person's mode (and the reviewer)."""
         if kept is not None:
-            return "kept", kept.get("line", ""), kept.get("does", "")
+            return "kept", kept.get("line", ""), kept.get("read", {})
         site = card["site"]
         if not all(c.get("site", site) == site for c in carried):
             # What was typed on one site going to another is never left to the reviewer; going on to another site
             # with nothing typed carried is.
-            return "ask", "", ""
-        from .. import acting
+            return "ask", "", {}
         chose = any(c.get("choice") for c in carried)
-        # One verdict a request: its method, its address and the values its body and query carry (opcarry.digest).
+        # One verdict a request: the button it leaves on, its method, its address and the values its body and query
+        # carry (opcarry.digest).
         url = str(request.get("url") or "")
         return await self._decided(card["kind"], site, leaving(url) if carried[0].get(
             "leave") else {"text": card["text"], "page_says": card["button"], "request": summary_of(request),
                            "effects": ["the page saves the choice the moment it is made"] if chose else []},
-            f"held {card['kind']} {digest(request)}", url if acting.sensitive(url) else self._address)
+            f"held {card['kind']} {card['button']} {digest(request)}")
 
     async def _drop(self, params: dict, top: bool) -> None:
         """A held request that does not go: a navigation of the page answered 204 (nothing to show, the page stays

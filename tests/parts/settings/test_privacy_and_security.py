@@ -258,8 +258,8 @@ def test_what_is_taken_back_stays_taken_back(client, workspace, tmp_path):
     standing.add(workspace, "以后整理下载文件夹不用问我", "main")  # copy: voice
     (kept,) = standing.rules(workspace)
     client.post("/api/standing", headers=HEADERS, json={"remove": kept["id"]})
-    gate.Allowed(_desktop(workspace)).set("weibo.com", "post", True)
-    client.post("/api/browser/allowed", headers=HEADERS, json={"site": "weibo.com", "kind": "post", "on": False})
+    gate.Allowed(_desktop(workspace)).set("weibo.com", True)
+    client.post("/api/browser/allowed", headers=HEADERS, json={"site": "weibo.com", "on": False})
     # Read again from what is kept, by a fresh app on the same home.
     again = TestClient(welcome.create_app(workspace.home, TOKEN, workspace=workspace), base_url="http://127.0.0.1")
     view = again.get("/api/shell", headers=HEADERS).json()

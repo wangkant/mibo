@@ -161,6 +161,10 @@ class Character:
         """The seconds the reply under way in a chat has spent waiting on the person (dm.turn_away)."""
         return self.agent.turn_away(conversation) if self.agent is not None else 0.0
 
+    def thinking(self, conversation: str) -> dict | None:
+        """The reasoning so far of the reply under way in a chat (dm.live_thinking)."""
+        return self.agent.live_thinking(conversation) if self.agent is not None else None
+
     def context(self, conversation: str) -> dict:
         """The chat's context gauge and what can be done with it (dm.DirectMessages.chat_context)."""
         if self.agent is None:

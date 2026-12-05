@@ -253,7 +253,7 @@ class PetWindow:
 
     def _start_pet(self, origin: str, within: float) -> None:
         """Once the app window is up: the pet stands on the taskbar and follows the app window from now on;
-        `within` seconds for each of its window's events."""
+        `within` seconds for each of its window's events. With 显示桌宠 off the app window comes up at once."""
         self.hidden = True
         # Hidden behind the pet from the start, the app window's page rests once it came up.
         self._away(True)
@@ -271,6 +271,10 @@ class PetWindow:
         threading.Thread(target=self._watch_cursor, name="mibo-near", daemon=True).start()
         if not petoff.shown(self):
             petoff.apply(self, False)
+            # No figure to open it from: the window comes up as the tray's open brings it, unless started for the
+            # background, where it waits in the notification area.
+            if not self.start_hidden:
+                self._go_in()
         petchat.warm(self)
 
     def _place_pet(self) -> None:
