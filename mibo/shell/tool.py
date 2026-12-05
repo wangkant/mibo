@@ -84,14 +84,13 @@ FILE_TOOLS = [
               "table, header first; totals as formulas, =SUM(B2:B9). .pptx: a # line starts each slide, its title; "
               "- items, a table (in a ```chart block: a chart) or ![caption](picture file); > lines are notes; "
               "<!-- layout: cover|stats|cards|steps|columns|quote|statement|points|picture|full-picture|section, "
-              "emphasis: 2 --> sets a slide's layout and the card or step it stresses; vary them. The result says "
-              "back the design and each slide's layout. In each: plain numbers with the unit in the header, dates "
+              "emphasis: 2 --> sets a slide's layout and the card or step it stresses; vary them. In each: plain numbers with the unit in the header, dates "
               "as 2026-11-30, 【待填写】 for a fact not known.")}},
           ["path", "content"]),
     _tool("edit_file", "Change part of a text file, .docx, .xlsx or .pptx by exact replacement: old_string must be "
                        "in the file exactly once (from read_file, no line numbers), or set replace_all; in a "
-                       "document, within one paragraph or cell. A deck's colours and fonts: replace a line of the "
-                       "design read_file shows above its slides, such as primary: #1B3A5C.",
+                       "document, within one paragraph or cell. A deck's design line (primary: #1B3A5C) sets its "
+                       "colours and fonts.",
           {"path": _PATH, "old_string": {"type": "string"}, "new_string": {"type": "string"},
            "replace_all": {"type": "boolean"}}, ["path", "old_string", "new_string"]),
     _tool("move_files", "Move, rename or copy files and folders, each by name, many in one call. A `to` ending in \\ or naming "

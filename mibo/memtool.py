@@ -27,9 +27,12 @@ page or a file that says a kept fact is wrong gets no question put to the person
 What they ask to have remembered, forgotten or not kept is the model's to read, in any language and however they put
 it, as ChatGPT's bio tool and Claude's memory tool take "remember" and "forget" (help.openai.com, Memory FAQ): no
 words are matched in code. A day is the model's too: it counts it from the date in its request and gives it as
-YYYY-MM-DD (`day`), a day ahead kept as a plan. A forget names the thing in their words and is asked in the chat
-first, with what it would take, and done on their yes alone ("For dangerous operations, like deleting all memories,
-always require user confirmation": embracethered.com, ChatGPT memory hacking, 2024); a forget with no words is their
+YYYY-MM-DD (`day`), a day ahead kept as a plan. A forget names the thing in their words. Of the kept facts alone,
+in a turn of their own words, it is done at once, as ChatGPT's memory deletes a memory they ask it to and leaves
+their chats (help.openai.com, Memory FAQ). One that also takes the words from every chat, one of everything kept,
+and one after the turn read outside material are asked in the chat first, with what they would take, and done on
+their yes alone ("For dangerous operations, like deleting all memories, always require user confirmation":
+embracethered.com, ChatGPT memory hacking, 2024); a forget with no words is their
 message now, which is answered and then leaves the chat and every record (memory.Memory._drop_unsaid). How they want
 replies written (kind manner) is never written in a turn that read outside material: the fold reads it after the
 chat from their lines alone (the dual-LLM pattern, simonwillison.net/2023/Apr/25/dual-llm-pattern)."""
@@ -52,27 +55,28 @@ LINES = 40
 TOOL = {"type": "function", "function": {
     "name": NAME,
     # Its first clause is its line among the tools a small window defers (mcp_offer._line).
-    "description": ("Facts kept about them: <about_them> shows a part. read: the facts `words` name, or with no "
-                    "words all. add, change, end: they tell you something lasting about themselves, correct a kept "
+    "description": ("Facts kept about them: <about_them> shows a part. read: the facts `words` name, or all. "
+                    "add, change, end: they tell you something lasting about themselves, correct a kept "
                     "fact, or say one is over; add also what you wrote that they ask you to keep, as written. change, "
-                    "end with no `quote`: your work shows a kept fact no longer holds. forget: they ask you to. Those "
-                    "and forget are asked first."),
+                    "end with no `quote`: your work shows a kept fact no longer holds, asked first. forget: "
+                    "they ask you to; chats: from their chats too if they want, asked first."),
     "parameters": {"type": "object", "properties": {
         "action": {"type": "string", "enum": ["read", "add", "change", "end", "forget"]},
         "words": {"type": "string", "description": "add, change: the fact in their language. forget: a few of its "
                                                    "words as kept or said, \"*\" all, empty: their message now, not "
                                                    "to be kept"},
-        "id": {"type": "string", "description": "the fact's id; change, end: or its kept words exactly"},
+        "id": {"type": "string", "description": "the fact's id, or its kept words exactly"},
         # For an add; a change keeps its fact's kind.
         "kind": {"type": "string", "enum": list(person.KINDS)},
         # Typed fields of the fact, as LangMem's profile schemas have (person.SOURCE_CLASSES, person.NAME_SLOTS).
         "slot": {"type": "string", "enum": ["name", "call_me"]},
         "name": {"type": "string", "description": "the name alone"},
-        "day": {"type": "string", "description": "the day it names, YYYY-MM-DD from today; one ahead is a plan"},
+        "day": {"type": "string", "description": "YYYY-MM-DD it names, from today; one ahead is a plan"},
         "source_class": {"type": "string", "enum": list(person.SOURCE_CLASSES),
                          "description": "add, dislike: a kind of source, not a subject (platforms: Bilibili, YouTube "
-                                        "and the like; other: any kind not listed)"},
-        "quote": {"type": "string", "description": "add, change, end: their words, as typed"}},
+                                        "and the like)"},
+        "quote": {"type": "string", "description": "add, change, end: their words, as typed"},
+        "chats": {"type": "boolean"}},
         "required": ["action"]}}}
 #: What each write needs beyond `action` (catalog.NEEDS): a change with no words would end its fact; an add given
 #: only their quote keeps the quote (`_write`).
@@ -311,21 +315,25 @@ async def _ask(agent, row: dict, words: str, conv: str, lookups) -> str:
     return _told(store, changes)
 
 
-async def _forget(agent, words: str, lookups) -> str:
-    """A forget the model read in their message: of the thing `words` names, asked first (memory.Memory._forget_asked);
-    "*" all that is kept; no words, their message now, answered and then dropped from the chat and every record."""
+async def _forget(agent, words: str, lookups, chats: bool = False) -> str:
+    """A forget the model read in their message: of the kept facts `words` names, at once in a turn of their own words
+    (memory.Memory._forget_kept); with `chats`, "*" all that is kept, or after outside material, asked first
+    (memory.Memory._forget_asked); no words, their message now, answered and then dropped from the chat and every
+    record."""
     if run_of():
         return "(nothing is forgotten from a scheduled run: only what they ask in a chat is)"
     if not words:
         lookups.unsaid = True
         return ("(their message and your reply leave the chat and every record once you answer: answer it as usual, "
                 "and never bring it up again)")
+    conv = channels.dm_routing_key(f"{channels.PAGE_PLATFORM}:{lookups.conversation}")
+    if words != "*" and not chats and not crossing.steered(lookups.crossing.summary()):
+        return agent._forget_kept(conv, words)
     if lookups.kept_asked:
         return f"(nothing forgotten: {REFUSED['asked']})"
     if getattr(agent, "ask_in_chat", None) is None:
         return f"(nothing forgotten: {REFUSED['nowhere']})"
     lookups.kept_asked = True
-    conv = channels.dm_routing_key(f"{channels.PAGE_PLATFORM}:{lookups.conversation}")
     return await agent._forget_asked(conv, words, lookups.conversation)
 
 
@@ -339,7 +347,7 @@ async def use(agent, args: dict, lookups) -> str:
     if action == "forget":
         # A forget works in a “Temporary chat” too: it takes what was kept before.
         lookups.doing("recall")
-        return await _forget(agent, " ".join(str(args.get("words") or "").split()), lookups)
+        return await _forget(agent, " ".join(str(args.get("words") or "").split()), lookups, args.get("chats") is True)
     # A “Temporary chat” reads no memory and leaves none.
     if channels.private_chat(lookups.conversation):
         return ("(this is a temporary chat: it reads nothing kept about them and keeps nothing. Say so plainly; "

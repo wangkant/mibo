@@ -130,6 +130,10 @@ COMMANDS = [
     ("[Some.Thing]::Read('..\\home\\.env')", "refuse"),
     ("Get-ChildItem -Path \".\\临时\" -Recurse -File 2>&1 | Measure-Object -Property Length -Sum", "run"),
     ("Get-Content \".\\a.txt\" -Stream hidden", "run"),
+    # A reading command given a parameter the binder does not know (PowerShell 7's -Count, in Windows PowerShell
+    # 5.1) still only reads; a key named beside it is still refused.
+    ("Format-Hex -Path a.txt -Count 48", "run"),
+    ("Format-Hex -Path a.txt -Count 48 -Bogus ..\\home\\.env", "refuse"),
 ]
 
 # The file tools inside the granted folder {f}, judged by their paths as panel.py makes their jobs. What they may

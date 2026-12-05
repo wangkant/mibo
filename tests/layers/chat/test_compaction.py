@@ -221,7 +221,8 @@ def test_a_forget_while_the_checkpoint_is_written_is_not_undone(app, turn):
             continue
     # The checkpoint request waits for its answer; meanwhile the person has it forgotten.
     # The model asks the memory tool to forget it, and they say yes on the card.
-    assert turn("忘掉芒果", call("memory", action="forget", words="芒果"), say("忘掉了。")).status == 200
+    assert turn("忘掉芒果，聊天里的也删掉", call("memory", action="forget", words="芒果", chats=True),  # copy: voice
+                say("忘掉了。")).status == 200
     gate.set()
     _until(lambda: not agent.locks[pkey].locked(), "the compaction did not end")
     kept = _history(app).get("summary") or {}

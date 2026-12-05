@@ -185,8 +185,10 @@
       standing.count = rules.length;
       countAllowed();
       if (!rules.length) return standing.list.replaceChildren(el("p", "setup-help", t.standingNone));
+      // A rule said about "this" shows the app's question it followed beside its day (standing.asked_before).
       standing.list.replaceChildren(...rules.map((rule) => listRow(rule.text,
-        new Date(rule.at * 1000).toLocaleDateString(paI18n.locale), rule.text, null,
+        [new Date(rule.at * 1000).toLocaleDateString(paI18n.locale), ...(rule.about || []).slice(-1)].join(" · "),
+        [rule.text, ...(rule.about || [])].join("\n"), null,
         paI18n.t("setup_privacy.standingRemove", { text: rule.text }), () => changeStanding({ remove: rule.id }))));
     }
 

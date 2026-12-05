@@ -297,12 +297,10 @@ class PromptBuilder:
         # loaded, the places that are open. Each is capped where it is built and is not charged to the turn
         # context's share, which is for what the turn knows of the person and the day.
         added = "".join(f"\n\n{line}" for line in turnctx.lines(last_user, pkey, window, cut))
-        # The helpers kept for tasks they ask for often, and their earlier messages like this one (kepthelpers.py):
-        # not in a “Temporary chat”, which reads nothing of the record, nor in a scheduled run. Not charged to the share either.
+        # The helpers they keep (kepthelpers.py): not in a “Temporary chat”, which reads nothing of the record, nor in
+        # a scheduled run. Not charged to the share either.
         helpers = "" if follow_up or private or schedule_tool.run_of() is not None else self._beside(
-            "helpers", lambda: kepthelpers.context(self.chat_log, self.memory_file.parent,
-                                                   _strip_web_desc(last_user), time.time(),
-                                                   getattr(self, "chat_lang", "") or "zh"))
+            "helpers", lambda: kepthelpers.context(self.memory_file.parent))
         # The day says what they did with each find; its head, the truth that it stayed in or where it went, is
         # part of the frame.
         day = self._beside("day", lambda: today.Day(self, last_user, time.time()), None)

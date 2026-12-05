@@ -6,8 +6,11 @@ A rule is the person's own words and nothing else. It is added only through the 
 privacy/standing), only when its text is the person's whole message of the turn under way as they typed it
 (crossing.said_in), or one whole sentence of a longer message on their yes in the chat, and after the turn read
 outside material only on their yes (crossing.widening): text from a page, a file, a tool's result or the character's
-own words never becomes one, and neither does a part of their sentence. Removing one only narrows
-what passes, so it needs no question, from Settings › Privacy & security or from the chat.
+own words never becomes one, and neither does a part of their sentence. A rule said about a step the app had just
+asked them ("from now on, this kind need not ask me") keeps with it the app's own questions of the turn before
+(`asked_before`), the record of what "this" stands for, as Claude Code's "don't ask again" keeps the command its
+question was about. Removing one only narrows what passes, so it needs no question, from Settings › Privacy &
+security or from the chat.
 
 Its one effect is on the reviewer (review.py): the rules are given to it beside the person's messages, dated and
 marked as standing words, and it may pass a step one covers. Nothing else reads them: costly acts, sensitive sites,
@@ -29,6 +32,9 @@ FILE = "standing-rules.json"
 # Rules kept at most, and the longest one, in characters.
 MOST = 30
 LONGEST = 300
+# [own choice] The questions kept with a rule, the latest, and the characters of each.
+QUESTIONS = 3
+QUESTION_MAX = 300
 _LOCK = threading.Lock()
 
 
@@ -37,7 +43,7 @@ def _path(workspace) -> Path:
 
 
 def rules(workspace) -> list[dict]:
-    """The rules kept, oldest first: [{"id", "text", "at", "conversation"}]."""
+    """The rules kept, oldest first: [{"id", "text", "at", "conversation", "about": the questions it followed}]."""
     try:
         return json.loads(_path(workspace).read_text(encoding="utf-8"))["rules"]
     except OSError:
@@ -50,14 +56,35 @@ def _keep(workspace, kept: list[dict]) -> list[dict]:
     return kept
 
 
-def add(workspace, text: str, conversation: str) -> list[dict] | None:
-    """`text` kept as a rule from `conversation`; None when MOST are kept already."""
+def add(workspace, text: str, conversation: str, about: list[str] = ()) -> list[dict] | None:
+    """`text` kept as a rule from `conversation`, with the questions it followed (`asked_before`); None when MOST are
+    kept already."""
     with _LOCK:
         kept = rules(workspace)
         if len(kept) >= MOST:
             return None
         ident = max((rule["id"] for rule in kept), default=0) + 1
-        return _keep(workspace, [*kept, {"id": ident, "text": text, "at": time.time(), "conversation": conversation}])
+        return _keep(workspace, [*kept, {"id": ident, "text": text, "at": time.time(), "conversation": conversation,
+                                         **({"about": list(about)} if about else {})}])
+
+
+def asked_before(workspace) -> list[str]:
+    """The app's own questions in the chat between the person's message before this turn's and this turn's, as the
+    chat record holds them (cardwait.Asking.put), the latest last: what a rule said about "this" stands for. A
+    message of theirs that answered a question is part of that turn."""
+    from .cardwait import doing
+    conversation = doing(workspace).get("conversation")
+    room = next((chat for chat in [workspace._main, *workspace._chats.values()]
+                 if chat.conversation == conversation), None)
+    questions, theirs = [], 0
+    for message in reversed(room.history if room is not None else []):
+        if message.get("role") == "user" and not message.get("answers"):
+            theirs += 1
+            if theirs == 2:
+                break
+        elif theirs and message.get("ask"):
+            questions.append(" ".join(str(message.get("text") or "").split())[:QUESTION_MAX])
+    return questions[:QUESTIONS][::-1]
 
 
 def remove(workspace, ident: int) -> list[dict] | None:
@@ -94,7 +121,8 @@ def mount(app, workspace, body) -> None:
             return JSONResponse({"error": "generic"}, status_code=400)
         if not said_in(workspace, text):
             return JSONResponse({"error": "not their words in this turn"}, status_code=403)
-        kept = await asyncio.to_thread(add, workspace, text, str(doing(workspace).get("conversation") or ""))
+        kept = await asyncio.to_thread(add, workspace, text, str(doing(workspace).get("conversation") or ""),
+                                       asked_before(workspace))
         if kept is None:
             return JSONResponse({"error": f"full: {MOST} rules are kept; one must be removed first"}, status_code=409)
         return {"rules": kept}

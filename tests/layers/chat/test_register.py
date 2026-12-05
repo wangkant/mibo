@@ -1,5 +1,6 @@
-"""The chat's register as the prompt sets it: no assistant closers, affection received, the reply in the language
-of their last message, and what they write framed as their words."""
+"""The chat's register as the prompt sets it: no assistant closers and no offer to end on ("Do not end with opt-in
+questions or hedging closers ... If the next step is obvious, do it": OpenAI's GPT-5 chat prompt, 2025), affection
+received, the reply in the language of their last message, and what they write framed as their words."""
 from __future__ import annotations
 
 import itertools
@@ -13,9 +14,8 @@ from mibo.prompt import _TURN_CONTEXT_OPEN
 from mibo.prompts import OWNER_TOOL_GUIDE, STYLE_KNOBS, PersonaStyle, dm_output_protocol, dm_style_guide
 from mibo.textproc import _OWN_CHAT_INPUT_RULES, _USER_DATA_CLOSE, _USER_DATA_OPEN, _WEB_DESC_CLOSE, _WEB_DESC_OPEN
 
-# The closers the register bans, in both languages a reply is written in.
-BANNED = ("Is there anything else", "I'm here to help", "Let me know if", "有什么我可以帮你的", "还有什么需要我帮忙的",
-          "有需要随时告诉我")
+# The closers and offers the register bans, in both languages a reply is written in.
+BANNED = ("Is there anything else", "Let me know if", "要我…吗", "需要的话我可以…")
 DOES = "[WHAT THEY ASK FOR, YOU DO]"
 
 

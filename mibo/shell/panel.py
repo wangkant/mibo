@@ -449,6 +449,12 @@ class Shell:
             read_, write = None, False
             if ask_first:
                 folder_to_grant = ask_first
+                # One question for the folder: to change in when the command changes something there, as code's own
+                # reading of it shows before anything runs, so a read granted first is not followed by a second
+                # question for the same step.
+                first = await asyncio.to_thread(read_now)
+                write = any(under(norm(place), norm(ask_first)) for act in first.acts
+                            for place in ([*act.paths] if act.write else []) + ([act.dest] if act.dest else []))
             else:
                 read_ = (None if job else self.take_read(command, cwd)) or await asyncio.to_thread(read_now)
                 verdict = await asyncio.to_thread(reading.judge, read_, self.grants)

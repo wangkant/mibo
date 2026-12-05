@@ -151,8 +151,8 @@ MODULES = (
     Module("schedule", _schedule_tools, _schedule),
     # subagent: a helper that does one task in a context of its own and reports back (subagent.py).
     Module("helper", lambda: [subagent.TOOL], _helper),
-    # keep_subagent: a helper kept for a task they ask for again and again, on their yes (kepthelpers.py); offered
-    # where the turn's context says a message is like earlier ones, and found through find_tools.
+    # keep_subagent: a helper they ask to keep for a kind of task, kept on their yes (kepthelpers.py); found through
+    # find_tools.
     Module("helper", lambda: [kepthelpers.TOOL], _keep_helper, deferred=True),
     # read_messages: what is new on the sites signed in (web/inbox.py); the turn's context names them when asked.
     Module("web", lambda: [inbox.TOOL], _inbox, deferred=True),

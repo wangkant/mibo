@@ -468,6 +468,9 @@ def judge(reading: Reading, grants: Grants) -> Verdict:
             continue
         folder = _folder_to_grant(grants, path)
         if folder and not places.grantable(norm(folder)):
+            # One question for the folder: to change in when any step of the command changes something there, so a
+            # read granted first is not followed by a second question for the same command.
+            write = write or any(a.write or p == a.dest for a, p in every if under(norm(p), norm(folder)))
             return Verdict("folder", [act], folder=folder, write=write)
         asks.append(Act("outside", "outside", f"{act.why}; {path} is outside the folders they granted", paths=[path],
                         write=act.write))

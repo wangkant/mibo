@@ -412,6 +412,17 @@ class Sorter(Programs, Methods):
         if name in FS_READERS and set(unbound) <= FS_SWITCHES:
             # The file system's own switches (-File, -Raw) on a reader; the binder knows them only for some paths.
             unbound = []
+        if name in READS and unbound and ctype in ("Cmdlet", "Function"):
+            # A reading command given a parameter the binder does not know (Format-Hex -Count, PowerShell 7's, in
+            # Windows PowerShell 5.1, where Format-Hex is a function of its own module): at run time a provider's
+            # own parameter, or an error that stops the whole
+            # command; neither writes. Read as it reads, and every literal place in it read too, so a key or the
+            # app's own files named there are still refused.
+            self.read_items(node, name)
+            places = [p for p in self.literal_places(node) if p]
+            if places:
+                self.add("read", "read", f"reads {_some(places)}", paths=places)
+            return
         if ctype not in ("Application", "ExternalScript") and unbound:
             # A provider parameter such as -Raw after the path leaves the command unbound.
             self.add("unknown", "unknown", f"PowerShell could not tell what every part of {node.get('name')} is for",

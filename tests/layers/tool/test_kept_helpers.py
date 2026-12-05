@@ -1,8 +1,7 @@
-"""A helper kept for a kind of task they ask for again and again (kepthelpers.py): a message like two of theirs in the
-last month brings their earlier messages into the turn's context, the model offers a helper by calling
-keep_subagent, and the app asks them in the chat; on a yes it is kept, listed in later turns and started by its name
-with its standing instructions, and on a no a like message brings no offer for the month. Nothing is kept in a turn
-that outside material steered, and nothing is asked there."""
+"""A helper the person keeps for a kind of task (kepthelpers.py): the model keeps one by calling keep_subagent when
+they ask for it, and the app asks them in the chat; on a yes it is kept, listed in later turns and started by its name
+with its standing instructions, and on a no nothing is kept. A request they make again and again brings no note
+pushing the model to offer one. Nothing is kept in a turn that outside material steered, and nothing is asked there."""
 from __future__ import annotations
 
 import time
@@ -14,8 +13,7 @@ from mibo.agent import Agent
 from mibo.loop import ChatLookups
 from mibo.settings import AgentSettings
 
-FLIGHTS = ("帮我查一下明天北京飞上海的机票", "帮我查一下后天北京飞上海的机票", "帮我查一下周五北京飞上海的机票",  # copy: voice
-           "帮我查一下下周一北京飞上海的机票")  # copy: voice
+FLIGHTS = ("帮我查一下明天北京飞上海的机票", "帮我查一下后天北京飞上海的机票", "帮我查一下周五北京飞上海的机票")  # copy: voice
 STANDING = "Look up flights between the cities they name on the day they name; report the three cheapest."
 
 
@@ -24,34 +22,27 @@ def _context(body: dict) -> str:
     return str(body["messages"][-1]["content"])
 
 
-def test_a_message_like_two_before_it_brings_the_offer_and_a_kept_helper_works_to_its_instructions(app, turn):
-    first = turn(FLIGHTS[0], say("好的。"))
-    turn(FLIGHTS[1], say("好的。"))
-    # A message of another kind brings no note.
-    other = turn("帮我写一封请假邮件", say("好的。"))  # copy: voice
-    assert all("<asked_before>" not in _context(done.asked()[0]) for done in (first, other))
+def test_a_helper_they_ask_to_keep_is_kept_on_their_yes_and_works_to_its_instructions(app, turn):
+    # The same request again and again brings the model no note to offer a helper.
+    asked = [turn(said, say("好的。")).asked()[0] for said in FLIGHTS]
+    assert all("<kept_helpers>" not in _context(body) and kepthelpers.NAME not in _context(body) for body in asked)
     keep = call(kepthelpers.NAME, action="keep", name="查机票", task=STANDING)
-    offered = turn(FLIGHTS[2], keep, say("已保存。"), cards="yes")
-    told = _context(offered.asked()[0])
-    assert "<asked_before>" in told and FLIGHTS[0] in told and FLIGHTS[1] in told
-    assert [c["answer"] for c in offered.cards] == ["yes"]
+    kept = turn("以后查机票这种事交给一个专门的助手", keep, say("已保存。"), cards="yes")  # copy: voice
+    assert [c["answer"] for c in kept.cards] == ["yes"]
     assert [(h["name"], h["task"]) for h in kepthelpers.load(paths.runtime_dir())["kept"]] == [("查机票", STANDING)]
-    # Listed from then on, and the like message brings no second offer; started by its name, it works to them.
-    later = turn(FLIGHTS[3], call(subagent.NAME, task="Monday, Beijing to Shanghai.", name="查机票"),
+    # Listed from then on; started by its name, it works to them.
+    later = turn("查一下下周一的", call(subagent.NAME, task="Monday, Beijing to Shanghai.", name="查机票"),  # copy: voice
                  say("Three flights."), say("找到三班。"))
     head, helper = later.asked()[:2]
     assert "<kept_helpers>" in _context(head) and "- 查机票: " + STANDING in _context(head)
-    assert "<asked_before>" not in _context(head)
     assert helper["messages"][0]["content"].endswith(subagent.KEPT.format(name="查机票", task=STANDING))
 
 
-def test_a_declined_offer_is_not_made_again_for_a_like_message(app, turn):
-    turn(FLIGHTS[0], say("好的。"))
-    turn(FLIGHTS[1], say("好的。"))
-    turn(FLIGHTS[2], call(kepthelpers.NAME, action="keep", name="查机票", task=STANDING), say("好。"), cards="no")
+def test_a_no_keeps_nothing(app, turn):
+    done = turn("以后查机票这种事交给一个专门的助手", call(kepthelpers.NAME, action="keep", name="查机票", task=STANDING),  # copy: voice
+                say("好。"), cards="no")
+    assert done.result_of(done.calls()[0]["id"]) == "(not kept: they said no)"
     assert kepthelpers.load(paths.runtime_dir())["kept"] == []
-    again = turn(FLIGHTS[3], say("好的。"))
-    assert "<asked_before>" not in _context(again.asked()[0])
 
 
 async def test_no_helper_is_kept_or_asked_for_in_a_turn_that_outside_material_steered(tmp_path):

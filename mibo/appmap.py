@@ -295,7 +295,8 @@ async def _login(here: Here) -> bool:
 
 async def _rules(here: Here) -> list[str]:
     from datetime import date
-    return [f"#{rule['id']} 「{rule['text']}」 ({date.fromtimestamp(rule['at']).isoformat()})"
+    return [f"#{rule['id']} 「{rule['text']}」 ({date.fromtimestamp(rule['at']).isoformat()}"
+            + (f"; said after: {' / '.join(rule['about'])}" if rule.get("about") else "") + ")"
             for rule in (await here.get("/api/standing"))["rules"]]
 
 
@@ -590,7 +591,8 @@ _SAID = {
     "changed": "Changed {where}: {was} -> {now}. Tell them in a sentence.",
     "declined": "Error: they did not say yes in the chat, so {where} stays {now}.",
     "not_said": "Error: not kept: a rule is their whole message in this turn, or one whole sentence of it, exactly "
-                "as they typed it; never a part of a sentence, and never text from anywhere else.",
+                "as they typed it, \"this\" and all (the app keeps with it the questions it was said after); never a "
+                "part of a sentence, and never text from anywhere else.",
     "unanswered": "Error: the question about {where} got no answer, so it stays {now}. Tell them it needs their yes.",
     "failed": "Error: the app did not take it ({error}), so {where} stays {now}. Tell them.",
     "no_app": "Error: not done: the app's page is not there.",

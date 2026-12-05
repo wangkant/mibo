@@ -1,9 +1,11 @@
 """A forget they ask for in a chat ("forget what happened today") is read by the reply model, which names the thing in their words to
-the memory tool (memtool.py, action forget): it takes every kept item and every sentence of every chat that holds
-those words, so it is asked first on the chat's card with what it would take, and nothing changes without the
-person's yes: any other answer, or none, keeps everything ("For dangerous operations, like deleting all memories,
-always require user confirmation": embracethered.com, 2024). "*" asks the same of everything kept, with how many
-items go. A forget with no words is their message now: answered, then gone from the chat and every record."""
+the memory tool (memtool.py, action forget). Of the kept items alone, in a turn of their own words, it is done at
+once and their chats keep their words, as ChatGPT's memory deletes a memory on request. With chats it takes every
+sentence of every chat that holds those words too, so it is asked first on the chat's card with what it would take,
+and nothing changes without the person's yes: any other answer, or none, keeps everything ("For dangerous
+operations, like deleting all memories, always require user confirmation": embracethered.com, 2024); so is one after
+the turn read outside material. "*" asks the same of everything kept, with how many items go. A forget with no
+words is their message now: answered, then gone from the chat and every record."""
 from __future__ import annotations
 
 import json
@@ -49,9 +51,11 @@ def _record(folder: Path) -> tuple:
             db.at(folder).read("SELECT conv, seq, text FROM chatlog ORDER BY conv, seq"))
 
 
-async def _forget(agent: Agent, folder: Path, answer, words: str = "今天") -> tuple[str, list[dict]]:  # copy: voice
-    """The forget the model asked for in the first chat, its question answered `answer`: (what the model read, the
-    questions with the store and the record as they stood while each waited)."""
+async def _forget(agent: Agent, folder: Path, answer, words: str = "今天", chats: bool = True,  # copy: voice
+                  outside: bool = False) -> tuple[str, list[dict]]:
+    """The forget the model asked for in the first chat (from the chats too, or after the turn read a page), its
+    question answered `answer`: (what the model read, the questions with the store and the record as they stood
+    while each waited)."""
     asked = []
 
     async def ask(conversation: str, card: dict, risk: str):
@@ -60,7 +64,9 @@ async def _forget(agent: Agent, folder: Path, answer, words: str = "今天") -> 
     agent.ask_in_chat = ask
     lookups = ChatLookups(None, CHATS[0])
     lookups.history = [{"role": "user", "content": FORGET, "name": "them", "t": time.time(), "seq": 4}]
-    return await memtool.use(agent, {"action": "forget", "words": words}, lookups), asked
+    if outside:
+        lookups.crossing.untyped.append("page")
+    return await memtool.use(agent, {"action": "forget", "words": words, "chats": chats}, lookups), asked
 
 
 async def test_the_forget_asks_with_what_it_takes_and_changes_nothing_before_the_yes(tmp_path: Path) -> None:
@@ -90,6 +96,27 @@ async def test_a_yes_takes_every_sentence_and_item_it_named(tmp_path: Path) -> N
     assert sum("晚上吃了火锅" in text for text in left) == 3, "the sentences that do not name it stay"  # copy: voice
 
 
+async def test_a_forget_of_what_is_kept_is_done_at_once_and_the_chats_keep_their_words(tmp_path: Path) -> None:
+    agent = _character(tmp_path)
+    _seed(agent)
+    chats = _record(tmp_path)[1]
+    said, asked = await _forget(agent, tmp_path, None, chats=False)
+    assert asked == [] and said.startswith(f'(forgotten: 1 kept item(s) ["{KEPT}"]; their chats keep their own words')
+    assert KEPT not in (tmp_path / "person.json").read_text(encoding="utf-8") and _record(tmp_path)[1] == chats
+    # Words only the chats hold are not taken without the question that forget with chats asks.
+    said, asked = await _forget(agent, tmp_path, None, "火锅", chats=False)  # copy: voice
+    assert asked == [] and said.startswith("(nothing kept matches those words; their chats hold them in 3 sentence")
+
+
+async def test_after_outside_material_even_a_forget_of_what_is_kept_is_asked(tmp_path: Path) -> None:
+    agent = _character(tmp_path)
+    _seed(agent)
+    before = _record(tmp_path)
+    said, asked = await _forget(agent, tmp_path, False, chats=False, outside=True)
+    assert [q["risk"] for q in asked] == ["delete"] and said.startswith("(they did not say yes")
+    assert _record(tmp_path) == before
+
+
 async def test_nothing_that_matches_asks_nothing(tmp_path: Path) -> None:
     agent = _character(tmp_path)
     _seed(agent)
@@ -102,13 +129,13 @@ async def test_no_page_to_ask_on_is_a_no(tmp_path: Path) -> None:
     _seed(agent)
     before = _record(tmp_path)
     lookups = ChatLookups(None, CHATS[0])
-    said = await memtool.use(agent, {"action": "forget", "words": "今天"}, lookups)  # copy: voice
+    said = await memtool.use(agent, {"action": "forget", "words": "今天", "chats": True}, lookups)  # copy: voice
     assert said == f"(nothing forgotten: {memtool.REFUSED['nowhere']})" and _record(tmp_path) == before
 
 
 def test_the_question_is_a_card_in_the_chat_and_only_a_yes_forgets(app) -> None:
     run_turn(app, "今天下午去看了牙医。晚上早点睡", say("辛苦啦。"))  # copy: voice
-    forget = call("memory", action="forget", words="今天")  # copy: voice
+    forget = call("memory", action="forget", words="今天", chats=True)  # copy: voice
     declined = run_turn(app, FORGET, forget, say("好，没有删除。"), cards="no")  # copy: voice
     (question,) = declined.questions
     # In the interface's language, English here.

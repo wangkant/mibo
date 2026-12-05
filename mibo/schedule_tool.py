@@ -51,29 +51,27 @@ TOOLS = [
     {"type": "function", "function": {
         "name": "schedule_create",
         "description": (
-            "Make a scheduled task when their own message, this one or one just before it, asks for something at a "
-            "set time or on a rhythm (\"明天下午三点提醒我开会\", \"以后每天发一篇\", \"降到三千以下告诉我\"); make "
-            "it in this reply. When they gave no time or left it to you, choose a sensible one yourself. kind: remind "
-            "(a line said then), task (work done each time), watch (a condition checked on a rhythm, said only when it "
-            "holds). The result says what was made, to say back."),
+            "Make a scheduled task when their message asks for something at a set time or on a rhythm "
+            "(\"明天下午三点提醒我开会\", \"以后每天发一篇\", \"降到三千以下告诉我\"); make it in this reply, choosing a "
+            "sensible time yourself when they gave none. kind: remind (a line said then), task (work done each "
+            "time), watch (a condition checked on a rhythm, said only when it holds)."),
         "parameters": {"type": "object", "properties": {
-            "title": {"type": "string", "description": "action and object, at most 20 characters, no time words "
-                                                      "(\"提醒开会\")"},
+            "title": {"type": "string", "description": "action and object, at most 20 characters, no time words"},
             "kind": {"type": "string", "enum": ["remind", "task", "watch"]},
             "request": {"type": "string", "description": (
                 "what to do each time, in their words with every detail; for remind, the line to say then. A run "
                 f"has no skills and no chat to look back on, so this is the whole recipe, at most {REQUEST_MAX} "
                 "characters")},
             "condition": {"type": "string", "description": "watch only: what must hold for them to be told"},
-            "when": {"type": "string", "description": "their time words as they said them (\"每个工作日早上八点\"); "
-                                                     "\"\" when the time is your choice"},
+            "when": {"type": "string", "description": "their time words as they said them; \"\" when the time is "
+                                                     "your choice"},
             "rule": _RULE,
             "scope": {"type": "object", "description": (
-                "only for a task that does something on a site each time (posts, sends, replies), each part from "
-                "their own messages; none for one that only looks something up or reads"),
+                "only for a task that acts on a site each time (posts, sends, replies), each part from their own "
+                "messages; none for one that only looks up or reads"),
                       "properties": {"site": {"type": "string"},
                                      "act": {"type": "string", "description": "the act, in their words"},
-                                     "to": {"type": "string", "description": "recipient"},
+                                     "to": {"type": "string"},
                                      "text": {"type": "string", "description": "their exact words"},
                                      "about": {"type": "string", "description": "or what to write about"}},
                       "required": ["site", "act"]}},
@@ -81,12 +79,12 @@ TOOLS = [
     {"type": "function", "function": {
         "name": "schedule_list",
         "description": ("This app's own scheduled tasks, with their ids: when they ask what tasks they have, or "
-                        "before changing one. Your side only."),
+                        "before changing one."),
         "parameters": {"type": "object", "properties": {}, "required": []}}},
     {"type": "function", "function": {
         "name": "schedule_edit",
         "description": ("Change, pause, resume or delete one scheduled task their message names; its id comes "
-                        "from schedule_list. Only the fields they asked to change."),
+                        "from schedule_list."),
         "parameters": {"type": "object", "properties": {
             "id": {"type": "string"},
             "action": {"type": "string", "enum": ["update", "pause", "resume", "delete"]},

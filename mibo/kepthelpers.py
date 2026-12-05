@@ -1,27 +1,23 @@
-"""Helpers kept for a kind of task the person asks for again and again (subagent.py).
+"""Helpers the person keeps for a kind of task (subagent.py).
 
 Claude Code keeps custom subagents the same way: a name, a description, and the subagent's own instructions, which it
-"proactively delegates tasks" to (code.claude.com/docs/en/sub-agents). Here a kept helper is kept only on the
-person's yes to the app's question in the chat. It is never kept in a turn that what it read from outside has
-steered (crossing.steered), so a page cannot plant one. The turn's context lists the kept helpers (`context`) and,
-when the person's message is like ones they sent REPEATS - 1 times in the last DAYS days with no helper kept or
-declined for it, says so with those messages: the evidence the model may offer one on. The model offers it by
-calling keep_subagent, and the app asks them. The same records are the agents in the app's sidebar (agentchats.py),
-which the person also makes, renames, edits and deletes there on the app's own page (`make`, `change`, `drop`)."""
+"proactively delegates tasks" to (code.claude.com/docs/en/sub-agents), and the person makes them (/agents); it offers
+none of its own. Here the model keeps one by calling keep_subagent when they ask for it, and it is kept only on their
+yes to the app's question in the chat. It is never kept in a turn that what it read from outside has steered
+(crossing.steered), so a page cannot plant one. The turn's context lists the kept helpers (`context`). The same
+records are the agents in the app's sidebar (agentchats.py), which the person also makes, renames, edits and deletes
+there on the app's own page (`make`, `change`, `drop`)."""
 from __future__ import annotations
 
 import hashlib
 import json
-import math
 import secrets
 import time
-from collections import Counter
-from datetime import datetime
 from pathlib import Path
 
-from . import chatlog, crossing, i18n
+from . import crossing, i18n
 from .storage import atomic_write_text
-from .textproc import _focus_tokens, _strip_web_desc
+from .textproc import _strip_web_desc
 
 FILE = "helpers.json"
 NAME = "keep_subagent"
@@ -31,20 +27,13 @@ MOST = 20
 # [own choice] The longest name, and the longest standing instructions (a page or so).
 NAME_MAX = 40
 TASK_MAX = 2000
-# [own choice] A message and two like it within thirty days are a task they keep asking for; a past message is
-# like it at a cosine similarity of NEAR (`_alike`), and a declined offer is not made again for a like message
-# within the same days.
-REPEATS = 3
-DAYS = 30
-NEAR = 0.5
-# [own choice] The words of a past message the note quotes, and of a kept helper's task the list shows.
-QUOTE_MAX = 80
+# [own choice] The words of a kept helper's task the list shows.
 TASK_SHOWN = 160
 
 TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
-        "Keep a helper for a kind of task they ask for again and again, so a later subagent call by its name works "
+        "Keep a helper for a kind of task when they ask you to keep one, so a later subagent call by its name works "
         "to the same instructions; or forget one. To keep one the app asks them in this chat itself, so your words "
         "do not ask it too."),
     "parameters": {"type": "object", "properties": {
@@ -62,10 +51,9 @@ def _path(runtime: Path) -> Path:
 
 
 def load(runtime: Path) -> dict:
-    """{"kept": [{"id", "name", "task", "reads_only", "asked", "at", "used"}], "declined": [{"name", "task", "asked",
-    "at"}]}. `asked` is the person's message of the turn it was offered in, "" for one made on the page. A helper kept
-    before helpers had ids is given one from when it was kept and its name, the same at every read until a save keeps
-    it."""
+    """{"kept": [{"id", "name", "task", "reads_only", "asked", "at", "used"}]}. `asked` is the person's message of the
+    turn it was kept in, "" for one made on the page. A helper kept before helpers had ids is given one from when it
+    was kept and its name, the same at every read until a save keeps it."""
     try:
         data = json.loads(_path(runtime).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -74,7 +62,7 @@ def load(runtime: Path) -> dict:
     kept = [h for h in data.get("kept") or [] if isinstance(h, dict) and h.get("name")]
     for helper in kept:
         helper.setdefault("id", hashlib.sha256(f"{helper.get('at')}:{helper['name']}".encode()).hexdigest()[:16])
-    return {"kept": kept, "declined": [d for d in data.get("declined") or [] if isinstance(d, dict)]}
+    return {"kept": kept}
 
 
 def _save(runtime: Path, data: dict) -> None:
@@ -152,55 +140,14 @@ def drop(runtime: Path, ident: str) -> None:
     _save(runtime, {**data, "kept": [h for h in data["kept"] if h["id"] != ident]})
 
 
-def _alike(said: str, texts: list[str], lang: str) -> list[int]:
-    """The indexes of the texts like `said`: the cosine similarity of their TF-IDF vectors is NEAR or more. The
-    terms are the retrieval tokens (textproc._focus_tokens), each counted once; the IDF is taken over `said` and the
-    texts and smoothed as scikit-learn's TfidfVectorizer smooths it, ln((1 + n) / (1 + df)) + 1, so a term in
-    every message still counts and a few messages give a usable measure."""
-    docs = [_focus_tokens(text, lang) for text in [said, *texts]]
-    if not docs[0]:
-        return []
-    df = Counter(token for doc in docs for token in doc)
-    weight = {token: (math.log((1 + len(docs)) / (1 + d)) + 1) ** 2 for token, d in df.items()}
-    norms = [math.sqrt(sum(weight[t] for t in doc)) for doc in docs]
-    return [n for n, doc in enumerate(docs[1:]) if doc
-            and sum(weight[t] for t in docs[0] & doc) >= NEAR * norms[0] * norms[n + 1]]
-
-
-def repeated(log: chatlog.ChatLog, runtime: Path, said: str, now: float, lang: str) -> list[dict]:
-    """Their messages of the last DAYS days like `said`, newest first, when there are REPEATS - 1 or more and no helper
-    kept or declined in that time is for a like task; else none."""
-    since = now - DAYS * 86400
-    rows = [{"t": t, "text": text} for t, text in log.db.read(
-        "SELECT t, text FROM chatlog WHERE self = 0 AND gone = 0 AND t >= ? ORDER BY t DESC", (since,))
-        if str(text).strip() and str(text).strip() != said.strip()]
-    data = load(runtime)
-    # Each kept or declined helper with the message it was offered on: the person's words, as these are.
-    covered = [str(h.get("asked") or "") for h in data["kept"]] + [
-        str(d.get("asked") or "") for d in data["declined"] if float(d.get("at") or 0) >= since]
-    if _alike(said, covered, lang):
-        return []
-    like = [rows[n] for n in _alike(said, [r["text"] for r in rows], lang)]
-    return like if len(like) >= REPEATS - 1 else []
-
-
-def context(log: chatlog.ChatLog, runtime: Path, said: str, now: float, lang: str) -> str:
-    """The turn's note of the kept helpers, and of earlier messages like this one (`repeated`)."""
+def context(runtime: Path) -> str:
+    """The turn's note of the kept helpers."""
     kept = load(runtime)["kept"]
-    parts = []
-    if kept:
-        parts.append("<kept_helpers>\nHelpers kept for tasks they ask for often; start one with subagent and its "
-                     "name:\n" + "\n".join(f"- {h['name']}: {' '.join(str(h['task']).split())[:TASK_SHOWN]}"
-                                         for h in kept) + "\n</kept_helpers>")
-    like = repeated(log, runtime, said, now, lang) if said.strip() else []
-    if like:
-        quoted = "; ".join(f"{datetime.fromtimestamp(r['t']).strftime('%m-%d')} "
-                           f"\"{' '.join(r['text'].split())[:QUOTE_MAX]}\"" for r in like[:REPEATS])
-        parts.append(f"<asked_before>\nTheir earlier messages like this one: {quoted}. If it is one task they keep "
-                     f"asking for, then once this one is done, call {NAME} in this reply to offer a helper kept for "
-                     f"it, with standing instructions for any such request; the app asks them, so do not ask in "
-                     f"words.\n</asked_before>")
-    return "\n\n".join(parts) + ("\n\n" if parts else "")
+    if not kept:
+        return ""
+    return ("<kept_helpers>\nHelpers they keep for kinds of task; start one with subagent and its name:\n"
+            + "\n".join(f"- {h['name']}: {' '.join(str(h['task']).split())[:TASK_SHOWN]}" for h in kept)
+            + "\n</kept_helpers>\n\n")
 
 
 def _card(name: str, task: str) -> dict:
@@ -236,9 +183,7 @@ async def use(agent, args: dict, lookups) -> str:
     now, asked = time.time(), " ".join(_strip_web_desc(lookups.said).split())
     data = load(runtime)
     if yes is not True:
-        data["declined"] = [*data["declined"], {"name": name, "task": task, "asked": asked, "at": now}][-MOST:]
-        _save(runtime, data)
-        return "(not kept: they said no; it is not offered again for a like task this month)"
+        return "(not kept: they said no)"
     # Kept again under its name, it keeps its id and its place, and with them its chat in the sidebar (agentchats.py).
     same = next((h for h in data["kept"] if _key(h["name"]) == _key(name)), None)
     kept = [h for h in data["kept"] if h is not same]

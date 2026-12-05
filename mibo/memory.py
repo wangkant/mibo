@@ -454,6 +454,24 @@ class Memory:
                           or any(" ".join(t.split()) in line_set for t in text.split("\n")))
         return {"lines": lines, "unsaid": True}
 
+    def _forget_kept(self, conv: str, query: str) -> str:
+        """A forget the memory tool read in their own words in the chat `conv`: the kept facts and plans `query`
+        names, at once, their chats left as they are, as ChatGPT's memory deletes a memory on request (Memory FAQ).
+        What the model reads of it."""
+        store = self.person_store
+        hit = person.forget_hit([query], [query])
+        if not any(hit(r["text"]) or hit(str(r.get("said") or "")) for r in store.facts(active=False) + store.plans()):
+            said, _chats = self._said_where(conv, hit)
+            if said:
+                return (f"(nothing kept matches those words; their chats hold them in {said} sentence(s). If they "
+                        "want those gone, forget again with chats, which asks them first)")
+            return ("(nothing kept or said matches those words. If they meant something said in other words, forget "
+                    "it by the words it was said in; else say plainly that nothing was found)")
+        gone, _lines = self._forget_everywhere(conv, [query], [query], time.time(), chats=False)
+        named = json.dumps([personview.shown(r) for r in gone][:FORGET_NAMED], ensure_ascii=False)
+        return (f"(forgotten: {len(gone)} kept item(s) {named}; their chats keep their own words. Tell them it is done "
+                "without saying the forgotten words again)")
+
     async def _forget_asked(self, conv: str, query: str, conversation: str) -> str:
         """A forget the memory tool was asked for in the chat `conv` (its page id `conversation`): of the thing
         `query` names in their words, or of everything kept for "*". What it would take from the kept items and every
