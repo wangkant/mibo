@@ -484,6 +484,7 @@
     "timeout": "未能及時回覆。",
     "timedOutDone": "未能及時回覆，以下為已完成的操作。",
     "unfinishedDone": "回覆未能完成，以下為已完成的操作。",
+    "modelFailed": "模型未能回覆。請稍後重新傳送。",
     "copy": "複製",
     "copied": "已複製",
     "picture": "來自 {name} 的圖片",

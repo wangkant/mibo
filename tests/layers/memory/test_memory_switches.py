@@ -1,18 +1,25 @@
 """Settings › 记忆's switches for what a reply reads, as ChatGPT has them ("Reference saved memories" and "Reference
 chat history"): with 参考以前的聊天 off no past-chat search is offered and no past line is brought; with
 使用已保存的记忆 off no reply and no profile rewrite reads a kept fact, and the memory tool is not offered; turning
-either off deletes nothing; a person.json from before the second switch takes it from the first. A 无痕对话 reads
-nothing kept through the memory tool."""
+either off deletes nothing; a person.json from before the second switch takes it from the first. With health details
+off, nothing the model files as health is kept, a plan neither. A 无痕对话 reads nothing kept through the memory
+tool."""
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pytest
-from harness.model import call, fail, say
+from harness.model import call, fail, say, text
 from harness.turn import run_turn
 
 from mibo import loop, memtool, pastchats, person, profile
+
+
+def _ahead(days: int) -> str:
+    """The day `days` from today, YYYY-MM-DD."""
+    return time.strftime("%Y-%m-%d", time.localtime(time.time() + days * 86400))
 
 
 def _sent(done) -> tuple[list[str], str]:
@@ -49,6 +56,25 @@ def test_with_memory_off_no_reply_and_no_profile_rewrite_reads_a_kept_fact(app):
     assert [f["text"] for f in app.get("/api/person").json()["facts"]] == ["对花生过敏"]
     app.post("/api/person/settings", {"on": True})
     assert profile._owner_notes(runtime) == ["对花生过敏"]
+
+
+def test_with_health_details_off_what_the_judge_files_as_health_is_kept_nowhere_a_plan_too(app):
+    assert app.post("/api/person/settings", {"health": False}).json()["settings"]["health"] is False
+    # The judge files the item as a fold files their lines: a health detail, then a health plan beside a plain one.
+    app.model.script(text(json.dumps({"facts": [{"op": "add", "kind": "health", "text": "对花生过敏",  # copy: voice
+                                                 "quote": "对花生过敏", "from": ["L1"]}]}, ensure_ascii=False)),  # copy: voice
+                     text(json.dumps({"plans": [
+                         {"op": "add", "kind": "health", "text": "下周二去医院复查", "due": _ahead(4),  # copy: voice
+                          "quote": "下周二去医院复查", "from": ["L1"]},  # copy: voice
+                         {"op": "add", "text": "周六和朋友去爬山", "due": _ahead(7), "quote": "周六和朋友去爬山",  # copy: voice
+                          "from": ["L2"]}]}, ensure_ascii=False)), purpose="fold")
+    added = app.post("/api/person/add", {"text": "对花生过敏"})  # copy: voice
+    # Not kept as typed either, as an item the judge did not file would be.
+    assert added.status_code == 400 and added.json()["error"] == "memory_health_off"
+    pasted = app.post("/api/person/import", {"lines": ["下周二去医院复查", "周六和朋友去爬山"]})  # copy: voice
+    assert pasted.status_code == 200 and pasted.json()["imported"] == 1
+    store = app.workspace.character.agent.person_store
+    assert store.facts() == [] and [p["text"] for p in store.plans()] == ["周六和朋友去爬山"]  # copy: voice
 
 
 def test_a_temporary_chat_reads_nothing_kept_through_the_memory_tool(app):

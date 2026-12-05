@@ -16,7 +16,7 @@ def workspace(tmp_path, monkeypatch):
     value.close()
 
 
-def test_a_memory_answer_is_marked_and_a_forget_marks_the_words_on_the_page(workspace, monkeypatch):
+def test_a_forget_marks_the_words_on_the_page_and_keeps_the_rest(workspace, monkeypatch):
     settingsfile.write(workspace.home, {"LLM_API_KEY": "key", "PERSONA_NAME": "Mira", "AGENT_LANG": "en"})
     answers = {"my sister lives in Denver. The weather is fine": ["nice city"],
                "Mira, what do you remember": ["Here's what I remember:", "About you: your sister lives in Denver"],
@@ -32,9 +32,7 @@ def test_a_memory_answer_is_marked_and_a_forget_marks_the_words_on_the_page(work
     monkeypatch.setattr(workspace.character, "reply", reply)
     import asyncio
     assert "command" not in asyncio.run(workspace.chat("my sister lives in Denver. The weather is fine"))["messages"][-1]
-    recall = asyncio.run(workspace.chat("Mira, what do you remember"))
-    said = [m for m in recall["messages"] if m["role"] == "assistant"]
-    assert [m.get("command") for m in said] == ["recall", "recall"]
+    asyncio.run(workspace.chat("Mira, what do you remember"))
     # Nothing was forgotten: nothing changes on the page.
     kept = asyncio.run(workspace.chat("Mira, forget Paris"))
     assert "forgotLines" not in kept

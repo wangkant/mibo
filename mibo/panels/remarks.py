@@ -1,5 +1,5 @@
 """The remarks panel: the character now and then says a line of its own about
-what its person is doing ("Coding again? Hope the bugs behave today.").
+what its person is doing.
 
 The lifespan starts `app.state.remarks.loop()`: every EVERY_S it reads what is
 in front (`activity.sense`, on this computer only) and, when `remarks.Pace`

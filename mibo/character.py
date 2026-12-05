@@ -219,13 +219,13 @@ class Character:
         payload = payload or {}
         async with agent.locks[key]:
             if action == "add":
-                refused, _kept = agent._person_keep(key, text, agent.chat_lang, "page")
+                refused, _kept = await agent._person_keep(key, [text], "page")
                 if refused:
                     raise ValueError(f"memory_{refused}")
             elif action == "settings":
                 agent._person_settings(payload.get("on"), payload.get("health"), payload.get("chats"))
             elif action == "import":
-                extra["imported"] = agent._person_import(payload["lines"], key)
+                extra["imported"] = (await agent._person_keep(key, list(payload["lines"]), "import"))[1]
             elif action in ("forget", "forget_chats"):
                 scrub = agent._person_forget(key, item, chats=action == "forget_chats")
                 if scrub is None:

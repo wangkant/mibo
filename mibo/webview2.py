@@ -6,11 +6,19 @@ import contextlib
 import functools
 import json
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
-# A DevTools call to the page: how long it may take.
+from .web.tabs import PageClosed
+
+# A DevTools call to the page: how long it may take, a page still being made waited for within it.
 CDP_S = 20.0
+# What a `core_of` gives for a page whose WebView2 is still being made: a call waits for it (call_devtools).
+MAKING = object()
+# How long a call waiting for that page waits before each look again, in seconds: Playwright's waits between the
+# tries of an action (server/dom.ts, _retryAction: 0, 20, 100, 100, then 500 ms).
+MAKING_WAITS = (0.0, 0.02, 0.1, 0.1, 0.5)
 # Every view on the pane's folder runs with Playwright's own switches for pages not in front, so a page out of sight
 # keeps its timers and drawing (the views of one folder share one browser and must ask alike).
 BROWSER_ARGS = ("--disable-background-timer-throttling --disable-renderer-backgrounding "
@@ -95,25 +103,43 @@ def _devtools(core, method: str, params: dict, box: dict, done: threading.Event,
     call.ContinueWith(Action[Task[String]](finished))
 
 
+def _start(core_of: Callable, method: str, params: dict, session: str, box: dict, done: threading.Event) -> None:
+    """On the form's thread: the call started in the page `core_of()` gives, or what stands in its way kept as
+    box["page"] (None for a page gone, MAKING for one still being made)."""
+    core = core_of()
+    if core is None or core is MAKING:
+        box["page"] = core
+        done.set()
+        return
+    if core.IsSuspended:
+        core.Resume()
+    _devtools(core, method, params, box, done, session)
+
+
 def call_devtools(ui: Callable, core_of: Callable, method: str, params: dict, timeout: float,
                   session: str = "") -> dict:
     """`method` sent to the page `core_of()` gives (on the form's thread), from a thread other than the
-    form's; a suspended page is resumed first. Raises RuntimeError with the page's own reason."""
-    box: dict = {}
-    done = threading.Event()
-
-    def start() -> None:
-        core = core_of()
-        if core is None:
-            box["error"] = "the page is closed"
-            done.set()
-            return
-        if core.IsSuspended:
-            core.Resume()
-        _devtools(core, method, params, box, done, session)
-    ui(start)
-    if not done.wait(timeout):
-        raise RuntimeError(f"Timed out: {method}")
+    form's; a suspended page is resumed first. A page still being made (MAKING) is waited for within `timeout`, as
+    Playwright and Puppeteer wait for a page's target to be attached and ready before they call it (their newPage
+    answers only then); a page gone (None) raises PageClosed at once, as a call on a closed page rejects with their
+    TargetClosedError and TargetCloseError. Raises RuntimeError with the page's own reason, or when the time is up."""
+    until = time.monotonic() + timeout
+    tries = 0
+    while True:
+        box: dict = {}
+        done = threading.Event()
+        ui(functools.partial(_start, core_of, method, params, session, box, done))
+        if not done.wait(max(0.0, until - time.monotonic())):
+            raise RuntimeError(f"Timed out: {method}")
+        if "page" not in box:
+            break
+        if box["page"] is None:
+            raise PageClosed("the page is closed")
+        left = until - time.monotonic()
+        if left <= 0:
+            raise RuntimeError(f"Timed out: {method}: the page did not come up")
+        time.sleep(min(MAKING_WAITS[min(tries, len(MAKING_WAITS) - 1)], left))
+        tries += 1
     if "error" in box:
         raise RuntimeError(box["error"])
     return box["result"]

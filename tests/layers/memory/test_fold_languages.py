@@ -1,18 +1,22 @@
 """The fold (consolidate.py) in the person's own language: what they said about themselves is kept in their words
-whichever of the ten chat languages they write in, the language is the one most of their letters are in (a kaomoji,
-a word or a title in another script, or a pasted error message does not change it), a language outside the ten is
-taken for none of them, the request teaches no other language, a harmless rewording of their line is kept and a
-fact with a word they never said is not, and an answer that comes back in another language is asked for once more
-in theirs, within the day's calls, without losing a true fact. A conversation goes through the page; the fold runs
-on the app's own trigger once enough lines of theirs are in."""
+whichever language they write in, as the request asks for the language of their lines (mem0's fact extraction); its
+examples are in the chat's language from Settings and no other, never chosen by counting their words; a harmless
+rewording of their line is kept and a fact with a word they never said is not, and an answer that comes back not in
+the words of their lines (in another language, say) is asked for once more, within the day's calls, without losing a
+true fact. A conversation goes through the page; the fold runs on the app's own trigger once enough lines of theirs
+are in."""
 from __future__ import annotations
 
+import functools
 import json
 import re
 import time
+from datetime import date, timedelta
 
 import pytest
+from harness.app import App
 from harness.model import say, text
+from harness.turn import run_turn
 
 from mibo import consolidate
 
@@ -66,7 +70,8 @@ def test_an_english_speaker_has_their_facts_kept_in_english_and_a_rewording_of_t
         # Their words in other forms ("plays" for "play", "weekends" for "weekend").
         {"op": "add", "kind": "like", "slot": "badminton", "text": "Plays badminton on weekends",
          "quote": "I play badminton for two hours every weekend", "from": ["L3"]}],
-        plans=[{"op": "add", "text": "Flying to Denver for sister's wedding", "when": "Next Friday",
+        plans=[{"op": "add", "text": "Flying to Denver for sister's wedding",
+                "due": (date.today() + timedelta(days=8)).isoformat(),
                 "quote": "I'm flying to Denver for my sister's wedding", "from": ["L5"]}]))
     assert sorted(f["text"] for f in facts) == ["Lives in Boston with partner Sam", "Plays badminton on weekends"]
     assert [p["text"] for p in app.get("/api/person").json()["plans"]] == ["Flying to Denver for sister's wedding"]
@@ -74,15 +79,25 @@ def test_an_english_speaker_has_their_facts_kept_in_english_and_a_rewording_of_t
     assert not CJK.search(app.model.asked("fold")[0]["body"]["messages"][0]["content"])
 
 
-def test_a_japanese_speaker_has_their_facts_kept_in_japanese_from_japanese_examples(app, turn, monkeypatch):
-    facts = _talk(app, turn, monkeypatch, JA, _fold([
+@pytest.fixture
+def japanese(app, model, monkeypatch):
+    """The app with Japanese as the chat's language (Settings)."""
+    monkeypatch.setenv("AGENT_LANG", "ja")
+    app.close()
+    served = App(app.home, model, LLM_MAX_RETRIES="0", AGENT_LANG="ja").open()
+    yield served
+    served.close()
+
+
+def test_a_japanese_speaker_has_their_facts_kept_in_japanese_from_japanese_examples(japanese, monkeypatch):
+    facts = _talk(japanese, functools.partial(run_turn, japanese), monkeypatch, JA, _fold([
         {"op": "add", "kind": "life", "slot": "job", "text": "大阪に住んでいて、看護師をしている",
          "quote": "大阪に住んでて、看護師をしてる", "from": ["L1"]},
         {"op": "add", "kind": "like", "slot": "badminton", "text": "バドミントン、毎週末2時間やる",
          "quote": "毎週末バドミントンを2時間やってる", "from": ["L3"]}]))
     assert {f["text"] for f in facts} == {"大阪に住んでいて、看護師をしている", "バドミントン、毎週末2時間やる"}
     # The examples beside their lines are Japanese.
-    assert KANA.search(_beside(app.model.asked("fold")[0], JA))
+    assert KANA.search(_beside(japanese.model.asked("fold")[0], JA))
 
 
 def test_a_spanish_speaker_has_their_facts_kept_in_spanish(app, turn, monkeypatch):
@@ -96,58 +111,25 @@ def test_a_spanish_speaker_has_their_facts_kept_in_spanish(app, turn, monkeypatc
     assert not CJK.search(app.model.asked("fold")[0]["body"]["messages"][0]["content"])
 
 
-def _examples_of(request: dict, lines: list[str]) -> set[str]:
-    """The chat languages whose examples the fold's request carries beside the person's lines."""
-    beside = _beside(request, lines)
-    return {code for code, ex in consolidate.EXAMPLES.items() if ex[1] in beside or ex[4] in beside}
+def _examples_of(words: str) -> set[str]:
+    """The chat languages whose examples `words` carry."""
+    return {code for code, ex in consolidate.EXAMPLES.items() if ex[1] in words or ex[4] in words}
 
 
-# Two lines in each chat language.
-TEN = {
-    "en": ["I just moved to Leeds for a new job.", "My cat is called Biscuit and she is so lazy."],
-    "zh": ["我刚搬到成都，换了新工作。", "我家猫叫年糕，特别懒。"],
-    "zh-TW": ["我剛搬到台中，換了新工作。", "我家的貓叫年糕，這隻貓真的很懶。"],
-    "ja": ["新しい仕事で福岡に引っ越したばかり。", "うちの猫はモチって名前で、すごく怠け者。"],
-    "ko": ["새 직장 때문에 대구로 이사했어요.", "우리 고양이 이름은 떡이고 엄청 게을러요."],
-    "es": ["Hoy me mudé a Valencia por un trabajo nuevo, estoy muy contenta.",
-           "Mi gata se llama Mora y es muy perezosa, pero la quiero mucho."],
-    "fr": ["Je suis à Lille depuis hier pour un nouveau travail.", "Ma chatte s'appelle Pépite et elle est très paresseuse."],
-    "de": ["Ich bin wegen eines neuen Jobs nach Leipzig gezogen.", "Meine Katze heißt Keks und ist echt faul."],
-    "pt-BR": ["Eu me mudei pra Curitiba por causa de um trabalho novo.", "Minha gata se chama Paçoca e é muito preguiçosa."],
-    "ru": ["Я переехала в Казань ради новой работы.", "Мою кошку зовут Пышка, она очень ленивая."],
-}
+@pytest.mark.parametrize("code", list(consolidate.EXAMPLES))
+def test_the_folds_examples_are_in_the_chats_language_and_in_no_other(code):
+    assert _examples_of(consolidate._person_prompt(code)) == {code}
 
 
-@pytest.mark.parametrize("code", list(TEN))
-def test_the_folds_examples_are_in_the_language_each_person_writes_and_in_no_other(app, turn, monkeypatch, code):
-    _talk(app, turn, monkeypatch, TEN[code], _fold([]))
-    assert _examples_of(app.model.asked("fold")[0], TEN[code]) == {code}
-
-
-# Lines whose language one sign or word in another script, a pasted message or a close neighbour could mislead,
-# and the examples their fold must carry.
-MIXED = {
-    "a kaomoji from an English speaker": (["I just moved to Leeds for a new job.", r"Work is fine I guess ¯\_(ツ)_/¯",
-                                           "My cat is called Biscuit and she is so lazy."], "en"),
-    "a kaomoji from a Chinese speaker": (["我刚搬到成都，换了新工作。", r"工作还行吧 ¯\_(ツ)_/¯", "我家猫叫年糕，特别懒。"], "zh"),
-    "one Chinese word in English": (["We had 饺子 for dinner, my mom made them.", "I just moved to Leeds for a new job."], "en"),
-    "an anime title in English": (["I love the anime 鬼滅の刃, I watched it twice.",
-                                   "My cat is called Biscuit and she is so lazy."], "en"),
-    "an English error pasted by a Chinese speaker": (
-        ["帮我看看这个报错是怎么回事", "TypeError: Cannot read properties of undefined (reading 'map') at App.render (App.js:12:5)",
-         "我刚学React两个月"], "zh"),
-    "Japanese mostly in kanji": (["東京都内の総合病院で看護師として勤務中。", "来月大阪本社へ転勤予定です。"], "ja"),
-    "Portuguese beside Spanish": (["Hoje eu trabalho de casa, mas amanhã vou ao escritório.",
-                                   "Minha irmã mora em Lisboa com o marido."], "pt-BR"),
-    "Traditional beside Simplified": (["我剛搬到台中，換了新工作。", "週末都在練習鋼琴，老師說我進步很多。"], "zh-TW"),
-}
-
-
-@pytest.mark.parametrize("case", list(MIXED))
-def test_the_language_is_the_one_most_of_their_letters_are_in(app, turn, monkeypatch, case):
-    lines, code = MIXED[case]
-    _talk(app, turn, monkeypatch, lines, _fold([]))
-    assert _examples_of(app.model.asked("fold")[0], lines) == {code}
+def test_lines_in_another_language_than_the_chats_are_asked_for_in_theirs(app, turn, monkeypatch):
+    # The chat's language is English; their lines are Japanese.
+    facts = _talk(app, turn, monkeypatch, JA, _fold([
+        {"op": "add", "kind": "life", "slot": "job", "text": "大阪に住んでいて、看護師をしている",
+         "quote": "大阪に住んでて、看護師をしてる", "from": ["L1"]}]))
+    asked = app.model.asked("fold")[0]["body"]["messages"][0]["content"]
+    assert _examples_of(_beside(app.model.asked("fold")[0], JA)) == {"en"}
+    assert "in the language of their lines" in asked
+    assert [f["text"] for f in facts] == ["大阪に住んでいて、看護師をしている"]
 
 
 # A language outside the ten: two lines of it, a fact in it and the words of the first line it quotes.
@@ -169,12 +151,12 @@ OUTSIDE = {
 
 
 @pytest.mark.parametrize("language", list(OUTSIDE))
-def test_a_language_outside_the_ten_is_taken_for_none_of_them_and_kept_in_their_words(app, turn, monkeypatch, language):
+def test_a_language_outside_the_ten_is_kept_in_their_words(app, turn, monkeypatch, language):
     lines, fact, quote = OUTSIDE[language]
     facts = _talk(app, turn, monkeypatch, lines, _fold([
         {"op": "add", "kind": "life", "slot": "job", "text": fact, "quote": quote, "from": ["L1"]}]))
-    # The neutral examples and no other language's; their fact is kept as written, with no second ask.
-    assert _examples_of(app.model.asked("fold")[0], lines) == {"en"}
+    # The chat's examples and no other language's; their fact is kept as written, with no second ask.
+    assert _examples_of(_beside(app.model.asked("fold")[0], lines)) == {"en"}
     assert [f["text"] for f in facts] == [fact] and len(app.model.asked("fold")) == 1
 
 
@@ -197,7 +179,9 @@ TABLE = [  # text, the words of the line it quotes, kept
 def test_a_rewording_of_their_line_is_kept_and_a_fact_with_a_word_they_never_said_is_not(app, turn, monkeypatch):
     facts = _talk(app, turn, monkeypatch, SAID, _fold([
         {"op": "add", "kind": "other", "slot": f"fact{n}", "text": fact, "quote": quote, "from": ["L1"]}
-        for n, (fact, quote, _kept) in enumerate(TABLE)]))
+        for n, (fact, quote, _kept) in enumerate(TABLE)]),
+        # Asked once more for those not in their words, it keeps them back.
+        _fold([]))
     assert sorted(f["text"] for f in facts) == sorted(fact for fact, _quote, kept in TABLE if kept)
 
 
@@ -230,15 +214,9 @@ IN_ENGLISH = {"op": "add", "kind": "life", "slot": "job", "text": "Frontend engi
               "quote": SHOPEE[0], "from": ["L1"]}
 
 
-@pytest.mark.parametrize("again, kept", [
-    # Asked again, it comes back in words their line does not hold: the true fact stays.
-    ("在Shopee做前端工程师", "Frontend engineer at Shopee"),
-    # Asked again, it comes back in words their line holds: that one is kept, and only it.
-    ("在Shopee上班，做frontend engineer", "在Shopee上班，做frontend engineer"),
-])
-def test_a_fact_asked_again_in_their_language_never_loses_the_true_one(app, turn, monkeypatch, again, kept):
-    facts = _talk(app, turn, monkeypatch, SHOPEE, _fold([IN_ENGLISH]), _fold([dict(IN_ENGLISH, text=again)]))
-    assert [f["text"] for f in facts] == [kept] and len(app.model.asked("fold")) == 2
+def test_a_fact_in_the_words_of_their_line_is_kept_whatever_language_most_of_it_is_in(app, turn, monkeypatch):
+    facts = _talk(app, turn, monkeypatch, SHOPEE, _fold([IN_ENGLISH]))
+    assert [f["text"] for f in facts] == ["Frontend engineer at Shopee"] and len(app.model.asked("fold")) == 1
 
 
 @pytest.fixture

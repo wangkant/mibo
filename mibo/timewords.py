@@ -13,8 +13,6 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta, tzinfo
 from typing import NamedTuple
 
-from .ranking import day_label
-
 Range = tuple[float, float]
 
 _CJK_NUM = {"一": 1, "二": 2, "两": 2, "兩": 2, "三": 3, "四": 4, "五": 5,
@@ -248,7 +246,7 @@ _RULES: dict[str, list[tuple[str, str]]] = {
     ],
 }
 
-#: Compiled per language; the keys are chatlangs.SPECS's.
+#: Compiled per language; the keys are chatlangs.CODES.
 TABLE: dict[str, list[tuple[re.Pattern, str]]] = {
     lang: [(re.compile(p, re.IGNORECASE), kind) for p, kind in rules]
     for lang, rules in _RULES.items()}
@@ -354,16 +352,6 @@ def resolve(text: str, now: float, tz: tzinfo | None = None,
     now_dt = datetime.fromtimestamp(now, tz)
     span = _first_hit(text, TABLE, langs, lambda lang, kind, m: _range(kind, m, lang, now_dt))
     return (span[0].timestamp(), span[1].timestamp()) if span else None
-
-
-def phrase(span: Range, lang: str = "en", tz: tzinfo | None = None) -> str:
-    """The range in the prompt's internal English: "Mon 3 Nov" or
-    "Mon 3 Nov to Sun 9 Nov"."""
-    start, end = span
-    last = max(start, end - 1)
-    if day_label(start, tz) == day_label(last, tz):
-        return day_label(start, tz)
-    return f"{day_label(start, tz)} to {day_label(last, tz)}"
 
 
 # ---- the days ahead: when a plan is due ----------------------------------------

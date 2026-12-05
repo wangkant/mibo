@@ -1,138 +1,85 @@
-/* What a reply's turn made or changed (madefiles.js): a quiet chip for each file under the reply, and the panel that
-   shows one beside the chat. Where the chat is wide the panel is a column of its own and the conversation narrows
-   beside it; where it is narrow the panel lies over it. The panel's body scrolls with plain borders: a mask on a
-   scroller has the browser draw it anew at every scroll position (chat.css). */
-.made-chips {
+/* What a reply's turn made or changed (madefiles.js): a card for each file under the reply, and what the panel beside
+   the chat shows of one (replypanel.css holds the panel). The card is Claude.ai's for a file or an artifact under a
+   message: across the reply's width, an icon block on the left, the name and under it the type and size. Its edge,
+   corners and press are the browser card's (activity.css), so the cards under a reply are of one family.
+   [own choice] Sizes: 64px high with a 44px block, where the chip it replaces was 26px. */
+.made-files {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-direction: column;
+  gap: var(--pa-s2);
   margin-top: var(--pa-s3);
-  font-size: var(--pa-fs-xs);
 }
-.made-chips[hidden] {
+.made-files[hidden] {
   display: none;
 }
-.made-chip {
-  display: inline-flex;
+.made-card {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  height: 26px;
-  padding: 0 10px 0 8px;
+  gap: var(--pa-s3);
+  width: 100%;
+  min-height: 64px;
+  padding: 9px 16px 9px 9px;
   border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-pill);
+  border-radius: var(--pa-r-md);
   background: var(--pa-surface);
-  color: var(--pa-muted);
+  color: var(--pa-text);
   font: inherit;
+  text-align: left;
   cursor: pointer;
   transition: background var(--pa-t-fast), border-color var(--pa-t-fast);
 }
-.made-chip:hover {
+.made-card:hover {
   border-color: var(--pa-line-strong);
   background: var(--pa-hover);
 }
-.made-chip:focus-visible {
+.made-card:focus-visible {
   outline: var(--pa-focus);
   outline-offset: 2px;
 }
-.made-chip[aria-expanded="true"] {
+/* The file the panel shows. */
+.made-card[aria-expanded="true"] {
   border-color: var(--pa-line-strong);
-  color: var(--pa-ink);
+  background: var(--pa-sunken);
 }
-.made-chip-icon.i {
-  width: 14px;
-  height: 14px;
-  color: var(--pa-faint);
-}
-.made-chip-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---- The panel: the chat view's own, at its right edge. */
-.chat {
-  --made-w: clamp(320px, 40%, 560px);
-}
-.chat.made-open {
-  padding-right: var(--made-w);
-}
-.made-panel {
-  position: absolute;
-  z-index: 4;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: var(--made-w);
-  display: flex;
-  flex-direction: column;
-  border-left: 1px solid var(--pa-line);
-  background: var(--pa-surface);
-  color: var(--pa-text);
-  font-size: var(--pa-fs-md);
-  line-height: 1.6;
-}
-.made-panel[hidden] {
-  display: none;
-}
-.made-head {
+.made-card-icon {
+  display: grid;
   flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--pa-s2);
-  padding: 12px 12px 12px 20px;
-  border-bottom: 1px solid var(--pa-line);
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--pa-line);
+  border-radius: var(--pa-r-sm);
+  background: var(--pa-sunken);
+  color: var(--pa-muted);
 }
-.made-title {
+.made-card-icon .i {
+  width: 22px;
+  height: 22px;
+}
+.made-card-text {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
 }
-.made-name {
-  margin: 0;
+.made-card-name {
   overflow: hidden;
   color: var(--pa-ink);
   font-size: var(--pa-fs-md);
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.made-meta {
-  margin: 0;
+.made-card-about {
   color: var(--pa-faint);
   font-size: var(--pa-fs-xs);
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
 }
-.made-close {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: var(--pa-r-sm);
-  background: transparent;
-  color: var(--pa-muted);
-  cursor: pointer;
-  transition: background var(--pa-t-fast), color var(--pa-t-fast);
-}
-.made-close:hover {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
-}
-.made-close:focus-visible {
-  outline: var(--pa-focus);
-  outline-offset: 2px;
-}
-.made-close .i {
-  width: 16px;
-  height: 16px;
-}
-.made-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--pa-s4) 20px;
-}
+
+/* ---- In the panel: the file's text, its picture, or a line saying it cannot be shown, and the presses' words. */
 .made-text {
   margin: 0;
   color: var(--pa-text);
@@ -159,18 +106,6 @@
   margin-top: var(--pa-s3);
   color: var(--pa-faint);
 }
-.made-actions {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--pa-s2);
-  padding: 12px 20px;
-  border-top: 1px solid var(--pa-line);
-}
-.made-actions[hidden] {
-  display: none;
-}
 .made-act {
   display: inline-flex;
   align-items: center;
@@ -182,17 +117,4 @@
 }
 .made-told:empty {
   display: none;
-}
-
-/* A chat too narrow for both: the panel lies over the conversation [own choice: under 800px, where the panel at its
-   narrowest would leave the conversation less than 480px]. */
-@container chat (max-width: 799px) {
-  .chat.made-open {
-    padding-right: 0;
-  }
-  .made-panel {
-    left: 0;
-    width: auto;
-    border-left: 0;
-  }
 }

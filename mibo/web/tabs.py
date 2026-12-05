@@ -23,7 +23,8 @@ runs them on a thread of its own.
 - `scroll(screens)` moves the page down that many screens, as a wheel does.
 - `close()` closes the tab.
 
-No tab reads cookies or storage out, and none opens a debugging port.
+A call on a tab whose page is gone raises PageClosed; one whose page is still being made waits for it within the
+call's own time (webview2.call_devtools). No tab reads cookies or storage out, and none opens a debugging port.
 """
 from __future__ import annotations
 
@@ -45,6 +46,12 @@ AUTO_ATTACH = {"autoAttach": True, "waitForDebuggerOnStart": False, "flatten": T
 
 class TabError(Exception):
     """A navigation the browser itself failed; the message is the browser's reason."""
+
+
+class PageClosed(RuntimeError):
+    """The tab's page is gone: the tab was closed (by the person, or by its page's own window.close()) or its page
+    could not start. Apart from a call that failed or timed out, as Playwright's TargetClosedError and Puppeteer's
+    TargetCloseError are; a RuntimeError still, so code that takes any failed call as one goes on as before."""
 
 
 @dataclass

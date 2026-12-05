@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import threading
 import time
 import webbrowser
@@ -45,7 +46,9 @@ from .paneop import OperatedPane
 from .paneplace import PlacedPane
 from .panereading import TICK_MS, ReadingPane
 from .storage import atomic_write_text
-from .webview2 import make_view, seal
+from .webview2 import MAKING, make_view, seal
+
+logger = logging.getLogger("mibo.browser")
 
 # The page's own canvas (app.css), shown before the site draws: light, dark.
 CANVAS = ("#fcfcfd", "#202022")
@@ -252,12 +255,15 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
         return found
 
     def front(self, ident: int) -> bool:
-        """Tab `ident` comes to the front, the pane shown; False when there is no such tab."""
+        """Tab `ident` comes to the front, the pane shown (out of quiet, as for a link from the app), wherever the
+        tab was and whether or not its page has come up yet; False when there is no such tab."""
         done: list = []
 
         def bring() -> None:
             tab = next((t for t in self._tabs if t.id == ident), None)
             if tab is not None:
+                if self._quieted:
+                    self._quiet(False)
                 self._switch(tab)
                 if self._hidden:
                     self._do("return")
@@ -405,9 +411,11 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
 
     def _close_tab(self, tab: _Tab) -> None:
         """A tab closes (its ×, Ctrl+W, or the page's own window.close()): its address can come back with
-        Ctrl+Shift+T, unless it was private or a sign-in or payment page. The tab that opened it, else the one
-        beside it, comes to the front; the last tab closes the pane."""
-        if len(self._tabs) == 1:
+        Ctrl+Shift+T, unless it was private or a sign-in or payment page. Closing the tab in front, the tab that
+        opened it, else the one beside it, comes to the front, and the last tab closes the pane; a tab out of sight
+        that closes (the character's, whose page could not start or closed itself) brings none up."""
+        front = tab is self._tab
+        if front and len(self._tabs) == 1:
             self._send(self._shut())
             return
         url = str(tab.core.Source) if tab.core is not None else ""
@@ -415,12 +423,12 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
             self._closed.append(url)
             del self._closed[:-CLOSED_KEPT]
         at = self._tabs.index(tab)
-        if tab is self._tab:
+        if front:
             self._send(self._finish())
             self._tab = None
         self._tabs.remove(tab)
         self._drop(tab)
-        if self._tab is None:
+        if front:
             self._switch(tab.opener if tab.opener in self._tabs else self._tabs[min(at, len(self._tabs) - 1)])
         else:
             self.tell(self._strip())
@@ -469,7 +477,11 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
         if tab is None:
             return
         if not args.IsSuccess:
-            # No view for it: the tab goes, and a popup waiting on it is let go.
+            # No view for it: the tab goes (a call waiting on its page hears it is closed), and a popup waiting on it
+            # is let go. The reason by its kind and code alone: its message may name the profile's folder.
+            fault = args.InitializationException
+            logger.warning("[Browser] a tab's page could not start (%s 0x%08X)", fault.GetType().Name,
+                           fault.HResult & 0xFFFFFFFF)
             self._close_tab(tab)
             return
         core = sender.CoreWebView2
@@ -589,25 +601,27 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
 
     def _new_window(self, sender, args) -> None:
         """A site's new tab or popup, only from the person's click: a tab of its own in front, whose page the site
-        keeps hold of (the WebView is made, then handed to the site in `_ready`). While the character acts, it
-        opens in the page it acts on instead, so the run stays on the one page its guards watch. A popup the page
-        opens by itself is stopped and named on the strip, which can open it in a tab."""
+        keeps hold of (the WebView is made, then handed to the site in `_ready`). While the character acts, and
+        from a page it works in out of sight (only its own clicks reach that page), it opens in the page it came
+        from instead, so the run stays on the one page its guards watch and nothing comes up by itself. A popup
+        the page opens by itself is stopped and named on the strip, which can open it in a tab."""
         args.Handled = True
         uri = str(args.Uri)
+        opener = self._tab_of(sender)
         if not args.IsUserInitiated:
-            opener = self._tab_of(sender)
             if browsed.web(uri) and self.op is None and opener is not None:
                 self._notice(opener, "popup", url=uri)
             return
         if not (browsed.web(uri) or uri == "about:blank"):
             return
         op = self.op
-        if op is not None and not op.get("held") and not op.get("wait"):
+        if opener.aside or (op is not None and not op.get("held") and not op.get("wait")):
             if browsed.web(uri):
-                self._send(self._finish())
+                if opener is self._tab:
+                    # The page in front is left: its reading ends.
+                    self._send(self._finish())
                 sender.Navigate(uri)
             return
-        opener = self._tab_of(sender)
         tab = self._new_tab(opener.private, opener)
         tab.popup, tab.url = (args, args.GetDeferral()), uri if browsed.web(uri) else ""
         self._switch(tab)
@@ -641,7 +655,14 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
     def _tab_action(self, action: str, ident: int) -> None:
         """The pane's close, the system browser's button, and the tabs': a new one (private or not), one picked or
         closed (`ident`), the next or the one before, the last one closed brought back."""
-        if action == "close":
+        if action == "close" and self._tab is None:
+            # Nothing in front, so no pane to close: the chip's × on the page open last, offered after a restart
+            # (browse.js). The offer goes; the pages the character works in out of sight stay.
+            if self._kept["last"]:
+                self._kept["last"] = {}
+                self._keep()
+            self.tell({"open": False})
+        elif action == "close":
             self._send(self._shut())
         elif action == "system":
             # Read elsewhere from here on: the tab has done its part.
@@ -788,14 +809,16 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
 
     def in_use(self, ident: int = 0):
         """The page of tab `ident` (the one in front with 0) for code that calls it, which keeps it from resting
-        for IDLE_S; None when it is not there. On the form's thread."""
+        for IDLE_S: MAKING while the tab is open and its WebView2 not ready yet (being made, or waiting for the pane
+        to be placed), which webview2.call_devtools waits for; None once the tab is gone (closed, or its page could
+        not start). On the form's thread."""
         tab = next((t for t in self._tabs if t.id == ident), None) if ident else self._tab
         if tab is None:
             return None
         tab.used = time.monotonic()
         if tab.resting:
             self._settle()
-        return tab.core
+        return MAKING if tab.core is None else tab.core
 
     def _settle(self) -> None:
         """Each tab's page as `rests` says: resting, out of sight with little memory and suspended; else shown if it is

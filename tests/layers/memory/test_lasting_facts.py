@@ -12,7 +12,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from mibo import chatlangs, consolidate, dm, person, personview
+from mibo import consolidate, dm, person, personview
 from mibo.agent import Agent
 from mibo.settings import AgentSettings
 
@@ -150,7 +150,7 @@ def test_nothing_is_deleted_by_count(tmp_path: Path) -> None:
     assert len(store.facts()) == 250 and len(store.data["facts"]) == 250
 
 
-def test_past_1000_front_facts_the_least_worth_keeping_moves_to_the_background_and_past_5000_it_leaves_memory(
+async def test_past_1000_front_facts_the_least_worth_keeping_moves_to_the_background_and_past_5000_it_leaves_memory(
         tmp_path: Path) -> None:
     agent = _character(tmp_path)
     store = agent.person_store
@@ -179,10 +179,13 @@ def test_past_1000_front_facts_the_least_worth_keeping_moves_to_the_background_a
                             for n in range(person.KEPT_MAX - len(store.held()))]
     put, _old = store.put_fact("other", "", _words(6000), now)
     assert put["status"] == "active" and len(store.held()) == person.KEPT_MAX
-    refused, kept = agent._person_keep(dm.chat_key(CHAT)[1], "我对芒果过敏", "zh", "page")  # copy: voice
+    # The judge that files a page's items out of reach: kept as they wrote it.
+    async def out_of_reach(*args):
+        return None
+    agent._file_items = out_of_reach
+    refused, kept = await agent._person_keep(dm.chat_key(CHAT)[1], ["我对芒果过敏"], "page")  # copy: voice
     assert refused == "" and kept and len(store.held()) == person.KEPT_MAX
     assert [t["item"]["id"] for t in store.data["trash"] if t["why"] == person.FADED] == ["b00000", "b00001"]
-    assert "full" not in chatlangs.REPLY_KEYS
 
 
 def test_at_1000_facts_a_correction_of_another_kind_takes_the_place_of_the_fact_it_revises(tmp_path: Path) -> None:

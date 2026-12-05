@@ -3,9 +3,10 @@ leave the tab in front as it was and answer with what changed and what went out;
 before it goes; an upload gives a page only a file they named or a tool found; going to another site is free
 unless the address carries words read on a page; a click waits for a control as Playwright's actionability does;
 a link to a part of the same page leaves later steps their refs; the answer carries the page as the steps left it;
-and work asked for in the browser comes with the page in front. The pages are a stand-in site in headless Chromium
-behind the stand-in pane (harness/pane.py); the model and the reviewer are scripted, and refs come from a look of
-the same page before the turn."""
+work asked for in the browser comes with the page in front; and no step runs while the watch of the page's requests
+could not start, which the next act starts again. The pages are a stand-in site in headless Chromium behind the
+stand-in pane (harness/pane.py); the model and the reviewer are scripted, and refs come from a look of the same page
+before the turn."""
 from __future__ import annotations
 
 import asyncio
@@ -20,7 +21,7 @@ from harness.model import call, reading, say, text
 from harness.pane import Pane
 
 from mibo import catalog, installed_browser
-from mibo.web import pageact
+from mibo.web import gate, operate, pageact
 from mibo.web.pageops import Page
 from mibo.web.tabs import PaneTab
 
@@ -209,6 +210,47 @@ def test_the_browser_errand_is_gone_and_act_is_offered_for_pages():
     names = [t["function"]["name"] for t in catalog.definitions()]
     assert "act" in names and "use_browser" not in names
     assert catalog.module_of("act").switch == "" and "act" not in catalog.READS
+
+
+class Answering:
+    """A tab whose page does not answer at first (still coming, or busy) and then does; what it was sent, in order."""
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+        self.answers = False
+
+    async def cdp(self, method: str, params: dict | None = None, session: str = "") -> dict:
+        self.sent.append(method)
+        if not self.answers:
+            raise RuntimeError(f"Timed out: {method}")
+        if method == "Page.getFrameTree":
+            return {"frameTree": {"frame": {"id": "main"}}}
+        if method == "Runtime.evaluate":
+            where = {"url": "https://board.example/", "title": "Board"}
+            return {"result": {"value": where if "title" in params["expression"] else where["url"]}}
+        return {}
+
+    async def events(self, name: str, handler) -> None:
+        self.sent.append(name)
+
+
+def test_no_step_runs_while_the_watch_of_the_pages_requests_could_not_start_and_the_next_act_starts_it(tmp_path):
+    tab = Answering()
+
+    async def ask(card):
+        return None
+    hands = operate.Hands(tab, ask=ask, allowed=gate.Allowed(tmp_path), attended=lambda: True)
+
+    async def twice() -> tuple[dict, list, dict]:
+        first = await hands.steps([{"do": "wait", "until": "Board", "what": "wait for the board"}])
+        unanswered, tab.sent = tab.sent, []
+        tab.answers = True
+        return first, unanswered, await hands.steps([])
+    first, unanswered, second = asyncio.run(twice())
+    assert first["status"] == "failed" and "nothing was done" in first["lines"][0]
+    assert unanswered == ["Runtime.evaluate"], "the step never ran"
+    assert second["status"] == "ok"
+    assert tab.sent.index("Fetch.requestPaused") < tab.sent.index("Fetch.enable"), "watched again, from the start"
 
 
 @pytest.mark.browser

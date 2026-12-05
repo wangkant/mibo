@@ -17,14 +17,14 @@ from types import SimpleNamespace
 
 import pytest
 from harness.app import App
-from harness.model import call, fail, say, tokens
+from harness.model import call, fail, say, text, tokens
 from harness.page import measured
 from harness.turn import run_turn
 
 from mibo import catalog, context, memtool, pastchats, person, personview, prompts, today, turnctx
 from mibo.dm import chat_key
 from mibo.library import Item, Library
-from mibo.prompt import _CHECKPOINT_OPEN, _TURN_CONTEXT_OPEN
+from mibo.prompt import _CHECKPOINT_OPEN, _LAST_SAID_HEAD, _TURN_CONTEXT_OPEN
 from mibo.textproc import _USER_DATA_CLOSE, _USER_DATA_OPEN
 
 # Things the person told it, each a line of the memory block.
@@ -74,6 +74,7 @@ def test_the_turn_context_stays_within_its_share_memory_first_at_any_window(app,
     built, build = [], type(_agent(app))._build_dm_prompt
     monkeypatch.setattr(type(_agent(app)), "_build_dm_prompt",
                         lambda self, history, **given: built.append(given) or build(self, history, **given))
+    app.model.script(*[fail(500)] * len(FACTS), purpose="fold")
     for fact in FACTS:
         assert app.post("/api/person/add", {"text": fact}).status_code == 200
     for n in range(6):
@@ -81,10 +82,12 @@ def test_the_turn_context_stays_within_its_share_memory_first_at_any_window(app,
     done = turn("周末去公园看银杏吧，顺便吃碗小面", say("好呀。"))
     (body,) = done.asked()
     held, given = _turn_context(body), built[-1]
-    # The lists modules add (the skills that can be loaded, the open places) come last and keep their own room.
+    # The lists modules add (the skills that can be loaded, the open places) keep their own room; after them comes only
+    # the end of its last reply, which the share holds.
     added = "".join(f"\n\n{line}" for line in turnctx.lines("", _pkey(app), given["window"], given["cut"]))
-    assert added and held.endswith(added)
-    assert context.text_tokens(held.removesuffix(added)) <= given["room"]
+    held, said = held.rsplit("\n\n", 1)
+    assert added and held.endswith(added) and said == f"{_LAST_SAID_HEAD}找到了，第5次。"
+    assert context.text_tokens(held.removesuffix(added) + said) <= given["room"]
     # The memory block is filled first: at the smallest window it still holds what they told it.
     assert "<about_them>" in held and sum(fact in held for fact in FACTS) >= 3
     # With room left, the steps of the newest replies follow.
@@ -161,6 +164,7 @@ def test_compact_now_makes_the_older_turns_one_checkpoint_that_the_next_request_
 
 def test_clearing_the_context_leaves_the_model_no_earlier_turns_and_the_page_and_memory_keep_them(app, turn, model):
     _setup(app, 65536)
+    app.model.script(fail(500), purpose="fold")
     app.post("/api/person/add", {"text": "养了一只叫年糕的橘猫"})
     for n in range(3):
         turn(f"第{n}句：{ZH}", say(f"回答{n}"))
@@ -217,16 +221,22 @@ def test_a_kept_fact_outside_the_block_is_found_by_the_search_the_frame_sends_th
 
 def test_a_reply_that_shares_words_with_a_kept_fact_lists_nothing_it_did_not_look_up(app, turn):
     _setup(app, 65536)
+    app.model.script(fail(500), purpose="fold")
     assert app.post("/api/person/add", {"text": "每周三晚上去打羽毛球"}).status_code == 200
     done = turn("有点累", say("今天晚上早点睡吧，明天周三还要上班呢。"))
     assert "羽毛球" in _turn_context(done.asked()[0]) and "memory" not in done.entries[-1]
 
 
 def test_a_search_with_no_words_lists_everything_kept_by_kind_with_its_day(app, turn):
-    _setup(app, 65536)
-    for fact in ("对花生过敏", "喜欢吃重庆小面", "养了一只叫年糕的橘猫"):
+    kept = (("health", "对花生过敏"), ("like", "喜欢吃重庆小面"), ("life", "养了一只叫年糕的橘猫"))
+    # The judge files each as a fold files their lines, before the chat's own fold is set to fail.
+    app.model.script(*[text(json.dumps({"facts": [{"op": "add", "kind": kind, "text": fact, "quote": fact,
+                                                   "from": ["L1"]}]}, ensure_ascii=False)) for kind, fact in kept],
+                     purpose="fold")
+    for _kind, fact in kept:
         assert app.post("/api/person/add", {"text": fact}).status_code == 200
-    done = turn("你都记得我哪些事？", call(pastchats.NAME, query="", when=""), say("记得不少呢。"))
+    _setup(app, 65536)
+    done = turn("你都记得我哪些事？", call(pastchats.NAME, query=""), say("记得不少呢。"))
     found = done.result_of(done.calls()[0]["id"])
     day = time.strftime("%Y-%m-%d")
     assert found.startswith("Everything kept about them, by kind")
@@ -288,6 +298,7 @@ def test_a_read_by_words_hands_over_ten_facts_at_most_and_one_with_no_words_list
 
 def test_with_every_kept_fact_in_the_block_it_counts_none_left_out(app, turn):
     _setup(app, 65536)
+    app.model.script(fail(500), purpose="fold")
     assert app.post("/api/person/add", {"text": "每周三晚上去打羽毛球"}).status_code == 200
     held = _turn_context(turn("有点累", say("早点睡。")).asked()[0])
     assert "羽毛球" in held and "more kept facts" not in held

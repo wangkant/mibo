@@ -205,11 +205,13 @@ def prompt(name: str, persona: str, lang: str, due: dict, now: float, manner: st
         what = f"They have been {DOING[due['activity']]} for about {due['minutes']} minutes."
     advice = ("They have kept at it a long time: you may gently suggest a short break, such as resting their "
               "eyes or stretching." if due["kind"] == "long" else "No advice and no suggestions.")
+    # No sample line: models copy one nearly word for word (Anthropic's prompting guide: Claude pays close attention
+    # to examples), and a stand-in run gave the same coding line three times out of three with one, none without.
     system = f"""You are {name}. This is your persona:
 <<<
 {persona}
 >>>
-You live on your person's computer desktop as a small figure beside them. Now and then you notice what they are doing and say one short line of your own to them, the way a close friend sitting nearby would (for code, something like "Coding again? Hope the bugs behave today.").
+You live on your person's computer desktop as a small figure beside them. Now and then you notice what they are doing and say one short line of your own to them, as a friend sitting nearby would. Make it yours and of this moment, such as a small thought or what you are doing beside them; not a stock line, a hope for how their work turns out, or a word about the hour.
 
 - Write in {drafting.LANGUAGE_NAMES.get(lang, "English")}, in your own voice as the persona describes it.
 - One short sentence, at most {LINE_MAX // 3 if lang in ("zh", "zh-TW", "ja", "ko") else LINE_MAX // 2} characters. Warm and light, never preachy. {advice}

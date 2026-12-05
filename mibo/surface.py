@@ -39,6 +39,10 @@ from .llm import purpose
 
 # What a read step's reader may answer in, in tokens.
 READ_ANSWER = 2000
+# A page place whose tab is gone (panels/browser.py's "gone"): closed by them or by its page, or its page could not
+# start in the app's browser.
+GONE = ("Error: place {id} is closed: its tab is no longer open (it was closed, or its page could not start). Open "
+        "the page again if it is still needed.")
 
 OPEN = {"type": "function", "function": {
     "name": "open",
@@ -315,7 +319,8 @@ async def _place_of(home, conversation: str, ident: str):
             return f"Error: there is no place {ident[:20]}. The open places: {listed}"
         return place
     tabs = (await _browser(home, "tabs", 15)).get("tabs") or []
-    front = next((t for t in tabs if t.get("front")), None)
+    # A tab in front with no address yet (a new tab, Ctrl+T) has no page to read.
+    front = next((t for t in tabs if t.get("front") and t.get("url")), None)
     if front is not None:
         if front.get("private"):
             return ("Error: the page in front is in a private tab: it is not read. Tell them; they can open it in "
@@ -354,9 +359,12 @@ async def _look_page(agent, home, place: places.Place, args: dict, lookups) -> s
     status = out.get("status")
     if status == "gone":
         places.drop(lookups.conversation, place.id)
-        return f"Error: place {place.id} is closed: its tab is no longer open."
+        return GONE.format(id=place.id)
     if status == "private":
         return "Error: that tab is private: it is not read."
+    if status == "failed":
+        return (f"Error: place {place.id} did not answer the look ({out.get('why') or 'no reason given'}); nothing "
+                f"came of it. Look again, or open the page again.")
     if status != "ok":
         return unanswered(out, reads=True) or "Error: the app's browser is not open, so the page could not be looked at."
     url = str(out.get("url") or "")
@@ -471,6 +479,9 @@ async def _do_steps(agent, home, place: places.Place, steps: list[dict], what: s
     for group in _groups(steps):
         if group[0].get("do") == "read":
             status, line = await _read_step(agent, home, place, group[0], lang)
+            if status == "gone":
+                places.drop(lookups.conversation, place.id)
+                return "\n".join([GONE.format(id=place.id), *lines])
             lines.append(line)
         else:
             out = await _browser(home, "place_act", 600, tab=place.handle, steps=group, lang=lang, what=what)
@@ -478,8 +489,9 @@ async def _do_steps(agent, home, place: places.Place, steps: list[dict], what: s
             if status in ("gone", "private", "no_app", ""):
                 if status == "gone":
                     places.drop(lookups.conversation, place.id)
-                return {"gone": f"Error: place {place.id} is closed: its tab is no longer open.",
-                        "private": "Error: that tab is private: nothing is done in it."}.get(
+                    # The steps done before it closed, theirs and this call's, stand as their lines say.
+                    return "\n".join([GONE.format(id=place.id), *lines, *(out.get("lines") or [])])
+                return {"private": "Error: that tab is private: nothing is done in it."}.get(
                     status, "Error: the app's browser is not open, so nothing was done.")
             lines += out.get("lines") or []
             if out.get("noticed"):

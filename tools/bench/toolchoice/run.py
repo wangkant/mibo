@@ -32,7 +32,7 @@ hot list the message asks for, the page in front for a message sent with "operat
 as the app puts it, with the case's text.
 
 Through files. `packets` writes shared.md (how to answer, the system prompt, the tool definitions and the list of
-skills that closes every turn's context: read once by each stand-in), one batch-NN.round-1.md per batch of
+skills near the end of every turn's context: read once by each stand-in), one batch-NN.round-1.md per batch of
 conversations, and private/key.json, which says which case each conversation is and is never given to a stand-in.
 A packet holds what the model would see and nothing else: no case name, group, expectation or result of a call not
 yet made; the cases are dealt into batches in a fixed shuffled order. The stand-in's answer to a packet is saved beside it as batch-NN.round-K.answers.json (a JSON array, with or
@@ -315,8 +315,8 @@ MARKS = {"\x1e": "␞", "\x1f": "␟", "\x02": "␂", "\x03": "␃"}
 SHARED, KEY = "shared.md", Path("private") / "key.json"
 # The role a replayed conversation marks the definitions find_tools added with, for its packet alone.
 ADDED = "tools_added"
-# The list of skills closes every turn's context alike and is most of its length: the shared file holds it once,
-# and a packet says where it stands.
+# The list of skills ends every turn's context alike but for the end of the last reply, and is most of its
+# length: the shared file holds it once, and a packet says where it stands.
 SKILLS = re.compile(r"<available_skills>.*?</available_skills>", re.S)
 SKILLS_THERE = ("<available_skills>\n(the list of skills given in shared.md stands here, the same in every "
                 "conversation)\n</available_skills>")

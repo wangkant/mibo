@@ -14,42 +14,15 @@
   height: 15px;
   margin-right: var(--pa-s2);
   color: var(--pa-faint);
-  animation: act-breathe 1.6s ease-in-out infinite;
 }
-/* ---- While a turn is on its way, the marks beside it move: an arc turns about the face, as Gemini turns one about
-   its mark and Claude.ai animates its own while a reply runs, and the step's icon above fades and returns, as
-   ChatGPT's dot pulses. [own choice] Sizes and times; the arc is drawn as the browser's step under way is
-   (browse.css). The face clips what is in it, so the arc is its message's: 1px clear of the 28px face. */
-.ai:has(.line.typing) {
-  position: relative;
-}
-.ai:has(.line.typing)::before {
-  content: "";
-  position: absolute;
-  top: -5px;
-  left: -3px;
-  box-sizing: border-box;
-  width: 34px;
-  height: 34px;
-  border: 2px solid var(--pa-accent-tint);
-  border-top-color: var(--pa-accent);
-  border-radius: 50%;
-  pointer-events: none;
-  animation: act-turn 0.9s linear infinite;
-}
-@keyframes act-turn {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes act-breathe {
-  50% {
-    opacity: 0.35;
-  }
-}
+/* While a reply is on its way only its words move: a light sweeps across the step or the reasoning under way, as it
+   does across ChatGPT's and Claude.ai's "Thinking", and the face and the step's icon stand still. [own choice] The
+   light at most 48px either side of its middle, so it stays a light on a long sentence of the reasoning as on a short
+   step. Asked to move less, the words stand still in the quiet colour. */
 .act-live-head,
 .think-said.going {
-  background: linear-gradient(90deg, var(--pa-muted) 0%, var(--pa-muted) 35%, var(--pa-ink) 50%, var(--pa-muted) 65%, var(--pa-muted) 100%);
+  background: linear-gradient(90deg, var(--pa-muted) 0%, var(--pa-muted) max(35%, calc(50% - 48px)), var(--pa-ink) 50%,
+    var(--pa-muted) min(65%, calc(50% + 48px)), var(--pa-muted) 100%);
   background-size: 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -74,20 +47,22 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .act-live-head,
-  .think-said.going,
-  .act-live-icon.i,
-  .ai:has(.line.typing)::before {
+  .think-said.going {
     animation: none;
-  }
-  /* A still ring, whole: an arc that does not turn reads as a fault. */
-  .ai:has(.line.typing)::before {
-    border-top-color: var(--pa-accent-tint);
   }
 }
 
-/* ---- The model's reasoning: its line, and under it the words as they came beside a rule, in a box that scrolls
-   when they are long (DeepSeek's chat). */
+/* ---- The model's reasoning: one line that keeps its height from the first sentence to the time it took, clipped
+   where it is long (Claude.ai); opened, the words as they came beside a rule, in a box that scrolls when they are
+   long (DeepSeek's chat). */
+.think-said {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .think-time {
+  flex: none;
   color: var(--pa-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -104,7 +79,8 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* On the waiting row it takes a line of its own, and while the model reasons it stands in for the dots. */
+/* On the waiting row it takes a line of its own, and while the model reasons it stands in for the dots: the same
+   line, at the same place, as the one above the reply that follows. */
 .line.typing:has(.think) {
   height: auto;
   min-height: 28px;
@@ -437,68 +413,113 @@
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
-/* ---- Under the reply: the sites it drew on, each chip opening its page; the button at the end lists them all. */
+/* ---- Under the reply: one button for the pages it drew on, as ChatGPT's Sources button and Gemini's pill, quieter
+   than the cards beside it: a pill with the first sites' tiles stacked, each ringed in the page's ground as ChatGPT
+   stacks its icons; and in the panel beside the chat (replypanel.css) the list of them, each its site over its
+   title, as ChatGPT's sidebar lists sources. [own choice] Sizes. */
 .act-src {
   margin-top: var(--pa-s3);
-  font-size: var(--pa-fs-xs);
 }
-.act-src-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.act-chip {
+.act-src-open {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px 0 3px;
+  gap: var(--pa-s2);
+  max-width: 100%;
+  height: 30px;
+  padding: 0 12px 0 6px;
   border: 1px solid var(--pa-line);
-  /* Rounded as its site's tile is, a gap further out. */
-  border-radius: var(--pa-r-sm);
+  border-radius: var(--pa-r-pill);
   background: var(--pa-surface);
   color: var(--pa-muted);
   font: inherit;
-  text-decoration: none;
+  font-size: var(--pa-fs-xs);
   white-space: nowrap;
   cursor: pointer;
   transition: background var(--pa-t-fast), border-color var(--pa-t-fast);
 }
-.act-chip:hover {
+.act-src-open:hover {
   border-color: var(--pa-line-strong);
   background: var(--pa-hover);
 }
-.act-chip:focus-visible {
+.act-src-open:focus-visible {
   outline: var(--pa-focus);
   outline-offset: 2px;
 }
-.act-chip-more {
-  padding: 0 10px;
-}
-.act-chip-more[aria-expanded="true"] {
+.act-src-open[aria-expanded="true"] {
   border-color: var(--pa-line-strong);
+  background: var(--pa-sunken);
+  color: var(--pa-ink);
+}
+.act-src-marks {
+  display: inline-flex;
+  flex: none;
+}
+.act-src-marks .act-fav {
+  box-shadow: 0 0 0 2px var(--pa-surface);
+}
+.act-src-marks .act-fav + .act-fav {
+  margin-left: -4px;
+}
+/* The ring takes the button's ground as it changes. */
+.act-src-open:hover .act-fav {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pa-surface), var(--pa-ink) 4%);
+}
+.act-src-open[aria-expanded="true"] .act-fav {
+  box-shadow: 0 0 0 2px var(--pa-sunken);
 }
 .act-src-list {
-  max-width: 520px;
-  margin: var(--pa-s2) 0 0;
-  padding: var(--pa-s1);
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-md);
-  background: var(--pa-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: -6px -12px 0;
+  padding: 0;
   list-style: none;
-  font-size: var(--pa-fs-sm);
-  line-height: 20px;
 }
-.act-src-list .act-page {
-  width: auto;
-  padding: 6px 8px;
+.act-src-page {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
   border-radius: var(--pa-r-sm);
+  color: var(--pa-text);
+  text-decoration: none;
 }
-.act-src-list .act-page:hover {
+.act-src-page:hover {
   background: var(--pa-hover);
 }
-.act-src-list .act-page-title {
-  flex: 1;
+.act-src-page:focus-visible {
+  outline: var(--pa-focus);
+  outline-offset: -2px;
+}
+.act-src-site {
+  display: flex;
+  align-items: center;
+  gap: var(--pa-s2);
+  min-width: 0;
+  color: var(--pa-faint);
+  font-size: var(--pa-fs-xs);
+  line-height: 20px;
+}
+.act-src-host {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.act-src-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.act-src-page:hover .act-src-title {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* ---- Under the reply: the files it changed (本次改动), each edit's difference, and 撤销这次的改动. */

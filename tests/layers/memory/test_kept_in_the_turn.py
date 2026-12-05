@@ -390,6 +390,18 @@ def test_the_turns_changes_are_one_line_under_its_reply_with_an_undo(app):
     assert all(m["role"] != "memory" for m in done.messages)
 
 
+def test_a_name_given_with_only_their_words_for_it_is_kept_in_those_words(app):
+    app.model.script(*[fail(500)] * 4, purpose="fold")
+    done = run_turn(app, "我叫林晓，叫我小晓就行",  # copy: voice
+                    [call(memtool.NAME, action="add", kind="who", slot="name", name="林晓", quote="我叫林晓"),  # copy: voice
+                     call(memtool.NAME, action="add", kind="who", slot="call_me", name="小晓",  # copy: voice
+                          quote="叫我小晓就行")], say("好的，小晓。"))  # copy: voice
+    assert [done.result_of(c["id"])[:6] for c in done.calls()] == ["(kept:", "(kept:"]
+    store = app.workspace.character.agent.person_store
+    assert store.data["name"] == {"name": "林晓", "call_me": "小晓"}  # copy: voice
+    assert [f["kind"] for f in store.facts()] == ["who", "who"]
+
+
 def test_the_question_is_an_ordinary_message_in_the_chat_and_only_a_yes_changes_the_fact(app):
     app.model.script(*[fail(500)] * 8, purpose="fold")
     run_turn(app, "我在一家银行做柜员", call(memtool.NAME, action="add", words="在一家银行做柜员", kind="life",  # copy: voice

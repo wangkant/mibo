@@ -2,11 +2,11 @@
 // What the character did for a reply, as one component for every kind of step. While it works: one quiet live
 // line where the typing dots are. When done: one sentence above the reply saying what happened, with the time
 // taken, that opens to a timeline (a line a step: its icon, a plain title, the detail that matters, the raw
-// key presses and commands behind 详细信息); and under the reply the sources as small site chips, each opening
-// its page, with one button for the list of all of them. Steps come as chat.js stores them ({ tool, what, out, cmd, status, ... }, welcome.py `_entry`);
+// key presses and commands behind 详细信息); and under the reply one button for its sources, which lists them in the
+// panel beside the chat. Steps come as chat.js stores them ({ tool, what, out, cmd, status, ... }, welcome.py `_entry`);
 // a kind not known here shows by its own words.
 window.paActivity = (() => {
-  const { el, svg, anchor, hostOf, fill, pressHeaders } = window.paKit;
+  const { el, svg, button, anchor, hostOf, fill, pressHeaders } = window.paKit;
   // Lucide-style strokes, one per kind.
   const ICONS = {
     search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
@@ -225,9 +225,10 @@ window.paActivity = (() => {
     return item;
   }
 
-  // ---- The model's reasoning, where its service returns it: a block that fills as it is written and, once the model
-  // has moved on, folds to one line that says how long it took and opens on a press, the way ChatGPT, Claude.ai and
-  // DeepSeek's chat show reasoning. A reply with none keeps the typing dots.
+  // ---- The model's reasoning, where its service returns it: one line while it is written, its latest sentence in
+  // place of the last, the way Claude.ai shows reasoning under way, and once the model has moved on the same line
+  // says how long it took, as ChatGPT's and Claude.ai's do; a press on the line opens the reasoning whole and another
+  // folds it. A reply with none keeps the typing dots.
 
   // The reasoning of the reply under way in `chat`, heard as it comes (GET /api/chat/thinking, server-sent events):
   // `heard({ text, s, going })` after each event, until the reply ends or `signal` aborts.
@@ -251,28 +252,34 @@ window.paActivity = (() => {
     }
   }
 
+  // The latest whole sentence of the reasoning: one ends at 。！？, at . ! ? before a space or at the end, or at a
+  // line's end, and one still being written waits until it ends. [own choice] Read from the last 600 characters, bold
+  // and heading marks left out.
+  function lastSentence(text) {
+    const whole = text.slice(-600).match(/[^\n。！？]*?(?:[。！？]|[.!?](?=\s|$)|\n)/g) || [];
+    return whole.map((one) => one.replace(/\*\*/g, "").replace(/^#+\s*/, "").trim()).findLast(Boolean) || "";
+  }
+
   function thinkBlock() {
     const node = el("details", "think");
     const head = el("summary", "act-head");
     head.append(el("span", "think-said"), el("span", "think-time"), svg(ICONS.chevron, "i act-chevron"));
-    // A press is theirs: from then on the block stays as they left it.
-    head.addEventListener("click", () => (node.dataset.chose = "1"));
     node.append(head, el("div", "think-text"));
     return node;
   }
 
-  // The block as the reasoning now stands: open while the model is at it, folded to its line once it has moved on.
+  // The line as the reasoning now stands, folded unless they opened it: its latest sentence while the model is at it
+  // (the label until one has ended), the time it took once it has moved on.
   function paintThinking(node, { text, s, going }) {
     const w = paI18n.words("activity");
     const said = node.querySelector(".think-said");
     said.classList.toggle("going", going);
-    said.textContent = going ? w.live.write : s > 0 ? fill(w.thoughtFor, { t: clock(s, w) }) : w.thought;
+    said.textContent = going ? lastSentence(text) || w.live.write : s > 0 ? fill(w.thoughtFor, { t: clock(s, w) }) : w.thought;
     node.querySelector(".think-time").textContent = going && s > 0 ? `· ${clock(s, w)}` : "";
     const body = node.querySelector(".think-text");
-    // [own choice] The box stays at its end as it fills, unless they scrolled up in it.
+    // [own choice] Opened while it is written, the box stays at its end as it fills, unless they scrolled up in it.
     const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 8;
     if (body.textContent !== text) body.textContent = text;
-    if (!node.dataset.chose) node.open = going;
     if (going && atEnd) body.scrollTop = body.scrollHeight;
   }
 
@@ -327,52 +334,43 @@ window.paActivity = (() => {
     return both;
   }
 
-  // Under the reply: the sites it drew on, a chip each that opens the site's first page in the app's browser
-  // (as every link in the chat does); when the pages are more than the chips, one button at the end
-  // of the row opens the list of them all, with their titles.
-  let lists = 0;
+  // Under the reply: one quiet button for the pages it drew on, its first sites' icons stacked beside the count, as
+  // ChatGPT's Sources button sits under an answer and Gemini's pill under a response. A press lists them in the panel
+  // beside the chat (replypanel.js), as both open theirs in a sidebar: each its site's icon and name over its title,
+  // a link that opens the page the way every link in the chat does. [own choice] Three icons on the button.
+  const STACKED = 3;
   function sources(list, opts = {}) {
     if (!list?.length) return null;
+    const label = paI18n.t("activity.sources", { count: list.length });
     const node = el("div", "act-src");
-    const row = el("div", "act-src-row");
-    const firsts = new Map();
+    const open = button("act-src-open", "", () => listed(open, list, label, opts));
+    open.setAttribute("aria-expanded", "false");
+    const marks = el("span", "act-src-marks");
+    for (const host of [...new Set(list.map((source) => hostOf(source.url)).filter(Boolean))].slice(0, STACKED))
+      marks.append(siteMark(host, opts));
+    open.append(marks, el("span", "act-src-count", label));
+    node.append(open);
+    return node;
+  }
+  // The pages in the panel, in the order the turn kept them: pages read first, then the top search results.
+  function listed(open, list, label, opts) {
+    const panel = window.paPanel.near(open);
+    if (!panel?.open(open, label)) return;
+    panel.name.textContent = label;
+    const rows = el("ol", "act-src-list");
     for (const source of list) {
       const host = hostOf(source.url);
-      if (host && !firsts.has(host)) firsts.set(host, source);
-    }
-    const chips = [...firsts].slice(0, 4);
-    for (const [host, source] of chips) {
-      const chip = anchor(source.url, "act-chip");
-      const name = paI18n.t("activity.sourceOpen", { host, title: source.title || source.site || source.url });
-      chip.setAttribute("aria-label", name);
-      chip.title = name;
-      chip.append(siteMark(host, opts), el("span", "act-chip-host", host));
-      row.append(chip);
-    }
-    node.append(row);
-    if (list.length <= chips.length) return node;
-    const rows = el("ol", "act-src-list");
-    rows.id = `act-src-list-${++lists}`;
-    rows.hidden = true;
-    for (const source of list) {
+      const title = source.title || source.site || source.url;
+      const page = anchor(source.url, "act-src-page");
+      page.setAttribute("aria-label", paI18n.t("activity.sourceOpen", { host, title }));
+      const site = el("span", "act-src-site");
+      site.append(siteMark(host, opts), el("span", "act-src-host", host));
+      page.append(site, el("span", "act-src-title", title));
       const item = el("li");
-      const page = anchor(source.url, "act-page");
-      page.append(siteMark(hostOf(source.url), opts), el("span", "act-page-title", source.title || source.site || source.url),
-        el("span", "act-page-host", hostOf(source.url)));
       item.append(page);
       rows.append(item);
     }
-    const all = el("button", "act-chip act-chip-more", paI18n.t("activity.sources", { count: list.length }));
-    all.type = "button";
-    all.setAttribute("aria-expanded", "false");
-    all.setAttribute("aria-controls", rows.id);
-    all.addEventListener("click", () => {
-      rows.hidden = !rows.hidden;
-      all.setAttribute("aria-expanded", String(!rows.hidden));
-    });
-    row.append(all);
-    node.append(rows);
-    return node;
+    panel.body.replaceChildren(rows);
   }
 
   // An edit's unified difference (shell/files.py diff): each line as it is, indentation kept, added and removed

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 import time
 from datetime import tzinfo
 
@@ -13,57 +12,23 @@ from .textproc import _focus_tokens
 
 logger = logging.getLogger("agent")
 
-#: Lines of their past chats and kept items a message about the past brings, for a model that does not search them
-#: itself; and the kept items it brings for one that asks what is remembered of them ([own choice]).
+#: Lines of their past chats a message brings, for a model that does not search them itself ([own choice]).
 _LOG_LINES = 3
-_LISTED = 20
-# A message asking what someone said, or what is remembered of them.
-_ASKS_SAID = re.compile(
-    r"\b(?:said|say|says|told|tell|mention(?:ed)?|talk(?:ed)? about|(?:do|did) you (?:still )?remember)\b"
-    r"|\u8bf4\u8fc7|\u8bf4\u4e86|\u8bf4\u7684|\u63d0\u5230|\u63d0\u8fc7|"
-    r"\u8bb2\u8fc7|\u8bb2\u7684|\u804a\u8fc7|\u804a\u4e86|"
-    r"\u8fd8\u8bb0\u5f97|\u9084\u8a18\u5f97|\u8bb0\u4e0d\u8bb0\u5f97|\u8a18\u4e0d\u8a18\u5f97",
-    re.IGNORECASE)
-# A message that leans on the turn before it: it points back, or names an item of the reply by its place.
-_POINTS_BACK = re.compile(
-    r"那个|这个|那篇|这篇|那条|那部|那家|那边|那里|它|上面|刚才|刚说|还有呢|然后呢|怎么办|为啥|为什么"
-    r"|\b(?:that|this|it|those|them|what about|the other one)\b", re.IGNORECASE)
-_PLACE = re.compile(r"第([一二两三四五六七八九十\d])(?:个|条|篇|部|家|种|样|项|点)"
-                    r"|\bthe (first|second|third|fourth|fifth) one\b", re.IGNORECASE)
-_PLACES = {**{c: n for n, c in enumerate("一二三四五六七八九十", 1)}, "两": 2,
-           **{str(n): n for n in range(1, 10)},
-           "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5}
-_ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
-# Where a reply's list breaks into items.
-_ITEMS = re.compile(r"[\n。？！?!；;，,、]|或者|还有|\bor\b|\band\b")
 # A message of this many terms or fewer says too little to rank on alone.
 _FEW_TERMS = 3
-# How much the turn before counts beside the message: when it leans back, and when it does not.
+# How much the turn before counts beside the message: when it says little, and when it says more.
 _LEANS, _FOLLOWS = 0.8, 0.25
 
 
 def turn_before(turns: list, text: str, lang: str) -> tuple[str, float]:
-    """What the last exchange before `text` adds to its ranking, and its weight:
-    the item of the reply that "第二个" names; the exchange itself for a message
-    that points back or says little; a little of it otherwise."""
+    """What the last exchange before `text` adds to its ranking, and its weight: much for a message that says little
+    by itself ("第二个呢", "why"), a little otherwise, as a retriever condenses a follow-up with the turn before it
+    (LangChain's history-aware retriever) [own choice: by how much the message says, not by which words]."""
     said = [(str(m.get("role") or ""), str(m.get("content") or "")) for m in turns[-2:]
             if isinstance(m, dict)]
     if not any(t.strip() for _, t in said):
         return "", 0.0
-    place = _PLACE.search(text)
-    reply = next((t for role, t in reversed(said) if role == "assistant"), "")
-    if place and reply:
-        items = [p.strip() for p in _ITEMS.split(reply) if p and p.strip()]
-        n = _PLACES[(place.group(1) or place.group(2)).lower()]
-        # The item the reply itself numbered ("第二个是…", "2. …") before counting: a lead-in line is no item.
-        lead = re.compile(rf"(?:第[{'一二三四五六七八九十'[n - 1:n]}{n}]|{n}\s*[.、)）]|{_ORDINALS[n - 1]}\b)",
-                          re.IGNORECASE) if n <= len(_ORDINALS) else None
-        named = next((p for p in items if lead and lead.match(p)), "")
-        if named:
-            return named, 1.0
-        if n <= len(items):
-            return items[n - 1], 1.0
-    leans = bool(_POINTS_BACK.search(text)) or len(ranking.plain_terms(_focus_tokens(text, lang))) <= _FEW_TERMS
+    leans = len(ranking.plain_terms(_focus_tokens(text, lang))) <= _FEW_TERMS
     return "\n".join(t for _, t in said), _LEANS if leans else _FOLLOWS
 
 
@@ -210,23 +175,20 @@ class Retrieval:
 
     def _past_block(self, conv: str, text: str) -> str:
         """Their earlier page chats and what is kept about them, for a reply model the app has not measured calling a
-        tool by itself, which will not call search_past_chats: when the message asks about the past (time words that
-        point back, what was said, what is remembered), what that search gives for its words in the time it names
-        (pastchats.py), the kept items it names listed under the reply as the tool's are. "" for any other message
-        or model, in a 无痕对话, and while 参考以前的聊天 is off."""
-        from . import pastchats, timewords
+        tool by itself, which will not call search_past_chats: what that search finds for the message's words
+        (pastchats.py), as ChatGPT's reference chat history brings what is relevant to every message, the kept items
+        it names listed under the reply as the tool's are. "" when it finds nothing, for any other model, in a 无痕对话,
+        and while 参考以前的聊天 is off."""
+        from . import pastchats
         from .dm import chat_lookups
         if channels.private_chat(conv) or not self.person_store.chats or self._searches_itself():
-            return ""
-        now = time.time()
-        span = timewords.resolve(text, now, self._prompt_tz(), [self.chat_lang])
-        past = bool(span and span[1] <= now)
-        if not (past or _ASKS_SAID.search(text)):
             return ""
         at = pastchats.scope(self, conv)
         for key in at["convs"]:
             self._log_chat(key)
-        found, _, kept = pastchats.search(at, text, text if past else "", hits=_LOG_LINES, listed=_LISTED)
+        found, linked, kept = pastchats.search(at, text, hits=_LOG_LINES)
+        if not (linked or kept):
+            return ""
         # A prompt built outside a turn (tools/turn_context.py) has no row under a reply.
         lookups = chat_lookups.get()
         if lookups is not None:

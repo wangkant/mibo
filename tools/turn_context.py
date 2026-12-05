@@ -88,10 +88,10 @@ def main() -> None:
         plan = setup.plan
         prompt = agent._build_dm_prompt(list(history), room=plan.turn / ratio, window=plan.window,
                                         pkey=channels.dm_routing_key(user), cut=setup.cut)
-        # The lists modules add (skills, open places) come last and are not charged to the share.
+        # The lists modules add (skills, open places), after the time, are not charged to the share.
         added = "".join(f"\n\n{line}" for line in turnctx.lines("", channels.dm_routing_key(user), plan.window,
                                                                 setup.cut))
-        tokens = round(ratio * context.text_tokens(prompt.turn_context.removesuffix("\n\n").removesuffix(added)))
+        tokens = round(ratio * context.text_tokens(prompt.turn_context.removesuffix("\n\n").replace(added, "", 1)))
         row = {"window": window, "C": plan.turn, "turn_context": tokens, "within": tokens <= plan.turn,
                "chars": len(prompt.turn_context)}
         for name, (opening, closing) in PARTS.items():

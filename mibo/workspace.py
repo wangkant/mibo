@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import functools
 import json
 import os
 import secrets
@@ -39,30 +38,6 @@ THINKING_EVERY_S = 0.1
 # the person's press: a step in the browser, a command or a program.
 DOING_TOOLS = ("recall", "search", "read", "pick", "write", "look", "pages", "operate", "shell", "desk", "mcp")
 DOING_LONG = ("operate", "shell", "desk", "mcp")
-
-
-class _CommandReader:
-    """The character's own reading of a memory command, without the character:
-    its name, the nicknames on its card and the language it speaks."""
-
-    def __init__(self) -> None:
-        from .memory import Memory
-        self._parse = functools.partial(Memory._parse_memory_command, self)
-        self._memory_cmd_patterns = functools.partial(Memory._memory_cmd_patterns, self)
-        self.persona_name, self.persona_aliases, self.chat_lang = "", (), "en"
-
-    def read(self, text: str, name: str, aliases: tuple, lang: str):
-        self.persona_name, self.persona_aliases, self.chat_lang = name, aliases, lang
-        return self._parse(text)
-
-
-def _card_aliases(home: Path, values: dict) -> tuple:
-    from .agent import _card_aliases as aliases
-    try:
-        card = json.loads((home / (values.get("PERSONA_CARD_FILE") or "persona.card.json")).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return ()
-    return aliases(card)
 
 
 class AppFault(RuntimeError):
@@ -166,7 +141,6 @@ class Workspace(ChatFinds):
         # The scheduled tasks, set when their panel is mounted (panels/schedule.py).
         self.schedule = None
         self._forgetting = False
-        self._commands = None
         self._closed = False
         self._desktop = self.home / "runtime" / "desktop"
         self.media = ChatMedia(self._desktop, self._messages)
@@ -613,13 +587,12 @@ class Workspace(ChatFinds):
                 self._unanswered(said, stopped, room)
                 return {"reply": "", "stopped": True, **room.view(said["seq"] - 1 if after is None else after)}
             self._refuse_unanswered(room, said, items, shown, asked_at)
-            entries, command = self._reply_entries(items, text, began)
+            entries = self._reply_entries(items, began)
             room.append(entries)
             scrub = next((i["scrub"] for i in items if isinstance(i.get("scrub"), dict)), None)
-            # A memory command, the question it asked, its answer and the reply stay as they are; a turn not to keep
-            # goes whole.
+            # A forget's message, the question it asked and the reply stay as they are; a turn not to keep goes whole.
             turn = room.history[next(i for i, m in enumerate(room.history) if m is said):]
-            dropped = self._scrub_chats(scrub, room, set(map(id, turn)) if command else set()) if scrub else 0
+            dropped = self._scrub_chats(scrub, room, set() if scrub.get("unsaid") else set(map(id, turn))) if scrub else 0
             self._save_chat(room)
             if not room.private:
                 # A 无痕对话 tells the recommender nothing.
@@ -767,34 +740,17 @@ class Workspace(ChatFinds):
             self._unanswered(said, "generic", room)
             raise ValueError("generic")
 
-    def _reply_entries(self, items: list, text: str, began: float) -> tuple[list[dict], bool]:
-        """The reply as chat messages, and whether `text` was a memory command."""
+    def _reply_entries(self, items: list, began: float) -> list[dict]:
+        """The reply as chat messages."""
         entries = self._entries(items)
         if self.schedule is not None:
             # What the reply did to scheduled tasks, under it (panels/schedule.py).
             self.schedule.attach(entries)
-        command = self._memory_command(text) if entries and text.strip() else None
         for entry in entries:
-            # An answer to a memory command is shown whole at once, not typed out.
-            if command:
-                entry["command"] = command[0]
             # How long the turn took, shown with its steps (activity.js).
             if entry.get("trace"):
                 entry["took"] = round(time.monotonic() - began)
-        return entries, command is not None
-
-    def _memory_command(self, text: str):
-        """(kind, argument, chat language) when the character reads `text` as a
-        memory command; None for conversation or when it cannot be told."""
-        values = self.config()
-        try:
-            if self._commands is None:
-                self._commands = _CommandReader()
-            return self._commands.read(text, values.get("PERSONA_NAME", "").strip(),
-                                       _card_aliases(self.home, values),
-                                       langs.normalize(values.get("AGENT_LANG")) or "en")
-        except Exception:
-            return None
+        return entries
 
     def _scrub_chats(self, scrub: dict, room: PageChat, keep: frozenset | set = frozenset()) -> int:
         """What the character forgot, or was asked not to keep, leaves the chats'

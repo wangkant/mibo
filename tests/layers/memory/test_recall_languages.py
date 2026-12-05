@@ -1,14 +1,15 @@
 """Recall of past chats for a person in any of the ten chat languages: a search in the words they used finds their
-line whatever language it is in, and the search tool the reply model is given shows its examples in several
-languages, so a small model does not translate the query into one (a translated query finds nothing)."""
+line whatever language it is in, and the search tool the reply model is given shows its examples in more than one
+script, so a small model does not translate the query into one (a translated query finds nothing)."""
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from harness.model import call, say
 from harness.turn import run_turn
 
-from mibo import chatlangs, pastchats
+from mibo import pastchats
 
 # A line in each chat language, and words of it a search would use.
 SAID = {
@@ -35,10 +36,10 @@ def test_a_search_in_their_own_words_finds_a_past_line_in_each_of_the_ten_langua
     assert {code: line for code, (line, _q) in SAID.items() if line not in found[code]} == {}
 
 
-def test_the_search_tool_shows_its_examples_in_several_languages():
+def test_the_search_tool_shows_its_examples_in_more_than_one_script():
     # The tool as the catalogue holds it: a system with more tools may offer it by find_tools, not up front.
     tool = pastchats.TOOL["function"]
     words = [tool["description"], *(p["description"] for p in tool["parameters"]["properties"].values())]
     examples = [e for w in words for e in re.findall(r'"([^"]+)"', w)]
-    shown = {chatlangs.detect(e, "") for e in examples}
-    assert len(shown - {""}) >= 3, examples
+    scripts = {unicodedata.name(ch).split()[0] for e in examples for ch in e if ch.isalpha()}
+    assert {"CJK", "LATIN"} <= scripts, examples

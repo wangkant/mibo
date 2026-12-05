@@ -6,7 +6,7 @@ import re
 import time
 from dataclasses import dataclass
 
-from . import channels, context, kepthelpers, person, ranking, recommend, schedule_tool, today, turnctx
+from . import channels, context, kepthelpers, ranking, recommend, schedule_tool, today, turnctx
 from .prompts import (
     OWNER_TOOL_GUIDE,
     dm_honest_disclosure,
@@ -32,12 +32,6 @@ _CANT_SEE_NOTE = (
     "⚠️ This turn's trigger is something you **can't see** (a picture or a file "
     "that could not be read) "
     "— there's no text to go on. **Don't guess the content, don't pretend you saw it**: "
-)
-
-# A message they asked not to keep (person.unsaid): answered, never kept.
-_NOT_KEPT_NOTE = (
-    "\n\n<not_kept>They asked you not to keep what they said in their last message. "
-    "Answer it as usual, and never bring it up again.</not_kept>"
 )
 
 #: What they chose under the chat's "+" for their last message (turns.TURN_CHOICES).
@@ -98,8 +92,10 @@ class DMPrompt:
         last turn (after a checkpoint at its head; the app's cue of a follow-up has no such words and comes after
         it), so their words are the last thing the model reads (Anthropic's long-context tips: the query at the end,
         after the material; OpenAI's GPT-4.1 prompting guide: instructions at the start and end of a long context).
-        Never stored: the next turn's prefix still matches this one up to where their words start, the system
-        prompt and the history cached as before; only their last words fall outside it."""
+        The context closes with the end of the character's own last message (`_last_said`), so their words follow
+        what they come after however long the material between. Never stored: the next turn's prefix still matches
+        this one up to where their words start, the system prompt and the history cached as before; only their last
+        words fall outside it."""
         last = messages[-1]
         content = last.get("content", "")
         at = max(0, content.find(_USER_DATA_OPEN))
@@ -144,17 +140,46 @@ _STEPS_HEAD = "[Steps behind your recent replies, oldest first]\n"
 def _recent_steps(history: list[dict], room: float) -> str:
     """The tool steps behind the latest replies, oldest first, from as many of the newest as fit in `room`
     estimated tokens, so "undo that" or "the second one" has something to go on; older replies keep their words
-    alone."""
+    alone. Each line says how long before their message (now, for the app's cue) its reply came, as the pause line
+    and the finds do, so the steps of hours ago do not read as just now."""
     lines: list[str] = []
     room -= context.text_tokens(_STEPS_HEAD + "\n\n")
+    said = history[-1] if history and history[-1].get("role") == "user" else {}
+    now = _stamp(said.get("t")) or time.time()
     for m in reversed(history):
         if m.get("role") == "assistant" and m.get("steps"):
-            line = "- " + "; ".join(m["steps"])
+            at = _stamp(m.get("t"))
+            ago = f"{ranking.gap_phrase(now - at).removesuffix(' later')} ago: " if at else ""
+            line = f"- {ago}" + "; ".join(m["steps"])
             if context.text_tokens(line + "\n") > room:
                 break
             lines.insert(0, line)
             room -= context.text_tokens(line + "\n")
     return _STEPS_HEAD + "\n".join(lines) + "\n\n" if lines else ""
+
+
+#: The characters of the end of the character's last message said again just before the person's words.
+_LAST_SAID_MAX = 200
+_LAST_SAID_HEAD = "[Your last message, which theirs follows] "
+
+
+def _last_said(history: list[dict]) -> str:
+    """The end of the character's message just before the person's last one, said again where the turn context ends,
+    so their words follow what they came after however long the material between (the anchor at both ends of a long
+    context, OpenAI's GPT-4.1 prompting guide; the app's own [reply …] when they quote one, messages.py): its last
+    paragraphs within _LAST_SAID_MAX characters, the last one's end where it alone is longer. A fact of order,
+    whatever they wrote; "" when no reply of the character's comes just before theirs."""
+    if len(history) < 2 or history[-1].get("role") != "user" or history[-2].get("role") != "assistant":
+        return ""
+    said = ""
+    for part in reversed(_clean_prompt_source(history[-2].get("content")).split("\n\n")):
+        part = " ".join(part.split())
+        if said and len(part) + 1 + len(said) > _LAST_SAID_MAX:
+            break
+        said = f"{part} {said}".strip()
+    if len(said) > _LAST_SAID_MAX:
+        said = "…" + said[-_LAST_SAID_MAX:]
+    return f"{_LAST_SAID_HEAD}{said}\n\n" if said else ""
 
 
 # The plan a follow-up asks after, handed over as material.
@@ -253,19 +278,19 @@ class PromptBuilder:
         """The system prompt and the framed turns of the chat, the turn context within `room` estimated tokens
         (context.text_tokens; the turn context's share C of the budget over the model's ratio). It is filled in a
         fixed order, each part taking what the ones before it leave (`window`, the model's, goes to the lines
-        modules add): the frame, the notes and the time; the memory
+        modules add): the frame, the notes, the time, the pause and the end of the character's last message; the memory
         block; the day; the finds; the steps of the latest replies. `cut` is the set-up's (SHRINK). See `_chat_dm`
         for the other arguments."""
         last_user = self._last_user_text(history)
         follow_up_note = _follow_up_note(self.admin_name or "them") if follow_up else ""
         private = channels.private_chat(pkey)
-        not_kept = _NOT_KEPT_NOTE if not follow_up and person.unsaid(last_user) else ""
         # Their earlier chats, for a model that will not search them itself (retrieval._past_block).
         past = "" if follow_up else self._beside("past chats", lambda: self._past_block(
             pkey, _strip_web_desc(last_user)))
         blind_note = "" if follow_up else _blind_note(last_user, pictures)
         choices = "" if follow_up else _choices_note()
         gap = "" if follow_up else _dm_gap_note(history)
+        last_said = "" if follow_up else _last_said(history)
         clock = (f"[Current local time] {TextProcessing._current_time_str()}\n\n"
                  "Answer as <output_protocol> says.")
         # The lines modules add for the turn (turnctx.py), in the order they registered: the skills that can be
@@ -282,8 +307,8 @@ class PromptBuilder:
         # part of the frame.
         day = self._beside("day", lambda: today.Day(self, last_user, time.time()), None)
         least = day.least if day else 0
-        left = room - least - context.text_tokens(_TURN_CONTEXT_OPEN + follow_up_note + not_kept + past
-                                                      + blind_note + choices + gap + clock + "\n\n" * 5)
+        left = room - least - context.text_tokens(_TURN_CONTEXT_OPEN + follow_up_note + past
+                                                      + blind_note + choices + gap + clock + last_said + "\n\n" * 5)
         # What it knows of the one person, kept in one store that every chat reads (person.py); none while paused
         # or in a 无痕对话. Its frame sends the model to search_past_chats for the rest where the turn offers it.
         from . import catalog, memtool, pastchats
@@ -305,7 +330,7 @@ class PromptBuilder:
         turn_context = (
             f"{_TURN_CONTEXT_OPEN}"
             f"{follow_up_note}"
-            f"{memory_blocks}{not_kept}\n\n"
+            f"{memory_blocks}\n\n"
             f"{past}"
             f"{day}\n\n"
             # The finds the chat brought, and how their words after one brought as an aside are read.
@@ -313,10 +338,12 @@ class PromptBuilder:
             f"{blind_note}"
             f"{choices}"
             f"{helpers}"
-            f"{gap}"
             f"{_recent_steps(history, left)}"
             f"{clock}"
             f"{added}\n\n"
+            # Last, just before their words: how long after it and what of the character's they come after.
+            f"{gap}"
+            f"{last_said}"
         )
         system = self._dm_system(cut)
         # The person's turns are framed data; the persona's turns and the engine's proactive cue are not.

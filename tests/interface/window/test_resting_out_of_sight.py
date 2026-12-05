@@ -1,13 +1,18 @@
-"""Pages at rest while out of sight: the app window's, the browser pane's tabs and the pet's compact chat. WebView2's
-own steps (winforms.rest and wake) are stood in for and noted in order; nothing is drawn."""
+"""Pages at rest while out of sight: the app window's, the browser pane's tabs and the pet's compact chat. And the
+pane's tabs the character works in out of sight: a call to a page still being made waits for it, one to a tab gone
+hears so at once, the turn's card brings such a tab up, a link the character opens there stays there, and dismissing
+the page open last leaves them open. WebView2's own steps (winforms.rest and wake, its controls and DevTools calls)
+are stood in for and noted in order; nothing is drawn."""
 from __future__ import annotations
 
 import threading
+import time
 import types
 
 import pytest
 
-from mibo import browser, petchat, window
+from mibo import browser, petchat, webview2, window
+from mibo.web.tabs import PageClosed
 from mibo.window import winforms
 
 
@@ -172,6 +177,111 @@ def test_a_new_tab_has_never_been_called_and_is_not_resting() -> None:
     assert browser.rests(tab, front=False, worked=False, away=False, quiet=False, now=tab.left) is False
 
 
+# -- the browser pane's tabs the character works in out of sight ------------------------------
+
+ADDRESS = "https://tides.example/today"
+
+
+class View:
+    """A tab's WebView2 control: whether it shows, and whether it was brought over the app's page."""
+
+    def __init__(self) -> None:
+        self.Visible, self.raised, self.ZoomFactor = False, False, 1.0
+
+    def BringToFront(self) -> None:
+        self.raised = True
+
+    def Equals(self, other) -> bool:
+        return other is self
+
+
+class Core:
+    """A tab's page once its WebView2 is ready, and the addresses it was sent to."""
+
+    def __init__(self) -> None:
+        self.IsSuspended = False
+        self.went: list[str] = []
+
+    def Navigate(self, address: str) -> None:
+        self.went.append(address)
+
+    def Equals(self, other) -> bool:
+        return other is self
+
+
+@pytest.fixture
+def pane(monkeypatch, tmp_path) -> browser.Pane:
+    """The pane with no window, never placed: its form's thread is the caller's, its timers and the pages' memory
+    levels (WinForms, WebView2) are left out, and what it tells the app page is kept in `told`."""
+    monkeypatch.setattr(browser.Pane, "_watch_form", lambda self: None)
+    monkeypatch.setattr(browser.Pane, "_settle", lambda self: None)
+    told: list = []
+    made = browser.Pane(tmp_path, types.SimpleNamespace(), ui=lambda action: action(), tell=told.append,
+                        find=lambda url: "", visit=lambda row: None, full=lambda core, on: None)
+    made.told = told
+    return made
+
+
+def _aside(pane: browser.Pane, ident: int, core: Core | None = None) -> browser._Tab:
+    """A tab the character opened out of sight (Pane.place_page): its WebView2 made, with `core` once its page is
+    ready, None while it is still being made."""
+    tab = browser._Tab(ident, False)
+    tab.aside, tab.url, tab.view, tab.core = True, ADDRESS, View(), core
+    pane._tabs.append(tab)
+    return tab
+
+
+def test_a_call_waits_for_a_page_still_being_made_and_hears_at_once_of_a_tab_gone(pane, monkeypatch) -> None:
+    sent = []
+
+    def devtools(core, method, params, box, done, session="") -> None:
+        sent.append((core, method))
+        box["result"] = {}
+        done.set()
+    monkeypatch.setattr(webview2, "_devtools", devtools)
+    coming, core = _aside(pane, 1), Core()
+    threading.Timer(0.3, setattr, (coming, "core", core)).start()
+    assert pane.cdp("Page.enable", tab=1, timeout=5) == {} and sent == [(core, "Page.enable")]
+    began = time.monotonic()
+    with pytest.raises(PageClosed):
+        pane.cdp("Page.enable", tab=2, timeout=5)
+    # A tab that closes while a call waits for its page (the person closed it, or its page could not start).
+    leaving = _aside(pane, 3)
+    threading.Timer(0.3, pane._tabs.remove, (leaving,)).start()
+    with pytest.raises(PageClosed):
+        pane.cdp("Page.enable", tab=3, timeout=5)
+    assert time.monotonic() - began < 2, "a tab gone is told at once, not waited out"
+    assert sent == [(core, "Page.enable")]
+
+
+def test_the_turns_card_brings_up_a_tab_out_of_sight_whose_page_is_still_coming(pane) -> None:
+    # The pane was never shown in this run and the page has not come up yet.
+    tab = _aside(pane, 4)
+    assert pane.front(4) is True
+    assert [(t["id"], t["front"], t["aside"]) for t in pane.tabs()] == [(4, True, False)]
+    assert tab.view.Visible and tab.view.raised, "over the app's page, which then places it beside the chat"
+    opened = next(state for state in pane.told if state.get("open"))
+    assert opened["url"] == ADDRESS and opened["tab"] == 4
+    assert pane.front(5) is False, "a tab gone: the card says so"
+
+
+def test_a_link_the_character_opens_in_a_tab_out_of_sight_opens_there_and_brings_nothing_up(pane) -> None:
+    tab = _aside(pane, 6, Core())
+    asked = types.SimpleNamespace(Handled=False, Uri="https://tides.example/week", IsUserInitiated=True)
+    pane._new_window(tab.core, asked)
+    assert asked.Handled and tab.core.went == ["https://tides.example/week"]
+    assert [(t["id"], t["front"]) for t in pane.tabs()] == [(6, False)]
+    assert not any(state.get("open") for state in pane.told)
+
+
+def test_dismissing_the_page_open_last_leaves_the_tabs_out_of_sight_open(pane) -> None:
+    # After a restart the chip offers the page open last; its × is the pane's close, with nothing in front.
+    _aside(pane, 8, Core())
+    pane._kept["last"] = {"url": "https://tides.example/", "title": "Tides"}
+    pane.do("close")
+    assert [t["id"] for t in pane.tabs()] == [8] and pane._kept["last"] == {}
+
+
 # -- the pet's compact chat ------------------------------------------------------------------
 
 class Form:
@@ -206,3 +316,13 @@ def test_the_compact_chat_made_ahead_rests_until_it_is_asked_for(log, monkeypatc
     petchat.warm(owner)
     assert form.hidden.wait(5)
     assert log == [("rest", "compact"), ("hide",)] and owner._compact.out is False
+
+
+def test_no_part_of_the_pane_hides_another_parts_method() -> None:
+    # The pane's resting `_settle` once hid the reading time's, so no page read in the app's browser was counted.
+    named: dict[str, str] = {}
+    for part in browser.Pane.__mro__[1:-1]:
+        for name, value in vars(part).items():
+            if callable(value) and not name.startswith("__"):
+                assert name not in named and name not in vars(browser.Pane), (name, part.__name__, named.get(name))
+                named[name] = part.__name__

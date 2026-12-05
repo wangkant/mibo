@@ -495,6 +495,7 @@
     "timeout": "Es kam keine rechtzeitige Antwort.",
     "timedOutDone": "Es kam keine rechtzeitige Antwort. Was erledigt wurde, steht unten.",
     "unfinishedDone": "Die Antwort konnte nicht abgeschlossen werden. Was erledigt wurde, steht unten.",
+    "modelFailed": "Das Modell hat nicht geantwortet. Senden Sie die Nachricht später erneut.",
     "copy": "Kopieren",
     "copied": "Kopiert",
     "picture": "Ein Bild von {name}",

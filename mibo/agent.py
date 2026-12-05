@@ -49,15 +49,6 @@ def _load_persona_card() -> dict | None:
     return json.loads(card_path.read_text(encoding="utf-8"))
 
 
-def _card_aliases(card: dict | None) -> tuple[str, ...]:
-    """The card's optional `aliases`: nicknames that call the persona too."""
-    raw = card.get("aliases") if isinstance(card, dict) else None
-    if not isinstance(raw, list):
-        return ()
-    names = (" ".join(a.split()) for a in raw if isinstance(a, str))
-    return tuple(dict.fromkeys(n for n in names if n))
-
-
 _persona_sources_logged: set[str] = set()
 
 
@@ -163,7 +154,6 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
         # A trailing [style] block is stripped from the prose and kept as knobs.
         self.persona_style, self.persona = parse_persona_style(raw_persona)
         card = _load_persona_card()
-        self.persona_aliases = _card_aliases(card)
         self.reply_style = ReplyStyle.from_card(card)
 
         self.memory_file = resolve_runtime_state_file(s.memory_file)

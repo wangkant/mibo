@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
-import random
 import time
 
-from . import chatlangs
+from . import i18n
 
 # A turn's model time for its answer, in LLM_TIMEOUT_S: one full-length call
 # and half of another, however many calls, retries and models it goes through.
@@ -99,11 +98,10 @@ def turn_choices() -> frozenset[str]:
 
 
 class Turns:
-    def _model_failure_excuse(self, text: str = "") -> str:
-        """A line for when the model call failed, in the language `text`, the
-        message waiting for an answer, was written in."""
-        code = chatlangs.detect(text, self.chat_lang) if text else self.chat_lang
-        return random.choice(chatlangs.spec(code).failure_excuses)
+    def _model_failure_excuse(self) -> str:
+        """The app's line for when the model call failed, in the chat's language: no model wrote it, so it is the
+        interface's own words (locales, chat.modelFailed), not the character's."""
+        return i18n.t("chat.modelFailed", self.chat_lang)
 
     async def _within_turn_budget(self, model_work):
         """Await a turn's model work (`_chat_dm`) under its one time budget;

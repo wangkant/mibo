@@ -110,6 +110,7 @@
     "readPages_one": "Read a page",
     "otherSteps": "Finished {count} steps",
     "sources_other": "{count} sources",
+    "sources_one": "{count} source",
     "sourceOpen": "Open {host}: {title}",
     "listSep": ", "
   },
@@ -494,6 +495,7 @@
     "timeout": "No reply came in time.",
     "timedOutDone": "No reply came in time. What was done is below.",
     "unfinishedDone": "The reply could not be finished. What was done is below.",
+    "modelFailed": "The model did not reply. Send the message again later.",
     "copy": "Copy",
     "copied": "Copied",
     "picture": "A picture from {name}",

@@ -1,5 +1,6 @@
-"""Time words in the ten chat languages (mibo/timewords), read without a model call: what recall, the person
-store and the fold turn into exact day ranges, and the negations that change what a note means."""
+"""Time words in the ten chat languages (mibo/timewords), read without a model call: what a scheduled request and
+the finds turn into exact day ranges, and the negations that change what a note means. Memory and past-chat search
+take dates the model writes instead."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -44,8 +45,8 @@ PHRASES = {
 
 
 def test_the_table_covers_every_chat_language() -> None:
-    assert set(timewords.TABLE) == set(chatlangs.SPECS)
-    assert set(PHRASES) == set(chatlangs.SPECS)
+    assert set(timewords.TABLE) == set(chatlangs.CODES)
+    assert set(PHRASES) == set(chatlangs.CODES)
 
 
 def test_each_language_resolves_the_common_ranges() -> None:
@@ -84,7 +85,3 @@ def test_negation_in_every_language() -> None:
     for text in ("I eat meat", "我吃肉", "肉を食べる", "como carne", "ich esse Fleisch"):
         assert not timewords.has_negation(text), text
 
-
-def test_the_prompt_phrase_of_a_range() -> None:
-    assert timewords.phrase(EXPECTED["yesterday"], tz=TZ) == "Tue 10 Nov"
-    assert timewords.phrase(EXPECTED["last_week"], tz=TZ) == "Mon 2 Nov to Sun 8 Nov"

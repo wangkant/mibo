@@ -287,8 +287,8 @@ window.paThread = (() => {
       // The files the reply changed, with 撤销这次的改动 (activity.js).
       const changed = window.paActivity.changes(item, links);
       if (changed) node.append(changed);
-      // The files it made or changed, each opening in a panel beside the chat (madefiles.js).
-      const made = window.paMade.chips(item, links);
+      // The files it made or changed, a card each that opens it in the panel beside the chat (madefiles.js).
+      const made = window.paMade.cards(item, links);
       if (made) node.append(made);
       if (item.card) {
         node.classList.add("has-find");

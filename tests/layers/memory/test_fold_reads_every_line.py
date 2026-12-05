@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import statistics
 import time
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -103,7 +104,8 @@ async def test_one_line_and_five_quiet_minutes_keep_a_plan(tmp_path: Path) -> No
     now = time.time()
     _log(agent, ["下周三面试"], now - 4 * 60, theirs_only=True)
     judge = Judge(agent, {"facts": [], "plans": [
-        {"op": "add", "text": "下周三面试", "when": "下周三", "quote": "下周三面试", "from": ["L1"]}]})
+        {"op": "add", "text": "下周三面试", "due": (date.today() + timedelta(days=7)).isoformat(), "quote": "下周三面试",
+         "from": ["L1"]}]})
     assert await _fold(agent, now) is None, "four minutes are not quiet yet"
     assert await _fold(agent, now + 2 * 60) == "quiet"
     assert [p["text"] for p in agent.person_store.plans("open")] == ["下周三面试"]
@@ -125,7 +127,11 @@ async def test_a_change_of_theirs_while_a_fold_is_out_stays_and_the_lines_are_re
     if change == "edit":
         agent._person_edit(kept["id"], "住在浦东")
     else:
-        agent._person_keep(conv, "我住在浦东", "zh", "page")
+        # Kept as they wrote it: the judge that files a page's items is out of reach here.
+        async def out_of_reach(*args):
+            return None
+        agent._file_items = out_of_reach
+        await agent._person_keep(conv, ["我住在浦东"], "page")
     judge.gate.set()
     while agent._bg_tasks:
         await asyncio.gather(*list(agent._bg_tasks))

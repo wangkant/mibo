@@ -1,0 +1,113 @@
+/* The panel a card under a reply opens beside the chat (replypanel.js): a file the turn made, or the pages the reply
+   drew on. Where the chat is wide the panel is a column of its own and the conversation narrows beside it; where it
+   is narrow the panel lies over it. Its body scrolls with plain borders: a mask on a scroller has the browser draw it
+   anew at every scroll position (chat.css). */
+.chat {
+  --panel-w: clamp(320px, 40%, 560px);
+}
+.chat.panel-open {
+  padding-right: var(--panel-w);
+}
+.reply-panel {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--panel-w);
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--pa-line);
+  background: var(--pa-surface);
+  color: var(--pa-text);
+  font-size: var(--pa-fs-md);
+  line-height: 1.6;
+}
+.reply-panel[hidden] {
+  display: none;
+}
+.reply-panel-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--pa-s2);
+  padding: 12px 12px 12px 20px;
+  border-bottom: 1px solid var(--pa-line);
+}
+.reply-panel-title {
+  flex: 1;
+  min-width: 0;
+}
+.reply-panel-name {
+  margin: 0;
+  overflow: hidden;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reply-panel-meta {
+  margin: 0;
+  color: var(--pa-faint);
+  font-size: var(--pa-fs-xs);
+}
+.reply-panel-meta:empty {
+  display: none;
+}
+.reply-panel-close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--pa-r-sm);
+  background: transparent;
+  color: var(--pa-muted);
+  cursor: pointer;
+  transition: background var(--pa-t-fast), color var(--pa-t-fast);
+}
+.reply-panel-close:hover {
+  background: var(--pa-hover);
+  color: var(--pa-ink);
+}
+.reply-panel-close:focus-visible {
+  outline: var(--pa-focus);
+  outline-offset: 2px;
+}
+.reply-panel-close .i {
+  width: 16px;
+  height: 16px;
+}
+.reply-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--pa-s4) 20px;
+}
+.reply-panel-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pa-s2);
+  padding: 12px 20px;
+  border-top: 1px solid var(--pa-line);
+}
+.reply-panel-actions[hidden] {
+  display: none;
+}
+
+/* A chat too narrow for both: the panel lies over the conversation [own choice: under 800px, where the panel at its
+   narrowest would leave the conversation less than 480px]. */
+@container chat (max-width: 799px) {
+  .chat.panel-open {
+    padding-right: 0;
+  }
+  .reply-panel {
+    left: 0;
+    width: auto;
+    border-left: 0;
+  }
+}

@@ -98,7 +98,7 @@ def run(home: Path) -> None:
     print(json.dumps({"probes": rows, "named": sum(r["named"] for r in rows), "of": len(rows)}, ensure_ascii=False, indent=1))
 
 
-def found(home: Path, query: str, when: str = "") -> str:
+def found(home: Path, query: str) -> str:
     """What search_past_chats hands the model now, read from the home's database and person.json as the tool reads
     them."""
     from mibo import chatlog, pastchats, person
@@ -106,7 +106,7 @@ def found(home: Path, query: str, when: str = "") -> str:
     at = {"log": log, "convs": sorted(log.private_chats("browser")), "here": "", "in_view": set(),
           "tz": timezone(timedelta(hours=-8)), "lang": "zh", "runtime": home / "runtime",
           "store": store if store.on else None}
-    return pastchats.search(at, query, when)[0]
+    return pastchats.search(at, query)[0]
 
 
 def answered(call, text: str, answer: str, waiting=lambda: None) -> dict:

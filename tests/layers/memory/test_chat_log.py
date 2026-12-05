@@ -75,7 +75,7 @@ def test_past_chat_search_finds_a_line_said_ninety_days_ago(tmp_path: Path) -> N
     log = chatlog.ChatLog(tmp_path)
     log.take("private:browser:c1", [row(1, "我在读石黑一雄的《克拉拉与太阳》", t=now - 90 * DAY),
                                     row(2, "这本很温柔。", t=now - 90 * DAY + 60, mine=True)])
-    found, chats, _kept = pastchats.search(search_at(tmp_path, log), "克拉拉与太阳", "")
+    found, chats, _kept = pastchats.search(search_at(tmp_path, log), "克拉拉与太阳")
     assert "克拉拉与太阳" in found and "(90 days ago)" in found and chats
 
 
@@ -86,15 +86,17 @@ def test_a_past_chat_search_says_when_its_lines_are_past_the_time_or_the_words_a
     log.take("private:browser:c1", [row(1, "我在读石黑一雄的《克拉拉与太阳》", t=now - 90 * DAY),
                                     row(2, "今天下雨了", t=now - DAY)])  # copy: voice
     at = search_at(tmp_path, log)
+    # The day they named, as the model writes it.
+    yesterday = (datetime.now(at["tz"]).date() - timedelta(days=1)).isoformat()
     # Nothing yesterday holds the words: the line from ninety days ago is said to be from another time.
-    other_time, _, _ = pastchats.search(at, "克拉拉与太阳", "昨天")  # copy: voice
+    other_time, _, _ = pastchats.search(at, "克拉拉与太阳", yesterday)
     assert "克拉拉与太阳" in other_time and "these lines are from other times" in other_time
     assert "they asked about the time" not in other_time
     # Nothing at all holds them: yesterday's latest lines are said to be no match.
-    no_match, _, _ = pastchats.search(at, "橘猫", "昨天")  # copy: voice
+    no_match, _, _ = pastchats.search(at, "橘猫", yesterday)  # copy: voice
     assert "今天下雨了" in no_match and "these are the latest lines from then, not matches" in no_match  # copy: voice
     # Found where they asked: no such line.
-    asked, _, _ = pastchats.search(at, "下雨", "昨天")  # copy: voice
+    asked, _, _ = pastchats.search(at, "下雨", yesterday)  # copy: voice
     assert "今天下雨了" in asked and "Nothing said" not in asked and "they asked about the time" in asked  # copy: voice
 
 
@@ -135,7 +137,7 @@ def test_the_record_takes_the_pages_copy_of_what_it_lacked_once_and_numbered_bel
     # No fold reads them and no kept item cites them; past-chat search does.
     assert [r["seq"] for r in log.since("private:browser:c1", 0, 40)] == [1, 2]
     assert log.unread({"private:browser:c2": 0})["lines"] == 0 and chatlog.refs_of({"refs": [-3, -1]}) == []
-    assert "我在杭州读研" in pastchats.search(search_at(tmp_path, log), "杭州 读研", "")[0]
+    assert "我在杭州读研" in pastchats.search(search_at(tmp_path, log), "杭州 读研")[0]
     # Once: a later start takes nothing, whatever the page holds.
     page_chat(tmp_path, "c4", "c4", [("user", "后来的对话", now - 10 * DAY)])
     assert log.backfill("Mibo", "you") == 0 and log.read("private:browser:c4") == []

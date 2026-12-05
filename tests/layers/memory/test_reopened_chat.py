@@ -40,7 +40,7 @@ def test_a_chat_read_back_from_the_page_leaves_its_record_as_it_was(app, model):
         unread = agent.chat_log.unread(agent._person_cursors(agent.person_store))
         assert [text for _seq, text in before] == [line for pair in TALK for line in pair]
         assert [(r["seq"], r["text"]) for r in agent.chat_log.read(pkey)] == before and unread["lines"] == 0
-        found = pastchats.search(pastchats.scope(agent, "private:browser:elsewhere"), "克拉拉与太阳", "")[0]
+        found = pastchats.search(pastchats.scope(agent, "private:browser:elsewhere"), "克拉拉与太阳")[0]
         assert found.count("克拉拉与太阳") == 1, found
     finally:
         again.close()

@@ -51,13 +51,16 @@ class Holding:
         opens is caught, never shown, and its dialogs are answered here."""
         if self._paused is not None or self._closed:
             return
-        self._paused = asyncio.Queue()
+        # Kept once the watch is on: a start that broke off (the page did not answer, its tab closed) is made again
+        # at the next look, so no step ever runs with the page's requests unwatched; the handlers of a start that
+        # broke off hand nothing on.
+        paused = self._paused = asyncio.Queue()
         loop = asyncio.get_running_loop()
 
         def heard(params: dict) -> None:
             # On the browser's own thread: handed to the loop, never answered here.
-            if not self._closed:
-                loop.call_soon_threadsafe(self._paused.put_nowait, params)
+            if not self._closed and self._paused is paused:
+                loop.call_soon_threadsafe(paused.put_nowait, params)
 
         def chooser(params: dict) -> None:
             if not self._closed:
@@ -68,7 +71,7 @@ class Holding:
 
         def dialog(params: dict) -> None:
             # Answered at once on the loop: the page, and the step that opened the dialog, wait for it.
-            if not self._closed:
+            if not self._closed and self._paused is paused:
                 loop.call_soon_threadsafe(answer, params)
 
         def answered(params: dict) -> None:
@@ -78,18 +81,22 @@ class Holding:
         def socket(params: dict) -> None:
             # A socket is not a request the browser lets anyone hold (Fetch never sees it): one to another site while
             # typed text waits is told, as what the app could not stop.
-            if not self._closed:
+            if not self._closed and self._paused is paused:
                 loop.call_soon_threadsafe(self._socket, str(params.get("url") or ""))
-        self._address = await self._url()
-        self.sites.add(gate.site_of(self._address))
-        self._frame = (await self.tab.cdp("Page.getFrameTree", {}))["frameTree"]["frame"]["id"]
-        await self.tab.events("Fetch.requestPaused", heard)
-        await self.tab.events("Page.fileChooserOpened", chooser)
-        await self.tab.events("Page.javascriptDialogOpening", dialog)
-        await self.tab.events("Network.responseReceived", answered)
-        await self.tab.events("Network.webSocketCreated", socket)
-        await self.tab.cdp("Network.enable", {})
-        await self.tab.cdp("Fetch.enable", {"patterns": WATCHED})
+        try:
+            self._address = await self._url()
+            self.sites.add(gate.site_of(self._address))
+            self._frame = (await self.tab.cdp("Page.getFrameTree", {}))["frameTree"]["frame"]["id"]
+            await self.tab.events("Fetch.requestPaused", heard)
+            await self.tab.events("Page.fileChooserOpened", chooser)
+            await self.tab.events("Page.javascriptDialogOpening", dialog)
+            await self.tab.events("Network.responseReceived", answered)
+            await self.tab.events("Network.webSocketCreated", socket)
+            await self.tab.cdp("Network.enable", {})
+            await self.tab.cdp("Fetch.enable", {"patterns": WATCHED})
+        except BaseException:
+            self._paused = None
+            raise
         try:
             await self.tab.cdp("Page.enable", {})
             await self.tab.cdp("Page.setInterceptFileChooserDialog", {"enabled": True})

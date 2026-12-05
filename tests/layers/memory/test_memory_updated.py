@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -136,7 +136,7 @@ async def test_an_added_fact_and_plan_go_with_their_undo(tmp_path):
     _log(agent, ["我对芒果过敏", "下周三面试"], now - 600)
     _judge(agent, lambda payload: {
         "facts": [{"op": "add", "kind": "health", "text": "对芒果过敏", "quote": "我对芒果过敏", "from": ["L1"]}],
-        "plans": [{"op": "add", "text": "下周三面试", "when": "下周三", "quote": "下周三面试", "from": ["L2"]}]})
+        "plans": [{"op": "add", "text": "下周三面试", "due": _ahead(7), "quote": "下周三面试", "from": ["L2"]}]})
     told = _told(agent)
     agent._maybe_fold_person(now)
     while agent._bg_tasks:
@@ -145,6 +145,11 @@ async def test_an_added_fact_and_plan_go_with_their_undo(tmp_path):
     assert [r["op"] for r in update["saved"]] == ["add", "add"]
     assert agent._person_undo(update["update"], 0) and agent._person_undo(update["update"], 1)
     assert agent.person_store.facts() == [] and agent.person_store.plans() == []
+
+
+def _ahead(days: int) -> str:
+    """The day `days` from today, as the model writes it."""
+    return (date.today() + timedelta(days=days)).isoformat()
 
 
 async def _fold(agent: Agent, texts: list[str], at: float, answer) -> dict:
@@ -165,18 +170,18 @@ async def test_an_undo_leaves_a_plan_the_person_rewrote_or_a_later_update_moved(
     agent = _character(tmp_path)
     now = time.time()
     added = await _fold(agent, ["下周三面试"], now, lambda payload: {  # copy: voice
-        "plans": [{"op": "add", "text": "下周三面试", "when": "下周三", "quote": "下周三面试", "from": ["L1"]}]})  # copy: voice
+        "plans": [{"op": "add", "text": "下周三面试", "due": _ahead(7), "quote": "下周三面试", "from": ["L1"]}]})  # copy: voice
     [plan] = agent.person_store.plans()
     agent._person_edit(plan["id"], "下周三下午三点去面试，带简历")  # copy: voice
     # Their own words are not the fold's to take back.
     assert not agent._person_undo(added["update"], 0)
     assert [p["text"] for p in agent.person_store.plans()] == ["下周三下午三点去面试，带简历"]  # copy: voice
     again = await _fold(agent, ["周五要去体检"], now + 3600, lambda payload: {  # copy: voice
-        "plans": [{"op": "add", "text": "周五去体检", "when": "周五", "quote": "周五要去体检", "from": ["L1"]}]})  # copy: voice
+        "plans": [{"op": "add", "text": "周五去体检", "due": _ahead(3), "quote": "周五要去体检", "from": ["L1"]}]})  # copy: voice
     checkup = next(p for p in agent.person_store.plans() if "体检" in p["text"])  # copy: voice
     await _fold(agent, ["体检改到下周一了"], now + 7200, lambda payload: {  # copy: voice
         "plans": [{"op": "move", "id": next(p["id"] for p in payload["plans"] if "体检" in p["text"]),  # copy: voice
-                   "when": "下周一", "quote": "体检改到下周一了", "from": ["L1"]}]})  # copy: voice
+                   "due": _ahead(5), "quote": "体检改到下周一了", "from": ["L1"]}]})  # copy: voice
     assert checkup["due"] != next(row for row in agent.person_store.data["updates"]
                                   if row["id"] == again["update"])["rows"][0]["due"]
     # Moved since by a later update: the add is not undone under it.

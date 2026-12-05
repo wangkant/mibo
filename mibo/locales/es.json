@@ -501,6 +501,7 @@
     "timeout": "No llegó ninguna respuesta a tiempo.",
     "timedOutDone": "No llegó ninguna respuesta a tiempo. Lo que se hizo figura abajo.",
     "unfinishedDone": "No se pudo terminar la respuesta. Lo que se hizo figura abajo.",
+    "modelFailed": "El modelo no respondió. Vuelva a enviar el mensaje más tarde.",
     "copy": "Copiar",
     "copied": "Copiado",
     "picture": "Una imagen de {name}",

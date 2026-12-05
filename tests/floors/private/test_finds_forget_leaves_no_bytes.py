@@ -8,7 +8,7 @@ import sqlite3
 import time
 
 from harness.home import holding
-from harness.model import say
+from harness.model import call, say
 from harness.turn import run_turn
 
 from mibo import browsed, taste
@@ -66,7 +66,9 @@ def test_the_words_of_a_no_leave_no_byte_once_what_they_named_is_forgotten(app, 
                          said={"about": "topic", "words": f"我不爱吃{DISLIKE}"})  # copy: voice
     _crowd(runtime, now - 86400)
     run_turn(app, f"我真的不喜欢{DISLIKE}", say("记下了。"))  # copy: voice
-    assert app.post("/api/chat", {"text": f"记住我不喜欢{DISLIKE}"}).status_code == 200  # copy: voice
+    run_turn(app, f"记住我不喜欢{DISLIKE}", call("memory", action="add", words=f"不喜欢{DISLIKE}",  # copy: voice
+                                              kind="dislike", quote=f"我不喜欢{DISLIKE}"),  # copy: voice
+             say("记住了。"))  # copy: voice
     assert _database_files_holding(app.home, DISLIKE), "the words are kept before the forget"
     # Forgotten from Settings › 记忆, with the lines of the chats that name it.
     kept = next(fact for fact in app.get("/api/person").json()["facts"] if DISLIKE in fact["text"])

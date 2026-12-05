@@ -128,8 +128,9 @@ class ReadingPane:
         reading["since"] = time.monotonic()
         self._timer.Start()
 
-    def _settle(self) -> None:
-        """Add the time since the last look, not counting what went past a minute without input."""
+    def _count_read(self) -> None:
+        """Add the time since the last look, not counting what went past a minute without input. Named apart
+        from the pane's own _settle (its pages resting), which once shadowed it and no reading time was counted."""
         reading = self._reading
         if reading is None or reading["since"] is None:
             return
@@ -139,7 +140,7 @@ class ReadingPane:
         reading["since"] = now
 
     def _tick(self, sender, args) -> None:
-        self._settle()
+        self._count_read()
         reading = self._reading
         if reading is None or self._core is None or not reading["begun"]:
             return
@@ -156,7 +157,7 @@ class ReadingPane:
             threading.Thread(target=heard, name="mibo-browser", daemon=True).start()
 
     def _pause(self) -> None:
-        self._settle()
+        self._count_read()
         if self._reading is not None:
             self._reading["since"] = None
         self._timer.Stop()

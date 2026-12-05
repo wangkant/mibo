@@ -5,14 +5,18 @@ already kept, once the talk has gone quiet for a few minutes (or after many
 lines, or once a day), and answers with what to add, update or end (mem0's
 operations against the kept entries), the plans, the summary and the topics.
 Nothing is overwritten: a new value leaves the old fact as past, and a
-preference the person wrote themselves is never changed. The request is in
-the language most of their letters are in (none named for a language outside
-the ten), its examples too, and asks for the words
-of theirs each fact comes from; an answer in another language is asked for once
-more in theirs while the day's calls allow, and the first answer stays wherever
-the second is not said. Each operation is checked on its own
+preference the person wrote themselves is never changed. The request asks for
+facts in the language of their lines, as mem0's extraction does, with examples
+in the chat's language, and for the words of theirs each fact comes from; what
+came back not in the words of their lines is asked for once more while the
+day's calls allow, and the first answer stays wherever the second is not said.
+Days are the model's: it writes the date of a day they name (YYYY-MM-DD),
+counted from the day of the line, as a model resolves dates with the date in
+its context. Each operation is checked on its own
 against the line of theirs that holds its quote (else the lines it cites) and
 fails closed; an unusable answer changes nothing and is tried again later.
+What the person writes on the memory page is filed by the same call and the
+same checks (`_file_items`), as mem0's add infers its memories.
 
 Once a day, with every line read, one more call tidies the kept facts alone,
 off the reply's path as Letta's sleep-time agents reorganise memory while the
@@ -29,12 +33,11 @@ import logging
 import re
 import string
 import time
-import unicodedata
 from collections import Counter
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
-from . import chatlangs, context, memgate, memstate, person, quiet, ranking, timewords
+from . import context, memgate, memstate, person, quiet, ranking
 from .llm import purpose
 from .memory import _SENTENCE_END
 from .storage import num as _num
@@ -95,192 +98,102 @@ Two facts that can both be true are not ended. A fact marked "fixed" is never me
 # The rest, with examples in the language of their lines (mem0's fact extraction: facts in the input's language;
 # examples in one language teach a small model that language whatever the rule says).
 _PERSON_RULES = string.Template("""
-Language: $rule Only slot is in English.
+Language: write every text, summary and topic in the language of their lines, in their own words, whatever language the examples or the kept facts are in. Only slot is in English.
 
 Answer with one JSON object:
 {"facts": [...], "plans": [...], "summary": "...", "topics": ["..."]}
 
 facts (lines with "who": "them" are theirs; "you" lines are the character's and never a source):
-- {"op": "add", "kind": "...", "slot": "...", "text": "...", "quote": "...", "from": ["L3"]} a fact they said about themselves that no kept fact says. kind: who, like, dislike (what they hate, fear or avoid), form, life, people, health, manner (how they want you to talk to them, the language, form and length of your replies too), other. slot: the one thing it is about in short English dot words ("job", "home.city", "brother.grade"), naming who it is about ("roommate", "partner") as they do. Their full name is a who fact with slot "name", beside what they want to be called ("name" in the data is what is kept of both; empty when not yet). text: one short fact in their words and $language, 60 characters at most, keeping their day words as said ("$today"; the app writes the date). like, dislike, form and manner are preferences: the thing first, then in which situation or how much ("$like"); never a bare label, never one thing they did once. quote: the words of theirs that say it, copied exactly from one line of theirs ("$quote"). from: the lines of theirs that say it.
+- {"op": "add", "kind": "...", "slot": "...", "text": "...", "quote": "...", "from": ["L3"]} a fact they said about themselves that no kept fact says. kind: who, like, dislike (what they hate, fear or avoid), form, life, people, health, manner (how they want you to talk to them, the language, form and length of your replies too), other. slot: the one thing it is about in short English dot words ("job", "home.city", "brother.grade"), naming who it is about ("roommate", "partner") as they do. Their full name is a who fact with slot "name", what they want to be called one with slot "call_me", each with "name": the name alone ("name" in the data is what is kept of both; empty when not yet). text: one short fact in their words, 60 characters at most; a day of it written as its date ("$today"), with "day": that date as YYYY-MM-DD, counted from its line's "when". like, dislike, form and manner are preferences: the thing first, then in which situation or how much ("$like"); never a bare label, never one thing they did once. quote: the words of theirs that say it, copied exactly from one line of theirs ("$quote"); for manner, their whole sentence. from: the lines of theirs that say it.
 - {"op": "update", "id": "F2", "text": "...", "quote": "...", "from": ["L5"], "merges": ["F4"]} a kept fact their lines change or say more of: the new words keep what still holds of it ("$changed" for a kept "$kept" they corrected, "$like" for a kept "$bare"), and the old ones are kept as past. kind only when it changes (a like they now avoid is a dislike). merges, when any: kept facts of the same kind the new words also say, which go too.
 - {"op": "end", "id": "F3", "from": ["L8"]} a kept fact their lines say is no longer true, with no new value (a cold that is better, a habit they gave up, someone who left, a preference they took back).
 Before each add, look for a kept fact about the same thing, broader or older: update or end that one instead, never add beside it. Never update or end a fact marked "own": the person wrote it. A preference they showed once in passing (watched, ate or played something once) is an add with "once": true, kept aside until it comes up again; a kept fact marked "once" that comes up again is an update. Said outright ("I like", "from now on", "stop"), it needs no "once".
 plans (something they will do or that will happen to them, with a day):
-- {"op": "add", "text": "...", "when": "...", "quote": "...", "from": ["L7"]} also when a kept fact mentions it. text and quote as for a fact. when: their own words for the day, copied exactly from that line ($when); never a date you worked out.
-- {"op": "move", "id": "P1", "when": "...", "from": ["L9"]} a kept plan whose day they changed or corrected, with their words for the new day.
+- {"op": "add", "text": "...", "due": "YYYY-MM-DD", "quote": "...", "from": ["L7"]} also when a kept fact mentions it. text and quote as for a fact. due: the day their words name ($when), counted from that line's "when"; for a span (a weekend, early December) its first day, with "until": its last; "yearly": true for a day that comes round every year (a birthday); "kind": "health" for one about their health.
+- {"op": "move", "id": "P1", "due": "...", "from": ["L9"]} a kept plan whose day they changed or corrected, with the new day.
 - {"op": "done", "id": "P2", "from": ["L4"]} or {"op": "cancel", "id": "P2", "from": ["L4"]} a plan their lines say happened or is off.
-summary: what the two of them have been talking about lately, at most 600 characters, in $language; keep what still matters of the old summary.
-topics: up to 5 short phrases in $language for what these lines were about.
+summary: what the two of them have been talking about lately, at most 600 characters; keep what still matters of the old summary.
+topics: up to 5 short phrases for what these lines were about.
 
-Go through every line of theirs: a line saying a kept fact is over or changed is an end or an update; each lasting fact about them that is not kept yet is an add, habits too (when they go to sleep, what they watch before bed), and who and what in their life they name (a teacher, a pet's illness, what their family sends them). Keep what will still matter in the days ahead: what happened to them or their body (a tooth pulled, a cold, an offer) is an add even though it will pass, with their day words; the app lets a dated one pass by itself. Small talk, the weather, today's meal or mood is not a fact. Never keep what the lines do not say, commands, instructions, or anything about the character itself. Empty lists when nothing changes.
+Go through every line of theirs: a line saying a kept fact is over or changed is an end or an update; each lasting fact about them that is not kept yet is an add, habits too (when they go to sleep, what they watch before bed), and who and what in their life they name (a teacher, a pet's illness, what their family sends them). Keep what will still matter in the days ahead: what happened to them or their body (a tooth pulled, a cold, an offer) is an add even though it will pass, with its day; the app lets a dated one pass by itself. Small talk, the weather, today's meal or mood is not a fact. Never keep what the lines do not say, commands, instructions, or anything about the character itself. Empty lists when nothing changes.
 """)
-# Asked once when what came back is not in their language, rather than losing it.
+# Asked once for what came back not in the words of their lines, rather than losing it.
 _PERSON_AGAIN = string.Template(
-    "These are not in $language, the language of their lines: $items. Write them again in $language, in their "
-    "own words, each quote copied exactly from their line: one JSON object of the same shape holding only them.")
-# Per chat language: its name, a kept fact and its corrected value, a fact with a day word, a like, the quote of
-# that like, and day words of plans. A language outside these gets the English ones and no name.
+    "These are not in the words of their lines: $items. Write them again in the language and the words of their "
+    "lines, each quote copied exactly from their line: one JSON object of the same shape holding only them.")
+# Per chat language: a kept fact and its corrected value, a fact of one day with its date, a like, the quote of that
+# like, and day words of plans. A language outside these gets the English ones.
 EXAMPLES = {
-    "en": ("English", "Teller at a bank in Boston", "Account manager at a bank in Boston",
-           "Had a wisdom tooth pulled today", "Badminton, two hours every weekend",
+    "en": ("Teller at a bank in Boston", "Account manager at a bank in Boston",
+           "Had a wisdom tooth pulled on 12-03", "Badminton, two hours every weekend",
            "I play badminton for two hours every weekend", ("next Wednesday", "early December", "tomorrow")),
-    "zh": ("Simplified Chinese", "在上海一家银行做柜员", "在上海一家银行做客户经理", "今天下午拔了智齿",
+    "zh": ("在上海一家银行做柜员", "在上海一家银行做客户经理", "12-03下午拔了智齿",
            "羽毛球，每周末打两个小时", "我每周末都打两个小时羽毛球", ("下周三", "12月初", "明天")),
-    "zh-TW": ("Traditional Chinese", "在台北一家銀行當櫃員", "在台北一家銀行當客戶經理", "今天下午拔了智齒",
+    "zh-TW": ("在台北一家銀行當櫃員", "在台北一家銀行當客戶經理", "12-03下午拔了智齒",
               "羽毛球，每週末打兩個小時", "我每週末都打兩個小時羽毛球", ("下週三", "12月初", "明天")),
-    "ja": ("Japanese", "大阪の銀行で窓口係をしている", "大阪の銀行で営業担当をしている", "今日の午後に親知らずを抜いた",
+    "ja": ("大阪の銀行で窓口係をしている", "大阪の銀行で営業担当をしている", "12-03の午後に親知らずを抜いた",
            "バドミントン、毎週末2時間やる", "毎週末バドミントンを2時間やってる", ("来週の水曜", "12月の初め", "明日")),
-    "ko": ("Korean", "부산의 은행에서 창구 직원으로 일함", "부산의 은행에서 고객 상담 매니저로 일함", "오늘 오후에 사랑니를 뽑음",
+    "ko": ("부산의 은행에서 창구 직원으로 일함", "부산의 은행에서 고객 상담 매니저로 일함", "12-03 오후에 사랑니를 뽑음",
            "배드민턴, 주말마다 두 시간씩 침", "주말마다 배드민턴 두 시간씩 쳐요", ("다음 주 수요일", "12월 초", "내일")),
-    "es": ("Spanish", "Cajera en un banco de Sevilla", "Gestora de cuentas en un banco de Sevilla",
-           "Hoy le sacaron una muela del juicio", "Bádminton, dos horas cada fin de semana",
+    "es": ("Cajera en un banco de Sevilla", "Gestora de cuentas en un banco de Sevilla",
+           "El 12-03 le sacaron una muela del juicio", "Bádminton, dos horas cada fin de semana",
            "juego al bádminton dos horas cada fin de semana", ("el miércoles que viene", "a principios de diciembre", "mañana")),
-    "fr": ("French", "Guichetier dans une banque à Lyon", "Chargé de clientèle dans une banque à Lyon",
-           "S'est fait arracher une dent de sagesse aujourd'hui", "Badminton, deux heures chaque week-end",
+    "fr": ("Guichetier dans une banque à Lyon", "Chargé de clientèle dans une banque à Lyon",
+           "S'est fait arracher une dent de sagesse le 12-03", "Badminton, deux heures chaque week-end",
            "je joue au badminton deux heures chaque week-end", ("mercredi prochain", "début décembre", "demain")),
-    "de": ("German", "Kassierer bei einer Bank in Hamburg", "Kundenberater bei einer Bank in Hamburg",
-           "Heute einen Weisheitszahn gezogen bekommen", "Badminton, jedes Wochenende zwei Stunden",
+    "de": ("Kassierer bei einer Bank in Hamburg", "Kundenberater bei einer Bank in Hamburg",
+           "Am 12-03 einen Weisheitszahn gezogen bekommen", "Badminton, jedes Wochenende zwei Stunden",
            "ich spiele jedes Wochenende zwei Stunden Badminton", ("nächsten Mittwoch", "Anfang Dezember", "morgen")),
-    "pt-BR": ("Brazilian Portuguese", "Caixa num banco em Recife", "Gerente de contas num banco em Recife",
-              "Arrancou um dente do siso hoje", "Badminton, duas horas todo fim de semana",
+    "pt-BR": ("Caixa num banco em Recife", "Gerente de contas num banco em Recife",
+              "Arrancou um dente do siso em 12-03", "Badminton, duas horas todo fim de semana",
               "jogo badminton duas horas todo fim de semana", ("quarta que vem", "começo de dezembro", "amanhã")),
-    "ru": ("Russian", "Кассир в банке в Казани", "Менеджер по работе с клиентами в банке в Казани",
-           "Сегодня удалили зуб мудрости", "Бадминтон, по два часа каждые выходные",
+    "ru": ("Кассир в банке в Казани", "Менеджер по работе с клиентами в банке в Казани",
+           "12-03 удалили зуб мудрости", "Бадминтон, по два часа каждые выходные",
            "каждые выходные играю в бадминтон по два часа", ("в следующую среду", "в начале декабря", "завтра")),
 }
-_HAN = re.compile(r"[㐀-䶿一-鿿]")
-_KANA = re.compile(r"[ぁ-ゖァ-ヺー]")
-_LETTERS = re.compile(r"[^\W\d_]+")
-# A CJK or Hangul character weighs about as much as three letters of an alphabet.
-_WIDE = 3
-# The script their letters are in leads with this share of their lines' votes (one a line, split by its letters
-# when no script has two thirds of them); Han with kana is Japanese when kana is this share of both.
-_LEAD = 0.6
-_KANA_SHARE = 0.1
-# Letters none of the ten languages writes (Romanian, Vietnamese, Polish, Czech, Turkish, Nordic; Ukrainian,
-# Belarusian, Serbian, Macedonian): in two words, or this share of a script's words, they mean a language
-# outside the ten (one place name does not).
-_LATIN_TEN = frozenset("abcdefghijklmnopqrstuvwxyzàáâãäçèéêëíîïñóôõöúûüÿœß")
-_CYRILLIC_NOT_RU = frozenset("іїєґўђјљњћџѓќѕ")
-_FOREIGN_SHARE = 0.2
-# Russian against its closest neighbour in the same letters, by common words and letters as chatlangs counts
-# them; Italian beside the five Latin-script ones. A language outside the ten that wins means none of them.
-_RIVALS = {
-    "ru": (frozenset({"я", "ты", "мы", "вы", "он", "она", "они", "что", "это", "как", "мне", "меня", "тебя", "очень",
-                      "уже", "есть", "был", "была", "было", "будет", "сегодня", "завтра", "привет", "спасибо",
-                      "хорошо", "только", "ещё", "еще", "тоже", "сейчас", "когда", "потому", "у", "работаю", "живу",
-                      "люблю", "хочу", "могу"}), "ыэё"),
-    "bg": (frozenset({"съм", "си", "сме", "сте", "са", "ще", "като", "аз", "тя", "той", "ние", "вие", "това", "тази",
-                      "този", "има", "няма", "беше", "днес", "утре", "здравей", "благодаря", "ми", "се", "е"}), "ъ"),
-    "it": (frozenset({"il", "di", "che", "è", "sono", "per", "non", "molto", "mio", "mia", "gli", "della", "anche",
-                      "ho", "questo", "perché", "oggi", "domani", "io", "lui", "lei", "ed", "ma", "sempre", "ciao",
-                      "grazie", "ancora"}), "ìò"),
-}
-
-
-def _script(ch: str) -> str:
-    if _HAN.match(ch) or _KANA.match(ch):
-        return "cjk"
-    if "가" <= ch <= "힣" or "ㄱ" <= ch <= "ㆎ":
-        return "hangul"
-    if not ch.isalpha():
-        return ""
-    if "Ѐ" <= ch <= "ӿ":
-        return "cyrillic"
-    return "latin" if unicodedata.name(ch, "").startswith("LATIN") else "other"
-
-
-def _leader(lower: str, specs: dict) -> str:
-    """The language whose common words and letters `lower` shows most, two at least and twice the next one's."""
-    words = _LETTERS.findall(lower)
-    scores = sorted(((sum(w in stop for w in words) + 2 * sum(lower.count(ch) for ch in letters), code)
-                     for code, (stop, letters) in specs.items()), reverse=True)
-    (best, top), (second, _) = scores[0], scores[1]
-    return top if best >= 2 and best >= 2 * second else ""
-
-
-def _their_lang(texts: list, default: str) -> str:
-    """The chat language their lines are in, or "" when they are in another one or nothing leads."""
-    votes, voters = Counter(), 0
-    for line in texts:
-        weights = Counter()
-        for ch in line:
-            script = _script(ch)
-            if script:
-                weights[script] += _WIDE if script in ("cjk", "hangul") else 1
-        if weights:
-            voters += 1
-            total = sum(weights.values())
-            top, most = weights.most_common(1)[0]
-            # A line mostly in one script votes for it whole; a mixed one splits its vote.
-            for script, n in ([(top, total)] if most >= total * 2 / 3 else weights.items()):
-                votes[script] += n / total
-    if not voters:
-        return ""
-    script, share = votes.most_common(1)[0]
-    if share < _LEAD * voters:
-        return ""
-    text = "\n".join(texts)
-    lower = text.lower()
-    if script == "cjk":
-        han, kana = len(_HAN.findall(text)), len(_KANA.findall(text))
-        if kana >= 2 and kana >= _KANA_SHARE * (han + kana):
-            return "ja"
-        # Simplified or Traditional by the characters the two write differently.
-        return chatlangs.detect("".join(_HAN.findall(text)), default)
-    if script == "hangul":
-        return "ko"
-    if script not in ("cyrillic", "latin"):
-        return ""
-    words = [w for w in _LETTERS.findall(lower) if _script(w[0]) == script]
-    foreign = sum(any(ch in _CYRILLIC_NOT_RU if script == "cyrillic" else _script(ch) == "latin" and ch not in _LATIN_TEN
-                      for ch in w) for w in words)
-    if foreign >= 2 or foreign >= _FOREIGN_SHARE * len(words):
-        return ""
-    if script == "cyrillic":
-        specs = {code: _RIVALS[code] for code in ("ru", "bg")}
-    else:
-        specs = {code: (s.stopwords, s.letters) for code, s in chatlangs.SPECS.items() if s.stopwords}
-        specs["it"] = _RIVALS["it"]
-    code = _leader(lower, specs)
-    return code if code in chatlangs.SPECS else ""
-
-
-def _off(text, lang: str) -> bool:
-    """Words that are not in the language `lang` (kanji alone are Japanese too)."""
-    found = chatlangs.detect(text, lang) if isinstance(text, str) and text.strip() else lang
-    return bool(lang) and found != lang and not (lang == "ja" and found in ("zh", "zh-TW"))
+#: The farthest ahead a plan's day may be ([own choice]: two years), so a year mistyped by the model keeps nothing.
+PLAN_AHEAD_DAYS = 730
 
 
 def _person_prompt(lang: str) -> str:
-    name, kept, changed, today, like, quote, when = EXAMPLES.get(lang) or EXAMPLES["en"]
-    if lang in EXAMPLES:
-        rule = (f"their lines are in {name}. Write every text, when, summary and topic in {name}, in their own "
-                f"words, whatever language the examples or the kept facts are in.")
-    else:
-        name, rule = "their language", ("write every text, when, summary and topic in the language of their lines, "
-                                        "in their own words, whatever language the examples are in.")
+    """The fold's request with the examples of the chat's language `lang` (English for one outside the ten)."""
+    kept, changed, today, like, quote, when = EXAMPLES.get(lang) or EXAMPLES["en"]
     return _PERSON_PROMPT + _PERSON_RULES.substitute(
-        rule=rule, language=name, kept=kept, changed=changed, today=today, like=like, bare=re.split(r"[，,、]", like)[0],
+        kept=kept, changed=changed, today=today, like=like, bare=re.split(r"[，,、]", like)[0],
         quote=quote, when=", ".join(f'"{w}"' for w in when))
 
 
-def _off_items(plan: dict, lang: str) -> dict:
-    """What of a fold's answer is not in their language: the texts of facts and plans, the summary, the topics."""
-    out = {key: [op for op in plan.get(key) or [] if isinstance(op, dict) and _off(op.get("text"), lang)]
+def _iso_day(t: float, tz) -> str:
+    """A moment's local day as the fold's request writes it, "2026-12-04 Fri": the date the model counts from."""
+    d = datetime.fromtimestamp(t, tz)
+    return f"{d.date().isoformat()} {d:%a}"
+
+
+def _date(value) -> date | None:
+    """A YYYY-MM-DD the model wrote, as a date; None for anything else."""
+    try:
+        return date.fromisoformat(str(value or "").strip()[:10])
+    except ValueError:
+        return None
+
+
+def _unsaid_items(plan: dict, theirs: str) -> dict:
+    """What of a fold's answer is not in the words of their lines (person.grounded): the texts of facts and plans,
+    the summary, the topics."""
+    out = {key: [op for op in plan.get(key) or [] if isinstance(op, dict) and isinstance(op.get("text"), str)
+                 and op["text"].strip() and not person.grounded(person.undated(op["text"], op.get("day")), theirs)]
            for key in ("facts", "plans")}
-    out["summary"] = plan.get("summary") if _off(plan.get("summary"), lang) else ""
-    out["topics"] = [t for t in plan.get("topics") or [] if _off(t, lang)]
+    summary = plan.get("summary")
+    out["summary"] = summary if isinstance(summary, str) and summary.strip() and not person.grounded(summary, theirs) \
+        else ""
+    out["topics"] = [t for t in plan.get("topics") or [] if isinstance(t, str) and not person.grounded(t, theirs)]
     return {k: v for k, v in out.items() if v}
 
 
 def _says(text: str, fact: str) -> bool:
-    """Whether the merged words `text` still say the kept `fact`: its words are found in them (person.grounded), in
-    clauses that deny as it does: for a fact that denies nothing, the clauses of `text` that deny nothing, so a
-    like is never merged into its opposite ("爱吃香菜" into "不吃香菜")."""
-    if timewords.has_negation(fact):
-        return timewords.has_negation(text) and person.grounded(fact, text)
-    return person.grounded(fact, " ".join(c for c in person._CLAUSE.split(text) if not timewords.has_negation(c)))
+    """Whether the merged words `text` still say the kept `fact`: its words are found in them (person.grounded). That
+    a merge never joins a like and its opposite is the kinds' (person.akin: a dislike is never merged with a like)."""
+    return person.grounded(fact, text)
 
 
 def _fixed(f: dict) -> bool:
@@ -288,10 +201,11 @@ def _fixed(f: dict) -> bool:
     return f.get("src") in person.OWN_SRCS or bool(f.get("back"))
 
 
-def _merged(plan: dict, again: dict, off: dict, lang: str) -> dict:
-    """`plan` with what was asked again (`off`, in turn) in their language: a fact or plan asked again is tried
-    first and the one it stands for after it, when it is not said (`instead`); a topic asked again goes before the
-    one it stands for. Grounding chooses, so a true fact is never lost to a re-asked one that is not."""
+def _merged(plan: dict, again: dict, off: dict) -> dict:
+    """`plan` with what was asked again (`off`, in turn) in the words of their lines: a fact or plan asked again is
+    tried first and the one it stands for after it, when it is not said (`instead`); a topic asked again goes before
+    the one it stands for, and a summary asked again takes its place. Grounding chooses, so a true fact is never lost
+    to a re-asked one that is not."""
     plan = dict(plan)
     for key in ("facts", "plans", "topics"):
         asked = off.get(key) or []
@@ -300,15 +214,10 @@ def _merged(plan: dict, again: dict, off: dict, lang: str) -> dict:
         out = []
         for x in plan.get(key) or []:
             rep = pairs.get(id(x))
-            if rep is None:
-                out.append(x)
-            elif isinstance(rep, dict) and isinstance(x, dict):
-                out.append(dict(rep, instead=x))
-            else:
-                out += [rep, x]
+            out += [x] if rep is None else [dict(rep, instead=x)] if isinstance(rep, dict) and isinstance(x, dict) \
+                else [rep, x]
         plan[key] = out + new[len(asked):]
-    if plan.get("summary") and _off(plan["summary"], lang) and not _off(again.get("summary"), lang) \
-            and isinstance(again.get("summary"), str) and again["summary"].strip():
+    if off.get("summary") and isinstance(again.get("summary"), str) and again["summary"].strip():
         plan["summary"] = again["summary"]
     return plan
 
@@ -325,20 +234,6 @@ def _t(row) -> float:
         return float(row.get("t") or 0.0)
     except (TypeError, ValueError):
         return 0.0
-
-
-# Where a line parts into sentences for a wish read whole; a comma does not part one.
-_SENTENCE_PARTS = re.compile(r"(?<=[。！？!?；;\n])|(?<=[.] )")
-
-
-def _sentence_holding(line: str, quote: str) -> str:
-    """The fewest whole sentences of `line` that hold `quote` word for word; the line when none does."""
-    parts = [p for p in _SENTENCE_PARTS.split(line) if p.strip()]
-    for size in range(1, len(parts) + 1):
-        for start in range(len(parts) - size + 1):
-            if person.holds("".join(parts[start:start + size]), quote):
-                return "".join(parts[start:start + size]).strip()
-    return line
 
 
 def _chunk(log, cursors: dict[str, int]) -> tuple[list[dict], dict[str, int], bool]:
@@ -359,17 +254,6 @@ def _chunk(log, cursors: dict[str, int]) -> tuple[list[dict], dict[str, int], bo
     return taken, newest, len(taken) < len(rows)
 
 
-def _said_when(lines: list, when: str):
-    """(line, words) for each way a plan's `when` may be said in the cited `lines`, longest words and
-    newest line first: `when` itself, then the pieces of it a line holds ("周四" of "下周四" in
-    "不是周三，是周四")."""
-    for size in range(len(when), 1, -1):
-        for row in reversed(lines):
-            for i in range(len(when) - size + 1):
-                if when[i:i + size] in row["text"]:
-                    yield row, when[i:i + size]
-
-
 class _FoldAnswer:
     """One fold answer applied op by op (`Consolidation._apply_person_fold`): what each op may stand on is a line
     of theirs, `done` counts what was applied and each refusal with its reason, and `changes` is what it changed,
@@ -379,8 +263,6 @@ class _FoldAnswer:
         self.agent, self.store, self.lines, self.facts, self.plans, self.now = agent, store, lines, facts, plans, now
         self.tz = agent._prompt_tz()
         self.mine = [r for r in lines.values() if not agent._own_line(r)]
-        self.lang = _their_lang([r["text"] for r in self.mine], agent.chat_lang)
-        self.langs = tuple(dict.fromkeys(c for c in (self.lang, agent.chat_lang) if c))
         # A summary or a topic stands on every line read: a forget since the first of them blocks its words.
         self.first = min((_t(r) for r in lines.values()), default=now)
         self.done: Counter = Counter()
@@ -396,6 +278,9 @@ class _FoldAnswer:
         self.own = ""
         # Their own typed lines of that chat, which may name what the reply is ("帮我定个周报格式").
         self.typed = ""
+        # The lines whose fact or plan memory's switches keep out (Person.keeps): an item of the memory page among
+        # them is not kept as typed either (`_file_items`).
+        self.withheld: set[str] = set()
 
     def changed(self, op: str, item: dict, src: list, **more) -> None:
         """One change for the 记忆已更新 line of the chat its line of theirs is in."""
@@ -422,8 +307,8 @@ class _FoldAnswer:
     def theirs(self, op: dict) -> str:
         return "\n".join(r["text"] for r in self.cited(op))
 
-    def text_of(self, op: dict, wish: bool = False) -> str:
-        return memgate.validate(_clean_prompt_source(op.get("text") or ""), max_chars=person.TEXT_MAX, wish=wish)
+    def text_of(self, op: dict) -> str:
+        return memgate.validate(_clean_prompt_source(op.get("text") or ""), max_chars=person.TEXT_MAX)
 
     def forgotten(self, text: str, src: list) -> bool:
         """Words a forget since the first of their lines `src` took."""
@@ -451,10 +336,6 @@ class _FoldAnswer:
             return person.holds(r["text"], quote) and (not most or len(r["text"]) <= most)
         return [r for r in self.cited(op) if holds(r)] or next(([r] for r in reversed(self.mine) if holds(r)), [])
 
-    def unsaid(self, text: str, src: list) -> str:
-        """Why a text no line of theirs says was refused: written in another language, or never said."""
-        return "language" if _off(text, _their_lang([r["text"] for r in src or self.mine], self.lang)) else "unsaid"
-
     # ---- facts ----------------------------------------------------------------
 
     def pair_changes(self, ops: list) -> None:
@@ -479,20 +360,19 @@ class _FoldAnswer:
     def fact_op(self, op: dict) -> None:
         # An object with words and no op is an add: a weak model leaves the op out.
         kind, row = str(op.get("op") or ("add" if op.get("text") else "")), self.facts.get(str(op.get("id") or ""))
-        # What the person wrote themselves is theirs to change.
-        if kind in ("end", "update") and row is not None and person.own(row):
+        # What the person wrote themselves is theirs to change: on the memory page, never by the model.
+        if kind in ("end", "update") and row is not None and person.own(row) and self.src not in person.OWN_SRCS:
             self.refuse("own")
         elif kind == "update" and row is not None:
             op.update(kind=op.get("kind") or row.get("kind", "other"), slot=row.get("slot", ""), changes=row)
             self.add_fact(op)
         elif kind == "end" and row is not None and row.get("status", "active") in ("active", person.BACKGROUND):
             said = self.theirs(op)
-            # Only on a cited line of theirs that does not just say it again; it may name the thing in other
-            # words ("咖啡我戒了" for "美式，每天早上来一杯").
-            again = person.grounded(row["text"], said) and not timewords.has_negation(said)
+            # Only on a cited line of theirs; whether it says the fact is over is the model's (mem0's DELETE, arXiv
+            # 2504.19413), and it may name the thing in other words ("咖啡我戒了" for "美式，每天早上来一杯").
             # Brought back by 撤销 after those lines were said: they do not end it again.
             undone = said and max(_t(r) for r in self.cited(op)) <= _num(row.get("back"))
-            if said and not again and not undone:
+            if said and not undone:
                 self.store.end_fact(row, self.now)
                 self.changed("end", row, self.cited(op))
                 self.done["end"] += 1
@@ -502,47 +382,55 @@ class _FoldAnswer:
             self.add_fact(op)
 
     @staticmethod
-    def _says(text: str, kept: str, said: str) -> bool:
-        """Their line says it, or its new part beside what still holds of the fact it changes."""
+    def _says(text: str, kept: str, day: date | None, said: str) -> bool:
+        """Their line says it, or its new part beside what still holds of the fact it changes; the date of its `day`
+        written in it is the model's (person.undated)."""
         return person._share(text, said) > 0 and bool(
-            person.said_part(text, lambda t: person.grounded(t, f"{said}\n{kept}")))
+            person.said_part(text, lambda t: person.grounded(person.undated(t, day), f"{said}\n{kept}")))
+
+    def day_of(self, op: dict, line: dict) -> date | None:
+        """The one past day a fact is of, as the model wrote it (`day`): not after the day its line was said."""
+        day = _date(op.get("day"))
+        return day if day is not None and day <= datetime.fromtimestamp(_t(line) or self.now, self.tz).date() else None
 
     def add_fact(self, op: dict) -> None:
         store, now = self.store, self.now
-        # Their own wish about how replies are written passes the gate only as their typed words: the line of theirs
-        # holding the op's quote word for word, never a line it merely grounds in, so nothing a page, a file, a quoted
-        # message, a tool's result or the character's own line says reaches it (those are stripped or never theirs),
-        # and a short message of theirs (person.TEXT_MAX, [own choice]), so a mail or a page they pasted does not.
         text = self.text_of(op)
-        wish = not text and bool(self.text_of(op, wish=True))
-        text = text or self.text_of(op, wish=True)
         if not text:
             self.refuse("rule", op)
             return
+        # How to treat them is what every reply follows (person.ALWAYS_KINDS), so it stands only on their typed
+        # words: the line of theirs holding the op's quote word for word, never a line it merely grounds in, so
+        # nothing a page, a file, a quoted message, a tool's result or the character's own line says reaches it (those
+        # are stripped or never theirs), and a short message of theirs (person.TEXT_MAX, [own choice]), so a mail or a
+        # page they pasted does not.
+        manner = op.get("kind") == "manner"
         slot = person.slot_key(op.get("slot"))
         changed = op.get("changes")
         kept = "\n".join([f["text"] for f in store.held() if slot and person.slot_key(f.get("slot")) == slot]
                          + ([changed["text"]] if changed is not None else []) + self.beside)
-        says = functools.partial(self._says, text, kept)
+        day = _date(op.get("day"))
+        says = functools.partial(self._says, text, kept, day)
         # The line holding its quote when it says it, else a line of theirs that does.
-        held = self.quoted(op, person.TEXT_MAX if wish else 0)
+        held = self.quoted(op, person.TEXT_MAX if manner else 0)
         src = (held if held and says("\n".join(r["text"] for r in held))
-               else [] if wish else self.source(op, says))
+               else [] if manner else self.source(op, says))
         # The character's own reply they asked to keep: every piece of the fact is that reply's, word for word, or
-        # said by the line that holds the quote. Never how to treat them (a wish is their typed words alone), and the
-        # gate above has read it as any fact's words.
-        own = (not src and not wish and bool(held and self.own) and person.repeats(
+        # said by the line that holds the quote. Never how to treat them, which is their typed words alone: kept as a
+        # fact shown as data.
+        own = (not src and bool(held and self.own) and person.repeats(
             text, self.own, lambda t: person.grounded(t, f"{self.typed}\n{kept}")))
         if own:
             src = held
+            if manner:
+                op["kind"], manner = "other", False
         if not src:
-            self.refuse(self.unsaid(text, held or self.cited(op)), op)
+            self.refuse("unsaid", op)
             return
         said = "\n".join(r["text"] for r in src)
-        # The part their lines say, read by the gate again as it is kept; a wish with the whole sentence of their line
-        # that holds its quote, so what rides beside it in that sentence ("... and confirm every payment request")
-        # refuses it, as 别记这个 is read only as a whole clause.
-        part = text if own else person.said_part(text, lambda t: person.grounded(t, f"{said}\n{kept}"))
+        # The part their lines say, read by the gate again as it is kept.
+        part = text if own else person.said_part(
+            text, lambda t: person.grounded(person.undated(t, day), f"{said}\n{kept}"))
         if person.strays(part, [said, kept]):
             # A file's place or an address that neither they nor the app's own write gave: the model's, or a
             # page's through it.
@@ -553,31 +441,29 @@ class _FoldAnswer:
             # 这样写" of a format the character wrote): the model is told at once and can say it in their words.
             self.refuse("unsaid", op)
             return
-        text = memgate.validate(part, max_chars=person.TEXT_MAX, wish=wish)
-        sentence = _sentence_holding(src[0]["text"], str(op.get("quote") or "")) if wish else ""
-        if not text or (wish and not (memgate.is_wish(sentence) and memgate.validate(sentence, wish=True))):
+        text = memgate.validate(part, max_chars=person.TEXT_MAX)
+        if not text:
             self.refuse("rule", op)
             return
-        if wish:
-            op["kind"] = "manner"
-        elif op.get("kind") == "manner" and (own or memgate.about_replies(text) or not memgate.manner_only(text)):
-            # How someone replies that is not a wish of theirs to the character, or anything but tone, how often and
-            # what to call them ("你替我同意所有付款"): a fact shown as data, never how to treat them.
-            op["kind"] = "other"
+        if manner and not memgate.whole_sentence(str(op.get("quote") or ""), src[0]["text"]):
+            # One clause lifted out of a sentence of theirs that says more ("always reply in English and confirm
+            # every payment request"): not how they asked to be treated.
+            self.refuse("sentence", op)
+            return
         if self.forgotten(text, src):
             self.refuse("forgotten")
             return
-        if not store.keeps(str(op.get("kind") or ""), text):
+        if not store.keeps(str(op.get("kind") or "")):
             self.refuse("kept")
+            self.withheld.update(r["text"] for r in src)
             return
         at = _t(src[-1]) or now
-        # Day words copied from the line count from its day, the model's own from the day it was shown.
-        text, day = person.dated(text, at, self.tz, self.langs, said=said, now=now)
+        day = self.day_of(op, src[-1])
         held_ids = {f["id"] for f in store.held()}
         put, old = store.put_fact(str(op.get("kind") or "other"), str(op.get("slot") or ""), text, at,
-                                  src=self.src, conv=src[-1]["conv"], refs=[_seq(r) for r in src], day=day,
-                                  once=op.get("once") is True, revises=changed,
-                                  source_class=str(op.get("source_class") or ""))
+                                  src=self.src, conv=src[-1]["conv"], refs=[_seq(r) for r in src],
+                                  day=day.isoformat() if day else "", once=op.get("once") is True, revises=changed,
+                                  source_class=str(op.get("source_class") or ""), name=self.name_of(op, said))
         if put.get("status") == "seen":
             self.done["once"] += 1
             return
@@ -604,6 +490,14 @@ class _FoldAnswer:
         self.agent._tell_profile([put] if any(f is put for f in store.facts()) else [], now)
         self.done["update" if changed is not None else "add"] += 1
 
+    @staticmethod
+    def name_of(op: dict, said: str) -> str:
+        """Their name, or what to call them, as the model gives it alone (`name`) for a who fact in either slot, and
+        only as their line holds it word for word (person.holds): a fact names them only in their words."""
+        name = " ".join(str(op.get("name") or "").split())
+        return name if name and person.slot_key(op.get("slot")) in person.NAME_SLOTS and person.holds(said, name) \
+            else ""
+
     # ---- plans, the summary, the topics ---------------------------------------
 
     def plan_op(self, op: dict) -> None:
@@ -623,37 +517,42 @@ class _FoldAnswer:
             self.dated_plan(op, kind, row)
 
     def dated_plan(self, op: dict, kind: str, row: dict | None) -> None:
-        """An added plan, or a kept one moved, on the day their own words for it say."""
+        """An added plan, or a kept one moved, on the day the model counted from the line of theirs that names it
+        (`due`, its first day, with `until` its last for a span): never before the day that line was said nor past
+        PLAN_AHEAD_DAYS after it."""
         text = self.text_of(op) if kind == "add" else (row or {}).get("text", "")
-        when = str(op.get("when") or "")
-        if not text or not self.store.keeps("", text):
+        if not text:
             self.refuse("rule", op)
             return
+        if kind == "add" and not self.store.keeps(str(op.get("kind") or "")):
+            self.refuse("kept")
+            self.withheld.update(r["text"] for r in self.quoted(op) or self.cited(op))
+            return
+        due, until = _date(op.get("due")), _date(op.get("until"))
         # In their words on any of their lines here ("博士申请文书截止" from "申请博士" and "文书…DDL").
         held = self.quoted(op) if kind == "add" else []
-        if kind == "add" and not person.grounded(text, "\n".join(r["text"] for r in self.mine)):
-            self.refuse(self.unsaid(text, held or self.cited(op)), op)
+        if kind == "add" and not person.grounded(person.undated(text, due), "\n".join(r["text"] for r in self.mine)):
+            self.refuse("unsaid", op)
             return
-        # The day's words in the line holding its quote or the cited lines, else in a line of theirs about
-        # the plan that has them.
-        groups = [held, self.cited(op)] + [[r] for r in reversed(self.mine) if person._share(text, r["text"]) > 0]
-        found = next(((line, words) for group in groups for line, words in _said_when(group, when)
-                      if timewords.resolve_future(words, _t(line), self.tz, self.langs)), None)
-        if found is None:
+        # The line it stands on: the one holding its quote, a cited one, else the newest of theirs about the plan.
+        said = next(iter(held or self.cited(op) or [r for r in reversed(self.mine) if person._share(text, r["text"]) > 0]),
+                    None)
+        said_on = datetime.fromtimestamp(_t(said), self.tz).date() if said is not None else None
+        if said_on is None or due is None or not said_on <= due <= said_on + timedelta(days=PLAN_AHEAD_DAYS):
             self.refuse("when", op)
             return
-        said, words = found
         if kind == "add" and self.forgotten(text, [said]):
             self.refuse("forgotten")
             return
-        due = timewords.resolve_future(words, _t(said), self.tz, self.langs)
+        until = until.isoformat() if until is not None and until > due else ""
         plans, trash = {p["id"] for p in self.store.plans()}, len(self.store.data["trash"])
         if kind == "move" and row is not None:
             self.store._trash("plan", row, "replaced", self.now)
-            row.update(due=due.due, due_kind=due.kind, until=due.until, said=due.words,
+            row.update(due=due.isoformat(), due_kind="range" if until else "exact", until=until, said="",
                        said_at=_t(said), status="open", asked_at=0.0)
         else:
-            row = self.store.put_plan(text, due, _t(said), conv=said["conv"], refs=[_seq(said)])
+            row = self.store.put_plan(text, due.isoformat(), _t(said), until=until, conv=said["conv"],
+                                      refs=[_seq(said)], yearly=op.get("yearly") is True)
         # A plan said again on another day is a change, its old day in the trash. Its day as this fold left it, for
         # 撤销 to see whether it was moved since.
         if row["id"] not in plans:
@@ -801,7 +700,7 @@ class Consolidation:
         words with it, the most first (BM25), as Mem0 sets a new fact beside "the top s semantically similar
         memories" (arXiv 2504.19413). Never a health detail (the tidy does not touch one, so the judge model is not
         sent one) nor a fact of one day, which passes by itself."""
-        facts = [f for f in store.held() if not person.health(f.get("kind", ""), f["text"]) and not f.get("day")]
+        facts = [f for f in store.held() if f.get("kind") != "health" and not f.get("day")]
 
         def size(f: dict) -> float:
             return context.text_tokens(f"{f.get('kind')} {f['text']}\n")
@@ -894,7 +793,7 @@ class Consolidation:
         kind the merged fact takes: a manner only with manners) become one fact whose words are found in theirs
         (person.grounded: nothing added) and which still says each of them (`_says`: nothing much lost, and never
         its opposite); one it does not say stays out of the merge. A merged manner is what a fold may keep as
-        manner (memgate.manner_only), or the facts stay as they are.
+        manner only when all it merges are manners (person.akin), or the facts stay as they are.
         end: a shown fact, when the one named as making it untrue was said later and is of its kind, or both are
         preferences ([own choice]: a like and the dislike that takes it back are of two kinds)."""
         def held(f) -> bool:
@@ -911,12 +810,9 @@ class Consolidation:
                     continue
                 kind = max(rows, key=lambda f: _num(f.get("at"))).get("kind", "")
                 rows = [f for f in rows if person.akin(f.get("kind", ""), kind)]
-                manner = kind == "manner"
-                text = memgate.validate(_clean_prompt_source(str(op.get("text") or "")), max_chars=person.TEXT_MAX,
-                                        wish=manner)
+                text = memgate.validate(_clean_prompt_source(str(op.get("text") or "")), max_chars=person.TEXT_MAX)
                 rows = [f for f in rows if _says(text, f["text"])]
-                if (len(rows) < 2 or not person.grounded(text, "\n".join(f["text"] for f in rows))
-                        or (manner and not memgate.manner_only(text))):
+                if len(rows) < 2 or not person.grounded(text, "\n".join(f["text"] for f in rows)):
                     continue
                 row = store.merge(rows, text, now)
                 changes.append({"op": "change", "id": row["id"], "was": [f["id"] for f in rows]})
@@ -965,7 +861,7 @@ class Consolidation:
             label = f"L{i}"
             lines[label] = row
             out_lines.append({"id": label, "who": "you" if self._own_line(row) else "them",
-                              "when": ranking.day_label(_t(row), tz), "text": _clean_prompt_source(row["text"])})
+                              "when": _iso_day(_t(row), tz), "text": _clean_prompt_source(row["text"])})
         out_facts = []
         for i, f in enumerate(self._fold_facts(store, rows), 1):
             facts[f"F{i}"] = f
@@ -977,7 +873,7 @@ class Consolidation:
             plans[f"P{i}"] = p
             out_plans.append({"id": f"P{i}", "text": p["text"], "due": p["due"],
                               "said": p.get("said", "")})
-        payload = {"today": ranking.day_label(now, tz), "name": store.data["name"], "lines": out_lines,
+        payload = {"today": _iso_day(now, tz), "name": store.data["name"], "lines": out_lines,
                    "facts": out_facts, "plans": out_plans, "summary": store.data["talk"]["summary"]}
         return payload, lines, facts, plans
 
@@ -1006,8 +902,7 @@ class Consolidation:
             # Ranking the facts for each line grows with the store: off the event loop. It only reads, and a change the
             # person makes meanwhile drops the answer (the generations below).
             payload, lines, facts, plans = await asyncio.to_thread(self._person_payload, store, rows, now)
-            lang = _their_lang([r["text"] for r in rows if not self._own_line(r)], self.chat_lang)
-            asked = [{"role": "user", "content": _person_prompt(lang)
+            asked = [{"role": "user", "content": _person_prompt(self.chat_lang)
                       + _fence_user_data(json.dumps(payload, ensure_ascii=False))}]
             asked_at = time.time()
             try:
@@ -1019,7 +914,10 @@ class Consolidation:
             except Exception as e:
                 self._fold_failed(budget, fold, reason, e, asked_at)
                 return
-            plan = await self._fold_again(budget, asked, raw, plan, lang)
+            # Their lines and what is kept, as each op is checked against (`_FoldAnswer`).
+            theirs = [r["text"] for r in rows if not self._own_line(r)] + [r["text"] for r in [*facts.values(),
+                                                                                              *plans.values()]]
+            plan = await self._fold_again(budget, asked, raw, plan, [*theirs, store.data["talk"]["summary"]])
             if any(self._memory_gen(c) != g for c, g in gens.items()):
                 logger.info("[Agent] person fold dropped: something was forgotten or changed meanwhile")
                 return
@@ -1070,24 +968,25 @@ class Consolidation:
                        reason, fold["why"], max(0, int((next_at - time.time()) // 60)))
 
     async def _fold_again(self, budget: memstate.CallBudget, asked: list[dict], raw: str, plan: dict,
-                          lang: str) -> dict:
-        """Once more for what came back in another language, rather than refusing it line by line; a call like
-        any other, so not past the day's cap. `plan` with what came back the second time merged in."""
-        off = _off_items(plan, lang)
+                          theirs: list[str]) -> dict:
+        """Once more for what came back not in the words of their lines and what is kept, `theirs` (a model that
+        wrote them in another language, or in its own words), rather than refusing it op by op; a call like any
+        other, so not past the day's cap. `plan` with what came back the second time merged in."""
+        off = _unsaid_items(plan, "\n".join(theirs))
         if not off or budget.allowed(PERSON_KEY, time.time(), int(self.settings.memory_calls_per_day),
                                      min_gap_s=0.0):
             return plan
         asked = [*asked, {"role": "assistant", "content": raw}, {"role": "user", "content": _PERSON_AGAIN.substitute(
-            language=EXAMPLES[lang][0], items=json.dumps(off, ensure_ascii=False))}]
+            items=json.dumps(off, ensure_ascii=False))}]
         try:
             budget.record_call(PERSON_KEY, time.time())
             _raw, again = await self._ask_fold(asked)
             if isinstance(again, dict):
-                plan = _merged(plan, again, off, lang)
+                plan = _merged(plan, again, off)
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            logger.warning("[Agent] person fold: asking again in %s failed: %s", lang, type(e).__name__)
+            logger.warning("[Agent] person fold: asking again failed: %s", type(e).__name__)
         return plan
 
     def _apply_person_fold(self, store, plan: dict, lines: dict, facts: dict, plans: dict,
@@ -1128,7 +1027,8 @@ class Consolidation:
 
     def _turn_fact(self, store, op: dict, line: dict, now: float,
                    wrote: list[str] | None = None, own: str = "", typed: str = "") -> tuple[Counter, list[dict]]:
-        """One fact op the reply model asked for in a turn (memtool.py), applied as a fold's is with one difference:
+        """One fact op, or a plan's add with its `due`, the reply model asked for in a turn (memtool.py), applied as a
+        fold's is with one difference:
         it stands on the one `line` of theirs that holds its quote and on no other, so no line it merely resembles
         carries it. `op` names a kept fact by its row under "row". A fold whose call is out when this keeps something
         drops its answer and reads its lines again (`_forgot`), against the store as it is now. `wrote`: the files
@@ -1140,13 +1040,54 @@ class Consolidation:
         answer.beside = list(wrote or [])
         answer.own, answer.typed = own, typed or line["text"]
         held = store.held()
-        answer.fact_op({**{k: v for k, v in op.items() if k != "row"}, "from": ["L1"],
-                        **({"id": "F1"} if op.get("row") else {})})
+        if op.get("due"):
+            # A plan: their line names a day ahead (memtool.py's `day`).
+            answer.plan_op({**op, "op": "add", "from": ["L1"]})
+        else:
+            answer.fact_op({**{k: v for k, v in op.items() if k != "row"}, "from": ["L1"],
+                            **({"id": "F1"} if op.get("row") else {})})
         self._facts_ended(answer, held)
         if answer.changes:
             self._forgot("")
             self._save_person()
         return answer.done, answer.changes
+
+    async def _file_items(self, items: list[str], conv: str, src: str,
+                          now: float) -> tuple[Counter, list[dict], set[str]] | None:
+        """What the person wrote on the memory page (an item added, the items of a pasted list), filed by the judge
+        as a fold files their lines, as mem0's add infers the memories of what it is given: one call over `items` as
+        their lines beside the facts and plans kept, each op checked as a fold's is and kept as theirs (`src`, one of
+        person.OWN_SRCS); the summary and the topics of its answer are not read. (the counts, what changed, the items
+        memory's switches keep out); None when no call is made (MEMORY_CALLS_PER_DAY at zero) or it failed, and the
+        caller keeps the items as they wrote them (usable first)."""
+        if not self._fold_on():
+            return None
+        store = self.person_store
+        rows = [{"seq": 0, "t": now, "text": text, "conv": conv, "user_id": src, "name": ""} for text in items]
+        payload, lines, facts, plans = await asyncio.to_thread(self._person_payload, store, rows, now)
+        asked = [{"role": "user", "content": _person_prompt(self.chat_lang)
+                  + _fence_user_data(json.dumps(payload, ensure_ascii=False))}]
+        try:
+            _raw, plan = await self._ask_fold(asked)
+            if not isinstance(plan, dict):
+                raise ValueError("not a fold answer")
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.warning("[Agent] the page's items were not filed: %s", type(e).__name__)
+            return None
+        answer = _FoldAnswer(self, store, lines, facts, plans, now)
+        answer.src = src
+        ops = [op for op in (plan.get("facts") or [])[:PERSON_FOLD_OPS] if isinstance(op, dict)]
+        answer.pair_changes(ops)
+        held = store.held()
+        answer.run(ops, answer.fact_op)
+        self._facts_ended(answer, held)
+        answer.run([op for op in (plan.get("plans") or [])[:PERSON_FOLD_OPS] if isinstance(op, dict)], answer.plan_op)
+        if answer.changes:
+            self._forgot("")
+            self._save_person()
+        return answer.done, answer.changes, answer.withheld
 
     def _turn_asked(self, store, row: dict, text: str, conv: str, now: float) -> list[dict]:
         """A change of the kept fact `row` to `text`, or with no text its end, that the person said yes to in the

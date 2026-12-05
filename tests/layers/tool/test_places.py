@@ -1,10 +1,11 @@
 """open and look (surface.py, resolve.py, places.py): a name the person said comes to the place it means, a page
 opened out of sight leaves the tab in front as it was, one opened for them to see waits until the app window's
 press on the turn's box brings it up (/api/browser/turn), a look reads a page or a window in one snapshot grammar
-(refs, one part by ref, the controls only, words found, what was left out and why, what the app noticed), and the
-places stay listed in the chat's turns while they are open. Pages are a stand-in site in headless Chromium behind a
-stand-in pane (harness/pane.py); a program's window is a stand-in of the desk's answers, so this runs on any
-system. The model is scripted."""
+(refs, one part by ref, the controls only, words found, what was left out and why, what the app noticed), the
+places stay listed in the chat's turns while they are open, and a tab that closed under a look or an act is told
+closed, never a fault of the app. Pages are a stand-in site in headless Chromium behind a stand-in pane
+(harness/pane.py); a program's window is a stand-in of the desk's answers, so this runs on any system. The model is
+scripted."""
 from __future__ import annotations
 
 import asyncio
@@ -22,7 +23,7 @@ from mibo import catalog, installed_browser, resolve, turnon
 from mibo.web import operate
 from mibo.web.pageops import Page
 from mibo.web.pageprint import FIND_MAX, view_of
-from mibo.web.tabs import PaneTab
+from mibo.web.tabs import PageClosed, PaneTab
 
 FRONT = """<!doctype html><meta charset="utf-8"><title>Tide tables</title><h1>Tides</h1><p>High water 06:12.</p>"""
 # A list the page's script draws after it loads, a sign-in form and a drawn chart: what a look must read and say.
@@ -187,6 +188,42 @@ def test_a_look_says_what_it_left_out_and_what_the_app_noticed(pages):
     found, _ = _look(pages.pane, tab)
     assert "masked (private)" in found["omitted"]
     assert "a password field" in found["noticed"] and "drawn part" in found["noticed"]
+
+
+class Closing:
+    """The app's browser where a page the character opens closes as it is looked at: its tab still listed, its page
+    gone, as the pane's calls then say (PageClosed)."""
+
+    def __init__(self) -> None:
+        self.made: list[dict] = []
+
+    def tabs(self) -> list[dict]:
+        return self.made
+
+    def place_page(self, address: str) -> dict:
+        self.made.append({"id": 7, "title": "", "url": address, "private": False, "front": False, "aside": True})
+        return {"id": 7, "url": address, "title": ""}
+
+    def address(self, tab: int = 0) -> str:
+        return ""
+
+    def cdp(self, method: str, params: dict | None = None, timeout: float = 20, session: str = "", tab: int = 0):
+        raise PageClosed("the page is closed")
+
+
+def test_a_tab_that_closed_under_a_look_or_an_act_is_told_closed_and_its_place_goes(app, turn):
+    app.app.state.window = SimpleNamespace(pane=Closing(), show=lambda: None, attended=lambda: True,
+                                           frame_key="stand-in", is_own_page=lambda key: key == "stand-in")
+    url = "http://127.0.0.1:9/notes"
+    done = turn(f"Open {url} and read it", call("open", name=url), say("Its tab closed before I could read it."))
+    result = done.result_of(done.calls()[0]["id"])
+    ident = re.search(r"place (p\d+) is closed: its tab is no longer open", result).group(1)
+    assert "Open the page again" in result
+    following = turn("Is it still open?", say("No."))
+    assert f"{ident} · page" not in " ".join(str(m.get("content")) for m in following.asked()[0]["messages"])
+    # An act in the same tab is told gone too: the route answers, it does not fail.
+    acted = app.post("/api/browser/op", {"op": "place_act", "tab": 7, "steps": [{"do": "back", "what": "back"}]})
+    assert acted.status_code == 200 and acted.json()["status"] == "gone"
 
 
 def test_a_long_print_goes_on_from_the_line_the_omitted_line_names():

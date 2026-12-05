@@ -484,6 +484,7 @@
     "timeout": "等待回复超时。",
     "timedOutDone": "等待回复超时，以下为已完成的操作。",
     "unfinishedDone": "回复未能完成，以下为已完成的操作。",
+    "modelFailed": "模型未能回复。请稍后重新发送。",
     "copy": "复制",
     "copied": "已复制",
     "picture": "{name}发来的图片",

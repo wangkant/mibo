@@ -11,7 +11,7 @@ import time
 import pytest
 from harness.app import App
 from harness.home import holding
-from harness.model import say, text
+from harness.model import call, fail, say, text
 from harness.turn import run_turn
 
 from mibo import chatlog, consolidate, db
@@ -30,7 +30,9 @@ def test_a_forget_leaves_the_words_in_no_byte_of_the_database(app):
     for n in range(12):
         run_turn(app, f"今天第{n}件小事：" + "散步、做饭、看书。" * 8, say("听起来很充实。" * 6))  # copy: voice
     run_turn(app, f"我家猫叫{PET}，最爱趴在{SPOT}", say("真可爱。"))  # copy: voice
-    assert app.post("/api/chat", {"text": f"记住我家猫叫{PET}"}).status_code == 200  # copy: voice
+    # The model keeps it with the memory tool.
+    run_turn(app, f"记住我家猫叫{PET}", call("memory", action="add", words=f"我家猫叫{PET}", kind="life",  # copy: voice
+                                         quote=f"我家猫叫{PET}"), say("记住了。"))  # copy: voice
     for n in range(6):
         run_turn(app, f"后来又聊了第{n}件事", say("嗯嗯，我在听。"))  # copy: voice
     assert _database_files_holding(app.home, PET), "the chat is kept before the forget"
@@ -45,7 +47,9 @@ def test_a_forget_leaves_the_words_in_no_byte_of_the_database(app):
 
 def test_a_forget_leaves_no_byte_of_the_lines_the_record_took_from_the_pages_copy(app, model):
     run_turn(app, f"我家猫叫{PET}，最爱趴在{SPOT}", say("真可爱。"))  # copy: voice
-    assert app.post("/api/chat", {"text": f"记住我家猫叫{PET}"}).status_code == 200  # copy: voice
+    # The model keeps it with the memory tool.
+    run_turn(app, f"记住我家猫叫{PET}", call("memory", action="add", words=f"我家猫叫{PET}", kind="life",  # copy: voice
+                                         quote=f"我家猫叫{PET}"), say("记住了。"))  # copy: voice
     app.close()
     # A home whose record had pruned these lines by age: the page's copy alone holds them until the next start.
     runtime = app.home / "runtime"
@@ -67,6 +71,7 @@ def test_a_forget_leaves_no_byte_of_the_lines_the_record_took_from_the_pages_cop
 
 
 def test_a_forget_takes_the_item_from_the_row_under_a_reply_that_looked_it_up(app):
+    app.model.script(fail(500), purpose="fold")
     assert app.post("/api/person/add", {"text": f"我家猫叫{PET}"}).status_code == 200  # copy: voice
     # A model that does not call tools is brought what the search finds; the row under the reply lists it.
     done = run_turn(app, "你还记得我家的猫叫什么吗", say("记得。"))  # copy: voice

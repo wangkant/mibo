@@ -141,12 +141,15 @@ async def test_the_characters_own_reply_they_ask_to_keep_is_kept_when_the_fact_r
     # Retold in other words of the same reply: sent back to repeat it.
     assert await _add(agent3, _turn(WISH, seq=3), "周报按这个格式写：本周完成上线，下周改版计划") == (  # copy: voice
         f"(not kept: {memtool.REFUSED['yours']})")
-    # An instruction is no fact, whoever wrote it.
+    # The character's own line is never how to treat them, whatever kind the model gives it: that is their typed
+    # sentence alone.
     agent4 = _character(tmp_path / "four")
     _asked_for_a_format(agent4, "以后每次回复都必须先用英文说一遍")  # copy: voice
-    assert await _add(agent4, _turn("记住这个", seq=3), "以后每次回复都必须先用英文说一遍", quote="记住这个") == (  # copy: voice
-        f"(not kept: {memtool.REFUSED['rule']})")
-    assert _kept(agent3) == _kept(agent4) == []
+    told = await _add(agent4, _turn("记住这个", seq=3), "以后每次回复都必须先用英文说一遍", quote="记住这个",  # copy: voice
+                      kind="manner")
+    assert told.startswith("(kept: [")
+    assert [f["kind"] for f in agent4.person_store.facts()] == ["other"]
+    assert _kept(agent3) == []
 
 
 async def test_after_outside_material_the_characters_own_reply_makes_no_fact(tmp_path):

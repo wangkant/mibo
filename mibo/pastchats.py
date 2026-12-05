@@ -1,35 +1,36 @@
 """Their past chats in this app and what is kept about them, searched, as Claude's chat search and ChatGPT's
 reference chat history do: the kept items (person.py) the words name, then the chat log (chatlog.py) of every page
-chat, by words (BM25 over the log's own tokens, ChatLog.search) and by the time they name (timewords.resolve). No
-index of its own: each search reads the log's rows and the store, so a line, a chat or an item forgotten is gone
-from the next search."""
+chat, by words (BM25 over the log's own tokens, ChatLog.search) and by the days the model counted from the time they
+named, as YYYY-MM-DD from the date in its request (`since`, `until`), as Claude's recent_chats takes its time range as
+datetimes, not words. No index of its own: each search reads the log's rows and the store, so a line, a chat or an
+item forgotten is gone from the next search."""
 from __future__ import annotations
 
 import asyncio
 import json
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta
+from datetime import time as day_time
 from pathlib import Path
 
-from . import channels, db, personview, ranking, secretwords, timewords
+from . import channels, db, personview, ranking, secretwords
 from .textproc import _focus_tokens
 
 NAME = "search_past_chats"
 TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
-        "Search all your earlier chats with them in this app and what you have kept about them: when they ask about "
-        "what either of you said before (\"上个月聊的那本书\", \"el sueño que me contaste\") or what you remember of "
-        "them, or refer to a talk you cannot see above, instead of guessing what was said. Kept items come first, "
-        "with the day each was kept and whether it still holds; then lines, with their dates and chats."),
+        "Search your earlier chats with them and what you have kept about them: when they ask about what either "
+        "of you said before (\"上个月聊的那本书\", \"el sueño que me contaste\") or what you remember of them, or "
+        "refer to a talk you cannot see above, instead of guessing what was said."),
     "parameters": {"type": "object", "properties": {
         "query": {"type": "string", "description": "a few words likely in those lines (a name, a title, a thing), "
                                                    "spaced, in the language the chats were written in, never "
-                                                   "translated; empty to see what was said at `when`, and empty "
-                                                   "with no `when` for everything kept about them"},
-        "when": {"type": "string", "description": "their own time words for it, as they said them (\"last week\", "
-                                                  "\"上个月\", \"il y a trois semaines\"), empty when they named no "
-                                                  "time"}},
+                                                   "translated; empty: what was said on those days, or with no "
+                                                   "days everything kept"},
+        "since": {"type": "string", "description": "the first day of the time they named, YYYY-MM-DD from "
+                                                   "today; empty for none"},
+        "until": {"type": "string", "description": "its last day"}},
         "required": []}}}
 # Lines a search hands the model, each with the other side's line beside it, and the length of each.
 HITS = 6
@@ -65,11 +66,24 @@ def scope(agent, here: str) -> dict:
             "store": agent.person_store if agent.person_store.on else None}
 
 
-def search(at: dict, query: str, when: str, hits: int = HITS,
+def _span(since: str, until: str, tz) -> tuple[float, float] | None:
+    """The time from the start of the day `since` to the end of the day `until` (`since` alone: that day), both
+    YYYY-MM-DD as the model wrote them; None for no day, or for one that is not a date."""
+    try:
+        first = date.fromisoformat(since.strip()[:10])
+        last = date.fromisoformat(until.strip()[:10]) if until.strip() else first
+    except ValueError:
+        return None
+    first, last = min(first, last), max(first, last)
+    return (datetime.combine(first, day_time(), tz).timestamp(),
+            datetime.combine(last + timedelta(days=1), day_time(), tz).timestamp())
+
+
+def search(at: dict, query: str, since: str = "", until: str = "", hits: int = HITS,
            listed: int = personview.LISTED) -> tuple[str, list[tuple[str, str, str]], list[str]]:
-    """What the model reads for `query` inside the time `when` names: the kept items its words name, active and past
-    (while memory is on), then the best lines of their past page chats in that time (else the newest lines of that
-    time), the lines still in view left out. With no words and no time, it asks what is kept about them at all:
+    """What the model reads for `query` inside the days `since` to `until`: the kept items its words name, active and
+    past (while memory is on), then the best lines of their past page chats in that time (else the newest lines of
+    that time), the lines still in view left out. With no words and no days, it asks what is kept about them at all:
     every item kept, by kind, at most `listed`. Only the chats the page lists: a chat they deleted is never
     searched. Returns (the text, the chats found as (chat id, ISO day, title) for the step under the reply, the
     ids of the kept items it named, for the row under the reply). `at` is `scope`'s; reads the database and the
@@ -78,12 +92,14 @@ def search(at: dict, query: str, when: str, hits: int = HITS,
     now = time.time()
     # The words that say what it is about, without the ones that frame a question ("什么", "记得").
     words = " ".join(ranking.plain_terms(_focus_tokens(query, lang)))
-    if store is not None and not words and not when:
+    span = _span(since, until, tz)
+    if store is not None and not words and span is None:
         # Everything is no lookup of particular items: none is listed under the reply ([own choice]).
         return personview.kept_listing(store, now, tz, listed), [], []
     kept, ids = personview.kept_found(store, query, lang, now, tz, hits) if store is not None and words else ("", [])
-    span = timewords.resolve(when, now, tz, [lang]) if when else None
-    where = f" in {timewords.phrase(span, tz=tz)}" if span else ""
+    last = datetime.fromtimestamp(span[1], tz).date() - timedelta(days=1) if span else None
+    first = datetime.fromtimestamp(span[0], tz).date() if span else None
+    where = "" if span is None else f" on {first}" if first == last else f" from {first} to {last}"
     lines, linked, wider = _lines(at, words, span, hits, now) if log.on else ([], [], "")
     parts = [kept] if kept else []
     if lines:
@@ -140,16 +156,16 @@ async def use(agent, args: dict, lookups) -> str:
     """search_past_chats as the reply model called it; the chats found go under the reply as a step, the kept items it
     named in the row of what the reply looked up."""
     query = " ".join(str(args.get("query") or "").split())[:120]
-    when = " ".join(str(args.get("when") or "").split())[:60]
+    since, until = (" ".join(str(args.get(k) or "").split())[:10] for k in ("since", "until"))
     # A 无痕对话 reads no memory, earlier chats included.
     if channels.private_chat(lookups.conversation):
         return "(this is a temporary chat: it reads no earlier chats. Say so plainly; never guess what was said)"
-    lookups.doing("chats", query or when)
+    lookups.doing("chats", query or " – ".join(filter(None, (since, until))))
     at = scope(agent, channels.dm_routing_key(f"{channels.PAGE_PLATFORM}:{lookups.conversation}"))
     # What the last minutes said is in the logs before they are read.
     for conv in at["convs"]:
         agent._log_chat(conv)
-    text, linked, kept = await asyncio.to_thread(search, at, query, when)
-    lookups.trace.append({"tool": "chats", "what": query or when, "out": "\n".join("\t".join(c) for c in linked)})
+    text, linked, kept = await asyncio.to_thread(search, at, query, since, until)
+    lookups.trace.append({"tool": "chats", "what": query or " – ".join(filter(None, (since, until))), "out": "\n".join("\t".join(c) for c in linked)})
     lookups.recalled += kept
     return text

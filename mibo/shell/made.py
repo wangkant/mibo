@@ -1,6 +1,6 @@
-"""What a turn made or changed, shown in the app before it goes anywhere (madefiles.js): a quiet chip under the
-reply for each file, and a panel beside the chat that shows one and saves a copy, opens it, or puts it on the
-clipboard to be pasted into a mail or another chat.
+"""What a turn made or changed, shown in the app before it goes anywhere (madefiles.js): a card under the reply for
+each file, and a panel beside the chat that shows one and saves a copy, opens it, or puts it on the clipboard to be
+pasted into a mail or another chat.
 
 Only what the turn's checkpoint recorded is reached, by the turn's name and the row's number (checkpoint.py): no path
 ever comes from the page. Each file is looked at again at every call; one that is gone, one that is a link, or one
@@ -58,13 +58,15 @@ def place(kept, n: int, places) -> tuple[str, str] | None:
 
 
 def listed(kept, places) -> list[dict]:
-    """The files of the turn `kept` still to be shown, one row per file: {"n", "name", "path"}."""
+    """The files of the turn `kept` still to be shown, one row per file: {"n", "name", "path", "size"}, the size in
+    bytes said on the file's card under the reply."""
     out, seen = [], set()
     for n, item in enumerate(kept.state["items"]):
         found = place(kept, n, places)
         if found and norm(found[0]) not in seen:
             seen.add(norm(found[0]))
-            out.append({"n": n, "name": found[1], "path": item.get("dest") or item["path"]})
+            out.append({"n": n, "name": found[1], "path": item.get("dest") or item["path"],
+                        "size": os.path.getsize(found[0])})
     return out
 
 

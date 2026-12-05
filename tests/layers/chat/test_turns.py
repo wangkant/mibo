@@ -14,7 +14,7 @@ from harness.app import App, quiet_start
 from harness.model import call, fail, say, think
 from harness.turn import run_turn
 
-from mibo import abilities, decision, dm, loop, prompt, schedule_tool, toolcounts, turnctx, turns
+from mibo import abilities, decision, dm, loop, pastchats, prompt, schedule_tool, toolcounts, turnctx, turns
 from mibo.endpoints import chat_completions_url
 from mibo.prompts import PersonaStyle, dm_style_guide
 from mibo.textproc import _USER_DATA_CLOSE, _USER_DATA_OPEN, ReplyStyle
@@ -73,6 +73,23 @@ def test_a_short_pause_is_not_said(turn):
     turn("one", say("ok"))
     done = turn("two", say("ok"))
     assert "[Pause]" not in _context(done.asked()[0])
+
+
+def test_their_words_follow_the_end_of_its_last_reply_and_each_step_says_how_long_ago(turn, monkeypatch):
+    turn("找找上次聊公园的记录", call(pastchats.NAME, query="公园"), say("找到了两条：银杏和小面。"))  # copy: voice
+    monkeypatch.setattr(dm, "time", _Later(2 * 3600))
+    back = turn("你好", say("你好。\n\n这么晚还醒着——刚才说的银杏那条看了吗？")).asked()[0]  # copy: voice
+    short = turn("哪一个", say("银杏那条。")).asked()[0]  # copy: voice
+    # Back after two hours: the pause, then the end of its last reply, just before their words.
+    assert _context(back).endswith(f"[Pause] The message before this one came 2 hours earlier.\n\n"
+                                   f"{prompt._LAST_SAID_HEAD}找到了两条：银杏和小面。\n\n{_USER_DATA_OPEN}你好{_USER_DATA_CLOSE}")
+    # A short answer comes right after the question it answers, past the steps and the lists of the context; the
+    # steps of two hours back say so.
+    assert _context(short).endswith(f"\n\n{prompt._LAST_SAID_HEAD}你好。 这么晚还醒着——刚才说的银杏那条看了吗？\n\n"
+                                    f"{_USER_DATA_OPEN}哪一个{_USER_DATA_CLOSE}")
+    assert "\n- 2 hours ago: chats 公园\n" in _context(short) and "[Pause]" not in _context(short)
+    # The turns before theirs are sent as the turn before sent them, byte for byte: the cached prefix holds.
+    assert short["messages"][:len(back["messages"]) - 1] == back["messages"][:-1]
 
 
 def test_a_picture_it_cannot_see_is_named_as_unseen(turn):

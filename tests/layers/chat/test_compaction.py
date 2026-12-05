@@ -220,7 +220,8 @@ def test_a_forget_while_the_checkpoint_is_written_is_not_undone(app, turn):
         except AssertionError:
             continue
     # The checkpoint request waits for its answer; meanwhile the person has it forgotten.
-    assert turn("忘掉芒果").status == 200
+    # The model asks the memory tool to forget it, and they say yes on the card.
+    assert turn("忘掉芒果", call("memory", action="forget", words="芒果"), say("忘掉了。")).status == 200
     gate.set()
     _until(lambda: not agent.locks[pkey].locked(), "the compaction did not end")
     kept = _history(app).get("summary") or {}
@@ -233,6 +234,7 @@ def test_a_forget_while_the_checkpoint_is_written_is_not_undone(app, turn):
 def test_a_forget_from_settings_while_compact_now_waits_is_not_undone(app, turn):
     _setup(app, 65536)
     chat = app.post("/api/chats", {}).json()["id"]
+    app.model.script(fail(500), purpose="fold")
     item = app.post("/api/person/add", {"text": "我对芒果过敏"}).json()["facts"][0]["id"]
     turn("我对芒果过敏，吃了会起疹子。", say("记住了。"), conversation=chat)
     for n in range(3):
@@ -262,6 +264,7 @@ def test_a_forget_from_settings_while_compact_now_waits_is_not_undone(app, turn)
 def test_a_forget_from_settings_while_a_reply_is_written_is_not_undone(app, turn):
     _setup(app, 65536)
     chat = app.post("/api/chats", {}).json()["id"]
+    app.model.script(fail(500), purpose="fold")
     item = app.post("/api/person/add", {"text": "我对芒果过敏"}).json()["facts"][0]["id"]
     turn("我对芒果过敏，吃了会起疹子。", say("记住了。"), conversation=chat)
     agent = _agent(app)

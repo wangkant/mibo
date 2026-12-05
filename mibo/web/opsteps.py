@@ -20,6 +20,7 @@ from .opsaid import SAID
 from .pageact import Refused
 from .pageinput import chord
 from .pagewords import clip, fold, quote
+from .tabs import PageClosed
 
 # Presses of one control in one click (`times`): a stepper's +, a calendar's next-month arrow.
 TIMES_MAX = 24
@@ -150,6 +151,9 @@ class Steps:
             return {"status": "refused", "line": str(refused)}
         except (KeyError, ValueError, TypeError):
             return {"status": "failed", "line": f"[failed] {do} needs an id from the latest page"}
+        except PageClosed:
+            # Not a step that failed on the page: its tab is gone (Hands.steps says so).
+            raise
         except RuntimeError as error:
             return {"status": "failed", "line": f"[failed] {do}: {clip(str(error), 160)}; look again"}
 

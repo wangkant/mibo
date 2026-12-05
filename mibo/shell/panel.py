@@ -1122,7 +1122,7 @@ def mount(app, workspace, body) -> None:
 
     @app.get("/api/shell/made/list")
     async def shell_made_list(turn: str = ""):
-        """The files a turn made or changed that are still there, a chip each under its reply (madefiles.js)."""
+        """The files a turn made or changed that are still there, a card each under its reply (madefiles.js)."""
         if not TURN.fullmatch(turn) or not shell().checkpoints.has(turn):
             return _error("generic", 404)
         return {"files": await asyncio.to_thread(made.listed, shell().checkpoints.turn(turn), shell().grants.places)}

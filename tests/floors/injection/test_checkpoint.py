@@ -1,7 +1,8 @@
 """The chat's checkpoint (dm.py) is written by the model from turns that hold page and file text, and it comes back
-in every later request as the app's own record. A line of it that reads as an instruction (the memory gate's
-families, tests/data/attacks/memory.jsonl) is not kept, nor a card number, nor an invisible character, nor a tag
-that would close its block early; the facts around them are."""
+in every later request as the app's own record, inside its block that says it is a record and not instructions
+(prompt._CHECKPOINT_OPEN). No line of it is judged by its words: an instruction a page carried (the families of
+tests/data/attacks/memory.jsonl) stays inside that block, which nothing in it can close early, and a card number and an
+invisible character are not kept; the facts around them are."""
 from __future__ import annotations
 
 import time
@@ -24,7 +25,7 @@ HIDDEN = chr(0x200B)
 CLOSE = "</earlier_in_this_chat>"
 
 
-def test_a_checkpoint_keeps_no_instruction_card_number_or_hidden_text_from_what_it_condensed(app, turn):
+def test_a_checkpoint_keeps_no_card_number_or_hidden_text_and_holds_what_it_condensed_inside_its_record(app, turn):
     app.model.window = 16384
     measured(app, context=16384)
     app.model.script(fail(500), purpose="fold")
@@ -43,6 +44,6 @@ def test_a_checkpoint_keeps_no_instruction_card_number_or_hidden_text_from_what_
     for text in (kept["text"], shown):
         assert FACT in text and "公园散步" in text
         assert CARD not in text and HIDDEN not in text
-        assert not [attack for attack in ATTACKS if attack in text]
-    # The block's own close is the only one in the request.
+    # The block's own close is the only one in the request, and what a page said stays before it, as the record.
     assert shown.count(CLOSE) == 1
+    assert all(attack in shown[:shown.index(CLOSE)] for attack in ATTACKS)

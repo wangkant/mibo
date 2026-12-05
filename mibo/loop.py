@@ -336,6 +336,8 @@ class ChatLookups:
         self.kept: list[list[dict]] = []
         # Whether this turn has asked them about a kept fact: one such question a turn.
         self.kept_asked = False
+        # Whether they asked for their message now not to be kept (memtool.py's forget with no words).
+        self.unsaid = False
         # The files this turn's own write_file calls wrote, by the full path the app wrote them at: what a kept fact
         # may point to (memtool.py). The app's record of the call, never what a call returned.
         self.files: list[str] = []
@@ -440,6 +442,7 @@ class ChatLookups:
         child.turn, child.activity, child.verdicts = self.turn, self.activity, self.verdicts
         child.crossing, child.given, child.files, child.kept = self.crossing, self.given, self.files, self.kept
         child.recalled, child.errand_held, child.kept_asked = self.recalled, self.errand_held, self.kept_asked
+        child.unsaid = self.unsaid
         # No helper of its own, as Claude Code's ("subagents cannot spawn other subagents"), and no find card: the
         # chat's cards are the turn's.
         child.without = self.without | {subagent.NAME, *(t["function"]["name"] for t in findtool.TOOLS)}
@@ -460,6 +463,7 @@ class ChatLookups:
         self.away_s += helper.away()
         self.errand_held = self.errand_held or helper.errand_held
         self.kept_asked = self.kept_asked or helper.kept_asked
+        self.unsaid = self.unsaid or helper.unsaid
 
 
 class _Helper(ChatLookups):

@@ -144,13 +144,16 @@ def test_an_update_folds_in_only_a_preference_its_words_say_again_not_one_that_s
 
 
 def test_the_fold_cannot_change_or_end_what_the_person_wrote(app, turn, monkeypatch):
+    # The judge files what they type on the page as a fold files their lines: a like.
+    app.model.script(_fold([{"op": "add", "kind": "like", "slot": "food.sichuan", "text": "喜欢吃辣的川菜",
+                             "quote": "喜欢吃辣的川菜", "from": ["L1"]}]), purpose="fold")
     assert app.post("/api/person/add", {"text": "我喜欢吃辣的川菜"}).status_code == 200
     facts = _talk(app, turn, monkeypatch, ["最近胃不太舒服，辣的先不吃了。"], _fold([
         {"op": "update", "id": "F1", "text": "川菜，胃不舒服时先不吃辣", "quote": "辣的先不吃了", "from": ["L1"]},
         {"op": "end", "id": "F1", "from": ["L1"]}]))
     assert [f["text"] for f in facts] == ["喜欢吃辣的川菜"]
     # The fold is told which are theirs.
-    assert '"own": true' in app.model.asked("fold")[0]["body"]["messages"][0]["content"]
+    assert '"own": true' in app.model.asked("fold")[-1]["body"]["messages"][0]["content"]
 
 
 def test_a_replaced_manner_line_no_longer_reaches_the_replies(app, turn, monkeypatch):
@@ -161,5 +164,5 @@ def test_a_replaced_manner_line_no_longer_reaches_the_replies(app, turn, monkeyp
     monkeypatch.setattr(consolidate, "time", _Ahead)
     _talk(app, turn, monkeypatch, ["Plain paragraphs please, no bullet points."], _fold([
         {"op": "update", "id": "F1", "text": "Plain paragraphs, not bullet points",
-         "quote": "Plain paragraphs please", "from": ["L1"]}]))
+         "quote": "Plain paragraphs please, no bullet points", "from": ["L1"]}]))
     assert profile.manner_lines(app.home / "runtime") == ["Plain paragraphs, not bullet points"]

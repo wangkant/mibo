@@ -308,28 +308,31 @@ def test_a_file_let_go_on_the_chat_rides_on_the_next_message_and_one_let_go_else
     assert page.errors == [] and page.refused == []
 
 
-def test_an_arc_turns_about_the_face_while_its_turn_runs(app, model, browser):
+def test_only_the_words_under_way_move_while_a_turn_runs_and_the_face_stays_still(app, model, browser):
+    page = _chat(browser, app, thinking="yes", context=400_000,
+                 thinking_detail={"param": "reasoning_effort", "reasons": True})
     gate = threading.Event()
-    model.script(held(gate, say("Here it is.")))
-    page = _chat(browser, app)
-    # Asked to move less, from before the row is drawn: a still ring, whole.
+    model.script(paused(gate, [think("Seventeen twenties first."), say("It is 391.")]))
+    # Asked to move less, from before the row is drawn.
     page.page.emulate_media(reduced_motion="reduce")
     box = page.page.locator(".chat-input:visible")
-    box.fill("Hello")
+    box.fill("What is 17 times 23?")
     box.press("Enter")
-    page.page.locator(".line.typing").wait_for()
-    # The last message's arc: whether it is drawn, how it moves, and whether it is one colour all the way.
-    arc = """() => {
-        const drawn = getComputedStyle([...document.querySelectorAll(".ai")].at(-1), "::before");
-        return [drawn.content, drawn.animationName, drawn.borderTopColor === drawn.borderLeftColor];
+    page.page.locator(".line.typing .think-said.going").wait_for()
+    # How the reasoning's line moves, and whether anything is drawn on or about the last message's face, still or not.
+    marks = """() => {
+        const run = [...document.querySelectorAll(".ai")].at(-1);
+        const face = getComputedStyle(run.querySelector(".ai-face"));
+        return [getComputedStyle(run.querySelector(".think-said")).animationName,
+                getComputedStyle(run, "::before").content, face.animationName, face.boxShadow];
     }"""
-    assert page.page.evaluate(arc) == ['""', "none", True]
+    assert page.page.evaluate(marks) == ["none", "none", "none", "none"]
     page.page.emulate_media(reduced_motion="no-preference")
-    assert page.page.evaluate(arc) == ['""', "act-turn", False]
+    assert page.page.evaluate(marks) == ["act-shine", "none", "none", "none"]
     gate.set()
-    page.page.get_by_text("Here it is.").wait_for()
+    page.page.get_by_text("It is 391.", exact=True).wait_for()
     page.page.locator(".line.typing").wait_for(state="detached")
-    assert page.page.evaluate(arc)[0] == "none"
+    assert page.page.evaluate(marks) == ["none", "none", "none", "none"]
     assert page.errors == []
 
 
@@ -358,9 +361,10 @@ def test_a_running_command_is_said_by_what_it_does_and_its_time_counts_on_each_s
     # The sentence itself, with no "Running a command" before it.
     assert row.locator(".act-live-head").inner_text() == "Listing the files in Kim"
     assert row.locator(".act-live-what").inner_text() == "· notes.txt"
-    # The step's icon moves while the step is under way.
-    icon = page.page.locator(".line.typing .act-live-icon")
-    assert icon.evaluate("(n) => getComputedStyle(n).animationName") == "act-breathe"
+    # Its words carry the light while the step is under way; its icon stands still.
+    moves = "(n) => getComputedStyle(n).animationName"
+    assert row.locator(".act-live-head").evaluate(moves) == "act-shine"
+    assert page.page.locator(".line.typing .act-live-icon").evaluate(moves) == "none"
     first = int(re.fullmatch(r"· (\d+)s", clock.inner_text()).group(1))
     assert first >= 24
     # Counted on by the page itself: the same words change with no new answer from the service, which draws
@@ -394,9 +398,11 @@ def test_the_models_reasoning_is_kept_folded_above_its_reply_and_a_reply_with_no
     thought = fold.locator(".think-text")
     assert not thought.is_visible()
     fold.locator("summary").click()
-    # Its own words as they came, lines kept and markup shown as text.
+    # Its own words as they came, lines kept and markup shown as text; a second press folds them again.
     assert thought.is_visible() and thought.inner_text() == reasoning
     assert thought.locator("b").count() == 0 and page.page.locator(".chat-messages details.act").count() == 0
+    fold.locator("summary").click()
+    assert not thought.is_visible()
     model.script(say("Yes."))
     box.fill("Sure?")
     box.press("Enter")
@@ -408,24 +414,39 @@ def test_the_models_reasoning_is_kept_folded_above_its_reply_and_a_reply_with_no
     assert page.errors == []
 
 
-def test_reasoning_shows_as_it_is_written_then_folds_to_the_time_it_took(app, model, browser):
+def test_reasoning_shows_as_one_line_while_it_is_written_then_says_the_time_it_took_in_its_place(app, model, browser):
     page = _chat(browser, app, thinking="yes", context=400_000,
                  thinking_detail={"param": "reasoning_effort", "reasons": True})
     box = page.page.locator(".chat-input:visible")
     gate = threading.Event()
-    model.script(paused(gate, [think("Seventeen twenties, then seventeen threes."), say("It is 391.")]))
+    latest = "Seventeen twenties, then seventeen threes."
+    model.script(paused(gate, [think(f"Twenty first. {latest}"), say("It is 391.")]))
     box.fill("What is 17 times 23?")
     box.press("Enter")
     row = page.page.locator(".line.typing")
-    live = row.locator("details.think[open]")
-    live.locator(".think-text", has_text="Seventeen twenties, then seventeen threes.").wait_for()
-    # In place of the dots while the model is at it.
-    assert live.locator(".think-said").inner_text() == "Thinking" and not row.locator(".dots").is_visible()
+    live = row.locator("details.think:not([open])")
+    # One line, in place of the dots while the model is at it: its latest sentence, the rest folded.
+    live.locator(".think-said.going", has_text=latest).wait_for()
+    assert live.locator(".think-said").inner_text() == latest
+    assert not live.locator(".think-text").is_visible() and not row.locator(".dots").is_visible()
+    # A press opens it whole as it is written, and another folds it.
+    live.locator("summary").click()
+    assert row.locator("details.think[open] .think-text").inner_text() == f"Twenty first. {latest}"
+    row.locator("summary").click()
+    assert not row.locator(".think-text").is_visible()
     # Long enough that the time it took is a second or more.
-    live.locator(".think-time", has_text="1s").wait_for()
+    live.locator(".think-time", has_text=re.compile(r"\d+s")).wait_for()
+    # Where the line sits in the character's message once it has come in, and how tall it is.
+    place = """async (head) => {
+        await Promise.all(head.closest(".line").getAnimations().map((motion) => motion.finished));
+        const box = head.getBoundingClientRect();
+        return [box.top - head.closest(".ai").getBoundingClientRect().top, box.height];
+    }"""
+    was = live.locator("summary").evaluate(place)
     gate.set()
     page.page.get_by_text("It is 391.", exact=True).wait_for()
+    assert page.page.locator(".line.typing").count() == 0
     fold = page.page.locator(".chat-messages details.think:not([open])")
     assert re.fullmatch(r"Thought for \d+s", fold.locator(".think-said").inner_text())
-    assert page.page.locator(".line.typing").count() == 0
+    assert fold.locator("summary").evaluate(place) == was
     assert page.errors == [] and page.refused == []

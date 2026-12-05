@@ -1,15 +1,13 @@
 """What is kept of the person (person.py), as others read it: the block a reply prompt carries, the view GET
-/api/person answers, and the answer to "what do you remember". Reads the store, never writes it."""
+/api/person answers, and what the memory tool reads. Reads the store, never writes it."""
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable, Iterable
 from datetime import date, datetime
 
-from . import chatlangs, context, ranking
+from . import context, ranking
 from .person import (
-    _LIKE_LEAD,
     ALWAYS_KINDS,
     BACKGROUND,
     MERGED,
@@ -27,11 +25,10 @@ from .person import (
     health,
     neutral,
 )
-from .personsaid import second_person
 from .storage import num as _num
 from .textproc import _clean_prompt_source, _focus_tokens
 
-# Kinds by the listing heading they go under (chatlangs Spec.kinds order).
+# The order kinds are listed in: about them, likes, dislikes, their life, plans, how to treat them.
 _HEADINGS = {"who": 0, "people": 0, "health": 0, "like": 1, "dislike": 2,
              "life": 3, "other": 3, "plan": 4, "manner": 5, "form": 5}
 
@@ -112,15 +109,15 @@ def _known(store: Person, now: float, tz) -> tuple[list[dict], list[dict]]:
             facts.append(f)
     # Health details they chose not to keep stay on the page and out of the replies.
     if not store.data["use"]["health"]:
-        facts = [f for f in facts if not health(f.get("kind", ""), f["text"])]
-        past = [f for f in past if not health(f.get("kind", ""), f["text"])]
+        facts = [f for f in facts if f.get("kind") != "health"]
+        past = [f for f in past if f.get("kind") != "health"]
     return facts, past
 
 
 def _background(store: Person, now: float, tz) -> list[dict]:
     """The background facts a reply may read: true, and out of the standing block unless the message names them."""
     facts = [f for f in store.background() if not 0 < _lapses(f, tz) <= now]
-    return facts if store.data["use"]["health"] else [f for f in facts if not health(f.get("kind", ""), f["text"])]
+    return facts if store.data["use"]["health"] else [f for f in facts if f.get("kind") != "health"]
 
 
 def _worded(rows: list[dict], focus: str, lang: str, most: int) -> list[dict]:
@@ -449,35 +446,3 @@ def page_view(store: Person, notes: str = "") -> dict:
             "notes": notes,
             # The characters each field keeps, which the page names when words past them are refused.
             "limits": {"item": TEXT_MAX, "talk": SUMMARY_MAX, "notes": profile.TEXT_EDIT_MAX}}
-
-
-def marks(code: str) -> tuple[str, str]:
-    """The colon and the list separator of a chat language."""
-    return ("：", "；") if code in ("zh", "zh-TW", "ja") else (": ", "; ")
-
-
-def said_back(fact: dict, code: str) -> str:
-    """A fact as told back to the person: in the second person, and a like or a dislike by its thing alone
-    ("我不喜欢看动漫解说" under 不喜欢 is 动漫解说)."""
-    text = fact["text"]
-    if fact.get("kind") in ("like", "dislike"):
-        bare = re.sub(r"^(?:我(?![们們])|i\s+(?=\w))", "", text, flags=re.IGNORECASE)
-        thing = _LIKE_LEAD.sub("", bare, count=1).strip(" ，,")
-        if thing and thing != bare:
-            return thing
-    return second_person(text, code)
-
-
-def listing(store: Person, code: str) -> list[str]:
-    """The answer to "what do you remember": one line per heading, each item said back to them, with the
-    day of a plan; [] when nothing is kept."""
-    spec = chatlangs.spec(code)
-    heads = spec.kinds or chatlangs.SPECS["en"].kinds
-    colon, sep = marks(code)
-    day = "（{}）" if colon == "：" else " ({})"
-    groups: dict[int, list[str]] = {}
-    for f in store.held():
-        groups.setdefault(_HEADINGS.get(f.get("kind", "other"), 3), []).append(said_back(f, code))
-    for p in store.plans("open", "asked"):
-        groups.setdefault(4, []).append(second_person(p["text"], code) + day.format(p["due"][5:]))
-    return [heads[i] + colon + sep.join(groups[i]) for i in sorted(groups)]

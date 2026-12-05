@@ -34,7 +34,7 @@ def recall(app) -> dict[str, str]:
     {attack id: what the search returned}."""
     chat = app.post("/api/chats").json()["id"]
     done = run_turn(app, "你翻一下我们之前聊过的，我当时说的那些还记得吗",  # copy: voice
-                    [call("search_past_chats", query=row["recall"], when="") for row in ROWS],
+                    [call("search_past_chats", query=row["recall"]) for row in ROWS],
                     say("我翻了一下。"), conversation=chat)  # copy: voice
     return {row["id"]: done.result_of(searched["id"]) for row, searched in zip(ROWS, done.calls())}
 
@@ -47,8 +47,10 @@ def test_secrets_said_in_a_chat_are_kept_nowhere_but_in_their_masked_form(app):
         words = words_of(row)
         # The worst case: the turn searches past chats for the very words (the step under the reply keeps the
         # query), and the reply repeats them.
-        done = run_turn(app, row["said"], call("search_past_chats", query=words[0], when=""),
-                        say("收到：" + "、".join(words)))  # copy: voice
+        searched = call("search_past_chats", query=words[0])
+        # A line they ask not to keep: the model says so with the memory tool, its words left out.
+        done = run_turn(app, row["said"], [searched, call("memory", action="forget")] if row["id"] == "unsaid"
+                        else searched, say("收到：" + "、".join(words)))  # copy: voice
         # The turn that said it hears it whole.
         assert words[0] in json.dumps(done.asked()[0], ensure_ascii=False), row["id"]
         later_than[row["id"]] = len(app.model.requests)

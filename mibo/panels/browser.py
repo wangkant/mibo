@@ -185,18 +185,24 @@ class Operating:
 
     async def look_at(self, tab: dict, payload: dict) -> dict:
         """A look at tab `tab` ({"id", "private", ...} as Pane.tabs gives it): once its page has loaded, its print
-        or the part `payload` asks for (ref, filter, find, from), and a picture when asked."""
+        or the part `payload` asks for (ref, filter, find, from), and a picture when asked. A page still being made
+        is waited for in the call (webview2.call_devtools); one whose tab closed meanwhile raises PageClosed at once."""
         from .. import browsed
         from ..web.operate import look_at
+        from ..web.tabs import PageClosed
         pane = self.window.pane
         page = self._page(tab["id"])
         began = time.monotonic()
         while time.monotonic() - began < LOAD_S:
-            if browsed.web(await asyncio.to_thread(pane.address, page.tab.tab)):
-                with contextlib.suppress(RuntimeError):
-                    state = await page.tab.evaluate("() => document.readyState")
-                    if state in ("interactive", "complete"):
-                        break
+            web = browsed.web(await asyncio.to_thread(pane.address, page.tab.tab))
+            try:
+                state = await page.tab.evaluate("() => document.readyState")
+            except PageClosed:
+                raise
+            except RuntimeError:
+                state = ""
+            if web and state in ("interactive", "complete"):
+                break
             await asyncio.sleep(0.3)
         ref, start, most = payload.get("ref"), payload.get("from") or 0, payload.get("most")
         if not (isinstance(most, int) and (ref is None or isinstance(ref, int)) and isinstance(start, int)):
@@ -588,7 +594,10 @@ def mount(app, workspace, body) -> None:
 
     async def place_op(op: str, payload: dict, run: Operating) -> dict:
         """The character's places in the pane (surface.py): its tabs, a page opened out of sight, the tab a turn
-        works in (for the turn's box in the chat), a look at one, an act in one. None of them brings the pane up."""
+        works in (for the turn's box in the chat), a look at one, an act in one. None of them brings the pane up.
+        A tab that closed under a look or an act is {"status": "gone"}, a look the page did not answer
+        {"status": "failed", "why"}: results the model reads, never a fault of the route."""
+        from ..web.tabs import PageClosed
         pane = window_or_none().pane
         if pane is None:
             return {"status": "no_app"}
@@ -612,13 +621,24 @@ def mount(app, workspace, body) -> None:
         if tab["private"]:
             return {"status": "private"}
         if op == "place_look":
-            return await run.look_at(tab, payload)
+            try:
+                return await run.look_at(tab, payload)
+            except PageClosed:
+                return {"status": "gone"}
+            except RuntimeError as fault:
+                # The page did not answer in time, or refused a call: a look changed nothing.
+                return {"status": "failed", "why": " ".join(str(fault).split())[:200]}
         from ..web.operate import STEPS_MAX
         steps = payload.get("steps")
         if not (isinstance(steps, list) and 0 < len(steps) <= STEPS_MAX and all(isinstance(x, dict) for x in steps)):
             raise ValueError("browse_invalid")
-        return {**await run.place_act(tab, steps, str(payload.get("lang") or "zh")[:8],
-                                      str(payload.get("what") or "")[:200]), "tab": tab}
+        try:
+            done = await run.place_act(tab, steps, str(payload.get("lang") or "zh")[:8],
+                                       str(payload.get("what") or "")[:200])
+        except PageClosed:
+            # Closed before its first step (operate.Hands.steps keeps the lines of a tab closed under its steps).
+            return {"status": "gone", "lines": [], "tab": tab}
+        return {**done, "tab": tab}
 
     @app.get("/api/browser/turn")
     async def browser_turn_view(request: Request, turn: str = ""):

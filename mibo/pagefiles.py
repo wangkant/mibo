@@ -23,7 +23,7 @@ PAGE_ASSETS = ("i18n.js", "app.js", "app.css", "chat.js", "chat.css", "signin.cs
                "linkcard.js", "linkcard.css", "modelbar.js", "modelbar.css", "providermarks.js", "sites.js", "sites.css",
                "toolcard.js", "petux.css", "petbox.js", "petline.js", "petedge.js", "petdial.js",
                "petclick.js", "petoff.js", "compact.js", "compact.css", "schedulechat.js", "schedulechat.css",
-               "madefiles.js", "madefiles.css", "browsechip.js",
+               "replypanel.js", "replypanel.css", "madefiles.js", "madefiles.css", "browsechip.js",
                "markdown-it.umd.min.js",
                "chatkit.js", "chattext.js", "findform.js", "findcard.js", "attach.js", "chatthread.js", "petmodel.js",
                "vrmview.js")

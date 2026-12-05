@@ -1,5 +1,5 @@
-"""The chat with the one person: their message read, a memory command run or
-a turn of the model, and what the character says."""
+"""The chat with the one person: their message read, a turn of the model, and
+what the character says."""
 from __future__ import annotations
 
 import asyncio
@@ -20,8 +20,6 @@ from . import (
     db,
     dialects,
     i18n,
-    memgate,
-    person,
     secretwords,
     today,
     turnctx,
@@ -238,8 +236,8 @@ def chat_key(conversation: str) -> tuple[str, str]:
 class DirectMessages:
     async def answer(self, conversation: str, parts: list[dict], *, choices=(),
                      run: dict | None = None) -> list[dict]:
-        """One message of the person's in the chat `conversation`, answered: a
-        memory command carried out, or a turn of the model. `parts` as
+        """One message of the person's in the chat `conversation`, answered by a
+        turn of the model. `parts` as
         `_read_message` takes them; `choices` what they chose for this message
         (turns.TURN_CHOICES); `run` a scheduled task's run in place of words of
         theirs. What the character says (turns.Turn.said): a line said because
@@ -278,17 +276,9 @@ class DirectMessages:
             turn_pictures.reset(shown)
         if not text:
             return
-        # Without what was fetched or attached: a page or a file can run no memory command.
+        # Without what was fetched or attached: what they typed.
         typed = _strip_web_desc(text)
         self.last_dm_activity_at[user_id] = time.time()
-        if self._parse_memory_command(typed) is not None:
-            # No model call, no turn of the history.
-            said = self._say(await self._handle_memory_command(pkey, typed) or "", by_line=True)
-            # What a forget took out of every chat: the page drops it from its own copies (welcome.py).
-            scrub = vars(self).get("_page_scrub", {}).pop(pkey, None)
-            if scrub and said:
-                said[-1]["scrub"] = scrub
-            return
         self._wake(pkey)
         self.__dict__.setdefault("_dm_heard_at", {})[user_id] = time.time()
         self._recent_dirty.add(pkey)
@@ -308,40 +298,11 @@ class DirectMessages:
         untyped = [str(part["type"]) for part in parts if part.get("type") in UNTYPED_PARTS and not part.get("task")]
         await self._dm_turn(user_id, pkey, text, untyped)
 
-    async def _asked(self, conv: str, card: dict, risk: str) -> bool:
-        """`card` asked in the chat `conv` while its message is answered, as every step asks (cardwait.py, on the
-        page's card set by character.py): True on the person's yes alone; any other answer, none, or no page to ask
-        on is a no. The question is no turn of the history, as the command is not."""
-        ask = getattr(self, "ask_in_chat", None)
-        if ask is None:
-            return False
-        from .cardwait import exchange
-        conversation = channels.dm_user(conv).split(":", 1)[-1]
-        # The turn the page's card is asked in (cardwait.Card.turn_on reads it), which the stop button ends as a no.
-        lookups = ChatLookups(self.memory_file.parent / "desktop" / CHAT_DOING_FILE, conversation)
-        lookups.doing("forget")
-        lookups.work = asyncio.ensure_future(ask(conversation, card, risk))
-        turns = vars(self).setdefault("_page_turns", {})
-        turns[conversation] = lookups
-        try:
-            return await lookups.work is True
-        except asyncio.CancelledError:
-            if not lookups.stopped:
-                raise
-            return False
-        finally:
-            if turns.get(conversation) is lookups:
-                del turns[conversation]
-            lookups.done()
-            exchange(conversation, lookups.turn)
-
     @staticmethod
-    def _say(text: str, *, by_line: bool = False) -> list[dict]:
-        """The character's words into the turn being answered: one message, or
-        with `by_line` one per line (a memory command's answer). The messages said."""
+    def _say(text: str) -> list[dict]:
+        """The character's words into the turn being answered, as one message. The messages said."""
         text = TextProcessing._sanitize_reply(text)
-        lines = [line.strip() for line in text.split("\n") if line.strip()] if by_line else [text]
-        said = [{"type": "text", "text": line} for line in lines if line]
+        said = [{"type": "text", "text": text}] if text else []
         current_turn.get().said.extend(said)
         return said
 
@@ -511,10 +472,11 @@ class DirectMessages:
         return text
 
     def _checked_checkpoint(self, text: str) -> str:
-        """The summary as it may be kept: nothing invisible, a line that reads as an instruction (the memory gate's
-        shapes, its bullet aside) dropped, and an ID or card number, password or code masked."""
-        lines = [secretwords.mask(line, {})[0] for line in scrub_third_party_text(text).splitlines()
-                 if not memgate.reads_as_instruction(line.strip().lstrip("-*•·").strip())]
+        """The summary as it may be kept: nothing invisible, and an ID or card number, password or code masked. What it
+        says is read back only inside the checkpoint's block, as a record and never instructions (prompt.py,
+        _CHECKPOINT_OPEN), as a compaction's summary is context and not a command (the dual-LLM pattern,
+        simonwillison.net/2023/Apr/25/dual-llm-pattern); no line is judged by its words."""
+        lines = [secretwords.mask(line, {})[0] for line in scrub_third_party_text(text).splitlines()]
         return "\n".join(lines).strip()
 
     def _cut_without_summary(self, span: list[dict]) -> str:
@@ -632,7 +594,7 @@ class DirectMessages:
                 if not _answered_from_work(lookups):
                     # Told to the waiting person in place of an answer, marked so the page shows its own
                     # error; not committed to the history, and their words wait for the next message.
-                    for item in self._say(self._model_failure_excuse(text)):
+                    for item in self._say(self._model_failure_excuse()):
                         item["reason"] = "excuse"
                         if own:
                             item["fault"] = True
@@ -655,7 +617,8 @@ class DirectMessages:
                 self._show_work(texts[-1], lookups)
 
             asked = "\n".join(said)
-            unsaid = bool(person.unsaid(asked))
+            # They asked for this message not to be kept: the memory tool's forget with no words (memtool.py).
+            unsaid = lookups.unsaid
             async with self.locks[pkey]:
                 if self.dm_history.get(user_id) is not held:
                     # A forget, a clear or a compaction changed the chat while the model answered: the turns as
@@ -689,11 +652,15 @@ class DirectMessages:
                 if not run_of() and not private and not unfinished:
                     # The one person's store, which every chat reads (person.py); a scheduled run's
                     # request is not something they said now, and a 无痕对话 keeps nothing.
-                    _after_reply("the person's store", lambda: self._person_turn(pkey, asked, reply))
+                    _after_reply("the person's store", lambda: self._person_turn(pkey, asked, reply, unsaid))
+                # What a forget took out of every chat (memtool.py): the page drops it from its own copies.
+                scrub = vars(self).get("_page_scrub", {}).pop(pkey, None)
+                if scrub and scrub.get("words"):
+                    _after_reply("the forget in this turn", lambda: self._forget_in_turn(pkey, scrub))
                 if unsaid:
                     scrub = _after_reply("dropping the unsaid", lambda: self._drop_unsaid(pkey, asked, reply))
-                    if texts and scrub is not None:
-                        texts[-1]["scrub"] = scrub
+                if texts and scrub:
+                    texts[-1]["scrub"] = scrub
                 used = _after_reply("the memory it used", lambda: self._looked_up(lookups.recalled))
                 if used and texts:
                     # The kept items the turn looked up, listed under the reply with edit and forget (activity.js).

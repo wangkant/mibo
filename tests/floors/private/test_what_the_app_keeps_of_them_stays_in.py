@@ -13,7 +13,7 @@ import textwrap
 import time
 
 import pytest
-from harness.model import call, say
+from harness.model import call, fail, say
 
 from mibo import acting, person, personview, review, settingsfile
 
@@ -108,6 +108,7 @@ def test_common_words_do_not_ask_and_tastes_are_not_what_is_checked(tmp_path):
 
 def test_the_gates_read_what_is_kept_from_the_memory_and_the_settings(app):
     settingsfile.write(app.home, {"ADMIN_NAME": "Kant"})
+    app.model.script(fail(500), purpose="fold")
     assert app.post("/api/person/add", {"text": "我在复旦读统计"}).status_code == 200  # copy: voice
     kept = acting.kept(app.workspace)
     assert "Kant" in kept and any("复旦" in line for line in kept)  # copy: voice

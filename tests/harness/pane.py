@@ -11,6 +11,8 @@ import asyncio
 import concurrent.futures
 import threading
 
+from mibo.web.tabs import PageClosed
+
 # How long a call other than a DevTools one may take.
 CALL_S = 60
 
@@ -127,7 +129,8 @@ class Pane:
             tab: int = 0) -> dict:
         found = self._tab(tab)
         if found is None:
-            raise RuntimeError("the page is closed")
+            # As the pane's own call says of a tab gone (webview2.call_devtools).
+            raise PageClosed("the page is closed")
         return self._call(lambda: found["session"].send(method, params or {}), max(timeout, 1))
 
     def listen(self, name: str, handler, session: bool = False, tab: int = 0) -> None:

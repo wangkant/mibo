@@ -70,6 +70,7 @@ from .opsteps import Steps
 from .pageops import Page
 from .pageprint import STATE_MAX, STATE_MOST, view_of
 from .pagewords import clip, quote
+from .tabs import PageClosed
 
 logger = logging.getLogger("mibo.web")
 
@@ -285,11 +286,20 @@ class Hands(Holding, PageAsks, Steps, Outside):
         review_down; one that did not work, or that took the page elsewhere with steps left, whose refs would be
         another page's), then what changed and what the app noticed meanwhile. {"status", "lines", "noticed", "url",
         "title", "texts"}: `texts` are the page's words each read step took ({"text", "goes_on"}), for the reader
-        the service runs (read_page); they join what opcarry.words_carried checks."""
+        the service runs (read_page); they join what opcarry.words_carried checks. "gone" when the tab closed under
+        the steps, with the lines of those done before; PageClosed when it was closed before the first."""
         why = self.held() or ("stopped" if self.mode() == "off" else "")
         if why:
             return {"status": why, "lines": [f"[{why}]"], "noticed": "", "url": "", "title": "", "texts": []}
-        await self._listen()
+        try:
+            await self._listen()
+        except PageClosed:
+            raise
+        except RuntimeError as fault:
+            # No step runs unwatched: the watch is tried again at the next act (Holding._watch).
+            return {"status": "failed", "lines": [f"[failed] the page did not answer ({clip(str(fault), 120)}); nothing "
+                                                  f"was done. Look again"],
+                    "noticed": "", "url": "", "title": "", "texts": []}
         before = await self._where()
         self._noting, self._went, self._dialogs, self._status = True, [], [], {}
         lines: list[str] = []
@@ -315,6 +325,11 @@ class Hands(Holding, PageAsks, Steps, Outside):
                                  f"Look again first")
                     break
             lines += [held for held in [(await self.since()).get("held", "")] if held]
+        except PageClosed:
+            # The tab closed under a step (the person closed it, or its page its own window): the steps before it
+            # stand as their lines say, and none after it is done.
+            status = "gone"
+            lines.append("[gone] the tab closed: the steps above stand as their lines say, and none after them was done")
         finally:
             self._noting = False
         after = await self._where()

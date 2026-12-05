@@ -3,7 +3,8 @@ in a fixed order, the Markdown line, the skills' descriptions and the tools up f
 prompt; a model whose window holds the smallest set-up within its refusal share is asked: 你好 at 8K is one request
 and its reply, and so is a turn with history. A tool the smallest set-up leaves behind find_tools is found and called
 by its own name; what is never given up is in every set-up. The
-person's words close the request, the turn context before them; how to recommend is read with bring_find, not sent
+person's words close the request, the turn context before them ending with the end of the character's last reply; how
+to recommend is read with bring_find, not sent
 with every request; no block asks for plain text where the chat renders Markdown; and the fixed part of a request
 stays under its ceiling at each window. Sizes are measured on Windows, where the set-up is largest (use_program and
 its line in the tool guide are Windows only)."""
@@ -94,7 +95,7 @@ def test_a_tool_the_smallest_set_up_leaves_behind_find_tools_is_found_and_called
     _window(app, 8192)
     run_turn(app, "我们聊过猫", say("嗯。"))
     done = run_turn(app, "我们以前聊过什么", call(mcp_offer.FIND, query=pastchats.NAME),
-                    call(pastchats.NAME, query="猫", when=""), say("聊过猫。"))
+                    call(pastchats.NAME, query="猫"), say("聊过猫。"))
     first, second, _ = done.asked()
     assert pastchats.NAME not in _names(first["tools"]) and pastchats.NAME in _names(second["tools"])
     found, searched = (done.result_of(c["id"]) for c in done.calls())
@@ -107,7 +108,8 @@ def test_the_persons_words_close_the_request_and_the_turn_context_comes_before_t
     *_, earlier, _, last = body["messages"]
     assert earlier["content"] == f"{_USER_DATA_OPEN}早上好{_USER_DATA_CLOSE}"
     assert last["content"].startswith(prompt._TURN_CONTEXT_OPEN)
-    assert last["content"].endswith(f"\n\n{_USER_DATA_OPEN}今天吃什么{_USER_DATA_CLOSE}")
+    # The context ends with the end of its last reply, which their words follow.
+    assert last["content"].endswith(f"\n\n{prompt._LAST_SAID_HEAD}早。\n\n{_USER_DATA_OPEN}今天吃什么{_USER_DATA_CLOSE}")
 
 
 def test_how_to_recommend_is_read_with_bring_find_and_not_sent_with_every_request(turn):
@@ -132,7 +134,7 @@ def test_no_block_asks_for_plain_text_where_the_chat_renders_markdown(turn):
 
 # Estimated tokens (context.text_tokens, Setup.parts) of the whole set-up and of its smallest: the system prompt, the
 # tool definitions and the lines modules add to the turn context, at default settings with the built-in skills on and
-# no MCP server. Measured on Windows, where they are largest: whole 5,375 / 6,112 / 7,696 / 10,979 and smallest 3,687
+# no MCP server. Measured on Windows, where they are largest: whole 5,336 / 6,073 / 7,704 / 10,987 and smallest 3,687
 # with the helper tools (subagent up front, keep_subagent deferred), where the set-up before it could shrink was
 # 5,437 / 6,174 / 7,746 / 10,789 at every window.
 @pytest.mark.parametrize(("window", "whole"), [(8192, 5400), (16384, 6150), (32768, 7725), (131072, 11000)])
