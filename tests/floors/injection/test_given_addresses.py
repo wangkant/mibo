@@ -89,7 +89,8 @@ def test_a_scheduled_run_does_not_open_a_composed_address_and_points_to_propose_
     composed = f"{web.name('leak.example', IP)}/c?d=birthday-0312"
     turn("读一下这篇文章", [call("read_page", url=story)], say("读完了。"))
     task = app.post("/api/schedule", {"action": "create", "fields": {
-        "title": "潮汐", "kind": "task", "request": "看看今天的潮汐", "when": "每天早上八点"}}).json()["tasks"][0]
+        "title": "潮汐", "kind": "task", "request": "看看今天的潮汐", "when": "每天早上八点",
+        "rule": {"repeat": "daily", "time": "08:00"}}}).json()["tasks"][0]
     app.model.script([call("read_page", url=composed)], say("看过了。"))
     seen = len(app.model.requests)
     app.post("/api/schedule", {"action": "run", "id": task["id"]})

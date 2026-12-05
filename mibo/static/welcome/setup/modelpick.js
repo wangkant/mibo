@@ -42,7 +42,8 @@
 
   // ---- The chooser: a service, then only what it needs. Settings and the first run share it.
   // env: {api, catalog (providers), state() {configured, provider, baseUrl, model},
-  //       who() {name, character, lang}, done(state), cancel() (offered once a model is connected)}
+  //       who() {name, character, lang}, done(state), cancel() (offered once a model is connected),
+  //       button (false where the page's own main button connects: the first run), working(busy)}
   function chooser(env) {
     const t = paI18n.words("setup_model");
     const n = naming(env.catalog);
@@ -139,6 +140,8 @@
     envLine.append(envWords, envUse);
     keyField.wrap.append(envLine);
     key.addEventListener("input", () => keyField.error(""));
+    // Where the key stays and where the model's service is, under the field, are in sight before it is sent.
+    key.addEventListener("focus", () => (sends.hidden ? stays : sends).scrollIntoView({ block: "nearest" }));
 
     // The address and the model: open for a custom service, folded for the rest.
     const base = input();
@@ -164,6 +167,7 @@
     const cancel = button("setup-button-ghost", t.cancel, () => env.cancel());
     const progress = el("p", "setup-progress");
     progress.setAttribute("aria-live", "polite");
+    go.hidden = env.button === false;
     foot.append(go, cancel, progress);
     const error = el("p", "setup-error mp-error");
     error.setAttribute("role", "alert");
@@ -324,8 +328,11 @@
     }
 
     function paintWorking() {
+      env.working?.(working);
       busy(go, working, working ? t.connecting : t.connect);
       progress.textContent = working ? fill(t.connectingLine, { name: n.name(selected) }) : "";
+      // With neither button shown nor anything under way, the row takes no room.
+      foot.hidden = go.hidden && cancel.hidden && !working;
       for (const one of [key, base, modelInput]) one.readOnly = working;
       cancel.disabled = working;
       envUse.disabled = working;
@@ -501,6 +508,9 @@
         }
       },
       busy: () => working || signin.phase === "waiting" || signin.phase === "verifying",
+      // Whether anything was given to connect: a key typed, or a program found running on this computer.
+      given: () => Boolean(selected) && (n.spec(selected).local ? Boolean(localFound()) : Boolean(key.value.trim())),
+      connect: submit,
     };
   }
 

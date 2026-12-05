@@ -496,11 +496,11 @@
       "afternoon": "Guten Tag. Woran denken Sie?",
       "evening": "Guten Abend. Woran denken Sie?"
     },
-    "emptyMain": "Sie können hier jederzeit chatten. {name} schickt Fundstücke nicht von sich aus hierher.",
+    "emptyMain": "Neben dem Chatten kann {name} Ihre Dateien ordnen, Dinge nachschlagen und Erinnerungen anlegen.",
     "ideas": [
-      "Was hast du heute draußen gesehen?",
-      "Hilf mir, morgen zu planen",
-      "Zeig mir etwas Leichtes"
+      "Liste nach Typ auf, was in meinen Downloads liegt",
+      "Erinnere mich morgen um 8 an den Regenschirm",
+      "Was hast du heute draußen gesehen?"
     ],
     "ideasPlain": [
       "Plaudere ein bisschen mit mir",
@@ -509,7 +509,7 @@
     ],
     "offTitle": "Noch kein Modell verbunden",
     "offText": "Hinterlegen Sie einen Modellschlüssel, dann kann {name} mit Ihnen sprechen.",
-    "unreachable": "Der Modelldienst ist nicht erreichbar. Prüfen Sie den Schlüssel und das Netzwerk.",
+    "unreachable": "Der Modelldienst ist gerade nicht erreichbar. Versuchen Sie es später oder testen Sie die Verbindung in den Einstellungen.",
     "settings": "Einstellungen öffnen",
     "retry": "Erneut senden",
     "unanswered": "Nicht zugestellt",
@@ -562,7 +562,7 @@
     "leanMore": "Mehr davon",
     "leanLess": "Weniger davon",
     "key_required": "Es ist noch kein Modellschlüssel hinterlegt.",
-    "chat_failed": "Das Modell hat nicht geantwortet. Der Schlüssel ist möglicherweise ungültig oder ohne Guthaben, oder das Netzwerk ist getrennt.",
+    "chat_failed": "Der Modelldienst hat nicht geantwortet. Senden Sie es später erneut; wenn das öfter passiert, testen Sie die Verbindung in den Einstellungen.",
     "agent_failed": "Die Figur konnte nicht starten. Ihre Gedächtnisdatei ist möglicherweise beschädigt.",
     "app_failed": "In Mibo ist ein interner Fehler aufgetreten, es gab keine Antwort. Versuchen Sie es erneut.",
     "invalid_message": "Diese Nachricht ist zu lang. Senden Sie sie in Teilen.",
@@ -843,7 +843,8 @@
       "profile_invalid": "Schreiben Sie zwischen 1 und 1000 Zeichen.",
       "busy": "Der letzte Schritt läuft noch. Versuchen Sie es gleich erneut.",
       "offline": "Die App ist nicht erreichbar. Prüfen Sie, ob sie noch geöffnet ist.",
-      "generic": "Das hat nicht funktioniert. Versuchen Sie es noch einmal."
+      "generic": "Das hat nicht funktioniert. Versuchen Sie es noch einmal.",
+      "finish": "Die Einstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut."
     },
     "platforms": {
       "bilibili": "Bilibili",
@@ -861,7 +862,11 @@
       "stop": "Zum Beenden schalte es für die Website unter Einstellungen › Verbindungen aus oder sag es der Figur.",
       "agree": "Zustimmen",
       "decline": "Nicht jetzt"
-    }
+    },
+    "connectNext": "Verbinden und weiter",
+    "connectSkip": "Später verbinden",
+    "saveFinish": "Speichern und fertig",
+    "dontSave": "Nicht speichern"
   },
   "petbox": {
     "shut": "Schließen",
@@ -1520,7 +1525,7 @@
     "neverFold": "Nie erlaubt",
     "tiersTitle": "Früher immer erlaubte Programme",
     "tiersText": "Diese Programme werden so bedient, wie hier eingestellt: Bei „Nur ansehen“ werden die Fenster nur gelesen, bei „Nur klicken“ wird nichts eingetippt. Zurückgenommen erhält ein Programm seine Standardstufe.",
-    "limitsText": "Windows hält jeden Befehl an diese Grenzen, gleich wie der Befehl eingestuft wurde; Programme, die Sie selbst öffnen, sind nicht betroffen. Standard: Browserdaten, Passwortmanager, Wallets und Chat-Apps sind für Befehle gesperrt, SSH- und Cloud-Schlüssel nur für Befehle mit Netzwerkzugriff offen, und kein Befehl kann dort schreiben, was bei der Anmeldung startet. Streng: Außerdem erreichen Befehle, die nicht als Netzwerkzugriff eingestuft sind, das Netzwerk nicht, und kein Befehl kann eine geplante Aufgabe anlegen; eingerichtet mit Administratorfreigabe. Aus: Alle Berechtigungen werden wiederhergestellt.",
+    "limitsText": "Grenzen, die Windows selbst jedem Befehl von Mibo setzt; Programme, die Sie selbst öffnen, sind nicht betroffen. Standard: Befehle können weder Browserdaten, Passwortmanager, Wallets und Chat-Apps öffnen noch dort schreiben, was bei der Anmeldung startet; SSH- und Cloud-Schlüssel sind nur für Befehle offen, die das Netzwerk brauchen. Streng: Außerdem erreichen Befehle, die kein Netzwerk brauchen, das Netzwerk nicht, und kein Befehl kann eine geplante Aufgabe anlegen; das Einschalten braucht eine Administratorfreigabe. Aus: Alle Berechtigungen werden wiederhergestellt.",
     "limits": {
       "off": "Aus",
       "standard": "Standard",

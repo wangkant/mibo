@@ -312,7 +312,8 @@ class Workspace(ChatFinds):
             tool = doing.get("tool")
             if (doing.get("conversation") == room.conversation and tool in DOING_TOOLS
                     and time.time() - float(doing.get("at") or 0) < (300 if tool in DOING_LONG else 120)):
-                view["doing"] = {"tool": tool, "what": str(doing.get("what") or "")[:120]}
+                view["doing"] = {"tool": tool, "what": str(doing.get("what") or "")[:120],
+                                 **({"after": True} if doing.get("after") else {})}
                 if "seconds" in doing:
                     # As long as it had run when that was written, and the time since.
                     view["doing"].update(seconds=round(doing["seconds"] + time.time() - doing["at"]),

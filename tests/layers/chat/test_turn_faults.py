@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import time
+from datetime import date, timedelta
 
 import pytest
 from harness.model import call, fail, say
@@ -18,6 +19,9 @@ from mibo import i18n, loop, pastchats, schedule_tool, today, turnctx
 from mibo.memory import Memory
 from mibo.panels.schedule import LINES, Board
 from mibo.retrieval import Retrieval
+
+# "tomorrow at 9am", as the model gives its rule.
+TOMORROW_NINE = {"repeat": "once", "at": f"{date.today() + timedelta(days=1)} 09:00"}
 
 
 def _broken(*args, **kwargs):
@@ -99,7 +103,7 @@ def test_a_scheduled_run_that_fails_after_its_calls_is_left_to_its_own_retry(app
     # keeps nothing.
     (task,) = app.post("/api/schedule", {"action": "create", "fields": {
         "title": "Tides", "kind": "task", "request": "Look up what we said about tides",
-        "when": "tomorrow at 9am"}}).json()["tasks"]
+        "when": "tomorrow at 9am", "rule": TOMORROW_NINE}}).json()["tasks"]
     app.model.script(call(pastchats.NAME, query="tides"), fail(500))
     app.post("/api/schedule", {"action": "run", "id": task["id"]})
     waited = time.monotonic() + 30
@@ -120,7 +124,7 @@ def test_a_scheduled_run_that_acted_and_failed_is_said_as_not_run_again(app, mon
     monkeypatch.setattr(Board, "_failed", acted)
     (task,) = app.post("/api/schedule", {"action": "create", "fields": {
         "title": "Tides", "kind": "task", "request": "Look up what we said about tides",
-        "when": "tomorrow at 9am"}}).json()["tasks"]
+        "when": "tomorrow at 9am", "rule": TOMORROW_NINE}}).json()["tasks"]
     app.model.script(fail(500))
     app.post("/api/schedule", {"action": "run", "id": task["id"]})
     waited = time.monotonic() + 30

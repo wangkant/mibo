@@ -688,6 +688,7 @@
 /* ---- Back, skip, next */
 .onboard-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 14px 22px 18px;
@@ -712,7 +713,10 @@
   background: var(--pa-sunken);
   color: var(--pa-ink);
 }
+/* A label too long for the row takes a row of its own, at the right, rather than breaking. */
 .onboard-next {
+  margin-left: auto;
+  white-space: nowrap;
   height: 42px;
   min-width: 112px;
   padding: 0 22px;
@@ -1019,6 +1023,10 @@
   background: var(--pa-canvas);
   color: var(--pa-muted);
   font-size: 13px;
+}
+.onboard-need-error {
+  background: var(--pa-error-soft);
+  color: var(--pa-error);
 }
 .onboard-need + .onboard-foot {
   border-top: 0;

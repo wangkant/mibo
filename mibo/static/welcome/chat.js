@@ -25,7 +25,7 @@ window.paChat = (() => {
   const END_PX = 80;
   // A plain chat is named after the first message sent in it, cut to this many characters.
   const TITLE_CLIP = 40;
-  const IDEA_ICONS = { main: [I.compass, I.calendar, I.talk], plain: [I.talk, I.calendar, I.help] };
+  const IDEA_ICONS = { main: [I.file, I.calendar, I.compass], plain: [I.talk, I.calendar, I.help] };
   // Steps that may wait on the person's answer, the reply's own limit drawn out meanwhile: the browser (web/gate.py),
   // a command (shell/panel.py), turning a switched-off ability on (turnon.py), a task in another program
   // (desk/panel.py), one of their MCP servers (mcp_hub.py) and a setting (appmap.py).

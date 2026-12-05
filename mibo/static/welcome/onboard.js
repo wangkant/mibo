@@ -161,14 +161,22 @@
     needLine = el("p", "onboard-need");
     nextButton = el("button", "onboard-next");
     nextButton.type = "button";
-    nextButton.addEventListener("click", () => {
-      // The language is kept as it leaves its step, picked or as guessed.
+    nextButton.addEventListener("click", async () => {
+      // The language is kept as it leaves its step, picked or as guessed, before the steps that read it.
       if (step === LANG) {
-        ctx.setLang(speaks);
-        ctx.api("look/lang", { lang: speaks }).catch(() => {});
+        nextButton.disabled = true;
+        await ctx.setLang(speaks);
+        await keepLang(speaks);
+        nextButton.disabled = false;
       }
       // A character shown but never chosen (a new home's Mibo) is chosen as it leaves its step.
       if (step === FIGURE && character && !character.set) picker.choose(character.chosen);
+      // The model step's main button connects what was given; a model already connected and left as it is goes on.
+      if (step === MODEL && connecting()) return modelPick.ui.connect();
+      if (step === ABOUT && untold()) {
+        if (await tell()) finish();
+        return;
+      }
       if (step === TOPICS) startFinds();
       else if (step < ABOUT) go(step + 1);
       else finish();
@@ -196,12 +204,23 @@
     skipButton.textContent = t.skip;
   }
 
+  // The language is saved when it is picked: the characters' lines and the order of the services, asked for next,
+  // are read in the saved one.
+  async function keepLang(code) {
+    await ctx.api("look/lang", { lang: code }).catch(() => {});
+    load();
+  }
+
   function load() {
     // All asked at once; a step whose answer is late draws itself when it comes.
     const lang = screens(speaks);
     ctx
       .api("catalog")
-      .then((value) => (catalog = value.providers))
+      .then((value) => {
+        catalog = value.providers;
+        // The chooser is made again with the services in this language's order.
+        modelPick = null;
+      })
       .catch(() => (catalog = []))
       .finally(() => step === MODEL && draw());
     ctx
@@ -240,12 +259,26 @@
     backButton.hidden = step === 0;
     // The language always has an answer, the guess at least: Next is the only way on.
     skipButton.hidden = step === LANG;
-    nextButton.textContent = step < ABOUT ? t.next : t.finish;
+    labels();
     // The situation is first read when its step is first shown, while the probe may still be out.
     if (step === ABOUT && where === null && !whereReads) loadWhere();
     draw();
     body.scrollTop = 0;
   }
+
+  // The step's two buttons say what they do: on the model step, connect or leave it for later; on the last, keep or
+  // drop words written but not told.
+  function labels() {
+    const open = step === MODEL && Boolean(modelPick) && (!model.configured || modelForm);
+    nextButton.textContent = open && !model.configured ? t.connectNext : step < ABOUT ? t.next : untold() ? t.saveFinish : t.finish;
+    skipButton.textContent = open && !model.configured ? t.connectSkip : step === ABOUT && untold() ? t.dontSave : t.skip;
+  }
+
+  // Whether Next connects: the chooser is open and holds something, or nothing is connected yet.
+  const connecting = () => Boolean(modelPick) && (!model.configured || (modelForm && modelPick.ui.given()));
+
+  // Words written on the last step and not told yet.
+  const untold = () => model.configured && told !== "waiting" && Boolean(draft.trim()) && draft !== sent;
 
   function speak(text) {
     bubble.textContent = text;
@@ -258,6 +291,7 @@
   // Nothing holds the next step back; a step left as it is says what that means.
   function gate() {
     const empty = (step === MODEL && !model.configured) || (step === TOPICS && !finding && !looking && !picked.length);
+    needLine.classList.remove("onboard-need-error");
     needLine.textContent = empty ? t.later[step] : "";
     needLine.hidden = !empty;
   }
@@ -266,6 +300,7 @@
     const panes = [languages, figures, connect, topics, about];
     body.replaceChildren((finding ? findsPane : looking ? waitPane : panes[step])());
     gate();
+    labels();
   }
 
   // ------------------------------------------------------ step 1: language --
@@ -282,8 +317,8 @@
       button.addEventListener("click", async () => {
         speaks = code;
         await ctx.setLang(code);
-        // The topics on offer differ by language: asked again.
-        load();
+        // The topics and the services on offer differ by language: asked again once it is saved.
+        await keepLang(code);
         go(LANG);
       });
       grid.append(button);
@@ -340,6 +375,7 @@
       change.addEventListener("click", () => {
         modelForm = {};
         draw();
+        labels();
       });
       box.append(mark, words, change);
       pane.append(box);
@@ -368,6 +404,10 @@
           cancel: () => {
             modelForm = null;
             draw();
+          },
+          button: false,
+          working: (busy) => {
+            nextButton.disabled = skipButton.disabled = backButton.disabled = busy;
           },
         }),
       };
@@ -723,28 +763,43 @@
       tellError = "";
       error.hidden = true;
       fit();
+      labels();
     });
     fit();
-    form.addEventListener("submit", async (event) => {
+    form.addEventListener("submit", (event) => {
       event.preventDefault();
-      told = "waiting";
-      tellError = "";
-      paintTell();
-      try {
-        const answer = await ctx.api("profile/answer", { text: draft.trim() });
-        told = { rewritten: answer.rewritten };
-        sent = draft;
-        if (step === ABOUT) speak(t.heard);
-      } catch (failure) {
-        told = null;
-        tellError = say(failure instanceof TypeError ? new Error("offline") : failure);
-      }
-      if (step === ABOUT) paintTell();
+      tell();
     });
     const foot = el("div", "onboard-tell-foot");
     foot.append(count, button);
     form.append(label, field, error, foot);
     return form;
+  }
+
+  // POST /api/profile/answer with the words as written; on a failure they stay in the box with the reason under it.
+  async function tell() {
+    told = "waiting";
+    tellError = "";
+    paintTell();
+    labels();
+    nextButton.disabled = skipButton.disabled = true;
+    let ok = false;
+    try {
+      const answer = await ctx.api("profile/answer", { text: draft.trim() });
+      told = { rewritten: answer.rewritten };
+      sent = draft;
+      ok = true;
+      if (step === ABOUT) speak(t.heard);
+    } catch (failure) {
+      told = null;
+      tellError = say(failure instanceof TypeError ? new Error("offline") : failure);
+    }
+    nextButton.disabled = skipButton.disabled = false;
+    if (step === ABOUT) {
+      paintTell();
+      labels();
+    }
+    return ok;
   }
 
   // Told: the words as kept, and a way to change them.
@@ -760,6 +815,7 @@
     change.addEventListener("click", () => {
       told = null;
       paintTell();
+      labels();
       tellBox.querySelector(".onboard-tell-field").focus();
     });
     box.append(mark, words, change);
@@ -790,11 +846,16 @@
     clearTimeout(whereTimer);
     bubble.textContent = t.bye;
     const said = new Promise((resolve) => setTimeout(resolve, BYE_MS));
-    const saves = [save(), ctx.api("look/toured", {})];
-    // Words written but not told yet go along without being waited for: the app comes in meanwhile.
-    if (model.configured && told !== "waiting" && draft.trim() && draft !== sent)
-      ctx.api("profile/answer", { text: draft }).catch(() => {});
-    await Promise.allSettled(saves);
+    const saved = await Promise.allSettled([save(), ctx.api("look/toured", {})]);
+    // Until it is kept the first run would open again at the next start: it stays, says so, and Next tries again.
+    if (saved.some((one) => one.status === "rejected")) {
+      nextButton.disabled = backButton.disabled = skipButton.disabled = false;
+      speak(step === ABOUT && !model.configured ? t.sayingNoModel : t.saying[step]);
+      needLine.textContent = t.errors.finish;
+      needLine.classList.add("onboard-need-error");
+      needLine.hidden = false;
+      return;
+    }
     await ctx.api("sources/refresh", {}).catch(() => {});
     await said;
     done();

@@ -502,11 +502,11 @@
       "afternoon": "Bon après-midi. À quoi pensez-vous ?",
       "evening": "Bonsoir. À quoi pensez-vous ?"
     },
-    "emptyMain": "Vous pouvez discuter ici à tout moment. {name} n'envoie pas ici de lui-même ce qu'il trouve.",
+    "emptyMain": "En plus de discuter, {name} peut ranger vos fichiers, faire des recherches et créer des rappels.",
     "ideas": [
-      "Qu'as-tu vu dehors aujourd'hui ?",
-      "Aide-moi à organiser demain",
-      "Montre-moi quelque chose de léger"
+      "Liste par type ce qu'il y a dans mes Téléchargements",
+      "Rappelle-moi demain à 8 h de prendre un parapluie",
+      "Qu'as-tu vu dehors aujourd'hui ?"
     ],
     "ideasPlain": [
       "Discute un peu avec moi",
@@ -515,7 +515,7 @@
     ],
     "offTitle": "Aucun modèle connecté pour l'instant",
     "offText": "Configurez une clé de modèle et {name} pourra commencer à vous parler.",
-    "unreachable": "Impossible de joindre le service du modèle. Vérifiez la clé et le réseau.",
+    "unreachable": "Le service du modèle est injoignable pour le moment. Réessayez plus tard ou testez la connexion dans les Réglages.",
     "settings": "Ouvrir les paramètres",
     "retry": "Renvoyer",
     "unanswered": "Non distribué",
@@ -568,7 +568,7 @@
     "leanMore": "Plus de contenus de ce type",
     "leanLess": "Moins de contenus de ce type",
     "key_required": "Aucune clé de modèle n'est encore configurée.",
-    "chat_failed": "Le modèle n'a pas répondu. La clé est peut-être invalide ou sans crédit, ou le réseau est coupé.",
+    "chat_failed": "Le service du modèle n'a pas répondu. Renvoyez plus tard ; si cela se répète, testez la connexion dans les Réglages.",
     "agent_failed": "Le personnage n'a pas pu démarrer. Son fichier de mémoire est peut-être endommagé.",
     "app_failed": "Mibo a rencontré une erreur interne et n'a pas répondu. Réessayez.",
     "invalid_message": "Ce message est trop long. Envoyez-le en plusieurs parties.",
@@ -849,7 +849,8 @@
       "profile_invalid": "Écrivez entre 1 et 1000 caractères.",
       "busy": "La dernière étape est encore en cours. Réessayez dans un instant.",
       "offline": "Impossible de joindre l'application. Vérifiez qu'elle est toujours ouverte.",
-      "generic": "L'opération a échoué. Réessayez."
+      "generic": "L'opération a échoué. Réessayez.",
+      "finish": "Impossible d'enregistrer les réglages. Réessayez."
     },
     "platforms": {
       "bilibili": "Bilibili",
@@ -867,7 +868,11 @@
       "stop": "Pour arrêter, désactive-la pour le site dans Réglages › Connexions, ou dis-le au personnage.",
       "agree": "Accepter",
       "decline": "Pas maintenant"
-    }
+    },
+    "connectNext": "Connecter et continuer",
+    "connectSkip": "Connecter plus tard",
+    "saveFinish": "Enregistrer et terminer",
+    "dontSave": "Ne pas enregistrer"
   },
   "petbox": {
     "shut": "Fermer",
@@ -1526,7 +1531,7 @@
     "neverFold": "Jamais autorisé",
     "tiersTitle": "Programmes toujours autorisés auparavant",
     "tiersText": "Ces programmes sont pilotés selon le réglage ci-dessous : en lecture seule, leurs fenêtres sont seulement lues ; en clics seulement, rien n’y est saisi. Une fois retiré, un programme reprend son niveau par défaut.",
-    "limitsText": "Windows applique ces limites à chaque commande, quelle que soit la façon dont elle a été classée ; les programmes que vous ouvrez vous-même ne sont pas concernés. Standard : les données des navigateurs, gestionnaires de mots de passe, portefeuilles et messageries sont fermées aux commandes, les clés SSH et cloud ne sont ouvertes qu’aux commandes qui utilisent le réseau, et aucune commande ne peut écrire là où des éléments démarrent à l’ouverture de session. Renforcé : en plus, les commandes non classées comme utilisant le réseau ne peuvent pas l’atteindre, et aucune commande ne peut créer de tâche planifiée ; mis en place avec l’accord d’un administrateur. Désactivé : les autorisations de chaque emplacement sont rétablies.",
+    "limitsText": "Limites que Windows applique lui-même à chaque commande lancée par Mibo ; les programmes que vous ouvrez vous-même ne sont pas concernés. Standard : les commandes ne peuvent ni ouvrir les données des navigateurs, gestionnaires de mots de passe, portefeuilles et messageries, ni écrire là où des éléments démarrent à l’ouverture de session ; les clés SSH et cloud ne sont ouvertes qu’aux commandes qui ont besoin du réseau. Renforcé : en plus, les commandes qui n’ont pas besoin du réseau ne peuvent pas l’atteindre, et aucune commande ne peut créer de tâche planifiée ; l’activation demande l’accord d’un administrateur. Désactivé : les autorisations de chaque emplacement sont rétablies.",
     "limits": {
       "off": "Désactivé",
       "standard": "Standard",

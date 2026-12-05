@@ -43,10 +43,10 @@ UNATTENDED = ("web_search", "read_page", "read_with_their_session", "read_messag
 ACT_TOOLS = {"browser": ("open", "look", "act")}
 
 _RULE = {"type": "object", "description": (
-    "only when the app could not read `when`: at \"YYYY-MM-DD HH:MM\" for once, days (0 is Monday) for weekly, "
-    "day (-1 the last) for monthly, minutes for every; time \"HH:MM\" in their zone"),
+    "the time: at \"YYYY-MM-DD HH:MM\" or in (minutes from now) for once, days (0 is Monday) for weekly, day (-1 the "
+    "last) for monthly, minutes for every; time \"HH:MM\" in their zone"),
     "properties": {"repeat": {"type": "string", "enum": ["once", "daily", "weekdays", "weekly", "monthly", "every", "rrule"]},
-                   "time": {"type": "string"}, "at": {"type": "string"},
+                   "time": {"type": "string"}, "at": {"type": "string"}, "in": {"type": "integer"},
                    "days": {"type": "array", "items": {"type": "integer"}}, "day": {"type": "integer"},
                    "minutes": {"type": "integer"}, "rrule": {"type": "string"}}}
 
@@ -69,8 +69,7 @@ TOOLS = [
                 "characters")},
             "condition": {"type": "string", "description": "watch only: what must hold for them to be told"},
             "when": {"type": "string", "description": "their time words as they said them (\"每个工作日早上八点\"); "
-                                                     "when they gave no time, their rhythm with the time you chose "
-                                                     "(\"每天晚上八点\")"},
+                                                     "\"\" when the time is your choice"},
             "rule": _RULE,
             "scope": {"type": "object", "description": "an act each time, each part from their own messages",
                       "properties": {"site": {"type": "string"},
@@ -79,7 +78,7 @@ TOOLS = [
                                      "text": {"type": "string", "description": "their exact words"},
                                      "about": {"type": "string", "description": "or what to write about"}},
                       "required": ["site", "act"]}},
-            "required": ["title", "kind", "request", "when"]}}},
+            "required": ["title", "kind", "request", "when", "rule"]}}},
     {"type": "function", "function": {
         "name": "schedule_list",
         "description": ("This app's own scheduled tasks, with their ids: when they ask what tasks they have, or "
@@ -93,13 +92,12 @@ TOOLS = [
             "id": {"type": "string"},
             "action": {"type": "string", "enum": ["update", "pause", "resume", "delete"]},
             "title": {"type": "string"}, "request": {"type": "string"}, "condition": {"type": "string"},
-            "when": {"type": "string", "description": "new time words, as they said them"},
-            "rule": {"type": "object", "description": "as schedule_create's rule"}},
+            "rule": {"type": "object", "description": "the whole new rule, as schedule_create's"}},
             "required": ["id", "action"]}}},
 ]
 # What schedule_edit's update needs beyond id and action (catalog.NEEDS): one field to change, else it changes
 # nothing and says "changed".
-EDIT_NEEDS = {"update": (("title", "request", "condition", "when", "rule"),)}
+EDIT_NEEDS = {"update": (("title", "request", "condition", "rule"),)}
 
 PROPOSE_TOOL = {"type": "function", "function": {
     "name": PROPOSE,
@@ -163,7 +161,8 @@ def recent(messages: list[dict], now: float, used: dict | None = None) -> list[s
 def wants(words: list[str], now: float, tz) -> bool:
     """One of their own messages asks for something at a time or on a rhythm the app reads (schedule.parse_when), or
     when a condition holds. A bare "remind", "every…" ("translate every clause") or "today" ("what to post today", which the parser
-    reads as today at its default hour) asks for nothing."""
+    reads as today at its default hour) asks for nothing. It decides only whether the task is asked about first, never
+    its time; words it does not read (another language) ask first."""
     from .schedule import parse_when
     return any(WATCH.search(w) or parse_when(_TODAY.sub(" ", w), now, tz) for w in words)
 

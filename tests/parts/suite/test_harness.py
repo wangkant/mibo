@@ -8,6 +8,7 @@ import asyncio
 import hashlib
 import json
 import os
+from datetime import date, timedelta
 
 import httpx
 import pytest
@@ -35,7 +36,8 @@ def test_a_scripted_turn_reads_a_page_and_keeps_a_schedule_with_every_result_pas
     page = f"{site.url}/og"
     done = turn(f"Read {page} and remind me tomorrow at 9am to call mum",
                 [call("read_page", url=page),
-                 call("schedule_create", title="Call mum", kind="remind", request="Call mum", when="tomorrow at 9am")],
+                 call("schedule_create", title="Call mum", kind="remind", request="Call mum", when="tomorrow at 9am",
+                      rule={"repeat": "once", "at": f"{date.today() + timedelta(days=1)} 09:00"})],
                 say("Read it, and the reminder is set."))
     assert done.status == 200 and done.reply == "Read it, and the reminder is set."
     read, kept = done.calls()

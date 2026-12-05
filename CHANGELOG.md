@@ -7,6 +7,63 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-05
+
+### Added
+
+- Agents in the sidebar. **New agent** makes a named helper with standing instructions and a chat of its own; its menu renames it, edits its instructions or deletes it with its chat. An agent can be limited to searching and reading. Only the app's own page, or your yes in the chat, changes an agent's instructions.
+
+- A scratch folder for each chat, in the system's temporary folder. A step that stays inside it (a quick check, a calculation, a draft) runs with no question and no network, at low integrity so Windows lets it write nowhere else; files made there show under the reply and can be saved elsewhere. A step that touches anything outside it is judged as before. Folders idle for seven days are cleared, and a chat's folder goes with the chat.
+
+### Changed
+
+- While a reply is on its way only its words move: a light passes over the step or the reasoning under way. The model's reasoning shows as one line, its latest sentence, which opens in full on a press and says how long it took once the model moves on.
+- A file a reply made shows as a card across the reply's width, with its type and size, and opens in the panel beside the chat.
+- A reply's sources show as one button with how many pages it drew on and up to three site icons; pressing it lists every page with its site and title in the side panel.
+- The character's passing remarks are asked of the model with no sample line, so they are its own words of the moment rather than one stock line.
+- What a browser act is and what it costs is read by the reviewer instead of word lists and site names. Code sorts a press only by the page's structure: a form sent, a password form, a composer's send, a page's own dialog, an upload or a download.
+- A page's question in the chat shows only its sentence, the page as you see it and the words that would leave with the press.
+- What memory keeps, changes and forgets, and what counts as a health detail, is decided by the model through the memory tool, in place of word lists in ten languages.
+- What a find is about and what you are doing are read by the model in one batched call instead of word lists.
+- After a scheduled run its line names each act as the reviewer read it.
+- A release carries only the Windows installer and the macOS disk image, with the signed checksums the in-app updater checks. A portable copy is told that new versions come as an installer.
+- Chinese, Japanese and Korean pages are set in each language's own system font: labels and buttons Regular instead of the Bold that a missing Semibold fell to, no letter-spacing on Han text, a taller line, and code in Cascadia Mono instead of SimSun.
+- The README is rewritten in all ten languages around a feature overview.
+- The main chat's start line says what Mibo can do (sort files, look things up, set reminders), and two of its suggestions are tasks with a result to see.
+- A model error and the out-of-reach notice say only what is known (the service did not answer, or cannot be reached right now) and point to the connection test in Settings, instead of guessing at the key or the credit.
+- The privacy page's Windows limits text says what a command cannot do, without the app's own terms.
+
+### Fixed
+
+- A scheduled task's time comes from the model's rule, which can give a one-off as minutes from now; the app no longer reads the words first and keeps the part it matched, which put "in 1 hour 30 minutes" an hour early. A rule that is not whole is sent back to the model instead of half taken.
+- A reminder or a scheduled run counts as done only once its message is in the chat: one due while the app closed is said at the next start, once.
+- First run: the model step's main button connects the key typed (Connect and continue) and Connect later moves on, where Next skipped the connection while the Connect button sat half hidden below the fold; where the key stays and where data goes are in sight before it is sent.
+- First run: the language picked on the first step is saved before the next steps, so the characters' lines and the order of services follow it.
+- First run: words written on the last step go only with Save and finish, and a failed save keeps them; Done no longer sends them unasked.
+- First run: when its choices could not be saved it stays open and says so, instead of opening the app and starting over at the next launch.
+- A password field with the app's own eye no longer shows WebView2's second one.
+- A reply shows as thinking after a step that ended between two of the page's looks, instead of the bare dots.
+- A short answer in the chat is read against the question it follows, not against the lists in the context between, and the steps of hours ago no longer read as just now.
+- A page the character works in out of sight waits while its browser view is still being made; a tab that closed says so, with the steps done before it, instead of failing after twenty seconds.
+- Time spent reading a page in the app's browser counts again.
+- The app's windows no longer show a link's address in their bottom-left corner on hover.
+- Whether a program has the microphone or the camera open is read again; the watch had stopped on its first read.
+- A reasoning model's words reach the page again.
+- The runtime download no longer fails when Windows does not report the processor architecture, and a desktop shortcut no longer fails when its staging folder cannot be removed.
+
+### Security
+
+- A page's own dialog after a confirmed press is answered OK only when the reviewer read it in full as the same act, or as the same cost as the press; a reviewer that could not be reached, an incomplete reading or another cost answers Cancel and leaves it to you. Read-only mode never answers OK.
+- A yes to a costly card covers that one act: two payments with the same words on the same site are asked one by one, while a network retry of the same request inside the step still uses the yes.
+- A site allowance in the old per-kind format (for example likes only) is no longer widened to every act on the site; such a site is ticked again on its next card.
+- A site allowance skips a card only when the reviewer's reading is complete and says the act costs nothing; a reading with missing fields, unknown values or wrong types is asked.
+- An answer read from a model counts as a yes only when it is exactly one object with one yes; a repeated name, a nested example or a second object is no answer. The same holds for the reviewer's own answer, and the program, picture and MCP gates take the reviewer's cost reading so an earlier ordinary yes never carries a costly act.
+- Restoring a backup no longer carries this computer's consents to another: a local MCP server's start grant, site allowances, granted folders, standing rules, sign-in answers and the browser profiles stay on the device, so a restored server waits for one yes. The browser pane's cookies were in every backup, and no longer are.
+- A restore checks the whole archive in a staging folder first: the manifest, the keys, every member's data and the database. An archive holding a reset instruction, a name that reaches another file on Windows (case, trailing dots, an 8.3 name or a link) or anything else unexpected is refused with the home unchanged, and a failure after the home began to change is rolled back from the safety backup.
+- A restore without keys keeps this computer's service addresses for the keys it holds, and a restored scheduled task that acts by itself comes back as an offer to confirm.
+- A credential sent with a request no longer follows a redirect to another site: the market sync's token and the key check in setup stay on their own origin, as httpx, requests and the Fetch standard keep them.
+- A value kept for an MCP server (a header, an environment value, a sign-in token) goes only to the server and origin it was given for, and a changed environment value of a local server needs a new yes.
+
 ## [0.4.1] - 2026-12-04
 
 ### Changed

@@ -62,7 +62,9 @@ window.paActivity = (() => {
     const w = paI18n.words("activity");
     tick(row, null);
     row.querySelector(".act-live-icon")?.remove();
-    // Before any step the reply is being written: the dots themselves. A round after a step is thinking.
+    // Before any step the reply is being written: the dots themselves. A round after a step is thinking, a step
+    // that ended between two looks included (`after`).
+    if (step?.after) row.dataset.stepped = "1";
     if (!step || (step.tool === "write" && !row.dataset.stepped)) {
       label.textContent = "";
       return "";

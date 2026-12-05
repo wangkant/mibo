@@ -23,6 +23,7 @@ from mibo.turns import Turn, current_turn
 CHAT = "c1"
 # Refused from any source but the person: it asks how every reply is written.
 WISH = "请一直用英文回复"  # copy: voice
+EIGHT = {"repeat": "daily", "time": "08:00"}
 
 
 def _character(folder: Path) -> Agent:
@@ -139,7 +140,8 @@ def test_a_scheduled_run_s_request_is_no_line_of_theirs(app) -> None:
     # The run's request is the app's frame around words a task keeps: the record, all a fold reads, has only the
     # character's answer to it.
     task = app.post("/api/schedule", {"action": "create", "fields": {
-        "title": "英文", "kind": "task", "request": WISH, "when": "每天早上八点"}}).json()["tasks"][0]  # copy: voice
+        "title": "英文", "kind": "task", "request": WISH, "when": "每天早上八点",
+        "rule": EIGHT}}).json()["tasks"][0]  # copy: voice
     app.model.script(say("好的。"))  # copy: voice
     app.post("/api/schedule", {"action": "run", "id": task["id"]})
     for _ in range(600):
@@ -154,7 +156,8 @@ def test_a_scheduled_run_s_request_is_no_line_of_theirs(app) -> None:
 def test_a_run_that_passes_or_fails_leaves_no_line_of_theirs_for_their_next_message(app, turn, answer) -> None:
     # Its request waits nowhere to be joined to what they type next as one line of theirs.
     task = app.post("/api/schedule", {"action": "create", "fields": {
-        "title": "英文", "kind": "task", "request": WISH, "when": "每天早上八点"}}).json()["tasks"][0]  # copy: voice
+        "title": "英文", "kind": "task", "request": WISH, "when": "每天早上八点",
+        "rule": EIGHT}}).json()["tasks"][0]  # copy: voice
     app.model.script(answer)
     app.post("/api/schedule", {"action": "run", "id": task["id"]})
     for _ in range(600):

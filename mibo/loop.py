@@ -376,12 +376,18 @@ class ChatLookups:
         (`seconds`, and the last line it printed) has that time counted on by the page."""
         if tool in _TRACED:
             self.trace.append({"tool": tool, "what": what})
-        self._write({"tool": tool, "what": what, **({} if seconds is None else {"seconds": seconds, "last": last})})
+        self._write({"tool": tool, "what": what, **({} if seconds is None else {"seconds": seconds, "last": last}),
+                     **self._after(tool)})
 
     def note(self, entry: dict) -> None:
         """A call's activity entry, kept for the reply and shown while the turn runs."""
         self.activity.append(entry)
-        self._write({"tool": "write", "what": ""})
+        self._write({"tool": "write", "what": "", **self._after("write")})
+
+    def _after(self, tool: str) -> dict:
+        # A round written after a step of this turn is thinking, though the page never saw a step that ended between
+        # two of its looks.
+        return {"after": True} if tool == "write" and (self.activity or self.trace) else {}
 
     def browsed(self, host: str, title: str) -> None:
         """The turn opened or acted in a page of the app's browser on `host`, titled `title`: one browser record in

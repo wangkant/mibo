@@ -11,7 +11,7 @@ import threading
 import time
 
 import pytest
-from harness.model import fail, hang, held, paused, say, think
+from harness.model import call, fail, hang, held, paused, say, think
 from harness.page import measured
 
 pytestmark = pytest.mark.browser
@@ -450,3 +450,20 @@ def test_reasoning_shows_as_one_line_while_it_is_written_then_says_the_time_it_t
     assert re.fullmatch(r"Thought for \d+s", fold.locator(".think-said").inner_text())
     assert fold.locator("summary").evaluate(place) == was
     assert page.errors == [] and page.refused == []
+
+
+def test_a_step_that_ended_between_two_looks_still_shows_the_reply_thinking(app, model, browser):
+    page = _chat(browser, app)
+    gate = threading.Event()
+    # A file written in the chat's own scratch folder ends at once, well inside the page's look at the turn.
+    model.script(call("write_file", path="notes.md", content="- tide tables\n", folder="scratch"),
+                 held(gate, say("Written down.")))
+    box = page.page.locator(".chat-input:visible")
+    box.fill("Note the tide tables for me")
+    box.press("Enter")
+    try:
+        page.page.locator(".chat-messages .doing").filter(has_text="Thinking").wait_for(timeout=10000)
+    finally:
+        gate.set()
+    page.page.get_by_text("Written down.").wait_for()
+    assert page.errors == []

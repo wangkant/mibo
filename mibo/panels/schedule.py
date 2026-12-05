@@ -9,10 +9,12 @@ it is a run (schedule_tool.py) and takes only what a run nobody watches may use.
 chat marked with the task; a watch that finds its condition does not hold says nothing and only its
 record grows.
 
-After the app was closed over a due time, the last time missed runs once, saying when it was due. A run
-is marked in the store before it starts, so one the app closed in the middle of runs again at the next
-start. A run that fails is tried once more RETRY_S later, then reported in the chat. Model runs stop at
-the monthly spending limit (spend.py), said once a month.
+After the app was closed over a due time, the last time missed runs once, saying when it was due. A due
+time is kept in the store as pending before anything else is done with it, and is recorded as done only
+once what it says is in the main chat: one the app closed on before that is taken up at the next start,
+a reminder said again and a model run run again once, unless a message in the chat already carries that
+task and due time, so nothing is said twice. A run that fails is tried once more RETRY_S later, then
+reported in the chat. Model runs stop at the monthly spending limit (spend.py), said once a month.
 
 GET /api/schedule lists the tasks and POST /api/schedule makes one or runs one now, with no page of their own;
 POST /api/schedule/offer answers the card of a task kept off as an offer (one a change in the chat made act or run often, or one an earlier version offered); POST
@@ -51,8 +53,8 @@ _PROBLEMS = {"past": "schedule_past", "too_often": "schedule_too_often", "none":
 # What the character's tool hears for each refusal: why, and what it may offer instead.
 _TOLD = {
     "schedule_invalid": "(not made: give a title, a kind and what to do)",
-    "schedule_when_unclear": "(not made: the time could not be read; give `when` with a time of day, the one they "
-                             "said or one you chose, or give `rule`)",
+    "schedule_when_unclear": "(not done: `rule` could not be read; give its repeat and the fields that repeat takes, "
+                             "in the forms its description gives)",
     "schedule_past": "(not made: that time has passed; ask them for a later one)",
     "schedule_too_often": f"(not made: the shortest rhythm is every {sd.FLOOR_MIN} minutes, since each run costs a "
                           f"model turn; offer every {sd.FLOOR_MIN} minutes or hourly)",
@@ -177,16 +179,10 @@ class Board:
 
     # ---- making and changing
 
-    def _rule(self, fields: dict, now: float, tz, old: dict | None = None) -> dict:
-        # The app reads the words first; the model's rule where the words are not read, or only guessed at.
-        rule = sd.parse_when(fields.get("when") or "", now, tz)
-        given = sd.clean_rule(fields["rule"], now, tz) if isinstance(fields.get("rule"), dict) else None
-        bare = rule.pop("bare", False) if rule else False
-        if bare and old and old.get("time"):
-            # "move it to nine" for a repeating task: the same rhythm at the new time.
-            rule = {**old, "time": sd.when_text(rule["at"], tz)[-5:]}
-        if rule is None or (rule.pop("guess", False) and given):
-            rule = given
+    def _rule(self, fields: dict, now: float, tz) -> dict:
+        """The model's rule, which decides the time, held by code to its fields, to coming round and not too often.
+        Their words are not read here: a reading of part of them would pass for their whole time."""
+        rule = sd.clean_rule(fields.get("rule"), now, tz)
         if rule is None:
             raise ValueError("schedule_when_unclear")
         problem = sd.problem(rule, now, tz)
@@ -279,8 +275,8 @@ class Board:
             for key, limit in (("title", sd.TITLE_MAX), ("request", sd.REQUEST_MAX), ("condition", sd.REQUEST_MAX)):
                 if _clip(fields.get(key), limit):
                     edited[key] = _clip(fields.get(key), limit)
-            if fields.get("when") or isinstance(fields.get("rule"), dict):
-                edited["rule"] = self._rule(fields, now, tz, task["rule"])
+            if isinstance(fields.get("rule"), dict):
+                edited["rule"] = self._rule(fields, now, tz)
         if edited["active"] and edited["rule"]["repeat"] != "once" and sd.problem(edited["rule"], now, tz):
             # A rhythm paused for coming round too often (`_check`) is changed before it runs again.
             raise ValueError(_PROBLEMS[sd.problem(edited["rule"], now, tz)])
@@ -439,8 +435,8 @@ class Board:
                 scope = "" if task.get("scope") or not isinstance(args.get("scope"), dict) else (
                     " Its act each time was not all in their own words, so each run's act waits for their press "
                     "under the result.")
-                # No time of day in their words: the hour is the character's, said as one they may change.
-                chosen = task["rule"]["repeat"] != "every" and not any(sd._time_of(w) for w in words)
+                # Their time left to the character (`when` empty): its own, said as one they may change.
+                chosen = not str(args.get("when") or "").strip()
                 return {"say": f"(made: {task['title']} · {rhythm} · "
                                f"{'下次' if self.lang() == 'zh' else 'next'} {sd.when_text(task['next'], tz, self.lang())}."
                                f"{scope} Say this back as given"
@@ -518,23 +514,41 @@ class Board:
 
     # ---- running
 
-    def recover(self, now: float) -> list[str]:
-        """A run the app closed in the middle of runs again now, as its retry; closed in the middle of that
-        retry too, it is recorded as failed (the titles, to say so) and waits for its next time."""
+    def recover(self, now: float) -> list[tuple[dict, dict]]:
+        """A due time the app closed on while it was pending (`run`). Its words already in the chat (a message marked
+        with its task and due time), it is recorded as done and never said twice; else a reminder is said again now
+        and a model run runs again now as its retry. A run closed in the middle of that retry too is recorded as
+        failed and waits for its next time, once its line is in the chat: (task, run) of each, for `loop`."""
         changed, lost = False, []
         for task in self._store().tasks:
-            running = task.pop("running", None)
-            if running:
-                if running.get("tries", 0) >= 1:
-                    self._record(task, {"at": now, "due": running["due"], "late": True, "missed": 0, "by": "time",
-                                        "state": "failed", "text": "closed", "tokens": 0, "cost": None})
-                    lost.append(task["title"])
-                else:
-                    task["retry"] = {"at": now, "due": running["due"], "tries": 1}
-                changed = True
+            running = task.get("running")
+            if not running:
+                continue
+            said = self._in_chat(task["id"], running["due"])
+            if said:
+                # What the pending time kept of its run; one an earlier version kept holds its due time alone.
+                self._record(task, {"at": running.get("at", now), "due": running["due"],
+                                    "late": running.get("late", True), "missed": running.get("missed", 0),
+                                    "by": running.get("by", "time"),
+                                    "state": "failed" if any(m["task"].get("failed") for m in said) else "done",
+                                    "text": "\n".join(m.get("text") or "" for m in said)[:140], "tokens": 0,
+                                    "cost": None})
+            elif task["kind"] != "remind" and running.get("tries", 0) >= 1:
+                lost.append((task, {"at": now, "due": running["due"], "late": True, "missed": 0, "by": "time",
+                                    "state": "failed", "text": "closed", "tokens": 0, "cost": None}))
+                continue
+            else:
+                task["retry"] = {"at": now, "due": running["due"], "tries": 1}
+            task.pop("running")
+            changed = True
         if changed:
             self._save()
         return lost
+
+    def _in_chat(self, ident: str, due: float) -> list[dict]:
+        """The main chat's messages that a due time of task `ident` said (`_mark`)."""
+        return [m for m in self.ws._main.history
+                if (m.get("task") or {}).get("id") == ident and m["task"].get("due") == int(due)]
 
     def _reclock(self, now: float) -> None:
         """The clock went back (set by hand, or a wrong time put right): a repeating task's next time comes
@@ -637,18 +651,25 @@ class Board:
         return {"id": task["id"], "title": task["title"], "kind": task["kind"], "due": int(due), **late,
                 **({"missed": missed} if missed else {}), **extra}
 
-    async def _say(self, entries: list[dict], words: str, held: bool = False) -> None:
-        """Into the main chat, under the chat's turn lock (`held` when the caller has it); the pet and a
-        notification tell it."""
-        ws = self.ws
-        if held:
-            ws._main.append(entries)
-            ws._save_chat(ws._main)
-        else:
-            async with ws._chat_lock:
-                ws._main.append(entries)
-                ws._save_chat(ws._main)
+    def _write(self, entries: list[dict]) -> None:
+        """Into the main chat, the chat's turn lock held."""
+        self.ws._main.append(entries)
+        self.ws._save_chat(self.ws._main)
+
+    async def _say(self, entries: list[dict], words: str) -> None:
+        """A line of the app's own into the main chat, under the chat's turn lock; the pet and a notification tell it."""
+        async with self.ws._chat_lock:
+            self._write(entries)
         self._tell(words)
+
+    def _deliver(self, task: dict, run: dict, entries: list[dict]) -> None:
+        """What a due time of `task` says into the main chat (the chat's lock held), and only then its run into the
+        task's record, the time no longer pending: closed between the two, `recover` finds its words in the chat."""
+        if entries:
+            self._write(entries)
+        task.pop("running", None)
+        self._record(task, run)
+        self._save()
 
     def _tell(self, words: str) -> None:
         remarks = getattr(self.app.state, "remarks", None)
@@ -683,61 +704,66 @@ class Board:
         return due, count - 1
 
     async def _over_limit(self, task: dict, run: dict, now: float, due: float, late: bool, missed: int) -> bool:
-        """The monthly spending limit is reached: the run is recorded as stopped, said once a month."""
+        """The monthly spending limit is reached: the run is recorded as stopped, said once a month, and kept as said
+        only once the line is in the chat."""
         limit = await asyncio.to_thread(spend.limit_state, self.ws._runtime(), None, now)
         if not (limit and limit["state"] == "reached"):
             return False
         run.update(state="stopped", text="", tokens=0, cost=0.0)
         self._record(task, run)
-        month = spend.month_of(now)
-        told = self._store().data["told"].get("limit") == month
-        self._store().data["told"]["limit"] = month
         self._save()
-        if not told:
+        month, told = spend.month_of(now), self._store().data["told"]
+        if told.get("limit") != month:
             line = LINES[self.lang()]["limit"]
-            await self._say([{"role": "assistant", "text": line,
-                              "task": self._mark(task, due, late, missed, notice=True)}], line)
+            async with self.ws._chat_lock:
+                self._write([{"role": "assistant", "text": line,
+                              "task": self._mark(task, due, late, missed, notice=True)}])
+                told["limit"] = month
+                self._save()
+            self._tell(line)
         return True
 
     async def _failed(self, task: dict, run: dict, error: Exception, tries: int, due: float, late: bool,
                       missed: int, tz) -> None:
-        """A run that raised: tried once more RETRY_S later, else recorded as failed and said in the chat. Called
-        with the chat's lock held."""
-        task.pop("running", None)
+        """A run that raised: tried once more RETRY_S later, else recorded as failed once that is said in the chat.
+        Called with the chat's lock held."""
         self._after_run(task, tz)
         # A run that already acted is not tried again: the act would be done twice.
         again = tries < 1 and not self.acted
         run.update(state="retry" if again else "failed", text=type(error).__name__, tokens=0, cost=None)
-        self._record(task, run)
         if again:
             task["retry"] = {"at": life.clock() + sd.RETRY_S, "due": due, "tries": tries + 1}
-            self._save()
+            self._deliver(task, run, [])
             return
-        self._save()
         line = " ".join(filter(None, [LINES[self.lang()]["failed" if tries else "acted"].format(title=task["title"]),
                                       self._acted_line(task)]))
-        await self._say([{"role": "assistant", "text": line,
-                          "task": self._mark(task, due, late, missed, failed=True, quote=True)}], line, True)
+        self._deliver(task, run, [{"role": "assistant", "text": line,
+                                   "task": self._mark(task, due, late, missed, failed=True, quote=True)}])
+        self._tell(line)
 
     async def run(self, task: dict, now: float) -> None:
-        """One due task, start to end."""
+        """One due task, start to end. Its due time is kept as pending (`running`, with the task's next time moved on)
+        before anything else, and is done only once what it says is in the chat (`_deliver`)."""
         _name, tz = self.zone(now)
         retry = task.pop("retry", None)
         by_hand = task.pop("now", False)
         due, missed = self._due_time(task, retry, by_hand, now, tz)
         late = now - due > sd.LATE_S
         run = {"at": now, "due": due, "late": late, "missed": missed, "by": "hand" if by_hand else "time"}
+        tries = (retry or {}).get("tries", 0)
         if task["kind"] == "remind":
-            run.update(state="done", text=task["request"][:140], tokens=0, cost=0.0)
-            self._record(task, run)
+            task["running"] = {**run, "tries": tries}
             self._save()
-            await self._say([{"role": "assistant", "text": task["request"],
-                              "task": self._mark(task, due, late, missed, quote=True)}], task["request"])
+            run.update(state="done", text=task["request"][:140], tokens=0, cost=0.0)
+            # The person's turn may hold the chat a while: the line waits for it, pending.
+            async with self.ws._chat_lock:
+                self._deliver(task, run, [{"role": "assistant", "text": task["request"],
+                                           "task": self._mark(task, due, late, missed, quote=True)}])
+            self._tell(task["request"])
             return
         if await self._over_limit(task, run, now, due, late, missed):
             return
-        tries = (retry or {}).get("tries", 0)
-        task["running"] = {"due": due, "at": now, "tries": tries}
+        task["running"] = {**run, "tries": tries}
         self._save()
         # The person's own turns wait meanwhile, so the run's reply sits where it was asked for.
         async with self.ws._chat_lock:
@@ -755,8 +781,8 @@ class Board:
 
     async def _kept(self, task: dict, run: dict, items: list, spent: dict, due: float, late: bool,
                     missed: int) -> None:
-        """A run's reply into the main chat, marked with its task, and into its record."""
-        task.pop("running", None)
+        """A run's reply into the main chat, marked with its task, and then into its record. Called with the chat's
+        lock held."""
         entries = self.ws._entries(items)
         proposals = []
         for entry in entries:
@@ -769,11 +795,10 @@ class Board:
                    proposals=len(proposals))
         if task["kind"] == "watch":
             task["checks"] = task.get("checks", 0) + 1
-        self._record(task, run)
-        self._save()
         acted = self._acted_line(task)
         if not entries and not acted:
             # A watch whose condition does not hold says nothing; its record grew.
+            self._deliver(task, run, [])
             return
         texts = [e for e in entries if e.get("text")]
         for entry in entries:
@@ -783,19 +808,24 @@ class Board:
         if acted:
             # Where and what the scope let through, in code's words under the reply.
             entries.append({"role": "assistant", "text": acted, "task": self._mark(task, due, late, missed, notice=True)})
-        await self._say(entries, words or acted or task["title"], True)
+        self._deliver(task, run, entries)
+        self._tell(words or acted or task["title"])
 
     async def loop(self) -> None:
         lang = self.lang()
         lost = self.recover(life.clock())
         self.seen = float(self._store().data.get("seen") or 0)
         # What reading the store at start found, said once.
-        lines = ([(LINES[lang]["unreadable"], {"title": "", "notice": True})] if self.store.broken else []) + \
-            ([(LINES[lang]["held"].format(titles="」「".join(self.held)), {"title": "", "notice": True})]
-             if self.held else []) + \
-            [(LINES[lang]["failed"].format(title=title), {"title": title, "failed": True}) for title in lost]
-        for line, mark in lines:
-            await self._say([{"role": "assistant", "text": line, "task": mark}], line)
+        lines = ([LINES[lang]["unreadable"]] if self.store.broken else []) + \
+            ([LINES[lang]["held"].format(titles="」「".join(self.held))] if self.held else [])
+        for line in lines:
+            await self._say([{"role": "assistant", "text": line, "task": {"title": "", "notice": True}}], line)
+        for task, run in lost:
+            line = LINES[lang]["failed"].format(title=task["title"])
+            async with self.ws._chat_lock:
+                self._deliver(task, run, [{"role": "assistant", "text": line,
+                                           "task": self._mark(task, run["due"], False, 0, failed=True)}])
+            self._tell(line)
         while not self.ws._closed:
             try:
                 now = life.clock()

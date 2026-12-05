@@ -33,18 +33,16 @@ PROGRESS_S = 3.0
 # What a result adds to its working folder when the step ran in the chat's scratch folder (scratch.py).
 SCRATCH_SAID = " (this chat's scratch folder: no question, no network)"
 
-_FOLDER = {"type": "string", "description": "where relative paths start: a full path, or downloads, documents, "
-                                           "desktop, pictures, music, videos, scratch"}
+_FOLDER = {"type": "string", "description": "start of relative paths: a full path, downloads, documents, desktop, "
+                                           "pictures, music, videos or scratch"}
 
 TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
-        "Run one Windows PowerShell 5.1 command on this computer for what they asked in this message: disk space, "
-        "facts about this computer, renaming many files by a rule, zipping, anything the file tools do not cover. "
-        "It works in the folders they granted. The result gives the exit code and the output; deletes go to the "
-        "Recycle Bin, and 撤销这次的改动 under your reply takes back this message's changes. Scratch, this "
-        "chat's own folder and the default, needs no question while a step stays inside; it has no network, and "
-        "what you make there is shown to them under your reply."),
+        "Run one Windows PowerShell 5.1 command for what they asked in this message: disk space, facts about this "
+        "computer, renaming files by a rule, zipping, anything the file tools do not cover. It runs in a granted "
+        "folder or by default in this chat's scratch: no question, no network; its files show under your reply. "
+        "Deletes go to the Recycle Bin, and 撤销这次的改动 under your reply takes back this message's changes."),
     "parameters": {"type": "object", "properties": {
         "command": {"type": "string", "description": "the PowerShell command, relative paths from `folder`"},
         "folder": _FOLDER,

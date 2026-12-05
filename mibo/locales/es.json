@@ -502,11 +502,11 @@
       "afternoon": "Buenas tardes. ¿En qué está pensando?",
       "evening": "Buenas noches. ¿En qué está pensando?"
     },
-    "emptyMain": "Puede conversar aquí cuando quiera. {name} no envía aquí por su cuenta lo que encuentra.",
+    "emptyMain": "Además de conversar, {name} puede ordenar sus archivos, buscar información y crear recordatorios.",
     "ideas": [
-      "¿Qué viste hoy por ahí?",
-      "Ayúdame a organizar mañana",
-      "Enséñame algo ligero"
+      "Haz una lista por tipo de lo que hay en Descargas",
+      "Recuérdame mañana a las 8 llevar paraguas",
+      "¿Qué viste hoy por ahí?"
     ],
     "ideasPlain": [
       "Charla un rato conmigo",
@@ -515,7 +515,7 @@
     ],
     "offTitle": "Aún no hay ningún modelo conectado",
     "offText": "Configure una clave del modelo y {name} podrá empezar a hablar con usted.",
-    "unreachable": "No se puede conectar con el servicio del modelo. Compruebe la clave y la red.",
+    "unreachable": "Ahora mismo no se puede acceder al servicio del modelo. Inténtelo más tarde o pruebe la conexión en Ajustes.",
     "settings": "Abrir configuración",
     "retry": "Enviar de nuevo",
     "unanswered": "No entregado",
@@ -568,7 +568,7 @@
     "leanMore": "Más como esto",
     "leanLess": "Menos como esto",
     "key_required": "Aún no se ha configurado ninguna clave del modelo.",
-    "chat_failed": "El modelo no respondió. Es posible que la clave no sea válida o no tenga saldo, o que no haya conexión.",
+    "chat_failed": "El servicio del modelo no respondió. Vuelva a enviarlo más tarde; si se repite, pruebe la conexión en Ajustes.",
     "agent_failed": "No se pudo iniciar el personaje. Es posible que su archivo de memoria esté dañado.",
     "app_failed": "Mibo tuvo un error interno y no respondió. Vuelva a intentarlo.",
     "invalid_message": "Este mensaje es demasiado largo. Envíelo por partes.",
@@ -849,7 +849,8 @@
       "profile_invalid": "Escriba entre 1 y 1000 caracteres.",
       "busy": "El último paso aún está en curso. Vuelva a intentarlo en un momento.",
       "offline": "No se puede conectar con la aplicación. Compruebe que sigue abierta.",
-      "generic": "No se pudo completar. Vuelva a intentarlo."
+      "generic": "No se pudo completar. Vuelva a intentarlo.",
+      "finish": "No se pudieron guardar los ajustes. Inténtelo de nuevo."
     },
     "platforms": {
       "bilibili": "Bilibili",
@@ -867,7 +868,11 @@
       "stop": "Para dejarlo, desactívalo para el sitio en Ajustes › Conexiones o díselo al personaje.",
       "agree": "Aceptar",
       "decline": "Ahora no"
-    }
+    },
+    "connectNext": "Conectar y continuar",
+    "connectSkip": "Conectar más tarde",
+    "saveFinish": "Guardar y terminar",
+    "dontSave": "No guardar"
   },
   "petbox": {
     "shut": "Cerrar",
@@ -1526,7 +1531,7 @@
     "neverFold": "Nunca permitido",
     "tiersTitle": "Programas siempre permitidos antes",
     "tiersText": "Estos programas se manejan según lo indicado aquí: con «Solo ver» sus ventanas solo se leen y con «Solo clics» no se escribe nada en ellos. Al retirarlo, un programa vuelve a su nivel predeterminado.",
-    "limitsText": "Windows somete cada comando a estos límites, sea cual sea la clasificación del comando; los programas que usted abre no se ven afectados. Estándar: los datos de navegadores, gestores de contraseñas, monederos y aplicaciones de chat quedan cerrados a los comandos, las claves SSH y de la nube solo se abren a los comandos que usan la red, y ningún comando puede escribir donde algo se inicia al iniciar sesión. Estricto: además, los comandos no clasificados como de red no pueden acceder a ella y ningún comando puede crear tareas programadas; se configura con aprobación de administrador. Desactivado: los permisos de cada lugar vuelven a como estaban.",
+    "limitsText": "Límites que el propio Windows aplica a cada comando que ejecuta Mibo; los programas que usted abre no se ven afectados. Estándar: los comandos no pueden abrir los datos de navegadores, gestores de contraseñas, monederos ni aplicaciones de chat, ni escribir donde algo se inicia al iniciar sesión; las claves SSH y de la nube solo se abren a los comandos que necesitan la red. Estricto: además, los comandos que no necesitan la red no pueden acceder a ella y ningún comando puede crear tareas programadas; activarlo requiere aprobación de administrador. Desactivado: los permisos de cada lugar vuelven a como estaban.",
     "limits": {
       "off": "Desactivado",
       "standard": "Estándar",

@@ -501,6 +501,10 @@
   font-size: var(--pa-fs-sm);
   letter-spacing: 0.01em;
 }
+/* WebView2's own eye inside a password field: the field has the app's button beside it. */
+.setup-secret:has(.setup-reveal) .setup-secret-input::-ms-reveal {
+  display: none;
+}
 .setup-secret-input::placeholder {
   font-family: var(--pa-font);
   font-size: var(--pa-fs-md);

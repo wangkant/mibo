@@ -2,10 +2,13 @@
 following the language picked at once, and each choice kept where the app reads it after."""
 from __future__ import annotations
 
+import re
+
 import pytest
 from harness.page import measured
 
-from mibo import settingsfile
+from mibo import i18n, settingsfile
+from mibo import setup_wizard as sw
 from mibo.panels import feedpage
 
 pytestmark = pytest.mark.browser
@@ -158,3 +161,138 @@ def test_a_sample_find_with_no_picture_is_the_text_card(app, browser):
     p.locator(".onboard-find-plain").wait_for()
     assert card.locator(".onboard-find-media").count() == 0
     assert page.errors == [] and page.refused == []
+
+
+def _unconfigured(app) -> None:
+    """A home with no model yet, as a fresh install's first run finds it."""
+    settingsfile.write(app.home, {"LLM_API_KEY": "", "LLM_BASE_URL": "", "LLM_MODEL": ""})
+    assert app.get("/api/state").json()["configured"] is False
+
+
+def _to_model_step(p) -> None:
+    now = p.locator(".onboard-dot-now .onboard-dot-name")
+    p.locator(".onboard-lang[lang='zh']").click()
+    now.filter(has_text="语言").wait_for()
+    p.locator(".onboard-next").click()
+    now.filter(has_text="角色").wait_for()
+    p.locator(".onboard-next").click()
+    now.filter(has_text="模型").wait_for()
+
+
+def _to_last_step(p) -> None:
+    _to_model_step(p)
+    p.locator(".onboard-connected").wait_for()
+    p.locator(".onboard-next").click()
+    p.locator(".onboard-dot-now .onboard-dot-name").filter(has_text="喜好").wait_for()
+    p.locator(".onboard-skip").click()
+    p.locator(".onboard-dot-now .onboard-dot-name").filter(has_text="关于你").wait_for()
+
+
+def test_the_model_steps_main_button_connects_the_key_typed(app, browser, monkeypatch):
+    monkeypatch.setattr(sw, "probe_key", lambda *a, **kw: sw.Probe("http://127.0.0.1", 200, ""))
+    _unconfigured(app)
+    page = browser.open(app)
+    p = page.page
+    _to_model_step(p)
+    following, skip = p.locator(".onboard-next"), p.locator(".onboard-skip")
+    assert (following.inner_text(), skip.inner_text()) == ("连接并继续", "稍后连接")
+    # One main button: the chooser's own is not drawn beside the card's.
+    assert p.locator(".mp-foot .setup-button-primary:visible").count() == 0
+    p.locator(".setup-secret-input").fill("sk-first-run-typed-key-0001")
+    # Where the key stays and where the model's service is are in sight before it is sent.
+    assert p.locator(".mp-chooser .setup-fine:visible").first.is_visible()
+    following.click()
+    p.locator(".onboard-dot-now .onboard-dot-name").filter(has_text="喜好").wait_for()
+    assert app.get("/api/state").json()["configured"] is True
+    assert page.errors == [] and page.refused == []
+
+
+def test_connecting_later_leaves_the_model_unset_and_saves_nothing(app, browser):
+    _unconfigured(app)
+    page = browser.open(app)
+    p = page.page
+    posted = []
+    p.on("request", lambda r: posted.append(r.url) if r.method == "POST" and r.url.split("?")[0].endswith("/api/config") else None)
+    _to_model_step(p)
+    # With nothing typed, the main button says why it cannot connect and stays on the step.
+    p.locator(".onboard-next").click()
+    p.locator(".mp-chooser .setup-error:visible").first.wait_for()
+    assert p.locator(".onboard-dot-now .onboard-dot-name").inner_text() == "模型"
+    p.locator(".onboard-skip").click()
+    p.locator(".onboard-dot-now .onboard-dot-name").filter(has_text="喜好").wait_for()
+    assert posted == [] and app.get("/api/state").json()["configured"] is False
+    assert page.errors == []
+
+
+def test_words_not_told_are_sent_only_on_save_and_kept_when_the_save_fails(app, browser):
+    measured(app)
+    page = browser.open(app)
+    p = page.page
+    told = []
+    p.on("request", lambda r: told.append(r.post_data) if r.url.endswith("/api/profile/answer") else None)
+    _to_last_step(p)
+    following, skip = p.locator(".onboard-next"), p.locator(".onboard-skip")
+    p.locator(".onboard-tell-field").fill("最近在学做饭")
+    assert (following.inner_text(), skip.inner_text()) == ("保存并完成", "不保存")
+    p.route("**/api/profile/answer", lambda r: r.fulfill(status=500, content_type="application/json",
+                                                         body='{"error": "generic"}'))
+    following.click()
+    p.locator(".onboard-tell .onboard-error:visible").wait_for()
+    # The words stay in the box, the first run stays, and nothing is kept as done.
+    assert p.locator(".onboard-tell-field").input_value() == "最近在学做饭"
+    assert p.locator("#onboard-view").is_visible() and app.get("/api/look").json()["toured"] is False
+    p.unroute("**/api/profile/answer")
+    p.route("**/api/profile/answer", lambda r: r.fulfill(status=200, content_type="application/json",
+                                                         body='{"rewritten": false}'))
+    following.click()
+    p.locator(".chat-input:visible").wait_for()
+    assert len(told) == 2 and app.get("/api/look").json()["toured"] is True
+    assert page.errors == []
+
+
+def test_dont_save_finishes_without_sending_the_words(app, browser):
+    measured(app)
+    page = browser.open(app)
+    p = page.page
+    told = []
+    p.on("request", lambda r: told.append(r.url) if r.url.endswith("/api/profile/answer") else None)
+    _to_last_step(p)
+    p.locator(".onboard-tell-field").fill("还没想好要不要说")
+    p.locator(".onboard-skip").click()
+    p.locator(".chat-input:visible").wait_for()
+    assert told == [] and app.get("/api/look").json()["toured"] is True
+    assert page.errors == []
+
+
+def test_a_first_run_that_could_not_be_kept_stays_says_so_and_tries_again(app, browser):
+    measured(app)
+    page = browser.open(app)
+    p = page.page
+    _to_last_step(p)
+    p.route("**/api/look/toured", lambda r: r.fulfill(status=500, content_type="application/json",
+                                                      body='{"error": "generic"}'))
+    p.locator(".onboard-next").click()
+    p.locator(".onboard-need-error:visible").wait_for()
+    assert p.locator("#onboard-view").is_visible() and app.get("/api/look").json()["toured"] is False
+    p.unroute("**/api/look/toured")
+    p.locator(".onboard-next").click()
+    p.locator(".chat-input:visible").wait_for()
+    assert app.get("/api/look").json()["toured"] is True
+    page.reload()
+    assert p.locator("#onboard-view").is_hidden()
+    assert page.errors == []
+
+
+@pytest.mark.parametrize(("start", "picked", "step"), [("en", "zh", "角色"), ("zh", "en", "Character")])
+def test_the_characters_lines_follow_the_language_picked_on_the_first_step(app, browser, start, picked, step):
+    settingsfile.write(app.home, {"AGENT_LANG": start, "UI_LANG": start})
+    measured(app)
+    page = browser.open(app)
+    p = page.page
+    p.locator(f".onboard-lang[lang='{picked}']").click()
+    p.locator(f".onboard-lang[lang='{picked}'][aria-pressed='true']").wait_for()
+    p.locator(".onboard-next").click()
+    p.locator(".onboard-dot-now .onboard-dot-name").filter(has_text=step).wait_for()
+    line = re.split(r"[:：]", i18n.t("catalog.characters.mibo", picked), maxsplit=1)[-1].strip()
+    p.locator(".pac-card").filter(has_text=line).wait_for()
+    assert page.errors == []

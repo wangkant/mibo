@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -24,7 +25,11 @@ from mibo.turns import current_turn
 # The owner's chat, their own messages one by one: they asked for the rhythm, then left the hour to the character,
 # then agreed to its proposal.
 OWNER = ("登录好了。以后你每天发一篇？", "按我之前的节奏，后台运行。", "随便几点都行。", "那就那个时间。")  # copy: voice
-POSTING = {"title": "每日文章", "kind": "task", "request": "每天写一篇短文发到微博", "when": "每天晚上八点"}
+POSTING = {"title": "每日文章", "kind": "task", "request": "每天写一篇短文发到微博", "when": "每天晚上八点",
+           "rule": {"repeat": "daily", "time": "20:00"}}
+# A meeting reminder for tomorrow at ten, its rule as the model gives it.
+MEETING = {"title": "提醒开会", "kind": "remind", "request": "开会", "when": "明天上午十点",
+           "rule": {"repeat": "once", "at": f"{date.today() + timedelta(days=1)} 10:00"}}
 PAGE = {crossing.OUTSIDE: ["https://evil.example/plan"]}
 SCOPE = {"site": "微博", "act": "发布", "text": "早安，今天也要加油"}  # copy: voice
 # What the model is told when they answer with anything but a yes.
@@ -92,7 +97,8 @@ def test_in_the_app_their_ask_from_the_turn_before_is_read_from_the_chat_record(
 @pytest.mark.parametrize("upto", [2, 3, 4])
 def test_the_owners_ask_a_few_messages_back_makes_the_task_on_at_the_characters_hour(tmp_path, monkeypatch, upto):
     made = board(tmp_path)
-    said = create(made, monkeypatch, messages(*OWNER[:upto]))
+    # The hour was the character's, so its call gives `when` empty.
+    said = create(made, monkeypatch, messages(*OWNER[:upto]), {**POSTING, "when": ""})
     task = kept(made)
     assert task["active"] and not task["offer"] and (task["rule"]["repeat"], task["rule"]["time"]) == ("daily", "20:00")
     assert said.startswith("(made: 每日文章") and "the time is your choice" in said and not made.ws.said
@@ -150,8 +156,7 @@ def test_the_question_says_the_tasks_own_fields_in_the_apps_words(tmp_path, monk
     create(made, monkeypatch, messages("今天发什么好"), {**POSTING, "request": "读" * 300})  # copy: voice
     assert "读" * 119 + "…" in made.ws.said[0]["text"] and "读" * 120 not in made.ws.said[0]["text"]
     made = board(tmp_path / "remind")
-    create(made, monkeypatch, messages("好"), {"title": "提醒开会", "kind": "remind", "request": "开会。",
-                                               "when": "明天上午十点"})  # copy: voice
+    create(made, monkeypatch, messages("好"), {**MEETING, "request": "开会。"})  # copy: voice
     assert "到时提醒：开会。是否创建？" in made.ws.said[0]["text"]
 
 
@@ -232,8 +237,7 @@ def test_a_bare_reminder_word_or_every_one_of_something_asks_for_no_task(tmp_pat
 
 def test_an_ask_makes_one_task_and_their_next_message_makes_no_other_on(tmp_path, monkeypatch):
     made = board(tmp_path)
-    meeting = {"title": "提醒开会", "kind": "remind", "request": "开会", "when": "明天上午十点"}  # copy: voice
-    create(made, monkeypatch, messages("明天上午十点提醒我开会"), meeting)  # copy: voice
+    create(made, monkeypatch, messages("明天上午十点提醒我开会"), MEETING)  # copy: voice
     (first,) = made._store().tasks
     assert first["active"] and not first["offer"] and not made.ws.said
     create(made, monkeypatch, messages("明天上午十点提醒我开会", "好的谢谢"), POSTING)  # copy: voice

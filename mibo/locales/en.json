@@ -496,11 +496,11 @@
       "afternoon": "Good afternoon. What's on your mind?",
       "evening": "Good evening. What's on your mind?"
     },
-    "emptyMain": "You can talk here any time. {name} does not send what it finds here on its own.",
+    "emptyMain": "Besides chatting, {name} can sort your files, look things up and set reminders.",
     "ideas": [
-      "What did you see out today?",
-      "Help me sort out tomorrow",
-      "Show me something light"
+      "List what's in my Downloads folder by type",
+      "Remind me at 8 tomorrow morning to take an umbrella",
+      "What did you see out today?"
     ],
     "ideasPlain": [
       "Just chat with me for a bit",
@@ -509,7 +509,7 @@
     ],
     "offTitle": "No model connected yet",
     "offText": "Set a model key and {name} can start talking with you.",
-    "unreachable": "The model service cannot be reached. Check the key and the network.",
+    "unreachable": "The model service cannot be reached right now. Try again later, or test the connection in Settings.",
     "settings": "Open settings",
     "retry": "Send again",
     "unanswered": "Not delivered",
@@ -563,7 +563,7 @@
     "leanMore": "More like this",
     "leanLess": "Less like this",
     "key_required": "No model key is set yet.",
-    "chat_failed": "The model did not answer. The key may be invalid or out of credit, or the network is down.",
+    "chat_failed": "The model service did not answer. Send it again later; if this keeps happening, test the connection in Settings.",
     "agent_failed": "The character could not start. Its memory file may be damaged.",
     "app_failed": "Mibo ran into an internal error and did not reply. Try again.",
     "invalid_message": "This message is too long. Send it in parts.",
@@ -844,7 +844,8 @@
       "profile_invalid": "Write between 1 and 1000 characters.",
       "busy": "The last step is still running. Try again in a moment.",
       "offline": "The app itself cannot be reached. Check it is still open.",
-      "generic": "That did not work. Try once more."
+      "generic": "That did not work. Try once more.",
+      "finish": "Your choices could not be saved. Try again."
     },
     "platforms": {
       "bilibili": "Bilibili",
@@ -861,7 +862,11 @@
       "stop": "To stop, turn it off for the site under Settings › Connections, or tell the character.",
       "agree": "Agree",
       "decline": "Not now"
-    }
+    },
+    "connectNext": "Connect and continue",
+    "connectSkip": "Connect later",
+    "saveFinish": "Save and finish",
+    "dontSave": "Don't save"
   },
   "petbox": {
     "shut": "Close",
@@ -1516,7 +1521,7 @@
     "neverFold": "Never allowed",
     "tiersTitle": "Programs allowed always before",
     "tiersText": "These programs are worked as set here: a look-only program's windows are only read, a clicks-only program gets no typing. Taken back, a program gets its default.",
-    "limitsText": "Windows holds every command to these limits, whatever the command was read as; programs you open yourself are not affected. Standard: browser data, password managers, wallets and chat apps are closed to commands, SSH and cloud keys open only to commands that use the network, and no command can write where things run at sign-in. Strong: also, commands not read as using the network cannot reach it, and no command can create a scheduled task; set up with administrator approval. Off: every place's permissions go back as they were.",
+    "limitsText": "Limits Windows itself puts on every command Mibo runs; programs you open yourself are not affected. Standard: commands cannot open browser data, password managers, wallets or chat apps, or write where things run at sign-in; SSH and cloud keys open only to commands that need the network. Strong: also, commands that do not need the network cannot reach it, and no command can create a scheduled task; turning it on needs administrator approval. Off: every place's permissions go back as they were.",
     "limits": {
       "off": "Off",
       "standard": "Standard",

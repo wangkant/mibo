@@ -20,7 +20,7 @@ def test_a_memory_change_with_no_words_asks_nothing_and_ends_nothing(app, turn):
                 call("schedule_edit", id="t1", action="update"), say("好。"))  # copy: voice
     changed, edited = (done.result_of(c["id"]) for c in done.calls())
     assert changed == "Error: invalid arguments: words is required for change"
-    assert edited == "Error: invalid arguments: update needs one of title, request, condition, when, rule"
+    assert edited == "Error: invalid arguments: update needs one of title, request, condition, rule"
     assert done.questions == [] and done.cards == []
     assert app.get("/api/person").json()["facts"] == [fact]
 

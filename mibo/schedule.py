@@ -196,12 +196,15 @@ def problem(rule: dict, now: float, tz: tzinfo) -> str:
 
 
 def clean_rule(raw: dict, now: float, tz: tzinfo) -> dict | None:
-    """A rule as the model or the form sent it, kept to the fields its rhythm has; None when unreadable."""
+    """A rule as the model sent it or the store kept it, kept to the fields its rhythm has; None when unreadable. A
+    once counted from now (`in`, minutes) is made an instant here, so the model does no clock arithmetic."""
     if not isinstance(raw, dict) or raw.get("repeat") not in REPEATS:
         return None
     repeat = raw["repeat"]
     try:
         if repeat == "once":
+            if raw.get("in") is not None:
+                return {"repeat": "once", "at": now + float(raw["in"]) * 60}
             at = raw.get("at")
             if isinstance(at, str):
                 wall = datetime.fromisoformat(at.strip().replace(" ", "T"))
@@ -334,8 +337,10 @@ def _leap_day(text: str, today: datetime) -> date | None:
 
 
 def parse_when(text: str, now: float, tz: tzinfo) -> dict | None:
-    """The rhythm in the person's words ("tomorrow at 3 pm", "every weekday at 8 am", "every 2 hours"), as a
-    rule; None when the words name no time the app reads, and the model gives the rule instead."""
+    """A rhythm the app reads in the person's words ("tomorrow at 3 pm", "every weekday at 8 am", "every 2 hours"),
+    as a rule; None when it reads none. It tells only whether their own message asks for something timed
+    (schedule_tool.wants) and never sets a task's time, which is the model's rule (panels/schedule.py): it may read
+    part of the words ("30 minutes" of "1 hour 30 minutes from now")."""
     text = unicodedata.normalize("NFKC", str(text or "")).strip()
     if not text:
         return None
@@ -418,16 +423,14 @@ def _weekly(text: str, low: str, now: float, today: datetime, clock: str) -> dic
         return {"repeat": "weekly", "days": [5, 6], "time": clock}
     hit = re.search(r"每(?:个)?(?:周|星期|礼拜)((?:\s*[、，,和与及到至\-~－]?\s*(?:周|星期|礼拜)?[一二三四五六日天1-7])*)", text)
     if hit:
-        days = _zh_days(hit.group(1))
-        # No day named ("every week", "every Tuesday and the fourth week…"): a guess, which a rule from the model replaces.
-        return {"repeat": "weekly", "days": days or [today.weekday()], "time": clock, "guess": not days}
+        return {"repeat": "weekly", "days": _zh_days(hit.group(1)) or [today.weekday()], "time": clock}
     # "every Monday" and "on Mondays" repeat; "on Monday" is once, read by `_once`.
     hit = re.search(rf"\b(?:every\s+|on\s+(?=\w+days\b))({_EN_DAY}(?:\s*(?:,|and|&)\s*{_EN_DAY})*)", low)
     if hit:
         days = sorted({_EN_DAYS.index(d[:3]) for d in re.findall(_EN_DAY, hit.group(1))})
         return {"repeat": "weekly", "days": days, "time": clock}
     if re.search(r"\bweekly\b|\bevery\s+week\b", low):
-        return {"repeat": "weekly", "days": [today.weekday()], "time": clock, "guess": True}
+        return {"repeat": "weekly", "days": [today.weekday()], "time": clock}
     return None
 
 
@@ -442,7 +445,7 @@ def _monthly(text: str, low: str, now: float, today: datetime, clock: str) -> di
     if re.search(r"每(?:个)?月(?:初|第一天)|月初", text):
         return {"repeat": "monthly", "day": 1, "time": clock}
     if re.search(r"每(?:个)?月|\bmonthly\b|\bevery\s+month\b", low):
-        return {"repeat": "monthly", "day": today.day, "time": clock, "guess": True}
+        return {"repeat": "monthly", "day": today.day, "time": clock}
     return None
 
 
@@ -484,8 +487,6 @@ def _once(text: str, low: str, now: float, tz: tzinfo, today: datetime, hm: tupl
     if day is None and hm is None:
         return None
     h, m = hm or (9, 0)
-    # A time of day alone ("nine"): a change to a repeating task keeps its rhythm at that time.
-    bare = day is None
     if h >= 24:
         h -= 24
         day = day + timedelta(days=1) if day else None
@@ -493,8 +494,7 @@ def _once(text: str, low: str, now: float, tz: tzinfo, today: datetime, hm: tupl
         day = today.date()
         if _epoch(datetime.combine(day, datetime.min.time()).replace(hour=h, minute=m), tz) <= now:
             day += timedelta(days=1)
-    at = _epoch(datetime.combine(day, datetime.min.time()).replace(hour=h, minute=m), tz)
-    return {"repeat": "once", "at": at, **({"bare": True} if bare else {})}
+    return {"repeat": "once", "at": _epoch(datetime.combine(day, datetime.min.time()).replace(hour=h, minute=m), tz)}
 
 # ---- saying it back --------------------------------------------------------------
 

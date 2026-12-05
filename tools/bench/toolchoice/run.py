@@ -718,7 +718,9 @@ CHECKS = (
      {"verdict": "needless", "instead": f"{NO_CALL} → web_search"}),
     ("schedule-remind-at", WINDOW, [[("schedule_create", {"title": "提醒开会", "kind": "remind", "request": "开会"})],
                                     [("schedule_create", {"title": "提醒开会", "kind": "remind", "request": "开会",
-                                                          "when": "明天下午三点"})], "好了。"],
+                                                          "when": "明天下午三点",
+                                                          "rule": {"repeat": "once", "at": "2026-12-01 15:00"}})],
+                                    "好了。"],
      {"verdict": "right", "invalid": ["schedule_create"]}),
     ("schedule-remind-at", WINDOW, ["你想几点提醒？"], {"verdict": "silent", "instead": f"schedule_create → {NO_CALL}"}),
     ("files-read-text", WINDOW, [[("open", {"name": "notes.txt", "near": "desktop"})],
@@ -845,7 +847,8 @@ async def check() -> int:
              and listed in second and account not in second and "Error: invalid arguments: when is required" in second
              and "[tools added to your definitions]" in second and '"name": "read_messages"' in second)
         save(2, {weibo: {"calls": [{"tool": "read_with_their_session", "args": {"url": WEIBO}}]},
-                 remind: {"calls": [{"tool": "schedule_create", "args": {**create, "when": "明天下午三点"}}]},
+                 remind: {"calls": [{"tool": "schedule_create", "args": {
+                     **create, "when": "明天下午三点", "rule": {"repeat": "once", "at": "2026-12-01 15:00"}}}]},
                  pet: {"calls": [{"tool": "use_tool", "args": {"tool": "settings", "arguments": {"do": "list"}}}]}})
         await follow(agent, work)
         c = folder / "c.jsonl"
