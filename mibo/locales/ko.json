@@ -1004,8 +1004,20 @@
       "document": "문서",
       "pdf": "PDF",
       "picture": "이미지",
-      "other": "파일"
-    }
+      "other": "파일",
+      "deck": "프레젠테이션",
+      "pages": "Word 문서",
+      "sheets": "스프레드시트",
+      "markdown": "Markdown"
+    },
+    "slides_other": "슬라이드 {count}장",
+    "pages_other": "{count}페이지",
+    "slide": "슬라이드 {n}",
+    "page": "{n}페이지",
+    "hiddenSlide": "슬라이드 쇼에서 숨김",
+    "updated": "업데이트: {time}",
+    "rendered": "미리 보기",
+    "source": "원본"
   },
   "appmap": {
     "ask": "‘{name}’을(를) {value}(으)로 설정할까요?",

@@ -1,13 +1,16 @@
 """What a deck's Markdown says, and how it is shared out over slides so nothing runs off one (pptx.py sets it).
 
-The Markdown: a first line "theme: slate", "theme: warm" or "theme: plain" chooses the colours (deck_theme.py); a
+The Markdown: front matter between "---" lines at the top holds the design the model chose (design.py), and a
+first line "theme: slate", "theme: warm" or "theme: plain" alone chooses the colours (deck_theme.py); an HTML comment
+in a slide holds that slide's own choices (<!-- layout: cards, emphasis: 2 -->, deck_looks.py); a
 "#" or "##" line starts a slide and is its title; "-" items are its points, indented for sub-points, and "1." items
 are numbered; plain lines are paragraphs; "###" lines are bold lines inside the slide; a Markdown table becomes a
 table, and one inside a ```chart block (```chart bar, line or pie) a chart; a line that is only ![caption](file)
 places that picture; "> " lines are the slide's speaker notes. deck_looks.py chooses how a slide of points is drawn.
 
 Text is measured before it is set: an East Asian character is as wide as the font size, any other character half
-that, and a line holds 85% of the box's width in those units. A slide's points are set at 20, 18, 16 or 14 pt, the
+that (times how much wider the deck's typeface runs than Segoe UI, design.FONTS), and a line holds 85% of the box's
+width in those units. A slide's points are set at 20, 18, 16 or 14 pt, the
 largest size at which they fit; points that do not fit at 14 pt continue on further slides with the same title,
 packed at 18 pt and never leaving a sub-point apart from its parent where that can be helped. A table is set at 16,
 14 or 12 pt the same way; one that does not fit at 12 pt continues on further slides with its header row repeated,
@@ -19,10 +22,12 @@ from __future__ import annotations
 
 import math
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 from pptx.util import Emu, Inches
 
+from . import design as designs
 from . import text_width
 
 # Where the body sits, in inches: left, top, width, height.
@@ -119,6 +124,8 @@ class Source:
     blocks: list = field(default_factory=list)
     notes: list[list[Seg]] = field(default_factory=list)
     unmade: list[str] = field(default_factory=list)
+    # The slide's own choices, from an HTML comment in it: its layout, the card or step it emphasises.
+    design: dict = field(default_factory=dict)
 
 
 def _segs(text: str) -> list[Seg]:
@@ -255,7 +262,10 @@ def _pictures(bare: str) -> list[Picture]:
 
 
 def theme_of(text: str) -> str:
-    """The theme the deck's first line names ("" when there is no such line)."""
+    """The theme the deck's front matter or its first line names ("" when there is none)."""
+    front, text = designs.front_matter(text)
+    if front.get("theme"):
+        return front["theme"].lower()
     first = next((line.strip() for line in text.splitlines() if line.strip()), "")
     found = THEME_LINE.fullmatch(first)
     return found[1].lower() if found else ""
@@ -284,9 +294,11 @@ def parse(text: str) -> list[Source]:
     slides: list[Source] = []
     now = None
     indents: list[int] = []
+    # The front matter says how the deck looks, not what is on it.
+    text = designs.front_matter(text)[1]
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     n = 0
-    themed = bool(theme_of(text))
+    themed = bool(THEME_LINE.fullmatch(next((line.strip() for line in lines if line.strip()), "")))
     while n < len(lines):
         raw = lines[n].rstrip().replace("\t", "    ")
         bare = raw.strip()
@@ -296,6 +308,12 @@ def parse(text: str) -> list[Source]:
         if themed:
             # The theme line is the first line; it says how the deck looks, not what is on it.
             themed = False
+            continue
+        comment = designs.DIRECTIVE.fullmatch(bare)
+        if comment:
+            # A slide's own choices; any other comment is the writer's note, never shown.
+            if now is not None:
+                now.design.update(designs.pairs(comment[1]))
             continue
         heading = _HEADING.fullmatch(bare)
         if heading and len(heading[1]) <= 2:
@@ -346,12 +364,21 @@ def parse(text: str) -> list[Source]:
 
 # An ambiguous character counts as wide too: a Chinese font draws it full width.
 _WIDE = "WFA"
+# How much wider the deck's Latin typeface runs than Segoe UI (design.FONTS), while a deck is measured (pptx.py).
+LATIN = ContextVar("latin", default=1.0)
+
+
+def units(text: str) -> float:
+    """The text's width in half-ems of the deck's typeface: an East Asian character two, any other one, widened
+    for a typeface wider than Segoe UI."""
+    wide = text_width(text, _WIDE) - len(text)
+    return wide * 2 + (len(text) - wide) * LATIN.get()
 
 
 def lines(text: str, size: float, width: float) -> int:
     """How many lines `text` at `size` pt takes in a box `width` pt wide."""
     per_line = max(1, int(width * FILL / (size / 2)))
-    return max(1, math.ceil(text_width(text, _WIDE) / per_line))
+    return max(1, math.ceil(units(text) / per_line))
 
 
 def para_size(para: Para, size: int) -> int:
@@ -507,7 +534,7 @@ UNIT = 0.45
 
 def row_width(row: Row) -> float:
     """The points a row of a number and its unit takes on its one line."""
-    return (text_width(plain(row.segs), _WIDE) * row.size + text_width(row.unit, _WIDE) * row.size * UNIT) / 2
+    return (units(plain(row.segs)) * row.size + units(row.unit) * row.size * UNIT) / 2
 
 
 def row_lines(row: Row, width_in: float) -> int:

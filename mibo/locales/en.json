@@ -1017,8 +1017,22 @@
       "document": "Document",
       "pdf": "PDF",
       "picture": "Picture",
-      "other": "File"
-    }
+      "other": "File",
+      "deck": "Presentation",
+      "pages": "Word document",
+      "sheets": "Spreadsheet",
+      "markdown": "Markdown"
+    },
+    "slides_one": "{count} slide",
+    "slides_other": "{count} slides",
+    "pages_one": "{count} page",
+    "pages_other": "{count} pages",
+    "slide": "Slide {n}",
+    "page": "Page {n}",
+    "hiddenSlide": "Hidden in the slide show",
+    "updated": "Updated {time}",
+    "rendered": "Preview",
+    "source": "Source"
   },
   "appmap": {
     "ask": "Set “{name}” to {value}?",

@@ -1,12 +1,16 @@
 """PowerPoint decks: made from Markdown the model writes, and changed by exact replacement.
 
-deck_layout.py reads the Markdown and shares it out over slides so nothing runs off one, deck_looks.py chooses how
-each slide is drawn from the shape of what it holds; this module sets it. The first slide with no more than two
-short plain lines (and a picture) under its title is the cover, and a later slide with a title and nothing else is a
-section divider.
+The model designs the deck (design.py): its front matter gives the colours, typefaces and whether title slides are
+dark, and each slide's comment its layout and emphasis; code draws, measures and fits what it chose, and makes every
+text readable on what it sits on. deck_layout.py reads the Markdown and shares it out over slides so nothing runs
+off one, deck_looks.py lays out each slide in the look named for it (or the one its shape gives); this module sets
+it. A slide named a cover (or, unnamed, the first slide with no more than two short plain lines and a picture under
+its title) is a cover, and a slide named a section (or a later slide with a title and nothing else) is a divider.
+write_file's result gives back the design and each slide's layout (outline), as the agents that make decks check
+what they made before they hand it over (Anthropic's pptx skill renders thumbnails to check).
 
-Every deck is built on a theme of its own (deck_theme.py: slate, warm or plain): 16:9, Segoe UI for Latin text and
-Microsoft YaHei for Chinese, and five layouts (cover, content, section, picture, title only) that share one title
+Every deck is built on a theme of its own (deck_theme.py: slate, warm, plain, or the model's own): 16:9, its
+typefaces (Segoe UI and Microsoft YaHei unless the design names others), and five layouts (cover, content, section, picture, title only) that share one title
 position, one margin and one slide-number mark. Text stays in placeholders and text boxes, cards and steps are
 shapes, tables are real tables, charts are PowerPoint's own with their numbers in an embedded workbook, and pictures
 are pictures, so the deck is edited in PowerPoint like any other.
@@ -17,6 +21,8 @@ import copy
 import io
 import re
 import zipfile
+from contextlib import contextmanager
+from dataclasses import replace
 
 from lxml import etree
 from pptx import Presentation
@@ -34,6 +40,7 @@ from pptx.text.text import _Run
 from pptx.util import Emu, Inches, Pt
 
 from . import deck_media
+from . import design as designs
 from .deck_layout import (
     BODY,
     BODY_SIZES,
@@ -41,6 +48,7 @@ from .deck_layout import (
     GAP,
     INDENT,
     INSET,
+    LATIN,
     LINE,
     SPACE_BEFORE,
     UNIT,
@@ -65,13 +73,14 @@ from .deck_layout import (
     title_size,
 )
 from .deck_looks import PICTURE_AREA, PICTURE_TEXT, PICTURE_TITLE, RADIUS, RULE, slides
-from .deck_theme import DEFAULT, MUTED, THEMES, Theme, resolve, theme_named
+from .deck_theme import DEFAULT, GIVEN, MUTED, THEMES, Theme, designed, resolve
 
 # ---------------------------------------------------------------- the theme
 
 PALETTE = THEMES[DEFAULT].slots
-HEAD_FONT = BODY_FONT = "Segoe UI"
-EAST_ASIAN_FONT = "Microsoft YaHei"
+# The typefaces a deck with no design of its own is set in.
+HEAD_FONT, BODY_FONT = THEMES[DEFAULT].fonts
+EAST_ASIAN_FONT = THEMES[DEFAULT].east
 CODE_FONT = "Consolas"
 
 WIDE, HIGH = Emu(12192000), Emu(6858000)  # 13.333 in by 7.5 in
@@ -194,13 +203,13 @@ def _retheme(part, theme: Theme) -> None:
         etree.SubElement(slot, a + "srgbClr", val=value)
     fonts = root.find(f".//{a}fontScheme")
     fonts.set("name", "Mibo")
-    for tag, latin in (("majorFont", HEAD_FONT), ("minorFont", BODY_FONT)):
+    for tag, latin in (("majorFont", theme.fonts[0]), ("minorFont", theme.fonts[1])):
         holder = fonts.find(a + tag)
         holder.find(a + "latin").set("typeface", latin)
-        holder.find(a + "ea").set("typeface", EAST_ASIAN_FONT)
+        holder.find(a + "ea").set("typeface", theme.east)
         for script in holder.findall(a + "font"):
             if script.get("script") == "Hans":
-                script.set("typeface", EAST_ASIAN_FONT)
+                script.set("typeface", theme.east)
             elif script.get("script") == "Hant":
                 script.set("typeface", "Microsoft JhengHei")
     part._blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
@@ -733,13 +742,84 @@ def pictures(text: str) -> list[str]:
     return list(dict.fromkeys(b.path for source in parse(text) for b in source.blocks if isinstance(b, Picture)))
 
 
-def notes(text: str) -> list[str]:
-    """What in the Markdown is made otherwise than written, for write_file's result."""
-    out = list(dict.fromkeys(item for source in parse(text) for item in source.unmade))
+def _design(text: str) -> tuple[Theme, list[str]]:
+    """The theme the deck's front matter or theme line asks for (design.py, deck_theme.designed), and what of it
+    was not taken or was changed so every text is readable."""
+    front, _ = designs.front_matter(text)
+    chosen, told = designs.read(front)
     name = theme_of(text)
+    if name:
+        chosen["theme"] = name
     if name and name not in THEMES:
-        out.insert(0, f"theme: {name} is not one of slate, warm and plain, so the deck is in {DEFAULT}")
-    return out
+        told.insert(0, f"theme: {name} is not one of slate, warm and plain, so the deck "
+                       f"{'starts from' if set(chosen) & set(GIVEN) else 'is in'} {DEFAULT}")
+    theme, changed = designed(chosen)
+    return theme, told + changed
+
+
+@contextmanager
+def _measured(theme: Theme):
+    """Text measured for the deck's typefaces while the deck is laid out (deck_layout.LATIN)."""
+    token = LATIN.set(max(1.0, *(designs.FONTS.get(face, 1.0) for face in theme.fonts)))
+    try:
+        yield
+    finally:
+        LATIN.reset(token)
+
+
+def _role(index: int, source: Source, last: bool = False) -> tuple[str, int]:
+    """What a written slide is made as: ("cover", subtitle size), ("section", 0) or ("slides", 0). The model names
+    a cover or a section in the slide's comment (a closing slide may be a cover); unnamed, the first slide is the
+    cover when it can be, the last slide with a title alone closes the deck on the cover's layout (Slidev's `end`
+    layout), and any other slide with a title alone is a section."""
+    named = source.design.get("layout", "").strip().lower()
+    title = plain(source.title) or "untitled"
+    if named == "cover":
+        # Points written under a cover's title are its lines: a cover has no bullets.
+        source.blocks = [replace(b, kind="line", level=0) if isinstance(b, Para) and b.kind in ("point", "number")
+                         else b for b in source.blocks]
+    if named == "cover" or (index == 0 and not named) or (last and index and not named and not source.blocks):
+        size = _subtitle_size(source)
+        if size:
+            return "cover", size
+        if named == "cover":
+            source.unmade.append(f"slide “{title}”: a cover holds its title, at most two short lines and one "
+                                 "picture; it is set as a slide")
+    if named == "section" or (not named and not source.blocks):
+        if not source.blocks:
+            return "section", 0
+        source.unmade.append(f"slide “{title}”: a section slide holds its title alone; it is set as a slide")
+    return "slides", 0
+
+
+def notes(text: str) -> list[str]:
+    """What in the Markdown is made otherwise than written, for write_file's result: design keys not taken,
+    colours made readable, layouts the text did not fit."""
+    theme, told = _design(text)
+    sources = parse(text)
+    with _measured(theme):
+        for index, source in enumerate(sources):
+            if _role(index, source, index == len(sources) - 1)[0] == "slides":
+                slides(source)
+    return list(dict.fromkeys([*told, *(item for source in sources for item in source.unmade)]))
+
+
+def outline(text: str) -> str:
+    """The design the deck was made in and the layout of each slide, for write_file's result, so the model sees
+    what it made and can change it."""
+    theme, _ = _design(text)
+    sources = parse(text)
+    kinds = []
+    with _measured(theme):
+        for index, source in enumerate(sources):
+            role, _ = _role(index, source, index == len(sources) - 1)
+            made = [role] if role != "slides" else [
+                page.look.kind if page.look else "table" if page.table else "points" for page in slides(source)]
+            kinds += made or ["title only"]
+    colors = ", ".join(f"{key} {theme.slots[slot]}" for key, slot in GIVEN.items())
+    return (f"Design: {colors}; fonts {theme.fonts[0]} / {theme.fonts[1]}; title slides "
+            f"{'dark' if theme.dark else 'light'}. Slides: "
+            + "; ".join(f"{n} {kind}" for n, kind in enumerate(kinds, 1)) + ".")
 
 
 def make(text: str, pictures: dict[str, bytes] | None = None) -> bytes:
@@ -749,7 +829,12 @@ def make(text: str, pictures: dict[str, bytes] | None = None) -> bytes:
     if not sources:
         raise ValueError("The text is empty: write the deck as Markdown, a '# ' line for each slide's title "
                          "and '- ' lines for its points.")
-    theme = theme_named(theme_of(text))
+    theme, _ = _design(text)
+    with _measured(theme):
+        return _made(sources, theme, pictures)
+
+
+def _made(sources: list[Source], theme: Theme, pictures: dict[str, bytes] | None) -> bytes:
     deck, layouts = _deck(theme)
     images = {}
     for block in (b for source in sources for b in source.blocks if isinstance(b, Picture)):
@@ -758,9 +843,10 @@ def make(text: str, pictures: dict[str, bytes] | None = None) -> bytes:
             block.size = deck_media.size(pictures[block.path])
     sections = 0
     for index, source in enumerate(sources):
-        if index == 0 and (size := _subtitle_size(source)):
+        role, size = _role(index, source, index == len(sources) - 1)
+        if role == "cover":
             made = [_cover(deck, layouts, source, size, theme, images)]
-        elif not source.blocks:
+        elif role == "section":
             sections += 1
             made = [_section(deck, layouts, source, sections)]
         else:
@@ -875,18 +961,50 @@ def _swap(runs, old: str, new: str, every: bool) -> None:
             _Run(r, None).text = t
 
 
+def _title_slides_dark(deck) -> bool:
+    """Whether the deck's cover layout sits on the primary colour (a dark title slide, _layouts) or on the page."""
+    cover = next((layout for layout in deck.slide_layouts if layout.name == "Cover"), None)
+    ground = cover._element.find(qn("p:cSld") + "/" + qn("p:bg")) if cover is not None else None
+    found = ground.find(".//" + qn("a:schemeClr")) if ground is not None else None
+    return found is not None and found.get("val") in ("tx2", "dk2")
+
+
+def _redesigned(deck, old: str, new: str) -> bool:
+    """A change to the deck's design as read_file shows it (design.theme_lines): `old` a line of it such as
+    "primary: #1B3A5C", `new` what it becomes. The theme is made again from the design so changed, every text kept
+    readable (deck_theme.designed), so a new palette or typeface is one call and every slide, note and picture
+    stays as it is. False when `old` is not a line of the design."""
+    part = deck.slide_masters[0].part.part_related_by(RT.THEME)
+    lines = designs.theme_lines(part.blob)
+    if not lines or not re.match(r"\s*[A-Za-z][\w-]*\s*[:：]", old) or "\n".join(lines).count(old) != 1:
+        return False
+    front, _ = designs.front_matter("\n".join(lines).replace(old, new) + "\n")
+    chosen, told = designs.read(front)
+    if told:
+        raise ValueError(f"The design was not changed: {'; '.join(told)}.")
+    chosen["title-slides"] = "dark" if _title_slides_dark(deck) else "light"
+    theme, _ = designed(chosen)
+    _retheme(part, theme)
+    return True
+
+
 def replaced(data: bytes, old: str, new: str, every: bool) -> bytes:
-    """The deck with `old` replaced by `new`, exactly once unless `every`; ValueError says what went wrong."""
+    """The deck with `old` replaced by `new`, exactly once unless `every`; ValueError says what went wrong. A line
+    of the design read_file shows above the slides changes the deck's colours or typefaces (_redesigned)."""
     old, new = old.strip("\r\n"), new.strip("\r\n")
     if not old:
         raise ValueError("old_string is empty: give the exact text to replace.")
+    deck = _open(data)
+    if "\n" not in old + new and _redesigned(deck, old.strip(), new.strip()):
+        out = io.BytesIO()
+        deck.save(out)
+        return out.getvalue()
     if "\n" in old:
         raise ValueError("old_string spans more than one paragraph: in a deck, replace the text of one paragraph, "
                          "one table cell or one note at a time.")
     if "\n" in new:
         raise ValueError("new_string holds a line break: a replacement stays inside one paragraph; to add points, "
                          "write the deck again with write_file.")
-    deck = _open(data)
     groups = [g for frame in _frames(deck) for g in _stretches(frame)
               if old in "".join(_Run(r, None).text for r in g)]
     count = sum("".join(_Run(r, None).text for r in g).count(old) for g in groups)

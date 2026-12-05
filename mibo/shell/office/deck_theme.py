@@ -1,5 +1,6 @@
-"""A deck's three themes, chosen by a first line "theme: slate", "theme: warm" or "theme: plain", and the colour each
-part of a slide is drawn in, by the theme's own slots so PowerPoint's Design > Variants > Colors recolours it.
+"""A deck's three themes, chosen by a first line "theme: slate", "theme: warm" or "theme: plain", the theme a model's
+own colours and typefaces make (design.py, `designed`), and the colour each part of a slide is drawn in, by the
+theme's own slots so PowerPoint's Design > Variants > Colors recolours it.
 
 slate is the deck's first palette. warm and plain start from four colours the owner approved (background, ink,
 accent, soft); their other slots are derived from those four as noted. Every pair of text and what it sits on
@@ -9,7 +10,7 @@ theme's tints worked out as PowerPoint does (luminance modulated in HSL).
 from __future__ import annotations
 
 import colorsys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 DEFAULT = "slate"
 
@@ -27,6 +28,9 @@ class Theme:
     # The block of colour on the right of the cover, and its ring with the ring's opacity ("bg1/40": bg1 at 40%).
     panel: str = "accent1"
     ring: str = "bg1/40"
+    # The typefaces for headings and for the body, and for Chinese text (design.py).
+    fonts: tuple = ("Segoe UI", "Segoe UI")
+    east: str = "Microsoft YaHei"
 
     @property
     def cover_bg(self) -> str:
@@ -136,6 +140,111 @@ def rgb(theme: Theme, spec: str) -> tuple[float, float, float]:
         h, lum, s = colorsys.rgb_to_hls(r, g, b)
         r, g, b = colorsys.hls_to_rgb(h, min(1.0, lum * int(keep) / 100 + 1 - int(keep) / 100), s)
     return r, g, b
+
+
+def failing(theme: Theme) -> list[tuple]:
+    """The pairs of PAIRS whose contrast falls short of WCAG 2.1 AA in `theme`."""
+    return [pair for pair in PAIRS if contrast(theme, pair[0], pair[1]) < (3.0 if pair[2] else 4.5)]
+
+
+# A model's colours become slots (design.py names them for what they do): its background is the slides', its text
+# the body's, its primary the titles' and the dark slides' (PowerPoint's Text/Background Dark 2), its secondary the
+# bullets', steps' and first series' (Accent 1), its accent the one highlight (Accent 2).
+GIVEN = {"background": "lt1", "text": "dk1", "primary": "dk2", "secondary": "accent1", "accent": "accent2"}
+
+
+def _slot(theme: Theme, spec: str) -> str:
+    name = resolve(theme, spec).partition("/")[0]
+    return _ALIASES.get(name, name)
+
+
+def designed(design: dict) -> tuple[Theme, list[str]]:
+    """The theme a model's design makes: its starting theme (design "theme", else slate) with the colours it gave
+    in their slots, the slots it did not give worked out from those (as warm's and plain's were from four colours),
+    and every pair of PAIRS brought to WCAG AA by moving a colour's lightness, never its hue, and no further than
+    needed: the page first, then the ink on it, then the accents. Returns the theme and what was changed from what
+    was given."""
+    from . import design as made
+    base = theme_named(design.get("theme", ""))
+    slots = dict(base.slots)
+    given = {GIVEN[key]: design[key] for key in GIVEN if key in design}
+    slots.update(given)
+    # Title slides on the primary when it is the darker of it and the background, so they stand apart from the
+    # rest, unless the model chose [own choice].
+    lighter = "dk2" in given and "lt1" in given and made.luminance(given["dk2"]) > made.luminance(given["lt1"])
+    dark = design.get("title-slides", "light" if lighter else "dark" if base.dark else "light") == "dark"
+    if given and made.ratio("FFFFFF", slots["lt1"]) > made.ratio("000000", slots["lt1"]):
+        # A dark background the model gave with no ink for it: the body and titles near white, tinted by the page
+        # and the secondary colour, as dark themes set them (Material's on-surface) [own choice: the shares].
+        slots.update({k: v for k, v in (("dk1", made.mix("FFFFFF", slots["lt1"], 0.12)),
+                                        ("dk2", made.mix("FFFFFF", slots["accent1"], 0.2))) if k not in given})
+    if given:
+        # The rest from what was given [own choice: the shares warm's own slots were worked out with].
+        ink, paper, first, second = slots["dk1"], slots["lt1"], slots["accent1"], slots["accent2"]
+        derived = {"lt2": made.mix(paper, first, 0.1), "accent3": made.mix(ink, paper, 0.45),
+                   "accent4": made.mix(first, paper, 0.6), "accent5": made.mix(second, first, 0.5),
+                   "accent6": made.mix(made.mix(ink, paper, 0.45), paper, 0.4), "hlink": first,
+                   "folHlink": made.mix(ink, paper, 0.45)}
+        slots.update({k: v for k, v in derived.items() if k not in given})
+    fonts = (design.get("heading-font", base.fonts[0]), design.get("body-font", base.fonts[1]))
+
+    def build(slots: dict) -> Theme:
+        trial = Theme("custom" if given else base.name, slots, dark, panel="accent1" if dark else "accent4",
+                      ring="bg1/40" if dark else "accent2/35", fonts=fonts, east=design.get("cjk-font", base.east))
+        # A step's number in whichever of the background and the primary reads better on its circle.
+        on = {key: max(("bg1", "tx2"), key=lambda s: contrast(trial, s, ground))
+              for key, ground in (("on_primary", "accent1"), ("on_highlight", "accent2"))}
+        return Theme(trial.name, slots, dark, on["on_primary"], on["on_highlight"], trial.panel, trial.ring,
+                     fonts, trial.east)
+
+    if not given and "title-slides" not in design:
+        return replace(base, fonts=fonts, east=design.get("cjk-font", base.east)), []
+    # Every pair brought to WCAG AA by moving colours in lightness only, the hue kept, each no further than its pairs
+    # need, in the order the roles depend on each other (Material Design's colour roles: a page and the ink on it,
+    # then the accents on those) [own choice: the order]. The page is light or dark by which of black and white
+    # reads better on the background.
+    ink_end, page_end = (0.0, 1.0) if made.ratio("000000", slots["lt1"]) >= made.ratio("FFFFFF", slots["lt1"]) \
+        else (1.0, 0.0)
+    extreme = "000000" if ink_end == 0.0 else "FFFFFF"
+    inks = ("dk1", "dk2", "accent1", "hlink")
+    names = {"bg1": "lt1", "bg2": "lt2", "tx1": "dk1", "tx2": "dk2"}
+
+    def passes(trial: dict, pairs: list) -> bool:
+        built = build(trial)
+        return all(contrast(built, text, ground) >= (3.0 if large else 4.5) for text, ground, large, _ in pairs)
+
+    def among(slot: str, roles: set) -> list:
+        """The pairs `slot` is in whose other colour is one of `roles` (by slot, as the theme now resolves them)."""
+        built = build(slots)
+        both = [(p, {_slot(built, p[0]), _slot(built, p[1])}) for p in PAIRS]
+        return [p for p, two in both if slot in two and len(two) == 2 and two - {slot} <= roles]
+
+    def settle(slot: str, end: float, pairs: list, also: dict | None = None) -> None:
+        nonlocal slots
+        slots = {**slots, slot: made.nearest(slots[slot], lambda c: passes({**slots, **(also or {}), slot: c}, pairs),
+                                             end)}
+
+    # The grounds first: light or dark enough that ink at its end reads on them, muted ink too.
+    full = dict.fromkeys(inks, extreme)
+    for ground in ("lt1", "lt2"):
+        settle(ground, page_end, among(ground, set(inks)), full)
+    # Then the ink on them: body text, titles, the primary, links.
+    for slot in inks:
+        settle(slot, ink_end, among(slot, {"lt1", "lt2"}))
+    # Then the colours on the ink: the highlight on the title slides' ground and under its number, and the title
+    # slides' subtitle.
+    title = names.get(build(slots).cover_bg, "lt1")
+    settle("accent2", page_end if title != "lt1" else ink_end, among("accent2", {title, "lt1", "dk2"}))
+    if title != "lt1":
+        settle("accent4", page_end, among("accent4", {title}))
+    theme = build(slots)
+    if failing(theme):
+        # Never reached for any colours tried (tests/parts/office/test_design.py); a deck is never made unreadable.
+        return replace(base, fonts=fonts, east=design.get("cjk-font", base.east)), [
+            f"the colours could not all be made readable together, so the deck is in {base.name}"]
+    told = [f"{key} {value} became {theme.slots[GIVEN[key]]} so text on it is readable (WCAG AA)"
+            for key, value in ((k, design[k]) for k in GIVEN if k in design) if theme.slots[GIVEN[key]] != value]
+    return theme, told
 
 
 def contrast(theme: Theme, text: str, ground: str) -> float:

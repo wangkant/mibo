@@ -75,8 +75,48 @@ window.paMade = (() => {
     }
 
     if (!view) return gone();
-    panel.meta.textContent = `${w.kinds[view.kind] || w.kinds.other} · ${sizeOf(view.size)}`;
-    if (view.lines) panel.body.replaceChildren(el("pre", "made-text", view.lines.join("\n")));
+    // The header: what kind of file, how many slides or pages, its size and when it was last written; under it, the
+    // folder it is kept in (the whole path on hover).
+    const kind = (view.shows && w.kinds[view.shows]) || w.kinds[view.kind] || w.kinds.other;
+    const when = view.modified ? paI18n.t("made.updated", { time: new Intl.DateTimeFormat(paI18n.locale,
+      { dateStyle: "medium", timeStyle: "short" }).format(new Date(view.modified * 1000)) }) : "";
+    const facts = (count = "") => {
+      panel.meta.textContent = [kind, count, sizeOf(view.size), when].filter(Boolean).join(" · ");
+    };
+    facts();
+    if (view.folder) {
+      panel.where.textContent = view.folder;
+      panel.where.title = file.path;
+    }
+    const drawn = view.preview && window.paFileView;
+    let cut = view.cut;
+    if (drawn) cut = view.preview.cut;
+    if (drawn && view.shows === "deck") {
+      panel.body.replaceChildren(window.paFileView.deck(view.preview));
+      facts(paI18n.t("made.slides", { count: view.preview.count }));
+    } else if (drawn && view.shows === "pages") {
+      panel.body.replaceChildren();
+      window.paFileView.pages(view.preview, panel.body, (count) => facts(paI18n.t("made.pages", { count })));
+    } else if (drawn && view.shows === "sheets") panel.body.replaceChildren(window.paFileView.sheets(view.preview));
+    else if (view.shows === "markdown" && view.lines) {
+      // Markdown rendered, and its source a press away, as editors show a Markdown file.
+      const shown = el("div");
+      const bar = el("div", "fv-bar");
+      const choice = el("div", "fv-switch");
+      choice.setAttribute("role", "group");
+      const asRendered = button("", w.rendered, () => pick(true));
+      const asSource = button("", w.source, () => pick(false));
+      function pick(rendered) {
+        asRendered.setAttribute("aria-pressed", String(rendered));
+        asSource.setAttribute("aria-pressed", String(!rendered));
+        shown.replaceChildren(rendered ? window.paFileView.markdown(view.lines.join("\n"))
+          : el("pre", "made-text", view.lines.join("\n")));
+      }
+      choice.append(asRendered, asSource);
+      bar.append(choice);
+      panel.body.replaceChildren(bar, shown);
+      pick(true);
+    } else if (view.lines) panel.body.replaceChildren(el("pre", "made-text", view.lines.join("\n")));
     else if (view.picture) {
       const image = el("img", "made-picture");
       image.alt = file.name;
@@ -85,7 +125,7 @@ window.paMade = (() => {
         if (panel.showing(mine)) image.src = url;
       }).catch(() => panel.showing(mine) && gone());
     } else note(w.noPreview);
-    if (view.cut) panel.body.append(el("p", "made-cut", w.cut));
+    if (cut) panel.body.append(el("p", "made-cut", w.cut));
     panel.foot.replaceChildren(
       action(w.save, async () => ((await press("shell/made/save", row)).saved ? w.saved : ""), "pa-btn-primary"),
       action(w.reveal, async () => void (await press("shell/reveal", row))));

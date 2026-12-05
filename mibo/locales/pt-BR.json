@@ -1023,8 +1023,22 @@
       "document": "Documento",
       "pdf": "PDF",
       "picture": "Imagem",
-      "other": "Arquivo"
-    }
+      "other": "Arquivo",
+      "deck": "Apresentação",
+      "pages": "Documento do Word",
+      "sheets": "Planilha",
+      "markdown": "Markdown"
+    },
+    "slides_one": "{count} slide",
+    "slides_other": "{count} slides",
+    "pages_one": "{count} página",
+    "pages_other": "{count} páginas",
+    "slide": "Slide {n}",
+    "page": "Página {n}",
+    "hiddenSlide": "Oculto na apresentação",
+    "updated": "Atualizado em {time}",
+    "rendered": "Visualização",
+    "source": "Texto original"
   },
   "appmap": {
     "ask": "Definir “{name}” como {value}?",

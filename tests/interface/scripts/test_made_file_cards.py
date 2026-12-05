@@ -2,8 +2,10 @@
 width and as tall as a 44px icon block with room around it, naming the file and, under the name, the type its name
 gives and its size. A press, or Enter on a focused card, opens the file in the panel beside the chat (replypanel.js),
 a column of its own on a wide chat and over the chat on a narrow one, with its text (a page's markup as text), its
-picture, or a line saying it cannot be shown here, and the presses that save, show, open and copy it; a program is
-never opened from there. Esc closes it and gives the card back the focus, and a second press of the card shuts it."""
+picture, or a line saying it cannot be shown here; Markdown is drawn as it reads with its source a press away, and a
+deck, a Word document or a sheet as it looks, from the file alone (fileview.js); nothing of any file is ever an
+element of the page. The presses save, show, open and copy it; a program is never opened from there. Esc closes it
+and gives the card back the focus, and a second press of the card shuts it."""
 from __future__ import annotations
 
 import base64
@@ -76,10 +78,18 @@ def test_each_file_is_a_card_across_the_reply_that_opens_it_beside_a_wide_chat(a
     cards.nth(0).focus()
     page.page.keyboard.press("Enter")
     panel = page.page.get_by_role("complementary", name="File")
-    panel.locator(".made-text").wait_for()
+    panel.locator(".fv-md").wait_for()
     assert panel.locator(".reply-panel-name").inner_text() == "plan.md"
-    assert panel.locator(".reply-panel-meta").inner_text().startswith("Text · ")
-    # The page's markup is its text: nothing in the panel is made from it.
+    assert panel.locator(".reply-panel-meta").inner_text().startswith("Markdown · ")
+    assert panel.locator(".reply-panel-place").inner_text() == str(folder)
+    # Markdown is drawn as it reads, from its own words: its heading is a heading, and the markup written in it is
+    # text, never an element of the page.
+    assert panel.locator(".fv-md h1").inner_text() == "Plan"
+    assert panel.locator(".fv-md b").count() == 0 and "<b>Three steps</b>" in panel.locator(".fv-md").inner_text()
+    assert panel.get_by_role("button", name="Preview").get_attribute("aria-pressed") == "true"
+    # Its source is the file's text exactly, with nothing in the panel made from it.
+    panel.get_by_role("button", name="Source").click()
+    assert panel.get_by_role("button", name="Source").get_attribute("aria-pressed") == "true"
     assert panel.locator(".made-text").text_content() == PLAN.rstrip("\n")
     assert panel.locator(".made-text *").count() == 0
     presses = ["Save a copy", "Show in folder", "Open"] + (["Copy file"] if sys.platform == "win32" else [])
@@ -138,3 +148,43 @@ def test_on_a_narrow_chat_the_panel_lies_over_it_and_a_file_gone_says_so(app, tu
     panel.get_by_role("button", name="关闭").click()
     assert panel.is_hidden()
     assert page.missing_words("zh") == [] and page.errors == []
+
+
+def test_a_deck_a_word_document_and_a_sheet_are_drawn_as_they_look_from_their_own_words(app, turn, browser, folder):
+    deck = "# <b>Launch</b> plan\nSpring 2027\n\n# Three numbers\n<!-- layout: stats -->\n- 180: visitors a day\n- 45%: return\n"
+    report = "# Report\n\n## Summary\n\n1. First <i>step</i>\n2. Second\n\n| Item | Cost |\n|---|---:|\n| Rent | 100 |\n"
+    sheet = "# Budget\n| Item | Cost |\n|---|---:|\n| Rent | 100 |\n| Staff | 300 |\n| Total | =SUM(B2:B3) |\n"
+    writes = [call("write_file", path=name, content=text, folder=str(folder))
+              for name, text in (("plan.pptx", deck), ("report.docx", report), ("budget.xlsx", sheet))]
+    app.post("/api/look/toured")
+    measured(app)
+    turn("Make the plan, the report and the budget", *writes, say("Done."))
+    page = browser.open(app)
+    cards = page.page.locator(".made-card")
+    cards.first.wait_for()
+    panel = page.page.locator(".reply-panel")
+    cards.nth(0).click()
+    panel.locator(".fv-slide").nth(1).wait_for()
+    assert panel.locator(".reply-panel-meta").inner_text().startswith("Presentation · 2 slides · ")
+    assert panel.locator(".fv-slide").count() == 2
+    assert panel.locator("[aria-label='Slide 1']").count() == 1
+    words = panel.locator(".fv-deck").inner_text()
+    assert "<b>Launch</b> plan" in words and "Spring 2027" in words and "visitors a day" in words
+    assert panel.locator(".fv-deck b").count() == 0
+    # Each slide is drawn 16:9 across the panel.
+    box = panel.locator(".fv-slide").first.bounding_box()
+    assert abs(box["width"] / box["height"] - 16 / 9) < 0.02
+    cards.nth(1).click()
+    panel.locator(".fv-page").first.wait_for()
+    assert panel.locator(".reply-panel-meta").inner_text().startswith("Word document · 1 page · ")
+    words = panel.locator(".fv-pages").inner_text()
+    assert "Report" in words and "First <i>step</i>" in words and panel.locator(".fv-pages i").count() == 0
+    assert panel.locator(".fv-wtable td, .fv-wtable th").count() == 4
+    box = panel.locator(".fv-page").first.bounding_box()
+    assert abs(box["height"] / box["width"] - 841.9 / 595.3) < 0.02
+    cards.nth(2).click()
+    panel.locator(".fv-grid").wait_for()
+    assert panel.locator(".reply-panel-meta").inner_text().startswith("Spreadsheet · ")
+    cells = panel.locator(".fv-grid td").all_inner_texts()
+    assert cells[-2:] == ["Total", "400"] and "Rent" in cells
+    assert page.errors == [] and page.refused == []

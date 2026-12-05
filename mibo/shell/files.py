@@ -29,6 +29,7 @@ from xml.etree import ElementTree
 from . import office
 from .acts import Act
 from .grants import norm
+from .office import design
 from .paths import _base, _copy_overwrites, _local_host
 from .pssort import Sorter
 from .pstables import EXE_NEVER, EXE_OPEN, INSTALLERS, OPEN_RISKY, VERBED
@@ -246,6 +247,43 @@ def _xml_text(data: bytes, tag: str, para: str) -> list[str]:
     return rows
 
 
+def _related(z: zipfile.ZipFile, part: str, kind: str) -> str:
+    """The name of the part `part` points to by a relationship whose type ends in `kind`; "" when it has none."""
+    folder, name = part.rsplit("/", 1)
+    rels = f"{folder}/_rels/{name}.rels"
+    if rels not in z.namelist():
+        return ""
+    for rel in ElementTree.fromstring(z.read(rels)):
+        if rel.get("Type", "").endswith(kind) and rel.get("TargetMode") != "External":
+            target = rel.get("Target", "")
+            parts = (target.lstrip("/") if target.startswith("/") else f"{folder}/{target}").split("/")
+            out: list[str] = []
+            for piece in parts:
+                if piece == "..":
+                    if out:
+                        out.pop()
+                elif piece not in ("", "."):
+                    out.append(piece)
+            return "/".join(out)
+    return ""
+
+
+def _notes_text(part: bytes) -> list[str]:
+    """A notes page's words: the text of its body placeholder, without the slide number."""
+    p = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+    a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    rows = []
+    for shape in ElementTree.fromstring(part).iter(p + "sp"):
+        ph = shape.find(f"{p}nvSpPr/{p}nvPr/{p}ph")
+        if ph is None or ph.get("type") != "body":
+            continue
+        for paragraph in shape.iter(a + "p"):
+            words = "".join(t.text or "" for t in paragraph.iter(a + "t"))
+            if words.strip():
+                rows.append(words)
+    return rows
+
+
 def _word(part: bytes) -> list[str]:
     """A Word part's paragraphs in reading order, each table row as one line of its cells: | a | b |."""
     root = ElementTree.fromstring(part)
@@ -322,10 +360,16 @@ def document_lines(path: str, data: bytes | None = None) -> list[str] | None:
                 return None
             slides = sorted((n for n in names if re.match(r"ppt/slides/slide\d+\.xml$", n)),
                             key=lambda n: int(re.findall(r"\d+", n)[0]))
-            rows = []
+            # The deck's design first, as the front matter that makes it (office/design.py), then each slide's
+            # words and its speaker notes as > lines: what write_file takes, so a deck written again keeps both.
+            theme = _related(z, "ppt/slideMasters/slideMaster1.xml", "/theme")
+            rows = design.theme_lines(z.read(theme)) if theme in names else []
             for n, name in enumerate(slides, 1):
                 rows.append(f"[slide {n}]")
                 rows += _xml_text(z.read(name), "t", "p")
+                notes = _related(z, name, "/notesSlide")
+                if notes in names:
+                    rows += [f"> {line}" for line in _notes_text(z.read(notes))]
             return rows
     except (OSError, zipfile.BadZipFile, KeyError, ElementTree.ParseError, ValueError):
         return None

@@ -1004,8 +1004,20 @@
       "document": "文書",
       "pdf": "PDF",
       "picture": "画像",
-      "other": "ファイル"
-    }
+      "other": "ファイル",
+      "deck": "プレゼンテーション",
+      "pages": "Word 文書",
+      "sheets": "スプレッドシート",
+      "markdown": "Markdown"
+    },
+    "slides_other": "スライド {count} 枚",
+    "pages_other": "{count} ページ",
+    "slide": "スライド {n}",
+    "page": "{n} ページ",
+    "hiddenSlide": "スライドショーで非表示",
+    "updated": "更新: {time}",
+    "rendered": "プレビュー",
+    "source": "ソース"
   },
   "appmap": {
     "ask": "「{name}」を{value}にしますか？",

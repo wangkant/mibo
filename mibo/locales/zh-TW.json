@@ -1004,8 +1004,20 @@
       "document": "文件",
       "pdf": "PDF",
       "picture": "圖片",
-      "other": "檔案"
-    }
+      "other": "檔案",
+      "deck": "簡報",
+      "pages": "Word 文件",
+      "sheets": "試算表",
+      "markdown": "Markdown"
+    },
+    "slides_other": "{count} 張投影片",
+    "pages_other": "{count} 頁",
+    "slide": "第 {n} 張投影片",
+    "page": "第 {n} 頁",
+    "hiddenSlide": "放映時隱藏",
+    "updated": "更新於 {time}",
+    "rendered": "預覽",
+    "source": "原始文字"
   },
   "appmap": {
     "ask": "將「{name}」設為{value}？",

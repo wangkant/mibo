@@ -1013,8 +1013,20 @@
       "document": "文档",
       "pdf": "PDF",
       "picture": "图片",
-      "other": "文件"
-    }
+      "other": "文件",
+      "deck": "演示文稿",
+      "pages": "Word 文档",
+      "sheets": "表格",
+      "markdown": "Markdown"
+    },
+    "slides_other": "{count} 张幻灯片",
+    "pages_other": "{count} 页",
+    "slide": "第 {n} 张幻灯片",
+    "page": "第 {n} 页",
+    "hiddenSlide": "放映时隐藏",
+    "updated": "更新于 {time}",
+    "rendered": "预览",
+    "source": "源文本"
   },
   "appmap": {
     "ask": "将「{name}」设为{value}？",

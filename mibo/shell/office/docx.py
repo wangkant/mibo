@@ -7,6 +7,12 @@ page, quotes, code blocks, a horizontal rule, links that open, and page numbers 
 fonts made for both scripts: SimSun with Times New Roman for the body, SimHei with Arial for headings, the East
 Asian font named on every style so Chinese never falls back to a Japanese face.
 
+The model designs the document (design.py): front matter at the top of its Markdown may give the primary colour
+(headings, the title, the table header's tint), an accent (the title's rule, a quote's bar), the typefaces for
+headings and body in Latin and Chinese, the body's line spacing, and a cover page (cover: yes: the title, the plain
+lines under it and nothing else on the first page). Code keeps every colour readable on white (WCAG 2.1 AA) and the
+rest as above; a document with no front matter is made exactly as before.
+
 `replaced` changes text where it lies, run by run: the paragraph keeps its style, the runs the replacement
 touches keep their look (the new words take the look of the run where the old ones began), every other run is
 left as it was, and pictures, fields and tabs stay. It reaches tables, text boxes, headers and footers.
@@ -16,6 +22,8 @@ from __future__ import annotations
 import copy
 import io
 import re
+from contextvars import ContextVar
+from dataclasses import dataclass, replace
 
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
@@ -27,6 +35,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor, Twips
 from docx.text.run import Run
 
+from . import design as designs
 from . import text_width
 
 # Fonts: (Latin, East Asian).
@@ -43,6 +52,25 @@ LINK = RGBColor(0x05, 0x63, 0xC1)
 HEADINGS = {1: (16, 18, 10), 2: (14, 14, 8), 3: (12, 12, 6), 4: (11, 10, 4), 5: (11, 8, 4), 6: (11, 8, 4)}
 # A list level's indent in twentieths of a point: two Chinese characters of body text.
 STEP = 420
+
+
+@dataclass(frozen=True)
+class Look:
+    """What a document's design sets (design.py), each as Word writes it; the defaults are the look above."""
+    body: tuple = BODY
+    heading: tuple = HEADING
+    ink: str = str(INK)
+    heading_ink: str = str(INK)
+    header_fill: str = HEADER_FILL
+    bar: str = RULE
+    title_rule: str = ""
+    line_spacing: float = 1.3
+    cover: bool = False
+
+
+# The document being made's look, while it is made (make).
+_PLAIN = Look()
+_LOOK: ContextVar[Look] = ContextVar("look", default=_PLAIN)
 # Characters a table column is weighed at, at least and at most, when the page width is shared out.
 COLUMN_LEAST, COLUMN_MOST = 4, 30
 
@@ -142,7 +170,7 @@ def _page(document) -> None:
     styles = document.styles
     defaults = styles.element.find(qn("w:docDefaults"))
     rpr = defaults.find(qn("w:rPrDefault")).find(qn("w:rPr"))
-    _fonts(rpr, BODY)
+    _fonts(rpr, _LOOK.get().body)
     lang = rpr.find(qn("w:lang"))
     lang.set(qn("w:eastAsia"), "zh-CN")
     settings = document.settings.element
@@ -174,27 +202,28 @@ def _page_numbers(section) -> None:
 def _style(document) -> None:
     """The page, the fonts and the styles every block below is set in, and the page numbers."""
     _page(document)
+    look = _LOOK.get()
     styles = document.styles
     normal = styles["Normal"]
     normal.font.size = Pt(11)
-    normal.font.color.rgb = INK
-    _fonts(normal.element.get_or_add_rPr(), BODY)
+    normal.font.color.rgb = RGBColor.from_string(look.ink)
+    _fonts(normal.element.get_or_add_rPr(), look.body)
     body = normal.paragraph_format
-    body.space_before, body.space_after, body.line_spacing = Pt(0), Pt(6), 1.3
+    body.space_before, body.space_after, body.line_spacing = Pt(0), Pt(6), look.line_spacing
     body.widow_control = True
 
     for level, (size, before, after) in HEADINGS.items():
         style = styles[f"Heading {level}"]
-        _fonts(style.element.get_or_add_rPr(), HEADING)
+        _fonts(style.element.get_or_add_rPr(), look.heading)
         style.font.size, style.font.bold, style.font.italic = Pt(size), True, False
-        style.font.color.rgb = INK
+        style.font.color.rgb = RGBColor.from_string(look.heading_ink)
         form = style.paragraph_format
         form.space_before, form.space_after, form.line_spacing = Pt(before), Pt(after), 1.15
         form.keep_with_next = True
 
     title = styles["Title"]
-    _fonts(title.element.get_or_add_rPr(), HEADING)
-    title.font.size, title.font.bold, title.font.color.rgb = Pt(20), True, INK
+    _fonts(title.element.get_or_add_rPr(), look.heading)
+    title.font.size, title.font.bold, title.font.color.rgb = Pt(20), True, RGBColor.from_string(look.heading_ink)
     ppr = title.element.get_or_add_pPr()
     for border in ppr.findall(qn("w:pBdr")):
         ppr.remove(border)
@@ -202,12 +231,30 @@ def _style(document) -> None:
     form.alignment = WD_ALIGN_PARAGRAPH.CENTER
     form.space_before, form.space_after, form.line_spacing = Pt(6), Pt(18), 1.15
     form.keep_with_next = True
+    if look.title_rule:
+        _border(ppr, "bottom", 12, look.title_rule, 8)
+    if look.cover:
+        # A cover page: the title large, left-aligned, a third of the way down, the lines under it as its subtitle
+        # [own choice: the proportions of Word's own cover pages, Insert > Cover Page].
+        title.font.size = Pt(30)
+        form.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        form.space_before, form.space_after = Pt(150), Pt(24)
+        subtitle = styles["Subtitle"]
+        _fonts(subtitle.element.get_or_add_rPr(), look.body)
+        subtitle.font.size, subtitle.font.italic = Pt(13), False
+        subtitle.font.color.rgb = RGBColor.from_string(MUTED)
+        sub_ppr = subtitle.element.get_or_add_pPr()
+        for border in sub_ppr.findall(qn("w:pBdr")):
+            sub_ppr.remove(border)
+        sub_form = subtitle.paragraph_format
+        sub_form.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        sub_form.space_before, sub_form.space_after, sub_form.line_spacing = Pt(0), Pt(6), 1.3
 
     quote = styles["Quote"]
     quote.font.italic, quote.font.color.rgb = False, RGBColor.from_string(MUTED)
     form = quote.paragraph_format
     form.left_indent, form.right_indent, form.space_after = Cm(0.6), Cm(0.6), Pt(4)
-    _border(quote.element.get_or_add_pPr(), "left", 18, RULE, 10)
+    _border(quote.element.get_or_add_pPr(), "left", 18, look.bar, 10)
 
     for name in ("List Bullet", "List Number"):
         form = styles[name].paragraph_format
@@ -444,7 +491,7 @@ def _table(document, rows: list[list[str]], aligns: list[str], width: int) -> No
             cell = table.cell(r, c)
             cell.width = widths[c] * 635
             if r == 0:
-                _shade(cell._tc.get_or_add_tcPr(), HEADER_FILL, _AFTER_CELL_SHD)
+                _shade(cell._tc.get_or_add_tcPr(), _LOOK.get().header_fill, _AFTER_CELL_SHD)
             cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
             paragraph = cell.paragraphs[0]
             form = paragraph.paragraph_format
@@ -564,8 +611,51 @@ def _paragraph(document, bare: str, listing: dict | None) -> None:
     _write(paragraph, bare)
 
 
+def look_of(text: str) -> tuple[Look, list[str], str]:
+    """The look the document's front matter asks for (design.py), what of it was not taken or was changed, and the
+    Markdown after it. Headings and body text stay readable on the white page (WCAG 2.1 AA, 4.5:1): a colour too
+    light is darkened in its own hue; the table header is the primary colour's light tint under the body's ink."""
+    front, rest = designs.front_matter(text)
+    chosen, told = designs.read(front)
+    look, changes = Look(), {}
+    for key, slot in (("primary", "heading_ink"), ("text", "ink")):
+        if key in chosen:
+            ink = designs.readable(chosen[key], "FFFFFF", 4.5)
+            if ink != chosen[key]:
+                told.append(f"{key} {chosen[key]} became {ink} so text in it is readable on the white page (WCAG AA)")
+            changes[slot] = ink
+    if "primary" in chosen:
+        changes["header_fill"] = designs.mix(chosen["primary"], "FFFFFF", 0.85)
+        changes["title_rule"] = changes["heading_ink"]
+    if "accent" in chosen:
+        changes["bar"] = changes["title_rule"] = chosen["accent"]
+    changes["heading"] = (chosen.get("heading-font", look.heading[0]),
+                          chosen.get("cjk-heading-font", chosen.get("cjk-font", look.heading[1])))
+    changes["body"] = (chosen.get("body-font", look.body[0]), chosen.get("cjk-font", look.body[1]))
+    if "line-spacing" in chosen:
+        changes["line_spacing"] = chosen["line-spacing"]
+    changes["cover"] = bool(chosen.get("cover"))
+    told += [f"{key} is for decks; a Word page is white and its other colours come from primary and accent"
+             for key in ("background", "secondary", "title-slides") if key in chosen]
+    return replace(look, **changes), told, rest
+
+
+def notes(text: str) -> list[str]:
+    """What of the document's design was not taken or was changed, for write_file's result."""
+    return look_of(text)[1]
+
+
 def make(text: str) -> bytes:
-    """The Word document that `text`, written as Markdown, describes."""
+    """The Word document that `text`, written as Markdown, describes, in the look its front matter asks for."""
+    look, _, text = look_of(text)
+    token = _LOOK.set(look)
+    try:
+        return _made(text, look)
+    finally:
+        _LOOK.reset(token)
+
+
+def _made(text: str, look: Look) -> bytes:
     document = Document()
     _style(document)
     abstract = _numbering(document)
@@ -582,12 +672,31 @@ def make(text: str) -> bytes:
 
     # The list being written; None between lists.
     listing: dict | None = None
+    # A cover page being written: after the title, its plain lines are the subtitle until anything else starts
+    # the body on the next page.
+    covering = False
     n = 0
     while n < len(lines):
         raw = lines[n].rstrip()
         bare = raw.strip()
         n += 1
         if not bare:
+            continue
+        if covering:
+            plain_line = not (_HEADING.fullmatch(bare) or _ITEM.fullmatch(raw) or bare.startswith(("|", ">", "```",
+                                                                                                    "~~~"))
+                              or _PAGE_BREAK.fullmatch(bare) or _RULE_LINE.fullmatch(bare))
+            if plain_line:
+                _write(document.add_paragraph(style="Subtitle"), bare)
+                continue
+            covering = False
+            if not _PAGE_BREAK.fullmatch(bare):
+                document.add_page_break()
+        if look.cover and titled and (heading := _HEADING.fullmatch(bare)) and heading.group(0) == tops[0].group(0):
+            _heading(document, heading, titled)
+            # A cover carries no page number (Word's "Different First Page", as its own cover pages set it).
+            section.different_first_page_header_footer = True
+            covering = True
             continue
         item = _ITEM.fullmatch(raw)
         if item and _RULE_LINE.fullmatch(bare):

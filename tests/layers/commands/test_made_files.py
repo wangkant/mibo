@@ -25,6 +25,8 @@ TOKEN = "test-local-capability"
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 OWN = {**HEADERS, "X-Mibo-Window": "own"}
 SECRET = "sk-made-files-secret-0123456789"
+# A password as a person writes one, which the chat masks by what stands before it.
+PASSWORD = "my password: hunter22"
 # The smallest PNG: one transparent pixel.
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
@@ -300,3 +302,37 @@ def test_the_save_dialog_is_the_systems_own_with_the_files_name():
     assert AppWindow.pick_save(window, "plan.md") == "D:\\Saved\\plan.md"
     assert AppWindow.pick_save(window, "plan.md") == ""
     assert asked == [(webview.FileDialog.SAVE, {"save_filename": "plan.md"})] * 2
+
+
+def test_a_document_comes_with_how_it_looks_where_it_is_and_when_it_changed_with_secrets_masked(client, workspace,
+                                                                                               tmp_path):
+    from openpyxl import Workbook
+    work = tmp_path / "work"
+    book = Workbook()
+    book.active.append(["key", PASSWORD])
+    sheet = io.BytesIO()
+    book.save(sheet)
+    deck = office.make(".pptx", f"# 方案\n- 一\n- {PASSWORD}\n\n# 数据\n```chart\n| {PASSWORD} | 值 |\n|---|---|\n| 甲 | 1 |\n```\n")
+    _turn(workspace, "t1", (work / "方案.pptx", deck), (work / "说明.docx", office.make(".docx", f"# 说明\n\n{PASSWORD}\n")),
+          (work / "表.xlsx", sheet.getvalue()), (work / "表.csv", f"a,b\n1,{PASSWORD}\n".encode()),
+          (work / "说明.md", b"# Plan\n\n<img src=x onerror=alert(1)>\n"), (work / "plan.txt", b"plain\n"))
+    shown = [_shown(client, "t1", n) for n in range(6)]
+    assert [view.get("shows") for view in shown] == ["deck", "pages", "sheets", "sheets", "markdown", None]
+    for view in shown:
+        assert view["folder"] == str(work) and abs(view["modified"] - os.path.getmtime(work / view["name"])) < 1
+        assert "hunter22" not in str(view)
+    assert shown[0]["preview"]["count"] == 2 and shown[0]["kind"] == "document"
+    assert shown[1]["preview"]["blocks"][0]["runs"][0]["t"] == "说明"
+    assert shown[3]["preview"]["sheets"][0]["rows"][0]["cells"][0]["v"] == "a"
+    # Markdown is drawn by the page from its own lines; nothing is drawn for it here.
+    assert "preview" not in shown[4] and shown[4]["lines"][-1] == "<img src=x onerror=alert(1)>"
+
+
+def test_a_document_that_cannot_be_drawn_is_still_shown_as_its_words(client, workspace, tmp_path, monkeypatch):
+    def broken(data):
+        raise RuntimeError("cannot draw")
+
+    monkeypatch.setattr(made.preview_deck, "deck", broken)
+    _turn(workspace, "t1", (tmp_path / "a.pptx", office.make(".pptx", "# 甲\n- 一\n")))
+    view = _shown(client, "t1", 0)
+    assert view["kind"] == "document" and "shows" not in view and "preview" not in view and "甲" in view["lines"]

@@ -143,7 +143,8 @@ def _document(op: str, path: str, ext: str, args: dict, grants: Grants) -> tuple
     job = {"op": "write", "kind": op, "path": path, "folder": os.path.dirname(path), "bytes": made,
            "before": data, "document": office.summary(ext, made),
            "not_made": office.not_made(ext, text) if op == "write" else [],
-           "notes": office.notes(ext, text) if op == "write" else [], "left_out": left_out}
+           "notes": office.notes(ext, text) if op == "write" else [], "left_out": left_out,
+           "outline": office.outline(ext, text) if op == "write" else ""}
     # A file there that is not a readable document is replaced whole; its question shows all of the new text.
     before = (files.document_lines(path, data) if data is not None else None) or []
     return job, before, files.document_lines(path, made) or []
@@ -266,8 +267,10 @@ def _write_file(job: dict) -> str:
             f" It has no {' and no '.join(job['not_made'])}: those are not made this way." if job["not_made"] else "",
             f" Made otherwise than written: {'; '.join(job['notes'])}." if job["notes"] else "",
             f" Pictures left out: {'; '.join(job['left_out'])}." if job["left_out"] else ""))
-        return (f"{done}: {job['document']}.{told}{' Tell them.' if told else ''} The file is finished and saved; no "
-                "program has to be opened to make it. open with show true shows it to them if they want to see it.")
+        outline = f" {job['outline']}" if job.get("outline") else ""
+        return (f"{done}: {job['document']}.{told}{' Tell them.' if told else ''}{outline} The file is finished and "
+                "saved; no program has to be opened to make it. It shows under your reply as a card, where they open "
+                "it.")
     return done + "."
 
 

@@ -1043,8 +1043,26 @@
       "document": "Документ",
       "pdf": "PDF",
       "picture": "Изображение",
-      "other": "Файл"
-    }
+      "other": "Файл",
+      "deck": "Презентация",
+      "pages": "Документ Word",
+      "sheets": "Таблица",
+      "markdown": "Markdown"
+    },
+    "slides_one": "{count} слайд",
+    "slides_few": "{count} слайда",
+    "slides_many": "{count} слайдов",
+    "slides_other": "{count} слайда",
+    "pages_one": "{count} страница",
+    "pages_few": "{count} страницы",
+    "pages_many": "{count} страниц",
+    "pages_other": "{count} страницы",
+    "slide": "Слайд {n}",
+    "page": "Страница {n}",
+    "hiddenSlide": "Скрыт при показе",
+    "updated": "Обновлено: {time}",
+    "rendered": "Просмотр",
+    "source": "Исходный текст"
   },
   "appmap": {
     "ask": "Установить «{name}»: {value}?",

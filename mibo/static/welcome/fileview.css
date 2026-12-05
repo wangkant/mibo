@@ -1,0 +1,354 @@
+/* A file drawn as it looks in the panel beside the chat (fileview.js): slides one under another as PowerPoint's
+   reading view and Google Slides' list show them, a document's pages as print preview shows them (white sheets on a
+   grey ground), a sheet as a grid with its column letters and row numbers, Markdown rendered as the chat renders a
+   reply. A slide's or page's parts are sized in cqw of its own width, so it scales with the panel. */
+
+/* ---- The panel's file header: where the file is kept, and the bar above a drawn file. */
+.reply-panel-place {
+  margin: 0;
+  overflow: hidden;
+  color: var(--pa-faint);
+  font-size: var(--pa-fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reply-panel-place:empty {
+  display: none;
+}
+.fv-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pa-s2);
+  margin: 0 0 var(--pa-s3);
+}
+.fv-count {
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.fv-switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--pa-r-sm);
+  background: var(--pa-sunken);
+}
+.fv-switch button,
+.fv-tab {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: calc(var(--pa-r-sm) - 2px);
+  background: transparent;
+  color: var(--pa-muted);
+  font: inherit;
+  font-size: var(--pa-fs-xs);
+  cursor: pointer;
+}
+.fv-switch button[aria-pressed="true"],
+.fv-tab[aria-selected="true"] {
+  background: var(--pa-surface);
+  color: var(--pa-ink);
+  box-shadow: 0 0 0 1px var(--pa-line);
+}
+.fv-switch button:focus-visible,
+.fv-tab:focus-visible {
+  outline: var(--pa-focus);
+  outline-offset: 1px;
+}
+
+/* ---- A deck. */
+.fv-deck {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pa-s4);
+}
+.fv-slide-wrap {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: var(--pa-s2);
+  margin: 0;
+}
+.fv-slide-no {
+  padding-top: 2px;
+  color: var(--pa-faint);
+  font-size: var(--pa-fs-xs);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.fv-hidden .fv-slide {
+  opacity: 0.45;
+}
+.fv-slide {
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--pa-line);
+  color: #000000;
+  line-height: 1.2;
+}
+.fv-shape,
+.fv-pic,
+.fv-table {
+  position: absolute;
+}
+.fv-ground {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+}
+.fv-pic {
+  display: block;
+  object-fit: fill;
+}
+.fv-blank {
+  background: var(--pa-sunken);
+}
+.fv-lines,
+.fv-chart {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.fv-chart text {
+  font-family: var(--pa-font, sans-serif);
+}
+.fv-frame {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  overflow-wrap: break-word;
+}
+.fv-anchor-ctr {
+  justify-content: center;
+}
+.fv-anchor-b {
+  justify-content: flex-end;
+}
+.fv-nowrap .fv-p {
+  white-space: pre;
+}
+.fv-vert {
+  writing-mode: vertical-rl;
+}
+.fv-p,
+.fv-wp {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: normal;
+  line-break: strict;
+}
+.fv-bullet {
+  display: inline-block;
+  text-indent: 0;
+  white-space: pre;
+}
+.fv-table table {
+  width: 100%;
+  height: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.fv-table td {
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+/* ---- A Word document. */
+.fv-pages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pa-s3);
+  margin: calc(-1 * var(--pa-s4)) -20px;
+  padding: var(--pa-s4) 20px;
+  background: var(--pa-sunken);
+}
+.fv-page {
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--pa-line), 0 1px 3px rgba(20, 20, 24, 0.06);
+  color: #000000;
+}
+.fv-page-body {
+  position: absolute;
+  overflow: hidden;
+}
+.fv-page-head,
+.fv-page-foot {
+  position: absolute;
+}
+.fv-wtable {
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin: 0 0 0.2cqw;
+}
+.fv-inline-pic {
+  display: inline-block;
+  vertical-align: bottom;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+/* ---- A sheet or a CSV file. */
+.fv-sheets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pa-s2);
+}
+.fv-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.fv-grid-wrap {
+  overflow: auto;
+  max-height: calc(100vh - 240px);
+  border: 1px solid var(--pa-line);
+  border-radius: var(--pa-r-sm);
+}
+.fv-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--pa-fs-xs);
+  line-height: 1.5;
+}
+.fv-grid th,
+.fv-grid td {
+  padding: 3px 8px;
+  border-right: 1px solid var(--pa-line);
+  border-bottom: 1px solid var(--pa-line);
+  white-space: nowrap;
+  text-align: left;
+}
+.fv-grid th {
+  position: sticky;
+  z-index: 1;
+  background: var(--pa-chrome);
+  color: var(--pa-faint);
+  font-weight: 400;
+  text-align: center;
+}
+.fv-grid thead th {
+  top: 0;
+}
+.fv-grid tbody th {
+  left: 0;
+  min-width: 28px;
+}
+.fv-grid .fv-corner {
+  left: 0;
+  z-index: 2;
+}
+.fv-grid td {
+  max-width: 320px;
+  overflow: hidden;
+  background: var(--pa-surface);
+  color: var(--pa-text);
+  text-overflow: ellipsis;
+}
+.fv-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Markdown, as the chat renders a reply. */
+.fv-md {
+  color: var(--pa-text);
+  font-size: var(--pa-fs-md);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.fv-md > :first-child {
+  margin-top: 0;
+}
+.fv-md h1,
+.fv-md h2,
+.fv-md h3,
+.fv-md h4 {
+  margin: 1.2em 0 0.5em;
+  color: var(--pa-ink);
+  line-height: 1.35;
+}
+.fv-md h1 {
+  font-size: 1.45em;
+}
+.fv-md h2 {
+  font-size: 1.2em;
+}
+.fv-md h3,
+.fv-md h4 {
+  font-size: 1.05em;
+}
+.fv-md p,
+.fv-md ul,
+.fv-md ol,
+.fv-md blockquote {
+  margin: 0 0 0.8em;
+}
+.fv-md ul,
+.fv-md ol {
+  padding-left: 1.4em;
+}
+.fv-md blockquote {
+  padding-left: 0.9em;
+  border-left: 3px solid var(--pa-line-strong);
+  color: var(--pa-muted);
+}
+.fv-md code,
+.fv-md-code {
+  font-family: var(--pa-font-mono);
+  font-size: 0.9em;
+}
+.fv-md code {
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: var(--pa-sunken);
+}
+.fv-md-code {
+  margin: 0 0 0.8em;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: var(--pa-r-sm);
+  background: var(--pa-sunken);
+  white-space: pre;
+}
+.fv-md hr {
+  margin: 1.2em 0;
+  border: 0;
+  border-top: 1px solid var(--pa-line);
+}
+.fv-md-table {
+  margin: 0 0 0.8em;
+  overflow-x: auto;
+}
+.fv-md table {
+  border-collapse: collapse;
+  font-size: var(--pa-fs-sm);
+}
+.fv-md th,
+.fv-md td {
+  padding: 5px 10px;
+  border: 1px solid var(--pa-line);
+  text-align: left;
+}
+.fv-md th {
+  background: var(--pa-chrome);
+  color: var(--pa-ink);
+  font-weight: 600;
+}
+.fv-md-link {
+  color: var(--pa-accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.fv-md-alt {
+  color: var(--pa-faint);
+}

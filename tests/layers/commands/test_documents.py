@@ -1,5 +1,6 @@
 """write_file and edit_file on Word documents, through the same gate as any file: a new .docx is made at once from
-the model's Markdown and the answer says what was made and that it is finished; replacing one shows the difference
+the model's Markdown and the answer says what was made, that it is finished and that it shows as the reply's card,
+and an open with show true starts no program for it, while a file from before is opened; replacing one shows the difference
 of the two documents' text on the card; an exact replacement changes it in place; the turn's checkpoint shows the
 change and takes it back byte for byte; a declined document is not asked again in the turn; the formats from
 before 2007 are refused with the name to use instead. A deck holds only the pictures read_file would read with no
@@ -55,7 +56,30 @@ def test_a_new_document_is_made_at_once_and_the_answer_says_it_is_finished(app, 
     assert _paragraphs(path)[:3] == ["季度总结", "一、概况", "本季度完成了全部目标。"]
     answer = done.result_of(done.calls()[0]["id"])
     assert "a Word document titled “季度总结”" in answer and "The file is finished and saved" in answer
-    assert "no program has to be opened" in answer
+    assert "no program has to be opened" in answer and "shows under your reply as a card" in answer
+
+
+def test_a_document_made_in_the_reply_is_not_opened_in_its_program_and_one_from_before_is(app, turn, folder,
+                                                                                         monkeypatch):
+    from mibo.shell import tool as shell_tool
+    opened, real = [], shell_tool.use_file
+
+    async def use_file(agent, op, args, lookups):
+        # Starting a program is the stand-in's; every other file step is the app's own.
+        if op != "open":
+            return await real(agent, op, args, lookups)
+        opened.append(os.path.basename(args["path"]))
+        return f"{args['path']} is open in its program."
+    monkeypatch.setattr(shell_tool, "use_file", use_file)
+    (folder / "plan.txt").write_text("plan", encoding="utf-8")
+    write = call("write_file", path="summary.docx", content=REPORT, folder=str(folder))
+    done = turn("Make the summary a Word document and show me it and my plan", write,
+                [call("open", name=str(folder / "summary.docx"), show=True),
+                 call("open", name=str(folder / "plan.txt"), show=True)], say("Here they are."))
+    made, before = (done.result_of(one["id"]) for one in done.calls()[1:])
+    assert opened == ["plan.txt"]
+    assert made.startswith("Not opened:") and "shows under it as a card" in made
+    assert "is open in its program" in before
 
 
 def test_what_a_document_made_here_cannot_hold_is_named_in_the_answer(app, turn, folder):
@@ -184,3 +208,34 @@ def test_a_damaged_document_is_refused_and_left_as_it_is(app, turn, folder):
     done = turn("改一下", edit, say("无法修改。"))  # copy: voice
     assert "坏文件.docx is not a Word document that can be opened" in done.result_of(done.calls()[0]["id"])
     assert path.read_bytes() == b"not a document at all"
+
+
+def test_a_decks_answer_says_back_its_design_and_layouts_and_one_edit_changes_its_palette(app, turn, folder):
+    content = ("---\nprimary: \"#1B3A5C\"\naccent: \"#F18F01\"\n---\n# 开业方案\n2026 年春季\n> 先问好\n\n"
+               "# 三个数字\n<!-- layout: stats, emphasis: 2 -->\n- 180 人：日均客流\n- 45%：复购率\n\n"
+               "# 一句话\n<!-- layout: statement -->\n把老客留住。\n\n# 谢谢\n")
+    done = turn("做个 PPT", call("write_file", path="方案.pptx", content=content, folder=str(folder)),
+                say("已生成。"))  # copy: voice
+    answer = done.result_of(done.calls()[0]["id"])
+    assert ("Design: background FFFFFF, text 1F2A30, primary 1B3A5C, secondary 2B7A78, accent F18F01; fonts "
+            "Segoe UI / Segoe UI; title slides dark. Slides: 1 cover; 2 stats; 3 statement; 4 cover.") in answer
+    assert "Tell them." not in answer and "The file is finished and saved" in answer
+    # The design read back is the line one edit changes; the slides and their notes stay as they are.
+    read = turn("看看", call("read_file", path="方案.pptx", folder=str(folder)), say("好。"))  # copy: voice
+    assert "primary: #1B3A5C" in read.result_of(read.calls()[0]["id"])
+    edit = call("edit_file", path="方案.pptx", old_string="primary: #1B3A5C", new_string="primary: #2F4F2F",
+                folder=str(folder))
+    changed = turn("换个配色", edit, say("已修改。"))  # copy: voice
+    assert changed.cards == []
+    lines = file_tools.document_lines(str(folder / "方案.pptx"))
+    assert "primary: #2F4F2F" in lines and "> 先问好" in lines
+    assert Presentation(str(folder / "方案.pptx")).slides[0].notes_slide.notes_text_frame.text == "先问好"
+
+
+def test_a_design_a_document_cannot_take_is_said_and_its_front_matter_is_not_its_text(app, turn, folder):
+    content = "---\nprimary: \"#88C0FF\"\nheading-font: Georgia\n---\n" + REPORT
+    done = turn("做成 Word", call("write_file", path="设计.docx", content=content, folder=str(folder)),
+                say("已生成。"))  # copy: voice
+    answer = done.result_of(done.calls()[0]["id"])
+    assert "Made otherwise than written: primary 88C0FF became " in answer
+    assert _paragraphs(folder / "设计.docx")[:2] == ["季度总结", "一、概况"]

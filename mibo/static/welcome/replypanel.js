@@ -21,7 +21,9 @@ window.paPanel = (() => {
     const title = el("div", "reply-panel-title");
     const name = el("h2", "reply-panel-name");
     const meta = el("p", "reply-panel-meta");
-    title.append(name, meta);
+    // Where a file is kept (madefiles.js); empty for what has no place.
+    const where = el("p", "reply-panel-place");
+    title.append(name, meta, where);
     const close = iconButton("reply-panel-close", I.x, "", () => shut());
     head.append(title, close);
     const body = el("div", "reply-panel-body");
@@ -59,6 +61,8 @@ window.paPanel = (() => {
       name.textContent = "";
       name.removeAttribute("title");
       meta.textContent = "";
+      where.textContent = "";
+      where.removeAttribute("title");
       body.replaceChildren();
       body.scrollTop = 0;
       foot.replaceChildren();
@@ -69,7 +73,7 @@ window.paPanel = (() => {
       return ++shown;
     }
 
-    const panel = { name, meta, body, foot, open, shut, showing: (mine) => mine === shown };
+    const panel = { name, meta, where, body, foot, open, shut, showing: (mine) => mine === shown };
     panels.set(root, panel);
     return panel;
   }

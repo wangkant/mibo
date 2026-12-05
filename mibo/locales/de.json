@@ -1017,8 +1017,22 @@
       "document": "Dokument",
       "pdf": "PDF",
       "picture": "Bild",
-      "other": "Datei"
-    }
+      "other": "Datei",
+      "deck": "Präsentation",
+      "pages": "Word-Dokument",
+      "sheets": "Tabelle",
+      "markdown": "Markdown"
+    },
+    "slides_one": "{count} Folie",
+    "slides_other": "{count} Folien",
+    "pages_one": "{count} Seite",
+    "pages_other": "{count} Seiten",
+    "slide": "Folie {n}",
+    "page": "Seite {n}",
+    "hiddenSlide": "In der Bildschirmpräsentation ausgeblendet",
+    "updated": "Aktualisiert: {time}",
+    "rendered": "Vorschau",
+    "source": "Quelltext"
   },
   "appmap": {
     "ask": "„{name}“ auf {value} setzen?",

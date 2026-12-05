@@ -9,6 +9,7 @@ strings, a page's markup as its text, with what the chat masks masked (secretwor
 """
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import stat
@@ -18,13 +19,20 @@ import sys
 from .. import chatmedia, secretwords
 from . import files, office
 from .grants import norm
+from .office import preview_deck, preview_doc, preview_sheet
 from .pstables import OPEN_RISKY
+
+logger = logging.getLogger("agent")
 
 # The most of a file's text the panel shows: its first lines, within this many characters [own choice].
 SHOWN_LINES = 400
 SHOWN_CHARS = 200_000
 # The rows that name a file the turn left in place; a delete's row names what is gone.
 KEPT_OPS = ("created", "changed", "moved")
+# How the panel draws a kind of file as it looks (fileview.js), by its extension: a deck's slides, a document's pages,
+# a sheet's or a CSV file's table, Markdown rendered. Any other text is shown as its text.
+SHOWS = {".pptx": "deck", ".docx": "pages", ".xlsx": "sheets", ".csv": "sheets", ".tsv": "sheets",
+         ".md": "markdown", ".markdown": "markdown"}
 # The clipboard's list of files (CF_HDROP), and the copy Explorer marks it as ("Preferred DropEffect").
 CF_HDROP = 15
 DROPEFFECT_COPY = 1
@@ -86,13 +94,62 @@ def _text(lines: list[str] | None, cut: bool = False) -> dict:
     return {"lines": secretwords.mask(whole[:SHOWN_CHARS])[0].split("\n"), **({"cut": True} if cut else {})}
 
 
+def _masked_runs(runs: list[dict]) -> list[dict]:
+    """A paragraph's runs with what the chat masks masked: where a secret shows in its words, the paragraph's words
+    are given as one run in its first run's look, masked."""
+    words = "".join(run.get("t", "") for run in runs)
+    hidden, found = secretwords.mask(words)
+    if not found:
+        return runs
+    first = next((run for run in runs if "t" in run), {})
+    return [{**first, "t": hidden}]
+
+
+def _masked(value):
+    """Every paragraph and cell of a preview masked as the chat masks text (secretwords.mask)."""
+    if isinstance(value, list):
+        return [_masked(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    out = {key: _masked(item) for key, item in value.items()}
+    if isinstance(value.get("runs"), list):
+        out["runs"] = _masked_runs(out["runs"])
+    if isinstance(value.get("v"), str):
+        out["v"] = secretwords.mask(value["v"])[0]
+    # A chart's categories and series names.
+    if isinstance(value.get("cats"), list):
+        out["cats"] = [secretwords.mask(str(c))[0] for c in value["cats"]]
+    if isinstance(value.get("name"), str) and "series" not in value:
+        out["name"] = secretwords.mask(value["name"])[0]
+    return out
+
+
+def _preview(shows: str, real: str, text: str = "") -> dict:
+    """What the panel draws a file as: a deck's slides, a document's pages, a sheet's tables (a CSV file's from its
+    `text`); {} for a kind drawn from its lines, and for a file that cannot be read as its kind, which is then shown
+    as its words."""
+    try:
+        if shows == "sheets" and not real.lower().endswith(".xlsx"):
+            return {"preview": _masked(preview_sheet.table(text))}
+        if shows in ("deck", "pages", "sheets"):
+            with open(real, "rb") as f:
+                data = f.read()
+            read = {"deck": preview_deck.deck, "pages": preview_doc.document, "sheets": preview_sheet.workbook}[shows]
+            return {"preview": _masked(read(data))}
+    except Exception as error:  # a file of any make: one that cannot be drawn is shown as its words
+        logger.warning("preview of %s failed: %s", os.path.basename(real), error)
+    return {}
+
+
 def view(real: str, name: str) -> dict:
-    """What the panel shows of a file: {"name", "kind", "size", "opens", "copies"}, with "lines" (and "cut") for text,
-    a document's or a PDF's words, or "picture" for a picture the page can draw. A kind with nothing to show has
-    neither."""
-    size = os.path.getsize(real)
+    """What the panel shows of a file: {"name", "kind", "size", "opens", "copies", "folder", "modified"}, with "lines"
+    (and "cut") for text, a document's or a PDF's words, or "picture" for a picture the page can draw; and with
+    "shows" and "preview" for a kind the page draws as it looks (SHOWS). A kind with nothing to show has neither."""
+    info = os.stat(real)
+    size = info.st_size
     ext = os.path.splitext(name)[1].lower()
-    shown = {"name": name, "size": size, "opens": opens(name), "copies": sys.platform == "win32"}
+    shown = {"name": name, "size": size, "opens": opens(name), "copies": sys.platform == "win32",
+             "folder": os.path.dirname(real), "modified": int(info.st_mtime)}
     with open(real, "rb") as f:
         head = f.read(16)
     # A picture by what its bytes are, never by its name.
@@ -103,14 +160,21 @@ def view(real: str, name: str) -> dict:
         lines = files.pdf_lines(real) if size <= files.TEXT_MAX else None
         return {**shown, "kind": "pdf", **_text(lines if isinstance(lines, list) else None)}
     if ext in office.KINDS:
-        return {**shown, "kind": "document", **_text(files.document_lines(real) if size <= files.TEXT_MAX else None)}
+        if size > files.TEXT_MAX:
+            return {**shown, "kind": "document"}
+        lines = files.document_lines(real)
+        drawn = _preview(SHOWS[ext], real) if lines is not None else {}
+        return {**shown, "kind": "document", **_text(lines), **({"shows": SHOWS[ext], **drawn} if drawn else {})}
     with open(real, "rb") as f:
         data = f.read(files.TEXT_MAX + 1)
     # A file cut at TEXT_MAX is cut at its last line break, so no character is cut in two and read in another encoding.
     decoded = files.decode(data[:data.rfind(b"\n", 0, files.TEXT_MAX) + 1 or files.TEXT_MAX] if len(data) > files.TEXT_MAX else data)
     if decoded is None:
         return {**shown, "kind": "other"}
-    return {**shown, "kind": "text", **_text(decoded[0].splitlines(), len(data) > files.TEXT_MAX)}
+    text = _text(decoded[0].splitlines(), len(data) > files.TEXT_MAX)
+    shows = SHOWS.get(ext, "")
+    drawn = _preview(shows, real, decoded[0]) if shows == "sheets" else {}
+    return {**shown, "kind": "text", **text, **({"shows": shows, **drawn} if shows == "markdown" or drawn else {})}
 
 
 def picture(real: str) -> tuple[bytes, str] | None:

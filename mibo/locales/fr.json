@@ -1023,8 +1023,22 @@
       "document": "Document",
       "pdf": "PDF",
       "picture": "Image",
-      "other": "Fichier"
-    }
+      "other": "Fichier",
+      "deck": "Présentation",
+      "pages": "Document Word",
+      "sheets": "Feuille de calcul",
+      "markdown": "Markdown"
+    },
+    "slides_one": "{count} diapositive",
+    "slides_other": "{count} diapositives",
+    "pages_one": "{count} page",
+    "pages_other": "{count} pages",
+    "slide": "Diapositive {n}",
+    "page": "Page {n}",
+    "hiddenSlide": "Masquée pendant le diaporama",
+    "updated": "Mis à jour : {time}",
+    "rendered": "Aperçu",
+    "source": "Source"
   },
   "appmap": {
     "ask": "Régler « {name} » sur {value} ?",

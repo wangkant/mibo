@@ -7,7 +7,11 @@ replacement is done inside the document, which keeps its styles, pictures and la
 
 Each module has make(text), replaced(data, old, new, every) and summary(data); a deck's make also takes the bytes
 of the pictures it places, which pptx.pictures(text) names and the file tool reads as read_file would (filejob.py),
-and pptx.notes(text) says what in it was made otherwise than written. This one picks the module by the file's
+and pptx.notes(text) and docx.notes(text) say what in it was made otherwise than written.
+
+The model designs a deck or a document: front matter at the top of its Markdown (design.py) names its colours,
+typefaces and more, and a slide's own comment names its layout. write_file's result says back the design as made
+and each slide's layout (outline), so the model sees what it made without opening it. This one picks the module by the file's
 extension, turns away bytes from disk that are not a document of that kind before a library reads them, and writes
 every document the same way: the same text makes the same bytes.
 """
@@ -20,6 +24,8 @@ import unicodedata
 import zipfile
 import zlib
 from xml.etree import ElementTree
+
+from .design import front_matter
 
 KINDS = (".docx", ".xlsx", ".pptx")
 # The formats before 2007, which these libraries do not write, and the one each became.
@@ -107,12 +113,22 @@ def pictures(ext: str, text: str) -> list[str]:
 
 def notes(ext: str, text: str) -> list[str]:
     """What else in `text` a document of kind `ext` is made otherwise than written, for write_file's result."""
-    return _module(ext).notes(text) if ext == ".pptx" else []
+    if ext == ".xlsx":
+        return ["front matter is for decks and documents; a workbook is made without it"] if front_matter(text)[0]             else []
+    return _module(ext).notes(text)
+
+
+def outline(ext: str, text: str) -> str:
+    """The design a deck made from `text` has and each slide's layout, in a line for write_file's result; empty for
+    other kinds."""
+    return _module(ext).outline(text) if ext == ".pptx" else ""
 
 
 def make(ext: str, text: str, images: dict[str, bytes] | None = None) -> bytes:
     """The document of kind `ext` that `text`, written as Markdown, describes; a deck holds the pictures in `images`
     (each one's bytes by its path as written)."""
+    if ext == ".xlsx":
+        text = front_matter(text)[1]
     return _fixed(_module(ext).make(text, images) if ext == ".pptx" else _module(ext).make(text))
 
 
