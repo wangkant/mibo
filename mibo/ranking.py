@@ -37,7 +37,8 @@ class Weights:
 #: [own choice]: their 0.995 per game hour and LangChain's decay_rate 0.01 per hour are hour-scale.
 MEMORY_WEIGHTS = Weights(lexical=1.0, embedding=1.0, recency=1.0, half_life_days=14.0, importance=1.0)
 
-#: Days for the recency part of `retention` to halve.
+#: Days for the recency part of `retention` to halve for a thing said once ([own choice]); said n times, n times as
+#: long, as MemoryBank's forgetting curve R = e^(-t/S) grows the strength S by 1 at each recall (arXiv 2305.10250).
 RETENTION_HALF_LIFE_DAYS = 30.0
 
 _WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -194,15 +195,19 @@ def importance_part(imp) -> float:
     return (min(5.0, max(1.0, value)) - 1.0) / 4.0
 
 
-def retention(imp, last_s, now: float) -> float:
-    """How much a remembered item is worth keeping: importance, and how long since it was last said, one of
-    ChatGPT's two factors, "how recent a detail is" (help.openai.com, Memory FAQ). Missing fields are 3 and 0."""
+def retention(imp, last_s, now: float, times: int = 1) -> float:
+    """How much a remembered item is worth keeping, by ChatGPT's two factors, "how recent a detail is" and how often it
+    comes up (help.openai.com, Memory FAQ, as archived 2026-02-25), on MemoryBank's forgetting curve (arXiv
+    2305.10250): its importance, plus what is retained of it since it was last said, which fades the slower the more
+    `times` it was said. The two parts weigh alike, as Generative Agents weighs its parts ("all alphas are set to 1",
+    arXiv 2304.03442); relevance, their third, needs a message and ranks recall (`retrieval_scores`), not what is kept.
+    Missing fields are 3 and 0."""
     try:
         last = float(last_s or 0.0)
     except (TypeError, ValueError):
         last = 0.0
     days = max(0.0, now - last) / 86400.0
-    return 0.4 * importance_part(3 if imp is None else imp) + 0.5 ** (days / RETENTION_HALF_LIFE_DAYS)
+    return importance_part(3 if imp is None else imp) + 0.5 ** (days / (RETENTION_HALF_LIFE_DAYS * max(1, times)))
 
 
 def memory_age(born, time_s, now: float) -> str:

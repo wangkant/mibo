@@ -106,6 +106,9 @@ def _trace(item: dict) -> list[dict]:
             # (pastchats.py).
             | ({k: str(t.get(k, ""))[:600] for k in ("out", "status")}
                if t.get("tool") in ("operate", "plan", "chats") else {})
+            # The turn that worked in the app's browser keeps its token, by which the chat's box brings the page it
+            # worked in to the front (loop.ChatLookups.browsed, browsechip.js).
+            | ({"turn": str(t.get("turn") or "")[:32]} if t.get("tool") == "browser" else {})
             # At most 32 steps of a long task (loop.py allows up to 50 rounds).
             for t in item.get("trace") or [] if isinstance(t, dict)][:32]
 
@@ -322,6 +325,9 @@ class Workspace(ChatFinds):
                     # As long as it had run when that was written, and the time since.
                     view["doing"].update(seconds=round(doing["seconds"] + time.time() - doing["at"]),
                                          last=str(doing.get("last") or ""))
+            if doing.get("conversation") == room.conversation and doing.get("browser"):
+                # The site the turn works in in the app's browser, for the waiting row's box (browsechip.js).
+                view["browsing"] = {"turn": str(doing.get("turn") or ""), "host": str(doing["browser"])[:200]}
         return view
 
     def reset_chat(self) -> None:
@@ -387,9 +393,6 @@ class Workspace(ChatFinds):
         kind = item.get("type")
         if kind == "text" and str(item.get("text") or "").strip():
             return self._text_entry(item)
-        if kind == "memory" and item.get("full") is True:
-            # A fold had no room for something said in this chat: one quiet 记忆已满 line (memory.py, _tell_full).
-            return {"role": "memory", "full": True}
         if kind == "memory" and updated(item.get("saved")):
             # What a fold changed from this chat: one quiet 记忆已更新 line, a row for each change with 撤销 (character.py).
             return {"role": "memory", "update": str(item.get("update") or "")[:64], "saved": updated(item["saved"])}

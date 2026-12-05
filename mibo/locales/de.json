@@ -107,24 +107,7 @@
     "sources_other": "{count} Quellen",
     "sourceOpen": "{host} öffnen: {title}",
     "listSep": ", ",
-    "sources_one": "{count} Quelle",
-    "memUpdated": "Gedächtnis aktualisiert",
-    "memFull": "Das Gedächtnis ist voll, Neues wurde nicht gespeichert. Es wird gespeichert, sobald Einträge vergessen sind",
-    "memAdded": "Hinzugefügt: {what}",
-    "memChanged": "Geändert in: {what} (vorher: {was})",
-    "memEnded": "Trifft nicht mehr zu: {what}",
-    "memBack": "Trifft wieder zu: {what}",
-    "memDone": "Erledigt: {what}",
-    "memCancelled": "Abgesagt: {what}",
-    "memUndo": "Rückgängig",
-    "memUndone": "Rückgängig gemacht",
-    "memGone": "Diese Erinnerung gibt es nicht mehr.",
-    "memSep": "; ",
-    "memErrors": {
-      "activity_unavailable": "Die Figur kann gerade nicht antworten. Versuchen Sie es gleich erneut.",
-      "memory_full": "Nicht gespeichert: Das Gedächtnis ist voll. Lösche Einträge, um neue hinzuzufügen.",
-      "memory_undo_expired": "Diese Aktualisierung ist älter als 30 Tage und lässt sich nicht mehr rückgängig machen."
-    }
+    "sources_one": "{count} Quelle"
   },
   "app": {
     "someone": "Ihre Figur",
@@ -386,6 +369,12 @@
       "cancel": "Abbrechen",
       "close": "Schließen",
       "thisPage": "Diese Seite"
+    },
+    "chip": {
+      "live": "{name} arbeitet im Browser",
+      "done": "{name} hat im Browser gearbeitet",
+      "show": "Diese Seite im Browser anzeigen",
+      "gone": "Diese Seite wurde geschlossen"
     }
   },
   "card": {
@@ -976,6 +965,27 @@
     "askLine": "Erinnerung: {request}.",
     "askReads": "Ein Lauf liest nur; er sendet und veröffentlicht nichts von sich aus.",
     "askScope": "Jeder Lauf tut dies von sich aus: {scope}."
+  },
+  "made": {
+    "panel": "Datei",
+    "close": "Schließen",
+    "save": "Kopie speichern",
+    "reveal": "Im Ordner anzeigen",
+    "open": "Öffnen",
+    "copy": "Datei kopieren",
+    "saved": "Gespeichert",
+    "copied": "Kopiert",
+    "failed": "Konnte nicht abgeschlossen werden",
+    "cut": "Nur der Anfang wird angezeigt.",
+    "noPreview": "Diese Art von Datei kann hier nicht angezeigt werden. Speichern Sie eine Kopie oder öffnen Sie sie mit einem anderen Programm.",
+    "gone": "Die Datei ist nicht mehr an ihrem Ort.",
+    "kinds": {
+      "text": "Text",
+      "document": "Dokument",
+      "pdf": "PDF",
+      "picture": "Bild",
+      "other": "Datei"
+    }
   },
   "appmap": {
     "ask": "„{name}“ auf {value} setzen?",

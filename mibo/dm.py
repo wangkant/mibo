@@ -125,7 +125,7 @@ def _with_found(messages: list[dict], found: str) -> list[dict]:
 def _done_so_far(lookups: ChatLookups, why: str = "the time for this message ran out while you were working") -> str:
     """What a turn had done when it ended before its answer (`why`): the steps in its trace and each call it made,
     a call that may have acted told as of unknown outcome."""
-    steps = "; ".join(f"{step['tool']} {step['what']}".strip() for step in lookups.trace)
+    steps = "; ".join(f"{step['tool']} {step.get('told') or step['what']}".strip() for step in lookups.trace)
     calls = "; ".join(f"{entry['line']} ({'outcome unknown' if entry.get('unknown') else entry['status']})"
                       for entry in lookups.activity)
     # The calls' results went with the work that ended: said, so the answer does not speak as if it held them.
@@ -670,8 +670,9 @@ class DirectMessages:
                         history.append({"role": role, "content": content, **({"name": _THEM} if role == "user" else {}),
                                         "t": time.time(), "seq": self._next_seq(pkey)})
                 if lookups.trace:
-                    # What it did on the way, short: the next turns read it (prompt._recent_steps).
-                    history[-1]["steps"] = [f"{s['tool']} {s.get('what') or ''}".strip()[:160]
+                    # What it did on the way, short: the next turns read it (prompt._recent_steps), in the model's
+                    # words where the page's differ (`told`, shell/tool.py).
+                    history[-1]["steps"] = [f"{s['tool']} {s.get('told') or s.get('what') or ''}".strip()[:160]
                                             for s in lookups.trace[-12:]]
                 self._commit_dm_history(user_id, pkey, history)
                 if not run_of():

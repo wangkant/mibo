@@ -97,3 +97,13 @@ def lang(values: dict | None = None) -> str:
     if values is None:
         values = {**settingsfile.values(find_home(), keys=False), **os.environ}
     return normalize(values.get("UI_LANG")) or normalize(values.get("AGENT_LANG")) or detect_lang()
+
+
+def step_lang(home) -> str:
+    """The language of the app's own words for a step on the page (its waiting row, the line above the reply and its
+    steps): the interface's, as /locale.js reads it, where the app has words for steps in it (Chinese and English);
+    "" in another, whose page then says the step in its own words (activity.js). The model is told the step in the
+    character's language (AGENT_LANG), which Settings › Language leaves as it was."""
+    from . import settingsfile
+    code = lang({**os.environ, **settingsfile.values(home, keys=False)})
+    return code if code in ("zh", "en") else ""

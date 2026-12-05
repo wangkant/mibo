@@ -49,6 +49,10 @@ _SITE = re.compile(r"(localhost|\[[0-9a-f:.]+\]|(\d{1,3}\.){3}\d{1,3}|([^\W_]([\
                    r"(:\d{1,5})?", re.IGNORECASE)
 # Settings lists this many sites read lately, besides those with something kept.
 SITES_LATELY = 8
+# The newest turns whose box in the chat still brings their tab to the front [own choice: a few hundred bytes].
+TURNS_KEPT = 200
+# A turn's token as the service makes it (loop.ChatLookups.turn).
+TURN = re.compile(r"[0-9a-f]{16}")
 # The column beside the page (browse.js): a card's step, how a step came out, and the act a card is about,
 # plain (nobody named) and with whom or what it goes to.
 SAID = {
@@ -161,6 +165,16 @@ class Operating:
         # card); the person stopped the turn.
         self.showing = False
         self.stopping = False
+        # The tab each turn opened or acted in last, by the turn's token (loop.ChatLookups.turn), newest last: the
+        # chat's box of that turn brings it to the front (/api/browser/turn). For this run of the app alone, as the
+        # tabs' numbers are.
+        self.turns: dict[str, int] = {}
+
+    def worked(self, turn: str, tab: int) -> None:
+        self.turns.pop(turn, None)
+        self.turns[turn] = tab
+        for older in list(self.turns)[:-TURNS_KEPT]:
+            del self.turns[older]
 
     def _page(self, ident: int):
         from ..web.pageops import Page
@@ -566,34 +580,33 @@ def mount(app, workspace, body) -> None:
             url = await asyncio.to_thread(pane.bar_address) if pane is not None else ""
             shown = browsed.web(url) and not pane.private and browsed.shared(desktop)
             return {"status": "ok", "url": url if shown else ""}
-        if op in ("tabs", "place", "front", "place_look", "place_act"):
+        if op in ("tabs", "place", "worked", "place_look", "place_act"):
             return await place_op(op, payload, run)
         raise ValueError("browse_invalid")
 
     async def place_op(op: str, payload: dict, run: Operating) -> dict:
-        """The character's places in the pane (surface.py): its tabs, a page opened in front or out of sight,
-        a tab brought to the front, a look at one, an act in one."""
-        window = window_or_none()
-        pane = window.pane
+        """The character's places in the pane (surface.py): its tabs, a page opened out of sight, the tab a turn
+        works in (for the turn's box in the chat), a look at one, an act in one. None of them brings the pane up."""
+        pane = window_or_none().pane
         if pane is None:
             return {"status": "no_app"}
         if op == "place":
             url = payload.get("url")
             if not address(url):
                 raise ValueError("browse_invalid")
-            if payload.get("show") is True:
-                await asyncio.to_thread(window.show)
-            return {"status": "ok", **await asyncio.to_thread(pane.place_page, url, payload.get("show") is True)}
+            return {"status": "ok", **await asyncio.to_thread(pane.place_page, url)}
         tabs = await asyncio.to_thread(pane.tabs)
         if op == "tabs":
             return {"status": "ok", "tabs": tabs}
         tab = next((t for t in tabs if t["id"] == payload.get("tab")), None)
         if tab is None:
             return {"status": "gone"}
-        if op == "front":
-            await asyncio.to_thread(window.show)
-            await asyncio.to_thread(pane.front, tab["id"])
-            return {"status": "ok", "tabs": await asyncio.to_thread(pane.tabs)}
+        if op == "worked":
+            turn = payload.get("turn")
+            if not (isinstance(turn, str) and TURN.fullmatch(turn)):
+                raise ValueError("browse_invalid")
+            run.worked(turn, tab["id"])
+            return {"status": "ok"}
         if tab["private"]:
             return {"status": "private"}
         if op == "place_look":
@@ -604,6 +617,20 @@ def mount(app, workspace, body) -> None:
             raise ValueError("browse_invalid")
         return {**await run.place_act(tab, steps, str(payload.get("lang") or "zh")[:8],
                                       str(payload.get("what") or "")[:200]), "tab": tab}
+
+    @app.post("/api/browser/turn")
+    async def browser_turn(request: Request):
+        """The person pressed a turn's box in the chat: the tab that turn worked in comes to the front of the pane,
+        and the pane up beside the chat (Pane.front). From the app window's own page alone; {"ok": false} when the
+        tab is gone or the turn is from an earlier run of the app."""
+        window = own_window(request)
+        turn = (await body(request)).get("turn")
+        if not isinstance(turn, str):
+            raise ValueError("browse_invalid")
+        tab = operating().turns.get(turn)
+        if tab is None or window.pane is None:
+            return {"ok": False}
+        return {"ok": await asyncio.to_thread(window.pane.front, tab)}
 
     @app.get("/api/browser/confirm")
     async def browser_card():

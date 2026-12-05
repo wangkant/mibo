@@ -1,18 +1,16 @@
 """A kept fact stays until a line of theirs changes or ends it: whether it is no longer true is the fold model's to
 say with their quote (mem0's DELETE, arXiv 2504.19413), never a "not" in another sentence of the line; a fact with
 no day never lapses by time, and one of a dated day passes three days after it. A forget blocks only what was said
-before it. Nothing is deleted by count: at 1,000 active facts memory is full and a new one is refused, as ChatGPT
-"won't save new memories until you clear space", though a correction still takes the place of what it corrects; the
-fold is shown every fact true now while they fit, and past that, for each line of theirs, the ten kept facts most like
-it (mem0's s = 10)."""
+before it. Memory is never full and refuses nothing: past 1,000 front facts the least worth keeping moves to the
+background, and past 5,000 held it leaves for the trash, as ChatGPT manages its saved memories with "no more 'memory
+full'"; a correction takes the place of what it corrects; the fold is shown every fact true now while they fit, and
+past that, for each line of theirs, the ten kept facts most like it (mem0's s = 10)."""
 from __future__ import annotations
 
 import asyncio
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-
-import pytest
 
 from mibo import chatlangs, consolidate, dm, person, personview
 from mibo.agent import Agent
@@ -152,45 +150,46 @@ def test_nothing_is_deleted_by_count(tmp_path: Path) -> None:
     assert len(store.facts()) == 250 and len(store.data["facts"]) == 250
 
 
-def test_past_1000_front_facts_the_least_worth_keeping_moves_to_the_background_and_at_5000_memory_is_full(
+def test_past_1000_front_facts_the_least_worth_keeping_moves_to_the_background_and_past_5000_it_leaves_memory(
         tmp_path: Path) -> None:
     agent = _character(tmp_path)
     store = agent.person_store
     # Each said a little later than the one before: f00000 is the one said longest ago.
     store.data["facts"] = [{"id": f"f{n:05d}", "kind": "other", "slot": "", "text": _words(n),
                             "at": 1_764_000_000.0 + n, "born": 1_764_000_000.0, "src": "fold", "imp": 3,
-                            "status": "active", "conv": "", "refs": []} for n in range(person.FULL)]
+                            "status": "active", "conv": "", "refs": []} for n in range(person.FRONT_MAX)]
     store.data["facts"][0]["slot"] = "home"
     now = time.time()
     put, _old = store.put_fact("other", "", _words(5000), now)
     # Nothing is refused and nothing deleted: the fact said longest ago still holds, out of every reply's reach.
-    assert put["status"] == "active" and len(store.facts()) == person.FULL
-    assert [f["id"] for f in store.background()] == ["f00000"] and len(store.held()) == person.FULL + 1
+    assert put["status"] == "active" and len(store.facts()) == person.FRONT_MAX
+    assert [f["id"] for f in store.background()] == ["f00000"] and len(store.held()) == person.FRONT_MAX + 1
     # The same words again are no new fact, and a new value in a kept one's slot takes its place, a background one's too.
     store.put_fact("other", "", _words(7), now)
     store.put_fact("other", "home", "住在闵行", now)
-    assert len(store.facts()) == person.FULL and "住在闵行" in [f["text"] for f in store.facts()]
+    assert len(store.facts()) == person.FRONT_MAX and "住在闵行" in [f["text"] for f in store.facts()]
     assert store.get("f00000")["status"] == "past"
     view = personview.page_view(store)
-    assert view["full"] is False and [r["id"] for r in view["background"]] == ["f00001"]
-    # Front and background together hold KEPT_MAX: then memory is full, Settings › 记忆 says so, and a 记住 or an
-    # add there is refused with the reason.
+    assert "full" not in view and [r["id"] for r in view["background"]] == ["f00001"]
+    # Front and background together hold KEPT_MAX: a new fact is kept all the same, a 记住 on the page too, and each
+    # time the one least worth keeping leaves memory for the trash, to be put back; nothing says memory is full.
     store.data["facts"] += [{"id": f"b{n:05d}", "kind": "other", "slot": "", "text": _words(10_000 + n),
                              "at": 1_764_000_000.0, "born": 1_764_000_000.0, "src": "fold", "imp": 3,
                              "status": person.BACKGROUND, "conv": "", "refs": []}
                             for n in range(person.KEPT_MAX - len(store.held()))]
-    with pytest.raises(person.Full):
-        store.put_fact("other", "", _words(6000), now)
-    assert personview.page_view(store)["full"] is True
-    assert agent._person_keep(dm.chat_key(CHAT)[1], "我对芒果过敏", "zh", "page") == ("full", [])
-    assert agent._memory_reply("full", "zh") in chatlangs.spec("zh").replies["full"]
+    put, _old = store.put_fact("other", "", _words(6000), now)
+    assert put["status"] == "active" and len(store.held()) == person.KEPT_MAX
+    refused, kept = agent._person_keep(dm.chat_key(CHAT)[1], "我对芒果过敏", "zh", "page")  # copy: voice
+    assert refused == "" and kept and len(store.held()) == person.KEPT_MAX
+    assert [t["item"]["id"] for t in store.data["trash"] if t["why"] == person.FADED] == ["b00000", "b00001"]
+    assert "full" not in chatlangs.REPLY_KEYS
 
 
 def test_at_1000_facts_a_correction_of_another_kind_takes_the_place_of_the_fact_it_revises(tmp_path: Path) -> None:
     store = person.Person(tmp_path / person.FILE)
     store.data["facts"] = [{"id": f"f{n:05d}", "kind": "other", "slot": "", "text": _words(n), "at": 1_764_000_000.0,
                             "born": 1_764_000_000.0, "src": "fold", "imp": 3, "status": "active", "conv": "", "refs": []}
-                           for n in range(person.FULL)]
+                           for n in range(person.FRONT_MAX)]
     like = store.data["facts"][0]
     like.update(kind="like", slot="food.spicy", text="喜欢吃辣")  # copy: voice
     put, _old = store.put_fact("dislike", "food.spicy", "不吃辣了", time.time(), revises=like)  # copy: voice

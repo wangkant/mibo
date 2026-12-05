@@ -102,24 +102,7 @@
     "otherSteps": "{count} 個のステップを完了しました",
     "sources_other": "情報源 {count} 件",
     "sourceOpen": "{host} を開く：{title}",
-    "listSep": "、",
-    "memUpdated": "記憶を更新しました",
-    "memFull": "記憶がいっぱいのため、新しい内容は記録されませんでした。項目を忘れると記録できます",
-    "memAdded": "追加：{what}",
-    "memChanged": "変更：{what}（変更前：{was}）",
-    "memEnded": "当てはまらなくなった：{what}",
-    "memBack": "再び有効：{what}",
-    "memDone": "完了：{what}",
-    "memCancelled": "取りやめ：{what}",
-    "memUndo": "元に戻す",
-    "memUndone": "元に戻しました",
-    "memGone": "この記憶はもうありません。",
-    "memSep": "、",
-    "memErrors": {
-      "activity_unavailable": "キャラクターは今応答できません。しばらくしてからもう一度お試しください。",
-      "memory_full": "保存しませんでした。記憶がいっぱいです。項目を削除すると追加できます。",
-      "memory_undo_expired": "この更新から 30 日を過ぎたため、元に戻せません。"
-    }
+    "listSep": "、"
   },
   "app": {
     "someone": "あなたのキャラクター",
@@ -375,6 +358,12 @@
       "cancel": "キャンセル",
       "close": "閉じる",
       "thisPage": "このページ"
+    },
+    "chip": {
+      "live": "{name} がブラウザーで作業しています",
+      "done": "{name} がブラウザーで作業しました",
+      "show": "このページをブラウザーで表示",
+      "gone": "このページは閉じられています"
     }
   },
   "card": {
@@ -963,6 +952,27 @@
     "askLine": "通知内容：{request}。",
     "askReads": "実行時は読み取りのみで、送信や投稿は直接行いません。",
     "askScope": "実行時は次を直接行います：{scope}。"
+  },
+  "made": {
+    "panel": "ファイル",
+    "close": "閉じる",
+    "save": "コピーを保存",
+    "reveal": "フォルダーに表示",
+    "open": "開く",
+    "copy": "ファイルをコピー",
+    "saved": "保存しました",
+    "copied": "コピーしました",
+    "failed": "完了できませんでした",
+    "cut": "先頭部分のみ表示しています。",
+    "noPreview": "この種類のファイルはここでは表示できません。コピーを保存するか、別のアプリで開いてください。",
+    "gone": "ファイルは元の場所にありません。",
+    "kinds": {
+      "text": "テキスト",
+      "document": "文書",
+      "pdf": "PDF",
+      "picture": "画像",
+      "other": "ファイル"
+    }
   },
   "appmap": {
     "ask": "「{name}」を{value}にしますか？",

@@ -183,14 +183,15 @@ EXE_NEVER = {
     "mimikatz": "secrets", "procdump": "secrets",
 }
 RUNNABLE = (".exe", ".com", ".bat", ".cmd", ".ps1", ".psm1", ".psd1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh",
-            ".scr", ".pif", ".hta", ".cpl", ".lnk", ".jar", ".py", ".pyw", ".sh", ".url", ".library-ms",
+            ".scr", ".pif", ".hta", ".cpl", ".lnk", ".jar", ".py", ".pyw", ".pyz", ".pyzw", ".pyc", ".sh", ".url",
+            ".library-ms",
             ".settingcontent-ms", ".diagcab", ".inf", ".dll", ".application", ".appref-ms")
 INSTALLERS = (".msi", ".msp", ".msix", ".msixbundle", ".appx", ".appxbundle", ".appinstaller", ".msu")
 # Opening these in their own program runs code, changes settings or installs something: asked like a program.
 OPEN_RISKY = RUNNABLE + INSTALLERS + (
     ".reg", ".msc", ".chm", ".website", ".xbap", ".jnlp", ".wsc", ".sct", ".scf", ".theme", ".themepack",
     ".deskthemepack", ".search-ms", ".searchconnector-ms", ".cer", ".crt", ".der", ".p7b", ".xll", ".iqy", ".slk",
-    ".docm", ".dotm", ".xlsm", ".xltm", ".xlam", ".pptm", ".potm", ".ppam", ".mht", ".mhtml", ".gadget", ".ps1xml",
+    ".docm", ".dotm", ".xlsm", ".xltm", ".xlam", ".xlsb", ".xla", ".pptm", ".potm", ".ppam", ".ppsm", ".sldm", ".mht", ".mhtml", ".gadget", ".ps1xml",
     ".psc1", ".ws", ".vb", ".mof", ".job", ".lnk", ".iso", ".img", ".vhd", ".vhdx", ".wsb", ".one", ".onepkg",
     ".vsto", ".accde", ".accda", ".mde", ".ade", ".adp", ".pub")
 # Interpreters and runners that run code from a file: given a script, a module, a notebook or a project's tests, each

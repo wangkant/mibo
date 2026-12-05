@@ -12,7 +12,6 @@ from .person import (
     _LIKE_LEAD,
     ALWAYS_KINDS,
     BACKGROUND,
-    KEPT_MAX,
     MERGED,
     PAST_SHOWN,
     PLANS_SHOWN,
@@ -408,8 +407,9 @@ def _has_source(row: dict) -> bool:
 def page_view(store: Person, notes: str = "") -> dict:
     """What GET /api/person answers: the name, the switches, the active facts with their kind, when they
     were kept and whether the chat lines they came from are there to show, the open plans with their dates in
-    their words, what can be put back (past facts of the last TRASH_DAYS and the words before a rewrite), and the rest
-    kept about them: the talk's summary and topics, the hints and the character's notes (`notes`, profile.owner)."""
+    their words, what can be put back (past facts of the last TRASH_DAYS, the words before a rewrite and facts that
+    left memory for room, person.FADED), and the rest kept about them: the talk's summary and topics, the hints and
+    the character's notes (`notes`, profile.owner)."""
     from . import profile
     facts = [{"id": f["id"], "kind": f.get("kind", "other"), "text": f["text"],
               "at": _num(f.get("born") or f.get("at")), "said": _has_source(f)}
@@ -439,8 +439,6 @@ def page_view(store: Person, notes: str = "") -> dict:
             "background": [{"id": f["id"], "kind": f.get("kind", "other"), "text": f["text"],
                             "at": _num(f.get("born") or f.get("at")), "said": _has_source(f)}
                            for f in sorted(store.background(), key=lambda f: -_num(f.get("moved"))) if f.get("id")],
-            # Memory is full: nothing new is kept until some go, and the page says so (person.KEPT_MAX).
-            "full": len(store.held()) >= KEPT_MAX,
             # The rest of what is kept about them (概括): the talk's summary and topics every reply reads, the
             # preferences mentioned once, and the character's notes for its finds and walks (profile.owner).
             "talk": {"summary": talk["summary"],

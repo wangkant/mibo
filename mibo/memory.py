@@ -241,20 +241,6 @@ class Memory:
         saved = personview.told_rows(store, uid)
         return [{"type": "memory", "update": uid, "saved": saved}] if saved else []
 
-    def _tell_full(self, store, conv: str, room: bool) -> None:
-        """A fold had no room for something they said in the chat `conv` (person.KEPT_MAX): one quiet 记忆已满 line there,
-        as ChatGPT says "Memory full" under a reply with a way to manage it (help.openai.com, Memory FAQ), and not
-        again until a fold has found room once more (`room`: there was some when it began) [own choice: once, so a
-        full memory does not write a line after every fold]. With `conv` empty the fold kept all it was given."""
-        fold = store.data["fold"]
-        if room:
-            fold.pop("full_told", None)
-        told = getattr(self, "saved_told", None)
-        if not conv or told is None or fold.get("full_told"):
-            return
-        fold["full_told"] = True
-        told(channels.dm_user(conv).split(":", 1)[-1], {"full": True})
-
     def _parse_memory_command(self, text: str) -> tuple[str, str, str] | None:
         """(kind, what follows the keyword, chat language) when `text` is a
         memory command: remember, forget or recall; a forget naming nothing
@@ -773,7 +759,7 @@ class Memory:
         if refused:
             return refused, []
         now = time.time()
-        facts, kept, full = [], [], False
+        facts, kept = [], []
         for fact_kind, slot, text in personsaid.command_facts(content):
             if not store.keeps(fact_kind, text):
                 continue
@@ -781,18 +767,14 @@ class Memory:
             if due:
                 row = store.put_plan(text, due, now, conv=conv)
             else:
-                try:
-                    row, _old = store.put_fact(fact_kind, slot, text, now, src=src, conv=conv, imp=4)
-                except person.Full:
-                    full = True
-                    continue
+                row, _old = store.put_fact(fact_kind, slot, text, now, src=src, conv=conv, imp=4)
                 facts.append(row)
             # A 记住 is no line of the chat's record: its words are kept with what it kept, for 查看原话.
             if src == "command":
                 row["words"] = text
             kept.append(text)
         if not kept:
-            return "full" if full else "health_off", []
+            return "health_off", []
         self._forgot("")
         self._save_person()
         self._tell_profile(facts, now)
@@ -828,10 +810,7 @@ class Memory:
                 continue
             kind, slot = personsaid.kind_of(words)
             if store.keeps(kind, words):
-                try:
-                    row, _old = store.put_fact(kind, slot, words, now, src="import", conv=conv, imp=3)
-                except person.Full:
-                    break
+                row, _old = store.put_fact(kind, slot, words, now, src="import", conv=conv, imp=3)
                 rows.append(row)
         if rows:
             self._forgot("")
@@ -842,8 +821,8 @@ class Memory:
 
     def _person_undo(self, uid: str, n: int) -> bool:
         """撤销 on row `n` of the 记忆已更新 line `uid` (person.Person.undo): what that fold did and nothing else, and
-        the profile told the same. Whether it was undone; person.Full when memory is full, ValueError
-        ("memory_undo_expired") when the line is past the TRASH_DAYS its changes are kept for."""
+        the profile told the same. Whether it was undone; ValueError ("memory_undo_expired") when the line is past
+        the TRASH_DAYS its changes are kept for."""
         if not any(u.get("id") == uid for u in self.person_store.data["updates"]):
             raise ValueError("memory_undo_expired")
         done = self.person_store.undo(uid, n, time.time())

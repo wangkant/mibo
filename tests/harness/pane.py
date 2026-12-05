@@ -17,14 +17,14 @@ CALL_S = 60
 
 class Pane:
     """`Pane.start()` gives a pane, or None when no headless browser can start; `stop()` ends it. `front_of`
-    is the tab number in front, `placed` each page the character opened, as (address, show), and `column` what
+    is the tab number in front, `placed` the address of each page the character opened, and `column` what
     the column beside the page was told, in order: ("operate", task), ("card", kind), ("end", status)."""
 
     def __init__(self, browser=None) -> None:
         self.browser = browser
         self.tabs_: list[dict] = []
         self.front_of = 0
-        self.placed: list[tuple[str, bool]] = []
+        self.placed: list[str] = []
         self.op = None
         self.column: list[tuple[str, str]] = []
         self.private = False
@@ -100,9 +100,9 @@ class Pane:
             return ident
         return self._call(make)
 
-    def place_page(self, address: str, show: bool) -> dict:
-        self.placed.append((address, show))
-        ident = self.open_tab(address, front=show)
+    def place_page(self, address: str) -> dict:
+        self.placed.append(address)
+        ident = self.open_tab(address, front=False)
         return {"id": ident, "url": address, "title": ""}
 
     def tabs(self) -> list[dict]:

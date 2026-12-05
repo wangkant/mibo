@@ -106,24 +106,7 @@
     "otherSteps": "Finished {count} steps",
     "sources_other": "{count} sources",
     "sourceOpen": "Open {host}: {title}",
-    "listSep": ", ",
-    "memUpdated": "Memory updated",
-    "memFull": "Memory is full, so new things were not kept. They are kept once some items are forgotten",
-    "memAdded": "Added: {what}",
-    "memChanged": "Changed to: {what} (was: {was})",
-    "memEnded": "No longer true: {what}",
-    "memBack": "True again: {what}",
-    "memDone": "Done: {what}",
-    "memCancelled": "Called off: {what}",
-    "memUndo": "Undo",
-    "memUndone": "Undone",
-    "memGone": "This memory no longer exists.",
-    "memSep": "; ",
-    "memErrors": {
-      "activity_unavailable": "The character cannot answer right now. Try again in a moment.",
-      "memory_full": "Not kept: memory is full. Remove some items to add new ones.",
-      "memory_undo_expired": "This update is more than 30 days old and can no longer be undone."
-    }
+    "listSep": ", "
   },
   "app": {
     "someone": "Your character",
@@ -385,6 +368,12 @@
       "cancel": "Cancel",
       "close": "Close",
       "thisPage": "This page"
+    },
+    "chip": {
+      "live": "{name} is working in the browser",
+      "done": "{name} worked in the browser",
+      "show": "Show this page in the browser",
+      "gone": "This page has been closed"
     }
   },
   "card": {
@@ -975,6 +964,27 @@
     "askLine": "It will say: {request}.",
     "askReads": "A run only reads; it sends and posts nothing by itself.",
     "askScope": "A run does this by itself: {scope}."
+  },
+  "made": {
+    "panel": "File",
+    "close": "Close",
+    "save": "Save a copy",
+    "reveal": "Show in folder",
+    "open": "Open",
+    "copy": "Copy file",
+    "saved": "Saved",
+    "copied": "Copied",
+    "failed": "Could not finish",
+    "cut": "Only the beginning is shown.",
+    "noPreview": "This kind of file cannot be shown here. Save a copy or open it in another program.",
+    "gone": "The file is no longer where it was.",
+    "kinds": {
+      "text": "Text",
+      "document": "Document",
+      "pdf": "PDF",
+      "picture": "Picture",
+      "other": "File"
+    }
   },
   "appmap": {
     "ask": "Set “{name}” to {value}?",

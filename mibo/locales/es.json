@@ -107,24 +107,7 @@
     "sources_other": "{count} fuentes",
     "sourceOpen": "Abrir {host}: {title}",
     "listSep": ", ",
-    "sources_one": "{count} fuente",
-    "memUpdated": "Memoria actualizada",
-    "memFull": "La memoria está llena y lo nuevo no se guardó. Se guardará cuando se olviden elementos",
-    "memAdded": "Añadido: {what}",
-    "memChanged": "Cambiado a: {what} (antes: {was})",
-    "memEnded": "Ya no es cierto: {what}",
-    "memBack": "De nuevo cierto: {what}",
-    "memDone": "Hecho: {what}",
-    "memCancelled": "Cancelado: {what}",
-    "memUndo": "Deshacer",
-    "memUndone": "Deshecho",
-    "memGone": "Este recuerdo ya no existe.",
-    "memSep": "; ",
-    "memErrors": {
-      "activity_unavailable": "El personaje no puede responder ahora. Vuelva a intentarlo en un momento.",
-      "memory_full": "No se guardó: la memoria está llena. Elimina elementos para añadir otros.",
-      "memory_undo_expired": "Esta actualización tiene más de 30 días y ya no se puede deshacer."
-    }
+    "sources_one": "{count} fuente"
   },
   "app": {
     "someone": "Su personaje",
@@ -392,6 +375,12 @@
       "cancel": "Cancelar",
       "close": "Cerrar",
       "thisPage": "Esta página"
+    },
+    "chip": {
+      "live": "{name} está trabajando en el navegador",
+      "done": "{name} trabajó en el navegador",
+      "show": "Mostrar esta página en el navegador",
+      "gone": "Esta página se ha cerrado"
     }
   },
   "card": {
@@ -982,6 +971,27 @@
     "askLine": "Recordará: {request}.",
     "askReads": "Cada ejecución solo lee; no envía ni publica nada por sí sola.",
     "askScope": "Cada ejecución hará esto por sí sola: {scope}."
+  },
+  "made": {
+    "panel": "Archivo",
+    "close": "Cerrar",
+    "save": "Guardar una copia",
+    "reveal": "Mostrar en la carpeta",
+    "open": "Abrir",
+    "copy": "Copiar archivo",
+    "saved": "Guardado",
+    "copied": "Copiado",
+    "failed": "No se pudo completar",
+    "cut": "Solo se muestra el principio.",
+    "noPreview": "Este tipo de archivo no se puede mostrar aquí. Guarde una copia o ábralo con otro programa.",
+    "gone": "El archivo ya no está donde estaba.",
+    "kinds": {
+      "text": "Texto",
+      "document": "Documento",
+      "pdf": "PDF",
+      "picture": "Imagen",
+      "other": "Archivo"
+    }
   },
   "appmap": {
     "ask": "¿Cambiar «{name}» a {value}?",

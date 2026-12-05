@@ -1370,8 +1370,20 @@ body.starting .side {
 /* Settings: one calm column on the same canvas, its cards on the surface. */
 #setup-view {
   background: var(--pa-canvas);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16px);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 16px);
+}
+/* Content slides softly under the bar: a fade of the canvas laid over the top edge, as the chat's (chat.css). A
+   mask on the scroller had the browser draw the whole page anew at every scroll position, so text thickened while
+   it moved. Where the sections fold to a row of tabs, that row (z-index 1, later in the page) is drawn over it. */
+#setup-view::before {
+  content: "";
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: block;
+  height: 16px;
+  margin-bottom: -16px;
+  background: linear-gradient(to bottom, var(--pa-canvas), transparent);
+  pointer-events: none;
 }
 
 /* ---- The first run: a page of its own instead of the sidebar and pages. */

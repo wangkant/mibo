@@ -1,5 +1,6 @@
 """Memory tidies itself once a day: one more judge call reads the kept facts alone (no chat line, nothing from
-outside) and may merge those that say one thing and end one that a fact said later makes untrue, as Claude's
+outside), those in the background too, and may merge those that say one thing or are about one thing, so memory stays
+small, and end one that a fact said later makes untrue, as Claude's
 background tidy "merges duplicates, and moves outdated lines under a History heading… It doesn't add new facts. Lines
 it removes are kept for up to 30 days and may be restored" (support.claude.com, 11817273). Code checks every op: never
 one of the person's own entries, never a health detail, never an add, a merge only in the facts' own words, an end
@@ -308,16 +309,41 @@ async def test_an_answer_that_did_not_come_or_that_their_own_change_overtook_cha
     assert _front(agent) == sorted(["住在上海浦东", "上个月搬到杭州了"]) and store.data["fold"]["untidy"]
 
 
-async def test_past_what_one_request_holds_the_tidy_reads_one_kind_group_the_one_with_the_most_new(tmp_path,
-                                                                                              monkeypatch):
+async def test_past_what_one_request_holds_the_tidy_reads_what_was_said_since_beside_the_held_facts_like_it(
+        tmp_path, monkeypatch):
     agent = _character(tmp_path)
+    store = agent.person_store
     for n in range(6):
         _keep(agent, "life", f"life{n:02d}a fact{n:02d}b", 50 - n)
-    for n in range(4):
-        _keep(agent, "like", f"like{n:02d}a thing{n:02d}b", 40 - n)
-    agent.person_store.data["fold"]["tidied"] = time.time() - 45 * DAY
+    # Said long ago and moved to the background for room, and said of again since.
+    cat = _keep(agent, "people", "养了一只橘猫叫年糕", 60)  # copy: voice
+    cat.update(status=person.BACKGROUND, moved=time.time() - 30 * DAY)
+    _keep(agent, "people", "家里的猫年糕三岁了", 1)  # copy: voice
+    store.data["fold"]["tidied"] = time.time() - 10 * DAY
     monkeypatch.setattr(consolidate, "PERSON_ALL_FACTS", 25)
-    asked = _model(agent, lambda ids: {"ops": []})
-    await _tidy(agent)
-    kinds = {f["kind"] for f in asked[0]["payload"]["facts"]}
-    assert kinds == {"like"} and len(asked[0]["payload"]["facts"]) == 4
+    asked = _model(agent, lambda ids: {"ops": [
+        {"op": "merge", "ids": [ids["养了一只橘猫叫年糕"], ids["家里的猫年糕三岁了"]], "text": "养了一只橘猫叫年糕，三岁了"}]})  # copy: voice
+    assert await _tidy(agent) == "tidy"
+    assert [f["text"] for f in asked[0]["payload"]["facts"]] == ["养了一只橘猫叫年糕", "家里的猫年糕三岁了"]  # copy: voice
+    # One of them was front: the fact they become is, said as many times as the two were.
+    merged = next(f for f in store.held() if f["text"] == "养了一只橘猫叫年糕，三岁了")  # copy: voice
+    assert merged["status"] == "active" and person.times(merged) == 2 and cat["why"] == person.MERGED
+
+
+async def test_facts_in_the_background_about_one_thing_become_one_that_stays_there(tmp_path):
+    agent = _character(tmp_path)
+    store = agent.person_store
+    play = _keep(agent, "like", "每周末打羽毛球", 40)  # copy: voice
+    hours = _keep(agent, "like", "打羽毛球一次两个小时", 30)  # copy: voice
+    for row in (play, hours):
+        row.update(status=person.BACKGROUND, moved=time.time() - DAY)
+    _keep(agent, "life", "住在杭州", 0)  # copy: voice
+    _model(agent, lambda ids: {"ops": [
+        {"op": "merge", "ids": [ids["每周末打羽毛球"], ids["打羽毛球一次两个小时"]], "text": "每周末打羽毛球，一次两个小时"}]})  # copy: voice
+    told = _told(agent)
+    assert await _tidy(agent) == "tidy"
+    [merged] = store.background()
+    assert merged["text"] == "每周末打羽毛球，一次两个小时" and _front(agent) == ["住在杭州"]  # copy: voice
+    [(_conversation, update)] = told
+    assert [(r["op"], sorted(r["was"])) for r in update["saved"]] == [
+        ("change", sorted(["每周末打羽毛球", "打羽毛球一次两个小时"]))]  # copy: voice

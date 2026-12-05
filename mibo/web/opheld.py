@@ -425,12 +425,16 @@ class Holding:
 
     async def _drop(self, params: dict, top: bool) -> None:
         """A held request that does not go: a navigation of the page answered 204 (nothing to show, the page stays
-        as it was, what was typed in it too), any other failed."""
-        if top:
-            await self.tab.cdp("Fetch.fulfillRequest", {"requestId": params["requestId"], "responseCode": 204,
-                                                       "responseHeaders": [], "body": ""})
-        else:
-            await self.tab.cdp("Fetch.failRequest", {"requestId": params["requestId"], "errorReason": "BlockedByClient"})
+        as it was, what was typed in it too), any other failed. One the page gave up meanwhile (it left, or its
+        script cancelled it) is no longer the browser's to answer and cannot go: the browser's refusal is passed
+        over, as close() does, so the card is answered and the acts after it are not held behind it."""
+        with contextlib.suppress(RuntimeError):
+            if top:
+                await self.tab.cdp("Fetch.fulfillRequest", {"requestId": params["requestId"], "responseCode": 204,
+                                                           "responseHeaders": [], "body": ""})
+            else:
+                await self.tab.cdp("Fetch.failRequest", {"requestId": params["requestId"],
+                                                        "errorReason": "BlockedByClient"})
 
     async def let_go(self) -> None:
         """The person signs in: nothing of the run holds the page's requests until the next look. Those paused now

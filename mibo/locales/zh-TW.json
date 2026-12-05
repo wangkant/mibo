@@ -102,24 +102,7 @@
     "otherSteps": "已完成 {count} 個步驟",
     "sources_other": "{count} 個來源",
     "sourceOpen": "開啟{host}的網頁：{title}",
-    "listSep": "、",
-    "memUpdated": "記憶已更新",
-    "memFull": "記憶已滿，新的內容未儲存。忘記部分條目後才能儲存",
-    "memAdded": "新增：{what}",
-    "memChanged": "改為：{what}（原為：{was}）",
-    "memEnded": "不再成立：{what}",
-    "memBack": "恢復：{what}",
-    "memDone": "已完成：{what}",
-    "memCancelled": "已取消：{what}",
-    "memUndo": "復原",
-    "memUndone": "已復原",
-    "memGone": "此條記憶已不存在。",
-    "memSep": "；",
-    "memErrors": {
-      "activity_unavailable": "角色暫時無法回應。請稍後重試。",
-      "memory_full": "未保存：記憶已滿。刪除部分條目後才能新增。",
-      "memory_undo_expired": "此次更新已超過 30 天，無法復原。"
-    }
+    "listSep": "、"
   },
   "app": {
     "someone": "你的角色",
@@ -375,6 +358,12 @@
       "cancel": "取消",
       "close": "關閉",
       "thisPage": "此網頁"
+    },
+    "chip": {
+      "live": "{name} 正在操作瀏覽器",
+      "done": "{name} 操作了瀏覽器",
+      "show": "在瀏覽器中顯示此網頁",
+      "gone": "此網頁已關閉"
     }
   },
   "card": {
@@ -963,6 +952,27 @@
     "askLine": "屆時提醒：{request}。",
     "askReads": "執行時只讀取，不直接傳送或發布。",
     "askScope": "執行時直接進行：{scope}。"
+  },
+  "made": {
+    "panel": "檔案",
+    "close": "關閉",
+    "save": "儲存副本",
+    "reveal": "在資料夾中顯示",
+    "open": "開啟",
+    "copy": "複製檔案",
+    "saved": "已儲存",
+    "copied": "已複製",
+    "failed": "未能完成",
+    "cut": "僅顯示開頭部分。",
+    "noPreview": "此類檔案無法在此顯示，可儲存副本或用其他程式開啟。",
+    "gone": "檔案已不在原處。",
+    "kinds": {
+      "text": "文字",
+      "document": "文件",
+      "pdf": "PDF",
+      "picture": "圖片",
+      "other": "檔案"
+    }
   },
   "appmap": {
     "ask": "將「{name}」設為{value}？",

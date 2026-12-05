@@ -1,7 +1,7 @@
 """Settings › Privacy & security (setup/privacy.js): a choice that lets the character do more says what it means and
 waits for the person's yes in the middle of the window before anything is sent: the acting mode raised from off,
 Windows' limits turned off or set to strong; a no sends nothing and the select shows what is kept, and a choice that
-lets it do less is sent at once."""
+lets it do less is sent at once. Windows' limits are shown only on Windows."""
 from __future__ import annotations
 
 import json
@@ -73,11 +73,15 @@ def test_raising_the_mode_from_off_waits_for_the_persons_yes(app, browser):
     assert page.errors == []
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows' limits are shown only on Windows")
-def test_windows_limits_turned_off_or_set_to_strong_wait_for_the_persons_yes(app, browser):
+def test_windows_limits_show_only_on_windows_where_off_or_strong_waits_for_the_persons_yes(app, browser):
     page = open_privacy(app, browser)
-    sent = posts(page, strong_answer={"error": "hardening_cancelled"})
     limits = page.page.locator('[data-item="limits"] select')
+    if sys.platform != "win32":
+        # Elsewhere there are no Windows limits (shell/panel.py `limits`): their row is not shown.
+        expect(limits).to_be_hidden()
+        assert page.errors == []
+        return
+    sent = posts(page, strong_answer={"error": "hardening_cancelled"})
     expect(limits).to_have_value("standard")
     for level, title in (("off", "setup_shell.guardsOffAsk"), ("strong", "setup_shell.hardeningOnAsk")):
         limits.select_option(level)

@@ -275,11 +275,17 @@ window.paThread = (() => {
       else if (!(item.card && saysTitle(item.text, item.card)) && words) node.append(window.paChatText.sayNode(words, links, say));
       const cards = item.picture === undefined && linkCards(item.text, item.card?.url);
       if (cards) node.append(cards);
+      // The turn worked in the app's browser: its box, which brings that page up (browsechip.js).
+      const browsed = window.paBrowseChip.done(item, env.displayName());
+      if (browsed) node.append(browsed);
       const from = window.paActivity.sources(item.sources, links);
       if (from) node.append(from);
       // The files the reply changed, with 撤销这次的改动 (activity.js).
       const changed = window.paActivity.changes(item, links);
       if (changed) node.append(changed);
+      // The files it made or changed, each opening in a panel beside the chat (madefiles.js).
+      const made = window.paMade.chips(item, links);
+      if (made) node.append(made);
       if (item.card) {
         node.classList.add("has-find");
         node.append(env.findCard(item.card));
@@ -300,11 +306,12 @@ window.paThread = (() => {
         return node;
       }
       if (item.role === "memory") {
-        // What the background memory kept from this chat: one quiet line under the last reply (activity.js).
-        const node = window.paActivity.saved(item, links);
-        const last = messages.lastElementChild;
-        (last?.classList.contains("ai") ? last.querySelector(".ai-body") : messages).append(node);
-        return node;
+        // What memory kept or changed stays in the chat's record, where forgetting an item still removes it, and is
+        // not shown; memory makes its own room and is never full (person.py).
+        const unseen = el("div", "chat-unseen");
+        unseen.hidden = true;
+        messages.append(unseen);
+        return unseen;
       }
       if (isRemark(item)) {
         // A passing remark: no face, quieter, on the text's edge.

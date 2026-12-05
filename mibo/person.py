@@ -79,24 +79,28 @@ PREFERENCES_MAX = 20
 SEEN_APART_S = 8 * 3600
 SEEN_DAYS = 60
 SEEN_MAX = 40
-#: Front facts, those in reach of every request ([own choice] number). Past it the fact least worth keeping moves
-#: to the background and nothing is deleted by count: ChatGPT manages saved memories by "keeping the most relevant
-#: details prioritized and moving less important ones to the background" (help.openai.com, Memory FAQ, as archived
+#: Front facts, those in reach of every request ([own choice] number). Past it the fact that gives way first
+#: (`Person._least`) moves to the background: ChatGPT manages saved memories by "keeping the most relevant details
+#: prioritized and moving less important ones to the background" (help.openai.com, Memory FAQ, as archived
 #: 2026-02-25).
-FULL = 1000
+FRONT_MAX = 1000
 #: A fact that still holds, out of the standing block: read when the message names it, by the memory tool, and in
 #: GET /api/person under its own key. Said again or changed by the tool, it is front.
 BACKGROUND = "background"
-#: Front and background facts together ([own choice]: about 2.5 MB of person.json at the longest items). At it
-#: memory is full and nothing new is kept until some go, as ChatGPT's is: "Once your memory storage is full,
-#: ChatGPT won't save new memories until you clear space." (help.openai.com, Memory FAQ, 2025)
+#: Front and background facts together ([own choice]: about 2.5 MB of person.json at the longest items). Past it the
+#: fact that gives way first leaves memory for the trash (FADED), and nothing new is ever refused or said to be full:
+#: "ChatGPT can now automatically manage your saved memories—no more 'memory full.'" (OpenAI on X, October 2025, as
+#: quoted at testingcatalog.com/openai-prepares-automatic-memory-management-for-chatgpt).
 KEPT_MAX = 5000
-#: Older facts that one day of a model's writes (JUDGED_SRCS) may move to the background, one fold's op cap: past
-#: it a new fact that needs room enters the background itself, so a long hostile text pasted as their message
-#: cannot push what they really said out of reach ("Limit the number of memories that can be inserted in one
-#: shot": embracethered.com, 2024).
+#: Why a fact that left memory for room is in the trash: the least worth keeping on the forgetting curve (MemoryBank,
+#: arXiv 2305.10250, `ranking.retention`). Put back by restore for TRASH_DAYS, gone by a forget, as any removal is.
+FADED = "faded"
+#: Facts that one day of a model's writes (JUDGED_SRCS) may push from the front to the background, and as many from
+#: memory to the trash, one fold's op cap: past it a new fact that needs room gives way itself, so a long hostile
+#: text pasted as their message cannot push what they really said out of reach or out of memory ("Limit the number
+#: of memories that can be inserted in one shot": embracethered.com, 2024).
 MOVED_A_DAY = 20
-#: Kinds never moved by count [own choice]: every request carries them for safety, and they are few.
+#: Kinds that give way last [own choice]: every request carries them for safety, and they are few.
 STAY_KINDS = ("health", "who")
 #: Why a fact the daily tidy made one with another is past: its words live on in the merged fact, so no reply reads
 #: it as no longer true; GET /api/person lists it with the trash for TRASH_DAYS like any other, as Claude's tidy "merges
@@ -406,6 +410,18 @@ def own(f: dict) -> bool:
     return f.get("kind") in PREFERENCE_KINDS and f.get("src") in OWN_SRCS
 
 
+def times(f: dict) -> int:
+    """How many times a fact was said: MemoryBank's memory strength S, "initialize[d] with 1 upon its first mention"
+    and increased by 1 at each recall (arXiv 2305.10250). A fact from before the count is 1."""
+    return int(f.get("times") or 1)
+
+
+def worth(f: dict, now: float) -> float:
+    """How much a held fact is worth keeping (ranking.retention): its importance, and how long since it was last said
+    against how many times it was."""
+    return ranking.retention(f.get("imp"), f.get("at"), now, times(f))
+
+
 def akin(a: str, b: str) -> bool:
     """Whether facts of the kinds `a` and `b` may become one fact: one kind, or two of one preference group that
     are both shown as data. A manner is followed by every reply, so it is akin only to a manner: joined with a
@@ -463,14 +479,6 @@ def refresh_copies(path: Path, lose: Callable[[Person], object] | None) -> None:
         before = Person(kept)
         lose(before)
         memstore.save_json(kept, before.data)
-
-
-class Full(ValueError):
-    """Memory holds KEPT_MAX facts, or a full front in which nothing may move: a new one is not kept (the page says
-    so)."""
-
-    def __init__(self) -> None:
-        super().__init__("memory_full")
 
 
 class Person:
@@ -549,39 +557,62 @@ class Person:
         """Every fact that holds now: the front ones and the background ones."""
         return [f for f in self.data["facts"] if f.get("status", "active") in ("active", BACKGROUND)]
 
-    def _move_out(self, now: float, keep: Iterable[dict] = ()) -> bool:
-        """The front fact least worth keeping (ranking.retention: importance and how lately it was said) moves to
-        the background, none of `keep`: one a model kept before one of the person's own entries, never a kind
-        that stays. Whether one moved."""
+    @staticmethod
+    def _least(pool: Iterable[dict], keep: Iterable[dict], now: float) -> dict:
+        """Of `pool`, none of `keep`, the fact that gives way first: a kind that stays (STAY_KINDS) last, a front fact
+        after a background one, one of the person's own entries after a model's, and among those the least worth
+        keeping (`worth`) [own choice: the order of the tiers]."""
         keep = list(keep)
-        can = [f for f in self.facts() if f.get("kind") not in STAY_KINDS and all(f is not k for k in keep)]
-        pool = [f for f in can if f.get("src") not in OWN_SRCS] or can
-        if not pool:
-            return False
-        min(pool, key=lambda f: ranking.retention(f.get("imp"), f.get("at"), now)).update(status=BACKGROUND, moved=now)
-        return True
+        return min((f for f in pool if all(f is not k for k in keep)),
+                   key=lambda f: (f.get("kind") in STAY_KINDS, f.get("status", "active") == "active",
+                                  f.get("src") in OWN_SRCS, worth(f, now)))
 
     def _moved_today(self, now: float) -> int:
         return sum(1 for f in self.background() if 0 <= now - _num(f.get("moved")) < 86400)
 
-    def _fit(self, now: float, more: int, keep: Iterable[dict] = ()) -> None:
-        """Room in the front for `more` facts that come back to it; Full when nothing may move."""
-        while len(self.facts()) + more > FULL:
-            if not self._move_out(now, keep):
-                raise Full()
+    def _faded_today(self, now: float) -> int:
+        return sum(1 for t in self.data["trash"] if t.get("why") == FADED and 0 <= now - _num(t.get("at")) < 86400)
 
-    def to_front(self, row: dict, now: float) -> bool:
-        """A background fact in reach of every request again, as said just now: they said it again, moved it back
-        in Settings, or the tool changed it. Whether it is front (False: the front is full of what may not
-        move)."""
+    def _settle(self, now: float, *, keep: Iterable[dict] = (), going: Iterable[dict] = (), new: dict | None = None,
+                by_model: bool = False) -> None:
+        """The front at FRONT_MAX facts and memory at KEPT_MAX at most, never full: past either the fact that gives
+        way first (`_least`) moves to the background, or leaves memory for the trash (FADED), where restore puts it
+        back for TRASH_DAYS. Never one of `keep` (put back or said just now) or `new` (kept just now), and `going`
+        (about to be past) is not counted. A `new` fact a model kept (`by_model`) after the day's writes made
+        MOVED_A_DAY give way at that bound gives way itself instead, so the older ones stay."""
+        keep = [*keep, *([new] if new is not None else [])]
+        going = list(going)
+
+        def counted(rows: list[dict]) -> list[dict]:
+            return [f for f in rows if all(f is not g for g in going)]
+        while len(counted(self.facts())) > FRONT_MAX:
+            flood = by_model and new is not None and new.get("status") == "active" \
+                and self._moved_today(now) >= MOVED_A_DAY
+            (new if flood else self._least(counted(self.facts()), keep, now)).update(status=BACKGROUND, moved=now)
+        while len(counted(self.held())) > KEPT_MAX:
+            flood = by_model and new is not None and any(f is new for f in self.held()) \
+                and self._faded_today(now) >= MOVED_A_DAY
+            out = new if flood else self._least(counted(self.held()), keep, now)
+            self._trash("fact", out, FADED, now)
+            self.data["facts"] = [f for f in self.data["facts"] if f is not out]
+
+    def to_front(self, row: dict, now: float) -> None:
+        """A background fact in reach of every request again: they said it again, or the tool changed it; what gives
+        way for it does (`_settle`)."""
         if row.get("status") == BACKGROUND:
-            if len(self.facts()) >= FULL and not self._move_out(now, [row]):
-                return False
-            row.update(status="active", at=now)
+            row["status"] = "active"
             row.pop("moved", None)
+            self._settle(now, keep=[row])
             # Its preference group keeps its bound: the one least said gives way for it.
             self._cap(now)
-        return True
+
+    def _said_again(self, row: dict, now: float) -> None:
+        """A held fact said again at `now`: front, and held longer, as MemoryBank's memory strength "increase[s] S by
+        1 and reset[s] t to 0" when a memory is recalled (arXiv 2305.10250); a line said no later than it was last
+        said (one the memory tool kept in the turn, read again by the fold) is no new mention."""
+        if now > _num(row.get("at")):
+            row.update(at=now, times=times(row) + 1)
+        self.to_front(row, now)
 
     def hints(self) -> list[dict]:
         """The preferences seen once, waiting to come up again."""
@@ -675,8 +706,7 @@ class Person:
         same = next((f for f in self.held() if f["text"] == text or (f is not revises and slot and text in f["text"]
                      and _same_slot(slot_key(f.get("slot")), slot))), None)
         if same is not None:
-            self.to_front(same, now)
-            same["at"] = now
+            self._said_again(same, now)
             if slot and not same.get("slot"):
                 same["slot"] = slot
             same.update(typed if same.get("kind") == "dislike" else {})
@@ -686,8 +716,7 @@ class Person:
                      and not (slot and _same_slot(slot_key(f.get("slot")), slot))
                      and timewords.has_negation(text) == timewords.has_negation(f["text"])), None)
         if held is not None:
-            self.to_front(held, now)
-            held["at"] = now
+            self._said_again(held, now)
             held.update(typed)
             return held, []
         hint = None
@@ -712,33 +741,26 @@ class Person:
             old = [f for f in self.held() if not f.get("slot") and f.get("kind") in (kind, "other")
                    and _tokens(f["text"]) and _share(f["text"], text) >= SAME_FACT]
         old = [f for f in old if not (src in JUDGED_SRCS and own(f))]
-        # The fact these words are a new version of leaves too (the fold ends it), so a correction is kept when full.
+        # The fact these words are a new version of leaves too (the fold ends it): it makes no room and gives none.
         leaves = [f for f in [revises] if f is not None and f.get("status", "active") in ("active", BACKGROUND)
                   and not any(f is o for o in old) and not (src in JUDGED_SRCS and own(f))]
-        going = [*old, *leaves]
-        if len(self.held()) - len(going) >= KEPT_MAX:
-            raise Full()
-        status = "active"
-        if len(self.facts()) - sum(1 for f in going if f.get("status", "active") == "active") >= FULL:
-            # A full front: the fact least worth keeping makes room, until a day's writes by a model have moved
-            # MOVED_A_DAY, after which the new one waits in the background itself.
-            if src in JUDGED_SRCS and self._moved_today(now) >= MOVED_A_DAY:
-                status = BACKGROUND
-            elif not self._move_out(now, going):
-                raise Full()
         if hint is not None:
             self.data["facts"].remove(hint)
         for f in old:
             self.end_fact(f, now, "replaced")
+        # What it takes the place of was said before, and a hint was seen once: the thing is said once more, as Mem0's
+        # UPDATE keeps the memory it changes (arXiv 2504.19413) [own choice: the most said of them, not their sum].
+        said_before = max([times(f) for f in [*old, *leaves]] + [1 if hint is not None else 0])
         row = {"id": memstore.new_id("f", self._ids()), "kind": kind, "slot": slot, "text": text,
                "at": now, "born": _num(hint.get("born")) if hint else now, "src": src, "imp": imp,
-               "status": status, "conv": conv, "refs": list(refs)[-REFS_MAX:], **({"day": day} if day else {}),
-               **typed}
+               "status": "active", "conv": conv, "refs": list(refs)[-REFS_MAX:], **({"day": day} if day else {}),
+               **typed, "times": said_before + 1}
         self.data["facts"].append(row)
         # Something new for the day's tidy to read (consolidate.py).
         self.data["fold"]["untidy"] = True
         if kind in ("who", "manner"):
             self._set_name(slot, said)
+        self._settle(now, going=leaves, new=row, by_model=src in JUDGED_SRCS)
         self._cap(now)
         return row, old
 
@@ -761,15 +783,19 @@ class Person:
         row.update(status="past", until=now, why=why)
 
     def merge(self, rows: list[dict], text: str, now: float) -> dict:
-        """The tidy's merge: front facts that say one thing become one fact of `text`, with the kind and slot of
-        the one said last, said when that one was and kept since the first of them; they are past (MERGED). Written
-        as a fold's, so 撤销 takes it back. Its row."""
+        """The tidy's merge: held facts about one thing become one fact of `text`, with the kind and slot of the one
+        said last, said when that one was and kept since the first of them, front when one of them was; they are
+        past (MERGED). Said as many times as they were together [own choice]: each time one was said, the merged
+        fact was. Written as a fold's, so 撤销 takes it back. Its row."""
         last = max(rows, key=lambda f: _num(f.get("at")))
+        front = any(f.get("status", "active") == "active" for f in rows)
         row = {"id": memstore.new_id("f", self._ids()), "kind": last.get("kind", "other"),
                "slot": last.get("slot", ""), "text": _clip(text), "at": _num(last.get("at")),
                "born": min(_num(f.get("born") or f.get("at")) for f in rows), "src": "fold",
-               "imp": max(f.get("imp", 3) for f in rows), "status": "active", "conv": last.get("conv", ""),
-               "refs": list(last.get("refs") or ())}
+               "imp": max(f.get("imp", 3) for f in rows), "conv": last.get("conv", ""),
+               "refs": list(last.get("refs") or ()), "times": sum(map(times, rows)),
+               **({"status": "active"} if front else {"status": BACKGROUND,
+                                                      "moved": max(_num(f.get("moved")) for f in rows)})}
         for f in rows:
             self.end_fact(f, now, MERGED)
         self.data["facts"].append(row)
@@ -807,14 +833,12 @@ class Person:
         row["status"], row["asked_at"] = "asked", now
 
     def _cap(self, now: float) -> None:
-        def kept(f: dict) -> float:
-            return ranking.retention(f.get("imp"), f.get("at"), now)
         for group in PREFERENCE_GROUPS:
             rows = [f for f in self.facts() if f.get("kind") in group]
             folded = [f for f in rows if not own(f)]
             # Past a day's moves (MOVED_A_DAY) the newest goes itself, so the older ones stay in reach.
             order = (sorted(folded, key=lambda f: -_num(f.get("born"))) if self._moved_today(now) >= MOVED_A_DAY
-                     else sorted(folded, key=kept))
+                     else sorted(folded, key=lambda f: worth(f, now)))
             for f in order[:max(0, len(rows) - PREFERENCES_MAX)]:
                 # It still holds: out of reach of every request, not "no longer true".
                 f.update(status=BACKGROUND, moved=now)
@@ -904,17 +928,17 @@ class Person:
         return n
 
     def restore(self, tid: str, now: float) -> tuple[dict, list[dict]] | None:
-        """Put a past fact, or a fact or plan from before a rewrite, back: words rewritten in place come back in
-        place, the words they replace going to the trash; otherwise what holds its slot now becomes past in its
-        place. (the row, the facts whose words it took the place of). Full raised when memory is full, with
-        nothing changed."""
+        """Put a past fact, a fact that faded for room (FADED), or a fact or plan from before a rewrite, back: words
+        rewritten in place come back in place, the words they replace going to the trash; otherwise what holds its
+        slot now becomes past in its place, and what gives way for it does. It keeps when it was first said and how
+        many times it was. (the row, the facts whose words it took the place of)."""
         past = next((f for f in self.data["facts"] if f.get("id") == tid and f.get("status") == "past"), None)
         if past is not None:
             put, old = self.put_fact(past.get("kind", "other"), past.get("slot", ""), past["text"], now,
                                      src="edit", conv=past.get("conv", ""), refs=past.get("refs") or ())
             # put_fact's own room-making may have let it go already (PAST_MAX).
             self.data["facts"] = [f for f in self.data["facts"] if f is not past]
-            put["born"] = _num(past.get("born")) or put["born"]
+            put.update(born=_num(past.get("born")) or put["born"], times=max(times(put), times(past)))
             return put, old
         row = next((t for t in self.data["trash"] if t.get("id") == tid), None)
         if row is None:
@@ -935,7 +959,7 @@ class Person:
         else:
             item, gone = self.put_fact(item.get("kind", "other"), item.get("slot", ""), item["text"], now,
                                        src="edit", conv=item.get("conv", ""), refs=item.get("refs") or ())
-            item["born"] = _num(row["item"].get("born")) or item["born"]
+            item.update(born=_num(row["item"].get("born")) or item["born"], times=max(times(item), times(row["item"])))
         self.data["trash"].remove(row)
         return item, gone
 
@@ -954,7 +978,8 @@ class Person:
         goes; a change's new words go and what it replaced is true again; an ended fact is true again; a fact brought
         back is past again; a plan comes back as it was; a profile line taken out is kept as an item of theirs, which
         the profile is told anew. (the facts that went or became past, the facts true again); None when the line, the
-        row or the item is gone or was changed since. Full raised when memory is full."""
+        row or the item is gone or was changed since. What is true again never waits for room: what gives way for it
+        does (`_settle`)."""
         update = next((u for u in self.data["updates"] if u.get("id") == uid), None)
         rows = update["rows"] if update is not None else []
         row = rows[n] if 0 <= n < len(rows) and not rows[n].get("undone") else None
@@ -971,21 +996,21 @@ class Person:
         elif (op in ("add", "change") and item.get("status", "active") in ("active", BACKGROUND)
               and item.get("src") in JUDGED_SRCS):
             was = [f for f in self.data["facts"] if f.get("id") in (row.get("was") or []) and f.get("status") == "past"]
-            self._fit(now, len(was) - (item.get("status", "active") == "active"), [item])
             self.data["facts"].remove(item)
             for f in was:
                 _back(f)
                 f["back"] = now
+            self._settle(now, keep=was)
             if item.get("src") == "turn":
                 # The fold has not read the line it stood on yet: its words leave a forget's hashes, so the fold does
                 # not keep them again from what was said before now.
                 self.tomb(item["text"], now)
             done = [item], was
         elif op == "end" and item.get("status") == "past":
-            self._fit(now, 1)
             _back(item)
             # No line said before now ends it again (consolidate._FoldAnswer.fact_op).
             item["back"] = now
+            self._settle(now, keep=[item])
             done = [], [item]
         elif op == "back" and item.get("status", "active") in ("active", BACKGROUND):
             item.update(status="past", until=_num(row.get("until")), why=str(row.get("why") or "ended"))

@@ -1,5 +1,6 @@
 """open and look (surface.py, resolve.py, places.py): a name the person said comes to the place it means, a page
-opened out of sight leaves the tab in front as it was, a look reads a page or a window in one snapshot grammar
+opened out of sight leaves the tab in front as it was, one opened for them to see waits until the app window's
+press on the turn's box brings it up (/api/browser/turn), a look reads a page or a window in one snapshot grammar
 (refs, one part by ref, the controls only, words found, what was left out and why, what the app noticed), and the
 places stay listed in the chat's turns while they are open. Pages are a stand-in site in headless Chromium behind a
 stand-in pane (harness/pane.py); a program's window is a stand-in of the desk's answers, so this runs on any
@@ -80,7 +81,8 @@ def pages():
 
 @pytest.fixture
 def in_app(app, pages):
-    app.app.state.window = SimpleNamespace(pane=pages.pane, show=lambda: None, attended=lambda: True)
+    app.app.state.window = SimpleNamespace(pane=pages.pane, show=lambda: None, attended=lambda: True,
+                                           frame_key="stand-in", is_own_page=lambda key: key == "stand-in")
     return pages
 
 
@@ -95,17 +97,26 @@ def test_a_page_opened_out_of_sight_leaves_the_front_tab_and_comes_back_with_its
     stock = f"{in_app.url}/stock"
     done = turn("Check the stock list", call("open", name=stock), say("Items 3, 6 and 9 are sold out."))
     result = done.result_of(done.calls()[0]["id"])
-    assert in_app.pane.placed == [(stock, False)] and in_app.pane.front_of == 1
+    assert in_app.pane.placed == [stock] and in_app.pane.front_of == 1
     assert re.search(r"out of sight as place p\d+", result)
     # The script-drawn list, its buttons with refs; nothing was asked of the person to open a page.
     assert re.search(r"\[\d+\] button \"Item 30\"", result) and done.cards == []
 
 
-def test_open_with_show_brings_a_named_tab_to_the_front_without_a_card(app, in_app, turn):
+def test_open_with_show_waits_behind_the_turns_box_until_the_app_window_brings_it_up(app, in_app, turn):
     in_app.pane.open_tab(f"{in_app.url}/stock", front=False)
-    done = turn("Show me the stock list", call("open", name="Stock list", show=True), say("It is in front."))
-    assert in_app.pane.front_of == 2 and in_app.pane.placed == [] and done.cards == []
-    assert "they see it now" in done.result_of(done.calls()[0]["id"])
+    done = turn("Show me the stock list", call("open", name="Stock list", show=True), say("A box in the chat has it."))
+    assert in_app.pane.front_of == 1 and in_app.pane.placed == [] and done.cards == []
+    assert "a box in the chat brings it to the front" in done.result_of(done.calls()[0]["id"])
+    # One record of the browser for the turn, the site and the turn's token, which the box presses with.
+    [record] = [step for step in done.trace if step["tool"] == "browser"]
+    assert record["what"] == "127.0.0.1" and re.fullmatch(r"[0-9a-f]{16}", record["turn"])
+    # A press from anywhere but the app window's own page brings nothing up; a turn the app does not know is gone.
+    refused = app.post("/api/browser/turn", {"turn": record["turn"]})
+    assert refused.status_code == 400 and refused.json()["error"] == "browse_window" and in_app.pane.front_of == 1
+    assert app.post("/api/browser/turn", {"turn": "0" * 16}, own_page=True).json() == {"ok": False}
+    assert app.post("/api/browser/turn", {"turn": record["turn"]}, own_page=True).json() == {"ok": True}
+    assert in_app.pane.front_of == 2
 
 
 def test_a_name_that_ties_comes_back_as_candidates_to_pick_from(tmp_path):

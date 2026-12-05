@@ -1,0 +1,302 @@
+"""The files a turn made or changed, shown beside the chat (shell/made.py, /api/shell/made): only the rows the turn's
+checkpoint recorded are reached, by the turn's name and the row's number. A file gone, a link, a folder that leads
+into the app's own, a place never touched, a delete's row and a turn taken back are all "gone". Text comes as JSON
+lines with secrets masked, a page's markup as text; a picture by its bytes. Saving, opening and copying come only from
+the app's own page, a copy only where the person chose, and a file that runs code is never opened."""
+from __future__ import annotations
+
+import base64
+import io
+import os
+import shutil
+import struct
+import sys
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+from pypdf import PdfWriter
+
+from mibo import welcome
+from mibo.shell import checkpoint, files, made, office, paths
+from mibo.window import AppWindow
+
+TOKEN = "test-local-capability"
+HEADERS = {welcome.TOKEN_HEADER: TOKEN}
+OWN = {**HEADERS, "X-Mibo-Window": "own"}
+SECRET = "sk-made-files-secret-0123456789"
+# The smallest PNG: one transparent pixel.
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    value = welcome.Workspace(tmp_path / "home")
+    yield value
+    value.close()
+
+
+@pytest.fixture
+def saves(monkeypatch):
+    """What the stand-in Save As dialog is asked, and where it answers the next save goes ("" for cancelled)."""
+    monkeypatch.setenv("SHELL_OPEN_DRY", "1")
+    return {"asked": [], "target": ""}
+
+
+@pytest.fixture
+def client(workspace, saves):
+    # No lifespan: the routes read files, and no character needs to start. The window's key is "own".
+    app = welcome.create_app(workspace.home, TOKEN, workspace=workspace)
+
+    def pick_save(name: str) -> str:
+        saves["asked"].append(name)
+        return saves["target"]
+
+    app.state.window = SimpleNamespace(is_own_page=lambda key: key == "own", pick_save=pick_save)
+    return TestClient(app, base_url="http://127.0.0.1")
+
+
+def _turn(workspace, name: str, *written) -> None:
+    """The turn `name` as its checkpoint records it: each (path, bytes) made or changed, in order."""
+    kept = checkpoint.Checkpoints(workspace.home).turn(name)
+    kept.before([str(path) for path, _ in written])
+    for path, data in written:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    kept.after()
+
+
+def _shown(client, turn: str, n: int) -> dict:
+    answer = client.get(f"/api/shell/made?turn={turn}&n={n}", headers=HEADERS)
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def _gone(answer) -> bool:
+    return answer.status_code in (404, 422) and SECRET.encode() not in answer.content
+
+
+def _link(target, link) -> None:
+    try:
+        os.symlink(target, link, target_is_directory=target.is_dir())
+    except (OSError, NotImplementedError):
+        pytest.skip("this system does not let the test make a symbolic link (Windows without developer mode)")
+
+
+def test_each_file_still_there_is_listed_and_shows_its_text_masked(client, workspace, tmp_path):
+    work = tmp_path / "work"
+    notes = "Plan\nmy password: hunter22\napi_key = sk-abc123def456ghi789\n"
+    _turn(workspace, "t1", (work / "plan.md", notes.encode()), (work / "page.html", b"<script>alert(1)</script>\n"))
+    listed = client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json()["files"]
+    assert [(f["n"], f["name"], f["path"]) for f in listed] == [
+        (0, "plan.md", str(work / "plan.md")), (1, "page.html", str(work / "page.html"))]
+    view = _shown(client, "t1", 0)
+    assert view["kind"] == "text" and view["size"] == len(notes) and "cut" not in view
+    assert view["lines"][0] == "Plan" and "hunter22" not in str(view) and "sk-abc123def456ghi789" not in str(view)
+    # A page's markup is its text.
+    assert _shown(client, "t1", 1)["lines"] == ["<script>alert(1)</script>"]
+
+
+def test_a_long_file_shows_its_first_lines_and_says_it_was_cut(client, workspace, tmp_path):
+    _turn(workspace, "t1", (tmp_path / "long.txt", "".join(f"line {i}\n" for i in range(900)).encode()),
+          (tmp_path / "wide.txt", b"x" * (made.SHOWN_CHARS + 50)))
+    long = _shown(client, "t1", 0)
+    assert long["cut"] is True and len(long["lines"]) == made.SHOWN_LINES and long["lines"][-1] == "line 399"
+    wide = _shown(client, "t1", 1)
+    assert wide["cut"] is True and len(wide["lines"][0]) == made.SHOWN_CHARS
+
+
+def test_a_file_past_the_reading_bound_is_cut_at_a_line_and_a_document_past_it_is_not_read(client, workspace,
+                                                                                            tmp_path, monkeypatch):
+    monkeypatch.setattr(files, "TEXT_MAX", 100)
+    big = office.make(".docx", "# Plan\n\n" + "Three steps.\n" * 40)
+    # Seven bytes a line: the bound falls inside a character, which is never cut in two.
+    _turn(workspace, "t1", (tmp_path / "notes.txt", "中文\n".encode() * 50), (tmp_path / "plan.docx", big))  # copy: voice
+    text = _shown(client, "t1", 0)
+    assert text["cut"] is True and set(text["lines"]) == {"中文"}  # copy: voice
+    assert {k: v for k, v in _shown(client, "t1", 1).items() if k in ("kind", "lines")} == {"kind": "document"}
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows drops the trailing dots of a name it writes")
+def test_a_name_written_with_a_trailing_dot_is_judged_by_the_name_on_disk(client, workspace, tmp_path):
+    _turn(workspace, "t1", (tmp_path / "report.bat.", b"echo hi"))
+    shown = _shown(client, "t1", 0)
+    assert shown["name"] == "report.bat" and shown["opens"] is False
+    assert client.post("/api/shell/made/open", headers=OWN, json={"turn": "t1", "n": 0}).status_code == 403
+    # The gate reads a path as Windows writes it, so the file is judged as the batch file it becomes.
+    assert paths.Paths(str(tmp_path)).place("report.bat.")[1] == str(tmp_path / "report.bat")
+    assert paths.Paths(str(tmp_path)).place("run.cmd::$DATA")[1] == str(tmp_path / "run.cmd")
+
+
+def test_a_picture_is_served_by_its_bytes_and_a_documents_words_are_its_lines(client, workspace, tmp_path):
+    blank = io.BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    writer.write(blank)
+    _turn(workspace, "t1", (tmp_path / "dot.png", PNG), (tmp_path / "dot.txt.png", b"not a picture"),
+          (tmp_path / "plan.docx", office.make(".docx", "# Plan\n\nThree steps.\n")),
+          (tmp_path / "scan.pdf", blank.getvalue()), (tmp_path / "data.bin", b"\x00\x01\x02binary"))
+    assert _shown(client, "t1", 0)["kind"] == "picture" and _shown(client, "t1", 0)["picture"] is True
+    shown = client.get("/api/shell/made/picture?turn=t1&n=0", headers=HEADERS)
+    assert shown.content == PNG and shown.headers["content-type"] == "image/png"
+    # A name is not what a picture is told by.
+    assert _shown(client, "t1", 1)["kind"] == "text"
+    assert _gone(client.get("/api/shell/made/picture?turn=t1&n=1", headers=HEADERS))
+    document = _shown(client, "t1", 2)
+    assert document["kind"] == "document" and document["lines"][:2] == ["Plan", "Three steps."]
+    # A PDF with no text in it, and a file of no kind shown here: their kind, nothing to show.
+    assert {k: v for k, v in _shown(client, "t1", 3).items() if k in ("kind", "lines")} == {"kind": "pdf"}
+    assert {k: v for k, v in _shown(client, "t1", 4).items() if k in ("kind", "lines")} == {"kind": "other"}
+
+
+def test_nothing_but_the_turns_own_rows_is_reached(client, workspace, tmp_path, saves):
+    settings = workspace.home / "settings-copy.txt"
+    settings.write_text(SECRET, encoding="utf-8")
+    _turn(workspace, "t1", (tmp_path / "plan.md", b"plan"))
+    for turn, n in (("t1", 1), ("t1", -1), ("t2", 0), ("..%2Ft1", 0), ("t1%2F..%2F..", 0), ("", 0)):
+        assert _gone(client.get(f"/api/shell/made?turn={turn}&n={n}", headers=HEADERS)), (turn, n)
+        assert _gone(client.get(f"/api/shell/made/picture?turn={turn}&n={n}", headers=HEADERS)), (turn, n)
+    for bad in ("x", "true", "0.5"):
+        assert _gone(client.get(f"/api/shell/made?turn=t1&n={bad}", headers=HEADERS)), bad
+    for turn in ("t2", "..%2F..", "a%5Cb"):
+        assert _gone(client.get(f"/api/shell/made/list?turn={turn}", headers=HEADERS)), turn
+    for body in ({"turn": "t1", "n": True}, {"turn": "t1", "n": "0"}, {"turn": ["t1"], "n": 0}, {"n": 0}):
+        assert client.post("/api/shell/made/save", headers=OWN, json=body).status_code == 404, body
+    # A path or a name the page sends is never taken: the row's own file is what is copied, under its own name.
+    saves["target"] = str(tmp_path / "copy.md")
+    named = {"turn": "t1", "n": 0, "path": str(settings), "name": "settings-copy.txt"}
+    assert client.post("/api/shell/made/save", headers=OWN, json=named).json() == {"saved": True}
+    assert saves["asked"] == ["plan.md"] and (tmp_path / "copy.md").read_bytes() == b"plan"
+    # Nothing is answered without the page's token.
+    assert client.get("/api/shell/made?turn=t1&n=0").status_code == 403
+
+
+def test_a_file_gone_a_delete_a_folder_and_a_turn_taken_back_are_gone(client, workspace, tmp_path):
+    work = tmp_path / "work"
+    _turn(workspace, "t1", (work / "kept.md", b"kept"), (work / "later.md", b"later"))
+    (work / "later.md").unlink()
+    kept = checkpoint.Checkpoints(workspace.home).turn("t1")
+    kept.before([str(work / "folder")])
+    (work / "folder").mkdir()
+    kept.after(recycled=[str(work / "kept.md")])
+    assert [row["op"] for row in kept.view()["items"]] == ["created", "created", "created", "deleted"]
+    assert [f["name"] for f in client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json()["files"]] == ["kept.md"]
+    for n in (1, 2, 3):
+        assert _gone(client.get(f"/api/shell/made?turn=t1&n={n}", headers=HEADERS)), n
+    kept.state["undone"] = True
+    kept.save()
+    assert client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json() == {"files": []}
+    assert _gone(client.get("/api/shell/made?turn=t1&n=0", headers=HEADERS))
+
+
+def test_a_place_never_touched_is_gone_however_it_is_reached(client, workspace, tmp_path):
+    inside = workspace.home / "inside"
+    inside.mkdir()
+    (inside / "note.md").write_text(SECRET, encoding="utf-8")
+    work = tmp_path / "work"
+    _turn(workspace, "t1", (work / "note.md", b"plain"), (tmp_path / ".env", f"KEY={SECRET}".encode()),
+          (workspace.home / "own.md", SECRET.encode()))
+    assert [f["name"] for f in client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json()["files"]] == ["note.md"]
+    for n in (1, 2):
+        assert _gone(client.get(f"/api/shell/made?turn=t1&n={n}", headers=HEADERS)), n
+    # The folder the file was made in now leads into the app's own folder.
+    shutil.rmtree(work)
+    if os.name == "nt":
+        # A junction needs no privilege on Windows, so this case runs there too.
+        import _winapi
+        _winapi.CreateJunction(str(inside), str(work))
+    else:
+        _link(inside, work)
+    assert _gone(client.get("/api/shell/made?turn=t1&n=0", headers=HEADERS))
+    assert client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json() == {"files": []}
+    for press in ("save", "open", "copy"):
+        assert client.post(f"/api/shell/made/{press}", headers=OWN, json={"turn": "t1", "n": 0}).status_code == 404
+
+
+def test_a_file_made_a_link_since_is_gone(client, workspace, tmp_path):
+    secret = tmp_path / "elsewhere.md"
+    secret.write_text(SECRET, encoding="utf-8")
+    _turn(workspace, "t1", (tmp_path / "note.md", b"plain"))
+    (tmp_path / "note.md").unlink()
+    _link(secret, tmp_path / "note.md")
+    assert _gone(client.get("/api/shell/made?turn=t1&n=0", headers=HEADERS))
+    assert client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json() == {"files": []}
+
+
+def test_presses_come_only_from_the_apps_own_page(client, workspace, tmp_path, saves):
+    _turn(workspace, "t1", (tmp_path / "plan.md", b"plan"))
+    for press in ("save", "open", "copy"):
+        refused = client.post(f"/api/shell/made/{press}", headers=HEADERS, json={"turn": "t1", "n": 0})
+        if press == "copy" and sys.platform != "win32":
+            assert refused.status_code == 404
+        else:
+            assert refused.status_code == 403 and refused.json() == {"error": "local_only"}
+    assert saves["asked"] == []
+
+
+def test_a_copy_is_saved_only_where_the_person_chose(client, workspace, tmp_path, saves):
+    _turn(workspace, "t1", (tmp_path / "work" / "plan.md", b"plan"))
+    assert client.post("/api/shell/made/save", headers=OWN, json={"turn": "t1", "n": 0}).json() == {"saved": False}
+    assert saves["asked"] == ["plan.md"]
+    chosen = tmp_path / "chosen" / "my plan.md"
+    chosen.parent.mkdir()
+    saves["target"] = str(chosen)
+    assert client.post("/api/shell/made/save", headers=OWN, json={"turn": "t1", "n": 0}).json() == {"saved": True}
+    assert chosen.read_bytes() == b"plan"
+    # The file itself chosen copies nothing and loses nothing.
+    saves["target"] = str(tmp_path / "work" / "plan.md")
+    assert client.post("/api/shell/made/save", headers=OWN, json={"turn": "t1", "n": 0}).json() == {"saved": True}
+    assert (tmp_path / "work" / "plan.md").read_bytes() == b"plan"
+
+
+def test_a_file_that_left_while_the_dialog_was_open_is_not_copied(client, workspace, tmp_path, saves):
+    _turn(workspace, "t1", (tmp_path / "plan.md", b"plan"))
+    chosen = tmp_path / "copy.md"
+
+    def pick_save(name: str) -> str:
+        (tmp_path / "plan.md").unlink()
+        return str(chosen)
+
+    client.app.state.window.pick_save = pick_save
+    assert client.post("/api/shell/made/save", headers=OWN, json={"turn": "t1", "n": 0}).status_code == 404
+    assert not chosen.exists()
+
+
+def test_a_file_that_runs_code_is_never_opened(client, workspace, tmp_path):
+    _turn(workspace, "t1", (tmp_path / "plan.md", b"plan"), (tmp_path / "setup.exe", b"MZ\x00\x00"),
+          (tmp_path / "run.bat", b"echo hi"), (tmp_path / "README", b"no extension"))
+    assert _shown(client, "t1", 0)["opens"] is True
+    assert client.post("/api/shell/made/open", headers=OWN, json={"turn": "t1", "n": 0}).json() == {"ok": True}
+    for n in (1, 2, 3):
+        assert _shown(client, "t1", n)["opens"] is False, n
+        refused = client.post("/api/shell/made/open", headers=OWN, json={"turn": "t1", "n": n})
+        assert refused.status_code == 403, n
+
+
+def test_a_file_goes_on_the_clipboard_as_explorer_puts_one(client, workspace, tmp_path):
+    _turn(workspace, "t1", (tmp_path / "plan.md", b"plan"))
+    copied = client.post("/api/shell/made/copy", headers=OWN, json={"turn": "t1", "n": 0})
+    if sys.platform == "win32":
+        assert copied.json() == {"copied": True} and _shown(client, "t1", 0)["copies"] is True
+    else:
+        assert copied.status_code == 404 and _shown(client, "t1", 0)["copies"] is False
+    drop = made.file_drop(r"C:\Users\someone\plan.md")
+    assert struct.unpack("<IiiII", drop[:20]) == (20, 0, 0, 0, 1)
+    assert drop[20:].decode("utf-16-le") == "C:\\Users\\someone\\plan.md\0\0"
+
+
+def test_the_save_dialog_is_the_systems_own_with_the_files_name():
+    # pywebview is installed on Windows only (pyproject).
+    webview = pytest.importorskip("webview")
+    asked = []
+
+    def create_file_dialog(kind, **named):
+        asked.append((kind, named))
+        return answers.pop(0)
+
+    answers = [("D:\\Saved\\plan.md",), None]
+    window = SimpleNamespace(_window=SimpleNamespace(create_file_dialog=create_file_dialog))
+    assert AppWindow.pick_save(window, "plan.md") == "D:\\Saved\\plan.md"
+    assert AppWindow.pick_save(window, "plan.md") == ""
+    assert asked == [(webview.FileDialog.SAVE, {"save_filename": "plan.md"})] * 2

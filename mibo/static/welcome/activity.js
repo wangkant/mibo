@@ -28,10 +28,12 @@ window.paActivity = (() => {
   };
   const kindOf = (step) => (ICONS[step?.tool] && step.tool !== "chevron" ? step.tool : "other");
   const OK = new Set(["", "done", "ok", "confirmed"]);
-  // "计算器：算 4 加 5" or "Calculator: add 4 and 5" as the program and the task.
+  // "计算器：算 4 加 5" or "Calculator: add 4 and 5" as the program and the task. A step carries no program where it
+  // is the window in front and the app has no words for that in the page's language (desk/tool.py, i18n.step_lang):
+  // the page says it by its own.
   const programOf = (what) => {
     const at = String(what || "").search(/[：:]\s?/);
-    return at > 0 ? [what.slice(0, at).trim(), what.slice(at + 1).trim()] : [String(what || ""), ""];
+    return at >= 0 ? [what.slice(0, at).trim(), what.slice(at + 1).trim()] : [String(what || ""), ""];
   };
   function clock(seconds, w) {
     const s = Math.max(1, Math.round(seconds));
@@ -72,13 +74,13 @@ window.paActivity = (() => {
     let detail = kind === "recall" || kind === "write" ? "" : what;
     if (kind === "desk") {
       const [program, task] = programOf(what);
-      head = fill(head, { program });
+      head = program ? fill(head, { program }) : w.live.other;
       detail = task;
     }
     if (!w.live[kind] && what) [head, detail] = [what, ""];
-    // A command is said by what it does (shell/words.py), a sentence of its own; then how long it has run and
-    // the last line it printed.
-    if (kind === "shell" && what) [head, detail] = [what, step.last ? `· ${step.last}` : ""];
+    // A command is said by what it does (shell/words.py), a sentence of its own, in a language the app has those
+    // words in (else by the page's own words, i18n.step_lang); then how long it has run and the last line it printed.
+    if (kind === "shell") [head, detail] = [what || head, step.last ? `· ${step.last}` : ""];
     const time = step.seconds == null ? null : el("span", "act-live-time");
     label.replaceChildren(
       el("span", "act-live-head", head),
@@ -109,12 +111,14 @@ window.paActivity = (() => {
       if (step.tool === "operate") parts.push(OK.has(status) ? w.operated : w.operateNot);
       else if (step.tool === "desk") {
         const program = programOf(step.what)[0];
-        parts.push(fill(status === "declined" ? w.deskDeclined : status === "looked" || status === "unchanged" ? w.deskLooked
-          : OK.has(status) ? w.desked : w.deskNot, { program }));
+        const said = status === "declined" ? w.deskDeclined : status === "looked" || status === "unchanged" ? w.deskLooked
+          : OK.has(status) ? w.desked : w.deskNot;
+        parts.push(program ? fill(said, { program }) : w.title.desk);
       } else if (step.tool === "shell") {
-        // The app's own words for the command ("把「a.txt」移到「图片」"), made a finished sentence.
+        // The app's own words for the command ("把「a.txt」移到「图片」"), made a finished sentence; a page in a
+        // language the app has no such words in has none, and says it by its own (i18n.step_lang).
         const what = String(step.what || "").replace(/^运行了/, "运行");
-        parts.push(status === "declined" ? w.shellDeclined : OK.has(status) && what ? fill(w.shelled, { what }) : w.shellNot);
+        parts.push(status === "declined" ? w.shellDeclined : !OK.has(status) ? w.shellNot : what ? fill(w.shelled, { what }) : w.title.shell);
       } else if (step.tool === "skill") parts.push(fill(w.skilled, { name: step.what }));
       else if (step.tool === "mcp") {
         // "server · title": the tool's own name is what the sentence says.
@@ -172,7 +176,10 @@ window.paActivity = (() => {
     const what = String(step.what || "");
     let title = w.title[kind] || what || step.tool || w.title.other;
     let detail = kind === "other" || !w.title[kind] ? "" : what;
-    if (kind === "desk") [title, detail] = programOf(what);
+    if (kind === "desk") {
+      const [program, task] = programOf(what);
+      [title, detail] = [program || w.title.desk, task];
+    }
     head.append(el("span", "", title));
     if (["operate", "desk", "shell", "mcp"].includes(kind) && !OK.has(status))
       head.append(el("span", "act-status", w.status[status] || w.status.other));
@@ -231,7 +238,8 @@ window.paActivity = (() => {
   // Above the reply: null when it took no steps worth telling and gave no reasoning. The turn's changes to files
   // are drawn under it.
   function summary(item, opts = {}) {
-    const trace = (item.trace || []).filter((step) => step && step.tool && !["write", "recall", "changes"].includes(step.tool));
+    // The turn's record of the browser is its box under the reply (browsechip.js).
+    const trace = (item.trace || []).filter((step) => step && step.tool && !["write", "recall", "changes", "browser"].includes(step.tool));
     const thought = String(item.thinking?.text || "");
     if (!trace.length && !thought) return null;
     const w = paI18n.words("activity");
@@ -391,47 +399,6 @@ window.paActivity = (() => {
     return node;
   }
 
-  // ---- Memory where it acts (person.py): what the background memory kept.
-  const MEMORY = '<path d="M9 4.5a3 3 0 0 0-3 3 3 3 0 0 0-1.5 5.3A3 3 0 0 0 9 17.5a2.5 2.5 0 0 0 3 2V5.5a2.5 2.5 0 0 0-3-1zM15 4.5a3 3 0 0 1 3 3 3 3 0 0 1 1.5 5.3 3 3 0 0 1-4.5 4.7 2.5 2.5 0 0 1-3 2"/>';
-  // A quiet line in the chat a memory came from, once the background memory changed what it keeps: 记忆已更新, then a
-  // row for each item added, changed (to what, from what), no longer true or true again, each with 撤销, as ChatGPT
-  // says "Memory updated" and keeps versions to restore. A line from before (no update) has no 撤销.
-  function saved(item, opts = {}) {
-    const w = paI18n.words("activity");
-    const node = el("div", "act-saved");
-    const head = el("p", "act-saved-head");
-    // Memory had no room for something said here: 记忆已满 and what makes room, with no rows.
-    head.append(svg(MEMORY, "i act-mem-icon"), el("span", "act-saved-text", item.full ? w.memFull : w.memUpdated));
-    const label = { add: w.memAdded, change: w.memChanged, end: w.memEnded, back: w.memBack, done: w.memDone, cancel: w.memCancelled };
-    const list = el("ul", "act-saved-list");
-    for (const row of item.saved || []) {
-      const line = el("li", "act-saved-row");
-      line.append(el("span", "act-saved-words", fill(label[row.op] || w.memAdded, { what: row.text, was: (row.was || []).join(w.memSep) })));
-      if (item.update && opts.api) {
-        const tools = el("span", "act-mem-tools");
-        const told = (words) => tools.replaceChildren(el("span", "act-mem-told", words));
-        if (row.undone) told(w.memUndone);
-        else {
-          const press = el("button", "act-mem-tool", w.memUndo);
-          press.type = "button";
-          press.addEventListener("click", () => {
-            press.disabled = true;
-            opts.api("person/undo", { id: item.update, row: row.n }).then(() => {
-              row.undone = true;
-              told(w.memUndone);
-            }, (failure) => told(failure?.message === "activity_changed" ? w.memGone : w.memErrors[failure?.message] || ""));
-          });
-          tools.append(press);
-        }
-        line.append(tools);
-      }
-      list.append(line);
-    }
-    node.append(head);
-    if (list.childElementCount) node.append(list);
-    return node;
-  }
-
   // ---- Beside a question a step waits on (cardwait.py, asked.py): the step's own facts as the gate read them, under
   // one fold. Text from a page, a file, a window or a server is shown here as data, never in the question's sentence.
   // `opts.picture(name)`: the picture of the window or page, drawn here on a card (chatthread.js). null when there
@@ -473,5 +440,5 @@ window.paActivity = (() => {
     return box;
   }
 
-  return { live, summary, sources, changes, diff, saved, asked };
+  return { live, summary, sources, changes, diff, asked };
 })();

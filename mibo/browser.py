@@ -236,18 +236,12 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
         """What the person typed in the bar: in the tab in front."""
         self.ui(lambda: self._open(address, here=True))
 
-    def place_page(self, address: str, show: bool) -> dict:
-        """A page the character opens (surface.py): with `show` as a link does, in front; else in a tab of its own
-        behind the others, the tab in front and what the person sees left as they are. Its tab's number and
-        address."""
+    def place_page(self, address: str) -> dict:
+        """A page the character opens (surface.py): in a tab of its own behind the others, the tab in front and what
+        the person sees left as they are, until they press the turn's box in the chat (/api/browser/turn, `front`).
+        Its tab's number and address."""
         made: list = []
-
-        def go() -> None:
-            if show:
-                self._open(address)
-            tab = self._tab if show else self._aside(address)
-            made.append({"id": tab.id, "url": address, "title": ""})
-        self.ui(go)
+        self.ui(lambda: made.append({"id": self._aside(address).id, "url": address, "title": ""}))
         return made[0]
 
     def tabs(self) -> list[dict]:

@@ -35,11 +35,11 @@ import time
 from pathlib import Path
 
 from fastapi import Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from ..cardwait import Card
 from ..crossing import downloaded
-from . import checkpoint, confine, filejob, files, guards, netguard, words
+from . import checkpoint, confine, filejob, files, guards, made, netguard, words
 from . import read as reading
 from . import run as running
 from .acts import RUNS_WHEN_STARTED
@@ -1102,6 +1102,107 @@ def mount(app, workspace, body) -> None:
         if not os.environ.get("SHELL_OPEN_DRY"):
             subprocess.Popen(["explorer.exe", "/select,", os.path.normpath(place)])
         return {"ok": True}
+
+    def made_place(turn, n) -> tuple[str, str] | None:
+        """Row `n` of the turn `turn`'s changes as made.place finds it now: its real path and name, or None."""
+        if not isinstance(turn, str) or not TURN.fullmatch(turn) or not isinstance(n, int) or isinstance(n, bool) or \
+                not shell().checkpoints.has(turn):
+            return None
+        return made.place(shell().checkpoints.turn(turn), n, shell().grants.places)
+
+    async def made_pressed(request: Request) -> tuple[tuple, tuple[str, str]] | JSONResponse:
+        """The row a press in the panel names, (turn, n), and its file now, from the app's own page; the refusal
+        otherwise."""
+        if not own_page(request):
+            return _error("local_only", 403)
+        payload = await body(request)
+        row = (payload.get("turn"), payload.get("n"))
+        found = await asyncio.to_thread(made_place, *row)
+        return (row, found) if found else _error("gone", 404)
+
+    @app.get("/api/shell/made/list")
+    async def shell_made_list(turn: str = ""):
+        """The files a turn made or changed that are still there, a chip each under its reply (madefiles.js)."""
+        if not TURN.fullmatch(turn) or not shell().checkpoints.has(turn):
+            return _error("generic", 404)
+        return {"files": await asyncio.to_thread(made.listed, shell().checkpoints.turn(turn), shell().grants.places)}
+
+    @app.get("/api/shell/made")
+    async def shell_made(turn: str = "", n: int = -1):
+        """One of them for the panel beside the chat: its kind and size, and its text or whether its picture shows."""
+        found = await asyncio.to_thread(made_place, turn, n)
+        try:
+            return await asyncio.to_thread(made.view, *found) if found else _error("gone", 404)
+        except OSError:
+            return _error("gone", 404)
+
+    @app.get("/api/shell/made/picture")
+    async def shell_made_picture(turn: str = "", n: int = -1):
+        """A picture among them, its bytes as they are, for the panel's <img> (a blob the page makes)."""
+        found = await asyncio.to_thread(made_place, turn, n)
+        try:
+            shown = found and await asyncio.to_thread(made.picture, found[0])
+        except OSError:
+            shown = None
+        return Response(shown[0], media_type=shown[1]) if shown else _error("gone", 404)
+
+    @app.post("/api/shell/made/save")
+    async def shell_made_save(request: Request):
+        """保存副本: the system's Save As dialog over the app window, the file's name in it (pywebview's
+        FileDialog.SAVE, where Windows asks before a file is replaced), and a copy where the person chose; cancelled,
+        nothing is written. The file is looked at again once the dialog closes."""
+        pressed = await made_pressed(request)
+        if isinstance(pressed, JSONResponse):
+            return pressed
+        row, (_, name) = pressed
+        window = getattr(app.state, "window", None)
+        if window is None:
+            return _error("no_window")
+        target = await asyncio.to_thread(window.pick_save, name)
+        if not target:
+            return {"saved": False}
+        found = await asyncio.to_thread(made_place, *row)
+        if not found:
+            return _error("gone", 404)
+        try:
+            await asyncio.to_thread(made.save_copy, found[0], target)
+        except OSError:
+            return _error("generic")
+        return {"saved": True}
+
+    @app.post("/api/shell/made/open")
+    async def shell_made_open(request: Request):
+        """打开: the file in its own program, the person's own click; never a file that runs code when opened."""
+        pressed = await made_pressed(request)
+        if isinstance(pressed, JSONResponse):
+            return pressed
+        _, (real, name) = pressed
+        if not made.opens(name):
+            return _error("generic", 403)
+        if not os.environ.get("SHELL_OPEN_DRY"):
+            from ..panels.desk import open_path
+            try:
+                await asyncio.to_thread(open_path, Path(real))
+            except OSError:
+                # No program is set to open this kind of file.
+                return _error("generic")
+        return {"ok": True}
+
+    @app.post("/api/shell/made/copy")
+    async def shell_made_copy(request: Request):
+        """复制文件: the file on the clipboard as a file, to be pasted into a mail or another chat (Windows)."""
+        if sys.platform != "win32":
+            return _error("generic", 404)
+        pressed = await made_pressed(request)
+        if isinstance(pressed, JSONResponse):
+            return pressed
+        if not os.environ.get("SHELL_OPEN_DRY"):
+            try:
+                await asyncio.to_thread(made.to_clipboard, pressed[1][0])
+            except OSError:
+                # Another program holds the clipboard.
+                return _error("generic")
+        return {"copied": True}
 
     @app.get("/api/shell/running")
     async def shell_running():

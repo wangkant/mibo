@@ -235,9 +235,10 @@ async def run(ask_model: Callable[[str, list[dict]], Awaitable[str]], hands, tas
     found it under, status is
     done, unchanged (nothing it did changed the window), looked, failed, off, unwatched, refused (never operated, or an
     action this layer will not do), declined, asked, paused, stopped, handover or cap. `steps` are the lines for
-    the model, `said` the same steps in the person's words. `model` names the person's model, `eyes` what it may
-    do with a picture (see.profile.reach) and `scale` how its self-test pointed. With "picture", the window's
-    latest picture (a data URL) for the reply to look at."""
+    the model, `said` the same steps in the person's words, each in Chinese and English ({"zh", "en"}), and `why`
+    the app's reason in both. `model` names the person's model, `eyes` what it may do with a picture
+    (see.profile.reach) and `scale` how its self-test pointed. With "picture", the window's latest picture (a data
+    URL) for the reply to look at."""
     errand = Errand(ask_model, hands, task, program, lang=lang, on_step=on_step, model=model, eyes=eyes, scale=scale,
                     who=who)
     begun = await hands.begin(task, program, model if eyes else "", tuple(also))
@@ -257,7 +258,7 @@ class Errand:
         self.ask_model, self.hands, self.task, self.program = ask_model, hands, task, program
         self.lang, self.on_step, self.model, self.eyes, self.scale, self.who = lang, on_step, model, eyes, scale, who
         self.steps: list[str] = []
-        self.said: list[str] = []
+        self.said: list[dict[str, str]] = []
         self.calls = self.actions_used = self.stuck = self.bad = 0
         self.checked = self.asked_again = self.changed = self.explored = self.addressed = False
         # Ids of the controls an action of this task went through on, and whether the window's pictures may go with
@@ -385,8 +386,9 @@ class Errand:
         for a, result in zip(acts, results):
             line = str(result.get("line") or "")
             self.steps.append(line)
-            if (result.get("said") or {}).get(self.lang):
-                self.said.append(result["said"][self.lang])
+            if result.get("said"):
+                # In both of the app's languages (panel.worded): the step log shows the page's (tool.py).
+                self.said.append(result["said"])
             logger.info("[Agent] desk %s", line.replace("\n", " | ")[:300])
             status = result.get("status")
             if status in HELD:
@@ -466,8 +468,9 @@ class Errand:
         route, why = when.decide(named=look.get("named", 0), drawn=look.get("drawn", 0.0), eyes=self.eyes)
         logger.info("[Agent] desk by picture: %s (%s)", route, why)
         if route == "handback":
-            sentence = words.say(words.NO_PICTURES, lang, window=program, who=words.spaced(lang, self.who))
-            return self.finish("handover", sentence, why={lang: sentence})
+            said = {code: words.say(words.NO_PICTURES, code, window=program, who=words.spaced(code, self.who))
+                    for code in ("zh", "en")}
+            return self.finish("handover", said[lang], why=said)
         # Allowed (or the person's yes in the chat, where asked) before any picture goes to the model service.
         allowed = await asyncio.to_thread(self.hands._post, "see_allow", 2 * CARD_S + 30, look=route == "look")
         if allowed.get("status") != "ok":

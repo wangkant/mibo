@@ -1,6 +1,5 @@
-"""The chat page (activity.js, chatthread.js) against the app: when memory is full and a background update had no
-room for something said in a chat, that chat shows one quiet line under the reply, 记忆已满 with what makes room, and
-no rows, as ChatGPT says "Memory full" under a reply."""
+"""Memory is never full (person.py): it makes its own room, so nothing tells the chat page (chatthread.js) that it is.
+A chat whose record holds a 记忆已满 line from before draws nothing for it, and an item that says so is no message."""
 from __future__ import annotations
 
 import pytest
@@ -10,15 +9,19 @@ from harness.page import measured
 pytestmark = pytest.mark.browser
 
 
-def test_a_chat_whose_words_found_no_room_says_memory_is_full_with_the_way_to_make_room(app, turn, browser):
+def test_a_memory_full_line_in_a_chat_kept_from_before_draws_nothing(app, turn, browser):
     app.post("/api/look/toured")
     measured(app)
     turn("我对芒果过敏", say("记下了。"))  # copy: voice
-    # What the character tells the page when a fold had no room (memory.py, _tell_full).
-    app.workspace.take_said(app.workspace._main.conversation, [{"type": "memory", "full": True}])
+    chat = app.workspace._main
+    # The line an earlier version kept in the chat's record when a fold had no room.
+    chat.append([{"role": "memory", "full": True}])
+    app.workspace._save_chat(chat)
+    app.workspace.take_said(chat.conversation, [{"type": "memory", "full": True}])
+    lines = [m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "memory"]
+    assert len(lines) == 1
     page = browser.open(app, lang="zh")
-    line = page.page.locator(".act-saved")
-    line.wait_for()
-    assert line.inner_text() == "记忆已满，新的内容未保存。忘记部分条目后才能保存"
-    assert line.locator("ul").count() == 0 and line.locator(".act-mem-tool").count() == 0
+    page.page.get_by_text("记下了。", exact=True).wait_for()  # copy: voice
+    assert "记忆已满" not in page.page.locator(".chat-messages").inner_text()
+    assert page.page.locator(".act-saved").count() == 0
     assert page.errors == [] and page.refused == []

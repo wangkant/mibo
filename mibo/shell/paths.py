@@ -17,6 +17,8 @@ from .pstables import LOOPBACK
 # More items than this are not listed first: what they are is known only as the command runs.
 LIST_MOST = 5000
 # A variable as a double-quoted string names it: $name or ${name}.
+# Windows' default data stream named outright: "a.cmd::$DATA" is the file a.cmd itself.
+_DEFAULT_STREAM = re.compile(r"::\$DATA$", re.IGNORECASE)
 _NAMED = re.compile(r"^\$(?:(\w+)|\{(\w+)\})$")
 
 
@@ -139,7 +141,10 @@ class Paths:
         if re.match(r"^[a-zA-Z]:(?![\\/])", text):
             # "C:name" is relative to that drive's current folder: read as the drive's root, the wider case.
             text = text[:2] + "\\" + text[2:]
-        return "file", os.path.normpath(os.path.join(self.cwd, text))
+        # The path as Windows makes it when it creates or opens the file (GetFullPathNameW, through abspath: the trailing
+        # dots and spaces of a name dropped, so "report.bat." is report.bat), and the default data stream named outright
+        # ("a.cmd::$DATA" is a.cmd).
+        return "file", _DEFAULT_STREAM.sub("", os.path.abspath(os.path.join(self.cwd, text)))
 
 
 def _base(path: str) -> tuple[str, bool]:

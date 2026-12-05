@@ -71,7 +71,6 @@ SPEC = Spec(
         "secret": ('No lo guardé: los números de documento y de tarjeta, las contraseñas y los códigos nunca se guardan.',),
         "paused": ('La memoria está en pausa, así que no lo guardé. Dígalo en el chat para reactivarla.',),
         "health_off": ('No lo guardé: guardar datos de salud está desactivado.',),
-        "full": ('No lo guardé: la memoria está llena. Lo nuevo se guarda cuando se olvidan elementos.',),
         "too_long": ('No lo guardé: cada elemento admite 200 caracteres como máximo. Acórtalo o divídelo.',),
         "private": ('Este es un chat temporal: aquí la memoria no se lee ni se guarda.',),
     },

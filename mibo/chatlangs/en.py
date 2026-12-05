@@ -38,7 +38,6 @@ SPEC = Spec(
         "secret": ('Not kept: ID numbers, card numbers, passwords and codes are never saved.',),
         "paused": ('Memory is paused, so this was not kept. Say so in the chat to turn it back on.',),
         "health_off": ('Not kept: keeping health details is turned off.',),
-        "full": ('Not kept: memory is full. New things are kept once some items are forgotten.',),
         "too_long": ('Not kept: one item holds at most 200 characters. Shorten it or split it.',),
         "private": ('This is a temporary chat: memory is neither read nor kept here.',),
     },

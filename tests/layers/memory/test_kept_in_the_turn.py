@@ -152,15 +152,17 @@ async def test_three_writes_a_turn_and_none_in_a_scheduled_run_or_past_what_they
     assert await _use(agent, lookups, action="add", words="对牛奶也过敏", kind="health", quote="对牛奶也过敏") == (
         f"(not kept: {memtool.REFUSED['many']})")
     assert len(store.facts()) == 3
-    # Health details turned off in Settings are not kept, and a full memory says so.
+    # Health details turned off in Settings are not kept; a front that holds only health details still takes a new
+    # fact, the one of them said longest ago moving to the background.
     store.data["use"]["health"] = False
     again = _turn("我对牛奶也过敏", seq=3)  # copy: voice
     assert await _use(agent, again, action="add", words="对牛奶也过敏", kind="health", quote="我对牛奶也过敏") == (
         f"(not kept: {memtool.REFUSED['kept']})")
-    monkeypatch.setattr(person, "FULL", 3)
-    assert await _use(agent, _turn("我养了一只橘猫", seq=5), action="add", words="养了一只橘猫", kind="people",  # copy: voice
-                      quote="我养了一只橘猫") == f"(not kept: {memtool.REFUSED['full']})"  # copy: voice
-    monkeypatch.setattr(person, "FULL", 1000)
+    monkeypatch.setattr(person, "FRONT_MAX", 3)
+    assert (await _use(agent, _turn("我养了一只橘猫", seq=5), action="add", words="养了一只橘猫", kind="people",  # copy: voice
+                       quote="我养了一只橘猫")).startswith("(kept:")  # copy: voice
+    assert [f["text"] for f in store.background()] == ["对芒果过敏"]  # copy: voice
+    monkeypatch.setattr(person, "FRONT_MAX", 1000)
     # A scheduled run's request is the app's frame, not something they said now.
     token = current_turn.set(Turn(run={"id": "t1", "kind": "task", "acts": [], "words": ""}))
     try:

@@ -7,6 +7,23 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-04
+
+### Changed
+
+- Files a reply made or changed show as small chips under it. A chip opens a panel beside the chat with the file's content (text, Word, Excel and PowerPoint documents, PDFs, pictures) and 保存副本, 在文件夹中显示, 打开 and 复制文件; a file that runs code when opened is never opened from it.
+- The app's browser no longer comes up by itself when Mibo opens or works in a page. The chat shows one box, 「Mibo 正在操作浏览器」 with the site, and pressing it brings the page to the front. A question a step waits on and a sign-in still show the page.
+- Memory is never full. Past its bounds the item least worth keeping, by importance and by how long since it was said against how often, moves to the background or leaves for the trash, from which it can be put back for 30 days. The daily tidy also makes items about one thing one. The 记忆已满 line and reply are gone.
+- What memory kept or changed is no longer shown in the chat; it is changed or forgotten by asking in the chat.
+- The words for a step of a command, a program or a window follow the page's language, where a Chinese page under an English-speaking character read 已Wrote.
+
+### Fixed
+
+- Text in the chat and in Settings no longer thickens while it scrolls.
+- A path is read as Windows writes it: a name written with trailing dots or spaces, or with a `::$DATA` stream, is judged as the file it becomes, so `report.bat.` is asked about as a batch file.
+- A request the page gave up while it was held no longer fails every later act on that page.
+- A walk that fails writes its traceback to the log.
+
 ## [0.4.0] - 2026-12-04
 
 ### One chat, fewer pages
@@ -422,7 +439,8 @@ First release. Attached below: an installer and a zip that needs no installing f
 - **Walks** need Edge, Chrome or Chromium installed.
 - **Spending** shown from catalogue prices ignores peak-hour and long-context pricing, so it can read low for some services.
 
-[Unreleased]: https://github.com/wangkant/mibo/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/wangkant/mibo/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/wangkant/mibo/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/wangkant/mibo/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/wangkant/mibo/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/wangkant/mibo/compare/v0.1.0...v0.2.0

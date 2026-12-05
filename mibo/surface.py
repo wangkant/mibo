@@ -1,9 +1,10 @@
 """open and look: one way to every place the character works on, a page of the app's browser, another program's
 window, a file or a folder (tool-layer-design.json, one_surface; places.py keeps them by id).
 
-open finds what the person named (resolve.py) and opens it either in the middle, for them to look at (show true:
-the page in front in the app's browser, the window raised, the file in its own program), or out of sight for the
-character to work on (a page in a tab behind the others, a window read where it is). Opening a site or a program
+open finds what the person named (resolve.py) and opens it either for them to look at (show true: the window raised,
+the file in its own program, a page in a tab of the app's browser that the turn's box in the chat brings to the
+front), or out of sight for the character to work on (a page in a tab behind the others, a window read where it
+is). The app's browser never comes up by itself for a page the character opens or acts in. Opening a site or a program
 they named is free; a file opens through the commands and files gate as before (shell/panel.py), and a program on
 the never lists is refused (desk/panel.py).
 
@@ -44,8 +45,9 @@ OPEN = {"type": "function", "function": {
     "description": (
         "Open what they name, as they would find it: a program, a shortcut on their desktop, a file, a folder, a web "
         "page or a site (\"打开B站首页\", \"打开桌面的 grok bot\", \"切回记事本\"). show true brings it to the middle "
-        "for them to see; left out, it opens out of sight for you to read or work on. Returns the place id, the "
-        "candidates when names tie, and a first look of a place opened out of sight."),
+        "for them to see (a page waits for them behind a box in the chat); left out, it opens out of sight for you to "
+        "read or work on. Returns the place id, the candidates when names tie, and a first look of a place opened out "
+        "of sight."),
     "parameters": {"type": "object", "properties": {
         "name": {"type": "string", "description": "what they called it, or a web address or a full path"},
         "near": {"type": "string", "description": "where it is, when they said: desktop, downloads, documents, "
@@ -117,6 +119,16 @@ def _lang() -> str:
     return "zh" if (langs.normalize(os.getenv("AGENT_LANG", "")) or "en").startswith("zh") else "en"
 
 
+def _in_window(home, where: str, zh: str, en: str) -> dict:
+    """A step done in a window, "where：what was done", for the step log: on the page in its language
+    (i18n.step_lang; the window alone in one the app has no words in), and as `told` in the character's where that
+    differs, which the model reads (dm.py)."""
+    from . import i18n
+    said = {"zh": f"{where}：{zh}", "en": f"{where}: {en}"}
+    what, told = said.get(i18n.step_lang(home), where), said[_lang()]
+    return {"tool": "desk", "status": "done", "what": what, **({"told": told} if told != what else {})}
+
+
 def _ask(home, path: str, timeout: float, fields: dict) -> dict:
     from .browsed import _ask as ask
     return ask(home, "POST", path, json=fields, timeout=timeout) or {"status": "no_app"}
@@ -179,16 +191,19 @@ async def open_place(agent, args: dict, lookups) -> str:
 
 
 async def _open_page(agent, home, found: resolve.Resolved, show: bool, lookups) -> str:
+    """A page in a tab out of sight, the tab in front and the window left as they are, with show true too: the pane
+    comes up only by the person's press on the turn's box in the chat (`_worked`), as Manus says "Manus is using
+    Browser" in the conversation and shows its computer when that line is clicked."""
     from .web import signin
     if found.kind == "tab":
-        tabs = (await _browser(home, "front" if show else "tabs", 30, tab=found.target)).get("tabs") or []
+        tabs = (await _browser(home, "tabs", 30)).get("tabs") or []
         tab = next((t for t in tabs if t["id"] == found.target), None)
     else:
         url = str(found.target)
         if not show and not signin.chose(home / "runtime" / "desktop", url, "task"):
             return ("Error: they turned off your opening this site on your own. Ask them, or open it with show true "
                     "for them to see.")
-        tab = await _browser(home, "place", 60, url=url, show=show)
+        tab = await _browser(home, "place", 60, url=url)
         if unanswered(tab):
             return unanswered(tab)
     if not tab or not tab.get("id"):
@@ -197,13 +212,20 @@ async def _open_page(agent, home, found: resolve.Resolved, show: bool, lookups) 
     url = str(tab.get("url") or found.target)
     lookups.took(url)
     place = places.add(lookups.conversation, "page", tab["id"], tab.get("title") or found.title,
-                       urlsplit(url).hostname or "", shown=show)
+                       urlsplit(url).hostname or "")
+    await _worked(home, lookups, place)
     if show:
-        lookups.trace.append({"tool": "look", "what": place.title[:80] or place.where})
-        return (f"Opened {url} in the middle of the app window as place {place.id}; they see it now. "
-                f"look with place {place.id} reads it.")
+        return (f"Opened {url} for them as place {place.id}, in a tab out of sight: a box in the chat brings it to "
+                f"the front when they press it. look with place {place.id} reads it.")
     first = await _look_page(agent, home, place, {}, lookups)
     return f"Opened {url} out of sight as place {place.id}.\n{first}"
+
+
+async def _worked(home, lookups, place: places.Place) -> None:
+    """The turn works in the page of `place`: the app learns its tab for the turn's box in the chat, which a press
+    brings to the front (/api/browser/turn), and the box names the site (loop.ChatLookups.browsed)."""
+    await _browser(home, "worked", 15, tab=place.handle, turn=lookups.turn)
+    lookups.browsed(place.where)
 
 
 async def _open_window(agent, home, found: resolve.Resolved, show: bool, lookups) -> str:
@@ -221,8 +243,7 @@ async def _open_window(agent, home, found: resolve.Resolved, show: bool, lookups
     line = str(out.get("line") or status)
     if status == "done":
         # A shortcut to a script, a folder or a page: it opened, and it has no window of its own to work in.
-        lookups.trace.append({"tool": "desk", "status": "done",
-                              "what": f"{found.title}：打开" if lang == "zh" else f"{found.title}: open"})
+        lookups.trace.append(_in_window(home, found.title, "打开", "open"))
         return f"{line}. It has no window to work in; tell them it is open."
     if status == "refused":
         return f"Error: not opened: {line}. Tell them in a sentence; do not try another way."
@@ -232,8 +253,7 @@ async def _open_window(agent, home, found: resolve.Resolved, show: bool, lookups
                 f"otherwise tell them in a sentence.")
     program, title = out.get("program") or found.title, out.get("title") or ""
     place = places.add(lookups.conversation, "window", out["hwnd"], title or program, program, shown=show)
-    lookups.trace.append({"tool": "desk", "status": "done",
-                          "what": f"{program}：打开" if lang == "zh" else f"{program}: open"})
+    lookups.trace.append(_in_window(home, program, "打开", "open"))
     if show:
         return (f"{program} is in front of them as place {place.id} ({operate.fence(title)}). look with place "
                 f"{place.id} reads its window.")
@@ -352,8 +372,8 @@ async def _look_page(agent, home, place: places.Place, args: dict, lookups) -> s
 async def _look_window(agent, home, place: places.Place, args: dict, lookups) -> str:
     from .desk import operate
     picture = _pictures(agent, args)
-    what = f"{place.where}：查看窗口" if _lang() == "zh" else f"{place.where}: look"
-    lookups.doing("desk", what)
+    step = _in_window(home, place.where, "查看窗口", "look")
+    lookups.doing("desk", step["what"])
     out = await _desk(home, "place_look", 120, conversation=lookups.conversation, hwnd=place.handle,
                       most=_most(agent), picture=picture, lang=_lang(), **_part(args))
     status = out.get("status")
@@ -362,7 +382,7 @@ async def _look_window(agent, home, place: places.Place, args: dict, lookups) ->
         return f"Error: place {place.id} is closed: its window is gone."
     if status != "ok":
         return unanswered(out, reads=True) or f"Error: the window could not be looked at: {out.get('line') or status}."
-    lookups.trace.append({"tool": "desk", "status": "done", "what": what})
+    lookups.trace.append(step)
     if out.get("picture"):
         lookups.pictures.append(f"data:image/jpeg;base64,{out['picture']}")
     head = (f"Place {place.id} · window · {place.where} · {'in front' if place.shown else 'where it was'} · "
@@ -494,6 +514,7 @@ async def act(agent, args: dict, lookups) -> str:
         return refused
     what = next((str(s.get("what") or "") for s in steps if s.get("what")), "")[:80] or place.title[:80]
     lookups.doing("operate", what)
+    await _worked(home, lookups, place)
     lookups.away_since = time.monotonic()
     try:
         done = await _do_steps(agent, home, place, steps, what, lookups)
@@ -502,8 +523,10 @@ async def act(agent, args: dict, lookups) -> str:
     if isinstance(done, str):
         return done
     status, url, lines, noticed = done
-    # Where the page is now, after its own redirects, is given (given.py).
+    # Where the page is now, after its own redirects, is given (given.py); the turn's box names the site it is on.
     lookups.took(url)
+    if host := urlsplit(url).hostname:
+        lookups.browsed(host)
     if status in ("stopped", "paused", "declined"):
         # How the person ended it: no new act until they ask.
         lookups.errand_held = status

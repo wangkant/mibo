@@ -2,7 +2,7 @@
 
 The model says the task and the program; the loop (operate.py) does the steps, each one on the app's side
 (panel.py), which puts anything with an effect outside to the app's review or the person's yes in the chat. The waiting row says what is being done, and the step log under the reply keeps each step in
-the app's plain words.
+the app's plain words, in the page's language (i18n.step_lang); the model reads the step in the character's.
 
 A window is the third way of doing something, after answering and after a command; the tool's description
 says so. What one way refused is not tried another way in the same turn; a no holds for its own task only: the same
@@ -100,9 +100,22 @@ def _lang() -> str:
     return "zh" if (langs.normalize(os.getenv("AGENT_LANG", "")) or "en").startswith("zh") else "en"
 
 
+def _named(program: str, also: tuple[str, ...], code: str) -> str:
+    """The programs a task is in, said in `code`: the first name the model gave, or the window in front, which a page
+    in a language the app has no words in leaves to its own words (activity.js); then the others."""
+    from .names import SEVERAL
+    first = SEVERAL.split(program)[0].strip() or {"zh": "当前窗口", "en": "the window in front"}.get(code, "")
+    return ("、" if code == "zh" else ", ").join(
+        name for name in (first, *(SEVERAL.split(a)[0].strip() for a in also)) if name)
+
+
+def _step(named: str, task: str, code: str) -> str:
+    return f"{named}：{task}" if code == "zh" else f"{named}: {task}"
+
+
 async def use(agent, args: dict, lookups) -> str:
     """One task in a program, through the app's page; how it went, for the reply."""
-    from .. import today
+    from .. import i18n, today
     from ..llm import home_only, purpose
     from . import operate
     from .names import SEVERAL
@@ -127,12 +140,10 @@ async def use(agent, args: dict, lookups) -> str:
         return ("(not started: they already said no to this same task in this program this turn, so it was "
                 "not asked again. Do not ask for it again this turn; other parts of their request go on as usual.)")
     home = today.runtime_of(agent).parent
-    lang = _lang()
+    lang, page = _lang(), i18n.step_lang(home)
     remote = operate.Remote(home, lookups.conversation, lang)
     # Until the app has found it: the first name the model gave, or the window in front.
-    first = SEVERAL.split(program)[0].strip() or ("当前窗口" if lang == "zh" else "the window in front")
-    named = ("、" if lang == "zh" else ", ").join([first, *(SEVERAL.split(a)[0].strip() for a in also)])
-    lookups.doing("desk", f"{named}：{task[:60]}" if lang == "zh" else f"{named}: {task[:60]}")
+    lookups.doing("desk", _step(_named(program, also, page), task[:60], page))
 
     async def ask_model(system: str, messages: list[dict]) -> str:
         # A request with the window's picture stays with the service their yes named.
@@ -165,7 +176,8 @@ async def use(agent, args: dict, lookups) -> str:
     status = outcome["status"]
     if status not in ("done", "unchanged"):
         lookups.unfinished += 1
-    named = named if also else outcome.get("program") or named
+    found = "" if also else outcome.get("program") or ""
+    named = found or _named(program, also, lang)
     if status == "unfound":
         # No such program was placed: the app's own words, with the programs open now, for one more try.
         logger.info("[Agent] use_program -> no program %r", program)
@@ -183,10 +195,14 @@ async def use(agent, args: dict, lookups) -> str:
         lookups.desk_said_no.add(step)
     logger.info("[Agent] use_program -> %s after %d model calls", status, outcome.get("calls", 0))
     why = (outcome.get("why") or {}).get(lang, "")
-    out = "\n".join(outcome.get("said") or []) or why or ""
+    # The step log in the page's language, its lines in English where the app has no words in that language, as a
+    # command's; the model reads the step in the character's (`told`, dm.py) where the two differ.
+    shown = page or "en"
+    out = "\n".join(said[shown] for said in outcome.get("said") or []) or (outcome.get("why") or {}).get(shown, "")
     if status in ("done", "unchanged") and outcome.get("result"):
         out = (out + "\n" if out else "") + outcome["result"]
-    lookups.trace.append({"tool": "desk", "what": f"{named}：{task[:80]}" if lang == "zh" else f"{named}: {task[:80]}",
+    what, told = _step(found or _named(program, also, page), task[:80], page), _step(named, task[:80], lang)
+    lookups.trace.append({"tool": "desk", "what": what, **({"told": told} if told != what else {}),
                           "out": out[:600], "status": status})
     if outcome.get("picture"):
         # The window's picture goes with the tool results to the reply (search.py), fenced there as material.

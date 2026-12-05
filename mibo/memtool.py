@@ -101,7 +101,6 @@ REFUSED = {
             "instructions",
     "forgotten": "they asked for this to be forgotten",
     "kept": "they have keeping this turned off",
-    "full": "memory is full; room is made when they have something forgotten",
     "own": "they wrote that one themselves; only they change it, by having it forgotten and the new words remembered",
     "end": "their quoted message says the fact again; it does not say it is over",
     "left": "this turn read outside material and their message does not name that fact; it is read after the chat "
@@ -269,10 +268,7 @@ async def _ask(agent, row: dict, words: str, conv: str, lookups) -> str:
     yes = await agent.ask_in_chat(lookups.conversation, _kept_card(row["text"], text), "memory")
     if yes is not True:
         return f"(nothing changed: {REFUSED['no' if yes is False else 'unanswered']})"
-    try:
-        changes = agent._turn_asked(store, row, text, conv, time.time())
-    except person.Full:
-        return f"(nothing changed: {REFUSED['full']})"
+    changes = agent._turn_asked(store, row, text, conv, time.time())
     if not changes:
         return "(kept already: nothing changed)"
     lookups.kept.append(changes)

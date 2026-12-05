@@ -107,24 +107,7 @@
     "sources_other": "{count} sources",
     "sourceOpen": "Ouvrir {host} : {title}",
     "listSep": ", ",
-    "sources_one": "{count} source",
-    "memUpdated": "Mémoire mise à jour",
-    "memFull": "La mémoire est pleine, le nouveau n’a pas été gardé. Il le sera une fois des éléments oubliés",
-    "memAdded": "Ajouté : {what}",
-    "memChanged": "Modifié en : {what} (avant : {was})",
-    "memEnded": "N'est plus vrai : {what}",
-    "memBack": "De nouveau vrai : {what}",
-    "memDone": "Fait : {what}",
-    "memCancelled": "Annulé : {what}",
-    "memUndo": "Annuler",
-    "memUndone": "Annulé",
-    "memGone": "Ce souvenir n'existe plus.",
-    "memSep": "; ",
-    "memErrors": {
-      "activity_unavailable": "Le personnage ne peut pas répondre pour le moment. Réessayez dans un instant.",
-      "memory_full": "Non conservé : la mémoire est pleine. Supprimez des éléments pour en ajouter.",
-      "memory_undo_expired": "Cette mise à jour date de plus de 30 jours et ne peut plus être annulée."
-    }
+    "sources_one": "{count} source"
   },
   "app": {
     "someone": "Votre personnage",
@@ -392,6 +375,12 @@
       "cancel": "Annuler",
       "close": "Fermer",
       "thisPage": "Cette page"
+    },
+    "chip": {
+      "live": "{name} travaille dans le navigateur",
+      "done": "{name} a travaillé dans le navigateur",
+      "show": "Afficher cette page dans le navigateur",
+      "gone": "Cette page a été fermée"
     }
   },
   "card": {
@@ -982,6 +971,27 @@
     "askLine": "Rappel : {request}.",
     "askReads": "Une exécution ne fait que lire ; elle n'envoie et ne publie rien d'elle-même.",
     "askScope": "Chaque exécution fera ceci d'elle-même : {scope}."
+  },
+  "made": {
+    "panel": "Fichier",
+    "close": "Fermer",
+    "save": "Enregistrer une copie",
+    "reveal": "Afficher dans le dossier",
+    "open": "Ouvrir",
+    "copy": "Copier le fichier",
+    "saved": "Enregistré",
+    "copied": "Copié",
+    "failed": "Impossible de terminer",
+    "cut": "Seul le début est affiché.",
+    "noPreview": "Ce type de fichier ne peut pas être affiché ici. Enregistrez-en une copie ou ouvrez-le avec un autre programme.",
+    "gone": "Le fichier n'est plus à son emplacement.",
+    "kinds": {
+      "text": "Texte",
+      "document": "Document",
+      "pdf": "PDF",
+      "picture": "Image",
+      "other": "Fichier"
+    }
   },
   "appmap": {
     "ask": "Régler « {name} » sur {value} ?",

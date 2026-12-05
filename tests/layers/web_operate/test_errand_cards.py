@@ -22,7 +22,7 @@ import pytest
 from mibo import review
 from mibo.panels.browser import Operating, act_of
 from mibo.paneop import on_page
-from mibo.web import gate, operate
+from mibo.web import gate, operate, opheld
 
 PAGE = """<!doctype html><meta charset="utf-8"><title>创作者中心</title>
 <nav><span class="tab" id="mine" style="cursor:pointer">我的</span> <span class="tab" style="cursor:pointer">推荐</span></nav>
@@ -311,6 +311,14 @@ def test_a_question_whose_time_runs_out_stays_answerable_and_its_answer_is_kept(
     assert run.keep(True)
     assert run.kept == {card["act"]: {"yes": True}} and pane.kept == [True]
     assert not run.keep(True)
+
+
+@pytest.mark.parametrize("top", [True, False])
+def test_a_held_request_the_page_gave_up_is_dropped_without_a_fault(top):
+    # WebView2's answer for a request id it no longer holds.
+    async def cdp(method, params):
+        raise RuntimeError("Value does not fall within the expected range.")
+    asyncio.run(opheld.Holding._drop(SimpleNamespace(tab=SimpleNamespace(cdp=cdp)), {"requestId": "gone"}, top))
 
 
 def test_a_press_on_the_chat_laid_over_the_page_is_not_a_press_on_the_page():

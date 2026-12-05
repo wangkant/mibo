@@ -337,6 +337,11 @@ class ChatLookups:
         # The files this turn's own write_file calls wrote, by the full path the app wrote them at: what a kept fact
         # may point to (memtool.py). The app's record of the call, never what a call returned.
         self.files: list[str] = []
+        # The site of the page in the app's browser the turn opened or acted in last (surface.py), said in the status
+        # file while the turn runs, for the chat's box that brings that page to the front (browsechip.js); and the
+        # step written last, which a change of it writes again.
+        self.browser = ""
+        self._step: dict = {"tool": "write", "what": ""}
 
     def away(self) -> float:
         """The seconds spent in the app's browser so far, the act under way included."""
@@ -364,13 +369,28 @@ class ChatLookups:
         self.activity.append(entry)
         self._write({"tool": "write", "what": ""})
 
+    def browsed(self, host: str) -> None:
+        """The turn opened or acted in a page of the app's browser on `host`: one browser record in the trace for the
+        whole turn, naming the site worked in last and the turn ({"tool": "browser", "what", "turn"}), which the
+        chat's box is drawn from again (browsechip.js); first, as the page keeps a trace's first steps
+        (workspace._trace). Said in the status file at once."""
+        self.browser = host
+        record = next((step for step in self.trace if step.get("tool") == "browser"), None)
+        if record is None:
+            self.trace.insert(0, {"tool": "browser", "what": host, "turn": self.turn})
+        else:
+            record["what"] = host
+        self._write(self._step)
+
     def _write(self, step: dict) -> None:
+        self._step = step
         if self.path is None:
             return
         try:
             atomic_write_text(self.path, json.dumps({"conversation": self.conversation, "turn": self.turn, **step,
                                                      "at": time.time(), "entries": self.activity[-12:],
-                                                     "read": self.crossing.summary()}, ensure_ascii=False))
+                                                     "read": self.crossing.summary(), "browser": self.browser},
+                                                    ensure_ascii=False))
         except OSError as e:
             logger.debug("[Agent] chat status not written: %s", e)
 

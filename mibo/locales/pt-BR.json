@@ -107,24 +107,7 @@
     "sources_other": "{count} fontes",
     "sourceOpen": "Abrir {host}: {title}",
     "listSep": ", ",
-    "sources_one": "{count} fonte",
-    "memUpdated": "Memória atualizada",
-    "memFull": "A memória está cheia e o que é novo não foi guardado. Será guardado depois que itens forem esquecidos",
-    "memAdded": "Adicionado: {what}",
-    "memChanged": "Alterado para: {what} (antes: {was})",
-    "memEnded": "Não é mais verdade: {what}",
-    "memBack": "Verdade de novo: {what}",
-    "memDone": "Feito: {what}",
-    "memCancelled": "Cancelado: {what}",
-    "memUndo": "Desfazer",
-    "memUndone": "Desfeito",
-    "memGone": "Esta lembrança não existe mais.",
-    "memSep": "; ",
-    "memErrors": {
-      "activity_unavailable": "O personagem não pode responder agora. Tente novamente em instantes.",
-      "memory_full": "Não guardado: a memória está cheia. Exclua itens para adicionar novos.",
-      "memory_undo_expired": "Esta atualização tem mais de 30 dias e não pode mais ser desfeita."
-    }
+    "sources_one": "{count} fonte"
   },
   "app": {
     "someone": "Seu personagem",
@@ -392,6 +375,12 @@
       "cancel": "Cancelar",
       "close": "Fechar",
       "thisPage": "Esta página"
+    },
+    "chip": {
+      "live": "{name} está trabalhando no navegador",
+      "done": "{name} trabalhou no navegador",
+      "show": "Mostrar esta página no navegador",
+      "gone": "Esta página foi fechada"
     }
   },
   "card": {
@@ -982,6 +971,27 @@
     "askLine": "Lembrete: {request}.",
     "askReads": "Cada execução apenas lê; não envia nem publica nada por conta própria.",
     "askScope": "Cada execução fará isto por conta própria: {scope}."
+  },
+  "made": {
+    "panel": "Arquivo",
+    "close": "Fechar",
+    "save": "Salvar uma cópia",
+    "reveal": "Mostrar na pasta",
+    "open": "Abrir",
+    "copy": "Copiar arquivo",
+    "saved": "Salvo",
+    "copied": "Copiado",
+    "failed": "Não foi possível concluir",
+    "cut": "Apenas o início é mostrado.",
+    "noPreview": "Este tipo de arquivo não pode ser mostrado aqui. Salve uma cópia ou abra-o em outro programa.",
+    "gone": "O arquivo não está mais onde estava.",
+    "kinds": {
+      "text": "Texto",
+      "document": "Documento",
+      "pdf": "PDF",
+      "picture": "Imagem",
+      "other": "Arquivo"
+    }
   },
   "appmap": {
     "ask": "Definir “{name}” como {value}?",

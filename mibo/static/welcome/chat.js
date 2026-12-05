@@ -546,13 +546,15 @@ window.paChat = (() => {
       return !item ? "missing" : item.failed ? "failed" : item.pending ? "pending" : "answered";
     }
     // The chat read again at the poll's pace until the service has settled that message, for one turn's wait at
-    // most (turnMs); null once the service cannot be reached.
-    async function settled(text, after, seq) {
+    // most (turnMs); null once the service cannot be reached. A waiting `row` shows the turn's box for the app's
+    // browser meanwhile (browsechip.js).
+    async function settled(text, after, seq, row = null) {
       const until = Date.now() + turnMs();
       let value = null;
       do {
         await new Promise((done) => setTimeout(done, POLL_MS));
         value = await history().catch(() => null);
+        if (value) window.paBrowseChip.live(row, value.browsing, displayName());
       } while (value && keptAs(value, text, after, seq) === "pending" && Date.now() < until);
       return value;
     }
@@ -562,7 +564,8 @@ window.paChat = (() => {
       const item = value.messages.findLast((one) => one.role === "user" && !one.answers);
       if (!item?.pending || sending) return;
       const row = thread.typingRow();
-      const kept = await settled(item.text, 0, item.seq);
+      window.paBrowseChip.live(row, value.browsing, displayName());
+      const kept = await settled(item.text, 0, item.seq, row);
       thread.unline(row);
       if (kept && !sending) showHistory(kept);
     }
@@ -877,6 +880,8 @@ window.paChat = (() => {
       during(value.messages);
       const step = value.doing;
       const line = window.paActivity.live(waiting, step);
+      // Working in the app's browser: the turn's box under the step, which brings that page up (browsechip.js).
+      window.paBrowseChip.live(waiting, value.browsing, displayName());
       if (question || ASKING_TOOLS.has(step?.tool)) {
         clearTimeout(turnLimit);
         turnLimit = setTimeout(() => stopReply("timeout"), turnMs());

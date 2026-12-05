@@ -82,7 +82,6 @@ SPEC = Spec(
         "secret": ("Pas gardé : les numéros d'identité et de carte, les mots de passe et les codes ne sont jamais enregistrés.",),
         "paused": ("La mémoire est en pause, donc rien n'a été gardé. Dis-le dans le chat pour la réactiver.",),
         "health_off": ("Pas gardé : l'enregistrement des informations de santé est désactivé.",),
-        "full": ('Pas gardé : la mémoire est pleine. Du nouveau se garde une fois des éléments oubliés.',),
         "too_long": ("Pas gardé : un élément fait au plus 200 caractères. Raccourcis-le ou coupe-le en deux.",),
         "private": ("Ceci est une discussion temporaire : la mémoire n'y est ni lue ni conservée.",),
     },

@@ -265,7 +265,7 @@ class Roam:
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
-                    logger.warning("roam: a walk failed (%s)", type(exc).__name__)
+                    logger.warning("roam: a walk failed (%s)", type(exc).__name__, exc_info=True)
         finally:
             await self.visitor.stop()
 

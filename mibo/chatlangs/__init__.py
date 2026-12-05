@@ -20,7 +20,7 @@ CODES = ("en", "zh", "zh-TW", "ja", "ko", "es", "fr", "de", "pt-BR", "ru")
 #: Keys every `Spec.replies` carries, and the placeholders in each.
 REPLY_KEYS = ("remember_what", "not_instructions", "noted", "forget_what",
               "nothing_to_forget", "forgotten", "forget_kept", "empty", "recall_head", "secret", "paused",
-              "health_off", "private", "full", "too_long")
+              "health_off", "private", "too_long")
 
 # "Don't keep this" is read only as a whole clause of a message ([own choice]: no product documents how it reads one
 # said inside a message), so "不要记账了" or "I don't remember that" stay conversation. Where a clause starts and ends;

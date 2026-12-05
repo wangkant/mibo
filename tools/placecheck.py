@@ -83,7 +83,7 @@ def walk(d, results: dict) -> None:
     d.check("the front page opened in the pane", front, pane.tabs())
 
     # 1. Out of sight: the tab in front, the page the person reads and what the bar shows stay as they were.
-    aside = pane.place_page(SITE + "/list.html", False)["id"]
+    aside = pane.place_page(SITE + "/list.html")["id"]
     until(lambda: pane.address(aside).endswith("/list.html"))
     time.sleep(1.0)
     tabs = pane.tabs()
