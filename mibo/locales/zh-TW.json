@@ -138,8 +138,6 @@
       "out": "外出中 · {where}",
       "outSomewhere": "外出中",
       "answering": "正在回覆",
-      "asleep": "休息中",
-      "asleepUntil": "休息至 {time}",
       "back": "已返回 · 帶回 {count} 項內容",
       "home": "在家"
     },

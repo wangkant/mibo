@@ -138,8 +138,6 @@
       "out": "外出中 · {where}",
       "outSomewhere": "外出中",
       "answering": "返信中",
-      "asleep": "休憩中",
-      "asleepUntil": "{time} まで休憩中",
       "back": "帰宅 · {count} 件のおすすめを持ち帰りました",
       "home": "在宅中"
     },

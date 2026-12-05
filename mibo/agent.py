@@ -229,8 +229,15 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
         uid = channels.dm_user(conv)
         if entry.get("dm"):
             self.dm_history.setdefault(uid, list(entry["dm"]))
-        if entry.get("unanswered"):
-            self._dm_unanswered.setdefault(uid, list(entry["unanswered"]))
+        waiting, turns = list(entry.get("unanswered") or []), list(entry.get("dm") or [])
+        theirs = [row for row in turns if row.get("role") == "user"]
+        # Versions up to 0.4.2 could save words after they were answered: the last turn is the character's and their
+        # last turn is those words.
+        if waiting and turns and turns[-1].get("role") == "assistant" and theirs and \
+                theirs[-1].get("content") == "\n".join(waiting):
+            waiting = []
+        if waiting:
+            self._dm_unanswered.setdefault(uid, waiting)
         if not self.last_dm_activity_at.get(uid):
             self.last_dm_activity_at[uid] = entry.get("last_at") or 0.0
 

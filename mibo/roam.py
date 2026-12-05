@@ -20,7 +20,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
@@ -46,10 +46,7 @@ from .textproc import (
     _UNTRUSTED_INPUT_RULES,
     _WEB_DESC_CLOSE,
     _WEB_DESC_OPEN,
-    SLEEP_HOUR_END,
-    SLEEP_HOUR_START,
     _clean_prompt_source,
-    _env_tz_offset,
     _fence_user_data,
     salvage_json_object,
     strip_json_fences,
@@ -62,7 +59,7 @@ from .web.read import Found
 logger = logging.getLogger("mibo.roam")
 
 # What stops a walk; walks switched off (the settings tool's walks/walks-on) are WALKS_OFF.
-OUT, ASLEEP, LIMIT, WALKS_OFF, NO_MODEL = "out", "asleep", "limit", "walks_off", "no_model"
+OUT, LIMIT, WALKS_OFF, NO_MODEL = "out", "limit", "walks_off", "no_model"
 # What a host of a platform the person chose adds to its place in a walk's order.
 CHOSEN = 1.5
 
@@ -176,9 +173,6 @@ class Roam:
             return NO_MODEL
         return ""
 
-    def _asleep(self, now: float) -> bool:
-        return asleep(now, _env_tz_offset())
-
     def _walks_today(self, now: float) -> int:
         outing = self.library.outing()
         return outing.today if outing.day == time.strftime("%Y-%m-%d", time.localtime(now)) else 0
@@ -193,8 +187,6 @@ class Roam:
             return WALKS_OFF
         if self._walking or self.library.outing().state == "out":
             return OUT
-        if not wonder and self._asleep(now):
-            return ASLEEP
         if self._walks_today(now) >= self.settings.roam_walks_a_day + (WONDER_EXTRA if wonder else 0):
             return LIMIT
         return ""
@@ -629,13 +621,6 @@ class Choice(NamedTuple):
     fits: bool
     love: int = -1
     tags: tuple = ()
-
-
-def asleep(now: float, offset_hours: float) -> bool:
-    hour = datetime.fromtimestamp(now, timezone(timedelta(hours=offset_hours))).hour
-    if SLEEP_HOUR_START <= SLEEP_HOUR_END:
-        return SLEEP_HOUR_START <= hour < SLEEP_HOUR_END
-    return hour >= SLEEP_HOUR_START or hour < SLEEP_HOUR_END
 
 
 def knowing(runtime: Path, now: float) -> str:

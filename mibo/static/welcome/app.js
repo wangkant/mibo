@@ -327,16 +327,11 @@
     const where = String(now.where || "").trim();
     if (now.state === "out") return where ? words.out.replace("{where}", where) : words.outSomewhere;
     if (now.state === "answering") return words.answering;
-    if (now.state === "asleep") {
-      const until = Number(now.until) ? new Date(Number(now.until) * 1000) : null;
-      const time = until?.toLocaleTimeString(paI18n.locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-      return time ? words.asleepUntil.replace("{time}", time) : words.asleep;
-    }
     if (now.state === "back") return Number(now.count) ? paI18n.t("app.now.back", { count: Number(now.count) }) : words.home;
     return words.home;
   }
-  // The dot on its face: about (green), asleep (grey), or none while it is not known.
-  const liveState = () => (!now ? "off" : now.state === "asleep" ? "asleep" : "on");
+  // The dot on its face: about (green), or none while it is not known.
+  const liveState = () => (now ? "on" : "off");
 
   async function loadChats() {
     const told = new Map(agents.map((agent) => [agent.chat, JSON.stringify([agent.name, agent.task])]));

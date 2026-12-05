@@ -7,8 +7,8 @@
 // It moves by its motion engine below: named actions, each a short clip of
 // Web Animations that starts and ends in the rest pose, played when something
 // happens and, now and then, on its own. At rest nothing animates: a blink is
-// a timer that changes the eyes for a tenth of a second, and asleep it is
-// stepped a few times a minute. Hushed or hidden, nothing runs at all.
+// a timer that changes the eyes for a tenth of a second. Hushed or hidden,
+// nothing runs at all.
 //
 // Mibo is drawn in parts that move each on its own. The painted characters
 // are poses cut from paintings, swapped (cut, or faded where two differ only
@@ -84,9 +84,8 @@ let activityDone = null;
 let snoozed = 0;
 // The things it has brought a card for since it started.
 const told = new Set();
-const asleep = () => pet.dataset.state === "asleep";
 const resting = () =>
-  hushed || pose !== "standing" || dragging || ["asleep", "out"].includes(pet.dataset.state) || card.open || Boolean(activity) ||
+  hushed || pose !== "standing" || dragging || pet.dataset.state === "out" || card.open || Boolean(activity) ||
   Boolean(window.petUx?.busy());
 
 // ---- the motion engine. The figure's parts as they are drawn: Mibo has
@@ -189,7 +188,7 @@ function setFace(name, fade = 0) {
   if (rig?.kind === "painted") setPose(rig.pose, fade);
   else if (rig) rig.face.dataset.face = name;
 }
-const restFace = () => (asleep() ? "sleep" : pet.dataset.state === "answering" ? "think" : "open");
+const restFace = () => (pet.dataset.state === "answering" ? "think" : "open");
 // Back at rest: the face it has at rest, its eyes ahead, a painted figure in its rest pose.
 function rested(fade = 0) {
   if (rig?.kind === "painted") rig.pose = restPose();

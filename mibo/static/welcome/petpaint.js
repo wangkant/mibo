@@ -71,7 +71,7 @@ const has = (name) => Boolean(rig?.layout?.frames[name]);
 // The first of these poses it has, else its rest.
 const either = (...names) => names.find(has) || "rest";
 const restPose = () =>
-  pose === "peek" || pose === "returning" || "edge" in pet.dataset ? either("peek") : asleep() ? either("asleep", "doze") : "rest";
+  pose === "peek" || pose === "returning" || "edge" in pet.dataset ? either("peek") : "rest";
 
 // A pose on a canvas: put together at the packed picture's size, a face over
 // the pose under it, and drawn down to the canvas.
@@ -311,30 +311,6 @@ const PAINTED = {
   async cheer(c) {
     await bound(c, 14, 860);
     if (c.alive()) await bound(c, 4, 640);
-  },
-  async startle(c) {
-    c.show(either("surprised"));
-    await c.go("root", [R, [0, -8], R], 460, { at: [0, 0.4, 1], ease: [OUT, IN] });
-    await c.wait(500);
-    c.show("rest", 140);
-    await c.wait(160);
-  },
-  async wake(c) {
-    c.show(either("surprised"));
-    await c.go("body", [R, [0, -2, 0, 0.97, 1.04], R], 700, { at: [0, 0.3, 1], ease: OUT });
-    await c.wait(300);
-    c.show("rest", 160);
-    await c.wait(400);
-    c.face("shut");
-    await c.wait(BLINK_SHUT);
-    c.face("open");
-  },
-  // Nodding off: drowsy, its head going down twice, sinking, and asleep.
-  async dozeOff(c) {
-    c.show(either("doze"), 700);
-    await c.go("body", [R, [0, 1, 2], [0, 0.3, 0.5], [0, 1.5, 3], [0, 3, 1, 1.03, 0.94]], 3400, { at: [0, 0.28, 0.4, 0.75, 1], ease: [IN, OUT, IN, SOFT] });
-    c.show(either("asleep", "doze"), 600);
-    await c.go("body", [[0, 1, 0, 1.02, 0.97], R], 500, { ease: OUT });
   },
   async yawn(c) {
     c.show(either("doze"), 400);

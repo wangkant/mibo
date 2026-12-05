@@ -143,8 +143,6 @@
       "out": "Out looking around {where}",
       "outSomewhere": "Out looking around",
       "answering": "Replying to a message",
-      "asleep": "Asleep",
-      "asleepUntil": "Asleep until {time}",
       "back": "Just back with {count} finds",
       "home": "At home"
     },

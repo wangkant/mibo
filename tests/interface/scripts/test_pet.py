@@ -21,7 +21,7 @@ from mibo.panels.feedpage import Feed
 
 pytestmark = pytest.mark.browser
 
-# Midday where the character lives, so it is awake.
+# Midday where the character lives.
 NOON = datetime(2026, 11, 20, 12, tzinfo=timezone.utc).timestamp()
 # A 1 px picture, as a cover kept in the library.
 COVER = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==")

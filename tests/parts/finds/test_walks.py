@@ -208,8 +208,8 @@ def test_what_holds_a_walk_with_a_fake_clock(tmp_path, monkeypatch):
     assert walker._held(NOON) == "out"
     walker.library.returned(2, ["Bilibili"], now=NOON + 600)
     assert walker._held(NOON + 2401) == "" and not walker._due(NOON + 2401)
-    # Asleep at 03:00 on the persona's clock.
-    assert walker._held(datetime(2026, 11, 18, 3, 0, tzinfo=timezone.utc).timestamp()) == "asleep"
+    # The night holds no walk: 03:00 is like any hour.
+    assert walker._held(datetime(2026, 11, 18, 3, 0, tzinfo=timezone.utc).timestamp()) == ""
     for _ in range(2):
         walker.library.left("YouTube", now=NOON + 3000)
         walker.library.returned(0, now=NOON + 3600)

@@ -4,16 +4,21 @@ versions: when one cannot be built the turn is answered without it, as it is wit
 where it failed. A fault anywhere else in the turn leaves the message unanswered with a line of its own, which
 names the app; the line that names the key, the balance and the network is for a model that did not answer. Once the
 turn has made calls, a failed answer is asked for once more from what was done, and failing that the turn is kept
-with what was done (a scheduled run's failure is left to its own retry); a message sent again is read once, and a
-step after a kept reply that fails leaves the reply."""
+with what was done (a scheduled run's failure is left to its own retry); a message sent again is read once, words
+that waited and were then answered do not come back after a restart, and a step after a kept reply that fails leaves
+the reply."""
 from __future__ import annotations
 
 import json
+import os
 import time
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
+from harness.app import App
 from harness.model import call, fail, say
+from harness.turn import run_turn
 
 from mibo import i18n, loop, pastchats, schedule_tool, today, turnctx
 from mibo.memory import Memory
@@ -154,6 +159,24 @@ def test_a_message_sent_again_reaches_the_model_once(app):
     assert _said(body).count("Book a table for two") == 1
 
 
+def test_words_that_waited_and_were_answered_do_not_come_back_after_a_restart(app, model):
+    app.model.script(fail(500))
+    assert _failure(app, "Book a table for two")[0] == 502
+    app.model.script(say("Booked."))
+    answer = app.post("/api/chat", {"text": "For eight tonight", "chat": "main", "attachments": []}, timeout=300)
+    assert answer.json()["reply"] == "Booked."
+    app.close()
+    (kept,) = app.home.rglob("recent.json")
+    assert not any(entry.get("unanswered") for entry in json.loads(kept.read_text(encoding="utf-8"))["convs"].values())
+    again = App(Path(os.environ["AGENT_HOME"]), model, LLM_MAX_RETRIES="0").open()
+    try:
+        done = run_turn(again, "Thanks", say("Enjoy."))
+        newest = done.asked()[0]["messages"][-1]["content"]
+        assert "Thanks" in json.dumps(newest) and "Book a table" not in json.dumps(newest)
+    finally:
+        again.close()
+
+
 def test_a_step_after_the_reply_that_fails_leaves_the_reply_said_and_kept(turn, app, monkeypatch, caplog):
     def broken(*args, **kwargs):
         raise OSError("disk full")
@@ -166,7 +189,7 @@ def test_a_step_after_the_reply_that_fails_leaves_the_reply_said_and_kept(turn, 
     assert not app.get("/api/chat/history").json()["messages"][-2].get("failed")
 
 
-def test_a_follow_up_that_failed_is_tried_once_more_that_day_and_one_that_was_asked_is_not(monkeypatch):
+def test_a_follow_up_that_failed_is_tried_once_more_that_day_and_one_that_was_asked_is_not():
     import asyncio as aio
     from collections import defaultdict
     from datetime import timezone
@@ -174,9 +197,6 @@ def test_a_follow_up_that_failed_is_tried_once_more_that_day_and_one_that_was_as
 
     from mibo import followup
     from mibo.decision import SEND
-    from mibo.textproc import TextProcessing
-
-    monkeypatch.setattr(TextProcessing, "_is_sleep_hour", staticmethod(lambda: False))
     asked: list[str] = []
     answers = [RuntimeError("down"), RuntimeError("down"), "How did the interview go?"]
 

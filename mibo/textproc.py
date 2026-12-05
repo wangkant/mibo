@@ -309,12 +309,6 @@ def salvage_json_object(raw: str) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-# The character's night, on its own clock: it is shown asleep, and asks after no plan then.
-SLEEP_HOUR_START = 2          # 02:00 (inclusive)
-
-SLEEP_HOUR_END = 7            # 07:00 (exclusive)
-
-
 def _local_tz_offset() -> float:
     """This machine's current UTC offset in hours, daylight saving included."""
     offset = datetime.now().astimezone().utcoffset()
@@ -402,15 +396,6 @@ class TextProcessing:
     def _sanitize_reply(text: str) -> str:
         """A reply as it is sent: the model's words whole, without the characters of `_UNSEEN_RE`."""
         return _UNSEEN_RE.sub("", text.replace("\r\n", "\n").replace("\r", "\n")).strip()
-
-    @staticmethod
-    def _is_sleep_hour() -> bool:
-        """True inside the sleep window, on the persona's clock
-        (PERSONA_TZ_OFFSET_HOURS), not the server's."""
-        h = datetime.now(timezone(timedelta(hours=_env_tz_offset()))).hour
-        if SLEEP_HOUR_START <= SLEEP_HOUR_END:
-            return SLEEP_HOUR_START <= h < SLEEP_HOUR_END
-        return h >= SLEEP_HOUR_START or h < SLEEP_HOUR_END
 
     @staticmethod
     def _current_time_str() -> str:

@@ -143,8 +143,6 @@
       "out": "De paseo · {where}",
       "outSomewhere": "De paseo",
       "answering": "Respondiendo",
-      "asleep": "Descansando",
-      "asleepUntil": "Descansando hasta las {time}",
       "back": "De vuelta · trae {count} recomendaciones",
       "home": "En casa"
     },

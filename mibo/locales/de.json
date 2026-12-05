@@ -143,8 +143,6 @@
       "out": "Unterwegs · {where}",
       "outSomewhere": "Unterwegs",
       "answering": "Antwortet",
-      "asleep": "Ruht",
-      "asleepUntil": "Ruht bis {time}",
       "back": "Zurück · bringt {count} Empfehlungen mit",
       "home": "Zu Hause"
     },

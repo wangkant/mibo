@@ -147,6 +147,15 @@ def _answered_from_work(lookups: ChatLookups) -> bool:
     return bool(lookups.trace or lookups.activity) and not run_of()
 
 
+def _step_line(step: dict) -> str:
+    """One step of a turn as later turns read it: the tool and what it did, then how it ended where that was not
+    done (its status: refused, not passed, declined, stopped, an error) or a command's exit code where it was not 0."""
+    status, code = step.get("status"), str(step.get("code") or "0")
+    end = (f" [not done: {status}]" if status and status not in ("done", "ok")
+           else f" [exit code {code}]" if code != "0" else "")
+    return f"{step['tool']} {step.get('told') or step.get('what') or ''}".strip()[:160 - len(end)] + end
+
+
 def _after_reply(what: str, step, none=None):
     """One step of what follows a committed reply (the person's store, the memory, the gauge): its failure is
     logged with its traceback and the reply still stands, as it was said and kept."""
@@ -586,6 +595,7 @@ class DirectMessages:
                     said = []
                     if not run_of():
                         self._dm_unanswered.pop(user_id, None)
+                        self._recent_dirty.add(pkey)
                     return
             except Exception as e:
                 # With where it failed, and whose failure it is: the app's own is not written as the model's.
@@ -641,12 +651,14 @@ class DirectMessages:
                                         "t": time.time(), "seq": self._next_seq(pkey)})
                 if lookups.trace:
                     # What it did on the way, short: the next turns read it (prompt._recent_steps), in the model's
-                    # words where the page's differ (`told`, shell/tool.py).
-                    history[-1]["steps"] = [f"{s['tool']} {s.get('told') or s.get('what') or ''}".strip()[:160]
-                                            for s in lookups.trace[-12:]]
-                self._commit_dm_history(user_id, pkey, history)
+                    # words where the page's differ (`told`, shell/tool.py), with how each ended where it was not
+                    # done: a step refused or not run is never read back later as done.
+                    history[-1]["steps"] = [_step_line(s) for s in lookups.trace[-12:]]
+                # Their words are answered before the chat is written: the commit may flush recent.json at once, and
+                # words still waiting there would come back with their next message after a restart.
                 if not run_of():
                     self._dm_unanswered.pop(user_id, None)
+                self._commit_dm_history(user_id, pkey, history)
                 committed = True
                 # From here the reply stands: a step that fails is logged, and the reply is still said.
                 private = channels.private_chat(pkey)

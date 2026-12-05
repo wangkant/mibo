@@ -4,7 +4,7 @@
 // it; over it, it notices; a quick rub back and forth tickles it; and left
 // there a while, its small actions come up beside its head and it does
 // something for the person. All of it only as the pointer moves: nothing at rest.
-const watching = () => rig && rig.kind !== "whole" && !scene && !carry && !asleep() && !dragging && ["standing", "peek"].includes(pose);
+const watching = () => rig && rig.kind !== "whole" && !scene && !carry && !dragging && ["standing", "peek"].includes(pose);
 function lookToward(x, y, across, down) {
   if (rig.kind === "painted") return glance(x - BOX[0] / 2);
   const facing = pet.classList.contains("left") ? -1 : 1;
@@ -51,14 +51,14 @@ pet.addEventListener("pointerenter", (event) => {
   hoverTimers = [
     setTimeout(showQuick, 700),
     setTimeout(() => {
-      if (hovering && !press && !scene && pose === "standing" && !asleep() && !card.open)
+      if (hovering && !press && !scene && pose === "standing" && !card.open)
         play((lastHover = fresh({ tiltHead: 2, wave: 2, wink: 1, antennaWobble: 1 }, lastHover)));
     }, 2600),
   ];
 });
 pet.addEventListener("pointermove", (event) => {
   if (press || dragging || !hovering) return;
-  if (tickled(event) && pose === "standing" && !asleep() && !carry) play("giggle");
+  if (tickled(event) && pose === "standing" && !carry) play("giggle");
 });
 pet.addEventListener("pointerleave", () => {
   hovering = false;
@@ -120,7 +120,7 @@ function labelQuick() {
 // away (window.py): a wave. Do not disturb: headphones on. Busy in a chat
 // (window.py, as the chat says): thinking, searching or reading until the turn is over.
 function petBack() {
-  if (pose !== "standing" || hushed || asleep() || scene || carry || !timers) return;
+  if (pose !== "standing" || hushed || scene || carry || !timers) return;
   play("wave");
 }
 let quietTimer = 0;
@@ -146,7 +146,7 @@ function petActivity(kind) {
   busyAgain();
 }
 function busyAgain() {
-  if (activity && pose === "standing" && !hushed && !carry && !asleep()) play("busy", activity, activityDone);
+  if (activity && pose === "standing" && !hushed && !carry) play("busy", activity, activityDone);
 }
 
 // On the ground it hands the window over; peeking, it brings the window to the front.

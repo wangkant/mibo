@@ -12,26 +12,24 @@ const RISE_MS = 520;
 const PEEK_ROOM = 10;
 const UNDER_EYES = 6;
 // Room beside the figure at rest for a wave and a sway, and below it for a
-// squash; and from where to where across the dots and the z's go.
+// squash; and from where to where across the dots go.
 const ROOM_SIDE = 20;
 const ROOM_BOTTOM = 4;
 const OVERLAY = [100, 146];
-// Its life at rest: a small action this long after the last (ms), a blink
-// this often and this long, and asleep, a breath and a z this often.
+// Its life at rest: a small action this long after the last (ms), and a
+// blink this often and this long.
 const IDLE_MS = [15000, 45000];
 const BLINK_MS = [2600, 6800];
 const BLINK_SHUT = 100;
-const SLEEP_STEP_MS = 20000;
 
-// ---- its life at rest: a blink now and then, a small action at long gaps,
-// and asleep, a breath and a z a few times a minute. Timers only.
+// ---- its life at rest: a blink now and then, and a small action at long
+// gaps. Timers only.
 let blinkTimer = 0;
 let idleTimer = 0;
-let sleepTimer = 0;
 const lively = () => Boolean(timers) && rig && !["leaving", "returning"].includes(pose);
 function blinkLater() {
   clearTimeout(blinkTimer);
-  if (!lively() || asleep()) return;
+  if (!lively()) return;
   blinkTimer = setTimeout(() => {
     if (!scene && face === "open" && !dragging) {
       setFace("shut");
@@ -46,7 +44,7 @@ function idleLater() {
   idleTimer = setTimeout(idle, between(...IDLE_MS));
 }
 async function idle() {
-  if (!scene && !press && !opening && !hushed && !asleep()) {
+  if (!scene && !press && !opening && !hushed) {
     if (pose === "peek") await play(pick(IDLE.peek));
     else if (!resting() && !("off" in pet.dataset)) {
       const name = idlePick();
@@ -70,26 +68,12 @@ function idlePick() {
   if (rig.kind !== "whole" && (hour >= 23 || hour < 5)) Object.assign(weights, { yawn: 16, hop: 1, trot: 1, wave: 1 });
   return (lastIdle = fresh(weights, lastIdle));
 }
-function sleepLater() {
-  clearTimeout(sleepTimer);
-  if (!lively() || !asleep()) {
-    pet.classList.remove("breath");
-    delete pet.dataset.z;
-    return;
-  }
-  sleepTimer = setTimeout(() => {
-    pet.classList.toggle("breath");
-    pet.dataset.z = String(((Number(pet.dataset.z) || 0) + 1) % 4);
-    sleepLater();
-  }, SLEEP_STEP_MS);
-}
 function liveOn() {
   blinkLater();
   idleLater();
-  sleepLater();
 }
 function liveOff() {
-  [blinkTimer, idleTimer, sleepTimer].forEach(clearTimeout);
+  [blinkTimer, idleTimer].forEach(clearTimeout);
   still();
 }
 
@@ -153,8 +137,8 @@ function petQuiet(on) {
 }
 document.addEventListener("visibilitychange", settle);
 
-// ---- what the character is doing, as the service tells it: falling asleep
-// and waking are acted out.
+// ---- what the character is doing, as the service tells it: leaving for a
+// walk and coming back are acted out.
 async function loadHome() {
   let state = "home";
   try {
@@ -179,11 +163,6 @@ async function loadHome() {
   else if (was === "out") actor.style.transform = actor.style.opacity = "";
   pet.dataset.state = state;
   if (back) play("back");
-  else if (state === "asleep") {
-    if (pose === "standing" && !hushed) await play("dozeOff");
-  } else if (was === "asleep" && pose === "standing" && !hushed) {
-    play("wake");
-  }
   if (!scene) rested(400);
   liveOn();
 }
@@ -256,7 +235,7 @@ async function showFigure() {
     pet.style.setProperty("--peek-top", `${-top - PAD[1]}px`);
     // Its window shows anything, and takes the pointer, only round the figure:
     // the same on both sides, as facing left mirrors it, and from the box's
-    // top, where the dots and the z's are and where it hops to.
+    // top, where the dots are and where it hops to.
     const side = Math.max(0, Math.floor(Math.min(shape.left, BOX[0] - shape.right)) - ROOM_SIDE);
     window.pywebview.api.measured(line - top, [
       Math.min(side, OVERLAY[0]) + PAD[0],

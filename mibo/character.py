@@ -244,12 +244,11 @@ class Character:
     # ---- its day --------------------------------------------------------------
 
     def now(self) -> dict:
-        """What it is doing now: out, back, answering, asleep or at home."""
-        from .textproc import _env_tz_offset
+        """What it is doing now: out, back, answering or at home."""
         at = life.clock()
         src = (life.Sources.of_agent(self.agent, self._runtime()) if self.agent is not None
                else life.Sources.from_files(self._runtime()))
-        return life.home(src, answering=self.busy(), sleep_until=life.asleep_until(at, _env_tz_offset()), now=at)
+        return life.home(src, answering=self.busy(), now=at)
 
     def mark(self, ident: str, action: str, kept: bool = True) -> bool | None:
         """Keep, dismiss or mark told one thing it saw; whether it is kept now, None when it is gone."""

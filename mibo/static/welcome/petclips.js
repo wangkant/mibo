@@ -563,36 +563,6 @@ const CLIPS = {
       arms(c, [R, [0, 0, -6], [0, 0, -6], R], [R, [0, 0, 6], [0, 0, 6], R], 2500, { at, delay: 360 }),
     ]);
   },
-  // Woken with a start: a jolt up off its feet, arms out, and down again.
-  async startle(c) {
-    c.face("round");
-    await jump(c, 12, 60, 640);
-    if (c.alive()) await c.wait(300);
-  },
-  // Nodding off: heavy eyes, the head drops twice, and they close.
-  async dozeOff(c) {
-    c.face("sleepy");
-    c.look(0, 2);
-    const at = [0, 0.3, 0.42, 0.8, 1];
-    await Promise.all([
-      c.go("body", [R, [0, 1, 3], [0, 0.2, 0.5], [0, 1.5, 5], R], 3600, { at, ease: [IN, OUT, IN, SOFT] }),
-      c.go("antenna", [R, [0, 0, -10], [0, 0, -4], [0, 0, -16], R], 3700, { at, delay: 150 }),
-      c.wait(2600).then(() => c.face("sleep")),
-    ]);
-  },
-  async wake(c) {
-    c.face("round");
-    await c.wait(260);
-    c.face("shut");
-    await c.wait(BLINK_SHUT);
-    c.face("open");
-    const arm = [R, [0, 0, 70], [0, 0, -6], R];
-    await Promise.all([
-      c.go("body", [R, [0, -2, 0, 0.96, 1.06], [0, 0.4, 0, 1.01, 0.99], R], 900, { at: [0, 0.3, 0.7, 1], ease: OUT }),
-      arms(c, arm, mirror(arm), 950, { at: [0, 0.32, 0.75, 1], delay: 80 }),
-      boing(c, 12, 300),
-    ]);
-  },
   // Over the app window: it ducks behind the edge and comes up for another look.
   async peekDuck(c) {
     c.wait(1000).then(() => c.look(-5, 3));

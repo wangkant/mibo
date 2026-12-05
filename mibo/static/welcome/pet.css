@@ -100,14 +100,9 @@ body.card-right .pet {
 .overlay {
   pointer-events: none;
 }
-.dots,
-.zz {
+.dots {
   display: none;
   fill: var(--pet-dots);
-}
-.zz text {
-  font: 700 15px system-ui, sans-serif;
-  visibility: hidden;
 }
 
 /* ---- out of sight below the window's bottom, and back up with a little overshoot */
@@ -185,11 +180,10 @@ body.card-right .pet {
 [data-rig="mibo"] .visor {
   transition: transform 0.16s ease-out;
 }
-/* Its eyes: open, else the one each face shows: shut, happy arcs, asleep,
+/* Its eyes: open, else the one each face shows: shut, happy arcs,
    round (surprised) or half-lidded (sleepy); winking and thinking change one. */
 [data-face="shut"] .e-open,
 [data-face="happy"] .e-open,
-[data-face="sleep"] .e-open,
 [data-face="round"] .e-open,
 [data-face="sleepy"] .e-open,
 [data-face="wink"] .eye.right .e-open,
@@ -198,17 +192,11 @@ body.card-right .pet {
 }
 [data-face="shut"] .e-shut,
 [data-face="happy"] .e-happy,
-[data-face="sleep"] .e-sleep,
 [data-face="round"] .e-round,
 [data-face="sleepy"] .e-half,
 [data-face="wink"] .eye.right .e-happy,
 [data-face="think"] .eye.right .e-half {
   display: inline;
-}
-/* Asleep, between two breaths (pet.js steps it a few times a minute). */
-.pet.breath [data-rig="mibo"] .body,
-.pet.breath .sheet-body {
-  transform: scale(1.014, 0.988);
 }
 
 /* ---- a painted figure: its poses drawn on the lower canvas, and one that
@@ -250,18 +238,9 @@ body.card-right .pet {
   visibility: hidden;
 }
 
-/* ---- what the character is doing: the dots while it answers, and the z's
-   while it sleeps, each shown as far as pet.js has stepped them */
+/* ---- what the character is doing: the dots while it answers */
 .pet[data-state="answering"] .dots {
   display: inline;
-}
-.pet[data-state="asleep"] .zz {
-  display: inline;
-}
-.pet[data-z="1"] .zz text:nth-child(1),
-.pet[data-z="2"] .zz text:nth-child(-n + 2),
-.pet[data-z="3"] .zz text {
-  visibility: visible;
 }
 .pet[data-state="out"] .figure-box {
   visibility: hidden;
@@ -455,7 +434,6 @@ body.card-right .pet {
 [data-rig="mibo"][data-face="look"] .e-open,
 [data-rig="mibo"][data-face="shut"] .e-shut,
 [data-rig="mibo"][data-face="happy"] .e-happy,
-[data-rig="mibo"][data-face="sleep"] .e-sleep,
 [data-rig="mibo"][data-face="round"] .e-round,
 [data-rig="mibo"][data-face="sleepy"] .e-half,
 [data-rig="mibo"][data-face="wink"] .eye.left .e-open,

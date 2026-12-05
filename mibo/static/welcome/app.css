@@ -1045,9 +1045,6 @@ body.starting .side {
 .who.active .who-live {
   box-shadow: 0 0 0 2px var(--pa-surface);
 }
-.who-live[data-state="asleep"] {
-  background: var(--pa-n400);
-}
 .who-live[data-state="off"] {
   display: none;
 }

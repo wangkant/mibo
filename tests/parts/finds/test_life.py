@@ -1,7 +1,6 @@
 """The character's life: what it does now, and the finds it keeps."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 
 import pytest
 from harness.clock import Clock
@@ -22,8 +21,6 @@ def clock_at_now(monkeypatch):
 def test_the_now_line_follows_what_is_true(tmp_path):
     library = Library(tmp_path)
     assert life.now_state(library, NOW)["state"] == "home"
-    asleep = life.now_state(library, NOW, sleep_until=NOW + 3600)
-    assert (asleep["state"], asleep["until"]) == ("asleep", NOW + 3600)
     assert life.now_state(library, NOW, answering=True)["state"] == "answering"
     library.left("Bilibili", now=NOW - 100)
     out = life.now_state(library, NOW, answering=True)
@@ -34,14 +31,6 @@ def test_the_now_line_follows_what_is_true(tmp_path):
     assert life.now_state(library, NOW + life.BACK_S)["state"] == "home", "back lasts ten minutes"
     library.returned(0, now=NOW)
     assert life.now_state(library, NOW + 1)["state"] == "home", "a walk with nothing is not news"
-
-
-def test_sleep_hours_are_on_the_persona_clock_and_end_at_seven():
-    zone = timezone(timedelta(hours=8))
-    at_three = datetime(2027, 3, 1, 3, 30, tzinfo=zone).timestamp()
-    assert life.asleep_until(at_three, 8) == int(datetime(2027, 3, 1, 7, 0, tzinfo=zone).timestamp())
-    assert life.asleep_until(datetime(2027, 3, 1, 12, 0, tzinfo=zone).timestamp(), 8) is None
-    assert life.asleep_until(at_three, 0) is None, "the same moment is 19:30 in UTC"
 
 
 def test_keeping_a_find_and_taking_it_back(tmp_path):

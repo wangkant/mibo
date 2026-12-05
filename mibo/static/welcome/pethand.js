@@ -15,7 +15,6 @@ function pat(at) {
   hideQuick();
   if (pose === "peek") return play("duck");
   if (pose !== "standing") return;
-  if (asleep()) return play("startle");
   const now = performance.now();
   pats = [...pats.filter((t) => now - t < PATS_MS), now];
   if (pats.length >= 5) {

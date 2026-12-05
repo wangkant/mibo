@@ -1,5 +1,6 @@
 """The chat's context in the model's window (context design, stage S5): the turn context, filled memory first, then
-the day, the finds and the steps of the latest replies, never takes more than its share C, at a small window or a
+the day, the finds and the steps of the latest replies (a step not done read back as not done), never takes more
+than its share C, at a small window or a
 large one; a model whose window cannot hold the chat's system prompt and tools even at their smallest
 (tests/layers/chat/test_setup_fits.py) is refused before any request, with its own error; the chat's gauge is the last request's prompt tokens over the input limit; “Summarize now” makes the older
 turns one checkpoint now, and “Clear context” leaves the model none of the earlier turns while the page and the memory keep
@@ -25,6 +26,7 @@ from mibo import catalog, context, memtool, pastchats, person, personview, promp
 from mibo.dm import chat_key
 from mibo.library import Item, Library
 from mibo.prompt import _CHECKPOINT_OPEN, _LAST_SAID_HEAD, _TURN_CONTEXT_OPEN
+from mibo.shell.grants import Grants
 from mibo.textproc import _USER_DATA_CLOSE, _USER_DATA_OPEN
 
 # Things the person told it, each a line of the memory block.
@@ -405,3 +407,17 @@ def test_the_day_block_takes_no_more_than_the_tokens_it_is_given_when_its_titles
     assert day.found
     for budget in range(int(day.least) + 20, 3000, 37):
         assert context.text_tokens(day.fill(budget)) <= budget
+
+
+def test_a_step_that_was_not_done_is_read_back_by_later_turns_as_not_done(app, turn, tmp_path):
+    # A delete of a whole granted folder is asked every time, and they say no.
+    place = tmp_path / "files"
+    place.mkdir()
+    (place / "notes.txt").write_text("mine\n", encoding="utf-8")
+    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
+    delete = call("delete_files", paths=[str(place)], folder=str(tmp_path))
+    assert turn("Delete my files folder", delete, say("I left it."), cards="no").status == 200
+    assert (place / "notes.txt").exists()
+    done = turn("Is it gone?", say("No."))
+    steps = _turn_context(done.asked()[0]).partition("[Steps behind")[2].partition("\n\n")[0]
+    assert "[not done: declined]" in steps

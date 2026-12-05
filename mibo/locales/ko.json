@@ -138,8 +138,6 @@
       "out": "외출 중 · {where}",
       "outSomewhere": "외출 중",
       "answering": "답장하는 중",
-      "asleep": "쉬는 중",
-      "asleepUntil": "{time}까지 쉬는 중",
       "back": "돌아옴 · 추천 {count}개를 가져왔습니다",
       "home": "집에 있음"
     },

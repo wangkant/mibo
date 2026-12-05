@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -78,40 +78,22 @@ def owner_notes(src: Sources) -> list[dict]:
 
 # ---------------------------------------------------------------------- now --
 
-def asleep_until(now: float, offset_hours: float) -> int | None:
-    """The waking time when `now` is inside the sleep hours on the persona's clock, else None."""
-    from .textproc import SLEEP_HOUR_END, SLEEP_HOUR_START
-    local = datetime.fromtimestamp(now, timezone(timedelta(hours=offset_hours)))
-    start, end, hour = SLEEP_HOUR_START, SLEEP_HOUR_END, local.hour
-    inside = start <= hour < end if start <= end else (hour >= start or hour < end)
-    if not inside:
-        return None
-    wake = local.replace(hour=end, minute=0, second=0, microsecond=0)
-    if wake <= local:
-        wake += timedelta(days=1)
-    return int(wake.timestamp())
-
-
-def now_state(library: Library, now: float, *, answering: bool = False,
-              sleep_until: int | None = None) -> dict:
+def now_state(library: Library, now: float, *, answering: bool = False) -> dict:
     outing = library.outing()
     if outing.state == "out":
         return {"state": "out", "where": outing.site, "since": int(outing.since), "until": None, "count": 0}
     if answering:
         return {"state": "answering", "where": "", "since": int(now), "until": None, "count": 0}
-    if sleep_until:
-        return {"state": "asleep", "where": "", "since": int(now), "until": int(sleep_until), "count": 0}
     if outing.last_count > 0 and 0 <= now - outing.last_end < BACK_S:
         return {"state": "back", "where": "", "since": int(outing.last_end),
                 "until": int(outing.last_end + BACK_S), "count": int(outing.last_count)}
     return {"state": "home", "where": "", "since": int(outing.last_end or 0), "until": None, "count": 0}
 
 
-def home(src: Sources, *, answering: bool = False, sleep_until=None,
-         now: float | None = None) -> dict:
-    """What the character is doing now: out, answering, asleep, just back, or at home."""
+def home(src: Sources, *, answering: bool = False, now: float | None = None) -> dict:
+    """What the character is doing now: out, answering, just back, or at home."""
     now = clock() if now is None else now
-    return {"now": now_state(src.library, now, answering=answering, sleep_until=sleep_until)}
+    return {"now": now_state(src.library, now, answering=answering)}
 
 
 # --------------------------------------------------------------------- days --

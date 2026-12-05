@@ -3,7 +3,7 @@ what its person is doing.
 
 The lifespan starts `app.state.remarks.loop()`: every EVERY_S it reads what is
 in front (`activity.sense`, on this computer only) and, when `remarks.Pace`
-says a line is due and the character is neither asleep nor out, has the
+says a line is due and the character is not out, has the
 person's model write one (none without a model). The pet is told at once, and
 `GET /api/remark/next` gives it the line once, to say in a bubble; the same
 line goes into the main chat through `workspace.remark`. What is in front comes from quiet's hook (activity.py).
@@ -18,9 +18,7 @@ from datetime import datetime
 from fastapi import Request
 
 from .. import activity, life, profile, quiet, remarks
-from ..config_env import parse_tz_offset
 from ..library import Library
-from ..textproc import default_tz_offset
 
 ERRORS: frozenset[str] = frozenset({"remarks_invalid"})
 # A line the pet has not taken by then is about a moment gone.
@@ -70,13 +68,9 @@ class Remarks:
         line, self.pending = self.pending, None
         return {"remark": line if line and life.clock() - line["at"] <= STALE_S else None}
 
-    def _quiet(self, values: dict, now: float) -> bool:
-        """The character is asleep on its own clock, or out walking."""
-        hours = parse_tz_offset(values.get("PERSONA_TZ_OFFSET_HOURS", ""))
-        if hours is None:
-            # As the character reads it, with the language from the home's settings.
-            hours = default_tz_offset(values.get("AGENT_LANG") or "")
-        return bool(life.asleep_until(now, hours)) or Library(self.ws._runtime()).outing().state == "out"
+    def _quiet(self) -> bool:
+        """The character is out walking."""
+        return Library(self.ws._runtime()).outing().state == "out"
 
     async def step(self, now: float) -> None:
         runtime = self.ws._runtime()
@@ -95,7 +89,7 @@ class Remarks:
         if due is None:
             return
         values = await asyncio.to_thread(self.ws.config)
-        if await asyncio.to_thread(self._quiet, values, now):
+        if await asyncio.to_thread(self._quiet):
             return
         # How the person asked to be treated holds for the pet's lines too.
         manner = await asyncio.to_thread(profile.manner_rule, runtime)

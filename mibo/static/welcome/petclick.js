@@ -26,7 +26,7 @@
   let outAtPress = false;
   pet.addEventListener("pointerdown", () => (outAtPress = out), true);
   window.petClick = (at) => {
-    if (pose !== "standing" || asleep() || petUx.justOut?.()) return pat(at);
+    if (pose !== "standing" || petUx.justOut?.()) return pat(at);
     clearTimeout(clickTimer);
     clickTimer = setTimeout(async () => {
       if (pose !== "standing" || dragging || carry) return;
@@ -123,7 +123,7 @@
   }
   const stroke = { zone: "", x: 0, t: 0, path: 0, sign: 0, back: false, last: 0 };
   pet.addEventListener("pointermove", (event) => {
-    if (press || dragging || carry || pose !== "standing" || asleep() || "edge" in pet.dataset) return;
+    if (press || dragging || carry || pose !== "standing" || "edge" in pet.dataset) return;
     const zone = zoneOf(event.clientY);
     const now = performance.now();
     if (!zone || zone !== stroke.zone || now - stroke.t > STROKE_GAP_MS)

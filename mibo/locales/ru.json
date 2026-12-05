@@ -153,8 +153,6 @@
       "out": "На прогулке · {where}",
       "outSomewhere": "На прогулке",
       "answering": "Отвечает",
-      "asleep": "Отдыхает",
-      "asleepUntil": "Отдыхает до {time}",
       "back": "Вернулся · рекомендаций: {count}",
       "home": "Дома"
     },

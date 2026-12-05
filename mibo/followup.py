@@ -9,7 +9,6 @@ from datetime import date, datetime
 
 from .decision import SEND
 from .dm import chat_key
-from .textproc import TextProcessing
 
 logger = logging.getLogger("agent")
 
@@ -38,10 +37,10 @@ class FollowUp:
 
     async def follow_up(self, now: float, chats: list[str]) -> tuple[str, str] | None:
         """Ask how a plan of the person's went: at most once a day, in the
-        chat of `chats` they used last, never in sleep hours or while they are
+        chat of `chats` they used last, never while they are
         talking. (the chat, the line) once it is in that chat's history, for
         the page to show; None when nothing is asked."""
-        if not self.enabled or not chats or TextProcessing._is_sleep_hour():
+        if not self.enabled or not chats:
             return None
         store = self.person_store
         # Memory paused (memory/memory-on): no plan is brought up.

@@ -12,9 +12,9 @@ from pathlib import Path
 
 from .. import foryou, profile, quiet, situation
 from ..library import Item, Library
-from ..roam import LOW_QUALITY, ROW_FORM, WHY_RULE, Choice, asleep, knowing, manner, page_rows, parse_choice
+from ..roam import LOW_QUALITY, ROW_FORM, WHY_RULE, Choice, knowing, manner, page_rows, parse_choice
 from ..storage import atomic_write_text
-from ..textproc import _UNTRUSTED_INPUT_RULES, default_tz_offset, parse_tz_offset
+from ..textproc import _UNTRUSTED_INPUT_RULES
 
 logger = logging.getLogger("mibo.roam")
 
@@ -107,9 +107,7 @@ async def judge(runtime: Path, home: Path | None = None, now: float | None = Non
     if not foryou.on(runtime / "desktop"):
         return 0
     was = _judged(_calls(runtime))
-    offset = parse_tz_offset(values.get("PERSONA_TZ_OFFSET_HOURS", ""))
     if (_today(was, _day(now)) >= JUDGE_DAY or now - float(was.get("at") or 0) < JUDGE_GAP_S
-            or asleep(now, default_tz_offset() if offset is None else offset)
             or situation.value(runtime, "metered")):
         return 0
     # Ranking the library and reading files is slow work: off the app's loop, which serves the page.

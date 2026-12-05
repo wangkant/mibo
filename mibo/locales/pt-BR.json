@@ -143,8 +143,6 @@
       "out": "Passeando · {where}",
       "outSomewhere": "Passeando",
       "answering": "Respondendo",
-      "asleep": "Descansando",
-      "asleepUntil": "Descansando até {time}",
       "back": "De volta · trouxe {count} recomendações",
       "home": "Em casa"
     },

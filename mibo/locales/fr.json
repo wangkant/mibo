@@ -143,8 +143,6 @@
       "out": "En balade · {where}",
       "outSomewhere": "En balade",
       "answering": "Répond",
-      "asleep": "Au repos",
-      "asleepUntil": "Au repos jusqu'à {time}",
       "back": "De retour · rapporte {count} recommandations",
       "home": "À la maison"
     },
