@@ -2,16 +2,17 @@
 opened out of sight leaves the tab in front as it was, one opened for them to see waits until the app window's
 press on the turn's box brings it up (/api/browser/turn), a look reads a page or a window in one snapshot grammar
 (refs, one part by ref, the controls only, words found, what was left out and why, what the app noticed), the
-places stay listed in the chat's turns while they are open, and a tab that closed under a look or an act is told
-closed, never a fault of the app. Pages are a stand-in site in headless Chromium behind a stand-in pane
-(harness/pane.py); a program's window is a stand-in of the desk's answers, so this runs on any system. The model is
-scripted."""
+places stay listed in the chat's turns while they are open, a first look waits for what the page asks for after it
+loads, and a tab that closed under a look or an act is told closed, never a fault of the app. Pages are a stand-in
+site in headless Chromium behind a stand-in pane (harness/pane.py); a program's window is a stand-in of the desk's
+answers, so this runs on any system. The model is scripted."""
 from __future__ import annotations
 
 import asyncio
 import re
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
@@ -41,6 +42,18 @@ setTimeout(() => {
   }
 }, 150);
 </script>"""
+# A page whose list comes by a request its script makes after it loads, answered a second later: a feed's first
+# screen.
+FEED = """<!doctype html><meta charset="utf-8"><title>Clips</title><h1>Clips</h1><ul id="rows"></ul>
+<script>
+setTimeout(async () => {
+  for (const name of await (await fetch("/items")).json()) {
+    const li = document.createElement("li");
+    li.textContent = name;
+    rows.appendChild(li);
+  }
+}, 300);
+</script>"""
 
 
 # Found before an app of a test points the browser setting elsewhere.
@@ -49,9 +62,14 @@ BROWSER = installed_browser.find_browser()
 
 class Site(BaseHTTPRequestHandler):
     def do_GET(self):
-        raw = (STOCK if self.path.startswith("/stock") else FRONT).encode()
+        kind = "text/html; charset=utf-8"
+        if self.path.startswith("/items"):
+            time.sleep(1.2)
+            raw, kind = b'["Harbour at dawn", "Night market"]', "application/json"
+        else:
+            raw = (STOCK if self.path.startswith("/stock") else FEED if self.path.startswith("/feed") else FRONT).encode()
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
@@ -167,6 +185,12 @@ def test_look_with_no_place_reads_the_page_in_front_and_the_places_stay_listed_n
     second = turn("And now?", say("Still the tide table."))
     sent = " ".join(str(m.get("content")) for m in second.asked()[0]["messages"])
     assert "<open_places>" in sent and f"{ident} · page · Tide tables" in sent
+
+
+def test_a_first_look_waits_for_the_list_a_page_asks_for_after_it_loads(pages):
+    tab = pages.pane.open_tab(f"{pages.url}/feed")
+    found, _ = _look(pages.pane, tab)
+    assert "Harbour at dawn" in found["state"] and "Night market" in found["state"]
 
 
 def test_look_reads_one_part_by_ref_only_the_controls_or_the_lines_with_words(pages):

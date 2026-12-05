@@ -49,6 +49,13 @@ NAMELESS = re.compile(r"^[\W\d_]{0,6}$")
 COUNT = re.compile(r"^\d[\d.,]*\s*[万萬亿億千kKmMbBwW]?\+?$")
 # How long a blank page is given to draw.
 BLANK_S = 8.0
+# A document's first look also waits until no request its content needs has been in flight for NET_QUIET_S, at most
+# NET_MAX_S [browser-use: network idle 0.5 s within at most 5 s of a page load; Playwright's networkidle: no
+# connection for 500 ms].
+NET_QUIET_S, NET_MAX_S = 0.5, 5.0
+# The requests a page's content waits on, by the browser's resource type; pictures, media, fonts, beacons and streams
+# never hold a look [own choice].
+NET_KINDS = frozenset({"Document", "Script", "Stylesheet", "XHR", "Fetch"})
 # Frames the person fills in themselves, beside browsed.secret's sign-in and payment addresses: card fields of the
 # payment services and bot checks, by host or path.
 PERSON_FRAME = re.compile(r"(^|\.)(stripe\.com|stripe\.network|braintreegateway\.com|braintree-api\.com|adyen\.com|"
@@ -252,11 +259,48 @@ class Looking:
             # Which fields are secret is not known: no field of this document shows what it holds.
             doc["secret"] = None
 
+    async def watch_network(self) -> None:
+        """From now on, the page's requests in flight as the browser tells them (DevTools' Network events), once a
+        page: a page whose list comes by a request after it loads (a feed, search results) is read when that has
+        come. A tab without events (a hidden one) is left to the DOM's quiet alone."""
+        if self._net is not None:
+            return
+        net = self._net = {"open": set(), "at": time.monotonic()}
+
+        def sent(params: dict) -> None:
+            if params.get("type") in NET_KINDS:
+                net["open"].add(params.get("requestId"))
+                net["at"] = time.monotonic()
+
+        def ended(params: dict) -> None:
+            if params.get("requestId") in net["open"]:
+                net["open"].discard(params.get("requestId"))
+                net["at"] = time.monotonic()
+        try:
+            await self.tab.events("Network.requestWillBeSent", sent)
+            await self.tab.events("Network.loadingFinished", ended)
+            await self.tab.events("Network.loadingFailed", ended)
+            await self.tab.cdp("Network.enable", {})
+        except Exception:
+            self._net = False
+
+    async def _network_quiet(self) -> None:
+        """Until no request the content waits on has been in flight for NET_QUIET_S, NET_MAX_S at most."""
+        net, began = self._net, time.monotonic()
+        while net and time.monotonic() - began < NET_MAX_S and (
+                net["open"] or time.monotonic() - net["at"] < NET_QUIET_S):
+            await asyncio.sleep(0.1)
+
     async def _loaded(self) -> tuple[dict, list[dict]]:
-        """The page settled and its trees captured; a blank page still drawing (its script comes late) is given
-        BLANK_S once per document. (the probe, the trees)."""
+        """The page settled and its trees captured; at a document's first look, its requests are waited for as well
+        (`_network_quiet`) and a blank page still drawing (its script comes late) is given BLANK_S. (the probe,
+        the trees)."""
         settled = await self.settle()
         probe = settled.get("probe") or await self._evaluate("() => ({url: location.href, title: document.title})")
+        if self._net and self._waited != probe.get("doc"):
+            await self._network_quiet()
+            settled = await self.settle()
+            probe = settled.get("probe") or probe
         frames = await self._capture()
         began = time.monotonic()
         while self._waited != probe.get("doc") and (not any(len(f["nodes"]) > 3 for f in frames) or not await self._evaluate(

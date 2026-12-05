@@ -487,6 +487,7 @@ async def look_at(page: Page, most: int, *, ref: int | None = None, interactive:
     and why, what the app noticed on it (hints from WALL_JS and signin.CHECK_JS, never a verdict), and with
     `picture` the page as it stands. Nothing on the page is pressed and no request of it is held."""
     # What the page's own script draws once it has loaded (a list, a table) is waited for.
+    await page.watch_network()
     await page.settle()
     state = await page.state(min(max(int(most), STATE_MAX), STATE_MOST))
     probe = await page._evaluate("() => ({url: location.href, title: document.title})") or {}

@@ -32,9 +32,12 @@ logger = logging.getLogger("mibo.web")
 # The plain fetch: its time, and how much of a page it takes (a long article's page runs to a few megabytes).
 FETCH_S = 8.0
 FETCH_MAX = 4 * 1024 * 1024
-# The rendered read: all of it, the browser's start included, and a screen scrolled for a list that shows
-# fewer than LIST_ROWS rows.
+# The rendered read: all of it, and a screen scrolled for a list that shows fewer than LIST_ROWS rows.
 RENDER_S = 12.0
+# The visitor browser's start, waited for before the read's own time begins: it closes when idle, and a cold start
+# on a busy computer ate the read's time, so a first read failed and a second one worked [Playwright's launch
+# timeout, 30 s by default].
+START_S = 30.0
 LIST_SCREENS, LIST_ROWS = 1, 15
 # A fetch is thin below SHELL characters of main text (a script's shell gives none or its noscript line; a short
 # Chinese news story runs to 150); a list is lacking with fewer than LIST_LINKS links that carry words.
@@ -266,6 +269,7 @@ async def for_chat(agent: Any, url: str, wants_list: bool = False) -> tuple[str,
     if not why or not usable:
         return kept
     try:
+        await asyncio.wait_for(_warm(roam), START_S)
         seen = await asyncio.wait_for(rendered(roam, url, wants_list), RENDER_S)
     except asyncio.TimeoutError:
         seen = None

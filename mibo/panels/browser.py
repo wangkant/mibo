@@ -197,6 +197,8 @@ class Operating:
             web = browsed.web(await asyncio.to_thread(pane.address, page.tab.tab))
             try:
                 state = await page.tab.evaluate("() => document.readyState")
+                # Its page is there: what it asks for from here on is counted for the first look.
+                await page.watch_network()
             except PageClosed:
                 raise
             except RuntimeError:

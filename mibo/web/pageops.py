@@ -111,6 +111,9 @@ class Page(Looking, Reading, Acting):
         # blank page was waited for on.
         self._world: tuple[Any, int] | None = None
         self._waited: Any = None
+        # The page's requests in flight as the browser tells them (Looking.watch_network); False where the tab gives
+        # no events.
+        self._net: dict | bool | None = None
         # Frames from another site read in the last look: number -> {"session", "url", "owner"}, the owner being
         # its frame element as (session, id) in the document that holds it; each frame's number by its frame id,
         # kept across looks so its ids stay the same.
