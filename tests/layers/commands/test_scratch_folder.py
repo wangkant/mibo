@@ -4,7 +4,6 @@ the size kept, are removed at the start without following a link; and what Pytho
 read from its text, or not told at all when it finds places by asking."""
 from __future__ import annotations
 
-import _winapi
 import os
 import re
 import sys
@@ -65,6 +64,7 @@ def test_prune_removes_folders_left_alone_and_the_oldest_past_the_size_never_fol
         (place / "work.bin").write_bytes(b"x" * size)
         _dated(place, when)
         folders[name] = place
+    import _winapi
     _winapi.CreateJunction(str(outside), str(folders["idle"] / "out"))
     monkeypatch.setattr(scratch, "MOST_BYTES", 1000)
     gone = scratch.prune(later)

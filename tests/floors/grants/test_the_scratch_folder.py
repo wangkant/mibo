@@ -7,7 +7,6 @@ Windows refuses a write through one.
 The steps run for real, under Windows' limits, against stand-in folders in the test's own folder."""
 from __future__ import annotations
 
-import _winapi
 import http.server
 import os
 import re
@@ -113,6 +112,7 @@ def test_a_link_out_of_the_scratch_folder_makes_nothing_inside_it(app, turn, wor
     _, place, _ = read_outside_then(turn, work, python("print(1+1)"))
     assert place
     if second_name == "junction":
+        import _winapi
         _winapi.CreateJunction(str(work), os.path.join(place, "out"))
         target, through = work / "x.txt", os.path.join("out", "x.txt")
     else:

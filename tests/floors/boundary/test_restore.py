@@ -18,7 +18,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from mibo import db, dm, mcp_hub, mcp_tools, runtimes, schedule, spill, standing, updates, welcome
-from mibo.desk import grants as desk_grants
 from mibo.host import launch
 from mibo.panels import desk
 from mibo.shell import grants as shell_grants
@@ -146,8 +145,9 @@ def _on_this_computer(home: Path) -> list[Path]:
     shell = launch.places(home)
     # The pane's own folder (window._make_pane) and its WebView2 profile in it (webview2.make_view).
     pane = desktop / "browser"
+    # desk.json is mibo.desk.grants.DESK_FILE, named here: that module loads Windows' own libraries as it is imported.
     return [desktop / mcp_tools.GRANTS_FILE, desktop / gate.ALLOW_FILE, desktop / shell_grants.SETTINGS_FILE,
-            desktop / desk_grants.DESK_FILE, desktop / standing.FILE, desktop / signin.FILE,
+            desktop / "desk.json", desktop / standing.FILE, desktop / signin.FILE,
             home.joinpath(*guards.RECORD), desktop / netguard.RECORD, pane / "webview" / "Default" / "Cookies",
             pane / "kept.json", shell["data"] / "Cookies", shell["held"] / "report.pdf",
             Checkpoints(home).root / "turn" / "turn.json", updates._state_file(home),
