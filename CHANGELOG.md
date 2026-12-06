@@ -7,6 +7,32 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-05
+
+### Added
+
+- Office files are designed by the model: a deck, document or sheet gets colours, fonts and layouts chosen for its content instead of a filled template, and the file panel draws its slides and pages.
+
+### Changed
+
+- Settings › Language holds the display language only. The languages you read are set by Mibo from what you say and open.
+- Forgetting something Mibo keeps about you is done at once. Only taking the words out of your chats as well is asked first.
+- A reminder or scheduled task you ask for is made without a question. A reminder may come every minute; a task runs every 30 minutes at the shortest. One made after reading a page or a file still waits for your yes.
+- A helper is kept only when you ask for one. Mibo no longer offers to save one.
+- A standing rule such as "don't ask me about this from now on" keeps the questions it answered, so "this" keeps its meaning.
+- A command in a folder not yet allowed is asked about once, for everything it needs there.
+- Replies end on the answer instead of an offer to do more.
+- Mibo no longer rests at night.
+
+### Fixed
+
+- An earlier message is no longer glued onto a later one after a restart.
+- A delete that was not done is no longer claimed as done in the next turn.
+- A page whose list arrives after it loads is read with its list the first time, and a cold browser start no longer makes the first read fail.
+- A file a reply made is no longer opened in its program (PowerPoint, Word); it shows as a card under the reply.
+- A typed answer that names the question's button counts as a yes.
+- A reading command with a parameter Windows PowerShell does not know is read as a read instead of asked about.
+
 ## [0.4.2] - 2026-12-05
 
 ### Added
@@ -496,7 +522,9 @@ First release. Attached below: an installer and a zip that needs no installing f
 - **Walks** need Edge, Chrome or Chromium installed.
 - **Spending** shown from catalogue prices ignores peak-hour and long-context pricing, so it can read low for some services.
 
-[Unreleased]: https://github.com/wangkant/mibo/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/wangkant/mibo/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/wangkant/mibo/compare/v0.4.2...v0.4.3
+[0.4.2]: https://github.com/wangkant/mibo/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/wangkant/mibo/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/wangkant/mibo/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/wangkant/mibo/compare/v0.2.0...v0.3.0
