@@ -197,8 +197,9 @@ def test_a_command_is_on_a_desktop_of_its_own_unless_it_runs_a_program(laid_out,
                        str(folder), tier=tier, home=home)
     seen = dict(line.split(" ", 1) for line in done["out"].splitlines())
     if tier == "program":
-        # A program opened for the person is on their desktop, and the probe finds their windows there.
-        assert seen["desktop"] == own_desktop() and seen["finds"] == "True" and int(seen["listed"]) >= 1, done
+        # A program opened for the person is on their desktop, and the probe finds their window there by its title
+        # (EnumWindows lists none of it on CI's Windows Server runner, so "listed" is not the control).
+        assert seen["desktop"] == own_desktop() and seen["finds"] == "True", done
         return
     assert tier in confine.DESKTOP_TIERS
     assert seen["desktop"] == confine.desktop().split("\\")[1] != own_desktop(), done
