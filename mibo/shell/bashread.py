@@ -616,6 +616,13 @@ class Sorter(Files, Programs):
         return out, globs, wild, unresolved
 
     def run(self, name: str, words: list[Word | None], upstream: list[Act], stdin: dict) -> None:
+        """Sorts one command by its name; every act read from it names it, the innermost of a wrapper's."""
+        before = len(self.acts)
+        self.sort_run(name, words, upstream, stdin)
+        for act in self.acts[before:]:
+            act.program = act.program or name
+
+    def sort_run(self, name: str, words: list[Word | None], upstream: list[Act], stdin: dict) -> None:
         """Sorts one command by its name, with its arguments as they will be after expansion: first what decides
         what else runs (the never list, a program's own file, wrappers, shells, interpreters), then tool()."""
         folder, base = posixpath.split(name)

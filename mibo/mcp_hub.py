@@ -57,7 +57,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import mcp_schema, runtimes, secretstore
 from . import mcp_tools as mt
-from .cardwait import Card, reviewed_risk, risk_of
+from .cardwait import RULE, Card, reviewed_risk, risk_of
 from .mcp_client import Connection, KeptTokens, McpError, describe, find_program, oauth_client, program_env, revoke
 from .mcp_floor import asks_each_time, cut, group_of, hard
 from .textproc import scrub_third_party_text
@@ -559,7 +559,8 @@ class Hub:
         # call does; it asks every time, in every mode.
         floor = hard(tool, arguments)
         how, passed = mode, None
-        if floor or cut(arguments):
+        if floor or cut(arguments) or mode == mt.ASK:
+            # The floor, and the person's Ask every time for this tool or its group (rules.py): asked, no reviewer.
             how = mt.AUTO
         elif mode == mt.AUTO and group_of(tool) == "read":
             # Marked read-only by its provider, and a read by its name's own words: it runs.
@@ -580,7 +581,7 @@ class Hub:
             return how, None
         # Code's floor, else the cost the reviewer read, or on its own when it gave no full reading: no earlier yes
         # reaches any of them (cardwait.reaches).
-        risk = risk_of(floor) if floor else reviewed_risk("", passed)
+        risk = risk_of(floor) if floor else RULE if mode == mt.ASK else reviewed_risk("", passed)
         card = self._tool_card(runner, tool, arguments, changed, floor or (passed.costly if passed is not None else ""))
         if passed is not None:
             # Why the reviewer did not pass it, in one line (the fold beside its question shows it, activity.js).

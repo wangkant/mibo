@@ -80,9 +80,12 @@ ALONE = COSTLY | {"widen", "standing", "critical"}
 # could not be read, one with a field left out): what it costs is not known, so no yes before reaches it.
 UNREAD = "unread"
 # Risks asked each on their own as a plain question: a scheduled task that only reads ("schedule"), a kept fact the
-# character would change or end with no words of theirs for it ("memory", memtool.py), and an act of a cost nobody
-# read (UNREAD). No other yes reaches one, and its yes reaches nothing else: it answers that one task, fact or act.
-PLAIN_ALONE = frozenset({"schedule", "memory", UNREAD})
+# character would change or end with no words of theirs for it ("memory", memtool.py), an act of a cost nobody
+# read (UNREAD), and an act an Ask every time row of the person's holds ("rule", rules.py: Windows' "Ask every time"
+# prompts whenever the agent needs it). No other yes reaches one, and its yes reaches nothing else: it answers that
+# one task, fact or act.
+RULE = "rule"
+PLAIN_ALONE = frozenset({"schedule", "memory", UNREAD, RULE})
 # Kinds that are not costly but are asked as their own risk, which a yes to an ordinary step does not reach: a delete
 # the Recycle Bin gives back ("recycle"), and opening a file in its program ("open").
 OWN = frozenset({"recycle", "open"})

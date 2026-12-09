@@ -1,4 +1,4 @@
-"""Under a reply whose turn made or changed files (madefiles.js): a card for each file still there, across the reply's
+"""Under a reply whose turn gave the person files (present_files, madefiles.js): a card for each file still there, across the reply's
 width and as tall as a 44px icon block with room around it, naming the file and, under the name, the type its name
 gives and its size. A press, or Enter on a focused card, opens the file in the panel beside the chat (replypanel.js),
 a column of its own on a wide chat and over the chat on a narrow one, with its text (a page's markup as text), its
@@ -47,7 +47,9 @@ def _replied(app, turn, browser, folder, **opened):
     measured(app)
     moves = [{"from": "dot-src.png", "to": "dot.png"}, {"from": "tool-src.exe", "to": "setup.exe"}]
     turn("Write the plan and tidy the folder", call("write_file", path="plan.md", content=PLAN, folder=str(folder)),
-         call("move_files", moves=moves, folder=str(folder)), say("The plan is written."))
+         call("move_files", moves=moves, folder=str(folder)),
+         call("present_files", paths=["plan.md", "dot.png", "setup.exe"], folder=str(folder)),
+         say("The plan is written."))
     page = browser.open(app, **opened)
     page.page.locator(".made-card").first.wait_for()
     return page
@@ -158,7 +160,10 @@ def test_a_deck_a_word_document_and_a_sheet_are_drawn_as_they_look_from_their_ow
               for name, text in (("plan.pptx", deck), ("report.docx", report), ("budget.xlsx", sheet))]
     app.post("/api/look/toured")
     measured(app)
-    turn("Make the plan, the report and the budget", *writes, say("Done."))
+    # Each kind's skill first: a new file of its kind is made only after it (skills/tool.py MADE_WITH).
+    skills = [call("use_skill", name=name) for name in ("powerpoint-deck", "word-document", "excel-workbook")]
+    turn("Make the plan, the report and the budget", skills, *writes,
+         call("present_files", paths=["plan.pptx", "report.docx", "budget.xlsx"], folder=str(folder)), say("Done."))
     page = browser.open(app)
     cards = page.page.locator(".made-card")
     cards.first.wait_for()

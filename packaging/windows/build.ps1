@@ -1,6 +1,7 @@
 # Builds dist\mibo-<version>-setup.exe from a clean checkout:
 # a venv of its own here (.venv), mibo and PyInstaller in it, the
-# frozen folder (PyInstaller), then the installer (Inno Setup 6).
+# frozen folder with its licence notices (PyInstaller, mibo.spec),
+# then the installer (Inno Setup 6).
 #   powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
 # -Python names the interpreter for the venv (default: python on PATH).
 param([string]$Python = "python")

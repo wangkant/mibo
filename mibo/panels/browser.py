@@ -309,7 +309,7 @@ class Operating:
         no question. A tab worked on out of sight comes to the middle for it. Time up with the question still up:
         {"waiting": the act}, and it stays (`left`). An upload with no file named opens the system's Open dialog
         on their yes: the files they choose there are the answer."""
-        from ..cardwait import CROSS, UNREAD, asking, risk_of, turn_of
+        from ..cardwait import CROSS, RULE, UNREAD, asking, risk_of, turn_of
         from ..web.operate import CARD_S
         pane = self.window.pane
         everyone, turn = asking(self.workspace), turn_of(self.workspace)
@@ -317,6 +317,9 @@ class Operating:
         # reviewer gave no full reading of (opoutside.costly_read) on its own (cardwait.reaches).
         risk = CROSS + str(card.get("site") or "") if card.get("kind") == "upload" else UNREAD if card.get(
             "unread") else risk_of(str(card.get("kind") or ""))
+        if risk in ("act", UNREAD) and card.get("site") and self.allowed.decision(str(card["site"])) == "ask":
+            # The person's Ask every time for this site (rules.py): asked each time, no earlier yes reaching it.
+            risk = RULE
         if card.get("kind") != "upload" and everyone.carried(turn, risk):
             return {"yes": True}
         async with self.one:

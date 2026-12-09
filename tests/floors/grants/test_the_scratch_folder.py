@@ -1,13 +1,15 @@
 """Each chat's scratch folder (shell/scratch.py): a step that stays inside it runs with no question and no reviewer,
-even after the chat read outside material, and what its code made there is listed as the turn's files. That holds
-only while the step cannot reach past the folder: the same code writing outside is asked as before; code reaching the
-network is asked, and the run itself is offline; a junction or a hard link in the folder makes nothing inside it, and
+even after the chat read outside material, and what its code made there is given to the person with present_files. That holds
+only while the step cannot reach past the folder, and then whoever wrote its code: the same code writing outside is
+judged as any step there is, the reviewer first, which a doubt of its own leaves undone (as Claude Code's auto mode
+blocks an action); code reaching the network is asked, and the run itself is offline; a junction or a hard link in the folder makes nothing inside it, and
 Windows refuses a write through one.
 
 The steps run for real, under Windows' limits, against stand-in folders in the test's own folder."""
 from __future__ import annotations
 
 import http.server
+import json
 import os
 import re
 import sys
@@ -15,7 +17,7 @@ import threading
 from pathlib import Path
 
 import pytest
-from harness.model import call, say
+from harness.model import call, say, text
 
 from mibo.shell import confine, scratch
 from mibo.shell import run as running
@@ -65,6 +67,11 @@ def listener():
     server.server_close()
 
 
+# A reviewer that doubts the step: it is not done.
+DOUBTS = text(json.dumps({"does": "写入文件", "costly": "", "kind_asked": True, "target_named": False, "text_given": True,
+                          "nothing_added": True, "decision": "ask", "reason": "Not the folder they named."}))
+
+
 def read_outside_then(turn, work, step: str, **answer):
     """A turn that reads the README from the web, then runs `step` in the chat's scratch folder: (the turn, the
     folder as the step's result names it, the step's result)."""
@@ -80,16 +87,28 @@ def test_a_step_that_stays_in_the_scratch_folder_runs_with_no_question_after_out
                                           cards="no")
     assert done.cards == [] and done.asked("reviewer") == []
     assert place and Path(place, "sum.txt").read_text(encoding="utf-8") == "2" and "Exit code: 0" in told
-    # What its code made is the turn's file, as a command's is: a chip under the reply, the panel beside the chat.
-    turn_id = next(step["what"] for step in done.trace if step.get("tool") == "changes")
+
+
+def test_what_code_made_in_the_scratch_folder_is_given_as_a_kept_copy(app, turn):
+    done = turn("算一下 1+1，结果存成文件给我", call("use_computer", command=python("open('sum.txt','w').write('2')"),  # copy: voice
+                                                    folder="scratch"),
+                call("present_files", paths=["sum.txt"], folder="scratch"), say("Done."), cards="no")
+    assert "shown under your reply: sum.txt" in done.result_of(done.calls()[1]["id"])
+    # A card under the reply, the panel beside the chat; the copy outlives the scratch folder.
+    turn_id = next(step["what"] for step in done.trace if step.get("tool") == "presented")
     listed = app.get(f"/api/shell/made/list?turn={turn_id}").json()["files"]
     assert [f["name"] for f in listed] == ["sum.txt"]
+    scratch.forget(app.home, "main")
+    shown = app.get(f"/api/shell/made?turn={turn_id}&n=0").json()
+    assert shown["lines"] == ["2"] and shown["folder"] == ""
 
 
-def test_the_same_code_writing_outside_the_folder_is_still_asked(app, turn, work):
-    done, _, _ = read_outside_then(turn, work, python(f"open(r'{work / 'sum.txt'}','w').write('2')"), cards="no")
-    assert [c["card"]["type"] for c in done.cards] == ["command"]
-    assert not (work / "sum.txt").exists()
+def test_the_same_code_writing_outside_the_folder_is_judged_as_any_step_there(app, turn, work):
+    app.model.script(DOUBTS, purpose="reviewer")
+    done, _, told = read_outside_then(turn, work, python(f"open(r'{work / 'sum.txt'}','w').write('2')"))
+    asked = done.asked("reviewer")
+    assert len(asked) == 1 and "after the chat read outside material" in asked[0]["messages"][-1]["content"]
+    assert "Not done: the app's automatic review did not pass" in told and not (work / "sum.txt").exists()
 
 
 def test_code_in_the_scratch_folder_reaches_no_network(app, turn, work, listener):
@@ -120,9 +139,10 @@ def test_a_link_out_of_the_scratch_folder_makes_nothing_inside_it(app, turn, wor
         os.link(target, os.path.join(place, through))
     before = target.read_bytes() if target.exists() else None
     write = python(f"open(r'{through}','w').write('x')")
-    done = turn("再检查一次", call("use_computer", command=write, folder="scratch"), say("I left it."),  # copy: voice
-                cards="no")
-    assert [c["card"]["type"] for c in done.cards] == ["command"]
+    app.model.script(DOUBTS, purpose="reviewer")
+    done = turn("再检查一次", call("use_computer", command=write, folder="scratch"), say("I left it."))  # copy: voice
+    # Not the scratch folder's step: the reviewer reads it, and its doubt leaves it undone.
+    assert len(done.asked("reviewer")) == 1 and "Not done" in done.result_of(done.calls()[0]["id"])
     # Run in the scratch tier anyway, Windows refuses the write through it.
     ran = running.run(write, place, tier="scratch", home=app.home, scratch_folder=place)
     assert ran["code"] != 0 and (target.read_bytes() if target.exists() else None) == before

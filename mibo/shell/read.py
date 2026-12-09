@@ -112,10 +112,11 @@ def _answer(process: subprocess.Popen, request: bytes, within: float):
 PARSER = Parser()
 
 
-def read(command: str, cwd: str) -> Reading:
-    """Reads and sorts one command to be run in `cwd`. A command that does not parse comes back with errors."""
-    if len(command) > COMMAND_MAX:
-        return Reading(command, cwd, [], [f"the command is longer than {COMMAND_MAX} characters"])
+def read(command: str, cwd: str, most: int = COMMAND_MAX) -> Reading:
+    """Reads and sorts one command to be run in `cwd`, or a script's whole text (`most`, code.file_acts). A command
+    that does not parse comes back with errors."""
+    if len(command) > most:
+        return Reading(command, cwd, [], [f"the command is longer than {most} characters"])
     parsed = PARSER.read(command, cwd)
     if parsed is None or parsed.get("fatal"):
         return Reading(command, cwd, [Act("unknown", "unknown", "the app could not read this command")], [])
@@ -438,6 +439,12 @@ def judge(reading: Reading, grants: Grants) -> Verdict:
     for act in reading.acts:
         refused += _refused_places(act, reading.cwd, places)
         asks += _system_places(act, places)
+        # A folder the person's rule never allows (rules.py), after the protected places and before any question.
+        for path in [p for p in [*act.paths, act.dest] if p]:
+            denied = grants.denied(norm(path))
+            if denied:
+                refused.append(Act("rule", "rule", f"{act.why}; {path} is in {denied}, which the person's rule never "
+                                                   "allows", paths=[path]))
     if refused:
         return Verdict("refuse", refused)
     past_bin = [a for a in reading.acts if a.what == "skip_bin"]

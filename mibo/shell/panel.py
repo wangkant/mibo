@@ -31,6 +31,7 @@ import asyncio
 import hashlib
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -43,12 +44,13 @@ from fastapi.responses import JSONResponse, Response
 
 from ..cardwait import Card
 from ..crossing import downloaded
-from . import checkpoint, confine, filejob, files, guards, made, netguard, scratch, words
+from . import checkpoint, confine, filejob, files, guards, library, made, netguard, scratch, words
 from . import read as reading
 from . import run as running
 from .acts import RUNS_WHEN_STARTED
 from .acts import tier as tier_of
-from .grants import NEVER, Grants, known_folders, norm, under
+from .grants import NEVER, Grants, Passed, known_folders, norm, under
+from .office import look
 
 # A turn's name as the character's side makes it (shell/tool.py), which names its folder of checkpoints.
 TURN = re.compile(r"[\w-]{1,64}")
@@ -76,9 +78,12 @@ UNDONE = ("outside", "move_out")
 
 
 def _reviewed(act) -> bool:
-    """A program run, a step outside the granted folders, a delete to the Recycle Bin, or a web address opened for the
-    person to see."""
-    return act.kind in REVIEWED or (act.kind, act.what) in (("network", "browse"), ("delete", "delete"))
+    """A program run, a step outside the granted folders, a delete to the Recycle Bin, a web address opened for the
+    person to see, or code after the chat read outside material, which the reviewer reads with its text (`_script`)
+    as Claude Code's auto mode classifier judges an action with the conversation that led to it
+    (code.claude.com/docs/en/permission-modes); off the network and under a change's limits all the same."""
+    return act.kind in REVIEWED or (act.kind, act.what) in (
+        ("network", "browse"), ("delete", "delete"), ("unknown", "read_outside"))
 
 
 def critical(verdict: reading.Verdict, cwd: str, folders: list[str]) -> dict | None:
@@ -193,6 +198,24 @@ def _shown(job: dict | None) -> tuple[str, bool]:
     return fence("file", text), cut
 
 
+def _script(read_: reading.Reading, cwd: str) -> str:
+    """The script a command runs, as the reviewer reads it: fenced as material, its head and tail when it is longer
+    than SHOWN_CHARS. What its middle does the reader has read (code.py): a network call, a name built from pieces or
+    a delete there is asked whatever the reviewer says."""
+    from ..crossing import excerpt, fence
+    from .code import script_text
+    for act in read_.acts:
+        path = os.path.join(cwd, act.paths[0]) if act.what == "script" and act.paths else ""
+        if path and os.path.isfile(path):
+            # A PowerShell script as its PowerShell reads it, as the reader read it (code.file_acts).
+            text = script_text(path, act.name) if path.lower().endswith((".ps1", ".psm1")) else None
+            if text is None:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    text = f.read(1 << 18)
+            return fence(os.path.basename(path), excerpt(text, SHOWN_CHARS)[0])
+    return ""
+
+
 def _came_in(read_: reading.Reading) -> list[str]:
     """The files a step read that came from the web or a mail (crossing.came_in), for the turn's record."""
     from ..crossing import came_in
@@ -259,6 +282,9 @@ class Shell:
         self.turned_down: dict[str, dict[tuple, dict]] = {}
         # The files each turn's steps wrote, so a script among them that a later step runs is read as code (`_code`).
         self.wrote: dict[str, set[str]] = {}
+        # Per turn, the folders an Ask every time row holds that the person let through on their yes, for the rest of
+        # that turn alone ({`norm`ed folder: to change in too}); the row stays as it is (grants.Passed).
+        self.passes: dict[str, dict[str, bool]] = {}
 
     def turn_on(self, conversation: str) -> bool:
         return self.cards.turn_on(conversation)
@@ -273,12 +299,13 @@ class Shell:
         from ..acting import Modes
         return Modes(self.desktop).mode()
 
-    def _scope(self, read_: reading.Reading, verdict: reading.Verdict, cwd: str) -> dict | None:
+    def _scope(self, read_: reading.Reading, verdict: reading.Verdict, cwd: str, grants=None) -> dict | None:
         """What may pass this step without a question: {"key": "edit"} for changes to files inside folders that
         may be changed, which auto-edit lets through when each can be put back; or one program run in the granted
         folder it runs in, with arguments that stay inside it ({"key", "program", "shown", "root"}), which an
         always-allow rule kept from before may cover. None for anything else (a delete, the network, an install, a
         place outside, what cannot be told)."""
+        grants = grants or self.grants
         runs = [a for a in read_.acts if a.args is not None and a.paths]
         exes = {norm(a.paths[0]) for a in runs}
         reasons = [a for a in verdict.reasons if not (a.kind == "outside" and a.paths and norm(a.paths[0]) in exes)]
@@ -286,7 +313,7 @@ class Shell:
             return None
         if all(a.kind == "overwrite" for a in reasons):
             paths = [p for a in reasons for p in a.paths] + verdict.overwrites
-            if all(self.grants.open(norm(p), True) for p in paths):
+            if all(grants.open(norm(p), True) for p in paths):
                 return {"key": "edit", "paths": paths}
             return None
         root = self.grants.root_of(norm(cwd))
@@ -310,8 +337,9 @@ class Shell:
         checkpoint cannot keep, "system" for an install, a send over the network, a step the app cannot read, or a
         command whose program or switches delete, overwrite or send (review.costly_command): all costly, asked every
         time. Else a command that came verbatim from material the turn read (crossing.py), asked for that once;
-        "recycle" for a delete the Recycle Bin gives back, "delete" for one it cannot hold; "act" for the rest. A
-        delete of a critical place is raised to "critical" after this (`critical`)."""
+        "recycle" for a delete the Recycle Bin gives back, "delete" for one it cannot hold; "act" for the rest, code
+        after outside material among it, which the reviewer reads (`_reviewed`). A delete of a critical place is
+        raised to "critical" after this (`critical`)."""
         from ..cardwait import CROSS
         from ..review import costly_command
         overwrites = [p for a in verdict.reasons if a.kind == "overwrite" for p in a.paths] + verdict.overwrites
@@ -322,7 +350,7 @@ class Shell:
         if removed and (any(d.get("more") for d in removed) or not files.bin_keeps(
                 [d["path"] for d in removed], sum(d.get("bytes") or 0 for d in removed))):
             return "delete"
-        if any(a.kind == "install" or (a.kind == "unknown" and a.what not in ("unresolved", "from_outside"))
+        if any(a.kind == "install" or (a.kind == "unknown" and a.what not in ("unresolved", "from_outside", "read_outside"))
                or (a.kind == "network" and a.sends and a.what != "browse") for a in verdict.reasons) or (
                 not job and costly_command(command)):
             return "system"
@@ -341,6 +369,22 @@ class Shell:
                 not os.path.isfile(p) or os.path.getsize(p) <= checkpoint.KEEP_MAX for p in scope["paths"]):
             return "auto_edit"
         return "rule" if scope.get("program") and self.grants.allowed(scope["program"], scope["root"]) else ""
+
+    def _program_rule(self, read_: reading.Reading, cwd: str) -> str:
+        """What the person's Never allow and Ask every time rows say of the programs this step runs, an interpreter
+        given a script or code among them and one sorted by what it does (git push, curl: the network) too ("deny",
+        "ask" or "")."""
+        from ..rules import strongest
+        runs: dict[str, tuple[str, ...]] = {}
+        for act in read_.acts:
+            if act.program:
+                exe = act.program if os.path.isabs(act.program) else shutil.which(act.program) or ""
+                runs[exe or act.program] = (exe, words.known_as(exe), os.path.basename(act.program))
+            elif act.kind in ("program", "install") and act.what not in RUNS_WHEN_STARTED:
+                exe = words.program_file(act)
+                runs[exe or act.name] = (exe, words.program_name(act))
+        return strongest(self.grants.program(norm(exe) if exe else "", norm(cwd), names)
+                         for exe, *names in runs.values())
 
     def cwd_for(self, folder: str, conversation: str = "") -> tuple[str, str]:
         """(folder to run in, a folder to ask for first): the named folder ("scratch": the chat's scratch folder), else
@@ -412,7 +456,7 @@ class Shell:
             from ..acting import Modes
             Modes(self.desktop).set("auto")
             self.grants.log({"granted": place, "outcome": "turned_on"})
-        if place and not self.grants.add(place, read_only=True):
+        if place and not self.grants.add(place, read_only=True, by="question"):
             self._worked_in(conversation, place)
         return {"status": "on", "folder": place, "read_only": bool(place)}
 
@@ -444,6 +488,13 @@ class Shell:
         down = self.turned_down.setdefault(turn, {})
         while len(self.turned_down) > 16:
             self.turned_down.pop(next(iter(self.turned_down)))
+        passes = self.passes.setdefault(turn, {})
+        while len(self.passes) > 16:
+            self.passes.pop(next(iter(self.passes)))
+        grants = Passed(self.grants, passes)
+        if ask_first and grants.root_of(norm(ask_first)):
+            # A folder let through earlier this turn on an Ask every time row is not asked for again.
+            ask_first = ""
         asked_for: set[str] = set()
         for _ in range(4):
             read_, write = None, False
@@ -457,7 +508,7 @@ class Shell:
                             for place in ([*act.paths] if act.write else []) + ([act.dest] if act.dest else []))
             else:
                 read_ = (None if job else self.take_read(command, cwd)) or await asyncio.to_thread(read_now)
-                verdict = await asyncio.to_thread(reading.judge, read_, self.grants)
+                verdict = await asyncio.to_thread(reading.judge, read_, grants)
                 if verdict.action != "folder":
                     break
                 folder_to_grant, write = verdict.folder, verdict.write
@@ -478,13 +529,22 @@ class Shell:
                 return {"status": "read_only", "folder": folder_to_grant}, {}
             if ("folder", norm(folder_to_grant)) in no:
                 return {"status": "folder_declined", "folder": folder_to_grant, "again": True}, {}
-            answer = await self.ask(self.folder_card(folder_to_grant, write, False), conversation)
+            # A folder an Ask every time row holds is asked for each turn, its yes reached by no other (cardwait "rule").
+            asked_row = self.grants.asked(norm(folder_to_grant))
+            answer = await self.ask(self.folder_card(folder_to_grant, write, False), conversation,
+                                    "rule" if asked_row else "act")
             if not answer:
                 if answer is False:
                     no.add(("folder", norm(folder_to_grant)))
                 self.log(command, cwd, read_, None, "folder_declined" if answer is False else "folder_unanswered")
                 return {"status": "folder_declined" if answer is False else "unanswered", "folder": folder_to_grant}, {}
-            why = self.grants.add(folder_to_grant, read_only=not write)
+            if asked_row:
+                # Their yes lets it through for the rest of this turn; the row is theirs to change, in Settings.
+                passes[norm(folder_to_grant)] = write or passes.get(norm(folder_to_grant), False)
+                self.grants.log({"granted": folder_to_grant, "outcome": "passed_this_turn"})
+                ask_first = ""
+                continue
+            why = self.grants.add(folder_to_grant, read_only=not write, by="question")
             if why:
                 return {"status": "bad_folder", "why": why}, {}
             self.grants.log({"granted": folder_to_grant, "outcome": "granted"})
@@ -530,27 +590,45 @@ class Shell:
             # A command or script taken from a page, a message or a file is asked even when it only reads.
             verdict = reading.Verdict("ask", [reading.Act("unknown", "from_outside",
                                                           "its text comes from material read this turn, not from them")])
+        # The person's rows for the programs it runs (rules.py): Never allow refuses it, Ask every time asks with no
+        # reviewer, rule or mode passing it; both inside the scratch folder too, as Claude Code's deny and
+        # content-scoped ask rules still hold for sandboxed commands (code.claude.com/docs/en/sandboxing).
+        ruled = self._program_rule(read_, cwd)
+        if ruled == "deny":
+            return self._refused(command, cwd, read_, reading.Verdict("refuse", [reading.Act(
+                "rule", "rule", "a program it runs is one the person's rule never allows")])), context
+        if ruled == "ask" and verdict.action == "run":
+            verdict = reading.Verdict("ask", [reading.Act("rule", "rule", "the person's rule asks before this program runs")],
+                                      deletes=verdict.deletes, overwrites=verdict.overwrites, root=verdict.root,
+                                      unlisted=verdict.unlisted)
         if verdict.action == "ask" and step in no:
             # Before any reviewer or mode passes it: what they declined does not run later in the turn.
             return {"status": "declined", "again": True, "said": asked_said,
                     "asked": {lang: [asked_said[lang]] for lang in ("zh", "en")}}, context
-        here = await asyncio.to_thread(self._scratch_only, read_, cwd, conversation, from_outside)
+        here = await asyncio.to_thread(self._scratch_only, read_, cwd, conversation)
         if here:
             # Inside the chat's scratch folder: no question and no reviewer, after outside material too, as Claude
             # Code's sandbox approves a command that runs inside it with no prompt (code.claude.com/docs/en/sandboxing)
             # and Codex's workspace-write runs commands in its workspace automatically. Windows holds it there: low
-            # integrity, only that folder writable, offline (confine.py, "scratch").
-            context.update(tier="scratch", online=False, how="scratch", scratch=here)
-            self._wrote(turn, read_)
-            return None, context
+            # integrity, only that folder writable, offline (confine.py, "scratch"). A program the person's rule asks
+            # about is asked below and still held there.
+            context.update(tier="scratch", online=False, scratch=here)
+            if not ruled:
+                context["how"] = "scratch"
+                self._wrote(turn, read_)
+                return None, context
         risk = self._risk(verdict, command, job, from_outside) if verdict.action == "ask" else "act"
         from ..cardwait import CROSS
-        took = critical(verdict, cwd, self.grants.folders()) if verdict.action == "ask" else None
+        took = critical(verdict, cwd, self.grants.folders(held=True)) if verdict.action == "ask" else None
         if took is not None and (risk in ("act", "recycle") or risk.startswith(CROSS)):
             # Asked every time: no reviewer, rule, mode or earlier yes passes it (cardwait.ALONE).
             risk = "critical"
+        if ruled == "ask" and risk in ("act", "recycle"):
+            # The person's Ask every time: asked each time on its own, no reviewer, rule or mode passing it
+            # (cardwait.PLAIN_ALONE); a costly or critical step keeps its own question.
+            risk = "rule"
         mild = risk in ("act", "recycle")
-        scope = self._scope(read_, verdict, cwd) if verdict.action == "ask" and mild else None
+        scope = self._scope(read_, verdict, cwd, grants) if verdict.action == "ask" and mild else None
         context["how"] = self._passed(scope, mode)
         if no and context["how"] == "auto_edit":
             # After a no in this turn, only what the person allowed themselves (an always-allow rule) skips a question.
@@ -558,8 +636,9 @@ class Shell:
         passed = None
         if verdict.action == "ask" and step in down:
             return down[step], context
-        # A write the reviewer judges is judged with what it writes; one too long to show whole is asked.
-        shown, cut = _shown(job)
+        # A write the reviewer judges is judged with what it writes, one too long to show whole asked; a command that
+        # runs a script, with the script's text (`_script`).
+        shown, cut = _shown(job) if job else (_script(read_, cwd), False)
         if verdict.action == "ask" and mild and not context["how"] and mode == "auto" and not no and not cut and all(
                 _reviewed(a) or _fetch(a) for a in verdict.reasons):
             # A program run, a step outside the granted folders, a delete to the Recycle Bin, a page opened for them
@@ -628,7 +707,7 @@ class Shell:
                 self.log(command, cwd, read_, verdict, status, said=asked_said, review=context.get("review"))
                 return {"status": status, "said": asked_said, "asked": lines}, context
             # What was said in the chat must still be what runs.
-            again = await asyncio.to_thread(lambda: reading.judge(read_now(), self.grants))
+            again = await asyncio.to_thread(lambda: reading.judge(read_now(), grants))
             if again.action != context["verdict"].action or (
                     sorted(d["path"] for d in again.deletes) != sorted(d["path"] for d in verdict.deletes)
                     or [d["files"] for d in again.deletes] != [d["files"] for d in verdict.deletes]
@@ -654,16 +733,16 @@ class Shell:
             while len(self.wrote) > 16:
                 self.wrote.pop(next(iter(self.wrote)))
 
-    def _scratch_only(self, read_: reading.Reading, cwd: str, conversation: str, from_outside: bool) -> str:
+    def _scratch_only(self, read_: reading.Reading, cwd: str, conversation: str) -> str:
         """The chat's scratch folder when the step stays inside it and so runs with no question, even after the chat
-        read outside material (scratch.py); "" for a step that reaches outside, judged as ever. All of it must hold:
+        read outside material and when its text came from that material: Windows holds it there whoever wrote it
+        (scratch.py); "" for a step that reaches outside, judged as ever. All of it must hold:
         Windows' limits are on (Windows, the guards on); the step runs in the folder, which is a plain folder holding
         no link, junction or file with a second name (scratch.survey); every place it names is inside, as `norm`
         finds it through any link; it reads, makes, changes or deletes files there, asks a program its version, or runs
         Python or a PowerShell script there whose text names no place outside (SCRATCH_CODE, code.places); and it
-        starts no program, opens nothing, reaches no network, installs nothing and was not taken from what the turn
-        read (`from_outside`)."""
-        if sys.platform != "win32" or from_outside or not conversation or not guards.keeper(self.home).read()["on"]:
+        starts no program, opens nothing, reaches no network and installs nothing."""
+        if sys.platform != "win32" or not conversation or not guards.keeper(self.home).read()["on"]:
             return ""
         place = scratch.folder(self.home, conversation)
         root = norm(place)
@@ -722,9 +801,10 @@ class Shell:
     def _code(self, read_: reading.Reading, verdict: reading.Verdict, cwd: str, turn: str) -> list:
         """Code run, past what the reader sees of it (acts.CODE, code.py): a script this command writes and runs,
         with what the command's text shows; the files of code the chat's steps wrote into a folder whose tests, Makefile
-        or package a runner runs, read as the reader reads a script; and that, code on the command line, a script the
-        chat's steps wrote, or a file that runs later (acts.RUNS_WHEN_STARTED) after the chat read outside material
-        (crossing.code_outside), asked every time."""
+        or package a runner runs, read as the reader reads a script. After the chat read outside material
+        (crossing.code_outside): that, code on the command line or a script the chat's steps wrote is read by the
+        reviewer with its text, off the network under a change's limits ("read_outside", `_reviewed`); a file that runs
+        later (acts.RUNS_WHEN_STARTED), past this step's limits, is asked every time ("runs_later")."""
         from ..crossing import code_outside, turn_read
         from .code import file_acts, words
         # What this command writes itself counts, its code being in the command's own text.
@@ -750,9 +830,12 @@ class Shell:
                          for a in file_acts(p, False)]
         ran_written = any(a.what == "script" and a.paths and norm(os.path.join(cwd, a.paths[0])) in wrote
                           for a in read_.acts)
-        given = any(a.what in ("inline", *RUNS_WHEN_STARTED) for a in read_.acts + verdict.reasons)
+        later = any(a.what in RUNS_WHEN_STARTED for a in read_.acts + verdict.reasons)
+        given = later or any(a.what == "inline" for a in read_.acts + verdict.reasons)
         if (code or ran_written or given) and code_outside(turn_read(self.workspace)):
-            code.append(reading.Act("unknown", "read_outside", "it comes after the chat read outside material"))
+            code.append(reading.Act("unknown", "runs_later", "it makes a file that runs later, after the chat read "
+                                    "outside material") if later else
+                        reading.Act("unknown", "read_outside", "it comes after the chat read outside material"))
         return code
 
     async def _question(self, command: str, cwd: str, read_: reading.Reading, verdict: reading.Verdict,
@@ -767,6 +850,11 @@ class Shell:
                                      + [line for line in words.card_lines(read_, verdict, lang)
                                         if not (card and line.startswith(("覆盖现有文件", "Replace ")))]]}
                     for lang in ("zh", "en")}}
+        if any(a.kind == "rule" for a in verdict.reasons):
+            # Asked because the person's Ask every time row for a program it runs says so (rules.py).
+            from .. import i18n
+            for lang in ("zh", "en"):
+                asked[lang]["lines"].insert(0, i18n.t("setup_rules.asked", lang))
         if (card or {}).get("diff"):
             # An edit's whole difference, with its indentation (activity.js draws it).
             asked["diff"] = card["diff"]
@@ -935,10 +1023,23 @@ class Shell:
             held.append(path)
         return held
 
+    def _made_new(self, args: dict, base: str) -> bool:
+        """Whether a write makes a new file and would not be refused with no question (`judged`: read-only mode, a
+        never act, a protected place). A refusal comes first, so the skill coming back instead never tells whether
+        a file is in a secret's place (Grants.blocked: "not even whether it is there")."""
+        if self.mode() == "read":
+            return False
+        place = filejob._place(args.get("path") or "", base, self.grants)
+        acts = files.acts({"op": "write", "path": place, "folder": os.path.dirname(place)}, base)
+        verdict = reading.judge(reading.Reading("", base, acts, []), self.grants)
+        return verdict.action not in ("refuse", "invalid", "bin") and not os.path.exists(place)
+
     async def file(self, op: str, args: dict, conversation: str, folder: str, turn: str,
-                   said_no: bool = False, from_outside: bool = False) -> dict:
+                   said_no: bool = False, from_outside: bool = False, skill_first: bool = False) -> dict:
         """One file tool: made ready and checked (filejob.prepare), judged by its paths (files.acts: the same folder
-        question, question and refusal as a command doing it), then done in Python (filejob.perform)."""
+        question, question and refusal as a command doing it), then done in Python (filejob.perform). With
+        `skill_first`, a write that would make a new file is not done and nothing is asked: the character hands the
+        model the skill it is made with instead (skills/tool.py MADE_WITH), unless it is refused (`_made_new`)."""
         not_now = self.ready(conversation)
         if not_now:
             return not_now
@@ -952,6 +1053,8 @@ class Shell:
                 base, folder = ask_first or os.path.realpath(folder), ""
             if not base:
                 return {"status": "bad_folder"}
+            if skill_first and await asyncio.to_thread(self._made_new, args, base):
+                return {"status": "skill_first"}
             try:
                 job = await asyncio.to_thread(filejob.prepare, op, args, base, self.grants)
             except ValueError as e:
@@ -994,11 +1097,41 @@ class Shell:
             self.log(command, context["cwd"], context["read"], context["verdict"], "ran",
                      {"code": 0, "out": out, "seconds": 0, "timed_out": False, "stopped": False},
                      said=said, how=context["how"], review=context.get("review"))
+            if job["op"] in ("write", "edit") and os.path.splitext(job["path"])[1].lower() in look.KINDS:
+                # A deck or a document made or changed comes back with pictures of it, as the panel draws it, for the
+                # model to check before it gives it to them (look.py).
+                job["pictures"] = await look.pictures(self.home, job["path"])
+                out += (" Pictures of it as the app shows it follow: look at each before you give it to them, and fix "
+                        "what is off." if job["pictures"] else " It could not be drawn to look at.")
             return {"status": "done", "out": out, "said": said,
                     "asked": context["how"] in PRESSED, "how": context["how"], "cwd": context["cwd"], "changes": changes,
                     "came_in": await asyncio.to_thread(_came_in, context["read"]),
                     **({"pictures": job["pictures"]} if job.get("pictures") else {}),
                     **({"past_bin": past} if past else {}), **({"scratch": True} if context.get("scratch") else {})}
+
+    def present(self, paths: list, conversation: str, folder: str, turn: str) -> dict:
+        """The files the model gives the person (present_files, library.py): each a plain file the character may
+        read with no question, never a link or a place never touched; one in this chat's scratch folder is copied
+        into the library. {"status", "shown": names, "refused": a line each}."""
+        base = self.cwd_for(folder, conversation)[0] if folder else ""
+        here = norm(scratch.folder(self.home, conversation)) if conversation else ""
+        shown, refused = [], []
+        for given in paths:
+            path = given if os.path.isabs(given) or not base else os.path.join(base, given)
+            if not os.path.isabs(path):
+                refused.append(f"{given}: name it in full, or with `folder`")
+                continue
+            if not library.plain(path):
+                refused.append(f"{given}: no such file (a folder or a link is not given)")
+                continue
+            real = norm(path)
+            if self.grants.places.blocked(real, False) or not self.grants.open(real, False):
+                refused.append(f"{given}: a place the app does not show; copy it to this chat's scratch folder first")
+                continue
+            row = library.keep(self.home, conversation, turn, os.path.realpath(path),
+                               bool(here) and under(real, here) and real != here)
+            shown.append(row["name"])
+        return {"status": "done" if shown else "refused", "shown": shown, "refused": refused}
 
     async def _watch(self, conversation: str, stop: threading.Event) -> None:
         """The turn ended in the chat (stopped, or the page went away): the command's tree is ended."""
@@ -1082,8 +1215,11 @@ def mount(app, workspace, body) -> None:
             await asyncio.to_thread(grants.forget, str(rule.get("program") or ""), str(rule.get("folder") or ""))
         elif isinstance(payload.get("add"), str) and payload["add"].strip():
             # "read_only": true grants it, or sets one granted already, the person's own folders too, to read only.
-            why = await asyncio.to_thread(grants.add, os.path.expandvars(payload["add"].strip().strip('"')),
-                                          payload.get("read_only") is True)
+            place, read_only = os.path.expandvars(payload["add"].strip().strip('"')), payload.get("read_only") is True
+            # A folder granted, or made sortable, is a rule that lets it do more: the app's own page alone (rulespage.py).
+            if await asyncio.to_thread(grants.decision, norm(place), not read_only) != "allow" and not own_page(request):
+                return _error("local_only", 403)
+            why = await asyncio.to_thread(grants.add, place, read_only)
             if why:
                 return _error(f"folder_{why}")
             await asyncio.to_thread(grants.log, {"granted": payload["add"].strip(), "outcome": "granted_in_settings"})
@@ -1177,7 +1313,19 @@ def mount(app, workspace, body) -> None:
                 not isinstance(turn, str) or not TURN.fullmatch(turn):
             return _error("generic")
         return await shell().file(op, args, conversation, str(payload.get("folder") or ""), turn,
-                                  payload.get("said_no") is True, payload.get("from_outside") is True)
+                                  payload.get("said_no") is True, payload.get("from_outside") is True,
+                                  payload.get("skill_first") is True)
+
+    @app.post("/api/shell/present")
+    async def shell_present(request: Request):
+        """present_files from the character's turn: the files it gives the person, a card each under its reply."""
+        payload = await body(request)
+        paths, conversation, turn = payload.get("paths"), payload.get("conversation"), payload.get("turn")
+        if not isinstance(paths, list) or not all(isinstance(x, str) and x.strip() for x in paths) or not paths or \
+                not isinstance(conversation, str) or not isinstance(turn, str) or not TURN.fullmatch(turn):
+            return _error("generic")
+        return await asyncio.to_thread(shell().present, [x.strip() for x in paths], conversation,
+                                       str(payload.get("folder") or ""), turn)
 
     @app.get("/api/shell/changes")
     async def shell_changes(turn: str = ""):
@@ -1223,14 +1371,16 @@ def mount(app, workspace, body) -> None:
             subprocess.Popen(["explorer.exe", "/select,", os.path.normpath(place)])
         return {"ok": True}
 
-    def made_place(turn, n) -> tuple[str, str] | None:
-        """Row `n` of the turn `turn`'s changes as made.place finds it now: its real path and name, or None."""
-        if not isinstance(turn, str) or not TURN.fullmatch(turn) or not isinstance(n, int) or isinstance(n, bool) or \
-                not shell().checkpoints.has(turn):
+    def made_place(turn, n) -> tuple[str, str, bool] | None:
+        """File `n` the turn `turn` gave the person as library.place finds it now: its real path, its name and
+        whether it is the library's copy; None for anything else, and for a turn whose changes were taken back."""
+        if not isinstance(turn, str) or not TURN.fullmatch(turn) or not isinstance(n, int) or isinstance(n, bool):
             return None
-        return made.place(shell().checkpoints.turn(turn), n, shell().grants.places)
+        if shell().checkpoints.has(turn) and shell().checkpoints.turn(turn).state["undone"]:
+            return None
+        return library.place(shell().home, turn, n, shell().grants.places)
 
-    async def made_pressed(request: Request) -> tuple[tuple, tuple[str, str]] | JSONResponse:
+    async def made_pressed(request: Request) -> tuple[tuple, tuple[str, str, bool]] | JSONResponse:
         """The row a press in the panel names, (turn, n), and its file now, from the app's own page; the refusal
         otherwise."""
         if not own_page(request):
@@ -1242,19 +1392,33 @@ def mount(app, workspace, body) -> None:
 
     @app.get("/api/shell/made/list")
     async def shell_made_list(turn: str = ""):
-        """The files a turn made or changed that are still there, a card each under its reply (madefiles.js)."""
-        if not TURN.fullmatch(turn) or not shell().checkpoints.has(turn):
-            return _error("generic", 404)
-        return {"files": await asyncio.to_thread(made.listed, shell().checkpoints.turn(turn), shell().grants.places)}
+        """The files a turn gave the person that are still there, a card each under its reply (madefiles.js)."""
+        if not TURN.fullmatch(turn) or (shell().checkpoints.has(turn) and shell().checkpoints.turn(turn).state["undone"]):
+            return {"files": []}
+        return {"files": await asyncio.to_thread(library.listed, shell().home, turn, shell().grants.places)}
 
     @app.get("/api/shell/made")
     async def shell_made(turn: str = "", n: int = -1):
         """One of them for the panel beside the chat: its kind and size, and its text or whether its picture shows."""
         found = await asyncio.to_thread(made_place, turn, n)
         try:
-            return await asyncio.to_thread(made.view, *found) if found else _error("gone", 404)
+            return await asyncio.to_thread(made.view, found[0], found[1], found[2]) if found else _error("gone", 404)
         except OSError:
             return _error("gone", 404)
+
+    @app.post("/api/shell/made/reveal")
+    async def shell_made_reveal(request: Request):
+        """“Show in folder” for a file given where it is, in File Explorer; the person's own click. A library copy
+        has no folder of theirs to show."""
+        pressed = await made_pressed(request)
+        if isinstance(pressed, JSONResponse):
+            return pressed
+        real, _, kept = pressed[1]
+        if kept:
+            return _error("generic", 403)
+        if not os.environ.get("SHELL_OPEN_DRY"):
+            subprocess.Popen(["explorer.exe", "/select,", os.path.normpath(real)])
+        return {"ok": True}
 
     @app.get("/api/shell/made/picture")
     async def shell_made_picture(turn: str = "", n: int = -1):
@@ -1274,7 +1438,7 @@ def mount(app, workspace, body) -> None:
         pressed = await made_pressed(request)
         if isinstance(pressed, JSONResponse):
             return pressed
-        row, (_, name) = pressed
+        row, (_, name, _) = pressed
         window = getattr(app.state, "window", None)
         if window is None:
             return _error("no_window")
@@ -1296,7 +1460,7 @@ def mount(app, workspace, body) -> None:
         pressed = await made_pressed(request)
         if isinstance(pressed, JSONResponse):
             return pressed
-        _, (real, name) = pressed
+        _, (real, name, _) = pressed
         if not made.opens(name):
             return _error("generic", 403)
         if not os.environ.get("SHELL_OPEN_DRY"):

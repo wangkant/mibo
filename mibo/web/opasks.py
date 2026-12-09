@@ -68,6 +68,7 @@ class PageAsks:
     async def _card(self, kind: str, button: str, to: str, text: str, why: str, review: dict | None = None,
                     **more) -> dict | None:
         """A card for something the page asks for itself, with the page as the person sees it: their answer. With
+        the person's Never allow row for the site it is {"turned": line}, before anything else. With
         `review` (the action as the reviewer reads it) the mode is asked first: {"yes": True, "passed": line} when
         the reviewer passed it, {"turned": line} when it turned it down or the person set the browser to read only,
         {"down": line} when it could not be reached (the first time this turn; never kept), else the card. An act
@@ -79,6 +80,9 @@ class PageAsks:
         card = {"id": secrets.token_urlsafe(8), "kind": kind, "site": gate.site_of(url), "url": url, "button": button,
                 "to": to, "text": text, "label": "", "why": why, "skippable": False, **more}
         card["act"] = act = ("card", kind, card["site"], button, text)
+        never = self._never(card["site"])
+        if never:
+            return {"turned": never}
         kept = self.kept.get(act)
         if kept is not None and kept.get("yes") and kept.get("costly"):
             # A yes typed for this costly act after its turn ended (Operating.keep): spent on this one try.
@@ -194,7 +198,9 @@ class PageAsks:
             await asyncio.to_thread(want["answer"], yes)
             self.confirmed = self.confirmed or yes
             lines.append(f"[download] {name}{size}: the person said yes on a card; it is saved as {want['path']}"
-                         if yes else f"[declined] the page wanted to save {name}{size}; the person "
+                         if yes else f"[declined] the page wanted to save {name}{size}; {answer['turned']}"
+                         if answer and answer.get("turned") else
+                         f"[declined] the page wanted to save {name}{size}; the person "
                          f"{'said no' if answer else 'did not answer'}, so nothing was saved")
         return "\n".join(lines)
 

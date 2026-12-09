@@ -13,14 +13,14 @@ a folder inside the home cannot be worked in without opening the home's listing 
 Inside it a step needs no question, even after the chat read outside material, while all of this holds
 (`Shell._scratch_only`): every place the step names is inside the folder; the folder holds no link, junction or file
 with a second name (`survey`); its code is Python or PowerShell whose text names no place outside (code.places); it
-starts no program, reaches no network and was not taken from what the turn read; and Windows' own limits are on, the
-guards of the person's secrets among them (guards.py). It then runs in the "scratch" tier (confine.py): low integrity, with only this
+starts no program and reaches no network, whoever wrote its code; and Windows' own limits are on, the guards of the
+person's secrets among them (guards.py). It then runs in the "scratch" tier (confine.py): low integrity, with only this
 folder (labelled low here) and its own temporary folder writable, offline, its proxies pointed at a closed port
 (`offline`). Anything that reaches outside is judged as it always is.
 
-What a step makes here reaches the person as the turn's other files do (made.py): a chip under the reply and the
-panel beside the chat, which saves a copy where they choose. A copy or a move out to their folders is a write
-outside, judged as one, and an item moved out loses the low label it carried here (`unlabel`).
+What a step makes here is the model's working files: what it gives the person it presents (present_files), a card
+under the reply and a copy in their library (library.py) that outlives this folder. A copy or a move out to their
+folders is a write outside, judged as one, and an item moved out loses the low label it carried here (`unlabel`).
 
 A folder is removed at the app's start once nothing in it changed for KEPT_S, the oldest first while all of them
 hold more than MOST_BYTES, and with its chat when the chat is deleted; a link inside is removed as itself, never

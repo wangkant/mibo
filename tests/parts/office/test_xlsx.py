@@ -16,7 +16,7 @@ from mibo.shell.office import xlsx
 
 BUDGET = """# 2026 年家庭预算
 ## 收支
-| 项目 | 类别 | 金额 | 占比 | 日期 |
+| 项目 | 类别 | 金额 | 占比 (%) | 日期 |
 |---|---|---|---|---|
 | 房租 | 固定 | 4,500 | =C2/C$6 | 2026-01-05 |
 | 餐饮 | 日常 | 2,300.50 | =C3/C$6 | 2026-01-10 |
@@ -31,8 +31,8 @@ BUDGET = """# 2026 年家庭预算
 """
 
 CONTACTS = """姓名,手机,身份证号,工号,邮编,余额,备注
-张三,13812345678,110101199001011234,0012,100080,"1,200",老同学
-李四,13987654321,11010119900101123X,0013,200000,35.5,=== 待确认 ===
+张三,'13812345678,110101199001011234,0012,'100080,"1,200",老同学
+李四,'13987654321,11010119900101123X,0013,'200000,35.5,=== 待确认 ===
 """
 
 
@@ -45,30 +45,41 @@ def test_numbers_dates_and_percentages_are_stored_as_values_with_a_matching_form
     assert ws["C2"].value == 4500 and ws["C3"].value == 2300.5
     assert ws["C2"].number_format == ws["C3"].number_format == "#,##0.00"
     assert ws["E2"].value == datetime.datetime(2026, 1, 5) and ws["E2"].number_format == "yyyy-mm-dd"
-    ws = _book(xlsx.make("a,b,c\n12.5%,¥1,200.00,30元"))["Sheet1"]
+    ws = _book(xlsx.make("| a | b | c |\n|---|---|---|\n| 12.5% | ¥1,200.00 | ₩3,000 |"))["Sheet1"]
     assert ws["A2"].value == 0.125 and ws["A2"].number_format == "0.0%"
+    assert (ws["B2"].value, ws["B2"].number_format, ws["C2"].value, ws["C2"].number_format) == (
+        1200, '"¥"#,##0.00', 3000, '"₩"#,##0')
 
 
 def test_typing_follows_how_people_write() -> None:
     assert xlsx._typed("33.3%").value == 0.333
     assert (xlsx._typed("¥1,200.50").value, xlsx._typed("¥1,200.50").kind) == (1200.5, "money")
     assert xlsx._format("money", 2, True, "¥") == '"¥"#,##0.00'
-    assert (xlsx._typed("30元").value, xlsx._format("money", 0, True, "元")) == (30, '#,##0"元"')
+    # Any currency sign stands before an amount, its full-width form as the usual sign; a unit written as a word
+    # after the number is not read as money in any language (the skill puts units in the header).
+    assert [(t.value, t.kind, t.unit) for t in map(xlsx._typed, ("€5", "＄5", "₹1,200"))] == [
+        (5, "money", "€"), (5, "money", "$"), (1200, "money", "₹")]
+    assert xlsx._typed("30元").kind == xlsx._typed("30 euros").kind == "text"
     assert xlsx._typed("2026-02-30").kind == "text"
     assert xlsx._typed("2026-03-01 09:30").value == datetime.datetime(2026, 3, 1, 9, 30)
     assert xlsx._typed("-42").value == -42
 
 
 def test_digits_that_name_something_stay_text() -> None:
+    # Written after an apostrophe as in Excel, or digits a number would change: text, as written.
     ws = _book(xlsx.make(CONTACTS))["Sheet1"]
-    for ref, text in (("B2", "13812345678"), ("C2", "110101199001011234"), ("C3", "11010119900101123X"),
-                      ("D2", "0012"), ("E2", "100080")):
+    for ref, text in (("B2", "13812345678"), ("C2", "110101199001011234"), ("D2", "0012"), ("E2", "100080")):
         assert ws[ref].value == text and ws[ref].data_type == "s" and ws[ref].number_format == "@"
+    assert ws["C3"].value == "11010119900101123X" and ws["C3"].data_type == "s"
     assert ws["F2"].value == 1200 and ws["F3"].value == 35.5
-    # Outside a column of names, digits are numbers unless they cannot be.
-    assert xlsx._typed("12345").value == 12345
+    # No header's words make digits text, in any language: the same digits under 手机 or Phone are numbers.
+    for header in ("手机", "Phone", "電話番号"):
+        assert _book(xlsx.make(f"{header}\n13812345678"))["Sheet1"]["A2"].value == 13812345678
+    assert xlsx._typed("12345").value == 12345 and xlsx._typed("'12345").value == "12345"
     assert xlsx._typed("1234567890123456").kind == "digits"
     assert xlsx._typed("+8613812345678").kind == "digits"
+    # A cell formatted as Text keeps digits typed into it as text, as Excel does.
+    assert xlsx._typed("100080", True).kind == "digits"
 
 
 def test_excels_mark_on_text_digits_is_turned_off_in_well_formed_xml() -> None:
@@ -78,7 +89,7 @@ def test_excels_mark_on_text_digits_is_turned_off_in_well_formed_xml() -> None:
             if name.endswith((".xml", ".rels")):
                 ElementTree.fromstring(z.read(name))
         sheet = z.read("xl/worksheets/sheet1.xml").decode()
-    assert '<ignoredError sqref="B2:B3 C2:C3 D2:D3 E2:E3" numberStoredAsText="1"/>' in sheet
+    assert '<ignoredError sqref="B2:B3 C2 D2:D3 E2:E3" numberStoredAsText="1"/>' in sheet
     assert sheet.index("<ignoredErrors>") > sheet.index("<pageSetup")
 
 
@@ -117,11 +128,24 @@ def test_a_formula_split_at_its_commas_in_csv_is_put_back_together() -> None:
     assert ws["A2"].value is None and ws["C2"].value == "=B2*2"
 
 
-def test_a_total_written_as_a_number_becomes_a_sum() -> None:
-    ws = _book(xlsx.make("| 项目 | 金额 |\n|---|---|\n| 甲 | 100 |\n| 乙 | 250 |\n| 合计 | 350 |"))["Sheet1"]
-    assert ws["B4"].value == "=SUM(B2:B3)" and ws["A4"].font.b
-    ws = _book(xlsx.make("| 项目 | 金额 |\n|---|---|\n| 甲 | 100 |\n| 乙 | 250 |\n| 合计 | 999 |"))["Sheet1"]
-    assert ws["B4"].value == 999
+def test_a_total_row_is_known_by_how_it_is_written_and_one_added_up_by_hand_becomes_a_sum() -> None:
+    # A row written in bold is a total: a number in it that is the sum above becomes that SUM.
+    ws = _book(xlsx.make("| Item | Amount |\n|---|---|\n| A | 100 |\n| B | 250 |\n| **Total** | **350** |"))["Sheet1"]
+    assert ws["B4"].value == "=SUM(B2:B3)" and ws["A4"].font.b and ws.auto_filter.ref == "A1:B3"
+    ws = _book(xlsx.make("| 项目 | 金额 |\n|---|---|\n| 甲 | 100 |\n| 乙 | 250 |\n| **合计** | **999** |"))["Sheet1"]
+    assert ws["B4"].value == 999 and ws["A4"].fill.fgColor.rgb.endswith("F2F2F2")
+    # So is a row whose formula works on the column above it, in any language.
+    ws = _book(xlsx.make("| Item | Amount |\n|---|---|\n| A | 100 |\n| B | 250 |\n| x | =AVERAGE(B2:B3) |"))["Sheet1"]
+    assert ws["A4"].font.b and ws.auto_filter.ref == "A1:B3"
+    # A word alone makes nothing a total, and neither does bold that marks every row or only a row's label.
+    for text in ("| Item | Amount |\n|---|---|\n| A | 100 |\n| B | 250 |\n| Total | 350 |",
+                 "| Item | Amount |\n|---|---|\n| **A** | **100** |\n| **B** | **250** |\n| **C** | **350** |",
+                 "| Item | Amount |\n|---|---|\n| A | 100 |\n| B | 250 |\n| **Total** | 350 |",
+                 "| Item | Value | Share |\n|---|---|---|\n| A | 100 | =B2/SUM(B$2:B$3) |\n"
+                 "| B | 250 | =B3/SUM(B$2:B$3) |"):
+        ws = _book(xlsx.make(text))["Sheet1"]
+        assert ws["B4"].value in (350, None), text
+        assert not any(c.fill.fgColor.rgb.endswith("F2F2F2") for row in ws.iter_rows(min_row=2) for c in row), text
 
 
 @pytest.mark.parametrize(("text", "words"), [
@@ -146,7 +170,7 @@ def test_the_table_is_styled_frozen_filtered_and_sized() -> None:
     assert ws.freeze_panes == "A2"
     assert ws.auto_filter.ref == "A1:E5"   # the total row stays out of sorting
     assert ws["A1"].font.b and ws["A1"].fill.fgColor.rgb.endswith("DDEBF7")
-    assert ws["B2"].font.name == "等线"
+    assert ws["B2"].font.name == "DengXian"
     assert ws["C2"].alignment.horizontal == "right" and ws["D2"].alignment.horizontal == "right"
     assert ws["A6"].font.b and ws.print_title_rows == "$1:$1"
     long = "这是一段很长的说明文字，" * 6
@@ -180,7 +204,7 @@ def test_a_whole_cell_replacement_is_typed_and_keeps_the_cells_look() -> None:
     data = xlsx.make(BUDGET)
     book = _book(xlsx.replaced(data, "600", "800", False))
     ws = book["收支"]
-    assert ws["C4"].value == 800 and ws["C4"].number_format == "#,##0.00" and ws["C4"].font.name == "等线"
+    assert ws["C4"].value == 800 and ws["C4"].number_format == "#,##0.00" and ws["C4"].font.name == "DengXian"
     assert ws["C6"].value == "=SUM(C2:C5)" and ws.freeze_panes == "A2" and book.sheetnames == ["收支", "汇总"]
     assert ws.column_dimensions["A"].width == _book(data)["收支"].column_dimensions["A"].width
     ws = _book(xlsx.replaced(data, "2026-01-12", "2026-02-01", False))["收支"]
@@ -244,3 +268,16 @@ def test_a_workbook_with_a_chart_is_not_saved_over() -> None:
 def test_summary_names_the_sheets_and_their_rows() -> None:
     assert xlsx.summary(xlsx.make(BUDGET)) == "an Excel workbook with 收支 (6 rows), 汇总 (3 rows)"
     assert xlsx.summary(xlsx.make("a\n1")) == "an Excel workbook with Sheet1 (2 rows)"
+
+
+def test_cells_are_in_excels_face_for_the_texts_language_and_print_on_the_regions_paper(monkeypatch) -> None:
+    def face(text: str) -> str:
+        return _book(xlsx.make(text))["Sheet1"]["A2"].font.name
+
+    assert face("Name,Amount\nRent,100") == "Calibri"
+    assert face("品名,メモ\nお茶,あとで払う") == "Yu Gothic" and face("이름,금액\n월세,100") == "Malgun Gothic"
+    # Han alone reads as Chinese: Japanese written without kana needs a workbook with some kana in it.
+    assert face("名前,金額\n家賃,100") == "DengXian"
+    assert _book(xlsx.make("a,b\n1,2"))["Sheet1"].page_setup.paperSize == 9
+    monkeypatch.setattr(xlsx.design, "regional_paper", lambda: "letter")
+    assert _book(xlsx.make("a,b\n1,2"))["Sheet1"].page_setup.paperSize == 1

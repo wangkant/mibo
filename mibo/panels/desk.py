@@ -67,9 +67,9 @@ NEVER_SUFFIXES = (".lock", ".tmp", ".part", ".pyc", ".log", "-wal", "-shm", "-jo
 #   for a card. Chromium seals cookies and saved passwords with a key DPAPI binds to this Windows user, and
 #   Chrome Sync never carries cookies.
 # - Every yes given here to one program, server, tool, site, folder or kind of step, which later skips a
-#   question: local servers allowed to start and tools always allowed (mcp-grants.json), sites not asked about
-#   again (browser-allow.json), folders and programs granted to commands (shell.json), programs' tiers
-#   (desk.json), standing rules, each site's sign-in answers (signins.json). Claude Code keeps a "don't ask
+#   question: the one rule table of folders, programs, sites, connectors and standing rules (rules.json, with
+#   the copies a damaged one was kept as, and the files earlier versions kept them in, renamed .migrated), local
+#   servers allowed to start (mcp-grants.json), each site's sign-in answers (signins.json). Claude Code keeps a "don't ask
 #   again" in settings.local.json and its approval of a project's .mcp.json servers in the user's own state,
 #   never in a file that can be copied in; macOS keeps privacy consents (TCC) on the Mac. So on another
 #   computer, or from an archive someone changed, nothing starts or skips a question without a yes given on
@@ -80,6 +80,8 @@ NEVER_SUFFIXES = (".lock", ".tmp", ".part", ".pyc", ".log", "-wal", "-shm", "-jo
 HERE = ("runtime/desktop/browser", "runtime/desktop/electron", "runtime/desktop/held",
         "runtime/desktop/mcp-grants.json", "runtime/desktop/browser-allow.json", "runtime/desktop/shell.json",
         "runtime/desktop/desk.json", "runtime/desktop/standing-rules.json", "runtime/desktop/signins.json",
+        "runtime/desktop/rules.json", *(f"runtime/desktop/{name}.migrated" for name in (
+            "browser-allow.json", "shell.json", "desk.json", "standing-rules.json")),
         "runtime/desktop/guards.json", "runtime/desktop/netguard.json", "runtime/desktop/netguard.json.error",
         "runtime/updates", "runtime/desktop/update.json", "runtime/checkpoints", "runtime/bin", "runtime/cache",
         "runtime/spill", "runtime/desktop/chat-doing.json", "runtime/desktop/mcp-latest.json")
@@ -143,7 +145,8 @@ def _never(member: str) -> bool:
 
 def _left_out(member: str) -> bool:
     member = _norm(member)
-    return _never(member) or _under(member, HERE)
+    # A damaged rule table's copies (rules.json.corrupted.<time>) stay with it.
+    return _never(member) or _under(member, HERE) or member.startswith("runtime/desktop/rules.json.")
 
 
 def members(home: Path) -> list[tuple[Path, str]]:

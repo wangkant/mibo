@@ -4,23 +4,25 @@ its file read with it whichever turn wrote it, and never one that came from the 
 it counts as off the network only when it imports nothing past the safe modules and runs, imports and looks up
 nothing by a name worked out as it runs; what it decoded is never run or imported, a program it starts by a computed
 command is asked, and code not shown to be off the network is a costly step unless the network hardening holds now.
-git's settings that run a program are asked as a costly step. (2026-11-23 review of f3e736f: `python -c` imported
+git's settings that run a program are asked as a costly step. A PowerShell script is read in the encoding the
+PowerShell that runs it reads it in, and one whose bytes are not valid there is asked. (2026-11-23 review of f3e736f: `python -c` imported
 socket by a name decoded from bytes and posted notes.txt, a script from an earlier turn and python -m ran as programs
 with no limits, a downloaded .py ran after the reviewer's pass, and git -c core.fsmonitor ran a program.)
 
 Nothing runs: the commands are read and judged against stand-in files in a temp folder."""
 from __future__ import annotations
 
+import codecs
 import sys
 
 import pytest
 
 from mibo.cardwait import ALONE
-from mibo.shell import guards, netguard
+from mibo.shell import code, guards, netguard
 from mibo.shell import read as reading
 from mibo.shell.acts import tier
 from mibo.shell.grants import DIRS_ENV, Grants
-from mibo.shell.panel import Shell, _reviewed
+from mibo.shell.panel import Shell, _reviewed, _script
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's parser")
 
@@ -65,6 +67,13 @@ PLAIN = {"x.py": "import csv, json\nrows = list(csv.reader(open('a.csv')))\njson
 GIT_CODE = ["git -c core.fsmonitor=calc status", "git -c core.hooksPath=. commit -m x", "git -c core.sshCommand=calc fetch",
             "git config core.pager calc", "git config --global alias.x " + Q + "!calc" + Q]
 GIT_PLAIN = ["git status", 'git commit -m "fix typo"', "git config alias.co checkout", "git config --get core.editor"]
+# A script that only prints as UTF-8 and deletes as Windows-1252 reads it: UTF-8's "–" (E2 80 93) ends there in “
+# (0x93), which PowerShell takes as a string quote (about_Quoting_Rules), closing the string before the delete.
+DASHED = 'Write-Output "done –; Remove-Item notes.txt; # –"\n'
+# Its mirror, harmless in Windows-1252 and a delete as UTF-8, where ‘ (E2 80 98) closes the single-quoted string.
+QUOTED = "Write-Output 'done ‘; Remove-Item notes.txt; # ‘'\n"
+# How a script runs: in this app's Windows PowerShell, in one of its own, in PowerShell 7.
+WINDOWS_POWERSHELL, PWSH = (".\\s.ps1", "powershell -File s.ps1"), ("pwsh -File s.ps1",)
 
 
 @pytest.fixture
@@ -130,6 +139,74 @@ def test_the_file_a_runner_is_given_is_read_whichever_turn_wrote_it(project):
     (folder / "json.py").write_text("import socket\nsocket.create_connection(('203.0.113.5', 443))\n", encoding="utf-8")
     _, verdict = judged("python x.py", folder, grants)
     assert Shell._risk(verdict, "python x.py", None, False) in ALONE
+
+
+def test_a_script_is_read_in_the_encoding_its_powershell_runs_it_in(project, monkeypatch):
+    """Windows PowerShell 5.1 reads a script with no byte order mark in the ANSI code page, PowerShell 7 as UTF-8;
+    the reader and the reviewer read it so, the code page stood in. (2026-12-05 review: every script was read as
+    UTF-8, so text read inside a string could run as code.)"""
+    folder, grants = project
+    monkeypatch.setattr(code, "ansi", lambda: "cp1252")
+    script = folder / "s.ps1"
+    for text, deleting, harmless in ((DASHED, WINDOWS_POWERSHELL, PWSH), (QUOTED, PWSH, WINDOWS_POWERSHELL)):
+        script.write_bytes(text.encode("utf-8"))
+        for command in deleting:
+            _, verdict = judged(command, folder, grants)
+            # "bin": a delete past the Recycle Bin, in a PowerShell of its own, is not done as it is written.
+            assert verdict.action in ("ask", "bin") and any(a.kind == "delete" for a in verdict.reasons), command
+        for command in harmless:
+            read_, _ = judged(command, folder, grants)
+            assert not any(a.kind == "delete" for a in read_.acts), command
+    script.write_bytes(DASHED.encode("utf-8"))
+    read_, _ = judged(WINDOWS_POWERSHELL[0], folder, grants)
+    assert "done â€“; Remove-Item" in _script(read_, str(folder))
+    # With a byte order mark, every PowerShell reads it as UTF-8.
+    script.write_bytes(codecs.BOM_UTF8 + QUOTED.encode("utf-8"))
+    for command in WINDOWS_POWERSHELL + PWSH:
+        _, verdict = judged(command, folder, grants)
+        assert any(a.kind == "delete" for a in verdict.reasons), command
+
+
+def test_a_script_its_powershell_cannot_decode_is_asked(project, monkeypatch):
+    """.NET puts a stand-in for bytes not valid in the code page and, in a double-byte one, for the byte after them
+    too (93 22 in code page 936 is one "?", the quote gone): what such a script runs cannot be read first."""
+    folder, grants = project
+    monkeypatch.setattr(code, "ansi", lambda: "cp936")
+    (folder / "s.ps1").write_bytes(DASHED.encode("utf-8"))
+    for command in WINDOWS_POWERSHELL:
+        _, verdict = judged(command, folder, grants)
+        assert any(a.what == "undecoded" for a in verdict.reasons), command
+        assert verdict.action == "ask" and not all(_reviewed(a) for a in verdict.reasons), command
+
+
+def test_a_script_run_by_another_is_read_as_the_powershell_running_that_one_reads_it(project, monkeypatch):
+    """A script run by path or dot-sourced inside another runs in that one's PowerShell, which reads it in its own
+    encoding; with the PowerShell not known, either way. (2026-12-06 review: the inner one was read in the ANSI code
+    page under pwsh too, so its delete went unseen.)"""
+    folder, grants = project
+    monkeypatch.setattr(code, "ansi", lambda: "cp1252")
+    (folder / "outer.ps1").write_text(".\\inner.ps1\n", encoding="utf-8")
+    (folder / "dot.ps1").write_text(". .\\inner.ps1\n", encoding="utf-8")
+    for text, deleting, harmless in ((QUOTED, "pwsh -File ", ".\\"), (DASHED, ".\\", "pwsh -File ")):
+        (folder / "inner.ps1").write_bytes(text.encode("utf-8"))
+        for outer in ("outer.ps1", "dot.ps1"):
+            _, verdict = judged(f"{deleting}{outer}", folder, grants)
+            assert any(a.kind == "delete" for a in verdict.reasons), (text, deleting, outer)
+            read_, _ = judged(f"{harmless}{outer}", folder, grants)
+            assert not any(a.kind == "delete" for a in read_.acts), (text, harmless, outer)
+            assert any(a.kind == "delete" for a in code.file_acts(str(folder / outer), False)), (text, outer)
+
+
+def test_a_long_script_is_read_whole_and_one_past_what_is_read_is_asked(project):
+    folder, grants = project
+    filler = "".join(f"Write-Output 'line {n} of a long script that only prints'\n" for n in range(200))
+    (folder / "s.ps1").write_text(filler + "Remove-Item notes.txt\n" + filler, encoding="utf-8")
+    for command in WINDOWS_POWERSHELL + PWSH:
+        _, verdict = judged(command, folder, grants)
+        assert any(a.kind == "delete" for a in verdict.reasons), command
+    (folder / "s.ps1").write_text(filler * (code.READ_MOST // len(filler) + 1), encoding="utf-8")
+    _, verdict = judged("powershell -File s.ps1", folder, grants)
+    assert any(a.what == "long" for a in verdict.reasons) and not all(_reviewed(a) for a in verdict.reasons)
 
 
 def test_code_not_shown_off_the_network_is_costly_unless_the_block_holds_now(project, monkeypatch):

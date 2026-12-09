@@ -10,18 +10,22 @@ write_file's result gives back the design and each slide's layout (outline), as 
 what they made before they hand it over (Anthropic's pptx skill renders thumbnails to check).
 
 Every deck is built on a theme of its own (deck_theme.py: slate, warm, plain, or the model's own): 16:9, its
-typefaces (Segoe UI and Microsoft YaHei unless the design names others), and five layouts (cover, content, section, picture, title only) that share one title
-position, one margin and one slide-number mark. Text stays in placeholders and text boxes, cards and steps are
-shapes, tables are real tables, charts are PowerPoint's own with their numbers in an embedded workbook, and pictures
-are pictures, so the deck is edited in PowerPoint like any other.
+typefaces (Segoe UI, and for East Asian text the face of its language beside it, unless the design names others),
+and five layouts (cover, content, section, picture, title only) that share one title position, one margin and one
+slide-number mark. Each run of text is marked with its language as PowerPoint marks what is typed
+(design.language). Text stays in placeholders and text boxes, cards and steps are shapes, tables are real tables,
+charts are PowerPoint's own with their numbers in an embedded workbook, and pictures are pictures, so the deck is
+edited in PowerPoint like any other.
 """
 from __future__ import annotations
 
 import copy
 import io
 import re
+import unicodedata
 import zipfile
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 
 from lxml import etree
@@ -29,7 +33,6 @@ from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_MARKER_STYLE, XL_TICK_MARK
 from pptx.enum.dml import MSO_THEME_COLOR
-from pptx.enum.lang import MSO_LANGUAGE_ID
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE, MSO_SHAPE_TYPE, PP_PLACEHOLDER
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.exc import PackageNotFoundError
@@ -80,8 +83,11 @@ from .deck_theme import DEFAULT, GIVEN, MUTED, THEMES, Theme, designed, resolve
 PALETTE = THEMES[DEFAULT].slots
 # The typefaces a deck with no design of its own is set in.
 HEAD_FONT, BODY_FONT = THEMES[DEFAULT].fonts
-EAST_ASIAN_FONT = THEMES[DEFAULT].east
 CODE_FONT = "Consolas"
+# The languages of the deck being made, while it is made (make): each run is marked with one of them (_write).
+_LANG: ContextVar[designs.Language] = ContextVar("lang", default=designs.UNSAID)
+# The theme's script fonts (a:font, named by ISO 15924 script codes) by the language each is for.
+_SCRIPTS = {"Hans": "zh-Hans", "Hant": "zh-Hant", "Jpan": "ja", "Hang": "ko"}
 
 WIDE, HIGH = Emu(12192000), Emu(6858000)  # 13.333 in by 7.5 in
 # Where things sit, in inches: left, top, width, height.
@@ -119,11 +125,9 @@ GAP_WIDTH = 80
 LINE_WIDTH = 2.5
 STEP_LINE = 2.25  # the line joining steps' circles [own choice: the mock's 2 px]
 
-_CJK = re.compile(r"[　-〿㐀-鿿豈-﫿＀-￯]")
-_NUMERIC = re.compile(r"[+\-−]?[¥$€£]?\d[\d,]*(\.\d+)?\s*(%|‰|万|亿|元|个|人|次|k|K|M|B)?")
-# A section title that already carries its own number gets no big number above it.
-_NUMBERED_TITLE = re.compile(r"(第[一二三四五六七八九十百\d]+[部分章节篇]|[一二三四五六七八九十]+[、.．]|\d+[、.．\s]|"
-                             r"(Part|Chapter|Section)\s+\w+)", re.IGNORECASE)
+# A table cell that is a number, set right: a currency sign before it, a percent sign or a unit of up to three
+# letters of any script after it [own choice: three].
+_NUMERIC = re.compile(rf"[+\-−]?{designs.MONEY}?\d[\d,]*(\.\d+)?\s*([%‰]|[^\W\d_]{{1,3}})?")
 _SCHEME = {"tx1": MSO_THEME_COLOR.TEXT_1, "tx2": MSO_THEME_COLOR.TEXT_2, "bg1": MSO_THEME_COLOR.BACKGROUND_1,
            "bg2": MSO_THEME_COLOR.BACKGROUND_2,
            **{f"accent{n}": getattr(MSO_THEME_COLOR, f"ACCENT_{n}") for n in range(1, 7)}}
@@ -190,7 +194,9 @@ def _master_styles(master) -> None:
 
 
 def _retheme(part, theme: Theme) -> None:
-    """The theme part with this deck's colors and fonts, Chinese text given its typeface outright."""
+    """The theme part with this deck's colors and fonts: East Asian text in the deck's East Asian face when it has
+    one, and each East Asian script's own face for text the deck marks with that language (the theme's script fonts,
+    which Office's themes fill and PowerPoint picks by a run's language)."""
     a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     root = etree.fromstring(part.blob)
     root.set("name", "Mibo")
@@ -208,10 +214,8 @@ def _retheme(part, theme: Theme) -> None:
         holder.find(a + "latin").set("typeface", latin)
         holder.find(a + "ea").set("typeface", theme.east)
         for script in holder.findall(a + "font"):
-            if script.get("script") == "Hans":
-                script.set("typeface", theme.east)
-            elif script.get("script") == "Hant":
-                script.set("typeface", "Microsoft JhengHei")
+            if script.get("script") in _SCRIPTS:
+                script.set("typeface", designs.EAST_FACES[_SCRIPTS[script.get("script")]].deck)
     part._blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
@@ -328,10 +332,34 @@ def _deck(theme: Theme):
         if rel.reltype == RT.PRINTER_SETTINGS:
             deck.part.drop_rel(rid)
     _masters(deck, theme)
+    # Text that marks no language of its own takes the presentation's (defaultTextStyle, as PowerPoint writes it).
+    _languaged(deck.part._element.find(qn("p:defaultTextStyle")).find(qn("a:defPPr")).find(qn("a:defRPr")))
     return deck, _layouts(deck, theme)
 
 
 # ---------------------------------------------------------------- filling slides
+
+def _languaged(element) -> None:
+    """`element` (an a:defRPr or a:endParaRPr) marked with the deck's main language, or with none when nothing says
+    it, so the program determines it; the template's is an English PowerPoint's en-US."""
+    said = _LANG.get()
+    main = said.latin or said.east_tag or said.bidi
+    if main:
+        element.set("lang", main)
+    else:
+        element.attrib.pop("lang", None)
+
+
+def _marked(text: str) -> str:
+    """The language a run of `text` is marked with: the deck's East Asian one when it holds East Asian characters,
+    its right-to-left one when it holds such letters, else the one the design names; "" leaves the template's."""
+    said = _LANG.get()
+    if said.east_tag and any(designs.east_char(ch) for ch in text):
+        return said.east_tag
+    if said.bidi and any(unicodedata.bidirectional(ch) in ("R", "AL") for ch in text):
+        return said.bidi
+    return said.latin
+
 
 def _write(paragraph, segs: list[Seg], size: int | None = None, bold: bool | None = None,
            color: MSO_THEME_COLOR | None = None) -> None:
@@ -339,9 +367,9 @@ def _write(paragraph, segs: list[Seg], size: int | None = None, bold: bool | Non
     for seg in segs:
         run = paragraph.add_run()
         run.text = seg.text
-        if _CJK.search(seg.text):
-            # Proofing and line breaking follow the language the run is marked with.
-            run.font.language_id = MSO_LANGUAGE_ID.SIMPLIFIED_CHINESE
+        # Proofing, line breaking and the theme's face for a script follow the language the run is marked with.
+        if marked := _marked(seg.text):
+            run._r.get_or_add_rPr().set("lang", marked)
         if seg.bold or bold:
             run.font.bold = True
         if seg.italic:
@@ -414,6 +442,8 @@ def _number(slide, n: int) -> None:
     sp.txBody.replace(sp.txBody.find(qn("a:lstStyle")), parse_xml(f'<a:lstStyle {nsdecls("a")}/>'))
     sp.txBody.find(qn("a:bodyPr")).attrib.clear()
     sp.find(".//" + qn("a:fld")).find(qn("a:t")).text = str(n)
+    for mark in sp.iter(qn("a:rPr"), qn("a:endParaRPr")):
+        _languaged(mark)
     tree.append(sp)
 
 
@@ -621,6 +651,8 @@ def _chart(slide, at: tuple, chart: Chart, theme: Theme) -> None:
         _paint(value.tick_labels.font.color, MUTED, theme)
         value.tick_labels.number_format, value.tick_labels.number_format_is_linked = chart.formats[0], False
         _paint(category.format.line.color, "accent3", theme)
+    for mark in graph._chartSpace.iter(qn("a:endParaRPr")):
+        _languaged(mark)
     workbook = frame.chart_part.chart_workbook
     workbook.update_from_xlsx_blob(deck_media.fixed_workbook(workbook.xlsx_part.blob))
 
@@ -707,11 +739,20 @@ def _cover(deck, layouts, source: Source, size: int, theme: Theme, images: dict)
     return slide
 
 
+def _numbered(title: str) -> bool:
+    """Whether a section title carries its own number, so no big number stands above it: a numeral of any script
+    (a character with a Unicode numeric value) at its start or after one character, or opening its second word
+    ("1. Scope", "第三部分", "Part 2") [own choice]."""
+    words = title.split()
+    return any(unicodedata.numeric(ch, None) is not None for ch in title.strip()[:2]) or (
+        len(words) > 1 and unicodedata.numeric(words[1][0], None) is not None)
+
+
 def _section(deck, layouts, source: Source, n: int):
     slide = deck.slides.add_slide(layouts["Section"])
     _title(slide, source.title, SECTION_TITLE, COVER_SIZES)
     number = slide.placeholders[1]
-    if _NUMBERED_TITLE.match(plain(source.title)):
+    if _numbered(plain(source.title)):
         _drop(number)
     else:
         number.text_frame.paragraphs[0].add_run().text = f"{n:02d}"
@@ -742,11 +783,18 @@ def pictures(text: str) -> list[str]:
     return list(dict.fromkeys(b.path for source in parse(text) for b in source.blocks if isinstance(b, Picture)))
 
 
-def _design(text: str) -> tuple[Theme, list[str]]:
-    """The theme the deck's front matter or theme line asks for (design.py, deck_theme.designed), and what of it
-    was not taken or was changed so every text is readable."""
-    front, _ = designs.front_matter(text)
+def _design(text: str) -> tuple[Theme, list[str], designs.Language]:
+    """The theme the deck's front matter or theme line asks for (design.py, deck_theme.designed), what of it was
+    not taken or was changed so every text is readable, and the deck's languages (design.language); East Asian text
+    is in its language's face beside Segoe UI unless the design names one."""
+    front, rest = designs.front_matter(text)
     chosen, told = designs.read(front)
+    said = designs.language(chosen.pop("lang", ""), rest)
+    told += designs.mismatched(chosen, said)
+    if chosen.pop("paper", None):
+        told.append("paper is for documents; a deck's slides are 16:9")
+    if said.east and "cjk-font" not in chosen:
+        chosen["cjk-font"] = designs.EAST_FACES[said.east].deck
     name = theme_of(text)
     if name:
         chosen["theme"] = name
@@ -754,17 +802,20 @@ def _design(text: str) -> tuple[Theme, list[str]]:
         told.insert(0, f"theme: {name} is not one of slate, warm and plain, so the deck "
                        f"{'starts from' if set(chosen) & set(GIVEN) else 'is in'} {DEFAULT}")
     theme, changed = designed(chosen)
-    return theme, told + changed
+    return theme, told + changed, said
 
 
 @contextmanager
-def _measured(theme: Theme):
-    """Text measured for the deck's typefaces while the deck is laid out (deck_layout.LATIN)."""
+def _measured(theme: Theme, said: designs.Language = designs.UNSAID):
+    """Text measured for the deck's typefaces while the deck is laid out (deck_layout.LATIN), and runs marked with
+    the deck's languages while it is made (_LANG)."""
     token = LATIN.set(max(1.0, *(designs.FONTS.get(face, 1.0) for face in theme.fonts)))
+    marking = _LANG.set(said)
     try:
         yield
     finally:
         LATIN.reset(token)
+        _LANG.reset(marking)
 
 
 def _role(index: int, source: Source, last: bool = False) -> tuple[str, int]:
@@ -795,7 +846,7 @@ def _role(index: int, source: Source, last: bool = False) -> tuple[str, int]:
 def notes(text: str) -> list[str]:
     """What in the Markdown is made otherwise than written, for write_file's result: design keys not taken,
     colours made readable, layouts the text did not fit."""
-    theme, told = _design(text)
+    theme, told, _ = _design(text)
     sources = parse(text)
     with _measured(theme):
         for index, source in enumerate(sources):
@@ -807,7 +858,7 @@ def notes(text: str) -> list[str]:
 def outline(text: str) -> str:
     """The design the deck was made in and the layout of each slide, for write_file's result, so the model sees
     what it made and can change it."""
-    theme, _ = _design(text)
+    theme, _, said = _design(text)
     sources = parse(text)
     kinds = []
     with _measured(theme):
@@ -817,7 +868,8 @@ def outline(text: str) -> str:
                 page.look.kind if page.look else "table" if page.table else "points" for page in slides(source)]
             kinds += made or ["title only"]
     colors = ", ".join(f"{key} {theme.slots[slot]}" for key, slot in GIVEN.items())
-    return (f"Design: {colors}; fonts {theme.fonts[0]} / {theme.fonts[1]}; title slides "
+    east = f", East Asian text {theme.east} ({said.east_tag})" if said.east and theme.east else ""
+    return (f"Design: {colors}; fonts {theme.fonts[0]} / {theme.fonts[1]}{east}; title slides "
             f"{'dark' if theme.dark else 'light'}. Slides: "
             + "; ".join(f"{n} {kind}" for n, kind in enumerate(kinds, 1)) + ".")
 
@@ -829,8 +881,8 @@ def make(text: str, pictures: dict[str, bytes] | None = None) -> bytes:
     if not sources:
         raise ValueError("The text is empty: write the deck as Markdown, a '# ' line for each slide's title "
                          "and '- ' lines for its points.")
-    theme, _ = _design(text)
-    with _measured(theme):
+    theme, _, said = _design(text)
+    with _measured(theme, said):
         return _made(sources, theme, pictures)
 
 

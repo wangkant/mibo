@@ -308,7 +308,7 @@ window.paActivity = (() => {
   // Above the reply: null when it took no steps worth telling. The turn's changes to files are drawn under it.
   function summary(item, opts = {}) {
     // The turn's record of the browser is its box under the reply (browsechip.js).
-    const trace = (item.trace || []).filter((step) => step && step.tool && !["write", "recall", "changes", "browser"].includes(step.tool));
+    const trace = (item.trace || []).filter((step) => step && step.tool && !["write", "recall", "changes", "presented", "browser"].includes(step.tool));
     if (!trace.length) return null;
     const w = paI18n.words("activity");
     const node = el("details", "act");

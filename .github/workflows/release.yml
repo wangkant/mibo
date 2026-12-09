@@ -102,6 +102,10 @@ jobs:
           $setup = Start-Process -FilePath "dist/mibo-$version-setup.exe" -Wait -PassThru -ArgumentList `
             "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$where`"", "/LOG=`"$env:RUNNER_TEMP\setup.log`""
           if ($setup.ExitCode) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 40; throw "the installer ended with $($setup.ExitCode)" }
+          # Mibo's licence and notice and the licences of what it bundles, beside mibo.exe (mibo.spec, tools/notices.py).
+          foreach ($name in "LICENSE.txt", "NOTICE.txt", "THIRD_PARTY_NOTICES.txt") {
+            if (-not (Test-Path (Join-Path $where $name))) { throw "the installer did not install $name" }
+          }
           python -m pip install --quiet keyring python-dotenv
           python tools/package_smoke.py --mibo "$where\mibo.exe" --version $version
           if ($LASTEXITCODE) { throw "the installed program did not say its version" }
@@ -178,6 +182,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/Applications"
           cp -R "$RUNNER_TEMP/volume/mibo.app" "$RUNNER_TEMP/Applications/"
           hdiutil detach "$RUNNER_TEMP/volume"
+          # Mibo's licence and notice and the licences of what it bundles, in the app (mibo.spec, tools/notices.py).
+          for name in LICENSE.txt NOTICE.txt THIRD_PARTY_NOTICES.txt; do
+            test -s "$RUNNER_TEMP/Applications/mibo.app/Contents/Resources/$name"
+          done
           python -m pip install --quiet keyring python-dotenv
           python tools/package_smoke.py --mibo "$RUNNER_TEMP/Applications/mibo.app/Contents/MacOS/mibo" --version "$VERSION"
           python tools/welcome_smoke.py --mibo "$RUNNER_TEMP/Applications/mibo.app/Contents/MacOS/mibo" --own-store

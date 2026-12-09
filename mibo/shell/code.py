@@ -13,6 +13,7 @@ starts is read as a command where it is written out, and asked where it is not.
 from __future__ import annotations
 
 import ast
+import codecs
 import dataclasses
 import json
 import os
@@ -79,7 +80,15 @@ PLACE = re.compile(r"^(?:[A-Za-z]:(?!\s)|\\\\\w|//\w|/(?=[A-Za-z])|~|file:)|(?:^
 HOMES = {"expanduser", "expandvars", "home", "environ", "getenv", "putenv", "chdir"}
 # How far code is followed into its own modules and the commands it starts, and how many files are read.
 DEPTH_MAX, FILES_MOST, READ_MOST = 3, 30, 1 << 18
+# The byte order marks PowerShell finds at the start of a script, through .NET's StreamReader ("UTF-8, little-endian
+# UTF-16, big-endian UTF-16, little-endian UTF-32, and big-endian UTF-32 ... Otherwise, the user-provided encoding is
+# used", learn.microsoft.com/dotnet/api/system.io.streamreader.-ctor); UTF-32's first, as its little-endian mark
+# starts with UTF-16's.
+BOMS = ((codecs.BOM_UTF32_LE, "utf-32"), (codecs.BOM_UTF32_BE, "utf-32"), (codecs.BOM_UTF8, "utf-8-sig"),
+        (codecs.BOM_UTF16_LE, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16"))
 _depth = threading.local()
+# No script read yet: a script the command itself runs by path runs in this app's Windows PowerShell (run.py).
+_TOP = object()
 
 
 def _act_net(host: str, why: str) -> Act:
@@ -350,25 +359,59 @@ def _blocking() -> bool:
     return blocking()
 
 
-def _command(command: str, cwd: str) -> list[Act]:
-    """A command code starts, read as one (read.read), not past DEPTH_MAX."""
+def _command(command: str, cwd: str, most: int = COMMAND_MAX) -> list[Act]:
+    """A command code starts, read as one (read.read), not past DEPTH_MAX; a script's whole text up to `most`."""
     depth = getattr(_depth, "n", 0)
     if depth >= DEPTH_MAX:
         return [Act("unknown", "started", "its code starts a program too deep to read first")]
-    if len(command) > COMMAND_MAX:
+    if len(command) > most:
         return words(command)
     from .read import read
     _depth.n = depth + 1
     try:
-        reading = read(command, cwd)
+        reading = read(command, cwd, most)
     finally:
         _depth.n = depth
     return reading.acts + [Act("unknown", "invalid", e) for e in reading.errors][:1]
 
 
+def _script_acts(text: str, cwd: str, runner: str | None) -> list[Act]:
+    """A PowerShell script's text read whole, the PowerShell running it (None: either) kept for the scripts it runs
+    by path, which that same PowerShell reads in its own encoding (`scripts`)."""
+    before = getattr(_depth, "runner", _TOP)
+    _depth.runner = runner
+    try:
+        return _command(text, cwd, READ_MOST)
+    finally:
+        _depth.runner = before
+
+
 def _text(path: str) -> str:
     with open(path, encoding="utf-8", errors="replace") as f:
         return f.read(READ_MOST)
+
+
+def ansi() -> str:
+    """Windows' ANSI code page, from GetACP itself: Python's UTF-8 mode makes getpreferredencoding answer utf-8."""
+    import ctypes
+    return f"cp{ctypes.windll.kernel32.GetACP()}"
+
+
+def script_text(path: str, runner: str) -> str | None:
+    """A PowerShell file as the PowerShell that runs it (`runner`, the act's name) reads it: by its byte order mark,
+    else in the ANSI code page under Windows PowerShell and as UTF-8 under PowerShell 6 and later (pwsh), the only
+    PowerShell off Windows ("In PowerShell 6+, the default encoding is UTF-8 without BOM on all platforms",
+    learn.microsoft.com/powershell/scripting/dev-cross-plat/vscode/understanding-file-encoding). None when its bytes
+    are not valid there: .NET puts a stand-in for such bytes and, in a double-byte code page, for the byte after
+    them too, so what runs cannot be told."""
+    with open(path, "rb") as f:
+        data = f.read(READ_MOST * 4 + 1)
+    encoding = next((name for bom, name in BOMS if data.startswith(bom)), None) or (
+        ansi() if os.name == "nt" and runner.lower().split(" ", 1)[0] != "pwsh" else "utf-8")
+    try:
+        return codecs.getincrementaldecoder(encoding)().decode(data, final=len(data) <= READ_MOST * 4)[:READ_MOST]
+    except UnicodeDecodeError:
+        return None
 
 
 def notebook(text: str) -> str:
@@ -390,19 +433,34 @@ def notebook(text: str) -> str:
     return "\n".join(lines)
 
 
-def file_acts(path: str, python_: bool) -> list[Act]:
-    """What a file of code shows it does (`python_`: run by Python): read as its language is. A file not there yet
-    shows nothing; the command that writes it is read with it (shell/panel.py)."""
+def file_acts(path: str, python_: bool, runner: str | None = None) -> list[Act]:
+    """What a file of code shows it does (`python_`: run by Python): read as its language is, a PowerShell script as
+    `runner`, the program that runs it, reads it (`script_text`), or as either PowerShell would when that is not
+    known. A file not there yet shows nothing; the command that writes it is read with it (shell/panel.py)."""
     if not os.path.isfile(path):
         return []
-    text = _text(path)
     ext = os.path.splitext(path)[1].lower()
+    if os.path.getsize(path) > READ_MOST:
+        return [Act("unknown", "long", f"{os.path.basename(path)} is longer than the app reads first, so what it runs "
+                                       "cannot be read first")]
+    if ext in (".ps1", ".psm1") and not python_:
+        readings: dict = {}
+        for r in ([runner] if runner is not None else ["", "pwsh"]):
+            readings.setdefault(script_text(path, r), []).append(r)
+        if None in readings:
+            return [Act("unknown", "undecoded", f"{os.path.basename(path)} is not valid text in the encoding its "
+                                                "PowerShell reads it in, so what it runs cannot be read first")]
+        # One text both PowerShells read alike still runs its own scripts in either one's way.
+        acts: list[Act] = []
+        for text, rs in readings.items():
+            acts += [a for a in _script_acts(text, os.path.dirname(path), rs[0] if len(rs) == 1 else None)
+                     if a not in acts]
+        return acts
+    text = _text(path)
     if ext == ".ipynb":
         return python(notebook(text), os.path.dirname(path))
     if python_ or ext in (".py", ".pyw"):
         return python(text, os.path.dirname(path))
-    if ext in (".ps1", ".psm1"):
-        return _command(text, os.path.dirname(path))
     if ext in (".bat", ".cmd") and BATCH_DELETES.search(text):
         return [*words(text), Act("delete", "skip_bin", f"runs {os.path.basename(path)}, whose own commands delete "
                                                         "for good, past the Recycle Bin")]
@@ -418,9 +476,13 @@ def file_acts(path: str, python_: bool) -> list[Act]:
 def scripts(acts: list[Act]) -> list[Act]:
     """The last pass over a command's reading (read.read, bashread.read): what each file of code it runs shows."""
     found: list[Act] = []
+    inside = getattr(_depth, "runner", _TOP)
     for act in acts:
         if act.what == "script" and act.paths and os.path.isfile(act.paths[0]):
-            shown = file_acts(act.paths[0], act.name.lower().startswith(("python", "py ", "pythonw", "ipython")))
+            # Run by path inside a script, it is read by the PowerShell that runs that script.
+            named = act.name.lower().startswith(("powershell", "pwsh"))
+            shown = file_acts(act.paths[0], act.name.lower().startswith(("python", "py ", "pythonw", "ipython")),
+                              act.name if named or inside is _TOP else inside)
             if act.name.lower().startswith(("powershell", "pwsh")):
                 # A script given to a PowerShell of its own runs without this app's Remove-Item (run.py BIN): what
                 # it deletes goes past the Recycle Bin.

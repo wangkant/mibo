@@ -3,15 +3,20 @@
 The model writes one table per sheet, as Markdown table rows or as CSV or tab-separated lines, the first row the
 headers; a "# name" line names the next sheet and a cell that starts with = is a formula. The workbook made from it
 is one a person uses as it is: numbers are numbers with a number format that matches how they were written, ISO
-dates are dates, digits that are a name (a phone, an identity card, a leading zero) stay text, and formulas stay
-live, checked before anything is written, and calculate when the file is opened. The header row is styled and
-frozen, the table has a filter, and every column is as wide as what it holds.
+dates are dates, digits a number would change (a leading zero, more than Excel's 15 digits, a leading +) and what
+is written after an apostrophe, as typed in Excel, stay text, and formulas stay live, checked before anything is
+written, and calculate when the file is opened. The header row is styled and frozen, the table has a filter, every
+column is as wide as what it holds, and total rows are set apart: a row the model writes in bold, or one whose
+formula sums the column above it. What a cell is comes from how it is written, never from the words in it or its
+header. Cells are in Excel's own face for the language of the text (design.EAST_FACES), and the sheet prints on
+the paper of the person's region.
 """
 from __future__ import annotations
 
 import datetime
 import io
 import re
+import unicodedata
 import zipfile
 from collections import Counter
 from decimal import Decimal
@@ -25,10 +30,8 @@ from openpyxl.utils import column_index_from_string, get_column_letter, quote_sh
 from openpyxl.utils.datetime import to_excel
 from openpyxl.utils.formulas import FORMULAE
 
-from . import text_width
+from . import design, text_width
 
-# Office's own font for Chinese, shipped with it on Windows and macOS; its Latin letters and digits are clean too.
-_FONT = "等线"
 _HEADER_FILL = PatternFill("solid", fgColor="DDEBF7")
 _TOTAL_FILL = PatternFill("solid", fgColor="F2F2F2")
 _GRID = Side("thin", color="BFBFBF")
@@ -38,15 +41,11 @@ _WRAP = 40     # text wider than this wraps
 
 _TABLE_RULE = re.compile(r"\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?")
 _HEADING = re.compile(r"#{1,6}\s+(.*?)\s*#*")
-# A number as people write it: a sign, a currency sign, thousands separators, decimals, a percent sign or yuan.
-_NUMBER = re.compile(r"([-+]?)([¥￥$€£]?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(%|％|元)?")
+# A number as people write it: a sign, a currency sign, thousands separators, decimals, a percent sign.
+_NUMBER = re.compile(rf"([-+]?)({design.MONEY}?)(\d{{1,3}}(?:,\d{{3}})+|\d+)(?:\.(\d+))?\s*(%|％)?")
 _DATE = re.compile(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?")
-_MOBILE = re.compile(r"1[3-9]\d{9}")
-# Headers of columns whose digits name something rather than count it.
-_NAME_HEADER = re.compile(r"电话|手机|号码|编号|编码|代码|工号|学号|证号|身份证|账号|帐号|卡号|邮编|邮政编码|单号|序列号|"
-                          r"QQ|微信|\bid\b|phone|mobile|\btel\b|\bzip\b|postal|code|account|serial", re.I)
-_PERCENT_HEADER = re.compile(r"%|％|占比|比例|比重|百分比|percent|(?<![汇频功速])率", re.I)
-_TOTAL = re.compile(r"(合计|总计|小计|共计|总额|总和|total|subtotal|grand total|sum)[:：]?|.*(合计|总计|小计|共计)[:：]?", re.I)
+# A header or a row's label that names a share: a formula under it shows as a percentage.
+_PERCENT_HEADER = re.compile(r"%|％")
 _DATE_FUNCTIONS = ("=TODAY(", "=DATE(", "=EDATE(", "=EOMONTH(", "=WORKDAY(", "=DATEVALUE(")
 
 # Functions newer than Excel 2007, which the file must name with the _xlfn. prefix Excel itself writes.
@@ -76,30 +75,34 @@ def _meant_formula(text: str) -> bool:
     return bool(rest) and rest[0] not in "=<>" and re.search(r"[A-Za-z0-9]", rest) is not None
 
 
-def _typed(text: str, names: bool = False) -> _Typed:
-    """The value `text` stands for, as make() stores it; `names` says the column's digits name things."""
+def _typed(text: str, as_text: bool = False) -> _Typed:
+    """The value `text` stands for, as make() stores it. As in Excel, a leading apostrophe keeps what follows it
+    as text ("Stop automatically changing numbers to dates", support.microsoft.com), and so does `as_text`, a cell
+    formatted as Text (@), for digits; so do digits a number would change: a leading zero, more than the 15 digits
+    Excel keeps ("Excel specifications and limits"), or a leading + as an international phone number has (E.164)."""
     if text == "":
         return _Typed(None, "empty")
+    if text.startswith("'") and len(text) > 1:
+        return _Typed(text[1:], "digits" if text[1:].isdigit() else "text")
     if text.startswith("="):
         return _Typed(text, "formula") if _meant_formula(text) else _Typed(text, "text")
     if number := _NUMBER.fullmatch(text):
         sign, money, whole, decimals, after = number.groups()
         bare = whole.replace(",", "")
         plain = not (money or after or decimals or "," in whole)
-        if plain and (names or (len(bare) > 1 and bare.startswith("0")) or len(bare) > 15 or _MOBILE.fullmatch(bare)
+        if plain and (as_text or (len(bare) > 1 and bare.startswith("0")) or len(bare) > 15
                       or (sign == "+" and len(bare) >= 7)):
             return _Typed(text, "digits")
         if not (money and after):
             amount = Decimal(sign + bare + ("." + decimals if decimals else ""))
             places = len(decimals or "")
-            if after in ("%", "％"):
+            if after:
                 return _Typed(float(amount / 100), "percent", places)
             value = float(amount) if decimals else int(amount)
-            if money or after:
-                return _Typed(value, "money", places, True, money.replace("￥", "¥") or after)
+            if money:
+                # The full-width forms (￥, ＄) as their usual signs.
+                return _Typed(value, "money", places, True, unicodedata.normalize("NFKC", money))
             return _Typed(value, "number", places, "," in whole)
-    if re.fullmatch(r"\d{17}[Xx]", text):   # an identity card number with its check letter
-        return _Typed(text, "digits")
     if date := _DATE.fullmatch(text):
         try:
             parts = [int(p) for p in date.groups() if p is not None]
@@ -117,7 +120,7 @@ def _format(kind: str, decimals: int = 0, grouped: bool = False, unit: str = "",
     if kind == "percent":
         return "0" + tail + "%"
     if kind == "money":
-        return f'#,##0{tail}"{unit}"' if unit == "元" else f'"{unit}"#,##0{tail}'
+        return f'"{unit}"#,##0{tail}'
     if kind == "date":
         return "yyyy-mm-dd"
     if kind == "datetime":
@@ -364,12 +367,33 @@ def _shape_of(formula: str, sheet: str, written: dict[tuple[str, int, int], str]
     return None
 
 
+def _sums_above(formula: str, column: int, row: int) -> bool:
+    """Whether a formula in the cell at `column` and `row` (both from 1) works on a range of at least two cells
+    above it in its own column, as a total, an average or a count of the column does."""
+    try:
+        tokens = Tokenizer(formula).items
+    except (TokenizerError, IndexError):
+        return False
+    for token in tokens:
+        if token.type == "OPERAND" and token.subtype == "RANGE" and "!" not in token.value:
+            span = _bounds(token.value)
+            if span and span[0] == span[2] == column and span[3] < row and span[3] - span[1] >= 1:
+                return True
+    return False
+
+
 def _totals(body: list[list[tuple[_Typed, bool]]]) -> set[int]:
-    """The body rows that are totals: their first value is a word such as Total, and they hold a number."""
+    """The body rows that are totals, from how the table is written and never from its words: a row holding a
+    formula over the column above it, or a row the model wrote in bold (every cell it filled bold, in a table where
+    not every row is) that holds a number."""
+    def bold(row) -> bool:
+        return all(b for t, b in row if t.kind != "empty")
+
+    marked = {r for r, row in enumerate(body) if bold(row)}
     return {r for r, row in enumerate(body)
-            if (first := next((t for t, _ in row if t.kind != "empty"), None)) is not None
-            and first.kind == "text" and _TOTAL.fullmatch(first.value)
-            and any(t.kind in ("number", "percent", "money", "formula") for t, _ in row)}
+            if any(t.kind == "formula" and _sums_above(t.value, c + 1, r + 2) for c, (t, _) in enumerate(row))
+            or (r in marked and len(marked) < len(body)
+                and any(t.kind in ("number", "percent", "money", "formula") for t, _ in row))}
 
 
 def _sum_totals(body: list[list[tuple[_Typed, bool]]], totals: set[int]) -> None:
@@ -456,21 +480,19 @@ def _page(ws, body: list, totals: set[int], width: int, widths: list[int]) -> No
         if last is not None:
             ws.auto_filter.ref = f"A1:{get_column_letter(width)}{last + 2}"
     ws.print_title_rows = "1:1"
-    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.paperSize = design.PAPERS[design.regional_paper()][2]
     ws.page_setup.orientation = "landscape" if sum(min(max(w + 2, 8), _WIDEST) for w in widths) > 100 else "portrait"
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
 
 
 def _fill(ws, rows: list[list[str]], sheets: dict[str, str], problems: list[str],
-          written: dict[tuple[str, int, int], str]) -> list[str]:
-    """Writes one table into the sheet, styled; returns the ranges of cells whose digits are a name. `written`
-    collects every number format given, so a formula in a column without values can take the format of what
-    it refers to."""
+          written: dict[tuple[str, int, int], str], face: str) -> list[str]:
+    """Writes one table into the sheet in the typeface `face`, styled; returns the ranges of cells whose digits are
+    a name. `written` collects every number format given, so a formula in a column without values can take the
+    format of what it refers to."""
     header = [_clean(cell)[0] for cell in rows[0]]
-    names = [bool(_NAME_HEADER.search(h)) for h in header]
-    body = [[(_typed(text, c < len(names) and names[c]), bold) for c, (text, bold) in
-             enumerate(_clean(cell) for cell in row)] for row in rows[1:]]
+    body = [[(_typed(text), bold) for text, bold in (_clean(cell) for cell in row)] for row in rows[1:]]
     totals = _totals(body)
     width = max(len(header), *(len(row) for row in body)) if body else len(header)
     for row in body:
@@ -478,7 +500,7 @@ def _fill(ws, rows: list[list[str]], sheets: dict[str, str], problems: list[str]
     _sum_totals(body, totals)
     formats = _formats(body, header, width)
 
-    font, strong = Font(name=_FONT, size=11), Font(name=_FONT, size=11, bold=True)
+    font, strong = Font(name=face, size=11), Font(name=face, size=11, bold=True)
     widths = [0] * width
     for c, text in enumerate(header, 1):
         cell = ws.cell(1, c, text or None)
@@ -524,6 +546,8 @@ def make(text: str) -> bytes:
             sheets.setdefault(name.strip().lower(), title)
     book = Workbook()
     book.properties.creator = "Mibo"
+    east = design.language("", text).east
+    face = design.EAST_FACES[east].sheet if east else design.SHEET_FONT
     problems: list[str] = []
     written: dict[tuple[str, int, int], str] = {}
     digits: dict[int, list[str]] = {}
@@ -531,7 +555,7 @@ def make(text: str) -> bytes:
         ws = book.active if n == 0 else book.create_sheet()
         ws.title = title
         if rows:
-            digits[n] = _fill(ws, rows, sheets, problems, written)
+            digits[n] = _fill(ws, rows, sheets, problems, written, face)
     if problems:
         raise ValueError("the workbook was not written, because of these cells: " + "; ".join(problems[:8])
                          + (f"; and {len(problems) - 8} more" if len(problems) > 8 else "")
@@ -662,9 +686,7 @@ def _replace(ws, cell, whole: bool, old: str, new: str, every: bool, sheets: dic
     """One matched cell changed: a whole match typed as make() types it, a part match within the text or formula."""
     before = cell.value
     if whole:
-        header = ws.cell(1, cell.column).value if cell.row > 1 else None
-        typed = (_typed(new.strip(), isinstance(header, str) and bool(_NAME_HEADER.search(header)))
-                 if cell.row > 1 else _Typed(new, "text"))
+        typed = _typed(new.strip(), cell.number_format == "@") if cell.row > 1 else _Typed(new, "text")
         if typed.kind == "empty":
             cell.value = None
             return

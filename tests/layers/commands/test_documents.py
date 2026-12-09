@@ -1,5 +1,6 @@
 """write_file and edit_file on Word documents, through the same gate as any file: a new .docx is made at once from
-the model's Markdown and the answer says what was made, that it is finished and that it shows as the reply's card,
+the model's Markdown and the answer says what was made, that it is finished and that present_files gives it to them; a
+deck or a document made comes back with pictures of it as the app's panel draws it, for the model to check,
 and an open with show true starts no program for it, while a file from before is opened; replacing one shows the difference
 of the two documents' text on the card; an exact replacement changes it in place; the turn's checkpoint shows the
 change and takes it back byte for byte; a declined document is not asked again in the turn; the formats from
@@ -7,8 +8,11 @@ before 2007 are refused with the name to use instead. A deck holds only the pict
 question, and the answer names each one left out and why."""
 from __future__ import annotations
 
+import asyncio
+import base64
 import io
 import os
+import re
 
 import pytest
 from docx import Document
@@ -17,10 +21,16 @@ from PIL import Image
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
+from mibo import installed_browser
 from mibo.shell import checkpoint, filejob, office, posixplaces
 from mibo.shell import files as file_tools
 from mibo.shell.grants import DIRS_ENV, Grants
+from mibo.shell.office import look
+from mibo.skills import store
+from mibo.skills import tool as skill_tool
 
+# The drawing itself, taken before every test's stand-in draws nothing (conftest.py).
+DRAW = look.pictures
 REPORT = "# 季度总结\n\n## 一、概况\n\n本季度完成了全部目标。\n\n| 指标 | 实际 |\n|---|---|\n| 收入 | 286 |\n"
 
 
@@ -40,6 +50,14 @@ def folder(app, tmp_path, monkeypatch):
     return place
 
 
+@pytest.fixture
+def skills_off(app):
+    """The document skills switched off, so a new document is made at its first write_file: with one on, the first
+    is answered with the skill (skills/tool.py MADE_WITH; tests/layers/skills/test_skill_before_a_new_document.py)."""
+    for name in skill_tool.MADE_WITH.values():
+        store.set_on(app.home, name, False)
+
+
 def _paragraphs(path) -> list[str]:
     return [p.text for p in Document(str(path)).paragraphs if p.text]
 
@@ -48,7 +66,7 @@ def _turn_name(done) -> str:
     return next(step["what"] for step in done.trace if step.get("tool") == "changes")
 
 
-def test_a_new_document_is_made_at_once_and_the_answer_says_it_is_finished(app, turn, folder):
+def test_a_new_document_is_made_at_once_and_the_answer_says_it_is_finished(app, turn, folder, skills_off):
     write = call("write_file", path="季度总结.docx", content=REPORT, folder=str(folder))
     done = turn("把季度总结做成 Word", write, say("已生成。"))  # copy: voice
     assert done.cards == []
@@ -56,11 +74,11 @@ def test_a_new_document_is_made_at_once_and_the_answer_says_it_is_finished(app, 
     assert _paragraphs(path)[:3] == ["季度总结", "一、概况", "本季度完成了全部目标。"]
     answer = done.result_of(done.calls()[0]["id"])
     assert "a Word document titled “季度总结”" in answer and "The file is finished and saved" in answer
-    assert "no program has to be opened" in answer and "shows under your reply as a card" in answer
+    assert "no program has to be opened" in answer and "give it to them with present_files" in answer
 
 
 def test_a_document_made_in_the_reply_is_not_opened_in_its_program_and_one_from_before_is(app, turn, folder,
-                                                                                         monkeypatch):
+                                                                                         monkeypatch, skills_off):
     from mibo.shell import tool as shell_tool
     opened, real = [], shell_tool.use_file
 
@@ -78,11 +96,46 @@ def test_a_document_made_in_the_reply_is_not_opened_in_its_program_and_one_from_
                  call("open", name=str(folder / "plan.txt"), show=True)], say("Here they are."))
     made, before = (done.result_of(one["id"]) for one in done.calls()[1:])
     assert opened == ["plan.txt"]
-    assert made.startswith("Not opened:") and "shows under it as a card" in made
+    assert made.startswith("Not opened:") and "give it to them with present_files" in made
     assert "is open in its program" in before
 
 
-def test_what_a_document_made_here_cannot_hold_is_named_in_the_answer(app, turn, folder):
+@pytest.mark.browser
+def test_a_deck_made_comes_back_with_pictures_of_its_slides_as_the_panel_draws_them(app, turn, folder, monkeypatch,
+                                                                                      skills_off):
+    if not installed_browser.find_browser():
+        pytest.skip("no Edge, Chrome or Chromium installed here")
+    monkeypatch.setattr(look, "pictures", DRAW)
+    deck = "---\nbackground: #1E1E2E\ntext: #F5F5F5\n---\n" + "".join(f"# Slide {n}\n- a point\n\n" for n in range(14))
+    done = turn("Make the deck", call("write_file", path="plan.pptx", content=deck, folder=str(folder)), say("Done."))
+    assert "Pictures of it as the app shows it follow" in done.result_of(done.calls()[0]["id"])
+    # Twelve slides to a picture: fourteen are two pictures, each a JPEG.
+    shots = asyncio.run(DRAW(app.home, str(folder / "plan.pptx")))
+    assert len(shots) == 2 and all(base64.b64decode(shot)[:2] == b"\xff\xd8" for shot in shots)
+    # A file of no drawn kind has none.
+    (folder / "plan.txt").write_text("plan", encoding="utf-8")
+    assert asyncio.run(DRAW(app.home, str(folder / "plan.txt"))) == []
+
+
+def test_a_file_from_the_chats_scratch_folder_is_not_opened_in_its_program_in_a_later_reply(app, turn, monkeypatch,
+                                                                                            skills_off):
+    from mibo.shell import tool as shell_tool
+    opened, real = [], shell_tool.use_file
+
+    async def use_file(agent, op, args, lookups):
+        if op != "open":
+            return await real(agent, op, args, lookups)
+        opened.append(os.path.basename(args["path"]))
+        return f"{args['path']} is open in its program."
+    monkeypatch.setattr(shell_tool, "use_file", use_file)
+    done = turn("Make the summary a Word document", call("write_file", path="summary.docx", content=REPORT,
+                                                         folder="scratch"), say("Done."))
+    path = re.search(r"(\S+summary\.docx)", done.result_of(done.calls()[0]["id"])).group(1)
+    later = turn("Open it in Word", call("open", name=path, show=True), say("It is under my last reply."))
+    assert opened == [] and later.result_of(later.calls()[0]["id"]).startswith("Not opened:")
+
+
+def test_what_a_document_made_here_cannot_hold_is_named_in_the_answer(app, turn, folder, skills_off):
     content = REPORT + "\n![logo](logo.png)\n\n收入见注释[^1]。\n\n[^1]: 未经审计。\n"
     done = turn("把季度总结做成 Word", call("write_file", path="季度总结.docx", content=content, folder=str(folder)),
                 say("已生成。"))  # copy: voice
@@ -93,7 +146,7 @@ def test_what_a_document_made_here_cannot_hold_is_named_in_the_answer(app, turn,
     assert "It has no" not in plain.result_of(plain.calls()[0]["id"])
 
 
-def test_an_edit_changes_the_document_in_place_and_the_turn_takes_it_back(app, turn, folder):
+def test_an_edit_changes_the_document_in_place_and_the_turn_takes_it_back(app, turn, folder, skills_off):
     path = folder / "季度总结.docx"
     turn("把季度总结做成 Word", call("write_file", path=path.name, content=REPORT, folder=str(folder)),  # copy: voice
          say("已生成。"))  # copy: voice
@@ -114,7 +167,7 @@ def test_an_edit_changes_the_document_in_place_and_the_turn_takes_it_back(app, t
 
 
 def test_replacing_a_document_shows_the_difference_of_its_text_and_a_no_holds_for_the_same_document(
-        app, turn, folder, monkeypatch):
+        app, turn, folder, monkeypatch, skills_off):
     # No checkpoint could keep the file, so every change to it asks.
     monkeypatch.setattr(checkpoint, "KEEP_MAX", 1)
     path = folder / "季度总结.docx"
@@ -156,7 +209,7 @@ def _png() -> bytes:
     return out.getvalue()
 
 
-def test_a_deck_holds_the_pictures_read_file_may_read_and_names_each_one_left_out(app, turn, folder):
+def test_a_deck_holds_the_pictures_read_file_may_read_and_names_each_one_left_out(app, turn, folder, skills_off):
     (folder / "pics").mkdir()
     (folder / "pics" / "front.png").write_bytes(_png())
     # The app's own folder is never read, by read_file or by a deck.
@@ -210,7 +263,8 @@ def test_a_damaged_document_is_refused_and_left_as_it_is(app, turn, folder):
     assert path.read_bytes() == b"not a document at all"
 
 
-def test_a_decks_answer_says_back_its_design_and_layouts_and_one_edit_changes_its_palette(app, turn, folder):
+def test_a_decks_answer_says_back_its_design_and_layouts_and_one_edit_changes_its_palette(app, turn, folder,
+                                                                                           skills_off):
     content = ("---\nprimary: \"#1B3A5C\"\naccent: \"#F18F01\"\n---\n# 开业方案\n2026 年春季\n> 先问好\n\n"
                "# 三个数字\n<!-- layout: stats, emphasis: 2 -->\n- 180 人：日均客流\n- 45%：复购率\n\n"
                "# 一句话\n<!-- layout: statement -->\n把老客留住。\n\n# 谢谢\n")
@@ -218,7 +272,8 @@ def test_a_decks_answer_says_back_its_design_and_layouts_and_one_edit_changes_it
                 say("已生成。"))  # copy: voice
     answer = done.result_of(done.calls()[0]["id"])
     assert ("Design: background FFFFFF, text 1F2A30, primary 1B3A5C, secondary 2B7A78, accent F18F01; fonts "
-            "Segoe UI / Segoe UI; title slides dark. Slides: 1 cover; 2 stats; 3 statement; 4 cover.") in answer
+            "Segoe UI / Segoe UI, East Asian text Microsoft YaHei (zh-CN); title slides dark. Slides: 1 cover; "
+            "2 stats; 3 statement; 4 cover.") in answer
     assert "Tell them." not in answer and "The file is finished and saved" in answer
     # The design read back is the line one edit changes; the slides and their notes stay as they are.
     read = turn("看看", call("read_file", path="方案.pptx", folder=str(folder)), say("好。"))  # copy: voice
@@ -232,7 +287,7 @@ def test_a_decks_answer_says_back_its_design_and_layouts_and_one_edit_changes_it
     assert Presentation(str(folder / "方案.pptx")).slides[0].notes_slide.notes_text_frame.text == "先问好"
 
 
-def test_a_design_a_document_cannot_take_is_said_and_its_front_matter_is_not_its_text(app, turn, folder):
+def test_a_design_a_document_cannot_take_is_said_and_its_front_matter_is_not_its_text(app, turn, folder, skills_off):
     content = "---\nprimary: \"#88C0FF\"\nheading-font: Georgia\n---\n" + REPORT
     done = turn("做成 Word", call("write_file", path="设计.docx", content=content, folder=str(folder)),
                 say("已生成。"))  # copy: voice

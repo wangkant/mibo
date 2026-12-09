@@ -133,12 +133,16 @@ def program_name(act: Act) -> str:
     """A program as people know it: the name in its file's version resource (as desk/grants.py names programs),
     else the file's own name."""
     path = program_file(act)
+    return known_as(path) or os.path.basename(path or act.name.split(" ")[0])
+
+
+def known_as(path: str) -> str:
+    """The name in a program file's version resource, "" for a file with none."""
     if path and sys.platform == "win32" and os.path.isfile(path):
         from ..desk.win32 import file_facts
         facts = file_facts(path)
-        if facts.get("FileDescription") or facts.get("ProductName"):
-            return facts.get("FileDescription") or facts["ProductName"]
-    return os.path.basename(path) if path else os.path.basename(act.name.split(" ")[0])
+        return facts.get("FileDescription") or facts.get("ProductName") or ""
+    return ""
 
 
 def phrase(act: Act, lang: str, form: str) -> str:
@@ -316,7 +320,7 @@ def card_lines(reading: Reading, verdict: Verdict, lang: str) -> list[str]:
         elif act.what == "pieces":
             line = "代码由片段拼出要读取或运行的内容，无法预先看清" if zh else (
                 "The code builds what it reads or runs from pieces, so it cannot be seen first")
-        elif act.what == "read_outside":
+        elif act.what in ("read_outside", "runs_later"):
             line = "此对话已读取网页、消息或外部文件，此步骤可能受其内容影响" if zh else (
                 "This chat has read a page, a message or an outside file, and this step may follow what it said")
         elif act.what == "git_code":
@@ -383,7 +387,10 @@ def refused_said(reading: Reading, verdict: Verdict, lang: str) -> str:
 
 
 def refused(verdict: Verdict, lang: str) -> str:
-    """Why a command is never run, in a sentence."""
+    """Why a command is never run, in a sentence: a Never allow row of the person's (rules.py) in the locales' words."""
+    if any(a.kind == "rule" for a in verdict.reasons):
+        from .. import i18n
+        return i18n.t("setup_rules.refused", lang)
     zh = lang == "zh"
     keys = list(dict.fromkeys(a.what if a.what in REFUSED_WHAT else a.kind for a in verdict.reasons
                               if a.kind in REFUSED or a.what in REFUSED_WHAT))

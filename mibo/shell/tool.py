@@ -22,6 +22,7 @@ import time
 from .. import i18n, review
 from ..browsed import NO_ANSWER, READ_NO_ANSWER, SENT_NO_ANSWER
 from ..cardwait import WAIT_S
+from ..skills import tool as skill_tool
 from ..textproc import _WEB_DESC_CLOSE, _WEB_DESC_OPEN, _clean_prompt_source
 
 logger = logging.getLogger("mibo.shell")
@@ -39,10 +40,11 @@ _FOLDER = {"type": "string", "description": "start of relative paths: a full pat
 TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
-        "Run one Windows PowerShell 5.1 command for what they asked in this message: disk space, facts about this "
+        "Run one Windows PowerShell 5.1 command for what they asked: disk space, facts about this "
         "computer, renaming files by a rule, zipping, anything the file tools do not cover. It runs in a granted "
-        "folder or by default in this chat's scratch: no question, no network; its files show under your reply. "
-        "Deletes go to the Recycle Bin, and 撤销这次的改动 under your reply takes back this message's changes."),
+        "folder or by default in this chat's scratch: no question, no network; make things there unless they name "
+        "a folder. Deletes go to the Recycle Bin, and 撤销这次的改动 under your reply takes back this message's "
+        "changes."),
     "parameters": {"type": "object", "properties": {
         "command": {"type": "string", "description": "the PowerShell command, relative paths from `folder`"},
         "folder": _FOLDER,
@@ -73,20 +75,13 @@ FILE_TOOLS = [
           {"text": {"type": "string", "description": "the words to look for, as they are written"},
            "path": {"type": "string", "description": "the folder to search in; empty for `folder`"},
            "pattern": {"type": "string", "description": "only names like this, such as *.md"}}, ["text"]),
-    _tool("write_file", "Write a whole file, text (UTF-8) or a .docx, .xlsx or .pptx made from the Markdown you "
-                        "give. A document, sheet or slides they ask for (\"做成 Word\", \"整理成表格\", \"做个 PPT\") is written so, "
-                        "not typed into Word, Excel or PowerPoint.",
-          {"path": _PATH, "content": {"type": "string", "description": (
-              "the whole text. You design a .pptx or .docx for its content and reader: open it with front matter "
-              "between --- lines: background, text, primary, secondary, accent (#RRGGBB), heading-font, body-font, "
-              "cjk-font; .pptx title-slides: dark; .docx cover: yes, line-spacing. .docx: # title, ## headings, - "
-              "or 1. lists, | tables |, > quotes, **bold**, \\newpage. .xlsx: a # line naming each sheet, then its "
-              "table, header first; totals as formulas, =SUM(B2:B9). .pptx: a # line starts each slide, its title; "
-              "- items, a table (in a ```chart block: a chart) or ![caption](picture file); > lines are notes; "
-              "<!-- layout: cover|stats|cards|steps|columns|quote|statement|points|picture|full-picture|section, "
-              "emphasis: 2 --> sets a slide's layout and the card or step it stresses; vary them. In each: plain numbers with the unit in the header, dates "
-              "as 2026-11-30, 【待填写】 for a fact not known.")}},
-          ["path", "content"]),
+    # The Markdown a .docx, .xlsx or .pptx is made from is its skill's (skills/builtin), as Anthropic's docx, pptx and
+    # xlsx skills hold theirs (github.com/anthropics/skills); a new one is first handed its skill (skills/tool.py
+    # MADE_WITH).
+    _tool("write_file", "Write a whole file: text (UTF-8), or a .docx, .xlsx or .pptx made from Markdown in its "
+                        "skill's format. A document, sheet or slides they ask for is made so, in scratch unless they "
+                        "name a folder, never typed into Word, Excel or PowerPoint.",
+          {"path": _PATH, "content": {"type": "string", "description": "the whole text"}}, ["path", "content"]),
     _tool("edit_file", "Change part of a text file, .docx, .xlsx or .pptx by exact replacement: old_string must be "
                        "in the file exactly once (from read_file, no line numbers), or set replace_all; in a "
                        "document, within one paragraph or cell. A deck's design line (primary: #1B3A5C) sets its "
@@ -102,6 +97,12 @@ FILE_TOOLS = [
     _tool("delete_files", "Move files or folders to the Recycle Bin.",
           {"paths": {"type": "array", "items": {"type": "string"}}}, ["paths"]),
 ]
+PRESENT_TOOL = _tool(
+    "present_files", "Give them the files you made for what they asked: each shows under your reply as a card that "
+                     "opens in the app, and one in scratch is kept for them. Only what they asked for, never a script "
+                     "or draft you made it with; again after you change one.",
+    {"paths": {"type": "array", "items": {"type": "string"}, "description": "the files, relative to `folder`, or "
+                                                                            "full paths"}}, ["paths"])
 PLAN_TOOL = {"type": "function", "function": {
     "name": "update_plan",
     "description": (
@@ -114,11 +115,11 @@ PLAN_TOOL = {"type": "function", "function": {
             "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]}},
             "required": ["step", "status"]}}},
         "required": ["steps"]}}}
-TOOLS = [TOOL, *FILE_TOOLS, PLAN_TOOL]
+TOOLS = [TOOL, *FILE_TOOLS, PRESENT_TOOL, PLAN_TOOL]
 # File tool name -> the panel's op; open (surface.py) calls the panel's "open" by that name.
 OPS = {"read_file": "read", "list_files": "list", "search_files": "search", "write_file": "write",
        "edit_file": "edit", "move_files": "move", "delete_files": "delete"}
-NAMES = {NAME, PLAN_TOOL["function"]["name"], *OPS}
+NAMES = {NAME, PLAN_TOOL["function"]["name"], PRESENT_TOOL["function"]["name"], *OPS}
 # The file tools that change something.
 CHANGES = ("write", "edit", "move", "delete")
 
@@ -136,7 +137,7 @@ _STATUS = {
                  "changed or run. Tell them in one sentence; the settings tool opens the mode for them at "
                  "privacy/mode.",
     "read_only": "Not done: they allowed that folder for reading only, so nothing in it may be made, moved or changed. "
-                 "Tell them; they can allow sorting in it when you ask again, or at privacy/folders, which the "
+                 "Tell them; they can allow sorting in it when you ask again, or at privacy/rules, which the "
                  "settings tool opens.",
     "unanswered": "Not done: the app asked them in the chat and ten minutes passed with no answer. Say in one sentence "
                   "that it still needs their yes and that 继续 under this reply asks again; then stop.",
@@ -434,7 +435,37 @@ async def call(agent, name: str, args: dict, lookups) -> str:
         return await use(agent, args, lookups)
     if name == PLAN_TOOL["function"]["name"]:
         return plan(args, lookups)
+    if name == PRESENT_TOOL["function"]["name"]:
+        return await present(agent, args, lookups)
     return await use_file(agent, name, args, lookups)
+
+
+async def present(agent, args: dict, lookups) -> str:
+    """present_files: the files the model gives the person, through the app's page (Shell.present, library.py); the
+    reply keeps one entry naming the turn, by which its cards are drawn (madefiles.js)."""
+    from .. import today
+    from ..browsed import _ask
+    given = args.get("paths")
+    paths = [p.strip() for p in given if isinstance(p, str) and p.strip()] if isinstance(given, list) else []
+    if not paths:
+        return "present_files: Not done: name the files in `paths`."
+    home = today.runtime_of(agent).parent
+    outcome = await _away(lookups, asyncio.to_thread(
+        _ask, home, "POST", "/api/shell/present", 60,
+        json={"paths": paths, "folder": str(args.get("folder") or "").strip(), "conversation": lookups.conversation,
+              "turn": _turn(lookups)})) or {}
+    shown, refused = outcome.get("shown") or [], outcome.get("refused") or []
+    logger.info("[Agent] present_files -> %d shown, %d not", len(shown), len(refused))
+    if shown:
+        step = next((s for s in lookups.trace if s.get("tool") == "presented"), None)
+        if step is None:
+            lookups.trace.append({"tool": "presented", "what": _turn(lookups), "told": ", ".join(shown)})
+        else:
+            step["told"] = ", ".join(dict.fromkeys(step["told"].split(", ") + shown))
+    if not outcome:
+        return "present_files: Not done: the app did not answer. Tell them where the files are."
+    told = [f"shown under your reply: {', '.join(shown)}"] if shown else ["nothing was shown"]
+    return "present_files: " + "; ".join(told + [f"not shown: {line}" for line in refused]) + "."
 
 
 def _call_line(name: str, args: dict) -> str:
@@ -511,14 +542,21 @@ async def use_file(agent, name: str, args: dict, lookups) -> str:
         # repo/src/x.py with no folder landed in <task>\repo\repo\src, and the stray folder cost the task its contract.
         return (f"{name}: Not done: a change names its place in full. Call it again with `folder` set to the full "
                 "path the names are relative to, or with full paths.")
+    skill = None
     if op == "write":
         # A script written from material the turn read is remembered, so running it later is asked (crossing.py).
         lookups.crossing.wrote(path, str(args.get("content") or ""), lookups.said)
+        skill = skill_tool.first_for(agent, path, lookups)
     outcome = await _away(lookups, asyncio.to_thread(
         _ask, home, "POST", "/api/shell/file", 3 * WAIT_S + 120,
         json={"op": op, "args": args, "folder": folder, "conversation": lookups.conversation,
               "turn": _turn(lookups), "said_no": bool(getattr(lookups, "desk_said_no", None)),
-              "from_outside": op == "open" and lookups.crossing.runs_written(path)}))
+              "from_outside": op == "open" and lookups.crossing.runs_written(path), "skill_first": skill is not None}))
+    if (outcome or {}).get("status") == "skill_first":
+        # A new deck, document or workbook whose skill the model has not loaded: the skill instead (skills/tool.py
+        # MADE_WITH); a later call of the same round waits for the model to read it.
+        lookups.unfinished += 1
+        return f"{name}: " + skill_tool.handed(agent, path, skill, lookups)
     _changed(lookups, outcome or {})
     # Files it read that came from the web or a mail are outside material for code (crossing.code_outside).
     lookups.crossing.came_in += (outcome or {}).get("came_in") or []

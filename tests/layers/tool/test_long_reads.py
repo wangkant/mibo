@@ -106,4 +106,5 @@ def test_a_result_cut_when_it_comes_in_is_read_back_from_the_file_its_cut_names(
     middle = len(lines) // 2
     again = turn("中间那部分呢", call("read_file", path=path, offset=middle, limit=3), say("读到了。"), cards="no")
     assert again.cards == []
-    assert _WIDE.findall(lines[middle - 1])[:40] == _WIDE.findall(again.result_of(again.calls()[0]["id"]))[:40]
+    # The line itself, not wide characters anywhere in the result: its header names folders, which may be Chinese.
+    assert lines[middle - 1] in again.result_of(again.calls()[0]["id"])

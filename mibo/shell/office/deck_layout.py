@@ -63,7 +63,7 @@ THEME_LINE = re.compile(r"theme\s*[:：]\s*(\S*)", re.IGNORECASE)
 _CHART = re.compile(r"```\s*chart(?:\s+(\w+))?\s*", re.IGNORECASE)
 CHART_KINDS = ("bar", "line", "pie")
 # A number in a chart's table: a sign, a currency, digits grouped by commas or not, decimals, a percent sign.
-_NUMBER = re.compile(r"([+\-−]?)\s*([¥$€£]?)\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(%?)")
+_NUMBER = re.compile(rf"([+\-−]?)\s*({designs.MONEY}?)\s*(\d{{1,3}}(?:,\d{{3}})+|\d+)(?:\.(\d+))?\s*(%?)")
 _HEADING = re.compile(r"(#{1,6})\s+(.*)")
 _BULLET = re.compile(r"[-*+•]\s+(.*)")
 _NUMBERED = re.compile(r"(\d+)[.)]\s+(.*)")

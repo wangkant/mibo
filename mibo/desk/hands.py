@@ -22,7 +22,7 @@ from ..cardwait import WAIT_S
 from ..web.pagewords import clip, quote
 from . import gate, names, uia, win32
 from . import grants as g
-from .outside import Outside, thumbnail
+from .outside import LEAVE_KEYS, Outside, thumbnail
 from .strip import Strip
 from .view import View
 
@@ -143,7 +143,7 @@ class Hands(Outside):
                 prog = {**prog, "name": shown}
         word = "" if why else self.grants.blocked_by(prog)
         if word:
-            why = f"its name holds {word!r}, which is on the person's own never list"
+            why = f"the person's rule never allows it ({word!r})"
         if why:
             self.grants.log({"do": "use", "program": prog.get("name", ""), "exe": prog.get("exe", ""),
                              "status": "refused", "line": why})
@@ -212,21 +212,28 @@ class Hands(Outside):
 
     def _read(self) -> str:
         """A look; once more when the program's elements went away under the read (a menu closing, a list
-        drawn again)."""
+        drawn again). Nothing of it is given while a window shows the app's own or a protected folder."""
         try:
-            return self.view.look()
+            state = self.view.look()
         except uia.Refused:
             raise
         except Exception:
             time.sleep(0.3)
             try:
-                return self.view.look()
+                state = self.view.look()
             except uia.Refused:
                 raise
             except Exception as e:
                 raise uia.Refused(f"[failed] the window could not be read: {str(e).splitlines()[0][:120]}") from None
+        barred = self._barred()
+        if barred:
+            raise uia.Refused(barred)
+        return state
 
     def picture(self) -> dict:
+        barred = self._barred()
+        if barred:
+            return {"status": "refused", "line": barred}
         jpeg, marks = self.view.picture()
         return {"status": "ok", "picture": jpeg, "marks": marks}
 
@@ -294,6 +301,11 @@ class Hands(Outside):
         if limit:
             self._log(do, "", "refused", limit, named=str(action.get("name") or "")[:80])
             return {"status": "failed", "line": limit, "proved": False}
+        # Places.blocked holds in File Explorer and the file dialogs as it holds for every file tool and command.
+        barred = "" if do in ("wait", "switch") else self._barred(do, str(action.get("key") or ""))
+        if barred:
+            self._log(do, "", "refused", barred, named=str(action.get("name") or "")[:80])
+            return {"status": "refused", "line": barred, "proved": False}
         if do not in ("look", "wait", "switch") and self.view.seen and self.view.moved():
             # A dialog that came up by itself, or a window that went: nothing is pressed or typed into a
             # window the model has not seen, and a key least of all (it would answer the dialog).
@@ -446,6 +458,9 @@ class Hands(Outside):
         node, failed = self._control(do, ident)
         if failed:
             return failed
+        reached = self._reaches(do, node)
+        if reached:
+            return {"status": "refused", "line": reached}
         # A double click does what a press does (opens a file); a menu only unfolds, its items ask as presses.
         kind, why = self._press_kind(node, "invoke" if do == "double" else "expand")
         run = (lambda: v.double(ident)) if do == "double" else (lambda: v.menu(ident))
@@ -461,6 +476,9 @@ class Hands(Outside):
         node, failed = self._control(do, ident)
         if failed:
             return failed
+        reached = self._reaches(do, node)
+        if reached:
+            return {"status": "refused", "line": reached}
         kind, why = self._press_kind(node, "toggle" if do in TICKS else "invoke" if do == "press" else do)
         run = {"invoke": lambda: v.invoke(ident), "click": lambda: v.invoke(ident), "press": lambda: v.invoke(ident),
                "toggle": lambda: v.toggle(ident), "check": lambda: v.toggle(ident, True),
@@ -513,7 +531,8 @@ class Hands(Outside):
         if self._address_bar(node) and not gate.address_ok(text):
             return {"status": "refused", "line": "[refused] File Explorer's address bar runs what is typed; only an "
                                                  "existing folder goes there"}
-        return None
+        reached = self._reaches("set", node, text)
+        return {"status": "refused", "line": reached} if reached else None
 
     def _key(self, keys: str, ident) -> dict:
         """One keystroke, judged where it lands: as the press of the button it presses, else by the gate's rules
@@ -527,6 +546,9 @@ class Hands(Outside):
         v.forward()
         focused = v.node(ident) if ident is not None else v.focused()
         top = focused.top if focused else v.hwnd
+        reached = "" if keys.replace(" ", "").lower() in LEAVE_KEYS else self._reaches("key", focused)
+        if reached:
+            return {"status": "refused", "line": reached}
         hit = self._access_key(keys, focused, top)
         if hit is None and focused is not None and focused.top in v.menus and keys.lower() in ("enter", "space"):
             hit = focused
@@ -633,6 +655,9 @@ class Hands(Outside):
             return {"status": why, "line": f"[{why}] {self.strip.why if self.strip else ''}".strip()}
         if not self.view or not self.sees:
             return {"status": "refused", "line": "[refused] this window is not worked by picture"}
+        barred = self._barred()
+        if barred:
+            return {"status": "refused", "line": barred}
         if self.sight is None:
             self.sight = see_act.Sight(
                 self._surface(), profile.profile(self.sees), task=self.task, lang=self.lang, who=self.who,

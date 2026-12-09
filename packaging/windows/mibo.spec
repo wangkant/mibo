@@ -3,6 +3,7 @@
 # where the folder becomes mibo.app. It freezes the installed copy
 # (pip install ".[app,web]"), so mibo/_bundled is there.
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -10,9 +11,22 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy
 
 import mibo
 
+sys.path.insert(0, os.path.join(SPECPATH, "..", "..", "tools"))
+import notices  # noqa: E402
+
 MACOS = sys.platform == "darwin"
 package = Path(mibo.__file__).resolve().parent
 static = package / "static"
+
+# Mibo's LICENSE and NOTICE and the licence texts of what the freeze takes in (tools/notices.py), as Python's
+# installer puts its LICENSE.txt and VS Code its ThirdPartyNotices.txt beside the program: beside mibo.exe on
+# Windows (copied after COLLECT), in the app's Resources on macOS, before BUNDLE signs it.
+noticed = Path(workpath) / "notices"
+noticed.mkdir(parents=True, exist_ok=True)
+# A distribution with no licence text stops the freeze, as cargo-deny's licence check fails a build.
+missing = notices.write(noticed)
+if missing:
+    raise SystemExit(f"no licence text for {', '.join(missing)}: add each as packaging/notices/<name>.txt")
 
 # The package's own files (pages, locales, portraits); _bundled (the seed data) is
 # added whole below.
@@ -29,6 +43,8 @@ datas += copy_metadata("keyring")
 datas += collect_data_files("trafilatura") + collect_data_files("justext")
 # python-docx and python-pptx make every new document from the templates they ship (shell/office/).
 datas += collect_data_files("docx") + collect_data_files("pptx")
+if MACOS:
+    datas += [(str(noticed / name), ".") for name in notices.WRITTEN]
 
 # Imported by name: the commands, the panels, the chat languages;
 # uvicorn's protocols, ddgs's engines and keyring's backends the same way.
@@ -93,3 +109,6 @@ if MACOS:
             "NSHighResolutionCapable": True,
         },
     )
+else:
+    for name in notices.WRITTEN:
+        shutil.copy2(noticed / name, Path(DISTPATH) / "mibo" / name)

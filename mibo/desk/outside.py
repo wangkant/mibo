@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from ..cardwait import reviewed_risk
+from ..cardwait import RULE, reviewed_risk
 from ..review import DOWN
 from ..web.pagewords import clip, quote
 from . import gate, uia, win32
@@ -20,9 +20,12 @@ from .operate import UNANSWERED
 
 # How long a program is given to show what a confirmed action did, before the line says it does not show yet.
 PROOF_S = 1.5
-# The common Save and Open dialogs: the file name box and the address band, in English and Chinese Windows.
-FILE_NAME = re.compile(r"(?:file name|文件名)\s*(?:\(&?\w\))?\s*[:：]?", re.I)
-ADDRESS = re.compile(r"(?:address|地址)\s*[:：]\s*(.+)", re.I)
+# The common Save and Open dialogs' file name box, by its control id: cmb13 = 1148 (dlgs.h) in the dialogs of
+# comdlg32, and the edit 1001 of the item dialogs' FileNameControlHost. The id is on the edit or on its combo box.
+FILE_NAME_IDS = ("1148", "1001", "FileNameControlHost")
+# Keys that leave a folder without reading it: close the dialog, go back, go up.
+LEAVE_KEYS = ("escape", "alt+arrowleft", "alt+arrowup")
+ITEMS = ("listitem", "row", "treeitem")
 
 
 class Outside:
@@ -48,7 +51,9 @@ class Outside:
         window = clip(win32.title_of(node.top if node else v.hwnd), 120)
         how = "confirmed by the person"
         answer = verdict = None
-        if self.review is not None and acting.decide(self.modes.mode(), kind, "programs") == "review":
+        # The person's Ask every time for this program (rules.py): put to them each time, with no reviewer.
+        ruled = self.grants.decision(self.program)[0] == "ask"
+        if not ruled and self.review is not None and acting.decide(self.modes.mode(), kind, "programs") == "review":
             verdict = self.review({"kind": kind, "where": f"{self.program['name']} — {window}",
                                    "target": files[:50] or ([name] if name else []), "text": text[:2000],
                                    "page_says": name})
@@ -75,7 +80,7 @@ class Outside:
                     "text": text[:2000], "files": files[:50], "why": why[:200], "task": self.task, "picture": picture,
                     # Asked as the cost the reviewer read, or on its own when it gave no full reading: no earlier yes
                     # reaches either (cardwait.reaches).
-                    "risk": reviewed_risk(kind, verdict),
+                    "risk": RULE if ruled and reviewed_risk(kind, verdict) == "act" else reviewed_risk(kind, verdict),
                     # Why the reviewer did not pass it, in one line.
                     **({"review": verdict.line(self.lang)} if verdict is not None else {})}
             answer = self.ask(card)
@@ -183,7 +188,7 @@ class Outside:
             return [node.parent.name]
         if node.role in items and gate.in_shell_view(node) and kind in ("open", "file"):
             return [node.name]
-        if kind not in ("delete", "file", "open"):
+        if kind not in ("delete", "recycle", "file", "open"):
             return []
         saved = self._dialog_file(node.top) if kind in ("file", "open") else ""
         if saved:
@@ -193,28 +198,171 @@ class Outside:
     def _dialog_file(self, top: int) -> str:
         """In a Save or Open dialog: the file its File name box names, in the folder its address shows."""
         mine = [n for n in self.view.nodes.values() if n.top == top]
-        box = next((n for n in mine if n.role == "textbox" and FILE_NAME.fullmatch(n.name)), None)
+        box = next((n for n in mine if n.role == "textbox" and (
+            n.auto in FILE_NAME_IDS or (n.parent is not None and n.parent.role == "combobox"
+                                        and n.parent.auto in FILE_NAME_IDS))), None)
         name = self._said(box).strip().strip('"') if box is not None else ""
         if not name:
             return ""
-        A = uia.automation()
-        bars = uia.element(top).FindAll(A.TreeScope.Descendants, A.PropertyCondition(
-            A.AutomationElement.ControlTypeProperty, A.ControlType.ToolBar))
-        folder = next((m.group(1).strip() for b in bars for m in [ADDRESS.match(uia.norm(b.Current.Name))] if m), "")
+        folder = win32.band_path(top)
         return name if os.path.isabs(name) or not folder else os.path.join(folder, name)
 
+    # --- the app's own and the protected places, in File Explorer and the file dialogs
+
+    def _places(self):
+        """The protected places (shell/grants.Places), as every file tool and command holds them."""
+        if getattr(self, "places", None) is None:
+            from ..shell.grants import Places
+            self.places = Places(Path(self.grants.desktop).parents[1])
+        return self.places
+
+    @staticmethod
+    def _shown(top: int) -> list[str]:
+        """The folders window `top` shows: File Explorer's by the shell's own objects, one per tab, and by its address
+        band where it has one; a common file dialog's by its address band."""
+        kind = win32.class_of(top)
+        if kind == "CabinetWClass":
+            return [*win32.explorer_folders(top), win32.band_path(top)]
+        return [win32.band_path(top)] if kind == "#32770" else []
+
+    def _placed(self, text: str, folders: list[str]) -> list[str]:
+        """The places a text typed into an address bar or a file name box stands for, read as Explorer and the
+        dialogs read it: environment variables written in, a shell name (shell:AppData) as the shell parses it,
+        quoted names each, a relative one in each folder the window shows. "\\\\?\\..." for a device path."""
+        from ..shell.paths import Paths
+        text = os.path.expandvars(text.strip())
+        names = re.findall(r'"([^"]+)"', text) or [text.strip('"')]
+        out = []
+        for name in filter(None, (n.strip() for n in names)):
+            if name.lower().startswith(("shell:", "::")):
+                out.append(win32.shell_path(name))
+                continue
+            # A relative name with no folder known names no place that can be told.
+            for folder in [f for f in folders if os.path.isabs(f)] or [""]:
+                kind, place = Paths(folder).place(name)
+                if kind == "device":
+                    out.append("\\\\?\\")
+                elif kind in ("file", "unc") and (folder or re.match(r"[A-Za-z]:|\\\\", name)):
+                    out.append(place)
+        return out
+
+    def _protected(self, place: str) -> str:
+        """Why a place File Explorer or a file dialog shows or is given is never reached, as the shell refuses it
+        (Places.blocked, a listing of it): "app", "secrets", "device"; "" for any other, or for no place on disk."""
+        from ..shell.grants import norm
+        if place.startswith("\\\\?\\"):
+            return "device"
+        if not re.match(r"[A-Za-z]:[\\/]|\\\\", place):
+            return ""
+        why = self._places().blocked(norm(place), False, "shallow")
+        return why if why in ("app", "secrets") else ""
+
+    def _refusal(self, place: str, why: str, shown: bool) -> str:
+        whose = {"app": "this app's own files", "device": "a device path, which reaches past every check"}.get(
+            why, "protected (keys, sign-ins or other programs' data)")
+        return (f"[refused] {'this window shows' if shown else 'that reaches'} {clip(place, 120)}, which is {whose}: "
+                f"nothing there is read or done, as no command or file tool reads it."
+                + (" The key Escape closes a dialog, Alt+ArrowLeft goes back and Alt+ArrowUp goes up a folder"
+                   if shown else ""))
+
+    def _barred(self, do: str = "", keys: str = "", tops=None) -> str:
+        """The line that refuses reading or acting while a window of the program shows the app's own or a protected
+        folder; a key that leaves the folder still goes. "" when none does."""
+        if do == "key" and keys.replace(" ", "").lower() in LEAVE_KEYS:
+            return ""
+        for top in dict.fromkeys(tops if tops is not None else [self.view.hwnd, *self.view.seen]):
+            for folder in self._shown(top):
+                why = self._protected(folder)
+                if why:
+                    return self._refusal(folder, why, True)
+        return ""
+
+    def _reaches(self, do: str, node, text: str = "") -> str:
+        """The line that refuses an act in File Explorer or a file dialog that would reach the app's own or a
+        protected place: an item of the folder or of the navigation pane opened or acted on, an item selected there
+        (a key, a button or a menu item acts on the whole selection), a place typed into a field there, or the place
+        a field holds when the window's button or Enter confirms it. "" when it reaches none."""
+        if do in ("scroll", "focus") or (node is None and do != "key"):
+            return ""
+        # An item of a right-click menu acts on what the menu was opened on, and on the selection there. A key with
+        # the program not in front lands in its own window.
+        at = self.view.menus.get(node.top, node) if node is not None else None
+        top = at.top if at is not None else self.view.hwnd
+        folders = self._shown(top)
+        if not folders and not self._address_bar(node):
+            return ""
+        held = []
+        item = at.parent if at is not None and at.parent is not None and at.parent.role in ITEMS else at
+        if item is not None and item.role in ITEMS and gate.in_shell_view(item):
+            held.append((item.role, item.name))
+        writes = do in ("set", "type", "append", "paste")
+        if folders and do not in ("select", "expand", "collapse") and not (writes and not gate.in_shell_view(at)):
+            try:
+                held += self._selection(top)
+            except Exception:
+                return ("[refused] what is selected in this file view could not be read, so nothing was done: a key, "
+                        "a button or a menu item there acts on every selected item. Look again")
+        places = [place for role, name in held if name for place in self._under(role, name, folders)]
+        if writes:
+            places += self._placed(text, folders)
+        elif node is not None and do not in ("select", "expand", "collapse", "menu"):
+            # What a field of the window holds goes where its button or Enter sends it.
+            fields = [n for n in self.view.nodes.values() if n.top == node.top and n.role in ("textbox", "combobox")
+                      and not n.secret and not gate.in_shell_view(n) and not gate.SEARCH.search(f"{n.name} {n.auto}")]
+            for field in fields:
+                places += self._placed(self._said(field), folders)
+        for place in places:
+            why = self._protected(place)
+            if why:
+                return self._refusal(place, why, False)
+        return ""
+
+    @staticmethod
+    def _under(role: str, name: str, folders: list[str]) -> list[str]:
+        """Where an item of a file view may be: in a folder the window shows; an item of the navigation pane, which
+        names no path, in one of those or in a folder above one."""
+        bases = [f for f in folders if os.path.isabs(f)]
+        if role == "treeitem":
+            bases = list(dict.fromkeys(p for f in bases for p in (f, *map(str, Path(f).parents))))
+        return [os.path.join(base, name) for base in bases]
+
+    def _selection(self, top: int) -> list[tuple[str, str]]:
+        """(role, name) of each item selected in the file views of window `top`: of the items the look read, and by
+        each view's own selection those scrolled out of sight. It raises when a view does not answer."""
+        items = [n for n in self.view.nodes.values() if n.top == top and n.role in ITEMS and gate.in_shell_view(n)]
+        out = [(n.role, n.name) for n in items if self._selected(n)]
+        views = {}
+        for n in items:
+            box = n.parent
+            while box is not None and box.role in ITEMS:
+                box = box.parent
+            if box is not None:
+                views[id(box)] = box
+        for box in views.values():
+            out += [("treeitem" if box.role == "tree" else "listitem", name) for name in self._selected_in(box)]
+        return list(dict.fromkeys(out))
+
     def _picked(self, top: int) -> list[str]:
-        """The items selected in the file view of window `top`."""
-        return [n.name for n in self.view.nodes.values() if n.top == top and n.role in ("listitem", "row", "treeitem")
-                and gate.in_shell_view(n) and self._selected(n)]
+        """The items selected in the file view of window `top`, for a card."""
+        try:
+            return list(dict.fromkeys(name for _role, name in self._selection(top)))
+        except Exception:
+            return []
 
     @staticmethod
     def _selected(n) -> bool:
         A = uia.automation()
-        try:
-            return bool(n.el.GetCurrentPropertyValue(A.SelectionItemPattern.IsSelectedProperty))
-        except Exception:
-            return False
+        return bool(n.el.GetCurrentPropertyValue(A.SelectionItemPattern.IsSelectedProperty))
+
+    @staticmethod
+    def _selected_in(box) -> list[str]:
+        """The names of the items a list or tree says are selected (UIA SelectionPattern.GetSelection), which
+        holds the rows scrolled out of view too."""
+        A = uia.automation()
+        if not box.el.GetCurrentPropertyValue(A.AutomationElement.IsSelectionPatternAvailableProperty):
+            return []
+        picked = box.el.GetCurrentPattern(A.SelectionPattern.Pattern).Current.GetSelection()
+        return [uia.norm(it.Current.Name) for it in picked]
 
 
 def thumbnail(image, quality: int) -> str:

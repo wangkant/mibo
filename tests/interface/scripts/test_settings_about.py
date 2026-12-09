@@ -123,6 +123,17 @@ def test_each_state_of_the_update_has_its_sentence_and_only_its_controls(app, br
     assert page.missing_words(lang) == [] and page.errors == [] and page.refused == []
 
 
+def test_the_licences_row_says_what_mibo_includes_keeps_its_licence_and_links_this_versions_notice(app, browser,
+                                                                                                    monkeypatch):
+    stage(app, monkeypatch, "latest")
+    page = open_about(app, browser, "en")
+    row = page.page.locator('.setup-section-about [data-item="licences"]')
+    assert i18n.words("setup_about", "en")["licenceText"] in row.inner_text()
+    notice = row.locator("a").get_attribute("href")
+    assert notice == f"https://github.com/wangkant/mibo/blob/v{updates.__version__}/NOTICE"
+    assert page.errors == [] and page.refused == []
+
+
 def test_the_start_after_an_update_says_it_in_the_chat_until_closed(app, browser, monkeypatch):
     stage(app, monkeypatch, "updated")
     measured(app)

@@ -89,7 +89,7 @@ def _text_change(op: str, path: str, args: dict) -> tuple[dict, list[str], list[
         if after == before:
             raise ValueError("old_string and new_string are the same: nothing would change.")
     job = {"op": "write", "kind": op, "path": path, "folder": os.path.dirname(path),
-           "bytes": files.encode(after, encoding), "before": data}
+           "bytes": files.encode(after, files.written_as(path, after, encoding)), "before": data}
     return job, before.splitlines(), after.splitlines()
 
 
@@ -269,8 +269,8 @@ def _write_file(job: dict) -> str:
             f" Pictures left out: {'; '.join(job['left_out'])}." if job["left_out"] else ""))
         outline = f" {job['outline']}" if job.get("outline") else ""
         return (f"{done}: {job['document']}.{told}{' Tell them.' if told else ''}{outline} The file is finished and "
-                "saved; no program has to be opened to make it. It shows under your reply as a card, where they open "
-                "it.")
+                "saved; no program has to be opened to make it. When it is what they asked for, give it to them with "
+                "present_files.")
     return done + "."
 
 

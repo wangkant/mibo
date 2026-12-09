@@ -144,8 +144,9 @@ def test_the_persons_own_programs_use_the_guarded_places_as_before(placed, tmp_p
     low = _low_copy_of_own_token()
     try:
         out = tmp_path / "low.txt"
+        # cmd reads a batch file in the OEM code page, and the stand-ins' paths hold the account's name.
         (tmp_path / "low.cmd").write_text(f'@type "{cookie}" > nul && @type "{key}" > nul && exit 0\r\n@exit 1\r\n',
-                                          encoding="ascii")
+                                          encoding="oem")
         assert _start_with(low, f'"{cmd}" /c "{tmp_path / "low.cmd"}"') == 0
         assert not out.exists()
     finally:

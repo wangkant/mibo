@@ -143,7 +143,9 @@ def test_what_lets_programs_or_commands_do_more_is_taken_only_from_the_windows_o
     for route, body in [("/api/shell", {"limits": "strong"}), ("/api/programs", {"tier": {"key": PAINT["key"],
                         "tier": "view"}}), ("/api/programs", {"block": "wallet"})]:
         assert client.post(route, headers=HEADERS, json=body).status_code == 200, body
-    _grants(workspace, WORD, PAINT)
+    # Paint back at its default tier (rows of the one rule table, rules.py), so taking it back narrows nothing.
+    assert client.post("/api/programs", headers=OWN, json={"tier": {"key": PAINT["key"], "tier": "full"}}).status_code \
+        == 200
     assert client.post("/api/programs", headers=HEADERS, json={"revoke": PAINT["key"]}).status_code == 200
     for route, body in widening:
         assert client.post(route, headers=OWN, json=body).status_code == 200, body
@@ -205,14 +207,15 @@ def test_words_that_name_the_setting_but_not_the_mode_it_is_raised_to_still_ask(
 # 5. The tool can never grant a folder, add an always-allow rule or site kind, unblock, raise a tier, turn the
 # guards off or touch the hardening.
 def test_the_settings_tool_never_grants_unblocks_or_loosens_what_only_the_person_may(client, workspace, asked):
-    for item in ("privacy/folders", "privacy/never", "privacy/limits", "privacy/record"):
+    for item in ("privacy/rules", "privacy/never", "privacy/limits", "privacy/record"):
         assert _settings(client, item, "C:\\")["status"] == "theirs", item
     # What any item the tool changes can send: never a folder, a rule, a site's kind, a word, a tier or a limit.
     sent = {"forget", "unblock", "tier", "revoke", "limits", "guards", "hardening", "allowed"}
     tries = ("on", "off", "read", "auto", "add rule", "remove 1", "douyin.com on", "none", "C:\\Users",
              "standard", "strong", "full")
     for item in appmap.ITEMS:
-        assert item.route not in ("/api/browser/allowed", "/api/shell/pick", "/api/browser/permissions"), item.id
+        assert item.route not in ("/api/browser/allowed", "/api/shell/pick", "/api/browser/permissions",
+                                  "/api/rules"), item.id
         for text in tries if item.parse else ():
             try:
                 value = item.parse(text)
@@ -246,7 +249,9 @@ def test_the_guards_are_on_by_default_and_the_strong_level_waits_on_windows_elev
 def test_what_is_taken_back_stays_taken_back(client, workspace, tmp_path):
     folder = tmp_path / "Photos"
     folder.mkdir()
-    client.post("/api/shell", headers=HEADERS, json={"add": str(folder)})
+    # Granting it lets the character do more: from the app window's own page alone.
+    assert client.post("/api/shell", headers=HEADERS, json={"add": str(folder)}).status_code == 403
+    client.post("/api/shell", headers=OWN, json={"add": str(folder)})
     client.app.state.shell.grants.allow(str(folder / "tool.exe"), "tool.exe", str(folder))
     view = client.get("/api/shell", headers=HEADERS).json()
     (rule,) = view["rules"]

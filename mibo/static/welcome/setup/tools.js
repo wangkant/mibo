@@ -285,9 +285,11 @@
         box.append(fold.node);
       }
       // Its tools in two groups (Claude's connectors): those marked read-only run without asking, each may be set
-      // to never; those that write or delete are set at once to auto review or never, and each also to always,
-      // except a tool marked destructive or one that pays, deletes or changes an account (mcp_floor.hard), which
-      // asks every time.
+      // to ask every time or never; those that write or delete are set at once to auto review, ask every time ("Needs approval") or
+      // never, and each also to always, except a tool marked destructive or one that pays, deletes or changes an
+      // account (mcp_floor.hard), which asks every time. Each choice is a row of the permission rules (rules.py).
+      const modeNames = [["auto", t.mode.auto], ["always", t.mode.always], ["ask", paI18n.t("setup_rules.decisions.ask")],
+        ["never", t.mode.never]];
       if (row.tools.length) {
         const fold = kit.fold(kit.fill(t.tools, { n: row.tools.length }));
         for (const group of ["read", "write"]) {
@@ -296,7 +298,7 @@
           const name = group === "read" ? t.groupRead(tools.length) : t.groupWrite(tools.length);
           const head = kit.optionRow(name, group === "read" ? t.groupReadText : t.groupWriteText);
           if (group === "write") {
-            const pickGroup = kit.choices(t.modeLabel(name), Object.entries(t.mode).filter(([mode]) => mode !== "always"),
+            const pickGroup = kit.choices(t.modeLabel(name), modeNames.filter(([mode]) => mode !== "always"),
               (mode) => change({ group: { server: row.name, group, mode } }, line));
             pickGroup.set(row.write);
             head.words.append(pickGroup.group);
@@ -306,8 +308,8 @@
             const marks = [tool.hard ? t.hardHint : tool.destructive ? t.destructiveHint : "", tool.changed ? t.changed : ""]
               .filter(Boolean).join(zh ? "；" : "; ");
             const read = group === "read";
-            const modes = read ? [["auto", t.modeRead], ["never", t.mode.never]]
-              : Object.entries(t.mode).filter(([mode]) => !tool.destructive || mode !== "always");
+            const modes = read ? [["auto", t.modeRead], modeNames[2], ["never", t.mode.never]]
+              : modeNames.filter(([mode]) => !tool.destructive || mode !== "always");
             const pickMode = kit.choices(t.modeLabel(tool.name), modes, (mode) =>
               change({ tool: { server: row.name, tool: tool.name, mode } }, line));
             pickMode.set(read && tool.mode === "always" ? "auto" : tool.mode);

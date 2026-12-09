@@ -18,22 +18,25 @@ grants access or hands over private details, binds them) is the reviewer's readi
 as Claude Code's auto mode leaves it to its classifier; a costly act asks every time (cardwait.COSTLY). So are a drag
 from one control onto another and a keyboard shortcut (`chord`), which submit as a form does; a right click only
 opens a menu. A chord that ends in Enter or Space is that key, and one that uses the clipboard is refused. The
-person's “Always allow” for a site (`Allowed`) lets that site's acts through when the reviewer reads them as not costly
-and would only have asked; a refusal stands.
+person's “Always allow” for a site (`Allowed`, a row of the one rule table) lets that site's acts through when the
+reviewer reads them as not costly and would only have asked; a refusal stands. Their Never allow for a site turns its
+acts down, and Ask every time asks before each with no reviewer.
 
 The word vocabularies below are read by the floors of other programs (desk/gate.py) and MCP tools
 (mcp_floor.hard), not by a page's press.
 """
 from __future__ import annotations
 
-import json
 import re
 import threading
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-ALLOW_FILE = "browser-allow.json"
+from ..rules import SITES, Rules
+
+# Where earlier versions kept the sites let through, read once into the rule table (rules.py).
+ALLOW_FILE = SITES
 # Let through without a question at most this many a day on one site; past it the question comes back.
 SKIPPED_A_DAY = 60
 
@@ -284,28 +287,29 @@ def site_of(url: str) -> str:
 
 
 class Allowed:
-    """The person's "do not ask again on this site" for acts the reviewer does not read as costly: {site: ["act"]} in
-    the desktop folder, set only from a card's tick and revoked in Settings. A site kept from before with one reading
-    of an act each (send, comment, like, post) counts for nothing: each let one kind through, and no one of them is
-    every act on the site, so none is widened to "act" (the next write leaves it out); the person ticks the site
-    again on a card."""
+    """The person's site rows in the one rule table (rules.py). Always allow is their "do not ask again on this
+    site", set only from their tick on a site's question and taken back in Settings: it lets through an act the
+    reviewer read whole as costing nothing and would only have asked, at most SKIPPED_A_DAY a day; code's floor and
+    the reviewer's refusal stand, so a row never quietens the web's guards. Ask every time asks before each such act
+    with no reviewer; Never allow turns each down with no question (operate.Hands._decided)."""
 
     def __init__(self, desktop: Path):
-        self.path = Path(desktop) / ALLOW_FILE
+        self.table = Rules(desktop)
+        self.path = self.table.path
         self.lock = threading.Lock()
         self.counts: dict[tuple[str, str], int] = {}
 
     def all(self) -> dict:
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        return {site: ["act"] for site, kinds in data.items() if isinstance(kinds, list) and "act" in kinds} if (
-            isinstance(data, dict)) else {}
+        """The sites always allowed, {site: ["act"]}."""
+        return {row["key"]: ["act"] for row in self.table.rows("site") if row["decision"] == "allow"}
+
+    def decision(self, site: str) -> str:
+        """The site's row: "allow", "ask", "deny", or "" when it has none."""
+        return next((row["decision"] for row in self.table.rows("site") if row["key"].lower() == site.lower()), "")
 
     def skips(self, site: str) -> bool:
         """The person lets this site's acts through, within the day's cap."""
-        if site not in self.all():
+        if self.decision(site) != "allow":
             return False
         day = (time.strftime("%Y-%m-%d"), site)
         with self.lock:
@@ -315,12 +319,10 @@ class Allowed:
         return True
 
     def set(self, site: str, on: bool) -> dict:
-        from ..storage import atomic_write_text
-        with self.lock:
-            data = self.all()
-            if on:
-                data[site] = ["act"]
-            else:
-                data.pop(site, None)
-            atomic_write_text(self.path, json.dumps(data, ensure_ascii=False))
-        return data
+        """On: Always allow for the site, from the person's tick on its question. Off: that taken back."""
+        if on:
+            self.table.put({"kind": "site", "key": site, "decision": "allow", "by": "question"})
+        else:
+            self.table.drop(lambda row: row["kind"] == "site" and row["decision"] == "allow"
+                            and row["key"].lower() == site.lower())
+        return self.all()

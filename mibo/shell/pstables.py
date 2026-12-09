@@ -187,6 +187,10 @@ RUNNABLE = (".exe", ".com", ".bat", ".cmd", ".ps1", ".psm1", ".psd1", ".vbs", ".
             ".library-ms",
             ".settingcontent-ms", ".diagcab", ".inf", ".dll", ".application", ".appref-ms")
 INSTALLERS = (".msi", ".msp", ".msix", ".msixbundle", ".appx", ".appxbundle", ".appinstaller", ".msu")
+# PowerShell's own files (a script, a module, a module's data), which Windows PowerShell reads in the ANSI code page
+# when they have no byte order mark (about_Character_Encoding, 5.1: "ANSI is also what the PowerShell engine uses when
+# it reads source code from files").
+POWERSHELL_FILES = (".ps1", ".psm1", ".psd1")
 # Opening these in their own program runs code, changes settings or installs something: asked like a program.
 OPEN_RISKY = RUNNABLE + INSTALLERS + (
     ".reg", ".msc", ".chm", ".website", ".xbap", ".jnlp", ".wsc", ".sct", ".scf", ".theme", ".themepack",

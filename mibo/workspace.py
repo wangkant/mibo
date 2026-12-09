@@ -34,7 +34,7 @@ from .chatfinds import ChatFinds
 from .chatmedia import ChatMedia, read_attachments
 from .dm import OWN_FAULTS
 from .pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
-from .shell import scratch
+from .shell import library, scratch
 
 # Another assistant's memory list's items kept at most in one POST /api/person/import.
 PERSON_IMPORT_MAX = 200
@@ -397,8 +397,9 @@ class Workspace(ChatFinds):
             del self._chats[chat.id]
             self.media.prune(chat.delete())
             given.kept(self._desktop).forget(chat.conversation)
-            # Its scratch folder goes with it (shell/scratch.py).
+            # Its scratch folder goes with it (shell/scratch.py), and the files it gave the person (library.py).
             await asyncio.to_thread(scratch.forget, self.home, chat.conversation)
+            await asyncio.to_thread(library.forget, self.home, chat.conversation)
             # Its chat record goes with it (what was kept about them stays), so no search of past chats finds it.
             with contextlib.suppress(NotReady):
                 await self.character.forget_chat(chat.conversation, [c.conversation for c in self._all_chats()])

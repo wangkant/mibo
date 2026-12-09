@@ -80,11 +80,14 @@ def test_every_part_is_well_formed_xml_and_the_same_text_makes_the_same_bytes(ma
     assert office.make(".docx", REPORT) == made
 
 
-def test_the_page_is_a4_with_word_margins_and_opens_out_of_compatibility_mode(made):
+def test_the_page_is_the_regions_paper_with_word_margins_and_opens_out_of_compatibility_mode(made):
     document = _doc(made)
     section = document.sections[0]
+    # The region's paper is A4 in the suite (conftest); Word's one inch on every side, half an inch to the header.
     assert (round(section.page_width.mm), round(section.page_height.mm)) == (210, 297)
-    assert round(section.left_margin.cm, 2) == 3.18 and round(section.top_margin.cm, 2) == 2.54
+    assert {round(m.cm, 2) for m in (section.left_margin, section.right_margin, section.top_margin,
+                                     section.bottom_margin)} == {2.54}
+    assert round(section.header_distance.cm, 2) == round(section.footer_distance.cm, 2) == 1.27
     modes = [s.get(qn("w:val")) for s in document.settings.element.iter(qn("w:compatSetting"))
              if s.get(qn("w:name")) == "compatibilityMode"]
     assert modes == ["15"]
@@ -92,14 +95,25 @@ def test_the_page_is_a4_with_word_margins_and_opens_out_of_compatibility_mode(ma
     assert "PAGE" in section.footer._element.xml
 
 
+def _languages(document) -> tuple[dict, dict]:
+    """The document's default w:lang and its w:themeFontLang, as {attribute: value}; {} for one it has not."""
+    rpr = document.styles.element.find(qn("w:docDefaults")).find(qn("w:rPrDefault")).find(qn("w:rPr"))
+    found = (rpr.find(qn("w:lang")), document.settings.element.find(qn("w:themeFontLang")))
+    # No style or paragraph marks a language of its own.
+    assert [e for e in document.styles.element.iter(qn("w:lang")) if e is not found[0]] == []
+    assert list(document.element.iter(qn("w:lang"))) == []
+    return tuple({k.rsplit("}", 1)[1]: v for k, v in e.attrib.items()} if e is not None else {} for e in found)
+
+
 def test_chinese_and_latin_text_each_have_their_font_and_no_theme_overrides_them(made):
-    styles = _doc(made).styles
-    for name, east in (("Normal", "宋体"), ("Heading 1", "黑体"), ("Title", "黑体"), ("Code", "宋体")):
+    document = _doc(made)
+    styles = document.styles
+    for name, east in (("Normal", "SimSun"), ("Heading 1", "SimHei"), ("Title", "SimHei"), ("Code", "SimSun")):
         fonts = styles[name].element.rPr.find(qn("w:rFonts"))
         assert fonts.get(qn("w:eastAsia")) == east, name
         assert fonts.get(qn("w:asciiTheme")) is None and fonts.get(qn("w:eastAsiaTheme")) is None, name
-    lang = styles.element.find(qn("w:docDefaults")).find(qn("w:rPrDefault")).find(qn("w:rPr")).find(qn("w:lang"))
-    assert lang.get(qn("w:eastAsia")) == "zh-CN"
+    # Its East Asian text is marked Chinese; nothing says what the rest is in, so that is left to the program.
+    assert _languages(document) == ({"eastAsia": "zh-CN"}, {"eastAsia": "zh-CN"})
     heading = styles["Heading 2"]
     assert heading.paragraph_format.keep_with_next and heading.font.bold and not heading.font.italic
 
@@ -299,3 +313,44 @@ def test_what_a_document_cannot_hold_is_named_for_its_own_kind():
     assert office.not_made(".pptx", pictured) == []
     assert office.not_made(".docx", pictured) == ["pictures", "charts or diagrams"]
     assert office.not_made(".pptx", "```mermaid\ngraph TD\n```\n") == ["diagrams"]
+
+
+def test_the_language_comes_from_the_front_matter_or_else_from_the_texts_script():
+    # Nothing says the language and its script does not show it: nothing is marked, and the program determines it
+    # (ISO/IEC 29500-1 17.3.2.20); no East Asian face is named.
+    english = _doc(office.make(".docx", "# Quarterly report\n\nRevenue grew 24%, ahead of target.\n\n- Done"))
+    assert _languages(english) == ({}, {})
+    for name in ("Normal", "Heading 1", "Title", "Code"):
+        fonts = english.styles[name].element.rPr.find(qn("w:rFonts"))
+        assert fonts.get(qn("w:eastAsia")) is None and fonts.get(qn("w:ascii")), name
+    assert "en-US" not in english.styles.element.xml + english.settings.element.xml
+    assert english.part.numbering_part.element.find(".//" + qn("w:ind")).get(qn("w:hanging")) == str(word.STEP)
+
+    # East Asian faces are those of Office's own Times New Roman and Arial font set for the text's language.
+    def faces(document) -> tuple[str, ...]:
+        return tuple(document.styles[name].element.rPr.find(qn("w:rFonts")).get(qn("w:eastAsia"))
+                     for name in ("Normal", "Heading 1"))
+
+    japanese = _doc(office.make(".docx", "# 四半期報告\n\n売上は前年比で24%増えました。"))
+    assert _languages(japanese) == ({"eastAsia": "ja-JP"}, {"eastAsia": "ja-JP"})
+    assert faces(japanese) == ("MS PMincho", "MS PGothic")
+    korean = _doc(office.make(".docx", "# 분기 보고서\n\n매출이 늘었습니다."))
+    assert _languages(korean)[0] == {"eastAsia": "ko-KR"} and faces(korean) == ("Batang", "Gulim")
+    said = _doc(office.make(".docx", "---\nlang: zh-tw\n---\n# 季度報告\n\n營收成長。"))
+    assert _languages(said)[0] == {"eastAsia": "zh-TW"} and faces(said) == ("PMingLiU", "Microsoft JhengHei")
+    french = _doc(office.make(".docx", "---\nlang: fr-FR\n---\n# Rapport\n\nLe chiffre a progressé."))
+    assert _languages(french) == ({"val": "fr-FR"}, {"val": "fr-FR"})
+    hebrew = _doc(office.make(".docx", "---\nlang: he-IL\n---\n# \u05d3\u05d5\u05d7\n\n\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd"))
+    assert _languages(hebrew) == ({"bidi": "he-IL"}, {"bidi": "he-IL"})
+    assert word.notes("---\nlang: Chinese\n---\n# x") == [
+        "lang: Chinese is not a BCP 47 language tag such as en-GB or ja-JP, so the language was read from the text"]
+
+
+def test_the_paper_is_the_one_asked_for_or_the_regions(monkeypatch):
+    letter = _doc(office.make(".docx", "---\npaper: letter\n---\n# Memo\n\nText."))
+    assert (round(letter.sections[0].page_width.inches, 2), round(letter.sections[0].page_height.inches, 2)) == (8.5, 11)
+    monkeypatch.setattr(office.design, "regional_paper", lambda: "letter")
+    assert round(_doc(office.make(".docx", "# Memo\n\nText.")).sections[0].page_height.inches, 2) == 11
+    assert round(_doc(office.make(".docx", "---\npaper: A4\n---\n# Memo")).sections[0].page_height.mm) == 297
+    assert word.notes("---\npaper: b5\n---\n# x") == [
+        "paper: b5 is not one of letter, legal, a3, a4, so the region's paper was used"]

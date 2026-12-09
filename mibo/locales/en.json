@@ -1080,7 +1080,7 @@
   "setup_about": {
     "version": "Version",
     "licences": "Licences",
-    "licenceText": "Mibo is released under the Apache 2.0 licence, and code adapted from MIT projects keeps that licence; the character portraits are under CC BY-NC-SA 4.0, which does not allow commercial use.",
+    "licenceText": "Mibo is released under the Apache 2.0 licence. Code adapted from other projects and the software Mibo includes keep their own licences, whose texts come with Mibo; the character portraits are under CC BY-NC-SA 4.0, which does not allow commercial use.",
     "licenceLink": "Read the licence notice",
     "updateTitle": "Updates",
     "latest": "This is the latest version.",
@@ -1524,13 +1524,9 @@
     "modeAsk": "Let the character act on this computer?",
     "modeAskText": "Once on, the character acts only on what you ask in the chat. Deleting, paying and changing an account ask you every time, and you can stop it at any time. What web pages, files and tools return never counts as your answer.",
     "modeYes": "Turn on",
-    "foldersFold_zero": "Folders it may use",
-    "foldersFold_other": "Folders it may use ({count})",
     "allowFold_zero": "Steps that need not ask",
     "allowFold_other": "Steps that need not ask ({count})",
     "neverFold": "Never allowed",
-    "tiersTitle": "Programs allowed always before",
-    "tiersText": "These programs are worked as set here: a look-only program's windows are only read, a clicks-only program gets no typing. Taken back, a program gets its default.",
     "limitsText": "Limits Windows itself puts on every command Mibo runs; programs you open yourself are not affected. Standard: commands cannot open browser data, password managers, wallets or chat apps, or write where things run at sign-in; SSH and cloud keys open only to commands that need the network. Strong: also, commands that do not need the network cannot reach it, and no command can create a scheduled task; turning it on needs administrator approval. Off: every place's permissions go back as they were.",
     "limits": {
       "off": "Off",
@@ -1542,8 +1538,6 @@
     "recordPrograms": "Other programs"
   },
   "setup_programs": {
-    "since": "Allowed {s}",
-    "revoke": "Take back {name}",
     "pictures": "Work by picture",
     "picturesAsk": "Let it work a window by its picture?",
     "neverText": "Whatever you allowed, these are never looked at or operated; fields the system marks as passwords are never read or typed into:",
@@ -1624,22 +1618,12 @@
       "click": "Clicks only",
       "view": "Look only"
     },
-    "tierOf": "What {name} may do",
-    "blockText": "Programs whose names hold these words are never operated either:",
-    "blockHint": "Add a word, such as a program's name",
-    "blockAdd": "Add",
-    "unblock": "Remove {word}"
+    "tierOf": "What {name} may do"
   },
   "setup_shell": {
     "elevated": "Mibo is running as administrator, so no command runs at all. Open Mibo normally.",
     "foldersText": "Your user folder and your other drives are open: the character may look at files there and create, copy, rename and move them, and each turn's changes can be undone; deleting is confirmed in the chat. Places that hold passwords, keys, browser profiles or other programs' data, and this app's own folder, are never read. A change where something would then start by itself (Startup, a program's or Windows' folder, a folder on PATH, Git hooks, attributes and submodules, pip's settings, a virtual environment's activation scripts, .vscode, a shell's start-up file) is asked about every time. A project's tool files (package.json, a Makefile, pyproject.toml) go to the review and are never changed by auto-edit. A folder below set to view only is only read; a folder you take back is asked about before it is used.",
-    "foldersNone": "No folders allowed yet.",
-    "rulesTitle": "Programs always allowed",
-    "rulesText": "These programs run in their folders without asking. Sending over the network and installing software are never on this list; they ask every time.",
-    "ruleRemove": "Take back always allowing {name} in “{folder}”",
     "pick": "Choose a folder",
-    "readOnly": "View only",
-    "sortToo": "Allow sorting",
     "hows": {
       "once": "allowed this time",
       "chat": "allowed for this conversation",
@@ -1652,9 +1636,6 @@
       "carried": "covered by your yes in this task",
       "scratch": "in the scratch folder"
     },
-    "addPlaceholder": "Paste a folder's address, such as D:\\Photos",
-    "add": "Add",
-    "remove": "Take back {name}",
     "neverText": "Whatever you allowed, these are never run:",
     "logNone": "No commands run yet.",
     "command": "Command",
@@ -1714,6 +1695,18 @@
       "files": "Files and web pages"
     },
     "builtins": {
+      "powerpoint-deck": {
+        "title": "PowerPoint decks",
+        "description": "Makes a PowerPoint deck designed for its topic, with layouts, charts and speaker notes, and checks each slide before handing it over; also changes an existing deck."
+      },
+      "word-document": {
+        "title": "Word documents",
+        "description": "Writes a Word document such as a report, plan, notice or letter, laid out for its reader with Word's own styles; also changes an existing document, keeping its formatting."
+      },
+      "excel-workbook": {
+        "title": "Excel workbooks",
+        "description": "Puts figures, lists or records into an Excel workbook, one table per sheet with formulas for the totals; also changes cells of an existing workbook."
+      },
       "research-brief": {
         "title": "Research and comparison",
         "description": "Searches several current sources to answer a question or compare a few options; conclusion or recommendation first, with sources and dates. Nothing is bought."
@@ -2236,5 +2229,55 @@
   },
   "netguard": {
     "command": "Set up or remove the stronger limits; needs administrator rights (Windows)"
+  },
+  "setup_rules": {
+    "fold_zero": "Permission rules",
+    "fold_other": "Permission rules ({count})",
+    "text": "Each rule says Always allow, Ask every time or Never allow. Where rules overlap, Never allow wins over Ask every time, and Ask every time over Always allow. Whatever a rule says, paying, deleting for good, your accounts, passwords, codes and payment details are asked every time, and the checks on what goes to and comes from the web stay.",
+    "none": "No rules yet.",
+    "kinds": {
+      "folder": "Folder",
+      "program": "Program",
+      "site": "Site",
+      "connector": "Connector",
+      "said": "Your words"
+    },
+    "decisions": {
+      "allow": "Always allow",
+      "ask": "Ask every time",
+      "deny": "Never allow"
+    },
+    "folderAllow": {
+      "change": "Always allow, sorting too",
+      "read": "Always allow, view only"
+    },
+    "own": "your own folder",
+    "tool": "{server} · {tool}",
+    "writeTools": "{server} · tools that write or delete",
+    "word": "Programs whose names hold “{word}”",
+    "within": "in {folder}",
+    "saidTitle": "Your words",
+    "add": "Add",
+    "addKind": "Kind of rule",
+    "addDecision": "Rule",
+    "decisionOf": "Rule for {name}",
+    "remove": "Delete rule: {name}",
+    "placeholders": {
+      "folder": "A folder's address, such as D:\\Photos",
+      "site": "A site, such as example.com",
+      "program": "A word of a program's name, or the full path of its .exe"
+    },
+    "errors": {
+      "generic": "That rule could not be changed.",
+      "rules_invalid": "That rule cannot be set this way.",
+      "rules_gone": "That rule is no longer there.",
+      "local_only": "A rule that lets Mibo do more is set only in the app window.",
+      "site_invalid": "That is not a site's address.",
+      "program_invalid": "Give a word of a program's name, or the full path of its .exe.",
+      "program_allow": "A program is always allowed only by changing a rule of that program, not by a word. Here it can be asked about every time or never allowed."
+    },
+    "refused": "Your rule never allows this.",
+    "asked": "Your rule asks every time before this program runs.",
+    "never": "your rule never allows “{what}”"
   }
 }

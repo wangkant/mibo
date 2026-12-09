@@ -410,6 +410,13 @@ class Hands(Holding, PageAsks, Steps, Outside):
     async def _url(self) -> str:
         return str(await self.page._evaluate("() => location.href") or "")
 
+    def _never(self, site: str) -> str:
+        """The line that turns an act on `site` down under the person's Never allow row (rules.py), before any
+        question, kept answer or reviewer; "" when the site has no such row."""
+        if self.allowed.decision(site) != "deny":
+            return ""
+        return f"the person's rule never allows acting on {site}; nothing was done there"
+
     async def _decided(self, kind: str, site: str, action: dict, key: str = "") -> tuple[str, str, dict]:
         """What the person's mode makes of an outside action before any card: "read" (read only: nothing goes),
         "go" (the reviewer passed it), "turned" (the reviewer turned it down), "down" (the reviewer could not be
@@ -423,7 +430,12 @@ class Hands(Holding, PageAsks, Steps, Outside):
         decision = acting.decide(self.mode(), kind)
         if decision == "refuse":
             return "read", "", {}
-        if decision != "review" or self.review is None:
+        # The person's row for the site (rules.py): Never allow turns the act down with no question; Ask every time
+        # puts it to them with no reviewer. Always allow is read after the reviewer (opoutside._decide_outside).
+        never = self._never(site)
+        if never:
+            return "turned", never, {}
+        if self.allowed.decision(site) == "ask" or decision != "review" or self.review is None:
             return "ask", "", {}
         key = key or json.dumps([kind, site, action], ensure_ascii=False, sort_keys=True, default=str)
         if key not in self._verdicts:

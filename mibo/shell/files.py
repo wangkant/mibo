@@ -32,7 +32,7 @@ from .grants import norm
 from .office import design
 from .paths import _base, _copy_overwrites, _local_host
 from .pssort import Sorter
-from .pstables import EXE_NEVER, EXE_OPEN, INSTALLERS, OPEN_RISKY, VERBED
+from .pstables import EXE_NEVER, EXE_OPEN, INSTALLERS, OPEN_RISKY, POWERSHELL_FILES, VERBED
 
 # Lines a read returns when no limit is given, and the most it may ask for; characters kept of one line;
 # characters of one read (dsh's read: 2000 lines, 2000 characters a line, 50 KiB; Claude Code's Read the same
@@ -201,6 +201,16 @@ def decode(data: bytes) -> tuple[str, str] | None:
         except UnicodeDecodeError:
             continue
     return data.decode("cp1252", errors="replace"), "cp1252"
+
+
+def written_as(path: str, text: str, encoding: str) -> str:
+    """The encoding `text` goes into `path` in: the file's own (UTF-8 for a new one), but UTF-8 with a byte order mark
+    for a PowerShell file in UTF-8 holding more than ASCII, which Windows PowerShell would read in the ANSI code page
+    ("If you need to use non-Ascii characters in your scripts, save them as UTF-8 with BOM", about_Character_Encoding,
+    5.1; VS Code's "[powershell]" setting "files.encoding": "utf8bom")."""
+    if encoding == "utf-8" and path.lower().endswith(POWERSHELL_FILES) and not text.isascii():
+        return "utf-8-sig"
+    return encoding
 
 
 def encode(text: str, encoding: str) -> bytes:

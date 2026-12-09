@@ -24,6 +24,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from .. import mcp_market, runtimes, secretstore
 from .. import mcp_tools as mt
 from ..mcp_hub import Hub
+from ..rules import wider
 
 # Where a consent page sends the browser back.
 CALLBACK_PATH = "/signin/mcp"
@@ -204,13 +205,21 @@ def mount(app, workspace, body) -> None:
             tool = next((t for t in (runner.tools if runner else []) if t["name"] == row.get("tool")), None)
             if tool is None or row.get("mode") not in mt.MODES:
                 return _error("tools_unknown_tool")
+            # A rule that lets a tool do more is the person's click on the app's own page (rules.py).
+            now = (await asyncio.to_thread(hub.grants.mode, runner.name, tool))[0]
+            if wider(mt.DECISION_OF.get(row["mode"], ""), mt.DECISION_OF.get(now, "")) and not own_page(request):
+                return _error("local_only", 403)
             await asyncio.to_thread(hub.grants.set_mode, runner.name, tool, row["mode"])
         elif isinstance(payload.get("group"), dict):
-            # One mode for a server's tools that write and delete, set at once: auto or never, never always.
+            # One mode for a server's tools that write and delete, set at once: auto, ask or never, never always.
             row = payload["group"]
             runner = hub.runners.get(str(row.get("server") or ""))
-            if runner is None or row.get("group") != "write" or row.get("mode") not in (mt.AUTO, mt.NEVER):
+            if runner is None or row.get("group") != "write" or row.get("mode") not in (mt.AUTO, mt.ASK, mt.NEVER):
                 return _error("generic")
+            # Its tools' own Never allow or Ask every time give way to it too: that lets them do more.
+            held = await asyncio.to_thread(hub.grants.group_held, runner.name, runner.tools)
+            if any(wider(mt.DECISION_OF.get(row["mode"], ""), d) for d in held) and not own_page(request):
+                return _error("local_only", 403)
             await asyncio.to_thread(hub.grants.set_group, runner.name, row["mode"], runner.tools)
         elif isinstance(payload.get("value"), dict):
             row = payload["value"]

@@ -54,6 +54,7 @@ from .deck_layout import (
     rows_height,
 )
 from .deck_theme import MUTED
+from .design import MONEY
 
 LEFT, TOP, WIDTH, HEIGHT = BODY
 # A card: its coloured rule along the top, its inner margins, and its corner's radius [own choice: the approved
@@ -95,7 +96,7 @@ PICTURE_TITLE = (LEFT, 0.5, PICTURE_TEXT[2], 1.1)
 PERCENT = '%‰'
 _SEPARATORS = " 　：:—–-·、"
 # A number and its unit leading a point, then a colon or a space before what it counts.
-_STAT = re.compile(r"\s*([+\-−]?[¥$€£]?\d[\d,]*(?:\.\d+)?)\s*([%‰]|[^\s\d:：,，。;；、*]{1,3})?\s*(?:[:：]|\s)\s*(\S.*)")
+_STAT = re.compile(rf"\s*([+\-−]?{MONEY}?\d[\d,]*(?:\.\d+)?)\s*([%‰]|[^\s\d:：,，。;；、*]{{1,3}})?\s*(?:[:：]|\s)\s*(\S.*)")
 _QUOTE_MARKS = {"“": "”", '"': '"', "「": "」", "『": "』"}
 
 

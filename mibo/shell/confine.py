@@ -37,6 +37,7 @@ import contextlib
 import ctypes
 import functools
 import os
+import secrets
 import shutil
 import tempfile
 import threading
@@ -56,6 +57,9 @@ COMMANDS_SID = "S-1-9-1-2405443489-874036122-4286035555-1823921565"
 # a filter of Windows' own network stack blocks (netguard.py).
 GUARD_SID = "S-1-9-1-929109962-2780505523-494882048-4200935409"
 OFFLINE_SID = "S-1-9-1-2648098937-1802418873-3666617143-1379462614"
+# This copy of the app's own, carried by every command it starts, so that `strays` tells its commands from another
+# copy's; no entry names it, so it grants nothing. [own choice]
+COPY_SID = "S-1-9-1-" + "-".join(str(secrets.randbits(32)) for _ in range(4))
 ADMINISTRATORS = "S-1-5-32-544"
 LOCAL_ADMIN = "S-1-5-114"
 LOW_INTEGRITY = "S-1-16-4096"
@@ -258,7 +262,7 @@ def _token(tier: str, online: bool = False):
         restricting = [SID_AND_ATTRIBUTES.from_buffer(user_buf).Sid]
         restricting += [g.Sid for g in groups if g.Attributes & SE_GROUP_ENABLED
                         and not g.Attributes & (SE_GROUP_USE_FOR_DENY_ONLY | SE_GROUP_INTEGRITY)]
-        ours = [_Sid(s) for s in sids(tier, online)]
+        ours = [_Sid(s) for s in (*sids(tier, online), COPY_SID)]
         made = [_Sid(ADMINISTRATORS), _Sid(LOCAL_ADMIN)]
         restricting += [s.value for s in ours]
         deny = (SID_AND_ATTRIBUTES * 2)(*(SID_AND_ATTRIBUTES(s.value, 0) for s in made))
@@ -334,43 +338,45 @@ class Job:
 
 
 def strays() -> int:
-    """Ends every process whose token carries COMMANDS_SID but that is in no job at all: what WMI started for a
-    command (Win32_Process.Create starts it from WMI's own host, with the command's token, outside every job, as
-    measured). Every command of this app, or of another copy of it, is in a job from its start, so none is ended.
-    How many were ended."""
+    """Ends every process whose token carries this copy's COPY_SID but that is in none of this copy's jobs: what WMI
+    started for a command (Win32_Process.Create starts it from WMI's own host with the command's token, outside the
+    command's job: in no job on the builds first measured, in the WMI host's own job on build 26300). A command of
+    another copy carries that copy's SID, so none is ended. The lock keeps `start` from making a process between
+    its creation and its job meanwhile. How many were ended."""
     k32, adv = _api()
+    ours, ended = _Sid(COPY_SID), 0
     with _JOBS_LOCK:
         for job in [j for j in _JOBS if j.tier == "program" and j.handle and not j.running()]:
             job.close()
-    pids = (DWORD * 4096)()
-    size = DWORD()
-    if not k32.K32EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(size)):
-        return 0
-    ours, ended = _Sid(COMMANDS_SID), 0
-    for pid in pids[:size.value // ctypes.sizeof(DWORD)]:
-        process = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, False, pid)
-        if not process:
-            continue
-        try:
-            token = ctypes.c_void_p()
-            if not adv.OpenProcessToken(process, TOKEN_QUERY, ctypes.byref(token)):
+        jobs = [j.handle for j in _JOBS if j.handle]
+        pids = (DWORD * 4096)()
+        size = DWORD()
+        if not k32.K32EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(size)):
+            return 0
+        for pid in pids[:size.value // ctypes.sizeof(DWORD)]:
+            process = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, False, pid)
+            if not process:
                 continue
             try:
-                restricted = _token_info(token, TOKEN_RESTRICTED_SIDS_CLASS)
-            except Unconfined:
-                continue
+                token = ctypes.c_void_p()
+                if not adv.OpenProcessToken(process, TOKEN_QUERY, ctypes.byref(token)):
+                    continue
+                try:
+                    restricted = _token_info(token, TOKEN_RESTRICTED_SIDS_CLASS)
+                except Unconfined:
+                    continue
+                finally:
+                    k32.CloseHandle(token)
+                count = DWORD.from_buffer(restricted).value
+                sids = (SID_AND_ATTRIBUTES * count).from_buffer(restricted, ctypes.sizeof(ctypes.c_void_p))
+                if not any(adv.EqualSid(g.Sid, ours.value) for g in sids):
+                    continue
+                inside = BOOL()
+                if any(k32.IsProcessInJob(process, job, ctypes.byref(inside)) and inside.value for job in jobs):
+                    continue
+                ended += bool(k32.TerminateProcess(process, 1))
             finally:
-                k32.CloseHandle(token)
-            count = DWORD.from_buffer(restricted).value
-            sids = (SID_AND_ATTRIBUTES * count).from_buffer(restricted, ctypes.sizeof(ctypes.c_void_p))
-            if not any(adv.EqualSid(g.Sid, ours.value) for g in sids):
-                continue
-            inside = BOOL()
-            if not k32.IsProcessInJob(process, None, ctypes.byref(inside)) or inside.value:
-                continue
-            ended += bool(k32.TerminateProcess(process, 1))
-        finally:
-            k32.CloseHandle(process)
+                k32.CloseHandle(process)
     return ended
 
 
@@ -451,18 +457,20 @@ def start(command_line: str, cwd: str, env: dict, tier: str, online: bool = Fals
         startup.lpAttributeList = ctypes.cast(attributes, ctypes.c_void_p)
         token = _token(tier, online)
         line = ctypes.create_unicode_buffer(command_line)
-        _ok(k32.CreateProcessAsUserW(token, None, line, None, None, True,
-                                     CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT
-                                     | EXTENDED_STARTUPINFO_PRESENT, _environment_block(env), cwd,
-                                     ctypes.byref(startup), ctypes.byref(info)), "CreateProcessAsUser")
-        try:
-            _ok(k32.AssignProcessToJobObject(job.handle, info.hProcess), "AssignProcessToJobObject")
-        except Unconfined:
-            k32.TerminateJobObject(job.handle, 1)
-            # Not yet in the job, so ended on its own: it has not run an instruction.
-            k32.TerminateProcess(info.hProcess, 1)
-            k32.CloseHandle(info.hProcess)
-            raise
+        # Made and put in its job under the lock `strays` holds, which would end it in between.
+        with _JOBS_LOCK:
+            _ok(k32.CreateProcessAsUserW(token, None, line, None, None, True,
+                                         CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT
+                                         | EXTENDED_STARTUPINFO_PRESENT, _environment_block(env), cwd,
+                                         ctypes.byref(startup), ctypes.byref(info)), "CreateProcessAsUser")
+            try:
+                _ok(k32.AssignProcessToJobObject(job.handle, info.hProcess), "AssignProcessToJobObject")
+            except Unconfined:
+                k32.TerminateJobObject(job.handle, 1)
+                # Not yet in the job, so ended on its own: it has not run an instruction.
+                k32.TerminateProcess(info.hProcess, 1)
+                k32.CloseHandle(info.hProcess)
+                raise
         k32.ResumeThread(info.hThread)
     except BaseException:
         job.close()

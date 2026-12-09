@@ -1,5 +1,6 @@
 "use strict";
-// What a reply's turn made or changed, shown in the app before it goes anywhere (shell/made.py). Under the reply, a
+// The files a reply's turn gave the person (present_files, shell/library.py), shown in the app before they go
+// anywhere (shell/made.py). Under the reply, a
 // card for each file across the reply's width: an icon block, the file's name, and its type and size under it, as
 // Claude.ai draws a file or an artifact under a message. A press opens the file in the panel beside the chat
 // (replypanel.js), as chat apps open a file beside the conversation. The panel shows the file's text (a page's markup
@@ -127,8 +128,9 @@ window.paMade = (() => {
     } else note(w.noPreview);
     if (cut) panel.body.append(el("p", "made-cut", w.cut));
     panel.foot.replaceChildren(
-      action(w.save, async () => ((await press("shell/made/save", row)).saved ? w.saved : ""), "pa-btn-primary"),
-      action(w.reveal, async () => void (await press("shell/reveal", row))));
+      action(w.save, async () => ((await press("shell/made/save", row)).saved ? w.saved : ""), "pa-btn-primary"));
+    // A file in the person's own folder can be shown there; the library's copy has no folder of theirs.
+    if (view.folder) panel.foot.append(action(w.reveal, async () => void (await press("shell/made/reveal", row))));
     if (view.opens) panel.foot.append(action(w.open, async () => void (await press("shell/made/open", row))));
     if (view.copies) panel.foot.append(action(w.copy, async () => ((await press("shell/made/copy", row)).copied ? w.copied : "")));
     panel.foot.hidden = false;
@@ -151,10 +153,10 @@ window.paMade = (() => {
     return [ext.toUpperCase(), sizeOf(file.size)].filter(Boolean).join(" · ");
   }
 
-  // Under a reply whose turn made or changed files: a card for each one still there, opening it beside the chat.
-  // Shown once the list has come; null for a reply that changed no file.
+  // Under a reply whose turn gave the person files: a card for each one still there, opening it beside the chat.
+  // Shown once the list has come; null for a reply that gave none.
   function cards(item, links = {}) {
-    const turn = (item.trace || []).find((step) => step?.tool === "changes")?.what;
+    const turn = (item.trace || []).find((step) => step?.tool === "presented")?.what;
     if (!turn || !links.api) return null;
     const list = el("div", "made-files");
     list.hidden = true;

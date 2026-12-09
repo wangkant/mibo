@@ -260,6 +260,84 @@ def client_origin(hwnd: int) -> tuple[int, int]:
     return p.x, p.y
 
 
+WM_GETTEXT, WM_GETTEXTLENGTH = 0x000D, 0x000E
+user32.GetParent.argtypes = [HWND]
+user32.GetParent.restype = HWND
+shell32.SHParseDisplayName.argtypes = [w.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), DWORD,
+                                       ctypes.POINTER(DWORD)]
+shell32.SHGetPathFromIDListW.argtypes = [ctypes.c_void_p, w.LPWSTR]
+# A path as a window's text shows it, a drive's or a share's, whatever words come before it.
+SHOWN_PATH = re.compile(r"[A-Za-z]:\\.*|\\\\[^\\\s]+\\.*")
+
+
+def control_text(hwnd: int) -> str:
+    """A control's text in another process, which GetWindowText does not read (WM_GETTEXT); "" when it hangs."""
+    done = ctypes.c_size_t()
+    if not user32.SendMessageTimeoutW(hwnd, WM_GETTEXTLENGTH, 0, None, 0x0002, 500, ctypes.byref(done)):
+        return ""
+    buf = ctypes.create_unicode_buffer(min(done.value, 4000) + 1)
+    if not user32.SendMessageTimeoutW(hwnd, WM_GETTEXT, len(buf), ctypes.addressof(buf), 0x0002, 500,
+                                      ctypes.byref(done)):
+        return ""
+    return buf.value
+
+
+def band_path(hwnd: int) -> str:
+    """The folder the address band of window `hwnd` shows (a common file dialog; File Explorer before Windows 11's
+    new address bar): the path in the text of the toolbar Windows puts under "Breadcrumb Parent", found by the
+    window classes and read past the label in any language; "" when none shows."""
+    for child in child_windows(hwnd):
+        if class_of(child) == "ToolbarWindow32" and class_of(user32.GetParent(child) or 0) == "Breadcrumb Parent":
+            found = SHOWN_PATH.search(control_text(child))
+            if found:
+                return found.group(0).strip()
+    return ""
+
+
+def explorer_folders(hwnd: int) -> list[str]:
+    """The folders File Explorer's window `hwnd` shows, one per tab, as the shell's own objects give them: each of
+    Shell.Application's Windows whose HWND it is, by its Document.Folder.Self.Path
+    (learn.microsoft.com/windows/win32/shell/shell-windows). A view of no folder on disk gives a name, not a path."""
+    import clr  # noqa: F401  pythonnet, which pywebview has loaded
+    from System import Activator, Int32, Type
+    from System.Reflection import BindingFlags
+    got = BindingFlags.GetProperty
+
+    def ask(obj, name: str, *args, how=BindingFlags.InvokeMethod):
+        return obj.GetType().InvokeMember(name, how, None, obj, list(args) or None)
+    try:
+        windows = ask(Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")), "Windows")
+        count = int(ask(windows, "Count", how=got))
+    except Exception:
+        # The shell's objects not reachable from here: the address band is read instead.
+        return []
+    out = []
+    for i in range(count):
+        try:
+            window = ask(windows, "Item", Int32(i))
+            if window is None or int(ask(window, "HWND", how=got)) != hwnd:
+                continue
+            folder = ask(ask(ask(window, "Document", how=got), "Folder", how=got), "Self", how=got)
+            out.append(str(ask(folder, "Path", how=got) or ""))
+        except Exception:
+            # A window of another kind in the list (no folder view): it shows no folder.
+            continue
+    return out
+
+
+def shell_path(text: str) -> str:
+    """The folder or file a shell name stands for (shell:AppData, ::{CLSID}), as Explorer's address bar parses it
+    (SHParseDisplayName); "" for one that is no place on disk."""
+    pidl = ctypes.c_void_p()
+    if shell32.SHParseDisplayName(text, None, ctypes.byref(pidl), 0, None) != 0 or not pidl.value:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(32768)
+        return buf.value if shell32.SHGetPathFromIDListW(pidl, buf) else ""
+    finally:
+        ctypes.windll.ole32.CoTaskMemFree(pidl)
+
+
 def popup(hwnd: int) -> bool:
     """A pop-up with no title bar: WS_POPUP without WS_CAPTION."""
     style = user32.GetWindowLongPtrW(hwnd, GWL_STYLE)

@@ -28,9 +28,11 @@ class Theme:
     # The block of colour on the right of the cover, and its ring with the ring's opacity ("bg1/40": bg1 at 40%).
     panel: str = "accent1"
     ring: str = "bg1/40"
-    # The typefaces for headings and for the body, and for Chinese text (design.py).
+    # The typefaces for headings and for the body, and for East Asian text: the face of the deck's language
+    # (design.EAST_FACES) or the one the design names; "" for a deck without East Asian text, whose theme then leaves
+    # East Asian text to its faces by script, as Office's own themes do.
     fonts: tuple = ("Segoe UI", "Segoe UI")
-    east: str = "Microsoft YaHei"
+    east: str = ""
 
     @property
     def cover_bg(self) -> str:

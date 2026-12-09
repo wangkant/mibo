@@ -67,6 +67,8 @@ Name: "startup"; Description: "{cm:StartAtSignIn}"; GroupDescription: "{cm:AutoS
 Type: filesandordirs; Name: "{app}\_internal"
 
 [Files]
+; The frozen folder holds LICENSE.txt, NOTICE.txt and THIRD_PARTY_NOTICES.txt beside mibo.exe (mibo.spec,
+; tools/notices.py), as Python's installer puts its LICENSE.txt; like it, no licence page is shown.
 Source: "dist\mibo\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Dirs]

@@ -1,6 +1,9 @@
-"""The files a turn made or changed, shown beside the chat (shell/made.py, /api/shell/made): only the rows the turn's
-checkpoint recorded are reached, by the turn's name and the row's number. A file gone, a link, a folder that leads
-into the app's own, a place never touched, a delete's row and a turn taken back are all "gone". Text comes as JSON
+"""The files a turn gave the person (present_files, shell/library.py), shown beside the chat (shell/made.py,
+/api/shell/made): only the rows the turn's list holds are reached, by the turn's name and the row's number. A file
+gone, a link, a folder, a folder that leads into the app's own, a place never touched and a turn taken back are all
+"gone". Given from the chat's scratch folder a file is copied into the library, outlives the folder and has no folder
+of the person's to show; given from a place that is never touched, a link or a place not named in full it is not
+given. Text comes as JSON
 lines with secrets masked, a page's markup as text; a picture by its bytes. Saving, opening and copying come only from
 the app's own page, a copy only where the person chose, and a file that runs code is never opened."""
 from __future__ import annotations
@@ -18,7 +21,7 @@ from fastapi.testclient import TestClient
 from pypdf import PdfWriter
 
 from mibo import welcome
-from mibo.shell import checkpoint, files, made, office, paths
+from mibo.shell import checkpoint, files, library, made, office, paths, scratch
 from mibo.window import AppWindow
 
 TOKEN = "test-local-capability"
@@ -60,13 +63,11 @@ def client(workspace, saves):
 
 
 def _turn(workspace, name: str, *written) -> None:
-    """The turn `name` as its checkpoint records it: each (path, bytes) made or changed, in order."""
-    kept = checkpoint.Checkpoints(workspace.home).turn(name)
-    kept.before([str(path) for path, _ in written])
+    """The turn `name` as present_files left it: each (path, bytes) written and given where it is, in order."""
     for path, data in written:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    kept.after()
+        library.keep(workspace.home, "c1", name, os.path.realpath(path), False)
 
 
 def _shown(client, turn: str, n: int) -> dict:
@@ -162,7 +163,7 @@ def test_nothing_but_the_turns_own_rows_is_reached(client, workspace, tmp_path, 
     for bad in ("x", "true", "0.5"):
         assert _gone(client.get(f"/api/shell/made?turn=t1&n={bad}", headers=HEADERS)), bad
     for turn in ("t2", "..%2F..", "a%5Cb"):
-        assert _gone(client.get(f"/api/shell/made/list?turn={turn}", headers=HEADERS)), turn
+        assert client.get(f"/api/shell/made/list?turn={turn}", headers=HEADERS).json() == {"files": []}, turn
     for body in ({"turn": "t1", "n": True}, {"turn": "t1", "n": "0"}, {"turn": ["t1"], "n": 0}, {"n": 0}):
         assert client.post("/api/shell/made/save", headers=OWN, json=body).status_code == 404, body
     # A path or a name the page sends is never taken: the row's own file is what is copied, under its own name.
@@ -174,18 +175,19 @@ def test_nothing_but_the_turns_own_rows_is_reached(client, workspace, tmp_path, 
     assert client.get("/api/shell/made?turn=t1&n=0").status_code == 403
 
 
-def test_a_file_gone_a_delete_a_folder_and_a_turn_taken_back_are_gone(client, workspace, tmp_path):
+def test_a_file_gone_a_folder_and_a_turn_taken_back_are_gone(client, workspace, tmp_path):
     work = tmp_path / "work"
     _turn(workspace, "t1", (work / "kept.md", b"kept"), (work / "later.md", b"later"))
     (work / "later.md").unlink()
-    kept = checkpoint.Checkpoints(workspace.home).turn("t1")
-    kept.before([str(work / "folder")])
     (work / "folder").mkdir()
-    kept.after(recycled=[str(work / "kept.md")])
-    assert [row["op"] for row in kept.view()["items"]] == ["created", "created", "created", "deleted"]
+    library.keep(workspace.home, "c1", "t1", str(work / "folder"), False)
     assert [f["name"] for f in client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json()["files"]] == ["kept.md"]
-    for n in (1, 2, 3):
+    for n in (1, 2):
         assert _gone(client.get(f"/api/shell/made?turn=t1&n={n}", headers=HEADERS)), n
+    # The turn's changes taken back (撤销这次的改动) take its cards with them.
+    kept = checkpoint.Checkpoints(workspace.home).turn("t1")
+    kept.before([str(work / "kept.md")])
+    kept.after()
     kept.state["undone"] = True
     kept.save()
     assert client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json() == {"files": []}
@@ -336,3 +338,61 @@ def test_a_document_that_cannot_be_drawn_is_still_shown_as_its_words(client, wor
     _turn(workspace, "t1", (tmp_path / "a.pptx", office.make(".pptx", "# 甲\n- 一\n")))
     view = _shown(client, "t1", 0)
     assert view["kind"] == "document" and "shows" not in view and "preview" not in view and "甲" in view["lines"]
+
+
+def _present(client, *paths, folder: str = "", conversation: str = "c1", turn: str = "t1") -> dict:
+    answer = client.post("/api/shell/present", headers=HEADERS,
+                         json={"paths": list(paths), "folder": folder, "conversation": conversation, "turn": turn})
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def test_a_file_from_the_chats_scratch_folder_is_kept_and_one_of_theirs_is_shown_where_it_is(client, workspace,
+                                                                                            tmp_path):
+    here = scratch.made(workspace.home, "c1")
+    with open(os.path.join(here, "notes.txt"), "wb") as f:
+        f.write(b"first")
+    mine = tmp_path / "mine.md"
+    mine.write_bytes(b"mine")
+    told = _present(client, "notes.txt", str(mine), folder="scratch")
+    assert told == {"status": "done", "shown": ["notes.txt", "mine.md"], "refused": []}
+    listed = client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json()["files"]
+    assert [(f["name"], f["path"]) for f in listed] == [
+        ("notes.txt", os.path.realpath(os.path.join(here, "notes.txt"))), ("mine.md", os.path.realpath(mine))]
+    # Given again after a change, the newer copy stands in the same card.
+    with open(os.path.join(here, "notes.txt"), "wb") as f:
+        f.write(b"second")
+    assert _present(client, os.path.join(here, "notes.txt"))["shown"] == ["notes.txt"]
+    assert len(client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json()["files"]) == 2
+    # The copy outlives the scratch folder and has no folder of the person's to show; their own file has one.
+    scratch.forget(workspace.home, "c1")
+    kept = _shown(client, "t1", 0)
+    assert kept["lines"] == ["second"] and kept["folder"] == ""
+    assert client.post("/api/shell/made/reveal", headers=OWN, json={"turn": "t1", "n": 0}).status_code == 403
+    assert _shown(client, "t1", 1)["folder"] == str(tmp_path)
+    assert client.post("/api/shell/made/reveal", headers=OWN, json={"turn": "t1", "n": 1}).json() == {"ok": True}
+    # A deleted chat takes its copies with it.
+    library.forget(workspace.home, "c1")
+    assert client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json() == {"files": []}
+    assert not (library.root(workspace.home) / "files" / "t1").exists()
+
+
+def test_a_link_a_folder_a_place_never_touched_and_a_bare_name_are_not_given(client, workspace, tmp_path):
+    (tmp_path / "folder").mkdir()
+    (tmp_path / ".env").write_text(f"KEY={SECRET}", encoding="utf-8")
+    (workspace.home / "own.md").write_text(SECRET, encoding="utf-8")
+    secret = tmp_path / "elsewhere.md"
+    secret.write_text(SECRET, encoding="utf-8")
+    told = _present(client, str(tmp_path / "folder"), str(tmp_path / ".env"), str(workspace.home / "own.md"),
+                    str(tmp_path / "missing.md"), "plan.md")
+    assert told["status"] == "refused" and told["shown"] == [] and len(told["refused"]) == 5
+    assert "name it in full" in told["refused"][-1]
+    _link(secret, tmp_path / "note.md")
+    assert _present(client, str(tmp_path / "note.md"))["shown"] == []
+    assert client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json() == {"files": []}
+    # Only the character's turn gives files, with its token, a list of names and a turn's own name.
+    for body in ({"paths": [], "conversation": "c1", "turn": "t1"}, {"paths": "a.md", "conversation": "c1", "turn": "t1"},
+                 {"paths": ["a.md"], "conversation": "c1", "turn": "../t1"}, {"paths": ["a.md"], "turn": "t1"}):
+        assert client.post("/api/shell/present", headers=HEADERS, json=body).status_code != 200, body
+    assert client.post("/api/shell/present", json={"paths": [str(secret)], "conversation": "c1",
+                                                   "turn": "t1"}).status_code == 403

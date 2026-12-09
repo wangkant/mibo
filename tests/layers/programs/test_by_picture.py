@@ -226,6 +226,8 @@ class Pressing(Outside):
     def __init__(self, desk):
         self.view = SimpleNamespace(hwnd=7, nodes={}, look=lambda: None)
         self.program = {"name": "Grok Bot", "exe": r"C:\Apps\Grok Bot.exe"}
+        # The person's rows for programs (an Ask every time is put to them with no reviewer): none here.
+        self.grants = desk.grants
         self.modes = SimpleNamespace(mode=lambda: "auto")
         self.review, self.ask, self.held, self.lang, self.task = desk.review, desk.ask, lambda: "", "en", ASKED
         self.pressed = 0

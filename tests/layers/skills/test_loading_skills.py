@@ -64,7 +64,8 @@ def test_installing_switching_and_editing_a_skill_changes_its_listed_line_and_ne
     # Its description is on its line, in full. The Chinese one is the Skills page's words to the person ("whether to delete is up to you
     # to decide"), which the model would read as said to itself, so it is not listed.
     assert "Pack for a trip. Use when they ask what to pack." in _context(bodies[1])
-    assert "compares a few options" in _context(bodies[0]) and "检索多方最新来源" not in _context(bodies[0])
+    assert "Drafts a message, reply or short post" in _context(bodies[0])
+    assert "依据记忆中的写作习惯" not in _context(bodies[0])
 
 
 def test_use_skill_loads_a_skill_by_name_and_an_unknown_or_switched_off_name_names_the_ones_that_are_on(app, turn):
@@ -136,7 +137,26 @@ def test_every_built_in_skill_loads_under_its_folders_name_and_its_description_r
                                                   "organize-files/references/rename.md"}
 
 
-TITLES = {"research-brief": "调研与比较", "trip-plan": "行程规划", "translate-document": "文档翻译",
+def test_past_the_lists_room_every_name_stays_and_the_skills_used_least_lose_their_descriptions_first():
+    from mibo.skills import tool
+    skills = [store.read(folder, builtin=True)[0] for folder in sorted(p for p in store.BUILTIN.iterdir() if p.is_dir())]
+    room = max(tool.LISTED[0], min(tool.LISTED[1], 32768 // 16))
+
+    def described(listed: str) -> list[str]:
+        lines = listed.splitlines()[2:-1]
+        assert [line.split(" (version ")[0] for line in lines] == [f"- {s.name}" for s in skills]
+        assert sum(len(line) + 1 for line in lines) <= room
+        return [s.name for s in skills if tool._line(s.description, tool.DESCRIBED) in listed]
+
+    # Used as often, the list's order keeps its descriptions.
+    first = described(tool.listing(skills, 32768))
+    assert 0 < len(first) < len(skills) and first == [s.name for s in skills][:len(first)]
+    skills[-1].used = 2
+    assert skills[-1].name in described(tool.listing(skills, 32768))
+
+
+TITLES = {"research-brief": "调研与比较", "trip-plan": "行程规划", "powerpoint-deck": "演示文稿制作",
+          "word-document": "Word 文档撰写", "excel-workbook": "Excel 工作簿制作", "translate-document": "文档翻译",
           "meeting-minutes": "会议纪要", "study-notes": "学习笔记", "draft-in-their-voice": "消息代拟",
           "invoices-to-sheet": "票据汇总", "organize-files": "文件整理", "free-up-disk-space": "释放磁盘空间",
           "fill-web-form": "网页表单填写"}

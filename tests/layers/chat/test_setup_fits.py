@@ -134,10 +134,14 @@ def test_no_block_asks_for_plain_text_where_the_chat_renders_markdown(turn):
 
 # Estimated tokens (context.text_tokens, Setup.parts) of the whole set-up and of its smallest: the system prompt, the
 # tool definitions and the lines modules add to the turn context, at default settings with the built-in skills on and
-# no MCP server. Measured on Windows, where they are largest: whole 5,332 / 6,069 / 7,700 / 11,144 and smallest 3,687
-# with write_file's design format for decks and Word files (about 140 at the largest window, the only one that
-# lists every file tool), and before it 5,336 / 6,073 / 7,704 / 10,987 with the helper tools (subagent up front,
-# keep_subagent deferred), where the set-up before it could shrink was 5,437 / 6,174 / 7,746 / 10,789.
+# no MCP server. Measured on Windows, where they are largest: whole 5,271 / 6,008 / 7,649 / 11,171 and smallest 3,697
+# with the skills' list keeping its names within its room; before it 5,330 / 6,067 / 7,699 / 11,171 and smallest 3,697
+# with the three document skills listed, their format moved from write_file's description into them (about 210 less
+# at the largest window) and the skills' list head shortened to pay for their lines; before them 5,332 / 6,069 /
+# 7,700 / 11,144 and smallest 3,687 with write_file's design format for decks and Word files (about 140 at the largest
+# window, the only one that lists every file tool), and before it 5,336 / 6,073 / 7,704 / 10,987 with the helper
+# tools (subagent up front, keep_subagent deferred), where the set-up before it could shrink was 5,437 / 6,174 /
+# 7,746 / 10,789.
 @pytest.mark.parametrize(("window", "whole"), [(8192, 5400), (16384, 6150), (32768, 7725), (131072, 11200)])
 def test_the_set_up_of_a_request_stays_under_its_ceiling_at_each_window(app, window, whole):
     _window(app, window)

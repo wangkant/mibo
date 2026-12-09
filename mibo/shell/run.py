@@ -86,10 +86,13 @@ PREAMBLE = ("$__out = [System.IO.StreamWriter]::new([Console]::OpenStandardOutpu
             # Modules load only from Windows' own folders, never from one a command could have written to.
             "$env:PSModulePath = \"$env:ProgramFiles\\WindowsPowerShell\\Modules;$PSHOME\\Modules\"\n")
 # The command runs inside this, so a table is as wide as its text and not cut at a console's width, each error
-# is one line apart from the output, and the exit code is a program's own or the command's `exit`.
+# is one line apart from the output, and the exit code is a program's own or the command's `exit`. A refusal
+# ends with its ErrorCategory, which no display language changes as it does the message ("拒绝访问。" on Chinese
+# Windows), for guards.refused_line.
 WRAP = ("& {{\n{command}\n}} 2>&1 | ForEach-Object {{ if ($_ -is [System.Management.Automation.ErrorRecord]) {{ "
         "$__err.WriteLine(($(if ($_.InvocationInfo.MyCommand.Name) {{ $_.InvocationInfo.MyCommand.Name + ': ' }})"
-        " + $_.Exception.Message) -replace '\\s*\\r?\\n\\s*', ' ') }} else {{ $_ }} }} "
+        " + $_.Exception.Message + $(if ($_.CategoryInfo.Category -eq 'PermissionDenied') {{ ' (PermissionDenied)' }}))"
+        " -replace '\\s*\\r?\\n\\s*', ' ') }} else {{ $_ }} }} "
         "| Out-String -Width 2048 -Stream | ForEach-Object {{ $__out.WriteLine($_.TrimEnd()) }}\n"
         "if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}\n")
 # Remove-Item as the Recycle Bin: a function comes before the cmdlet, and the aliases rm, del, ri and rd reach it

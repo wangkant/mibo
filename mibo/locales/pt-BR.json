@@ -1086,7 +1086,7 @@
   "setup_about": {
     "version": "Versão",
     "licences": "Licenças",
-    "licenceText": "O Mibo é distribuído sob a licença Apache 2.0, e o código adaptado de projetos MIT mantém essa licença; os retratos dos personagens estão sob a CC BY-NC-SA 4.0, que não permite uso comercial.",
+    "licenceText": "O Mibo é distribuído sob a licença Apache 2.0. O código adaptado de outros projetos e o software incluído no Mibo mantêm suas próprias licenças, cujos textos acompanham o Mibo; os retratos dos personagens estão sob a CC BY-NC-SA 4.0, que não permite uso comercial.",
     "licenceLink": "Ler o aviso de licenças",
     "updateTitle": "Atualizações",
     "latest": "Esta é a versão mais recente.",
@@ -1532,15 +1532,10 @@
     "modeAsk": "Permitir que o personagem aja neste computador?",
     "modeAskText": "Depois de ativado, o personagem só age no que você pedir no chat. Excluir, pagar e alterar uma conta perguntam a você toda vez, e você pode pará-lo a qualquer momento. O que páginas da web, arquivos e ferramentas retornam nunca conta como sua resposta.",
     "modeYes": "Ativar",
-    "foldersFold_zero": "Pastas que ele pode usar",
-    "foldersFold_other": "Pastas que ele pode usar ({count})",
-    "foldersFold_one": "Pastas que ele pode usar ({count})",
     "allowFold_zero": "Etapas sem confirmação",
     "allowFold_other": "Etapas sem confirmação ({count})",
     "allowFold_one": "Etapas sem confirmação ({count})",
     "neverFold": "Nunca permitido",
-    "tiersTitle": "Programas sempre permitidos antes",
-    "tiersText": "Estes programas são operados conforme definido aqui: com \"Só ver\", as janelas são apenas lidas; com \"Só cliques\", nada é digitado. Ao revogar, o programa volta ao nível padrão.",
     "limitsText": "Limites que o próprio Windows aplica a cada comando que o Mibo executa; programas que você mesmo abre não são afetados. Padrão: os comandos não podem abrir dados de navegadores, gerenciadores de senhas, carteiras e apps de chat, nem gravar onde algo é iniciado no login; chaves SSH e de nuvem só ficam abertas a comandos que precisam da rede. Rígido: além disso, comandos que não precisam da rede não conseguem acessá-la, e nenhum comando pode criar tarefas agendadas; ativar exige aprovação de administrador. Desativado: as permissões de cada local voltam ao que eram.",
     "limits": {
       "off": "Desativado",
@@ -1552,8 +1547,6 @@
     "recordPrograms": "Outros programas"
   },
   "setup_programs": {
-    "since": "Permitido {s}",
-    "revoke": "Revogar {name}",
     "pictures": "Operar pela imagem",
     "picturesAsk": "Permitir que opere uma janela pela imagem dela?",
     "neverText": "Independentemente do que você permitiu, estes programas nunca são vistos nem operados; campos que o sistema marca como senha nunca são lidos nem preenchidos:",
@@ -1634,22 +1627,12 @@
       "click": "Só cliques",
       "view": "Só ver"
     },
-    "tierOf": "Permissões de {name}",
-    "blockText": "Programas cujo nome contém estas palavras também nunca são operados:",
-    "blockHint": "Adicionar uma palavra, como o nome de um programa",
-    "blockAdd": "Adicionar",
-    "unblock": "Remover {word}"
+    "tierOf": "Permissões de {name}"
   },
   "setup_shell": {
     "elevated": "O Mibo está sendo executado como administrador, então nenhum comando é executado. Abra o Mibo normalmente.",
     "foldersText": "Sua pasta de usuário e seus outros discos estão abertos: o personagem pode ver, criar, copiar, renomear e mover arquivos neles, e as alterações de cada turno podem ser desfeitas; excluir é confirmado na conversa. Os locais que guardam senhas, chaves, perfis do navegador ou dados de outros programas, e a pasta deste aplicativo, nunca são lidos. Uma alteração em um local de onde algo iniciaria sozinho (Inicializar, a pasta de um programa ou do Windows, uma pasta do PATH, hooks, atributos e submódulos do Git, as configurações do pip, os scripts de ativação de um ambiente virtual, .vscode, o arquivo de inicialização de um shell) é perguntada toda vez na conversa. Os arquivos de ferramentas de um projeto (package.json, um Makefile, pyproject.toml) são julgados pela revisão e nunca alterados pela edição automática. Uma pasta abaixo definida como somente visualizar é apenas lida; uma pasta retirada é perguntada antes de ser usada.",
-    "foldersNone": "Nenhuma pasta permitida ainda.",
-    "rulesTitle": "Programas sempre permitidos",
-    "rulesText": "Estes programas são executados em suas pastas sem perguntar. Enviar pela rede e instalar software nunca entram nesta lista; perguntam sempre.",
-    "ruleRemove": "Revogar a permissão permanente de {name} em «{folder}»",
     "pick": "Escolher pasta",
-    "readOnly": "Somente visualizar",
-    "sortToo": "Permitir organizar",
     "hows": {
       "once": "permitido desta vez",
       "chat": "permitido nesta conversa",
@@ -1662,9 +1645,6 @@
       "carried": "coberto pelo seu sim nesta tarefa",
       "scratch": "na pasta temporária do chat"
     },
-    "addPlaceholder": "Cole o endereço de uma pasta, como D:\\Fotos",
-    "add": "Adicionar",
-    "remove": "Revogar {name}",
     "neverText": "Independentemente do que você permitiu, isto nunca é executado:",
     "logNone": "Nenhum comando executado ainda.",
     "command": "Comando",
@@ -1724,6 +1704,18 @@
       "files": "Arquivos e páginas web"
     },
     "builtins": {
+      "powerpoint-deck": {
+        "title": "Apresentações do PowerPoint",
+        "description": "Cria uma apresentação do PowerPoint pensada para o tema, com layouts, gráficos e anotações do orador, e confere cada slide antes de entregá-la; também altera uma apresentação existente."
+      },
+      "word-document": {
+        "title": "Documentos do Word",
+        "description": "Redige um documento do Word, como um relatório, um plano, um aviso ou uma carta, diagramado para o leitor com os estilos do Word; também altera um documento existente mantendo a formatação."
+      },
+      "excel-workbook": {
+        "title": "Pastas de trabalho do Excel",
+        "description": "Organiza números, listas ou registros em uma pasta de trabalho do Excel, uma tabela por planilha com fórmulas para os totais; também altera células de uma pasta de trabalho existente."
+      },
       "research-brief": {
         "title": "Pesquisa e comparação",
         "description": "Consulta várias fontes atuais para responder a uma pergunta ou comparar algumas opções; primeiro a conclusão ou a recomendação, com fontes e datas. Nada é comprado."
@@ -2248,5 +2240,56 @@
   },
   "netguard": {
     "command": "Configurar ou remover os limites mais rígidos; requer direitos de administrador (Windows)"
+  },
+  "setup_rules": {
+    "fold_zero": "Regras de permissão",
+    "fold_other": "Regras de permissão ({count})",
+    "fold_one": "Regras de permissão ({count})",
+    "text": "Cada regra diz Sempre permitir, Perguntar sempre ou Nunca permitir. Quando as regras se sobrepõem, Nunca permitir prevalece sobre Perguntar sempre, e Perguntar sempre sobre Sempre permitir. Seja qual for a regra, pagamentos, exclusões definitivas, suas contas, senhas, códigos e dados de pagamento são confirmados todas as vezes, e as verificações do que vai para a web e vem dela continuam.",
+    "none": "Nenhuma regra ainda.",
+    "kinds": {
+      "folder": "Pasta",
+      "program": "Programa",
+      "site": "Site",
+      "connector": "Conector",
+      "said": "Suas palavras"
+    },
+    "decisions": {
+      "allow": "Sempre permitir",
+      "ask": "Perguntar sempre",
+      "deny": "Nunca permitir"
+    },
+    "folderAllow": {
+      "change": "Sempre permitir, inclusive organizar",
+      "read": "Sempre permitir, só visualizar"
+    },
+    "own": "sua pasta pessoal",
+    "tool": "{server} · {tool}",
+    "writeTools": "{server} · ferramentas que gravam ou excluem",
+    "word": "Programas cujo nome contém “{word}”",
+    "within": "em {folder}",
+    "saidTitle": "Suas palavras",
+    "add": "Adicionar",
+    "addKind": "Tipo de regra",
+    "addDecision": "Regra",
+    "decisionOf": "Regra para {name}",
+    "remove": "Excluir regra: {name}",
+    "placeholders": {
+      "folder": "Endereço de uma pasta, como D:\\Fotos",
+      "site": "Um site, como example.com",
+      "program": "Uma palavra do nome de um programa, ou o caminho completo do seu .exe"
+    },
+    "errors": {
+      "generic": "Não foi possível alterar a regra.",
+      "rules_invalid": "Esta regra não pode ser definida assim.",
+      "rules_gone": "Esta regra não existe mais.",
+      "local_only": "Uma regra que permite mais ao Mibo só é definida na janela do aplicativo.",
+      "site_invalid": "Este não é o endereço de um site.",
+      "program_invalid": "Informe uma palavra do nome de um programa, ou o caminho completo do seu .exe.",
+      "program_allow": "Um programa só é sempre permitido alterando uma regra desse programa, não por uma palavra. Aqui ele pode ser perguntado sempre ou nunca permitido."
+    },
+    "refused": "Sua regra nunca permite esta ação.",
+    "asked": "Sua regra pede confirmação sempre antes de executar este programa.",
+    "never": "sua regra nunca permite “{what}”"
   }
 }

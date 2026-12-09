@@ -200,7 +200,10 @@ window.paFileView = (() => {
     place(node, shape, deck);
     node.append(box);
     const font = Math.max(8, Math.min(14, Math.min(w, h) * 0.045));
-    const ink = "#404040";
+    // Text and lines in the colours the chart gives (preview_deck._chart), else a light deck's defaults.
+    const ink = chart.ink || "#404040";
+    const grid = chart.grid === "none" ? "" : chart.grid || "#e5e5e5";
+    const axis = chart.axis === "none" ? "" : chart.axis || "#bfbfbf";
     const series = chart.series.filter((one) => one.v.length);
     if (!series.length) return node;
     const legend = chart.legend && series.length > 1;
@@ -209,7 +212,7 @@ window.paFileView = (() => {
       let x = font;
       for (const one of series) {
         box.append(svgNode("rect", { x, y: font * 0.4, width: font * 0.8, height: font * 0.8, fill: one.c }));
-        box.append(svgNode("text", { x: x + font, y: font * 1.15, "font-size": font, fill: ink }, one.name));
+        box.append(svgNode("text", { x: x + font, y: font * 1.15, "font-size": font, fill: chart.leg || ink }, one.name));
         x += font * 2 + one.name.length * font * 0.7;
       }
     }
@@ -227,12 +230,13 @@ window.paFileView = (() => {
         const p = (a, radius) => `${cx + Math.cos(a) * radius} ${cy + Math.sin(a) * radius}`;
         const d = values.length === 1 ? `M ${p(0, r)} A ${r} ${r} 0 1 1 ${p(Math.PI, r)} A ${r} ${r} 0 1 1 ${p(0, r)} Z`
           : `M ${cx} ${cy} L ${p(angle, r)} A ${r} ${r} 0 ${large} 1 ${p(end, r)} Z`;
-        box.append(svgNode("path", { d, fill: series[0].pts?.[k] || series[0].c, stroke: "#ffffff", "stroke-width": 1 }));
+        const edge = series[0].edge === "none" ? "none" : series[0].edge || "#ffffff";
+        box.append(svgNode("path", { d, fill: series[0].pts?.[k] || series[0].c, stroke: edge, "stroke-width": 1 }));
         const label = [chart.cats[k], series[0].lab[k]].filter(Boolean).join(" ");
         if (label && value) {
           const mid = angle + turn / 2;
           const [lx, ly] = p(mid, r + font * 1.2).split(" ").map(Number);
-          box.append(svgNode("text", { x: lx, y: ly, "font-size": font, fill: ink,
+          box.append(svgNode("text", { x: lx, y: ly, "font-size": font, fill: series[0].li || ink,
             "text-anchor": Math.cos(mid) > 0.2 ? "start" : Math.cos(mid) < -0.2 ? "end" : "middle" }, label));
         }
         angle = end;
@@ -253,12 +257,12 @@ window.paFileView = (() => {
     const band = (across ? plot.h : plot.w) / count;
     const scale = (v) => ((v - low) / span) * (across ? plot.w : plot.h);
     // Gridlines across the value axis, as PowerPoint's default chart has them.
-    for (let k = 0; k <= 4; k += 1) {
+    for (let k = 0; grid && k <= 4; k += 1) {
       const at4 = (k / 4) * (across ? plot.w : plot.h);
       box.append(across
-        ? svgNode("line", { x1: plot.x + at4, y1: plot.y, x2: plot.x + at4, y2: plot.y + plot.h, stroke: "#e5e5e5" })
+        ? svgNode("line", { x1: plot.x + at4, y1: plot.y, x2: plot.x + at4, y2: plot.y + plot.h, stroke: grid })
         : svgNode("line", { x1: plot.x, y1: plot.y + plot.h - at4, x2: plot.x + plot.w, y2: plot.y + plot.h - at4,
-          stroke: "#e5e5e5" }));
+          stroke: grid }));
     }
     chart.cats.forEach((cat, k) => {
       const mid = (k + 0.5) * band;
@@ -281,7 +285,7 @@ window.paFileView = (() => {
         points.forEach((q, k) => {
           if (!q) return;
           box.append(svgNode("circle", { cx: q[0], cy: q[1], r: font * 0.28, fill: one.c }));
-          if (one.lab[k]) box.append(svgNode("text", { x: q[0], y: q[1] - font * 0.6, "font-size": font, fill: ink,
+          if (one.lab[k]) box.append(svgNode("text", { x: q[0], y: q[1] - font * 0.6, "font-size": font, fill: one.li || ink,
             "text-anchor": "middle" }, one.lab[k]));
         });
       }
@@ -305,16 +309,16 @@ window.paFileView = (() => {
             fill: one.c }));
         if (one.lab[k] && !stacked) box.append(across
           ? svgNode("text", { x: plot.x + Math.max(a, b) + font * 0.3, y: plot.y + offset + bar / 2 + font * 0.35,
-            "font-size": font, fill: ink }, one.lab[k])
+            "font-size": font, fill: one.li || ink }, one.lab[k])
           : svgNode("text", { x: plot.x + offset + bar / 2, y: plot.y + plot.h - Math.max(a, b) - font * 0.4,
-            "font-size": font, fill: ink, "text-anchor": "middle" }, one.lab[k]));
+            "font-size": font, fill: one.li || ink, "text-anchor": "middle" }, one.lab[k]));
         if (stacked) base[k] += Math.max(v, 0);
       });
     });
-    box.append(across
-      ? svgNode("line", { x1: plot.x + zero, y1: plot.y, x2: plot.x + zero, y2: plot.y + plot.h, stroke: "#bfbfbf" })
+    if (axis) box.append(across
+      ? svgNode("line", { x1: plot.x + zero, y1: plot.y, x2: plot.x + zero, y2: plot.y + plot.h, stroke: axis })
       : svgNode("line", { x1: plot.x, y1: plot.y + plot.h - zero, x2: plot.x + plot.w, y2: plot.y + plot.h - zero,
-        stroke: "#bfbfbf" }));
+        stroke: axis }));
     return node;
   }
 

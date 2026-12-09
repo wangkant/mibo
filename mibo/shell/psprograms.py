@@ -74,7 +74,14 @@ class Programs:
     """Mixed into pssort.Sorter, whose add(), loopback() and paths these use."""
 
     def program(self, node: dict, name: str, path: str, ctype: str) -> None:
-        """A program or script run by its file name (`path` when PowerShell found it)."""
+        """A program or script run by its file name (`path` when PowerShell found it); every act read from it
+        names it."""
+        before = len(self.acts)
+        self.sort_program(node, name, path, ctype)
+        for act in self.acts[before:]:
+            act.program = act.program or path or name
+
+    def sort_program(self, node: dict, name: str, path: str, ctype: str) -> None:
         base = os.path.splitext(os.path.basename(path or name))[0].lower()
         args = _plain_args(node, self.paths)
         ext = os.path.splitext(path or name)[1].lower()

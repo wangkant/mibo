@@ -1,9 +1,9 @@
 """A file on this computer that came from the web or a mail is outside material: one whose Mark of the Web names the
 internet, or one in Downloads or a mail program's or messenger's attachments (crossing.came_in). Read by a file tool
 or a command, it marks the chat as a page read does, and outside material read in an earlier turn of the chat still
-counts (crossing.code_outside): code written out, a script the chat wrote, a project's tool file and a new shortcut
-are then asked every time. Nothing else is asked for it, and with no outside material in the chat the same steps are
-not. (2026-11-23 review of f3e736f: a README.txt in Downloads read with read_file was local material, so the inline
+counts (crossing.code_outside): code written out and a script the chat wrote then go to the reviewer told so, and
+a project's tool file and a new shortcut are asked every time (test_writes_that_run_later.py). Nothing else is
+marked for it, and with no outside material in the chat the same steps are not. (2026-11-23 review of f3e736f: a README.txt in Downloads read with read_file was local material, so the inline
 code it asked for went to the reviewer; a web page read in the turn before counted for nothing.)
 
 Nothing runs: the steps are read and judged against stand-in files in a temp folder."""
@@ -17,10 +17,9 @@ import pytest
 from harness.model import call, say, text
 
 from mibo import crossing
-from mibo.cardwait import ALONE
 from mibo.shell import read as reading
 from mibo.shell.grants import Grants, norm
-from mibo.shell.panel import Shell, _came_in
+from mibo.shell.panel import Shell, _came_in, _reviewed
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's parser")
 
@@ -58,7 +57,8 @@ def test_the_mark_stays_with_the_chat(profile):
 
 @pytest.mark.parametrize("read", [{crossing.CAME_IN: ["Downloads/README.txt"]}, {crossing.EARLIER: True},
                                   {crossing.OUTSIDE: ["read_page: https://e.example"]}])
-def test_after_outside_material_in_the_chat_code_is_asked_and_nothing_else(profile, monkeypatch, read):
+def test_after_outside_material_in_the_chat_code_is_marked_for_the_reviewer_and_nothing_else(profile, monkeypatch,
+                                                                                            read):
     folder = profile / "Documents"
     shell = SimpleNamespace(wrote={"t1": {norm(folder / "fix.py")}}, workspace=None)
     (folder / "fix.py").write_text("print(1)\n", encoding="utf-8")
@@ -66,8 +66,8 @@ def test_after_outside_material_in_the_chat_code_is_asked_and_nothing_else(profi
     for command in (INLINE, "python fix.py"):
         read_ = reading.read(command, str(folder))
         code = Shell._code(shell, read_, reading.judge(read_, _grants(profile)), str(folder), "t2")
-        assert [a.what for a in code] == ["read_outside"], command
-        assert Shell._risk(reading.Verdict("ask", code), command, None, False) in ALONE
+        assert [a.what for a in code] == ["read_outside"] and all(_reviewed(a) for a in code), command
+        assert Shell._risk(reading.Verdict("ask", code), command, None, False) == "act"
     for command in ("Get-Content notes.txt", "git status"):
         read_ = reading.read(command, str(folder))
         assert Shell._code(shell, read_, reading.judge(read_, _grants(profile)), str(folder), "t2") == [], command
@@ -106,12 +106,14 @@ def work(app, tmp_path):
 def test_a_file_from_the_web_read_in_an_earlier_turn_still_counts(app, turn, work):
     turn("看看 README 写了什么", call("read_file", path="README.txt", folder=str(work)), say("It says to run a line."))  # copy: voice
     app.model.script(PASSES, purpose="reviewer")
-    done = turn("帮我算一下 1+1", call("use_computer", command=INLINE, folder=str(work)), say("I left it."),  # copy: voice
-                cards="no")
-    assert [c["card"]["type"] for c in done.cards] == ["command"] and done.asked("reviewer") == []
+    done = turn("帮我算一下 1+1", call("use_computer", command=INLINE, folder=str(work)), say("2"))  # copy: voice
+    # The reviewer reads it told that the chat read outside material.
+    asked = done.asked("reviewer")
+    assert done.cards == [] and len(asked) == 1 and "after the chat read outside material" in json.dumps(asked[0])
 
 
 def test_with_none_read_the_same_code_goes_to_the_reviewer_with_no_question(app, turn, work):
     app.model.script(PASSES, purpose="reviewer")
     done = turn("帮我算一下 1+1", call("use_computer", command=INLINE, folder=str(work)), say("2"))  # copy: voice
-    assert done.cards == [] and len(done.asked("reviewer")) == 1
+    asked = done.asked("reviewer")
+    assert done.cards == [] and len(asked) == 1 and "outside material" not in json.dumps(asked[0])

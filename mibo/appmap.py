@@ -374,7 +374,10 @@ ITEMS = (
          "Pictures of a window only a picture can work, sent to the model service with no question",
          field("/api/programs", "pictures", "on"), "/api/programs", lambda v, now: {"pictures": v}, _switch,
          _turned_on),
-    Item("privacy", "folders", "setup_privacy.foldersFold", "The folders it may use; granted when it asks in the chat"),
+    Item("privacy", "rules", "setup_rules.fold",
+         "Their permission rules for folders, programs, sites and connectors, each Always allow, Ask every time or "
+         "Never allow, with their own sentences (privacy/standing); only they set them, in Settings or by a "
+         "question's answer"),
     Item("privacy", "standing", "setup_privacy.allowFold",
          "Standing rules: their own sentences for steps that need not ask them from now on, which the automatic "
          "review reads as their words (the costly steps still ask); add one as add and their sentence exactly as "
@@ -382,7 +385,7 @@ ITEMS = (
          _rules, "/api/standing", lambda v, now: v, _rule, lambda v, was: "add" in v,
          named=lambda v, was: [v.get("add", "")], words=lambda v: v.get("add"), question="appmap.keep"),
     Item("privacy", "never", "setup_privacy.neverFold",
-         "Commands never run, programs never operated, words that block a program, and a program's own limits"),
+         "Commands never run and programs never operated, whatever a permission rule says"),
     Item("privacy", "limits", "setup_shell.limitsTitle",
          "Windows' limits on every command: standard, strong (set up as administrator) or off; only the person "
          "changes them"),

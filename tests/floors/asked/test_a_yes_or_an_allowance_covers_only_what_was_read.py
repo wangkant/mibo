@@ -48,12 +48,12 @@ def judge(reply):
 
 
 def hands(root, decide, allowed: list | None = None, answers=({"yes": True},), mode: str = "auto") -> Hands:
-    """Hands on a stand-in page of SITE: `allowed` is the site's entry in the always-allow file as kept, `answers`
-    the person's answers to the cards in turn (`ask`, which keeps each card); the tab's own calls (a dialog answered,
-    a request let go) are kept."""
+    """Hands on a stand-in page of SITE: `allowed` is the site's entry in the always-allow file as an earlier version
+    kept it, read into the rule table (rules.py) on its first reading, `answers` the person's answers to the cards in
+    turn (`ask`, which keeps each card); the tab's own calls (a dialog answered, a request let go) are kept."""
     allow = gate.Allowed(root)
     if allowed is not None:
-        allow.path.write_text(json.dumps({SITE: allowed}), encoding="utf-8")
+        (root / gate.ALLOW_FILE).write_text(json.dumps({SITE: allowed}), encoding="utf-8")
     page = SimpleNamespace(_evaluate=AsyncMock(return_value=URL), screenshot=AsyncMock(return_value=""),
                            wait=AsyncMock(return_value="[ok] waited"))
     h = Hands(SimpleNamespace(cdp=AsyncMock()), ask=AsyncMock(), allowed=allow, attended=lambda: True,
@@ -188,10 +188,14 @@ async def test_a_site_let_through_on_a_card_skips_a_question_read_whole_as_costi
     h = hands(tmp_path, judge(answer("ask", "order")), allowed=["act"])
     card, typed = h._outside_card("submit", "it submits its form (POST)", "Pay", {}, URL, "")
     assert (await h._decide_outside(card, None, "form", {}, typed))[:2] == (False, "ask")
-    # A site kept from before for one kind is left out at the next write, the site let through kept.
-    h.allowed.path.write_text(json.dumps({SITE: ["act"], "chat.example.com": ["like"]}), encoding="utf-8")
-    h.allowed.set("shop.example.com", True)
-    assert json.loads(h.allowed.path.read_text(encoding="utf-8")) == {SITE: ["act"], "shop.example.com": ["act"]}
+    # A site kept from before for one kind is left out when the file is read into the rule table, the site let
+    # through kept.
+    before = tmp_path / "before"
+    before.mkdir()
+    (before / gate.ALLOW_FILE).write_text(json.dumps({SITE: ["act"], "chat.example.com": ["like"]}), encoding="utf-8")
+    kept = gate.Allowed(before)
+    kept.set("shop.example.com", True)
+    assert kept.all() == {SITE: ["act"], "shop.example.com": ["act"]}
 
 
 def without(key: str) -> str:

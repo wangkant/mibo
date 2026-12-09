@@ -527,13 +527,37 @@ def _line_of(ln, ctx: _Context) -> dict:
     return {"c": color, "w": round(int(ln.get("w", 12700)) / 12700, 2)} if color else {}
 
 
+def _chart_ink(holder, fallback: str, ctx: _Context) -> str:
+    """The colour of a chart part's text: its own text properties' (c:txPr), else `fallback`."""
+    rpr = holder.find("c:txPr/a:p/a:pPr/a:defRPr", NS) if holder is not None else None
+    return (ctx.color(rpr.find("a:solidFill", NS)) if rpr is not None else "") or fallback
+
+
+def _chart_line(holder, ctx: _Context) -> str:
+    """The colour of a chart part's line (c:spPr/a:ln): "none" when it has no fill, "" when it gives none."""
+    ln = holder.find("c:spPr/a:ln", NS) if holder is not None else None
+    if ln is None:
+        return ""
+    return "none" if ln.find("a:noFill", NS) is not None else ctx.color(ln.find("a:solidFill", NS))
+
+
 def _chart(part, ctx: _Context) -> dict | None:
-    """A chart's kind, categories, series with their colours and the labels shown on them, from its own numbers."""
+    """A chart's kind, categories, series with their colours and the labels shown on them, from its own numbers,
+    and the colours of its text and lines. Text takes its part's own text properties, then the chart's, then the
+    theme's Text 1, all through the slide's colour map, as PowerPoint colours a chart's text from the deck's theme
+    (ISO/IEC 29500-1 21.2, c:txPr), so a dark deck's chart reads in its light text colour."""
     try:
         chart = part.chart
         plot = chart.plots[0]
     except (AttributeError, IndexError, KeyError, ValueError):
         return None
+    space = chart._chartSpace
+    ink = _chart_ink(space, ctx.color(_scheme("tx1")), ctx)
+    axes = space.find("c:chart/c:plotArea", NS)
+    category = next((found for found in (axes.find("c:catAx", NS), axes.find("c:dateAx", NS)) if found is not None),
+                    None)
+    value = axes.find("c:valAx", NS)
+    plot_labels = _chart_ink(plot._element.find("c:dLbls", NS), ink, ctx)
     name = str(chart.chart_type).split(" ")[0].upper()
     kind = ("doughnut" if "DOUGHNUT" in name else "pie" if "PIE" in name else "line" if "LINE" in name or
             "XY" in name or "SCATTER" in name else "area" if "AREA" in name else "bar" if name.startswith("BAR")
@@ -555,20 +579,26 @@ def _chart(part, ctx: _Context) -> dict | None:
         shown = labels_on or (dlbls is not None and dlbls.find("c:showVal", NS) is not None
                               and dlbls.find("c:showVal", NS).get("val") in ("1", "true"))
         entry = {"name": str(ser.name or ""), "v": values, "c": color or "#" + accents[n % 6].lower(),
-                 "lab": [formatted(v, form) if v is not None else "" for v in values] if shown else []}
+                 "lab": [formatted(v, form) if v is not None else "" for v in values] if shown else [],
+                 "li": _chart_ink(dlbls, plot_labels, ctx)}
         if kind in ("pie", "doughnut"):
-            points = {}
+            points, edges = {}, []
             for dpt in element.iterfind("c:dPt", NS):
                 idx = int(dpt.find("c:idx", NS).get("val", 0))
                 points[idx] = ctx.color(dpt.find("c:spPr/a:solidFill", NS))
+                edges.append(_chart_line(dpt, ctx))
             entry["pts"] = [points.get(k) or "#" + accents[k % 6].lower() for k in range(len(values))]
+            entry["edge"] = next((edge for edge in edges if edge), "") or _chart_line(element, ctx)
         series.append(entry)
     try:
         categories = [str(c) for c in plot.categories]
     except (AttributeError, IndexError, ValueError):
         categories = []
     return {"type": kind, "cats": categories, "series": series, "legend": bool(chart.has_legend),
-            "stack": "STACKED" in name}
+            "stack": "STACKED" in name, "ink": _chart_ink(category, ink, ctx),
+            "leg": _chart_ink(space.find("c:chart/c:legend", NS), ink, ctx),
+            "grid": _chart_line(value.find("c:majorGridlines", NS) if value is not None else None, ctx),
+            "axis": _chart_line(category, ctx)}
 
 
 # ---------------------------------------------------------------- shapes

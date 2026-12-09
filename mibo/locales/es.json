@@ -1086,7 +1086,7 @@
   "setup_about": {
     "version": "Versión",
     "licences": "Licencias",
-    "licenceText": "Mibo se publica bajo la licencia Apache 2.0, y el código adaptado de proyectos con licencia MIT conserva esa licencia; los retratos de los personajes están bajo CC BY-NC-SA 4.0, que no permite el uso comercial.",
+    "licenceText": "Mibo se publica bajo la licencia Apache 2.0. El código adaptado de otros proyectos y el software incluido en Mibo conservan sus propias licencias, cuyos textos se entregan con Mibo; los retratos de los personajes están bajo CC BY-NC-SA 4.0, que no permite el uso comercial.",
     "licenceLink": "Leer el aviso de licencias",
     "updateTitle": "Actualizaciones",
     "latest": "Esta es la versión más reciente.",
@@ -1532,15 +1532,10 @@
     "modeAsk": "¿Permitir que el personaje actúe en este equipo?",
     "modeAskText": "Una vez activado, el personaje solo actúa según lo que usted pida en el chat. Eliminar, pagar y cambiar una cuenta se le preguntan cada vez, y puede detenerlo en cualquier momento. Lo que devuelven las páginas web, los archivos y las herramientas nunca cuenta como su respuesta.",
     "modeYes": "Activar",
-    "foldersFold_zero": "Carpetas que puede usar",
-    "foldersFold_other": "Carpetas que puede usar ({count})",
-    "foldersFold_one": "Carpetas que puede usar ({count})",
     "allowFold_zero": "Pasos sin confirmación",
     "allowFold_other": "Pasos sin confirmación ({count})",
     "allowFold_one": "Pasos sin confirmación ({count})",
     "neverFold": "Nunca permitido",
-    "tiersTitle": "Programas siempre permitidos antes",
-    "tiersText": "Estos programas se manejan según lo indicado aquí: con «Solo ver» sus ventanas solo se leen y con «Solo clics» no se escribe nada en ellos. Al retirarlo, un programa vuelve a su nivel predeterminado.",
     "limitsText": "Límites que el propio Windows aplica a cada comando que ejecuta Mibo; los programas que usted abre no se ven afectados. Estándar: los comandos no pueden abrir los datos de navegadores, gestores de contraseñas, monederos ni aplicaciones de chat, ni escribir donde algo se inicia al iniciar sesión; las claves SSH y de la nube solo se abren a los comandos que necesitan la red. Estricto: además, los comandos que no necesitan la red no pueden acceder a ella y ningún comando puede crear tareas programadas; activarlo requiere aprobación de administrador. Desactivado: los permisos de cada lugar vuelven a como estaban.",
     "limits": {
       "off": "Desactivado",
@@ -1552,8 +1547,6 @@
     "recordPrograms": "Otros programas"
   },
   "setup_programs": {
-    "since": "Permitido {s}",
-    "revoke": "Retirar {name}",
     "pictures": "Manejar mediante imagen",
     "picturesAsk": "¿Permitir que maneje una ventana a partir de su imagen?",
     "neverText": "Permita lo que permita, estos programas nunca se consultan ni se manejan; los campos que el sistema marca como contraseñas nunca se leen ni se rellenan:",
@@ -1634,22 +1627,12 @@
       "click": "Solo clics",
       "view": "Solo ver"
     },
-    "tierOf": "Permisos de {name}",
-    "blockText": "Los programas cuyo nombre contiene estas palabras tampoco se manejan nunca:",
-    "blockHint": "Añadir una palabra, como el nombre de un programa",
-    "blockAdd": "Añadir",
-    "unblock": "Quitar {word}"
+    "tierOf": "Permisos de {name}"
   },
   "setup_shell": {
     "elevated": "Mibo se está ejecutando como administrador, así que no se ejecuta ningún comando. Abra Mibo de forma normal.",
     "foldersText": "Tu carpeta de usuario y tus otros discos están abiertos: el personaje puede ver, crear, copiar, renombrar y mover archivos en ellos, y los cambios de cada turno se pueden deshacer; eliminar se confirma en el chat. Los lugares que guardan contraseñas, claves, perfiles del navegador o datos de otros programas, y la carpeta de esta aplicación, nunca se leen. Un cambio en un lugar desde el que algo se iniciaría solo (Inicio, la carpeta de un programa o de Windows, una carpeta del PATH, los hooks, atributos y submódulos de Git, la configuración de pip, los scripts de activación de un entorno virtual, .vscode, el archivo de inicio de una shell) se pregunta cada vez en el chat. Los archivos de herramientas de un proyecto (package.json, un Makefile, pyproject.toml) los juzga la revisión y la edición automática nunca los cambia. Una carpeta de abajo marcada como solo ver solo se lee; por una carpeta retirada se pregunta antes de usarla.",
-    "foldersNone": "Aún no hay carpetas permitidas.",
-    "rulesTitle": "Programas siempre permitidos",
-    "rulesText": "Estos programas se ejecutan en sus carpetas sin preguntar. Enviar por la red e instalar software nunca figuran aquí; preguntan cada vez.",
-    "ruleRemove": "Revocar el permiso permanente de {name} en «{folder}»",
     "pick": "Elegir carpeta",
-    "readOnly": "Solo ver",
-    "sortToo": "Permitir organizar",
     "hows": {
       "once": "permitido esta vez",
       "chat": "permitido en esta conversación",
@@ -1662,9 +1645,6 @@
       "carried": "cubierto por tu sí en esta tarea",
       "scratch": "en la carpeta temporal del chat"
     },
-    "addPlaceholder": "Pegue la dirección de una carpeta, como D:\\Fotos",
-    "add": "Añadir",
-    "remove": "Retirar {name}",
     "neverText": "Permita lo que permita, esto nunca se ejecuta:",
     "logNone": "Aún no se ha ejecutado ningún comando.",
     "command": "Comando",
@@ -1724,6 +1704,18 @@
       "files": "Archivos y páginas web"
     },
     "builtins": {
+      "powerpoint-deck": {
+        "title": "Presentaciones de PowerPoint",
+        "description": "Crea una presentación de PowerPoint diseñada para su tema, con diseños, gráficos y notas del orador, y revisa cada diapositiva antes de entregarla; también modifica una presentación existente."
+      },
+      "word-document": {
+        "title": "Documentos de Word",
+        "description": "Redacta un documento de Word, como un informe, un plan, un aviso o una carta, maquetado para su lector con los estilos de Word; también modifica un documento existente conservando su formato."
+      },
+      "excel-workbook": {
+        "title": "Libros de Excel",
+        "description": "Pasa cifras, listas o registros a un libro de Excel, una tabla por hoja con fórmulas para los totales; también modifica celdas de un libro existente."
+      },
       "research-brief": {
         "title": "Investigación y comparación",
         "description": "Busca en varias fuentes actuales para responder una pregunta o comparar algunas opciones; primero la conclusión o la recomendación, con fuentes y fechas. No se compra nada."
@@ -2248,5 +2240,56 @@
   },
   "netguard": {
     "command": "Configurar o quitar los límites más estrictos; requiere permisos de administrador (Windows)"
+  },
+  "setup_rules": {
+    "fold_zero": "Reglas de permisos",
+    "fold_other": "Reglas de permisos ({count})",
+    "fold_one": "Reglas de permisos ({count})",
+    "text": "Cada regla indica Permitir siempre, Preguntar cada vez o No permitir nunca. Cuando las reglas se solapan, No permitir nunca prevalece sobre Preguntar cada vez, y Preguntar cada vez sobre Permitir siempre. Diga lo que diga una regla, los pagos, las eliminaciones definitivas, sus cuentas, contraseñas, códigos y datos de pago se confirman cada vez, y las comprobaciones de lo que va a la web y llega de ella se mantienen.",
+    "none": "Aún no hay reglas.",
+    "kinds": {
+      "folder": "Carpeta",
+      "program": "Programa",
+      "site": "Sitio",
+      "connector": "Conector",
+      "said": "Sus palabras"
+    },
+    "decisions": {
+      "allow": "Permitir siempre",
+      "ask": "Preguntar cada vez",
+      "deny": "No permitir nunca"
+    },
+    "folderAllow": {
+      "change": "Permitir siempre, también ordenar",
+      "read": "Permitir siempre, solo ver"
+    },
+    "own": "su carpeta personal",
+    "tool": "{server} · {tool}",
+    "writeTools": "{server} · herramientas que escriben o eliminan",
+    "word": "Programas cuyo nombre contiene «{word}»",
+    "within": "en {folder}",
+    "saidTitle": "Sus palabras",
+    "add": "Añadir",
+    "addKind": "Tipo de regla",
+    "addDecision": "Regla",
+    "decisionOf": "Regla para {name}",
+    "remove": "Eliminar regla: {name}",
+    "placeholders": {
+      "folder": "Dirección de una carpeta, como D:\\Fotos",
+      "site": "Un sitio, como example.com",
+      "program": "Una palabra del nombre de un programa, o la ruta completa de su .exe"
+    },
+    "errors": {
+      "generic": "No se pudo cambiar la regla.",
+      "rules_invalid": "Esta regla no se puede establecer así.",
+      "rules_gone": "Esta regla ya no existe.",
+      "local_only": "Una regla que permite más a Mibo solo se establece en la ventana de la aplicación.",
+      "site_invalid": "No es la dirección de un sitio.",
+      "program_invalid": "Indique una palabra del nombre de un programa, o la ruta completa de su .exe.",
+      "program_allow": "Un programa solo se permite siempre cambiando una regla de ese programa, no con una palabra. Aquí se puede preguntar cada vez o no permitir nunca."
+    },
+    "refused": "Su regla nunca permite esta acción.",
+    "asked": "Su regla pide confirmación cada vez antes de ejecutar este programa.",
+    "never": "su regla nunca permite «{what}»"
   }
 }

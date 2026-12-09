@@ -44,6 +44,9 @@ def _colors_and_pictures_are_only_made_here(preview: dict) -> None:
     for key, text in _strings(preview):
         if key in ("c", "fill", "bg", "ln", "color", "hl"):
             assert COLOR.fullmatch(text), (key, text)
+        # A chart's text and lines: a colour, "none" for a line it hides, "" for one it leaves to the page.
+        if key in ("ink", "leg", "li", "grid", "axis", "edge"):
+            assert COLOR.fullmatch(text) or text in ("", "none"), (key, text)
         if key in ("img", "src") or text.startswith("data:"):
             assert PICTURE.fullmatch(text), key
 
@@ -100,6 +103,48 @@ heading-font: Georgia
     _colors_and_pictures_are_only_made_here(scene)
 
 
+def test_a_charts_text_and_lines_are_drawn_in_the_colours_the_deck_gives_them() -> None:
+    from mibo.shell.office import design
+
+    data = office.make(".pptx", """---
+background: "#1E1E2E"
+text: "#F5F5F5"
+primary: "#F28C28"
+title-slides: dark
+---
+# Newspapers
+A strip
+
+# Newspapers by year
+```chart bar
+| Year | Papers |
+|---|---|
+| 1980 | 300 |
+| 2000 | 2580 |
+```
+
+# Readers
+```chart pie
+| Who | Share |
+|---|---|
+| Office | 60 |
+| School | 40 |
+```
+""")
+    _, bars, pie = preview_deck.deck(data)["slides"]
+    drawn = next(s for s in bars["shapes"] if s["k"] == "chart")["chart"]
+    # On the dark page every text of the chart is in the deck's light text colour (tx1), so it reads (WCAG AA);
+    # gridlines and the axis are the theme's colours the deck gives them, none of a light deck's greys.
+    page = bars["bg"]["fill"].lstrip("#")
+    assert drawn["ink"] == drawn["leg"] == drawn["series"][0]["li"] == "#f5f5f5"
+    assert design.ratio(drawn["ink"].lstrip("#"), page) >= 4.5
+    assert drawn["grid"] not in ("", "none", "#e5e5e5") and drawn["axis"] not in ("", "none", "#bfbfbf")
+    slices = next(s for s in pie["shapes"] if s["k"] == "chart")["chart"]
+    # A pie's slices are parted by the page's own colour.
+    assert slices["series"][0]["edge"] == "#" + page and slices["series"][0]["li"] == "#f5f5f5"
+    _colors_and_pictures_are_only_made_here(preview_deck.deck(data))
+
+
 def test_any_deck_is_drawn_from_its_layouts_master_and_parts_with_its_pictures_tables_and_hidden_slides() -> None:
     prs = Presentation()
     slide = prs.slides.add_slide(prs.slide_layouts[1])
@@ -127,7 +172,10 @@ def test_any_deck_is_drawn_from_its_layouts_master_and_parts_with_its_pictures_t
     assert PICTURE.fullmatch(picture["img"]) and (picture["w"], picture["h"]) == (144.0, 108.0)
     cells = next(s for s in first["shapes"] if s["k"] == "table")
     assert json.dumps(cells, ensure_ascii=False).count("Region") == 1 and "42" in json.dumps(cells)
-    assert second.get("hidden") == 1 and next(s for s in second["shapes"] if s["k"] == "chart")["chart"]["type"] == "pie"
+    pie = next(s for s in second["shapes"] if s["k"] == "chart")["chart"]
+    assert second.get("hidden") == 1 and pie["type"] == "pie"
+    # A chart that colours nothing of its own: its text in the theme's Text 1 through the master's colour map.
+    assert pie["ink"] == pie["leg"] == pie["series"][0]["li"] == "#000000" and pie["series"][0]["edge"] == ""
     _colors_and_pictures_are_only_made_here(scene)
     assert preview_deck.deck(out.getvalue(), most=1)["cut"] is True
 

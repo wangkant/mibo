@@ -196,7 +196,7 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
 
 
 def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -> None:
-    from . import appmap, cardwait, chatroutes, given, mcp_offer, pagefiles, standing, turnon
+    from . import appmap, cardwait, chatroutes, given, mcp_offer, pagefiles, rulespage, standing, turnon
     from .shell import panel as shell_panel
     from .skills import panel as skills_panel
     pagefiles.mount(app, workspace)
@@ -219,6 +219,8 @@ def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -
     appmap.mount(app, workspace, _body, token)
     # The person's standing rules, read by the reviewer, listed and removed in Settings (standing.py).
     standing.mount(app, workspace, _body)
+    # The one table of the person's permission rules, listed, changed and deleted in Settings (rulespage.py).
+    rulespage.mount(app, workspace, _body)
     # Skills: Settings' section, adding and removing them (skills/panel.py).
     skills_panel.mount(app, workspace, _body)
     # Other programs' windows, on Windows: their questions, their part of Settings and the log (desk/panel.py).

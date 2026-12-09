@@ -1086,7 +1086,7 @@
   "setup_about": {
     "version": "Version",
     "licences": "Licences",
-    "licenceText": "Mibo est publié sous licence Apache 2.0, et le code adapté de projets sous licence MIT conserve cette licence ; les portraits des personnages sont sous licence CC BY-NC-SA 4.0, qui n'autorise pas l'usage commercial.",
+    "licenceText": "Mibo est publié sous licence Apache 2.0. Le code adapté d'autres projets et les logiciels inclus dans Mibo conservent leurs propres licences, dont les textes sont fournis avec Mibo ; les portraits des personnages sont sous licence CC BY-NC-SA 4.0, qui n'autorise pas l'usage commercial.",
     "licenceLink": "Lire la notice des licences",
     "updateTitle": "Mises à jour",
     "latest": "Vous avez la dernière version.",
@@ -1532,15 +1532,10 @@
     "modeAsk": "Autoriser le personnage à agir sur cet ordinateur ?",
     "modeAskText": "Une fois activé, le personnage n’agit que sur ce que vous demandez dans le chat. Supprimer, payer et modifier un compte vous sont demandés à chaque fois, et vous pouvez l’arrêter à tout moment. Ce que renvoient les pages web, les fichiers et les outils ne compte jamais comme votre réponse.",
     "modeYes": "Activer",
-    "foldersFold_zero": "Dossiers qu'il peut utiliser",
-    "foldersFold_other": "Dossiers qu'il peut utiliser ({count})",
-    "foldersFold_one": "Dossiers qu'il peut utiliser ({count})",
     "allowFold_zero": "Étapes sans confirmation",
     "allowFold_other": "Étapes sans confirmation ({count})",
     "allowFold_one": "Étapes sans confirmation ({count})",
     "neverFold": "Jamais autorisé",
-    "tiersTitle": "Programmes toujours autorisés auparavant",
-    "tiersText": "Ces programmes sont pilotés selon le réglage ci-dessous : en lecture seule, leurs fenêtres sont seulement lues ; en clics seulement, rien n’y est saisi. Une fois retiré, un programme reprend son niveau par défaut.",
     "limitsText": "Limites que Windows applique lui-même à chaque commande lancée par Mibo ; les programmes que vous ouvrez vous-même ne sont pas concernés. Standard : les commandes ne peuvent ni ouvrir les données des navigateurs, gestionnaires de mots de passe, portefeuilles et messageries, ni écrire là où des éléments démarrent à l’ouverture de session ; les clés SSH et cloud ne sont ouvertes qu’aux commandes qui ont besoin du réseau. Renforcé : en plus, les commandes qui n’ont pas besoin du réseau ne peuvent pas l’atteindre, et aucune commande ne peut créer de tâche planifiée ; l’activation demande l’accord d’un administrateur. Désactivé : les autorisations de chaque emplacement sont rétablies.",
     "limits": {
       "off": "Désactivé",
@@ -1552,8 +1547,6 @@
     "recordPrograms": "Autres programmes"
   },
   "setup_programs": {
-    "since": "Autorisé {s}",
-    "revoke": "Retirer l'accès à {name}",
     "pictures": "Piloter par l'image",
     "picturesAsk": "L'autoriser à piloter une fenêtre d'après son image ?",
     "neverText": "Quoi que vous ayez autorisé, ces programmes ne sont jamais consultés ni pilotés ; les champs que le système marque comme mots de passe ne sont jamais lus ni remplis :",
@@ -1634,22 +1627,12 @@
       "click": "Clics seulement",
       "view": "Lecture seule"
     },
-    "tierOf": "Droits de {name}",
-    "blockText": "Les programmes dont le nom contient ces mots ne sont jamais utilisés non plus :",
-    "blockHint": "Ajouter un mot, par exemple un nom de programme",
-    "blockAdd": "Ajouter",
-    "unblock": "Retirer {word}"
+    "tierOf": "Droits de {name}"
   },
   "setup_shell": {
     "elevated": "Mibo s'exécute en tant qu'administrateur ; aucune commande ne s'exécute donc. Ouvrez Mibo normalement.",
     "foldersText": "Votre dossier utilisateur et vos autres disques sont ouverts : le personnage peut y consulter, créer, copier, renommer et déplacer des fichiers, et les modifications de chaque tour peuvent être annulées ; la suppression est confirmée dans la discussion. Les emplacements qui contiennent des mots de passe, des clés, des profils de navigateur ou les données d'autres programmes, ainsi que le dossier de cette application, ne sont jamais lus. Une modification à un endroit d'où quelque chose démarrerait tout seul (Démarrage, le dossier d'un programme ou de Windows, un dossier du PATH, les hooks, attributs et sous-modules Git, les réglages de pip, les scripts d'activation d'un environnement virtuel, .vscode, le fichier de démarrage d'un shell) est demandée à chaque fois dans la discussion. Les fichiers d'outils d'un projet (package.json, un Makefile, pyproject.toml) sont jugés par la vérification et jamais modifiés par l'édition automatique. Un dossier ci-dessous en affichage seul est seulement lu ; un dossier retiré est demandé avant d'être utilisé.",
-    "foldersNone": "Aucun dossier autorisé pour l'instant.",
-    "rulesTitle": "Programmes toujours autorisés",
-    "rulesText": "Ces programmes s'exécutent dans leurs dossiers sans demander. L'envoi par le réseau et l'installation de logiciels n'y figurent jamais ; ils demandent à chaque fois.",
-    "ruleRemove": "Révoquer l'autorisation permanente de {name} dans « {folder} »",
     "pick": "Choisir un dossier",
-    "readOnly": "Consultation seule",
-    "sortToo": "Autoriser le rangement",
     "hows": {
       "once": "autorisé cette fois",
       "chat": "autorisé pour cette conversation",
@@ -1662,9 +1645,6 @@
       "carried": "couvert par votre accord pour cette tâche",
       "scratch": "dans le dossier temporaire du chat"
     },
-    "addPlaceholder": "Collez l'adresse d'un dossier, par exemple D:\\Photos",
-    "add": "Ajouter",
-    "remove": "Retirer l'accès à {name}",
     "neverText": "Quoi que vous ayez autorisé, ceci n'est jamais exécuté :",
     "logNone": "Aucune commande exécutée pour l'instant.",
     "command": "Commande",
@@ -1724,6 +1704,18 @@
       "files": "Fichiers et pages web"
     },
     "builtins": {
+      "powerpoint-deck": {
+        "title": "Présentations PowerPoint",
+        "description": "Crée une présentation PowerPoint conçue pour son sujet, avec mises en page, graphiques et notes du présentateur, et vérifie chaque diapositive avant de la remettre ; modifie aussi une présentation existante."
+      },
+      "word-document": {
+        "title": "Documents Word",
+        "description": "Rédige un document Word, tel qu'un rapport, un plan, un avis ou une lettre, mis en page pour son lecteur avec les styles de Word ; modifie aussi un document existant en conservant sa mise en forme."
+      },
+      "excel-workbook": {
+        "title": "Classeurs Excel",
+        "description": "Reporte des chiffres, des listes ou des enregistrements dans un classeur Excel, un tableau par feuille avec des formules pour les totaux ; modifie aussi les cellules d'un classeur existant."
+      },
       "research-brief": {
         "title": "Recherche et comparaison",
         "description": "Consulte plusieurs sources récentes pour répondre à une question ou comparer quelques options ; la conclusion ou la recommandation d'abord, avec sources et dates. Rien n'est acheté."
@@ -2248,5 +2240,56 @@
   },
   "netguard": {
     "command": "Configurer ou retirer les limites renforcées ; droits d'administrateur requis (Windows)"
+  },
+  "setup_rules": {
+    "fold_zero": "Règles d'autorisation",
+    "fold_other": "Règles d'autorisation ({count})",
+    "fold_one": "Règles d'autorisation ({count})",
+    "text": "Chaque règle indique Toujours autoriser, Demander à chaque fois ou Ne jamais autoriser. Quand des règles se recoupent, Ne jamais autoriser l'emporte sur Demander à chaque fois, et Demander à chaque fois sur Toujours autoriser. Quelle que soit la règle, les paiements, les suppressions définitives, vos comptes, mots de passe, codes et données de paiement sont confirmés à chaque fois, et les contrôles de ce qui va vers le Web et en vient demeurent.",
+    "none": "Aucune règle pour l'instant.",
+    "kinds": {
+      "folder": "Dossier",
+      "program": "Programme",
+      "site": "Site",
+      "connector": "Connecteur",
+      "said": "Vos propres mots"
+    },
+    "decisions": {
+      "allow": "Toujours autoriser",
+      "ask": "Demander à chaque fois",
+      "deny": "Ne jamais autoriser"
+    },
+    "folderAllow": {
+      "change": "Toujours autoriser, rangement compris",
+      "read": "Toujours autoriser, consultation seule"
+    },
+    "own": "votre dossier personnel",
+    "tool": "{server} · {tool}",
+    "writeTools": "{server} · outils qui écrivent ou suppriment",
+    "word": "Programmes dont le nom contient « {word} »",
+    "within": "dans {folder}",
+    "saidTitle": "Vos propres mots",
+    "add": "Ajouter",
+    "addKind": "Type de règle",
+    "addDecision": "Règle",
+    "decisionOf": "Règle pour {name}",
+    "remove": "Supprimer la règle : {name}",
+    "placeholders": {
+      "folder": "Adresse d'un dossier, par exemple D:\\Photos",
+      "site": "Un site, par exemple example.com",
+      "program": "Un mot du nom d'un programme, ou le chemin complet de son .exe"
+    },
+    "errors": {
+      "generic": "Impossible de modifier cette règle.",
+      "rules_invalid": "Cette règle ne peut pas être définie ainsi.",
+      "rules_gone": "Cette règle n'existe plus.",
+      "local_only": "Une règle qui permet davantage à Mibo se définit uniquement dans la fenêtre de l'application.",
+      "site_invalid": "Ce n'est pas l'adresse d'un site.",
+      "program_invalid": "Indiquez un mot du nom d'un programme, ou le chemin complet de son .exe.",
+      "program_allow": "Un programme n'est toujours autorisé qu'en modifiant une règle de ce programme, pas par un mot. Ici, il peut être demandé à chaque fois ou jamais autorisé."
+    },
+    "refused": "Votre règle n'autorise jamais cette action.",
+    "asked": "Votre règle demande une confirmation avant chaque exécution de ce programme.",
+    "never": "votre règle n'autorise jamais « {what} »"
   }
 }

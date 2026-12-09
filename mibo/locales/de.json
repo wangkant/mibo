@@ -1080,7 +1080,7 @@
   "setup_about": {
     "version": "Version",
     "licences": "Lizenzen",
-    "licenceText": "Mibo wird unter der Lizenz Apache 2.0 veröffentlicht, und aus MIT-Projekten übernommener Code behält diese Lizenz; die Figurenporträts stehen unter CC BY-NC-SA 4.0, die keine kommerzielle Nutzung erlaubt.",
+    "licenceText": "Mibo wird unter der Lizenz Apache 2.0 veröffentlicht. Aus anderen Projekten übernommener Code und die in Mibo enthaltene Software behalten ihre eigenen Lizenzen, deren Texte Mibo beiliegen; die Figurenporträts stehen unter CC BY-NC-SA 4.0, die keine kommerzielle Nutzung erlaubt.",
     "licenceLink": "Lizenzhinweise lesen",
     "updateTitle": "Updates",
     "latest": "Dies ist die neueste Version.",
@@ -1526,15 +1526,10 @@
     "modeAsk": "Die Figur auf diesem Computer handeln lassen?",
     "modeAskText": "Danach handelt die Figur nur auf das, worum Sie im Chat bitten. Löschen, Bezahlen und Kontoänderungen fragen Sie jedes Mal, und Sie können sie jederzeit anhalten. Was Webseiten, Dateien und Werkzeuge zurückgeben, gilt nie als Ihre Antwort.",
     "modeYes": "Einschalten",
-    "foldersFold_zero": "Ordner, die sie nutzen darf",
-    "foldersFold_other": "Ordner, die sie nutzen darf ({count})",
-    "foldersFold_one": "Ordner, die sie nutzen darf ({count})",
     "allowFold_zero": "Schritte ohne Rückfrage",
     "allowFold_other": "Schritte ohne Rückfrage ({count})",
     "allowFold_one": "Schritte ohne Rückfrage ({count})",
     "neverFold": "Nie erlaubt",
-    "tiersTitle": "Früher immer erlaubte Programme",
-    "tiersText": "Diese Programme werden so bedient, wie hier eingestellt: Bei „Nur ansehen“ werden die Fenster nur gelesen, bei „Nur klicken“ wird nichts eingetippt. Zurückgenommen erhält ein Programm seine Standardstufe.",
     "limitsText": "Grenzen, die Windows selbst jedem Befehl von Mibo setzt; Programme, die Sie selbst öffnen, sind nicht betroffen. Standard: Befehle können weder Browserdaten, Passwortmanager, Wallets und Chat-Apps öffnen noch dort schreiben, was bei der Anmeldung startet; SSH- und Cloud-Schlüssel sind nur für Befehle offen, die das Netzwerk brauchen. Streng: Außerdem erreichen Befehle, die kein Netzwerk brauchen, das Netzwerk nicht, und kein Befehl kann eine geplante Aufgabe anlegen; das Einschalten braucht eine Administratorfreigabe. Aus: Alle Berechtigungen werden wiederhergestellt.",
     "limits": {
       "off": "Aus",
@@ -1546,8 +1541,6 @@
     "recordPrograms": "Andere Programme"
   },
   "setup_programs": {
-    "since": "Erlaubt {s}",
-    "revoke": "Erlaubnis für {name} entziehen",
     "pictures": "Per Bild bedienen",
     "picturesAsk": "Ein Fenster anhand seines Bildes bedienen lassen?",
     "neverText": "Unabhängig davon, was Sie erlaubt haben, werden diese Programme nie angesehen oder bedient; Felder, die das System als Passwortfelder kennzeichnet, werden nie gelesen oder ausgefüllt:",
@@ -1628,22 +1621,12 @@
       "click": "Nur klicken",
       "view": "Nur ansehen"
     },
-    "tierOf": "Rechte für {name}",
-    "blockText": "Programme, deren Name diese Wörter enthält, werden ebenfalls nie bedient:",
-    "blockHint": "Wort hinzufügen, etwa einen Programmnamen",
-    "blockAdd": "Hinzufügen",
-    "unblock": "{word} entfernen"
+    "tierOf": "Rechte für {name}"
   },
   "setup_shell": {
     "elevated": "Mibo läuft als Administrator, daher wird überhaupt kein Befehl ausgeführt. Öffnen Sie Mibo normal.",
     "foldersText": "Dein Benutzerordner und deine anderen Laufwerke sind offen: Die Figur darf dort Dateien ansehen, erstellen, kopieren, umbenennen und verschieben, und die Änderungen jeder Runde lassen sich rückgängig machen; Löschen wird im Chat bestätigt. Orte mit Passwörtern, Schlüsseln, Browserprofilen oder Daten anderer Programme und der eigene Ordner dieser App werden nie gelesen. Eine Änderung an einem Ort, von dem aus etwas von selbst startet (Autostart, der Ordner eines Programms oder von Windows, ein Ordner im PATH, Git-Hooks, -Attribute und -Submodule, die Einstellungen von pip, die Aktivierungsskripte einer virtuellen Umgebung, .vscode, die Startdatei einer Shell), wird jedes Mal im Chat erfragt. Die Werkzeugdateien eines Projekts (package.json, ein Makefile, pyproject.toml) beurteilt die Prüfung; automatisches Bearbeiten ändert sie nie. Ein Ordner unten, der auf Nur ansehen steht, wird nur gelesen; nach einem zurückgenommenen Ordner wird vor der Nutzung gefragt.",
-    "foldersNone": "Noch keine Ordner erlaubt.",
-    "rulesTitle": "Immer erlaubte Programme",
-    "rulesText": "Diese Programme laufen in ihren Ordnern ohne Rückfrage. Senden über das Netzwerk und Softwareinstallationen stehen nie auf dieser Liste; sie fragen jedes Mal.",
-    "ruleRemove": "„Immer erlauben“ für {name} in „{folder}“ widerrufen",
     "pick": "Ordner auswählen",
-    "readOnly": "Nur ansehen",
-    "sortToo": "Ordnen erlauben",
     "hows": {
       "once": "dieses Mal erlaubt",
       "chat": "in diesem Gespräch erlaubt",
@@ -1656,9 +1639,6 @@
       "carried": "durch dein Ja in dieser Aufgabe gedeckt",
       "scratch": "im Arbeitsordner des Chats"
     },
-    "addPlaceholder": "Adresse eines Ordners einfügen, z. B. D:\\Fotos",
-    "add": "Hinzufügen",
-    "remove": "Erlaubnis für {name} entziehen",
     "neverText": "Unabhängig davon, was Sie erlaubt haben, wird Folgendes nie ausgeführt:",
     "logNone": "Noch keine Befehle ausgeführt.",
     "command": "Befehl",
@@ -1718,6 +1698,18 @@
       "files": "Dateien und Webseiten"
     },
     "builtins": {
+      "powerpoint-deck": {
+        "title": "PowerPoint-Präsentationen",
+        "description": "Erstellt eine für das Thema gestaltete PowerPoint-Präsentation mit Layouts, Diagrammen und Sprechernotizen und prüft jede Folie vor der Übergabe; ändert auch eine vorhandene Präsentation."
+      },
+      "word-document": {
+        "title": "Word-Dokumente",
+        "description": "Schreibt ein Word-Dokument wie einen Bericht, einen Plan, einen Aushang oder einen Brief, für seine Leser mit den Formatvorlagen von Word gestaltet; ändert auch ein vorhandenes Dokument unter Beibehaltung der Formatierung."
+      },
+      "excel-workbook": {
+        "title": "Excel-Arbeitsmappen",
+        "description": "Überträgt Zahlen, Listen oder Einträge in eine Excel-Arbeitsmappe, eine Tabelle pro Blatt mit Formeln für die Summen; ändert auch Zellen einer vorhandenen Arbeitsmappe."
+      },
       "research-brief": {
         "title": "Recherche und Vergleich",
         "description": "Durchsucht mehrere aktuelle Quellen, um eine Frage zu beantworten oder einige Optionen zu vergleichen; zuerst das Ergebnis oder die Empfehlung, mit Quellen und Datum. Es wird nichts gekauft."
@@ -2242,5 +2234,56 @@
   },
   "netguard": {
     "command": "Strengere Grenzen einrichten oder entfernen; braucht Administratorrechte (Windows)"
+  },
+  "setup_rules": {
+    "fold_zero": "Berechtigungsregeln",
+    "fold_other": "Berechtigungsregeln ({count})",
+    "fold_one": "Berechtigungsregeln ({count})",
+    "text": "Jede Regel lautet „Immer zulassen“, „Jedes Mal fragen“ oder „Nie zulassen“. Überschneiden sich Regeln, geht „Nie zulassen“ vor „Jedes Mal fragen“ und „Jedes Mal fragen“ vor „Immer zulassen“. Unabhängig von den Regeln werden Zahlungen, endgültiges Löschen, Ihre Konten, Passwörter, Codes und Zahlungsdaten jedes Mal bestätigt, und die Prüfungen dessen, was ins Web geht und aus dem Web kommt, bleiben bestehen.",
+    "none": "Noch keine Regeln.",
+    "kinds": {
+      "folder": "Ordner",
+      "program": "Programm",
+      "site": "Website",
+      "connector": "Connector",
+      "said": "Ihre Worte"
+    },
+    "decisions": {
+      "allow": "Immer zulassen",
+      "ask": "Jedes Mal fragen",
+      "deny": "Nie zulassen"
+    },
+    "folderAllow": {
+      "change": "Immer zulassen, auch ordnen",
+      "read": "Immer zulassen, nur ansehen"
+    },
+    "own": "Ihr eigener Ordner",
+    "tool": "{server} · {tool}",
+    "writeTools": "{server} · Werkzeuge, die schreiben oder löschen",
+    "word": "Programme, deren Name „{word}“ enthält",
+    "within": "in {folder}",
+    "saidTitle": "Ihre Worte",
+    "add": "Hinzufügen",
+    "addKind": "Art der Regel",
+    "addDecision": "Regel",
+    "decisionOf": "Regel für {name}",
+    "remove": "Regel löschen: {name}",
+    "placeholders": {
+      "folder": "Adresse eines Ordners, etwa D:\\Fotos",
+      "site": "Eine Website, etwa example.com",
+      "program": "Ein Wort aus dem Programmnamen oder der vollständige Pfad seiner .exe"
+    },
+    "errors": {
+      "generic": "Die Regel konnte nicht geändert werden.",
+      "rules_invalid": "Diese Regel lässt sich so nicht festlegen.",
+      "rules_gone": "Diese Regel gibt es nicht mehr.",
+      "local_only": "Eine Regel, die Mibo mehr erlaubt, wird nur im App-Fenster festgelegt.",
+      "site_invalid": "Das ist keine Adresse einer Website.",
+      "program_invalid": "Geben Sie ein Wort aus dem Programmnamen oder den vollständigen Pfad seiner .exe an.",
+      "program_allow": "Ein Programm wird nur über eine Regel dieses Programms immer zugelassen, nicht über ein Wort. Hier kann es jedes Mal erfragt oder nie zugelassen werden."
+    },
+    "refused": "Ihre Regel lässt dies nie zu.",
+    "asked": "Ihre Regel verlangt vor jedem Start dieses Programms eine Bestätigung.",
+    "never": "Ihre Regel lässt „{what}“ nie zu"
   }
 }

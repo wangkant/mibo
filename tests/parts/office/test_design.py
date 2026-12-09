@@ -176,7 +176,8 @@ def test_text_is_measured_in_the_typeface_it_is_set_in() -> None:
 def test_the_result_says_back_the_design_and_each_slides_layout() -> None:
     assert deck.outline(DESIGNED) == (
         "Design: background FFFFFF, text 222222, primary 1B3A5C, secondary 2C7FA2, accent F18F01; fonts Georgia / "
-        "Calibri; title slides dark. Slides: 1 cover; 2 stats; 3 cards; 4 statement.")
+        "Calibri, East Asian text DengXian (zh-CN); title slides dark. Slides: 1 cover; 2 stats; 3 cards; "
+        "4 statement.")
     assert office.outline(".pptx", DESIGNED) == deck.outline(DESIGNED)
     assert office.outline(".docx", DESIGNED) == "" and office.outline(".xlsx", DESIGNED) == ""
 
@@ -227,9 +228,13 @@ def test_a_document_takes_its_design_with_headings_readable_on_the_white_page() 
     assert "primary" not in "\n".join(p.text for p in document.paragraphs)
 
 
-def test_a_document_without_front_matter_is_made_as_before() -> None:
+def test_a_document_without_front_matter_is_made_in_the_plain_look_in_its_texts_language() -> None:
     text = "# 标题\n\n## 一节\n\n正文。\n"
-    assert word.look_of(text)[0] == word.Look() and office.notes(".docx", text) == []
+    # The paper is the region's, A4 in the suite (conftest).
+    assert word.look_of(text)[0] == word.Look(
+        body=("Times New Roman", "SimSun"), heading=("Arial", "SimHei"),
+        language=design.Language(east="zh-Hans", east_tag="zh-CN"), paper="a4")
+    assert office.notes(".docx", text) == []
     document = Document(io.BytesIO(office.make(".docx", text)))
     assert [(p.style.name, p.text) for p in document.paragraphs] == [
         ("Title", "标题"), ("Heading 1", "一节"), ("Normal", "正文。")]
@@ -243,3 +248,58 @@ def test_a_workbook_is_made_without_front_matter_and_says_so() -> None:
     assert sheet.title == "预算" and [c.value for c in sheet[1]] == ["项目", "金额"]
     assert office.notes(".xlsx", text) == ["front matter is for decks and documents; a workbook is made without it"]
     assert office.notes(".xlsx", "# 预算\n| a |\n|---|\n| 1 |\n") == []
+
+
+def test_the_language_is_the_tag_said_or_the_script_the_text_is_written_in() -> None:
+    assert design.tag("ZH_hant_tw") == "zh-Hant-TW" and design.tag("en-gb") == "en-GB" and design.tag("Chinese") == ""
+    assert design.language("", "Revenue grew") == design.UNSAID
+    assert design.language("", "売上が増えた") == design.Language(east="ja", east_tag="ja-JP")
+    assert design.language("", "매출이 늘었다") == design.Language(east="ko", east_tag="ko-KR")
+    assert design.language("", "收入增长") == design.Language(east="zh-Hans", east_tag="zh-CN")
+    # A tag decides over the script; East Asian ones without a region take the region CLDR gives them.
+    assert design.language("zh-Hant", "收入增长") == design.Language(east="zh-Hant", east_tag="zh-TW")
+    assert design.language("zh-HK", "收入").east == "zh-Hant" and design.language("ja", "收入").east_tag == "ja-JP"
+    assert design.language("fr-FR", "Le chiffre") == design.Language(latin="fr-FR")
+    assert design.language("en-US", "Tokyo (東京)") == design.Language(latin="en-US", east="zh-Hans",
+                                                                       east_tag="zh-CN")
+    assert design.language("ar-EG", "\u0645\u0631\u062d\u0628\u0627 Q3") == design.Language(bidi="ar-EG")
+
+
+def test_east_asian_faces_are_named_for_their_language_in_either_of_their_names() -> None:
+    assert design.cjk_font("yu gothic") == design.cjk_font("\u6e38\u30b4\u30b7\u30c3\u30af") == "Yu Gothic"
+    assert design.cjk_font("\uff2d\uff33 \u660e\u671d") == "MS Mincho" and design.cjk_font("Arial") == ""
+    assert design.cjk_language("Malgun Gothic") == "ko" and design.cjk_language("PMingLiU") == "zh-Hant"
+    for language, faces in design.EAST_FACES.items():
+        assert {design.cjk_language(face) for face in (faces.deck, faces.body, faces.heading, faces.sheet)} == {
+            language}
+    _, told = design.read({"cjk-font": "Comic Sans"})
+    assert told[0].startswith("cjk-font: Comic Sans is not one of Chinese (Simplified) Microsoft YaHei")
+
+
+# The region's paper as the app reads it, before the suite sets it to A4 (conftest).
+_REGIONAL_PAPER = design.regional_paper.__wrapped__
+
+
+def test_the_regions_paper_is_windows_locale_setting_lc_paper_or_the_regions_by_cldr(monkeypatch) -> None:
+    import subprocess
+    import sys
+
+    from mibo import situation
+
+    real = _REGIONAL_PAPER
+    if sys.platform == "win32":
+        assert real() in design.PAPERS
+    region = "CN"
+    monkeypatch.setattr(situation, "os_region", lambda: region)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "height=279\nwidth=216\n"))
+    assert real() == "letter"
+    # No LC_PAPER, or one of no size it knows: the region's paper, as on macOS, which has no LC_PAPER.
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, ""))
+    assert real() == "a4"
+    region = "CA"
+    assert real() == "letter"
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert real() == "letter"
+    region = "DE"
+    assert real() == "a4"

@@ -14,7 +14,7 @@ from pptx.enum.shapes import PP_PLACEHOLDER
 from pptx.enum.text import PP_ALIGN
 from pptx.util import Emu
 
-from mibo.shell.office import deck_layout
+from mibo.shell.office import deck_layout, design
 from mibo.shell.office import pptx as office
 
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
@@ -76,7 +76,7 @@ def test_a_deck_is_16_by_9_on_its_own_theme_with_five_layouts() -> None:
     assert "Widescreen" in app and "<Slides>5</Slides>" in app
     fonts = theme.find(f".//{A}fontScheme")
     for holder in ("majorFont", "minorFont"):
-        assert fonts.find(f"{A}{holder}/{A}ea").get("typeface") == office.EAST_ASIAN_FONT
+        assert fonts.find(f"{A}{holder}/{A}ea").get("typeface") == design.EAST_FACES["zh-Hans"].deck
         assert fonts.find(f"{A}{holder}/{A}latin").get("typeface") == office.BODY_FONT
     assert theme.find(f".//{A}clrScheme/{A}dk2/{A}srgbClr").get("val") == office.PALETTE["dk2"]
     assert deck.core_properties.author == "" and deck.core_properties.title == "2026 年度用户研究报告"
@@ -105,6 +105,19 @@ def test_cover_section_content_and_table_slides_come_from_what_is_written() -> N
     numbers = [[s.text_frame.text for s in slide.placeholders
                 if s.placeholder_format.type == PP_PLACEHOLDER.SLIDE_NUMBER] for slide in slides]
     assert numbers == [[], ["2"], [], ["4"], ["5"]]
+
+
+def test_numbers_are_known_by_their_form_in_any_script_never_by_words() -> None:
+    # A section title with its own number, in any script, gets no big number above it.
+    for title in ("第三部分 市场", "1. Scope", "Part 2", "Ⅳ 結論", "제2장 결과"):
+        assert office._numbered(title), title
+    for title in ("研究背景", "Market overview", "市场规模达到三千亿", "Résultats"):
+        assert not office._numbered(title), title
+    # A table cell is a number, set right, with a currency sign of any kind or a short unit in any script.
+    for cell in ("4,200 个", "12 min", "€5", "₩3,000", "38%", "-1.5 kg", "30 円"):
+        assert office._NUMERIC.fullmatch(cell), cell
+    for cell in ("3 apples", "Q3", "No. 7"):
+        assert not office._NUMERIC.fullmatch(cell), cell
 
 
 def test_points_sub_points_numbers_and_plain_lines_keep_their_form() -> None:
@@ -298,3 +311,41 @@ def test_replacement_says_what_went_wrong_in_words_the_model_can_act_on() -> Non
     changed = _open(office.replaced(data, "研究背景", "项目背景", True))
     assert changed.slides[1].placeholders[1].text_frame.paragraphs[0].text == "项目背景"
     assert changed.slides[2].shapes.title.text == "项目背景"
+
+
+def _languages(data: bytes) -> tuple[set, set, dict]:
+    """The languages a deck marks text with (its runs, the presentation's default and its charts' text), those its
+    own text runs carry, and its theme's East Asian faces (ea and each East Asian script's)."""
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        parts = [etree.fromstring(archive.read(n)) for n in archive.namelist()
+                 if n.startswith(("ppt/slides/slide", "ppt/charts/chart")) or n == "ppt/presentation.xml"]
+        theme = etree.fromstring(archive.read("ppt/theme/theme1.xml"))
+    marked = {r.get("lang") for x in parts for r in x.iter(f"{A}rPr", f"{A}defRPr", f"{A}endParaRPr")
+              if r.get("lang")}
+    texts = {r.find(f"{A}rPr").get("lang") if r.find(f"{A}rPr") is not None else None
+             for x in parts for r in x.iter(f"{A}r") if r.findtext(f"{A}t") and not r.findtext(f"{A}t").isdigit()}
+    minor = theme.find(f".//{A}minorFont")
+    faces = {"ea": minor.find(f"{A}ea").get("typeface"),
+             **{f.get("script"): f.get("typeface") for f in minor.findall(f"{A}font")
+                if f.get("script") in ("Hans", "Hant", "Jpan", "Hang")}}
+    return marked, texts, faces
+
+
+def test_each_run_is_marked_with_its_language_and_east_asian_text_has_its_languages_face() -> None:
+    marked, texts, faces = _languages(office.make(DECK))
+    assert marked == {"zh-CN"} and faces == {"ea": "Microsoft YaHei", "Jpan": "Yu Gothic", "Hang": "Malgun Gothic",
+                                            "Hans": "Microsoft YaHei", "Hant": "Microsoft JhengHei"}
+    deck = ("# Annual review\nDesktop assistant team\n\n# What we found\n- Weekly users grew 3.1%\n- Files: 27%\n\n"
+            "# Users by quarter\n```chart\n| Quarter | Users |\n|---|---|\n| Q1 | 10 |\n| Q2 | 12 |\n```\n")
+    marked, texts, faces = _languages(office.make(deck))
+    # Nothing says the language and nothing is East Asian: nothing is marked, not even the template's en-US, so
+    # PowerPoint determines it; East Asian text is left to the theme's faces by script, as Office's themes do.
+    assert marked == set() and texts == {None} and faces["ea"] == ""
+    marked, texts, faces = _languages(office.make("---\nlang: en-GB\n---\n" + deck))
+    assert marked == texts == {"en-GB"}
+    japanese = "# 年次報告\nデスクトップ支援チーム\n\n# 分かったこと\n- 週間利用者が3.1%増えた\n- Files 27%\n"
+    marked, texts, faces = _languages(office.make(japanese))
+    assert marked == {"ja-JP"} and texts == {"ja-JP", None} and faces["ea"] == "Yu Gothic"
+    assert "East Asian text Yu Gothic (ja-JP)" in office.outline(japanese)
+    marked, texts, faces = _languages(office.make("# 연간 보고\n데스크톱 팀\n\n# 결과\n- 사용자 3.1% 증가\n"))
+    assert marked == {"ko-KR"} and faces["ea"] == "Malgun Gothic"

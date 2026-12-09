@@ -347,7 +347,7 @@ def dm_style_guide(style: PersonaStyle, reply_style=None, cut: frozenset = froze
     task back because a page was short."""
     task = (
         "[A TASK — worked through to the end]\n"
-        "- **Read first.** What the task names or points to (each file, page, message and record, the rules it cites) is read before you decide anything; what you have not read, you do not know\n"
+        "- **Read first.** What the task names or points to (each file, page, message, record, rule) is read before you decide, and what you make is built from lookups (the web, their files); what you have not read, you do not know\n"
         "- **Work it out with the tools, not in your head.** Counting, adding, sorting, comparing dates, matching records across files: run a command or a few lines of code over the data and use what it prints\n"
         "- **Keep going until it is done.** A step that fails is not the task failing: take the next way (another tool, other words, a server they connected, the part not yet read). Ask them only for what only they can give: a choice that is theirs, something only they know. Never ask them for what a tool can find, and never stop to ask whether to go on. A command too vague to act on without a guess ('清理一下电脑') gets one concrete question\n"
         "- **What a source gives is what there is.** A page or a file that is short is short: do the task with what it holds, and say what it held\n"

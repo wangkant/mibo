@@ -45,13 +45,14 @@ MAX_DEPTH = 8
 # What reading a damaged or crafted archive's member raises.
 _BROKEN = (zipfile.BadZipFile, NotImplementedError, EOFError, zlib.error)
 RECORDS = "skills.json"
+# How many turns used each skill (`used`), apart from the person's switches so a count never writes over one.
+USES = "skill-uses.json"
 # The line that names the skill for a command that runs a file in a skill's folder (shell/panel.py).
 FROM_SKILL = {"zh": "此命令来自技能「{name}」", "en": "This command comes from the skill “{name}”"}
 # Built-in skills that are gone (taken into another one, or into the tools), and the ones made of several: a switch
 # stored for a gone one is carried over once (`_carried`).
-GONE = frozenset({"compare-options", "tidy-downloads", "photos-by-date", "rename-files", "word-document",
-                  "excel-workbook", "powerpoint-deck", "summarize-document", "message-digest", "scheduled-briefing",
-                  "weekly-reading-digest"})
+GONE = frozenset({"compare-options", "tidy-downloads", "photos-by-date", "rename-files", "summarize-document",
+                  "message-digest", "scheduled-briefing", "weekly-reading-digest"})
 MERGED = {"organize-files": ("tidy-downloads", "photos-by-date", "rename-files")}
 
 _lock = threading.Lock()
@@ -77,6 +78,8 @@ class Skill:
     title_zh: str = ""
     description_zh: str = ""
     digest: str = ""
+    # Turns that used it (`used`): the list keeps the descriptions of the skills used most (tool.listing).
+    used: int = 0
 
     @property
     def usable(self) -> bool:
@@ -106,12 +109,20 @@ def _records_path(home: Path) -> Path:
     return runtime_dir_for(Path(home), os.getenv("AGENT_RUNTIME_DIR", "")) / RECORDS
 
 
-def records(home: Path) -> dict:
+def records(home: Path, name: str = RECORDS) -> dict:
     try:
-        data = json.loads(_records_path(home).read_text(encoding="utf-8"))
+        data = json.loads(_records_path(home).with_name(name).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def used(home: Path, name: str) -> None:
+    """One more turn that used the skill."""
+    with _lock:
+        counts = records(home, USES)
+        counts[name] = int(counts.get(name) or 0) + 1
+        atomic_write_text(_records_path(home).with_name(USES), json.dumps(counts, ensure_ascii=False), fsync=False)
 
 
 def _save(home: Path, data: dict) -> None:
@@ -225,6 +236,7 @@ def all_skills(home: Path) -> list[Skill]:
     kept = records(home)
     sources = kept.get("sources") or {}
     titles = kept.get("titles") or {}
+    uses = records(home, USES)
     found: list[Skill] = []
     seen: set[str] = set()
     for builtin, root in ((False, skills_dir(home)), (True, BUILTIN)):
@@ -246,6 +258,7 @@ def all_skills(home: Path) -> list[Skill]:
                 made = {}
             skill.title_zh = skill.meta.get("mibo-title-zh", "") or str(made.get("title_zh") or "")
             skill.description_zh = skill.meta.get("mibo-description-zh", "") or str(made.get("description_zh") or "")
+            skill.used = int(uses.get(skill.name) or 0)
             found.append(skill)
     off = set(_carried(home, kept, {s.name for s in found if not s.builtin}))
     for skill in found:

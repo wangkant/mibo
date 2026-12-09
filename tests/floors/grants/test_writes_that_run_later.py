@@ -76,6 +76,6 @@ def test_after_outside_material_a_projects_tool_file_or_a_new_shortcut_is_asked(
         command = f"Set-Content -Path '{project.place / name}' -Value 'x'"
         read_, verdict = judged(command, project)
         code = Shell._code(shell, read_, verdict, str(project.place), "t")
-        assert [a.what for a in code] == ["read_outside"], name
+        assert [a.what for a in code] == ["runs_later"], name
         asked = reading.Verdict("ask", verdict.reasons + code)
         assert Shell._risk(asked, command, None, False) in ALONE

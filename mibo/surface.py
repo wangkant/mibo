@@ -273,25 +273,33 @@ async def _open_file(agent, found: resolve.Resolved, show: bool, lookups) -> str
     place = places.add(lookups.conversation, found.kind, path, found.title, os.path.dirname(path), shown=show)
     if not show:
         return f"{path} is place {place.id} ({found.kind}). look with place {place.id} reads it."
-    # A file this reply made or changed already shows under the reply as a card that opens it in the app and has
-    # its own Open (shell/made.py): its program is not started over their screen for them [own choice, as Claude.ai
-    # and ChatGPT show a file they made in the conversation and leave opening it to the person].
-    if _made_now(today.runtime_of(agent).parent, lookups.turn, path):
-        return (f"Not opened: {path} was made in this reply and shows under it as a card, where they open it. It is "
-                f"place {place.id}; look with place {place.id} reads it.")
+    # A file this reply made or changed, or one in the chat's scratch folder where the chat makes its files, is given
+    # to the person with present_files, a card under the reply that opens it in the app and has its own Open
+    # (shell/library.py): its program is not started over their screen for them, as Claude.ai presents the files it
+    # made in the conversation and leaves opening them to the person.
+    home = today.runtime_of(agent).parent
+    if _made_now(home, lookups.turn, path) or _in_scratch(home, lookups.conversation, path):
+        return (f"Not opened: {path} is a file made in this chat; give it to them with present_files, a card under "
+                f"your reply that opens it in the app. It is place {place.id}; look with place {place.id} reads it.")
     opened = await shell_tool.use_file(agent, "open", {"path": path}, lookups)
     return f"{opened}\nIt is place {place.id}."
+
+
+def _in_scratch(home, conversation: str, path: str) -> bool:
+    """Whether `path` is in the chat's scratch folder (shell/scratch.py)."""
+    from .shell import scratch
+    from .shell.grants import norm
+    return bool(conversation) and scratch.inside(norm(path), norm(scratch.folder(home, conversation)), True)
 
 
 def _made_now(home, turn: str, path: str) -> bool:
     """Whether the turn `turn` made, changed or moved the file at `path` (its checkpoints, shell/checkpoint.py)."""
     from .shell.checkpoint import Checkpoints
-    from .shell.made import KEPT_OPS
     kept = Checkpoints(home)
     if not turn or not kept.has(turn):
         return False
     target = os.path.normcase(os.path.realpath(path))
-    return any(item["op"] in KEPT_OPS and os.path.normcase(os.path.realpath(item.get("dest") or item["path"])) == target
+    return any(item["op"] in ("created", "changed", "moved") and os.path.normcase(os.path.realpath(item.get("dest") or item["path"])) == target
                for item in kept.turn(turn).state["items"])
 
 

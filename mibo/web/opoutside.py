@@ -280,8 +280,14 @@ class Outside:
         value reads no cost, so it is asked; code's floor and a refusal stand."""
         from .. import acting
         kind, site = card["kind"], card["site"]
-        # A yes to a costly act before carries no second one (cardwait.reaches).
-        if kept and not kept.get("costly") and kind not in acting.HARD:
+        # The person's Never allow row for the site: before a kept yes and before the frame's card.
+        never = self._never(site)
+        if never:
+            return False, "turned", never
+        # A yes to a costly act before carries no second one (cardwait.reaches), nor one to an act on a site the
+        # person's rule asks about every time or never allows (rules.py).
+        if kept and not kept.get("costly") and kind not in acting.HARD and self.allowed.decision(site) not in (
+                "ask", "deny"):
             return False, "kept", ""
         # A press or Enter in another site's frame is the floor: the card, never the reviewer.
         if why == gate.FRAME_WHY:

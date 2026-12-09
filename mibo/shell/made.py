@@ -1,18 +1,17 @@
-"""What a turn made or changed, shown in the app before it goes anywhere (madefiles.js): a card under the reply for
-each file, and a panel beside the chat that shows one and saves a copy, opens it, or puts it on the clipboard to be
-pasted into a mail or another chat.
+"""The files a turn gave the person (present_files, library.py), shown in the app before they go anywhere
+(madefiles.js): a card under the reply for each, and a panel beside the chat that shows one and saves a copy, opens
+it, or puts it on the clipboard to be pasted into a mail or another chat.
 
-Only what the turn's checkpoint recorded is reached, by the turn's name and the row's number (checkpoint.py): no path
-ever comes from the page. Each file is looked at again at every call; one that is gone, one that is a link, or one
-whose real place is never touched (grants.Places.blocked) is "gone", and nothing more is said. Text goes out as JSON
-strings, a page's markup as its text, with what the chat masks masked (secretwords.mask).
+Only what the turn's list in the library holds is reached, by the turn's name and the row's number: no path ever
+comes from the page. Each file is looked at again at every call (library.place); one that is gone, one that is a
+link, or one whose real place is never touched (grants.Places.blocked) is "gone", and nothing more is said. Text goes
+out as JSON strings, a page's markup as its text, with what the chat masks masked (secretwords.mask).
 """
 from __future__ import annotations
 
 import logging
 import os
 import shutil
-import stat
 import struct
 import sys
 
@@ -27,8 +26,6 @@ logger = logging.getLogger("agent")
 # The most of a file's text the panel shows: its first lines, within this many characters [own choice].
 SHOWN_LINES = 400
 SHOWN_CHARS = 200_000
-# The rows that name a file the turn left in place; a delete's row names what is gone.
-KEPT_OPS = ("created", "changed", "moved")
 # How the panel draws a kind of file as it looks (fileview.js), by its extension: a deck's slides, a document's pages,
 # a sheet's or a CSV file's table, Markdown rendered. Any other text is shown as its text.
 SHOWS = {".pptx": "deck", ".docx": "pages", ".xlsx": "sheets", ".csv": "sheets", ".tsv": "sheets",
@@ -36,46 +33,6 @@ SHOWS = {".pptx": "deck", ".docx": "pages", ".xlsx": "sheets", ".csv": "sheets",
 # The clipboard's list of files (CF_HDROP), and the copy Explorer marks it as ("Preferred DropEffect").
 CF_HDROP = 15
 DROPEFFECT_COPY = 1
-# The bit of a reparse tag that marks it as another name for a file or folder (winnt.h IsReparseTagNameSurrogate).
-NAME_SURROGATE = 0x20000000
-
-
-def place(kept, n: int, places) -> tuple[str, str] | None:
-    """(real path, name) of row `n` of the turn `kept` while it may be shown: a plain file still there, no link, in
-    no place that is never touched; None for anything else, and for a turn whose changes were taken back."""
-    items = kept.state["items"]
-    if kept.state["undone"] or not 0 <= n < len(items):
-        return None
-    item = items[n]
-    if item["op"] not in KEPT_OPS or item.get("dir"):
-        return None
-    path = item.get("dest") or item["path"]
-    try:
-        info = os.lstat(path)
-    except OSError:
-        return None
-    # A link, or a reparse point that stands for another name (IsReparseTagNameSurrogate: a symbolic link, a
-    # junction); a cloud file's placeholder is the file itself.
-    if not stat.S_ISREG(info.st_mode) or getattr(info, "st_reparse_tag", 0) & NAME_SURROGATE:
-        return None
-    real = os.path.realpath(path)
-    if places.blocked(norm(real), False):
-        return None
-    # The name the file has on disk, which is what is judged and opened: a name written as "report.bat." is report.bat.
-    return real, os.path.basename(real)
-
-
-def listed(kept, places) -> list[dict]:
-    """The files of the turn `kept` still to be shown, one row per file: {"n", "name", "path", "size"}, the size in
-    bytes said on the file's card under the reply."""
-    out, seen = [], set()
-    for n, item in enumerate(kept.state["items"]):
-        found = place(kept, n, places)
-        if found and norm(found[0]) not in seen:
-            seen.add(norm(found[0]))
-            out.append({"n": n, "name": found[1], "path": item.get("dest") or item["path"],
-                        "size": os.path.getsize(found[0])})
-    return out
 
 
 def opens(name: str) -> bool:
@@ -141,15 +98,16 @@ def _preview(shows: str, real: str, text: str = "") -> dict:
     return {}
 
 
-def view(real: str, name: str) -> dict:
+def view(real: str, name: str, kept: bool = False) -> dict:
     """What the panel shows of a file: {"name", "kind", "size", "opens", "copies", "folder", "modified"}, with "lines"
     (and "cut") for text, a document's or a PDF's words, or "picture" for a picture the page can draw; and with
-    "shows" and "preview" for a kind the page draws as it looks (SHOWS). A kind with nothing to show has neither."""
+    "shows" and "preview" for a kind the page draws as it looks (SHOWS). A kind with nothing to show has neither. The
+    library's copy (`kept`) has no folder of theirs: "folder" is empty."""
     info = os.stat(real)
     size = info.st_size
     ext = os.path.splitext(name)[1].lower()
     shown = {"name": name, "size": size, "opens": opens(name), "copies": sys.platform == "win32",
-             "folder": os.path.dirname(real), "modified": int(info.st_mtime)}
+             "folder": "" if kept else os.path.dirname(real), "modified": int(info.st_mtime)}
     with open(real, "rb") as f:
         head = f.read(16)
     # A picture by what its bytes are, never by its name.

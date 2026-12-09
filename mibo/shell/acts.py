@@ -23,7 +23,7 @@ ASK_KINDS = ("delete", "overwrite", "outside", "move_out", "network", "install",
 # it (shell/panel.py). It runs under a change's limits (`tier`), online only for its "code" network act, which is
 # asked every time.
 CODE = ("inline", "written", "script", "env")
-CODE_SIGNS = ("pieces", "read_outside")
+CODE_SIGNS = ("pieces", "read_outside", "runs_later")
 # Writes the reviewer judges as it judges a program run (read._new_runnable): a file that runs when opened, a project's
 # tool file. They run nothing now, so they never lift a command's limits (`tier`).
 RUNS_WHEN_STARTED = ("new_runnable", "project_file")
@@ -72,6 +72,9 @@ class Act:
     # Python given as text (python -c): the code whole, whose places a step in the scratch folder is judged by
     # (code.places).
     code: str = ""
+    # The program whose run this act is read from, whatever its kind (git push is the network's): its file when
+    # found, else its name as written, for the person's Never allow and Ask every time rows.
+    program: str = ""
 
 
 @dataclass

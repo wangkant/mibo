@@ -12,7 +12,8 @@ asked them ("from now on, this kind need not ask me") keeps with it the app's ow
 question was about. Removing one only narrows what passes, so it needs no question, from Settings › Privacy &
 security or from the chat.
 
-Its one effect is on the reviewer (review.py): the rules are given to it beside the person's messages, dated and
+A rule is a "said" row of the one rule table (rules.py), whose decision is always Always allow. Its one effect is
+on the reviewer (review.py): the rules are given to it beside the person's messages, dated and
 marked as standing words, and it may pass a step one covers. Nothing else reads them: costly acts, sensitive sites,
 secrets, the refusals and the questions code keeps are decided before any reviewer, as they were. Claude Code's auto
 mode, whose classifier reads the person's prose allow rules beside the transcript, is what this follows.
@@ -20,15 +21,16 @@ mode, whose classifier reads the person's prose allow rules beside the transcrip
 from __future__ import annotations
 
 import asyncio
-import json
 import threading
-import time
 from pathlib import Path
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-FILE = "standing-rules.json"
+from .rules import STANDING, Rules
+
+# Where earlier versions kept the rules, read once into the rule table (rules.py).
+FILE = STANDING
 # Rules kept at most, and the longest one, in characters.
 MOST = 30
 LONGEST = 300
@@ -38,34 +40,26 @@ QUESTION_MAX = 300
 _LOCK = threading.Lock()
 
 
-def _path(workspace) -> Path:
-    return Path(workspace.home) / "runtime" / "desktop" / FILE
+def _table(workspace) -> Rules:
+    return Rules(Path(workspace.home) / "runtime" / "desktop")
 
 
 def rules(workspace) -> list[dict]:
-    """The rules kept, oldest first: [{"id", "text", "at", "conversation", "about": the questions it followed}]."""
-    try:
-        return json.loads(_path(workspace).read_text(encoding="utf-8"))["rules"]
-    except OSError:
-        return []
-
-
-def _keep(workspace, kept: list[dict]) -> list[dict]:
-    from .storage import atomic_write_text
-    atomic_write_text(_path(workspace), json.dumps({"rules": kept}, ensure_ascii=False))
-    return kept
+    """The rules kept, oldest first: [{"id", "text", "at", "conversation", "about": the questions it followed}], the
+    "said" rows of the one rule table (rules.py)."""
+    return [{"id": row["id"], "text": row["key"], "at": row["at"], "conversation": row.get("conversation", ""),
+             **({"about": row["about"]} if row.get("about") else {})} for row in _table(workspace).rows("said")]
 
 
 def add(workspace, text: str, conversation: str, about: list[str] = ()) -> list[dict] | None:
     """`text` kept as a rule from `conversation`, with the questions it followed (`asked_before`); None when MOST are
     kept already."""
     with _LOCK:
-        kept = rules(workspace)
-        if len(kept) >= MOST:
+        if len(rules(workspace)) >= MOST:
             return None
-        ident = max((rule["id"] for rule in kept), default=0) + 1
-        return _keep(workspace, [*kept, {"id": ident, "text": text, "at": time.time(), "conversation": conversation,
-                                         **({"about": list(about)} if about else {})}])
+        _table(workspace).put({"kind": "said", "key": text, "decision": "allow", "by": "said",
+                               "conversation": conversation, **({"about": list(about)} if about else {})})
+        return rules(workspace)
 
 
 def asked_before(workspace) -> list[str]:
@@ -89,10 +83,8 @@ def asked_before(workspace) -> list[str]:
 
 def remove(workspace, ident: int) -> list[dict] | None:
     """The rules left with rule `ident` removed; None when there is none by that number."""
-    with _LOCK:
-        kept = rules(workspace)
-        left = [rule for rule in kept if rule["id"] != ident]
-        return _keep(workspace, left) if len(left) < len(kept) else None
+    gone = _table(workspace).drop(lambda row: row["kind"] == "said" and row["id"] == ident)
+    return rules(workspace) if gone else None
 
 
 def mount(app, workspace, body) -> None:

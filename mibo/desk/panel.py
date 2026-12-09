@@ -350,7 +350,9 @@ class Desk:
         why = never_named(app.name) or (None if launcher else never_named(Path(app.target).name))
         word = "" if why else self.grants.blocked_by({"name": app.name, "exe": app.target or ""})
         if word:
-            why = (f"名称含有你添加的词“{word}”", f"its name holds {word!r}, on your own never list")
+            # A Never allow row of the person's (rules.py), in the locales' words.
+            from .. import i18n
+            why = tuple(i18n.t("setup_rules.never", lang, what=word) for lang in ("zh", "en"))
         if why:
             self.grants.log({"do": "use", "program": app.name, "exe": app.target, "status": "refused", "line": why[1]})
             return {"status": "refused", "line": f"[refused] {app.name} is never operated: {why[1]}",

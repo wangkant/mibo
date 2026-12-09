@@ -3,7 +3,8 @@
 // updated (GET /api/runtime, POST /api/runtime/check), the update itself on a press (POST /api/runtime/update,
 // mibo/updates.py), and what became of the one the last run began.
 (() => {
-  const NOTICE = "https://github.com/wangkant/mibo/blob/main/NOTICE";
+  // The licence notice of the version running, at its release's tag; an installed copy carries it as NOTICE.txt.
+  const NOTICE = "https://github.com/wangkant/mibo/blob/v{v}/NOTICE";
   // While an update downloads, is checked or installs, the page asks how it goes this often.
   const POLL_MS = 500;
   const BUSY = new Set(["downloading", "verifying", "installing"]);
@@ -21,7 +22,8 @@
     const version = kit.optionRow(t.version, "", el("span", "setup-option-value"));
     const up = buildUpdates();
     const licences = kit.optionRow(t.licences, t.licenceText);
-    licences.words.append(kit.link(t.licenceLink, NOTICE, true));
+    const notice = kit.link(t.licenceLink, "", true);
+    licences.words.append(notice);
     box.append(kit.item("version", version.row), kit.item("updates", up.row), kit.item("licences", licences.row));
     node.append(box);
     let info = null;
@@ -146,6 +148,7 @@
 
     function show() {
       version.row.lastChild.textContent = kit.state.version;
+      notice.href = NOTICE.replace("{v}", kit.state.version);
       up.error.hidden = true;
       load();
     }

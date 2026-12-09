@@ -1,17 +1,18 @@
 """A Word document made from Markdown, and exact replacement inside one, with python-docx.
 
-`make` gives the document a person would hand in: an A4 page with the margins Word uses for Chinese, Word's own
-heading styles (so the navigation pane and a table of contents find them), real numbered and bulleted lists that
-nest by indentation and restart for each list, tables with a repeated header row and column widths that fit the
-page, quotes, code blocks, a horizontal rule, links that open, and page numbers in the footer. Text is set in
-fonts made for both scripts: SimSun with Times New Roman for the body, SimHei with Arial for headings, the East
-Asian font named on every style so Chinese never falls back to a Japanese face.
+`make` gives the document a person would hand in: a page of the paper their region uses (or the one asked for) with
+Word's own margins, Word's own heading styles (so the navigation pane and a table of contents find them), real
+numbered and bulleted lists that nest by indentation and restart for each list, tables with a repeated header row
+and column widths that fit the page, quotes, code blocks, a horizontal rule, links that open, and page numbers in
+the footer. Latin text is in Times New Roman, headings in Arial; East Asian text, when there is any, in the faces of
+its language beside them (design.EAST_FACES), named on every style so it never falls back to another language's
+face, and the text is marked with its languages as Word marks it (design.language).
 
 The model designs the document (design.py): front matter at the top of its Markdown may give the primary colour
 (headings, the title, the table header's tint), an accent (the title's rule, a quote's bar), the typefaces for
-headings and body in Latin and Chinese, the body's line spacing, and a cover page (cover: yes: the title, the plain
-lines under it and nothing else on the first page). Code keeps every colour readable on white (WCAG 2.1 AA) and the
-rest as above; a document with no front matter is made exactly as before.
+headings and body in Latin and East Asian scripts, the body's line spacing, a cover page (cover: yes: the title, the
+plain lines under it and nothing else on the first page), its language and its paper. Code keeps every colour
+readable on white (WCAG 2.1 AA) and the rest as above.
 
 `replaced` changes text where it lies, run by run: the paragraph keeps its style, the runs the replacement
 touches keep their look (the new words take the look of the run where the old ones began), every other run is
@@ -38,10 +39,11 @@ from docx.text.run import Run
 from . import design as designs
 from . import text_width
 
-# Fonts: (Latin, East Asian).
-BODY = ("Times New Roman", "宋体")
-HEADING = ("Arial", "黑体")
-CODE = ("Consolas", "宋体")
+# Fonts: (Latin, East Asian); the East Asian face is the language's (look_of), none for a text without East Asian
+# characters.
+BODY = ("Times New Roman", "")
+HEADING = ("Arial", "")
+CODE = "Consolas"
 INK = RGBColor(0x1F, 0x1F, 0x1F)
 MUTED = "595959"
 RULE = "BFBFBF"
@@ -50,8 +52,14 @@ HEADER_FILL = "E7ECF4"
 LINK = RGBColor(0x05, 0x63, 0xC1)
 # Heading level -> (size in points, space before, space after).
 HEADINGS = {1: (16, 18, 10), 2: (14, 14, 8), 3: (12, 12, 6), 4: (11, 10, 4), 5: (11, 8, 4), 6: (11, 8, 4)}
-# A list level's indent in twentieths of a point: two Chinese characters of body text.
-STEP = 420
+# A list level's indent in twentieths of a point: Word's List Bullet style (the Word-made template's w:ind w:hanging
+# of 360, each level 360 further).
+STEP = 360
+# Word's margin on every side, and its header and footer from the page's edge, in twentieths of a point: "Word
+# automatically sets a one-inch page margin around each page"
+# (support.microsoft.com/en-us/office/change-margins-da21a474-99d8-4e54-b12d-a8a14ea7ce02), half an inch for the
+# header and footer (the Word-made template's w:header and w:footer).
+MARGIN, HEADER_FOOTER = 1440, 720
 
 
 @dataclass(frozen=True)
@@ -66,6 +74,8 @@ class Look:
     title_rule: str = ""
     line_spacing: float = 1.3
     cover: bool = False
+    language: designs.Language = designs.UNSAID
+    paper: str = "a4"
 
 
 # The document being made's look, while it is made (make).
@@ -84,7 +94,9 @@ _PAGE_BREAK = re.compile(r"\\newpage|\\pagebreak|<!--\s*page\s*break\s*-->|<div[
                          re.IGNORECASE)
 _FENCE = re.compile(r"(`{3,}|~{3,})")
 _QUOTE = re.compile(r"^(?:>\s?)+")
-_NUMBER = re.compile(r"[-+]?[¥$€£]?\d[\d,]*(?:\.\d+)?\s*(?:%|元|万元|万|亿)?")
+# A table cell that is a number, set right: a currency sign before it, a percent sign or a unit of up to three
+# letters of any script after it [own choice: three].
+_NUMBER = re.compile(rf"[-+]?{designs.MONEY}?\d[\d,]*(?:\.\d+)?\s*(?:[%‰]|[^\W\d_]{{1,3}})?")
 
 # Inline marks, tried left to right; the first that matches at a place wins.
 _SPAN = re.compile(
@@ -123,8 +135,12 @@ def _fonts(rpr, fonts: tuple[str, str]) -> None:
     for theme in ("w:asciiTheme", "w:hAnsiTheme", "w:eastAsiaTheme", "w:cstheme"):
         element.attrib.pop(qn(theme), None)
     latin, east = fonts
-    for key, name in (("w:ascii", latin), ("w:hAnsi", latin), ("w:cs", latin), ("w:eastAsia", east)):
+    for key, name in (("w:ascii", latin), ("w:hAnsi", latin), ("w:cs", latin)):
         element.set(qn(key), name)
+    if east:
+        element.set(qn("w:eastAsia"), east)
+    else:
+        element.attrib.pop(qn("w:eastAsia"), None)
 
 
 def _child(parent, tag: str, before: tuple[str, ...] = ()):
@@ -158,23 +174,31 @@ def _shade(props, fill: str, after: tuple[str, ...]) -> None:
 
 
 def _page(document) -> None:
-    """An A4 page with Word's margins for Chinese, the body fonts as the defaults, Chinese as the East Asian
-    language, and Word 2013's own mode."""
+    """The page in the document's paper with Word's margins, the body fonts as the defaults, the text's languages
+    (themeFontLang: the languages whose faces the theme's fonts stand for), and Word 2013's own mode."""
+    look = _LOOK.get()
     section = document.sections[0]
-    # A4 as Word writes it, in twentieths of a point.
-    section.page_width, section.page_height = Twips(11906), Twips(16838)
-    section.top_margin = section.bottom_margin = Cm(2.54)
-    section.left_margin = section.right_margin = Cm(3.18)
-    section.header_distance, section.footer_distance = Cm(1.5), Cm(1.75)
+    width, height, _ = designs.PAPERS[look.paper]
+    section.page_width, section.page_height = Twips(width), Twips(height)
+    section.top_margin = section.bottom_margin = section.left_margin = section.right_margin = Twips(MARGIN)
+    section.header_distance = section.footer_distance = Twips(HEADER_FOOTER)
 
     styles = document.styles
     defaults = styles.element.find(qn("w:docDefaults"))
     rpr = defaults.find(qn("w:rPrDefault")).find(qn("w:rPr"))
-    _fonts(rpr, _LOOK.get().body)
-    lang = rpr.find(qn("w:lang"))
-    lang.set(qn("w:eastAsia"), "zh-CN")
+    _fonts(rpr, look.body)
+    # The template's languages are an English Word's (w:val and w:eastAsia en-US, w:bidi ar-SA, themeFontLang
+    # eastAsia ja-JP); only what the document says or its East Asian text shows is kept (design.Language).
+    said = look.language
     settings = document.settings.element
-    settings.find(qn("w:themeFontLang")).set(qn("w:eastAsia"), "zh-CN")
+    for element in (rpr.find(qn("w:lang")), settings.find(qn("w:themeFontLang"))):
+        for key, value in (("w:val", said.latin), ("w:eastAsia", said.east_tag), ("w:bidi", said.bidi)):
+            if value:
+                element.set(qn(key), value)
+            else:
+                element.attrib.pop(qn(key), None)
+        if not element.attrib:
+            element.getparent().remove(element)
     # Word 2013 and later open it as their own, not in compatibility mode.
     for setting in settings.iter(qn("w:compatSetting")):
         if setting.get(qn("w:name")) == "compatibilityMode":
@@ -262,7 +286,7 @@ def _style(document) -> None:
 
     code = styles.add_style("Code", WD_STYLE_TYPE.PARAGRAPH)
     code.base_style, code.quick_style = normal, True
-    _fonts(code.element.get_or_add_rPr(), CODE)
+    _fonts(code.element.get_or_add_rPr(), (CODE, look.body[1]))
     code.font.size = Pt(9.5)
     form = code.paragraph_format
     form.space_before, form.space_after, form.line_spacing = Pt(0), Pt(0), 1.0
@@ -277,8 +301,8 @@ def _style(document) -> None:
 
 def _numbering(document) -> dict:
     """Two multi-level lists Word's own way: bullets (•, o, ▪ in Symbol, Courier New and Wingdings) and numbers
-    (1., a), i.); each level indented two characters more. Returns their abstract ids and a counter for the
-    list instances made from them."""
+    (1., a), i.); each level indented one step more. Returns their abstract ids and a counter for the list
+    instances made from them."""
     numbering = document.part.numbering_part.element
     used = [int(n.get(qn("w:abstractNumId"))) for n in numbering.findall(qn("w:abstractNum"))]
     ids = {}
@@ -412,7 +436,7 @@ def _run(paragraph, parent, words: str, marks: frozenset) -> None:
     if "s" in marks:
         run.font.strike = True
     if "code" in marks:
-        _fonts(element.get_or_add_rPr(), CODE)
+        _fonts(element.get_or_add_rPr(), (CODE, _LOOK.get().body[1]))
         run.font.size = Pt(9.5)
         _shade(element.get_or_add_rPr(), SHADE, _AFTER_RUN_SHD)
 
@@ -629,9 +653,14 @@ def look_of(text: str) -> tuple[Look, list[str], str]:
         changes["title_rule"] = changes["heading_ink"]
     if "accent" in chosen:
         changes["bar"] = changes["title_rule"] = chosen["accent"]
-    changes["heading"] = (chosen.get("heading-font", look.heading[0]),
-                          chosen.get("cjk-heading-font", chosen.get("cjk-font", look.heading[1])))
-    changes["body"] = (chosen.get("body-font", look.body[0]), chosen.get("cjk-font", look.body[1]))
+    said = designs.language(chosen.get("lang", ""), rest)
+    faces = designs.EAST_FACES.get(said.east)
+    told += designs.mismatched(chosen, said)
+    changes["heading"] = (chosen.get("heading-font", look.heading[0]), chosen.get(
+        "cjk-heading-font", chosen.get("cjk-font", faces.heading if faces else "")))
+    changes["body"] = (chosen.get("body-font", look.body[0]), chosen.get("cjk-font", faces.body if faces else ""))
+    changes["language"] = said
+    changes["paper"] = chosen.get("paper") or designs.regional_paper()
     if "line-spacing" in chosen:
         changes["line_spacing"] = chosen["line-spacing"]
     changes["cover"] = bool(chosen.get("cover"))

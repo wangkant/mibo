@@ -1,16 +1,15 @@
-"""The person's permissions for commands: the granted folders, the never list, the log.
+"""The person's permissions for commands: the folder rows, the never list, the log.
 
-All of it lives in the desktop folder of the app's home, which no command may
-read or change (`blocked` names the home as the app's own, which holds the model
-keys' file, the settings and the browser pane's profile). Whether commands run
-at all is the one acting mode (acting.py). A fresh home is granted the person's
-own folders (Desktop, Documents, Downloads, Pictures, Music, Videos), and the
-rest of the profile and the other drives are open too (`open`), less the
-protected places, and so are the files of tool results the app keeps whole
-(spill.py), to reads, and each chat's scratch folder (scratch.py), to reads and
-changes; folders elsewhere on the system drive are granted from a question in
-the chat or in Settings. Any is set to read only or taken back in
-Settings, the person's own folders too, and that holds until they grant it again.
+The folders and the programs always allowed in one are rows of the one rule table (rules.py: Always allow, Ask every
+time, Never allow; deny beats ask beats allow); the log is shell-log.jsonl beside it, in the desktop folder of the
+app's home, which no command may read or change (`blocked` names the home as the app's own, which holds the model
+keys' file, the settings and the browser pane's profile). Whether commands run at all is the one acting mode
+(acting.py). A fresh home is granted the person's own folders (Desktop, Documents, Downloads, Pictures, Music,
+Videos), and the rest of the profile and the other drives are open too (`open`), less the protected places, and so
+are the files of tool results the app keeps whole (spill.py), to reads, and each chat's scratch folder (scratch.py),
+to reads and changes; folders elsewhere on the system drive are granted from a question in the chat or in Settings.
+Any is set to view only, to be asked every time or never allowed in Settings, the person's own folders too, and that
+holds until they change it; a folder taken back is asked for every time.
 
 On macOS and Linux there is no system drive: the profile, the mounted volumes
 and the temporary folders are open, everything else is used by grant, a
@@ -28,6 +27,7 @@ import time
 from pathlib import Path
 
 from .. import spill
+from ..rules import SHELL, Rules, program_holds, strongest
 from ..storage import atomic_write_text
 from . import posixplaces, scratch
 from .pstables import OPEN_RISKY
@@ -38,7 +38,8 @@ WINDOWS = sys.platform == "win32"
 # program changed.
 RUNS_LATER = (*OPEN_RISKY, ".pth")
 
-SETTINGS_FILE = "shell.json"
+# Where earlier versions kept the grants, read once into the rule table (rules.py).
+SETTINGS_FILE = SHELL
 LOG_FILE = "shell-log.jsonl"
 # The log file keeps this many commands; Settings shows the newest.
 LOG_KEPT = 500
@@ -403,71 +404,97 @@ class Places:
 
 
 class Grants:
-    """The granted folders in `desktop`/shell.json, and the log beside it."""
+    """The person's folder rows and their rows for programs run as commands, in the one rule table (rules.py), and
+    the log beside them in `desktop`."""
 
     def __init__(self, desktop: Path, home: Path):
         self.desktop = Path(desktop)
         self.places = Places(home)
         self.lock = threading.Lock()
+        self.table = Rules(self.desktop)
 
-    def _read(self) -> dict:
-        try:
-            data = json.loads((self.desktop / SETTINGS_FILE).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        return data if isinstance(data, dict) else {}
+    def _folders(self, rows: list[dict] | None = None) -> list[dict]:
+        """The folder rows, and the person's own folders (own_folders) as Always allow rows where no row names that
+        folder, as Windows grants these known folders read and write once the agent is allowed them. An allow row of a
+        folder that can no longer be granted (Places.grantable) holds nothing. `rows`: the table's folder rows as a
+        change would leave them (rulespage.py)."""
+        rows = self.table.rows("folder") if rows is None else rows
+        named = {norm(row["key"]) for row in rows}
+        own = [{"kind": "folder", "key": place, "decision": "allow", "access": "change", "own": True}
+               for place in own_folders() if norm(place) not in named]
+        return [row for row in rows + own if row["decision"] != "allow" or not self.places.grantable(norm(row["key"]))]
 
-    def _write(self, data: dict) -> None:
-        self.desktop.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(self.desktop / SETTINGS_FILE, json.dumps(data, ensure_ascii=False, indent=1))
+    def decision(self, path: str, write: bool = False, rows: list[dict] | None = None) -> str:
+        """What the rows say of a `norm`ed place: "deny", "ask" or "allow", the one that holds of the rows whose folder
+        holds it (deny beats ask beats allow, rules.strongest). Among Always allow rows the innermost says what may be
+        done there, and one to view only is an ask for a change, as a Read allow rule in Claude Code is no ask rule
+        for Edit (code.claude.com/docs/en/permissions). "" when no row holds it. `rows`: the folder rows as `_folders`
+        gave them a moment ago."""
+        held = [row for row in (self._folders() if rows is None else rows) if under(path, norm(row["key"]))]
+        said = strongest(row["decision"] for row in held)
+        if said != "allow" or not write:
+            return said
+        inner = max(held, key=lambda row: len(norm(row["key"])))
+        return "ask" if inner.get("access") == "read" else "allow"
 
-    def folders(self) -> list[str]:
-        """Granted folders: the ones they chose and the person's own (own_folders) unless they took one back in
-        Settings, those still grantable."""
-        data = self._read()
-        kept = [str(p) for p in data.get("folders") or [] if isinstance(p, str)]
-        removed = {norm(p) for p in data.get("removed") or [] if isinstance(p, str)}
-        seen, out = set(removed), []
-        for place in kept + own_folders():
-            if norm(place) not in seen and not self.places.grantable(norm(place)):
-                seen.add(norm(place))
-                out.append(place)
+    def folders(self, held: bool = False) -> list[str]:
+        """Granted folders: the Always allow rows' and the person's own, those still grantable that no Ask every time
+        or Never allow row holds; with `held`, those too."""
+        rows = self._folders()
+        out, seen = [], set()
+        for row in rows:
+            if row["decision"] == "allow" and norm(row["key"]) not in seen and (
+                    held or self.decision(norm(row["key"]), False, rows) == "allow"):
+                seen.add(norm(row["key"]))
+                out.append(row["key"])
         return out
 
     def read_only(self) -> set[str]:
         """The granted folders, `norm`ed, where files may be read but nothing made, moved or changed: the person's
         own among them when they set one so in Settings."""
-        return {norm(p) for p in self._read().get("read_only") or [] if isinstance(p, str)}
+        return {norm(row["key"]) for row in self._folders() if row["decision"] == "allow" and row.get("access") == "read"}
 
     def roots(self, write: bool = False) -> list[str]:
-        """The granted folders, `norm`ed; with `write`, only those that may be changed."""
-        kept = self.read_only() if write else set()
-        return [r for r in (norm(p) for p in self.folders()) if r not in kept]
+        """The granted folders, `norm`ed, that no Ask every time or Never allow row holds; with `write`, only those
+        that may be changed."""
+        rows = self._folders()
+        granted = dict.fromkeys(norm(row["key"]) for row in rows if row["decision"] == "allow")
+        return [root for root in granted if self.decision(root, write, rows) == "allow"]
 
     def held_back(self, path: str, write: bool) -> bool:
-        """A `norm`ed place inside a folder the person took back in Settings, or, for a change, one they set to
-        read only: it stays as they set it, open places or not."""
-        data = self._read()
-        back = [norm(p) for p in data.get("removed") or [] if isinstance(p, str)]
-        return any(under(path, r) for r in back + (sorted(self.read_only()) if write else []))
+        """A `norm`ed place an Ask every time or Never allow row holds (a folder the person took back is asked for),
+        or, for a change, one they set to view only: it stays as they set it, open places or not."""
+        return self.decision(path, write) in ("ask", "deny")
+
+    def denied(self, path: str) -> str:
+        """The folder of a Never allow row that holds this `norm`ed place, or ""."""
+        return next((row["key"] for row in self._folders() if row["decision"] == "deny"
+                     and under(path, norm(row["key"]))), "")
+
+    def asked(self, path: str) -> bool:
+        """An Ask every time row holds this `norm`ed place: a yes lets it through for that turn and keeps nothing."""
+        return any(row["decision"] == "ask" and under(path, norm(row["key"])) for row in self._folders())
 
     def open(self, path: str, write: bool = False) -> bool:
-        """A `norm`ed place the character may use under the mode with no folder granted first: inside a granted
-        folder, or anywhere in the person's profile or on a drive other than Windows' own, unless the person took
-        it back or set it to read only (`held_back`). What is protected (Places.blocked) is refused before this is
-        asked."""
-        if any(under(path, r) for r in self.roots(write)):
+        """A `norm`ed place the character may use under the mode with no folder granted first: one an Always allow
+        row holds and no other row holds back, the app's own scratch and kept results, or anywhere in the person's
+        profile or on a drive other than Windows' own that no row holds back (`held_back`). What is protected
+        (Places.blocked) is refused before this is asked."""
+        said = self.decision(path, write)
+        if said == "allow":
             return True
         places = self.places
         if not write and under(path, places.spill) and path != places.spill:
             return True
         if under(path, places.scratch) and path != places.scratch:
             return True
+        if said:
+            return False
         if not WINDOWS:
             # No path is under a Windows drive here, which left every place open: the profile, a mounted volume
             # (the other drives) and the temporary folders are.
-            return posixplaces.open_place(path, places.profile, places.temps) and not self.held_back(path, write)
-        return (under(path, places.profile) or not under(path, places.drive)) and not self.held_back(path, write)
+            return posixplaces.open_place(path, places.profile, places.temps)
+        return under(path, places.profile) or not under(path, places.drive)
 
     def root_of(self, path: str) -> str:
         """The granted folder a `norm`ed path is in (the innermost), or ""."""
@@ -478,63 +505,60 @@ class Grants:
         """A `norm`ed granted folder as the person chose it."""
         return next((p for p in self.folders() if norm(p) == root), root)
 
-    def add(self, folder: str, read_only: bool = False) -> str:
-        """Grants a folder, to read only or to change too; the reason it cannot be granted, or ""."""
+    def set_folder(self, folder: str, decision: str, read_only: bool = False, by: str = "settings") -> str:
+        """A folder row: Always allow (to view only, or to change too), Ask every time or Never allow; the reason it
+        cannot be kept, or "". Places.blocked is never grantable: an allow or ask row only for a folder `grantable`
+        passes, a deny row for any folder there is but the app's own."""
         real = os.path.realpath(os.path.abspath(folder))
         why = self.places.grantable(norm(real))
-        if why:
+        if why and (decision != "deny" or why in ("missing", "app")):
             return why
-        with self.lock:
-            data = self._read()
-            kept = [p for p in data.get("folders") or [] if isinstance(p, str) and norm(p) != norm(real)]
-            data["folders"] = [*kept, real]
-            for key in ("read_only", "removed"):
-                data[key] = [p for p in data.get(key) or [] if isinstance(p, str) and norm(p) != norm(real)]
-            if read_only:
-                data["read_only"].append(real)
-            self._write(data)
+        self.table.put({"kind": "folder", "key": real, "decision": decision, "by": by,
+                        **({"access": "read" if read_only else "change"} if decision == "allow" else {})})
         return ""
 
-    def remove(self, folder: str) -> None:
-        """Takes a folder back; it stays taken back (`removed`) until it is granted again."""
-        with self.lock:
-            data = self._read()
-            for key in ("folders", "read_only", "removed"):
-                data[key] = [p for p in data.get(key) or [] if isinstance(p, str) and norm(p) != norm(folder)]
-            # Taken back, it stays so (held_back) until it is granted again, whether or not it was one of theirs.
-            data["removed"].append(folder)
-            data["rules"] = [r for r in self._rules(data) if norm(r["folder"]) != norm(folder)]
-            self._write(data)
+    def add(self, folder: str, read_only: bool = False, by: str = "settings") -> str:
+        """Grants a folder, to view only or to change too; the reason it cannot be granted, or ""."""
+        return self.set_folder(folder, "allow", read_only, by)
 
-    @staticmethod
-    def _rules(data: dict) -> list[dict]:
-        return [r for r in data.get("rules") or [] if isinstance(r, dict) and isinstance(r.get("program"), str)
-                and isinstance(r.get("folder"), str)]
+    def remove(self, folder: str) -> None:
+        """Takes a folder back: it is asked for every time (an Ask every time row) until it is granted again, the
+        person's own folders too, and the programs always allowed in it go. A Never allow row of it stays."""
+        real = os.path.realpath(os.path.abspath(folder))
+        if not any(row["decision"] == "deny" and norm(row["key"]) == norm(real) for row in self.table.rows("folder")):
+            self.table.put({"kind": "folder", "key": real, "decision": "ask", "by": "settings"})
+        self.table.drop(lambda row: row["kind"] == "program" and bool(row.get("within"))
+                        and norm(row["within"]) == norm(real))
 
     def rules(self) -> list[dict]:
-        """The person's always-allow rules, a program in a granted folder each ({program, shown, folder, at}), the
-        ones whose folder is still granted."""
-        roots = {norm(p) for p in self.folders()}
-        return [r for r in self._rules(self._read()) if norm(r["folder"]) in roots]
+        """The person's always-allow rows for a program run in a granted folder ({id, program, shown, folder, at}),
+        the ones whose folder no Ask every time or Never allow row holds."""
+        roots = set(self.roots())
+        return [{"id": row["id"], "program": row["key"], "shown": row.get("shown") or os.path.basename(row["key"]),
+                 "folder": row["within"], "at": row["at"]} for row in self.table.rows("program")
+                if row["decision"] == "allow" and row["match"] == "path" and row.get("within")
+                and norm(row["within"]) in roots]
 
     def allowed(self, program: str, root: str) -> bool:
         """`program` (a `norm`ed file) is always allowed in the `norm`ed granted folder `root`."""
         return any(r["program"] == program and norm(r["folder"]) == root for r in self.rules())
 
-    def allow(self, program: str, shown: str, root: str) -> None:
-        """Keeps “Always allow for this program in this folder” as a rule, which Settings lists and can take back."""
-        with self.lock:
-            data = self._read()
-            data["rules"] = [r for r in self._rules(data) if not (r["program"] == program and norm(r["folder"]) == root)]
-            data["rules"].append({"program": program, "shown": shown, "folder": self.folder_of(root), "at": time.time()})
-            self._write(data)
+    def allow(self, program: str, shown: str, root: str, by: str = "question") -> None:
+        """Keeps “Always allow for this program in this folder” as a row, which Settings lists and can take back."""
+        self.table.put({"kind": "program", "match": "path", "key": program, "within": self.folder_of(root),
+                        "shown": shown, "decision": "allow", "by": by})
 
     def forget(self, program: str, folder: str) -> None:
-        with self.lock:
-            data = self._read()
-            data["rules"] = [r for r in self._rules(data)
-                             if not (r["program"] == program and norm(r["folder"]) == norm(folder))]
-            self._write(data)
+        self.table.drop(lambda row: row["kind"] == "program" and row["match"] == "path" and row["key"] == program
+                        and norm(row.get("within") or "") == norm(folder))
+
+    def program(self, exe: str, cwd: str, names: tuple[str, ...] = ()) -> str:
+        """What the Ask every time and Never allow rows say of running the `norm`ed program `exe` in the `norm`ed
+        folder `cwd` ("deny", "ask" or ""): a row of that program, or of a word in its name or file name, anywhere or
+        in a folder that holds `cwd`. An Always allow row is `allowed`'s, in its own folder alone."""
+        return strongest(row["decision"] for row in self.table.rows("program")
+                         if row["decision"] != "allow" and program_holds(row, exe, names)
+                         and (not row.get("within") or under(cwd, norm(row["within"]))))
 
     def log(self, entry: dict) -> None:
         """One command, how it was sorted and decided and what came of it, appended to the log file."""
@@ -562,3 +586,24 @@ class Grants:
 
     def clear_log(self) -> None:
         (self.desktop / LOG_FILE).unlink(missing_ok=True)
+
+
+class Passed:
+    """The grants with the folders the person let through for the rest of a turn on their yes, where an Ask every
+    time row holds the folder: the yes keeps nothing and the row stays as it is ({`norm`ed folder: write})."""
+
+    def __init__(self, grants: Grants, passes: dict[str, bool]):
+        self.grants, self.passes = grants, passes
+
+    def __getattr__(self, name: str):
+        return getattr(self.grants, name)
+
+    def _passed(self, path: str, write: bool) -> str:
+        hits = [root for root, change in self.passes.items() if under(path, root) and (change or not write)]
+        return max(hits, key=len) if hits else ""
+
+    def open(self, path: str, write: bool = False) -> bool:
+        return self.grants.open(path, write) or bool(self._passed(path, write) and not self.grants.denied(path))
+
+    def root_of(self, path: str) -> str:
+        return self.grants.root_of(path) or self._passed(path, False)

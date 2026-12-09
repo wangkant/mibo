@@ -9,6 +9,7 @@ import json
 import os
 import socket
 from asyncio import proactor_events
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,8 @@ from mibo import today as _today
 from mibo import transport as _transport
 from mibo.shell import run as _shell_run
 from mibo.shell import scratch as _scratch
+from mibo.shell.office import design as _office_design
+from mibo.shell.office import look as _look
 
 SUITE = Path(__file__).resolve().parent
 # The shared harness's fixtures (model, app, turn) for every folder.
@@ -130,6 +133,11 @@ def _loopback_only(monkeypatch: pytest.MonkeyPatch):
             refuse(host)
         return real_lookup(host, *rest, **named)
 
+    # A proxy on this computer (a local Clash or Mihomo, set in the environment or Windows' settings) is loopback
+    # too, and would carry a request past it: none is used. A "no" entry also keeps urllib off the registry's proxy.
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("NO_PROXY", "*")
     monkeypatch.setattr(socket.socket, "connect", guard(socket.socket.connect))
     monkeypatch.setattr(socket.socket, "connect_ex", guard(socket.socket.connect_ex))
     monkeypatch.setattr(socket, "getaddrinfo", lookup)
@@ -165,6 +173,15 @@ def _no_real_guards(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MIBO_GUARD_PLACES", "")
 
 
+@pytest.fixture(autouse=True)
+def _no_pictures_of_documents(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test starts the installed browser to draw a deck or a document it made (shell/office/look.py); the browser
+    tests of those pictures put the drawing back."""
+    async def none(home, path) -> list:
+        return []
+    monkeypatch.setattr(_look, "pictures", none)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _scratch_in_the_runs_folder(tmp_path_factory):
     """The chats' scratch folders (shell/scratch.py) are made in the run's own temporary folder, which pytest clears,
@@ -182,6 +199,15 @@ def _no_credential_store(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(keyring, "get_password", lambda service, name: held.get((service, name)))
     monkeypatch.setattr(keyring, "set_password", lambda service, name, value: held.__setitem__((service, name), value))
     monkeypatch.setattr(keyring, "delete_password", lambda service, name: held.pop((service, name)))
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _documents_on_a4() -> Iterator[None]:
+    """Documents on A4 whatever the paper of the region the suite runs in, so a document made once for a whole
+    module is the same as one made in a test."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(_office_design, "regional_paper", lambda: "a4")
+        yield
 
 
 @pytest.fixture(autouse=True)

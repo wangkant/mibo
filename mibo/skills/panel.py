@@ -27,7 +27,8 @@ ORIGINS = ("folder", "zip")
 # Settings › Skills › Built in: the built-in skills in three groups, in this order.
 GROUPS = (
     ("research", ("research-brief", "trip-plan")),
-    ("documents", ("translate-document", "meeting-minutes", "study-notes", "draft-in-their-voice", "invoices-to-sheet")),
+    ("documents", ("powerpoint-deck", "word-document", "excel-workbook", "translate-document", "meeting-minutes",
+                   "study-notes", "draft-in-their-voice", "invoices-to-sheet")),
     ("files", ("organize-files", "free-up-disk-space", "fill-web-form")),
 )
 GROUP = {name: group for group, names in GROUPS for name in names}

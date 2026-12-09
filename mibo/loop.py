@@ -37,6 +37,7 @@ from . import (
 from .endpoints import model_problem
 from .llm import FROM_BUDGET, home_only, purpose
 from .shell import written as _written
+from .skills import tool as skill_tool
 from .storage import atomic_write_text
 from .textproc import _fence_search_results
 
@@ -341,6 +342,9 @@ class ChatLookups:
         # The files this turn's own write_file calls wrote, by the full path the app wrote them at: what a kept fact
         # may point to (memtool.py). The app's record of the call, never what a call returned.
         self.files: list[str] = []
+        # The skills whose instructions this turn's conversation holds whole (skills/tool.py MADE_WITH). A turn's
+        # history keeps its words alone (prompt.history_messages), so a turn starts with none.
+        self.loaded_skills: set[str] = set()
         # The site of the page in the app's browser the turn opened or acted in last (surface.py), said in the status
         # file while the turn runs, for the chat's box that brings that page to the front (browsechip.js); and the
         # step written last, which a change of it writes again.
@@ -440,9 +444,11 @@ class ChatLookups:
 
     def helper(self, name: str, *, reads_only: bool) -> ChatLookups:
         """The lookups of a helper this turn starts (subagent.py). Its own trace, tools, words and tally; this turn's
-        token, chat, activity entries, reviewer verdicts, material read, addresses given and files written, so a
-        question it asks is this turn's, a refusal it meets counts toward this turn's ceiling, and what it read
-        weighs on what this turn does after it. It is stopped with the turn, and has the turn's time left."""
+        token, chat, activity entries, reviewer verdicts, material read, addresses given and files written, so a question
+        it asks is this turn's, a refusal it meets counts toward this turn's ceiling, and what it read weighs on what
+        this turn does after it. Its skills loaded are its own, as a Claude Code subagent "doesn't see your
+        conversation history, the skills you've already invoked" (code.claude.com/docs/en/sub-agents). It is stopped
+        with the turn, and has the turn's time left."""
         child = _Helper(self)
         child.name, child.reads_only, child.system, child.lean = name, reads_only, self.system, self.lean
         child.turn, child.activity, child.verdicts = self.turn, self.activity, self.verdicts
@@ -556,9 +562,13 @@ class ToolLoop:
                           ratio, TOOL_PICTURES, lambda text: spill.save(today.runtime_of(self).parent, text),
                           helpers=subagent.NAME in offer.schemas)
 
+        brought: dict = {}
+
         async def fitted() -> bool:
             # The fit ladder: results held and cut (context.Fit), then the history compacted now (dm.py).
-            return fit(convo) or await self._fit_history(system, lookups.tools, convo, fit, lookups)
+            fits = fit(convo) or await self._fit_history(system, lookups.tools, convo, fit, lookups)
+            skill_tool.cut_out(convo, brought, fit.cut, lookups)
+            return fits
 
         async def refitted(e: openai.APIStatusError) -> bool:
             # Past the window: the request counted what the error states, or at least what the window left, the

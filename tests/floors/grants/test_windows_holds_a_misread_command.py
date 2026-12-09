@@ -2,8 +2,9 @@
 not reach past it. The tests tell run() the wrong tier on purpose: a command passed as only reading that deletes,
 overwrites, renames, makes a file or writes the registry is refused by Windows and the files are as they were; no
 tier reads, lists or changes the app's home (its skills' folder stays readable); a child program is held as its
-parent; nothing leaves the job, and what a command started ends with it unless it opened a program; the commands
-the app really runs still work in their tier; and a command whose limits cannot be set up is not run."""
+parent; nothing leaves the job, and what a command started ends with it unless it opened a program; a stray is this
+copy's process outside its jobs, never another copy's; the commands the app really runs still work in their tier;
+and a command whose limits cannot be set up is not run."""
 from __future__ import annotations
 
 import json
@@ -131,6 +132,36 @@ def test_what_a_command_started_ends_with_it_unless_it_opened_a_program(laid_out
     while not (folder / "opened.txt").exists() and time.monotonic() < deadline:
         time.sleep(0.2)
     assert (folder / "opened.txt").exists() and not (folder / "changed.txt").exists()
+
+
+def test_a_stray_is_this_copys_process_outside_its_jobs_and_never_another_copys(laid_out, monkeypatch):
+    # What WMI starts is in no job on some builds and in the WMI host's own on others: both are a job this copy does
+    # not hold. Another copy's command carries that copy's SID.
+    folder, _ = laid_out
+    env = {k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP", "USERPROFILE")}
+    sleep = os.path.join(env["SystemRoot"], "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+
+    def outside_this_copys_jobs():
+        process, job = confine.start(f'"{sleep}" -NoProfile -Command Start-Sleep 30', str(folder), env, "change")
+        with confine._JOBS_LOCK:
+            confine._JOBS.discard(job)
+        return process, job
+
+    mine = outside_this_copys_jobs()
+    with monkeypatch.context() as m:
+        m.setattr(confine, "COPY_SID", "S-1-9-1-1-2-3-4")
+        other = outside_this_copys_jobs()
+    try:
+        assert confine.strays() >= 1
+        mine[0].wait()
+        assert other[0].poll() is None
+    finally:
+        for process, job in (mine, other):
+            job.end()
+            process.wait()
+            job.close()
+            for pipe in (process.stdin, process.stdout, process.stderr):
+                pipe.close()
 
 
 # What the app's built-in skills and its layers' tests run, by tier, and a word of what each prints.

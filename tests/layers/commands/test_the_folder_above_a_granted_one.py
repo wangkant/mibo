@@ -4,18 +4,29 @@ and the person is asked for it (panel.judged). Before, it could never be asked f
 there stopped."""
 from __future__ import annotations
 
+import pytest
+from harness.folders import Profile
 from harness.model import call, say
 
+from mibo.shell import posixplaces
 from mibo.shell.grants import Grants
 
 
-def test_the_folder_above_a_granted_one_is_pointed_back_once_and_then_asked_for(app, turn, tmp_path):
+@pytest.fixture
+def closed(tmp_path, monkeypatch):
+    """tmp_path outside every place open with no grant: the profile beside it, its drive Windows' own, no temporary
+    folder open elsewhere."""
+    Profile(tmp_path / "profile", monkeypatch)
+    monkeypatch.setenv("SystemDrive", tmp_path.drive)
+    monkeypatch.setattr(posixplaces, "TEMPS", ())
+    monkeypatch.delenv("TMPDIR", raising=False)
+
+
+def test_the_folder_above_a_granted_one_is_pointed_back_once_and_then_asked_for(app, turn, tmp_path, closed):
     place = tmp_path / "work"
     (place / "docs").mkdir(parents=True)
-    grants = Grants(app.home / "runtime" / "desktop", app.home)
-    # The folder above is one they took back in Settings, so a step there needs their yes; docs they granted.
-    grants.remove(str(place))
-    assert grants.add(str(place / "docs")) == ""
+    # The folder above is open to no step without their yes; docs they granted.
+    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place / "docs")) == ""
 
     def write():
         return call("write_file", path="out.txt", content="x\n", folder=str(place))

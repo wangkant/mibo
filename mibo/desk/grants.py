@@ -3,20 +3,23 @@
 Whether it operates programs at all is the one acting mode (acting.py). Any
 program that is not on the never list below is used for a task the person asked
 for in chat with no card to grant it, and what it does there goes through the
-gate (gate.py) and the reviewer. A grant kept here (from earlier, listed in
-Settings, revocable) only sets a program's tier. A grant names the program by
+gate (gate.py) and the reviewer. A row kept for a program (listed, changed and
+deleted in Settings) sets its tier; Ask every time asks before each of its acts
+that the reviewer would judge, and Never allow keeps it from being operated.
+A row names the program by
 what cannot be faked by a window title or a look-alike name: for an app from a
 package, its package family (name and publisher hash, under WindowsApps, which
 only the system writes) and executable name; otherwise the executable's full
 path, the name on its signature when it is signed, and for an unsigned program
 outside the folders only an administrator can write, the file's hash.
 
-Some programs are never operated, whatever was granted: password managers and
+Some programs are never operated, whatever a row says: password managers and
 credential dialogs, security and system settings, installers and elevation,
 the registry, shells and terminals, other agents and this app itself, banking
 and payment programs, anything running as administrator, and the taskbar,
-desktop, Start and Run box that share File Explorer's process; and any whose
-name holds a word the person added to their own list (`blocked`).
+desktop, Start and Run box that share File Explorer's process; and any a
+Never allow row of the person's names, by the program or by a word of its name
+(`blocked_by`). The rows are the one rule table's (rules.py).
 
 A granted program has a tier, as Claude's computer use gives one: full; click
 (it presses but types nothing: an IDE, whose terminal pane runs what is typed);
@@ -35,9 +38,11 @@ import threading
 import time
 from pathlib import Path
 
+from ..rules import DESK, Rules, program_holds, strongest
 from . import win32
 
-DESK_FILE = "desk.json"
+# Where earlier versions kept the grants and the never words, read once into the rule table (rules.py).
+DESK_FILE = DESK
 LOG_FILE = "desk-log.jsonl"
 LOG_KEPT = 2000
 
@@ -186,34 +191,35 @@ def key_of(program: dict) -> str:
 
 
 class Grants:
-    """The kept grants (a program's tier), the person's never list and the log, in the desktop folder."""
+    """The person's rows for programs' windows in the one rule table (rules.py), and the log, in the desktop folder.
+    A row names a program by `key_of` (kept with its signer or hash, which must still match) or by a word in its name
+    or file name; Never allow keeps it from being operated, Ask every time asks before each act of it that goes
+    further than the window, and Always allow lets it be operated at its tier, each act still judged by the gate and
+    the reviewer as before."""
 
     def __init__(self, desktop: Path):
         self.desktop = Path(desktop)
-        self.path = self.desktop / DESK_FILE
         self.log_path = self.desktop / LOG_FILE
         self.lock = threading.Lock()
+        self.table = Rules(self.desktop)
 
-    def _read(self) -> dict:
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {"grants": []}
-        return data if isinstance(data, dict) else {"grants": []}
-
-    def _write(self, data: dict) -> None:
-        from ..storage import atomic_write_text
-        atomic_write_text(self.path, json.dumps(data, ensure_ascii=False, indent=1))
+    def _kept(self, row: dict) -> bool:
+        """An Always allow row of one program by `key_of`, outside any folder: the one that sets its tier."""
+        return (row["kind"] == "program" and row["decision"] == "allow" and row["match"] in ("path", "package")
+                and not row.get("within"))
 
     def all(self) -> list[dict]:
-        return [g for g in self._read().get("grants") or [] if isinstance(g, dict) and g.get("key")]
+        """The kept programs: {id, key, name, exe, signer, hash, tier, since}."""
+        return [{"id": row["id"], "key": row["key"], "name": row.get("shown", ""), "exe": row.get("exe", ""),
+                 **{k: row[k] for k in ("signer", "hash", "tier", "since") if row.get(k)}}
+                for row in self.table.rows("program") if self._kept(row)]
 
     def find(self, program: dict) -> dict | None:
-        """The stored grant this running program matches, or None; a signature or a hash that no longer
-        matches is no grant."""
+        """The stored row this running program matches, or None; a signature or a hash that no longer matches is no
+        row."""
         key = key_of(program)
         for g in self.all():
-            if g["key"] != key:
+            if g["key"].lower() != key.lower():
                 continue
             if g.get("signer") and g["signer"] != program.get("signer"):
                 return None
@@ -223,52 +229,62 @@ class Grants:
         return None
 
     def tier(self, program: dict) -> str:
-        """The tier of a running program: its stored grant's, else the default for its executable."""
+        """The tier of a running program: its stored row's, else the default for its executable."""
         found = self.find(program)
         return found.get("tier") if found and found.get("tier") in TIERS else default_tier(program.get("exe", ""))
 
     def narrowed(self, key: str) -> bool:
-        """Whether the kept grant `key` holds its program below its default tier, so taking it back lets it do more."""
+        """Whether the kept row `key` holds its program below its default tier, so taking it back lets it do more."""
         row = next((g for g in self.all() if g["key"] == key), None)
         return bool(row) and row.get("tier") in TIERS and (
             TIERS.index(row["tier"]) > TIERS.index(default_tier(row.get("exe", ""))))
 
     def set_tier(self, key: str, tier: str) -> None:
-        with self.lock:
-            data = self._read()
-            data["grants"] = [{**g, "tier": tier} if g["key"] == key else g for g in self.all()]
-            self._write(data)
+        def change(rows: list[dict]) -> None:
+            for i, row in enumerate(rows):
+                if self._kept(row) and row["key"] == key:
+                    rows[i] = {**row, "tier": tier}
+        self.table.change(change)
         self.log({"do": "tier", "line": f"{key}: {tier}"})
 
     def blocked(self) -> list[str]:
-        return [w for w in self._read().get("block") or [] if isinstance(w, str) and w.strip()]
+        """The person's own never words."""
+        return [row["key"] for row in self.table.rows("program") if row["match"] == "name" and row["decision"] == "deny"]
 
     def block(self, word: str, on: bool) -> list[str]:
         """The person's own never list: a word that, in a program's name or file name, keeps it from being
         operated."""
         word = " ".join(word.split())[:60]
-        with self.lock:
-            data = self._read()
-            data["block"] = [w for w in self.blocked() if w.lower() != word.lower()] + ([word] if on and word else [])
-            self._write(data)
+        if on and word:
+            self.table.put({"kind": "program", "match": "name", "key": word, "decision": "deny", "by": "settings"})
+        else:
+            self.table.drop(lambda row: row["kind"] == "program" and row["match"] == "name"
+                            and row["key"].lower() == word.lower())
         self.log({"do": "block" if on else "unblock", "line": word})
-        return data["block"]
+        return self.blocked()
+
+    def decision(self, program: dict) -> tuple[str, str]:
+        """What the rows say of this program, deny beats ask beats allow, and the row's word or key that says it:
+        ("deny" | "ask" | "allow" | "", what)."""
+        exe = program.get("exe", "")
+        key = key_of(program) if exe else ""
+        names = tuple(str(program.get(k) or "") for k in ("name", "product"))
+        found = [row for row in self.table.rows("program")
+                 if not row.get("within") and program_holds(row, exe, names, key)]
+        said = strongest(row["decision"] for row in found)
+        return said, next((row["key"] for row in found if row["decision"] == said), "")
 
     def blocked_by(self, program: dict) -> str:
-        """The word of the person's own list this program's name or file name holds, or ""."""
-        said = " ".join(str(program.get(k) or "") for k in ("name", "product")) + " " + Path(program.get("exe", "")).name
-        return next((w for w in self.blocked() if w.lower() in said.lower()), "")
+        """The word or key of a Never allow row this program matches, or ""."""
+        said, what = self.decision(program)
+        return what if said == "deny" else ""
 
     def revoke(self, key: str) -> bool:
-        with self.lock:
-            data = self._read()
-            kept = [g for g in self.all() if g["key"] != key]
-            gone = len(kept) != len(data.get("grants") or [])
-            data["grants"] = kept
-            self._write(data)
+        """A kept program taken back; its Never allow and Ask every time rows are the rule table's to delete."""
+        gone = self.table.drop(lambda row: self._kept(row) and row["key"] == key)
         if gone:
             self.log({"do": "revoke", "line": key})
-        return gone
+        return bool(gone)
 
     def log(self, entry: dict) -> None:
         """One line of what was done: when, in which program and window, what, and how it went."""

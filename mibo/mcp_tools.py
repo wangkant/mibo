@@ -9,10 +9,11 @@ never shown again, never sent to the model, never passed to another server.
 A `${NAME}` the app does not hold is asked for in Settings, never read from
 the app's own settings.
 
-The person's choices per tool (auto, always, never), per server for its tools
-that write or delete (auto or never), the local programs allowed to start, and
-where each kept value and sign-in may go live in
-`<home>/runtime/desktop/mcp-grants.json`, which stays on this computer. A value
+The person's choices per tool (auto, always, ask, never) and per server for its
+tools that write or delete (auto, ask or never) are connector rows of the one
+rule table (rules.py); the local programs allowed to start, and where each kept
+value and sign-in may go, live in `<home>/runtime/desktop/mcp-grants.json`.
+Both stay on this computer. A value
 is bound to the server it was given for and that server's destination then: a
 remote server's origin (RFC 6454), a local one's start key. It reaches no other
 server, and when its own server's file names another destination it waits to
@@ -44,6 +45,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .mcp_floor import asks_each_time, group_of, hard
+from .rules import Rules, strongest
 from .storage import atomic_write_text
 from .textproc import scrub_third_party_text
 
@@ -68,9 +70,12 @@ DESCRIPTION_CHARS = 1000
 SCHEMA_CHARS = 20_000
 LOG_KEPT = 500
 # auto: a tool in the read group (group_of) runs; any other, the reviewer (review.py) looks first and the chat asks
-# only where it does not pass. always; never.
-AUTO, ALWAYS, NEVER = "auto", "always", "never"
-MODES = (AUTO, ALWAYS, NEVER)
+# only where it does not pass. always; ask (every call asked, no reviewer: Claude's connectors' "Needs approval"); never.
+AUTO, ALWAYS, ASK, NEVER = "auto", "always", "ask", "never"
+MODES = (AUTO, ALWAYS, ASK, NEVER)
+# A mode as a connector row's decision in the rule table (rules.py), and back.
+DECISION_OF = {ALWAYS: "allow", ASK: "ask", NEVER: "deny"}
+MODE_OF = {decision: mode for mode, decision in DECISION_OF.items()}
 
 
 class ToolsError(ValueError):
@@ -526,18 +531,21 @@ def clean_tools(raw: list) -> list[dict]:
 # --------------------------------------------------------------- grants --
 
 class Grants:
-    """The person's choices, in the desktop folder: per tool, per server for its tools that write or delete (Claude's
-    connectors set that group at once the same way), local programs allowed to start, and the server and destination
-    each kept value and sign-in was given for. A tool's own choice comes before its group's. A tool its provider
-    marks destructive, or one that pays, deletes or changes an account or access (`hard`), is never always allowed."""
+    """The person's choices. Per tool, and per server for its tools that write or delete (Claude's connectors set that
+    group at once the same way), they are connector rows of the one rule table (rules.py): Always allow, Ask every
+    time, Never allow, deny beating ask beating allow, so a group's Never holds over a tool's Always. The local
+    programs allowed to start, and the server and destination each kept value and sign-in was given for, stay in the
+    desktop folder's mcp-grants.json. A tool its provider marks destructive, or one that pays, deletes or changes an
+    account or access (`hard`), is never always allowed."""
 
     def __init__(self, home: Path):
         self.path = desktop_dir(home) / GRANTS_FILE
         self.lock = threading.Lock()
+        self.table = Rules(desktop_dir(home))
 
     def read(self) -> dict:
         data = _read(self.path)
-        for key in ("tools", "start", "groups", "bound"):
+        for key in ("start", "bound"):
             if not isinstance(data.get(key), dict):
                 data[key] = {}
         return data
@@ -549,37 +557,50 @@ class Grants:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             atomic_write_text(self.path, json.dumps(data, ensure_ascii=False, indent=1))
 
+    def _rows(self, server: str) -> list[dict]:
+        return [row for row in self.table.rows("connector") if row["key"] == server]
+
     def mode(self, server: str, tool: dict) -> tuple[str, bool]:
-        """(auto, always or never, and whether an "always" was given to a tool that has changed since)."""
-        data = self.read()
-        row = data["tools"].get(f"{server}/{tool['name']}")
-        if isinstance(row, dict) and row.get("mode") in (ALWAYS, NEVER):
-            if row["mode"] == ALWAYS and (row.get("fp") != tool["fp"] or asks_each_time(tool)):
-                return AUTO, row.get("fp") != tool["fp"]
-            return row["mode"], False
-        return (self.group(server) if group_of(tool) == "write" else AUTO), False
+        """(auto, always, ask or never, and whether an "always" was given to a tool that has changed since): the tool's
+        own row and, for a tool that writes or deletes, its server's group row, the one that holds winning."""
+        rows = self._rows(server)
+        own = next((row for row in rows if row.get("tool") == tool["name"]), None)
+        said, changed = [], False
+        if own is not None:
+            if own["decision"] == "allow" and (own.get("fp") != tool["fp"] or asks_each_time(tool)):
+                changed = own.get("fp") != tool["fp"]
+            else:
+                said.append(own["decision"])
+        if group_of(tool) == "write":
+            said += [row["decision"] for row in rows if row.get("group") == "write"]
+        return MODE_OF.get(strongest(said), AUTO), changed
 
     def set_mode(self, server: str, tool: dict, mode: str) -> None:
-        def change(data: dict) -> None:
-            key = f"{server}/{tool['name']}"
-            if mode == AUTO:
-                data["tools"].pop(key, None)
-            else:
-                data["tools"][key] = {"mode": mode, "fp": tool["fp"], "at": time.time()}
-        self._change(change)
+        self.table.replace(lambda row: row["kind"] == "connector" and row["key"] == server
+                           and row.get("tool") == tool["name"],
+                           {"kind": "connector", "key": server, "tool": tool["name"], "fp": tool["fp"],
+                            "decision": DECISION_OF[mode], "by": "settings"} if mode != AUTO else None)
 
     def group(self, server: str) -> str:
-        """The mode of the server's tools that write or delete: auto or never, never always."""
-        return NEVER if (self.read()["groups"].get(server) or {}).get("write") == NEVER else AUTO
+        """The mode of the server's tools that write or delete: auto, ask or never, never always."""
+        return MODE_OF.get(strongest(row["decision"] for row in self._rows(server) if row.get("group") == "write"),
+                           AUTO)
+
+    def _group_rows(self, server: str, tools: list[dict]):
+        names = {tool["name"] for tool in tools if group_of(tool) == "write"}
+        return lambda row: row["kind"] == "connector" and row["key"] == server and (
+            row.get("group") == "write" or row.get("tool") in names)
+
+    def group_held(self, server: str, tools: list[dict]) -> list[str]:
+        """The decisions a new mode for the write group replaces: the group's and its tools' own."""
+        held = self._group_rows(server, tools)
+        return [row["decision"] for row in self.table.rows("connector") if held(row)]
 
     def set_group(self, server: str, mode: str, tools: list[dict]) -> None:
         """One mode for the server's tools that write or delete, set at once: their own choices give way to it."""
-        def change(data: dict) -> None:
-            data["groups"].setdefault(server, {})["write"] = mode
-            for tool in tools:
-                if group_of(tool) == "write":
-                    data["tools"].pop(f"{server}/{tool['name']}", None)
-        self._change(change)
+        self.table.replace(self._group_rows(server, tools), {
+            "kind": "connector", "key": server, "group": "write", "decision": DECISION_OF[mode], "by": "settings"}
+            if mode != AUTO else None)
 
     def started(self, server: str, spec: dict) -> bool:
         return self.read()["start"].get(server) == start_key(spec)
@@ -642,13 +663,11 @@ class Grants:
     def forget(self, server: str) -> None:
         def change(data: dict) -> None:
             data["start"].pop(server, None)
-            data["groups"].pop(server, None)
-            for key in [k for k in data["tools"] if k.startswith(server + "/")]:
-                data["tools"].pop(key)
             for row in data["bound"].values():
                 if isinstance(row, dict):
                     row.pop(server, None)
         self._change(change)
+        self.table.drop(lambda row: row["kind"] == "connector" and row["key"] == server)
 
     def log(self, entry: dict) -> None:
         path = self.path.with_name(LOG_FILE)

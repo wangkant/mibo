@@ -1065,7 +1065,7 @@
   "setup_about": {
     "version": "版本",
     "licences": "授權",
-    "licenceText": "Mibo 以 Apache 2.0 授權發布，其中改編自 MIT 授權專案的程式碼沿用原授權；角色立繪使用 CC BY-NC-SA 4.0 授權，不可商用。",
+    "licenceText": "Mibo 以 Apache 2.0 授權發布。改編自其他專案的程式碼及 Mibo 所含的軟體沿用各自的授權，授權條款隨 Mibo 一併提供；角色立繪使用 CC BY-NC-SA 4.0 授權，不可商用。",
     "licenceLink": "檢視授權說明",
     "updateTitle": "更新",
     "latest": "已是最新版本。",
@@ -1509,13 +1509,9 @@
     "modeAsk": "允許角色在本機執行操作？",
     "modeAskText": "開啟後，角色僅依你在對話中的要求執行操作。刪除、付款和變更帳號等操作每次都需要你確認，你可隨時停止。網頁、檔案和工具傳回的內容均不視為你的答覆。",
     "modeYes": "開啟",
-    "foldersFold_zero": "允許使用的資料夾",
-    "foldersFold_other": "允許使用的資料夾（{count}）",
     "allowFold_zero": "免確認規則",
     "allowFold_other": "免確認規則（{count}）",
     "neverFold": "一律禁止",
-    "tiersTitle": "先前一律允許的程式",
-    "tiersText": "以下程式依所設權限操作：僅檢視的程式只讀取視窗，僅點擊的程式不輸入文字。撤銷後依程式的預設權限處理。",
     "limitsText": "Windows 對 Mibo 執行的每條命令另加的限制，由你開啟的程式不受影響。標準：命令無法存取瀏覽器資料、密碼管理工具、錢包和聊天軟體的資料，也無法寫入登入時自動執行的位置；SSH 和雲端服務金鑰僅對需要連網的命令開放。強化：另外禁止不需要連網的命令存取網路，並禁止命令建立排定的工作，開啟時需經系統管理員核准。關閉：各位置的權限恢復原狀。",
     "limits": {
       "off": "關閉",
@@ -1527,8 +1523,6 @@
     "recordPrograms": "其他程式"
   },
   "setup_programs": {
-    "since": "允許於 {s}",
-    "revoke": "撤銷 {name}",
     "pictures": "看圖操作",
     "picturesAsk": "允許依視窗截圖操作？",
     "neverText": "無論授權如何，以下程式均不會被檢視或操作；系統標記為密碼的輸入框不會讀取或輸入：",
@@ -1609,22 +1603,12 @@
       "click": "僅點擊",
       "view": "僅檢視"
     },
-    "tierOf": "{name} 的權限",
-    "blockText": "名稱含有以下詞語的程式同樣不會被操作：",
-    "blockHint": "新增詞語，例如程式名稱",
-    "blockAdd": "新增",
-    "unblock": "移除 {word}"
+    "tierOf": "{name} 的權限"
   },
   "setup_shell": {
     "elevated": "Mibo 正以系統管理員身分執行，不會執行任何命令。請以一般權限重新開啟 Mibo。",
     "foldersText": "使用者資料夾和其他磁碟均可使用：角色可在其中檢視、新增、複製、重新命名和移動檔案，每輪的變更均可復原；刪除將在對話中確認。存放密碼、金鑰、瀏覽器資料或其他程式資料的位置，以及 Mibo 本身的資料夾，一律不讀取。變更會自動啟動內容的位置（啟動資料夾、程式或 Windows 的資料夾、PATH 中的資料夾、Git 掛鉤、屬性與子模組、pip 設定、虛擬環境的啟用指令碼、.vscode、命令列啟動檔案）時，每次均在對話中詢問。專案的工具檔案（package.json、Makefile、pyproject.toml）交由審核判斷，不會由自動編輯直接變更。下列設為僅檢視的資料夾只讀取；已收回的資料夾在使用前將在對話中詢問。",
-    "foldersNone": "尚無已授權的資料夾。",
-    "rulesTitle": "一律允許的程式",
-    "rulesText": "以下程式在對應資料夾中執行時不再詢問。連網傳送和安裝軟體不在此列，每次都需要確認。",
-    "ruleRemove": "撤銷 {name} 在「{folder}」中的一律允許",
     "pick": "選擇資料夾",
-    "readOnly": "僅檢視",
-    "sortToo": "允許整理",
     "hows": {
       "once": "本次允許",
       "chat": "本次對話內允許",
@@ -1637,9 +1621,6 @@
       "carried": "隨本次任務的確認執行",
       "scratch": "暫存區內執行"
     },
-    "addPlaceholder": "輸入資料夾路徑，例如 D:\\相片",
-    "add": "新增",
-    "remove": "撤銷 {name}",
     "neverText": "無論授權如何，以下命令均不會執行：",
     "logNone": "尚無命令記錄。",
     "command": "命令",
@@ -1698,9 +1679,21 @@
       "files": "檔案與網頁"
     },
     "builtins": {
+      "powerpoint-deck": {
+        "title": "簡報製作",
+        "description": "依主題設計 PowerPoint 簡報，含版面配置、圖表與演講者備忘稿，逐頁檢查後交付；亦可修改既有簡報。"
+      },
+      "word-document": {
+        "title": "Word 文件撰寫",
+        "description": "撰寫報告、計畫、通知或信函等 Word 文件，依讀者需求編排並使用 Word 內建樣式；亦可修改既有文件並保留其格式。"
+      },
+      "excel-workbook": {
+        "title": "Excel 活頁簿製作",
+        "description": "將數據、清單或記錄整理為 Excel 活頁簿，每個工作表一張表格，加總以公式計算；亦可修改既有活頁簿的儲存格。"
+      },
       "research-brief": {
         "title": "研究與比較",
-        "description": "檢索多方最新來源，撰寫簡報或比較若干選項；先給結論或建議，附上來源與日期，不代為購買。"
+        "description": "檢索多方最新來源，撰寫摘要或比較若干選項；先給結論或建議，附上來源與日期，不代為購買。"
       },
       "trip-plan": {
         "title": "行程規劃",
@@ -2216,5 +2209,55 @@
   },
   "netguard": {
     "command": "設定或移除強化限制，需要系統管理員權限（Windows）"
+  },
+  "setup_rules": {
+    "fold_zero": "權限規則",
+    "fold_other": "權限規則（{count}）",
+    "text": "每條規則為「一律允許」「每次詢問」或「永不允許」。規則重疊時，「永不允許」優先於「每次詢問」，「每次詢問」優先於「一律允許」。無論規則如何設定，付款、永久刪除、帳號、密碼、驗證碼和付款資訊每次均需確認，對進出網際網路內容的檢查始終保留。",
+    "none": "尚無規則。",
+    "kinds": {
+      "folder": "資料夾",
+      "program": "程式",
+      "site": "網站",
+      "connector": "連接器",
+      "said": "你的原話"
+    },
+    "decisions": {
+      "allow": "一律允許",
+      "ask": "每次詢問",
+      "deny": "永不允許"
+    },
+    "folderAllow": {
+      "change": "一律允許，可整理",
+      "read": "一律允許，僅檢視"
+    },
+    "own": "個人資料夾",
+    "tool": "{server} · {tool}",
+    "writeTools": "{server} · 寫入或刪除類工具",
+    "word": "名稱含「{word}」的程式",
+    "within": "位於 {folder}",
+    "saidTitle": "你的原話",
+    "add": "新增",
+    "addKind": "規則類型",
+    "addDecision": "規則",
+    "decisionOf": "{name} 的規則",
+    "remove": "刪除規則：{name}",
+    "placeholders": {
+      "folder": "資料夾位址，例如 D:\\相片",
+      "site": "網站，例如 example.com",
+      "program": "程式名稱中的詞，或其 .exe 的完整路徑"
+    },
+    "errors": {
+      "generic": "無法變更此規則。",
+      "rules_invalid": "無法以此方式設定該規則。",
+      "rules_gone": "該規則已不存在。",
+      "local_only": "放寬 Mibo 權限的規則僅可在應用程式視窗中設定。",
+      "site_invalid": "此位址不是有效的網站。",
+      "program_invalid": "請輸入程式名稱中的詞，或其 .exe 的完整路徑。",
+      "program_allow": "程式僅可透過變更該程式的規則設為一律允許，不能依名稱中的詞設定；此處可設為每次詢問或永不允許。"
+    },
+    "refused": "你的規則不允許此操作。",
+    "asked": "依照你的規則，執行此程式前每次均需確認。",
+    "never": "你的規則不允許「{what}」"
   }
 }

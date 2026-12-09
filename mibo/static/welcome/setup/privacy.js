@@ -2,16 +2,15 @@
 // Settings › Privacy & security (page key "privacy"): what the character may do on this computer, then what it may
 // read and keep.
 // - Permissions: the one acting mode (/api/shell {mode}: off, read only, automatic review, acting.py) with pictures of
-//   windows (/api/programs {pictures}, Windows), the folders it may use (/api/shell {add, read_only, remove}, /pick),
-//   what need not ask (the standing rules at /api/standing, the programs always allowed in a folder: {forget}), what
-//   is never done (the never lists, the person's own words that block a program and each kept program's tier:
-//   /api/programs {block, unblock, tier, revoke}), Windows' limits (/api/shell {limits}) and the record
-//   (/api/shell/log, /api/programs/log). Everything about an action is decided by the app (mibo/shell, mibo/desk,
+//   windows (/api/programs {pictures}, Windows), the one table of permission rules for folders, programs, sites and
+//   connectors with the person's own sentences (/api/rules, rulespage.py; /api/shell/pick; a program's tier at
+//   /api/programs {tier}), what is never done (the never lists), Windows' limits (/api/shell {limits}) and the
+//   record (/api/shell/log, /api/programs/log). Everything about an action is decided by the app (mibo/shell, mibo/desk,
 //   mibo/acting.py), not the model; raising what it may do is taken only from the app window's own page.
 // - Privacy: whether the character notices what is in front (/api/remarks/settings), whether it says fewer lines of
 //   its own, and the programs it never looks at; what the app's own browser read (/api/browser {shared}, its history
 //   at /api/browser/history, cleared by a time range at /api/browser/clear), the site permissions decided there
-//   (/api/browser/permissions), per site what it may do there (/api/browser/sites, /api/browser/allowed), and the web
+//   (/api/browser/permissions), per site its feed and what was learned of it (/api/browser/sites), and the web
 //   search service whose key the person brings (/api/search: panels/search.py).
 (() => {
   // As many programs as the server keeps.
@@ -21,6 +20,8 @@
     brave: { name: "Brave Search", keys: "https://api-dashboard.search.brave.com/app/keys" },
     tavily: { name: "Tavily", keys: "https://app.tavily.com/home" },
   };
+  // The kinds of rule the table adds (rulespage.ADDED): connectors' come from their page, sentences from the chat.
+  const ADDED = ["folder", "site", "program"];
   // The acting modes (acting.MODES) and Windows' limits (shell/panel.py LIMITS), weakest first.
   const MODES = ["off", "read", "auto"];
   const LIMITS = ["off", "standard", "strong"];
@@ -32,6 +33,9 @@
     const t = kit.words("setup_privacy");
     const sh = kit.words("setup_shell");
     const pr = kit.words("setup_programs");
+    const r = kit.words("setup_rules");
+    // A rule's errors, a folder's among them (setup_shell's).
+    const ruleWords = { errors: { ...sh.errors, ...r.errors } };
     const ctx = kit.ctx;
     const zh = kit.lang === "zh";
     const act = { view: null, desk: null, asked: 0 };
@@ -40,13 +44,13 @@
     const history = { next: null, day: "", turn: 0 };
     const places = {};
     const permits = {};
-    const standing = {};
+    const rules = {};
     // The service in use (null until read), the one chosen for a new key, and whether a change is under way.
     const search = { now: null, api: "brave", posting: false };
     const node = kit.section("privacy");
     const acting = kit.card(t.actTitle);
     acting.classList.add("setup-options");
-    acting.append(buildMode(), buildPictures(), buildFolders(), buildAllowed(), buildNever(), buildLimits(), buildRecord());
+    acting.append(buildMode(), buildPictures(), buildRules(), buildNever(), buildLimits(), buildRecord());
     const privacy = kit.card(t.privacyTitle);
     privacy.classList.add("setup-options");
     privacy.append(buildRemarks(), buildFewer(), ...buildBrowsing(), buildPermits(), buildSites(), buildSearch());
@@ -101,35 +105,165 @@
       await deskChange({ pictures: on }, act.modeError);
     }
 
-    // ---- The folders it may use: each to view only or to sort too, taken back with its cross; added by path, or
-    // with the system's folder dialog in the app window.
-    function buildFolders() {
-      const fold = kit.fold(paI18n.t("setup_privacy.foldersFold", { count: 0 }));
-      kit.item("folders", fold.node);
+    // ---- Permission rules: one table of the folders, programs, sites and connectors the character may use, each
+    // Always allow, Ask every time or Never allow, as Windows sets an agent's access to the known folders
+    // (support.microsoft.com/en-us/windows/ai/ai-features/experimental-agentic-features) and Claude a connector's
+    // tools; where rows overlap, Never allow wins over Ask every time and that over Always allow, as Claude Code reads
+    // its permission rules (code.claude.com/docs/en/permissions). The person's own sentences for steps that need not
+    // ask are in it too (`standing`), read by the automatic review. Listed, changed and deleted at /api/rules (a change
+    // that lets it do more only from the app window's own page); a folder is also added with the system's folder
+    // dialog (/api/shell/pick). A kept program's tier is changed at /api/programs.
+    function buildRules() {
+      const fold = kit.fold(paI18n.t("setup_rules.fold", { count: 0 }));
+      kit.item("rules", fold.node);
       const list = el("div", "setup-shell-list");
+      const said = el("div", "setup-allow-rules");
+      kit.item("standing", said);
+      const saidList = el("div", "setup-shell-list");
+      said.append(el("p", "setup-option-name", r.saidTitle), el("p", "setup-help", t.standingText), saidList);
+      const kind = el("select", "setup-input setup-select setup-input-sm");
+      kind.setAttribute("aria-label", r.addKind);
+      for (const value of ADDED) kind.append(new Option(r.kinds[value], value));
       const input = kit.input();
-      input.placeholder = sh.addPlaceholder;
-      input.setAttribute("aria-label", sh.addPlaceholder);
-      const add = kit.button("setup-button-secondary setup-button-sm", sh.add, () => addFolder(input.value));
-      input.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" && !event.isComposing) addFolder(input.value);
-      });
-      const addRow = el("div", "setup-shell-add");
-      addRow.append(input, add);
+      const decision = el("select", "setup-input setup-select setup-input-sm");
+      decision.setAttribute("aria-label", r.addDecision);
       const error = kit.errorLine();
-      // In the app window: the system's own folder dialog (pywebview), and the folder picked is granted.
-      if (ctx.told) addRow.prepend(kit.button("setup-button-secondary setup-button-sm", sh.pick, () => shellChange(null, error, "shell/pick")));
-      fold.body.append(el("p", "setup-help", sh.foldersText), list, addRow, error);
-      Object.assign(act, { folders: fold, folderList: list, folderInput: input, folderError: error });
+      const add = kit.button("setup-button-secondary setup-button-sm", r.add, addRule);
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.isComposing) addRule();
+      });
+      kind.addEventListener("change", fillAdd);
+      const addRow = el("div", "setup-shell-add");
+      addRow.append(kind, input, decision, add);
+      // In the app window: the system's own folder dialog (pywebview), and the folder picked is allowed.
+      if (ctx.told) addRow.append(kit.button("setup-button-secondary setup-button-sm", sh.pick, pickFolder));
+      fold.body.append(el("p", "setup-help", r.text), el("p", "setup-help", sh.foldersText), list, said, addRow, error);
+      Object.assign(rules, { fold, list, saidList, kind, input, decision, add, error, rows: [] });
+      fillAdd();
       return fold.node;
     }
 
-    function addFolder(text) {
-      if (text.trim()) shellChange({ add: text.trim() }, act.folderError);
+    // The decisions a row may take: a folder's Always allow to view only or to sort too; a program named by a word
+    // and a connector tool with nothing to hold its Always allow to are never always allowed here.
+    function choices(row) {
+      const allow = row.kind === "folder" ? [["allow:change", r.folderAllow.change], ["allow:read", r.folderAllow.read]]
+        : (row.kind === "program" && (row.id === undefined || row.match === "name"))
+          || (row.kind === "connector" && !(row.tool && row.fp)) ? [] : [["allow", r.decisions.allow]];
+      return [...allow, ["ask", r.decisions.ask], ["deny", r.decisions.deny]];
+    }
+
+    function chosen(row) {
+      return row.kind === "folder" && row.decision === "allow" ? `allow:${row.access || "change"}` : row.decision;
+    }
+
+    function sent(value) {
+      const [decision, access] = value.split(":");
+      return access ? { decision, access } : { decision };
+    }
+
+    function baseName(path) {
+      return path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
+    }
+
+    // A row's name and the line under it: what it names, and its kind.
+    function named(row) {
+      const kind = r.kinds[row.kind];
+      if (row.kind === "folder") return [baseName(row.key), [kind, row.key, row.own ? r.own : ""]];
+      if (row.kind === "site") return [row.key, [kind]];
+      if (row.kind === "connector") {
+        return [row.tool ? paI18n.t("setup_rules.tool", { server: row.key, tool: row.tool })
+          : paI18n.t("setup_rules.writeTools", { server: row.key }), [kind]];
+      }
+      if (row.match === "name") return [paI18n.t("setup_rules.word", { word: row.key }), [kind]];
+      return [row.shown || baseName(row.key),
+        [kind, row.within ? paI18n.t("setup_rules.within", { folder: row.within }) : "", row.exe || row.key]];
+    }
+
+    function ruleRow(row) {
+      const [name, line] = named(row);
+      const controls = el("div", "setup-programs-controls");
+      const pick = el("select", "setup-input setup-select setup-input-sm");
+      pick.setAttribute("aria-label", paI18n.t("setup_rules.decisionOf", { name }));
+      for (const [value, label] of choices(row)) pick.append(new Option(label, value));
+      pick.value = chosen(row);
+      pick.addEventListener("change", () => changeRules({
+        change: { ...(row.id === null ? { kind: row.kind, key: row.key } : { id: row.id }), ...sent(pick.value) } }));
+      controls.append(pick);
+      if (row.tier && DESK) {
+        // What a kept program may do in its windows: full, clicks only or look only.
+        const tier = el("select", "setup-input setup-select setup-input-sm");
+        for (const value of ["full", "click", "view"]) tier.append(new Option(pr.tiers[value], value));
+        tier.value = row.tier;
+        tier.setAttribute("aria-label", paI18n.t("setup_programs.tierOf", { name }));
+        tier.addEventListener("change", () => deskChange({ tier: { key: row.key, tier: tier.value } }, rules.error)
+          .then(loadRules));
+        controls.append(tier);
+      }
+      const words = line.filter(Boolean).join(" · ");
+      return listRow(name, words, [name, words].join("\n"), controls, paI18n.t("setup_rules.remove", { name }),
+        row.id === null ? null : () => changeRules({ remove: row.id }));
+    }
+
+    // A sentence of theirs, with its day and the app's question it followed (standing.asked_before).
+    function saidRow(row) {
+      return listRow(row.key,
+        [new Date(row.at * 1000).toLocaleDateString(paI18n.locale), ...(row.about || []).slice(-1)].join(" · "),
+        [row.key, ...(row.about || [])].join("\n"), null,
+        paI18n.t("setup_privacy.standingRemove", { text: row.key }), () => changeRules({ remove: row.id }));
+    }
+
+    function drawRules() {
+      const said = rules.rows.filter((row) => row.kind === "said");
+      const rows = rules.rows.filter((row) => row.kind !== "said");
+      // The person's own folders shown as default rows are no rules of theirs.
+      const count = rules.rows.filter((row) => row.id !== null).length;
+      rules.fold.summary.lastChild.textContent = paI18n.t("setup_rules.fold", { count });
+      rules.list.replaceChildren(...(rows.length ? rows.map(ruleRow) : [el("p", "setup-help", r.none)]));
+      rules.saidList.replaceChildren(...(said.length ? said.map(saidRow) : [el("p", "setup-help", t.standingNone)]));
+    }
+
+    function fillAdd() {
+      const kind = rules.kind.value;
+      rules.input.placeholder = r.placeholders[kind];
+      rules.input.setAttribute("aria-label", r.placeholders[kind]);
+      rules.decision.replaceChildren(...choices({ kind }).map(([value, label]) => new Option(label, value)));
+    }
+
+    async function addRule() {
+      const key = rules.input.value.trim();
+      if (!key || rules.add.disabled) return;
+      kit.busy(rules.add, true);
+      const done = await changeRules({ add: { kind: rules.kind.value, key, ...sent(rules.decision.value) } });
+      kit.busy(rules.add, false);
+      if (done) rules.input.value = "";
+    }
+
+    async function pickFolder() {
+      await shellChange(null, rules.error, "shell/pick");
+      loadRules();
+    }
+
+    // The rows as they stand, after `change` when it names one; whether it was taken.
+    async function changeRules(change) {
+      rules.error.hidden = true;
+      try {
+        rules.rows = (await ctx.api("rules", change)).rows;
+        drawRules();
+        return true;
+      } catch (error) {
+        // A choice that was not taken shows the rule as it stands again.
+        drawRules();
+        kit.failed(rules.error, error, ruleWords);
+        return false;
+      }
+    }
+
+    function loadRules() {
+      return changeRules();
     }
 
     // A row of a list: a name with its line under it (cut short, the whole in the tooltip), what is set for it, and
-    // its cross.
+    // its cross (none for a default row).
     function listRow(name, line, tip, control, label, remove) {
       const item = el("div", "setup-shell-row");
       const words = el("div", "setup-option-words");
@@ -137,84 +271,12 @@
       words.title = tip;
       const end = el("div", "setup-shell-row-end");
       if (control) end.append(control);
-      end.append(kit.iconButton("setup-word-off", "cross", label, remove));
+      if (remove) end.append(kit.iconButton("setup-word-off", "cross", label, remove));
       item.append(words, end);
       return item;
     }
 
-    function renderFolders() {
-      const { folders } = act.view;
-      act.folders.summary.lastChild.textContent = paI18n.t("setup_privacy.foldersFold", { count: folders.length });
-      if (!folders.length) return act.folderList.replaceChildren(el("p", "setup-help", sh.foldersNone));
-      act.folderList.replaceChildren(...folders.map((folder) => {
-        const name = zh ? folder.zh : folder.en;
-        // What it may do there: look only, or sort too ({add} grants with write, {read_only} sets it back).
-        const access = el("select", "setup-input setup-select setup-input-sm");
-        access.setAttribute("aria-label", name);
-        access.append(new Option(sh.readOnly, "read"), new Option(sh.sortToo, "sort"));
-        access.value = folder.read_only ? "read" : "sort";
-        access.addEventListener("change", () => shellChange(access.value === "read" ? { add: folder.path, read_only: true } : { add: folder.path }, act.folderError));
-        return listRow(name, folder.path, folder.path, access, paI18n.t("setup_shell.remove", { name }),
-          () => shellChange({ remove: folder.path }, act.folderError));
-      }));
-    }
-
-    // ---- What need not ask: the person's own rules said in the chat (/api/standing, added only there) and the
-    // programs always allowed in a folder from a question's 始终允许, in one list as Claude Code's /permissions lists
-    // every allow rule (code.claude.com/docs/en/permissions); each taken back with its cross.
-    function buildAllowed() {
-      const fold = kit.fold(paI18n.t("setup_privacy.allowFold", { count: 0 }));
-      kit.item("standing", fold.node);
-      const list = el("div", "setup-shell-list");
-      const rules = el("div", "setup-allow-rules");
-      const rulesList = el("div", "setup-shell-list");
-      rules.append(el("p", "setup-option-name", sh.rulesTitle), el("p", "setup-help", sh.rulesText), rulesList);
-      rules.hidden = true;
-      const error = kit.errorLine();
-      fold.body.append(el("p", "setup-help", t.standingText), list, rules, error);
-      Object.assign(standing, { fold, list, rules, rulesList, error, count: 0 });
-      return fold.node;
-    }
-
-    function countAllowed() {
-      const rules = act.view ? act.view.rules.length : 0;
-      standing.fold.summary.lastChild.textContent = paI18n.t("setup_privacy.allowFold", { count: standing.count + rules });
-    }
-
-    function renderStanding(rules) {
-      standing.count = rules.length;
-      countAllowed();
-      if (!rules.length) return standing.list.replaceChildren(el("p", "setup-help", t.standingNone));
-      // A rule said about "this" shows the app's question it followed beside its day (standing.asked_before).
-      standing.list.replaceChildren(...rules.map((rule) => listRow(rule.text,
-        [new Date(rule.at * 1000).toLocaleDateString(paI18n.locale), ...(rule.about || []).slice(-1)].join(" · "),
-        [rule.text, ...(rule.about || [])].join("\n"), null,
-        paI18n.t("setup_privacy.standingRemove", { text: rule.text }), () => changeStanding({ remove: rule.id }))));
-    }
-
-    // The rules as they stand, after taking one out when `change` names it.
-    async function changeStanding(change) {
-      standing.error.hidden = true;
-      try {
-        renderStanding((await ctx.api("standing", change)).rules);
-      } catch (error) {
-        kit.failed(standing.error, error, t);
-      }
-    }
-
-    function renderRules() {
-      const { rules } = act.view;
-      standing.rules.hidden = !rules.length;
-      countAllowed();
-      standing.rulesList.replaceChildren(...rules.map((rule) => {
-        const where = zh ? rule.zh : rule.en;
-        return listRow(rule.shown, where, rule.program, null, paI18n.t("setup_shell.ruleRemove", { name: rule.shown, folder: where }),
-          () => shellChange({ forget: { program: rule.program, folder: rule.folder } }, standing.error));
-      }));
-    }
-
-    // ---- Never: the commands never run and the programs never operated whatever was allowed, the person's own words
-    // that keep a program from being operated, and each program allowed always before with what it may do there.
+    // ---- Never: the commands never run and the programs never operated, whatever a rule says.
     function buildNever() {
       const fold = kit.fold(t.neverFold);
       kit.item("never", fold.node);
@@ -222,25 +284,9 @@
       const programs = el("div");
       programs.hidden = true;
       const named = el("ul", "setup-shell-never");
-      const blockList = el("div", "setup-options");
-      const blockInput = kit.input("setup-input-sm");
-      blockInput.placeholder = pr.blockHint;
-      blockInput.setAttribute("aria-label", pr.blockHint);
-      const blockError = kit.errorLine();
-      const blockAdd = kit.button("setup-button-secondary setup-button-sm", pr.blockAdd, () => {
-        const word = blockInput.value.trim();
-        if (word) deskChange({ block: word }, blockError).then((done) => { if (done) blockInput.value = ""; });
-      });
-      const adding = el("div", "setup-programs-controls");
-      adding.append(blockInput, blockAdd);
-      programs.append(el("p", "setup-help", pr.neverText), named, el("p", "setup-help", pr.blockText), blockList, adding, blockError);
-      const tiers = el("div");
-      tiers.hidden = true;
-      const tierList = el("div", "setup-options");
-      const tierError = kit.errorLine();
-      tiers.append(el("p", "setup-option-name", t.tiersTitle), el("p", "setup-help", t.tiersText), tierList, tierError);
-      fold.body.append(el("p", "setup-help", sh.neverText), commands, programs, tiers);
-      Object.assign(act, { commands, programs, named, blockList, blockError, tiers, tierList, tierError });
+      programs.append(el("p", "setup-help", pr.neverText), named);
+      fold.body.append(el("p", "setup-help", sh.neverText), commands, programs);
+      Object.assign(act, { commands, programs, named });
       return fold.node;
     }
 
@@ -248,25 +294,8 @@
       act.commands.replaceChildren(...act.view.never.map((row) => el("li", "", zh ? row.zh : row.en)));
       const desk = act.desk;
       act.programs.hidden = !desk;
-      act.tiers.hidden = !desk?.grants.length;
       if (!desk) return;
       act.named.replaceChildren(...desk.never.map((row) => el("li", "", zh ? row.zh : row.en)));
-      act.blockList.replaceChildren(...desk.block.map((word) => kit.optionRow(word, "",
-        kit.iconButton("setup-word-off", "cross", paI18n.t("setup_programs.unblock", { word }),
-          () => deskChange({ unblock: word }, act.blockError))).row));
-      act.tierList.replaceChildren(...desk.grants.map((row) => {
-        const controls = el("div", "setup-programs-controls");
-        const tier = el("select", "setup-input setup-select setup-input-sm");
-        for (const value of ["full", "click", "view"]) tier.append(new Option(pr.tiers[value], value));
-        tier.value = row.tier;
-        tier.setAttribute("aria-label", paI18n.t("setup_programs.tierOf", { name: row.name }));
-        tier.addEventListener("change", () => deskChange({ tier: { key: row.key, tier: tier.value } }, act.tierError));
-        controls.append(tier, kit.iconButton("setup-word-off", "cross", paI18n.t("setup_programs.revoke", { name: row.name }),
-          () => deskChange({ revoke: row.key }, act.tierError)));
-        const line = kit.optionRow(row.name, `${row.exe}${row.since ? ` · ${paI18n.t("setup_programs.since", { s: row.since })}` : ""}`, controls);
-        line.about.title = row.exe;
-        return line.row;
-      }));
     }
 
     // ---- Windows' limits on every command at one of three levels, after Codex's sandbox levels
@@ -409,8 +438,6 @@
         act.pictures.box.checked = desk.pictures.on;
         act.pictures.box.disabled = false;
       }
-      renderFolders();
-      renderRules();
       renderNever();
       renderLimits();
     }
@@ -440,7 +467,6 @@
         const view = await ctx.api(path, what ?? {});
         if (mine !== act.asked) return;
         act.view = view;
-        if (what?.add === act.folderInput.value.trim()) act.folderInput.value = "";
       } catch (error) {
         kit.failed(line, error, sh);
       }
@@ -802,14 +828,8 @@
       if (!rows.length) return places.list.replaceChildren(el("p", "setup-help", t.sitesNone));
       places.list.replaceChildren(...rows.map((row) => {
         const item = el("div", "setup-site");
+        // Acting there without asking is a row of the permission rules above; forgetting the site takes it too.
         item.append(el("p", "setup-option-name", row.site));
-        for (const { site, kind } of row.allowed) {
-          const what = t.allowedKind[kind] || kind;
-          const chip = el("span", "setup-word");
-          chip.append(el("span", "", what), kit.iconButton("setup-word-off", "cross", paI18n.t("setup_privacy.allowedOff", { what }),
-            () => changeSites("browser/allowed", { site, kind, on: false })));
-          item.append(chip);
-        }
         const id = `feed-${row.site.replace(/[^a-z0-9]/gi, "-")}`;
         const feed = kit.switchRow(id, t.feedTitle, row.feed.stopped ? `${t.feedWarn} ${t.feedStopped}` : t.feedWarn,
           async (node) => {
@@ -927,7 +947,7 @@
 
     function show() {
       loadAct();
-      changeStanding();
+      loadRules();
       if (act.record.node.open) loadRecord();
       loadRemarks();
       loadBrowsing().then(loadSites);
