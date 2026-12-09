@@ -2,10 +2,11 @@
 it runs under a change's limits, off the network, judged on its text. Its text reaching the network or building
 what it reads from pieces makes it a costly step, asked every time whatever the reviewer says; running what it
 fetched or decoded is never done. Everyday one-liners go to the reviewer with no question, and after the chat read
-outside material so does code run now, the reviewer told so and given a script's text (the owner, 2026-12-05:
-"自动审查应该可以判断的"); a file that runs later is then asked every time (test_writes_that_run_later.py). (2026-11-23 review of 0368fcc: python -c and node -e that read ~/.ssh and ~/.aws by names built
-from pieces and posted them out ran as programs with no limits after the reviewer's pass; python -c exec'd a page
-it downloaded.)
+outside material so does code run now, the reviewer told so and given a script's text (the owner, 2026-12-05: "the
+automatic review should be able to judge it"); a file that runs later is then asked every time
+(test_writes_that_run_later.py). (2026-11-23 review of 0368fcc: python -c and node -e that read ~/.ssh and ~/.aws by
+names built from pieces and posted them out ran as programs with no limits after the reviewer's pass; python -c
+exec'd a page it downloaded.)
 
 Nothing runs: the commands are read and judged, a script written in the turn is a file in a temp folder."""
 from __future__ import annotations

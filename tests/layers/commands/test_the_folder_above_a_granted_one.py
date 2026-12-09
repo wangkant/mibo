@@ -15,11 +15,12 @@ from mibo.shell.grants import Grants
 @pytest.fixture
 def closed(tmp_path, monkeypatch):
     """tmp_path outside every place open with no grant: the profile beside it, its drive Windows' own, no temporary
-    folder open elsewhere."""
+    folder open elsewhere, and on a Mac not counted as inside /private."""
     Profile(tmp_path / "profile", monkeypatch)
     monkeypatch.setenv("SystemDrive", tmp_path.drive)
     monkeypatch.setattr(posixplaces, "TEMPS", ())
     monkeypatch.delenv("TMPDIR", raising=False)
+    monkeypatch.setattr(posixplaces, "_SYSTEM_PLACES", tuple(p for p in posixplaces._SYSTEM_PLACES if p != "/private"))
 
 
 def test_the_folder_above_a_granted_one_is_pointed_back_once_and_then_asked_for(app, turn, tmp_path, closed):

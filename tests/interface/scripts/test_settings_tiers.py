@@ -7,12 +7,13 @@ import sys
 
 import pytest
 from harness.page import measured
+from harness.skips import WINDOWS_ONLY
 
 from mibo import i18n
 from mibo.rules import Rules
 
 pytestmark = [pytest.mark.browser,
-              pytest.mark.skipif(sys.platform != "win32", reason="other programs' windows are worked on Windows only")]
+              pytest.mark.skipif(sys.platform != "win32", reason=WINDOWS_ONLY)]
 
 # Each kept as an earlier version could keep it: the browser raised to full, the editor at its own, Paint lowered.
 KEPT = (("Google Chrome", "C:\\Browsers\\chrome.exe", "full"), ("Visual Studio Code", "C:\\Editors\\Code.exe", "click"),

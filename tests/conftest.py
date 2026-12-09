@@ -247,11 +247,12 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(item: pytest.Item):
     """With MIBO_REQUIRE_BROWSER=1 (CI), a browser test that skips fails instead, so coverage is not lost; but for
-    one that skips because the runner cannot draw a 3D model in time (harness.skips.CANNOT_DRAW)."""
-    from harness.skips import CANNOT_DRAW
+    one that skips because the runner cannot draw a 3D model in time or tests a part only Windows has
+    (harness.skips)."""
+    from harness.skips import CANNOT_DRAW, WINDOWS_ONLY
     report = yield
     if (report.skipped and item.get_closest_marker("browser") and os.environ.get("MIBO_REQUIRE_BROWSER") == "1"
-            and not str(report.longrepr[2]).removeprefix("Skipped: ").startswith(CANNOT_DRAW)):
+            and not str(report.longrepr[2]).removeprefix("Skipped: ").startswith((CANNOT_DRAW, WINDOWS_ONLY))):
         # A skip's report is (file, line, reason).
         report.outcome = "failed"
         report.longrepr = f"MIBO_REQUIRE_BROWSER=1, and this test skipped: {report.longrepr[2]}"

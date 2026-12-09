@@ -7,9 +7,10 @@ import sys
 
 import pytest
 from harness.page import measured
+from harness.skips import WINDOWS_ONLY
 
 pytestmark = [pytest.mark.browser,
-              pytest.mark.skipif(sys.platform != "win32", reason="other programs' windows are worked on Windows only")]
+              pytest.mark.skipif(sys.platform != "win32", reason=WINDOWS_ONLY)]
 
 COMMAND_ROWS = [{"en": "Delete a folder", "de": "Einen Ordner löschen"}, {"en": "Only English", "zh": "仅中文"}]
 PROGRAM_ROWS = [{"en": "Close a program", "de": "Ein Programm schließen"}]

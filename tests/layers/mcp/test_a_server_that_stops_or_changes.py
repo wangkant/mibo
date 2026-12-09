@@ -73,9 +73,9 @@ async def test_a_first_connection_is_tried_again_three_times_only_after_a_transi
         await asyncio.sleep(0.1)
         runner = hub.runners["notes"]
         assert len(sessions) == tries and runner.state == ("signin" if end[0] == "oauth" else "failed")
-        # The person's Retry starts it over.
+        # The person's Retry starts it over, its tries again; a count between could pass unseen on a fine clock.
         hub.poke("notes")
-        await _until(lambda: len(sessions) == tries + 1)
+        await _until(lambda: len(sessions) == 2 * tries and runner.state in ("failed", "signin") and not runner.retry_at)
     finally:
         await _stop(hub)
 

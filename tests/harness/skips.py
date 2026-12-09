@@ -5,3 +5,6 @@ from __future__ import annotations
 # stand (conftest.py): a runner with no GPU draws too slowly, as some people's machines do, and what the app does
 # there is the fallback's tests, which run everywhere.
 CANNOT_DRAW = "this machine cannot draw a 3D model in time"
+
+# How a skip of a page part only Windows has starts (mibo/desk is Windows UI Automation); the Windows job runs it.
+WINDOWS_ONLY = "other programs' windows are worked on Windows only"
