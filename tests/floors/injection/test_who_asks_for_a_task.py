@@ -149,7 +149,7 @@ def test_the_question_says_the_tasks_own_fields_in_the_apps_words(tmp_path, monk
     task = kept(made)
     (question,) = made.ws.said
     tz = made.zone(life.clock())[1]
-    assert question["text"] == (f"创建定时任务「每日文章」：每天 20:00 · 下次 {sd.when_text(task['next'], tz, 'zh')}。"
+    assert question["text"] == (f"创建定时任务“每日文章”：每天 20:00 · 下次 {sd.when_text(task['next'], tz, 'zh')}。"
                                 f"每次运行：每天写一篇短文发到微博。运行时只读取，不直接发送或发布。是否创建？")
     assert question["ask"]["tier"] == "plain" and question["ask"]["kind"] == "schedule"
     # A long request is cut in the sentence; a reminder says its line.
@@ -185,7 +185,7 @@ def test_a_task_that_acts_each_run_is_asked_on_a_card_and_made_exactly_as_asked(
     told = create(made, monkeypatch, said, {**POSTING, "scope": SCOPE}, pressed="yes")
     (question,) = made.ws.said
     assert (question["ask"]["tier"], question["ask"]["act"], question["ask"]["decline"]) == ("card", "创建", "不执行")
-    assert question["text"].startswith("此任务每次运行时将自动执行操作，不再询问。创建定时任务「每日文章」：")
+    assert question["text"].startswith("此任务每次运行时将自动执行操作，不再询问。创建定时任务“每日文章”：")
     assert "运行时直接执行：微博 · 发布 · 早安，今天也要加油。是否创建？" in question["text"]
     task = kept(made)
     assert task["active"] and task["scope"] == SCOPE and task["request"] == POSTING["request"]

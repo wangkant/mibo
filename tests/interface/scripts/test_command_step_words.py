@@ -27,7 +27,7 @@ TASK = {"tool": "desk", "out": "Typed “hi”", "status": "done"}
 
 
 @pytest.mark.parametrize(("lang", "step", "line"), [
-    ("zh", {**COMMAND, "what": "写入「a.txt」"}, "写入「a.txt」"),
+    ("zh", {**COMMAND, "what": "写入“a.txt”"}, "写入“a.txt”"),
     ("zh-TW", {**COMMAND, "what": "寫入「a.txt」"}, "寫入「a.txt」"),
     ("en", {**COMMAND, "what": "Wrote “a.txt”"}, "Wrote “a.txt”"),
     ("de", {**COMMAND, "what": "„a.txt“ geschrieben"}, "„a.txt“ geschrieben"),
@@ -47,7 +47,7 @@ TASK = {"tool": "desk", "out": "Typed “hi”", "status": "done"}
             {**COMMAND, "what": "", "status": "declined"}], "Im Web gesucht, in Rechner abgeschlossen…"),
     ("zh", [{"tool": "search", "what": "天气"}, {**TASK, "what": "计算器：x", "program": ["计算器"], "task": "x"},
             {**COMMAND, "what": "", "status": "declined"}], "已搜索网页，已在计算器中完成操作等"),
-    ("zh", {"tool": "helper", "what": "整理员", "out": "", "status": "done"}, "已交给子智能体「整理员」"),
+    ("zh", {"tool": "helper", "what": "整理员", "out": "", "status": "done"}, "已交给子智能体“整理员”"),
     ("en", {"tool": "helper", "what": "Sorter", "out": "", "status": "error"}, "Helper “Sorter” did not finish")])
 def test_the_line_above_a_reply_says_a_step_in_the_page_language_alone(app, model, browser, lang, step, line):
     model.script(say("Done."))

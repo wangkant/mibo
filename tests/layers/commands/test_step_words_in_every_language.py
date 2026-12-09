@@ -122,16 +122,16 @@ def test_the_chinese_and_english_read_as_before(tmp_path, monkeypatch):
     read, delete, write = _act("read", "read", paths=[a]), _act("delete", "delete", paths=[b]), _act("x", "write", paths=[a])
     steps = Reading("x", str(tmp_path), [read, delete, write], [])
     assert [words.summary(Reading("x", str(tmp_path), [read, delete], []), lang, "ing") for lang in ("zh", "en")] == [
-        "正在读取「a.txt」，再将「b.txt」移到回收站", "Reading “a.txt”, then moving “b.txt” to the Recycle Bin"]
+        "正在读取“a.txt”，再将“b.txt”移到回收站", "Reading “a.txt”, then moving “b.txt” to the Recycle Bin"]
     assert [words.summary(steps, lang, "ed") for lang in ("zh", "en")] == [
-        "读取「a.txt」，再将「b.txt」移到回收站等", "Read “a.txt”, then moved “b.txt” to the Recycle Bin and more"]
+        "读取“a.txt”，再将“b.txt”移到回收站等", "Read “a.txt”, then moved “b.txt” to the Recycle Bin and more"]
     assert [words.summary(Reading("x", str(tmp_path), [], []), lang, form) for lang in ("zh", "en")
             for form in ("ing", "ed", "card")] == ["正在运行一条命令", "已运行一条命令", "运行一条无法预先确定作用的命令",
                                                    "Running a command", "Ran a command",
                                                    "Run a command whose effect cannot be told first"]
     one = Verdict("ask", [], deletes=[{"path": a, "files": 1, "folders": 0, "bytes": 5, "names": ["a.txt"]}])
     assert [words.card_lines(steps, one, lang) for lang in ("zh", "en")] == [
-        [("delete", "将「a.txt」移到回收站（5 字节）")], [("delete", "Move “a.txt” to the Recycle Bin (5 bytes)")]]
+        [("delete", "将“a.txt”移到回收站（5 字节）")], [("delete", "Move “a.txt” to the Recycle Bin (5 bytes)")]]
     never = Verdict("refuse", [_act("elevate", "x"), _act("shutdown", "x")])
     assert [words.refused(never, lang) for lang in ("zh", "en")] == [
         "此操作需要管理员权限，并且会关机、重启或注销，Mibo 从不执行。",
@@ -139,9 +139,9 @@ def test_the_chinese_and_english_read_as_before(tmp_path, monkeypatch):
     assert [words.file_doing("delete", {"paths": [a, b, a]}, lang, done=True) for lang in ("zh", "en")] == [
         "将 3 项移到回收站", "Moved 3 items to the Recycle Bin"]
     assert [words.move_said([{"from": a, "to": b}], False, lang) for lang in ("zh", "en")] == [
-        "将「a.txt」重命名为「b.txt」", "Renamed “a.txt” to “b.txt”"]
+        "将“a.txt”重命名为“b.txt”", "Renamed “a.txt” to “b.txt”"]
     assert [words.folder_card(str(tmp_path / "Documents"), lang, False, True) for lang in ("zh", "en")] == [
-        {"title": "允许 Mibo 读取「文档」中的文件？",
+        {"title": "允许 Mibo 读取“文档”中的文件？",
          "lines": ["删除文件、付款和更改账号时仍将另行确认。可随时在 设置 › 隐私和安全性 中更改。",
                    "此操作将同时把“操作方式”设为“自动审查”。"]},
         {"title": "Let Mibo read the files in “Documents”?",
@@ -201,5 +201,5 @@ async def test_the_model_is_told_a_step_in_english_whatever_the_character_speaks
     monkeypatch.setattr(lookups, "doing", lambda tool, what="", **progress: None)
     told = await shell_tool.use_file(SimpleNamespace(), "read_file", {"path": "a.txt", "folder": str(tmp_path)}, lookups)
     step = lookups.trace[-1]
-    assert (step["what"], step["told"]) == ("读取「a.txt」", "Read “a.txt”")
+    assert (step["what"], step["told"]) == ("读取“a.txt”", "Read “a.txt”")
     assert "读取" not in told

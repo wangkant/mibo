@@ -61,7 +61,7 @@ def test_the_day_line_and_a_replys_time_are_written_by_the_languages_own_pattern
 
 @pytest.mark.parametrize(("lang", "line"), [
     ("en", "Made “Tide walk” · Daily"),
-    ("zh", "已创建「Tide walk」 · Daily"),
+    ("zh", "已创建“Tide walk” · Daily"),
     ("ja", "「Tide walk」を作成しました · Daily"),
     ("de", "„Tide walk“ erstellt · Daily"),
 ])

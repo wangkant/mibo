@@ -23,11 +23,11 @@ FIELD = SimpleNamespace(name="Message", role="textbox")
 
 
 @pytest.mark.parametrize(("action", "node", "status", "outside", "zh", "en"), [
-    ({"do": "type", "text": "abc"}, FIELD, "ok", True, "在“Message”中输入3 个字（经你在聊天中确认，仅执行一次）",
+    ({"do": "type", "text": "abc"}, FIELD, "ok", True, "在“Message”中输入 3 个字符（经你在对话中确认，仅执行一次）",
      "Typed 3 characters into “Message” (confirmed by you in the chat; done once)"),
-    ({"do": "set", "text": "a\nb"}, FIELD, "ok", False, "在“Message”中写入2 行", "Wrote 2 lines into “Message”"),
-    ({"do": "type", "text": "a"}, None, "ok", False, "在“当前位置”中输入1 个字", "Typed 1 character into “where the caret is”"),
-    ({"do": "scroll", "direction": "up"}, None, "ok", False, "滚动向上", "Scrolled up"),
+    ({"do": "set", "text": "a\nb"}, FIELD, "ok", False, "在“Message”中写入 2 行", "Wrote 2 lines into “Message”"),
+    ({"do": "type", "text": "a"}, None, "ok", False, "在“光标位置”中输入 1 个字符", "Typed 1 character into “where the caret is”"),
+    ({"do": "scroll", "direction": "up"}, None, "ok", False, "向上滚动", "Scrolled up"),
     ({"do": "select", "option": "Large"}, SimpleNamespace(name="Size", role="combobox"), "ok", False,
      "选中“Size”：Large", "Selected “Size”: Large"),
     ({"do": "invoke"}, SimpleNamespace(name="OK", role="button"), "refused", False, "按下“OK”（不允许，未执行）",
@@ -73,7 +73,7 @@ def test_the_never_list_the_notice_and_the_pictures_sentence_come_in_every_langu
     finally:
         desk.worker.shutdown()
     assert [row["zh"] for row in view["never"]][:2] == ["终端和命令行：不代为输入命令",
-                                                       "系统和安全设置、注册表、任务管理器、管理员提示"]
+                                                       "系统和安全设置、注册表、任务管理器、管理员权限提示"]
     assert view["never"][0]["en"] == "Terminals and shells: commands are not typed for you"
     assert all(set(row) == set(i18n.CODES) for row in [*view["never"], view["pictures"]["sentence"]])
     # The question's notice, as before in Chinese and English.

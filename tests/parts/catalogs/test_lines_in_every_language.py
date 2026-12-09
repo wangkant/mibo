@@ -70,7 +70,7 @@ def test_what_a_model_reads_here_is_english():
 
 
 @pytest.mark.parametrize("lang, start", [("ja", "Miboは「W」で Enter を押そうとしています。"),
-                                         ("zh-HK", " Mibo 将在「W」中按 Enter。"), ("xx", "Mibo wants to press Enter in W.")])
+                                         ("zh-HK", " Mibo 将在“W”中按 Enter。"), ("xx", "Mibo wants to press Enter in W.")])
 def test_a_picture_mode_sentence_is_said_in_the_language_else_its_base_else_english(lang, start):
     assert see.say(see.KEY, lang, who=see.spaced(lang, "Mibo"), window="W", key="Enter").startswith(start)
 

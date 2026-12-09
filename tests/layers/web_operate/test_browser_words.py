@@ -38,7 +38,7 @@ def test_chinese_and_english_read_as_they_did_before_the_locales():
     order = {"kind": "order", "to": "蓝色水壶", "amount": "¥129"}
     assert act_of(order, "zh") == "下单：蓝色水壶（¥129）"
     assert act_of({**order, "to": "the blue kettle"}, "en") == "Order the blue kettle (¥129)"
-    assert act_of({"kind": "outward", "button": "发送"}, "zh") == "按「发送」"
+    assert act_of({"kind": "outward", "button": "发送"}, "zh") == "按下“发送”"
     assert i18n.t("browser.steps.wait", "zh", act="下单") == "等待确认：下单"
     assert i18n.t("browser.steps.unfinished", "en") == "Stopped at this step"
 

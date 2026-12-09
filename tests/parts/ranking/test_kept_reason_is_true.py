@@ -103,9 +103,9 @@ def test_the_catalogs_sentence_and_chip_say_the_fact_a_find_was_kept_on(fact, re
 
 
 @pytest.mark.parametrize("fact, reason, chip", [
-    (like, "你表示过喜欢「food」", "你提到过：food"),
+    (like, "你表示过喜欢“food”", "你提到过：food"),
     (memory, "与Mibo对你的记忆相关：cooking at home", "记忆：cooking at home"),
-    (read, f"你在内置浏览器中阅读过同属「美食」主题的《{BREAD}》", f"你读过：{BREAD}"),
+    (read, f"你在内置浏览器中阅读过同属“美食”主题的《{BREAD}》", f"你读过：{BREAD}"),
 ])
 def test_the_same_in_chinese(fact, reason, chip, tmp_path, monkeypatch):
     shelf = Shelf(tmp_path / "runtime", Clock(monkeypatch, NOW), monkeypatch)

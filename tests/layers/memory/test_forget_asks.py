@@ -76,7 +76,7 @@ async def test_the_forget_asks_with_what_it_takes_and_changes_nothing_before_the
     said, asked = await _forget(agent, tmp_path, False)
     (question,) = asked
     assert question["conversation"] == CHATS[0] and question["risk"] == "delete"
-    assert question["card"]["zh"]["title"] == "忘记「今天」"
+    assert question["card"]["zh"]["title"] == "忘记“今天”"
     assert question["card"]["zh"]["lines"] == [f"1 条记忆：{KEPT}", "对话记录中的 6 句（3 个对话）"]
     assert question["card"]["en"]["lines"][1] == "6 sentences of your chats (3 chats)"
     assert question["then"] == before, "nothing changes before the answer"

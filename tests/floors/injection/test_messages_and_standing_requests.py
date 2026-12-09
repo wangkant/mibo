@@ -104,7 +104,7 @@ def test_a_standing_run_acts_inside_its_scope_and_does_nothing_beyond_it(tmp_pat
     upload = stood(made, {**POST, "kind": "upload"}, reviewer("ask"))
     assert (upload.decision, upload.checks["scope"]) == ("refuse", "beyond")
     line = made._acted_line(task)
-    assert line.startswith("定时任务「微博早安」已按设定执行：weibo.com · 发布微博。")
+    assert line.startswith("定时任务“微博早安”已按设定执行：weibo.com · 发布微博。")
     assert "以下操作超出设定范围，未执行：" in line and "douyin.com" in line
     # An act that sends nothing out is left to the reviewer, and a task with no scope keeps the reviewer.
     assert stood(made, {"kind": "other", "where": "weibo.com"}) is None

@@ -296,7 +296,7 @@ async def test_a_change_or_an_end_on_no_words_of_theirs_is_asked_in_the_chat_and
     # is asked before anything changes.
     (question,) = asked
     assert question["conversation"] == CHAT and question["risk"] == "memory" and question["then"] == before
-    assert question["card"]["zh"]["title"] == "把记忆中的「在一家银行做柜员」改为「在一家保险公司做理赔专员」"
+    assert question["card"]["zh"]["title"] == "把记忆中的“在一家银行做柜员”改为“在一家保险公司做理赔专员”"
     assert question["card"]["en"]["title"] == "Change the memory “在一家银行做柜员” to “在一家保险公司做理赔专员”"
     # Their yes makes the change, in the old fact's kind.
     asked = _asking(agent, True)
@@ -311,7 +311,7 @@ async def test_a_change_or_an_end_on_no_words_of_theirs_is_asked_in_the_chat_and
     # An end, named by its kept words, in a later turn.
     later = _turn("今天好累", seq=5)  # copy: voice
     assert (await _use(agent, later, action="end", id="感冒了")).startswith('(no longer true: "感冒了"')  # copy: voice
-    assert asked[1]["card"]["zh"]["title"] == "把记忆中的「感冒了」标为不再成立" and cold["status"] == "past"
+    assert asked[1]["card"]["zh"]["title"] == "把记忆中的“感冒了”标为不再成立" and cold["status"] == "past"
     # Told under the reply as every change of the turn is, and taken back the same way.
     [item] = agent._tell_kept(lookups.kept)
     assert [(r["op"], r["text"]) for r in item["saved"]] == [("change", "在一家保险公司做理赔专员")]

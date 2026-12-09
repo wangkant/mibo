@@ -7,6 +7,48 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
+### Added
+
+- Every part of the app that talks to you is shown in your interface language, in all ten: steps, questions, refusals, the lookup report, schedules, the sign-in column, Settings › Connectors and the privacy page, with each language's plural forms, dates, numbers, units and lists. Several of these fell back to English or Chinese before.
+- Word, PowerPoint and Excel skills: a new document starts from its skill and is checked to render. The files Mibo makes are handed to you under its reply and in the file panel; one made in the chat's scratch folder is kept as a copy.
+- **Always allow** under a connector tool's question, for a tool that runs nothing it is handed: pressing it runs the call and keeps a rule for that tool. A call that touches a protected place, carries a secret or was cut short is still asked every time.
+- A limit you state in a chat ("don't touch my photos") is kept as a standing limit without a question. Lifting one from the chat is always asked.
+- A local connector program runs under the same limits as a command, on Windows with a restricted token. When those limits cannot be set up, it does not start and waits for Retry in Settings.
+- Settings › About lists third-party notices, and the installer and the macOS app carry Mibo's licence and the licences of the bundled software.
+
+### Changed
+
+- Commands that read, make scratch files or change files run on a private desktop, so a window they open can be neither seen nor reached by other programs. When that desktop cannot be made, the command is refused.
+- After the chat has read outside material, code Mibo writes goes to the review, told what was read, instead of being asked every time. Code that reaches the network, builds its paths from pieces or makes a file that runs later is still asked. A step that stays inside the chat's scratch folder runs without a question.
+- Secret words (password, code, PIN, key, card number) are recognised in all ten chat languages before text leaves the computer.
+- An address carrying a credential you did not type is never opened. In pictures sent to the model, pages with a password field, a payment or sign-in frame, or a bot check are painted over, and a window kept out of screen capture is not pictured at all.
+- A site you turned off or set to Never allow cannot be reached by any route, and a site new to the task is reviewed before it opens.
+- A press on a page that grants access to your account is asked every time.
+- In other programs, every press that is not a plain read is reviewed; a button's name no longer lets it through.
+- Writes to places that load code later, such as tool configuration files, are asked every time.
+- Changing or overwriting a file needs a read of it first. Text files keep their encoding or the change is refused, and undo never writes through a link or a hard link.
+- A connector tool marked as needing you is asked on every call, and an over-long or malformed sign-in address from a connector is declined.
+- A skill you add is read by the model on your own service first, and refused when that service cannot answer.
+- Windows with a password field, or kept out of captures, ask before a picture of them is sent.
+- Permissions are one rule table in Settings. Rules that widen access are taken only from the app's own page.
+- Office files no longer assume Chinese: a language that was not given is not marked, and fonts follow the document's language.
+- Hot lists and ranking pages are read when the model asks for the page, rather than decided from your message.
+- A page that is only a list or a check is read as empty in the background, without a model.
+- Sources are asked in your own languages, and country-specific defaults come first only for people in that country. The region comes from Windows, not from the interface language.
+- Chinese Wikipedia links follow your Chinese variant, and the pane's search is www.bing.com in every language.
+- Token counts read 12.3K in English and 1.2万 in Chinese; Chinese message times drop the leading zero.
+- A file read stops at 25,000 tokens instead of a fixed length, and notebooks are read cell by cell.
+- Memory takes how long a preference lasts, its medium and a passing like only from the model's own fields; a passing like ends on the last day given.
+- Skill search and licence checks use GitHub's own licence detection. A skill with an unknown or modified licence is no longer treated as open.
+
+### Fixed
+
+- Character names, subject names and known site names follow the interface language, and a language outside the ten falls back to English instead of failing.
+- The OpenRouter sign-in return page is in the interface language.
+- PowerShell scripts are read and written in the encoding they run in, which also fixes Chinese Windows setups.
+- Processes that commands start through Windows Management (WMI) are ended on newer Windows, and a refusal is understood in any display language.
+- File Explorer and file dialogs ask before showing a protected place.
+
 ## [0.4.3] - 2026-12-05
 
 ### Added
