@@ -21,9 +21,10 @@ TICK_MS = 20000
 READ_MIN_S = 2
 SECRET_SCRIPT = "!!document.querySelector('input[type=password]')"
 # What a page's facts keep of its text when it is read off as the person reads it (a read for the character
-# hands over all it read), and a list's rows.
+# hands over all it read), a list's rows, and the site's navigation links.
 TEXT_MAX = 6000
 ROWS_MAX = 40
+NAV_MAX = 12
 PICTURE_ADDRESS_MAX = 2000
 
 
@@ -56,13 +57,13 @@ def page_of(url: str, data, rows: list | None = None, start: int = 0, most: int 
             pictures: bool = False) -> dict:
     """What a read page gives: title, declared facts and readable text, as roam.py reads them, for a list its rows
     (title, link, author, time, counts, and with `pictures` the cover's address, for a feed read to keep), and the
-    page's own links to its messages or notifications ("inbox", reader.js). The text is the `most` characters
-    from `start`."""
+    site's own navigation links ("nav", reader.js) for where to go next. The text is the `most` characters from
+    `start`."""
     from .pagefacts import facts_from
     data = data if isinstance(data, dict) else {}
     facts = facts_from(data, url)
-    inbox = [{"href": str(link["href"])[:2000], "text": str(link.get("text") or "")[:40]}
-             for link in (data.get("discovery") or {}).get("inbox") or [] if isinstance(link, dict) and link.get("href")]
+    nav = [{"href": str(link["href"])[:2000], "text": str(link.get("text") or "")[:40]}
+           for link in (data.get("discovery") or {}).get("nav") or [] if isinstance(link, dict) and link.get("href")]
     listed = [{k: str(row.get(k) or "")[:300] for k in ("title", "link", "author", "time") if row.get(k)}
               | ({"counts": row["counts"]} if isinstance(row.get("counts"), dict) and row["counts"] else {})
               | ({"picture": row["picture"]} if pictures and isinstance(row.get("picture"), str)
@@ -75,7 +76,7 @@ def page_of(url: str, data, rows: list | None = None, start: int = 0, most: int 
             "text": text[start:start + most],
             **({"rows": [row for row in listed if row.get("title")][:ROWS_MAX]}
                if data.get("kind") == "list" else {}),
-            **({"inbox": inbox[:6]} if inbox else {})}
+            **({"nav": nav[:NAV_MAX]} if nav else {})}
 
 
 class ReadingPane:

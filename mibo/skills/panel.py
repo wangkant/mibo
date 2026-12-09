@@ -2,8 +2,9 @@
 address on a public git host, fetched through the app's guarded fetch), removing one, and opening the folder.
 
 Changes are made only from the computer the app runs on. Adding writes files and nothing else: no script in a
-skill runs on arrival. When one is added, the model is asked once for a Chinese title and description from its
-name and description, which Settings shows beside the skill's own; its text is described, never followed.
+skill runs on arrival. Before one is added, the reviewer on the person's own model reads its text (market.review_prose).
+When one is added, the model is asked once for a Chinese title and description from its name and description, which
+Settings shows beside the skill's own; its text is described, never followed.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ from . import market, store
 logger = logging.getLogger("mibo.skills")
 
 ERRORS = frozenset({"skill_bad_archive", "skill_too_large", "skill_high_risk", "skill_none_found", "skill_exists", "skill_builtin_name",
-                    "skill_bad_address", "skill_fetch_failed", "skill_gone", "skill_builtin"})
+                    "skill_bad_address", "skill_fetch_failed", "skill_gone", "skill_builtin", "market_check_unavailable"})
 # What one upload or fetched archive may be.
 MAX_ARCHIVE = 64 * 1024 * 1024
 ORIGINS = ("folder", "zip")
@@ -81,8 +82,14 @@ async def _title(home: Path, values: dict, names: list[str]) -> None:
 
 
 def mount(app, workspace, body) -> None:
+    from .. import acting
     from ..panels.desk import open_path
     home = Path(workspace.home)
+
+    def ask(system: str, messages: list[dict]):
+        """The reviewer that reads a skill's text before it is added: the person's own model, as the settings name it
+        when it is asked."""
+        return acting.reviewer(workspace)(system, messages)
 
     def view() -> dict:
         """The skills the person added, and apart from them the built-in ones in their groups' order (a built-in one
@@ -147,7 +154,7 @@ def mount(app, workspace, body) -> None:
                 return _error("skill_too_large")
         try:
             names = await asyncio.to_thread(store.install_zip, home, bytes(raw),
-                                            origin if origin in ORIGINS else "zip", label[:200])
+                                            origin if origin in ORIGINS else "zip", label[:200], ask=ask)
         except ValueError as e:
             return _error(str(e))
         return added(names)
@@ -172,7 +179,7 @@ def mount(app, workspace, body) -> None:
         within = "/".join(p for p in (top, inner) if p)
         try:
             names = await asyncio.to_thread(store.install_zip, home, data, "address", address[:300], within,
-                                            store.archive_commit(data) or ref)
+                                            store.archive_commit(data) or ref, ask=ask)
         except ValueError as e:
             return _error(str(e))
         return added(names)
@@ -202,14 +209,14 @@ def mount(app, workspace, body) -> None:
         together = {}
         try:
             if isinstance(payload.get("install"), str):
-                await market.install(home, payload["install"], payload.get("unlicensed_ok") is True)
+                await market.install(home, payload["install"], ask, payload.get("unlicensed_ok") is True)
             elif isinstance(payload.get("install_package"), str):
-                together["package"] = await market.install_package(home, payload["install_package"],
+                together["package"] = await market.install_package(home, payload["install_package"], ask,
                                                                    payload.get("unlicensed_ok") is True)
             elif payload.get("update_all") is True:
                 waiting = [s["id"] for s in (await asyncio.to_thread(market.view, home))["skills"] if s["update"]]
                 for ident in waiting:
-                    await market.install(home, ident)
+                    await market.install(home, ident, ask)
             elif isinstance(payload.get("remove"), str):
                 await asyncio.to_thread(market.remove, home, payload["remove"])
             else:
@@ -248,7 +255,7 @@ def mount(app, workspace, body) -> None:
         if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
             return _error("generic")
         try:
-            names = await asyncio.to_thread(market.import_folders, home, paths)
+            names = await asyncio.to_thread(market.import_folders, home, paths, ask)
         except ValueError as e:
             return _error(str(e))
         return added(names)

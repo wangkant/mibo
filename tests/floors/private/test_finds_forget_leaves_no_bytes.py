@@ -7,6 +7,7 @@ from __future__ import annotations
 import sqlite3
 import time
 
+import pytest
 from harness.home import holding
 from harness.model import call, say
 from harness.turn import run_turn
@@ -18,7 +19,8 @@ from mibo.panels import feed
 PAGE_TITLE = "Harbourlight pickling notes"
 PAGE_PATH = "pickled-lanterns-7731"
 PAGE_TEXT = "Brine the lanterns for nine nights under the harbour wall."
-DISLIKE = "榴莲千层蛋糕"  # copy: voice
+# A long thing and a short one, each named after a verb: the forget reaches the words of a "no" that name it.
+DISLIKES = ("榴莲千层蛋糕", "香菜")  # copy: voice
 
 
 def _database_files_holding(home, words: str) -> list[str]:
@@ -56,23 +58,24 @@ def test_a_page_deleted_from_the_history_leaves_no_byte_of_it(app, monkeypatch):
         assert left == [], f"SQLite {sqlite3.sqlite_version} keeps the deleted page in {left}"
 
 
-def test_the_words_of_a_no_leave_no_byte_once_what_they_named_is_forgotten(app, monkeypatch):
+@pytest.mark.parametrize("dislike", DISLIKES)
+def test_the_words_of_a_no_leave_no_byte_once_what_they_named_is_forgotten(app, monkeypatch, dislike):
     monkeypatch.setattr(taste, "fit", lambda runtime, soon=False: None)
     runtime, now = app.home / "runtime", time.time()
     _crowd(runtime, now)
     item = Library(runtime).add(Item(url="https://bakery.example/cake/1", title="A layered cake", seen_at=int(now)))
     # “Not interested” in the chat, with the person's own words (chatfinds.ChatFinds._chat_finds).
     assert feed.remember(runtime, item, "skip", now, surface="chat",
-                         said={"about": "topic", "words": f"我不爱吃{DISLIKE}"})  # copy: voice
+                         said={"about": "topic", "words": f"我不爱吃{dislike}"})  # copy: voice
     _crowd(runtime, now - 86400)
-    run_turn(app, f"我真的不喜欢{DISLIKE}", say("记下了。"))  # copy: voice
-    run_turn(app, f"记住我不喜欢{DISLIKE}", call("memory", action="add", words=f"不喜欢{DISLIKE}",  # copy: voice
-                                              kind="dislike", quote=f"我不喜欢{DISLIKE}"),  # copy: voice
+    run_turn(app, f"我真的不喜欢{dislike}", say("记下了。"))  # copy: voice
+    run_turn(app, f"记住我不喜欢{dislike}", call("memory", action="add", words=f"不喜欢{dislike}",  # copy: voice
+                                              kind="dislike", quote=f"我不喜欢{dislike}"),  # copy: voice
              say("记住了。"))  # copy: voice
-    assert _database_files_holding(app.home, DISLIKE), "the words are kept before the forget"
+    assert _database_files_holding(app.home, dislike), "the words are kept before the forget"
     # Forgotten from Settings › Memory, with the lines of the chats that name it.
-    kept = next(fact for fact in app.get("/api/person").json()["facts"] if DISLIKE in fact["text"])
+    kept = next(fact for fact in app.get("/api/person").json()["facts"] if dislike in fact["text"])
     assert app.post("/api/person/forget_chats", {"id": kept["id"]}).status_code == 200
     assert feed.of(runtime, item.id), "the no itself stays; only the words go"
-    left = _database_files_holding(app.home, DISLIKE)
+    left = _database_files_holding(app.home, dislike)
     assert left == [], f"SQLite {sqlite3.sqlite_version} keeps the forgotten words of a no in {left}"

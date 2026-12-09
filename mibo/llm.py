@@ -79,10 +79,6 @@ def _now() -> float:
     """The clock a model's stay out is counted on (a test moves it)."""
     return time.time()
 
-# Words in an error that put the account, not the request, at fault.
-_BILLING_WORDS = ("payment required", "insufficient", "balance", "quota",
-                  "billing", "arrear", "good standing", "overdue", "欠费", "余额不足",
-                  "资源包")
 # A refusal that speaks of tools, in the start of its body.
 _TOOL_WORDS = re.compile(r"tool|function", re.IGNORECASE)
 
@@ -611,7 +607,7 @@ class ModelCalls:
         host = _host(url) or url
         status = getattr(e, "status_code", None)
         text = _error_text(e)
-        billing = status == 402 or any(w in text for w in _BILLING_WORDS)
+        billing = model_problem(status, text) == "no_balance"
         kind = "billing" if billing else "auth"
         reported = self._fatal_reported_hosts()
         if (host, kind) in reported:
@@ -746,7 +742,7 @@ class ModelCalls:
                     # The window the error states is the model's from now on.
                     context.overflowed(self, self._endpoint_for(cur_model)[0], cur_model, _provider_message(e))
                 if problem in ("not_found", "context", "refused"):
-                    logger.warning("[Agent] %s", PROBLEMS[problem][0])
+                    logger.warning("[Agent] %s", PROBLEMS[problem])
                 raise
 
     async def _call_llm(

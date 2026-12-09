@@ -506,7 +506,8 @@ SELECT_JS = r"""function(want){
   let chosen;
   if (this.multiple) {
     const whole = opts.find(o => n(o.label) === n(want) || n(o.value) === n(want));
-    chosen = whole ? [whole] : String(want).split(/\s*[,，;；|、\n]\s*/).filter(Boolean).map(pick);
+    // Commas and semicolons, full-width ones and the ideographic comma (U+FF0C, U+FF1B, U+3001) too.
+    chosen = whole ? [whole] : String(want).split(/\s*[,\uFF0C;\uFF1B|\u3001\n]\s*/).filter(Boolean).map(pick);
     for (const o of this.options) o.selected = chosen.includes(o);
   } else {
     chosen = [pick(want)];
@@ -556,8 +557,10 @@ FACTS_JS = r"""function() {
   const text = (e.innerText || e.value || '').trim().replace(/\s+/g, ' ').slice(0, 200);
   const isText = (n) => n && (n.tagName === 'TEXTAREA' || n.isContentEditable ||
     (n.tagName === 'INPUT' && ['text', 'search', 'email', 'url', 'tel', ''].includes((n.type || '').toLowerCase())));
-  const searchy = (n) => (n.type || '').toLowerCase() === 'search' || ['searchbox', 'combobox'].includes(n.getAttribute('role') || '') ||
-    !!n.closest('[role=search],search') || /search|搜索|查找|搜一搜/i.test(own(n));
+  // A search box by its markup only, never by its words: HTML's search state and <search> element, ARIA's searchbox
+  // role and search landmark (WAI-ARIA 1.2); a combobox counts only inside such a landmark.
+  const searchy = (n) => (n.type || '').toLowerCase() === 'search' || n.getAttribute('role') === 'searchbox' ||
+    !!n.closest('[role=search],search');
   const form = e.form || e.closest('form');
   let f = null;
   if (form) {
@@ -568,22 +571,31 @@ FACTS_JS = r"""function() {
     f = {method, action: form.action, fields: fields.length, submit: subs.length > 0,
       password: !!form.querySelector('input[type=password],input[autocomplete=current-password],input[autocomplete=new-password]'),
       search: form.getAttribute('role') === 'search' || !!form.closest('[role=search],search') || els.some((x) => x.type === 'search') ||
-        // One field sent by GET is a search only when it says so: a page's script can post any form.
+        // One field sent by GET is a search only when its markup says so, or its name is a search engine's usual
+        // query parameter [own choice]: a page's script can post any form.
         (method === 'get' && fields.length === 1 && fields[0].tagName !== 'TEXTAREA' && (searchy(fields[0]) ||
-          /^(?:q|query|keywords?|kw|wd|word|s|k|search|term)$/i.test(fields[0].name || '') ||
-          /search|find|query|搜索/i.test(form.getAttribute('action') || ''))),
+          /^(?:q|query|keywords?|kw|wd|word|s|k|search|term)$/i.test(fields[0].name || ''))),
       button: subs[0] ? (subs[0].innerText || subs[0].value || subs[0].getAttribute('aria-label') || '').trim().slice(0, 80) : ''};
   }
   const submitter = !!form && ((tag === 'button' && (!e.getAttribute('type') || type === 'submit')) || (tag === 'input' && ['submit', 'image'].includes(type)));
-  let composer = isText(e) && !searchy(e) ? e : null;
+  // A message box: a text box that is no search box, nor a combobox, whose value is picked from a list (WAI-ARIA 1.2).
+  const message = (n) => isText(n) && !searchy(n) && n.getAttribute('role') !== 'combobox';
+  const words = (n) => (n.isContentEditable ? n.innerText : (n.value || '')).trim();
+  let composer = message(e) ? e : null, beside = false;
   // Up through a shadow root too: a button and its box may sit straight under one.
   const up = (n) => n.parentElement || (n.parentNode instanceof ShadowRoot ? n.parentNode : n instanceof ShadowRoot ? n.host : null);
-  for (let a = up(e), i = 0; !composer && a && i < 5; a = up(a), i++) {
-    const near = [...a.querySelectorAll('textarea,[contenteditable],input')].filter((x) => isText(x) && !searchy(x) && x.checkVisibility());
+  for (let a = up(e), i = 0; !composer && !beside && a && i < 5; a = up(a), i++) {
+    const near = [...a.querySelectorAll('textarea,[contenteditable],input')].filter((x) => message(x) && x.checkVisibility());
     if (near.length === 1) composer = near[0];
-    else if (near.length > 1) break;
+    else if (near.length > 1) {
+      // Several boxes: the one multi-line box, else the one holding words; else none is named, and a button here
+      // still stands by a message box.
+      const long = near.filter((x) => x.tagName === 'TEXTAREA' || x.isContentEditable), full = near.filter(words);
+      composer = long.length === 1 ? long[0] : full.length === 1 ? full[0] : null;
+      beside = true;
+    }
   }
-  const said = composer ? (composer.isContentEditable ? composer.innerText : (composer.value || '')).trim() : '';
+  const said = composer ? words(composer) : '';
   const hint = composer ? own(composer) : '';
   let to = '';
   // `from` is the box, or the shadow host holding it once the walk has gone out of its shadow root.
@@ -606,8 +618,16 @@ FACTS_JS = r"""function() {
     from = host;
     a = host.parentElement;
   }
-  const money = ((e.innerText || '') + ' ' + (e.parentElement ? e.parentElement.innerText : '')).match(
-    /(?:[$€£¥￥₹₩]\s?\d[\d.,]*|\d[\d.,]*\s?(?:USD|EUR|GBP|JPY|CNY|RMB|元|円))/);
+  // A money amount by it: a currency sign (Unicode Sc) before or after the number, as CLDR's currency patterns put
+  // it ("12,50 €" in de), or after it a unit form of CLDR 48: 元 (CNY's symbol in ja), 円 (JPY's plural name in ja),
+  // 원 (the last word of KRW's name in ko); else an ISO 4217 code the browser knows (Intl.supportedValuesOf) after
+  // it. A number holds CLDR's group and decimal separators and starts no later than its first digit. A code ends
+  // its word, or innerText runs it into the next element's words ("30 USDBuy"); "2 TOPS" or "2 ALL-IN-ONE" holds
+  // none.
+  const codes = new Set(Intl.supportedValuesOf('currency'));
+  const amounts = [...((e.innerText || '') + ' ' + (e.parentElement ? e.parentElement.innerText : '')).matchAll(
+    /\p{Sc}\s?\d(?:[\d.,'\u2019\u00A0\u202F]*\d)?|(?<!\d[\s.,'\u2019]?)\d(?:[\d.,'\u2019\u00A0\u202F]*\d)?\s?(?:[\p{Sc}元円원]|([A-Z]{3})(?=$|[^\p{L}\p{N}-]|\p{Lu}\p{Ll}))/gu)];
+  const money = amounts.find((m) => !m[1]) || amounts.find((m) => codes.has(m[1]));
   const testIds = ['data-testid', 'data-test', 'data-qa', 'data-e2e'].map((a) => e.getAttribute(a) || '').join(' ');
   // Ours: where a link goes, when it goes to another page (not "#", not a script).
   const anchor = e.closest('a[href]');
@@ -619,10 +639,13 @@ FACTS_JS = r"""function() {
     if (t.length > text.length + 4) row = t.slice(0, 160);
   }
   // The fields a press sends (its form's, or those in the nearest box that holds fields), filled and not secret,
-  // as [caption, value]: 就诊日期 2026-12-05, 时段 14:00.
+  // as [caption, value]: Appointment date 2026-12-05, Time 14:00.
   const short = (t) => (t || '').replace(/\s+/g, ' ').trim();
+  const shownLabel = (x) => short(x.labels && x.labels[0] && x.labels[0].innerText);
+  // Words make a typed field secret; a choice with them shows by its visible label, never by its value, as Chromium
+  // matches these patterns to typed fields only (form_control_types in legacy_regex_patterns.json).
   const secretOf = (x) => x.type === 'password' || /^(?:cc-|one-time-code|current-password|new-password)/i.test(
-    x.getAttribute('autocomplete') || '') || secretWords.test(own(x));
+    x.getAttribute('autocomplete') || '') || (secretWords.test(own(x)) && !(['checkbox', 'radio'].includes(x.type) && shownLabel(x)));
   const captionOf = (x) => {
     const lab = x.labels && [...x.labels].find((l) => !l.contains(x));
     let c = short(lab && lab.innerText) || short(x.getAttribute('aria-label')) || short(x.placeholder) || short(x.title);
@@ -630,7 +653,7 @@ FACTS_JS = r"""function() {
     if (!c && (x.type === 'radio' || x.type === 'checkbox')) {
       const legend = x.closest('fieldset') && x.closest('fieldset').querySelector('legend');
       c = short(legend && legend.innerText) || short((x.closest('[role=radiogroup],[role=group]') || x).getAttribute('aria-label'));
-      // The box that holds the whole group, whose words stand before it: 时段 over a row of radios.
+      // The box that holds the whole group, whose words stand before it: "Time" over a row of radios.
       const group = x.name ? [...document.getElementsByName(x.name)] : [x];
       for (let i = 0; i < 5 && box.parentElement && !group.every((g) => box.contains(g)); i++) box = box.parentElement;
     }
@@ -640,10 +663,11 @@ FACTS_JS = r"""function() {
     }
     return (c || x.name || x.id || '').slice(0, 24);
   };
+  // Several values are joined by ", " in any language [own choice]: the model and the card read them as data.
   const valueOf = (x) => {
-    if (x.tagName === 'SELECT') return [...x.selectedOptions].map((o) => short(o.text)).join('、');
-    if (x.type === 'checkbox' || x.type === 'radio') return x.checked ? short(x.labels && x.labels[0] && x.labels[0].innerText) || x.value : '';
-    if (x.type === 'file') return [...(x.files || [])].map((f) => f.name).join('、');
+    if (x.tagName === 'SELECT') return [...x.selectedOptions].map((o) => short(o.text)).join(', ');
+    if (x.type === 'checkbox' || x.type === 'radio') return x.checked ? shownLabel(x) || x.value : '';
+    if (x.type === 'file') return [...(x.files || [])].map((f) => f.name).join(', ');
     return x.checkVisibility() ? short(x.value) : '';
   };
   let scope = form;
@@ -657,13 +681,13 @@ FACTS_JS = r"""function() {
     const value = valueOf(x).slice(0, 80), caption = captionOf(x);
     const same = caption && fields.find((f) => f[0] === caption);
     if (!value) continue;
-    if (same) same[1] = `${same[1]}、${value}`.slice(0, 80);
+    if (same) same[1] = `${same[1]}, ${value}`.slice(0, 80);
     else if (fields.length < 10) fields.push([caption, value]);
   }
   return {tag, type, role, row, fields, label: label.slice(0, 200), text, tip, link: tag === 'a' || role === 'link', away: away.slice(0, 300),
     iconOnly: !text && !e.getAttribute('aria-label') && !!e.querySelector('svg,img,i'), form: f, submitter,
     switch: role === 'switch' || (tag === 'input' && type === 'checkbox' && e.getAttribute('role') === 'switch'),
-    textEntry: isText(e), search: searchy(e), composer: !!composer, said: said.slice(0, 2000), hint: hint.slice(0, 120),
+    textEntry: isText(e), search: searchy(e), composer: !!composer || beside, said: said.slice(0, 2000), hint: hint.slice(0, 120),
     to, money: money ? money[0] : '', classes: `${typeof e.className === 'string' ? e.className : ''} ${testIds} ${e.id}`.trim().slice(0, 200),
     secret: type === 'password' || /^cc-/.test(ac) || ['one-time-code', 'current-password', 'new-password'].includes(ac)};
 }"""

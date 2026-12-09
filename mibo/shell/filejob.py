@@ -161,8 +161,8 @@ def _write(op: str, args: dict, base: str, grants: Grants) -> dict:
                          f"written here. Write {os.path.splitext(name)[0]}{office.OLD[ext]} instead: it opens "
                          "in the same program.")
     if ext == ".pdf" and op == "write":
-        raise ValueError("write_file does not make PDFs. Make the document as a .docx instead; Word saves it "
-                         "as a PDF (另存为 PDF) when they need one.")
+        raise ValueError("write_file does not make PDFs. Make the document as a .docx instead; Word's Save As PDF "
+                         "makes one when they need it.")
     if ext in office.KINDS:
         job, before_lines, after_lines = _document(op, path, ext, args, grants)
     else:
@@ -171,14 +171,12 @@ def _write(op: str, args: dict, base: str, grants: Grants) -> dict:
     job["shown"] = files.diff(before_lines, after_lines, name, most=1 << 30) if job["before"] is not None else \
         "\n".join(after_lines)
     if job["before"] is not None:
-        job["card"] = {lang: {"title": (f"修改「{name}」的内容" if lang == "zh" else f"Change the text of “{name}”")
-                              if op == "edit" else (f"用新内容替换「{name}」" if lang == "zh"
-                                                    else f"Replace “{name}” with new text"),
-                              "lines": []} for lang in ("zh", "en")}
+        job["card"] = words.each(lambda lang: {"title": words.t("cardEdit" if op == "edit" else "cardReplace", lang,
+                                                                name=words.quote(name, lang)), "lines": []})
         job["card"]["diff"] = files.diff(before_lines, after_lines, name)
-        job["said"] = {"zh": f"修改「{name}」", "en": f"Changed “{name}”"}
+        job["said"] = words.each(lambda lang: words.t("file.edit.ed", lang, name=words.quote(name, lang)))
     elif ext in office.KINDS:
-        job["said"] = {"zh": f"生成「{name}」", "en": f"Made “{name}”"}
+        job["said"] = words.each(lambda lang: words.t("file.make.ed", lang, name=words.quote(name, lang)))
     return job
 
 
@@ -205,7 +203,7 @@ def _move(args: dict, base: str, grants: Grants) -> dict:
     if not moves:
         raise ValueError("Give at least one move.")
     return {"op": "move", "moves": moves, "copy": copy, "folder": os.path.dirname(moves[0]["from"]),
-            "said": {lang: words.move_said(moves, copy, lang) for lang in ("zh", "en")}}
+            "said": words.each(lambda lang: words.move_said(moves, copy, lang))}
 
 
 def _delete(args: dict, base: str, grants: Grants) -> dict:
@@ -213,13 +211,15 @@ def _delete(args: dict, base: str, grants: Grants) -> dict:
     missing = [p for p in paths if not os.path.exists(p)]
     if not paths or missing:
         raise ValueError(f"There is no {missing[0]}." if missing else "Give the paths to delete.")
-    what = ({lang: words.quote(os.path.basename(paths[0].rstrip("\\/")), lang) for lang in ("zh", "en")}
-            if len(paths) == 1 else {"zh": f" {len(paths)} 项", "en": f"{len(paths)} items"})
+    def title(lang: str) -> str:
+        if len(paths) > 1:
+            return words.t("cardBinMany", lang, count=len(paths))
+        return words.t("cardBin", lang, name=words.quote(os.path.basename(paths[0].rstrip("\\/")), lang))
+
     return {"op": "delete", "paths": paths, "folder": os.path.dirname(paths[0]),
-            "said": {lang: words.file_doing("delete", {"paths": paths}, lang, done=True) for lang in ("zh", "en")},
+            "said": words.each(lambda lang: words.file_doing("delete", {"paths": paths}, lang, done=True)),
             # The question says where they go; the gate's own lines below it say what is in them.
-            "card": {"zh": {"title": f"将{what['zh']}移到回收站", "lines": []},
-                     "en": {"title": f"Move {what['en']} to the Recycle Bin", "lines": []}}}
+            "card": words.each(lambda lang: {"title": title(lang), "lines": []})}
 
 
 def prepare(op: str, args: dict, base: str, grants: Grants) -> dict:

@@ -18,6 +18,8 @@ window.paCharacters = (() => {
   const TICK = "M5 12.5l4.2 4.2L19 7";
   const PLUS = "M12 5v14M5 12h14";
   const PENCIL = "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z";
+  // VRMC_vrm-1.0 meta.md: the terms a model's file leaves out are these.
+  const VRM_ONE = { commercialUsage: "personalNonProfit", modification: "prohibited", creditNotation: "required" };
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -188,7 +190,8 @@ window.paCharacters = (() => {
     }
 
     // What a kept model's file says of it, as plain text: its title, its authors, its licence (a link only when the
-    // server found a web address), the credit it asks for, and that it is kept.
+    // server found a web address), its terms of commercial use and modification, the credit it asks for, and that
+    // it is kept. A term is shown for each value the VRM specification names; any other value is left out.
     function modelAbout(meta) {
       const about = el("div", "pac-model");
       about.append(el("span", "pac-model-title", meta.title || t.modelUntitled));
@@ -208,7 +211,12 @@ window.paCharacters = (() => {
         } else licence.append(meta.license);
         about.append(licence);
       }
-      if (meta.credit) about.append(el("span", "pac-help", t.modelCredit));
+      const one = meta.spec === "1.0";
+      const terms = one ? { ...VRM_ONE, ...meta.permissions } : meta.permissions || {};
+      for (const [term, lines] of Object.entries(paI18n.words("licences").vrm)) {
+        if (Object.hasOwn(lines, terms[term] ?? "")) about.append(el("div", "pac-help", lines[terms[term]]));
+      }
+      if (one ? terms.creditNotation === "required" : meta.credit) about.append(el("span", "pac-help", t.modelCredit));
       about.append(el("span", "pac-help", t.modelKept));
       return about;
     }

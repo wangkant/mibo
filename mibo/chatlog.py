@@ -147,7 +147,7 @@ class ChatLog:
 
     def search(self, conv: str, words: str = "", *,
                since: float = 0.0, until: float = 0.0, limit: int = SEARCH_MAX,
-               lang: str = "zh", skip: Iterable[int] = (),
+               lang: str = "en", skip: Iterable[int] = (),
                rows: list[dict] | None = None) -> list[dict]:
         """Lines by words (BM25 over focus tokens) and by time range: best
         first when `words` is given, else newest first. Words that make no

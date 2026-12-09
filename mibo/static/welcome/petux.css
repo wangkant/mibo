@@ -289,7 +289,7 @@
   cursor: pointer;
 }
 
-/* ---- 显示桌宠 off (petoff.js): no figure, its finds as a card alone */
+/* ---- Show the desktop pet off (petoff.js): no figure, its finds as a card alone */
 .pet[data-off] .actor,
 .pet[data-off] .overlay,
 .pet[data-off] .quick,
@@ -297,7 +297,7 @@
   visibility: hidden;
 }
 
-/* ---- While 保存为图片 takes its picture (petshot.py): the card's close button stays out of it */
+/* ---- While Save as a picture (petshot.save) takes its picture (petshot.py): the card's close button stays out of it */
 body[data-shot] .card-close {
   visibility: hidden;
 }

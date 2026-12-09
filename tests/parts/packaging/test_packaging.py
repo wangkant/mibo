@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import json
 import re
 import runpy
 from pathlib import Path
@@ -111,6 +112,52 @@ def test_each_file_notice_lists_with_a_sha256_is_that_release_byte_for_byte_and_
     assert shipped - licences == {path for path in listed if path.startswith("mibo/static/welcome/vendor/")}
     assert licences == {"mibo/static/welcome/vendor/three/LICENSE", "mibo/static/welcome/vendor/three-vrm/LICENSE"}
     assert all(f'"{path}"' in _pyproject() for path in licences)
+
+
+def test_the_figures_carry_the_portraits_licence_and_notice_names_both_folders() -> None:
+    """The welcome figures and the pet's sprites show the portraits' three characters: a licence file beside them,
+    shipped, gives each the portraits' credit under CC BY-NC-SA 4.0, and NOTICE names both folders."""
+    static = ROOT / "mibo" / "static"
+    rows = {}
+    for folder in ("characters", "welcome/figures"):
+        text = (static / folder / "LICENSE.md").read_text(encoding="utf-8")
+        assert "[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)" in text, folder
+        assert f'"mibo/static/{folder}/LICENSE.md"' in _pyproject(), folder
+        rows[folder] = {cells[0]: cells[1:] for cells in
+                        ([cell.strip() for cell in line.strip("|").split("|")]
+                         for line in text.splitlines() if line.startswith("| `"))}
+    assert len(rows["characters"]) == 3
+    for name, credit in rows["characters"].items():
+        key = name.strip("`").removesuffix(".webp")
+        drawn = sorted(file.name for file in (static / "welcome" / "figures").glob(f"{key}*.webp"))
+        assert drawn == [f"{key}.pet.webp", f"{key}.webp"]
+        assert rows["welcome/figures"][f"`{key}.webp`, `{key}.pet.webp`"] == credit, key
+    notice = " ".join((ROOT / "NOTICE").read_text(encoding="utf-8").split())
+    assert "`mibo/static/characters/` and the figures and pet sprites in `mibo/static/welcome/figures/`" in notice
+
+
+def test_the_licence_expression_names_every_licence_in_the_wheel() -> None:
+    """The wheel's License-Expression covers what it holds (core metadata: it "applies to the Distribution Archive
+    containing" it), the Public Suffix List's MPL-2.0 among them; the Electron shell's package states Mibo's."""
+    expression = re.search(r'^license = "([^"]+)"', _pyproject(), re.MULTILINE).group(1).split(" AND ")
+    assert expression == ["Apache-2.0", "MIT", "BSD-2-Clause", "CC-BY-NC-SA-4.0", "MPL-2.0"]
+    psl = (ROOT / "mibo" / "web" / "public_suffix_list.dat").read_text(encoding="utf-8")
+    assert psl.startswith("// This Source Code Form is subject to the terms of the Mozilla Public\n// License, v. 2.0.")
+    shell = json.loads((ROOT / "mibo" / "electron" / "package.json").read_text(encoding="utf-8"))
+    assert shell["license"] == expression[0]
+
+
+def test_notice_gives_each_mit_part_its_copyright_above_the_mit_text() -> None:
+    """MIT asks for the copyright notice in every copy: each part NOTICE credits under it carries its copyright line
+    and sits above the licence text, the provider marks' as their file's header gives it."""
+    notice = (ROOT / "NOTICE").read_text(encoding="utf-8")
+    parts, mit = notice.split("The MIT License, for the parts above that carry it:")
+    entries = [" ".join(entry.split()) for entry in re.split(r"\n- ", parts)[1:]]
+    assert all("Copyright (c)" in entry for entry in entries if "MIT License" in entry)
+    assert "\n- " not in mit
+    marks = (ROOT / "mibo" / "static" / "welcome" / "providermarks.js").read_text(encoding="utf-8")[:600]
+    assert "Copyright (c) 2023 LobeHub" in marks
+    assert any("providermarks.js" in entry and "Copyright (c) 2023 LobeHub" in entry for entry in entries)
 
 
 def test_the_wheel_leaves_bytecode_caches_out() -> None:

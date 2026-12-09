@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 
 from PIL import Image, ImageChops, ImageDraw
 
-# A picture longer than this on its long edge is scaled down; never up.
+# A picture longer than this on its long edge is scaled down; never up. Anthropic's computer use docs:
+# "For general desktop tasks, use 1024x768 or 1280x720" (platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool) [own choice: 1280].
 LONG_EDGE = 1280
 # How far round a point a change counts as "where it should", in real pixels.
 NEAR = 60

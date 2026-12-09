@@ -1,23 +1,27 @@
 "use strict";
-// Settings › 能力 › 连接器: the person's MCP servers (/api/mcp, mcp_hub.py) and the connector market
-// (/api/mcp/market, mcp_market.py), in two views like Skills. Installed: each server's state said plainly with
+// Settings › Skills and connectors › Connectors: the person's MCP servers (/api/mcp, mcp_hub.py) and the connector
+// market (/api/mcp/market, mcp_market.py), in two views like Skills. Installed: each server's state said plainly with
 // what to do next, its pinned version and updates, its values (names only: a saved value never comes back),
 // its tools each asking, always allowed or never, servers brought over from other apps, and pasting a
 // configuration for one the market does not have. Market: a short list chosen for the app, searched here, the
 // official MCP Registry searched by name beyond it, and a detail view whose form fills the entry in. A local
 // program starts only once the person allows its exact command; every tool asks on a card in the chat first.
 // Market entries are data from the network: every string goes on the page as text, never as markup.
-// Its words are setup/toolswords.js.
+// Its words are the setup_tools namespace of the locales.
 (() => {
   const MAX_FILE = 200_000;
   // A saved secret's reference in an address, as the page shows it.
   const HIDDEN = /\$\{MIBO_MCP_[A-Z0-9_]+\}/g;
+  // The three forms a paste may take: code, the same in every language.
+  const PASTE_EXAMPLE = ['{"mcpServers": {"time": {"command": "uvx", "args": ["mcp-server-time"]}}}',
+    "https://mcp.example.com/mcp", "uvx mcp-server-time"].join("\n");
 
   window.paSetup.part("tools", (kit) => {
     const { el, icon, link, fact } = kit;
-    const t = kit.words(window.paToolsWords);
+    const t = kit.words("setup_tools");
+    // A line with a count in it, in the language's plural form.
+    const counted = (key, count) => paI18n.t(`setup_tools.${key}`, { count });
     const ctx = kit.ctx;
-    const zh = kit.lang === "zh";
     const node = kit.section("tools", t.hint);
     let view = null;
     let market = null;
@@ -25,8 +29,6 @@
     let shown = "installed";
     const query = { text: "", category: "" };
     let detailOf = null;
-
-    const both = (pair) => (zh ? pair.zh || pair.en : pair.en || pair.zh) || "";
 
     // ---- The two views
     const head = el("div", "skm-head");
@@ -54,7 +56,7 @@
     importCard.hidden = true;
     const importList = el("div", "setup-options");
     const importError = kit.errorLine();
-    const importGo = kit.button("setup-button-primary setup-button-sm", t.importGo(0), () => importChosen());
+    const importGo = kit.button("setup-button-primary setup-button-sm", counted("importGo", 0), () => importChosen());
     const importClose = kit.button("setup-button-ghost setup-button-sm", t.importClose, () => {
       importCard.hidden = true;
     });
@@ -73,7 +75,7 @@
     addFold.node.classList.add("skm-add");
     const paste = el("textarea", "setup-input setup-textarea");
     paste.spellcheck = false;
-    paste.placeholder = t.pastePlaceholder;
+    paste.placeholder = PASTE_EXAMPLE;
     paste.setAttribute("aria-label", t.addTitle);
     const picker = el("input");
     picker.type = "file";
@@ -89,7 +91,7 @@
     addFold.body.append(el("p", "setup-help", t.addText), paste, addRow, el("p", "setup-help", t.secretNote), addError, addDone);
 
     // The record.
-    const record = kit.fold(t.logFold(0));
+    const record = kit.fold(counted("logFold", 0));
     const logList = el("div", "setup-shell-log");
     const clear = kit.button("setup-button-secondary setup-button-sm", t.logClear, clearLog);
     const logError = kit.errorLine();
@@ -170,10 +172,11 @@
       if (row.need) {
         const r = runtime(row);
         if (r.state === "fetching") return kit.fill(t.runtimeGetting, r);
-        return [t.runtimeErrors[r.error], kit.fill(t.runtimeNeed, r)].filter(Boolean).join(zh ? "" : " ");
+        return [t.runtimeErrors[r.error], kit.fill(t.runtimeNeed, r)].filter(Boolean).join(t.sentenceSep);
       }
-      if (row.state === "signin") return [t.signinEnd[row.detail], t.state.signin].filter(Boolean).join(zh ? "" : " ");
-      if (row.state !== "failed") return kit.fill(t.state[row.state] || "", { n: row.tools.length });
+      if (row.state === "signin") return [t.signinEnd[row.detail], t.state.signin].filter(Boolean).join(t.sentenceSep);
+      if (row.state === "connected") return counted("state.connected", row.tools.length);
+      if (row.state !== "failed") return t.state[row.state] || "";
       const what = row.error === "missing_value" ? row.detail.replace(/MIBO_MCP_[A-Z0-9_]+/g, t.addressKey) : row.command.split(" ")[0];
       return kit.fill(t.errors_state[row.error] || t.errors_state.other, { what });
     }
@@ -220,10 +223,10 @@
       const on = el("input", "setup-switch");
       on.type = "checkbox";
       on.setAttribute("role", "switch");
-      on.setAttribute("aria-label", t.enable(row.name));
+      on.setAttribute("aria-label", kit.fill(t.enable, { name: row.name }));
       on.checked = !row.disabled;
       on.addEventListener("change", () => change({ server: row.name, disabled: !on.checked }));
-      switches.append(on, kit.iconButton("setup-word-off", "cross", t.remove(row.name), () => removeServer(row)));
+      switches.append(on, kit.iconButton("setup-word-off", "cross", kit.fill(t.remove, { name: row.name }), () => removeServer(row)));
       top.append(words, switches);
       box.append(top);
       // What it runs, or where it is.
@@ -288,29 +291,28 @@
       // to ask every time or never; those that write or delete are set at once to auto review, ask every time ("Needs approval") or
       // never, and each also to always, except a tool marked destructive or one that pays, deletes or changes an
       // account (mcp_floor.hard), which asks every time. Each choice is a row of the permission rules (rules.py).
-      const modeNames = [["auto", t.mode.auto], ["always", t.mode.always], ["ask", paI18n.t("setup_rules.decisions.ask")],
-        ["never", t.mode.never]];
+      const modeNames = ["auto", "always", "ask", "never"].map((mode) => [mode, t.mode[mode]]);
       if (row.tools.length) {
         const fold = kit.fold(kit.fill(t.tools, { n: row.tools.length }));
         for (const group of ["read", "write"]) {
           const tools = row.tools.filter((tool) => tool.group === group);
           if (!tools.length) continue;
-          const name = group === "read" ? t.groupRead(tools.length) : t.groupWrite(tools.length);
+          const name = counted(group === "read" ? "groupRead" : "groupWrite", tools.length);
           const head = kit.optionRow(name, group === "read" ? t.groupReadText : t.groupWriteText);
           if (group === "write") {
-            const pickGroup = kit.choices(t.modeLabel(name), modeNames.filter(([mode]) => mode !== "always"),
+            const pickGroup = kit.choices(kit.fill(t.modeLabel, { name }), modeNames.filter(([mode]) => mode !== "always"),
               (mode) => change({ group: { server: row.name, group, mode } }, line));
             pickGroup.set(row.write);
             head.words.append(pickGroup.group);
           }
           fold.body.append(head.row);
           for (const tool of tools) {
-            const marks = [tool.hard ? t.hardHint : tool.destructive ? t.destructiveHint : "", tool.changed ? t.changed : ""]
-              .filter(Boolean).join(zh ? "；" : "; ");
+            const marks = paI18n.list([tool.hard ? t.hardHint : tool.destructive ? t.destructiveHint : "",
+              tool.changed ? t.changed : ""].filter(Boolean));
             const read = group === "read";
             const modes = read ? [["auto", t.modeRead], modeNames[2], ["never", t.mode.never]]
               : modeNames.filter(([mode]) => !tool.destructive || mode !== "always");
-            const pickMode = kit.choices(t.modeLabel(tool.name), modes, (mode) =>
+            const pickMode = kit.choices(kit.fill(t.modeLabel, { name: tool.name }), modes, (mode) =>
               change({ tool: { server: row.name, tool: tool.name, mode } }, line));
             pickMode.set(read && tool.mode === "always" ? "auto" : tool.mode);
             const r = kit.optionRow(tool.title && tool.title !== tool.name ? `${tool.title} · ${tool.name}` : tool.name, tool.description);
@@ -326,12 +328,12 @@
     }
 
     function render() {
-      countLine.textContent = t.count(view.servers.length);
+      countLine.textContent = counted("count", view.servers.length);
       updateAll.hidden = !view.updates;
-      kit.relabel(updateAll, t.updateAll(view.updates));
+      kit.relabel(updateAll, counted("updateAll", view.updates));
       notes.replaceChildren();
       if (view.elevated) notes.append(el("p", "setup-error", t.elevated));
-      if (view.bad.length) notes.append(el("p", "setup-error", kit.fill(t.bad, { names: view.bad.join(", ") })));
+      if (view.bad.length) notes.append(el("p", "setup-error", kit.fill(t.bad, { names: paI18n.list(view.bad) })));
       // A fold the person opened stays open across a refresh.
       const open = new Set([...list.querySelectorAll("details[open] > summary")].map((s) => s.closest("[data-server]").dataset.server + s.textContent));
       if (!view.servers.length) list.replaceChildren(el("p", "setup-help", t.none));
@@ -403,19 +405,19 @@
     }
     function renderFound() {
       importGo.hidden = !found.some((row) => row.key && !row.problem && !row.have);
-      kit.relabel(importGo, t.importGo(0));
+      kit.relabel(importGo, counted("importGo", 0));
       if (!found.length) return importList.replaceChildren(el("p", "setup-help", t.importNone));
       importList.replaceChildren(...found.map((row, n) => {
         const line = kit.switchRow(`mcp-import-${n}`, row.original || row.app, row.where || row.path, (box) => {
           if (box.checked) chosen.add(row.key);
           else chosen.delete(row.key);
-          kit.relabel(importGo, t.importGo(chosen.size));
+          kit.relabel(importGo, counted("importGo", chosen.size));
         });
         // A tick each, not a switch: these are chosen, not turned on.
         line.box.className = "skm-check";
         line.box.removeAttribute("role");
         line.about.classList.add("skm-clamp", "skm-path");
-        const facts = [row.app, row.values?.length ? t.importValues(row.values.length) : ""];
+        const facts = [row.app, row.values?.length ? counted("importValues", row.values.length) : ""];
         if (row.off) facts.push(t.importOff);
         if (row.taken) facts.push(t.importTaken);
         line.words.append(el("p", "skm-meta", facts.filter(Boolean).join(" · ")));
@@ -435,11 +437,11 @@
         const value = await ctx.api("mcp/market", { import: [...chosen] });
         took(value);
         importCard.hidden = true;
-        said(t.addedNames(value.added));
+        said(kit.fill(t.addedNames, { names: paI18n.list(value.added) }));
       } catch (error) {
         kit.failed(importError, error, t);
       } finally {
-        kit.busy(importGo, false, t.importGo(chosen.size));
+        kit.busy(importGo, false, counted("importGo", chosen.size));
       }
     }
 
@@ -506,18 +508,13 @@
       }));
     }
 
-    // An entry fits when every word typed is in its names, uses, tags or publisher; a Chinese word not there
-    // whole fits by any two characters of it ("查询地图" finds 地图).
-    function fits(one, words) {
-      const text = [one.name, one.id, one.title.zh, one.title.en, one.about.zh, one.about.en, one.publisher, ...one.tags]
-        .join(" ").toLowerCase();
-      return words.every((word) => text.includes(word)
-        || (/[㐀-鿿]/.test(word) && [...word].some((_, i) => i + 1 < word.length && text.includes(word.slice(i, i + 2)))));
-    }
+    // What a search reads of an entry: its names, uses in every language, tags and publisher (kit.match ranks it).
+    const textOf = (one) =>
+      [one.name, one.id, ...Object.values(one.title), ...Object.values(one.about), one.publisher, ...one.tags].join(" ");
 
     function listed() {
-      const words = query.text.toLowerCase().split(/\s+/).filter(Boolean);
-      return market.servers.filter((one) => (!query.category || one.category === query.category) && fits(one, words));
+      const placed = market.servers.filter((one) => !query.category || one.category === query.category);
+      return kit.match(placed, textOf, query.text).map((row) => row.one);
     }
 
     function badges(one) {
@@ -539,15 +536,15 @@
     }
 
     function cardOf(one) {
-      const card = kit.pressable(el("article", "skm-card"), both(one.title), () => openDetail(one));
+      const card = kit.pressable(el("article", "skm-card"), paI18n.pick(one.title), () => openDetail(one));
       const top = el("div", "skm-card-top");
       const names = el("div", "skm-card-names");
-      names.append(el("h4", "skm-card-title", both(one.title)), el("p", "skm-card-by", one.publisher));
+      names.append(el("h4", "skm-card-title", paI18n.pick(one.title)), el("p", "skm-card-by", one.publisher));
       top.append(publisherMark(one, "sm"), names);
       const foot = el("div", "skm-card-foot");
       foot.append(badges(one));
       if (one.installed) foot.append(installedMark());
-      card.append(top, el("p", "skm-card-about", both(one.about)), foot);
+      card.append(top, el("p", "skm-card-about", paI18n.pick(one.about)), foot);
       return card;
     }
 
@@ -555,7 +552,7 @@
       detail.hidden = true;
       controls.hidden = grid.hidden = registry.hidden = false;
       const rows = listed();
-      status.textContent = query.text ? "" : t.shippedLine(market.servers.length);
+      status.textContent = query.text ? "" : counted("shippedLine", market.servers.length);
       if (!rows.length) {
         const empty = el("div", "skm-empty");
         empty.append(el("p", "", query.text ? kit.fill(t.noMatch, { q: query.text }) : t.noMatchCategory));
@@ -617,7 +614,7 @@
 
       const top = el("div", "skm-detail-top");
       const names = el("div", "skm-detail-names");
-      names.append(el("h3", "skm-detail-title", both(one.title)));
+      names.append(el("h3", "skm-detail-title", paI18n.pick(one.title)));
       const by = el("p", "skm-detail-by");
       by.append(el("span", "", one.publisher), el("span", "", one.id));
       names.append(by);
@@ -627,7 +624,7 @@
 
       const lead = el("div", "skm-detail-lead");
       if (!one.reviewed) lead.append(el("p", "skm-reason", t.registryNote));
-      lead.append(el("p", "skm-detail-about", both(one.about)));
+      lead.append(el("p", "skm-detail-about", paI18n.pick(one.about)));
 
       const parts = [back, top, lead];
       if (one.sync) parts.push(...syncForm(one));
@@ -651,7 +648,7 @@
       fact(dl, t.runs, el("code", "setup-command", way.where));
       const needs = [way.signin ? t.needsSignin : "", way.needs === "node" ? t.needsNode : way.needs === "uv" ? t.needsUv : "",
         way.inputs.some((row) => row.secret && row.required) ? t.needsKey : ""].filter(Boolean);
-      fact(dl, t.needs, needs.length ? needs.join(zh ? "；" : "; ") : t.needsNothing);
+      fact(dl, t.needs, needs.length ? paI18n.list(needs) : t.needsNothing);
       if (one.repo) fact(dl, t.source, link(one.repo.replace(/^https:\/\//, ""), one.repo));
       if (one.licence) fact(dl, t.licence, one.licence);
       const note = el("p", "setup-help", way.kind === "remote" ? t.remoteNote : t.localNote);
@@ -663,11 +660,11 @@
         if (row.secret) input.type = "password";
         if (row.default) input.placeholder = row.default;
         const help = [];
-        const words = both(row.label);
+        const words = paI18n.pick(row.label);
         if (words && words !== row.name) help.push(el("span", "", words + " "));
         if (row.secret && one.get_key) help.push(link(t.getKey, one.get_key));
         const need = row.required ? t.required : t.optional;
-        const field = kit.field(zh ? `${row.name}（${need}）` : `${row.name} (${need})`, input);
+        const field = kit.field(kit.fill(t.fieldNeed, { name: row.name, need }), input);
         if (help.length) field.help(help);
         return { row, field };
       });
@@ -722,7 +719,7 @@
           input.value = "";
           view = value.view;
           market = value.market;
-          done.textContent = value.added.length ? t.synced(value.added.length) : t.syncNone;
+          done.textContent = value.added.length ? counted("synced", value.added.length) : t.syncNone;
           done.hidden = false;
         } catch (failure) {
           kit.failed(error, failure, t);
@@ -747,13 +744,13 @@
     async function loadLog() {
       try {
         const rows = (await ctx.api("mcp/log?n=60")).rows;
-        record.summary.lastChild.textContent = t.logFold(rows.length);
+        record.summary.lastChild.textContent = counted("logFold", rows.length);
         logError.hidden = true;
         clear.hidden = !rows.length;
         if (!rows.length) return logList.replaceChildren(el("p", "setup-help", t.logNone));
         logList.replaceChildren(...rows.map((row) => {
           const item = el("div", "setup-shell-entry");
-          const at = row.at ? new Date(row.at * 1000).toLocaleString(zh ? "zh-CN" : "en") : "";
+          const at = row.at ? new Date(row.at * 1000).toLocaleString(paI18n.locale) : "";
           item.append(el("p", "setup-option-name", saidRow(row)), el("p", "setup-help", at));
           if (row.args || row.out) {
             const more = kit.fold(t.output);

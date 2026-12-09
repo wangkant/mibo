@@ -193,7 +193,7 @@ def hand(tmp_path, monkeypatch):
         pytest.skip("the app operates other programs on Windows only")
     from mibo.desk import hands, win32
     monkeypatch.setattr(win32, "title_of", lambda hwnd: "Lumen")
-    one = hands.Hands(tmp_path, ask=lambda card: {"yes": False})
+    one = hands.Hands(tmp_path, ask=lambda card: {"yes": False}, lang="en")
     one.task, one.view, one.program = TASK, View(), {"name": "Lumen", "exe": "C:\\Apps\\Lumen.exe"}
     return one
 

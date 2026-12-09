@@ -15,6 +15,7 @@ import webbrowser
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 
+from .. import i18n, langs
 from .. import openrouter_signin as osr
 from .. import setup_wizard as sw
 
@@ -136,44 +137,28 @@ class SignIn:
         return error
 
 
-# The page the browser shows after OpenRouter sends it back, in the app's language.
-PAGE_TEXT = {
-    "title_ok": ("Signed in with OpenRouter", "已通过 OpenRouter 登录"),
-    "ok": ("Mibo saved the key on this computer and the character is ready. You can close this tab "
-           "and return to Mibo.",
-           "Mibo 已将密钥保存在本机，角色已可使用。可关闭此标签页，返回 Mibo。"),
-    "title_failed": ("Sign-in was not completed", "登录未完成"),
-    "close": ("You can close this tab. Mibo shows the same message and lets you try again.",
-              "可关闭此标签页。Mibo 中显示相同的说明，并可重新尝试。"),
-    "signin_denied": ("Access was not approved on OpenRouter.", "未在 OpenRouter 上批准访问。"),
-    "signin_link_invalid": ("This sign-in link is not valid or has already been used. Start the sign-in "
-                            "again in Mibo.",
-                            "此登录链接无效或已使用。请在 Mibo 中重新登录。"),
-    "signin_timeout": ("The sign-in took longer than ten minutes and has expired.",
-                       "登录超过十分钟，已失效。"),
-    "signin_code_rejected": ("OpenRouter did not accept the sign-in code. It may have expired.",
-                             "OpenRouter 未接受登录代码，代码可能已过期。"),
-    "signin_exchange_failed": ("OpenRouter did not return a key.", "OpenRouter 未返回密钥。"),
-    "signin_unreachable": ("Mibo could not reach OpenRouter to collect the key.",
-                           "Mibo 无法连接 OpenRouter 以获取密钥。"),
-    "verify": ("OpenRouter created a key, but it did not pass the check Mibo runs before saving.",
-               "OpenRouter 已创建密钥，但未通过 Mibo 保存前的验证。"),
-}
+# The failures the tab names in the setup form's own words (setup_model.errors); any other is the key's check.
+PAGE_ERRORS = frozenset({"signin_denied", "signin_link_invalid", "signin_timeout", "signin_code_rejected",
+                         "signin_exchange_failed", "signin_unreachable"})
 
 
 def page(lang: str, error: str) -> str:
-    zh = lang == "zh"
+    """The tab the browser shows after OpenRouter sends it back, in the page's language (one of the locales, else
+    English); `<html lang>` is its BCP 47 tag."""
+    code = langs.normalize(lang) or "en"
 
     def say(key: str) -> str:
-        return html.escape(PAGE_TEXT[key if key in PAGE_TEXT else "verify"][1 if zh else 0])
+        return html.escape(i18n.t(f"setup_model.errors.{key}" if key in PAGE_ERRORS else f"signin.page.{key}", code))
 
-    title = say("title_failed" if error else "title_ok")
+    title = say("titleFailed" if error else "titleOk")
     # A link that finished nothing changed nothing in Mibo either.
     tail = f"<p>{say('close')}</p>" if error not in ("signin_link_invalid", "signin_denied") else ""
-    body = f"<p>{say(error)}</p>{tail}" if error else f"<p>{say('ok')}</p>"
+    body = f"<p>{say(error if error in PAGE_ERRORS else 'verify')}</p>{tail}" if error else f"<p>{say('ok')}</p>"
     mark = "signin-mark signin-mark-failed" if error else "signin-mark"
+    # Tagged as the app's own pages tag it (static/welcome/i18n.js).
+    tag = "zh-CN" if code == "zh" else code
     return ("<!doctype html>\n"
-            f'<html lang="{"zh-CN" if zh else "en"}"><head><meta charset="utf-8">'
+            f'<html lang="{tag}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             f"<title>{title} - Mibo</title>"
             '<link rel="stylesheet" href="/assets/signin.css"></head>'
@@ -221,6 +206,4 @@ def mount(app, workspace, body) -> None:
         lang = shown.lang if shown else "en"
         if a is not None and not error:
             error = await asyncio.to_thread(signin.finish, a, code)
-        if error not in PAGE_TEXT:
-            error = "verify" if error else ""
         return HTMLResponse(page(lang, error), status_code=200 if not error else 400)

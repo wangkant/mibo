@@ -105,7 +105,8 @@ def test_an_answer_cut_off_empty_at_the_reviewers_cap_is_asked_again_with_more_r
 def test_a_reviewer_that_never_answers_says_it_gave_no_answer_not_that_it_was_unclear():
     got = ask_cramped(room=0)
     assert (got.decision, got.by) == ("ask", "failed")
-    assert got.reason == review.said("failed", "zh") != review.said("unclear", "zh")
+    assert got.key == "failed" and got.reason == review.said("failed", "en")
+    assert got.line("zh") == review.said("failed", "zh") != review.said("unclear", "zh")
 
 
 def test_a_wildcard_narrowed_by_the_persons_own_word_is_not_wider_than_their_words():

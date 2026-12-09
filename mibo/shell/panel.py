@@ -42,6 +42,7 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
+from .. import i18n
 from ..cardwait import Card
 from ..crossing import downloaded
 from . import checkpoint, confine, filejob, files, guards, library, made, netguard, scratch, words
@@ -175,10 +176,6 @@ def _fetch(act) -> bool:
     return (act.kind, act.what) == ("network", "net") and not act.sends and act.host not in ("", "?")
 
 
-# The step log's line for a step the read-only mode held.
-READ_MODE = {"zh": "当前为只读模式，未进行任何更改", "en": "Read only: nothing was changed"}
-
-
 # Runners that start a shell of its own for the script they are given (pstables.RUNNERS "file" and "bat").
 OWN_SHELLS = ("powershell", "pwsh", "cmd")
 # Files of code a project's runner may load, read when the chat's steps wrote them (`Shell._code`).
@@ -292,7 +289,7 @@ class Shell:
     async def ask(self, card: dict, conversation: str, risk: str = "act") -> bool | None:
         """Says `card` in the chat and waits: True on the person's typed yes (or a yes earlier in the turn that
         reaches `risk`), False on any other message, None when nobody answered or the turn ended."""
-        return await self.cards.ask(card, conversation, {lang: card[lang]["title"] for lang in ("zh", "en")}, risk=risk)
+        return await self.cards.ask(card, conversation, {lang: card[lang]["title"] for lang in i18n.CODES}, risk=risk)
 
     def mode(self) -> str:
         """The person's one acting mode (acting.py): off, read or auto (automatic review)."""
@@ -395,8 +392,7 @@ class Shell:
         if folder.strip().lower() == SCRATCH_NAME:
             return (scratch.made(self.home, conversation) if conversation else ""), ""
         if folder:
-            named = next((row["path"] for row in known_folders()
-                          if folder.strip().lower() in (row["key"], row["zh"], row["en"].lower())), "")
+            named = next((row["path"] for row in known_folders() if folder.strip().lower() == row["key"]), "")
             place = os.path.realpath(named or os.path.expandvars(os.path.expanduser(folder.strip())))
             if self.grants.root_of(norm(place)) or (conversation and os.path.isdir(place) and under(
                     norm(place), norm(scratch.folder(self.home, conversation)))):
@@ -438,7 +434,7 @@ class Shell:
         something there; with `turn_on`, the same yes turns commands and files on. No folder: it only turns them
         on."""
         return {"type": "folder" if folder else "turn_on", "folder": folder, "turn_on": turn_on, "write": write,
-                **{lang: words.folder_card(folder, lang, write, turn_on) for lang in ("zh", "en")}}
+                **words.each(lambda lang: words.folder_card(folder, lang, write, turn_on))}
 
     async def enable(self, folder: str, conversation: str) -> dict:
         """turn_on for commands and files (turnon.py): one question turns them on and grants the folder their
@@ -513,7 +509,7 @@ class Shell:
                     break
                 folder_to_grant, write = verdict.folder, verdict.write
                 if write and mode == "read":
-                    return {"status": "read_mode", "shown": READ_MODE}, {}
+                    return {"status": "read_mode", "shown": words.in_each("readOnly")}, {}
             inside = [f for f in self.grants.folders()
                       if under(norm(f), norm(folder_to_grant)) and norm(f) != norm(folder_to_grant)]
             if inside and ("steered", norm(folder_to_grant)) not in no:
@@ -555,10 +551,10 @@ class Shell:
         # The limits Windows holds it to as it runs (confine.py), from this same reading.
         context = {"cwd": cwd, "read": read_, "verdict": verdict, "tier": tier_of(read_.acts),
                    "online": guards.online(read_.acts),
-                   "said": {lang: words.summary(read_, lang, "ed") for lang in ("zh", "en")}}
+                   "said": words.each(lambda lang: words.summary(read_, lang, "ed"))}
         # What it would have done, for a command that was not run.
-        asked_said = {lang: (card or {}).get(lang, {}).get("title") or words.summary(read_, lang, "card")
-                      for lang in ("zh", "en")}
+        asked_said = words.each(
+            lambda lang: (card or {}).get(lang, {}).get("title") or words.summary(read_, lang, "card"))
         if verdict.action == "invalid":
             self.log(command, cwd, read_, verdict, "invalid")
             return {"status": "invalid", "errors": read_.errors[:5]}, context
@@ -570,7 +566,8 @@ class Shell:
         if mode == "read" and any(a.kind != "read" or a.write for a in read_.acts):
             # Read only: it reads files in the granted folders and nothing else, with no question to ask.
             self.log(command, cwd, read_, verdict, "read_mode", said=asked_said)
-            return {"status": "read_mode", "shown": READ_MODE}, context
+            # `shown`: the step log's line for a step the read-only mode held.
+            return {"status": "read_mode", "shown": words.in_each("readOnly")}, context
         if self.grants.root_of(norm(cwd)) or under(norm(cwd), norm(scratch.folder(self.home, conversation))):
             self._worked_in(conversation, cwd)
         # The step as a no holds it: a write or an edit by what it would write too.
@@ -604,7 +601,7 @@ class Shell:
         if verdict.action == "ask" and step in no:
             # Before any reviewer or mode passes it: what they declined does not run later in the turn.
             return {"status": "declined", "again": True, "said": asked_said,
-                    "asked": {lang: [asked_said[lang]] for lang in ("zh", "en")}}, context
+                    "asked": {lang: [said] for lang, said in asked_said.items()}}, context
         here = await asyncio.to_thread(self._scratch_only, read_, cwd, conversation)
         if here:
             # Inside the chat's scratch folder: no question and no reviewer, after outside material too, as Claude
@@ -658,9 +655,11 @@ class Shell:
                 "only_reads": all(a.kind == "read" and not a.write for a in read_.acts),
                 "undo": not any(a.kind == "program" for a in verdict.reasons),
                 **({"content": shown} if shown else {})},
-                ask=acting.reviewer(self.workspace), attended=True, lang=self.workspace.config().get("AGENT_LANG", "zh"),
+                ask=acting.reviewer(self.workspace), attended=True, lang=i18n.lang(self.workspace.config()),
                 read=turn_read(self.workspace), rules=await asyncio.to_thread(standing.rules, self.workspace),
                 turn=await asyncio.to_thread(turn_of, self.workspace))
+            # The reviewer writes its reason in the interface's language, as the other gates ask it to: the person
+            # reads it in the verdict's line (`why`, the card), and the model is told it as it is.
             # The reviewer's decision and reason go with the log row, so a question that came can be read from it.
             context["review"] = {"decision": passed.decision, "by": passed.by, "reason": passed.reason}
             if passed.decision == "go":
@@ -668,7 +667,7 @@ class Shell:
             elif passed.decision == "refuse":
                 self.log(command, cwd, read_, verdict, "refused", said=asked_said, how="review",
                          review=context["review"])
-                down[step] = {"status": "refused", "said": asked_said, "why": {"zh": passed.reason, "en": passed.reason},
+                down[step] = {"status": "refused", "said": asked_said, "why": words.each(passed.line),
                               "reasons": [passed.reason], "declined": passed.declined()}
                 return down[step], context
             elif passed.down == "again":
@@ -684,7 +683,8 @@ class Shell:
                 # (cardwait.py), and so is any step after a second outage of the reviewer this turn.
                 self.log(command, cwd, read_, verdict, "not_passed", said=asked_said, how="review",
                          review=context["review"])
-                return {"status": "not_passed", "said": asked_said, "reason": passed.reason}, context
+                return {"status": "not_passed", "said": asked_said, "reason": passed.reason,
+                        "why": words.each(passed.line)}, context
         if verdict.action == "ask" and not context["how"] and not job:
             # The reviewer's floor on a command's text (review.CMD_BLOCKED's credentials) holds for one asked with no
             # review too: a program the reader cannot follow (robocopy, tar) naming a secret's place is refused.
@@ -698,7 +698,7 @@ class Shell:
             asked = await self._question(command, cwd, read_, verdict, card, asked_said, passed)
             if took is not None:
                 asked["removing"] = took
-            lines = {lang: asked[lang]["lines"] for lang in ("zh", "en")}
+            lines = {lang: asked[lang]["lines"] for lang in i18n.CODES}
             yes = await self.ask(asked, conversation, risk)
             if not yes:
                 if yes is False:
@@ -789,9 +789,9 @@ class Shell:
 
     def _refused(self, command: str, cwd: str, read_: reading.Reading, verdict: reading.Verdict) -> dict:
         """A step refused, logged, with what it would have done and why, in the person's words."""
-        said = {lang: words.refused_said(read_, verdict, lang) for lang in ("zh", "en")}
+        said = words.each(lambda lang: words.refused_said(read_, verdict, lang))
         self.log(command, cwd, read_, verdict, "refused", said=said)
-        return {"status": "refused", "said": said, "why": {lang: words.refused(verdict, lang) for lang in ("zh", "en")},
+        return {"status": "refused", "said": said, "why": words.each(lambda lang: words.refused(verdict, lang)),
                 "reasons": [a.why for a in verdict.reasons][:6],
                 # Refused for how it is written (another shell, Invoke-Expression, an alias, -WhatIf): the same step
                 # as one plain PowerShell command is read and judged anew.
@@ -843,17 +843,16 @@ class Shell:
         """The question said in the chat for a step: the app's own lines for it, a file tool's own lines and
         difference, why the reviewer did not pass it, and the skill a command's file comes from."""
         asked = {"type": "command", "command": words.visible(command), "cwd": words.visible(cwd),
-                 "where": {lang: words.folder_name(cwd, lang) for lang in ("zh", "en")},
-                 **{lang: {"title": asked_said[lang],
-                           # A file tool's difference says what an overwrite line would, only better.
-                           "lines": [words.visible(line) for line in (card or {}).get(lang, {}).get("lines", [])
-                                     + [line for line in words.card_lines(read_, verdict, lang)
-                                        if not (card and line.startswith(("覆盖现有文件", "Replace ")))]]}
-                    for lang in ("zh", "en")}}
+                 "where": words.folder_names(cwd),
+                 **words.each(lambda lang: {
+                     "title": asked_said[lang],
+                     # A file tool's difference says what an overwrite line would, only better.
+                     "lines": [words.visible(line) for line in (card or {}).get(lang, {}).get("lines", [])
+                               + [line for kind, line in words.card_lines(read_, verdict, lang)
+                                  if not (card and kind == "overwrite")]]})}
         if any(a.kind == "rule" for a in verdict.reasons):
             # Asked because the person's Ask every time row for a program it runs says so (rules.py).
-            from .. import i18n
-            for lang in ("zh", "en"):
+            for lang in i18n.CODES:
                 asked[lang]["lines"].insert(0, i18n.t("setup_rules.asked", lang))
         if (card or {}).get("diff"):
             # An edit's whole difference, with its indentation (activity.js draws it).
@@ -865,15 +864,16 @@ class Shell:
                          removes="delete" if verdict.deletes else "replace")
         if passed is not None:
             # Why the reviewer did not pass it, in one line (under the question's fold, asked.py).
-            for lang in ("zh", "en"):
+            for lang in i18n.CODES:
                 asked[lang]["review"] = passed.line(lang)
         # A command that names a file in a skill's folder says which skill it comes from (skills/store.py).
         from ..skills.store import FROM_SKILL, skill_in
         skill = await asyncio.to_thread(skill_in, command, self.home)
         if skill:
             asked["skill"] = skill
-            for lang in ("zh", "en"):
-                asked[lang]["lines"].insert(0, FROM_SKILL[lang].format(name=skill))
+            for lang in i18n.CODES:
+                # Until FROM_SKILL holds every language, the others keep the English line they fell back to.
+                asked[lang]["lines"].insert(0, FROM_SKILL.get(lang, FROM_SKILL["en"]).format(name=skill))
         return asked
 
     async def do(self, command: str, conversation: str, folder: str, limit_s: float, turn: str,
@@ -978,16 +978,19 @@ class Shell:
             return {"asked": asked, "answer": None, "destroyed": [], "kept": [], "left": asked, "partly": []}
         copied = [p for p in asked if os.path.isfile(p) and not os.path.islink(p)
                   and os.path.getsize(p) <= checkpoint.KEEP_MAX]
-        name = {lang: words.quote(os.path.basename(asked[0].rstrip("\\/")), lang) for lang in ("zh", "en")}
         rest = len(asked) - 10
-        card = {"type": "command", "command": "", "cwd": "", "where": {"zh": "", "en": ""}, "count": len(asked),
+
+        def title(lang: str) -> str:
+            if len(asked) > 1:
+                return words.t("cardDeleteMany", lang, count=len(asked))
+            return words.t("cardDeleteOne", lang, name=words.quote(os.path.basename(asked[0].rstrip("\\/")), lang))
+
+        card = {"type": "command", "command": "", "cwd": "", "where": words.each(lambda lang: ""), "count": len(asked),
                 "removes": "unbinned_kept" if len(copied) == len(asked) else "unbinned",
-                "zh": {"title": f"是否要永久删除{name['zh']}？" if len(asked) == 1 else f"是否要永久删除这 {len(asked)} 项？",
-                       "lines": [words.visible(p) for p in asked[:10]] + ([f"另有 {rest} 项未列出"] if rest > 0 else [])},
-                "en": {"title": f"Delete {name['en']} for good?" if len(asked) == 1
-                       else f"Delete these {len(asked)} items for good?",
-                       "lines": [words.visible(p) for p in asked[:10]]
-                       + ([f"{rest} more not shown"] if rest > 0 else [])}}
+                **words.each(lambda lang: {
+                    "title": title(lang),
+                    "lines": [words.visible(p) for p in asked[:10]]
+                    + ([words.t("moreNotShown", lang, count=rest)] if rest > 0 else [])})}
         answer = await self.ask(card, conversation, "delete")
         if not answer:
             return {"asked": asked, "answer": answer, "destroyed": [], "kept": [], "left": asked, "partly": []}
@@ -1061,7 +1064,7 @@ class Shell:
                 return {"status": "error", "message": str(e)}
             if job["op"] == "open" and downloaded(job["path"]):
                 # A program or script that came from the web is never opened by the character.
-                said = {lang: words.REFUSED["downloaded"][0 if lang == "zh" else 1] for lang in ("zh", "en")}
+                said = words.in_each("refused.downloaded")
                 self.grants.log({"command": f"open {job['path']}", "outcome": "refused", "why": ["downloaded"]})
                 return {"status": "refused", "said": said, "why": said, "reasons": ["it came from the web"]}
             command = files.call(job)
@@ -1092,8 +1095,7 @@ class Shell:
                 # Not all of it went to the bin: the step's line says what came of each part.
                 moved, gone = len(job.get("recycled") or []), len((past or {}).get("destroyed") or [])
                 left = sum(os.path.lexists(p) for p in job["paths"])
-                said = {"zh": f"{moved} 项移到回收站，{gone} 项永久删除，{left} 项未删除",
-                        "en": f"{moved} moved to the Recycle Bin, {gone} deleted for good, {left} left"}
+                said = words.in_each("deleteOutcome", moved=moved, gone=gone, left=left)
             self.log(command, context["cwd"], context["read"], context["verdict"], "ran",
                      {"code": 0, "out": out, "seconds": 0, "timed_out": False, "stopped": False},
                      said=said, how=context["how"], review=context.get("review"))
@@ -1146,13 +1148,13 @@ class Shell:
         granted, read_only = {norm(p) for p in folders}, self.grants.read_only()
         return {
             "elevated": running.elevated(), "mode": self.mode(),
-            "folders": [{"path": p, "zh": words.folder_name(p, "zh"), "en": words.folder_name(p, "en"),
-                         "read_only": norm(p) in read_only} for p in folders],
+            # Each name under every interface language's code.
+            "folders": [{"path": p, **words.folder_names(p), "read_only": norm(p) in read_only} for p in folders],
             "rules": [{"program": r["program"], "shown": r["shown"], "folder": r["folder"],
-                       "zh": words.folder_name(r["folder"], "zh"), "en": words.folder_name(r["folder"], "en")}
-                      for r in self.grants.rules()],
-            "known": [{**row, "granted": norm(row["path"]) in granted} for row in known_folders()],
-            "never": [{"zh": zh, "en": en} for zh, en in NEVER],
+                       **words.folder_names(r["folder"])} for r in self.grants.rules()],
+            "known": [{**row, **words.in_each(f"folders.{row['key']}"), "granted": norm(row["path"]) in granted}
+                      for row in known_folders()],
+            "never": [words.in_each(f"never.{key}") for key in NEVER],
             "limits": self.limits(),
         }
 
@@ -1276,8 +1278,8 @@ def mount(app, workspace, body) -> None:
         cwd = place or os.environ.get("USERPROFILE", "")
         read_ = await asyncio.to_thread(reading.read, command, cwd)
         shell().kept_read = (command, cwd, time.monotonic(), read_)
-        return {lang: {"ing": words.summary(read_, lang, "ing"), "ed": words.summary(read_, lang, "ed")}
-                for lang in ("zh", "en")}
+        return words.each(lambda lang: {"ing": words.summary(read_, lang, "ing"),
+                                        "ed": words.summary(read_, lang, "ed")})
 
     @app.post("/api/shell/enable")
     async def shell_enable(request: Request):

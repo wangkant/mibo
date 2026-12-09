@@ -17,27 +17,19 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from . import i18n
 from .cardwait import WAIT_S, Card
+from .chatlangs import CODES
 
 # What the waiting row and the step under the reply call the question (chat.js shows it on this name).
 NAME = "turn_on"
-# The abilities whose tools turn acting on, and what the model and the question call each.
-FEATURES = {
-    "computer": {"model": "Commands and files on this computer", "zh": "文件与命令", "en": "Files and commands"},
-    "programs": {"model": "Operating other programs", "zh": "电脑上的程序", "en": "Other programs"},
-}
+# The abilities whose tools turn acting on, and what the model calls each; the person's words for them, the question
+# and its line are in panels.turnOn.
+FEATURES = {"computer": "Commands and files on this computer", "programs": "Operating other programs"}
 
 
-# What the question says under its title.
-SWITCH = {
-    "zh": {"sentence": "开启后，仅当你在对话中提出要求时，{who}才会查看或操作电脑上的程序。发送、发布等操作由自动审查核对"
-                       "你的原话后执行；删除、付款和更改账号每次都需要你确认，可随时按 Esc 停止。始终不操作密码管理器、终端、"
-                       "系统设置和付款程序。"},
-    "en": {"sentence": "When on, {who} looks at or operates programs on this computer only while you ask in chat. "
-                       "Sending and posting go ahead once the automatic review finds them in your own words; deleting, "
-                       "paying and account changes ask you every time, and Esc stops it. Password managers, terminals, "
-                       "system settings and payment programs are never touched."},
-}
+def _named(feature: str, lang: str) -> str:
+    return i18n.t(f"panels.turnOn.features.{feature}", lang)
 
 
 def _who() -> str:
@@ -51,11 +43,11 @@ def off(home: Path) -> list[str]:
 
 
 def card_of(feature: str) -> dict:
+    """The question in every language of the interface; asked.py says it in the one the page is in."""
     who = _who()
-    lines = {lang: SWITCH[lang]["sentence"].format(who=who) for lang in ("zh", "en")}
-    return {"type": "turn_on", "feature": feature,
-            "zh": {"title": f"开启「{FEATURES[feature]['zh']}」？", "lines": [lines["zh"]]},
-            "en": {"title": f"Turn on {FEATURES[feature]['en']}?", "lines": [lines["en"]]}}
+    return {"type": "turn_on", "feature": feature, **{code: {
+        "title": i18n.t("panels.turnOn.title", code, name=_named(feature, code)),
+        "lines": [i18n.t("panels.turnOn.line", code, who=who)]} for code in CODES}}
 
 
 def switch(home: Path) -> None:
@@ -80,7 +72,7 @@ def mount(app, workspace, body) -> None:
         if feature not in await asyncio.to_thread(off, home):
             return {"status": "on"}
         card = card_of(feature)
-        yes = await cards.ask(card, conversation, {lang: card[lang]["title"] for lang in ("zh", "en")})
+        yes = await cards.ask(card, conversation, {code: card[code]["title"] for code in CODES})
         if yes:
             await asyncio.to_thread(switch, home)
         return {"status": "on" if yes else "declined" if yes is False else "unanswered"}
@@ -97,7 +89,6 @@ _SAID = {
     "declined": "Error: {area} is off; they chose to leave it off. Tell them in a sentence.",
     "unanswered": "Error: {area} is off; the question to turn it on got no answer. Tell them it needs their yes.",
 }
-_WAITING = {"zh": "等待你确认是否开启", "en": "Asking whether to turn it on"}
 
 
 async def use(agent, feature: str, folder: str, lookups) -> str:
@@ -107,9 +98,9 @@ async def use(agent, feature: str, folder: str, lookups) -> str:
     from . import today
     from .browsed import _ask
     home = today.runtime_of(agent).parent
-    lang = "zh" if str(getattr(agent, "chat_lang", "") or "zh").startswith("zh") else "en"
+    ui = i18n.lang()
     computer = feature == "computer"
-    lookups.doing("shell" if computer else NAME, _WAITING[lang])
+    lookups.doing("shell" if computer else NAME, i18n.t("panels.turnOn.waiting", ui))
     # Waiting on their answer is not the turn's model time.
     lookups.away_since = time.monotonic()
     try:
@@ -119,8 +110,8 @@ async def use(agent, feature: str, folder: str, lookups) -> str:
     finally:
         lookups.away_s, lookups.away_since = lookups.away(), None
     status = outcome.get("status") or "unanswered"
-    named = FEATURES[feature][lang]
-    lookups.trace.append({"tool": NAME, "status": status, "what": (
-        (f"已开启「{named}」" if status == "on" else f"未开启「{named}」") if lang == "zh"
-        else (f"Turned on {named}" if status == "on" else f"{named} left off"))})
-    return "" if status == "on" else _SAID.get(status, _SAID["unanswered"]).format(area=FEATURES[feature]["model"])
+    # The step in the page's words; the model reads it in English (`told`, dm.py).
+    what, told = (i18n.t("panels.turnOn.on" if status == "on" else "panels.turnOn.off", code,
+                         name=_named(feature, code)) for code in (ui, "en"))
+    lookups.trace.append({"tool": NAME, "status": status, "what": what, **({"told": told} if told != what else {})})
+    return "" if status == "on" else _SAID.get(status, _SAID["unanswered"]).format(area=FEATURES[feature])

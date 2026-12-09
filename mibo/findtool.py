@@ -32,7 +32,7 @@ TOOLS = [
             "nothing you know could narrow it."),
         "parameters": {"type": "object", "properties": {
             "wish": {"type": "string", "description": "what they asked for, in their words and in English "
-                                                      "(烘焙 baking); empty when they named nothing"},
+                                                      "(hornear baking); empty when they named nothing"},
             "kind": {"type": "string", "enum": ["video", "text"],
                      "description": "only when they asked for a video, or for something to read"},
             "length": {"type": "string", "enum": ["short", "long"],
@@ -47,14 +47,14 @@ TOOLS = [
         "name": REACT,
         "description": (
             "Keep what they think of a find in <finds_in_this_chat>, so later finds suit them. Only when their "
-            "current message says it (\"这个不喜欢\", \"太长了\", \"那个其实我挺喜欢\", \"这个网站的别推了\"); asking "
+            "current message says it (\"not this one\", \"too long\", \"stop showing this site\"); asking "
             "for another one says nothing of the last."),
         "parameters": {"type": "object", "properties": {
             "id": {"type": "string", "description": "the find's id"},
             "liked": {"type": "boolean"},
             "about": {"type": "string", "enum": list(ABOUT),
-                      "description": "what they meant: \"不喜欢\" with no reason is the thing, length only for "
-                                     "\"太长\""},
+                      "description": "what they meant: \"not this one\" with no reason is the thing, length only for "
+                                     "\"too long\""},
             "words": {"type": "string", "description": "their own words about it, short"}},
             "required": ["id", "liked", "about"]}}},
 ]
@@ -139,12 +139,12 @@ async def bring(agent, args: dict, lookups) -> str:
 
 def _list(agent, runtime, wish: str, avoid: list, kind: str, length: str) -> list[tuple[str, str, str, bool]]:
     """The finds recommend.matching gives, as (id, Why chip, the line the model reads, on the wish's words)."""
-    from . import recommend
+    from . import i18n, recommend
     from .panels import feed
     now = time.time()
     rows = recommend.matching(runtime, wish, avoid, kind, length, now)
     why = recommend.Why(runtime, feed.load_topics(runtime), feed.events(runtime), now,
-                        getattr(agent, "chat_lang", "") or "zh")
+                        getattr(agent, "chat_lang", "") or i18n.lang())
     listed = []
     for shaped, item, words in rows:
         chip = why.of(shaped, item)["why"]["text"]

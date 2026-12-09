@@ -17,8 +17,8 @@ Read with list_files and read_file, write the table with write_file as an .xlsx.
 3. A scanned PDF or a photo (.jpg, .png) holds no text, and read_file says so. List those files by name for
    them to type in; never make up their figures.
 4. Write the workbook: one row per invoice, the file name in a column so each row can be checked, units in the
-   headers (`金额（元）`), and totals as formulas (`=SUM(F2:F31)`). Name it in their language, for example
-   `2026年11月报销汇总.xlsx`. Add a sheet by category or month only when it helps.
+   headers, in their currency (`Amount (USD)`), and totals as formulas (`=SUM(F2:F31)`). Name it in their language, for example
+   `2026-11 expenses.xlsx`. Add a sheet by category or month only when it helps.
 5. Point out what needs their eye: duplicates (the same number, or the same amount, seller and date), amounts in
    another currency, dates outside the period.
 6. Tell them where the workbook is and how many rows came from how many files, taken from the tool output.

@@ -59,9 +59,8 @@ _SUMMARY_ROOM = 2
 _MESSAGE_CUT = "\n\n[... {n} characters of this message left out: it is longer than the model can read ...]\n\n"
 # After two failed summaries in a row the older turns are cut without one (context design: compaction failure).
 _FAILS_BEFORE_CUT = 2
-# The line a cut without a summary adds to the checkpoint: (zh, en).
-_CUT_LINE = ("（{span}的对话未写入摘要，可使用 {tool} 查找。）",
-             "(The conversation of {span} is not in this checkpoint; {tool} finds it.)")
+# The line a cut without a summary adds to the checkpoint, which the model reads: English.
+_CUT_LINE = "(The conversation of {span} is not in this checkpoint; {tool} finds it.)"
 # The set-up (the system prompt, the tool definitions and the lines modules add to the turn context, none of which
 # is held to a share of its own) may take this share of the input limit at most: past it the set-up is made smaller
 # (prompt.SHRINK).
@@ -494,10 +493,8 @@ class DirectMessages:
         old = span[0]["content"] if span[0].get("role") == context.CHECKPOINT else ""
         days = [datetime.fromtimestamp(float(r["t"]), self._prompt_tz()).strftime("%Y-%m-%d")
                 for r in span if r.get("role") != context.CHECKPOINT and r.get("t")]
-        zh = self.chat_lang in ("zh", "zh-TW")
-        span_words = (days[0] if not days or days[0] == days[-1] else
-                      f"{days[0]}{'至' if zh else ' to '}{days[-1]}") if days else ("此前" if zh else "before")
-        line = _CUT_LINE[0 if zh else 1].format(span=span_words, tool=PAST_CHATS)
+        span_words = "before" if not days else days[0] if days[0] == days[-1] else f"{days[0]} to {days[-1]}"
+        line = _CUT_LINE.format(span=span_words, tool=PAST_CHATS)
         return f"{old}\n{line}".strip()
 
     def _keep_checkpoint(self, user_id: str, head: dict) -> None:
@@ -590,7 +587,7 @@ class DirectMessages:
                 # the reply.
                 logger.info("[Agent] turn stopped %s (chat=%s)",
                             "as the page gave up waiting" if lookups.timed_out else "by the person", conversation)
-                reply = stopped_reply(lookups, getattr(self, "chat_lang", "") or "zh")
+                reply = stopped_reply(lookups, self.chat_lang)
                 if not reply:
                     said = []
                     if not run_of():
@@ -615,7 +612,7 @@ class DirectMessages:
 
             if unfinished:
                 # Said as the app's own line over what was done, as a stop is (loop.stopped_reply).
-                texts = self._say(i18n.t("chat.unfinishedDone", getattr(self, "chat_lang", "") or "zh"))
+                texts = self._say(i18n.t("chat.unfinishedDone", self.chat_lang))
             else:
                 final = self._final_reply(reply, log_ctx=f"chat={conversation}")
                 if final.verdict == PASS:

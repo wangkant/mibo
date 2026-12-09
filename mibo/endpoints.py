@@ -178,11 +178,13 @@ def adapt_rejected_payload(payload: dict, error_text: str) -> str:
 
 
 # What went wrong with a call, told apart by its status and the provider's own
-# words. The spellings are the ones each vendor's documentation shows.
+# words. The spellings are the ones each vendor's documentation shows; the Chinese phrases are
+# vendors' own error bodies (machine output, matched as sent). insufficient_quota: developers.openai.com/api/docs/guides/error-codes
+# [own choice: no link for the other phrases, none could be confirmed].
 _PROBLEM_WORDS = (
     ("no_balance", r"insufficient[ _](?:balance|quota|credits?|funds)|exceeded (?:your )?current[ _]quota"
                    r"|exceeded_current_quota|credit balance is too low|arrear|good standing|account ?overdue"
-                   r"|payment required|prepay|欠费|余额不足|额度不足|资源包"),
+                   r"|payment required|billing|prepay|欠费|余额不足|额度不足|资源包"),
     ("key", r"invalid[ _-]?(?:api[ _-]?key|authentication|token)|incorrect api key|api[ _]key[ _]invalid"
             r"|valid api key|api key not valid|authentication[ _](?:error|fails?)|invalid_iam_token|login fail|令牌已过期或验证不正确"),
     ("not_found", r"model[^.\n]{0,40}(?:not (?:found|exist)|does not exist|is not a valid|not available|unknown)"
@@ -193,30 +195,22 @@ _PROBLEM_WORDS = (
                 r"|considered high risk|sensitive ?content|不安全|敏感内容"),
 )
 
-# One sentence for each, telling the person what to do: (en, zh).
+# One sentence for each, telling the person what to do.
 PROBLEMS = {
     "no_balance": ("The account at this service has no balance or free quota left. Top it up in the "
-                   "service's console, or choose another service.",
-                   "该服务的账户余额或免费额度已用完。请前往服务商控制台充值，或改用其他服务。"),
+                   "service's console, or choose another service."),
     "key": ("The service did not accept the key. Check that it was copied in full, that it belongs to this "
             "service and region (a China key does not work at an international address, nor the reverse), "
-            "and that it is still valid.",
-            "服务商未接受该密钥。请确认密钥已完整复制、属于该服务及其所在区域（中国区密钥不能用于国际地址，反之亦然），"
-            "且仍然有效。"),
+            "and that it is still valid."),
     "not_found": ("The service does not know this model name, or the account has no access to it. Copy the "
                   "exact name from the service's model list; some services require enabling the model in "
-                  "their console first.",
-                  "该服务不存在此模型名称，或账户无权使用该模型。请从服务商的模型列表中复制准确名称；"
-                  "部分服务须先在控制台开通该模型。"),
+                  "their console first."),
     "limited": ("The service is limiting requests right now. Wait a minute and try again, or check the rate "
-                "limits of your plan.",
-                "该服务当前限制请求频率。请等待一分钟后重试，或检查套餐的速率限制。"),
+                "limits of your plan."),
     "context": ("The conversation is longer than this model can read at once. Choose a model with a longer "
-                "context window; for a model on this computer, raise its context length.",
-                "对话内容超出该模型一次可读取的长度。请改用上下文窗口更长的模型；本机运行的模型可调高其上下文长度。"),
+                "context window; for a model on this computer, raise its context length."),
     "refused": ("The service's content review withheld this request or its answer. Rephrase the message, "
-                "or choose another model.",
-                "服务商的内容审核拦截了该请求或其回答。请调整措辞，或改用其他模型。"),
+                "or choose another model."),
 }
 
 

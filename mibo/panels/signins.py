@@ -28,6 +28,8 @@ from urllib.parse import urlsplit
 
 from fastapi import Request
 
+from .. import i18n, settingsfile
+
 ERRORS: frozenset[str] = frozenset({"signin_invalid", "signin_window", "signin_none"})
 # Settings' sign-in waits this long for the person before the column lets go.
 SETTINGS_WAIT_S = 600.0
@@ -37,36 +39,18 @@ CHECK_S = 3.0
 # and the model is asked at most once in this many seconds.
 PLAIN_CHARS = 2500
 JUDGE_GAP_S = 3.0
-# Steps in the column: the wait, its end, the press of the site's sign-in button, the task of a sign-in from Settings;
-# the wait's sentence when the judgment gave none, its two buttons, and the run's line when the person skips.
-SAID = {
-    "zh": {"wait": "等待登录 {host}", "check": "等待完成 {host} 的验证", "done": "已登录 {host}",
-           "skip": "未登录，继续操作", "press": "按下网站的「{button}」按钮", "open": "打开 {host}",
-           "task": "登录 {name}", "read": "已登录，继续读取。", "signed": "已登录 {name}，可以关闭此网页。",
-           "say_account": "{host} 需要登录账号后才能查看。", "say_check": "{host} 需要完成人机验证后才能访问。",
-           "go": "前往登录", "pass": "跳过此网站", "passed": "已跳过 {host}",
-           "without": "{host} 需要登录后才能查看，本次未使用该网站。登录后可再次尝试。",
-           "walled_account": "{host} 需要登录后才能查看此推荐，在该网站登录前不再推荐其同类内容；可在浏览器中登录，也可查看其他推荐。",
-           "walled_check": "{host} 要求完成人机验证后才能查看此推荐，在该网站登录前不再推荐其同类内容；可在浏览器中登录，也可查看其他推荐。"},
-    "en": {"wait": "Waiting for sign-in on {host}", "check": "Waiting for the check on {host}",
-           "done": "Signed in on {host}", "skip": "Not signed in; going on", "press": "Press the site’s “{button}” button",
-           "open": "Open {host}", "task": "Sign in to {name}", "read": "Signed in; reading goes on.",
-           "signed": "Signed in to {name}. You can close this page.",
-           "say_account": "{host} asks for an account to see this page.",
-           "say_check": "{host} asks you to pass a check before the visit.",
-           "go": "Sign in", "pass": "Skip this site", "passed": "Skipped {host}",
-           "without": "{host} needs an account to see this, so it was left out this time. Sign in to try again.",
-           "walled_account": "{host} needs an account to open this find, so its finds of this kind wait until you sign "
-                             "in there; sign in from the browser, or look at another find.",
-           "walled_check": "{host} asks for a check before it opens this find, so its finds of this kind wait until you "
-                           "sign in there; sign in from the browser, or look at another find."},
-}
+# The run's line when the person skips the site; the model tells them in their own language.
+SKIPPED = "[skipped] the person skipped {host}: it needs an account. Go on without it and say so in a sentence."
 
 
-def _lang(app) -> str:
-    run = getattr(app.state, "operating", None)
-    lang = run.lang if run is not None and run.places else os.environ.get("AGENT_LANG", "zh")
-    return "zh" if str(lang).startswith("zh") else "en"
+def col(key: str, lang: str, **values) -> str:
+    """The column's words (its steps, the wait's sentence and buttons) and the chat's remark, in `lang`."""
+    return i18n.t(f"signin.col.{key}", lang, **values)
+
+
+def ui_lang(home) -> str:
+    """The interface's language as a start reads it: the environment over the home's settings."""
+    return i18n.lang({**settingsfile.values(home, keys=False), **os.environ})
 
 
 class Waiting:
@@ -95,9 +79,10 @@ class Waiting:
         self.state = {"wall": wall, "host": host, "site": signin.key(url), "lang": lang, "own": own, "seen": seen,
                       "asked": False, "once": False, "pressed": "", "card": "", "began": time.time(),
                       "judged": "", "at": 0.0}
-        pane.op["wait"] = {"wall": wall, "site": host, "to": to, "say": say or SAID[lang]["say_" + kind].format(host=host),
-                           **{k: SAID[lang][k] for k in ("go", "pass")}}
-        pane.op_said(SAID[lang]["check" if wall == "verification" else "wait"].format(host=host))
+        pane.op["wait"] = {"wall": wall, "site": host, "to": to,
+                           "say": say or col("sayCheck" if kind == "check" else "sayAccount", lang, host=host),
+                           **{k: col(k, lang) for k in ("go", "pass")}}
+        pane.op_said(col("check" if wall == "verification" else "wait", lang, host=host))
 
     def _asks(self, pane, url: str, found: dict) -> str:
         """What the page asks of the person now, "readable", "account", "check" or "box": the model's judgment of
@@ -151,13 +136,13 @@ class Waiting:
 
     def _past(self, pane, url: str, signed: bool) -> dict:
         state, op = self.state, pane.op
-        said = SAID[state["lang"]]
+        lang = state["lang"]
         if op["steps"] and op["steps"][-1]["state"] == "doing":
-            op["steps"][-1].update(state="done", text=said["done" if signed else "skip"].format(host=state["host"]))
+            op["steps"][-1].update(state="done", text=col("done" if signed else "skip", lang, host=state["host"]))
         op.update(wait=None, card=None)
         pane._tell_op()
         if state["own"]:
-            pane.op_end("done", said["read"] if state["own"] == "read" else said["signed"].format(name=state["own"]))
+            pane.op_end("done", col("read", lang) if state["own"] == "read" else col("signed", lang, name=state["own"]))
         self.state = None
         return {"status": "ok", "url": url, "signed": signed}
 
@@ -170,16 +155,15 @@ class Waiting:
 
     def _skipped(self, pane) -> dict:
         state, op = self.state, pane.op
-        said = SAID[state["lang"]]
         self.state = None
         if op is not None:
             if op["steps"] and op["steps"][-1]["state"] == "doing":
-                op["steps"][-1].update(state="done", text=said["passed"].format(host=state["host"]))
+                op["steps"][-1].update(state="done", text=col("passed", state["lang"], host=state["host"]))
             op.update(wait=None, card=None)
             pane._tell_op()
             if state["own"]:
                 pane.op_end("stopped", "")
-        return {"status": "skipped", "said": said["without"].format(host=state["host"])}
+        return {"status": "skipped", "said": SKIPPED.format(host=state["host"])}
 
     def _filled(self, pane, url: str, button: dict) -> None:
         """The browser filled a saved password: the site's own button is pressed when the person allows it for
@@ -191,13 +175,13 @@ class Waiting:
             if state["pressed"] == url:
                 return
             state["pressed"] = url
-            pane.op_said(SAID[state["lang"]]["press"].format(button=button.get("words") or "→"))
+            pane.op_said(col("press", state["lang"], button=button.get("words") or "→"))
             for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
                 pane.cdp("Input.dispatchMouseEvent", {"type": kind, "x": button["x"], "y": button["y"],
                                                       "button": "left", "buttons": 1, "clickCount": 1})
             pane.op_result("done")
             # Back to waiting: a code or a check after it is still the person's.
-            pane.op_said(SAID[state["lang"]]["wait"].format(host=state["host"]))
+            pane.op_said(col("wait", state["lang"], host=state["host"]))
         elif not allowed and not state["asked"]:
             state["asked"], state["card"] = True, secrets.token_urlsafe(8)
             op["card"] = {"id": state["card"], "kind": "auto_sign_in", "site": state["host"]}
@@ -248,11 +232,12 @@ def mount(app, workspace, body) -> None:
         page = signin.page(pane.cdp)
         if not page or (page["chars"] >= PLAIN_CHARS and not page["password"] and not signin.in_flow(url)):
             return
-        lang = _lang(app)
+        lang = ui_lang(workspace.home)
         verdict = asyncio.run(pagejudge.judge(page, {**found, "flow": signin.in_flow(url)}, waiting.ask, lang))
         item = workspace._library().get(ident)
         if verdict.asks in ("account", "check") and item is not None and feed.walled(runtime, item):
-            asyncio.run(workspace.remark(SAID[lang]["walled_" + verdict.asks].format(host=urlsplit(url).hostname)))
+            key = "walledCheck" if verdict.asks == "check" else "walledAccount"
+            asyncio.run(workspace.remark(col(key, lang, host=urlsplit(url).hostname)))
 
     signwatch.heard = landed
 
@@ -289,9 +274,9 @@ def mount(app, workspace, body) -> None:
             return {"status": "busy"}
         if not pane.ready(url):
             return {"status": "no_page"}
-        lang = _lang(app)
+        lang = ui_lang(workspace.home)
         pane.operate(task)
-        pane.op_said(SAID[lang]["open"].format(host=urlsplit(url).hostname or ""))
+        pane.op_said(col("open", lang, host=urlsplit(url).hostname or ""))
         pane.op_result("done")
         waiting.begin(pane, wall, lang, own=own, seen=seen)
         return waiting.poll(pane, 2.0)
@@ -300,7 +285,7 @@ def mount(app, workspace, body) -> None:
         """A sign-in asked for from Settings or the chat: the site's sign-in page in the pane, the column waiting
         until the person is in."""
         pane = window.pane
-        began = open_waiting(window, url, SAID[lang]["task"].format(name=name), "sign_in", name, False)
+        began = open_waiting(window, url, col("task", lang, name=name), "sign_in", name, False)
         if began.get("status") != "waiting":
             return
         until = time.monotonic() + SETTINGS_WAIT_S
@@ -327,7 +312,7 @@ def mount(app, workspace, body) -> None:
             return {"status": "busy", "site": site}
         signin.change(desktop, site, lambda entry: entry.update(name=entry.get("name") or name,
                                                                 home=entry.get("home") or home))
-        threading.Thread(target=own_sign_in, args=(window, name, url or home, _lang(app)), name="mibo-signin",
+        threading.Thread(target=own_sign_in, args=(window, name, url or home, ui_lang(workspace.home)), name="mibo-signin",
                          daemon=True).start()
         return {"status": "waiting", "site": site}
 
@@ -345,7 +330,8 @@ def mount(app, workspace, body) -> None:
             run = getattr(app.state, "operating", None)
             for hands in run.places.values() if run is not None else ():
                 await hands.let_go()
-            await asyncio.to_thread(waiting.begin, pane, str(payload.get("wall") or "sign_in"), _lang(app),
+            lang = await asyncio.to_thread(ui_lang, workspace.home)
+            await asyncio.to_thread(waiting.begin, pane, str(payload.get("wall") or "sign_in"), lang,
                                     say=str(payload.get("say") or "")[:160])
             return await asyncio.to_thread(waiting.poll, pane, 2.0)
         if op == "read":
@@ -406,7 +392,7 @@ def mount(app, workspace, body) -> None:
         with its choices as they hold now and which of them are its own; the general switches; the well-known sites
         to sign in to; and how many other sites the profile holds cookies for."""
         from ..signwatch import icon_path
-        lang = _lang(app)
+        lang = ui_lang(workspace.home)
         held = names(window)
         saved = signin.load(desktop)
         keys = list(saved)
@@ -423,7 +409,7 @@ def mount(app, workspace, body) -> None:
             state = signin.status(entry, None if held is None else held.get(signin.bare(key), set()), key)
             if state == "out" and not entry.get("saved"):
                 continue
-            name = entry.get("name") or (place.get("name") or {}).get(lang) or (place.get("name") or {}).get("en") or key
+            name = entry.get("name") or signin.named(place, lang) or key
             home = entry.get("home") or place.get("home") or f"https://{key}/"
             feed = (cards.get(sites.key_of(home)) or {}).get("feed") or {}
             own = [n for n, mine in (("here", "here" in entry), ("task", "task" in entry),
@@ -435,7 +421,7 @@ def mount(app, workspace, body) -> None:
                         "task": signin.chose(desktop, key, "task"), "background": signin.background(desktop, home),
                         "own": own, "guarded": signin.guarded(key, entry),
                         "stopped": feed.get("stopped", ""), "fresh": bool(entry.get("fresh")),
-                        "example": signin.example(key, lang), "allowed": allowed.get(key, []),
+                        "example": i18n.t("signin.exampleAsk", lang, site=name), "allowed": allowed.get(key, []),
                         "icon": ("data:image/png;base64," + base64.b64encode(icon.read_bytes()).decode())
                         if icon is not None and icon.exists() else signin.mark(place.get("id", ""))})
         listed = {signin.bare(r["site"]) for r in out}
@@ -479,8 +465,8 @@ def mount(app, workspace, body) -> None:
         if op == "signin":
             place = next((row for row in signin.hints() if row["id"] == payload.get("id")), None)
             if place is not None:
-                lang = _lang(app)
-                name, home, url = place["name"].get(lang) or place["name"]["en"], place["home"], place.get("signin") or ""
+                lang = await asyncio.to_thread(ui_lang, workspace.home)
+                name, home, url = signin.named(place, lang), place["home"], place.get("signin") or ""
             else:
                 typed = str(payload.get("url") or "").strip()
                 typed = typed if "://" in typed else f"https://{typed}"

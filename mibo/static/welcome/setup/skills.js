@@ -16,9 +16,11 @@
 
   window.paSetup.part("skills", (kit) => {
     const { el, icon, link, fact } = kit;
-    const t = kit.words("setup_skills");
+    // The safety check's own errors and notes (mibo/skills/market.py) join the page's words.
+    const own = kit.words("setup_skills");
+    const scan = kit.words("skillscan");
+    const t = { ...own, errors: { ...own.errors, ...scan.errors }, notes: { ...own.notes, ...scan.notes } };
     const ctx = kit.ctx;
-    const zh = kit.lang === "zh";
     const node = kit.section("skills", t.hint);
     let view = null;
     let market = null;
@@ -30,12 +32,8 @@
     let detailFrom = "";
 
     const short = (sha) => String(sha || "").slice(0, 7);
-    function count(n) {
-      if (zh) return n >= 10000 ? `${(n / 10000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, "")} 万` : String(n);
-      return n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "")}k` : String(n);
-    }
-    const title = (one) => (zh ? one.title.zh : one.title.en) || one.title.en || one.title.zh || one.name;
-    const about = (one) => (zh ? one.about.zh : one.about.en) || one.about.en || one.about.zh || "";
+    const title = (one) => paI18n.pick(one.title) || one.name;
+    const about = (one) => paI18n.pick(one.about);
     const skillOf = (id) => market.skills.find((one) => one.id === id);
     const packageOf = (id) => market.packages.find((pack) => pack.id === id);
     const membersOf = (pack) => pack.skills.map(skillOf).filter(Boolean);
@@ -164,10 +162,11 @@
     function skillTile(row) {
       const usable = !row.problems.length;
       const replaced = row.problems.includes("replaced");
-      // A built-in skill's words come in every interface language; an added one's Chinese ones in Chinese.
+      // A built-in skill's words come in every interface language; an added one's in its own and, from its front
+      // matter, in Chinese (the skill data's fields).
       const own = row.builtin ? t.builtins[row.name] : null;
-      const name = (own ? own.title : zh && row.title_zh) || row.name;
-      const what = (own ? own.description : zh && row.description_zh) || row.description;
+      const name = (own ? own.title : paI18n.pick({ zh: row.title_zh, en: row.name })) || row.name;
+      const what = (own ? own.description : paI18n.pick({ zh: row.description_zh, en: row.description })) || row.description;
       const line = kit.switchRow(`${row.builtin ? "builtin" : "skill"}-${row.folder}`, name, what,
         (box) => change({ name: row.name, on: box.checked }, row.builtin ? builtinError : listError));
       line.box.checked = row.on && usable;
@@ -198,10 +197,10 @@
         between.push(meta);
       }
       if (!usable && !replaced) {
-        const why = row.problems.map((code) => t.problems[code] || code).join(zh ? "；" : "; ");
+        const why = paI18n.list(row.problems.map((code) => t.problems[code] || code));
         between.push(el("p", "setup-error", kit.fill(t.unusable, { why })));
       } else if (row.warnings.length) {
-        between.push(el("p", "setup-help", row.warnings.map((code) => t.warnings[code] || code).join(zh ? "；" : "; ")));
+        between.push(el("p", "setup-help", paI18n.list(row.warnings.map((code) => t.warnings[code] || code))));
       }
       tile(line.row, monogram(row, name), label, by.filter(Boolean).join(" · "), what || "", foot, ...between);
       // A quiet remove alone in the corner; built-in ones have none.
@@ -477,7 +476,7 @@
       marketError.hidden = retry.hidden = true;
       if (!market || again) loadingGrid();
       try {
-        // 重试 fetches the catalog again now; otherwise it is fetched at most once a day.
+        // Try again (setup_skills.retry) fetches the catalog again now; otherwise it is fetched at most once a day.
         market = await ctx.api(again ? "skills/market?again=true" : "skills/market");
         if (view) renderInstalled();
         renderMarket();
@@ -497,7 +496,7 @@
           : kit.fill(offline ? t.catalogOffline : t.catalogSnapshot, { date });
       status.classList.toggle("skm-status-offline", offline || !market.skills.length);
       retry.hidden = Boolean(market.skills.length);
-      // No catalog at all: the line and 重试, without a search or filters for nothing.
+      // No catalog at all: the line and Try again, without a search or filters for nothing.
       searchWrap.hidden = chips.hidden = sort.hidden = !market.skills.length;
       if (!market.skills.length) {
         subChips.hidden = true;
@@ -536,38 +535,15 @@
         query.sub === sub, picked(() => { query.sub = sub; }))));
     }
 
-    // How well an entry fits what was typed, from its names, what it does, its tags and its publisher; 0 is no fit.
-    // A Latin word must be there. Chinese is written without spaces ("整理表格", "查文献"), so a Chinese word that
-    // is not there whole counts by its two-character pieces, the rarer ones more ("表格" says more than "整理"), and
-    // a lone character ("做") may be missing.
-    const CJK = /[㐀-鿿]/;
+    // What a search reads of an entry: its names, what it does in every language, its tags, its publisher and the
+    // names of its places (kit.match ranks it).
     const texts = new WeakMap();
     function textOf(one) {
       if (!texts.has(one)) {
-        texts.set(one, [one.name, one.id, one.title.zh, one.title.en, one.about.zh, one.about.en, one.publisher,
-          ...one.tags, t.categories[one.category], t.subs[one.sub]].join(" ").toLowerCase());
+        texts.set(one, [one.name, one.id, ...Object.values(one.title), ...Object.values(one.about), one.publisher,
+          ...one.tags, t.categories[one.category], t.subs[one.sub]].join(" "));
       }
       return texts.get(one);
-    }
-    function piecesOf(word) {
-      const pairs = [];
-      for (let i = 0; i + 1 < word.length; i++) pairs.push(word.slice(i, i + 2));
-      return pairs;
-    }
-    function fitOf(text, words, weight) {
-      let total = 0;
-      for (const word of words) {
-        if (text.includes(word)) {
-          total += 10;
-          continue;
-        }
-        if (!CJK.test(word)) return 0;
-        const pairs = piecesOf(word);
-        const hit = pairs.filter((pair) => text.includes(pair));
-        if (pairs.length && !hit.length) return 0;
-        total += hit.reduce((sum, pair) => sum + weight.get(pair), 0);
-      }
-      return words.length ? total : 1;
     }
     const popularity = (one) => one.popularity.installs ?? one.popularity.stars ?? -1;
     // A package is searched by its own words, placed where any of its skills is, and ranked by its most popular and
@@ -578,7 +554,7 @@
         const members = membersOf(pack);
         packFacts.set(pack, {
           members,
-          text: [pack.name, pack.id, pack.title.zh, pack.title.en, pack.about.zh, pack.about.en, pack.publisher].join(" ").toLowerCase(),
+          text: [pack.name, pack.id, ...Object.values(pack.title), ...Object.values(pack.about), pack.publisher].join(" "),
           popular: Math.max(-1, ...members.map(popularity)),
           updated: members.map((one) => String(one.updated)).sort().pop() || "",
         });
@@ -586,34 +562,24 @@
       return packFacts.get(pack);
     }
     const USABLE = ["ready", "partial", "no"];
-    // A need said as a request ("查文献", "帮我整理表格") is looked up by its object.
-    const ASKING = /^(?:帮我|请|我想|我要|想要|需要|如何|怎么|怎样|给我|做个|做|写|查|找|搜|整理|生成|制作|处理|分析)+/; // copy: voice
     function listed() {
-      const words = query.text.toLowerCase().split(/\s+/).filter(Boolean)
-        .map((word) => (CJK.test(word) && word.replace(ASKING, "").length >= 2 ? word.replace(ASKING, "") : word));
-      const weight = new Map();
-      for (const word of words) if (CJK.test(word)) for (const pair of piecesOf(word)) weight.set(pair, 0);
-      if (weight.size) {
-        for (const one of market.skills) for (const pair of weight.keys()) if (textOf(one).includes(pair)) weight.set(pair, weight.get(pair) + 1);
-        for (const [pair, seen] of weight) weight.set(pair, Math.log((market.skills.length + 1) / (seen + 1)));
-      }
+      const typed = paI18n.terms(query.text).length > 0;
       const placed = (one) => (!query.category || one.category === query.category) && (!query.sub || one.sub === query.sub);
       const rows = [];
       for (const one of market.skills) {
         // Looking around, a skill in a package is on its package's tile; a search finds it on its own.
-        if (one.package && !words.length) continue;
-        const fit = placed(one) ? fitOf(textOf(one), words, weight) : 0;
-        if (fit > 0) rows.push({ one, fit: Math.round(fit), use: words.length ? USABLE.indexOf(one.fit) : 0, popular: popularity(one), updated: String(one.updated) });
+        if (placed(one) && (typed || !one.package))
+          rows.push({ one, text: textOf(one), use: typed ? USABLE.indexOf(one.fit) : 0, popular: popularity(one), updated: String(one.updated) });
       }
       for (const pack of market.packages) {
         const facts = factsOf(pack);
-        const fit = facts.members.some(placed) ? fitOf(facts.text, words, weight) : 0;
-        if (fit > 0) rows.push({ one: pack, pack: true, fit: Math.round(fit), use: 0, popular: facts.popular, updated: facts.updated });
+        if (facts.members.some(placed)) rows.push({ one: pack, pack: true, text: facts.text, use: 0, popular: facts.popular, updated: facts.updated });
       }
       // The closer fits first and, for a search, the ones that work in Mibo as they are; then the chosen order.
-      return rows.sort((a, b) => b.fit - a.fit || a.use - b.use || (query.sort === "recent"
-        ? b.updated.localeCompare(a.updated) || b.popular - a.popular
-        : b.popular - a.popular || b.updated.localeCompare(a.updated)));
+      return kit.match(rows, (row) => row.text, query.text).map(({ one: row, fit }) => ({ ...row, fit }))
+        .sort((a, b) => b.fit - a.fit || a.use - b.use || (query.sort === "recent"
+          ? b.updated.localeCompare(a.updated) || b.popular - a.popular
+          : b.popular - a.popular || b.updated.localeCompare(a.updated)));
     }
 
     // What an entry is from here: installable as it is, after a word on its licence, or only to be looked at.
@@ -683,7 +649,7 @@
       const left = badges(one);
       if (popularity(one) >= 0) {
         const pop = el("span", "skm-pop");
-        pop.append(icon("star", "skm-pop-icon"), el("span", "", count(popularity(one))));
+        pop.append(icon("star", "skm-pop-icon"), el("span", "", paI18n.compact(popularity(one))));
         left.prepend(pop);
       }
       foot.append(left);
@@ -904,7 +870,7 @@
       names.append(el("h3", "skm-detail-title", title(one)));
       const by = el("p", "skm-detail-by");
       by.append(el("span", "", one.publisher), el("span", "", one.name));
-      if (one.popularity.stars != null) by.append(el("span", "", paI18n.t("setup_skills.stars", { count: count(one.popularity.stars) })));
+      if (one.popularity.stars != null) by.append(el("span", "", paI18n.t("setup_skills.stars", { count: paI18n.compact(one.popularity.stars) })));
       names.append(by);
       const act = el("div", "skm-detail-act");
       const action = actionFor(one, false);
@@ -939,13 +905,13 @@
 
       const dl = el("dl", "skm-facts");
       const runtimes = one.needs.runtimes.map((name) => t.runtimes[name] || name);
-      fact(dl, t.needs, runtimes.length ? runtimes.join(zh ? "、" : ", ") : t.needsNothing);
+      fact(dl, t.needs, runtimes.length ? paI18n.list(runtimes) : t.needsNothing);
       const cards = cardsFor(one);
-      fact(dl, t.cards, cards.length ? cards.join(zh ? "；" : "; ") : t.cardsNone);
+      fact(dl, t.cards, cards.length ? paI18n.list(cards) : t.cardsNone);
       fact(dl, t.fit, one.fit === "ready" ? t.fitReady : one.fit_note || t.badgePartial);
       const server = connectorOf(one);
       if (server) {
-        const name = zh ? server.title.zh : server.title.en;
+        const name = paI18n.pick(server.title);
         const line = el("p", "skm-inline");
         line.append(server.installed ? el("span", "", kit.fill(t.connectorHave, { name }))
           : kit.button("setup-button-secondary setup-button-sm", kit.fill(t.connectorGet, { name }), () => ctx.go(`setup/tools/market/${server.id}`)));

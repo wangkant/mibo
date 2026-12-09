@@ -25,4 +25,4 @@ Measure first, change nothing until they pick. Windows, Program Files and the ap
    restores: ask in the chat every time, or suggest they empty it themselves.
 7. End with the space freed, taken from a second Get-PSDrive, not estimated.
 
-Never clear system caches or uninstall programs; point them to Windows' Storage settings or 磁盘清理 for those.
+Never clear system caches or uninstall programs; point them to Windows' Storage settings or Disk Cleanup for those.

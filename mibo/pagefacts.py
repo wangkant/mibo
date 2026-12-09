@@ -13,7 +13,7 @@ import re
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
-from . import platforms, players
+from . import i18n, platforms, players
 from .ingestion import _RESERVED_LOCAL_NAMES, MAX_IMAGE_PIXELS, _is_internal_ip, _resolve_public_target
 from .library import PICTURE_MAX_BYTES, TEXT_MAX
 from .players import player_for
@@ -25,8 +25,10 @@ PICTURE_FETCH_MAX = 8_000_000
 # pixels than the other formats are allowed to.
 JPEG_PIXELS_MAX = 120_000_000
 DESCRIPTION_MAX = 1000
-_KNOWN_SITES = {"bilibili.com": "Bilibili", "b23.tv": "Bilibili", "youtube.com": "YouTube",
-                "youtu.be": "YouTube", "douyin.com": "抖音", "iesdouyin.com": "抖音", "tiktok.com": "TikTok"}
+# The video sites named by their brand, each domain with its platform's key (platforms.PLATFORMS).
+_KNOWN_SITES = {"bilibili.com": "bilibili.com", "b23.tv": "bilibili.com", "youtube.com": "youtube.com",
+                "youtu.be": "youtube.com", "douyin.com": "douyin.com", "iesdouyin.com": "douyin.com",
+                "tiktok.com": "tiktok.com"}
 _VIDEO_TYPES = {"VideoObject"}
 _ARTICLE_TYPES = {"Article", "NewsArticle", "BlogPosting", "ReportageNewsArticle", "TechArticle",
                   "ScholarlyArticle", "AnalysisNewsArticle"}
@@ -66,10 +68,11 @@ def _on(host: str, domain: str) -> bool:
 
 
 def site_name(url: str) -> str:
+    """A known video site's brand as written for a reader of the interface language; any other site's host."""
     host = host_of(url)
-    for domain, name in _KNOWN_SITES.items():
+    for domain, key in _KNOWN_SITES.items():
         if _on(host, domain):
-            return name
+            return platforms.PLATFORMS[key].name(i18n.lang())
     return host[4:] if host.startswith("www.") else host
 
 

@@ -482,6 +482,14 @@
       "model_bad_picture": "Ein Bild im Modell konnte nicht gelesen werden oder ist größer als 4096 Pixel je Seite."
     }
   },
+  "names": {
+    "default": "Nova",
+    "characters": {
+      "chatgpt": "Weiße Drachin",
+      "deepseek": "Dicker Fisch",
+      "claude": "Mylady"
+    }
+  },
   "chat": {
     "someone": "Ihre Figur",
     "placeholder": "{name} antworten…",
@@ -1980,6 +1988,243 @@
     "listSep": ", ",
     "importGo_one": "Auswahl importieren ({count})"
   },
+  "setup_tools": {
+    "hint": "Connectoren (MCP-Server) geben der Figur weitere Tools, etwa zum Nachschlagen von Karten, zum Lesen von Dokumenten oder zum Verwalten von Aufgaben. Standardmäßig wird jeder Aufruf zuerst auf einer Karte im Chat bestätigt; was ein Tool zurückgibt, dient nur als Material und gilt nie als Ihre Anweisung.",
+    "views": "Connector-Ansichten",
+    "installedTab": "Installiert",
+    "marketTab": "Marktplatz",
+    "count_one": "{count} Connector",
+    "count_other": "{count} Connectoren",
+    "addTitle": "Konfiguration einfügen",
+    "addText": "Für einen Server, den der Marktplatz nicht hat: Fügen Sie seine mcpServers-Konfiguration (JSON), seine Adresse oder den Befehl ein, der ihn startet, oder wählen Sie seine Datei aus.",
+    "add": "Hinzufügen",
+    "pickFile": "Datei auswählen",
+    "adding": "Wird hinzugefügt",
+    "added": "Hinzugefügt.",
+    "addedNames": "Hinzugefügt: {names}",
+    "secretNote": "Werte von Umgebungsvariablen und Headern werden im Anmeldeinformationsspeicher des Systems abgelegt, nicht in einer Datei; sie werden nie wieder angezeigt und nie an das Modell gesendet.",
+    "listTitle": "Ihre Connectoren",
+    "none": "Noch keine Connectoren. Wählen Sie einen im Marktplatz aus oder importieren Sie welche aus anderen Apps.",
+    "bad": "Diese Einträge in mcp.json konnten nicht gelesen werden und wurden übersprungen: {names}",
+    "elevated": "Mibo läuft als Administrator und startet daher kein Programm auf diesem Computer. Öffnen Sie Mibo erneut ohne Administratorrechte.",
+    "enable": "{name} verwenden",
+    "remove": "{name} entfernen",
+    "removeAsk": "Den Connector „{name}“ entfernen?",
+    "removeText": "Er wird beendet, und seine Konfiguration, gespeicherten Werte und Tool-Einstellungen werden gelöscht.",
+    "removeOk": "Entfernen",
+    "version": "Version {v}",
+    "unpinned": "Version nicht festgelegt",
+    "updateReady": "Version {v} verfügbar",
+    "update": "Aktualisieren",
+    "updating": "Wird aktualisiert",
+    "updateAll": "Alle aktualisieren ({count})",
+    "updated": "Aktualisiert. Die neue Version fragt vor ihrem ersten Start nach.",
+    "pill": {
+      "connected": "Verbunden",
+      "starting": "Wird gestartet",
+      "waiting": "Bestätigung nötig",
+      "declined": "Nicht erlaubt",
+      "off": "Aus",
+      "failed": "Nicht verbunden",
+      "signin": "Anmeldung nötig",
+      "signing_in": "Anmeldung läuft"
+    },
+    "state": {
+      "connected_one": "Verbunden, mit {count} Tool.",
+      "connected_other": "Verbunden, mit {count} Tools.",
+      "starting": "Wird gestartet…",
+      "waiting": "Noch nicht gestartet. Ein Programm auf diesem Computer startet zum ersten Mal erst, wenn Sie diesen Befehl erlauben.",
+      "declined": "Sie haben den Start dieses Programms nicht erlaubt.",
+      "off": "Aus: Die Figur verwendet seine Tools nicht.",
+      "signin": "Dieser Dienst erfordert eine Anmeldung. „Anmelden“ öffnet die Freigabeseite des Dienstes in Ihrem Browser.",
+      "signing_in": "Schließen Sie die Freigabe in Ihrem Browser ab."
+    },
+    "signinEnd": {
+      "expired": "Die Anmeldung ist abgelaufen. Melden Sie sich erneut an.",
+      "denied": "Der Zugriff wurde auf der Seite des Servers nicht freigegeben.",
+      "cancelled": "Die Anmeldung wurde abgebrochen.",
+      "timeout": "Die Anmeldung hat länger als zehn Minuten gedauert und ist abgelaufen.",
+      "registration": "Dieser Server erlaubt Apps nicht, sich selbst zu registrieren; diese Anmeldung kann daher nicht funktionieren. Wenn er Ihnen ein Zugriffstoken gibt, tragen Sie es als Authorization-Header ein.",
+      "failed": "Der Server hat die Anmeldung nicht abgeschlossen."
+    },
+    "signin": "Anmelden",
+    "signinOpen": "Falls sich der Browser nicht geöffnet hat, öffnen Sie die Freigabeseite hier",
+    "signinCancel": "Abbrechen",
+    "signout": "Abmelden",
+    "notRevoked": "Auf diesem Computer abgemeldet, aber der Server hat nicht bestätigt, dass er den Zugriff beendet hat. Beenden Sie ihn bei Bedarf in Ihren Kontoeinstellungen bei diesem Dienst.",
+    "cut": "Dieser Server bietet mehr Tools als die Grenze von {n}; die übrigen wurden nicht geladen.",
+    "errors_state": {
+      "not_found": "Das Programm „{what}“ wurde nicht gefunden. Installieren Sie es oder prüfen Sie den Befehl.",
+      "exited": "Das Programm wurde beendet.",
+      "refused": "Die Adresse ist nicht erreichbar. Prüfen Sie sie und das Netzwerk.",
+      "timeout": "Der Server hat nicht rechtzeitig geantwortet.",
+      "http": "Der Server hat mit einem Fehler geantwortet. Prüfen Sie die Adresse und die Header.",
+      "protocol": "Das Programm hat nicht wie ein MCP-Server geantwortet. Prüfen Sie, ob der Befehl einen startet.",
+      "closed": "Die Verbindung wurde getrennt.",
+      "missing_value": "Diese Werte fehlen: {what}. Tragen Sie sie unten ein.",
+      "elevated": "Mibo läuft als Administrator und startet daher hier kein Programm. Öffnen Sie Mibo erneut ohne Administratorrechte.",
+      "other": "Die Verbindung kam nicht zustande."
+    },
+    "runtimeNeed": "Dieser Befehl benötigt {title}, das auf diesem Computer fehlt. Mibo kann {title} {version} (etwa {size} MB, von {source}) in seinen eigenen Ordner herunterladen; es wird nur von den Servern verwendet, die Mibo startet, andere Programme sind nicht betroffen.",
+    "runtimeGet": "{title} herunterladen",
+    "runtimeGetting": "{title} wird heruntergeladen (etwa {size} MB)…",
+    "runtimeErrors": {
+      "runtime_fetch_failed": "Der Download wurde nicht abgeschlossen. Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut.",
+      "runtime_hash_mismatch": "Der Download stimmte nicht mit der vom Hersteller veröffentlichten Prüfsumme überein und wurde verworfen. Versuchen Sie es später erneut.",
+      "runtime_write_failed": "In den Ordner von Mibo konnte nicht geschrieben werden. Prüfen Sie den freien Speicherplatz und versuchen Sie es erneut."
+    },
+    "retryIn": "Neuer Versuch in {s} s.",
+    "retry": "Wiederholen",
+    "output": "Serverausgabe",
+    "once": "Erlauben",
+    "always": "Immer erlauben",
+    "no": "Nicht erlauben",
+    "allowAgain": "Start erlauben",
+    "alwaysStart": "Dieser Befehl darf immer starten.",
+    "folder": "Arbeitsordner: {path}",
+    "values": "Gespeicherte Werte",
+    "addressKey": "Schlüssel in der Adresse",
+    "valueSet": "Gespeichert",
+    "valueMissing": "Nicht ausgefüllt",
+    "valueSave": "Speichern",
+    "valuePlaceholder": "Neuer Wert",
+    "tools": "Tools ({n})",
+    "mode": {
+      "auto": "Automatische Prüfung",
+      "always": "Immer erlauben",
+      "ask": "Jedes Mal fragen",
+      "never": "Nie"
+    },
+    "modeLabel": "Berechtigung für {name}",
+    "modeRead": "Läuft ohne Nachfrage",
+    "destructiveHint": "Sein Hersteller kennzeichnet es als fähig, Daten zu löschen oder zu überschreiben",
+    "hardHint": "Es zahlt, löscht oder ändert die Sicherheit oder den Zugriff eines Kontos und fragt daher jedes Mal",
+    "changed": "Geändert: fragt erneut",
+    "groupRead": "Nur lesende Tools ({count})",
+    "groupReadText": "Tools, die ihr Hersteller als nur lesend und nicht als datenlöschend kennzeichnet, laufen ohne Nachfrage. Diese Kennzeichnung schreibt der Hersteller; Mibo kann sie nicht prüfen. Um eines zu sperren, stellen Sie es auf Nie.",
+    "groupWrite": "Tools, die schreiben oder löschen ({count})",
+    "groupWriteText": "Die übrigen Tools, die Daten anlegen, ändern oder löschen können. Tools, die ihr Hersteller als datenlöschend kennzeichnet, fragen jedes Mal.",
+    "logFold_zero": "Aufrufprotokoll",
+    "logFold_one": "Aufrufprotokoll ({count})",
+    "logFold_other": "Aufrufprotokoll ({count})",
+    "logNone": "Noch nichts protokolliert.",
+    "logClear": "Protokoll löschen",
+    "logClearAsk": "Das Aufrufprotokoll löschen?",
+    "logClearText": "Das Protokoll wird gelöscht und kann nicht wiederhergestellt werden.",
+    "outcome": {
+      "done": "Erledigt",
+      "error": "Das Tool hat einen Fehler gemeldet",
+      "failed": "Fehlgeschlagen",
+      "declined": "Abgelehnt",
+      "unanswered": "Nicht beantwortet",
+      "never": "Gesperrt",
+      "changed": "Das Tool hat sich geändert; nicht aufgerufen",
+      "start_once": "Start erlaubt (dieses Mal)",
+      "start_always": "Start erlaubt (immer)",
+      "start_no": "Start abgelehnt",
+      "refused": "Von der Prüfung abgelehnt",
+      "review_down": "Prüfung nicht verfügbar: nicht aufgerufen"
+    },
+    "how": {
+      "always": "immer erlaubt",
+      "once": "dieses Mal erlaubt",
+      "chat": "für diese Unterhaltung erlaubt",
+      "this_chat": "für diese Unterhaltung bereits erlaubt",
+      "review": "von der Prüfung freigegeben"
+    },
+    "importOpen": "Aus anderen Apps importieren",
+    "importTitle": "Connectoren in anderen Apps",
+    "importHelp": "Diese Connectoren stehen in den Konfigurationen von Claude, Cursor, VS Code und Cherry Studio auf diesem Computer. Beim Importieren werden sie in Mibo kopiert, die Originale bleiben unverändert; ihre Werte kommen in den Anmeldeinformationsspeicher des Systems.",
+    "importLooking": "Wird gesucht",
+    "importNone": "In den Konfigurationen von Claude, Cursor, VS Code und Cherry Studio wurden keine Connectoren gefunden.",
+    "importGo_zero": "Auswahl importieren",
+    "importGo_one": "Auswahl importieren ({count})",
+    "importGo_other": "Auswahl importieren ({count})",
+    "importing": "Wird importiert",
+    "importClose": "Schließen",
+    "importHave": "Bereits hinzugefügt",
+    "importTaken": "Ein Connector dieses Namens ist vorhanden; er erhält einen anderen Namen",
+    "importOff": "In dieser App ausgeschaltet; bleibt ausgeschaltet",
+    "importValues_one": "{count} gespeicherter Wert",
+    "importValues_other": "{count} gespeicherte Werte",
+    "importProblems": {
+      "unreadable": "Die Datei konnte nicht gelesen werden",
+      "variables": "Sie verwendet eigene Variablen dieser App und kann nicht importiert werden",
+      "tools_bad_snippet": "Die Konfiguration kann nicht gelesen werden",
+      "tools_bad_url": "Die Adresse ist ungültig",
+      "tools_bad_name": "Der Name ist ungültig"
+    },
+    "search": "Namen oder Verwendungen suchen",
+    "allCategories": "Alle",
+    "shippedLine_one": "{count} ausgewählter Connector",
+    "shippedLine_other": "{count} ausgewählte Connectoren",
+    "noMatch": "Kein ausgewählter Connector passt zu „{q}“.",
+    "noMatchCategory": "In dieser Kategorie gibt es noch keine Connectoren.",
+    "clear": "Suche löschen",
+    "registryTitle": "Offizielle MCP Registry",
+    "registryNote": "Diese Einträge stammen aus der offiziellen MCP Registry, nach Namen gefunden, und wurden nicht von Mibo ausgewählt. Prüfen Sie vor der Installation den Herausgeber.",
+    "registryLoading": "Offizielle MCP Registry wird durchsucht",
+    "registryNone": "Kein Eintrag der offiziellen MCP Registry enthält „{q}“ im Namen.",
+    "badgeRemote": "Remote",
+    "badgeLocal": "Läuft lokal",
+    "badgeSignin": "Anmeldung",
+    "badgeKey": "Schlüssel nötig",
+    "badgeSync": "Synchronisierung",
+    "install": "Installieren",
+    "installing": "Wird installiert",
+    "installed": "Installiert",
+    "installedDone": "„{name}“ wurde hinzugefügt; sein Status wird unten angezeigt.",
+    "back": "Alle Connectoren",
+    "way": "Ausführung",
+    "ways": {
+      "remote": "Remote-Dienst",
+      "npm": "Auf diesem Computer (Node.js)",
+      "pypi": "Auf diesem Computer (Python)"
+    },
+    "runs": "Was ausgeführt wird",
+    "needs": "Benötigt",
+    "needsSignin": "Eine Anmeldung bei Ihrem Konto dort, im Browser, nach der Installation",
+    "needsNode": "Node.js; fehlt es auf diesem Computer, kann es nach der Installation heruntergeladen werden",
+    "needsUv": "uv (führt Python-Programme aus); fehlt es auf diesem Computer, kann es nach der Installation heruntergeladen werden",
+    "needsKey": "Den Schlüssel unten",
+    "needsNothing": "Nichts weiter",
+    "source": "Quelle",
+    "licence": "Lizenz",
+    "localNote": "Dies ist ein Programm, das auf diesem Computer läuft. Vor seinem ersten Start bittet Mibo Sie, den genauen Befehl zu erlauben.",
+    "remoteNote": "Dies ist ein Dienst, den sein Anbieter betreibt; Argumente und Ergebnisse der Tools laufen über den Anbieter.",
+    "form": "Benötigte Angaben",
+    "required": "Erforderlich",
+    "optional": "Optional",
+    "getKey": "Schlüssel anfordern",
+    "secretSaved": "Schlüssel werden im Anmeldeinformationsspeicher des Systems abgelegt; sie werden nie wieder angezeigt und nie an das Modell gesendet.",
+    "syncTitle": "Gehostete Dienste von ModelScope synchronisieren",
+    "syncText": "Mit Ihrem ModelScope-Zugriffstoken fügt Mibo alle gehosteten Dienste hinzu, die Sie auf dem MCP-Platz von ModelScope aktiviert haben. Synchronisieren Sie erneut, um später aktivierte hinzuzufügen.",
+    "syncToken": "Zugriffstoken",
+    "syncSaved": "Das Zugriffstoken ist gespeichert; lassen Sie dieses Feld leer, um damit zu synchronisieren.",
+    "syncGo": "Synchronisieren",
+    "syncing": "Wird synchronisiert",
+    "synced_one": "{count} gehosteter Dienst synchronisiert.",
+    "synced_other": "{count} gehostete Dienste synchronisiert.",
+    "syncNone": "Bei ModelScope ist noch kein gehosteter Dienst aktiviert. Aktivieren Sie einen auf dem MCP-Platz und synchronisieren Sie dann hier.",
+    "errors": {
+      "tools_bad_snippet": "Diese Konfiguration kann nicht gelesen werden. Fügen Sie JSON mit einem command oder einer url, eine https://-Adresse oder den Startbefehl ein.",
+      "tools_bad_name": "Ein Name besteht aus 1 bis 40 Buchstaben, Ziffern, Punkten, Bindestrichen oder Unterstrichen.",
+      "tools_bad_url": "Die Adresse muss mit http:// oder https:// beginnen und darf weder Benutzernamen noch Passwort enthalten.",
+      "tools_name_taken": "Ein Connector mit diesem Namen ist bereits vorhanden.",
+      "tools_too_many": "Es können keine weiteren Connectoren hinzugefügt werden.",
+      "tools_unknown_server": "Dieser Connector ist nicht mehr vorhanden.",
+      "tools_unknown_tool": "Dieses Tool ist nicht mehr vorhanden.",
+      "tools_write_failed": "Die Konfigurationsdatei konnte nicht geschrieben werden.",
+      "tools_file_damaged": "mcp.json im Home-Ordner kann nicht gelesen werden. Korrigieren oder entfernen Sie die Datei.",
+      "tools_required": "Füllen Sie alle Pflichtfelder aus.",
+      "market_gone": "Der Katalog führt ihn nicht mehr.",
+      "market_search_failed": "Die offizielle MCP Registry konnte nicht durchsucht werden. Prüfen Sie das Netzwerk und versuchen Sie es erneut.",
+      "market_sync_failed": "Die Synchronisierung ist fehlgeschlagen. Prüfen Sie das Zugriffstoken und das Netzwerk und versuchen Sie es erneut.",
+      "file_too_large": "Die Datei ist zu groß."
+    },
+    "fieldNeed": "{name} ({need})",
+    "sentenceSep": " "
+  },
   "sites": {
     "title": "Angemeldete Websites",
     "about": "Melden Sie sich im Browser von Mibo bei einer Website an, dann kann die Figur Ihre Inhalte dort lesen; Senden, Posten und Ähnliches wird weiterhin jedes Mal bestätigt.",
@@ -2073,6 +2318,34 @@
     "failed": "Das hat nicht funktioniert. Versuchen Sie es später erneut.",
     "unavailable": "Die Websites konnten nicht aufgelistet werden. Versuchen Sie es später erneut.",
     "others_one": "{count} weitere Website speichert hier Cookies; „Überall abmelden“ entfernt auch diese."
+  },
+  "signin": {
+    "col": {
+      "wait": "Wartet auf die Anmeldung bei {host}",
+      "check": "Wartet auf die Prüfung von {host}",
+      "done": "Bei {host} angemeldet",
+      "skip": "Nicht angemeldet; die Aufgabe wird fortgesetzt",
+      "press": "Die Schaltfläche „{button}“ der Website drücken",
+      "open": "{host} öffnen",
+      "task": "Bei {name} anmelden",
+      "read": "Angemeldet; das Lesen wird fortgesetzt.",
+      "signed": "Bei {name} angemeldet. Sie können diese Seite schließen.",
+      "sayAccount": "{host} verlangt ein Konto, um diese Seite anzuzeigen.",
+      "sayCheck": "{host} verlangt vor dem Besuch eine Prüfung.",
+      "go": "Anmelden",
+      "pass": "Diese Website überspringen",
+      "passed": "{host} übersprungen",
+      "walledAccount": "{host} verlangt ein Konto, um diese Empfehlung zu öffnen; Empfehlungen dieser Art von dort warten daher, bis Sie sich dort anmelden. Melden Sie sich im Browser an oder sehen Sie sich eine andere Empfehlung an.",
+      "walledCheck": "{host} verlangt eine Prüfung, bevor diese Empfehlung geöffnet wird; Empfehlungen dieser Art von dort warten daher, bis Sie sich dort anmelden. Melden Sie sich im Browser an oder sehen Sie sich eine andere Empfehlung an."
+    },
+    "page": {
+      "titleOk": "Mit OpenRouter angemeldet",
+      "ok": "Mibo hat den Schlüssel auf diesem Computer gespeichert, und die Figur ist bereit. Sie können diesen Tab schließen und zu Mibo zurückkehren.",
+      "titleFailed": "Die Anmeldung wurde nicht abgeschlossen",
+      "close": "Sie können diesen Tab schließen. Mibo zeigt dieselbe Meldung an und lässt Sie es erneut versuchen.",
+      "verify": "OpenRouter hat einen Schlüssel erstellt, der aber die Prüfung nicht bestanden hat, die Mibo vor dem Speichern durchführt."
+    },
+    "exampleAsk": "Was gibt es Neues für mich auf {site}?"
   },
   "toolcard": {
     "waiting": "Wartet auf Ihre Antwort",
@@ -2285,5 +2558,731 @@
     "refused": "Ihre Regel lässt dies nie zu.",
     "asked": "Ihre Regel verlangt vor jedem Start dieses Programms eine Bestätigung.",
     "never": "Ihre Regel lässt „{what}“ nie zu"
+  },
+  "loop": {
+    "stoppedDone": "Wie gewünscht angehalten. Was erledigt wurde, steht unten."
+  },
+  "skillscan": {
+    "fromSkill": "Dieser Befehl stammt aus dem Skill „{name}“",
+    "errors": {
+      "market_check_unavailable": "Der Modelldienst hat die Sicherheitsprüfung der Anweisungen nicht abgeschlossen; es wurde nichts installiert. Versuchen Sie es später erneut."
+    },
+    "notes": {
+      "prose_not_reviewed": "Die Anweisungen prüft Ihr Modell bei der Installation."
+    }
+  },
+  "lines": {
+    "subjects": {
+      "tech": "Technik",
+      "gadgets": "Gadgets",
+      "internet": "Internet",
+      "security": "IT-Sicherheit",
+      "ai": "KI",
+      "programming": "Programmierung",
+      "science": "Wissenschaft",
+      "space": "Raumfahrt",
+      "physics": "Physik, Chemie, Mathematik",
+      "biology": "Biologie und Medizin",
+      "health": "Gesundheit",
+      "fitness": "Fitness",
+      "games": "Spiele",
+      "anime": "Anime",
+      "music": "Musik",
+      "film": "Film",
+      "books": "Bücher",
+      "history": "Geschichte",
+      "philosophy": "Ideen",
+      "design": "Design",
+      "art": "Kunst",
+      "architecture": "Architektur",
+      "photography": "Fotografie",
+      "fashion": "Mode",
+      "food": "Essen und Trinken",
+      "travel": "Reisen",
+      "outdoors": "Outdoor",
+      "finance": "Finanzen",
+      "crypto": "Kryptowährungen",
+      "economy": "Wirtschaft",
+      "business": "Unternehmen",
+      "career": "Beruf",
+      "politics": "Politik und Weltgeschehen",
+      "military": "Militär",
+      "society": "Gesellschaft",
+      "relationships": "Beziehungen",
+      "law": "Recht und Kriminalität",
+      "environment": "Klima und Umwelt",
+      "nature": "Tiere und Natur",
+      "pets": "Haustiere",
+      "sports": "Sport",
+      "cars": "Autos",
+      "education": "Bildung",
+      "parenting": "Erziehung",
+      "humor": "Humor",
+      "celebrity": "Prominente",
+      "diy": "Wohnen und Selbermachen"
+    },
+    "see": {
+      "switch": "Wenn diese Option aktiviert ist, sendet {who} das Bild eines Fensters, das sich nur nach Sicht bedienen lässt, ohne jedes Mal nachzufragen an Ihren Modelldienst {service}. Andere Fenster und der gesamte Bildschirm werden nie gesendet. Wenn sie deaktiviert ist, fragt der Chat vor jedem Senden nach.",
+      "ask": "{window} lässt sich nur nach Sicht bedienen. Bilder dieses Fensters an Ihren Modelldienst {service} senden? Für diese Aufgabe klickt, zieht und tippt {who} nach Sicht; bevor etwas gesendet wird, gleicht die automatische Prüfung es mit Ihren eigenen Worten ab und fragt Sie, wenn es die Prüfung nicht besteht.",
+      "look": "{window} lässt sich nur nach Sicht bedienen. Ein Bild dieses Fensters an Ihren Modelldienst {service} senden? {who} sieht es sich an und teilt Ihnen mit, was zu tun ist; es wird weder geklickt noch getippt.",
+      "lease": "{who} erkennt nicht, was die Schaltflächen in {window} bewirken: Das Fenster benennt sie nicht. Darf {who} dort nur für diese Aufgabe nach Sicht klicken und ziehen? Bevor etwas gesendet wird, gleicht die automatische Prüfung es mit Ihren eigenen Worten ab.",
+      "key": "{who} möchte in {window} {key} drücken. Es arbeitet nach Sicht und weiß nicht, ob damit etwas gesendet wird.",
+      "noPictures": "{window} lässt sich nur nach Sicht bedienen, und Ihr Modell verarbeitet keine Bilder; die Aufgabe geht daher an Sie zurück. Damit {who} solche Fenster bedienen kann, wählen Sie unter Einstellungen › Modell ein Modell, das Bilder liest."
+    },
+    "webWhy": {
+      "covered": "Ein anderes Element verdeckt dieses Steuerelement; es wurde nicht geklickt.",
+      "hidden": "Dieses Steuerelement ist gerade nicht sichtbar; es wurde nicht geklickt.",
+      "disabled": "Dieses Steuerelement ist derzeit deaktiviert.",
+      "other": "Das genannte Steuerelement ist nicht das auf der Seite; es wurde nichts ausgeführt.",
+      "picker": "Das Feld hat die Eingabe nicht übernommen.",
+      "changed": "Die Seite hat sich nach der Bestätigung geändert; es wurde nichts ausgeführt.",
+      "gone": "Dieses Steuerelement ist nicht mehr auf der Seite.",
+      "back": "Es gibt keine vorherige Seite."
+    },
+    "web": {
+      "click": "„{name}“ anklicken",
+      "type": "„{text}“ in „{name}“ eingeben",
+      "press": "{key} drücken",
+      "hover": "Auf „{name}“ zeigen",
+      "down": "Nach unten scrollen",
+      "up": "Nach oben scrollen",
+      "in": " in „{name}“",
+      "until": " bis „{text}“ erscheint",
+      "navigate": "{host} öffnen",
+      "back": "Zurück",
+      "wait": "Auf die Seite warten",
+      "find": "„{text}“ auf der Seite suchen",
+      "box": "das Eingabefeld",
+      "point": "eine Stelle im Bild",
+      "times": " ({n}-mal)",
+      "held": "Die Seite sendet die Eingabe",
+      "chose": "Die Seite speichert die getroffene Auswahl",
+      "leave": "Die Seite warnt, dass nicht Gespeichertes beim Verlassen verloren gehen kann.",
+      "double": "„{name}“ doppelklicken",
+      "right": "„{name}“ mit der rechten Maustaste anklicken",
+      "drag": "„{name}“ auf „{to}“ ziehen",
+      "shows": "Warten, bis „{text}“ erscheint",
+      "gone": "Warten, bis „{text}“ verschwindet",
+      "read": "Seite lesen: {text}",
+      "more": "Mehr von der Seite laden: {text}",
+      "select": "Text{text} in „{name}“ markieren"
+    },
+    "pagejudge": {
+      "account": "{site} verlangt eine Anmeldung, um diese Seite anzuzeigen.",
+      "check": "{site} verlangt vor dem Besuch eine Prüfung.",
+      "box": "{site} zeigt ein Anmeldefenster; nach dem Schließen ist die Seite lesbar."
+    },
+    "notice": "Wartet auf Ihre Bestätigung im Chat: {what}"
+  },
+  "panels": {
+    "listJoin": ", ",
+    "lookup": {
+      "kept": "„{w}“ erkundet: {pages} gelesen, {items} mitgebracht.",
+      "none": "„{w}“ erkundet: {pages} gelesen, nichts Mitbringenswertes gefunden{why}. Versuchen Sie es mit anderen Suchbegriffen.",
+      "unread": "„{w}“ erkundet: Keine passende Seite konnte gelesen werden{why}. Versuchen Sie es mit anderen Suchbegriffen.",
+      "pages_one": "{count} Seite",
+      "pages_other": "{count} Seiten",
+      "items_one": "{count} Empfehlung",
+      "items_other": "{count} Empfehlungen",
+      "web": "Websuche",
+      "missed": "{places}: {why}",
+      "whySep": "; ",
+      "whyList": " ({list})",
+      "why": {
+        "sign_in": "Anmeldung erforderlich",
+        "verification": "menschliche Überprüfung erforderlich",
+        "paywall": "hinter einer Bezahlschranke",
+        "robots": "Zugriff durch Programme nicht erlaubt",
+        "none": "keine Ergebnisse",
+        "other": "konnte nicht geöffnet werden"
+      }
+    },
+    "schedule": {
+      "quoted": "„{title}“",
+      "lines": {
+        "failed": "Die geplante Aufgabe „{title}“ wurde nach zwei Versuchen nicht abgeschlossen.",
+        "acted": "Die geplante Aufgabe „{title}“ wurde nicht abgeschlossen. Da sie bereits Aktionen ausgeführt hatte, wurde sie nicht erneut gestartet.",
+        "limit": "Das Ausgabenlimit dieses Monats ist erreicht: Geplante Aufgaben, die das Modell benötigen, pausieren bis zum nächsten Monat oder bis zu einem höheren Limit.",
+        "held": "In der Datei der geplanten Aufgaben konnte {titles} nicht gelesen werden oder lief häufiger als alle {minutes} Minuten; die Aufgabe wurde pausiert und kann im Chat geändert werden.",
+        "unreadable": "Die Datei der geplanten Aufgaben konnte nicht gelesen werden; sie wurde als schedule.unreadable.json gesichert, und die Liste beginnt leer."
+      },
+      "rhythm": {
+        "once": "Einmalig · {when}",
+        "hourly": "Stündlich",
+        "everyHours_one": "Jede Stunde",
+        "everyHours_other": "Alle {count} Stunden",
+        "everyMinutes_one": "Jede Minute",
+        "everyMinutes_other": "Alle {count} Minuten",
+        "daily": "Täglich um {clock}",
+        "weekdays": "Montag bis Freitag um {clock}",
+        "weekly": "{days} um {clock}",
+        "monthlyLast": "Am letzten Tag jedes Monats um {clock}",
+        "monthlyDay": "Monatlich am {day}. um {clock}",
+        "everyDays_one": "Jeden Tag um {clock}",
+        "everyDays_other": "Alle {count} Tage um {clock}",
+        "everyWeeks_one": "Jede Woche {days} um {clock}",
+        "everyWeeks_other": "Alle {count} Wochen {days} um {clock}",
+        "yearly": "Jährlich am {day}. {month} um {clock}",
+        "custom": "Benutzerdefiniert, {clock} ({rule})"
+      },
+      "day": {
+        "mon": "Mo.",
+        "tue": "Di.",
+        "wed": "Mi.",
+        "thu": "Do.",
+        "fri": "Fr.",
+        "sat": "Sa.",
+        "sun": "So."
+      },
+      "month": {
+        "jan": "Jan.",
+        "feb": "Feb.",
+        "mar": "März",
+        "apr": "Apr.",
+        "may": "Mai",
+        "jun": "Juni",
+        "jul": "Juli",
+        "aug": "Aug.",
+        "sep": "Sept.",
+        "oct": "Okt.",
+        "nov": "Nov.",
+        "dec": "Dez."
+      },
+      "when": "{weekday}, {day}. {month}, {clock}",
+      "whenYear": "{weekday}, {day}. {month} {year}, {clock}"
+    },
+    "turnOn": {
+      "features": {
+        "computer": "Dateien und Befehle",
+        "programs": "Andere Programme"
+      },
+      "title": "„{name}“ einschalten?",
+      "line": "Wenn eingeschaltet, sieht {who} Programme auf diesem Computer nur dann an oder bedient sie, wenn Sie im Chat darum bitten. Senden und Veröffentlichen werden ausgeführt, sobald die automatische Prüfung sie in Ihren eigenen Worten findet; Löschen, Zahlungen und Kontoänderungen werden jedes Mal bei Ihnen nachgefragt, und Esc hält den Vorgang an. Passwortmanager, Terminals, Systemeinstellungen und Zahlungsprogramme werden nie bedient.",
+      "waiting": "Wartet auf Ihre Bestätigung zum Einschalten",
+      "on": "„{name}“ eingeschaltet",
+      "off": "„{name}“ bleibt ausgeschaltet"
+    }
+  },
+  "licences": {
+    "thirdParty": "Hinweise zu Drittanbietersoftware",
+    "thirdPartyFailed": "Die Hinweise zu Drittanbietersoftware konnten nicht geladen werden. Schließen Sie diesen Abschnitt und öffnen Sie ihn erneut.",
+    "vrm": {
+      "commercialUsage": {
+        "personalNonProfit": "Kommerzielle Nutzung: nicht erlaubt. Nur Einzelpersonen dürfen das Modell nutzen, und nur ohne Gewinnabsicht.",
+        "personalProfit": "Kommerzielle Nutzung: nur für Einzelpersonen erlaubt; Organisationen dürfen das Modell nicht nutzen.",
+        "corporation": "Kommerzielle Nutzung: für Einzelpersonen und Organisationen erlaubt."
+      },
+      "commercialUssageName": {
+        "Disallow": "Kommerzielle Nutzung: nicht erlaubt.",
+        "Allow": "Kommerzielle Nutzung: erlaubt."
+      },
+      "modification": {
+        "prohibited": "Bearbeitung: nicht erlaubt.",
+        "allowModification": "Bearbeitung: erlaubt; ein bearbeitetes Modell darf nicht weitergegeben werden.",
+        "allowModificationRedistribution": "Bearbeitung: erlaubt, und ein bearbeitetes Modell darf weitergegeben werden."
+      },
+      "creditNotation": {
+        "unnecessary": "Namensnennung: nicht erforderlich."
+      }
+    }
+  },
+  "desk": {
+    "do": {
+      "invoke": "„{t}“ gedrückt",
+      "click": "Auf „{t}“ geklickt",
+      "press": "„{t}“ gedrückt",
+      "toggle": "„{t}“ umgeschaltet",
+      "check": "„{t}“ angehakt",
+      "uncheck": "Haken bei „{t}“ entfernt",
+      "select": "„{t}“ ausgewählt",
+      "expand": "„{t}“ aufgeklappt",
+      "collapse": "„{t}“ zugeklappt",
+      "set": "{n} in „{t}“ geschrieben",
+      "type": "{n} in „{t}“ getippt",
+      "append": "{n} am Ende von „{t}“ hinzugefügt",
+      "scroll": "{t} gescrollt",
+      "key": "{k} gedrückt",
+      "focus": "Zu „{t}“ gewechselt",
+      "wait": "Auf das Fenster gewartet",
+      "look": "Fenster angesehen",
+      "menu": "Kontextmenü von „{t}“ geöffnet",
+      "double": "Doppelklick auf „{t}“",
+      "paste": "{n} in „{t}“ eingefügt",
+      "switch": "Zu „{t}“ gewechselt"
+    },
+    "status": {
+      "declined": "(von Ihnen abgelehnt; nicht ausgeführt)",
+      "refused": "(nicht erlaubt; nicht ausgeführt)",
+      "failed": "(fehlgeschlagen)",
+      "stopped": "(angehalten)",
+      "paused": "(pausiert)",
+      "handover": "(an Sie übergeben)",
+      "outside": "(von Ihnen im Chat bestätigt; einmal ausgeführt)",
+      "skipped": "(nicht ausgeführt)"
+    },
+    "withStatus": "{step} {status}",
+    "count": {
+      "lines_one": "{count} Zeile",
+      "lines_other": "{count} Zeilen",
+      "chars_one": "{count} Zeichen",
+      "chars_other": "{count} Zeichen"
+    },
+    "caret": "Cursorposition",
+    "up": "Nach oben",
+    "down": "Nach unten",
+    "option": "{line}: {option}",
+    "what": "Eine Aktion in {program}",
+    "never": {
+      "terminals": "Terminals und Shells: Befehle werden nicht für Sie eingegeben",
+      "system": "System- und Sicherheitseinstellungen, die Registrierung, der Task-Manager, Administratorabfragen",
+      "passwords": "Passwort-Manager und Dialoge, die nach einem Passwort fragen",
+      "installers": "Installations- und Deinstallationsprogramme sowie App-Stores",
+      "money": "Banking-, Zahlungs-, Trading- und Wallet-Programme",
+      "agents": "Andere KI-Agenten und die Berechtigungsseiten dieser App",
+      "listed": "Dieses Programm steht auf der Sperrliste",
+      "onList": "Es steht auf der Sperrliste"
+    },
+    "strip": {
+      "stop": "Stopp (Esc)",
+      "take": "Ich übernehme",
+      "go": "Fortfahren",
+      "working": "Arbeitet in diesem Fenster, bitte nicht verwenden",
+      "paused": "Pausiert: Sie verwenden dieses Fenster",
+      "busy": "Pausiert: Sie verwenden den Computer",
+      "line": "{who} · {program} {state} {doing}"
+    },
+    "snipHint": "Ziehen Sie, um einen Bereich auszuwählen, oder klicken Sie auf ein Fenster · Esc zum Abbrechen"
+  },
+  "connectors": {
+    "startReach": "Das Programm läuft mit Ihren eigenen Berechtigungen auf diesem Computer und kann auf alles zugreifen, worauf Sie Zugriff haben.",
+    "hostForms": "{ascii} (angezeigt als {unicode})",
+    "signin": {
+      "title_ok": "Angemeldet",
+      "ok": "Mibo ist mit diesem Server verbunden, und die Anmeldung wird in der Anmeldeinformationsverwaltung dieses Computers gespeichert. Sie können diesen Tab schließen und zu Mibo zurückkehren.",
+      "title_failed": "Anmeldung nicht abgeschlossen",
+      "denied": "Der Zugriff wurde auf der Seite des Servers nicht genehmigt.",
+      "link_invalid": "Dieser Anmeldelink ist ungültig oder wurde bereits verwendet. Melden Sie sich in Mibo erneut an.",
+      "failed": "Der Server hat die Anmeldung nicht abgeschlossen. Mibo zeigt den Grund an und ermöglicht einen erneuten Versuch."
+    }
+  },
+  "review": {
+    "said": {
+      "away": "Sie befinden sich nicht an der Anwendung; der Vorgang wurde zurückgestellt.",
+      "kind": "Vorgänge dieser Art erfordern stets Ihre Bestätigung: {kind}.",
+      "stale": "Es liegt keine aktuelle Anfrage vor, die diesem Vorgang entspricht; Ihre Bestätigung ist erforderlich.",
+      "cap": "Die Tagesgrenze der automatisch freigegebenen Vorgänge ist erreicht; weitere Vorgänge werden einzeln zur Bestätigung vorgelegt.",
+      "secret": "Der Inhalt enthält vermutlich ein Passwort, einen Code, einen Schlüssel oder eine Kartennummer; das Senden wurde abgelehnt.",
+      "private": "Der Inhalt enthält einen Link, eine Nummer, eine Adresse oder eine Erwähnung, die Sie nicht angegeben haben; Ihre Bestätigung ist erforderlich.",
+      "kept": "Der Inhalt enthält persönliche Angaben, die die Anwendung über Sie gespeichert hat; Ihre Bestätigung ist erforderlich.",
+      "hidden": "Der Inhalt enthält unsichtbare Zeichen oder ähnlich aussehende Buchstaben; Ihre Bestätigung ist erforderlich.",
+      "field": "Das Formular enthält ein Feld für ein Passwort, eine Zahlung oder einen Code; das Absenden wurde abgelehnt.",
+      "blocked": "Die Ausführung dieses Befehls wurde abgelehnt, da er Folgendes betrifft: {what}.",
+      "person": "Dieser Befehl erfordert Ihre Bestätigung, da er Folgendes betrifft: {what}.",
+      "effects": "Dieser Vorgang löscht oder überschreibt Dateien; Ihre Bestätigung ist erforderlich.",
+      "startup": "Dieser Vorgang ändert Autostart-Einträge oder die Konfiguration der Befehlszeile; Ihre Bestätigung ist erforderlich.",
+      "failed": "Die Prüfung hat kein Ergebnis geliefert; Ihre Bestätigung ist erforderlich.",
+      "unclear": "Das Ergebnis der Prüfung konnte nicht ausgewertet werden; Ihre Bestätigung ist erforderlich.",
+      "outside": "In dieser Aufgabe wurden Webseiten oder andere externe Inhalte gelesen, und das Ziel dieses Vorgangs wird in Ihren Nachrichten nicht genannt; Ihre Bestätigung ist erforderlich.",
+      "local": "In dieser Aufgabe wurden Dateien oder Fenster dieses Computers gelesen, und das Ziel dieser Übermittlung wird in Ihren Nachrichten nicht genannt; Ihre Bestätigung ist erforderlich."
+    },
+    "kinds": {
+      "order": "Zahlung oder Kauf",
+      "delete": "endgültiges Löschen",
+      "account": "Änderungen am Konto",
+      "bind": "verbindliche Einreichung",
+      "grant": "Gewährung von Zugriff oder Weitergabe persönlicher Daten",
+      "install": "Installation",
+      "setting": "Änderung von Einstellungen",
+      "system": "Änderungen an diesem Computer, die sich nicht rückgängig machen lassen",
+      "open": "Öffnen einer Datei",
+      "unsorted": "nicht zuordenbarer Vorgang"
+    },
+    "what": {
+      "elevation": "Administratorrechte",
+      "security": "Sicherheitseinstellungen",
+      "system": "Systemeinstellungen",
+      "credentials": "Passwörter oder Schlüssel",
+      "encoded": "verborgene oder kodierte Befehle",
+      "download_run": "Herunterladen und Ausführen",
+      "install": "Installation",
+      "delete": "Löschen oder Überschreiben",
+      "network": "Senden von Daten über das Netzwerk"
+    },
+    "lines": {
+      "go": "Von der Prüfung freigegeben: {reason}",
+      "ask": "Die Prüfung verlangt Ihre Bestätigung: {reason}",
+      "refuse": "Von der Prüfung abgelehnt: {reason}"
+    }
+  },
+  "steps": {
+    "folders": {
+      "downloads": "Downloads",
+      "documents": "Dokumente",
+      "desktop": "Desktop",
+      "pictures": "Bilder",
+      "music": "Musik",
+      "videos": "Videos"
+    },
+    "scratch": "Arbeitsordner des Chats",
+    "quote": "„{text}“",
+    "allFiles": "alle {ext}-Dateien",
+    "theFiles": "diese Dateien",
+    "listSep": ", ",
+    "partSep": ", ",
+    "lineSep": "; ",
+    "andMore_one": "{items} und {count} weiteres",
+    "andMore_other": "{items} und {count} weitere",
+    "acts": {
+      "list": {
+        "ing": "Dateien in {places} auflisten",
+        "ed": "Dateien in {places} aufgelistet"
+      },
+      "look": {
+        "ing": "{places} ansehen",
+        "ed": "{places} angesehen"
+      },
+      "read": {
+        "ing": "{places} lesen",
+        "ed": "{places} gelesen"
+      },
+      "search": {
+        "ing": "{places} nach Text durchsuchen",
+        "ed": "{places} nach Text durchsucht"
+      },
+      "disk": {
+        "ing": "Speicherplatz prüfen",
+        "ed": "Speicherplatz geprüft"
+      },
+      "info": {
+        "ing": "Angaben zu diesem Computer abrufen",
+        "ed": "Angaben zu diesem Computer abgerufen"
+      },
+      "apps": {
+        "ing": "Programme ansehen",
+        "ed": "Programme angesehen"
+      },
+      "mkdir": {
+        "ing": "Ordner {places} erstellen",
+        "ed": "Ordner {places} erstellt"
+      },
+      "newfile": {
+        "ing": "Datei {places} erstellen",
+        "ed": "Datei {places} erstellt"
+      },
+      "copy": {
+        "ing": "{places} nach {dest} kopieren",
+        "ed": "{places} nach {dest} kopiert"
+      },
+      "move": {
+        "ing": "{places} nach {dest} verschieben",
+        "ed": "{places} nach {dest} verschoben"
+      },
+      "rename": {
+        "ing": "{places} in {dest} umbenennen",
+        "ed": "{places} in {dest} umbenannt"
+      },
+      "delete": {
+        "ing": "{places} in den Papierkorb verschieben",
+        "ed": "{places} in den Papierkorb verschoben"
+      },
+      "empty": {
+        "ing": "{places} leeren",
+        "ed": "{places} geleert"
+      },
+      "write": {
+        "ing": "{places} schreiben",
+        "ed": "{places} geschrieben"
+      },
+      "append": {
+        "ing": "Inhalt an {places} anhängen",
+        "ed": "Inhalt an {places} angehängt"
+      },
+      "attr": {
+        "ing": "Eigenschaften für {places} ändern",
+        "ed": "Eigenschaften für {places} geändert"
+      },
+      "zip": {
+        "ing": "{places} in {dest} komprimieren",
+        "ed": "{places} in {dest} komprimiert"
+      },
+      "unzip": {
+        "ing": "{places} nach {dest} entpacken",
+        "ed": "{places} nach {dest} entpackt"
+      },
+      "open": {
+        "ing": "{places} öffnen",
+        "ed": "{places} geöffnet"
+      },
+      "net": {
+        "ing": "{name} erreichen",
+        "ed": "{name} erreicht"
+      },
+      "browse": {
+        "ing": "{name} im Browser öffnen",
+        "ed": "{name} im Browser geöffnet"
+      },
+      "install": {
+        "ing": "Software installieren oder entfernen",
+        "ed": "Software installiert oder entfernt"
+      },
+      "program": {
+        "ing": "{name} ausführen",
+        "ed": "{name} ausgeführt"
+      },
+      "inline": {
+        "ing": "Code aus dem Befehl ausführen",
+        "ed": "Code aus dem Befehl ausgeführt"
+      },
+      "script": {
+        "ing": "Skript {name} ausführen",
+        "ed": "Skript {name} ausgeführt"
+      },
+      "written": {
+        "ing": "Skript {name} aus dieser Aufgabe ausführen",
+        "ed": "Skript {name} aus dieser Aufgabe ausgeführt"
+      },
+      "code": {
+        "ing": "Code erreicht {name}",
+        "ed": "Code hat {name} erreicht"
+      },
+      "env": {
+        "ing": "Umgebungsvariable {name} setzen",
+        "ed": "Umgebungsvariable {name} gesetzt"
+      },
+      "stop": {
+        "ing": "Programm schließen",
+        "ed": "Programm geschlossen"
+      },
+      "clipboard": {
+        "ing": "Zwischenablage lesen",
+        "ed": "Zwischenablage gelesen"
+      },
+      "setting": {
+        "ing": "Windows-Einstellung ändern",
+        "ed": "Windows-Einstellung geändert"
+      },
+      "share": {
+        "ing": "Netzwerkfreigabe {name} erreichen",
+        "ed": "Netzwerkfreigabe {name} erreicht"
+      }
+    },
+    "computedAddress": "eine erst bei der Ausführung ermittelte Adresse",
+    "network": "das Netzwerk",
+    "doing": "Wird ausgeführt: {what}",
+    "then": "{first}, dann {next}",
+    "thenCase": "same",
+    "thenMore": "{what} und Weiteres",
+    "running": "Befehl wird ausgeführt",
+    "ran": "Befehl ausgeführt",
+    "unknown": "Befehl ausführen, dessen Wirkung sich vorab nicht bestimmen lässt",
+    "unreadable": {
+      "ing": "Schritt ausführen, der sich vorab nicht lesen lässt",
+      "ed": "Schritt ausgeführt, der sich vorab nicht lesen ließ"
+    },
+    "bytes_one": "{count} Byte",
+    "bytes_other": "{count} Bytes",
+    "units": {
+      "decimal": ",",
+      "kb": "{n} KB",
+      "mb": "{n} MB",
+      "gb": "{n} GB"
+    },
+    "card": {
+      "namesMore": "{names} und weitere",
+      "binMany_one": "{items} Elemente in den Papierkorb verschieben ({count} Datei, {size}): {names}",
+      "binMany_other": "{items} Elemente in den Papierkorb verschieben ({count} Dateien, {size}): {names}",
+      "binManyLeast_one": "{items} Elemente in den Papierkorb verschieben (mindestens {count} Datei, {size}): {names}",
+      "binManyLeast_other": "{items} Elemente in den Papierkorb verschieben (mindestens {count} Dateien, {size}): {names}",
+      "binEmptyFolder": "Leeren Ordner {name} in den Papierkorb verschieben",
+      "binFolder_one": "Ordner {name} samt {count} Datei darin in den Papierkorb verschieben ({size}): {names}",
+      "binFolder_other": "Ordner {name} samt {count} Dateien darin in den Papierkorb verschieben ({size}): {names}",
+      "binFolderLeast_one": "Ordner {name} samt mindestens {count} Datei darin in den Papierkorb verschieben (mindestens {size}): {names}",
+      "binFolderLeast_other": "Ordner {name} samt mindestens {count} Dateien darin in den Papierkorb verschieben (mindestens {size}): {names}",
+      "binItem": "{name} in den Papierkorb verschieben ({size})",
+      "links_one": "Enthält {count} Verknüpfung; nur die Verknüpfung selbst wird entfernt",
+      "links_other": "Enthält {count} Verknüpfungen; nur die Verknüpfungen selbst werden entfernt",
+      "filtered": "Nur die Elemente, die der Filter durchlässt, werden entfernt",
+      "replaces": "Vorhandene Dateien ersetzen: {names}",
+      "binUnlisted": "{places} in den Papierkorb verschieben (welche Dateien betroffen sind, ließ sich vorab nicht auflisten)",
+      "replacesOne": "Vorhandene Datei ersetzen: {places}",
+      "clipboard": "Inhalt der Zwischenablage lesen",
+      "outsideWrite": "An einen Ort außerhalb der von Ihnen erlaubten Ordner schreiben: {where}",
+      "outsideRead": "Einen Ort außerhalb der von Ihnen erlaubten Ordner lesen: {where}",
+      "moveOut": "Dateien aus dem erlaubten Ordner verschieben, nach {name}",
+      "browse": "{host} in Ihrem Browser öffnen",
+      "codeNet": "Der Code greift auf das Netzwerk zu ({host}); online läuft er nur mit Ihrer Zustimmung",
+      "sends": "Daten über das Netzwerk an {host} senden",
+      "fetches": "{host} über das Netzwerk abfragen; keine Ihrer Dateien wird gesendet",
+      "savedAs": "{line}, gespeichert als {places}",
+      "install": "Software installieren oder entfernen: {name}",
+      "runsLater": "Dorthin schreiben, wo etwas später von selbst ausgeführt oder geladen wird: {places}",
+      "system": "System ändern: {name}",
+      "pointsTo": "Ziel: {aims}",
+      "newRunnable": "Datei erstellen, die beim Öffnen ausgeführt wird: {name}",
+      "inline": "Den im Befehl geschriebenen Code ausführen: {name}",
+      "projectFile": "Datei schreiben, die die Werkzeuge des Projekts ausführen: {name}",
+      "written": "In dieser Aufgabe geschriebenes Skript ausführen: {name}",
+      "env": "Umgebungsvariable setzen, die Programme den darin genannten Code ausführen lässt: {name}",
+      "stop": "Laufendes Programm schließen: {name}",
+      "script": "Skript {name} ausführen (was es tut, lässt sich vorab nicht lesen)",
+      "program": "Programm {name} ausführen (was es tut, lässt sich vorab nicht lesen)",
+      "setting": "Windows-Einstellung ändern: {name}",
+      "unresolved": "Welche Dateien betroffen sind, wird erst bei der Ausführung festgelegt und lässt sich vorab nicht ermitteln",
+      "pieces": "Der Code setzt das, was er liest oder ausführt, aus Teilen zusammen; das lässt sich vorab nicht erkennen",
+      "readOutside": "Dieser Chat hat eine Seite, eine Nachricht oder eine externe Datei gelesen, und dieser Schritt folgt möglicherweise deren Inhalt",
+      "gitCode": "Git-Einstellung ändern, die ein Programm ausführt: {name}",
+      "started": "Der Code startet ein Programm, das er erst bei der Ausführung benennt",
+      "unparsed": "Der Code lässt sich nicht analysieren; was er tut, lässt sich vorab nicht lesen",
+      "fromOutside": "Der Text dieses Befehls stammt aus einer Seite, Nachricht oder Datei, die in dieser Aufgabe gelesen wurde, nicht aus Ihren Nachrichten",
+      "unknown": "Mibo kann vorab nicht feststellen, was dieser Befehl alles bewirkt. Sie können Mibo um einen Weg mit klarer Wirkung bitten.",
+      "undoFilesOnly": "Rückgängig machen stellt nur Dateien wieder her, nicht die übrigen Wirkungen dieses Befehls"
+    },
+    "refused": {
+      "elevate": "es erfordert Administratorrechte",
+      "system": "es ändert das System oder dessen Sicherheit",
+      "secrets": "es greift auf Passwörter, Schlüssel, Browserprofile oder private Daten anderer Programme zu",
+      "app": "es betrifft die Einstellungen und den Modellschlüssel von Mibo",
+      "hidden": "es verbirgt, was es tatsächlich tut",
+      "shutdown": "es fährt herunter, startet neu oder meldet ab",
+      "downloaded": "es führt ein aus dem Web heruntergeladenes Programm oder Skript aus"
+    },
+    "refusedPart": {
+      "elevate": "Als Administrator ausführen",
+      "system": "System oder dessen Sicherheit ändern",
+      "secrets": "Private Daten lesen",
+      "app": "Auf Einstellungen und Modellschlüssel von Mibo zugreifen",
+      "hidden": "Befehl ausführen, der verbirgt, was er tut",
+      "shutdown": "Herunterfahren, neu starten oder abmelden",
+      "downloaded": "Aus dem Web heruntergeladenes Programm oder Skript ausführen"
+    },
+    "refusedSentence": "Dies wird nie ausgeführt: {why}.",
+    "refusedJoin": "; ",
+    "refusedOutside": "es liegt außerhalb des Erlaubten",
+    "file": {
+      "here": "aktueller Ordner",
+      "read": {
+        "ing": "Wird gelesen: {name}",
+        "ed": "Gelesen: {name}"
+      },
+      "list": {
+        "ing": "Dateien werden aufgelistet: {name}",
+        "ed": "Dateien aufgelistet: {name}"
+      },
+      "search": {
+        "ing": "Wird nach {text} durchsucht: {name}",
+        "ed": "Nach {text} durchsucht: {name}"
+      },
+      "write": {
+        "ing": "Wird geschrieben: {name}",
+        "ed": "Geschrieben: {name}"
+      },
+      "make": {
+        "ing": "Wird erstellt: {name}",
+        "ed": "Erstellt: {name}"
+      },
+      "edit": {
+        "ing": "Wird geändert: {name}",
+        "ed": "Geändert: {name}"
+      },
+      "open": {
+        "ing": "Wird geöffnet: {name}",
+        "ed": "Geöffnet: {name}"
+      },
+      "move": {
+        "ing_one": "{count} Element wird verschoben",
+        "ing_other": "{count} Elemente werden verschoben",
+        "ed_one": "{count} Element verschoben",
+        "ed_other": "{count} Elemente verschoben"
+      },
+      "copy": {
+        "ing_one": "{count} Element wird kopiert",
+        "ing_other": "{count} Elemente werden kopiert",
+        "ed_one": "{count} Element kopiert",
+        "ed_other": "{count} Elemente kopiert"
+      },
+      "delete": {
+        "ing_one": "{count} Element wird in den Papierkorb verschoben",
+        "ing_other": "{count} Elemente werden in den Papierkorb verschoben",
+        "ed_one": "{count} Element in den Papierkorb verschoben",
+        "ed_other": "{count} Elemente in den Papierkorb verschoben"
+      },
+      "other": {
+        "ing": "Dateien werden bearbeitet",
+        "ed": "Dateien bearbeitet"
+      }
+    },
+    "renamed": "{old} in {new} umbenannt",
+    "movedTo_one": "{count} Element nach {places} verschoben",
+    "movedTo_other": "{count} Elemente nach {places} verschoben",
+    "copiedTo_one": "{count} Element nach {places} kopiert",
+    "copiedTo_other": "{count} Elemente nach {places} kopiert",
+    "folderCard": {
+      "turnOn": "Mibo erlauben, mit Befehlen und Dateiwerkzeugen auf diesem Computer zu arbeiten?",
+      "write": "Mibo erlauben, in {name} Dateien zu erstellen und zu ordnen?",
+      "read": "Mibo erlauben, die Dateien in {name} zu lesen?",
+      "note": "Das Löschen von Dateien, Zahlungen und Kontoänderungen werden weiterhin gesondert bestätigt. Sie können dies jederzeit unter {settings} › {page} ändern.",
+      "mode": "Dadurch wird auch „{setting}“ auf „{value}“ gesetzt."
+    },
+    "readOnly": "Nur Lesen: Es wurde nichts geändert",
+    "cardEdit": "Text von {name} ändern",
+    "cardReplace": "{name} durch neuen Text ersetzen",
+    "cardBin": "{name} in den Papierkorb verschieben",
+    "cardBinMany_one": "{count} Element in den Papierkorb verschieben",
+    "cardBinMany_other": "{count} Elemente in den Papierkorb verschieben",
+    "cardDeleteOne": "{name} endgültig löschen?",
+    "cardDeleteMany_one": "Dieses {count} Element endgültig löschen?",
+    "cardDeleteMany_other": "Diese {count} Elemente endgültig löschen?",
+    "moreNotShown_one": "{count} weiteres nicht angezeigt",
+    "moreNotShown_other": "{count} weitere nicht angezeigt",
+    "deleteOutcome": "{moved} in den Papierkorb verschoben, {gone} endgültig gelöscht, {left} nicht gelöscht",
+    "never": {
+      "admin": "Alles, was als Administrator ausgeführt wird",
+      "security": "Änderungen an Sicherheit, Firewall, Virenschutz oder Skriptrichtlinie",
+      "system": "Änderungen an Diensten, geplanten Aufgaben, Autostart-Einträgen, der Registrierung, Start- oder Datenträgereinstellungen",
+      "secrets": "Lesen gespeicherter Passwörter, Browserprofile, Schlüsseldateien, Daten anderer Programme oder des Modellschlüssels und der Berechtigungen von Mibo",
+      "hidden": "Verborgene oder codierte Befehle sowie Herunterladen, um etwas auszuführen",
+      "power": "Herunterfahren, Neustarten oder Abmelden"
+    }
+  },
+  "memory": {
+    "forgottenMark": "(vergessen)"
+  },
+  "browser": {
+    "steps": {
+      "wait": "Wartet auf Ihre Bestätigung: {act}",
+      "yes": "Bestätigt: {act}",
+      "no": "Abgelehnt: {act}",
+      "none": "Keine Antwort: {act}",
+      "unfinished": "Bei diesem Schritt angehalten"
+    },
+    "acts": {
+      "outward": "„{button}“ drücken",
+      "outwardTo": "„{button}“ drücken",
+      "order": "Bestellung aufgeben",
+      "orderTo": "{to} bestellen",
+      "delete": "Löschen",
+      "deleteTo": "{to} löschen",
+      "account": "Kontoeinstellungen ändern",
+      "accountTo": "{to} ändern",
+      "grant": "Zugriff gewähren oder persönliche Daten übermitteln",
+      "grantTo": "{to} Zugriff gewähren",
+      "bind": "Förmlichen Antrag unterzeichnen oder einreichen",
+      "bindTo": "Unterzeichnen oder einreichen: {to}",
+      "submit": "Formular absenden",
+      "submitTo": "„{to}“ absenden",
+      "upload": "Der Seite eine Datei übergeben",
+      "uploadTo": "„{to}“ hochladen",
+      "download": "Datei herunterladen",
+      "downloadTo": "„{to}“ herunterladen",
+      "dialog": "Auf die Seite antworten",
+      "dialogTo": "Auf die Seite antworten",
+      "leave": "Zu einer anderen Website wechseln",
+      "leaveTo": "Zu {to} wechseln",
+      "press": "„{button}“ drücken",
+      "pressTo": "„{button}“ drücken",
+      "withAmount": "{act} ({amount})"
+    },
+    "field": "{name}: {value}",
+    "quoted": " „{text}“"
   }
 }

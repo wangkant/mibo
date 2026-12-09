@@ -21,12 +21,11 @@ TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
         "Connect a website for them: when they ask to connect, link, bind, sign in or log in to a site or a "
-        # copy: voice (what a person says)
-        "web mailbox (\"帮我链接一下抖音\", \"connect my Gmail\", QQ 邮箱). Its sign-in page comes up in the app's "
-        "own browser, they sign in there themselves, and this returns once they are in; a sign-in is this tool's, "
+        "web mailbox (\"connect my TikTok\", \"connect my Gmail\", Outlook). Its sign-in page comes up in the "
+        "app's own browser, they sign in there themselves, and this returns once they are in; a sign-in is this tool's, "
         "not a command's, open's or a program's."),
     "parameters": {"type": "object", "properties": {
-        "site": {"type": "string", "description": "the site as they named it (\"抖音\", \"Gmail\") or its address"}},
+        "site": {"type": "string", "description": "the site as they named it (\"TikTok\", \"Gmail\") or its address"}},
         "required": ["site"]}}}
 # How often the tool asks how the sign-in stands (for signin.WAIT_S at most).
 LOOK_S = 2.0
@@ -57,10 +56,12 @@ async def use(home: Path, args: dict, lang: str) -> str:
         # Its sign-in page may be up in the pane already.
         return unanswered(first)
     status = first.get("status")
-    what = signin.example(first.get("site") or found["site"], lang)
+    # The hint's own request, in English for the model; a site with none gets no example.
+    what = signin.example(first.get("site") or found["site"])
+    such = f", such as \"{what}\"" if what else ""
     if status == "in":
         return (f"[already signed in] {found['name']} is already signed in in the app's browser; its page is open there "
-                f"now. Tell them so in a sentence, and what they can ask you there, such as \"{what}\".")
+                f"now. Tell them so in a sentence, and what they can ask you there{such}.")
     if status in ("away", "no_app"):
         return "(the app window is not open in front of them: the sign-in needs them at the app; tell them so)"
     if status == "busy":
@@ -73,8 +74,8 @@ async def use(home: Path, args: dict, lang: str) -> str:
         now = (await asyncio.to_thread(ask, "connected", 15, site=first["site"])).get("status")
         if now == "ok":
             return (f"[signed in] {found['name']} is signed in in the app's browser now; they did it themselves. Tell "
-                    f"them in one or two sentences that it is connected and what they can ask you there, such as "
-                    f"\"{what}\". Nothing on the site was read or sent.")
+                    f"them in one or two sentences that it is connected and what they can ask you there{such}. "
+                    f"Nothing on the site was read or sent.")
         # A look that got no answer is asked again at the next look.
         if now not in ("waiting", NO_ANSWER):
             return (f"[not signed in] they closed or stopped the sign-in of {found['name']}; it is not connected. Say "

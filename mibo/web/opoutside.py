@@ -20,10 +20,10 @@ logger = logging.getLogger("mibo.web")
 # The roles a look gives drawn parts (pageops drawn_lines), whose words are colours and shapes, never a name.
 DRAWN = ("shape", "box", "drawing")
 # How long after an action a request it set off is waited for; after a confirmed press, how long its own
-# requests are let out.
+# requests are let out [own choice, both].
 HEAR_S = 0.4
 PRESS_TAIL_S = 1.0
-# How long a press is watched for its result.
+# How long a press is watched for its result [own choice].
 PROOF_S = 12.0
 
 # A field typed into, given back what it held before, unless someone changed it since: (typed, before).
@@ -75,7 +75,8 @@ class Outside:
     async def _choosing(self, act: Callable[[], Awaitable[str]], field: str, url: str, value: str = "") -> str:
         """A box ticked, a radio or an option chosen: a post it sets off (a settings page that saves as it
         changes) is held as an account change, for the card."""
-        self._choice = {"text": f"{field}：{value}" if value else field, "field": field, "site": gate.site_of(url),
+        self._choice = {"text": self._field(field, value) if value else field, "field": field,
+                        "site": gate.site_of(url),
                         "out": False, "choice": True}
         try:
             line = await act()
@@ -84,11 +85,15 @@ class Outside:
             self._choice = None
         return line
 
+    def _field(self, name: str, value: str) -> str:
+        """A field and what it holds as the card shows them, in the interface's language: Visit date: 2026-12-05."""
+        from .. import i18n
+        return i18n.t("browser.field", self.lang, name=name, value=value)
+
     def _fields(self, facts: dict) -> str:
-        """The filled fields a press sends, one a line, as the card lists them: Visit date: 2026-12-05, a label's own
-        colon not doubled."""
-        colon = "：" if self.lang == "zh" else ": "
-        return "\n".join(f"{c.rstrip(' :：')}{colon}{v}" if c.rstrip(" :：") else v
+        """The filled fields a press sends, one a line, as the card lists them, a label's own colon (ASCII or
+        full-width) not doubled."""
+        return "\n".join(self._field(c.rstrip(" :\uff1a"), v) if c.rstrip(" :\uff1a") else v
                          for c, v in facts.get("fields") or [])
 
     async def _watched(self, act: Callable[[], Awaitable[str]], button: str, facts: dict,
@@ -184,7 +189,7 @@ class Outside:
         if missing is not None:
             return {"status": "refused", "kind": kind,
                     "line": f"[handover] the form needs their own {missing or 'password'} first, a secret field "
-                            f"never typed for them; it has the focus now, and they say 继续 once it is in"}
+                            f"never typed for them; it has the focus now, and they tell you once it is in"}
         card, typed = self._outside_card(kind, why, button, facts, url, element)
         kind = card["kind"]
         kept = self.kept.get(card["act"])
@@ -266,6 +271,10 @@ class Outside:
                  and squeeze(t["text"]) not in squeeze(card["text"])]
         if kind not in acting.HARD and gate.hands_over("\n".join([card["text"], *typed])):
             # An identity number handed over is costly by its shape, whatever the button says.
+            card["kind"], card["skippable"] = "grant", False
+        if kind not in acting.HARD and gate.authorizes(url, str((facts.get("form") or {}).get("action") or "")):
+            # A press that sends something on an OAuth authorization page grants a client access: costly by the
+            # page's shape, asked every time (gate.authorizes).
             card["kind"], card["skippable"] = "grant", False
         # The act, for its one question in this turn: the person's answer to it before stands.
         card["act"] = ("outside", card["kind"], site, button[:120], said, card["to"])

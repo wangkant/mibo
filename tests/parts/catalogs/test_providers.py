@@ -1,8 +1,17 @@
 """The model providers the setup offers (setup_wizard.PROVIDERS)."""
 from __future__ import annotations
 
+import pytest
+
 from mibo import setup_wizard as sw
+from mibo import situation
 from mibo.config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL
+
+
+@pytest.fixture(autouse=True)
+def _system_names_no_region(monkeypatch) -> None:
+    """The interface language's region, whatever the region of the computer running the suite."""
+    monkeypatch.setattr(situation, "os_region", lambda: "")
 
 
 def test_every_provider_has_an_address_a_model_and_where_keys_come_from() -> None:
@@ -38,3 +47,22 @@ def test_each_language_sees_the_services_of_its_region_then_the_free_ones_and_th
     # A browser's Accept-Language counts by its first tag.
     assert sw.providers_for("zh-CN,zh;q=0.9") == sw.providers_for("zh")
     assert sw.providers_for("zh-TW,zh;q=0.9") == sw.providers_for("zh-TW")
+
+
+def test_the_region_is_the_one_the_system_is_set_to_and_the_language_s_only_without_one(monkeypatch) -> None:
+    def order(lang: str, region: str) -> list[str]:
+        monkeypatch.setattr(situation, "os_region", lambda: region)
+        return [p.key for p in sw.providers_for(lang)]
+
+    mainland = order("zh", "")
+    assert order("zh", "CN") == mainland
+    # A Chinese interface in Taiwan sees Taiwan's order, the one a Traditional Chinese interface sees there: the
+    # mainland's services keep their places and the ones Taiwan reaches rank.
+    taiwan = order("zh", "TW")
+    assert taiwan == order("zh-TW", "TW") == order("zh-TW", "") != mainland
+    assert taiwan[:4] == ["deepseek", "bailian", "zhipu", "moonshot"]
+    assert taiwan.index("gemini") < taiwan.index("anthropic")
+    # Singapore: no page read states a service's reach there, so every service keeps its place.
+    assert order("zh", "SG") == list(sw._ORDER_ZH)
+    # An English interface in mainland China: the services reachable there first.
+    assert order("en", "CN")[:5] == ["openrouter", "deepseek", "openai", "moonshot", "bailian"]

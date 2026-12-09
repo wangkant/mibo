@@ -37,6 +37,7 @@ from ..textproc import _WEB_DESC_CLOSE, _WEB_DESC_OPEN, _clean_prompt_source
 
 logger = logging.getLogger("mibo.desk")
 
+# [own choice] these limits; Anthropic's reference loop max_iterations 10 is a sample default, not a product value.
 CALLS_MAX = 12
 ACTIONS_MAX = 60
 ACTIONS_A_CALL = 20
@@ -227,7 +228,7 @@ class Remote:
 
 
 async def run(ask_model: Callable[[str, list[dict]], Awaitable[str]], hands, task: str, program: str, *,
-              lang: str = "zh", on_step: Callable[[str], None] = lambda note: None, model: str = "",
+              lang: str, on_step: Callable[[str], None] = lambda note: None, model: str = "",
               eyes: str = "", scale: str = "", who: str = "Mibo", also: tuple[str, ...] = ()) -> dict:
     """Do `task` in `program` (a name as the person said it, or "" for the window in front of them), and in the
     programs `also` names when the task moves across them (the switch action goes from one to another). Returns

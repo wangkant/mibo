@@ -23,13 +23,21 @@ Tiers, from the reading (acts.tier):
 - "program": as "change", but what it opens outlives the command, and the clipboard and other windows stay usable
   to it, since a program opened for the person is theirs to use; it carries neither GUARD_SID nor OFFLINE_SID.
 
+Every tier but "program" also runs on a desktop of the app's own (`desktop`), which nothing makes the input desktop,
+"the one that is currently visible to the user and that receives user input", and "Window messages can be sent only
+between processes that are on the same desktop" (learn.microsoft.com/windows/win32/winstation/desktops): its window
+lookups find none of the person's windows, what it shows is never seen, and its messages reach none of theirs. Codex's
+legacy Windows sandboxes do the same (learn.chatgpt.com/docs/windows/windows-sandbox: "By default, both legacy
+sandbox modes also use a private desktop for stronger UI isolation"). A program opened for the person stays on theirs.
+
 What WMI starts for a command outside its job keeps the command's token and is ended (`strays`). Not held here, as
 measured on Windows 11 without administrator rights: the network (a job's rate control only slows it; the optional
 hardening, netguard.py, blocks it), reads and writes elsewhere in the person's profile that no guard covers, a
 command of the change tier that asks Explorer over COM to start a program (Explorer starts it with the person's
-full token), and one that registers a scheduled task (the hardening closes the Task Scheduler's folders). Those
-stay with the reading, which reads such commands as running a program or changing the system, and the person's
-question.
+full token), one that registers a scheduled task (the hardening closes the Task Scheduler's folders), and one that
+opens the person's desktop by its name and moves a thread of its own there (OpenDesktop and SetThreadDesktop, which
+the person's sign-in grants every token of theirs). Those stay with the reading, which reads such commands as running
+a program, changing the system or running code, and the person's question.
 """
 from __future__ import annotations
 
@@ -81,6 +89,20 @@ UILIMIT_SYSTEMPARAMETERS, UILIMIT_DISPLAYSETTINGS, UILIMIT_GLOBALATOMS = 0x8, 0x
 UILIMIT_DESKTOP, UILIMIT_EXITWINDOWS = 0x40, 0x80
 UI_PROGRAM = UILIMIT_SYSTEMPARAMETERS | UILIMIT_DISPLAYSETTINGS | UILIMIT_DESKTOP | UILIMIT_EXITWINDOWS
 UI_ALL = UI_PROGRAM | UILIMIT_HANDLES | UILIMIT_READCLIPBOARD | UILIMIT_WRITECLIPBOARD | UILIMIT_GLOBALATOMS
+# The tiers that run on the app's own desktop (`desktop`).
+DESKTOP_TIERS = ("read", "scratch", "change")
+# Desktop rights (learn.microsoft.com/windows/win32/winstation/desktop-security-and-access-rights).
+DESKTOP_READOBJECTS, DESKTOP_CREATEWINDOW, DESKTOP_CREATEMENU = 0x1, 0x2, 0x4
+DESKTOP_ENUMERATE, DESKTOP_WRITEOBJECTS = 0x40, 0x80
+# What a command may do on the app's desktop: what a console program and the hidden windows of COM and .NET use;
+# not switching to it, hooks, journal playback, nor changing its access list. [own choice]
+DESKTOP_COMMAND = (DESKTOP_READOBJECTS | DESKTOP_CREATEWINDOW | DESKTOP_CREATEMENU | DESKTOP_ENUMERATE
+                   | DESKTOP_WRITEOBJECTS)
+# Its name: this process's, and unguessable, since CreateDesktopW opens a desktop of that name when one exists.
+# [own choice]
+DESKTOP_NAME = f"mibo-{os.getpid()}-{secrets.token_hex(8)}"
+# An object's name (learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getuserobjectinformationw).
+UOI_NAME = 2
 # Process creation.
 CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT = 0x4, 0x400, 0x80000
 CREATE_NO_WINDOW = 0x08000000
@@ -146,6 +168,10 @@ class EXPLICIT_ACCESS_W(ctypes.Structure):
                 ("grfInheritance", DWORD), ("Trustee", TRUSTEE_W)]
 
 
+class SECURITY_ATTRIBUTES(ctypes.Structure):
+    _fields_ = [("nLength", DWORD), ("lpSecurityDescriptor", ctypes.c_void_p), ("bInheritHandle", BOOL)]
+
+
 @functools.cache
 def _api():
     """kernel32 and advapi32 with the signatures used here (instances of their own: ctypes.windll is shared)."""
@@ -186,6 +212,19 @@ def _api():
             fn = getattr(dll, name)
             fn.argtypes, fn.restype = args, res
     return k32, adv
+
+
+@functools.cache
+def _user32():
+    """user32 with the signatures used here."""
+    u32 = ctypes.WinDLL("user32", use_last_error=True)
+    p, d = ctypes.c_void_p, DWORD
+    for name, (args, res) in {"GetProcessWindowStation": ([], p),
+                              "GetUserObjectInformationW": ([p, ctypes.c_int, p, d, ctypes.POINTER(d)], BOOL),
+                              "CreateDesktopW": ([LPWSTR, LPWSTR, p, d, d, p], p)}.items():
+        fn = getattr(u32, name)
+        fn.argtypes, fn.restype = args, res
+    return u32
 
 
 def _ok(result, what: str):
@@ -284,6 +323,56 @@ def _token(tier: str, online: bool = False):
         k32.CloseHandle(token)
         raise
     return token
+
+
+def _own_sid() -> str:
+    """The person's own SID, which this app runs as."""
+    k32, adv = _api()
+    own = ctypes.c_void_p()
+    _ok(adv.OpenProcessToken(k32.GetCurrentProcess(), TOKEN_QUERY, ctypes.byref(own)), "OpenProcessToken")
+    try:
+        user = _token_info(own, TOKEN_USER_CLASS)
+        return _sid_text(SID_AND_ATTRIBUTES.from_buffer(user).Sid)
+    finally:
+        k32.CloseHandle(own)
+
+
+# The app's desktop, once made: [its name as STARTUPINFOW.lpDesktop takes it, its handle].
+_DESKTOP: list = []
+_DESKTOP_LOCK = threading.Lock()
+
+
+def desktop() -> str:
+    """The desktop every tier but "program" runs on, as STARTUPINFOW.lpDesktop takes it ("<window station>\\<desktop>",
+    learn.microsoft.com/windows/win32/api/processthreadsapi/ns-processthreadsapi-startupinfow). CreateDesktopW
+    (learn.microsoft.com/windows/win32/api/winuser/nf-winuser-createdesktopw) makes it once for this copy of the app,
+    in the app's window station; nothing switches to it, so nothing on it is seen or gets the person's input.
+    The person's SID, which every command's token carries in both checks (`_token`), may do DESKTOP_COMMAND there;
+    OWNER RIGHTS keeps that same SID, its owner, from changing who may; SYSTEM keeps what it has on every desktop. Its
+    label is low for the low tiers, as Chromium's sandbox keeps its alternate desktop's "no higher than the sandboxed
+    process's integrity level" (sandbox/win/src/broker_services.cc, UpdateDesktopIntegrity). Windows closes the handle
+    when the app ends. Unconfined when it cannot be made: the command is not run, never run on the person's desktop."""
+    with _DESKTOP_LOCK:
+        if _DESKTOP:
+            return _DESKTOP[0]
+        k32, adv = _api()
+        u32 = _user32()
+        station = ctypes.create_unicode_buffer(256)
+        _ok(u32.GetUserObjectInformationW(u32.GetProcessWindowStation(), UOI_NAME, station, ctypes.sizeof(station),
+                                          None), "GetUserObjectInformation")
+        descriptor = ctypes.c_void_p()
+        _ok(adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            f"D:P(A;;{DESKTOP_COMMAND:#x};;;{_own_sid()})(A;;RC;;;OW)(A;;GA;;;SY)S:(ML;;NW;;;LW)", SDDL_REVISION_1,
+            ctypes.byref(descriptor), None), "ConvertStringSecurityDescriptorToSecurityDescriptor")
+        try:
+            attributes = SECURITY_ATTRIBUTES(ctypes.sizeof(SECURITY_ATTRIBUTES), descriptor, False)
+            # CreateDesktopW must be asked for DESKTOP_CREATEWINDOW, which it uses itself.
+            handle = _ok(u32.CreateDesktopW(DESKTOP_NAME, None, None, 0, DESKTOP_CREATEWINDOW,
+                                            ctypes.byref(attributes)), "CreateDesktop")
+        finally:
+            k32.LocalFree(descriptor)
+        _DESKTOP[:] = [f"{station.value}\\{DESKTOP_NAME}", handle]
+        return _DESKTOP[0]
 
 
 # The jobs of this app's commands still running, and of the programs they opened (`strays`).
@@ -417,8 +506,8 @@ def _environment_block(env: dict) -> ctypes.Array:
 
 def start(command_line: str, cwd: str, env: dict, tier: str, online: bool = False) -> tuple[Process, Job]:
     """Starts `command_line` under the token of `tier` (and `online`: read as using the network, see `sids`), in a
-    job of its own before it runs a single instruction, with pipes for its standard streams and no other handle of
-    this app's. Unconfined when any of it fails."""
+    job of its own before it runs a single instruction, on the app's desktop unless it runs a program (`desktop`),
+    with pipes for its standard streams and no other handle of this app's. Unconfined when any of it fails."""
     if tier not in TIERS:
         raise Unconfined(0, f"no such tier: {tier}")
     k32, _ = _api()
@@ -455,6 +544,10 @@ def start(command_line: str, cwd: str, env: dict, tier: str, online: bool = Fals
         _ok(k32.UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles,
                                           ctypes.sizeof(handles), None, None), "UpdateProcThreadAttribute")
         startup.lpAttributeList = ctypes.cast(attributes, ctypes.c_void_p)
+        # A change read as using the network stays on the person's desktop: a sign-in it needs (git's credential
+        # manager on a push) opens a window they must see, as guards.py keeps its credentials reachable. [own choice]
+        if tier in DESKTOP_TIERS and not (online and tier == "change"):
+            startup.StartupInfo.lpDesktop = desktop()
         token = _token(tier, online)
         line = ctypes.create_unicode_buffer(command_line)
         # Made and put in its job under the lock `strays` holds, which would end it in between.
@@ -551,18 +644,10 @@ def label(path: str, sacl_sddl: str, extra: int = 0) -> None:
 def low_folder() -> str:
     """The temporary folder of a command that only reads: the app's own, labelled low so that such a command may
     write there and nowhere else."""
-    k32, adv = _api()
     path = os.path.join(tempfile.gettempdir(), LOW_FOLDER)
     os.makedirs(path, exist_ok=True)
     # Changing a label takes the right to change the owner, which only full control gives the person.
-    own = ctypes.c_void_p()
-    _ok(adv.OpenProcessToken(k32.GetCurrentProcess(), TOKEN_QUERY, ctypes.byref(own)), "OpenProcessToken")
-    try:
-        user = _token_info(own, TOKEN_USER_CLASS)
-        me = _sid_text(SID_AND_ATTRIBUTES.from_buffer(user).Sid)
-    finally:
-        k32.CloseHandle(own)
-    _entry(path, me, GRANT_ACCESS, FILE_ALL_ACCESS)
+    _entry(path, _own_sid(), GRANT_ACCESS, FILE_ALL_ACCESS)
     label(path, LOW_LABEL)
     # Folders of commands that never ended cleanly (the app was stopped), a day on.
     for entry in os.scandir(path):

@@ -5,8 +5,10 @@ person allowed that exact command (this once or always, on the asking card in
 the chat or on its row in Settings), never while the app runs as administrator,
 in its own folder, with a cleaned environment and only the values its
 configuration names. A remote server is reached with its headers, which never
-leave this process. A server that stops is started again with a growing pause,
-unless what stopped it needs the person (a missing program or value, a sign-in).
+leave this process. A remote server that drops is reached again a few times
+with a growing pause, as Claude Code does; a local program that stops, a server
+past its tries, and one whose stop needs the person (a missing program or
+value, a sign-in) wait for the person's Retry in Settings.
 A missing npx or uvx is said before any start is asked for, with a download of
 Node.js or uv into the home on the server's row (runtimes.py).
 Values and sign-in tokens live in the system's credential store (secretstore.py),
@@ -30,10 +32,12 @@ or access (mcp_floor.hard, from the tool's name, parameters, description and
 the arguments, whatever its hints say) is asked in the chat in every mode, with
 no reviewer and no always-allow, and a yes to another kind of step earlier in
 the turn does not reach it (cardwait.reaches); a tool marked destructive asks
-too. A tool its provider marks read-only whose name reads by its own words
-(mcp_floor.group_of) runs with no reviewer and no question; any other goes to
-the reviewer on the person's own words, and is asked in the chat when it does
-not pass, unless the person set it to always (that exact description).
+too, and one its server marks as needing the person asks on every call, a yes
+to another step reaching it neither. A tool its provider marks read-only whose
+name reads by its own words (mcp_floor.group_of) runs with no reviewer and no
+question; any other goes to the reviewer on the person's own words, and is
+asked in the chat when it does not pass, unless the person set it to always
+(that exact description).
 Arguments holding a password, a code, a key or a card number are never sent.
 Never, for a tool or for a server's tools that write, stops it. A question is
 asked only while the person's own chat turn is under way, waits for them there
@@ -53,37 +57,53 @@ import secrets
 import time
 import webbrowser
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import mcp_schema, runtimes, secretstore
+import idna
+
+from . import i18n, mcp_schema, runtimes, secretstore
 from . import mcp_tools as mt
 from .cardwait import RULE, Card, reviewed_risk, risk_of
+from .chatlangs import CODES
 from .mcp_client import Connection, KeptTokens, McpError, describe, find_program, oauth_client, program_env, revoke
 from .mcp_floor import asks_each_time, cut, group_of, hard
 from .textproc import scrub_third_party_text
 
 logger = logging.getLogger("agent.tools")
 
-#: Seconds: a start (npx and uvx may first download the server), listing, one call.
+#: Seconds a start may take: npx and uvx may first download the server. [own choice] (Codex's `startup_timeout_sec`
+#: "Default: 10" would fail a first download)
 START_TIMEOUT_S = 90.0
-#: Seconds the person has to finish a sign-in in the browser.
+#: Seconds the person has to finish a sign-in in the browser: MCP security best practices give the OAuth state "a
+#: short expiration time (e.g., 10 minutes)".
 SIGNIN_S = 600.0
-#: Seconds the browser's return waits to say whether the sign-in worked.
+#: Seconds the browser's return waits to say whether the sign-in worked. [own choice]
 SIGNIN_RESULT_S = 30.0
+#: Seconds a tool list may take to read. [own choice]
 LIST_TIMEOUT_S = 30.0
+#: Codex's `tool_timeout_sec`, "Default: 60".
 CALL_TIMEOUT_S = 60.0
-#: How often mcp.json is looked at for a change made by hand.
+#: How often mcp.json is looked at for a change made by hand. [own choice]
 WATCH_S = 5.0
-#: Pauses before a stopped server starts again, doubling; a server that ran this long starts over.
-BACKOFF_S = (2.0, 60.0)
+#: Claude Code's reconnection (code.claude.com/docs/en/mcp): a dropped remote server is tried again "up to five times
+#: with exponential backoff, starting at a one-second delay and doubling it each time", a first connection that fails
+#: with a transient error "up to three times"; then it is failed. A local program that stops is failed at once. A
+#: failed server waits for the person's Retry in Settings.
+RECONNECTS, FIRST_RETRIES, BACKOFF_S = 5, 3, 1.0
+#: A session connected this long ends a run of failed tries. [own choice]
 HEALTHY_S = 60.0
-#: A tool list said to have changed is read again at most this often.
+#: A tool list said to have changed is read again at most this often. [own choice]
 RELIST_S = 3.0
-#: What a card asks, for the notification when the app window is not in front.
-CARD_WHAT = {"mcp_start": ("启动「{server}」", "Start “{server}”"), "mcp_tool": ("使用工具「{tool}」", "Use the tool “{tool}”"),
-             "mcp_ask": ("「{server}」请求填写信息", "“{server}” asks for information")}
-#: Failures that need the person before a start is worth trying again.
+#: Failures that need the person before a start is worth trying again; a 5xx answer is transient.
 NEEDS_PERSON = ("not_found", "missing_value", "oauth", "elevated", "http")
+#: Failures of a first connection worth trying again: Claude Code's "a 5xx response, a connection refused, or a
+#: timeout".
+TRANSIENT = ("refused", "timeout")
+#: The words of each card's question (asked.py), and a server's form's title (toolcard.js), for its notification.
+WHAT = {"mcp_start": "ask.mcpStart", "mcp_tool": "ask.mcpTool", "mcp_ask": "ask.mcpLink", "form": "toolcard.askTitle"}
+#: Characters of an address a server asks the person to open; a longer one is declined, never cut, since the person
+#: must see the whole address (MCP elicitation). [own choice] (Claude Code's cap is about 8,000, set by its command line)
+URL_CHARS = 2000
 #: How a sign-in the person started can end without one, as the page names it ("failed" otherwise).
 SIGNIN_ENDS = ("denied", "cancelled", "timeout", "registration")
 
@@ -95,6 +115,8 @@ class Runner:
         self.name, self.spec = name, spec
         self.state, self.error, self.detail = "starting", "", ""
         self.tools: list[dict] = []
+        #: The server said its tools changed and the new list could not be read: `tools` are as read before.
+        self.stale = False
         self.cut = 0
         self.conn: Connection | None = None
         self.task: asyncio.Task | None = None
@@ -239,33 +261,39 @@ class Hub:
                                  spec.get("cwd") or str(mt.server_folder(self.home, runner.name))))
 
     async def _keep(self, runner: Runner) -> None:
-        """Keep one server running while it is switched on and allowed; a fresh pause after each stop."""
-        delay = BACKOFF_S[0]
+        """Keep one server running while it is switched on and allowed: a remote one is tried again a few times after
+        a stop (RECONNECTS, FIRST_RETRIES); a local program that stops, and a server past its tries, wait for the
+        person."""
+        # Failed tries since a session last ran HEALTHY_S, and whether it connected since the person last started it.
+        tries, ran = 0, False
         while True:
             runner.wake.clear()
             spec = await self._startable(runner)
             if spec is None:
                 await runner.wake.wait()
+                tries, ran = 0, False
                 continue
-            began = time.monotonic()
-            code, detail = await self._session(runner, spec)
+            code, detail, up = await self._session(runner, spec)
             if runner.stopped:
                 return
-            if time.monotonic() - began >= HEALTHY_S:
-                delay = BACKOFF_S[0]
-            if code in NEEDS_PERSON:
+            tries = 1 if up is not None and up >= HEALTHY_S else tries + 1
+            ran = ran or up is not None
+            transient = code in TRANSIENT or (code == "http" and detail.startswith("5"))
+            allowed = 0 if runner.local or (code in NEEDS_PERSON and not transient) \
+                else RECONNECTS if ran else FIRST_RETRIES if transient else 0
+            if tries > allowed:
                 self._set(runner, "signin" if code == "oauth" else "failed", code, detail)
                 logger.warning("[Tools] %s stopped (%s); it waits for the person", runner.name, code)
                 await runner.wake.wait()
-                delay = BACKOFF_S[0]
+                tries, ran = 0, False
                 continue
+            delay = BACKOFF_S * 2 ** (tries - 1)
             self._set(runner, "failed", code, detail)
             runner.retry_at = time.time() + delay
             logger.warning("[Tools] %s stopped (%s); trying again in %.0f s", runner.name, code, delay)
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(runner.wake.wait(), delay)
             runner.retry_at = 0.0
-            delay = min(delay * 2, BACKOFF_S[1])
 
     async def _startable(self, runner: Runner) -> dict | None:
         """The spec to start the server with, its values filled and its program's environment set; None, with the
@@ -295,10 +323,11 @@ class Hub:
             spec = {**spec, "env": {**reach_env, **runtimes.env(self.home, spec.get("env"))}}
         return spec
 
-    async def _session(self, runner: Runner, spec: dict) -> tuple[str, str]:
-        """One run of the server, from its start until it stops: (why it stopped, the detail)."""
+    async def _session(self, runner: Runner, spec: dict) -> tuple[str, str, float | None]:
+        """One run of the server, from its start until it stops: (why it stopped, the detail, the seconds it was
+        connected, None when it never was)."""
         # A sign-in the person started, or tokens kept from one: the SDK's OAuth client goes along.
-        attempt, auth = runner.attempt, None
+        attempt, auth, connected = runner.attempt, None, None
         if not runner.local and (attempt or self._signed_in(runner.name, runner.spec)):
             store = KeptTokens(self.home, runner.name, attempt.callback if attempt else "")
             auth = oauth_client(spec["url"], store, attempt and attempt.opened, attempt and attempt.returned)
@@ -313,6 +342,7 @@ class Hub:
             runner.about = _about(runner.conn.instructions)
             await self._list(runner)
             self._set(runner, "connected")
+            connected = time.monotonic()
             logger.info("[Tools] %s is connected with %d tools", runner.name, len(runner.tools))
             await self._follow(runner)
             code, detail = "exited", runner.conn.stderr_tail() if runner.local else ""
@@ -329,10 +359,14 @@ class Hub:
             await runner.conn.close()
             runner.conn = None
         runner.tools = []
-        return code, detail
+        # Whether it connected is not read from the elapsed time: a coarse clock (15.6 ms on Windows) can say 0.
+        return code, detail, None if connected is None else time.monotonic() - connected
 
     async def _follow(self, runner: Runner) -> None:
-        """Reads the tool list again each time the server says it changed, until the connection closes."""
+        """Reads the tool list again each time the server says it changed, until the connection closes. A list that
+        cannot be read keeps the tools read before until the next change reads (Claude Code: it "keeps the server's
+        previously discovered tools ... until a later refresh succeeds"), each of their calls asked meanwhile, since
+        what they do now is not known (`stale`, _permit)."""
         while not runner.conn.closed.is_set():
             changed = asyncio.ensure_future(runner.conn.changed.wait())
             closed = asyncio.ensure_future(runner.conn.closed.wait())
@@ -342,14 +376,20 @@ class Hub:
             if not runner.conn.closed.is_set():
                 # A flood of "changed" is read once every few seconds at most.
                 await asyncio.sleep(RELIST_S)
-                await self._list(runner)
+                try:
+                    await self._list(runner)
+                except Exception as e:
+                    runner.conn.changed.clear()
+                    runner.stale = True
+                    logger.warning("[Tools] %s: the changed tool list was not read (%s); the %d tools before stay",
+                                   runner.name, describe(e)[0], len(runner.tools))
 
     async def _list(self, runner: Runner) -> None:
         raw = await runner.conn.list_tools(LIST_TIMEOUT_S, mt.MAX_TOOLS + 1)
         tools = mt.clean_tools(raw)
         # Listing stops past the limit, so how many more is not known: the limit is what the page says.
         runner.cut = mt.MAX_TOOLS if len(tools) > mt.MAX_TOOLS else 0
-        runner.tools = tools[:mt.MAX_TOOLS]
+        runner.tools, runner.stale = tools[:mt.MAX_TOOLS], False
 
     def poke(self, name: str) -> None:
         runner = self.runners.get(name)
@@ -481,7 +521,10 @@ class Hub:
             # Words that match no tool's own (another language, say): the whole lists, for the model to read.
             return {**self.find("", server, k), "unmatched": True}
         limit = 30 if not words else k
-        return {"status": "ok", "tools": [{"server": name, **_shown(tool)} for _, name, tool in rows[:limit]],
+        # A tool a search loads is described with all its kept description (Claude Code allows more for a tool
+        # loaded through tool search than for one up front).
+        return {"status": "ok", "tools": [{"server": name, **_shown(tool, mt.DESCRIPTION_CHARS)}
+                                          for _, name, tool in rows[:limit]],
                 "servers": [r.name for r in self.connected()],
                 # Not started, so their tools are not known yet: the model names one to start it.
                 "waiting": [r.name for r in self.runners.values()
@@ -558,9 +601,13 @@ class Hub:
         # Paying, deleting, an account's security or access: decided here before any reviewer, by what the
         # call does; it asks every time, in every mode.
         floor = hard(tool, arguments)
+        # A tool its server marks as needing the person on every call, and one whose server's changed list could not
+        # be read, so that what it does now is not known.
+        person = mt.needs_person(tool) or runner.stale
         how, passed = mode, None
-        if floor or cut(arguments) or mode == mt.ASK:
-            # The floor, and the person's Ask every time for this tool or its group (rules.py): asked, no reviewer.
+        if floor or cut(arguments) or mode == mt.ASK or person:
+            # The floor, the person's Ask every time for this tool or its group (rules.py), and `person`: asked, no
+            # reviewer.
             how = mt.AUTO
         elif mode == mt.AUTO and group_of(tool) == "read":
             # Marked read-only by its provider, and a read by its name's own words: it runs.
@@ -579,13 +626,13 @@ class Hub:
             how = "review" if passed.decision == "go" else how
         if how != mt.AUTO:
             return how, None
-        # Code's floor, else the cost the reviewer read, or on its own when it gave no full reading: no earlier yes
-        # reaches any of them (cardwait.reaches).
-        risk = risk_of(floor) if floor else RULE if mode == mt.ASK else reviewed_risk("", passed)
+        # Code's floor, else the cost the reviewer read, or on its own when it gave no full reading, an Ask every time
+        # and `person`: no earlier yes reaches any of them (cardwait.reaches).
+        risk = risk_of(floor) if floor else RULE if mode == mt.ASK or person else reviewed_risk("", passed)
         card = self._tool_card(runner, tool, arguments, changed, floor or (passed.costly if passed is not None else ""))
         if passed is not None:
             # Why the reviewer did not pass it, in one line (the fold beside its question shows it, activity.js).
-            card["review"] = passed.line(str(self.workspace.config().get("AGENT_LANG") or "zh"))
+            card["review"] = passed.line(i18n.lang(self.workspace.config()))
         answer = await self.ask(card, conversation, risk)
         if answer in (None, "no"):
             status = "declined" if answer == "no" else "unanswered"
@@ -626,7 +673,7 @@ class Hub:
             "kind": "tool", "where": server, "target": [tool["title"] or tool["name"]], "effects": [],
             "text": json.dumps(arguments, ensure_ascii=False)[:2000], "page_says": tool["description"][:200]},
             ask=acting.reviewer(self.workspace), attended=True,
-            lang=str(self.workspace.config().get("AGENT_LANG") or "zh"), read=turn_read(self.workspace),
+            lang=i18n.lang(self.workspace.config()), read=turn_read(self.workspace),
             rules=await asyncio.to_thread(standing.rules, self.workspace),
             kept=await asyncio.to_thread(acting.kept, self.workspace),
             turn=await asyncio.to_thread(turn_of, self.workspace))
@@ -644,8 +691,9 @@ class Hub:
         """Says `card` in the chat and waits: "once" on the person's typed yes, "no" on any other message, None when
         nobody answered. A server's form is filled in on the page instead and answered by `press`."""
         names = {"server": card["server"], "tool": card.get("title") or card.get("tool") or ""}
-        what = dict(zip(("zh", "en"), (text.format(**names) for text in CARD_WHAT[card["type"]])))
         form = card["type"] == "mcp_ask" and card["mode"] == "form"
+        # What it asks in each language, for the notification when the app window is not in front.
+        what = {code: i18n.t(WHAT["form" if form else card["type"]], code, **names) for code in CODES}
         return await self.cards.ask(card, conversation, what, yes="once", no="no", risk=risk, typed=not form)
 
     def press(self, ident: str, answer: str, values=None) -> str:
@@ -662,9 +710,11 @@ class Hub:
         return "ok"
 
     def _start_card(self, runner: Runner) -> dict:
-        """The server and the program it runs in one line (python · tiny_server.py); the exact command, folder and
-        values under the question's fold."""
+        """The server and the program it runs in one line (python · tiny_server.py); under the question's fold what
+        the program can reach (MCP security best practices: "Warn that MCP servers run with the same privileges as the
+        client"), and the exact command, folder and values."""
         return {"type": "mcp_start", "server": runner.name, "program": mt.program_of(runner.spec),
+                "lines": [i18n.t("connectors.startReach", i18n.lang(self.workspace.config()))],
                 "command": mt.command_line(runner.spec),
                 "cwd": runner.spec.get("cwd") or str(mt.server_folder(self.home, runner.name)),
                 "env": sorted(runner.spec.get("env") or {})}
@@ -700,9 +750,10 @@ class Hub:
 
     async def _elicit(self, runner: Runner, request: dict) -> dict:
         """A server asks the person for something during a call of their turn: a form shown on the page for them to
-        fill, or a page for them to open in their browser, asked in the chat. What they fill in goes to the server
-        alone, never to the model. Outside such a call, or when nobody answers, it is cancelled; a form the page
-        cannot draw, or an address that is not a web page, is declined."""
+        fill, or a page for them to open in their browser, asked in the chat with its whole address and its host. What
+        they fill in goes to the server alone, never to the model. Outside such a call, or when nobody answers, it is
+        cancelled; a form the page cannot draw, or an address that is not a web page, is too long to show whole or
+        has a host that is not a valid internationalized name, is declined."""
         calling = runner.calling
         if calling is None:
             return {"action": "cancel"}
@@ -711,9 +762,16 @@ class Hub:
                 "mode": "url" if request.get("mode") == "url" else "form"}
         if card["mode"] == "url":
             url = str(request.get("url") or "")
-            if urlsplit(url).scheme != "https" and urlsplit(url).hostname not in ("localhost", "127.0.0.1"):
+            parts = urlsplit(url)
+            # A browser reads "\" as "/" in an https address (WHATWG URL Standard, invalid-reverse-solidus) and urllib
+            # does not, so the two could name different hosts.
+            if len(url) > URL_CHARS or "\\" in url or not parts.hostname or (
+                    parts.scheme != "https" and parts.hostname not in ("localhost", "127.0.0.1")):
                 return {"action": "decline"}
-            card.update(url=url[:2000], host=urlsplit(url).hostname or "")
+            host = _host_shown(parts.hostname, i18n.lang(self.workspace.config()))
+            if host is None:
+                return {"action": "decline"}
+            card.update(url=url, host=host)
         else:
             schema = request.get("requestedSchema")
             card["fields"] = mcp_schema.ask_fields(schema)
@@ -749,7 +807,7 @@ class Hub:
                 tools.append({"name": tool["name"], "title": tool["title"],
                               "description": tool["description"][:200], "mode": mode, "changed": changed,
                               "destructive": asks_each_time(tool), "hard": tool.get("hard", ""),
-                              "group": group_of(tool)})
+                              "requires_interaction": mt.needs_person(tool), "group": group_of(tool)})
             # The runtime Mibo can fetch for a program that is missing: "node", "uv" or "".
             need = runtimes.needed(spec.get("command", "")) if runner.error == "not_found" else ""
             if need and not runtimes.offer(need):
@@ -781,10 +839,30 @@ class Hub:
 
 # ---------------------------------------------------------------- helpers --
 
+def _host_shown(host: str, lang: str) -> str | None:
+    """A host as the browser will reach it, by the WHATWG URL Standard's host parser: percent-decoded, then UTS #46
+    processing, non-transitional, with no STD3 or hyphen checks ("domain to ASCII"; the idna package, as Python's own
+    codec is IDNA 2003). An internationalized one is named in its ASCII form and its Unicode form, as MCP elicitation
+    asks clients to warn of "ambiguous/suspicious URIs (i.e., containing Punycode)". None for a host that processing
+    rejects, and for a label IDNA 2008 does not allow (an emoji), which a browser may still take."""
+    host = unquote(host, errors="replace")
+    try:
+        labels = idna.uts46_remap(host, std3_rules=False, transitional=False).split(".")
+        # An ASCII label that is no A-label stays as it is, an underscore or an edge hyphen too.
+        sent = ".".join(label if label.isascii() and not label.startswith("xn--")
+                        else idna.alabel(label).decode("ascii") for label in labels)
+        displayed = ".".join(idna.ulabel(label) if label.startswith("xn--") else label for label in sent.split("."))
+    except (idna.IDNAError, UnicodeError):
+        return None
+    return sent if sent == displayed else i18n.t("connectors.hostForms", lang, ascii=sent, unicode=displayed)
+
+
 def _about(instructions: str) -> str:
-    """What the server says it is for, in its first sentence, short."""
+    """What the server says it is for, in its first sentence, short. [own choice] 90 characters, bound by the up-front
+    tool budget."""
     text = " ".join(str(instructions or "").split())
-    first = re.split(r"(?<=[.!?。！？])\s", text, maxsplit=1)[0]
+    # Sentence ends; the ideographic and fullwidth ones (U+3002, U+FF01, U+FF1F) take no space after them.
+    first = re.split(r"(?<=[.!?])\s|(?<=[\u3002\uff01\uff1f])", text, maxsplit=1)[0]
     return first[:90]
 
 
@@ -793,9 +871,8 @@ def _sample(tools: list[dict]) -> str:
     return ", ".join(t["name"] for t in tools[:4]) + (", …" if len(tools) > 4 else "")
 
 
-def _shown(tool: dict) -> dict:
-    return {"tool": tool["name"], "title": tool["title"],
-            "description": tool["description"][:mcp_schema.OFFER_DESCRIPTION_CHARS],
+def _shown(tool: dict, chars: int = mcp_schema.OFFER_DESCRIPTION_CHARS) -> dict:
+    return {"tool": tool["name"], "title": tool["title"], "description": tool["description"][:chars],
             "parameters": _parameters(tool), "readonly": group_of(tool) == "read"}
 
 

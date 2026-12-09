@@ -1,4 +1,4 @@
-/* Settings › 连接: the sites signed in to in Mibo's browser (sites.js). The places-* rules come
+/* Settings › Connections: the sites signed in to in Mibo's browser (sites.js). The places-* rules come
    first: the root, rows, pills, buttons, switches and the panel the section draws with. */
 .places-root {
   --places-ok: var(--pa-green600);
@@ -489,7 +489,7 @@
   background: var(--places-ok-soft);
   color: var(--places-ok);
 }
-/* 已保存密码 beside the state: a plain tag, not the state's colour. */
+/* Password saved beside the state: a plain tag, not the state's colour. */
 .sites-sheet-state .places-pill.sites-saved {
   background: var(--pa-n50);
   color: var(--pa-muted);
@@ -552,7 +552,7 @@
   text-decoration: underline;
 }
 
-/* The head: the title and its line, with 登录网站 beside them. */
+/* The head: the title and its line, with Sign in to a site beside them. */
 .sites-head {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
@@ -584,7 +584,7 @@
   font-size: var(--pa-fs-sm);
 }
 
-/* 登录网站: the well-known sites by their own marks, in a grid; any other address under them. */
+/* Sign in to a site: the well-known sites by their own marks, in a grid; any other address under them. */
 .sites-picker .places-sheet-body {
   display: grid;
   gap: var(--pa-s3);

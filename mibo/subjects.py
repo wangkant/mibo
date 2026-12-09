@@ -1,9 +1,10 @@
 """What a thing is about: the subjects the feed files things under.
 
 A fixed taxonomy, as the IAB Content Taxonomy and Google's content categories are: each subject with the
-offered topic it sits under and its name in English and Chinese. The fifteen topics offered on the first run
-are among them; a finer subject names the offered topic it sits under, so "Science" picked on the first run
-covers astronomy, physics and biology, and the taste model then learns which of those the person opens.
+offered topic it sits under, and its name in each interface language in the locales (lines.subjects). The
+fifteen topics offered on the first run are among them; a finer subject names the offered topic it sits under, so
+"Science" picked on the first run covers astronomy, physics and biology, and the taste model then learns which of
+those the person opens.
 
 Which subjects a thing is about, and which a person's own word stands for, is the model's judgement: one
 batched call after each sources round labels both (labels.py). What each catalogue source brings is data
@@ -13,55 +14,20 @@ from __future__ import annotations
 
 import re
 
-# key: (the offered topic it sits under or "", (English name, Chinese name))
+from . import i18n
+from .chatlangs import CODES
+
+# key: (the offered topic it sits under or "",).
 SUBJECTS = {
-    "tech": ("", ("Tech", "科技")),
-    "gadgets": ("tech", ("Gadgets", "数码")),
-    "internet": ("tech", ("Internet", "互联网")),
-    "security": ("tech", ("Security", "网络安全")),
-    "ai": ("", ("AI", "AI")),
-    "programming": ("", ("Programming", "编程")),
-    "science": ("", ("Science", "科学")),
-    "space": ("science", ("Space", "天文航天")),
-    "physics": ("science", ("Physics, chemistry, maths", "物理化学数学")),
-    "biology": ("science", ("Biology and medicine", "生物医学")),
-    "health": ("", ("Health", "健康")),
-    "fitness": ("sports", ("Fitness", "健身")),
-    "games": ("", ("Games", "游戏")),
-    "anime": ("", ("Anime", "动画")),
-    "music": ("", ("Music", "音乐")),
-    "film": ("", ("Film", "电影")),
-    "books": ("", ("Books", "读书")),
-    "history": ("", ("History", "历史")),
-    "philosophy": ("", ("Ideas", "思想")),
-    "design": ("", ("Design", "设计")),
-    "art": ("design", ("Art", "艺术")),
-    "architecture": ("design", ("Architecture", "建筑")),
-    "photography": ("design", ("Photography", "摄影")),
-    "fashion": ("", ("Fashion", "时尚")),
-    "food": ("", ("Food", "美食")),
-    "travel": ("", ("Travel", "旅行")),
-    "outdoors": ("travel", ("Outdoors", "户外")),
-    "finance": ("", ("Finance", "财经")),
-    "crypto": ("finance", ("Crypto", "加密货币")),
-    "economy": ("finance", ("Economy", "经济")),
-    "business": ("finance", ("Business", "商业")),
-    "career": ("", ("Work", "职场")),
-    "politics": ("", ("Politics and world news", "时政")),
-    "military": ("", ("Military", "军事")),
-    "society": ("", ("Society", "社会")),
-    "relationships": ("", ("Relationships", "情感")),
-    "law": ("", ("Law and crime", "法律案件")),
-    "environment": ("", ("Climate and environment", "环境气候")),
-    "nature": ("", ("Animals and nature", "动物自然")),
-    "pets": ("", ("Pets", "宠物")),
-    "sports": ("", ("Sports", "运动")),
-    "cars": ("", ("Cars", "汽车")),
-    "education": ("", ("Education", "教育")),
-    "parenting": ("", ("Parenting", "育儿")),
-    "humor": ("", ("Humor", "幽默")),
-    "celebrity": ("", ("Celebrities", "明星八卦")),
-    "diy": ("", ("Home and making", "家居手作")),
+    "tech": ("",), "gadgets": ("tech",), "internet": ("tech",), "security": ("tech",), "ai": ("",),
+    "programming": ("",), "science": ("",), "space": ("science",), "physics": ("science",), "biology": ("science",),
+    "health": ("",), "fitness": ("sports",), "games": ("",), "anime": ("",), "music": ("",), "film": ("",),
+    "books": ("",), "history": ("",), "philosophy": ("",), "design": ("",), "art": ("design",),
+    "architecture": ("design",), "photography": ("design",), "fashion": ("",), "food": ("",), "travel": ("",),
+    "outdoors": ("travel",), "finance": ("",), "crypto": ("finance",), "economy": ("finance",),
+    "business": ("finance",), "career": ("",), "politics": ("",), "military": ("",), "society": ("",),
+    "relationships": ("",), "law": ("",), "environment": ("",), "nature": ("",), "pets": ("",), "sports": ("",),
+    "cars": ("",), "education": ("",), "parenting": ("",), "humor": ("",), "celebrity": ("",), "diy": ("",),
 }
 
 # The fifteen offered on the first run, in the order the page shows them.
@@ -70,9 +36,6 @@ OFFERED = ("tech", "ai", "games", "anime", "music", "film", "science", "finance"
 # At most this many subjects per thing or per word, the main one first.
 MOST = 3
 
-# A subject by its key or either of its names, as a person picks or types it.
-_NAMED = {name.casefold(): key for key, (_, names) in SUBJECTS.items() for name in (key, *names)}
-
 
 def under(key: str) -> list[str]:
     """A subject and the finer ones under it."""
@@ -80,13 +43,21 @@ def under(key: str) -> list[str]:
 
 
 def name(key: str, lang: str) -> str:
-    names = SUBJECTS[key][1]
-    return names[1] if str(lang).split("-")[0].lower() == "zh" else names[0]
+    return i18n.t(f"lines.subjects.{key}", lang)
+
+
+def names(key: str) -> tuple[str, ...]:
+    """A subject's name in every interface language, each once."""
+    return tuple(dict.fromkeys(name(key, code) for code in CODES))
+
+
+# A subject by its key or any of its names, as a person picks or types it.
+_NAMED = {word.casefold(): key for key in SUBJECTS for word in (key, *names(key))}
 
 
 def listing() -> str:
-    """The subjects as a prompt lists them: one line each, its key and names."""
-    return "\n".join(f"- {key}: {en} / {zh}" for key, (_, (en, zh)) in SUBJECTS.items())
+    """The subjects as a prompt lists them: one line each, its key and English name."""
+    return "\n".join(f"- {key}: {name(key, 'en')}" for key in SUBJECTS)
 
 
 def clean(raw) -> list[str]:

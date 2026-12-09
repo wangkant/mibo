@@ -138,7 +138,7 @@
     height: 48px;
   }
 }
-/* A click on an address not given in the chat: the address in full and 打开 / 取消 under its line (linkcard.js
+/* A click on an address not given in the chat: the address in full and Open / Cancel under its line (linkcard.js
    `ask`), with the look of a site's ask in the browser strip (browse.css .browse-ask), flat as the cards beside it. */
 .browse-ask.lk-ask {
   max-width: 560px;

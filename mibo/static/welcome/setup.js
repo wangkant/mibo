@@ -90,10 +90,30 @@
     return text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
   }
   // A section's words in the page's language (its namespace in the catalog), its errors over the shared ones.
-  // The connectors' tab still brings its own zh and en table (setup/toolswords.js).
   function words(ns) {
-    const own = typeof ns === "string" ? paI18n.words(ns) : ns[paI18n.lang] || ns.en;
+    const own = paI18n.words(ns);
     return { ...own, errors: { ...t.errors, ...own.errors } };
+  }
+  // The entries whose text holds what was typed, best first, each with its fit: the summed smoothed IDF,
+  // ln((N+1)/(df+1)), of the query's words (paI18n.terms) it holds. Every word must be held, as Algolia does by
+  // default; when no entry holds them all, any word is enough (Algolia's removeWordsIfNoResults "allOptional", the OR
+  // of an Elasticsearch match query) and a fit of 0 is left out. Nothing typed: every entry, in its order.
+  function match(entries, textOf, query) {
+    const typed = [...new Set(paI18n.terms(query))];
+    if (!typed.length) return entries.map((one) => ({ one, fit: 0 }));
+    const held = entries.map((one) => {
+      const text = String(textOf(one)).toLowerCase();
+      return typed.filter((word) => text.includes(word));
+    });
+    const idf = new Map(typed.map((word) => [word,
+      Math.log((entries.length + 1) / (held.filter((words) => words.includes(word)).length + 1))]));
+    const every = held.some((words) => words.length === typed.length);
+    const rows = [];
+    entries.forEach((one, i) => {
+      const fit = held[i].reduce((sum, word) => sum + idf.get(word), 0);
+      if (every ? held[i].length === typed.length : fit > 0) rows.push({ one, fit });
+    });
+    return rows.sort((a, b) => b.fit - a.fit);
   }
   // A failure's code, as the app's answer names it; a failed fetch has no code of its own: the app itself is gone.
   const errorCode = (error) => (error instanceof TypeError ? "offline" : error?.message || String(error));
@@ -326,7 +346,7 @@
 
   // What the sections are handed: the helpers, and the app's state as the shell last read it.
   const kit = {
-    el, icon, fill, words, errorCode, say, button, relabel, busy, field, input, section, card, item, switchRow,
+    el, icon, fill, words, match, errorCode, say, button, relabel, busy, field, input, section, card, item, switchRow,
     optionRow, choices, errorLine, failed, fold, iconButton, link, pressable, fact, publisherMark,
     get ctx() {
       return ctx;
@@ -451,7 +471,7 @@
     makers[key] = make;
   }
 
-  // 能力: skills and connectors in one section, a tab each (setup/skills.js, setup/tools.js), each tab built the
+  // Skills and connectors: one section, a tab each (setup/skills.js, setup/tools.js), each tab built the
   // first time it opens; the tabs' own headings give way to the section's.
   part("abilities", () => {
     const node = section("abilities");

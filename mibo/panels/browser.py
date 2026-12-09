@@ -35,16 +35,17 @@ from urllib.parse import quote_plus, urlsplit
 
 from fastapi import Request
 
+from .. import i18n
 from ..asked import amount_of
 
 ERRORS: frozenset[str] = frozenset({"invalid_links", "browse_invalid", "browse_window", "browse_none", "browse_busy"})
 CHOICES = ("app", "system")
 # How long a look waits for a page just opened to load.
 LOAD_S = 20.0
-# Words typed in the pane's bar open a search on Bing, in the chat's language (the one web search answers in);
-# its China site for Chinese.
+# Words typed in the pane's bar open a search on Bing, by Bing's own query parameters: `setlang` the language its
+# page is shown in, `cc` the two-letter country of the person's region
+# (https://learn.microsoft.com/en-us/bing/search-apis/bing-web-search/reference/query-parameters).
 SEARCH = "https://www.bing.com/search?q={q}&setlang={lang}"
-SEARCH_ZH = "https://cn.bing.com/search?q={q}"
 # What the bar takes as a site: localhost, an IP, or dotted names ending in a name of letters; a port may follow.
 _SITE = re.compile(r"(localhost|\[[0-9a-f:.]+\]|(\d{1,3}\.){3}\d{1,3}|([^\W_]([\w-]*[^\W_])?\.)+([^\W\d_]{2,63}|xn--[a-z0-9-]+))"
                    r"(:\d{1,5})?", re.IGNORECASE)
@@ -54,51 +55,35 @@ SITES_LATELY = 8
 TURNS_KEPT = 200
 # A turn's token as the service makes it (loop.ChatLookups.turn).
 TURN = re.compile(r"[0-9a-f]{16}")
-# The column beside the page (browse.js): a card's step, how a step came out, and the act a card is about when the
-# reviewer did not name it (act_of), by the gate's structural kind or the cost the reviewer read, plain (nobody named)
-# and with whom or what it goes to.
-SAID = {
-    "zh": {"wait": "等待确认：{act}", "yes": "已确认：{act}", "no": "已拒绝：{act}", "none": "确认超时：{act}",
-           "failed": "未成功", "unfinished": "已在此步停止",
-           "acts": {"outward": ("按「{button}」", "按「{button}」"), "order": ("下单", "下单：{to}"), "delete": ("删除", "删除：{to}"),
-                    "account": ("更改账号设置", "更改账号设置：{to}"), "grant": ("授权访问或提交个人信息", "授权给 {to}"),
-                    "bind": ("签署或提交正式申请", "签署或提交：{to}"),
-                    "submit": ("提交表单", "提交「{to}」"), "upload": ("上传文件", "上传「{to}」"),
-                    "download": ("下载文件", "下载「{to}」"), "dialog": ("确认网页的询问", "确认网页的询问"),
-                    "leave": ("前往其他网站", "前往 {to}"), "press": ("按「{button}」", "按「{button}」")}},
-    "en": {"wait": "Waiting for you: {act}", "yes": "You confirmed: {act}", "no": "You said no: {act}",
-           "none": "No answer came: {act}", "failed": "It did not work", "unfinished": "Stopped at this step",
-           "acts": {"outward": ("Press “{button}”", "Press “{button}”"), "order": ("Place the order", "Order {to}"), "delete": ("Delete", "Delete {to}"),
-                    "account": ("Change account settings", "Change {to}"),
-                    "grant": ("Grant access or hand over private details", "Grant {to} access"),
-                    "bind": ("Sign or submit a formal application", "Sign or submit: {to}"),
-                    "submit": ("Submit the form", "Submit “{to}”"), "upload": ("Give the page a file", "Upload “{to}”"),
-                    "download": ("Download a file", "Download “{to}”"), "dialog": ("Answer the page", "Answer the page"),
-                    "leave": ("Go to another site", "Go to {to}"), "press": ("Press “{button}”", "Press “{button}”")}},
-}
+# The acts a card is about, by the gate's structural kind or the cost the reviewer read: each has its words in the
+# locales (browser.acts.<kind>, and browser.acts.<kind>To with whom or what it goes to), for when the reviewer did
+# not name the act (act_of). The column's own lines are browser.steps.*.
+ACTS = ("outward", "order", "delete", "account", "grant", "bind", "submit", "upload", "download", "dialog", "leave",
+        "press")
 
 
-def address_of(text: str, lang: str) -> tuple[str, bool]:
+def address_of(text: str, lang: str, region: str = "") -> tuple[str, bool]:
     """What the bar's text opens, as every browser's address bar reads it: the site it names (https:// added when
-    it names no scheme), else a search for the words. (address, whether it is a search)"""
+    it names no scheme), else a search for the words in `lang`, for `region` (ISO 3166-1 alpha-2) when it is known.
+    (address, whether it is a search)"""
     text = text.strip()
     parts = urlsplit(text if "://" in text else f"https://{text}")
     if parts.scheme in ("http", "https") and _SITE.fullmatch(parts.netloc):
         return parts.geturl(), False
-    template = SEARCH_ZH if lang == "zh" else SEARCH
-    return template.format(q=quote_plus(text), lang=lang), True
+    return SEARCH.format(q=quote_plus(text), lang=lang) + (f"&cc={region}" if region else ""), True
 
 
 def act_of(card: dict, lang: str) -> str:
     """What a card asks about, as a person says it: the reviewer's reading of the act (like this video), else the gate's
     own words for its kind (Submit “Book an appointment”)."""
-    plain, aimed = SAID[lang]["acts"].get(card.get("kind"), SAID[lang]["acts"]["submit"])
+    kind = card.get("kind") if card.get("kind") in ACTS else "submit"
     to = " ".join(str(card.get("to") or "").split())[:40]
     button = " ".join(str(card.get("button") or "").split())[:30]
-    said = " ".join(str(card.get("does") or "").split()) or (aimed if to else plain).format(to=to, button=button)
+    said = " ".join(str(card.get("does") or "").split()) or i18n.t(
+        f"browser.acts.{kind}To" if to else f"browser.acts.{kind}", lang, to=to, button=button)
     # What a payment costs, as the page shows it beside the control, when it reads as an amount.
     amount = amount_of(card)
-    return (f"{said}（{amount}）" if lang == "zh" else f"{said} ({amount})") if amount else said
+    return i18n.t("browser.acts.withAmount", lang, act=said, amount=amount) if amount else said
 
 
 def _number(value) -> bool:
@@ -146,7 +131,8 @@ class Operating:
         self.modes = Modes(desktop)
         self.card: dict | None = None
         self.answer: asyncio.Future | None = None
-        self.lang = "zh"
+        # The interface language's code as the service's act call gives it; English until one came.
+        self.lang = "en"
         # The question answered last in this turn, for the chat's one line about it: {"id", "yes", "said"}.
         self.answered: dict | None = None
         # The answers to this turn's acts (operate.Hands.kept); the card a turn ended waiting on, still answerable,
@@ -228,18 +214,22 @@ class Operating:
     async def place_act(self, tab: dict, steps: list, lang: str, what: str) -> dict:
         """One act call on tab `tab`: its steps (the act tool's verbs, operate.action_of) through the tab's Hands,
         every one through the gate; what Hands.steps gives."""
-        from .. import acting
-        from ..web.operate import Hands, action_of
+        from .. import acting, langs
+        from ..web.operate import Hands, action_of, shut
         pane = self.window.pane
         if self.modes.mode() == "off":
             return {"status": "acting_off", "lines": ["[off] the person turned acting in the app's browser off"]}
+        closed = await asyncio.to_thread(shut, self.allowed, str(tab.get("url") or ""))
+        if closed:
+            # A tab already on a site the person shut: nothing is done in it, whatever the steps are.
+            return {"status": "refused", "lines": [f"[refused] {closed}; nothing was done in this tab. Ask them"]}
         try:
             actions = [action_of(step) for step in steps]
         except ValueError as unknown:
             return {"status": "invalid", "lines": [f"[failed] no step {str(unknown)[:20]!r}"]}
         words = " ".join(m["text"] for m in await asyncio.to_thread(acting.asked, self.workspace))
         async with self.busy:
-            self.lang = "zh" if lang.startswith("zh") else "en"
+            self.lang = langs.normalize(lang) or "en"
             self.answered = None
             hands = self.places.get(tab["id"])
             if hands is None:
@@ -251,7 +241,7 @@ class Operating:
                         loop.run_in_executor(None, pane.op_said, line)
                 page = self._page(tab["id"])
                 hands = Hands(page.tab, ask=lambda card: self.ask(card, tab["id"]), allowed=self.allowed,
-                              attended=self.window.attended, held=self.held, tell=tell, lang=lang,
+                              attended=self.window.attended, held=self.held, tell=tell, lang=self.lang,
                               downloads=lambda: (pane.op or {}).pop("downloads", []) if self.showing else [],
                               mode=self.modes.mode, review=self.review, kept=self.kept, page=page)
                 hands.read = self.seen.setdefault(tab["id"], [])
@@ -281,7 +271,7 @@ class Operating:
                 for left in (pane.op or {}).pop("downloads", []):
                     await asyncio.to_thread(left["answer"], False)
                 await asyncio.to_thread(pane.op_end, "waiting" if self.left else "stopped" if stopped else "done", "",
-                                        SAID[self.lang]["unfinished"])
+                                        i18n.t("browser.steps.unfinished", self.lang))
             self.showing = self.stopping = False
 
     async def review(self, action: dict):
@@ -330,7 +320,7 @@ class Operating:
                 self.showing = True
             # A new card stands for the act now asked: one left from before goes.
             self.left = None
-            said, act = SAID[self.lang], act_of(card, self.lang)
+            act = act_of(card, self.lang)
             shown = {k: card.get(k) for k in ("id", "kind", "site", "to", "text", "button", "skippable", "what")}
             self.card, self.answer = card, asyncio.get_running_loop().create_future()
 
@@ -348,7 +338,7 @@ class Operating:
             # Said in the chat as the character's message, in the app's words for the act (cardwait.Asking.put).
             question = everyone.put(self.workspace, card["id"], turn[0], turn, risk, card, settle, self.lang)
             await asyncio.to_thread(pane.op_card, {**shown, "ringed": card.get("node") is not None},
-                                    said["wait"].format(act=act))
+                                    i18n.t("browser.steps.wait", self.lang, act=act))
             page = self._page(tab)
             if card.get("node") is not None:
                 await page.hold_ring(card["node"])
@@ -372,7 +362,7 @@ class Operating:
                     with contextlib.suppress(Exception):
                         await page.hold_ring(None)
                 if answer is None or not answer.get("waiting"):
-                    told = said["yes" if yes else "no" if answer else "none"].format(act=act)
+                    told = i18n.t(f"browser.steps.{'yes' if yes else 'no' if answer else 'none'}", self.lang, act=act)
                     self.answered = {"id": card["id"], "yes": yes, "said": told}
                     if self.window.pane is not None:
                         await asyncio.to_thread(self.window.pane.op_answered, "done" if yes else "cancelled", told)
@@ -536,6 +526,10 @@ def mount(app, workspace, body) -> None:
         from .. import langs
         return langs.normalize(workspace.config().get("AGENT_LANG")) or "en"
 
+    def region() -> str:
+        from .. import situation
+        return situation.value(desktop.parent, "region")
+
     def typed(text) -> str:
         if not isinstance(text, str) or not text.strip() or len(text) > 2000:
             raise ValueError("browse_invalid")
@@ -544,14 +538,15 @@ def mount(app, workspace, body) -> None:
     @app.get("/api/browser/suggest")
     async def browser_suggest(q: str = ""):
         """What the pane's bar offers as the person types: what Enter opens, and the pages they read that match."""
-        url, search = address_of(typed(q), await asyncio.to_thread(lang))
+        url, search = address_of(typed(q), await asyncio.to_thread(lang), await asyncio.to_thread(region))
         return {"go": {"url": url, "search": search}, "pages": await asyncio.to_thread(browsed.suggest, desktop, q)}
 
     @app.post("/api/browser/go")
     async def browser_go(request: Request):
         """What the person typed in the pane's bar, or a suggestion they chose: from the app window's own page alone."""
         window = own_window(request)
-        url, _ = address_of(typed((await body(request)).get("text")), await asyncio.to_thread(lang))
+        url, _ = address_of(typed((await body(request)).get("text")), await asyncio.to_thread(lang),
+                            await asyncio.to_thread(region))
         if window.pane is None:
             raise ValueError("browse_invalid")
         await asyncio.to_thread(window.show)
@@ -642,7 +637,7 @@ def mount(app, workspace, body) -> None:
         if not (isinstance(steps, list) and 0 < len(steps) <= STEPS_MAX and all(isinstance(x, dict) for x in steps)):
             raise ValueError("browse_invalid")
         try:
-            done = await run.place_act(tab, steps, str(payload.get("lang") or "zh")[:8],
+            done = await run.place_act(tab, steps, str(payload.get("lang") or "")[:8],
                                        str(payload.get("what") or "")[:200])
         except PageClosed:
             # Closed before its first step (operate.Hands.steps keeps the lines of a tab closed under its steps).

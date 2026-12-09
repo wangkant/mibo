@@ -1,6 +1,6 @@
 """The languages mibo knows: their codes, their names, and which of the
-prompts' two languages each reads (`content`). The interface's own words are in
-i18n.py's catalogs.
+prompts' two languages each reads (`content`). The interface's own words, the
+default name among them, are in i18n.py's catalogs.
 """
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import os
 import sys
 import unicodedata
 
+from . import i18n
 from .chatlangs import CODES
 
 #: Each language in its own words, for a menu.
@@ -16,10 +17,8 @@ NAMES = {"en": "English", "zh": "简体中文", "zh-TW": "繁體中文", "ja": "
          "ko": "한국어", "es": "Español", "fr": "Français", "de": "Deutsch",
          "pt-BR": "Português (Brasil)", "ru": "Русский"}
 
-#: What the character is called until someone names it.
-DEFAULT_NAMES = {"en": "Nova", "zh": "小夏", "zh-TW": "小夏", "ja": "ノヴァ",
-                 "ko": "노바", "es": "Nova", "fr": "Nova", "de": "Nova",
-                 "pt-BR": "Nova", "ru": "Нова"}
+#: What the character is called until someone names it, as each language's catalog gives it.
+DEFAULT_NAMES = {code: i18n.t("names.default", code) for code in CODES}
 
 _ALIASES = {"cn": "zh", "chinese": "zh", "中文": "zh", "english": "en",
             "japanese": "ja", "korean": "ko", "spanish": "es", "french": "fr",

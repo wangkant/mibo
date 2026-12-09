@@ -11,8 +11,8 @@ a page.
 The ladder that learns a host is the standards a site declares, read in the
 signed-out tab with no model call: for a search the OpenSearch link, a
 WebSite SearchAction template or a searchable form; for a hot list its
-declared RSS or Atom feed, links named like a hot list, the home page itself,
-then the usual feed paths. A rendered hot list whose page declares a feed is
+declared RSS or Atom feed, navigation links whose path names a hot list, the
+home page itself, then the usual feed paths. A rendered hot list whose page declares a feed is
 read by that feed from then on. Every use is checked (same host, no wall,
 enough rows shaped like items, the words seen for a search); a failed check
 reruns the ladder, and after three in a row the host rests for a week.
@@ -76,11 +76,11 @@ _lock = threading.Lock()
 _ID = re.compile(r"\d{3,}|(?=[^/]*\d)[A-Za-z0-9_.~%-]{8,}")
 _XML = "() => new XMLSerializer().serializeToString(document)"
 _TEXT = "() => document.body ? document.body.innerText : ''"
-# A row's time that says how long ago (3 days ago, 2 years ago) or names a day (2026-06-08, 8 June 2026).
-_AGO = re.compile(r"(\d+)\s*(年|个月|個月|周|週|天|日|years?|months?|weeks?|days?)\s*(前|ago)", re.I)
-_AGO_DAYS = {"年": 365, "year": 365, "个月": 30, "個月": 30, "month": 30, "周": 7, "週": 7, "week": 7,
-             "天": 1, "日": 1, "day": 1}
-_DAY = re.compile(r"(20\d\d)[-/.年](\d{1,2})[-/.月](\d{1,2})")
+# A row's day written with numbers only, year first, whatever stands between them.
+_DAY = re.compile(r"(20\d\d)\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})")
+# A navigation link whose address path names a hot list: a path's segments are the site's machine identifiers,
+# not its words [own choice].
+_HOT_PATH = re.compile(r"/(hot|trending|rank(ing)?|popular|top|explore)(/|$)", re.I)
 # The placeholder a search template names the words by (OpenSearch's, a SearchAction's).
 _WORDS_SLOT = re.compile(r"\{(searchTerms|search_term_string|search_term|query|q)\}")
 
@@ -322,19 +322,17 @@ async def robots_allow(runtime: Path, tab: Tab, url: str, now: float | None = No
     return allowed
 
 
-def when(text: str) -> float | None:
-    """The time a row's time says, as epoch seconds (a date, or how long ago); None when it says neither."""
-    text = str(text or "").strip()
-    ago = _AGO.search(text)
-    if ago:
-        return time.time() - int(ago.group(1)) * _AGO_DAYS.get(ago.group(2).lower().rstrip("s"), 0) * DAY
-    for parse in (lambda t: datetime.fromisoformat(t.replace("Z", "+00:00")), parsedate_to_datetime):
-        try:
-            at = parse(text)
-        except (ValueError, TypeError, IndexError):
-            continue
-        return (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).timestamp()
-    day = _DAY.search(text)
+def when(row: dict) -> float | None:
+    """When a list row is dated, as epoch seconds: reader.js's `at`, else its time as written in ISO 8601 / RFC 3339
+    (a <time datetime>), RFC 2822 (a feed's date) or numbers year first; None for a row dated only in words."""
+    for text in (str(row.get("at") or "").strip(), str(row.get("time") or "").strip()):
+        for parse in (lambda t: datetime.fromisoformat(t.replace("Z", "+00:00")), parsedate_to_datetime):
+            try:
+                at = parse(text)
+            except (ValueError, TypeError, IndexError):
+                continue
+            return (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).timestamp()
+    day = _DAY.search(str(row.get("time") or ""))
     if day:
         try:
             return datetime(*map(int, day.groups()), tzinfo=timezone.utc).timestamp()
@@ -345,7 +343,7 @@ def when(text: str) -> float | None:
 
 def fresh(row: dict, now: float | None = None) -> bool:
     """Whether a list row is newer than HORIZON_S, or not dated at all."""
-    at = when(row.get("time") or "")
+    at = when(row)
     return at is None or (time.time() if now is None else now) - at <= HORIZON_S
 
 
@@ -446,7 +444,7 @@ async def list_of(runtime: Path, tab: Tab, address_: str, intent: str, words: st
 
 
 def _discovery(page: reading.Page) -> dict:
-    """Where reader.js found the site's search and hot lists declared."""
+    """Where reader.js found the site's search and feeds declared, and its navigation links."""
     found = page.data.get("discovery")
     return found if isinstance(found, dict) else {}
 
@@ -571,10 +569,10 @@ async def _hot_rungs(runtime: Path, tab: Tab, key: str, home: reading.Page, foun
         entry = await _try_hot(runtime, tab, key, {"url": url, "how": "rss", "kind": "feed"})
         if entry:
             return entry
-    for url in [t["href"] for t in found.get("trends") or []][:4]:
+    for url in [link["href"] for link in found.get("nav") or [] if _HOT_PATH.search(urlsplit(link["href"]).path)][:4]:
         if url == failed or key_of(url) != key:
             continue
-        entry = await _try_hot(runtime, tab, key, {"url": url, "how": "trend_link", "kind": "page"})
+        entry = await _try_hot(runtime, tab, key, {"url": url, "how": "nav_link", "kind": "page"})
         if entry:
             return entry
     # A home page that is itself a long list is a hot list.

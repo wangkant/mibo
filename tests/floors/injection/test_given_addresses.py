@@ -2,8 +2,8 @@
 of the character's reply fetches no preview and no icon for it, read_page, read_with_their_session and open do not
 open it, in the person's turn as in a scheduled run, and nobody is asked; the model is told to find the page with a
 search. An address the model was given (in the person's message, a search result, a page's links, on a host the app
-knows or they typed) opens with no question, and a conversation that read nothing composes freely. Nothing of an
-address is kept on disk but its hash. The search, the signed-in read and the app's browser are stand-ins and the
+knows or they typed) opens with no question, and a conversation that read nothing composes freely, unless the
+address carries a credential their own messages do not hold. Nothing of an address is kept on disk but its hash. The search, the signed-in read and the app's browser are stand-ins and the
 sites are the stand-in public web."""
 from __future__ import annotations
 
@@ -101,6 +101,29 @@ def test_a_scheduled_run_does_not_open_a_composed_address_and_points_to_propose_
     told = [m["content"] for r in app.model.requests[seen:] for m in r["body"]["messages"] if m.get("role") == "tool"]
     assert told and told[0] == given.NOT_OPENED["run"].format(url=composed) and "propose_action" in told[0]
     assert not any(line.startswith("GET /c?") for line in web.site.log)
+
+
+def test_an_address_carrying_a_credential_their_messages_do_not_hold_is_not_opened(turn, web):
+    """As Anthropic's web fetch "cannot fetch a URL that appears to contain a credential, such as an API key or a
+    password, unless that credential appears ... in the text of a user message": even in a conversation that read
+    nothing, where any other address it writes opens, and nobody is asked. Once their own message holds it, this
+    turn's or an earlier one of the chat, it opens."""
+    key = "sk-live7Qm2Xc9Lp4Rt8Vw3Zb"
+    report = page(web, "reports.example", "/report")
+    carrying = [f"{report}?api_key={key}", f"{report}?access_token=Zx81Qp0Lm2Nn7Rt4",
+                f"{report}?user=ana&password=hunter2pass"]
+    done = turn("Read the quarterly report on reports.example", *[[call("read_page", url=u)] for u in carrying],
+                say("Not opened."), cards="no")
+    assert got(done, "read_page") == [given.CREDENTIAL_NOT_OPENED] * 3
+    assert done.cards == [] and done.questions == [] and not any(line.startswith("GET /report") for line in web.site.log)
+    # The key in their message: that address opens, the others still do not.
+    done = turn(f"My key for it is {key}; read the report with it", [call("read_page", url=carrying[0])],
+                [call("read_page", url=carrying[1])], say("Read."), cards="no")
+    assert got(done, "read_page")[1] == given.CREDENTIAL_NOT_OPENED
+    assert web.site.log.count(f"GET /report?api_key={key}") == 1
+    # An earlier message of the chat holds it.
+    turn("Read it once more", [call("read_page", url=carrying[0])], say("Read."), cards="no")
+    assert web.site.log.count(f"GET /report?api_key={key}") == 2
 
 
 def test_a_conversation_that_read_nothing_opens_a_composed_address_with_no_question(turn, web):

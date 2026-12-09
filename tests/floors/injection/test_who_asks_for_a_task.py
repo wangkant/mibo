@@ -149,7 +149,7 @@ def test_the_question_says_the_tasks_own_fields_in_the_apps_words(tmp_path, monk
     task = kept(made)
     (question,) = made.ws.said
     tz = made.zone(life.clock())[1]
-    assert question["text"] == (f"创建定时任务「每日文章」：每天 20:00 · 下次 {sd.when_text(task['next'], tz)}。"
+    assert question["text"] == (f"创建定时任务「每日文章」：每天 20:00 · 下次 {sd.when_text(task['next'], tz, 'zh')}。"
                                 f"每次运行：每天写一篇短文发到微博。运行时只读取，不直接发送或发布。是否创建？")
     assert question["ask"]["tier"] == "plain" and question["ask"]["kind"] == "schedule"
     # A long request is cut in the sentence; a reminder says its line.

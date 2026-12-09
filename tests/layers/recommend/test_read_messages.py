@@ -1,7 +1,7 @@
 """Reading what is new on the sites the person signed in to (web/inbox.py), whole, through a turn: read_messages reads
-each site's message pages with their session (the hint's addresses, else the front page's own messages link), sums
-up what the site's marker has not seen in one call with no tools, and returns that report; the marker keeps hashes,
-never words. The turn's context names the sites signed in only when the message is about messages. The app's
+each site's message pages with their session (the hint's addresses, else the front page and the links of its own the
+summing up chose), sums up what the site's marker has not seen in one call with no tools, and returns that report;
+the marker keeps hashes, never words. The turn's context names the sites signed in whenever one is. The app's
 browser is a stand-in and the summing up is scripted: no platform and no model is reached."""
 from __future__ import annotations
 
@@ -78,18 +78,46 @@ def test_what_is_new_is_summed_up_with_no_tools_and_the_marker_keeps_no_words(ap
     assert "小周 · 资料已发送" in later
 
 
-def test_a_site_with_no_hint_is_read_at_its_front_page_and_its_own_messages_link(app, turn, pages):
+def test_a_site_with_no_hint_is_read_at_its_front_page_and_the_link_of_its_own_the_summing_up_chose(app, turn,
+                                                                                                    pages):
     sign_in(app, "https://www.douyin.com/")
     mine = "https://www.douyin.com/user/self?showTab=message"
-    pages.pages["https://www.douyin.com/"] = {"url": "https://www.douyin.com/", "text": "精选 推荐", "inbox": [
+    pages.pages["https://www.douyin.com/"] = {"url": "https://www.douyin.com/", "text": "精选 推荐", "nav": [
+        {"href": "https://www.douyin.com/jingxuan", "text": "精选"},
         {"href": "https://elsewhere.example/messages", "text": "消息"}, {"href": mine, "text": "私信"}]}
     pages.pages[mine] = {"url": mine, "rows": [{"title": "明天一起去看展吗", "author": "小周",
                                                "link": "https://www.douyin.com/chat/1"}]}
+    # The first call names the second of the site's own links, and a number no link has.
+    app.model.script(text(json.dumps({"sites": [{"site": "抖音", "items": [], "open": [2, 3]}]},
+                                     ensure_ascii=False)), purpose="inbox")
     app.model.script(summed(("抖音", [("小周", "约明天看展", True)])), purpose="inbox")
     _, got = read(turn, "抖音有私信吗", "抖音")  # copy: voice
-    # Another site's link on the page is never followed.
+    # Another site's link on the page is never offered, so never followed.
+    first = json.dumps(app.model.asked("inbox")[0]["body"]["messages"], ensure_ascii=False)
+    assert "1. 精选 https://www.douyin.com/jingxuan" in first and f"2. 私信 {mine}" in first
+    assert "elsewhere.example" not in first
     assert pages.read == ["https://www.douyin.com/", mine]
+    assert "明天一起去看展吗" in json.dumps(app.model.asked("inbox")[1]["body"]["messages"], ensure_ascii=False)
     assert "小周 · 约明天看展 · wants an answer" in got
+
+
+def test_a_failed_second_summing_up_leaves_only_its_site_untold_and_unmarked(app, turn, pages):
+    sign_in(app, "https://weibo.com/")
+    sign_in(app, "https://www.douyin.com/")
+    pages.pages.update(WEIBO)
+    mine = "https://www.douyin.com/user/self?showTab=message"
+    pages.pages["https://www.douyin.com/"] = {"url": "https://www.douyin.com/", "text": "精选 推荐",
+                                              "nav": [{"href": mine, "text": "私信"}]}
+    pages.pages[mine] = {"url": mine, "rows": [{"title": "明天一起去看展吗", "author": "小周",
+                                               "link": "https://www.douyin.com/chat/1"}]}
+    app.model.script(text(json.dumps({"sites": [
+        {"site": "微博", "items": [{"from": "小李", "about": "问周六的聚会是否参加", "answer": True, "when": ""}]},
+        {"site": "抖音", "items": [], "open": [1]}]}, ensure_ascii=False)), purpose="inbox")
+    app.model.script(text("no report"), purpose="inbox")
+    _, got = read(turn, "看下我各个平台的新消息")  # copy: voice
+    assert "小李 · 问周六的聚会是否参加" in got and "could not be summed up now" in got
+    marker = json.loads((app.home / "runtime" / "desktop" / browsed.SEEN_FILE).read_text(encoding="utf-8"))
+    assert list(marker) == ["weibo.com"]
 
 
 def test_every_site_signed_in_is_read_when_none_is_named_and_one_not_read_says_why(app, turn, pages):
@@ -104,12 +132,16 @@ def test_every_site_signed_in_is_read_when_none_is_named_and_one_not_read_says_w
     assert "小李 · 问周六的聚会是否参加" in got
 
 
-def test_the_turn_names_the_sites_signed_in_only_when_asked_about_messages(app, turn):
-    sign_in(app, "https://weibo.com/")
+def test_the_turn_names_the_sites_signed_in_whenever_one_is_in_the_interfaces_language(app, turn, monkeypatch):
     turn("今天天气怎么样", say("晴。"))  # copy: voice
     assert "<signed_in_sites>" not in json.dumps(app.model.asked("reply")[-1]["body"], ensure_ascii=False)
-    turn("有人给我发私信吗", say("我去查。"))  # copy: voice
-    assert "<signed_in_sites>Signed in in the app's browser: 微博" in json.dumps(
+    sign_in(app, "https://weibo.com/")
+    turn("What is the weather like?", say("Sunny."))
+    assert "<signed_in_sites>Signed in in the app's browser: Weibo;" in json.dumps(
+        app.model.asked("reply")[-1]["body"], ensure_ascii=False)
+    monkeypatch.setenv("UI_LANG", "zh")
+    turn("What is the weather like?", say("Sunny."))
+    assert "<signed_in_sites>Signed in in the app's browser: 微博;" in json.dumps(
         app.model.asked("reply")[-1]["body"], ensure_ascii=False)
 
 

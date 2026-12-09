@@ -117,7 +117,7 @@ window.paCompact = (() => {
 
   // Something given to the pet to go with a message (petbox.js): files dropped on the chat as a person drops
   // them, a link or words in the box; sent at once when `send` holds the words to send with it, else left
-  // for the person to write. `wonder`: "+"'s 外出浏览, its subject still to be written.
+  // for the person to write. `wonder`: "+"'s Browse a subject, its subject still to be written.
   async function take(given) {
     const root = await mainChat();
     if (!root) return;

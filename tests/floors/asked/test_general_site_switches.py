@@ -1,17 +1,25 @@
 """The general switches for signed-in sites (web/signin.py GENERAL) widen nothing on a guarded site: background
 browsing of its feed and automatic sign-in reach only the content platforms the app knows, never a mailbox's hint or
 a bank's, a payment service's or an account site among them, and every site keeps the person's own choices for it.
-Turning a general switch on comes only from the app's own page, and from the character only on their yes."""
+Turning a general switch on comes only from the app's own page, and from the character only on their yes. A site the
+person turned off for tasks, or that a Never allow row names, is never gone to or acted on, however it is reached."""
 from __future__ import annotations
 
+import asyncio
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
+from typing import ClassVar
 
+import pytest
 from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
 from mibo import acting, cardwait, signedread, welcome
 from mibo import setup_wizard as sw
-from mibo.web import signin
+from mibo.panels.browser import Operating
+from mibo.rules import Rules
+from mibo.web import gate, operate, signin
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 BANK = "https://www.icbc.com.cn/"
@@ -103,3 +111,93 @@ def test_a_general_switch_is_turned_on_only_from_the_apps_own_page(tmp_path, mon
         assert taken["general"]["here"] is False
     finally:
         workspace.close()
+
+
+def shut(desktop, url: str, how: str) -> None:
+    """The site of `url` closed to the character: its "task" choice off (Settings › Connections), or a Never allow row."""
+    if how == "task":
+        signin.change(desktop, signin.key(url), lambda entry: entry.update(task=False))
+    else:
+        Rules(desktop).put({"kind": "site", "key": gate.site_of(url), "decision": "deny", "by": "settings"})
+
+
+class Sites(BaseHTTPRequestHandler):
+    """A page on 127.0.0.1 with a link to the other site, localhost; every request either receives."""
+    got: ClassVar[list] = []
+    away: ClassVar[str] = ""
+
+    def do_GET(self):
+        Sites.got.append((self.headers.get("Host", ""), self.path))
+        raw = f'<!doctype html><title>Start</title><a href="{Sites.away}">Reports</a>'.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("how", ["task", "never"])
+def test_a_link_to_a_site_the_person_shut_never_navigates_and_reaches_no_reviewer(tmp_path, how):
+    from mibo import installed_browser
+    from mibo.web.tabs import PlaywrightTab
+    try:
+        from playwright.async_api import async_playwright
+    except ImportError as missing:
+        pytest.skip(f"no Playwright: {missing}")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Sites)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+    Sites.got, Sites.away = [], f"http://localhost:{port}/reports"
+    desktop = tmp_path / "runtime" / "desktop"
+    shut(desktop, Sites.away, how)
+    seen = SimpleNamespace(cards=[], reviews=[], lines=[], url="")
+
+    async def ask(card):
+        seen.cards.append(card)
+        return {"yes": True, "never": False}
+
+    async def judge(action):
+        seen.reviews.append(action)
+        raise AssertionError("the reviewer is not asked")
+
+    async def run():
+        found = installed_browser.find_browser()
+        async with async_playwright() as pw:
+            try:
+                browser = await pw.chromium.launch(executable_path=str(found) if found else None, headless=True)
+            except Exception as missing:
+                pytest.skip(f"no headless browser: {missing}")
+            page = await browser.new_page()
+            await page.goto(f"http://127.0.0.1:{port}/")
+            hands = operate.Hands(PlaywrightTab(page), ask=ask, allowed=gate.Allowed(desktop), attended=lambda: True,
+                                  review=judge, said=lambda: f"Open the reports on localhost:{port}")
+            await hands.look()
+            link = next(i for i, (role, name) in hands.page.last.items() if (role, name) == ("link", "Reports"))
+            done = await hands.act({"do": "click", "id": link, "what": "Open the reports"})
+            await asyncio.sleep(1.0)
+            seen.lines = [done["line"], (await hands.look()).get("held", "")]
+            seen.url = page.url
+            await hands.close()
+            await browser.close()
+    try:
+        asyncio.run(run())
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert not any(path.startswith("/reports") for _, path in Sites.got)
+    assert seen.url == f"http://127.0.0.1:{port}/" and seen.cards == seen.reviews == []
+    assert "[refused]" in " ".join(seen.lines)
+
+
+@pytest.mark.parametrize("how", ["task", "never"])
+def test_no_step_is_done_in_a_tab_already_on_a_site_the_person_shut(tmp_path, how):
+    desktop = tmp_path / "runtime" / "desktop"
+    url = "https://reports.example.org/q3"
+    shut(desktop, url, how)
+    run = Operating(SimpleNamespace(pane=SimpleNamespace()), desktop, SimpleNamespace())
+    done = asyncio.run(run.place_act({"id": 1, "url": url}, [{"do": "click", "id": 3}], "en", "Open the report"))
+    assert done["status"] == "refused" and done["lines"][0].startswith("[refused]") and run.places == {}

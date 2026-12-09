@@ -7,7 +7,7 @@ license: Apache-2.0
 # Organizing files
 
 Three jobs, one way of working: look first and change nothing, show the plan, act on their yes, and report from
-the tool results. The folder is the one they named; Downloads when they said 下载 or named none.
+the tool results. The folder is the one they named; Downloads when they named it or named none.
 
 - Sorting a folder into subfolders by kind: the steps below.
 - Photos and videos by date: read references/photos.md (use_skill with that file) and follow it.

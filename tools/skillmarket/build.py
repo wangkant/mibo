@@ -334,7 +334,7 @@ def walk_repo(net: Net, src: dict, commit: str, work: Path) -> dict:
             "signals": signals(name, description, body, texts),
             "licence": licence,
             # The market's own scan, the one it runs again on what arrives before installing.
-            "scan": market.scan(files),
+            "scan": market.offline_scan(files),
             "unusable": unusable,
         })
     zf.close()

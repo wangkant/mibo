@@ -105,7 +105,7 @@ def test_a_window_an_overflow_stated_stays_through_a_fresh_check(model, monkeypa
     url = chat_completions_url(model.url)
     _record(home / "runtime", url, MODEL, tools="yes", context_error=16384)
     # The check: a tool round, a picture it cannot see, JSON mode, and thinking asked two ways.
-    model.script(call("get_time"), say("I can't see images."), say('{"ok": true}'), say("yes"), say("yes"))
+    model.script(call("get_time"), say("none"), say('{"ok": true}'), say("yes"), say("yes"))
     rec = asyncio.run(abilities.check(home, values))
     assert rec["tools"] == "yes" and rec["context_error"] == 16384
     assert context.window(abilities.record(home / "runtime", url, MODEL)) == (16384, "error")

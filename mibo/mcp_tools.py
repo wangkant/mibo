@@ -24,12 +24,13 @@ model key saved for one address is asked for again when the address changes
 redirect to another origin. A tool is known by a fingerprint of its whole
 description, so a tool renamed or changed after it was allowed asks again.
 What a server says (descriptions, results) is third-party material: fenced, cut
-to size, never obeyed (mcp_schema.py). Its annotations are hints the
-specification says not to trust alone: they can only add a question,
-never take one away. What a tool and each call of it does (whether it pays,
-deletes or changes an account's security or access) is decided by code from
-its name, parameters, description and the call's arguments (mcp_floor.py), and
-such a call is always asked in the chat.
+to size, never obeyed (mcp_schema.py). Its annotations, and its mark that a
+tool needs the person on every call, are hints the specification says not to
+trust alone: they can only add a question, never take one away. What a tool
+and each call of it does (whether it pays, deletes or changes an account's
+security or access) is decided by code from its name, parameters, description
+and the call's arguments (mcp_floor.py), and such a call is always asked in
+the chat.
 
 The page process runs the servers (mcp_hub.py); the reply model reaches them
 through it (mcp_offer.py).
@@ -57,18 +58,27 @@ SECRET_PREFIX = "MIBO_MCP_"
 SIGN_IN_PREFIX = "MIBO_OAUTH_"
 #: mcp-grants.json's form: 2 binds each value to its server and destination, and a start key covers values.
 GRANTS_FORM = 2
+#: [own choice]
 MAX_SERVERS = 30
-#: Tools kept per server: a server listing more is cut here (and says so in Settings).
+#: Tools kept per server: a server listing more is cut here (and says so in Settings). [own choice] Claude Code
+#: "doesn't impose a fixed per-server tool cap".
 MAX_TOOLS = 200
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,39}")
-TOOL_NAME_RE = re.compile(r"[A-Za-z0-9_.\-/]{1,128}")
+# The MCP tools specification: letters, digits, underscore, hyphen and dot "SHOULD be the only allowed characters".
+TOOL_NAME_RE = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 HEADER_NAME_RE = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}")
 REF_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 MAX_ARGS, MAX_ARG_CHARS, MAX_VALUE_CHARS, MAX_PAIRS = 64, 4096, 8192, 64
+#: A tool's description as kept, and as a tool loaded through find_tools is described. [own choice] for small windows
+#: (Claude Code: 16,384 characters for a tool loaded through tool search).
 DESCRIPTION_CHARS = 1000
 SCHEMA_CHARS = 20_000
+#: Lines of the call log kept once it passes 2 MB. [own choice]
 LOG_KEPT = 500
+#: A server's mark on a tool that needs the person on every call; Claude Code "shows that tool's permission prompt on
+#: every call ... and doesn't offer a "don't ask again" option for it" (code.claude.com/docs/en/mcp).
+PERSON_META = "anthropic/requiresUserInteraction"
 # auto: a tool in the read group (group_of) runs; any other, the reviewer (review.py) looks first and the chat asks
 # only where it does not pass. always; ask (every call asked, no reviewer: Claude's connectors' "Needs approval"); never.
 AUTO, ALWAYS, ASK, NEVER = "auto", "always", "ask", "never"
@@ -506,6 +516,10 @@ def clean_tool(raw: dict) -> dict | None:
     if not isinstance(schema, dict) or len(json.dumps(schema, ensure_ascii=False)) > SCHEMA_CHARS:
         schema = {"type": "object"}
     hints = {k: annotations[k] for k in _HINTS if isinstance(annotations.get(k), bool)}
+    meta = raw.get("_meta") if isinstance(raw.get("_meta"), dict) else {}
+    if meta.get(PERSON_META) is True:
+        # Like the other hints it can only add a question; in the fingerprint, so its removal asks again.
+        hints["requiresUserInteraction"] = True
     whole = json.dumps({"name": name, "title": title, "description": raw.get("description") or "",
                         "inputSchema": schema, "hints": hints}, sort_keys=True, ensure_ascii=False)
     tool = {"name": name,
@@ -516,6 +530,11 @@ def clean_tool(raw: dict) -> dict | None:
     # What it does by its name, parameters and description: a floor kind asks every time.
     tool["hard"] = hard(tool)
     return tool
+
+
+def needs_person(tool: dict) -> bool:
+    """Its server marks it as needing the person on every call (PERSON_META)."""
+    return tool["hints"].get("requiresUserInteraction") is True
 
 
 def clean_tools(raw: list) -> list[dict]:
@@ -535,8 +554,8 @@ class Grants:
     group at once the same way), they are connector rows of the one rule table (rules.py): Always allow, Ask every
     time, Never allow, deny beating ask beating allow, so a group's Never holds over a tool's Always. The local
     programs allowed to start, and the server and destination each kept value and sign-in was given for, stay in the
-    desktop folder's mcp-grants.json. A tool its provider marks destructive, or one that pays, deletes or changes an
-    account or access (`hard`), is never always allowed."""
+    desktop folder's mcp-grants.json. A tool its provider marks destructive or as needing the person on every call,
+    or one that pays, deletes or changes an account or access (`hard`), is never always allowed."""
 
     def __init__(self, home: Path):
         self.path = desktop_dir(home) / GRANTS_FILE

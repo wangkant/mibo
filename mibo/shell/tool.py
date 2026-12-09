@@ -43,7 +43,7 @@ TOOL = {"type": "function", "function": {
         "Run one Windows PowerShell 5.1 command for what they asked: disk space, facts about this "
         "computer, renaming files by a rule, zipping, anything the file tools do not cover. It runs in a granted "
         "folder or by default in this chat's scratch: no question, no network; make things there unless they name "
-        "a folder. Deletes go to the Recycle Bin, and 撤销这次的改动 under your reply takes back this message's "
+        "a folder. Deletes go to the Recycle Bin, and Undo under your reply takes back this message's "
         "changes."),
     "parameters": {"type": "object", "properties": {
         "command": {"type": "string", "description": "the PowerShell command, relative paths from `folder`"},
@@ -68,7 +68,7 @@ FILE_TOOLS = [
                         "recursive everything inside. pattern keeps names like *.jpg; sort by name, size (largest "
                         "first) or date (newest first).",
           {"path": {"type": "string", "description": "the folder, relative to `folder`; empty for `folder` itself"},
-           "pattern": {"type": "string", "description": "a name pattern such as *.jpg or 报告*"},
+           "pattern": {"type": "string", "description": "a name pattern such as *.jpg or IMG_*"},
            "recursive": {"type": "boolean"}, "sort": {"type": "string", "enum": ["name", "size", "date"]}}, []),
     _tool("search_files", "Find the files under a folder that hold some text (any case), with the lines it is "
                           "on; also matches file names.",
@@ -140,7 +140,7 @@ _STATUS = {
                  "Tell them; they can allow sorting in it when you ask again, or at privacy/rules, which the "
                  "settings tool opens.",
     "unanswered": "Not done: the app asked them in the chat and ten minutes passed with no answer. Say in one sentence "
-                  "that it still needs their yes and that 继续 under this reply asks again; then stop.",
+                  "that it still needs their yes and that {go_on} under this reply asks again; then stop.",
     "declined": "Not done: they answered the app's question about this step with something other than a yes, so "
                 "nothing was changed by it. Do not try this step another way this turn; their message is answered "
                 "next, as it is.",
@@ -178,11 +178,6 @@ def _fence(text: str) -> str:
     """A program's output or a file's text as data its words cannot close or turn into instructions."""
     cleaned = html.escape(_clean_prompt_source(text), quote=False)
     return f"{_WEB_DESC_OPEN}[command_output]\n{cleaned}\n[/command_output]{_WEB_DESC_CLOSE}"
-
-
-def _lang() -> str:
-    from .. import langs
-    return "zh" if (langs.normalize(os.getenv("AGENT_LANG", "")) or "en").startswith("zh") else "en"
 
 
 # ---------------------------------------------------------------- the plan
@@ -257,9 +252,18 @@ def _changed(lookups, outcome: dict) -> None:
 COMPUTED = "arguments computed as it runs"
 
 
-def _not_done(outcome: dict, status: str, lang: str) -> tuple[str, str]:
-    """(what the model is told, what the step log shows) for an outcome that is not done."""
+def _ui(home) -> str:
+    """The interface's language (Settings › Language), in which a result names a button of the page."""
+    from .. import settingsfile
+    return i18n.lang({**os.environ, **settingsfile.values(home, keys=False)})
+
+
+def _not_done(outcome: dict, status: str, lang: str, ui: str) -> tuple[str, str]:
+    """(what the model is told, what the step log shows in `lang`) for an outcome that is not done; a button it
+    names carries its label on the page, in `ui`."""
     reason = _STATUS.get(status, status)
+    if status == "unanswered":
+        reason = reason.replace("{go_on}", i18n.t("activity.goOn", ui))
     shown = reason
     if status == "refused" and outcome.get("declined"):
         # The app's review turned this one call down (review.Verdict.declined).
@@ -281,7 +285,7 @@ def _not_done(outcome: dict, status: str, lang: str) -> tuple[str, str]:
             reason += (f" The app found that it {reasons}. Tell them in a sentence why this is never done "
                        f"({outcome.get('why', {}).get('en', '')}), and do not try another way round it.")
     elif status in ("declined", "unanswered"):
-        shown = ("；" if lang == "zh" else "; ").join((outcome.get("asked") or {}).get(lang) or []) or reason
+        shown = i18n.t("steps.lineSep", lang).join((outcome.get("asked") or {}).get(lang) or []) or reason
         if outcome.get("again"):
             # The same step again in a turn where they said no to it: refused with no second question.
             reason = ("Not done: they already said no to this same step in this turn, so it was not asked "
@@ -291,7 +295,7 @@ def _not_done(outcome: dict, status: str, lang: str) -> tuple[str, str]:
         reason = (f"Not done: the app's automatic review did not pass this step ({outcome.get('reason') or 'no answer'})."
                   " Nothing was changed. Do not try the same step again in other words; go on with what is left of "
                   "their task, or tell them what could not be done.")
-        shown = str(outcome.get("reason") or "")
+        shown = (outcome.get("why") or {}).get(lang) or str(outcome.get("reason") or "")
     elif status == "review_down":
         # The step's row says it by its status alone (activity.status.review_down).
         shown = ""
@@ -369,7 +373,7 @@ async def use(agent, args: dict, lookups) -> str:
     if getattr(lookups, "shell_held", ""):
         return f"(no more commands this turn: {lookups.shell_held}. Tell them how it stands.)"
     home = today.runtime_of(agent).parent
-    lang, page = _lang(), i18n.step_lang(home)
+    page = i18n.step_lang(home)
     plain = await asyncio.to_thread(_ask, home, "POST", "/api/shell/read", 30, json={"command": command, "folder": folder,
                                                                         "conversation": lookups.conversation})
     ing = (((plain or {}).get(page) or {}).get("ing") or command[:80]) if page else ""
@@ -396,7 +400,7 @@ async def use(agent, args: dict, lookups) -> str:
 
     def said_in(code: str) -> str:
         return ((outcome or {}).get("said") or {}).get(code) or ((plain or {}).get(code) or {}).get("ed") or ""
-    said = said_in(lang)
+    said = said_in("en")
     what = (said_in(page) or visible(command[:80])) if page else ""
     logger.info("[Agent] use_computer -> %s", status)
     _hold(lookups, status, outcome)
@@ -405,7 +409,7 @@ async def use(agent, args: dict, lookups) -> str:
         lookups.unfinished += 1
     if status != "done":
         # What the step log shows is the page's (in English where the app has no words in its language).
-        reason, shown = _not_done(outcome or {}, status, page or "en")
+        reason, shown = _not_done(outcome or {}, status, page or "en", _ui(home))
         _trace(lookups, what, said, command, shown, status)
         return f"Command: {command}\nOutcome: {reason}"
     shown = outcome.get("out") or outcome.get("err") or ""
@@ -531,7 +535,7 @@ async def use_file(agent, name: str, args: dict, lookups) -> str:
     if getattr(lookups, "shell_held", "") and op not in ("read", "list", "search"):
         return f"(no more changes this turn: {lookups.shell_held}. Tell them how it stands.)"
     home = today.runtime_of(agent).parent
-    lang, page = _lang(), i18n.step_lang(home)
+    page = i18n.step_lang(home)
     from .words import file_doing
     lookups.doing("shell", file_doing(op, args, page) if page else "")
     folder = str(args.get("folder") or "").strip()
@@ -564,12 +568,12 @@ async def use_file(agent, name: str, args: dict, lookups) -> str:
 
     def said_in(code: str) -> str:
         return ((outcome or {}).get("said") or {}).get(code) or file_doing(op, args, code, done=True)
-    said, what = said_in(lang), said_in(page) if page else ""
+    said, what = said_in("en"), said_in(page) if page else ""
     logger.info("[Agent] %s -> %s", name, status)
     _hold(lookups, status, outcome)
     call = _call_line(name, args)
     if status != "done":
-        reason, shown = _not_done(outcome or {}, status, page or "en")
+        reason, shown = _not_done(outcome or {}, status, page or "en", _ui(home))
         if status == NO_ANSWER and op in ("read", "list", "search"):
             # A read changed nothing: it may be made again.
             reason = shown = READ_NO_ANSWER

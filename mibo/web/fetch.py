@@ -4,7 +4,7 @@ The search assistants fetch a page first and fall back to a rendered read; Jina 
 with a headless browser. Here the plain fetch comes first (about a second for an article), and the same
 address is read again, in the same reply, in the signed-out visitor browser (visitor.Visitor: the installed
 Edge or Chrome, headless, its own profile) when the fetch was refused, came back a script's shell, or lacked
-the list the question is for. The rendered read takes the text from the live DOM with reader.js, scrolls a
+the list a caller asks for. The rendered read takes the text from the live DOM with reader.js, scrolls a
 screen for a lazy list and ends by RENDER_S (web/read.py); a check, a sign-in or an error stops it as it stops
 any read, and nothing is clicked or sent.
 
@@ -46,10 +46,6 @@ LIST_LINKS = 12
 ROWS_SHOWN = 50
 # The part of a page its head is read from.
 HEAD_MAX = 1_500_000
-# Words that ask for a list: a ranking, what is on a page now (what a person types; copy: voice).
-_LISTY = re.compile(r"热搜|热点|热榜|热门|热帖|最热|排行|榜|前十|前几|前\d+|有哪些|有什么|有啥|都有|列表|最新|几条|"
-                    r"\b(?:top|trending|popular|rank(?:ing)?|list|latest|new(?:est)?|which|front page|leaderboard)\b",
-                    re.I)
 _LINK = re.compile(r"<a\b[^>]*>(.*?)</a>", re.S | re.I)
 _HREF = re.compile(r"<a\b[^>]*?\bhref\s*=\s*[\"']?([^\"'\s>]+)", re.I)
 # The links a page read hands on (given.py), at most.
@@ -148,11 +144,6 @@ def links(html: str, base: str) -> list[str]:
     from urllib.parse import urljoin
     out = [urljoin(base, unescape(href)) for href in _HREF.findall(html)]
     return list(dict.fromkeys(url for url in out if url.startswith(("http://", "https://"))))[:LINKS_MOST]
-
-
-def listy(said: str) -> bool:
-    """Whether the person's message asks for a list."""
-    return bool(_LISTY.search(said or ""))
 
 
 def thin(status: int, html: str, text: str, wants_list: bool) -> str:

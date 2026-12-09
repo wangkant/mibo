@@ -59,11 +59,10 @@ from fastapi.responses import JSONResponse
 
 from . import i18n
 
-# How long a question waits before its step ends unanswered; a step's wait on it is left out of the reply's limits (loop.ChatLookups.away).
+# How long a question waits before its step ends unanswered [own choice]; a step's wait on it is left out of the
+# reply's limits (loop.ChatLookups.away).
 WAIT_S = 600.0
 TICK_S = 0.5
-
-NOTICE = {"zh": "等待在聊天中确认：{what}", "en": "Waiting for your yes in the chat: {what}"}
 
 # The gates' kinds that are costly, wherever they are decided (web/gate.py, desk/gate.py, mcp_floor.hard, the shell's
 # panel): money paid or spent ("order"), a deletion nothing restores ("delete"), the account itself ("account"), access
@@ -117,7 +116,9 @@ def reviewed_risk(kind: str, verdict) -> str:
 def reaches(answered: str, step: str) -> bool:
     """How far one yes reaches in the rest of its turn: a step of the risk that was answered, and every ordinary step;
     never a costly step, a widening or a scheduled task, which are asked each time, and nothing from a yes to a
-    scheduled task. The one place that boundary is drawn."""
+    scheduled task. The one place that boundary is drawn, as in Claude in Chrome, which carries out an approved plan
+    "but will still check with you before other sensitive actions"
+    (support.claude.com/en/articles/12902446-claude-in-chrome-permissions-guide)."""
     return step not in ALONE | PLAIN_ALONE and answered not in PLAIN_ALONE and step in (answered, "act")
 
 
@@ -274,9 +275,9 @@ class Card:
                   risk: str = "act", typed: bool = True):
         """Says `card` in the chat and waits: `yes` on the person's typed yes (or at once when a yes earlier in the
         turn reaches this risk; never for a costly one), `no` on any other message, None when the turn ended,
-        `ended()` says the task did, or WAIT_S passed. `what` names it for the notification, {"zh", "en"}. With
-        `typed` false it is something they fill in rather than confirm (an MCP server's form), answered by `press`
-        alone and not said as a message."""
+        `ended()` says the task did, or WAIT_S passed. `what` names it for the notification, by language code, "en"
+        always among them. With `typed` false it is something they fill in rather than confirm (an MCP server's
+        form), answered by `press` alone and not said as a message."""
         everyone, turn = asking(self.workspace), turn_of(self.workspace)
         if typed and everyone.carried(turn, risk):
             self.how = "carried"
@@ -327,8 +328,8 @@ class Card:
         window = self.window()
         if window is None:
             return
-        lang = "zh" if str(self.workspace.config().get("AGENT_LANG") or "zh").lower().startswith("zh") else "en"
-        loop.run_in_executor(None, window.notify, NOTICE[lang].format(what=what[lang]))
+        lang = i18n.lang(self.workspace.config())
+        loop.run_in_executor(None, window.notify, i18n.t("lines.notice", lang, what=what.get(lang) or what["en"]))
 
 
 def mount(app, workspace, body) -> None:

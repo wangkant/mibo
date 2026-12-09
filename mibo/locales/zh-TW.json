@@ -471,6 +471,14 @@
       "model_bad_picture": "模型中的圖片無法讀取，或單邊超過 4096 像素。"
     }
   },
+  "names": {
+    "default": "小夏",
+    "characters": {
+      "chatgpt": "白龍",
+      "deepseek": "大肥魚",
+      "claude": "大小姐"
+    }
+  },
   "chat": {
     "someone": "你的角色",
     "placeholder": "回覆 {name}…",
@@ -1956,6 +1964,236 @@
     },
     "listSep": "、"
   },
+  "setup_tools": {
+    "hint": "連接器（MCP 伺服器）為角色提供更多工具，例如查詢地圖、讀取文件或管理工作。呼叫工具前，預設須由你在對話中的卡片上確認；工具傳回的內容僅作為參考資料，不會視為你的指示。",
+    "views": "連接器檢視",
+    "installedTab": "已安裝",
+    "marketTab": "市集",
+    "count_other": "共 {count} 個連接器",
+    "addTitle": "貼上設定",
+    "addText": "適用於市集中沒有的伺服器：貼上 mcpServers 設定（JSON）、伺服器位址或啟動命令，或選擇設定檔。",
+    "add": "新增",
+    "pickFile": "選擇檔案",
+    "adding": "正在新增",
+    "added": "已新增。",
+    "addedNames": "已新增：{names}",
+    "secretNote": "環境變數與請求標頭中的值儲存在系統憑證庫中，不寫入檔案；儲存後不再顯示，也不會傳送給模型。",
+    "listTitle": "已新增的連接器",
+    "none": "尚未新增連接器。可在「市集」中選擇，或從其他應用程式匯入。",
+    "bad": "mcp.json 中的下列項目無法讀取，已略過：{names}",
+    "elevated": "Mibo 正以系統管理員權限執行，基於安全考量不會啟動本機程式。請以一般權限重新開啟 Mibo。",
+    "enable": "啟用 {name}",
+    "remove": "移除 {name}",
+    "removeAsk": "移除連接器「{name}」？",
+    "removeText": "將停止此連接器，並刪除其設定、已儲存的值與工具權限設定。",
+    "removeOk": "移除",
+    "version": "版本 {v}",
+    "unpinned": "未固定版本",
+    "updateReady": "有新版本 {v}",
+    "update": "更新",
+    "updating": "正在更新",
+    "updateAll": "全部更新（{count}）",
+    "updated": "已更新。新版本首次啟動前須再次確認。",
+    "pill": {
+      "connected": "已連線",
+      "starting": "正在啟動",
+      "waiting": "等待確認",
+      "declined": "未允許",
+      "off": "已關閉",
+      "failed": "未連線",
+      "signin": "需要登入",
+      "signing_in": "正在登入"
+    },
+    "state": {
+      "connected_other": "已連線，提供 {count} 個工具。",
+      "starting": "正在啟動…",
+      "waiting": "尚未啟動。首次啟動本機程式須由你確認下列命令。",
+      "declined": "未允許啟動此程式。",
+      "off": "已關閉，角色不會使用此連接器的工具。",
+      "signin": "此服務需要登入。按一下「登入」後，將在瀏覽器中開啟服務提供者的授權頁面。",
+      "signing_in": "請在瀏覽器中完成授權。"
+    },
+    "signinEnd": {
+      "expired": "登入已失效，請重新登入。",
+      "denied": "未在服務提供者的頁面上核准存取。",
+      "cancelled": "已取消登入。",
+      "timeout": "登入超過十分鐘，已失效。",
+      "registration": "此伺服器不允許應用程式自行註冊，無法透過此方式登入。如服務提供者提供存取權杖，請在請求標頭中以 Authorization 填寫。",
+      "failed": "服務提供者未完成授權。"
+    },
+    "signin": "登入",
+    "signinOpen": "若瀏覽器未開啟，請按一下此處開啟授權頁面",
+    "signinCancel": "取消",
+    "signout": "登出",
+    "notRevoked": "已在本機登出，但服務提供者未確認撤銷授權。如有需要，請至服務提供者的帳戶設定中撤銷。",
+    "cut": "此伺服器的工具超過 {n} 個的上限，超出的部分未載入。",
+    "errors_state": {
+      "not_found": "無法找到程式「{what}」。請安裝此程式，或檢查命令是否正確。",
+      "exited": "程式已結束。",
+      "refused": "無法連線至此位址。請檢查位址與網路。",
+      "timeout": "伺服器未在時限內回應。",
+      "http": "伺服器傳回錯誤。請檢查位址與請求標頭。",
+      "protocol": "此程式未依 MCP 協定回應。請檢查命令是否指向 MCP 伺服器。",
+      "closed": "連線已中斷。",
+      "missing_value": "缺少下列值：{what}。請在下方填寫。",
+      "elevated": "Mibo 正以系統管理員權限執行，不會啟動本機程式。請以一般權限重新開啟 Mibo。",
+      "other": "連線未成功。"
+    },
+    "runtimeNeed": "此命令需要 {title}，本機尚未安裝。可將 {title} {version}（約 {size} MB，來源：{source}）下載至 Mibo 的資料夾，僅供 Mibo 啟動的伺服器使用，不影響本機其他程式。",
+    "runtimeGet": "下載 {title}",
+    "runtimeGetting": "正在下載 {title}（約 {size} MB）…",
+    "runtimeErrors": {
+      "runtime_fetch_failed": "下載未完成，請檢查網路連線後重試。",
+      "runtime_hash_mismatch": "下載的檔案與官方公布的總和檢查碼不符，已捨棄，請稍後重試。",
+      "runtime_write_failed": "無法寫入 Mibo 的資料夾，請檢查磁碟空間後重試。"
+    },
+    "retryIn": "將於 {s} 秒後自動重試。",
+    "retry": "重試",
+    "output": "伺服器輸出",
+    "once": "允許",
+    "always": "一律允許",
+    "no": "不允許",
+    "allowAgain": "允許啟動",
+    "alwaysStart": "已允許一律啟動此命令。",
+    "folder": "工作資料夾：{path}",
+    "values": "已儲存的值",
+    "addressKey": "位址中的金鑰",
+    "valueSet": "已儲存",
+    "valueMissing": "未填寫",
+    "valueSave": "儲存",
+    "valuePlaceholder": "輸入新值",
+    "tools": "工具（{n}）",
+    "mode": {
+      "auto": "自動審查",
+      "always": "一律允許",
+      "ask": "每次詢問",
+      "never": "禁止"
+    },
+    "modeLabel": "{name} 的權限",
+    "modeRead": "直接執行",
+    "destructiveHint": "提供者標示為可能刪除或覆寫資料",
+    "hardHint": "涉及付款、刪除或帳戶安全與權限，每次均須確認",
+    "changed": "已變更，須重新確認",
+    "groupRead": "唯讀工具（{count}）",
+    "groupReadText": "提供者標示為唯讀、且未標示會刪除資料的工具，無須確認即可執行。此標示由提供者填寫，Mibo 無法查核；如需阻止，可將個別工具設為禁止。",
+    "groupWrite": "寫入與刪除工具（{count}）",
+    "groupWriteText": "其餘工具，可能建立、修改或刪除資料。提供者標示為可能刪除資料的工具每次均須確認。",
+    "logFold_zero": "呼叫記錄",
+    "logFold_other": "呼叫記錄（{count}）",
+    "logNone": "目前沒有記錄。",
+    "logClear": "清除記錄",
+    "logClearAsk": "清除呼叫記錄？",
+    "logClearText": "記錄將被刪除，無法復原。",
+    "outcome": {
+      "done": "已完成",
+      "error": "工具傳回錯誤",
+      "failed": "失敗",
+      "declined": "已拒絕",
+      "unanswered": "未確認",
+      "never": "已禁止",
+      "changed": "工具已變更，未呼叫",
+      "start_once": "允許啟動（本次）",
+      "start_always": "允許啟動（一律）",
+      "start_no": "拒絕啟動",
+      "refused": "審查已攔截",
+      "review_down": "審查未回應，未呼叫"
+    },
+    "how": {
+      "always": "一律允許",
+      "once": "本次允許",
+      "chat": "本次對話內允許",
+      "this_chat": "本次對話內已允許",
+      "review": "審查通過"
+    },
+    "importOpen": "從其他應用程式匯入",
+    "importTitle": "其他應用程式中的連接器",
+    "importHelp": "下列連接器來自本機 Claude、Cursor、VS Code 與 Cherry Studio 的設定。匯入時會複製一份至 Mibo，原設定保持不變；其中的值儲存在系統憑證庫中。",
+    "importLooking": "正在尋找",
+    "importNone": "未在 Claude、Cursor、VS Code 或 Cherry Studio 的設定中發現連接器。",
+    "importGo_zero": "匯入所選項目",
+    "importGo_other": "匯入所選項目（{count}）",
+    "importing": "正在匯入",
+    "importClose": "關閉",
+    "importHave": "已新增",
+    "importTaken": "已有同名連接器，匯入後將另行命名",
+    "importOff": "在原應用程式中已停用，匯入後維持停用",
+    "importValues_other": "含 {count} 個已儲存的值",
+    "importProblems": {
+      "unreadable": "無法讀取此設定檔",
+      "variables": "使用了原應用程式特有的變數，無法匯入",
+      "tools_bad_snippet": "無法辨識設定",
+      "tools_bad_url": "位址無效",
+      "tools_bad_name": "名稱無效"
+    },
+    "search": "搜尋連接器名稱或用途",
+    "allCategories": "全部",
+    "shippedLine_other": "精選 {count} 個連接器",
+    "noMatch": "精選連接器中沒有與「{q}」相符的項目。",
+    "noMatchCategory": "此分類中目前沒有連接器。",
+    "clear": "清除搜尋",
+    "registryTitle": "官方 MCP 目錄",
+    "registryNote": "下列項目來自官方 MCP 目錄，依名稱比對，未經 Mibo 篩選。安裝前請確認發布者。",
+    "registryLoading": "正在搜尋官方 MCP 目錄",
+    "registryNone": "官方 MCP 目錄中沒有名稱含「{q}」的項目。",
+    "badgeRemote": "遠端",
+    "badgeLocal": "本機程式",
+    "badgeSignin": "需要登入",
+    "badgeKey": "需要金鑰",
+    "badgeSync": "同步",
+    "install": "安裝",
+    "installing": "正在安裝",
+    "installed": "已安裝",
+    "installedDone": "已新增「{name}」，狀態顯示於下方。",
+    "back": "全部連接器",
+    "way": "安裝方式",
+    "ways": {
+      "remote": "遠端服務",
+      "npm": "在本機執行（Node.js）",
+      "pypi": "在本機執行（Python）"
+    },
+    "runs": "執行內容",
+    "needs": "需要",
+    "needsSignin": "安裝後在瀏覽器中登入服務提供者的帳戶",
+    "needsNode": "Node.js；本機未安裝時，可於安裝後直接下載",
+    "needsUv": "uv（用於執行 Python 程式）；本機未安裝時，可於安裝後直接下載",
+    "needsKey": "填寫下方的金鑰",
+    "needsNothing": "無須其他準備",
+    "source": "來源",
+    "licence": "授權",
+    "localNote": "此為在本機執行的程式。首次啟動前，Mibo 會請你確認確切的命令。",
+    "remoteNote": "此為由服務提供者執行的遠端服務，工具的參數與結果經由服務提供者傳遞。",
+    "form": "需要填寫的資訊",
+    "required": "必填",
+    "optional": "選填",
+    "getKey": "取得金鑰",
+    "secretSaved": "金鑰儲存在系統憑證庫中，不會顯示，也不會傳送給模型。",
+    "syncTitle": "同步魔搭託管服務",
+    "syncText": "填寫魔搭 ModelScope 的存取權杖後，Mibo 會新增你在魔搭 MCP 廣場上開通的全部託管服務。再次同步可加入之後開通的服務。",
+    "syncToken": "存取權杖",
+    "syncSaved": "存取權杖已儲存，可留空直接同步。",
+    "syncGo": "同步",
+    "syncing": "正在同步",
+    "synced_other": "已同步 {count} 個託管服務。",
+    "syncNone": "魔搭中尚未開通託管服務。請先在魔搭 MCP 廣場開通，再回到此處同步。",
+    "errors": {
+      "tools_bad_snippet": "無法辨識此設定。請貼上包含 command 或 url 的 JSON、以 https:// 開頭的位址，或啟動命令。",
+      "tools_bad_name": "名稱只能包含字母、數字、句點、連字號與底線，最多 40 個字元。",
+      "tools_bad_url": "位址必須以 http:// 或 https:// 開頭，且不得包含使用者名稱或密碼。",
+      "tools_name_taken": "已有同名的連接器。",
+      "tools_too_many": "連接器數量已達上限。",
+      "tools_unknown_server": "此連接器已不存在。",
+      "tools_unknown_tool": "此工具已不存在。",
+      "tools_write_failed": "無法寫入設定檔。",
+      "tools_file_damaged": "主資料夾中的 mcp.json 無法讀取。請修正或刪除此檔案。",
+      "tools_required": "請填寫所有必填欄位。",
+      "market_gone": "目錄中已無此連接器。",
+      "market_search_failed": "無法搜尋官方 MCP 目錄，請檢查網路後重試。",
+      "market_sync_failed": "無法同步。請檢查存取權杖與網路後重試。",
+      "file_too_large": "檔案過大。"
+    },
+    "fieldNeed": "{name}（{need}）",
+    "sentenceSep": ""
+  },
   "sites": {
     "title": "已登入的網站",
     "about": "在 Mibo 的瀏覽器中登入網站後，角色即可讀取你在該網站上的內容；傳送、發布等操作仍需每次確認。",
@@ -2048,6 +2286,34 @@
     "noWindow": "登入和登出僅能在 Mibo 自身的視窗中進行。",
     "failed": "操作失敗，請稍後再試。",
     "unavailable": "無法列出網站，請稍後再試。"
+  },
+  "signin": {
+    "col": {
+      "wait": "等待登入 {host}",
+      "check": "等待完成 {host} 的驗證",
+      "done": "已登入 {host}",
+      "skip": "未登入，繼續操作",
+      "press": "按下網站的「{button}」按鈕",
+      "open": "開啟 {host}",
+      "task": "登入 {name}",
+      "read": "已登入，繼續讀取。",
+      "signed": "已登入 {name}，可以關閉此網頁。",
+      "sayAccount": "{host} 需要登入帳號後才能查看。",
+      "sayCheck": "{host} 需要完成人機驗證後才能造訪。",
+      "go": "前往登入",
+      "pass": "略過此網站",
+      "passed": "已略過 {host}",
+      "walledAccount": "{host} 需要登入後才能查看此推薦，在該網站登入前不再推薦其同類內容；可在瀏覽器中登入，也可查看其他推薦。",
+      "walledCheck": "{host} 要求完成人機驗證後才能查看此推薦，在該網站登入前不再推薦其同類內容；可在瀏覽器中登入，也可查看其他推薦。"
+    },
+    "page": {
+      "titleOk": "已透過 OpenRouter 登入",
+      "ok": "Mibo 已將金鑰儲存在本機，角色已可使用。可關閉此分頁，返回 Mibo。",
+      "titleFailed": "登入未完成",
+      "close": "可關閉此分頁。Mibo 中會顯示相同的說明，並可重新嘗試。",
+      "verify": "OpenRouter 已建立金鑰，但未通過 Mibo 儲存前的驗證。"
+    },
+    "exampleAsk": "查看 {site} 上我的新訊息"
   },
   "toolcard": {
     "waiting": "等待確認",
@@ -2259,5 +2525,705 @@
     "refused": "你的規則不允許此操作。",
     "asked": "依照你的規則，執行此程式前每次均需確認。",
     "never": "你的規則不允許「{what}」"
+  },
+  "loop": {
+    "stoppedDone": "已依你的要求停止，以下為已完成的操作。"
+  },
+  "skillscan": {
+    "fromSkill": "此命令來自技能「{name}」",
+    "errors": {
+      "market_check_unavailable": "模型服務未能完成對其說明的安全檢查，未安裝任何內容。請稍後重試。"
+    },
+    "notes": {
+      "prose_not_reviewed": "其說明將在安裝時由你的模型檢查。"
+    }
+  },
+  "lines": {
+    "subjects": {
+      "tech": "科技",
+      "gadgets": "數位產品",
+      "internet": "網路",
+      "security": "網路安全",
+      "ai": "AI",
+      "programming": "程式設計",
+      "science": "科學",
+      "space": "天文太空",
+      "physics": "物理化學數學",
+      "biology": "生物醫學",
+      "health": "健康",
+      "fitness": "健身",
+      "games": "遊戲",
+      "anime": "動畫",
+      "music": "音樂",
+      "film": "電影",
+      "books": "讀書",
+      "history": "歷史",
+      "philosophy": "思想",
+      "design": "設計",
+      "art": "藝術",
+      "architecture": "建築",
+      "photography": "攝影",
+      "fashion": "時尚",
+      "food": "美食",
+      "travel": "旅遊",
+      "outdoors": "戶外",
+      "finance": "財經",
+      "crypto": "加密貨幣",
+      "economy": "經濟",
+      "business": "商業",
+      "career": "職場",
+      "politics": "時政",
+      "military": "軍事",
+      "society": "社會",
+      "relationships": "情感",
+      "law": "法律案件",
+      "environment": "環境氣候",
+      "nature": "動物自然",
+      "pets": "寵物",
+      "sports": "運動",
+      "cars": "汽車",
+      "education": "教育",
+      "parenting": "育兒",
+      "humor": "幽默",
+      "celebrity": "明星八卦",
+      "diy": "居家手作"
+    },
+    "see": {
+      "switch": "開啟後，遇到只能依畫面操作的視窗時，{who}會直接把該視窗的截圖傳送給你的模型服務 {service}，不再逐次詢問；不擷取其他視窗或整個螢幕。關閉後，每次傳送前都會在對話中詢問。",
+      "ask": "「{window}」只能依畫面操作，是否將此視窗的截圖傳送給模型服務 {service}？本次任務中將由{who}根據畫面點擊、拖曳和輸入；傳送內容前由自動審查核對你的原話，未通過時請你確認。",
+      "look": "「{window}」只能依畫面操作，是否將此視窗的截圖傳送給模型服務 {service}？截圖僅用於讓{who}查看並告訴你如何操作，不會點擊或輸入。",
+      "lease": "{who}無法辨識「{window}」中按鈕的用途：該視窗未提供按鈕名稱。是否允許{who}在本次任務中根據畫面點擊和拖曳？傳送內容前由自動審查核對你的原話，未通過時請你確認。",
+      "key": "{who}將在「{window}」中按 {key}。此操作基於畫面辨識，無法確定是否會傳送內容。",
+      "noPictures": "「{window}」只能依畫面操作，而目前的模型無法讀取圖片，已交由你操作。如需{who}操作這類視窗，請在「設定 › 模型」中選用支援圖片辨識的模型。"
+    },
+    "webWhy": {
+      "covered": "被其他內容遮擋，未點擊。",
+      "hidden": "目前不可見，未點擊。",
+      "disabled": "目前不可用，未點擊。",
+      "other": "與網頁上的名稱不符，未執行。",
+      "picker": "該欄位未接受輸入的內容。",
+      "changed": "網頁內容在確認後發生變化，未執行。",
+      "gone": "已不在網頁上，未執行。",
+      "back": "沒有可返回的上一頁。"
+    },
+    "web": {
+      "click": "點擊「{name}」",
+      "type": "在「{name}」輸入「{text}」",
+      "press": "按 {key}",
+      "hover": "將指標移到「{name}」",
+      "down": "向下捲動",
+      "up": "向上捲動",
+      "in": "（在「{name}」中）",
+      "until": "，直到出現「{text}」",
+      "navigate": "開啟 {host}",
+      "back": "返回上一頁",
+      "wait": "等待頁面載入",
+      "find": "在頁面上尋找「{text}」",
+      "box": "輸入框",
+      "point": "畫面上的某個位置",
+      "times": "（{n} 次）",
+      "held": "網頁將傳送剛才輸入的內容",
+      "chose": "網頁將儲存剛才的選擇",
+      "leave": "網頁提示：離開此網頁後，未儲存的內容可能會遺失。",
+      "double": "按兩下「{name}」",
+      "right": "以右鍵點擊「{name}」",
+      "drag": "將「{name}」拖曳到「{to}」",
+      "shows": "等待「{text}」出現",
+      "gone": "等待「{text}」消失",
+      "read": "讀取網頁內容：{text}",
+      "more": "載入更多網頁內容：{text}",
+      "select": "選取「{name}」中的文字{text}"
+    },
+    "pagejudge": {
+      "account": "{site} 需要登入後才能檢視此頁面。",
+      "check": "{site} 需要完成驗證後才能存取。",
+      "box": "{site} 顯示了登入提示，關閉後可繼續閱讀。"
+    },
+    "notice": "等待在聊天中確認：{what}"
+  },
+  "panels": {
+    "listJoin": "、",
+    "lookup": {
+      "kept": "已查看「{w}」：閱讀 {pages}，帶回 {items}。",
+      "none": "已查看「{w}」：閱讀 {pages}，未找到值得帶回的內容{why}。可更換關鍵詞後重試。",
+      "unread": "已查看「{w}」：未能讀取相關網頁{why}。可更換關鍵詞後重試。",
+      "pages_other": "{count} 個網頁",
+      "items_other": "{count} 則內容",
+      "web": "網頁搜尋",
+      "missed": "{places}{why}",
+      "whySep": "；",
+      "whyList": "（{list}）",
+      "why": {
+        "sign_in": "需要登入",
+        "verification": "需要真人驗證",
+        "paywall": "需要付費訂閱",
+        "robots": "不允許程式存取",
+        "none": "沒有相關結果",
+        "other": "無法開啟"
+      }
+    },
+    "schedule": {
+      "quoted": "「{title}」",
+      "lines": {
+        "failed": "排程任務「{title}」兩次執行均未完成。",
+        "acted": "排程任務「{title}」未能完成。執行中已進行操作，因此未再次執行。",
+        "limit": "本月用量已達到設定的上限，需要模型的排程任務暫停執行，下個月或調高上限後恢復。",
+        "held": "排程任務檔案中的{titles}無法讀取或間隔短於 {minutes} 分鐘，已暫停，可在對話中修改。",
+        "unreadable": "排程任務檔案無法讀取，已另存為 schedule.unreadable.json，任務清單從空白開始。"
+      },
+      "rhythm": {
+        "once": "僅一次 · {when}",
+        "hourly": "每小時",
+        "everyHours_other": "每 {count} 小時",
+        "everyMinutes_other": "每 {count} 分鐘",
+        "daily": "每天 {clock}",
+        "weekdays": "每個工作日 {clock}",
+        "weekly": "每週{days} {clock}",
+        "monthlyLast": "每月最後一天 {clock}",
+        "monthlyDay": "每月 {day} 日 {clock}",
+        "everyDays_other": "每 {count} 天 {clock}",
+        "everyWeeks_other": "每 {count} 週的週{days} {clock}",
+        "yearly": "每年 {month}月{day}日 {clock}",
+        "custom": "自訂週期 {clock}（{rule}）"
+      },
+      "day": {
+        "mon": "一",
+        "tue": "二",
+        "wed": "三",
+        "thu": "四",
+        "fri": "五",
+        "sat": "六",
+        "sun": "日"
+      },
+      "month": {
+        "jan": "1",
+        "feb": "2",
+        "mar": "3",
+        "apr": "4",
+        "may": "5",
+        "jun": "6",
+        "jul": "7",
+        "aug": "8",
+        "sep": "9",
+        "oct": "10",
+        "nov": "11",
+        "dec": "12"
+      },
+      "when": "{month}月{day}日週{weekday} {clock}",
+      "whenYear": "{year}年{month}月{day}日週{weekday} {clock}"
+    },
+    "turnOn": {
+      "features": {
+        "computer": "檔案與命令",
+        "programs": "電腦上的程式"
+      },
+      "title": "開啟「{name}」？",
+      "line": "開啟後，僅在你於對話中提出要求時，{who}才會查看或操作電腦上的程式。傳送、發佈等操作由自動審查核對你的原話後執行；刪除、付款和變更帳號每次都需要你確認，可隨時按 Esc 停止。始終不操作密碼管理器、終端機、系統設定和付款程式。",
+      "waiting": "等待你確認是否開啟",
+      "on": "已開啟「{name}」",
+      "off": "未開啟「{name}」"
+    }
+  },
+  "licences": {
+    "thirdParty": "第三方軟體聲明",
+    "thirdPartyFailed": "無法讀取第三方軟體聲明。請收合此區段後重新展開。",
+    "vrm": {
+      "commercialUsage": {
+        "personalNonProfit": "商業使用：不允許。僅限個人以非營利目的使用此模型。",
+        "personalProfit": "商業使用：僅允許個人使用，組織不得使用此模型。",
+        "corporation": "商業使用：個人與組織均可使用。"
+      },
+      "commercialUssageName": {
+        "Disallow": "商業使用：不允許。",
+        "Allow": "商業使用：允許。"
+      },
+      "modification": {
+        "prohibited": "修改：不允許。",
+        "allowModification": "修改：允許；修改後的模型不得再散布。",
+        "allowModificationRedistribution": "修改：允許，修改後的模型可以再散布。"
+      },
+      "creditNotation": {
+        "unnecessary": "署名：不要求。"
+      }
+    }
+  },
+  "desk": {
+    "do": {
+      "invoke": "按下「{t}」",
+      "click": "點選「{t}」",
+      "press": "按下「{t}」",
+      "toggle": "切換「{t}」",
+      "check": "勾選「{t}」",
+      "uncheck": "取消勾選「{t}」",
+      "select": "選取「{t}」",
+      "expand": "展開「{t}」",
+      "collapse": "收合「{t}」",
+      "set": "在「{t}」中寫入{n}",
+      "type": "在「{t}」中輸入{n}",
+      "append": "在「{t}」末尾新增{n}",
+      "scroll": "捲動{t}",
+      "key": "按下 {k}",
+      "focus": "將焦點移至「{t}」",
+      "wait": "等候視窗回應",
+      "look": "檢視視窗",
+      "menu": "開啟「{t}」的右鍵選單",
+      "double": "按兩下「{t}」",
+      "paste": "在「{t}」中貼上{n}",
+      "switch": "切換至「{t}」"
+    },
+    "status": {
+      "declined": "（已拒絕，未執行）",
+      "refused": "（不允許，未執行）",
+      "failed": "（未成功）",
+      "stopped": "（已停止）",
+      "paused": "（已暫停）",
+      "handover": "（已交由你操作）",
+      "outside": "（經你在聊天中確認，僅執行一次）",
+      "skipped": "（未執行）"
+    },
+    "withStatus": "{step}{status}",
+    "count": {
+      "lines_other": "{count} 行",
+      "chars_other": "{count} 個字"
+    },
+    "caret": "目前位置",
+    "up": "向上",
+    "down": "向下",
+    "option": "{line}：{option}",
+    "what": "在 {program} 中操作",
+    "never": {
+      "terminals": "終端機和命令列：不代為輸入命令",
+      "system": "系統和安全性設定、登錄檔、工作管理員、系統管理員提示",
+      "passwords": "密碼管理員和要求輸入密碼的對話方塊",
+      "installers": "安裝程式、解除安裝和應用程式商店",
+      "money": "銀行、支付、證券和錢包程式",
+      "agents": "其他 AI 代理程式和本應用程式的權限頁面",
+      "listed": "此程式在永不操作的清單上",
+      "onList": "在永不操作的清單上"
+    },
+    "strip": {
+      "stop": "停止 (Esc)",
+      "take": "由我接手",
+      "go": "繼續",
+      "working": "正在操作此視窗，請暫勿使用",
+      "paused": "已暫停：你正在使用此視窗",
+      "busy": "已暫停：你正在使用電腦",
+      "line": "{who} · {program}　{state}　{doing}"
+    },
+    "snipHint": "拖曳以選取區域，或按一下以選取視窗 · Esc 取消"
+  },
+  "connectors": {
+    "startReach": "此程式在本機以你的權限執行，能夠存取的內容與你相同。",
+    "hostForms": "{ascii}（顯示為 {unicode}）",
+    "signin": {
+      "title_ok": "已登入",
+      "ok": "Mibo 已連線至此伺服器，登入資訊儲存在本機的系統認證存放區中。可關閉此分頁，返回 Mibo。",
+      "title_failed": "登入未完成",
+      "denied": "未在服務方頁面上核准存取。",
+      "link_invalid": "此登入連結無效或已使用過。請在 Mibo 中重新登入。",
+      "failed": "服務方未完成授權。Mibo 中會顯示原因，並可重新登入。"
+    }
+  },
+  "review": {
+    "said": {
+      "away": "你目前不在應用程式前，操作已暫緩。",
+      "kind": "此類操作一律須由你確認：{kind}。",
+      "stale": "未找到與此操作相符的近期指示，需要你確認。",
+      "cap": "今日自動放行次數已達上限，後續操作將逐次詢問。",
+      "secret": "內容疑似包含密碼、驗證碼、金鑰或卡號，已拒絕傳送。",
+      "private": "內容包含你未提及的連結、號碼、電子郵件或 @ 對象，需要你確認。",
+      "kept": "內容包含應用程式保存的你的個人資訊，需要你確認。",
+      "hidden": "內容包含不可見字元或形近字母，需要你確認。",
+      "field": "表單包含密碼、付款或驗證碼欄位，已拒絕提交。",
+      "blocked": "該命令涉及{what}，已拒絕執行。",
+      "person": "該命令涉及{what}，需要你確認。",
+      "effects": "此操作將刪除或覆寫檔案，需要你確認。",
+      "startup": "此操作將變更開機啟動項目或命令列設定，需要你確認。",
+      "failed": "審查未傳回結果，需要你確認。",
+      "unclear": "審查結果無法解析，需要你確認。",
+      "outside": "本次任務讀取過網頁或其他外部內容，此操作的去向未出現在你的訊息中，需要你確認。",
+      "local": "本次任務讀取過本機檔案或視窗內容，此操作的去向未出現在你的訊息中，需要你確認。"
+    },
+    "kinds": {
+      "order": "付款或購買",
+      "delete": "無法復原的刪除",
+      "account": "變更帳號",
+      "bind": "具有約束力的提交",
+      "grant": "授權或提交個人資訊",
+      "install": "安裝",
+      "setting": "變更設定",
+      "system": "本機上無法復原的操作",
+      "open": "開啟檔案",
+      "unsorted": "未能歸類的操作"
+    },
+    "what": {
+      "elevation": "管理員權限",
+      "security": "安全性設定",
+      "system": "系統設定",
+      "credentials": "密碼或金鑰",
+      "encoded": "隱藏或編碼的命令",
+      "download_run": "下載後執行",
+      "install": "安裝",
+      "delete": "刪除或覆寫",
+      "network": "向網路傳送資料"
+    },
+    "lines": {
+      "go": "審查通過：{reason}",
+      "ask": "審查要求確認：{reason}",
+      "refuse": "審查已攔截：{reason}"
+    }
+  },
+  "steps": {
+    "folders": {
+      "downloads": "下載",
+      "documents": "文件",
+      "desktop": "桌面",
+      "pictures": "圖片",
+      "music": "音樂",
+      "videos": "影片"
+    },
+    "scratch": "暫存區",
+    "quote": "「{text}」",
+    "allFiles": "所有 {ext} 檔案",
+    "theFiles": "這些檔案",
+    "listSep": "、",
+    "partSep": "，",
+    "lineSep": "；",
+    "andMore_other": "{items}及其他 {count} 項",
+    "acts": {
+      "list": {
+        "ing": "列出{places}中的檔案",
+        "ed": "列出{places}中的檔案"
+      },
+      "look": {
+        "ing": "查看{places}",
+        "ed": "查看{places}"
+      },
+      "read": {
+        "ing": "讀取{places}",
+        "ed": "讀取{places}"
+      },
+      "search": {
+        "ing": "在{places}中搜尋文字",
+        "ed": "在{places}中搜尋文字"
+      },
+      "disk": {
+        "ing": "查看磁碟空間",
+        "ed": "查看磁碟空間"
+      },
+      "info": {
+        "ing": "查看本機資訊",
+        "ed": "查看本機資訊"
+      },
+      "apps": {
+        "ing": "查看程式",
+        "ed": "查看程式"
+      },
+      "mkdir": {
+        "ing": "新增資料夾{places}",
+        "ed": "新增資料夾{places}"
+      },
+      "newfile": {
+        "ing": "新增檔案{places}",
+        "ed": "新增檔案{places}"
+      },
+      "copy": {
+        "ing": "將{places}複製到{dest}",
+        "ed": "將{places}複製到{dest}"
+      },
+      "move": {
+        "ing": "將{places}移至{dest}",
+        "ed": "將{places}移至{dest}"
+      },
+      "rename": {
+        "ing": "將{places}重新命名為{dest}",
+        "ed": "將{places}重新命名為{dest}"
+      },
+      "delete": {
+        "ing": "將{places}移至資源回收筒",
+        "ed": "將{places}移至資源回收筒"
+      },
+      "empty": {
+        "ing": "清空{places}的內容",
+        "ed": "清空{places}的內容"
+      },
+      "write": {
+        "ing": "寫入{places}",
+        "ed": "寫入{places}"
+      },
+      "append": {
+        "ing": "在{places}末尾新增內容",
+        "ed": "在{places}末尾新增內容"
+      },
+      "attr": {
+        "ing": "變更{places}的屬性",
+        "ed": "變更{places}的屬性"
+      },
+      "zip": {
+        "ing": "將{places}壓縮至{dest}",
+        "ed": "將{places}壓縮至{dest}"
+      },
+      "unzip": {
+        "ing": "將{places}解壓縮至{dest}",
+        "ed": "將{places}解壓縮至{dest}"
+      },
+      "open": {
+        "ing": "開啟{places}",
+        "ed": "開啟{places}"
+      },
+      "net": {
+        "ing": "連線至 {name}",
+        "ed": "連線至 {name}"
+      },
+      "browse": {
+        "ing": "在瀏覽器中開啟 {name}",
+        "ed": "在瀏覽器中開啟 {name}"
+      },
+      "install": {
+        "ing": "安裝或解除安裝軟體",
+        "ed": "安裝或解除安裝軟體"
+      },
+      "program": {
+        "ing": "執行程式 {name}",
+        "ed": "執行程式 {name}"
+      },
+      "inline": {
+        "ing": "執行命令中寫出的程式碼",
+        "ed": "執行命令中寫出的程式碼"
+      },
+      "script": {
+        "ing": "執行指令碼 {name}",
+        "ed": "執行指令碼 {name}"
+      },
+      "written": {
+        "ing": "執行本次寫入的指令碼 {name}",
+        "ed": "執行本次寫入的指令碼 {name}"
+      },
+      "code": {
+        "ing": "由程式碼連線至 {name}",
+        "ed": "由程式碼連線至 {name}"
+      },
+      "env": {
+        "ing": "設定環境變數 {name}",
+        "ed": "設定環境變數 {name}"
+      },
+      "stop": {
+        "ing": "關閉程式",
+        "ed": "關閉程式"
+      },
+      "clipboard": {
+        "ing": "讀取剪貼簿",
+        "ed": "讀取剪貼簿"
+      },
+      "setting": {
+        "ing": "變更 Windows 設定",
+        "ed": "變更 Windows 設定"
+      },
+      "share": {
+        "ing": "存取網路共用資料夾 {name}",
+        "ed": "存取網路共用資料夾 {name}"
+      }
+    },
+    "computedAddress": "執行時才確定的位址",
+    "network": "網路",
+    "doing": "正在{what}",
+    "then": "{first}，再{next}",
+    "thenCase": "same",
+    "thenMore": "{what}等",
+    "running": "正在執行一條命令",
+    "ran": "已執行一條命令",
+    "unknown": "執行一條無法預先確定作用的命令",
+    "unreadable": {
+      "ing": "執行無法預先解析的操作",
+      "ed": "執行無法預先解析的操作"
+    },
+    "bytes_other": "{count} 位元組",
+    "units": {
+      "decimal": ".",
+      "kb": "{n} KB",
+      "mb": "{n} MB",
+      "gb": "{n} GB"
+    },
+    "card": {
+      "namesMore": "{names} 等",
+      "binMany_other": "將 {items} 項移至資源回收筒（共 {count} 個檔案，{size}）：{names}",
+      "binManyLeast_other": "將 {items} 項移至資源回收筒（至少 {count} 個檔案，{size}）：{names}",
+      "binEmptyFolder": "將空資料夾{name}移至資源回收筒",
+      "binFolder_other": "將資料夾{name}移至資源回收筒，連同其中 {count} 個檔案（共 {size}）：{names}",
+      "binFolderLeast_other": "將資料夾{name}移至資源回收筒，連同其中至少 {count} 個檔案（至少 {size}）：{names}",
+      "binItem": "將{name}移至資源回收筒（{size}）",
+      "links_other": "其中包含 {count} 個捷徑連結，僅刪除連結本身",
+      "filtered": "僅刪除其中符合篩選條件的項目",
+      "replaces": "覆寫現有檔案：{names}",
+      "binUnlisted": "將{places}移至資源回收筒（無法預先列出具體檔案）",
+      "replacesOne": "覆寫現有檔案：{places}",
+      "clipboard": "讀取剪貼簿內容",
+      "outsideWrite": "寫入授權資料夾以外的位置：{where}",
+      "outsideRead": "讀取授權資料夾以外的位置：{where}",
+      "moveOut": "將檔案移出授權資料夾，移至{name}",
+      "browse": "在瀏覽器中開啟 {host}",
+      "codeNet": "程式碼會連線至網路（{host}），同意後才可連網執行",
+      "sends": "透過網路向 {host} 傳送資料",
+      "fetches": "連線至網路，從 {host} 取得內容，不傳送你的檔案",
+      "savedAs": "{line}，儲存為{places}",
+      "install": "安裝或解除安裝軟體：{name}",
+      "runsLater": "寫入之後會自行執行或被程式載入的位置：{places}",
+      "system": "變更系統：{name}",
+      "pointsTo": "指向：{aims}",
+      "newRunnable": "新增可執行的檔案：{name}",
+      "inline": "執行命令列中寫出的程式碼：{name}",
+      "projectFile": "寫入專案工具會執行的檔案：{name}",
+      "written": "執行本次工作中寫入的指令碼：{name}",
+      "env": "設定讓程式執行其指定程式碼的環境變數：{name}",
+      "stop": "關閉正在執行的程式：{name}",
+      "script": "執行指令碼：{name}（無法預先確定其操作）",
+      "program": "執行程式：{name}（無法預先確定其操作）",
+      "setting": "變更 Windows 設定：{name}",
+      "unresolved": "此命令在執行時才確定處理哪些檔案，無法預先列出",
+      "pieces": "程式碼由片段拼出要讀取或執行的內容，無法預先看清",
+      "readOutside": "此對話已讀取網頁、訊息或外部檔案，此步驟可能受其內容影響",
+      "gitCode": "變更 Git 會執行程式的設定：{name}",
+      "started": "程式碼會啟動執行時才確定的程式",
+      "unparsed": "程式碼無法解析，無法預先看清其操作",
+      "fromOutside": "此命令的內容來自本次讀取的網頁、訊息或檔案，並非你的訊息",
+      "unknown": "Mibo 無法預先確定此命令的全部作用。可請 Mibo 改用作用明確的做法。",
+      "undoFilesOnly": "復原僅能還原檔案，此命令的其他作用無法復原"
+    },
+    "refused": {
+      "elevate": "需要系統管理員權限",
+      "system": "會變更系統或安全性設定",
+      "secrets": "會讀取密碼、金鑰、瀏覽器資料或其他程式的私密資料",
+      "app": "涉及 Mibo 的設定和模型金鑰",
+      "hidden": "隱藏了真實用途",
+      "shutdown": "會關機、重新啟動或登出",
+      "downloaded": "會執行從網路下載的程式或指令碼"
+    },
+    "refusedPart": {
+      "elevate": "以系統管理員身分執行",
+      "system": "變更系統或安全性設定",
+      "secrets": "讀取私密資料",
+      "app": "存取 Mibo 的設定和模型金鑰",
+      "hidden": "執行隱藏真實用途的命令",
+      "shutdown": "關機、重新啟動或登出",
+      "downloaded": "執行從網路下載的程式或指令碼"
+    },
+    "refusedSentence": "此操作{why}，Mibo 從不執行。",
+    "refusedJoin": "，並且",
+    "refusedOutside": "超出允許的範圍",
+    "file": {
+      "here": "目前資料夾",
+      "read": {
+        "ing": "正在讀取{name}",
+        "ed": "讀取{name}"
+      },
+      "list": {
+        "ing": "正在列出{name}中的檔案",
+        "ed": "列出{name}中的檔案"
+      },
+      "search": {
+        "ing": "正在{name}中搜尋{text}",
+        "ed": "在{name}中搜尋{text}"
+      },
+      "write": {
+        "ing": "正在寫入{name}",
+        "ed": "寫入{name}"
+      },
+      "make": {
+        "ing": "正在產生{name}",
+        "ed": "產生{name}"
+      },
+      "edit": {
+        "ing": "正在修改{name}",
+        "ed": "修改{name}"
+      },
+      "open": {
+        "ing": "正在開啟{name}",
+        "ed": "開啟{name}"
+      },
+      "move": {
+        "ing_other": "正在移動 {count} 項",
+        "ed_other": "移動 {count} 項"
+      },
+      "copy": {
+        "ing_other": "正在複製 {count} 項",
+        "ed_other": "複製 {count} 項"
+      },
+      "delete": {
+        "ing_other": "正在將 {count} 項移至資源回收筒",
+        "ed_other": "將 {count} 項移至資源回收筒"
+      },
+      "other": {
+        "ing": "正在處理檔案",
+        "ed": "處理檔案"
+      }
+    },
+    "renamed": "將{old}重新命名為{new}",
+    "movedTo_other": "移動 {count} 項至{places}",
+    "copiedTo_other": "複製 {count} 項至{places}",
+    "folderCard": {
+      "turnOn": "允許 Mibo 透過命令和檔案工具操作本機？",
+      "write": "允許 Mibo 在{name}中新增和整理檔案？",
+      "read": "允許 Mibo 讀取{name}中的檔案？",
+      "note": "刪除檔案、付款和變更帳戶時仍將另行確認。可隨時在 {settings} › {page} 中變更。",
+      "mode": "此操作將同時把「{setting}」設為「{value}」。"
+    },
+    "readOnly": "目前為唯讀模式，未進行任何變更",
+    "cardEdit": "修改{name}的內容",
+    "cardReplace": "以新內容取代{name}",
+    "cardBin": "將{name}移至資源回收筒",
+    "cardBinMany_other": "將 {count} 項移至資源回收筒",
+    "cardDeleteOne": "是否要永久刪除{name}？",
+    "cardDeleteMany_other": "是否要永久刪除這 {count} 項？",
+    "moreNotShown_other": "另有 {count} 項未列出",
+    "deleteOutcome": "{moved} 項已移至資源回收筒，{gone} 項已永久刪除，{left} 項未刪除",
+    "never": {
+      "admin": "以系統管理員身分執行任何程式或命令",
+      "security": "變更安全性設定、防火牆、防毒軟體或指令碼執行原則",
+      "system": "變更系統服務、排定的工作、開機啟動項目、登錄檔、開機或磁碟設定",
+      "secrets": "讀取儲存的密碼、瀏覽器資料、金鑰檔案、其他程式的資料，以及 Mibo 的模型金鑰和權限",
+      "hidden": "經過隱藏或編碼的命令，以及下載後執行的命令",
+      "power": "關機、重新啟動或登出"
+    }
+  },
+  "memory": {
+    "forgottenMark": "（已忘記）"
+  },
+  "browser": {
+    "steps": {
+      "wait": "等待確認：{act}",
+      "yes": "已確認：{act}",
+      "no": "已拒絕：{act}",
+      "none": "確認逾時：{act}",
+      "unfinished": "已於此步驟停止"
+    },
+    "acts": {
+      "outward": "按下「{button}」",
+      "outwardTo": "按下「{button}」",
+      "order": "下單",
+      "orderTo": "下單：{to}",
+      "delete": "刪除",
+      "deleteTo": "刪除：{to}",
+      "account": "變更帳戶設定",
+      "accountTo": "變更帳戶設定：{to}",
+      "grant": "授權存取或提供個人資料",
+      "grantTo": "授權給 {to}",
+      "bind": "簽署或提交正式申請",
+      "bindTo": "簽署或提交：{to}",
+      "submit": "提交表單",
+      "submitTo": "提交「{to}」",
+      "upload": "上傳檔案",
+      "uploadTo": "上傳「{to}」",
+      "download": "下載檔案",
+      "downloadTo": "下載「{to}」",
+      "dialog": "確認網頁的詢問",
+      "dialogTo": "確認網頁的詢問",
+      "leave": "前往其他網站",
+      "leaveTo": "前往 {to}",
+      "press": "按下「{button}」",
+      "pressTo": "按下「{button}」",
+      "withAmount": "{act}（{amount}）"
+    },
+    "field": "{name}：{value}",
+    "quoted": "「{text}」"
   }
 }

@@ -62,7 +62,8 @@ TOOL = {"type": "function", "function": {
                     "they ask you to; chats: from their chats too if they want, asked first."),
     "parameters": {"type": "object", "properties": {
         "action": {"type": "string", "enum": ["read", "add", "change", "end", "forget"]},
-        "words": {"type": "string", "description": "add, change: the fact in their language. forget: a few of its "
+        "words": {"type": "string", "description": "add, change: the fact in their language; like, dislike: the "
+                                                   "thing first. forget: a few of its "
                                                    "words as kept or said, \"*\" all, empty: their message now, not "
                                                    "to be kept"},
         "id": {"type": "string", "description": "the fact's id, or its kept words exactly"},
@@ -71,10 +72,10 @@ TOOL = {"type": "function", "function": {
         # Typed fields of the fact, as LangMem's profile schemas have (person.SOURCE_CLASSES, person.NAME_SLOTS).
         "slot": {"type": "string", "enum": ["name", "call_me"]},
         "name": {"type": "string", "description": "the name alone"},
-        "day": {"type": "string", "description": "YYYY-MM-DD it names, from today; one ahead is a plan"},
+        "day": {"type": "string", "description": "YYYY-MM-DD it names, from today; ahead: a plan; like for now: last "
+                                                 "day"},
         "source_class": {"type": "string", "enum": list(person.SOURCE_CLASSES),
-                         "description": "add, dislike: a kind of source, not a subject (platforms: Bilibili, YouTube "
-                                        "and the like)"},
+                         "description": "dislike: kind of source, not a subject"},
         "quote": {"type": "string", "description": "add, change, end: their words, as typed"},
         "chats": {"type": "boolean"}},
         "required": ["action"]}}}
@@ -234,7 +235,10 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
         return f"(not kept now: {REFUSED['manner']})"
     day = _day(args.get("day"))
     said_on = datetime.fromtimestamp(float(line.get("t") or now), agent._prompt_tz()).date()
-    if action == "add" and day is not None and day > said_on:
+    if day is not None and day >= said_on and (row or op).get("kind") == "like":
+        # A like said for now: the day is its last (person.typed_fields), not a plan's.
+        op.update(until=day.isoformat())
+    elif action == "add" and day is not None and day > said_on:
         # A day ahead of the day they said it: a plan (consolidate._FoldAnswer.dated_plan).
         op.update(due=day.isoformat())
     elif day is not None:

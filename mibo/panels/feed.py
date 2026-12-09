@@ -97,9 +97,9 @@ SOURCE_HIDDEN = 12.0
 # At most this many things from one source in any this many in a row.
 SOURCE_CAP, PAGE_WINDOW = 3, 20
 
-# The topics offered on the first run and their (English, Chinese) names: subjects of subjects.py, each with the
-# finer subjects under it.
-SUGGESTED = {key: subjects.SUBJECTS[key][1] for key in subjects.OFFERED}
+# The topics offered on the first run, subjects of subjects.py each with the finer subjects under it, and their
+# (English, Chinese) names, the pair taste._topic_name reads.
+SUGGESTED = {key: (subjects.name(key, "en"), subjects.name(key, "zh")) for key in subjects.OFFERED}
 
 # ------------------------------------------------------------------ events --
 
@@ -245,13 +245,8 @@ def spread(rows: list, origin) -> list:
 
 # ------------------------------------------------------------------ topics --
 
-def _names(lang: str) -> int:
-    return 1 if str(lang).startswith("zh") else 0
-
-
 def suggested(lang: str) -> list[dict]:
-    zh = _names(lang)
-    return [{"key": key, "name": names[zh]} for key, names in SUGGESTED.items()]
+    return [{"key": key, "name": subjects.name(key, lang)} for key in SUGGESTED]
 
 
 def clean_topics(raw) -> list[str]:
@@ -720,7 +715,7 @@ def forget_said(runtime: Path, match: re.Pattern) -> int:
     events changed."""
     store = db.at(runtime)
     changed = []
-    named = {key for key, row in subjects.SUBJECTS.items() if any(match.search(n.casefold()) for n in (key, *row[1]))}
+    named = {key for key in subjects.SUBJECTS if any(match.search(n.casefold()) for n in (key, *subjects.names(key)))}
     with store.write() as conn:
         for event in _numbered(conn):
             extra = event[5]

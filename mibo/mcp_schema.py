@@ -13,6 +13,8 @@ import re
 
 from .textproc import _WEB_DESC_CLOSE, _WEB_DESC_OPEN, _clean_prompt_source, scrub_third_party_text
 
+#: A server tool's description and a parameter's, as offered up front. [own choice] for small windows, bound by the
+#: up-front tool budget (Claude Code: 4,096 characters up front).
 OFFER_DESCRIPTION_CHARS = 300
 PROPERTY_DESCRIPTION_CHARS = 150
 #: Characters of one result handed to the reply loop, which then holds it to its share of the window as it does any
@@ -222,7 +224,8 @@ def result_for_model(server: str, tool: str, text: str, is_error: bool, left_out
 
 # --------------------------------------------------------------- search --
 
-_WORD = re.compile(r"[A-Za-z]+|\d+|[一-鿿぀-ヿ가-힯]+")
+# Unicode blocks: CJK Unified Ideographs, Hiragana and Katakana, Hangul Syllables.
+_WORD = re.compile(r"[A-Za-z]+|\d+|[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+")
 
 
 def words_of(text: str) -> list[str]:

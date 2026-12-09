@@ -1,7 +1,7 @@
 """The person's MCP servers: the client on the official SDK (against a stand-in and an SDK server), mcp.json and
 its secrets, the cleaned environment, third-party words fenced, and the hub: a local program starts only once
 allowed, each call asks in the chat unless set to always or never or carried by a yes earlier in the turn, an
-allowed tool that changes asks again, and a server that dies is started again."""
+allowed tool that changes asks again, and a program that dies waits for the person's Retry."""
 from __future__ import annotations
 
 import asyncio
@@ -384,8 +384,9 @@ async def test_the_offer_names_the_servers_and_a_search_finds_the_few_tools_with
         await _stop(hub)
 
 
-async def test_a_server_that_dies_is_started_again(tmp: Path, monkeypatch) -> None:
-    monkeypatch.setattr(mcp_hub, "BACKOFF_S", (0.2, 1.0))
+async def test_a_local_program_that_stops_waits_as_failed_until_the_persons_retry(tmp: Path, monkeypatch) -> None:
+    # Claude Code marks a stdio server that stops as failed until its Reconnect; a pause would be this short.
+    monkeypatch.setattr(mcp_hub, "BACKOFF_S", 0.01)
     mcp_tools.write_servers(tmp, {"stand": {**STDIO}}, _env_writer(tmp))
     turn = _Turn(tmp)
     hub = mcp_hub.Hub(turn.workspace)
@@ -397,7 +398,11 @@ async def test_a_server_that_dies_is_started_again(tmp: Path, monkeypatch) -> No
         hub.grants.set_mode("stand", tool, mcp_tools.ALWAYS)
         async with turn:
             assert (await hub.call("stand", "die", {}, "c1"))["status"] == "failed"
-        await _state(hub, "stand", "failed", "starting", "connected")
+        await _state(hub, "stand", "failed")
+        await asyncio.sleep(1)
+        runner = hub.runners["stand"]
+        assert (runner.state, runner.retry_at) == ("failed", 0.0) and "dying on purpose" in runner.detail
+        hub.poke("stand")
         await _state(hub, "stand", "connected")
     finally:
         await _stop(hub)

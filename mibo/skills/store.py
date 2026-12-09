@@ -11,6 +11,7 @@ wrong and never offered to the model. Nothing in a skill's folder is run when it
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import json
@@ -27,6 +28,7 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
+from .. import i18n
 from ..storage import atomic_write_text
 
 SKILL_FILE = "SKILL.md"
@@ -47,8 +49,9 @@ _BROKEN = (zipfile.BadZipFile, NotImplementedError, EOFError, zlib.error)
 RECORDS = "skills.json"
 # How many turns used each skill (`used`), apart from the person's switches so a count never writes over one.
 USES = "skill-uses.json"
-# The line that names the skill for a command that runs a file in a skill's folder (shell/panel.py).
-FROM_SKILL = {"zh": "此命令来自技能「{name}」", "en": "This command comes from the skill “{name}”"}
+# The line that names the skill for a command that runs a file in a skill's folder (shell/panel.py), per interface
+# language, its {name} left to fill.
+FROM_SKILL = {code: i18n.t("skillscan.fromSkill", code) for code in i18n.CODES}
 # Built-in skills that are gone (taken into another one, or into the tools), and the ones made of several: a switch
 # stored for a gone one is carried over once (`_carried`).
 GONE = frozenset({"compare-options", "tidy-downloads", "photos-by-date", "rename-files", "summarize-document",
@@ -409,11 +412,11 @@ def _unpack(archive: zipfile.ZipFile, taken: list, plans: list[tuple[PurePosixPa
 
 
 def install_zip(home: Path, data: bytes, origin: str, source: str, within: str = "", ref: str = "",
-                market: dict | None = None) -> list[str]:
-    """Adds every skill in a zip (a folder holding SKILL.md, at any depth, at or under `within` when given);
-    returns the folder names added. Only files are written: nothing in it is run. A skill already there from the
-    same place is replaced; one from elsewhere stops the add. `market` is the catalog entry it came from (id,
-    commit, hash), kept so an update can be told (market.py)."""
+                market: dict | None = None, *, ask) -> list[str]:
+    """Adds every skill in a zip (a folder holding SKILL.md, at any depth, at or under `within` when given), each
+    checked first with the reviewer `ask` (`_scanned`); returns the folder names added. Only files are written:
+    nothing in it is run. A skill already there from the same place is replaced; one from elsewhere stops the add.
+    `market` is the catalog entry it came from (id, commit, hash), kept so an update can be told (market.py)."""
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
@@ -432,7 +435,7 @@ def install_zip(home: Path, data: bytes, origin: str, source: str, within: str =
     sources = kept.setdefault("sources", {})
     plans = _plans(archive, files, chosen, target_root, sources, source)
     incoming = _unpack(archive, taken, plans, target_root)
-    _scanned(incoming)
+    _scanned(incoming, ask)
     added: list[str] = []
     for root, folder in plans:
         there = target_root / folder
@@ -447,17 +450,26 @@ def install_zip(home: Path, data: bytes, origin: str, source: str, within: str =
     return added
 
 
-def _scanned(incoming: dict[str, Path]) -> None:
-    """A skill from a zip, a folder, an address or another app gets the scan a market install gets (market.scan):
-    one it rates high is not added, and nothing of the add is kept. Before this only the market's own installs were
-    scanned."""
+def _scanned(incoming: dict[str, Path], ask) -> None:
+    """A skill from a zip, a folder, an address, another app or the market gets one check (market.rated_high: the
+    signatures, and the reviewer `ask` reading its text): one it rates high is not added, one whose check cannot
+    complete waits, and nothing of the add is kept either way."""
     from . import market
-    for place in incoming.values():
-        files = {p.relative_to(place).as_posix(): p.read_bytes() for p in sorted(place.rglob("*")) if p.is_file()}
-        if market.scan(files)["risk"] == "high":
-            for each in incoming.values():
-                shutil.rmtree(each, ignore_errors=True)
+
+    async def any_high() -> bool:
+        for place in incoming.values():
+            files = {p.relative_to(place).as_posix(): p.read_bytes() for p in sorted(place.rglob("*")) if p.is_file()}
+            if await market.rated_high(files, ask):
+                return True
+        return False
+
+    try:
+        if asyncio.run(any_high()):
             raise ValueError("skill_high_risk")
+    except ValueError:
+        for each in incoming.values():
+            shutil.rmtree(each, ignore_errors=True)
+        raise
 
 
 def _under(path: PurePosixPath, root: PurePosixPath) -> bool:

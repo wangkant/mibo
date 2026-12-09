@@ -291,7 +291,7 @@
   color: var(--pa-faint);
   font-weight: 400;
 }
-/* 继续 after a card nobody answered in time: under the latest reply only. */
+/* Continue (activity.goOn) after a card nobody answered in time: under the latest reply only. */
 .act-go-on {
   margin: 0 0 var(--pa-s2);
 }
@@ -522,7 +522,7 @@
   text-underline-offset: 2px;
 }
 
-/* ---- Under the reply: the files it changed (本次改动), each edit's difference, and 撤销这次的改动. */
+/* ---- Under the reply: the files it changed (Changes in this reply), each edit's difference, and Undo these changes. */
 .act-chg {
   margin-top: var(--pa-s3);
   font-size: var(--pa-fs-sm);

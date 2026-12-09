@@ -6,9 +6,9 @@
 // right, so the person talks to the character and watches it work in the page. A window too narrow for both
 // lays that column over the page instead, opened and closed from the bar. While the page is in the chat's
 // context (the chip in its box) what is sent is done in the page (turns "page" / "page_on").
-// 最小化 or Settings put the page behind a chip: it goes on, with its sound and its history, and the chip
+// Minimize or Settings put the page behind a chip: it goes on, with its sound and its history, and the chip
 // brings it back.
-// The bar's ··· menu (zoom, find, print, copy link, the system browser, a private tab, 最小化, downloads) is
+// The bar's ··· menu (zoom, find, print, copy link, the system browser, a private tab, Minimize, downloads) is
 // browsemenu.js.
 // While the character operates the page for the person (web/operate.py), the chat's box carries the run: each
 // step as it happens, a sign-in it waits on, and how it ended (browserun.js), while a step that needs their yes is
@@ -254,7 +254,7 @@
   field.append(zoomTag);
   let zoomTimer = null;
   // One row: back, forward, reload, the tabs (the one in front is the field), the run, the sound, the chat, ···,
-  // 最小化 and close. It lies in the window's title bar, which shows nothing else over the page.
+  // Minimize and close. It lies in the window's title bar, which shows nothing else over the page.
   bar.hidden = true;
   bar.append(button("back"), button("forward"), button("reload"));
   const drawTabs = window.paBrowseTabs({ pane, bar, field, post });
@@ -305,7 +305,7 @@
     node.addEventListener("click", click);
     return node;
   }
-  // 继续: sent as the person's own message in the chat beside the page (what they typed there, else the
+  // Continue: sent as the person's own message in the chat beside the page (what they typed there, else the
   // button's word), and it goes on with the run that waits (paBeside.take).
   function goOn(text) {
     const input = chatNow()?.querySelector(".chat-input");
@@ -416,7 +416,7 @@
     if (records.some((record) => record.target === chatView || record.target.parentElement === chatView)) layout();
   }).observe(chatView, { childList: true, attributes: true, attributeFilter: ["hidden"], subtree: true });
 
-  // 最小化 or Settings: the page goes on behind this chip, on the right. Its title brings the page back as it
+  // Minimize or Settings: the page goes on behind this chip, on the right. Its title brings the page back as it
   // was, the speaker mutes it while it plays, the cross closes it. After a restart, or a reload with no page
   // open, it offers the page open last.
   const chip = el("div", "browse-return");

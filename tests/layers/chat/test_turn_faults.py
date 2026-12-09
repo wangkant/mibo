@@ -22,7 +22,7 @@ from harness.turn import run_turn
 
 from mibo import i18n, loop, pastchats, schedule_tool, today, turnctx
 from mibo.memory import Memory
-from mibo.panels.schedule import LINES, Board
+from mibo.panels.schedule import Board
 from mibo.retrieval import Retrieval
 
 # "tomorrow at 9am", as the model gives its rule.
@@ -137,7 +137,7 @@ def test_a_scheduled_run_that_acted_and_failed_is_said_as_not_run_again(app, mon
         time.sleep(0.05)
     assert row["runs"][0]["state"] == "failed" and not row.get("retry")
     said = app.workspace.history()["messages"][-1]["text"]
-    assert said.startswith(LINES[board.lang()]["acted"].format(title="Tides")) and "example.com" in said
+    assert said.startswith(i18n.t("panels.schedule.lines.acted", board.ui(), title="Tides")) and "example.com" in said
 
 
 @pytest.mark.parametrize("status", [401, 402])

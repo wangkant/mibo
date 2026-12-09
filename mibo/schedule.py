@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 import tzlocal
 from dateutil import rrule as du
 
-from . import life
+from . import i18n, life
 from .storage import atomic_write_text
 
 FILE = "schedule.json"
@@ -245,61 +245,97 @@ def clean_rule(raw: dict, now: float, tz: tzinfo) -> dict | None:
 
 # ---- saying it back --------------------------------------------------------------
 
-_ZH_WEEK = "一二三四五六日"
+# The model reads rhythms and times in English (`describe_en`, `when_en`); the page and its questions read them in the
+# interface's language from the catalogs (panels.schedule), whose day and month names and date patterns are CLDR's
+# abbreviated formats (https://cldr.unicode.org/translation/date-time/date-time-patterns).
 _EN_WEEK = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _EN_MONTH = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_BYDAY = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
+_EN_RHYTHM = {
+    "once": "Once · {when}", "hourly": "Hourly", "everyHours": "Every {count} hours",
+    "everyMinutes": "Every {count} minutes", "daily": "Daily {clock}", "weekdays": "Weekdays {clock}",
+    "weekly": "{days} {clock}", "monthlyLast": "Last day of each month {clock}",
+    "monthlyDay": "Monthly on day {day} {clock}", "everyDays": "Every {count} days {clock}",
+    "everyWeeks": "Every {count} weeks on {days} {clock}", "yearly": "Every year on {day} {month} {clock}",
+    "custom": "Custom {clock} ({rule})",
+}
 
 
-def when_text(at: float, tz: tzinfo, lang: str = "zh") -> str:
-    """"Nov 21 Sat 08:00" (Chinese format) / "Sat 21 Nov 08:00"."""
+def _this_year(wall: datetime, tz: tzinfo) -> bool:
+    return wall.year == _wall(life.clock(), tz).year
+
+
+def when_en(at: float, tz: tzinfo) -> str:
+    """"Sat 21 Nov 08:00", the year only when it is not this one: for the model."""
     wall = _wall(at, tz)
-    # The year only when it is not this one.
-    other = wall.year != _wall(life.clock(), tz).year
-    if lang == "zh":
-        return f"{f'{wall.year}年' if other else ''}{wall.month}月{wall.day}日 周{_ZH_WEEK[wall.weekday()]} {wall:%H:%M}"
-    return f"{_EN_WEEK[wall.weekday()]} {wall.day} {_EN_MONTH[wall.month - 1]}{f' {wall.year}' if other else ''} {wall:%H:%M}"
+    year = "" if _this_year(wall, tz) else f" {wall.year}"
+    return f"{_EN_WEEK[wall.weekday()]} {wall.day} {_EN_MONTH[wall.month - 1]}{year} {wall:%H:%M}"
 
 
-def describe(rule: dict, tz: tzinfo, lang: str = "zh") -> str:
-    """The rhythm in a few words: "Every day 08:00", "Every Monday, Wednesday and Friday 08:00", "Every 2 hours"."""
-    zh, repeat, clock = lang == "zh", rule["repeat"], rule.get("time", "")
+def when_text(at: float, tz: tzinfo, lang: str) -> str:
+    """The time in `lang` for the page and its questions, the year only when it is not this one."""
+    wall = _wall(at, tz)
+    return i18n.t("panels.schedule.when" if _this_year(wall, tz) else "panels.schedule.whenYear", lang,
+                  year=wall.year, month=i18n.t(f"panels.schedule.month.{_MONTHS[wall.month - 1]}", lang), day=wall.day,
+                  weekday=i18n.t(f"panels.schedule.day.{_DAYS[wall.weekday()]}", lang), clock=f"{wall:%H:%M}")
+
+
+def _shape(rule: dict) -> tuple[str, dict]:
+    """A rhythm as its words' key and slots: days as weekday numbers, a month as its number."""
+    repeat, clock = rule["repeat"], rule.get("time", "")
     if repeat == "once":
-        return ("仅一次 · " if zh else "Once · ") + when_text(rule["at"], tz, lang)
+        return "once", {}
     if repeat == "every":
         n = int(rule["minutes"])
-        if n % 60 == 0:
-            return (f"每 {n // 60} 小时" if n > 60 else "每小时") if zh else \
-                (f"Every {n // 60} hours" if n > 60 else "Hourly")
-        return f"每 {n} 分钟" if zh else f"Every {n} minutes"
-    if repeat == "daily":
-        return f"每天 {clock}" if zh else f"Daily {clock}"
-    if repeat == "weekdays":
-        return f"每个工作日 {clock}" if zh else f"Weekdays {clock}"
+        if n % 60:
+            return "everyMinutes", {"count": n}
+        return ("everyHours", {"count": n // 60}) if n > 60 else ("hourly", {})
+    if repeat in ("daily", "weekdays") or (repeat == "weekly" and len(rule["days"]) == 7):
+        return ("weekdays" if repeat == "weekdays" else "daily"), {"clock": clock}
     if repeat == "weekly":
-        days = rule["days"]
-        if len(days) == 7:
-            return f"每天 {clock}" if zh else f"Daily {clock}"
-        return ("每周" + "、".join(_ZH_WEEK[d] for d in days) + f" {clock}") if zh else \
-            (", ".join(_EN_WEEK[d] for d in days) + f" {clock}")
+        return "weekly", {"days": rule["days"], "clock": clock}
     if repeat == "monthly":
-        if rule["day"] == -1:
-            return f"每月最后一天 {clock}" if zh else f"Last day of each month {clock}"
-        return f"每月 {rule['day']} 日 {clock}" if zh else f"Monthly on day {rule['day']} {clock}"
+        return ("monthlyLast", {"clock": clock}) if rule["day"] == -1 else \
+            ("monthlyDay", {"day": rule["day"], "clock": clock})
     interval = re.search(r"FREQ=DAILY;INTERVAL=(\d+)$", rule["rrule"])
     if interval:
-        return f"每 {interval.group(1)} 天 {clock}" if zh else f"Every {interval.group(1)} days {clock}"
+        return "everyDays", {"count": int(interval.group(1)), "clock": clock}
     weeks = re.fullmatch(r"FREQ=WEEKLY;INTERVAL=(\d+);BYDAY=((?:MO|TU|WE|TH|FR|SA|SU)(?:,(?:MO|TU|WE|TH|FR|SA|SU))*)",
                          rule["rrule"])
     if weeks:
-        days = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
-        picked = [days.index(d) for d in weeks.group(2).split(",")]
-        return (f"每 {weeks.group(1)} 周的周" + "、".join(_ZH_WEEK[d] for d in picked) + f" {clock}") if zh else \
-            (f"Every {weeks.group(1)} weeks on " + ", ".join(_EN_WEEK[d] for d in picked) + f" {clock}")
+        return "everyWeeks", {"count": int(weeks.group(1)), "clock": clock,
+                              "days": [_BYDAY.index(d) for d in weeks.group(2).split(",")]}
     yearly = re.fullmatch(r"FREQ=YEARLY;BYMONTH=(\d+);BYMONTHDAY=(\d+)(?:,-1;BYSETPOS=1)?", rule["rrule"])
     if yearly:
-        month, day = int(yearly.group(1)), int(yearly.group(2))
-        return f"每年 {month}月{day}日 {clock}" if zh else f"Every year on {day} {_EN_MONTH[month - 1]} {clock}"
-    return (f"自定义周期 {clock}（{rule['rrule']}）" if zh else f"Custom {clock} ({rule['rrule']})")
+        return "yearly", {"month": int(yearly.group(1)), "day": int(yearly.group(2)), "clock": clock}
+    return "custom", {"clock": clock, "rule": rule["rrule"]}
+
+
+def describe_en(rule: dict, tz: tzinfo) -> str:
+    """The rhythm in a few words for the model: "Daily 08:00", "Mon, Wed, Fri 08:00", "Every 2 hours"."""
+    key, slots = _shape(rule)
+    if key == "once":
+        slots["when"] = when_en(rule["at"], tz)
+    if "days" in slots:
+        slots["days"] = ", ".join(_EN_WEEK[d] for d in slots["days"])
+    if "month" in slots:
+        slots["month"] = _EN_MONTH[slots["month"] - 1]
+    return _EN_RHYTHM[key].format(**slots)
+
+
+def describe(rule: dict, tz: tzinfo, lang: str) -> str:
+    """The rhythm in `lang` for the page and its questions (panels.schedule.rhythm)."""
+    key, slots = _shape(rule)
+    if key == "once":
+        slots["when"] = when_text(rule["at"], tz, lang)
+    if "days" in slots:
+        slots["days"] = i18n.t("panels.listJoin", lang).join(
+            i18n.t(f"panels.schedule.day.{_DAYS[d]}", lang) for d in slots["days"])
+    if "month" in slots:
+        slots["month"] = i18n.t(f"panels.schedule.month.{_MONTHS[slots['month'] - 1]}", lang)
+    return i18n.t(f"panels.schedule.rhythm.{key}", lang, **slots)
 
 
 # ---- the store -----------------------------------------------------------------

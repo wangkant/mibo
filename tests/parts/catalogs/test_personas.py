@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from mibo import paths
+from mibo import i18n, paths
 from mibo import setup_wizard as sw
 from mibo.agent import Agent
 from mibo.prompts import _TEMPLATE_RULE_RE, render_persona_template
@@ -123,9 +123,7 @@ def test_the_persona_card_gives_the_reply_style_or_the_default(tmp_path) -> None
 def test_the_fan_made_characters_come_last_with_their_own_names(portraits) -> None:
     assert ("mibo", *FAN_MADE, sw.TEMPLATE) == sw.PERSONA_KEYS
     assert [c.name_in("en") for c in sw.CHARACTERS if c.stem] == ["Mibo", "White Dragon", "Big Fish", "Milady"]
-    assert [sw.character_for("mibo").name_in(lang) for lang in ("zh", "ja", "ko", "ru")] == ["Mibo"] * 4
-    assert [sw.character_for("chatgpt").name_in(lang) for lang in ("zh", "zh-TW", "ja", "ko", "de")] \
-        == ["白龙", "白龍", "白竜", "백룡", "Weiße Drachin"]
+    assert {sw.character_for("mibo").name_in(lang) for lang in sw.LANGS} == {"Mibo"}
     # The default name follows the character, in the language's own form.
     assert sw.name_for("claude", "Nova", "en") == "Milady"
     assert sw.name_for("deepseek", "小夏", "zh") == "大肥鱼"
@@ -141,3 +139,24 @@ def test_the_fan_made_characters_come_last_with_their_own_names(portraits) -> No
     assert sw.portrait("../portraits/claude") is None and sw.avatar_for("template") == ""
     (portraits / "claude.webp").unlink()
     assert sw.avatar_for("claude") == ""
+
+
+def test_the_names_nobody_chose_are_each_language_s_catalog_s_exactly_as_homes_hold_them() -> None:
+    """A home whose name is one of these was named by nobody (name_for), so not one of them may change."""
+    held = {
+        "default": {"en": "Nova", "zh": "小夏", "zh-TW": "小夏", "ja": "ノヴァ", "ko": "노바", "es": "Nova",
+                    "fr": "Nova", "de": "Nova", "pt-BR": "Nova", "ru": "Нова"},
+        "chatgpt": {"en": "White Dragon", "zh": "白龙", "zh-TW": "白龍", "ja": "白竜", "ko": "백룡",
+                    "es": "Dragona Blanca", "fr": "Dragonne Blanche", "de": "Weiße Drachin", "pt-BR": "Dragoa Branca",
+                    "ru": "Белая Драконица"},
+        "deepseek": {"en": "Big Fish", "zh": "大肥鱼", "zh-TW": "大肥魚", "ja": "おさかな", "ko": "뚱보 물고기",
+                     "es": "Pez Gordo", "fr": "Gros Poisson", "de": "Dicker Fisch", "pt-BR": "Peixão",
+                     "ru": "Большая Рыба"},
+        "claude": {"en": "Milady", "zh": "大小姐", "zh-TW": "大小姐", "ja": "お嬢様", "ko": "아가씨", "es": "Señorita",
+                   "fr": "Mademoiselle", "de": "Mylady", "pt-BR": "Senhorita", "ru": "Барышня"},
+    }
+    catalogs = {lang: i18n.catalog(lang)["names"] for lang in sw.LANGS}
+    assert sw.DEFAULT_NAMES == {lang: catalogs[lang]["default"] for lang in sw.LANGS} == held["default"]
+    for key in FAN_MADE:
+        assert {lang: sw.character_for(key).name_in(lang) for lang in sw.LANGS} \
+            == {lang: catalogs[lang]["characters"][key] for lang in sw.LANGS} == held[key], key

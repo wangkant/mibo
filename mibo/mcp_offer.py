@@ -25,7 +25,7 @@ import logging
 import re
 import time
 
-from . import context, mcp_schema, turnctx
+from . import context, i18n, mcp_schema, turnctx
 from .browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
 from .cardwait import WAIT_S
 from .review import DOWN
@@ -47,7 +47,7 @@ _STATUS = {
     "declined": "Error: they did not say yes in the chat, so {tool} was not called and nothing was done. Do not try it "
                 "another way.",
     "unanswered": "Error: the question about {tool} waited with no answer, so nothing was done. Say in one sentence that it "
-                  "still needs their confirmation and that 继续 under this reply asks again; then stop.",
+                  "still needs their confirmation and that {go_on} under this reply asks again; then stop.",
     "never": "Error: they set {tool} to never in Settings (abilities/tools, which the settings tool opens), so it was "
              "not called. Tell them so; do not try another tool to get round it.",
     "changed": "Error: {tool} changed between the question and their yes, so it was not called.",
@@ -93,10 +93,13 @@ def _said(outcome: dict, server: str, tool: str) -> str:
         lost = status == "failed" and outcome.get("error") in ("timeout", "closed")
         line = _STATUS.get("lost" if lost else status, "Error: not called (" + status + ").")
     values = {"server": server, "tool": tool, "error": outcome.get("error") or "", "reason": outcome.get("reason") or "",
-              "qualified": qualified(server, tool),
+              "qualified": called_as(server, tool),
               "problem": outcome.get("problem") or "", "servers": ", ".join(outcome.get("servers") or []),
               "tools": ", ".join(outcome.get("tools") or []),
               "parameters": json.dumps(outcome.get("parameters") or {}, ensure_ascii=False)}
+    if status == "unanswered":
+        # The button under the reply, named as the page shows it (activity.js).
+        values["go_on"] = i18n.t("activity.goOn", i18n.lang())
     return line.format(**values)
 
 
@@ -148,7 +151,7 @@ def elsewhere(missed: str, takes: tuple = (), what: str = "") -> str:
     names = [] if schedule_tool.run_of() is not None else servers()
     if not names:
         return ""
-    fitting = [qualified(row["name"], tool["tool"]) for row in current().get("servers") or []
+    fitting = [called_as(row["name"], tool["tool"]) for row in current().get("servers") or []
                for tool in row.get("shown") or [] if set(takes) & set(tool["parameters"].get("properties") or {})]
     return (f"\n{missed} A server they connected may hold it, and its tools are yours to call "
             "(mcp__<server>__<tool> in your list, or loaded with find_tools server=<name>): "
@@ -166,19 +169,33 @@ def having(tool: str) -> list[str]:
 # A server's tool is named to the model with its server, as Claude Code names it (mcp__server__tool) and Gemini CLI
 # and VS Code do in their own spelling, so it is never taken for an app tool of the same name (read_file).
 PREFIX = "mcp__"
+# A server name's characters a function name cannot hold (a dot): Claude Code's "those characters become _".
+_UNNAMED = re.compile(r"[^A-Za-z0-9_-]")
+
+
+def _spelled(server: str) -> str:
+    return _UNNAMED.sub("_", server)
 
 
 def qualified(server: str, tool: str) -> str:
-    return f"{PREFIX}{server}__{tool}"
+    return f"{PREFIX}{_spelled(server)}__{tool}"
+
+
+def called_as(server: str, tool: str) -> str:
+    """The name use_tool reaches a server's tool by: its function's name where that leads back to this server, else
+    one with the server's own name, which split() reads first ("my.notes" beside "my_notes")."""
+    name = qualified(server, tool)
+    return name if split(name) == (server, tool) else f"{PREFIX}{server}__{tool}"
 
 
 def split(tool: str) -> tuple[str, str]:
-    """(server, tool) from a server-qualified name (mcp__server__tool, or server__tool for a server of theirs);
-    ("", tool) for any other."""
+    """(server, tool) from a server-qualified name (mcp__server__tool, or server__tool for a server of theirs), a
+    server's own name read before its spelling in a function's name; ("", tool) for any other."""
     rest = tool[len(PREFIX):] if tool.startswith(PREFIX) else tool
-    for name in sorted(servers(), key=len, reverse=True):
-        if rest.startswith(name + "__") and len(rest) > len(name) + 2:
-            return name, rest[len(name) + 2:]
+    names = sorted(servers(), key=len, reverse=True)
+    for name, head in [*((n, n) for n in names), *((n, _spelled(n)) for n in names)]:
+        if rest.startswith(head + "__") and len(rest) > len(head) + 2:
+            return name, rest[len(head) + 2:]
     if tool.startswith(PREFIX) and "__" in rest:
         server, _, bare = rest.partition("__")
         return server, bare
@@ -202,7 +219,8 @@ def definitions(row: dict) -> list[dict]:
 
 def callable_by_name(server: str, tool: str) -> bool:
     """Whether a server's tool can be a function under its own name: one every vendor's function calling takes, and
-    one that leads back to this server and tool (a server named with "__" in it could make two tools' names one)."""
+    one that leads back to this server and tool (a server named with "__" in it, or "my.notes" beside "my_notes",
+    could make two tools' names one)."""
     name = qualified(server, tool)
     return bool(_FUNCTION_NAME.fullmatch(name)) and split(name) == (server, tool)
 
@@ -338,7 +356,7 @@ def counted(name: str, arguments: str) -> str:
     if not server and name == USE:
         have = having(bare)
         server = have[0] if len(have) == 1 else ""
-    return qualified(server, bare) if server else name
+    return called_as(server, bare) if server else name
 
 
 def unwrapped(name: str, arguments: str, schemas: dict) -> tuple[str, str]:
@@ -500,15 +518,16 @@ async def _find(args: dict, lookups) -> str:
     fitting = [t for t in tools if callable_by_name(t["server"], t["tool"])]
     loaded = load(lookups, [definition(t["server"], t) for t in fitting])
     left = [t for t in tools if t not in fitting or qualified(t["server"], t["tool"]) not in loaded]
-    rows += [{"server": t["server"], "tool": qualified(t["server"], t["tool"]), "parameters": t["parameters"],
+    rows += [{"server": t["server"], "tool": called_as(t["server"], t["tool"]), "parameters": t["parameters"],
               **({"read_only": True} if t.get("readonly") else {})} for t in left]
-    about = "\n".join(f"- {qualified(t['server'], t['tool'])}: {t['description'][:200]}" for t in left)
-    # Their servers' tools, described by their makers, are outside material (crossing.py); the app's own tools a
-    # search loads are not, so a lookup of the app's own reminders leaves the turn as it was.
+    about = "\n".join(f"- {called_as(t['server'], t['tool'])}: {t['description'][:200]}" for t in left)
+    # Their servers' tools, described by their makers, are outside material (crossing.py) as the model reads them: a
+    # loaded one whole, the others as `about` shows them; the app's own tools a search loads are not, so a lookup of
+    # the app's own reminders leaves the turn as it was.
     from . import crossing
     if tools:
-        lookups.crossing.saw(crossing.OUTSIDE, f"find_tools {query or server}"[:120],
-                             "\n".join(f"{t['tool']}: {t['description'][:200]}" for t in tools))
+        lookups.crossing.saw(crossing.OUTSIDE, f"find_tools {query or server}"[:120], "\n".join(
+            f"{t['tool']}: {t['description'][:200] if t in left else t['description']}" for t in tools))
     return (unmatched + _found(names + loaded, rows, head)
             + ("\nWhat their makers say their tools do: " + mcp_schema.fence("third_party_tool_descriptions", about)
                if left else "") + later + now)

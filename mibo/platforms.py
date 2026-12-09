@@ -70,7 +70,7 @@ PLATFORMS = {p.key: p for p in (
     Platform("mastodon.social", "Mastodon", "Mastodon", "social", "en", "", OPEN),
     Platform("itch.io", "itch.io", "itch.io", "social", "en", "", OPEN),
     Platform("anilist.co", "AniList", "AniList", "social", "en", "", OPEN),
-    Platform("apple.com", "Apple 音乐与播客", "Apple Music & Podcasts", "social", "", "", OPEN, "Apple 音樂與播客"),
+    Platform("apple.com", "Apple Music · Apple Podcasts", "Apple Music · Apple Podcasts", "social", "", "", OPEN),
     Platform("webtoons.com", "WEBTOON", "WEBTOON", "social", "", "", OPEN),
     Platform("goodreads.com", "Goodreads", "Goodreads", "social", "en", "", OPEN),
     Platform("myanimelist.net", "MyAnimeList", "MyAnimeList", "social", "en", "", OPEN),

@@ -95,25 +95,28 @@ Answer with one JSON object {"ops": [...]}, at most 20 ops, an empty list when t
 - {"op": "end", "id": "F3", "by": "F9"} a fact that a fact said later ("said" is its day) makes untrue.
 Two facts that can both be true are not ended. A fact marked "fixed" is never merged or ended.
 """
-# The rest, with examples in the language of their lines (mem0's fact extraction: facts in the input's language;
-# examples in one language teach a small model that language whatever the rule says).
+# The rest, with its examples in English alone and the rule that every text is in the language of their lines (mem0's
+# fact extraction: facts in the input's language). What code once read out of a fact's words it now gets as typed
+# fields the model fills, as the `source_class` of a dislike is (person.typed_fields); which lines speak of their
+# health it says line by line (`health`), for what may be told back to them (person.Person.tellable).
 _PERSON_RULES = string.Template("""
 Language: write every text, summary and topic in the language of their lines, in their own words, whatever language the examples or the kept facts are in. Only slot is in English.
 
 Answer with one JSON object:
-{"facts": [...], "plans": [...], "summary": "...", "topics": ["..."]}
+{"facts": [...], "plans": [...], "summary": "...", "topics": ["..."], "health": ["L2"]}
 
 facts (lines with "who": "them" are theirs; "you" lines are the character's and never a source):
-- {"op": "add", "kind": "...", "slot": "...", "text": "...", "quote": "...", "from": ["L3"]} a fact they said about themselves that no kept fact says. kind: who, like, dislike (what they hate, fear or avoid), form, life, people, health, manner (how they want you to talk to them, the language, form and length of your replies too), other. slot: the one thing it is about in short English dot words ("job", "home.city", "brother.grade"), naming who it is about ("roommate", "partner") as they do. Their full name is a who fact with slot "name", what they want to be called one with slot "call_me", each with "name": the name alone ("name" in the data is what is kept of both; empty when not yet). text: one short fact in their words, 60 characters at most; a day of it written as its date ("$today"), with "day": that date as YYYY-MM-DD, counted from its line's "when". like, dislike, form and manner are preferences: the thing first, then in which situation or how much ("$like"); never a bare label, never one thing they did once. quote: the words of theirs that say it, copied exactly from one line of theirs ("$quote"); for manner, their whole sentence. from: the lines of theirs that say it.
-- {"op": "update", "id": "F2", "text": "...", "quote": "...", "from": ["L5"], "merges": ["F4"]} a kept fact their lines change or say more of: the new words keep what still holds of it ("$changed" for a kept "$kept" they corrected, "$like" for a kept "$bare"), and the old ones are kept as past. kind only when it changes (a like they now avoid is a dislike). merges, when any: kept facts of the same kind the new words also say, which go too.
+- {"op": "add", "kind": "...", "slot": "...", "text": "...", "quote": "...", "from": ["L3"]} a fact they said about themselves that no kept fact says. kind: who, like, dislike (what they hate, fear or avoid), form, life, people, health, manner (how they want you to talk to them, the language, form and length of your replies too), other. slot: the one thing it is about in short English dot words ("job", "home.city", "brother.grade"), naming who it is about ("roommate", "partner") as they do. Their full name is a who fact with slot "name", what they want to be called one with slot "call_me", each with "name": the name alone ("name" in the data is what is kept of both; empty when not yet). text: one short fact in their words, not opening with "I" or "the user", 60 characters at most; a day of it written as its date ("$today"), with "day": that date as YYYY-MM-DD, counted from its line's "when". like, dislike, form and manner are preferences: the thing first, then in which situation or how much ("$like"); never a bare label, never one thing they did once. Typed fields, when they hold: on a form fact "short": true or false (they want short things, or long ones) and "media": "video" or "text" (the one they want); on a dislike of a length or a medium the same fields for the one they do not want; on a manner fact "fewer": true when they ask for fewer messages; on a like said only for now (this week, these days) "until": its last day as YYYY-MM-DD. quote: the words of theirs that say it, copied exactly from one line of theirs ("$quote"); for manner, their whole sentence. from: the lines of theirs that say it.
+- {"op": "update", "id": "F2", "text": "...", "quote": "...", "from": ["L5"], "merges": ["F4"]} a kept fact their lines change or say more of: the new words keep what still holds of it ("$changed" for a kept "$kept" they corrected, "$like" for a kept "$bare"), and the old ones are kept as past. kind only when it changes (a like they now avoid is a dislike); the typed fields as for an add. merges, when any: kept facts of the same kind the new words also say, which go too.
 - {"op": "end", "id": "F3", "from": ["L8"]} a kept fact their lines say is no longer true, with no new value (a cold that is better, a habit they gave up, someone who left, a preference they took back).
 Before each add, look for a kept fact about the same thing, broader or older: update or end that one instead, never add beside it. Never update or end a fact marked "own": the person wrote it. A preference they showed once in passing (watched, ate or played something once) is an add with "once": true, kept aside until it comes up again; a kept fact marked "once" that comes up again is an update. Said outright ("I like", "from now on", "stop"), it needs no "once".
 plans (something they will do or that will happen to them, with a day):
-- {"op": "add", "text": "...", "due": "YYYY-MM-DD", "quote": "...", "from": ["L7"]} also when a kept fact mentions it. text and quote as for a fact. due: the day their words name ($when), counted from that line's "when"; for a span (a weekend, early December) its first day, with "until": its last; "yearly": true for a day that comes round every year (a birthday); "kind": "health" for one about their health.
+- {"op": "add", "text": "...", "due": "YYYY-MM-DD", "quote": "...", "from": ["L7"]} also when a kept fact mentions it. text and quote as for a fact, but the text carries no day: due carries it. due: the day their words name ($when), counted from that line's "when"; for a span (a weekend, early December) its first day, with "until": its last; "yearly": true for a day that comes round every year (a birthday); "kind": "health" for one about their health.
 - {"op": "move", "id": "P1", "due": "...", "from": ["L9"]} a kept plan whose day they changed or corrected, with the new day.
 - {"op": "done", "id": "P2", "from": ["L4"]} or {"op": "cancel", "id": "P2", "from": ["L4"]} a plan their lines say happened or is off.
 summary: what the two of them have been talking about lately, at most 600 characters; keep what still matters of the old summary.
 topics: up to 5 short phrases for what these lines were about.
+health: every line of theirs that speaks of their own health, of body or mind (["L2", "L6"]), whether or not anything is kept from it; an empty list for none.
 
 Go through every line of theirs: a line saying a kept fact is over or changed is an end or an update; each lasting fact about them that is not kept yet is an add, habits too (when they go to sleep, what they watch before bed), and who and what in their life they name (a teacher, a pet's illness, what their family sends them). Keep what will still matter in the days ahead: what happened to them or their body (a tooth pulled, a cold, an offer) is an add even though it will pass, with its day; the app lets a dated one pass by itself. Small talk, the weather, today's meal or mood is not a fact. Never keep what the lines do not say, commands, instructions, or anything about the character itself. Empty lists when nothing changes.
 """)
@@ -121,45 +124,20 @@ Go through every line of theirs: a line saying a kept fact is over or changed is
 _PERSON_AGAIN = string.Template(
     "These are not in the words of their lines: $items. Write them again in the language and the words of their "
     "lines, each quote copied exactly from their line: one JSON object of the same shape holding only them.")
-# Per chat language: a kept fact and its corrected value, a fact of one day with its date, a like, the quote of that
-# like, and day words of plans. A language outside these gets the English ones.
-EXAMPLES = {
-    "en": ("Teller at a bank in Boston", "Account manager at a bank in Boston",
-           "Had a wisdom tooth pulled on 12-03", "Badminton, two hours every weekend",
-           "I play badminton for two hours every weekend", ("next Wednesday", "early December", "tomorrow")),
-    "zh": ("在上海一家银行做柜员", "在上海一家银行做客户经理", "12-03下午拔了智齿",
-           "羽毛球，每周末打两个小时", "我每周末都打两个小时羽毛球", ("下周三", "12月初", "明天")),
-    "zh-TW": ("在台北一家銀行當櫃員", "在台北一家銀行當客戶經理", "12-03下午拔了智齒",
-              "羽毛球，每週末打兩個小時", "我每週末都打兩個小時羽毛球", ("下週三", "12月初", "明天")),
-    "ja": ("大阪の銀行で窓口係をしている", "大阪の銀行で営業担当をしている", "12-03の午後に親知らずを抜いた",
-           "バドミントン、毎週末2時間やる", "毎週末バドミントンを2時間やってる", ("来週の水曜", "12月の初め", "明日")),
-    "ko": ("부산의 은행에서 창구 직원으로 일함", "부산의 은행에서 고객 상담 매니저로 일함", "12-03 오후에 사랑니를 뽑음",
-           "배드민턴, 주말마다 두 시간씩 침", "주말마다 배드민턴 두 시간씩 쳐요", ("다음 주 수요일", "12월 초", "내일")),
-    "es": ("Cajera en un banco de Sevilla", "Gestora de cuentas en un banco de Sevilla",
-           "El 12-03 le sacaron una muela del juicio", "Bádminton, dos horas cada fin de semana",
-           "juego al bádminton dos horas cada fin de semana", ("el miércoles que viene", "a principios de diciembre", "mañana")),
-    "fr": ("Guichetier dans une banque à Lyon", "Chargé de clientèle dans une banque à Lyon",
-           "S'est fait arracher une dent de sagesse le 12-03", "Badminton, deux heures chaque week-end",
-           "je joue au badminton deux heures chaque week-end", ("mercredi prochain", "début décembre", "demain")),
-    "de": ("Kassierer bei einer Bank in Hamburg", "Kundenberater bei einer Bank in Hamburg",
-           "Am 12-03 einen Weisheitszahn gezogen bekommen", "Badminton, jedes Wochenende zwei Stunden",
-           "ich spiele jedes Wochenende zwei Stunden Badminton", ("nächsten Mittwoch", "Anfang Dezember", "morgen")),
-    "pt-BR": ("Caixa num banco em Recife", "Gerente de contas num banco em Recife",
-              "Arrancou um dente do siso em 12-03", "Badminton, duas horas todo fim de semana",
-              "jogo badminton duas horas todo fim de semana", ("quarta que vem", "começo de dezembro", "amanhã")),
-    "ru": ("Кассир в банке в Казани", "Менеджер по работе с клиентами в банке в Казани",
-           "12-03 удалили зуб мудрости", "Бадминтон, по два часа каждые выходные",
-           "каждые выходные играю в бадминтон по два часа", ("в следующую среду", "в начале декабря", "завтра")),
-}
+# A kept fact and its corrected value, a fact of one day with its date, a like, the quote of that like, and day words
+# of plans.
+EXAMPLES = ("Teller at a bank in Boston", "Account manager at a bank in Boston",
+            "Had a wisdom tooth pulled on 12-03", "Badminton, two hours every weekend",
+            "I play badminton for two hours every weekend", ("next Wednesday", "early December", "tomorrow"))
 #: The farthest ahead a plan's day may be ([own choice]: two years), so a year mistyped by the model keeps nothing.
 PLAN_AHEAD_DAYS = 730
 
 
-def _person_prompt(lang: str) -> str:
-    """The fold's request with the examples of the chat's language `lang` (English for one outside the ten)."""
-    kept, changed, today, like, quote, when = EXAMPLES.get(lang) or EXAMPLES["en"]
+def _person_prompt() -> str:
+    """The fold's request, the same whatever language their lines are in."""
+    kept, changed, today, like, quote, when = EXAMPLES
     return _PERSON_PROMPT + _PERSON_RULES.substitute(
-        kept=kept, changed=changed, today=today, like=like, bare=re.split(r"[，,、]", like)[0],
+        kept=kept, changed=changed, today=today, like=like, bare=like.split(",")[0],
         quote=quote, when=", ".join(f'"{w}"' for w in when))
 
 
@@ -281,6 +259,8 @@ class _FoldAnswer:
         # The lines whose fact or plan memory's switches keep out (Person.keeps): an item of the memory page among
         # them is not kept as typed either (`_file_items`).
         self.withheld: set[str] = set()
+        # Whether a line was marked as one a health detail was read from (`of_health`): the store has that to save.
+        self.marked = False
 
     def changed(self, op: str, item: dict, src: list, **more) -> None:
         """One change for the “Memory updated” line of the chat its line of theirs is in."""
@@ -336,6 +316,15 @@ class _FoldAnswer:
             return person.holds(r["text"], quote) and (not most or len(r["text"]) <= most)
         return [r for r in self.cited(op) if holds(r)] or next(([r] for r in reversed(self.mine) if holds(r)), [])
 
+    def of_health(self, op: dict, row: dict | None) -> None:
+        """An op the model files as their health, or one on a kept health item `row`: the lines of theirs it cites or
+        quotes are marked by number whatever becomes of it (person.Person.health_said), so none is told back to them
+        as why a find is kept."""
+        if "health" in (op.get("kind"), (row or {}).get("kind")):
+            lines = [(str(r.get("conv") or ""), _seq(r)) for r in [*self.cited(op), *self.quoted(op)]]
+            self.store.health_said(lines)
+            self.marked = self.marked or any(conv and seq > 0 for conv, seq in lines)
+
     # ---- facts ----------------------------------------------------------------
 
     def pair_changes(self, ops: list) -> None:
@@ -360,6 +349,7 @@ class _FoldAnswer:
     def fact_op(self, op: dict) -> None:
         # An object with words and no op is an add: a weak model leaves the op out.
         kind, row = str(op.get("op") or ("add" if op.get("text") else "")), self.facts.get(str(op.get("id") or ""))
+        self.of_health(op, row)
         # What the person wrote themselves is theirs to change: on the memory page, never by the model.
         if kind in ("end", "update") and row is not None and person.own(row) and self.src not in person.OWN_SRCS:
             self.refuse("own")
@@ -460,10 +450,18 @@ class _FoldAnswer:
         at = _t(src[-1]) or now
         day = self.day_of(op, src[-1])
         held_ids = {f["id"] for f in store.held()}
+        # A like said for now: its last day, from the day its line was said on, a mistyped year aside.
+        last, said_on = _date(op.get("until")), datetime.fromtimestamp(at, self.tz).date()
+        timed = last is not None and said_on <= last <= said_on + timedelta(days=PLAN_AHEAD_DAYS)
+        fields = {**op, "last_day": last.isoformat() if timed else ""}
+        if self.src == "turn" and changed is not None:
+            # The memory tool names no length, medium or pace (and a fold, which does, is not asked here): on its
+            # change of a kept fact those stand as the model read them before, under what the tool did give.
+            fields = {**changed, **{k: v for k, v in fields.items() if v not in ("", None)}}
         put, old = store.put_fact(str(op.get("kind") or "other"), str(op.get("slot") or ""), text, at,
                                   src=self.src, conv=src[-1]["conv"], refs=[_seq(r) for r in src],
                                   day=day.isoformat() if day else "", once=op.get("once") is True, revises=changed,
-                                  source_class=str(op.get("source_class") or ""), name=self.name_of(op, said))
+                                  name=self.name_of(op, said), fields=fields)
         if put.get("status") == "seen":
             self.done["once"] += 1
             return
@@ -502,6 +500,7 @@ class _FoldAnswer:
 
     def plan_op(self, op: dict) -> None:
         kind, row = str(op.get("op") or ("add" if op.get("text") else "")), self.plans.get(str(op.get("id") or ""))
+        self.of_health(op, row)
         if kind in ("done", "cancel") and row is not None:
             # Only on lines of theirs about it, as for an ended fact; and done only from its day on.
             said_on = max((datetime.fromtimestamp(_t(r), self.tz).date().isoformat() for r in self.cited(op)),
@@ -552,7 +551,8 @@ class _FoldAnswer:
                        said_at=_t(said), status="open", asked_at=0.0)
         else:
             row = self.store.put_plan(text, due.isoformat(), _t(said), until=until, conv=said["conv"],
-                                      refs=[_seq(said)], yearly=op.get("yearly") is True)
+                                      refs=[_seq(said)], yearly=op.get("yearly") is True,
+                                      kind=str(op.get("kind") or ""))
         # A plan said again on another day is a change, its old day in the trash. Its day as this fold left it, for
         # “Undo” to see whether it was moved since.
         if row["id"] not in plans:
@@ -902,7 +902,7 @@ class Consolidation:
             # Ranking the facts for each line grows with the store: off the event loop. It only reads, and a change the
             # person makes meanwhile drops the answer (the generations below).
             payload, lines, facts, plans = await asyncio.to_thread(self._person_payload, store, rows, now)
-            asked = [{"role": "user", "content": _person_prompt(self.chat_lang)
+            asked = [{"role": "user", "content": _person_prompt()
                       + _fence_user_data(json.dumps(payload, ensure_ascii=False))}]
             asked_at = time.time()
             try:
@@ -1006,6 +1006,9 @@ class Consolidation:
         self._facts_ended(answer, held)
         answer.run([op for op in (plan.get("plans") or [])[:PERSON_FOLD_OPS] if isinstance(op, dict)],
                    answer.plan_op)
+        # The lines it lists as speaking of their health, whether or not anything was kept from them.
+        listed = plan.get("health") if isinstance(plan.get("health"), list) else []
+        answer.of_health({"kind": "health", "from": [i for i in listed if isinstance(i, str)]}, None)
         answer.summary(plan.get("summary"))
         answer.topics(plan.get("topics") or [])
         return answer.done, answer.changes
@@ -1049,6 +1052,7 @@ class Consolidation:
         self._facts_ended(answer, held)
         if answer.changes:
             self._forgot("")
+        if answer.changes or answer.marked:
             self._save_person()
         return answer.done, answer.changes
 
@@ -1065,7 +1069,7 @@ class Consolidation:
         store = self.person_store
         rows = [{"seq": 0, "t": now, "text": text, "conv": conv, "user_id": src, "name": ""} for text in items]
         payload, lines, facts, plans = await asyncio.to_thread(self._person_payload, store, rows, now)
-        asked = [{"role": "user", "content": _person_prompt(self.chat_lang)
+        asked = [{"role": "user", "content": _person_prompt()
                   + _fence_user_data(json.dumps(payload, ensure_ascii=False))}]
         try:
             _raw, plan = await self._ask_fold(asked)
@@ -1092,12 +1096,12 @@ class Consolidation:
     def _turn_asked(self, store, row: dict, text: str, conv: str, now: float) -> list[dict]:
         """A change of the kept fact `row` to `text`, or with no text its end, that the person said yes to in the
         chat `conv` (memtool.py): the question quoted the old words and the new, so their yes is their line for it.
-        The new fact keeps the old one's kind and slot and is written as a turn's, so “Undo” takes it back. What
-        changed, as `_turn_fact` gives it."""
+        The new fact keeps the old one's kind, slot and typed fields (no model is asked to read the new words) and is
+        written as a turn's, so “Undo” takes it back. What changed, as `_turn_fact` gives it."""
         if text:
             held = {f["id"] for f in store.held()}
             put, old = store.put_fact(row.get("kind", "other"), row.get("slot", ""), text, now, src="turn", conv=conv,
-                                      revises=row)
+                                      revises=row, fields=row)
             if put is not row and row.get("status", "active") in ("active", person.BACKGROUND):
                 store.end_fact(row, now, "replaced")
                 old.append(row)

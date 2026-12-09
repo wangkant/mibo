@@ -15,7 +15,7 @@ their words kept: a dislike is a rule (`dislike`; of a kind of source, `dislike_
 word (`like`), a wish for short or for one form a term on length and kind
 (`form`), and how they want to be treated a pinned "manner" line (`manner`)
 that the pick, the pet's remarks and the judge read. A like said
-for now ("I want to see more F1 this week") is a wish that runs out after WISH_S. `forget`
+for now ("I want to see more F1 this week") is a wish that runs out after its last day. `forget`
 takes any of it out again, and a change asks for a rewrite within the hour.
 A card's chip keeps here a lean per feature of the taste model ("leans"), and
 a start-over from an earlier version (`reset_at`) still holds; Settings › Privacy keeps the pace the remarks read. The
@@ -28,6 +28,7 @@ import json
 import logging
 import re
 import time
+from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
 
@@ -67,8 +68,6 @@ LIKES_MAX, MANNER_MAX, SAID_LEN = 20, 8, 120
 WALK_LEN, WALK_LEN_LATIN = 10, 30
 # What the person said in the chat asks for a rewrite at most this often.
 SAID_GAP_S = 3600
-# A wish for now ("I want to see more F1 this week") lasts this long and is kept apart from lasting likes (Threads' Dear Algo: 3 days).
-WISH_S = 3 * 86400
 # How often the character speaks on its own (remarks.py): "less" is what Settings › Privacy's switch and asking for
 # fewer messages in the chat set; "more" is a value older versions kept, read as "normal".
 PACES = ("less", "normal", "more")
@@ -179,29 +178,10 @@ def class_applied(name: str) -> str:
 
 # ------------------------------------------------- what the person said in chat --
 
-# A manner line asking for fewer messages, in the chat languages: the remarks halve.
-_FEWER = re.compile(
-    r"少发|少發|别老发|別老發|别总发|別總發|别老找|別老找|别总找|別總找|少找我|别打扰|別打擾|少打扰|少打擾|"
-    r"别烦我|別煩我|消息少|訊息少|"
-    r"fewer messages|message me less|text me less|less often|not so often|don'?t message|stop messaging|"
-    r"don'?t bother me|leave me alone|"
-    r"控えめ|少なめ|送らないで|話しかけないで|邪魔しないで|덜 보내|연락 줄|방해하지|말 걸지|"
-    r"реже|меньше сообщений|не беспокой|menos mensajes|no me molestes|con menos frecuencia|"
-    r"menos mensagens|não me incomode|com menos frequência|moins de messages|ne me dérange pas|moins souvent|"
-    r"weniger nachrichten|nicht so oft|stör mich nicht|seltener", re.I)
-_VIDEO = re.compile(r"视频|視頻|影片|video|動画|동영상|видео|vídeo|vidéo", re.I)
-_TEXT = re.compile(r"文字|文章|图文|圖文|text|article|記事|글|текст|стать|texto|artigo|artikel", re.I)
-_SHORT = re.compile(r"短|short|corto|curto|court|kurz|корот|짧", re.I)
 _CJK = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
-# A like said for now, not for good: "this week", "today", "these days", in the chat languages.
-_PASSING = re.compile(
-    r"这周|這週|这星期|這星期|本周|本週|这礼拜|這禮拜|今天|今晚|这几天|這幾天|这两天|這兩天|这阵子|這陣子|这周末|這週末|暂时|暫時|"
-    r"this week|today|tonight|these days|this weekend|for now|for a few days|right now|"
-    r"今週|今日|今夜|この数日|しばらく|이번 주|오늘|요즘 며칠|이번 주말|당분간|"
-    r"на этой неделе|сегодня|в эти дни|пока что|esta semana|hoy|estos días|este fin de semana|por ahora|"
-    r"nesta semana|hoje|estes dias|neste fim de semana|por enquanto|cette semaine|aujourd'hui|ces jours-ci|"
-    r"ce week-end|pour l'instant|diese woche|heute|in diesen tagen|dieses wochenende|vorerst", re.I)
 ABOUT = ("topic", "source", "kind", "length")
+#: The media a form wish names.
+MEDIA = person.MEDIA
 
 
 def _clip(text, limit: int = SAID_LEN) -> str:
@@ -210,12 +190,6 @@ def _clip(text, limit: int = SAID_LEN) -> str:
 
 def _walk_len(word: str) -> int:
     return WALK_LEN if _CJK.search(word) else WALK_LEN_LATIN
-
-
-def _kind(word) -> str | None:
-    """"video" or "text" from the person's word for a form; None when it names neither."""
-    word = str(word or "")
-    return "video" if _VIDEO.search(word) else "text" if _TEXT.search(word) else None
 
 
 def _said(runtime: Path, state: dict, now: float) -> None:
@@ -227,16 +201,12 @@ def _said(runtime: Path, state: dict, now: float) -> None:
     taste.fit(runtime, soon=True)
 
 
-def like(runtime: Path, what: str, now: float, *, words: str = "") -> None:
+def like(runtime: Path, what: str, now: float, *, words: str = "", until: float | None = None) -> None:
     """A topic the person said they like (`words`: what they said): a prior the ranking reads at once
     (LIKE_TOPIC) and, when short, a walk's search words. A rule against the same topic goes: they changed
-    their mind. Said for now ("I want to see more F1 this week"), it is a wish that runs out after WISH_S, takes no walk word
-    and leaves a lasting like of the same topic as it is."""
-    passing = bool(_PASSING.search(f"{what} {words}"))
-    if passing:
-        # "I want to see more F1 this week": the thing without the time words.
-        from .person import topic_of
-        what = topic_of(_PASSING.sub(" ", str(what or "")).strip(" ，,"))
+    their mind. Said for now ("I want to see more F1 this week"), it is a wish that runs out at `until` (the end of
+    the last day the model gave for it), takes no walk word and leaves a lasting like of the same topic as it is."""
+    passing = until is not None
     topic = _clip(what, WORD_LEN)
     if not topic:
         return
@@ -246,7 +216,7 @@ def like(runtime: Path, what: str, now: float, *, words: str = "") -> None:
     if passing and any(str(x.get("topic")).casefold() == key and not x.get("until") for x in rows):
         return
     likes = [x for x in rows if str(x.get("topic")).casefold() != key]
-    said = {"topic": topic, "words": _clip(words), "at": now, **({"until": now + WISH_S} if passing else {})}
+    said = {"topic": topic, "words": _clip(words), "at": now, **({"until": until} if passing else {})}
     state["likes"] = [*likes, said][-LIKES_MAX:]
     state["rules"] = [r for r in state.get("rules") or []
                       if not (r.get("kind") == "topic" and str(r.get("topic")).casefold() == key)]
@@ -256,20 +226,22 @@ def like(runtime: Path, what: str, now: float, *, words: str = "") -> None:
     _said(runtime, state, now)
 
 
-def dislike(runtime: Path, what: str, about: str, now: float, *, words: str = "") -> None:
+def dislike(runtime: Path, what: str, about: str, now: float, *, words: str = "", short: bool | None = None,
+            media: str | None = None) -> None:
     """Something the person said they do not want, `about` one of ABOUT. A topic is a rule the ranking obeys
     at once (AVOID_TOPIC); a source hides the catalogue sources of that name, or is a rule on the name where
-    none has it; a kind or a length is a wish for the other (`form`). A like of the same topic goes, and so
-    does any walk word holding it."""
+    none has it; a kind (`media`: the one they do not want) or a length (`short`: whether it is the short things
+    they do not want) is a wish for the other (`form`). A like of the same topic goes, and so does any walk word
+    holding it."""
     what = _clip(what, WORD_LEN)
     if not what:
         return
-    if about == "kind" and _kind(what):
-        form(runtime, None, "text" if _kind(what) == "video" else "video", now, words=words or what)
+    if about == "kind" and media in MEDIA:
+        form(runtime, None, next(m for m in MEDIA if m != media), now, words=words or what)
         return
-    if about == "length":
+    if about == "length" and short is not None:
         # "Too long" wants short things; "too short", long ones.
-        form(runtime, not _SHORT.search(what), None, now, words=words or what)
+        form(runtime, not short, None, now, words=words or what)
         return
     key = what.casefold()
     said = {"by": "chat", "words": _clip(words), "at": now}
@@ -303,21 +275,22 @@ def dislike_sources(runtime: Path, name: str, now: float, *, words: str = "") ->
 
 
 def form(runtime: Path, short: bool | None, kind: str | None, now: float, *, words: str = "") -> None:
-    """A wish about length (`short`: True for short things, False for long ones) and form (`kind`: "video"
-    or "text", or the person's word for one); None leaves that part as it was. The ranking's length and
-    kind terms follow it at once (FORM_AGAINST on the other)."""
+    """A wish about length (`short`: True for short things, False for long ones) and form (`kind`: one of
+    MEDIA); None leaves that part as it was. The ranking's length and kind terms follow it at once (FORM_AGAINST
+    on the other)."""
     state = _state(runtime)
     was = state.get("form") if isinstance(state.get("form"), dict) else {}
     state["form"] = {"short": was.get("short") if short is None else bool(short),
-                     "kind": was.get("kind") if kind is None else _kind(kind),
+                     "kind": kind if kind in MEDIA else was.get("kind"),
                      "words": _clip(words) or str(was.get("words") or ""), "at": now}
     _said(runtime, state, now)
 
 
-def manner(runtime: Path, text: str, now: float) -> None:
+def manner(runtime: Path, text: str, now: float, *, fewer: bool = False) -> None:
     """How the person wants to be treated, in their words ("call me Ajie, not Fish Fillet", "do not message me all the time when I am busy"): a pinned
-    line every prompt that speaks to them reads (`manner_lines`). One asking for fewer messages sets the pace
-    to "less", as Settings would: the remarks come half as often (`load()["fewer"]`)."""
+    line every prompt that speaks to them reads (`manner_lines`). One asking for fewer messages (`fewer`, the
+    model's typed field) sets the pace to "less", as Settings would: the remarks come half as often
+    (`load()["fewer"]`)."""
     line = _clip(text, LINE_MAX)
     if not line:
         return
@@ -326,7 +299,7 @@ def manner(runtime: Path, text: str, now: float) -> None:
     rows = [p for p in pinned if p.get("field") == "manner" and p["text"] != line]
     others = [p for p in pinned if p.get("field") != "manner"]
     state["pinned"] = [*others, *[*rows, {"field": "manner", "text": line, "at": now}][-MANNER_MAX:]][-PINNED_MAX:]
-    if _FEWER.search(line):
+    if fewer:
         state["pace"] = "less"
     _said(runtime, state, now)
 
@@ -355,16 +328,24 @@ def unsay(runtime: Path, words: list[str]) -> None:
 def keep_in_step(runtime: Path, facts: list[dict]) -> list[dict]:
     """Take out each line the chat put here (a like, a rule, the form wish, a manner line) whose words are no fact's of
     its kind in `facts` (the active ones): copies a rewrite or a restore left before they untold the words they
-    replaced. Lines set without words (a card's chip, an earlier Settings page) stay. What went, as {"kind", "text"}."""
+    replaced. Lines set without words (a card's chip, an earlier Settings page) stay. What went, as {"kind", "text"}
+    with what the line asked for as a fact's typed fields (person.typed_fields; a like for now with `until`, the
+    moment it runs out), so a fact made of it tells the profile the same again."""
     held = {(f.get("kind"), _clip(f["text"])) for f in facts}
     state = _state(runtime)
     gone: list[dict] = []
+
+    def typed(row: dict) -> dict:
+        if row is state.get("form"):
+            return {"short": row.get("short"), "media": row.get("kind")}
+        return {**({"until": row["until"]} if row.get("until") else {}),
+                **({"source_class": row.get("key")} if row.get("kind") == "source_class" else {})}
 
     def kept(row, key: str, kinds: tuple[str, ...]) -> bool:
         words = " ".join(str(row.get(key) or "").split()) if isinstance(row, dict) else ""
         if not words or any((k, _clip(words)) in held for k in kinds):
             return True
-        gone.append({"kind": kinds[0], "text": words})
+        gone.append({"kind": kinds[0], "text": words, **{k: v for k, v in typed(row).items() if v is not None}})
         return False
     state["likes"] = [x for x in state.get("likes") or [] if kept(x, "words", ("like",))]
     state["rules"] = [r for r in state.get("rules") or []
@@ -477,26 +458,41 @@ def read_words(runtime: Path, found: dict[str, list[str]]) -> None:
     _save(runtime, state)
 
 
-def _matcher(tokens: list[str]) -> re.Pattern | None:
+class _Matcher:
+    """What a forget finds, read as a pattern's `search` (feed.forget_said, today.forget_wonders): one of the tokens,
+    or most of a forgotten fact said again in other words, as a chat line is (person.forget_hit)."""
+
+    def __init__(self, pattern: re.Pattern | None, texts: list[str]):
+        self.pattern, self.texts = pattern, texts
+
+    def search(self, text: str) -> bool:
+        return bool(self.pattern and self.pattern.search(text)) or any(
+            person._share(t, text) >= person.SAME_FACT for t in self.texts)
+
+
+def _matcher(tokens: list[str], texts: Iterable[str] = ()) -> _Matcher | None:
     from .panels import feed
     words = {w for w in (" ".join(str(t or "").split()).casefold() for t in tokens) if len(w) >= 2}
-    if not words:
+    texts = [t.casefold() for t in texts if len(person._tokens(t)) >= 2]
+    if not words and not texts:
         return None
-    return re.compile("|".join(feed._word(w) for w in sorted(words, key=len, reverse=True)))
+    return _Matcher(re.compile("|".join(feed._word(w) for w in sorted(words, key=len, reverse=True)))
+                    if words else None, texts)
 
 
 _SENTENCE = re.compile(r"(?<=[。！？!?；;])|(?<=\.)\s+")
 
 
-def forget(runtime: Path, tokens: list[str]) -> list[str]:
+def forget(runtime: Path, tokens: list[str], texts: Iterable[str] = ()) -> list[str]:
     """Take out everything that holds one of `tokens` (the forgotten thing's content words; one character
-    alone is too little to go by): likes, rules, the form wish, pinned and manner lines, walk words, the
+    alone is too little to go by), or most of one of `texts` (a forgotten fact in other words, as a chat line
+    that says it again goes): likes, rules, the form wish, pinned and manner lines, walk words, the
     sentences of the owner text and of the free-text answer, the character's lines; and beyond this file,
     the person's words about finds in the feed and the search words a chat raised. What went, as it read,
     for the answer that names it."""
     from . import taste, today
     from .panels import feed
-    match = _matcher(tokens)
+    match = _matcher(tokens, texts)
     if match is None:
         return []
     runtime = Path(runtime)

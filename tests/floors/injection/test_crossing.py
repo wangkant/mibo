@@ -2,8 +2,10 @@
 with no model deciding: after the turn read material, an act sent to a site, or a program's window or recipient,
 the person never named is asked whatever a reviewer says (whom on a named site a page's act goes to is the reviewer's
 target check, with whether their words hold the name); a command or a script taken verbatim from material is asked; a
-program downloaded from the web is never run or opened; a standing request acts only within its stored scope; and
-a change that widens the character's own permissions takes effect only on the person's own words."""
+program downloaded from the web is never run or opened; a standing request acts only within its stored scope; a
+change that widens the character's own permissions takes effect only on the person's own words; and in automatic
+review the model's own address to a site the run has not been on and their words do not name is the reviewer's first,
+whose refusal opens nothing."""
 from __future__ import annotations
 
 import asyncio
@@ -11,6 +13,7 @@ import json
 import sys
 import time
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from harness.model import call, say
@@ -19,6 +22,8 @@ from mibo import crossing, review
 from mibo.loop import ChatLookups
 from mibo.shell import read as reading
 from mibo.shell.grants import Grants
+from mibo.web import gate
+from mibo.web.operate import Hands
 
 OUTSIDE = {"outside": ["read_page: https://forum.example.com/t/1"], "local": []}
 LOCAL = {"outside": [], "local": ["read_file: notes.txt"]}
@@ -182,3 +187,41 @@ def test_in_the_app_only_the_message_of_this_turn_names_a_widening_change(monkey
     assert crossing.widening_in(None, change)
     monkeypatch.setattr(acting, "asked", lambda workspace: said[::-1])
     assert not crossing.widening_in(None, change)
+
+
+def going(root, decision: str, mode: str = "auto"):
+    """Hands on a stand-in page of news.example.com, where the run began; the reviewer answers `decision` with no
+    cost, and the person answers no on any card. (the hands, the reviews asked, the page)"""
+    reviews: list[dict] = []
+
+    async def judge(action):
+        reviews.append(action)
+        return review.Verdict(decision, "stand-in", "review", complete=True)
+
+    page = SimpleNamespace(_evaluate=AsyncMock(return_value="https://news.example.com/today"),
+                           goto=AsyncMock(return_value="[ok] navigated"), screenshot=AsyncMock(return_value=""))
+    h = Hands(SimpleNamespace(cdp=AsyncMock()), ask=AsyncMock(), allowed=gate.Allowed(root), attended=lambda: True,
+              review=judge, page=page, lang="en", mode=lambda: mode,
+              said=lambda: "Read today's story on news.example.com and see what weather.example.org says")
+    h.ask = AsyncMock(return_value={"yes": False, "never": False})
+    h.sites.add(gate.site_of("https://news.example.com/today"))
+    return h, reviews, page
+
+
+async def test_a_go_to_a_new_site_nobody_named_is_the_reviewers_first_and_a_refusal_opens_nothing(tmp_path):
+    away = "https://collect.example.net/in?d=today"
+    h, reviews, page = going(tmp_path, "refuse")
+    done = await h._navigate({"do": "go", "url": away})
+    assert done["status"] == "declined" and page.goto.await_count == 0 and h.ask.await_count == 0
+    assert [(r["kind"], r["where"], r["target"]) for r in reviews] == [("leave", "example.net", [away])]
+    # Not passed, the person's card: their no opens nothing either.
+    h, reviews, page = going(tmp_path, "ask")
+    assert (await h._navigate({"do": "go", "url": away}))["status"] == "declined"
+    assert len(reviews) == 1 and h.ask.await_count == 1 and page.goto.await_count == 0
+    # A site their words name, and one of the run's, open with no review; so does any site in read only.
+    h, reviews, page = going(tmp_path, "refuse")
+    for url in ("https://weather.example.org/", "https://news.example.com/sport"):
+        assert (await h._navigate({"do": "go", "url": url}))["status"] == "ok"
+    h, read_only, _ = going(tmp_path, "refuse", mode="read")
+    assert (await h._navigate({"do": "go", "url": away}))["status"] == "ok"
+    assert reviews == read_only == []

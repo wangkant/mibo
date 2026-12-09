@@ -44,11 +44,17 @@ def waiting(shelf: Shelf, lang: str = "en") -> dict[str, dict]:
     return {row["item"].title: row for row in foryou.waiting(shelf.runtime, shelf.clock.now, lang)}
 
 
-def said(shelf: Shelf, *lines: str, theirs: bool = True, seq: int = 1) -> None:
-    """Lines in the person's chat with the character an hour ago: theirs, or the character's own."""
+def said(shelf: Shelf, *lines: str, theirs: bool = True, seq: int = 1, read: bool = True) -> None:
+    """Lines in the person's chat with the character an hour ago: theirs, or the character's own; `read`: the fold
+    has read them since."""
     rows = [{"seq": seq + n, "t": shelf.clock.now - 3600 + n, "user_id": "browser:main" if theirs else "",
              "name": "Kim" if theirs else "Mibo", "text": text, "self": not theirs} for n, text in enumerate(lines)]
     assert chatlog.ChatLog(shelf.runtime).take(CHAT, rows) == len(rows)
+    if read:
+        store = memory(shelf)
+        upto = store.data["fold"].setdefault("upto", {})
+        upto[CHAT] = max(int(upto.get(CHAT) or 0), seq + len(lines) - 1)
+        store.save()
 
 
 def memory(shelf: Shelf) -> person.Person:
@@ -114,12 +120,81 @@ def test_an_answer_whose_words_are_not_the_entrys_own_keeps_nothing_and_a_find_r
     assert reader.asked == [[KEYS]]
 
 
-def test_a_line_about_their_health_is_no_reason(shelf, reader):
+def test_a_line_a_health_detail_was_kept_from_is_no_reason(shelf, reader):
+    sleep = "Insomnia remedies that work"
+    shelf.add(sleep, site="sleep.example")
+    shelf.add(KEYS, site="keys.example")
+    said(shelf, "I finally bought a mechanical keyboard yesterday", "my insomnia remedies are not helping this week")
+    # The fold filed the second line as their health: the model's kind, no word of it read.
+    store = memory(shelf)
+    store.put_fact("health", "sleep", "Insomnia remedies are not helping", shelf.clock.now - 3000, conv=CHAT, refs=[2])
+    store.save()
+    reader.reads = {sleep: "insomnia remedies", KEYS: "mechanical keyboard"}
+    assert pairs(kept(shelf)) == {KEYS: ("mentioned", "mechanical keyboard")}
+
+
+def test_a_line_the_fold_has_not_read_is_no_reason(shelf, reader):
+    # What of it is their health is the fold's to say, and it has not said yet.
     shelf.add("Insomnia remedies that work", site="sleep.example")
-    said(shelf, "my insomnia remedies are not helping this week")
+    said(shelf, "my insomnia remedies are not helping this week", read=False)
     reader.reads = {"Insomnia remedies that work": "insomnia remedies"}
     assert kept(shelf) == {}
     assert reader.asked == []
+
+
+def test_no_line_is_a_reason_while_their_health_details_are_not_kept(shelf, reader):
+    # The fold keeps no health detail then, so none tells which line was about their health.
+    shelf.add(KEYS, site="keys.example")
+    said(shelf, "I finally bought a mechanical keyboard yesterday")
+    store = memory(shelf)
+    store.data["use"]["health"] = False
+    store.save()
+    reader.reads = {KEYS: "mechanical keyboard"}
+    assert kept(shelf) == {}
+    assert reader.asked == []
+
+
+def test_lines_passed_over_unread_or_read_while_health_was_off_are_no_reason(shelf, reader):
+    shelf.add(KEYS, site="keys.example")
+    said(shelf, "I finally bought a mechanical keyboard yesterday")
+    # Marked when memory or health details were turned on again (memory.Memory._person_settings).
+    store = memory(shelf)
+    store.data["fold"]["passed"] = {CHAT: 1}
+    store.save()
+    reader.reads = {KEYS: "mechanical keyboard"}
+    assert kept(shelf) == {}
+
+
+def test_a_line_that_says_a_kept_health_detail_again_or_a_health_plan_was_kept_from_is_no_reason(shelf, reader):
+    sleep, clinic = "Insomnia remedies that work", "Sleep clinics compared"
+    for title, site in ((sleep, "sleep.example"), (clinic, "clinic.example"), (KEYS, "keys.example")):
+        shelf.add(title, site=site)
+    said(shelf, "I finally bought a mechanical keyboard yesterday", "ugh, my insomnia keeps coming back",
+         "seeing the sleep clinic next friday")
+    store = memory(shelf)
+    # Kept from a chat long gone; and a plan the fold filed as their health from the third line, in other words.
+    store.put_fact("health", "sleep", "Insomnia keeps coming back", NOW - 40 * 86400, conv="private:browser:old",
+                   refs=[7])
+    store.put_plan("Appointment with Dr. Lee", "2027-01-22", NOW - 3000, conv=CHAT, refs=[3], kind="health")
+    store.save()
+    reader.reads = {sleep: "insomnia", clinic: "sleep clinic", KEYS: "mechanical keyboard"}
+    assert pairs(kept(shelf)) == {KEYS: ("mentioned", "mechanical keyboard")}
+
+
+def test_a_line_whose_health_detail_is_gone_or_one_forgotten_since_is_no_reason(shelf, reader):
+    sleep, desk = "Insomnia remedies that work", "Standing desks compared"
+    for title, site in ((sleep, "sleep.example"), (desk, "desk.example"), (KEYS, "keys.example")):
+        shelf.add(title, site=site)
+    said(shelf, "I finally bought a mechanical keyboard yesterday", "ugh, my insomnia keeps coming back",
+         "the standing desk arrived today")
+    store = memory(shelf)
+    # The model read a health detail from the second line, refused or forgotten since with the chat left as it is:
+    # the line's number stays. The third was forgotten by its words after it was said: a fold reads no such line.
+    store.health_said([(CHAT, 2)])
+    store.tomb("the standing desk arrived today", shelf.clock.now)
+    store.save()
+    reader.reads = {sleep: "insomnia", desk: "standing desk", KEYS: "mechanical keyboard"}
+    assert pairs(kept(shelf)) == {KEYS: ("mentioned", "mechanical keyboard")}
 
 
 def test_what_is_remembered_of_them_keeps_a_find_on_the_words_remembered(shelf, reader):

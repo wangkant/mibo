@@ -356,7 +356,7 @@ def test_a_stop_ends_the_turn_with_what_was_said_and_done(app, how):
     assert app.post("/api/chat/stop", {"why": "stopped"}).json() == {"stopped": True}
     worker.join(30)
     result = done["result"]
-    assert result.reply == "Let me plan it first.\n\n" + loop.STOPPED_LINE["en"]
+    assert result.reply == "Let me plan it first.\n\n" + i18n.t("loop.stoppedDone", "en")
     assert [s["tool"] for s in result.trace] == ["plan"]
 
 

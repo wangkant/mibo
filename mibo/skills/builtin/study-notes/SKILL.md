@@ -20,5 +20,5 @@ Notes and questions come from the material itself. A file of them is written wit
    wrong or out of date in the source rather than correcting it silently.
 5. Offer the notes as a Word file or the cards as a workbook with the columns question and answer, each
    made with write_file, and review reminders at spaced intervals. Each is a question to them, never done
-   unasked. For reminders, propose the times ("明天、三天后、一周后各提醒我一次") and on their yes make them with
+   unasked. For reminders, propose the times ("remind me tomorrow, in three days and in a week") and on their yes make them with
    schedule_create (kind remind); reminders they did not ask for themselves wait for their yes in the chat.

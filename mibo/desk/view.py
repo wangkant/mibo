@@ -24,6 +24,7 @@ from .writing import Writing
 
 PRESS_S = 0.3
 OPENS_S = 1.5
+# [own choice] the idle wait, its cap and the wait limit below.
 # Real input waits until the person has left the keyboard and mouse alone this long, and this long at most.
 IDLE_S = 1.5
 IDLE_MAX_S = 10.0
@@ -491,7 +492,7 @@ class View(Writing, Looking):
     def wait(self, seconds: float, until: str = "") -> str:
         """Wait for the program: until it shows the words `until`, or until anything in it changes, `seconds`
         at most."""
-        seconds = min(max(float(seconds), 0.2), 8.0)
+        seconds = min(max(float(seconds), 0.2), 8.0)  # [own choice]
         if not until:
             return self._act("wait", None, lambda: f" up to {seconds:g}s", wait=seconds)
         want = uia.norm(until).lower()

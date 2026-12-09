@@ -1,11 +1,11 @@
 """What the person sees while the character works in another program, and how
 they stop it: a coloured border round the window being operated, a small strip
 by it saying that the character is working there and asking them not to use
-it, with Stop and "I'll take over", Esc or Ctrl+Alt+M from anywhere to stop,
-and a pause the moment the person clicks, scrolls or types in that window
-themselves, or keeps using the computer while an action waits for them to
-leave it alone. A paused run waits for their Continue, then goes on from a
-fresh look.
+it, with Stop and "I'll take over", Esc or Ctrl+Alt+M from anywhere to stop
+(the key reaches no program while the run is under way), and a pause the moment
+the person clicks, scrolls or types in that window themselves, or keeps using
+the computer while an action waits for them to leave it alone. A paused run
+waits for their Continue, then goes on from a fresh look.
 
 Plain Win32 through ctypes, on a thread of its own with its own message loop
 (the low-level keyboard and mouse watches need one). The border and the strip
@@ -19,6 +19,7 @@ import ctypes.wintypes as w
 import threading
 import time
 
+from .. import i18n
 from . import win32
 
 user32, kernel32, gdi32, shcore = win32.user32, win32.kernel32, win32.gdi32, win32.shcore
@@ -60,17 +61,11 @@ gdi32.CreateFontW.argtypes = [ctypes.c_int] * 5 + [w.DWORD] * 8 + [w.LPCWSTR]
 gdi32.CreateFontW.restype = w.HFONT
 gdi32.SetBkColor.argtypes = [w.HDC, w.COLORREF]
 gdi32.SetTextColor.argtypes = [w.HDC, w.COLORREF]
+gdi32.GetTextExtentPoint32W.argtypes = [w.HDC, w.LPCWSTR, ctypes.c_int, ctypes.POINTER(w.SIZE)]
 kernel32.GetModuleHandleW.argtypes = [w.LPCWSTR]
 kernel32.GetModuleHandleW.restype = w.HMODULE
 kernel32.GetCurrentThreadId.restype = w.DWORD
 
-TEXT = {
-    "zh": {"stop": "停止 (Esc)", "take": "接管", "go": "继续", "working": "正在操作此窗口，请暂勿使用",
-           "paused": "已暂停：你正在使用此窗口", "busy": "已暂停：你正在使用电脑"},
-    "en": {"stop": "Stop (Esc)", "take": "I'll take over", "go": "Continue",
-           "working": "Working in this window, please don't use it", "paused": "Paused: you are using this window",
-           "busy": "Paused: you are using the computer"},
-}
 # Why a run waits for Continue when the person kept using the computer, not this window.
 BUSY = "the person kept using the computer"
 KEY_COLOR = 0x00FF00FF  # magenta, drawn as see-through in the border window
@@ -80,6 +75,8 @@ EDGE = 4
 WM_SAY, WM_BYE = 0x0400 + 1, 0x0400 + 2
 STOP_ID, TAKE_ID, GO_ID = 101, 102, 103
 LLKHF_INJECTED, LLMHF_INJECTED = 0x10, 0x01
+WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP = 0x0100, 0x0101, 0x0104, 0x0105
+VK_ESCAPE, VK_M = 0x1B, 0x4D
 MODIFIERS = {0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C, 0x14, 0x90}
 
 
@@ -113,12 +110,12 @@ class Strip:
     windows that belong with the target (their rectangles are where the person's clicks pause it).
     `halted` is "" while it may go on, else "stopped", "handover" or "paused" (until Continue)."""
 
-    def __init__(self, hwnd: int, program: str, *, who: str = "Mibo", lang: str = "zh",
-                 windows=None):
+    def __init__(self, hwnd: int, program: str, *, lang: str, who: str = "Mibo", windows=None):
         self.hwnd = hwnd
         self.program = program
         self.who = who
-        self.t = TEXT["zh" if lang.startswith("zh") else "en"]
+        # Read once: a native window, its words set as it is made.
+        self.t = i18n.words("desk", lang)["strip"]
         self.windows = windows or (lambda: [hwnd])
         self.halted = ""
         self.why = ""
@@ -127,6 +124,8 @@ class Strip:
         self.own_until = 0.0
         self.areas: list[tuple[int, int, int, int]] = []
         self.handles: set[int] = {hwnd}
+        # The stop keys consumed on their way down, whose release is consumed too.
+        self.eaten: set[int] = set()
         self.ready = threading.Event()
         self.thread = threading.Thread(target=self._run, name="desk-strip", daemon=True)
         self.thread_id = 0
@@ -184,8 +183,8 @@ class Strip:
         user32.SetLayeredWindowAttributes(self.border, KEY_COLOR, 255, 1)
         self.strip = user32.CreateWindowExW(0x8 | 0x80 | 0x08000000, f"MiboDeskStrip{self.thread_id}",
                                             "Mibo", 0x80000000 | 0x00800000, 0, 0, 10, 10, None, None, inst, None)
-        # The scale and the font of the monitor the target is on, from _follow on.
-        self.scale, self.font = 0.0, None
+        # The scale, the font and the buttons' widths of the monitor the target is on, from _follow on.
+        self.scale, self.font, self.widths = 0.0, None, []
         self.label = user32.CreateWindowExW(0, "STATIC", "", 0x50000000 | 0x0100 | 0x4000, 0, 0, 10, 10,
                                             self.strip, None, inst, None)
         stop = user32.CreateWindowExW(0, "BUTTON", self.t["stop"], 0x50000000, 0, 0, 10, 10, self.strip,
@@ -215,10 +214,9 @@ class Strip:
 
     def _say(self) -> None:
         paused = self.halted == "paused"
-        if paused:
-            text = f"{self.who} · {self.program}　{self.t['busy' if self.why == BUSY else 'paused']}"
-        else:
-            text = f"{self.who} · {self.program}　{self.t['working']}　{self.doing}"
+        state = self.t["busy" if self.why == BUSY else "paused"] if paused else self.t["working"]
+        text = self.t["line"].format(who=self.who, program=self.program, state=state,
+                                     doing="" if paused else self.doing).rstrip()
         user32.SetWindowTextW(self.label, text)
         user32.ShowWindow(self.go, 5 if paused else 0)
         self._follow()
@@ -246,11 +244,13 @@ class Strip:
         high, wide = int(34 * self.scale), max(int(600 * self.scale), min(right - left, int(760 * self.scale)))
         y = top - e - high if top - e - high > -32000 and self._on_screen(left, top - e - high) else bottom + e
         user32.SetWindowPos(self.strip, w.HWND(-1), left, y, wide, high, flags)
-        pad, bw = int(6 * self.scale), int(92 * self.scale)
-        shown = self.buttons if self.halted == "paused" else self.buttons[1:]
-        user32.SetWindowPos(self.label, None, pad, pad, wide - len(shown) * (bw + pad) - 2 * pad, high - 2 * pad, 0x0014)
-        for i, button in enumerate(shown):
-            user32.SetWindowPos(button, None, wide - (len(shown) - i) * (bw + pad), pad // 2, bw, high - pad, 0x0014)
+        pad = int(6 * self.scale)
+        shown = list(zip(self.buttons, self.widths))[0 if self.halted == "paused" else 1:]
+        x = wide - sum(bw + pad for _, bw in shown)
+        user32.SetWindowPos(self.label, None, pad, pad, x - 2 * pad, high - 2 * pad, 0x0014)
+        for button, bw in shown:
+            user32.SetWindowPos(button, None, x, pad // 2, bw, high - pad, 0x0014)
+            x += bw + pad
         self.strip_rect = win32.rect(self.strip)
 
     def _rescale(self) -> None:
@@ -264,11 +264,27 @@ class Strip:
         font = gdi32.CreateFontW(-int(13 * self.scale), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Microsoft YaHei UI")
         for h in (self.label, *self.buttons):
             user32.SendMessageW(h, 0x0030, font, 1)  # WM_SETFONT
+        # Each button holds its words on one line with the strip's padding each side, and is never narrower
+        # than the 92 px the Chinese and English ones have.
+        pad = int(6 * self.scale)
+        self.widths = [max(int(92 * self.scale), self._drawn(font, self.t[key]) + 2 * pad)
+                       for key in ("go", "stop", "take")]
         if self.font:
             gdi32.DeleteObject(self.font)
         self.font = font
         # The edge is drawn this much thicker or thinner all round.
         user32.InvalidateRect(self.border, None, True)
+
+    @staticmethod
+    def _drawn(font, text: str) -> int:
+        """How wide `text` draws in `font`, measured on a memory DC."""
+        dc = gdi32.CreateCompatibleDC(None)
+        old = gdi32.SelectObject(dc, font)
+        size = w.SIZE()
+        gdi32.GetTextExtentPoint32W(dc, text, len(text), ctypes.byref(size))
+        gdi32.SelectObject(dc, old)
+        gdi32.DeleteDC(dc)
+        return size.cx
 
     @staticmethod
     def _on_screen(x: int, y: int) -> bool:
@@ -324,19 +340,31 @@ class Strip:
         return any(left <= x < right and top <= y < bottom for left, top, right, bottom in self.areas)
 
     def _on_key(self, code, wparam, lparam):
-        if code == 0 and wparam in (0x0100, 0x0104):
+        if code == 0 and wparam in (WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP):
             k = KBDLLHOOKSTRUCT.from_address(lparam)
             if k.dwExtraInfo != win32.MARK:
+                # A stop key is consumed while the run is under way (Claude Code: "the key press is consumed so
+                # prompt injection can't use it to dismiss dialogs"), and its repeats and release with it.
+                if wparam in (WM_KEYUP, WM_SYSKEYUP):
+                    if k.vkCode in self.eaten:
+                        self.eaten.discard(k.vkCode)
+                        return 1
+                    return user32.CallNextHookEx(None, code, wparam, lparam)
+                if k.vkCode in self.eaten:
+                    return 1
+                running = self.halted in ("", "paused")
                 ctrl = user32.GetAsyncKeyState(0x11) & 0x8000
                 alt = user32.GetAsyncKeyState(0x12) & 0x8000
                 # The stop keys always stop. Any other key some program injected while the character's own
                 # action runs is that action's doing (a classic menu opens by simulated keys), not the
                 # person's hand, and does not pause.
-                own = k.flags & 0x10 and time.monotonic() < self.own_until
-                if k.vkCode == 0x1B:
-                    self.stop("stopped", "the person pressed Esc")
-                elif k.vkCode == 0x4D and ctrl and alt:
-                    self.stop("stopped", "the person pressed Ctrl+Alt+M")
+                own = k.flags & LLKHF_INJECTED and time.monotonic() < self.own_until
+                if k.vkCode == VK_ESCAPE or (k.vkCode == VK_M and ctrl and alt):
+                    self.stop("stopped", "the person pressed Esc" if k.vkCode == VK_ESCAPE else
+                              "the person pressed Ctrl+Alt+M")
+                    if running:
+                        self.eaten.add(k.vkCode)
+                        return 1
                 elif not own and k.vkCode not in MODIFIERS and win32.top_of(win32.foreground()) in self.handles:
                     self.stop("paused", "the person typed in the window")
         return user32.CallNextHookEx(None, code, wparam, lparam)

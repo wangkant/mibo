@@ -1,6 +1,6 @@
 """The fold (consolidate.py) in the person's own language: what they said about themselves is kept in their words
 whichever language they write in, as the request asks for the language of their lines (mem0's fact extraction); its
-examples are in the chat's language from Settings and no other, never chosen by counting their words; a harmless
+examples are English alone whatever the chat's language, beside the rule that every text is in theirs; a harmless
 rewording of their line is kept and a fact with a word they never said is not, and an answer that comes back not in
 the words of their lines (in another language, say) is asked for once more, within the day's calls, without losing a
 true fact. A conversation goes through the page; the fold runs on the app's own trigger once enough lines of theirs
@@ -21,7 +21,6 @@ from harness.turn import run_turn
 from mibo import consolidate
 
 CJK = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
-KANA = re.compile(r"[ぁ-ヿ]")
 
 
 def _talk(app, turn, monkeypatch, lines: list[str], *answers: dict) -> list[dict]:
@@ -89,15 +88,16 @@ def japanese(app, model, monkeypatch):
     served.close()
 
 
-def test_a_japanese_speaker_has_their_facts_kept_in_japanese_from_japanese_examples(japanese, monkeypatch):
+def test_a_japanese_speaker_has_their_facts_kept_in_japanese_from_the_same_request(japanese, monkeypatch):
     facts = _talk(japanese, functools.partial(run_turn, japanese), monkeypatch, JA, _fold([
         {"op": "add", "kind": "life", "slot": "job", "text": "大阪に住んでいて、看護師をしている",
          "quote": "大阪に住んでて、看護師をしてる", "from": ["L1"]},
         {"op": "add", "kind": "like", "slot": "badminton", "text": "バドミントン、毎週末2時間やる",
          "quote": "毎週末バドミントンを2時間やってる", "from": ["L3"]}]))
     assert {f["text"] for f in facts} == {"大阪に住んでいて、看護師をしている", "バドミントン、毎週末2時間やる"}
-    # The examples beside their lines are Japanese.
-    assert KANA.search(_beside(japanese.model.asked("fold")[0], JA))
+    # The chat's language is Japanese and the request beside their lines is the one every language gets.
+    beside = _beside(japanese.model.asked("fold")[0], JA)
+    assert not CJK.search(beside) and "in the language of their lines" in beside
 
 
 def test_a_spanish_speaker_has_their_facts_kept_in_spanish(app, turn, monkeypatch):
@@ -111,14 +111,10 @@ def test_a_spanish_speaker_has_their_facts_kept_in_spanish(app, turn, monkeypatc
     assert not CJK.search(app.model.asked("fold")[0]["body"]["messages"][0]["content"])
 
 
-def _examples_of(words: str) -> set[str]:
-    """The chat languages whose examples `words` carry."""
-    return {code for code, ex in consolidate.EXAMPLES.items() if ex[1] in words or ex[4] in words}
-
-
-@pytest.mark.parametrize("code", list(consolidate.EXAMPLES))
-def test_the_folds_examples_are_in_the_chats_language_and_in_no_other(code):
-    assert _examples_of(consolidate._person_prompt(code)) == {code}
+def test_the_prompt_holds_only_english_examples_and_the_language_rule():
+    prompt = consolidate._person_prompt()
+    assert all(example in prompt for example in consolidate.EXAMPLES[:5]) and prompt.isascii()
+    assert "write every text, summary and topic in the language of their lines" in prompt
 
 
 def test_lines_in_another_language_than_the_chats_are_asked_for_in_theirs(app, turn, monkeypatch):
@@ -127,7 +123,7 @@ def test_lines_in_another_language_than_the_chats_are_asked_for_in_theirs(app, t
         {"op": "add", "kind": "life", "slot": "job", "text": "大阪に住んでいて、看護師をしている",
          "quote": "大阪に住んでて、看護師をしてる", "from": ["L1"]}]))
     asked = app.model.asked("fold")[0]["body"]["messages"][0]["content"]
-    assert _examples_of(_beside(app.model.asked("fold")[0], JA)) == {"en"}
+    assert not CJK.search(_beside(app.model.asked("fold")[0], JA))
     assert "in the language of their lines" in asked
     assert [f["text"] for f in facts] == ["大阪に住んでいて、看護師をしている"]
 
@@ -155,8 +151,8 @@ def test_a_language_outside_the_ten_is_kept_in_their_words(app, turn, monkeypatc
     lines, fact, quote = OUTSIDE[language]
     facts = _talk(app, turn, monkeypatch, lines, _fold([
         {"op": "add", "kind": "life", "slot": "job", "text": fact, "quote": quote, "from": ["L1"]}]))
-    # The chat's examples and no other language's; their fact is kept as written, with no second ask.
-    assert _examples_of(_beside(app.model.asked("fold")[0], lines)) == {"en"}
+    # The one request; their fact is kept as written, with no second ask.
+    assert consolidate.EXAMPLES[1] in _beside(app.model.asked("fold")[0], lines)
     assert [f["text"] for f in facts] == [fact] and len(app.model.asked("fold")) == 1
 
 

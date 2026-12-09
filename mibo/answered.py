@@ -25,8 +25,8 @@ SYSTEM = """You read one reply a person typed in a chat with their assistant app
 the app asked them a question, and the reply came under it. Decide whether the reply is a yes: they want that step \
 done now, as it was asked.
 
-A yes is any plain agreement, in any language, words or emoji, however short, casual or reluctant ("ok", "好的", \
-"可以", "うん", "👌"), and the step itself said as the go-ahead ("运行", "发吧", "删掉", "run it").
+A yes is any plain agreement, in any language, words or emoji, however short, casual or reluctant ("ok", "sure", \
+"fine", "👌"), and the step itself said as the go-ahead ("run it", "send it", "delete them").
 Anything else is not a yes: a refusal, a delay or a pause, hesitation, a question back, a condition or a change to \
 the step, a request for anything more or else, or a reply about something else. When you cannot tell, it is not a \
 yes: their assistant will read their words and answer them.

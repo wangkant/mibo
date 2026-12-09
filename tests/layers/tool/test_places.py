@@ -164,9 +164,16 @@ def test_a_name_comes_to_a_tab_a_file_a_shortcut_a_known_site_or_nothing(tmp_pat
     # A shortcut on the Desktop opens as Start and the Desktop list it, by its name.
     assert resolve.pick("grok bot", "desktop", folders={"desktop": str(tmp_path)},
                         program=lambda name: started if name == "grok bot" else resolve.Program()).kind == "program"
-    assert resolve.pick("b站").target == resolve.pick("B站首页").target == "https://www.bilibili.com/"
+    assert resolve.pick("b站").target == "https://www.bilibili.com/"
     assert resolve.pick("https://example.org/a", tabs=tabs).target == "https://example.org/a"
     assert resolve.pick("zzqx unheard of").kind == "none"
+
+
+@pytest.mark.parametrize("ui, title", [("zh", "哔哩哔哩"), ("en", "Bilibili"), ("ja", "Bilibili")])
+def test_a_known_site_is_named_in_the_interface_language_else_in_english(monkeypatch, ui, title):
+    monkeypatch.setenv("UI_LANG", ui)
+    found = resolve.pick("bilibili")
+    assert (found.kind, found.target, found.title) == ("page", "https://www.bilibili.com/", title)
 
 
 def test_open_file_is_gone_and_open_and_look_are_offered_without_a_switch():

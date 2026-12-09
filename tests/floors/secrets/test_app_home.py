@@ -184,7 +184,7 @@ def explorer(laid_out, tmp_path, monkeypatch):
     def ask(card):
         state.cards.append(card)
         return {"yes": False}
-    hand = hands.Hands(home / "runtime" / "desktop", ask=ask)
+    hand = hands.Hands(home / "runtime" / "desktop", ask=ask, lang="en")
     hand.task, hand.view = "Tidy the files", Window()
     hand.program = {"name": "File Explorer", "exe": "C:\\Windows\\explorer.exe"}
     hand.view.seen = (7, 8)

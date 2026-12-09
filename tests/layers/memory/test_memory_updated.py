@@ -283,7 +283,8 @@ def test_the_change_of_format_takes_out_once_the_profile_lines_no_fact_holds_eac
     # “Undo” keeps it as an item of theirs, which the profile is told again.
     assert agent._person_undo(update["update"], rows["喜欢吃辣"]["n"])  # copy: voice
     assert ("like", "喜欢吃辣") in [(f["kind"], f["text"]) for f in agent.person_store.facts()]  # copy: voice
-    assert "辣" in profile.liked(runtime)  # copy: voice
+    # Its thing is its first clause: no verb is read off it.
+    assert "喜欢吃辣" in profile.liked(runtime)  # copy: voice
     # A forget takes the words from the line's row too.
     agent._forget_everywhere(dm.chat_key("main-chat")[1], ["阿杰"], [], time.time(), chats=False)  # copy: voice
     assert "阿杰" not in (tmp_path / person.FILE).read_text(encoding="utf-8")  # copy: voice

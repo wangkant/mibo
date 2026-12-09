@@ -17,8 +17,6 @@ import threading
 
 # Moved less than this between press and release, it is a click: the window under it.
 CLICK_PX = 4
-WORDS = {"zh": "拖动选择区域，或单击选择窗口 · Esc 取消",
-         "en": "Drag to select an area, or click a window · Esc to cancel"}
 DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_CLOAKED = 9, 14
 # Started ahead and not picked within this long, it leaves.
 WAIT_S = 120
@@ -62,6 +60,8 @@ def main(argv: list[str]) -> int:
     import tkinter as tk
 
     from PIL import ImageGrab, ImageTk
+
+    from . import i18n
     # Python and Tk take seconds to start on some machines: done before the person picks it.
     root = tk.Tk()
     root.withdraw()
@@ -88,7 +88,7 @@ def main(argv: list[str]) -> int:
     lit_image = canvas.create_image(0, 0, anchor="nw")
     frame = canvas.create_rectangle(0, 0, 0, 0, outline="#ffffff", width=2, state="hidden")
     size = canvas.create_text(0, 0, anchor="sw", fill="#ffffff", font=("Segoe UI", 10), state="hidden")
-    words = WORDS.get(lang, WORDS["en"])
+    words = i18n.t("desk.snipHint", lang)
     tip_box = canvas.create_rectangle(0, 0, 0, 0, fill="#1f1f1f", outline="#3a3a3a")
     tip = canvas.create_text(0, 0, text=words, fill="#f2f2f2", font=("Microsoft YaHei UI", 11))
     press = {"at": None}

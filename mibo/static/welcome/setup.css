@@ -120,7 +120,7 @@
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
 }
-/* A section made of tabs (能力): the tabs under its heading, as wide as their words. */
+/* A section made of tabs (Skills and connectors): the tabs under its heading, as wide as their words. */
 .setup-section-head > .setup-segments {
   align-self: flex-start;
   margin-top: var(--pa-s2);
@@ -1571,7 +1571,7 @@
   align-items: center;
 }
 
-/* Settings › Privacy › History (setup/privacy.js): the range and 清除 beside the words, the list folded under them,
+/* Settings › Privacy › History (setup/privacy.js): the range and Clear beside the words, the list folded under them,
    one line a page under a line for each day. */
 .setup-history-tools {
   display: flex;

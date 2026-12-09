@@ -22,9 +22,8 @@ from .web import connect as _connect
 
 logger = logging.getLogger("agent")
 
-# DuckDuckGo's region for each chat language, so results come in the language the chat is in.
-_DDG_REGIONS = {"zh": "cn-zh", "zh-TW": "tw-tzh", "en": "us-en", "ja": "jp-jp", "ko": "kr-kr",
-                "de": "de-de", "fr": "fr-fr", "es": "es-es", "pt-BR": "br-pt", "ru": "ru-ru"}
+# Letters of the scripts Chinese, Japanese and Korean are written in (Unicode blocks: kana, CJK ideographs, Hangul).
+_CJK = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
 # The engines ddgs asks, in turn: the ones ddgs 9.16 has on (google, bing and yandex are off).
 # Its "auto" draws a few at random, and half the draws found nothing (measured
 # 2026-11-19: 3 of 6 queries, against 4 of 6 for these).
@@ -101,7 +100,7 @@ TOOLS = [
         "description": (
             "Search the web before answering anything current (news, prices, releases) or any name, product, "
             "slang or event you are not sure of. Search slang by its real name; recent means this year. Not for small "
-            "talk or questions about you; more to watch or read (\"还有别的吗\") is bring_find, things on a site they "
+            "talk or questions about you; more to watch or read (\"show me more\") is bring_find, things on a site they "
             "name find_on_site."),
         "parameters": {"type": "object", "properties": {
             "query": {"type": "string", "description": "what you would type into a search engine"}},
@@ -121,7 +120,7 @@ TOOLS = [
         "name": "read_with_their_session",
         "description": (
             "Read one address as they see it signed in, out of sight in the app's browser: their own feed or "
-            "orders on a site (\"我小红书首页有什么\"), which a web search never reaches. A sign-in the site asks for "
+            "orders on a site (\"my Instagram home feed\"), which a web search never reaches. A sign-in the site asks for "
             "comes up for them and the read goes on after. Read only; public pages are read_page's."),
         "parameters": {"type": "object", "properties": {
             "url": {"type": "string", "description": "the full http(s) address, such as the site's home page"},
@@ -131,13 +130,13 @@ TOOLS = [
     {"type": "function", "function": {
         "name": FIND_ON_SITE,
         "description": (
-            "Bring back what is on a site they name (\"去抖音找些好玩的视频\", \"B站上有什么讲烘焙的\"): items found by "
-            "the site's own search and a web search within it, given by title and link."),
+            "Bring back what is on a site they name (\"funny videos on TikTok\", \"baking videos on YouTube\"): items "
+            "found by the site's own search and a web search within it, given by title and link."),
         "parameters": {"type": "object", "properties": {
-            "site": {"type": "string", "description": "the site as they named it (抖音, B站, YouTube) or its web "
+            "site": {"type": "string", "description": "the site as they named it (TikTok, YouTube) or its web "
                                                       "address"},
-            "words": {"type": "string", "description": "what to look for there, in the site's language (搞笑 for "
-                                                       "funny ones); empty for what the site shows now"}},
+            "words": {"type": "string", "description": "what to look for there, in the site's language (graciosos "
+                                                       "for funny ones); empty for what the site shows now"}},
             "required": ["site"]}}},
     {"type": "function", "function": {
         "name": "pages_they_read",
@@ -257,6 +256,18 @@ def site_note(name: str, address: str, items: list, why: str) -> str:
             "themselves, and never describe kinds of things in general instead.")
 
 
+def ddg_region(country: str, lang: str, query: str) -> str:
+    """DuckDuckGo's region (kl, duckduckgo.com/duckduckgo-help-pages/settings/params): "<country>-<chat language>" in
+    ISO codes, as ddgs's engines split it; "wt-wt" (no region) without either, or for a query in none of the CJK
+    scripts its chat language is written in [own choice: no region, not one country's]."""
+    from .langs import NAMES
+    from .situation import primary
+    # The language's script from its own name (langs.NAMES), not from a list of languages.
+    if not (country and lang) or (_CJK.search(NAMES.get(lang, "")) and not _CJK.search(query)):
+        return "wt-wt"
+    return f"{country.lower()}-{primary(lang)}"
+
+
 def _part(args: dict) -> tuple[int, str]:
     """The section a page tool's call asks for (-1 for none) and the words it looks for."""
     part = args.get("section")
@@ -267,8 +278,8 @@ def _part(args: dict) -> tuple[int, str]:
 class WebSearch:
     async def _search_rows(self, query: str, max_results: int = 6) -> list[dict]:
         """Up to `max_results` results as {"title", "url", "snippet"}: from the search API the person brought
-        (Brave Search or Tavily), else, or when it answers nothing, from keyless DuckDuckGo in the chat
-        language's region; [] on any failure."""
+        (Brave Search or Tavily), else, or when it answers nothing, from keyless DuckDuckGo in the person's
+        region and the chat's language; [] on any failure."""
         api, key = await asyncio.to_thread(search_api, paths.ROOT)
         results = []
         if api:
@@ -293,12 +304,10 @@ class WebSearch:
         """DuckDuckGo's (ddgs) results, or [] on any failure. Its engines often answer nothing at random
         (measured 2026-11-19: 8 of 15 queries at the first try, 15 of 15 within three tries), so an empty
         answer is asked again: the engines in the other order, then ddgs's own pick in no region."""
+        from . import situation
         DDGS = _ddgs()
-        region = _DDG_REGIONS.get(getattr(self, "chat_lang", ""), "wt-wt")
-        if region in ("cn-zh", "tw-tzh", "jp-jp", "kr-kr") and not re.search(
-                r"[぀-ヿ㐀-鿿가-힯]", query):
-            # An English query in a Chinese, Japanese or Korean chat finds more in English.
-            region = "us-en"
+        country = await asyncio.to_thread(situation.value, today.runtime_of(self), "region")
+        region = ddg_region(country, getattr(self, "chat_lang", ""), query)
         others = ", ".join(reversed(_DDG_BACKENDS.split(", ")))
 
         def text(where: str, backend: str) -> list:
@@ -318,6 +327,7 @@ class WebSearch:
         """One call of a web tool; what it found, fenced as external material."""
         from .pagefacts import site_name
         from .roam import fence_pages
+        from .sources import live
         if name == "web_search":
             query = " ".join(str(args.get("query") or "").split())[:200]
             if not query:
@@ -336,7 +346,14 @@ class WebSearch:
         if name == "read_page":
             url = str(args.get("url") or "").strip()
             lookups.doing("read", site_name(url) if url.startswith(("http://", "https://")) else url[:80])
-            page = await self._read_for_chat(url, lookups.said)
+            listed = await live.read(url)
+            if listed:
+                # A hot list's own page: its rows from the site's API, in the list's order.
+                logger.info("[Agent] read_page %s -> a list of %d chars", site_name(url), len(listed))
+                lookups.source(site_name(url), url, read=True)
+                today.read_in_chat(self, url, site_name(url), listed, time.time())
+                return fence_pages(listed)
+            page = await self._read_for_chat(url)
             if page is None:
                 logger.info("[Agent] read_page %s -> not read", site_name(url))
                 return (fence_pages(f"{url[:300]}\n(this page could not be read from here)") + lookup_need.UNREAD
@@ -403,7 +420,7 @@ class WebSearch:
             refusal = await given.opens(self, place["url"], lookups)
             if refusal:
                 return refusal
-        return await _connect.use(home, args, getattr(self, "chat_lang", "") or "zh")
+        return await _connect.use(home, args, getattr(self, "chat_lang", ""))
 
     async def _find_on_site(self, home, args: dict, lookups) -> str:
         """find_on_site: the things on a site they named. Its own page first, read in the app's browser with their
@@ -416,8 +433,7 @@ class WebSearch:
         from .web import signin
         place = platform(home / "runtime", args.get("site"))
         if not place:
-            return ("Error: site takes the site as they named it (抖音, B站, YouTube) or its web address "
-                    "(douyin.com)")
+            return "Error: site takes the site as they named it (TikTok, YouTube) or its web address (youtube.com)"
         words = " ".join(str(args.get("words") or "").split())[:100]
         lookups.doing("search", f"{place['name']} {words}".strip())
         searched = bool(place["search"] and words)
@@ -462,11 +478,10 @@ class WebSearch:
         plan = self._budget(url, self.llm_dm_model)
         return int(min(pagetext.room(plan), plan.result) / context.ratio(self, url, self.llm_dm_model)) - pagetext.FRAME
 
-    async def _read_for_chat(self, url: str, said: str = "") -> tuple[str, str, str, list[str]] | None:
+    async def _read_for_chat(self, url: str) -> tuple[str, str, str, list[str]] | None:
         """(title, readable text, final address, its links) of a public page (web/fetch.py): fetched plainly, and
-        read again rendered in the visitor browser when the fetch is thin or lacks the list `said` asks for; None
-        when it cannot or may not be read."""
+        read again rendered in the visitor browser when the fetch is thin; None when it cannot or may not be read."""
         from .web import fetch
         if len(url) > 4096 or urlsplit(url).scheme not in ("http", "https"):
             return None
-        return await fetch.for_chat(self, url, fetch.listy(said))
+        return await fetch.for_chat(self, url)

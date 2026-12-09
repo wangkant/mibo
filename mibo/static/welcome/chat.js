@@ -63,7 +63,7 @@ window.paChat = (() => {
       queue = [],
       // The last reply was stopped or failed: the rows wait for the person, and a message they send goes first.
       paused = false,
-      // 立即发送 stopped the reply: the stop does not hold the queue, and the stopped words stay out of the box.
+      // Send now stopped the reply: the stop does not hold the queue, and the stopped words stay out of the box.
       jumping = false,
       polling = false,
       pollTimer = null,
@@ -72,7 +72,7 @@ window.paChat = (() => {
       title = "",
       replying = null,
       dragDepth = 0,
-      // A 无痕对话: it reads no memory and leaves none (welcome.py PageChat.private).
+      // A temporary chat: it reads no memory and leaves none (welcome.py PageChat.private).
       privateChat = false;
     // Pictures behind the page's token, fetched once per view.
     const blobs = new Map();
@@ -135,7 +135,7 @@ window.paChat = (() => {
     hello.append(ctx.bust("chat-bust"), parts.greet, parts.emptyText);
     parts.ideas = el("div", "chat-ideas");
     parts.emptySlot = el("div", "chat-empty-slot");
-    // A 无痕对话's mark heads the chat; its empty start has the way back to the main chat.
+    // A temporary chat's mark heads the chat; its empty start has the way back to the main chat.
     parts.privateToggle = button("chat-private-toggle", "", () => setPrivate(false));
     parts.mark = el("div", "chat-private");
     parts.mark.hidden = true;
@@ -209,7 +209,7 @@ window.paChat = (() => {
       ctx, flash,
       pictures: () => Boolean(parts.messages.querySelector(".me-att .pic")),
       tools: () => Boolean(parts.messages.querySelector(".act, .me-choice")),
-      // Its context gauge, 立即归纳 and 清空上下文 act on this chat; what they changed shows in the thread.
+      // Its context gauge and the actions beside it act on this chat; what they changed shows in the thread.
       chat: id,
       changed: async () => thread.mark((await history(seen)).summary),
     });
@@ -383,7 +383,7 @@ window.paChat = (() => {
       if (parts.compose.parentNode !== place) place.append(parts.compose);
       parts.dock.hidden = !configured || empty;
       parts.compose.classList.toggle("in-empty", empty);
-      // The mark heads the empty start or the thread; the way back is a 无痕对话's, before its first message.
+      // The mark heads the empty start or the thread; the way back is a temporary chat's, before its first message.
       parts.mark.hidden = !privateChat;
       const marked = empty ? emptyCol : column;
       if (parts.mark.parentNode !== marked) marked.prepend(parts.mark);
@@ -624,7 +624,7 @@ window.paChat = (() => {
       }));
     }
 
-    // A 无痕对话 opens in this chat's place, or leaving one goes back to the main chat (app.js).
+    // A temporary chat opens in this chat's place, or leaving one goes back to the main chat (app.js).
     function setPrivate(on) {
       ctx.privateChat(on);
     }
@@ -657,7 +657,7 @@ window.paChat = (() => {
         parts.queue.scrollTop = parts.queue.scrollHeight;
       } else send(message.text, null, message.quote, message.files, message.choices);
     }
-    // Their queued messages, a row each: the words on one line, how many attachments go with them, 立即发送 and 移除.
+    // Their queued messages, a row each: the words on one line, how many attachments go with them, Send now and Remove.
     function paintQueue() {
       const rows = queue.filter((entry) => !entry.node);
       parts.queue.hidden = !rows.length;
@@ -676,7 +676,7 @@ window.paChat = (() => {
         return row;
       }));
     }
-    // 立即发送: the reply on its way stops as the stop button stops it, and this message goes next, the rest behind it.
+    // Send now: the reply on its way stops as the stop button stops it, and this message goes next, the rest behind it.
     function sendNow(entry) {
       queue = [entry, ...queue.filter((other) => other !== entry)];
       parts.input.focus();
@@ -833,7 +833,7 @@ window.paChat = (() => {
           waiting = typing();
           keepEnd();
         }
-        // Typed words that were not a yes are a message of their own; a press of 不执行 is only the answer.
+        // Typed words that were not a yes are a message of their own; a press of Don't (ask.decline) is only the answer.
         // Beside a page, the page it is about goes with it, as with any message.
         if (!told.yes && !choice)
           queue.unshift({ text: words, node: said, seq: told.seq, choices: [...plus.take(), ...(window.paBeside?.take() || [])] });

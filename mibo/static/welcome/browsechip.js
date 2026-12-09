@@ -1,6 +1,6 @@
 "use strict";
 // The turn's card for the app's browser. While a reply's turn works in a page of the app's browser, a card in the
-// waiting row says so (「Mibo 正在操作浏览器」) with the page as it stands, its title and site, taken anew at each look
+// waiting row says so (“{name} is working in the browser”, browse.chip.live) with the page as it stands, its title and site, taken anew at each look
 // at the chat (/api/browser/turn). The pane stays as the person left it: a press on the card brings the page the turn
 // works in to the front, beside the chat (browser.Pane.front). Once the reply is in, the card stays under it as the
 // turn's record and still brings that page up; with its tab gone, as after a restart, it names the page and site

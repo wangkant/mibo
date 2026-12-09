@@ -9,6 +9,7 @@ import re
 import sqlite3
 import time
 from collections.abc import Callable, Iterable
+from datetime import date, datetime, timedelta
 
 from . import (
     channels,
@@ -395,22 +396,33 @@ class Memory:
         for row in rows:
             kind, text = row.get("kind"), row["text"]
             try:
+                # What each is about is the model's, in the fact's typed fields (person.typed_fields): no words
+                # are read.
+                short, media = person.form_of(row)
                 if kind == "like":
-                    profile.like(runtime, person.topic_of(text), now, words=text)
-                elif kind == "dislike" and row.get("source_class") in person.SOURCE_CLASSES:
-                    # A kind of source, as the model named it: the typed field alone carries it, no words are read.
+                    until = self._day_end(row.get("last_day"))
+                    # A like said for now whose last day is over tells the profile nothing.
+                    if until is None or until > now:
+                        profile.like(runtime, person.topic_of(text), now, words=text, until=until)
+                elif kind == "dislike" and person.about_of(row) == "source":
                     profile.dislike_sources(runtime, row["source_class"], now, words=text)
-                elif kind == "dislike" and person.refuses(text):
-                    about = person.about_of(row.get("slot", ""), text)
-                    profile.dislike(runtime, person.topic_of(text), about, now, words=text)
+                elif kind == "dislike":
+                    profile.dislike(runtime, person.topic_of(text), person.about_of(row), now, words=text,
+                                    short=short, media=media)
                 elif kind == "form":
-                    short, form_kind = person.form_of(text)
-                    if short is not None or form_kind is not None:
-                        profile.form(runtime, short, form_kind, now, words=text)
+                    if short is not None or media is not None:
+                        profile.form(runtime, short, media, now, words=text)
                 elif kind == "manner":
-                    profile.manner(runtime, text, now)
+                    profile.manner(runtime, text, now, fewer=row.get("fewer") is True)
             except (OSError, ValueError) as e:
                 logger.warning("[Agent] profile not told (%s): %s", kind, e)
+
+    def _day_end(self, day: str | None) -> float | None:
+        """The moment the local day `day` (YYYY-MM-DD) ends; None for no day."""
+        if not day:
+            return None
+        return datetime.combine(date.fromisoformat(day) + timedelta(days=1), datetime.min.time(),
+                                self._prompt_tz()).timestamp()
 
     def _untell_profile(self, rows: list[dict]) -> None:
         """Preferences that are past leave the profile too: a replaced manner line no longer reaches a reply."""
@@ -564,9 +576,14 @@ class Memory:
         except OSError as e:
             logger.warning("[Agent] person.json copies not refreshed: %s", e)
         from . import profile
-        tokens = list(words) + [person.topic_of(r["text"]) for r in gone] + [r["text"] for r in gone]
+        # The thing each named too, written first (its first clause) or after a verb (person.said_thing), so the same
+        # thing said elsewhere with another verb goes.
+        tokens = list(words) + [t for r in gone for t in (person.topic_of(r["text"]), person.said_thing(r["text"]),
+                                                          r["text"])]
         try:
-            profile.forget(today_runtime(self), tokens)
+            # What the chat lines go by: their words, or most of a forgotten fact said again (a thing the profile
+            # holds by other words than the fact's).
+            profile.forget(today_runtime(self), tokens, [*texts, *(r["text"] for r in gone)])
         except (OSError, ValueError) as e:
             logger.warning("[Agent] profile forget failed: %s", e)
         lines = 0
@@ -608,7 +625,7 @@ class Memory:
             return "paused", 0
         words = []
         for item in items:
-            refused, text = self._their_words(person.neutral(item))
+            refused, text = self._their_words(item)
             if refused and len(items) == 1:
                 return refused, 0
             if text:
@@ -644,13 +661,19 @@ class Memory:
     def _person_settings(self, on: bool | None, health: bool | None, chats: bool | None = None) -> None:
         """Memory's switches (the settings tool's memory/memory-on, memory-chats, memory-health); turning one off deletes nothing ("Turning off Reference chat history does not
         delete your saved memories": help.openai.com, Memory FAQ). Memory turned on again does not fold what was said
-        while it was off."""
+        while it was off. The lines passed over unread then, and those a fold read while health details were not kept,
+        are marked by number once the switch is on again: no model said what of them is their health, so none is told
+        back to them (person.Person.tellable)."""
         store = self.person_store
         use = store.data["use"]
+        upto = store.data["fold"].setdefault("upto", {})
         if on is True and not use["on"]:
-            upto = store.data["fold"].setdefault("upto", {})
             for key in self._person_cursors(store):
                 upto[key] = max(int(upto.get(key) or 0), self.chat_log.last_seq(key))
+        if (on is True and not use["on"]) or (health is True and not use["health"]):
+            passed = store.data["fold"].setdefault("passed", {})
+            for key, seq in upto.items():
+                passed[key] = max(int(passed.get(key) or 0), int(seq or 0))
         for name, value in (("on", on), ("chats", chats), ("health", health)):
             if value is not None:
                 use[name] = value
@@ -688,7 +711,12 @@ class Memory:
             return
         rows = store.migrate(time.time())
         try:
-            rows += [{"op": "unsay", **line} for line in profile.keep_in_step(today_runtime(self), store.facts())]
+            for line in profile.keep_in_step(today_runtime(self), store.facts()):
+                until = line.pop("until", None)
+                # A like for now, by the local day it runs out with (`_day_end`).
+                last = {"last_day": datetime.fromtimestamp(until - 1, self._prompt_tz()).date().isoformat()} \
+                    if until else {}
+                rows.append({"op": "unsay", **line, **last})
         except OSError as e:
             logger.warning("[Agent] profile not put in step: %s", e)
         if rows:
@@ -764,7 +792,8 @@ class Memory:
         except OSError as e:
             logger.warning("[Agent] person.json copies not refreshed: %s", e)
         try:
-            profile.forget(today_runtime(self), texts + [person.topic_of(x) for x in texts])
+            profile.forget(today_runtime(self), texts + [t for x in texts for t in (person.topic_of(x),
+                                                                                    person.said_thing(x))], texts)
             # And the character's notes about them, which are drawn from all of it.
             profile.forget_notes(today_runtime(self))
         except (OSError, ValueError) as e:

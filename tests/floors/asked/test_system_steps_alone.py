@@ -50,4 +50,4 @@ def test_a_system_step_is_asked_alone_and_its_question_names_its_target(name, tm
                                {"area": "commands", "kind": risk, "where": str(tmp_path)})
     if target:
         for lang in ("zh", "en"):
-            assert any(target in line for line in words.card_lines(read_, verdict, lang)), lang
+            assert any(target in line for _, line in words.card_lines(read_, verdict, lang)), lang

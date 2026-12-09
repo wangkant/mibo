@@ -447,7 +447,7 @@ body.frameless .browse-run-pill {
   visibility: hidden;
 }
 
-/* A run under way with the chat out of sight: its state and the step it is on (a press brings the chat), and 停止. */
+/* A run under way with the chat out of sight: its state and the step it is on (a press brings the chat), and Stop. */
 .browse-run-pill {
   flex: none;
   height: 30px;
@@ -857,7 +857,7 @@ body.beside-over #chat-view {
 .browse-card .browse-ask-buttons .pa-btn-primary {
   flex: 1;
 }
-/* At the bottom: 停止 and 接管 while it runs; waiting on the person, what they should do and 继续. */
+/* At the bottom: Stop and I'll take over while it runs; waiting on the person, what they should do and Continue. */
 .browse-run-foot {
   display: flex;
   justify-content: flex-end;
@@ -892,8 +892,8 @@ body.beside-over #chat-view {
 }
 
 /* ---- A narrow bar never wraps; its parts leave in this order so the address keeps room: the run's step (its state
-   stays), then the page's title (the site stays), 最小化 (it is in the ··· menu too), forward while there is
-   nowhere to go and the words of the not-secure mark, then the run's state (its dot and 停止 stay); last the other
+   stays), then the page's title (the site stays), Minimize (it is in the ··· menu too), forward while there is
+   nowhere to go and the words of the not-secure mark, then the run's state (its dot and Stop stay); last the other
    tabs scroll out of sight under the address's least width (Ctrl+Tab still reaches them). */
 @container browsebar (max-width: 720px) {
   .browse-run-step {

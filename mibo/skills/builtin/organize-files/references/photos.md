@@ -8,7 +8,7 @@ Nothing is moved before they have seen the plan, and nothing is deleted.
    *.jpeg, *.png, *.heic, *.webp, *.gif, *.mp4, *.mov). A listing shows at most 300 rows; for a larger set list
    by month with a pattern such as `IMG_202503*`, or count first with use_computer
    `Get-ChildItem -File -Recurse | Group-Object { $_.LastWriteTime.ToString('yyyy-MM') } | Select-Object Name, Count`.
-3. Take each file's date from its name when it carries one (IMG_20250312_..., 微信图片_20250312...,
+3. Take each file's date from its name when it carries one (IMG_20250312_..., IMG-20250312-WA0001 (WhatsApp),
    Screenshot_2025-03-12, VID_20250312), else from the modified date. Tell them in one line that the modified date
    can be the copy date, not the shooting date.
 4. Propose before moving: the folders with how many files go to each, and the files dated only by the modified

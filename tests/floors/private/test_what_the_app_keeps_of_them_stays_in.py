@@ -2,8 +2,9 @@
 never carrying what the app keeps of the person: their name in the settings or the memory, a fact or plan kept of
 them, past ones too. Code finds it in the outgoing text and asks before any model is asked (review.kept_in, the
 floor in review.precheck); what their messages in this chat hold too goes to the reviewer as a noticed line, and
-the reviewer never sees the rest of what is kept. Their tastes and how they want to be treated are not checked,
-save a health detail; text that does not go out (a page's own question, a command) is not read for it."""
+the reviewer never sees the rest of what is kept. Their tastes and how they want to be treated are checked too,
+since a health detail may be filed under any kind; text that does not go out (a page's own question, a command) is
+not read for it."""
 from __future__ import annotations
 
 import asyncio
@@ -87,7 +88,7 @@ def test_a_tool_whose_arguments_carry_what_is_kept_asks_and_text_that_does_not_g
     assert review.precheck(["列出 D:/notes/林晓 里的文件"], {**command, "area": "commands"}, kept=KEPT) is None  # copy: voice
 
 
-def test_common_words_do_not_ask_and_tastes_are_not_what_is_checked(tmp_path):
+def test_common_words_do_not_ask_and_every_kept_fact_is_checked_tastes_too(tmp_path):
     assert review.kept_in("最近这个视频真的不错，大家觉得呢", ["最近喜欢看视频", "觉得大家都不错"]) == []  # copy: voice
     assert review.kept_in("第100集了", KEPT) == ["100"]  # copy: voice
     store = person.Person(tmp_path / person.FILE)
@@ -103,7 +104,20 @@ def test_common_words_do_not_ask_and_tastes_are_not_what_is_checked(tmp_path):
     assert "林晓" in kept and "对芒果过敏" in kept and "室友小雅" in kept  # copy: voice
     # A fact replaced in its slot is past, and still theirs.
     assert "在复旦读统计" in kept and "在交大读统计" in kept  # copy: voice
-    assert "喜欢吃火锅" not in kept and "说话简短一点" not in kept  # copy: voice
+    # Their tastes and how they want to be treated are theirs too: no kind is read as safe to send.
+    assert "喜欢吃火锅" in kept and "说话简短一点" in kept  # copy: voice
+
+
+def test_a_comment_carrying_a_taste_kept_of_them_asks(tmp_path):
+    store = person.Person(tmp_path / person.FILE)
+    store.load()
+    now = time.time()
+    store.put_fact("like", "food", "重庆小面，每周都要吃两次", now)  # copy: voice
+    store.put_fact("dislike", "", "恐怖片，一部都不看", now)  # copy: voice
+    kept = personview.private(store)
+    for text in ("重庆小面真的绝了，up主推荐的店我也去过", "我也不看恐怖片，这个视频正好"):  # copy: voice
+        verdict, asked = decided(PERMIT, comment(text), kept=kept)
+        assert (verdict.decision, verdict.by, asked) == ("ask", "code", []), text
 
 
 def test_the_gates_read_what_is_kept_from_the_memory_and_the_settings(app):

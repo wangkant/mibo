@@ -14,7 +14,7 @@ from harness.model import text
 from harness.page import measured
 from harness.reader import Reader
 
-from mibo import chatlog, profile, situation
+from mibo import chatlog, person, profile, situation
 from mibo.library import KEPT, Item, Library
 from mibo.panels import feed
 from mibo.panels.feedpage import Feed
@@ -120,6 +120,10 @@ def kept(awake, monkeypatch):
                          seen_at=int(NOON - 3600)))
     chatlog.ChatLog(runtime).take("private:browser:main", [
         {"seq": 1, "t": NOON - 1800, "user_id": "browser:main", "name": "Kim", "text": "最近在玩黑神话", "self": False}])
+    # A line is a find's reason only once the fold has read it.
+    store = person.Person(runtime / person.FILE)
+    store.data["fold"].setdefault("upto", {})["private:browser:main"] = 1
+    store.save()
     profile.like(runtime, "咖啡", NOON - 1800)
     Reader(monkeypatch).reads.update({GAME: "黑神话", COFFEE: "咖啡"})
     assert awake.post("/api/foryou", {"on": True}).json() == {"on": True, "count": 2}

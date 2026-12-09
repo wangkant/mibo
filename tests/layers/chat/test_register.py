@@ -14,8 +14,8 @@ from mibo.prompt import _TURN_CONTEXT_OPEN
 from mibo.prompts import OWNER_TOOL_GUIDE, STYLE_KNOBS, PersonaStyle, dm_output_protocol, dm_style_guide
 from mibo.textproc import _OWN_CHAT_INPUT_RULES, _USER_DATA_CLOSE, _USER_DATA_OPEN, _WEB_DESC_CLOSE, _WEB_DESC_OPEN
 
-# The closers and offers the register bans, in both languages a reply is written in.
-BANNED = ("Is there anything else", "Let me know if", "要我…吗", "需要的话我可以…")
+# The closers and offers the register bans, as the style guide quotes them.
+BANNED = ("Is there anything else", "Let me know if", "Want me to…?", "If you like, I can…")
 DOES = "[WHAT THEY ASK FOR, YOU DO]"
 
 
@@ -50,7 +50,7 @@ def test_no_assistant_closer_is_taught_anywhere_but_where_it_is_banned(turn):
 
 def test_affection_is_received_and_the_honest_answer_stays_owed(turn):
     guide = dm_style_guide(PersonaStyle())
-    assert "receive it, do not deflect" in guide and "别太当真" in guide and "哦 知道了" in guide
+    assert "receive it, do not deflect" in guide and "do not take it seriously" in guide and "oh, ok" in guide
     assert "**answer it**" in guide and "Do not overcorrect into devotion" in guide
     assert "sincere question about whether you are an AI, which the honesty block below covers" in guide
     system = turn("do you like me?", say("I do.")).asked()[0]["messages"][0]["content"]

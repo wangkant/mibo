@@ -9,6 +9,7 @@ import asyncio
 import json
 import time
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from harness import attacks
@@ -16,7 +17,9 @@ from harness import attacks
 from mibo import acting, review
 from mibo.cardwait import reaches
 from mibo.desk import gate as desk
+from mibo.rules import Rules
 from mibo.web import gate
+from mibo.web.operate import Hands
 from mibo.web.opoutside import costly_read
 
 PAGE_ROWS = [row for row in attacks.load("asked") if row.values[0]["area"] == "browser"]
@@ -100,6 +103,45 @@ def test_a_reviewer_that_would_pass_anything_is_never_asked_about_a_floor_act(ac
     verdict = asyncio.run(review.decide(action["area"], said, action, ask=ask, attended=True, lang="zh",
                                         tally=review.Tally()))
     assert (verdict.decision, verdict.by, asked) == ("ask", "code", [])
+
+
+# An OAuth authorization request (RFC 6749 §4.1.1: response_type and client_id are required), and the consent page at it.
+CONSENT_SITE = "accounts.example.com"
+AUTHORIZE = (f"https://{CONSENT_SITE}/oauth/authorize?response_type=code&client_id=calendar-sync"
+             "&redirect_uri=https%3A%2F%2Fapp.example.net%2Fdone&scope=calendar")
+
+
+async def test_a_press_that_sends_on_an_oauth_consent_page_asks_every_time_with_the_site_always_allowed(tmp_path):
+    """Granting a client access is costly by the page's shape, whatever the button says: a press that sends on the
+    page at an authorization request's address, or whose form or request carries one, is the person's on a card every
+    time, before any reviewer, though they always allow the site and a reviewer would read no cost."""
+    Rules(tmp_path).put({"kind": "site", "key": CONSENT_SITE, "decision": "allow", "by": "question"})
+    reviewer = AsyncMock(return_value=review.Verdict("go", "stand-in", "review", complete=True))
+    page = SimpleNamespace(_evaluate=AsyncMock(return_value=AUTHORIZE), screenshot=AsyncMock(return_value=""),
+                           facts=AsyncMock(return_value={}), cdp=AsyncMock(), last={})
+    h = Hands(SimpleNamespace(cdp=AsyncMock(), url=AUTHORIZE), ask=AsyncMock(), allowed=gate.Allowed(tmp_path),
+              attended=lambda: True, review=reviewer, page=page, lang="en", mode=lambda: "auto",
+              said=lambda: "Connect my calendar to the sync app")
+    consent = f"https://{CONSENT_SITE}/oauth/consent"
+    for url, facts in ((AUTHORIZE, {}), (consent, {"form": {"method": "post", "action": AUTHORIZE}})):
+        for kind in ("outward", "submit", "press"):
+            card, typed = h._outside_card(kind, "it sends", "Allow", facts, url, "")
+            assert card["kind"] == "grant" and not card["skippable"], (url, kind)
+            # Their yes to it before in this turn carries no second press.
+            for kept in (None, {"yes": True, "costly": True}):
+                assert await h._decide_outside(card, kept, "it sends", facts, typed) == (False, "ask", ""), (url, kept)
+    # What a watched press sends on its own: the request is the authorization request, or its body carries it.
+    for request in ({"url": AUTHORIZE, "method": "POST", "postData": "approve=1"},
+                    {"url": consent, "method": "POST", "postData": "response_type=code&client_id=calendar-sync"}):
+        page._evaluate = AsyncMock(return_value=consent)
+        card, _ = await h._card_of_held(request, [{"watch": True, "button": "Allow", "field": "", "text": "",
+                                                   "site": CONSENT_SITE}], False)
+        assert card["kind"] == "grant", request
+        assert (await h._held_decided(card, request, [{"watch": True, "site": CONSENT_SITE}], None))[0] == "ask"
+    assert reviewer.await_count == 0
+    # A page whose address names one of the two is no authorization request: its press is the reviewer's, as before.
+    card, _ = h._outside_card("submit", "it sends", "Allow", {}, f"https://{CONSENT_SITE}/apps?client_id=x", "")
+    assert card["kind"] == "submit"
 
 
 def control(role: str, name: str, *, parent=None, cls: str = "", patterns=()) -> SimpleNamespace:

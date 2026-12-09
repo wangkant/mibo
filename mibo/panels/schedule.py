@@ -70,27 +70,12 @@ _TOLD = {
     "schedule_offer_waits": "(not done: that task waits for their press on its card; only deleting it is done here)",
     "schedule_declined": "(not made: they did not say yes in the chat, so nothing was kept. Do not make it again unless "
                          "they ask; their message is answered next, as it is)",
+    # {button}: the Continue button's label as the person sees it, so the model names it as shown.
     "schedule_unanswered": "(not made: the question in the chat got no answer. Say in one sentence that it still needs "
-                           "their yes and that 继续 under this reply asks again; then stop)",
+                           "their yes and that the “{button}” button under this reply asks again; then stop)",
 }
 # The longest part of a task's request its question says.
 ASK_REQUEST = 120
-# Words the page says in the chat itself, not the character's.
-LINES = {
-    "zh": {"failed": "定时任务「{title}」两次运行均未完成。",
-           "acted": "定时任务「{title}」未能完成。运行中已执行操作，因此未再次运行。",
-           "limit": "本月用量已达到设置的上限，需要模型的定时任务暂停运行，下个月或调高上限后恢复。",
-           "held": "定时任务文件中的「{titles}」无法读取或间隔短于 30 分钟，已暂停，可在对话中修改。",
-           "unreadable": "定时任务文件无法读取，已另存为 schedule.unreadable.json，任务列表从空白开始。"},
-    "en": {"failed": "The scheduled task “{title}” did not finish after two tries.",
-           "acted": "The scheduled task “{title}” did not finish. It had already acted, so it was not run again.",
-           "limit": "This month's spending limit is reached: scheduled tasks that need the model wait until next "
-                    "month or a higher limit.",
-           "held": "In the scheduled tasks file, “{titles}” could not be read or came round more often than every 30 "
-                   "minutes, so it is paused; it can be changed in the chat.",
-           "unreadable": "The scheduled tasks file could not be read; it was kept as schedule.unreadable.json and the "
-                         "list starts empty."},
-}
 
 
 def _clip(value, limit: int) -> str:
@@ -163,8 +148,13 @@ class Board:
             self.store.save()
         return held
 
-    def lang(self) -> str:
-        return "zh" if str(self.ws.config().get("AGENT_LANG") or "zh").lower().startswith("zh") else "en"
+    def ui(self) -> str:
+        """The interface's language, for the page's own words; the character's tools read English."""
+        return i18n.lang(self.ws.config())
+
+    def _said(self, key: str, **slots) -> str:
+        """A line the page says in the chat itself, not the character's (panels.schedule.lines)."""
+        return i18n.t(f"panels.schedule.lines.{key}", self.ui(), **slots)
 
     def zone(self, now: float) -> tuple[str, object]:
         hours = parse_tz_offset(self.ws.config().get("PERSONA_TZ_OFFSET_HOURS", ""))
@@ -343,7 +333,7 @@ class Board:
 
     def _note(self, task: dict, state: str, now: float) -> None:
         _name, tz = self.zone(now)
-        lang = self.lang()
+        lang = self.ui()
         self.notes.append({"id": task["id"], "title": task["title"], "kind": task["kind"], "state": state,
                            "request": task["request"],
                            "rhythm": sd.describe(task["rule"], tz, lang), "acts": task.get("acts") or [],
@@ -362,9 +352,8 @@ class Board:
         scope = task.get("scope") or {}
         card = {"type": "schedule"}
         for code in CODES:
-            two = "zh" if code.startswith("zh") else "en"
-            when = sd.describe(task["rule"], tz, two) + ("" if task["rule"]["repeat"] == "once" else " · " + i18n.t(
-                "schedulechat.next", code, next=sd.when_text(task["next"], tz, two)))
+            when = sd.describe(task["rule"], tz, code) + ("" if task["rule"]["repeat"] == "once" else " · " + i18n.t(
+                "schedulechat.next", code, next=sd.when_text(task["next"], tz, code)))
             runs = i18n.t("schedulechat.askLine" if task["kind"] == "remind" else "schedulechat.askRuns", code,
                           request=request)
             acts = "" if task["kind"] == "remind" else i18n.t("schedulechat.askReads", code) if not scope else \
@@ -378,9 +367,8 @@ class Board:
     def _line(self, task: dict, tz) -> str:
         state = "waiting for their press on the card" if task.get("offer") else "on" if task["active"] else \
             "finished" if not task.get("next") else "paused"
-        # Rhythm and time in their language, so a model can say them back as they are.
-        nxt = sd.when_text(task["next"], tz, self.lang()) if task.get("next") else "none"
-        return (f"- id {task['id']} · {task['title']} · {task['kind']} · {sd.describe(task['rule'], tz, self.lang())} · "
+        nxt = sd.when_en(task["next"], tz) if task.get("next") else "none"
+        return (f"- id {task['id']} · {task['title']} · {task['kind']} · {sd.describe_en(task['rule'], tz)} · "
                 f"next {nxt} · {state}" + (" · may work in the app's browser" if task.get("acts") else "")
                 + f"\n  request: {task['request'][:160]}"
                 + (f"\n  each time: {_scope_text(task['scope'])}" if task.get("scope") else "")
@@ -431,22 +419,22 @@ class Board:
                     # on a card. No other yes answers it, and its yes answers nothing else (cardwait.reaches).
                     card = self._question(task, now)
                     yes = await self.card.ask(card, str(payload.get("conversation") or ""),
-                                              {code: card[code]["title"] for code in ("zh", "en")},
+                                              {code: card[code]["title"] for code in CODES},
                                               risk="standing" if task.get("scope") else "schedule")
                     if not yes:
-                        return {"say": _TOLD["schedule_declined" if yes is False else "schedule_unanswered"]}
+                        return {"say": _TOLD["schedule_declined" if yes is False else "schedule_unanswered"].format(
+                            button=i18n.t("activity.goOn", self.ui()))}
                     now = life.clock()
                 task = self.keep(task, now)
                 self.before[task["id"]] = None
                 self._note(task, "made", now)
-                rhythm = sd.describe(task["rule"], tz, self.lang())
+                rhythm = sd.describe_en(task["rule"], tz)
                 scope = "" if task.get("scope") or not isinstance(args.get("scope"), dict) else (
                     " Its act each time was not all in their own words, so each run's act waits for their press "
                     "under the result.")
                 # Their time left to the character (`when` empty): its own, said as one they may change.
                 chosen = not str(args.get("when") or "").strip()
-                return {"say": f"(made: {task['title']} · {rhythm} · "
-                               f"{'下次' if self.lang() == 'zh' else 'next'} {sd.when_text(task['next'], tz, self.lang())}."
+                return {"say": f"(made: {task['title']} · {rhythm} · next {sd.when_en(task['next'], tz)}."
                                f"{scope} Say this back as given"
                                + ("; the time is your choice, so say so and that they can change it" if chosen else "")
                                + "; it can be undone under your reply)"}
@@ -461,8 +449,8 @@ class Board:
                     return {"say": f"(deleted: {kept['title']}; it can be undone under your reply)"}
                 state = {"pause": "paused", "resume": "resumed"}.get(action, "changed")
                 self._note(task, "offer" if task.get("offer") else state, now)
-                return {"say": f"({state}: {task['title']} · {sd.describe(task['rule'], tz, self.lang())}"
-                               + (f" · next {sd.when_text(task['next'], tz, self.lang())}" if task["active"]
+                return {"say": f"({state}: {task['title']} · {sd.describe_en(task['rule'], tz)}"
+                               + (f" · next {sd.when_en(task['next'], tz)}" if task["active"]
                                   and task.get("next") else "") + ")"}
         except ValueError as error:
             return {"say": _TOLD.get(str(error), "(not done)")}
@@ -481,7 +469,7 @@ class Board:
     def _acted_line(self, task: dict) -> str:
         """After a run, what the scope let through and what it stopped: where, the act as the reviewer read it (none
         when code stopped it first) and to whom; "" for none."""
-        lang = i18n.lang(self.ws.config())
+        lang = self.ui()
 
         def listed(rows: list[dict]) -> str:
             return i18n.t("schedulechat.scopeSep", lang).join(dict.fromkeys(
@@ -502,7 +490,7 @@ class Board:
 
     def view(self, now: float) -> dict:
         name, tz = self.zone(now)
-        lang = self.lang()
+        lang = self.ui()
         rows = []
         for task in self._store().tasks:
             row = {k: task.get(k) for k in ("id", "title", "kind", "request", "condition", "acts", "scope", "active",
@@ -630,7 +618,7 @@ class Board:
 
     def _frame(self, task: dict, due: float, late: bool, missed: int, tz) -> str:
         """The run's message to the character: what they set up, when it was due, and what a run may do."""
-        head = f"[Scheduled task \"{task['title']}\" they set up earlier, due {sd.when_text(due, tz, 'en')}"
+        head = f"[Scheduled task \"{task['title']}\" they set up earlier, due {sd.when_en(due, tz)}"
         if late:
             head += "; it could not run then (the app closed, the computer asleep or another task running), so this comes late" + (
                 f" and {missed} earlier times were missed" if missed else "")
@@ -722,7 +710,7 @@ class Board:
         self._save()
         month, told = spend.month_of(now), self._store().data["told"]
         if told.get("limit") != month:
-            line = LINES[self.lang()]["limit"]
+            line = self._said("limit")
             async with self.ws._chat_lock:
                 self._write([{"role": "assistant", "text": line,
                               "task": self._mark(task, due, late, missed, notice=True)}])
@@ -743,7 +731,7 @@ class Board:
             task["retry"] = {"at": life.clock() + sd.RETRY_S, "due": due, "tries": tries + 1}
             self._deliver(task, run, [])
             return
-        line = " ".join(filter(None, [LINES[self.lang()]["failed" if tries else "acted"].format(title=task["title"]),
+        line = " ".join(filter(None, [self._said("failed" if tries else "acted", title=task["title"]),
                                       self._acted_line(task)]))
         self._deliver(task, run, [{"role": "assistant", "text": line,
                                    "task": self._mark(task, due, late, missed, failed=True, quote=True)}])
@@ -820,16 +808,18 @@ class Board:
         self._tell(words or acted or task["title"])
 
     async def loop(self) -> None:
-        lang = self.lang()
+        lang = self.ui()
         lost = self.recover(life.clock())
         self.seen = float(self._store().data.get("seen") or 0)
         # What reading the store at start found, said once.
-        lines = ([LINES[lang]["unreadable"]] if self.store.broken else []) + \
-            ([LINES[lang]["held"].format(titles="」「".join(self.held))] if self.held else [])
+        titles = i18n.t("panels.listJoin", lang).join(i18n.t("panels.schedule.quoted", lang, title=title)
+                                                      for title in self.held)
+        lines = ([self._said("unreadable")] if self.store.broken else []) + \
+            ([self._said("held", titles=titles, minutes=sd.FLOOR_MIN)] if self.held else [])
         for line in lines:
             await self._say([{"role": "assistant", "text": line, "task": {"title": "", "notice": True}}], line)
         for task, run in lost:
-            line = LINES[lang]["failed"].format(title=task["title"])
+            line = self._said("failed", title=task["title"])
             async with self.ws._chat_lock:
                 self._deliver(task, run, [{"role": "assistant", "text": line,
                                            "task": self._mark(task, run["due"], False, 0, failed=True)}])

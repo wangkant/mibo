@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from mibo import home as homes
-from mibo import langs
+from mibo import i18n, langs
 from mibo.endpoints import chat_completions_url as completions_url
 from mibo.prompts import render_persona_template
 from mibo.storage import atomic_write_text, dated_copy
@@ -127,7 +127,7 @@ PROVIDERS: tuple[Provider, ...] = (
 PROVIDER_KEYS = tuple(p.key for p in PROVIDERS)
 
 # The order a person sees, and the first of it is the service the setup form opens on. The rule, for every
-# interface language: the services reachable in that language's region first, then those free to start before
+# interface language: the services reachable in the person's region first, then those free to start before
 # the paid ones, then by key. A service moves by the rule only where both facts are on its own pages (_REACHES,
 # _FREE); one with a fact missing keeps its place in the list below, and the services that do move take the
 # places they had among themselves. The computer's own servers and "other" stay last: they are no service in a
@@ -139,15 +139,16 @@ _ORDER = ("openrouter", "deepseek", "openai", "anthropic", "gemini", "xai", "mis
           "bailian", "moonshot", "zhipu", "minimax", "siliconflow", "ark", "qianfan", "hunyuan",
           "ollama", "lmstudio", "other")
 
-# [own choice] The region an interface language stands for: where it is the main language (English: the
-# United States; Traditional Chinese: Taiwan).
+# [own choice] The region an interface language stands for, when the system names none: where it is the main
+# language (English: the United States; Traditional Chinese: Taiwan).
 _REGION = {"en": "US", "zh": "CN", "zh-TW": "TW", "ja": "JP", "ko": "KR", "es": "ES", "fr": "FR", "de": "DE",
            "pt-BR": "BR", "ru": "RU"}
 
-# Where each service's own pages (read 2026-12-04) say it can be used. OpenAI (developers.openai.com/api/docs/
-# supported-countries), Anthropic (anthropic.com/supported-countries: "available only in the countries and regions
-# listed below") and Gemini (aistudio.google.com/docs/available-regions) list Taiwan, the United States, Japan, South
-# Korea, Spain, France, Germany and Brazil, and neither China nor Russia. Bailian's Beijing region serves
+# Where each service's own pages (read 2026-12-04) say it can be used, looked up for the regions above only: another
+# region's fact is missing. OpenAI (developers.openai.com/api/docs/supported-countries), Anthropic
+# (anthropic.com/supported-countries: "available only in the countries and regions listed below") and Gemini
+# (aistudio.google.com/docs/available-regions) list Taiwan, the United States, Japan, South Korea, Spain, France,
+# Germany and Brazil, and neither China nor Russia. Bailian's Beijing region serves
 # dashscope.aliyuncs.com (alibabacloud.com/help/en/model-studio/regions) and Kimi's mainland platform serves
 # api.moonshot.cn (platform.kimi.com/docs/guide/start-using-kimi-api). No page read states it for the others.
 _LISTED = {"US", "TW", "JP", "KR", "ES", "FR", "DE", "BR"}
@@ -171,10 +172,15 @@ _FREE = {"openrouter": True, "gemini": True, "groq": True, "moonshot": True, "zh
 
 
 def providers_for(lang: str) -> list[Provider]:
-    """PROVIDERS in the order a person whose interface is in `lang` should see them (the rule above)."""
+    """PROVIDERS in the order a person on this computer whose interface is in `lang` should see them (the rule
+    above)."""
+    from mibo import situation
+
     # A browser's Accept-Language ("zh-TW,zh;q=0.9") counts by its first tag.
     code = langs.normalize(re.split(r"[,;]", lang or "")[0]) or "en"
-    region = _REGION.get(code, "US")
+    # Windows' "Country or region" (GetUserDefaultGeoName,
+    # https://learn.microsoft.com/windows/win32/api/winnls/nf-winnls-getuserdefaultgeoname), else the language's.
+    region = situation.os_region() or _REGION[code]
     base = _ORDER_ZH if code.startswith("zh") else _ORDER
     known = [key for key in base if region in _REACHES.get(key, {}) and key in _FREE]
     ranked = iter(sorted(known, key=lambda key: (not _REACHES[key][region], not _FREE[key], key)))
@@ -272,53 +278,41 @@ def _read_json(path: Path) -> dict:
 # Persona
 # ---------------------------------------------------------------------------
 
-# A personification's name in each language: the product name plus this.
+# The fan-made characters' names before their own were the product's name plus this (PAST_NAMES).
 _NAME_SUFFIX = {"zh": "娘", "zh-TW": "娘", "ja": "ちゃん", "ko": "쨩"}
 
 
 @dataclass(frozen=True)
 class Character:
     key: str
-    # What the character's own name is built on; "" = it has none.
+    # Its name in every language, unless `translated`, and what its PAST_NAMES were built on; "" = it has none.
     stem: str = ""
     # The name it had before 1.5, which homes set up then still carry.
     old_name: str = ""
-    # Its own name in each language, given whole instead of built on the stem.
-    names: tuple[tuple[str, str], ...] = ()
+    # Its own name is what people call it in each language, names.characters.<key> in the locales.
+    translated: bool = False
 
     def name_in(self, lang: str) -> str:
         """The character's own name in `lang`, which a name nobody chose follows."""
         if not self.stem:
             return ""
-        if self.names:
-            return dict(self.names)[lang]
-        return self.stem + _NAME_SUFFIX.get(lang, "-chan")
+        return i18n.t(f"names.characters.{self.key}", lang) if self.translated else self.stem
 
     @property
     def own_names(self) -> frozenset:
         """Every name this character has had in any language."""
         if not self.stem:
             return frozenset()
-        return frozenset({self.old_name, *(self.name_in(lang) for lang in LANGS)} - {""})
+        return frozenset({self.old_name, *(self.name_in(lang) for lang in i18n.CODES)} - {""})
 
 
 TEMPLATE = "template"
 CHARACTERS: tuple[Character, ...] = (
     # Mibo, the app's own robot, the first: new homes start as it.
-    Character("mibo", stem="Mibo", names=tuple((lang, "Mibo") for lang in LANGS)),
-    Character("chatgpt", stem="GPT", old_name="ChatGPT",
-              # What people call her, not a product's name with a suffix.
-              names=(("en", "White Dragon"), ("zh", "白龙"), ("zh-TW", "白龍"), ("ja", "白竜"),
-                     ("ko", "백룡"), ("es", "Dragona Blanca"), ("fr", "Dragonne Blanche"),
-                     ("de", "Weiße Drachin"), ("pt-BR", "Dragoa Branca"), ("ru", "Белая Драконица"))),
-    Character("deepseek", stem="DeepSeek", old_name="DeepSeek",
-              names=(("en", "Big Fish"), ("zh", "大肥鱼"), ("zh-TW", "大肥魚"), ("ja", "おさかな"),
-                     ("ko", "뚱보 물고기"), ("es", "Pez Gordo"), ("fr", "Gros Poisson"),
-                     ("de", "Dicker Fisch"), ("pt-BR", "Peixão"), ("ru", "Большая Рыба"))),
-    Character("claude", stem="Claude", old_name="Claude",
-              names=(("en", "Milady"), ("zh", "大小姐"), ("zh-TW", "大小姐"), ("ja", "お嬢様"),
-                     ("ko", "아가씨"), ("es", "Señorita"), ("fr", "Mademoiselle"),
-                     ("de", "Mylady"), ("pt-BR", "Senhorita"), ("ru", "Барышня"))),
+    Character("mibo", stem="Mibo"),
+    Character("chatgpt", stem="GPT", old_name="ChatGPT", translated=True),
+    Character("deepseek", stem="DeepSeek", old_name="DeepSeek", translated=True),
+    Character("claude", stem="Claude", old_name="Claude", translated=True),
     Character(TEMPLATE),
 )
 PERSONA_KEYS = tuple(c.key for c in CHARACTERS)

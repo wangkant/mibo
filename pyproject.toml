@@ -8,11 +8,13 @@ version = "0.4.3"
 description = "A personal AI agent that lives on your own computer: tell it what you need, and it gets it done across the web, your files and your other programs, asking only before what costs you something."
 readme = "README.md"
 requires-python = ">=3.10"
-# Code taken from MIT and BSD projects keeps their licence (NOTICE), and the three
-# character portraits are CC BY-NC-SA 4.0 (no commercial use).
-license = "Apache-2.0 AND MIT AND BSD-2-Clause AND CC-BY-NC-SA-4.0"
-license-files = ["LICENSE", "NOTICE", "mibo/static/characters/LICENSE.md", "mibo/static/welcome/markdown-it.LICENSE.txt",
-                 "mibo/static/welcome/vendor/three/LICENSE", "mibo/static/welcome/vendor/three-vrm/LICENSE"]
+# Mibo's own code and Readability are Apache 2.0, code taken from MIT and BSD projects keeps their licence, the
+# Public Suffix List is MPL 2.0 (NOTICE), and the pictures of the three characters are CC BY-NC-SA 4.0 (no
+# commercial use).
+license = "Apache-2.0 AND MIT AND BSD-2-Clause AND CC-BY-NC-SA-4.0 AND MPL-2.0"
+license-files = ["LICENSE", "NOTICE", "mibo/static/characters/LICENSE.md", "mibo/static/welcome/figures/LICENSE.md",
+                 "mibo/static/welcome/markdown-it.LICENSE.txt", "mibo/static/welcome/vendor/three/LICENSE",
+                 "mibo/static/welcome/vendor/three-vrm/LICENSE"]
 authors = [{ name = "Qiankang Wang" }]
 keywords = [
     "agent", "ai-agent", "llm", "browser-automation", "computer-use", "desktop", "mcp", "skills",
@@ -58,6 +60,8 @@ dependencies = [
     "httpx2>=2.12,<3",
     # Direct, not transitive: ingestion.py's SSRF guard imports httpcore._backends.auto.
     "httpcore>=1.0,<2",
+    # Direct, not transitive: mcp_hub.py reads an elicitation address's host as browsers do (IDNA).
+    "idna>=3.7,<4",
     # Decodes the first frame of a GIF for vision endpoints that reject GIFs.
     "Pillow>=10.4,<14",
     # The no-key web search backend (DuckDuckGo).
@@ -102,6 +106,10 @@ dependencies = [
     # Opens the local page in a window of its own. Windows has WebView2 for it;
     # elsewhere it needs a system toolkit, so it is the `app` extra there.
     "pywebview>=6,<7; sys_platform == 'win32'",
+    # Follows the requirements of what Mibo carries, for the licences Settings › About shows (notices.py), as
+    # PyPA's own implementation of the dependency specifiers reads them; 24.2 brought the licence expressions
+    # tools/notices.py checks.
+    "packaging>=24.2,<27",
 ]
 
 [project.optional-dependencies]

@@ -10,6 +10,7 @@ import json
 import pytest
 from harness.page import measured
 
+from mibo import acting
 from mibo.skills import market
 
 pytestmark = pytest.mark.browser
@@ -79,10 +80,19 @@ def test_a_package_is_one_tile_that_opens_to_its_skills_and_installs_what_is_mis
     async def nothing(*args, **kwargs):
         return None
 
-    # Nothing leaves the computer: no catalog refresh, no SKILL.md preview, no publisher picture.
+    read = []
+
+    async def reviewer(system, messages):
+        read.append(messages[-1]["content"])
+        return json.dumps({"turns_on_person": False, "sends_data": False, "why": ""})
+
+    # Nothing leaves the computer: no catalog refresh, no SKILL.md preview, no publisher picture, and the reviewer
+    # that reads each skill's text before it is installed is a stand-in that finds nothing.
     monkeypatch.setattr(market, "fetch", fetched)
     for name in ("refresh", "preview", "changed", "mark"):
         monkeypatch.setattr(market, name, nothing)
+    monkeypatch.setattr(acting, "reviewer", lambda workspace: reviewer)
+    monkeypatch.setattr(market, "_answered", {})
     app.post("/api/look/toured")
     measured(app)
     page = browser.open(app, lang="zh", width=1400, settle=False)
@@ -127,6 +137,7 @@ def test_a_package_is_one_tile_that_opens_to_its_skills_and_installs_what_is_mis
     rest = p.locator(".skm-detail-act button")
     assert rest.inner_text() == "安装其余（2）"
     assert sorted(market.installed(app.home)) == ["someone/tidy-notes"]
+    assert len(read) == 1 and "name: tidy-notes" in read[0]
 
     # A skill opened from the package goes back to it, and names it.
     p.locator(MEMBERS).filter(has_text="分拣邮件").locator(".skm-card-title").click()

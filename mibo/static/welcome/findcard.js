@@ -1,6 +1,6 @@
 "use strict";
 // A thing the character brought, as a chat draws it: a 16:10 cover beside a body laid to its height (a find with no
-// picture is the text card: the title and its summary take the room), a fixed foot with reply, like, open and 不感兴趣; a video plays in place. What the person does with it is told to the feed
+// picture is the text card: the title and its summary take the room), a fixed foot with reply, like, open and Not interested (card.nope); a video plays in place. What the person does with it is told to the feed
 // (POST /api/feed/react), and how long a video ran when it is folded away, scrolled out of view or the page is put
 // away. The chat (chat.js) makes one of these per chat view.
 window.paFindCard = (() => {
@@ -258,7 +258,7 @@ window.paFindCard = (() => {
       // The page itself sends no referrer; without one YouTube refuses to play (its error 153).
       frame.referrerPolicy = "strict-origin-when-cross-origin";
       // Each telling carries the whole time so far, so only a second more than last time is told;
-      // once the player is gone (收起, folded, the chat redrawn) it is told for the last time.
+      // once the player is gone (Put away, folded, the chat redrawn) it is told for the last time.
       let told = 0;
       players.set(node, () => {
         const seconds = ran.seconds();
@@ -281,13 +281,13 @@ window.paFindCard = (() => {
         players.get(node)?.();
         node.classList.remove("is-playing");
       };
-      // 收起 sits on the card's own line under the video, never over the site's player.
+      // Put away (card.close) sits on the card's own line under the video, never over the site's player.
       const close = button("player-close", "", () => {
         fold();
         node.querySelector(".play, .find-play")?.focus();
       });
       // Out of sight: YouTube's player pauses where it is, by the command its own API sends (pauseVideo); the
-      // other sites' players document no way to pause from outside, so theirs is folded away as 收起 does.
+      // other sites' players document no way to pause from outside, so theirs is folded away as Put away does.
       hushes.set(node, () => {
         if (!youtube) return fold();
         frame.contentWindow?.postMessage(

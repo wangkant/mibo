@@ -47,15 +47,16 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from ..langs import content
 from ..storage import atomic_write_text
 
 FILE = "signins.json"
 # Walls the character waits behind for the person; the rest end a run as before.
 WAITED = ("sign_in", "sign_in_overlay", "verification")
-# How long a run waits for the person to sign in, and how long one look of the page may hold the call.
+# How long a run waits for the person to sign in, and how long one look of the page may hold the call [own choice].
 WAIT_S = 600.0
 POLL_S = 12.0
-# A sign-in form seen this long ago, gone since with the site's session cookies changed, is a sign-in done.
+# A sign-in form seen this long ago, gone since with the site's session cookies changed, is a sign-in done [own choice].
 SIGNED_WITHIN_S = 1800.0
 # Hints about the big platforms' sign-ins (data), and their marks for Settings' picker.
 SITES = Path(__file__).with_name("signin_sites.json")
@@ -225,11 +226,18 @@ def find(words: str) -> dict:
         (row for row in hints() if host and (host == row["site"] or host.endswith("." + row["site"]))), {})
 
 
+def named(row: dict, lang: str) -> str:
+    """A hinted site's name as the brand writes it for a reader of `lang` (in the hints' language for it,
+    langs.content), else its English one; "" for no row."""
+    names = row.get("name") or {}
+    return names.get(content(lang)) or names.get("en", "")
+
+
 def picks(lang: str) -> list[dict]:
-    """Settings' picker: the hinted sites, the person's language's first, mail after."""
-    first = "zh" if lang.startswith("zh") else "en"
+    """Settings' picker: the hinted sites, those in the hints' language for `lang` first, mail after."""
+    first = content(lang)
     rows = sorted(hints(), key=lambda row: (bool(row.get("mail")), row.get("lang") != first))
-    return [{"id": row["id"], "site": row["site"], "name": row["name"].get(first) or row["name"]["en"],
+    return [{"id": row["id"], "site": row["site"], "name": named(row, lang),
              "home": row["home"], "signin": row.get("signin") or row["home"], "mail": bool(row.get("mail")),
              "mark": mark(row["id"])} for row in rows]
 
@@ -241,14 +249,10 @@ def mark(ident: str) -> str:
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode() if path.exists() else ""
 
 
-def example(site: str, lang: str) -> str:
-    """One thing to ask the character once signed in to the site."""
-    first = "zh" if lang.startswith("zh") else "en"
-    said = (hint(site).get("example") or {}).get(first)
-    if said:
-        return said
-    # copy: voice (a message suggested for the person to send)
-    return "查看我在该网站的新消息" if first == "zh" else "Anything new for me on this site?"
+def example(site: str) -> str:
+    """The hint's one thing to ask the character once signed in to the site, in English for the model; "" for a
+    site with none. The page's suggestion is the locales' (signin.exampleAsk)."""
+    return (hint(site).get("example") or {}).get("en", "")
 
 
 def _matches(present, name: str) -> bool:
@@ -401,8 +405,7 @@ def connected(desktop: Path, lang: str = "en") -> list[dict]:
 def platform(site: str, entry: dict, row: dict, lang: str = "en") -> dict:
     """{"site", "name", "home", "pages"}: `pages` the hint's addresses of its messages ({"what", "url"}), empty
     where no hint says."""
-    first = "zh" if str(lang).startswith("zh") else "en"
-    return {"site": site, "name": (row.get("name") or {}).get(first) or entry.get("name") or bare(site),
+    return {"site": site, "name": named(row, lang) or entry.get("name") or bare(site),
             "home": row.get("home") or entry.get("home") or f"https://{bare(site)}/",
             "pages": [page for page in row.get("messages") or [] if isinstance(page, dict) and page.get("url")]}
 
@@ -511,7 +514,7 @@ async def wait(ask: Callable[..., dict], wall: str, first: dict | None = None, s
         answer = await asyncio.to_thread(ask, "poll", POLL_S + 10)
     status = answer.get("status")
     if status == "skipped":
-        # In the person's language: the reply shows it as it is.
+        # For the model, which tells the person in their language (panels/signins.SKIPPED).
         return {"status": "failed", "line": answer["said"]}
     if status == "ok" and answer.get("signed") is False:
         return {"status": "ok", "line": "[not signed in] the page moved on without a sign-in (the person closed it or "
@@ -522,7 +525,7 @@ async def wait(ask: Callable[..., dict], wall: str, first: dict | None = None, s
     if status in ("stopped", "paused"):
         return {"status": status, "line": f"[{status}] the person stopped while the page waited for their sign-in"}
     await asyncio.to_thread(ask, "end", 10)
-    return {"status": "handover", "line": f"the page shows a {wall} wall and no sign-in came in time; they say 继续 "
+    return {"status": "handover", "line": f"the page shows a {wall} wall and no sign-in came in time; they tell you "
                                           f"once they have signed in"}
 
 

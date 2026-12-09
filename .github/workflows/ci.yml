@@ -104,6 +104,11 @@ jobs:
           cache-dependency-path: pyproject.toml
       - name: Install dependencies
         run: python -m pip install -e ".[dev]"
+      # What the Windows installer takes in is installed here too: each distribution under an allowed licence and
+      # with its text (tools/notices.py, as cargo-deny checks licences in Codex's CI).
+      - name: Check the licences of what the installer carries
+        if: matrix.part == 'parts'
+        run: python tools/notices.py --check
       - name: Run the test suite
         # bash: PowerShell reports only the last command of a step, which hid failing tests here.
         shell: bash

@@ -190,10 +190,19 @@
         change: { ...(row.id === null ? { kind: row.kind, key: row.key } : { id: row.id }), ...sent(pick.value) } }));
       controls.append(pick);
       if (row.tier && DESK) {
-        // What a kept program may do in its windows: full, clicks only or look only.
+        // What a kept program may do in its windows: full, clicks only or look only, never more than its category
+        // allows (desk/grants.py: a tier is lowered, never raised past it). /api/programs gives that most; until it
+        // has answered only the tier as kept is offered, and the list is filled again when the control is used.
         const tier = el("select", "setup-input setup-select setup-input-sm");
-        for (const value of ["full", "click", "view"]) tier.append(new Option(pr.tiers[value], value));
-        tier.value = row.tier;
+        const fill = () => {
+          const kept = act.desk?.grants.find((one) => one.key === row.key);
+          const tiers = ["full", "click", "view"];
+          tier.replaceChildren(...(kept ? tiers.slice(tiers.indexOf(kept.most)) : [row.tier])
+            .map((value) => new Option(pr.tiers[value], value)));
+          tier.value = kept ? kept.tier : row.tier;
+        };
+        fill();
+        tier.addEventListener("focus", fill);
         tier.setAttribute("aria-label", paI18n.t("setup_programs.tierOf", { name }));
         tier.addEventListener("change", () => deskChange({ tier: { key: row.key, tier: tier.value } }, rules.error)
           .then(loadRules));

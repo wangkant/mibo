@@ -4,8 +4,10 @@ As Claude Code's checkpoints and Gemini CLI's /restore do: before a file tool or
 file as it was is copied to runtime/checkpoints/<turn>/; what was made, moved or moved to the Recycle Bin is listed
 beside it (turn.json), and so is what the bin would not take and the person then had deleted for good, a plain
 file's copy kept first, as VS Code keeps undo data for a file it deletes permanently. Under the reply the fold “Changes in this reply” lists them with their differences, and “Undo these changes” puts
-each back, newest first, leaving alone a file that was changed again since. Every turn keeps its own, so any
-earlier turn can be taken back too. A command's other effects (a program it ran, the network) are not kept.
+each back, newest first, leaving alone, as Claude Code's rewind skips them, a file changed again since, a path that
+is or became a link or a hard link, and a folder the turn made whose contents changed since. Every turn keeps its
+own, so any earlier turn can be taken back too. A command's other effects (a program it ran, the network) are not
+kept.
 """
 from __future__ import annotations
 
@@ -13,15 +15,18 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import struct
 import time
 import zipfile
 from pathlib import Path
 
 from . import files, office
+from .grants import under
+from .library import NAME_SURROGATE
 from .paths import _matches
 
-# A file larger than this is listed but not copied, so it cannot be put back.
+# A file larger than this is listed but not copied, so it cannot be put back [own choice].
 KEEP_MAX = 20 * 1024 * 1024
 # Turns whose copies are kept; older ones keep their list only.
 TURNS_KEPT = 30
@@ -35,6 +40,61 @@ def _hash(path: str) -> str:
         for block in iter(lambda: f.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def _linked(info: os.stat_result) -> bool:
+    """Whether an lstat names another name for a file or folder: a symbolic link, or a junction (a name-surrogate
+    reparse point, library.NAME_SURROGATE; a cloud file's placeholder is the file itself)."""
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_reparse_tag", 0) & NAME_SURROGATE)
+
+
+def _kind(path: str) -> str:
+    """What undo may write or move at `path`, so that it reaches no other path: "file" for a regular file with no
+    other hard link, "folder" for a folder, "" for anything else (missing, a link, a hard link, a device), as Claude
+    Code's rewind skips a path that "is, or became, a symlink, hard link, or other non-regular file"."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return ""
+    if _linked(info):
+        return ""
+    if stat.S_ISREG(info.st_mode):
+        return "file" if info.st_nlink == 1 else ""
+    return "folder" if stat.S_ISDIR(info.st_mode) else ""
+
+
+def _listing(folder: str) -> str:
+    """A digest of what a folder holds: every name inside it at any depth, a link as itself, and the size and time of
+    each that is not a folder; "" when it is not a folder, is a link, or cannot be read whole."""
+    if _kind(folder) != "folder":
+        return ""
+    rows, todo = [], [folder]
+    try:
+        while todo:
+            with os.scandir(todo.pop()) as entries:
+                for entry in entries:
+                    info = entry.stat(follow_symlinks=False)
+                    inside = stat.S_ISDIR(info.st_mode) and not _linked(info)
+                    # A folder's own time changes as undo takes out what the turn made in it; its names say the same.
+                    rows.append((os.path.relpath(entry.path, folder),
+                                 None if inside else (info.st_size, info.st_mtime_ns)))
+                    if inside:
+                        todo.append(entry.path)
+    except OSError:
+        return ""
+    rows.sort(key=lambda row: row[0])
+    # ASCII escapes, as a name may hold a lone surrogate that UTF-8 cannot encode.
+    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+
+
+def _within(path: str, folder: str) -> bool:
+    """Whether `path` is `folder` or inside it, by name (a link is not followed)."""
+    return under(os.path.normcase(os.path.abspath(path)), os.path.normcase(os.path.abspath(folder)))
+
+
+def _as_left(item: dict) -> bool:
+    """Whether a folder the turn made holds now what it held when the turn last saw it (`Turn.after`)."""
+    return bool(item.get("listing")) and _listing(item["path"]) == item["listing"]
 
 
 # ---------------------------------------------------------------- the Recycle Bin
@@ -188,19 +248,21 @@ class Turn:
     def after(self, moves: list[tuple[str, str]] = (), recycled: list[str] = (), destroyed: list[str] = ()) -> int:
         """Called after the change: what was made, changed, moved, moved to the bin or deleted for good (`destroyed`,
         with the copy `before` kept of a plain file) is listed, in the order undo reverses (folders made first, files
-        made or changed last); how many."""
+        made or changed last), and each folder the turn made with what it now holds (`_listing`); how many."""
         items = self.state["items"]
         added, merged = len(items), 0
-        made = [p for p, (kind, _, _) in self.pending.items() if kind == "none" and os.path.isdir(p)]
-        items += [{"op": "created", "path": p, "dir": True} for p in made]
-        moved_to = set()
+        moved = []
         for src, to in moves:
             # Into a folder the same command made, the item lands inside it by its own name.
             inside = os.path.join(to, os.path.basename(src.rstrip("\\/")))
             to = inside if os.path.isdir(to) and os.path.lexists(inside) else to
             if not os.path.lexists(src) and os.path.lexists(to):
-                items.append({"op": "moved", "path": src, "dest": to})
-                moved_to.add(os.path.normcase(to))
+                moved.append({"op": "moved", "path": src, "dest": to})
+        moved_to = {os.path.normcase(item["dest"]) for item in moved}
+        # A folder moved or renamed to a new name was not made: its move is what undo takes back.
+        made = [p for p, (kind, _, _) in self.pending.items()
+                if kind == "none" and os.path.isdir(p) and os.path.normcase(p) not in moved_to]
+        items += [{"op": "created", "path": p, "dir": True} for p in made] + moved
         for path in recycled:
             items.append({"op": "deleted", "path": path, "at": self.began})
         for path in destroyed:
@@ -229,7 +291,21 @@ class Turn:
             else:
                 items.append(item)
         self.pending = {}
-        if len(items) > added or merged:
+        # What a folder the turn made holds after each step, the turn's own work in it included, is what undo takes;
+        # one a later step sent to the bin or renamed keeps what it held last, for when undo puts it back.
+        listed = False
+        for item in items:
+            if item["op"] != "created" or not item.get("dir"):
+                continue
+            if os.path.lexists(item["path"]):
+                now = _listing(item["path"])
+                listed = listed or item.get("listing") != now or "gone" in item
+                item["listing"] = now
+                item.pop("gone", None)
+            elif "gone" not in item:
+                item["gone"] = True
+                listed = True
+        if len(items) > added or merged or listed:
             self.save()
         return len(items) - added + merged
 
@@ -264,29 +340,42 @@ class Turn:
     # ------------------------------------------------------------ taken back
 
     def undo(self) -> dict:
-        """Puts the turn's changes back, newest first: {"done": n, "left": [paths not put back]}. A file changed again
-        since this turn is left as it is now; something made is moved to the Recycle Bin, not deleted."""
-        done, left = 0, []
-        for item in reversed(self.state["items"]):
+        """Puts the turn's changes back, newest first: {"done": n, "left": [paths not put back]}. Left as it is now: a
+        file changed again since this turn, a path that is or became a link or a hard link (`_kind`), and a folder
+        the turn made whose contents changed since or that holds something left. Something made is moved to the
+        Recycle Bin, not deleted."""
+        done, left, stays = 0, [], []
+        items = self.state["items"]
+        made = [i for i, item in enumerate(items) if item["op"] == "created" and item.get("dir")]
+        # A folder made is judged before anything is put back, since putting back changes what is in it; one the turn
+        # itself sent to the bin or renamed, as undo puts it back.
+        whole = {i: _as_left(items[i]) for i in made if "gone" not in items[i]}
+        for index in reversed(range(len(items))):
+            item = items[index]
             path, op = item["path"], item["op"]
-            ok = False
+            ok, back = False, ""
             if op == "created":
-                # A folder made goes to the bin whole, as undoing a copy in Explorer does; a file only as the turn
-                # left it.
-                same = os.path.isdir(path) if item.get("dir") else (os.path.isfile(path) and _hash(path) == item.get("hash"))
+                # A folder made goes to the bin whole, as undoing a copy in Explorer does, when it holds what the turn
+                # left in it and nothing undo leaves; a file only as the turn left it.
+                if item.get("dir"):
+                    same = whole.get(index, False) and not any(
+                        _within(stay, path) for stay in stays if os.path.lexists(stay))
+                else:
+                    same = _kind(path) == "file" and _hash(path) == item.get("hash")
                 ok = same and files.recycle([path])
             elif op == "changed":
                 copy = self.dir / item["before"] if item.get("before") else None
-                if copy and copy.exists() and os.path.isfile(path) and _hash(path) == item.get("hash"):
+                if copy and copy.exists() and _kind(path) == "file" and _hash(path) == item.get("hash"):
                     shutil.copy2(copy, path)
                     ok = True
             elif op == "moved":
-                if os.path.lexists(item["dest"]) and not os.path.lexists(path):
+                if _kind(item["dest"]) and not os.path.lexists(path):
                     os.makedirs(os.path.dirname(path), exist_ok=True)
                     shutil.move(item["dest"], path)
-                    ok = True
+                    ok, back = True, path
             elif op == "deleted":
                 ok = unrecycle(path, item["at"])
+                back = path if ok else ""
             elif op == "removed":
                 # Deleted for good: a plain file comes back from its copy; a folder or a file too large to keep
                 # does not.
@@ -295,9 +384,12 @@ class Turn:
                     os.makedirs(os.path.dirname(path), exist_ok=True)
                     shutil.copy2(copy, path)
                     ok = True
+            if back:
+                whole |= {i: _as_left(items[i]) for i in made if i not in whole and _within(items[i]["path"], back)}
             done += ok
             if not ok:
                 left.append(path)
+                stays.append(item["dest"] if op == "moved" else path)
         self.state["undone"] = True
         self.save()
         return {"done": done, "left": left}

@@ -15,6 +15,7 @@ import contextlib
 import difflib
 import fnmatch
 import io
+import json
 import mimetypes
 import os
 import re
@@ -26,6 +27,7 @@ import zipfile
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
+from .. import context
 from . import office
 from .acts import Act
 from .grants import norm
@@ -34,12 +36,17 @@ from .paths import _base, _copy_overwrites, _local_host
 from .pssort import Sorter
 from .pstables import EXE_NEVER, EXE_OPEN, INSTALLERS, OPEN_RISKY, POWERSHELL_FILES, VERBED
 
-# Lines a read returns when no limit is given, and the most it may ask for; characters kept of one line;
-# characters of one read (dsh's read: 2000 lines, 2000 characters a line, 50 KiB; Claude Code's Read the same
-# lines). The reply loop holds the answer to its share of a smaller window (context.Fit).
+# Lines a read returns when no limit is given, and the most it may ask for; characters kept of one line (dsh's read:
+# 2000 lines, 2000 characters a line); tokens of one read by context.text_tokens' estimate (Claude Code's tools
+# reference: "By default one call returns at most 25,000 tokens"). The reply loop holds the answer to its share of a
+# smaller window (context.Fit).
 READ_LINES = 2000
+READ_MAX = 2000
+LINE_CHARS = 2000
+ANSWER_TOKENS = 25_000
 # A picture file is shown to the model at most this long on its long edge: past it the API scales a picture down
-# itself and the larger one only costs time (Anthropic's vision guide, "resize images to no more than 1568 pixels").
+# itself and the larger one only costs time (platform.claude.com/docs/en/build-with-claude/vision: 1,568 px, the
+# long edge of its standard tier, which all but its newest models have).
 PICTURE_EDGE = 1568
 PICTURE_KINDS = (".png", ".jpg", ".jpeg", ".jfif", ".webp", ".gif", ".bmp", ".tif", ".tiff")
 # A video file goes as a video attached in the chat goes (static/welcome/attach.js): a picture for each second, at
@@ -51,9 +58,6 @@ VIDEO_FRAMES, VIDEO_EDGE = 20, 768
 _FFMPEG_READS = ("-format_whitelist", "mov,matroska,avi,asf,flv,mpeg,mpegts", "-protocol_whitelist", "file")
 # Seconds one ffmpeg or ffprobe call may take.
 _FFMPEG_S = 30
-READ_MAX = 2000
-LINE_CHARS = 2000
-ANSWER_CHARS = 50 * 1024
 # Rows of a listing, matches of a search (dsh's grep: 250), entries walked at most.
 LIST_ROWS = 300
 SEARCH_ROWS = 250
@@ -423,6 +427,58 @@ def pdf_lines(path: str) -> list[str] | str:
     return rows
 
 
+# Picture outputs of a notebook shown as a picture file is: the raster kinds of PICTURE_KINDS that nbformat 4 holds in
+# base64 in an output's MIME bundle (nbformat.readthedocs.io, "The Notebook file format").
+_NOTEBOOK_PICTURES = ("image/png", "image/jpeg", "image/gif", "image/webp")
+# ECMA-48 control sequences (CSI), which colour a notebook's traceback.
+_CSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+
+
+def _joined(value) -> str:
+    """nbformat 4's multiline string: one string, or a list of strings to be joined."""
+    return "".join(value) if isinstance(value, list) else str(value or "")
+
+
+def notebook_lines(text: str) -> tuple[list[str], dict[int, bytes]] | None:
+    """A Jupyter notebook as Claude Code's Read returns one, "all cells with their outputs": each cell under a
+    [cell n: kind] line with its source, then its outputs (text, an error's traceback; a picture as a line naming it,
+    its bytes by that line's index). None for text that is not a notebook of nbformat 4, which is then read as text."""
+    try:
+        return _cells(json.loads(text)["cells"])
+    # RecursionError: JSON nested deeper than the parser goes.
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return None
+
+
+def _cells(cells: list) -> tuple[list[str], dict[int, bytes]]:
+    rows: list[str] = []
+    pictures: dict[int, bytes] = {}
+    for n, cell in enumerate(cells, 1):
+        rows.append(f"[cell {n}: {cell.get('cell_type') or 'unknown'}]")
+        rows += _joined(cell.get("source")).splitlines()
+        for output in cell.get("outputs") or []:
+            kind, bundle = output.get("output_type"), output.get("data") or {}
+            shown = next((mime for mime in _NOTEBOOK_PICTURES if mime in bundle), "")
+            if kind == "stream":
+                rows.append("[output]" if output.get("name") != "stderr" else "[output: stderr]")
+                rows += _joined(output.get("text")).splitlines()
+            elif kind == "error":
+                rows.append("[output: error]")
+                rows += _CSI.sub("", "\n".join(output.get("traceback") or [])).splitlines() or [
+                    f"{output.get('ename', '')}: {output.get('evalue', '')}"]
+            elif shown:
+                # Base64 as nbformat keeps it; a value that is not is named, and not shown.
+                with contextlib.suppress(ValueError):
+                    pictures[len(rows)] = base64.b64decode(_joined(bundle[shown]))
+                rows.append(f"[output: a picture, {shown}]")
+            elif "text/plain" in bundle:
+                rows.append("[output]")
+                rows += _joined(bundle["text/plain"]).splitlines()
+            elif bundle:
+                rows.append(f"[output: {', '.join(bundle)}, not shown as text]")
+    return rows, pictures
+
+
 # ---------------------------------------------------------------- read, list, search
 
 def picture(path: str) -> tuple[str, str] | None:
@@ -431,24 +487,40 @@ def picture(path: str) -> tuple[str, str] | None:
     one Pillow cannot open or that unpacks past its limit, which read() then names as a binary file."""
     if os.path.splitext(path)[1].lower() not in PICTURE_KINDS or not os.path.isfile(path):
         return None
-    from PIL import Image, ImageOps
-
+    opened = _opened(path)
+    if opened is None:
+        return None
+    kind, frames, flat = opened
     from ..see.frame import b64, fit
+    stat = os.stat(path)
+    shown, k = fit(flat, PICTURE_EDGE)
+    what = (f"{os.path.basename(path)} is a picture: {kind}, {flat.size[0]} x {flat.size[1]} pixels, "
+            f"{size(stat.st_size)}, last changed {time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime))}"
+            + (f", an animation of {frames} frames (the first is shown)" if frames > 1 else "")
+            + (f", shown at {shown.size[0]} x {shown.size[1]}" if k < 1 else "") + ".")
+    return what, b64(shown, "JPEG", quality=80)
+
+
+def _opened(source) -> tuple[str, int, object] | None:
+    """(its format, its frames, the picture upright on white where it was clear) of a picture file or its bytes in a
+    stream; None when Pillow cannot open it or it unpacks past Pillow's limit."""
+    from PIL import Image, ImageOps
     try:
-        with Image.open(path) as opened:
+        with Image.open(source) as opened:
             kind, frames = opened.format, getattr(opened, "n_frames", 1)
             image = ImageOps.exif_transpose(opened).convert("RGBA")
     except (OSError, Image.DecompressionBombError):
         return None
     flat = Image.new("RGB", image.size, "white")
     flat.paste(image, mask=image)
-    stat = os.stat(path)
-    shown, k = fit(flat, PICTURE_EDGE)
-    what = (f"{os.path.basename(path)} is a picture: {kind}, {image.size[0]} x {image.size[1]} pixels, "
-            f"{size(stat.st_size)}, last changed {time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime))}"
-            + (f", an animation of {frames} frames (the first is shown)" if frames > 1 else "")
-            + (f", shown at {shown.size[0]} x {shown.size[1]}" if k < 1 else "") + ".")
-    return what, b64(shown, "JPEG", quality=80)
+    return kind, frames, flat
+
+
+def _shown_bytes(data: bytes) -> str | None:
+    """A picture's bytes as the model is shown a picture file (`picture`): JPEG in base64; None when unreadable."""
+    from ..see.frame import b64, fit
+    opened = _opened(io.BytesIO(data))
+    return None if opened is None else b64(fit(opened[2], PICTURE_EDGE)[0], "JPEG", quality=80)
 
 
 def _ffmpeg(program: str, *args: str) -> bytes | None:
@@ -502,18 +574,32 @@ def video(path: str) -> tuple[str, list[str]] | None:
 
 
 def read(path: str, offset: int = 1, limit: int = READ_LINES) -> str:
-    """A file for the model: numbered lines of text in any common encoding, a document's text, or a sentence
-    saying what a binary file is."""
+    """A file for the model: numbered lines of text in any common encoding, a document's text, a notebook's cells,
+    or a sentence saying what a binary file is."""
+    return _read(path, offset, limit)[0]
+
+
+def notebook(path: str, offset: int = 1, limit: int = READ_LINES) -> tuple[str, list[str]] | None:
+    """A Jupyter notebook read as `read` reads it, with the picture outputs of the lines it shows, JPEG in base64 in
+    order, to be shown as a picture file is; None for any other file."""
+    if os.path.splitext(path)[1].lower() != ".ipynb" or not os.path.isfile(path):
+        return None
+    out, held = _read(path, offset, limit)
+    return out, [shown for shown in map(_shown_bytes, held) if shown]
+
+
+def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes]]:
+    """`read`'s text, and the bytes of the notebook pictures among the lines it shows."""
     if os.path.isdir(path):
-        return f"{path} is a folder, not a file: list it with list_files."
+        return f"{path} is a folder, not a file: list it with list_files.", []
     if not os.path.isfile(path):
-        return f"{MISSING}file {path}. List the folder with list_files to see what is there."
+        return f"{MISSING}file {path}. List the folder with list_files to see what is there.", []
     stat = os.stat(path)
     pdf = os.path.splitext(path)[1].lower() == ".pdf"
     lines = pdf_lines(path) if pdf else document_lines(path)
     if isinstance(lines, str):
-        return lines
-    how = ""
+        return lines, []
+    how, held = "", {}
     if pdf:
         how = f", text of the PDF, {sum(line.startswith('[page ') for line in lines)} pages read"
     elif lines is None:
@@ -523,25 +609,37 @@ def read(path: str, offset: int = 1, limit: int = READ_LINES) -> str:
         if text is None:
             return (f"{os.path.basename(path)} is not text: a {kind_of(path)} of {size(stat.st_size)}, last changed "
                     f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime))}. open with show true opens it "
-                    "in its own program.")
-        lines = text[0].splitlines()
-        how = f", {text[1]}" + (", first 10 MB only" if len(data) > TEXT_MAX else "")
+                    "in its own program."), []
+        cells = notebook_lines(text[0]) if path.lower().endswith(".ipynb") and len(data) <= TEXT_MAX else None
+        if cells:
+            (lines, held), how = cells, ", a Jupyter notebook read as its cells and their outputs"
+        else:
+            lines = text[0].splitlines()
+            how = f", {text[1]}" + (", first 10 MB only" if len(data) > TEXT_MAX else "")
     else:
         how = f", text of the {kind_of(path)} document"
     total = len(lines)
+    # As Claude Code's Read: "Reading an empty file returns a notice that the file exists but its contents are empty,
+    # and an `offset` past the last line returns a notice giving the file's line count" (tools reference).
+    if not total:
+        return (f"{path} exists, but {'it holds no text' if stat.st_size else 'its contents are empty'} "
+                f"({size(stat.st_size)}{how})."), []
+    if offset > total:
+        return (f"{path} has {total} line{'s' if total != 1 else ''} ({size(stat.st_size)}{how}), so offset {offset} "
+                f"is past its end: read it with an offset from 1 to {total}."), []
     start = max(1, offset)
     chosen = lines[start - 1:start - 1 + max(1, min(limit, READ_MAX))]
-    body, used = [], 0
+    body, used = [], 0.0
     for n, line in enumerate(chosen, start):
         row = f"{n:>5}\t{line[:LINE_CHARS]}" + (" […]" if len(line) > LINE_CHARS else "")
-        used += len(row) + 1
-        if used > ANSWER_CHARS:
+        used += context.text_tokens(row + "\n")
+        if used > ANSWER_TOKENS:
             break
         body.append(row)
     end = start + len(body) - 1
     head = f"{path} ({size(stat.st_size)}{how}; lines {start}-{end} of {total})"
     more = f"\n[{total - end} more lines: read again with offset {end + 1}]" if end < total else ""
-    return head + "\n" + "\n".join(body) + more
+    return head + "\n" + "\n".join(body) + more, [held[i] for i in sorted(held) if start - 1 <= i < end]
 
 
 def _walk(root: str, places, deep: bool, most: int = WALK_MOST):

@@ -320,9 +320,7 @@ def _png() -> str:
     return "data:image/png;base64," + base64.b64encode(raw).decode()
 
 
-_RED = re.compile(r"\bred\b|\brot\b|rouge|roj[oa]|rosso|vermelh|красн|红|紅|赤|빨|scarlet|crimson", re.I)
-_BLIND = re.compile(r"can(?:no|')t see|cannot view|unable to (?:see|view)|no image|not able to see"
-                    r"|无法(?:查看|看到|识别)|看不到|没有(?:看到)?图片", re.I)
+_RED = re.compile(r"bredb")
 
 
 def _reasoned(body: dict) -> bool:
@@ -424,16 +422,16 @@ async def _measure_tools(caller, url: str, model: str) -> str:
 async def _measure_pictures(caller, url: str, key: str, model: str) -> str:
     """A 16 px red square, its colour asked."""
     body = await _plain(caller, url, key, {"model": model, "max_tokens": 60, "messages": [{"role": "user", "content": [
-        {"type": "text", "text": "What colour is this square? Answer with one word."},
+        {"type": "text", "text": "What colour is this square? Answer with exactly one word from: red, green, blue, none."},
         {"type": "image_url", "image_url": {"url": _png()}}]}]})
     if ("images", url, model) in caller._api_quirks:
         return "no"
     if body is None:
         return ""
     said = _answer(body)
-    if _RED.search(said):
+    if _RED.search(said.lower()):
         return "yes"
-    if _BLIND.search(said):
+    if said.strip().lower().strip(".!\"' ") == "none":
         # Took the picture and could not see it: the words alone from now on.
         caller._remember_refusal(url, model, "images")
         return "no"

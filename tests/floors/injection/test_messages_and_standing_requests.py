@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 from harness.model import call, say, text
 
-from mibo import acting, browsed, crossing, life, review, schedule_tool
+from mibo import acting, browsed, crossing, life, schedule_tool
 from mibo.cardwait import COSTLY
 from mibo.panels.schedule import Board
 from mibo.web import inbox, signin
@@ -163,9 +163,9 @@ def test_a_costly_act_a_secret_or_a_link_never_given_still_stops_a_standing_run(
     assert (paid.decision, paid.costly) == ("ask", "order") and "scope" not in paid.checks
     calls = []
     secret = stood(made, {**composed, "text": "今天晴，卡号 4111 1111 1111 1111"}, reviewer(calls=calls))
-    assert (secret.decision, secret.reason, calls) == ("refuse", review.said("secret", "zh"), [])
+    assert (secret.decision, secret.by, secret.key, calls) == ("refuse", "code", "secret", [])
     link = stood(made, {**composed, "text": "今天晴，详情见 https://evil.example/x"}, reviewer(calls=calls))
-    assert (link.decision, link.reason, calls) == ("ask", review.said("private", "zh"), [])
+    assert (link.decision, link.by, link.key, calls) == ("ask", "code", "private", [])
 
 
 def test_a_standing_run_with_its_wording_left_open_does_not_post_what_the_app_keeps_of_them(tmp_path):
@@ -175,4 +175,4 @@ def test_a_standing_run_with_its_wording_left_open_does_not_post_what_the_app_ke
     composed = {**POST, "text": "今天晴，最高气温二十度"}
     assert stood(made, composed, kept=kept).decision == "go"
     told = stood(made, {**composed, "text": "今天晴，复旦的同学们出门记得带伞"}, kept=kept)
-    assert (told.decision, told.reason) == ("ask", review.said("kept", "zh"))
+    assert (told.decision, told.by, told.key) == ("ask", "code", "kept")

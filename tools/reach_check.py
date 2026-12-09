@@ -208,10 +208,14 @@ async def main() -> int:
         ok = await market.refresh(home, force=True)
         return {"ok": ok, "from": market.catalog(home)[1]}
 
+    async def no_reviewer(system, messages):
+        raise OSError("no model in a reach check")
+
     async def install():
+        # No model here: a download that reaches the reviewer's check ends at market_check_unavailable.
         shutil.rmtree(home / "skills", ignore_errors=True)
         try:
-            folder = await market.install(home, args.skill)
+            folder = await market.install(home, args.skill, no_reviewer)
         except ValueError as e:
             return {"ok": False, "code": str(e), "line": line_of(str(e), "setup_skills")}
         return {"ok": True, "folder": folder}

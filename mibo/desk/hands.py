@@ -33,21 +33,23 @@ TICKS = {"check": True, "uncheck": False}
 # editing; the new name asks); every other one asks on a card.
 MENU_FREE = re.compile(r"copy|copy as path|properties|view|sort by|group by|refresh|show more options|rename|"
                        r"复制|复制文件地址|复制为路径|属性|查看|排序方式|分组依据|刷新|显示更多选项|重命名", re.I)
-# What read only and a view tier still do; the keys a click tier still presses (they move, they type nothing).
-LOOKS = {"look", "wait", "switch", "scroll", "focus"}
-NAV_KEYS = re.compile(r"(?:shift\+)?(?:tab|up|down|left|right|pageup|pagedown|home|end|esc|escape)", re.I)
+# What a view tier does (Claude's computer use: "See the app in screenshots"; UI Automation reads what is scrolled
+# out of sight), and what read only does besides (acting.py: it looks, reads and scrolls).
+VIEWS = {"look", "wait", "switch"}
+READS = VIEWS | {"scroll", "focus"}
+# What a click tier does not do (Claude's: "Click and scroll, but not type or use keyboard shortcuts"; its click tier
+# also blocks right-click, whose menu holds Paste, and drag and drop). "drag" is an act by picture (see/act.py).
+NOT_CLICKS = {"set", "type", "append", "paste", "key", "menu", "drag"}
 # A change that ends a reply's run of actions: what comes after was planned on a window that is no longer so.
 MOVED = ("a window opened", "a window closed", "the window closed")
 EDITING = "the name is still being edited, the file is not renamed yet: the key Enter renames it"
 # In an action's line: the program's own state was read after it and agrees with what was asked.
 PROVED = ("read back", "looked again: the field is empty", "now shows as", "no longer show")
-OFF_TEXT = {"zh": "电脑操作未开启：请先在设置中开启“允许{who}操作电脑上的其他程序”。",
-            "en": "Operating other programs is off: turn it on in Settings first."}
 
 
 class Hands(Outside):
-    def __init__(self, desktop: Path, *, ask: Callable[[dict], dict | None], who: str = "Mibo",
-                 lang: str = "zh", review: Callable[[dict], object] | None = None):
+    def __init__(self, desktop: Path, *, ask: Callable[[dict], dict | None], lang: str, who: str = "Mibo",
+                 review: Callable[[dict], object] | None = None):
         from ..acting import Modes
         self.grants = g.Grants(desktop)
         self.modes = Modes(desktop)
@@ -57,7 +59,7 @@ class Hands(Outside):
         self.typed_tops: set[int] = set()
         self.ask = ask
         self.who = who
-        self.lang = "zh" if lang.startswith("zh") else "en"
+        self.lang = lang
         self.task = ""
         self.target = None
         self.target_id = 0
@@ -72,9 +74,8 @@ class Hands(Outside):
     # --- the task
 
     def begin(self, task: str) -> dict:
-        """Only from a task the person asked for in chat; never on a timer."""
-        if self.modes.mode() == "off":
-            return {"status": "off", "line": OFF_TEXT[self.lang].format(who=self.who)}
+        """Only from a task the person asked for in chat (Desk.begin, which turns it away while acting is off); never
+        on a timer."""
         self.end("replaced", "")
         self.task = " ".join(str(task).split())[:300]
         self.typed_tops = set()
@@ -166,7 +167,7 @@ class Hands(Outside):
         if self.strip:
             self.strip.close()
         self.sight = None
-        self.strip = Strip(hwnd, prog["name"], who=self.who, lang=self.lang, windows=self.view.windows)
+        self.strip = Strip(hwnd, prog["name"], lang=self.lang, who=self.who, windows=self.view.windows)
         self.program = prog
         key = g.key_of(prog)
         self.parts = [p for p in self.parts if p["key"] != key] + [{"name": prog["name"], "key": key, "hwnd": hwnd}]
@@ -297,7 +298,7 @@ class Hands(Outside):
             return {"status": "failed", "line": "[failed] no program in use"}
         do = str(action.get("do") or "")
         self.target = None
-        limit = self._limit(do, action)
+        limit = self._limit(do)
         if limit:
             self._log(do, "", "refused", limit, named=str(action.get("name") or "")[:80])
             return {"status": "failed", "line": limit, "proved": False}
@@ -341,21 +342,21 @@ class Hands(Outside):
                   text=str(action.get("text") or "")[:200], named=str(action.get("name") or "")[:80])
         return result
 
-    def _limit(self, do: str, a: dict) -> str:
-        """Why the person's mode or the program's tier keeps this action from being done ("" when it may be):
-        read only and a view tier only look; a click tier presses but types nothing and presses no key that
-        types."""
-        if do in LOOKS:
+    def _limit(self, do: str) -> str:
+        """Why the program's tier or the person's mode keeps this action, or this act by picture, from being done (""
+        when it may be): a view tier only looks; read only also scrolls and moves the focus; a click tier types
+        nothing, presses no key, opens no right-click menu and drags nothing."""
+        if do in VIEWS:
             return ""
         tier = self.grants.tier(self.program)
-        if self.modes.mode() == "read" or tier == "view":
-            why = "the person set other programs to read only" if tier != "view" else (
-                f"{self.program['name']} is set to be looked at only")
+        why = f"{self.program['name']} is set to be looked at only" if tier == "view" else (
+            "the person set other programs to read only" if self.modes.mode() == "read" and do not in READS else "")
+        if why:
             return f"[read-only] {do}: {why}, so nothing was done; read and tell them, or ask_person"
-        if tier == "click" and (do in ("set", "type", "append", "paste") or (
-                do == "key" and not NAV_KEYS.fullmatch(str(a.get("key") or "").replace(" ", "")))):
-            return (f"[click-only] {do}: {self.program['name']} takes presses but no typing (what is typed there can "
-                    f"run as a command), so nothing was done; ask_person to type it")
+        if tier == "click" and do in NOT_CLICKS:
+            return (f"[click-only] {do}: {self.program['name']} takes clicks and scrolling but no typing, keys, "
+                    f"right-click menu or dragging (what is typed or pasted there can run as a command), so nothing "
+                    f"was done; ask_person to do it")
         return ""
 
     def _find(self, a: dict):
@@ -658,6 +659,11 @@ class Hands(Outside):
         barred = self._barred()
         if barred:
             return {"status": "refused", "line": barred}
+        # An act by picture is held to the tier and the mode as any action is.
+        limit = self._limit(str((fields.get("action") or {}).get("do") or "")) if op == "see_act" else ""
+        if limit:
+            self._log("see", "", "refused", limit)
+            return {"status": "failed", "line": limit}
         if self.sight is None:
             self.sight = see_act.Sight(
                 self._surface(), profile.profile(self.sees), task=self.task, lang=self.lang, who=self.who,

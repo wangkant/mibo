@@ -37,7 +37,7 @@ window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
   }
 
   // With the chat out of sight, a run under way is said in the bar: its state and the step it is on (a press
-  // brings the chat), and 停止.
+  // brings the chat), and Stop.
   const pill = el("div", "browse-run-pill");
   pill.hidden = true;
   const pillOpen = button("browse-run-open", "", () => beside(true));
@@ -124,7 +124,7 @@ window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
     head.append(tile, text);
     return head;
   }
-  // A sign-in the run waits on: 自动登录 with its three answers, or the site's own sign-in or check. A step waiting
+  // A sign-in the run waits on: Sign in automatically with its three answers, or the site's own sign-in or check. A step waiting
   // on the person's yes draws nothing here: its question is in the chat. Drawn once each.
   function drawCard(card) {
     if ((card?.id || "") === shownCard) return;
@@ -133,7 +133,7 @@ window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
     if (card?.kind === "auto_sign_in") drawAutoCard(card);
     else if (card?.kind === "wait") drawWaitCard(card);
   }
-  // The 自动登录 card, with the three answers.
+  // The Sign in automatically card, with the three answers.
   function drawAutoCard(card) {
     const words = col().signin;
     const node = el("div", "browse-ask browse-card");
@@ -204,7 +204,7 @@ window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
         () => post("browser/do", { action: "op_take" }), words.takeTitle), stop());
     } else {
       endLine.textContent = endWords();
-      // 继续: the page is theirs for a moment and they say when they are done (not where the page cannot be
+      // Continue: the page is theirs for a moment and they say when they are done (not where the page cannot be
       // worked, nor where it asked something or a question waits: their answer is typed in the chat's box, or
       // pressed on its card).
       if (!["asked", "waiting"].includes(op.end) && op.why !== "drawn" && op.why !== "empty") {

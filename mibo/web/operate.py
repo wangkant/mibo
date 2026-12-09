@@ -23,10 +23,12 @@ is kept (`kept`, shared across the turn's act calls). In automatic review the re
 method, address and a summary of its body) and judges it. Once something was typed, images, scripts and styles are
 heard too, so none carries it to another site. How much asks is the person's mode (acting.py), read at every step:
 read only presses nothing that sends, automatic review puts sends and presses to the reviewer first, and paying,
-deleting and accounts ask in every mode. Going to another site by an address the model wrote is free, unless the
-address carries words read on a page (opcarry.words_carried): that is refused outright; the page going to another
-site by its own script waits for the reviewer or a card (leave). Each step is shown before it happens, in the
-person's words.
+deleting and accounts ask in every mode. Going to another site by an address the model wrote is free when the
+person's words name it; in automatic review any other is the reviewer's first (leave), and an address that carries
+words read on a page (opcarry.words_carried) is refused outright; the page going to another site by its own script
+waits for the reviewer or a card (leave). A site the person shut is never gone to or acted in, however it is reached
+(`shut`). What a picture shows is covered where a field or a frame is the person's alone (`picture_of`). Each step is
+shown before it happens, in the person's words.
 
 The step verbs are the converged page tools' (Playwright MCP's browser_click, browser_type, browser_select_option,
 browser_press_key, browser_hover, browser_drag, browser_wait_for, browser_file_upload, browser_navigate and
@@ -59,6 +61,7 @@ import base64
 import io
 import json
 import logging
+import math
 from collections.abc import Awaitable, Callable
 
 from . import gate, pagetext, signin
@@ -74,10 +77,12 @@ from .tabs import PageClosed
 
 logger = logging.getLogger("mibo.web")
 
-# Steps one act call takes (the reply model's act tool).
+# Steps one act call takes (the reply model's act tool) [own choice].
 STEPS_MAX = 8
-# How long a card waits for the person.
+# How long a card waits for the person [own choice].
 CARD_S = 170.0
+# What a picture draws over a secret field and a frame left to the person [own choice: a flat dark grey].
+MASK = (48, 48, 48)
 # Requests an act's Noticed line names.
 WENT_SHOWN = 6
 
@@ -138,7 +143,7 @@ class Hands(Holding, PageAsks, Steps, Outside):
 
     def __init__(self, tab, *, ask: Callable[[dict], Awaitable[dict | None]], allowed: gate.Allowed,
                  attended: Callable[[], bool], held: Callable[[], str] = lambda: "",
-                 tell: Callable[[str], None] = lambda line: None, lang: str = "zh",
+                 tell: Callable[[str], None] = lambda line: None, lang: str = "en",
                  downloads: Callable[[], list[dict]] = list, mode: Callable[[], str] = lambda: "auto",
                  review: Callable[[dict], Awaitable] | None = None, kept: dict | None = None,
                  said: Callable[[], str] = lambda: "", page: Page | None = None):
@@ -155,7 +160,8 @@ class Hands(Holding, PageAsks, Steps, Outside):
         self.downloads = downloads
         self.mode = mode
         self.review = review
-        self.lang = "zh" if str(lang).startswith("zh") else "en"
+        # The interface language's code (the locales' words are read by it); English where none is given.
+        self.lang = str(lang)
         self.confirmed = False
         # What was typed this run into fields that are not search boxes: {"text", "field", "site", "node",
         # "before", "out"}; "out" once the person let it out. Requests carrying one of these are held, all run long.
@@ -410,6 +416,9 @@ class Hands(Holding, PageAsks, Steps, Outside):
     async def _url(self) -> str:
         return str(await self.page._evaluate("() => location.href") or "")
 
+    def _shut(self, url: str) -> str:
+        return shut(self.allowed, url)
+
     def _never(self, site: str) -> str:
         """The line that turns an act on `site` down under the person's Never allow row (rules.py), before any
         question, kept answer or reviewer; "" when the site has no such row."""
@@ -457,9 +466,26 @@ class Hands(Holding, PageAsks, Steps, Outside):
         return "ask", line, read
 
 
+def shut(allowed: gate.Allowed, url: str) -> str:
+    """Why the site of `url` is not gone to or acted on, however it is reached (an address the model gives, a link
+    pressed, the page's own navigation, a tab already there): the person's Never allow row names it (rules.py), or
+    they turned off the character opening it by itself (Settings › Connections, signin.chose "task"); "" when it is
+    open. As Claude in Chrome's blocklist holds "regardless of user permissions" and Claude Code's deny rules "block
+    in every mode"."""
+    site = gate.site_of(url)
+    if allowed.decision(site) == "deny":
+        return f"the person's rule never allows acting on {site}"
+    if not signin.chose(allowed.path.parent, url, "task"):
+        return f"the person turned off opening {site} on your own (connect/sites, which the settings tool opens)"
+    return ""
+
+
 async def picture_of(page: Page) -> dict:
     """The page as it stands in its view, in its own pixels, with each control and clickable thing of the last
-    look boxed under its id; nothing else drawn on it."""
+    look boxed under its id. What is the person's alone is covered first (Page.private_boxes): what a secret field
+    holds and a payment, sign-in or bot-check frame never reach the model as pixels, as their text never does
+    (OpenAI Operator: it "does not collect or screenshot information entered by the user" in takeover; ChatGPT's
+    cloud browser: credentials "are not visible to the model")."""
     from PIL import Image, ImageDraw
     metrics = await page.cdp("Page.getLayoutMetrics")
     view = metrics.get("cssVisualViewport") or {}
@@ -473,6 +499,11 @@ async def picture_of(page: Page) -> dict:
         # read off it and a click mean the same place.
         image = image.resize((round(wide), round(high)), Image.LANCZOS)
     draw = ImageDraw.Draw(image)
+    for b in await page.private_boxes():
+        if b["w"] >= 1 and b["h"] >= 1:
+            # Out to whole pixels: a box that starts between two covers both.
+            draw.rectangle([math.floor(b["x"]), math.floor(b["y"]), math.ceil(b["x"] + b["w"]),
+                            math.ceil(b["y"] + b["h"])], fill=MASK)
     boxed = 0
     for ident, (role, _name) in list(page.last.items()):
         if role in ("scrollable", "text"):

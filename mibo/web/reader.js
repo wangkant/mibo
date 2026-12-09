@@ -6,12 +6,13 @@
 // whatever lists sit beside it.
 //   kind   'list' | 'item' | 'page'
 //   wall   {kind: '' | 'verification' | 'sign_in' | 'sign_in_overlay' | 'dead' | 'error' | 'empty', evidence}
-//   rows   [{link, title, picture?, author?, avatar?, time?, duration?, counts?: {label: value}, text?}]
+//   rows   [{link, title, picture?, author?, avatar?, time?, at?, duration?, counts?: {label: value}, text?}]
+//          (time as the page shows it, at the moment it names as ISO 8601 UTC)
 //   main   {title, author, published, picture, video, duration, counts, site, type, lang, description, text}
 //   facts  JSON-LD types, top-level microdata, canonical / oEmbed / RSS links
 //   meta, ld, title, canonical, oembed, text: the page's own description of itself, as pagefacts.facts_from reads it
-//   discovery  where the site's search and hot lists are: OpenSearch links, a WebSite SearchAction template,
-//          searchable forms, feed links and links named like a hot list
+//   discovery  where the site's search, feeds and pages are: OpenSearch links, a WebSite SearchAction template,
+//          searchable forms, feed links and its navigation links (`nav`, [{href, text}])
 // Endless scroll and virtual lists: call again after each scroll and merge rows by link.
 // How it finds the list (no model, no site rules): sibling blocks with one signature (tag + classes) or one
 // tag are candidates, also when cut into columns or dated groups; scored by count, visible area, links, pictures
@@ -291,10 +292,100 @@
   }
 
   // ---------- fields of each block: align leaves across blocks by their relative path ----------
-  const TIME = /(\d+\s*(秒|分钟|分鐘|小时|小時|天|周|週|个月|個月|月|年)前|刚刚|剛剛|昨天|前天|今天|(?<![\d.,])\d+\s*(s|m|min|mins|h|hr|hrs|d|w|mo|y)\b( ago)?|\d+\s*(seconds?|minutes?|hours?|days?|weeks?|months?|years?) ago|(just now|yesterday|today)|\d+\s*(秒|分|時間|日|週間|か月|ヶ月|年)前|\d+\s*(초|분|시간|일|주|개월|년)\s*전|\d+\s*(сек|мин|час|дн|нед|мес|год|лет)[а-яё.]*\s*назад|\b\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}|\b\d{1,2}[-/月]\d{1,2}日?\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(, \d{4})?)/i;
+  // A row's times and counts in the forms of the page's language, the browser's, then English: generated at run
+  // time from CLDR through Intl, no list of words here [own choice: generated; the data is CLDR's]. Only for a
+  // list, as building them takes some milliseconds.
+  const rowForms = () => {
+    const langs = [...new Set([document.documentElement.lang, ...(navigator.languages || []), 'en'].flatMap(l => {
+      try { return l ? Intl.getCanonicalLocales(l) : []; } catch (e) { return []; }   // an invalid lang attribute
+    }))];
+    const esc = (s) => s.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+    // Words as written, any spacing; an abbreviation's full stop ("min.", "Mio.") may be left out [own choice].
+    const lit = (s) => s.trim() ? s.trim().split(/\s+/).map(w => esc(w).replace(/(\p{L})\\\./gu, '$1\\.?')).join('\\s*') : '';
+    const seq = (xs) => xs.filter(Boolean).join('\\s*');
+    const longest = (xs) => [...new Set(xs)].sort((a, b) => b.length - a.length);
+    const DAY = 86400000, MS = {second: 1000, minute: 60000, hour: 3600000, day: DAY, week: 7 * DAY};
+    const ago = (n, unit) => {
+      const d = new Date();
+      if (unit === 'month') d.setUTCMonth(d.getUTCMonth() - n);
+      else if (unit === 'year') d.setUTCFullYear(d.getUTCFullYear() - n);
+      else d.setTime(d.getTime() - n * MS[unit]);
+      return d;
+    };
+    // Each form: its pattern, and the time a match of it says (a Date, or {y, m, d} for a calendar day).
+    const forms = [], units = [];
+    const fmt = {numberingSystem: 'latn'};
+    for (const l of langs) {
+      // One sample number per plural category the language has for whole numbers (CLDR plural rules).
+      const plural = new Intl.PluralRules(l), cats = plural.resolvedOptions().pluralCategories, samples = new Map();
+      for (let n = 1; n < 200 && samples.size < cats.length; n++) if (!samples.has(plural.select(n))) samples.set(plural.select(n), n);
+      for (const style of ['long', 'short', 'narrow']) {
+        const always = new Intl.RelativeTimeFormat(l, {...fmt, numeric: 'always', style});
+        for (const unit of ['second', 'minute', 'hour', 'day', 'week', 'month', 'year']) for (const n of samples.values()) {
+          const parts = always.formatToParts(-n, unit), i = parts.findIndex(p => p.type === 'integer');
+          // A form with no digits names its number in words (Arabic's one and two).
+          if (i < 0) { forms.push({src: lit(parts.map(p => p.value).join('')), at: () => ago(n, unit)}); continue; }
+          const pre = lit(parts.slice(0, i).map(p => p.value).join('')), post = lit(parts.slice(i + 1).map(p => p.value).join(''));
+          if (pre || post) forms.push({src: (pre ? pre + '\\s*' : '(?<![\\d.,])') + seq(['(\\d+)', post]), at: (m) => ago(+m[1], unit)});
+        }
+        // Today, yesterday and the day before, where the language has a word for them.
+        const auto = new Intl.RelativeTimeFormat(l, {...fmt, numeric: 'auto', style});
+        for (const d of [0, 1, 2]) {
+          const parts = auto.formatToParts(-d, 'day');
+          if (!parts.some(p => p.type === 'integer')) forms.push({src: lit(parts.map(p => p.value).join('')), at: () => ago(d, 'day')});
+        }
+      }
+      // Calendar days as the language writes them: CLDR's date styles, and its month-day skeletons (MMMMd, MMMd, Md).
+      for (const style of [{dateStyle: 'long'}, {dateStyle: 'medium'}, {dateStyle: 'short'}, {month: 'long', day: 'numeric'},
+                           {month: 'short', day: 'numeric'}, {month: 'numeric', day: 'numeric'}]) {
+        const f = new Intl.DateTimeFormat(l, {...fmt, ...style, timeZone: 'UTC', calendar: 'gregory'});
+        const months = new Map();
+        for (let m = 0; m < 12; m++) { const p = f.formatToParts(Date.UTC(2026, m, 23)).find(x => x.type === 'month'); if (p) months.set(clean(p.value).toLowerCase(), m + 1); }
+        const fields = [], pieces = [];
+        // Its year, month and day are read; anything else (the literals, Thai's era) is matched as written.
+        for (const p of f.formatToParts(Date.UTC(2026, 7, 23))) {
+          if (p.type === 'year') { pieces.push(p.value.length === 2 ? '(\\d{2})' : '(\\d{4})'); fields.push('y'); }
+          else if (p.type === 'day' || (p.type === 'month' && /^\d+$/.test(p.value))) { pieces.push('(\\d{1,2})'); fields.push(p.type[0]); }
+          else if (p.type === 'month') { pieces.push('(' + longest([...months.keys()].map(lit)).join('|') + ')'); fields.push('M'); }
+          else pieces.push(lit(p.value));
+        }
+        const start = fields[0] === 'M' ? '' : '(?<!\\d)', end = fields[fields.length - 1] === 'M' ? '' : '(?!\\d)';
+        forms.push({src: start + seq(pieces) + end, at: (m) => {
+          const v = {};
+          fields.forEach((k, j) => { v[k === 'M' ? 'm' : k] = k === 'M' ? months.get(clean(m[j + 1]).toLowerCase()) : +m[j + 1]; });
+          return v;
+        }});
+      }
+      for (const compactDisplay of ['short', 'long']) {
+        const f = new Intl.NumberFormat(l, {...fmt, notation: 'compact', compactDisplay});
+        for (let k = 3; k <= 12; k++) for (const p of f.formatToParts(10 ** k)) if (p.type === 'compact') units.push(p.value, p.value.toLowerCase(), p.value.toUpperCase());
+      }
+    }
+    // ISO 8601's calendar day, also with / or . between its numbers.
+    forms.push({src: '(?<!\\d)(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})(?!\\d)', at: (m) => ({y: +m[1], m: +m[2], d: +m[3]})});
+    const kept = [...new Map(forms.filter(f => f.src).map(f => [f.src, f])).values()];
+    const anchored = kept.map(f => Object.assign(f, {re: new RegExp('^(?:' + f.src + ')$', 'iu')}));
+    // Longest first, so a day with its year is read whole before the same day without it.
+    const TIME = new RegExp(longest(kept.map(f => f.src)).join('|'), 'iu');
+    // The day a match names; one without a year is the latest such day not after today, and a two-digit year is read
+    // as ICU reads one: within the 80 years before and the 20 after now.
+    const timeAt = (s) => {
+      const f = anchored.find(x => x.re.test(s));
+      const at = f && f.at(s.match(f.re));
+      if (!at || at instanceof Date) return at || null;
+      const now = new Date(), year = now.getUTCFullYear();
+      const y = at.y === undefined ? year : at.y < 100 ? at.y + 100 * Math.floor((year + 20 - at.y) / 100) : at.y;
+      let d = new Date(Date.UTC(y, at.m - 1, at.d));
+      if (at.y === undefined && d - now > DAY) d = new Date(Date.UTC(y - 1, at.m - 1, at.d));
+      return d.getUTCMonth() === at.m - 1 && d.getUTCDate() === at.d ? d : null;
+    };
+    // A number with its language's compact unit (K, Mio., Md), then what it counts; a unit followed by a lowercase
+    // letter starts a word ("12 Tweets"), so it is no unit.
+    const COUNT = new RegExp('^(\\d[\\d.,]*)\\s*(?:(' + longest(units.map(lit).filter(Boolean)).join('|') + ')(?!\\p{Ll}))?\\+?\\s*([^\\d\\s].{0,8})?$', 'u');
+    return {TIME, timeAt, COUNT};
+  };
   const INLINE = /^(A|B|I|EM|STRONG|SPAN|BR|CODE|SMALL|MARK|U|S|SUB|SUP|IMG|ABBR|Q|CITE|WBR|FONT|TIME)$/;
   const DURATION = /^\d{1,2}:\d{2}(:\d{2})?$/;
-  const COUNT = /^([\d][\d.,]*)\s*([万萬亿億千kKmMbB]|万\+|w|W)?\+?\s*([^\d\s].{0,8})?$/;
   const HINT_AUTHOR = /author|user|owner|uploader|creator|channel|nick|byline|name|up[-_]?name|by\b|profile|account|blog/i;
   const HINT_COUNT = /view|play|like|digg|heart|fav|star|comment|reply|repl|danmaku|dm|share|coin|vote|point|score|watch|popular|hot|count|stat|num/i;
   const picOf = (el) => {
@@ -342,6 +433,7 @@
   const rows = [];
   let columns_debug = null;
   if (listItems.length) {
+    const {TIME, timeAt, COUNT} = rowForms();
     const per = listItems.slice(0, 400).map(leavesOf);
     const cols = new Map();
     per.forEach((leaves, i) => {
@@ -364,9 +456,9 @@
       const texts = v.map(fullText);
       return Object.assign(c, {cover: v.length / N, uniq: new Set(texts).size / Math.max(v.length, 1),
         avgLen: texts.reduce((a, t) => a + t.length, 0) / Math.max(v.length, 1), texts,
-        timeFrac: texts.filter(t => TIME.test(t) && t.length < 40).length / Math.max(v.length, 1),
+        timeFrac: texts.filter(t => t.length < 40 && TIME.test(t)).length / Math.max(v.length, 1),
         durFrac: texts.filter(t => DURATION.test(t)).length / Math.max(v.length, 1),
-        numFrac: texts.filter(t => COUNT.test(t) && t.length < 16).length / Math.max(v.length, 1),
+        numFrac: texts.filter(t => t.length < 16 && COUNT.test(t)).length / Math.max(v.length, 1),
         hint: (v[0] && v[0].hint) || ''});
     }).filter(c => c.cover >= 0.35);
     const pick = (list, f) => { let top = null, s = 0; for (const c of list) { const v = f(c); if (v > s) { s = v; top = c; } } return top; };
@@ -376,7 +468,7 @@
     const avatar = pick(picCols.filter(c => c !== picture && c.avgArea >= 16 * 16 && (c.avgArea < 70 * 70 || (square(c) && picture && c.avgArea < picture.avgArea * 0.7))), c => c.cover);
     const under = (a, c) => !!c && (c.path === a.path || c.path.startsWith(a.path + '/'));
     const depth = (h) => { try { return new URL(h).pathname.split('/').filter(Boolean).length; } catch (e) { return 0; } };
-    const tagFrac = (c) => c.texts.filter(t => /^[#＃]/.test(t)).length / Math.max(c.texts.length, 1);
+    const tagFrac = (c) => c.texts.filter(t => /^[#\uFF03]/.test(t)).length / Math.max(c.texts.length, 1);
     const isTitleish = (c) => c.timeFrac < 0.5 && c.durFrac < 0.5 && c.numFrac < 0.5 && c.avgLen >= 4 && tagFrac(c) < 0.5;
     const fonts = stats.filter(c => c.kind === 'text').map(c => (c.vals.find(Boolean) || {}).font || 0).filter(Boolean);
     const midFont = fonts.length ? fonts.sort((a, b) => a - b)[fonts.length >> 1] : 14;
@@ -443,7 +535,7 @@
       const big = per[i].filter(l => l.kind === 'img' && l.area >= 80 * 80).sort((a, b) => b.area - a.area)[0];
       const pic = picture && picture.vals[i] ? picture.vals[i] : big;
       // Posts without a title: their longest run of words stands in.
-      if (!t) { const body = per[i].filter(l => l.kind === 'text' && l.text.length >= 15 && !/^[#＃]/.test(l.text)).sort((a, b) => b.text.length - a.text.length)[0]; if (body) t = body.text; }
+      if (!t) { const body = per[i].filter(l => l.kind === 'text' && l.text.length >= 15 && !/^[#\uFF03]/.test(l.text)).sort((a, b) => b.text.length - a.text.length)[0]; if (body) t = body.text; }
       if (!t && pic) t = pic.alt;
       // A title that is the poster's name, or the words of a link to elsewhere (the poster's page), says nothing of
       // the thing: the picture's words do, when it has more.
@@ -458,7 +550,12 @@
       if (pic) row.picture = pic.src;
       if (authorCol && authorCol.vals[i]) row.author = val(authorCol, i).slice(0, 80);
       if (avatar && avatar.vals[i]) row.avatar = avatar.vals[i].src;
-      if (tv) row.time = tv.datetime || (tv.text.match(TIME) || [tv.text])[0];
+      if (tv) {
+        // `time` as the page shows it; `at` the moment it names, ISO 8601 UTC, when it names one.
+        row.time = tv.datetime || (tv.text.match(TIME) || [tv.text])[0];
+        const at = tv.datetime ? new Date(tv.datetime) : timeAt(row.time);
+        if (at && isFinite(at)) row.at = at.toISOString();
+      }
       if (durCol && durCol.vals[i]) row.duration = durCol.vals[i].text;
       if (Object.keys(counts).length) row.counts = counts;
       if (textCol && textCol.vals[i] && textCol.vals[i].text !== t) row.text = textCol.vals[i].text.slice(0, 300);
@@ -487,7 +584,8 @@
     const t = BLOCK.test(tag) ? textOf(el) : own;
     if (t.length < 25) return;
     let linkLen = 0; for (const a of el.querySelectorAll('a')) linkLen += textOf(a).length;
-    const s = (1 + t.split(/[,，、。.;；!！?？]/).length + Math.min(Math.floor(t.length / 100), 3)) * (1 - Math.min(linkLen / Math.max(t.length, 1), 0.9));
+    // Clauses counted at Unicode's Terminal_Punctuation, in any script.
+    const s = (1 + t.split(/\p{Terminal_Punctuation}/u).length + Math.min(Math.floor(t.length / 100), 3)) * (1 - Math.min(linkLen / Math.max(t.length, 1), 0.9));
     let p = el.parentElement, lvl = 0;
     while (p && lvl < 3) { scores.set(p, (scores.get(p) || 0) + s / (lvl === 0 ? 1 : lvl === 1 ? 2 : lvl * 3)); p = p.parentElement; lvl++; }
     if (BLOCK.test(tag)) return false;
@@ -590,22 +688,16 @@
     } catch (e) {}
     flush();
     const read = paras.join('\n\n');
-    if (read.length >= 140 && read.length >= 0.3 * allText.length) text = read;
-    // A related-links or references heading in the second half ends the article; credits after it go too.
-    const RELATED = /^(## )?(相关阅读|相关报道|相关文章|相关新闻|延伸阅读|推荐阅读|猜你喜欢|相關閱讀|相關報導|参见|參見|参考文献|參考文獻|参考资料|參考資料|外部链接|外部連結|注释|註釋|related( articles| stories| reading| posts)?|read more|more stories|see also|references|external links|further reading|notes|you (may|might) also like|関連記事|関連項目|脚注|관련 기사)[:：]?$/i;
-    const CREDIT = /^(责任编辑|責任編輯|编辑|編輯|来源|來源|校对|审核)[:：]\s*\S{1,20}$/;
-    const kept = text.split('\n\n');
-    const tail = kept.findIndex((p, i) => i >= kept.length / 2 && RELATED.test(p));
-    if (tail > 0) kept.length = tail;
-    while (kept.length > 1 && CREDIT.test(kept[kept.length - 1])) kept.pop();
-    text = main.text = kept.join('\n\n').slice(0, MAX_TEXT);
+    // What trails an article (related links, references, notes) is left by structure: STRIP's landmarks and
+    // DPUB-ARIA roles (https://www.w3.org/TR/dpub-aria-1.1/), and Readability's dropping of blocks dense with links.
+    if (read.length >= 140 && read.length >= 0.3 * allText.length) text = main.text = read.slice(0, MAX_TEXT);
   }
   const empty = bodyText.length < 120 && rows.length === 0 && !text;
   if (!wall.kind && empty) { wall.kind = 'empty'; wall.evidence = 'visible text ' + bodyText.length + ' chars'; }
 
-  // ---------- what the site offers a visitor: its search and its hot lists ----------
+  // ---------- what the site offers a visitor: its search, its feeds and its navigation ----------
   const sameSite = (u) => { try { const a = new URL(u).hostname.split('.').slice(-2).join('.'); return a === location.hostname.split('.').slice(-2).join('.'); } catch (e) { return false; } };
-  const discovery = {opensearch: [], searchaction: [], forms: [], feeds: links.feeds || [], trends: [], inbox: []};
+  const discovery = {opensearch: [], searchaction: [], forms: [], feeds: links.feeds || [], nav: []};
   for (const l of document.querySelectorAll('link[rel~="search" i][href]')) {
     if (/opensearchdescription/i.test(l.getAttribute('type') || '')) discovery.opensearch.push(abs(l.getAttribute('href')));
   }
@@ -624,18 +716,19 @@
     const hidden = [...f.querySelectorAll('input[type=hidden][name]')].slice(0, 8).map(i => [i.name, i.value || '']);
     discovery.forms.push({action: abs(f.getAttribute('action') || here), input: texts[0].name, hidden});
   }
-  const TREND = /热门|热榜|排行|榜|热搜|trending|popular|explore|discover|rank|ranking|\btop\b|ランキング|人気|인기|랭킹|популярн|тренд/i;
-  // Where a signed-in account's messages, notifications or mail are: links named so, or with such a path.
-  const INBOX = /消息|私信|通知|提醒|站内信|收件箱|邮件|信箱|訊息|私訊|郵件|^messages?$|inbox|notifications?|^dms?$|^mail$|メッセージ|お知らせ|受信|메시지|알림|쪽지|nachrichten|benachrichtigungen|posteingang|mensajes|notificaciones|bandeja|mensagens|notificações|caixa de entrada|сообщения|уведомления|входящие/i;
-  const INBOX_PATH = /\/(messages?|inbox|notifications?|direct|dms?|mail|msg|notice)(\/|$)/i;
-  const seenLinks = new Set();
+  // Where the site lets a visitor go: its own links inside navigation landmarks (WAI-ARIA 1.2 landmark and menu
+  // roles, https://www.w3.org/TR/wai-aria-1.2/#landmark_roles) and icon links named only by aria-label or title, in
+  // page order. Which leads where is for their reader to tell (the hot-list rung in sites.py, inbox.py's summing up).
+  const NAV = 'nav,[role=navigation],[role=menubar],[role=tablist],[role=banner]';
+  // A header is the page's banner only outside sectioning content (HTML-AAM, https://www.w3.org/TR/html-aam-1.0/#el-header).
+  const SECTIONED = 'article,aside,main,section,[role=article],[role=complementary],[role=main],[role=region]';
+  const banner = (a) => { const h = a.closest('header'); return !!h && !(h.parentElement && h.parentElement.closest(SECTIONED)); };
   for (const a of document.querySelectorAll('a[href]')) {
+    if (discovery.nav.length >= 40) break;
     const h = realHref(a);
-    if (!h || seenLinks.has(h) || !sameSite(h)) continue;
-    const t = clean(a.innerText || a.getAttribute('aria-label') || a.getAttribute('title')).slice(0, 40);
-    let path = ''; try { path = new URL(h).pathname; } catch (e) {}
-    if (discovery.trends.length < 20 && (TREND.test(t) || TREND.test(path))) { discovery.trends.push({href: h, text: t}); seenLinks.add(h); }
-    else if (discovery.inbox.length < 6 && (INBOX.test(t) || INBOX_PATH.test(path))) { discovery.inbox.push({href: h, text: t}); seenLinks.add(h); }
+    if (!h || !sameSite(h) || discovery.nav.some(l => l.href === h)) continue;
+    const shown = clean(a.innerText), named = clean(a.getAttribute('aria-label') || a.getAttribute('title'));
+    if (a.closest(NAV) || banner(a) || (!shown && named)) discovery.nav.push({href: h, text: (shown || named).slice(0, 40)});
   }
   const ldText = [...document.querySelectorAll('script[type="application/ld+json"]')].slice(0, 10).map(s => (s.textContent || '').slice(0, 100000));
 

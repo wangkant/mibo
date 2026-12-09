@@ -1,7 +1,7 @@
 "use strict";
 // Settings › Model. At the top, what is in use: the service, the model, its state, and the two things
 // people do most, change the model (the service's own list) and test the connection.
-// Under it the chooser (setup/modelpick.js; open while nothing is connected, else behind 更换服务), the
+// Under it the chooser (setup/modelpick.js; open while nothing is connected, else behind Change service), the
 // measured abilities and the usage (modelbar.js), and a fold for the backup model
 // and the models for other uses.
 (() => {

@@ -6,7 +6,7 @@ import re
 import time
 from dataclasses import dataclass
 
-from . import channels, context, kepthelpers, ranking, recommend, schedule_tool, today, turnctx
+from . import channels, context, i18n, kepthelpers, ranking, recommend, schedule_tool, today, turnctx
 from .prompts import (
     OWNER_TOOL_GUIDE,
     dm_honest_disclosure,
@@ -322,7 +322,7 @@ class PromptBuilder:
         # A “Temporary chat” tells the recommender nothing: no find is offered to react to there.
         finds = "" if private else self._beside("finds", lambda: recommend.chat_finds(
             today.runtime_of(self), channels.dm_user(pkey).split(":", 1)[-1], time.time(),
-            getattr(self, "chat_lang", "") or "zh", self.persona_name))
+            getattr(self, "chat_lang", "") or i18n.lang(), self.persona_name))
         finds = f"{finds}\n\n" if finds and context.text_tokens(finds) <= left else ""
         left -= context.text_tokens(finds)
         turn_context = (

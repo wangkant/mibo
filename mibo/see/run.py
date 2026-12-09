@@ -24,6 +24,7 @@ from .capture import Refused
 
 logger = logging.getLogger("mibo.see")
 
+# [own choice] these limits.
 CALLS_MAX = 16
 ACTIONS_MAX = 30
 STUCK_AFTER = 3

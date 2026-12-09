@@ -471,6 +471,14 @@
       "model_bad_picture": "模型中的图片无法读取，或单边超过 4096 像素。"
     }
   },
+  "names": {
+    "default": "小夏",
+    "characters": {
+      "chatgpt": "白龙",
+      "deepseek": "大肥鱼",
+      "claude": "大小姐"
+    }
+  },
   "chat": {
     "someone": "你的角色",
     "placeholder": "回复 {name}…",
@@ -1965,6 +1973,236 @@
     },
     "listSep": "、"
   },
+  "setup_tools": {
+    "hint": "连接器（MCP 服务器）为角色提供更多工具，例如查询地图、读取文档或管理任务。调用工具前默认需要你在对话中的卡片上确认；工具返回的内容仅作为资料，不会视为你的指令。",
+    "views": "连接器视图",
+    "installedTab": "已安装",
+    "marketTab": "市场",
+    "count_other": "共 {count} 个连接器",
+    "addTitle": "粘贴配置",
+    "addText": "适用于市场中没有的服务器：粘贴 mcpServers 配置（JSON）、服务器地址或启动命令，或选择配置文件。",
+    "add": "添加",
+    "pickFile": "选择文件",
+    "adding": "正在添加",
+    "added": "已添加。",
+    "addedNames": "已添加：{names}",
+    "secretNote": "环境变量和请求头中的值保存在系统凭据存储中，不写入文件；保存后不再显示，也不会发送给模型。",
+    "listTitle": "已添加的连接器",
+    "none": "尚未添加连接器。可在“市场”中选择，或从其他应用导入。",
+    "bad": "mcp.json 中以下条目无法读取，已跳过：{names}",
+    "elevated": "Mibo 正以管理员权限运行，为安全起见不会启动本机程序。请以普通权限重新打开 Mibo。",
+    "enable": "启用 {name}",
+    "remove": "移除 {name}",
+    "removeAsk": "移除连接器“{name}”？",
+    "removeText": "将停止该连接器，并删除其配置、已保存的值和工具权限设置。",
+    "removeOk": "移除",
+    "version": "版本 {v}",
+    "unpinned": "未固定版本",
+    "updateReady": "有新版本 {v}",
+    "update": "更新",
+    "updating": "正在更新",
+    "updateAll": "全部更新（{count}）",
+    "updated": "已更新。新版本首次启动前需要再次确认。",
+    "pill": {
+      "connected": "已连接",
+      "starting": "正在启动",
+      "waiting": "等待确认",
+      "declined": "未允许",
+      "off": "已关闭",
+      "failed": "未连接",
+      "signin": "需要登录",
+      "signing_in": "正在登录"
+    },
+    "state": {
+      "connected_other": "已连接，提供 {count} 个工具。",
+      "starting": "正在启动…",
+      "waiting": "尚未启动。首次启动本机程序需要你确认以下命令。",
+      "declined": "未允许启动此程序。",
+      "off": "已关闭，角色不会使用此连接器的工具。",
+      "signin": "此服务需要登录。点击“登录”后，将在浏览器中打开服务方的授权页面。",
+      "signing_in": "请在浏览器中完成授权。"
+    },
+    "signinEnd": {
+      "expired": "登录已失效，请重新登录。",
+      "denied": "未在服务方页面上批准访问。",
+      "cancelled": "已取消登录。",
+      "timeout": "登录超过十分钟，已失效。",
+      "registration": "该服务器不允许应用自行注册，无法通过此方式登录。如服务方提供访问令牌，请在请求头中以 Authorization 填写。",
+      "failed": "服务方未完成授权。"
+    },
+    "signin": "登录",
+    "signinOpen": "浏览器未打开时，请点击此处打开授权页面",
+    "signinCancel": "取消",
+    "signout": "退出登录",
+    "notRevoked": "已在本机退出登录，但服务方未确认撤销授权。如有需要，请在服务方的账户设置中撤销。",
+    "cut": "此服务器的工具超过 {n} 个上限，超出部分未加载。",
+    "errors_state": {
+      "not_found": "无法找到程序“{what}”。请安装该程序，或检查命令是否正确。",
+      "exited": "程序已退出。",
+      "refused": "无法连接该地址。请检查地址和网络。",
+      "timeout": "服务器未在规定时间内响应。",
+      "http": "服务器返回了错误。请检查地址和请求头。",
+      "protocol": "该程序未按 MCP 协议响应。请检查命令是否指向 MCP 服务器。",
+      "closed": "连接已断开。",
+      "missing_value": "缺少以下值：{what}。请在下方填写。",
+      "elevated": "Mibo 正以管理员权限运行，不会启动本机程序。请以普通权限重新打开 Mibo。",
+      "other": "连接未成功。"
+    },
+    "runtimeNeed": "此命令需要 {title}，本机尚未安装。可将 {title} {version}（约 {size} MB，来源：{source}）下载至 Mibo 的文件夹，仅供 Mibo 启动的服务器使用，不影响本机其他程序。",
+    "runtimeGet": "下载 {title}",
+    "runtimeGetting": "正在下载 {title}（约 {size} MB）…",
+    "runtimeErrors": {
+      "runtime_fetch_failed": "下载未完成，请检查网络连接后重试。",
+      "runtime_hash_mismatch": "下载的文件与官方发布的校验值不符，已丢弃，请稍后重试。",
+      "runtime_write_failed": "无法写入 Mibo 的文件夹，请检查磁盘空间后重试。"
+    },
+    "retryIn": "将在 {s} 秒后自动重试。",
+    "retry": "重试",
+    "output": "服务器输出",
+    "once": "允许",
+    "always": "始终允许",
+    "no": "不允许",
+    "allowAgain": "允许启动",
+    "alwaysStart": "已允许始终启动此命令。",
+    "folder": "工作文件夹：{path}",
+    "values": "已保存的值",
+    "addressKey": "地址中的密钥",
+    "valueSet": "已保存",
+    "valueMissing": "未填写",
+    "valueSave": "保存",
+    "valuePlaceholder": "输入新值",
+    "tools": "工具（{n}）",
+    "mode": {
+      "auto": "自动审查",
+      "always": "始终允许",
+      "ask": "每次询问",
+      "never": "禁止"
+    },
+    "modeLabel": "{name} 的权限",
+    "modeRead": "直接运行",
+    "destructiveHint": "提供方标注为可能删除或覆盖数据",
+    "hardHint": "涉及付款、删除或账户安全与权限，每次均需确认",
+    "changed": "已更改，需要重新确认",
+    "groupRead": "只读工具（{count}）",
+    "groupReadText": "提供方标注为只读、且未标注会删除数据的工具，无需确认即可运行。此标注由提供方填写，Mibo 无法核实；如需阻止，可将单个工具设为禁止。",
+    "groupWrite": "写入与删除工具（{count}）",
+    "groupWriteText": "其余工具，可能新建、修改或删除数据。提供方标注为可能删除数据的工具每次都需要确认。",
+    "logFold_zero": "调用记录",
+    "logFold_other": "调用记录（{count}）",
+    "logNone": "暂无记录。",
+    "logClear": "清空记录",
+    "logClearAsk": "清空调用记录？",
+    "logClearText": "记录将被删除，无法恢复。",
+    "outcome": {
+      "done": "已完成",
+      "error": "工具返回错误",
+      "failed": "失败",
+      "declined": "已拒绝",
+      "unanswered": "未确认",
+      "never": "已禁止",
+      "changed": "工具已更改，未调用",
+      "start_once": "允许启动（本次）",
+      "start_always": "允许启动（始终）",
+      "start_no": "拒绝启动",
+      "refused": "审查已拦截",
+      "review_down": "审查未响应，未调用"
+    },
+    "how": {
+      "always": "始终允许",
+      "once": "本次允许",
+      "chat": "本次对话内允许",
+      "this_chat": "本次对话内已允许",
+      "review": "审查通过"
+    },
+    "importOpen": "从其他应用导入",
+    "importTitle": "其他应用中的连接器",
+    "importHelp": "以下连接器来自本机 Claude、Cursor、VS Code 和 Cherry Studio 的配置。导入时复制一份到 Mibo，原配置保持不变；其中的值保存在系统凭据存储中。",
+    "importLooking": "正在查找",
+    "importNone": "未在 Claude、Cursor、VS Code 或 Cherry Studio 的配置中发现连接器。",
+    "importGo_zero": "导入所选",
+    "importGo_other": "导入所选（{count}）",
+    "importing": "正在导入",
+    "importClose": "关闭",
+    "importHave": "已添加",
+    "importTaken": "已有同名连接器，导入后将另行命名",
+    "importOff": "在原应用中已停用，导入后保持停用",
+    "importValues_other": "含 {count} 个保存的值",
+    "importProblems": {
+      "unreadable": "无法读取该配置文件",
+      "variables": "使用了原应用特有的变量，无法导入",
+      "tools_bad_snippet": "配置无法识别",
+      "tools_bad_url": "地址无效",
+      "tools_bad_name": "名称无效"
+    },
+    "search": "搜索连接器名称或用途",
+    "allCategories": "全部",
+    "shippedLine_other": "精选 {count} 个连接器",
+    "noMatch": "精选连接器中没有与“{q}”相符的条目。",
+    "noMatchCategory": "该分类中暂无连接器。",
+    "clear": "清除搜索",
+    "registryTitle": "官方 MCP 目录",
+    "registryNote": "以下条目来自官方 MCP 目录，按名称匹配，未经 Mibo 筛选。安装前请确认发布者。",
+    "registryLoading": "正在搜索官方 MCP 目录",
+    "registryNone": "官方 MCP 目录中没有名称含“{q}”的条目。",
+    "badgeRemote": "远程",
+    "badgeLocal": "本机程序",
+    "badgeSignin": "需要登录",
+    "badgeKey": "需要密钥",
+    "badgeSync": "同步",
+    "install": "安装",
+    "installing": "正在安装",
+    "installed": "已安装",
+    "installedDone": "已添加“{name}”，状态显示在下方。",
+    "back": "全部连接器",
+    "way": "安装方式",
+    "ways": {
+      "remote": "远程服务",
+      "npm": "本机运行（Node.js）",
+      "pypi": "本机运行（Python）"
+    },
+    "runs": "运行内容",
+    "needs": "需要",
+    "needsSignin": "安装后在浏览器中登录服务方账户",
+    "needsNode": "Node.js；本机未安装时，可在安装后直接下载",
+    "needsUv": "uv（用于运行 Python 程序）；本机未安装时，可在安装后直接下载",
+    "needsKey": "填写下方的密钥",
+    "needsNothing": "无需其他准备",
+    "source": "来源",
+    "licence": "许可",
+    "localNote": "这是会在本机运行的程序。首次启动前，Mibo 会请你确认确切的命令。",
+    "remoteNote": "这是由服务方运行的远程服务，工具的参数和结果经由服务方传递。",
+    "form": "需要填写的信息",
+    "required": "必填",
+    "optional": "选填",
+    "getKey": "获取密钥",
+    "secretSaved": "密钥保存在系统凭据存储中，不会显示，也不会发送给模型。",
+    "syncTitle": "同步魔搭托管服务",
+    "syncText": "填写魔搭 ModelScope 的访问令牌后，Mibo 会添加你在魔搭 MCP 广场上开通的全部托管服务。再次同步可加入之后开通的服务。",
+    "syncToken": "访问令牌",
+    "syncSaved": "访问令牌已保存，可留空直接同步。",
+    "syncGo": "同步",
+    "syncing": "正在同步",
+    "synced_other": "已同步 {count} 个托管服务。",
+    "syncNone": "魔搭中尚未开通托管服务。请先在魔搭 MCP 广场开通，再回到此处同步。",
+    "errors": {
+      "tools_bad_snippet": "无法识别该配置。请粘贴包含 command 或 url 的 JSON、以 https:// 开头的地址，或启动命令。",
+      "tools_bad_name": "名称只能包含字母、数字、点、连字符和下划线，最多 40 个字符。",
+      "tools_bad_url": "地址必须以 http:// 或 https:// 开头，且不能包含用户名或密码。",
+      "tools_name_taken": "已有同名的连接器。",
+      "tools_too_many": "连接器数量已达上限。",
+      "tools_unknown_server": "该连接器已不存在。",
+      "tools_unknown_tool": "该工具已不存在。",
+      "tools_write_failed": "无法写入配置文件。",
+      "tools_file_damaged": "主文件夹中的 mcp.json 无法读取。请修正或删除该文件。",
+      "tools_required": "请填写所有必填项。",
+      "market_gone": "目录中已没有该连接器。",
+      "market_search_failed": "无法搜索官方 MCP 目录，请检查网络后重试。",
+      "market_sync_failed": "无法同步。请检查访问令牌和网络后重试。",
+      "file_too_large": "文件过大。"
+    },
+    "fieldNeed": "{name}（{need}）",
+    "sentenceSep": ""
+  },
   "sites": {
     "title": "已登录的网站",
     "about": "在内置浏览器中登录网站，角色即可读取你在该网站的内容；发送消息、发布等操作仍需你确认。",
@@ -2057,6 +2295,34 @@
     "noWindow": "登录和退出需要在 Mibo 的窗口中操作。",
     "failed": "操作失败，请稍后重试。",
     "unavailable": "无法读取网站列表，请稍后重试。"
+  },
+  "signin": {
+    "col": {
+      "wait": "等待登录 {host}",
+      "check": "等待完成 {host} 的验证",
+      "done": "已登录 {host}",
+      "skip": "未登录，继续操作",
+      "press": "按下网站的「{button}」按钮",
+      "open": "打开 {host}",
+      "task": "登录 {name}",
+      "read": "已登录，继续读取。",
+      "signed": "已登录 {name}，可以关闭此网页。",
+      "sayAccount": "{host} 需要登录账号后才能查看。",
+      "sayCheck": "{host} 需要完成人机验证后才能访问。",
+      "go": "前往登录",
+      "pass": "跳过此网站",
+      "passed": "已跳过 {host}",
+      "walledAccount": "{host} 需要登录后才能查看此推荐，在该网站登录前不再推荐其同类内容；可在浏览器中登录，也可查看其他推荐。",
+      "walledCheck": "{host} 要求完成人机验证后才能查看此推荐，在该网站登录前不再推荐其同类内容；可在浏览器中登录，也可查看其他推荐。"
+    },
+    "page": {
+      "titleOk": "已通过 OpenRouter 登录",
+      "ok": "Mibo 已将密钥保存在本机，角色已可使用。可关闭此标签页，返回 Mibo。",
+      "titleFailed": "登录未完成",
+      "close": "可关闭此标签页。Mibo 中显示相同的说明，并可重新尝试。",
+      "verify": "OpenRouter 已创建密钥，但未通过 Mibo 保存前的验证。"
+    },
+    "exampleAsk": "查看 {site} 上我的新消息"
   },
   "toolcard": {
     "waiting": "等待确认",
@@ -2268,5 +2534,705 @@
     "refused": "你的规则不允许此操作。",
     "asked": "按照你的规则，运行此程序前每次均需确认。",
     "never": "你的规则不允许“{what}”"
+  },
+  "loop": {
+    "stoppedDone": "已按你的要求停止，以下为已完成的操作。"
+  },
+  "skillscan": {
+    "fromSkill": "此命令来自技能「{name}」",
+    "errors": {
+      "market_check_unavailable": "模型服务未能完成对其说明的安全检查，未安装任何内容。请稍后重试。"
+    },
+    "notes": {
+      "prose_not_reviewed": "其说明将在安装时由你的模型检查。"
+    }
+  },
+  "lines": {
+    "subjects": {
+      "tech": "科技",
+      "gadgets": "数码",
+      "internet": "互联网",
+      "security": "网络安全",
+      "ai": "AI",
+      "programming": "编程",
+      "science": "科学",
+      "space": "天文航天",
+      "physics": "物理化学数学",
+      "biology": "生物医学",
+      "health": "健康",
+      "fitness": "健身",
+      "games": "游戏",
+      "anime": "动画",
+      "music": "音乐",
+      "film": "电影",
+      "books": "读书",
+      "history": "历史",
+      "philosophy": "思想",
+      "design": "设计",
+      "art": "艺术",
+      "architecture": "建筑",
+      "photography": "摄影",
+      "fashion": "时尚",
+      "food": "美食",
+      "travel": "旅行",
+      "outdoors": "户外",
+      "finance": "财经",
+      "crypto": "加密货币",
+      "economy": "经济",
+      "business": "商业",
+      "career": "职场",
+      "politics": "时政",
+      "military": "军事",
+      "society": "社会",
+      "relationships": "情感",
+      "law": "法律案件",
+      "environment": "环境气候",
+      "nature": "动物自然",
+      "pets": "宠物",
+      "sports": "运动",
+      "cars": "汽车",
+      "education": "教育",
+      "parenting": "育儿",
+      "humor": "幽默",
+      "celebrity": "明星八卦",
+      "diy": "家居手作"
+    },
+    "see": {
+      "switch": "开启后，遇到只能按画面操作的窗口时，{who}将直接把该窗口的截图发送给你的模型服务 {service}，不再逐次询问；不截取其他窗口或整个屏幕。关闭后，每次发送前均会在对话中询问。",
+      "ask": "「{window}」只能按画面操作，是否将此窗口的截图发送给模型服务 {service}？本次任务中将由{who}根据画面点击、拖动和输入；发送内容前由自动审查核对你的原话，未通过时请你确认。",
+      "look": "「{window}」只能按画面操作，是否将此窗口的截图发送给模型服务 {service}？截图仅用于让{who}查看并告诉你如何操作，不会点击或输入。",
+      "lease": "{who}无法识别「{window}」中按钮的用途：该窗口未提供按钮名称。是否允许{who}在本次任务中根据画面点击和拖动？发送内容前由自动审查核对你的原话，未通过时请你确认。",
+      "key": "{who}将在「{window}」中按 {key}。此操作基于画面识别，无法确定是否会发送内容。",
+      "noPictures": "「{window}」只能按画面操作，而当前模型无法读取图片，已交由你操作。如需{who}操作此类窗口，请在“设置 › 模型”中选用支持图片识别的模型。"
+    },
+    "webWhy": {
+      "covered": "被其他内容遮挡，未点击。",
+      "hidden": "当前不可见，未点击。",
+      "disabled": "当前不可用，未点击。",
+      "other": "与网页上的名称不符，未执行。",
+      "picker": "该字段未接受输入的内容。",
+      "changed": "网页内容在确认后发生变化，未执行。",
+      "gone": "已不在网页上，未执行。",
+      "back": "没有可返回的上一页。"
+    },
+    "web": {
+      "click": "点击「{name}」",
+      "type": "在「{name}」输入「{text}」",
+      "press": "按 {key}",
+      "hover": "将指针移到「{name}」",
+      "down": "向下滚动",
+      "up": "向上滚动",
+      "in": "（在「{name}」中）",
+      "until": "，直到出现「{text}」",
+      "navigate": "打开 {host}",
+      "back": "返回上一页",
+      "wait": "等待页面加载",
+      "find": "在页面上查找「{text}」",
+      "box": "输入框",
+      "point": "画面上的某个位置",
+      "times": "（{n} 次）",
+      "held": "网页将发送刚才输入的内容",
+      "chose": "网页将保存刚才的选择",
+      "leave": "网页提示：离开此网页后，未保存的内容可能会丢失。",
+      "double": "双击「{name}」",
+      "right": "右键单击「{name}」",
+      "drag": "将「{name}」拖到「{to}」",
+      "shows": "等待「{text}」出现",
+      "gone": "等待「{text}」消失",
+      "read": "读取网页内容：{text}",
+      "more": "加载更多网页内容：{text}",
+      "select": "选中「{name}」中的文字{text}"
+    },
+    "pagejudge": {
+      "account": "{site} 需要登录后才能查看此页面。",
+      "check": "{site} 需要完成验证后才能访问。",
+      "box": "{site} 显示了登录提示，关闭后可继续阅读。"
+    },
+    "notice": "等待在聊天中确认：{what}"
+  },
+  "panels": {
+    "listJoin": "、",
+    "lookup": {
+      "kept": "已查看「{w}」：阅读 {pages}，带回 {items}。",
+      "none": "已查看「{w}」：阅读 {pages}，未找到值得带回的内容{why}。可更换关键词后重试。",
+      "unread": "已查看「{w}」：未能读到相关网页{why}。可更换关键词后重试。",
+      "pages_other": "{count} 个网页",
+      "items_other": "{count} 条内容",
+      "web": "网页搜索",
+      "missed": "{places}{why}",
+      "whySep": "；",
+      "whyList": "（{list}）",
+      "why": {
+        "sign_in": "需要登录",
+        "verification": "需要人机验证",
+        "paywall": "需要付费订阅",
+        "robots": "不允许程序访问",
+        "none": "没有相关结果",
+        "other": "无法打开"
+      }
+    },
+    "schedule": {
+      "quoted": "「{title}」",
+      "lines": {
+        "failed": "定时任务「{title}」两次运行均未完成。",
+        "acted": "定时任务「{title}」未能完成。运行中已执行操作，因此未再次运行。",
+        "limit": "本月用量已达到设置的上限，需要模型的定时任务暂停运行，下个月或调高上限后恢复。",
+        "held": "定时任务文件中的{titles}无法读取或间隔短于 {minutes} 分钟，已暂停，可在对话中修改。",
+        "unreadable": "定时任务文件无法读取，已另存为 schedule.unreadable.json，任务列表从空白开始。"
+      },
+      "rhythm": {
+        "once": "仅一次 · {when}",
+        "hourly": "每小时",
+        "everyHours_other": "每 {count} 小时",
+        "everyMinutes_other": "每 {count} 分钟",
+        "daily": "每天 {clock}",
+        "weekdays": "每个工作日 {clock}",
+        "weekly": "每周{days} {clock}",
+        "monthlyLast": "每月最后一天 {clock}",
+        "monthlyDay": "每月 {day} 日 {clock}",
+        "everyDays_other": "每 {count} 天 {clock}",
+        "everyWeeks_other": "每 {count} 周的周{days} {clock}",
+        "yearly": "每年 {month}月{day}日 {clock}",
+        "custom": "自定义周期 {clock}（{rule}）"
+      },
+      "day": {
+        "mon": "一",
+        "tue": "二",
+        "wed": "三",
+        "thu": "四",
+        "fri": "五",
+        "sat": "六",
+        "sun": "日"
+      },
+      "month": {
+        "jan": "1",
+        "feb": "2",
+        "mar": "3",
+        "apr": "4",
+        "may": "5",
+        "jun": "6",
+        "jul": "7",
+        "aug": "8",
+        "sep": "9",
+        "oct": "10",
+        "nov": "11",
+        "dec": "12"
+      },
+      "when": "{month}月{day}日 周{weekday} {clock}",
+      "whenYear": "{year}年{month}月{day}日 周{weekday} {clock}"
+    },
+    "turnOn": {
+      "features": {
+        "computer": "文件与命令",
+        "programs": "电脑上的程序"
+      },
+      "title": "开启「{name}」？",
+      "line": "开启后，仅当你在对话中提出要求时，{who}才会查看或操作电脑上的程序。发送、发布等操作由自动审查核对你的原话后执行；删除、付款和更改账号每次都需要你确认，可随时按 Esc 停止。始终不操作密码管理器、终端、系统设置和付款程序。",
+      "waiting": "等待你确认是否开启",
+      "on": "已开启「{name}」",
+      "off": "未开启「{name}」"
+    }
+  },
+  "licences": {
+    "thirdParty": "第三方软件声明",
+    "thirdPartyFailed": "无法读取第三方软件声明。请收起此项后重新展开。",
+    "vrm": {
+      "commercialUsage": {
+        "personalNonProfit": "商业使用：不允许。仅限个人以非营利目的使用此模型。",
+        "personalProfit": "商业使用：仅允许个人使用，组织不得使用此模型。",
+        "corporation": "商业使用：个人与组织均可使用。"
+      },
+      "commercialUssageName": {
+        "Disallow": "商业使用：不允许。",
+        "Allow": "商业使用：允许。"
+      },
+      "modification": {
+        "prohibited": "修改：不允许。",
+        "allowModification": "修改：允许；修改后的模型不得再分发。",
+        "allowModificationRedistribution": "修改：允许，修改后的模型可以再分发。"
+      },
+      "creditNotation": {
+        "unnecessary": "署名：不要求。"
+      }
+    }
+  },
+  "desk": {
+    "do": {
+      "invoke": "按下“{t}”",
+      "click": "点击“{t}”",
+      "press": "按下“{t}”",
+      "toggle": "切换“{t}”",
+      "check": "勾选“{t}”",
+      "uncheck": "取消勾选“{t}”",
+      "select": "选中“{t}”",
+      "expand": "展开“{t}”",
+      "collapse": "收起“{t}”",
+      "set": "在“{t}”中写入{n}",
+      "type": "在“{t}”中输入{n}",
+      "append": "在“{t}”末尾添加{n}",
+      "scroll": "滚动{t}",
+      "key": "按 {k}",
+      "focus": "将焦点移到“{t}”",
+      "wait": "等待窗口响应",
+      "look": "查看窗口",
+      "menu": "打开“{t}”的右键菜单",
+      "double": "双击“{t}”",
+      "paste": "在“{t}”中粘贴{n}",
+      "switch": "切换到“{t}”"
+    },
+    "status": {
+      "declined": "（已拒绝，未执行）",
+      "refused": "（不允许，未执行）",
+      "failed": "（未成功）",
+      "stopped": "（已停止）",
+      "paused": "（已暂停）",
+      "handover": "（已交由你操作）",
+      "outside": "（经你在聊天中确认，仅执行一次）",
+      "skipped": "（未执行）"
+    },
+    "withStatus": "{step}{status}",
+    "count": {
+      "lines_other": "{count} 行",
+      "chars_other": "{count} 个字"
+    },
+    "caret": "当前位置",
+    "up": "向上",
+    "down": "向下",
+    "option": "{line}：{option}",
+    "what": "在{program}中操作",
+    "never": {
+      "terminals": "终端和命令行：不代为输入命令",
+      "system": "系统和安全设置、注册表、任务管理器、管理员提示",
+      "passwords": "密码管理器和输入密码的对话框",
+      "installers": "安装程序、卸载和应用商店",
+      "money": "银行、支付、证券和钱包程序",
+      "agents": "其他 AI 智能体和本应用的权限页面",
+      "listed": "此程序在永不操作的清单上",
+      "onList": "在永不操作的清单上"
+    },
+    "strip": {
+      "stop": "停止 (Esc)",
+      "take": "接管",
+      "go": "继续",
+      "working": "正在操作此窗口，请暂勿使用",
+      "paused": "已暂停：你正在使用此窗口",
+      "busy": "已暂停：你正在使用电脑",
+      "line": "{who} · {program}　{state}　{doing}"
+    },
+    "snipHint": "拖动选择区域，或单击选择窗口 · Esc 取消"
+  },
+  "connectors": {
+    "startReach": "该程序在本机以你的权限运行，能够访问的内容与你相同。",
+    "hostForms": "{ascii}（显示为 {unicode}）",
+    "signin": {
+      "title_ok": "已登录",
+      "ok": "Mibo 已连接此服务器，登录信息保存在本机的系统凭据存储中。可关闭此标签页，返回 Mibo。",
+      "title_failed": "登录未完成",
+      "denied": "未在服务方页面上批准访问。",
+      "link_invalid": "此登录链接无效或已使用。请在 Mibo 中重新登录。",
+      "failed": "服务方未完成授权。Mibo 中会显示原因，并可重新登录。"
+    }
+  },
+  "review": {
+    "said": {
+      "away": "你当前不在应用前，操作已暂缓。",
+      "kind": "此类操作始终需由你确认：{kind}。",
+      "stale": "未找到与此操作对应的近期指令，需要你确认。",
+      "cap": "今日自动放行次数已达上限，后续操作将逐次询问。",
+      "secret": "内容疑似包含密码、验证码、密钥或卡号，已拒绝发送。",
+      "private": "内容包含你未提及的链接、号码、邮箱或 @ 对象，需要你确认。",
+      "kept": "内容包含应用保存的你的个人信息，需要你确认。",
+      "hidden": "内容包含不可见字符或形近字母，需要你确认。",
+      "field": "表单包含密码、付款或验证码字段，已拒绝提交。",
+      "blocked": "该命令涉及{what}，已拒绝执行。",
+      "person": "该命令涉及{what}，需要你确认。",
+      "effects": "此操作将删除或覆盖文件，需要你确认。",
+      "startup": "此操作将更改开机启动项或命令行配置，需要你确认。",
+      "failed": "审查未返回结果，需要你确认。",
+      "unclear": "审查结果无法解析，需要你确认。",
+      "outside": "本次任务读取过网页或其他外部内容，此操作的去向未出现在你的消息中，需要你确认。",
+      "local": "本次任务读取过本机文件或窗口内容，此操作的去向未出现在你的消息中，需要你确认。"
+    },
+    "kinds": {
+      "order": "付款或购买",
+      "delete": "无法恢复的删除",
+      "account": "更改账号",
+      "bind": "具有约束力的提交",
+      "grant": "授权或提交个人信息",
+      "install": "安装",
+      "setting": "更改设置",
+      "system": "本机上无法撤销的操作",
+      "open": "打开文件",
+      "unsorted": "未能归类的操作"
+    },
+    "what": {
+      "elevation": "管理员权限",
+      "security": "安全设置",
+      "system": "系统设置",
+      "credentials": "密码或密钥",
+      "encoded": "隐藏或编码的命令",
+      "download_run": "下载后运行",
+      "install": "安装",
+      "delete": "删除或覆盖",
+      "network": "向网络发送数据"
+    },
+    "lines": {
+      "go": "审查通过：{reason}",
+      "ask": "审查要求确认：{reason}",
+      "refuse": "审查已拦截：{reason}"
+    }
+  },
+  "steps": {
+    "folders": {
+      "downloads": "下载",
+      "documents": "文档",
+      "desktop": "桌面",
+      "pictures": "图片",
+      "music": "音乐",
+      "videos": "视频"
+    },
+    "scratch": "临时区",
+    "quote": "「{text}」",
+    "allFiles": "所有 {ext} 文件",
+    "theFiles": "这些文件",
+    "listSep": "、",
+    "partSep": "，",
+    "lineSep": "；",
+    "andMore_other": "{items}及其他 {count} 项",
+    "acts": {
+      "list": {
+        "ing": "列出{places}中的文件",
+        "ed": "列出{places}中的文件"
+      },
+      "look": {
+        "ing": "查看{places}",
+        "ed": "查看{places}"
+      },
+      "read": {
+        "ing": "读取{places}",
+        "ed": "读取{places}"
+      },
+      "search": {
+        "ing": "在{places}中查找文字",
+        "ed": "在{places}中查找文字"
+      },
+      "disk": {
+        "ing": "查看磁盘空间",
+        "ed": "查看磁盘空间"
+      },
+      "info": {
+        "ing": "查看本机信息",
+        "ed": "查看本机信息"
+      },
+      "apps": {
+        "ing": "查看程序",
+        "ed": "查看程序"
+      },
+      "mkdir": {
+        "ing": "新建文件夹{places}",
+        "ed": "新建文件夹{places}"
+      },
+      "newfile": {
+        "ing": "新建文件{places}",
+        "ed": "新建文件{places}"
+      },
+      "copy": {
+        "ing": "将{places}复制到{dest}",
+        "ed": "将{places}复制到{dest}"
+      },
+      "move": {
+        "ing": "将{places}移到{dest}",
+        "ed": "将{places}移到{dest}"
+      },
+      "rename": {
+        "ing": "将{places}重命名为{dest}",
+        "ed": "将{places}重命名为{dest}"
+      },
+      "delete": {
+        "ing": "将{places}移到回收站",
+        "ed": "将{places}移到回收站"
+      },
+      "empty": {
+        "ing": "清空{places}的内容",
+        "ed": "清空{places}的内容"
+      },
+      "write": {
+        "ing": "写入{places}",
+        "ed": "写入{places}"
+      },
+      "append": {
+        "ing": "在{places}末尾添加内容",
+        "ed": "在{places}末尾添加内容"
+      },
+      "attr": {
+        "ing": "更改{places}的属性",
+        "ed": "更改{places}的属性"
+      },
+      "zip": {
+        "ing": "将{places}压缩到{dest}",
+        "ed": "将{places}压缩到{dest}"
+      },
+      "unzip": {
+        "ing": "将{places}解压到{dest}",
+        "ed": "将{places}解压到{dest}"
+      },
+      "open": {
+        "ing": "打开{places}",
+        "ed": "打开{places}"
+      },
+      "net": {
+        "ing": "连接 {name}",
+        "ed": "连接 {name}"
+      },
+      "browse": {
+        "ing": "在浏览器中打开 {name}",
+        "ed": "在浏览器中打开 {name}"
+      },
+      "install": {
+        "ing": "安装或卸载软件",
+        "ed": "安装或卸载软件"
+      },
+      "program": {
+        "ing": "运行程序 {name}",
+        "ed": "运行程序 {name}"
+      },
+      "inline": {
+        "ing": "运行命令中写出的代码",
+        "ed": "运行命令中写出的代码"
+      },
+      "script": {
+        "ing": "运行脚本 {name}",
+        "ed": "运行脚本 {name}"
+      },
+      "written": {
+        "ing": "运行本次写入的脚本 {name}",
+        "ed": "运行本次写入的脚本 {name}"
+      },
+      "code": {
+        "ing": "由代码连接 {name}",
+        "ed": "由代码连接 {name}"
+      },
+      "env": {
+        "ing": "设置环境变量 {name}",
+        "ed": "设置环境变量 {name}"
+      },
+      "stop": {
+        "ing": "关闭程序",
+        "ed": "关闭程序"
+      },
+      "clipboard": {
+        "ing": "读取剪贴板",
+        "ed": "读取剪贴板"
+      },
+      "setting": {
+        "ing": "更改 Windows 设置",
+        "ed": "更改 Windows 设置"
+      },
+      "share": {
+        "ing": "访问网络共享 {name}",
+        "ed": "访问网络共享 {name}"
+      }
+    },
+    "computedAddress": "运行时确定的地址",
+    "network": "网络",
+    "doing": "正在{what}",
+    "then": "{first}，再{next}",
+    "thenCase": "same",
+    "thenMore": "{what}等",
+    "running": "正在运行一条命令",
+    "ran": "已运行一条命令",
+    "unknown": "运行一条无法预先确定作用的命令",
+    "unreadable": {
+      "ing": "执行无法预先解析的操作",
+      "ed": "执行无法预先解析的操作"
+    },
+    "bytes_other": "{count} 字节",
+    "units": {
+      "decimal": ".",
+      "kb": "{n} KB",
+      "mb": "{n} MB",
+      "gb": "{n} GB"
+    },
+    "card": {
+      "namesMore": "{names} 等",
+      "binMany_other": "将 {items} 项移到回收站（共 {count} 个文件，{size}）：{names}",
+      "binManyLeast_other": "将 {items} 项移到回收站（至少 {count} 个文件，{size}）：{names}",
+      "binEmptyFolder": "将空文件夹{name}移到回收站",
+      "binFolder_other": "将文件夹{name}移到回收站，连同其中 {count} 个文件（共 {size}）：{names}",
+      "binFolderLeast_other": "将文件夹{name}移到回收站，连同其中至少 {count} 个文件（至少 {size}）：{names}",
+      "binItem": "将{name}移到回收站（{size}）",
+      "links_other": "其中包含 {count} 个快捷链接，仅删除链接本身",
+      "filtered": "仅删除其中符合筛选条件的项目",
+      "replaces": "覆盖现有文件：{names}",
+      "binUnlisted": "将{places}移到回收站（无法预先列出具体文件）",
+      "replacesOne": "覆盖现有文件：{places}",
+      "clipboard": "读取剪贴板内容",
+      "outsideWrite": "写入授权文件夹以外的位置：{where}",
+      "outsideRead": "读取授权文件夹以外的位置：{where}",
+      "moveOut": "将文件移出授权文件夹，移至{name}",
+      "browse": "在浏览器中打开 {host}",
+      "codeNet": "代码会连接网络（{host}），同意后才可联网运行",
+      "sends": "通过网络向 {host} 发送数据",
+      "fetches": "连接网络，从 {host} 获取内容，不发送你的文件",
+      "savedAs": "{line}，保存为{places}",
+      "install": "安装或卸载软件：{name}",
+      "runsLater": "写入之后会自行运行或被程序加载的位置：{places}",
+      "system": "更改系统：{name}",
+      "pointsTo": "指向：{aims}",
+      "newRunnable": "新建可运行的文件：{name}",
+      "inline": "运行命令行中写出的代码：{name}",
+      "projectFile": "写入项目工具会运行的文件：{name}",
+      "written": "运行本次任务中写入的脚本：{name}",
+      "env": "设置让程序运行其指定代码的环境变量：{name}",
+      "stop": "关闭正在运行的程序：{name}",
+      "script": "运行脚本：{name}（无法预先确定其操作）",
+      "program": "运行程序：{name}（无法预先确定其操作）",
+      "setting": "更改 Windows 设置：{name}",
+      "unresolved": "此命令在运行时才确定处理哪些文件，无法预先列出",
+      "pieces": "代码由片段拼出要读取或运行的内容，无法预先看清",
+      "readOutside": "此对话已读取网页、消息或外部文件，此步骤可能受其内容影响",
+      "gitCode": "更改 Git 会运行程序的设置：{name}",
+      "started": "代码会启动运行时才确定的程序",
+      "unparsed": "代码无法解析，无法预先看清其操作",
+      "fromOutside": "此命令的内容来自本次读取的网页、消息或文件，并非你的消息",
+      "unknown": "Mibo 无法预先确定此命令的全部作用。可请 Mibo 改用作用明确的做法。",
+      "undoFilesOnly": "撤销仅能还原文件，此命令的其他作用无法撤销"
+    },
+    "refused": {
+      "elevate": "需要管理员权限",
+      "system": "会更改系统或安全设置",
+      "secrets": "会读取密码、密钥、浏览器资料或其他程序的私密数据",
+      "app": "涉及 Mibo 的设置和模型密钥",
+      "hidden": "隐藏了真实用途",
+      "shutdown": "会关机、重启或注销",
+      "downloaded": "会运行从网络下载的程序或脚本"
+    },
+    "refusedPart": {
+      "elevate": "以管理员身份运行",
+      "system": "更改系统或安全设置",
+      "secrets": "读取私密数据",
+      "app": "访问 Mibo 的设置和模型密钥",
+      "hidden": "运行隐藏真实用途的命令",
+      "shutdown": "关机、重启或注销",
+      "downloaded": "运行从网络下载的程序或脚本"
+    },
+    "refusedSentence": "此操作{why}，Mibo 从不执行。",
+    "refusedJoin": "，并且",
+    "refusedOutside": "超出允许的范围",
+    "file": {
+      "here": "当前文件夹",
+      "read": {
+        "ing": "正在读取{name}",
+        "ed": "读取{name}"
+      },
+      "list": {
+        "ing": "正在列出{name}中的文件",
+        "ed": "列出{name}中的文件"
+      },
+      "search": {
+        "ing": "正在{name}中查找{text}",
+        "ed": "在{name}中查找{text}"
+      },
+      "write": {
+        "ing": "正在写入{name}",
+        "ed": "写入{name}"
+      },
+      "make": {
+        "ing": "正在生成{name}",
+        "ed": "生成{name}"
+      },
+      "edit": {
+        "ing": "正在修改{name}",
+        "ed": "修改{name}"
+      },
+      "open": {
+        "ing": "正在打开{name}",
+        "ed": "打开{name}"
+      },
+      "move": {
+        "ing_other": "正在移动 {count} 项",
+        "ed_other": "移动 {count} 项"
+      },
+      "copy": {
+        "ing_other": "正在复制 {count} 项",
+        "ed_other": "复制 {count} 项"
+      },
+      "delete": {
+        "ing_other": "正在将 {count} 项移到回收站",
+        "ed_other": "将 {count} 项移到回收站"
+      },
+      "other": {
+        "ing": "正在处理文件",
+        "ed": "处理文件"
+      }
+    },
+    "renamed": "将{old}重命名为{new}",
+    "movedTo_other": "移动 {count} 项到{places}",
+    "copiedTo_other": "复制 {count} 项到{places}",
+    "folderCard": {
+      "turnOn": "允许 Mibo 通过命令和文件工具操作本机？",
+      "write": "允许 Mibo 在{name}中新建和整理文件？",
+      "read": "允许 Mibo 读取{name}中的文件？",
+      "note": "删除文件、付款和更改账号时仍将另行确认。可随时在 {settings} › {page} 中更改。",
+      "mode": "此操作将同时把“{setting}”设为“{value}”。"
+    },
+    "readOnly": "当前为只读模式，未进行任何更改",
+    "cardEdit": "修改{name}的内容",
+    "cardReplace": "用新内容替换{name}",
+    "cardBin": "将{name}移到回收站",
+    "cardBinMany_other": "将 {count} 项移到回收站",
+    "cardDeleteOne": "是否要永久删除{name}？",
+    "cardDeleteMany_other": "是否要永久删除这 {count} 项？",
+    "moreNotShown_other": "另有 {count} 项未列出",
+    "deleteOutcome": "{moved} 项移到回收站，{gone} 项永久删除，{left} 项未删除",
+    "never": {
+      "admin": "以管理员身份运行任何程序或命令",
+      "security": "更改安全设置、防火墙、杀毒软件或脚本执行策略",
+      "system": "更改系统服务、计划任务、开机启动项、注册表、启动或磁盘设置",
+      "secrets": "读取保存的密码、浏览器资料、密钥文件、其他程序的数据，以及 Mibo 的模型密钥和权限",
+      "hidden": "经过隐藏或编码的命令，以及下载后运行的命令",
+      "power": "关机、重启或注销"
+    }
+  },
+  "memory": {
+    "forgottenMark": "（已忘记）"
+  },
+  "browser": {
+    "steps": {
+      "wait": "等待确认：{act}",
+      "yes": "已确认：{act}",
+      "no": "已拒绝：{act}",
+      "none": "确认超时：{act}",
+      "unfinished": "已在此步停止"
+    },
+    "acts": {
+      "outward": "按「{button}」",
+      "outwardTo": "按「{button}」",
+      "order": "下单",
+      "orderTo": "下单：{to}",
+      "delete": "删除",
+      "deleteTo": "删除：{to}",
+      "account": "更改账号设置",
+      "accountTo": "更改账号设置：{to}",
+      "grant": "授权访问或提交个人信息",
+      "grantTo": "授权给 {to}",
+      "bind": "签署或提交正式申请",
+      "bindTo": "签署或提交：{to}",
+      "submit": "提交表单",
+      "submitTo": "提交「{to}」",
+      "upload": "上传文件",
+      "uploadTo": "上传「{to}」",
+      "download": "下载文件",
+      "downloadTo": "下载「{to}」",
+      "dialog": "确认网页的询问",
+      "dialogTo": "确认网页的询问",
+      "leave": "前往其他网站",
+      "leaveTo": "前往 {to}",
+      "press": "按「{button}」",
+      "pressTo": "按「{button}」",
+      "withAmount": "{act}（{amount}）"
+    },
+    "field": "{name}：{value}",
+    "quoted": "「{text}」"
   }
 }

@@ -13,7 +13,6 @@ from .person import (
     MERGED,
     PAST_SHOWN,
     PLANS_SHOWN,
-    PREFERENCE_KINDS,
     SUMMARY_MAX,
     TEXT_MAX,
     TOPICS_SHOWN,
@@ -22,8 +21,6 @@ from .person import (
     Person,
     _day,
     _lapses,
-    health,
-    neutral,
 )
 from .storage import num as _num
 from .textproc import _clean_prompt_source, _focus_tokens
@@ -346,17 +343,16 @@ def kept_listing(store: Person, now: float, tz, listed: int = LISTED) -> str:
 
 def private(store: Person) -> list[str]:
     """What no outgoing text may carry unasked (review.kept_in): their name and what to call them, every fact kept of
-    them, past ones too, and their plans; their tastes and how they want to be treated left out, save a health
-    detail."""
-    facts = [f["text"] for f in store.facts(active=False) if f.get("status", "active") in ("active", BACKGROUND, "past")
-             and (f.get("kind") not in PREFERENCE_KINDS or health(f.get("kind", ""), f["text"]))]
+    them, past ones too, their tastes and how they want to be treated among them ([own choice]: no kind is read as
+    safe to send, since a health detail may be filed under any), and their plans."""
+    facts = [f["text"] for f in store.facts(active=False) if f.get("status", "active") in ("active", BACKGROUND, "past")]
     return [*store.data["name"].values(), *facts, *(p["text"] for p in store.plans())]
 
 
 def _plan_text(plan: dict) -> tuple[str, bool]:
     """A plan's words with its day words written as its date ("has a statistical inference exam next Wednesday" is "11-25 has a statistical inference exam"), and
     whether they were: a relative day read later points at the wrong day."""
-    text, said = neutral(plan["text"]), str(plan.get("said") or "")
+    text, said = plan["text"], str(plan.get("said") or "")
     due, until = str(plan.get("due") or ""), str(plan.get("until") or "")
     if not said or said not in text or len(due) != 10:
         return text, False

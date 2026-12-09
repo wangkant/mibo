@@ -8,7 +8,7 @@ license: Apache-2.0
 
 1. Settle the target language and the file, then read_file it.
 2. Word, PDF and text: write_file a new file next to the original, of the same kind, with the language in the
-   name (`合同-英文版.docx`); a PDF becomes .docx. Keep the structure: headings as headings, lists as lists,
+   name (`contract (English).docx`); a PDF becomes .docx. Keep the structure: headings as headings, lists as lists,
    tables cell by cell. Numbers, dates, codes, names and links stay as they are.
 3. PowerPoint: write_file a new .pptx, one slide per `[slide n]` read. Speaker notes are not in what read_file
    gives, so they are not translated: say so.
@@ -20,6 +20,6 @@ license: Apache-2.0
    in step 4 and translate the copy paragraph by paragraph with edit_file. A change may be asked in the chat with
    its difference, so say first how many changes that will be.
 6. Translate meaning, not word for word, with terms kept consistent. Give a short list of key terms
-   (原文 → 译文) in the reply. Mark anything unclear in the source as [?].
+   (source → translation) in the reply. Mark anything unclear in the source as [?].
 7. Never overwrite the original. Tell them the new file's name and where it is, and offer to open it (open with
    show true).

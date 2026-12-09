@@ -1,0 +1,45 @@
+"""Settings › Privacy & security (setup/privacy.js), a kept program's tier: the control offers its category's tier and
+those below it, never one above (desk/grants.py fixes the most by category, as Claude's computer use does), and a
+program an earlier version kept above its category shows the category's."""
+from __future__ import annotations
+
+import sys
+
+import pytest
+from harness.page import measured
+
+from mibo import i18n
+from mibo.rules import Rules
+
+pytestmark = [pytest.mark.browser,
+              pytest.mark.skipif(sys.platform != "win32", reason="other programs' windows are worked on Windows only")]
+
+# Each kept as an earlier version could keep it: the browser raised to full, the editor at its own, Paint lowered.
+KEPT = (("Google Chrome", "C:\\Browsers\\chrome.exe", "full"), ("Visual Studio Code", "C:\\Editors\\Code.exe", "click"),
+        ("Paint", "C:\\Windows\\mspaint.exe", "view"))
+
+
+def test_the_tier_control_offers_no_tier_above_the_programs_category(app, browser):
+    table = Rules(app.home / "runtime" / "desktop")
+    for name, exe, tier in KEPT:
+        table.put({"kind": "program", "match": "path", "key": exe.lower(), "decision": "allow", "exe": exe,
+                   "shown": name, "by": "earlier", "tier": tier})
+    measured(app)
+    app.post("/api/look/toured")
+    page = browser.open(app, width=1200, settle=False)
+    with page.page.expect_response(lambda r: r.url.endswith("/api/programs") and r.request.method == "GET"):
+        page.page.locator("#side-settings").click()
+        page.page.locator('.setup-nav-item[data-part="privacy"]').click()
+    page.page.locator('[data-item="rules"] > summary').click()
+    page.page.locator(".setup-shell-row").first.wait_for()
+    page.settle()
+    words = i18n.words("setup_programs", "en")["tiers"]
+    offered = {}
+    for name, _, _ in KEPT:
+        select = page.page.get_by_label(i18n.t("setup_programs.tierOf", "en", name=name), exact=True)
+        select.focus()
+        offered[name] = (select.locator("option").all_text_contents(), select.input_value())
+    assert offered == {"Google Chrome": ([words["view"]], "view"),
+                       "Visual Studio Code": ([words["click"], words["view"]], "click"),
+                       "Paint": ([words["full"], words["click"], words["view"]], "view")}
+    assert page.errors == []

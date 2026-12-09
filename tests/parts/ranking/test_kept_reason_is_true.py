@@ -33,10 +33,13 @@ ZARNAK = "The zarnak explained"
 
 
 def said(shelf: Shelf, *lines: str) -> None:
-    """Lines of the person's in their chat with the character, an hour ago."""
+    """Lines of the person's in their chat with the character, an hour ago, which the fold has read since."""
     rows = [{"seq": n, "t": shelf.clock.now - 3600 + n, "user_id": "browser:main", "name": "Kim", "text": line,
              "self": False} for n, line in enumerate(lines, 1)]
     assert chatlog.ChatLog(shelf.runtime).take(CHAT, rows) == len(rows)
+    store = person.Person(shelf.runtime / person.FILE)
+    store.data["fold"].setdefault("upto", {})[CHAT] = len(lines)
+    store.save()
 
 
 def wonder(shelf: Shelf, reader: Reader) -> None:

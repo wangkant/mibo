@@ -99,9 +99,6 @@ UNREAD_MAX = 2
 CURIOUS_LOVE = 2
 # The share of walks that follow the tags of what the person opened lately, before their named interests.
 THEIRS = 0.25
-# General words for a walk with no topic of the owner's; a hot list does the rest.
-_GENERAL = {"zh": ("科普", "音乐", "旅行", "美食", "历史", "手工"),
-            "en": ("science", "music", "travel", "cooking", "history", "crafts")}
 
 
 @dataclass
@@ -385,9 +382,9 @@ class Roam:
         """Where to go: queued words first (`today.wonder`: the person's lookup or a chat's), then now and then (THEIRS) the tags of
         what the person opened lately, then one of their interests (the most starved likeliest), then the
         character's own curiosity, each searched on the web and with two hosts' own search; with none, one
-        or two hosts' hot lists, a host's search for a general word, and the web's."""
+        or two hosts' hot lists, a host's search for one of the subjects offered on the first run, named in the
+        reader's language, and the web's."""
         from . import today
-        lang = "zh" if str(getattr(self.agent, "agent_lang", "en")) == "zh" else "en"
         runtime = self.library.root.parent
         queued = today.take_wonder(runtime)
         wonder = queued.get("w", "")
@@ -399,7 +396,7 @@ class Roam:
                          + [(c["label"], c["key"], "search", topic) for c in searching[:2]], topic, wonder,
                          bool(queued.get("asked")), bool(queued.get("typed")))
         else:
-            general = random.choice(_GENERAL[lang])
+            general = random.choice(search_words(random.choice(subjects.OFFERED), self._ui_lang()))
             hot = self._hosts("hot")[:random.randint(1, 2)]
             plan = _Plan([(c["label"], c["key"], "hot", "") for c in hot]
                          + [(c["label"], c["key"], "search", general) for c in searching

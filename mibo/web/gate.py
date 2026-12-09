@@ -1,9 +1,11 @@
 """The fixed line between what the character may do in a page by itself and what needs the person or the
 reviewer, drawn here by the page's structure alone and never by its words.
 
-Reading, scrolling and going to an address are free. Typing into a field is allowed, but never into a secret field
-(password, payment, one-time code, by the field's type and autocomplete token: see pageops.secret). A press is sorted
-by what HTML says it is, never by what it is called (`classify`):
+Reading and scrolling are free. Going to an address is free on a site of the run's or one the person named, and in
+read only; in automatic review any other new site is the reviewer's first (opsteps._navigate), and a site the person
+shut is never gone to however it is reached (operate.shut). Typing into a field is allowed, but never into a secret
+field (password, payment, one-time code, by the field's type and autocomplete token: see pageops.secret). A press is
+sorted by what HTML says it is, never by what it is called (`classify`):
 - a link, and any press whose form or place says nothing more, is pressed, and what it sends is watched
   (operate.Hands): a request to the page's own site that is not a GET (RFC 9110's safe methods are GET, HEAD,
   OPTIONS and TRACE), a DELETE anywhere, what this run typed or chose, and going on to a site of nobody's naming
@@ -20,24 +22,27 @@ from one control onto another and a keyboard shortcut (`chord`), which submit as
 opens a menu. A chord that ends in Enter or Space is that key, and one that uses the clipboard is refused. The
 person's “Always allow” for a site (`Allowed`, a row of the one rule table) lets that site's acts through when the
 reviewer reads them as not costly and would only have asked; a refusal stands. Their Never allow for a site turns its
-acts down, and Ask every time asks before each with no reviewer.
+acts down, and Ask every time asks before each with no reviewer. A press that sends something on an OAuth
+authorization page is a grant by its shape (`authorizes`), asked every time.
 
 The word vocabularies below are read by the floors of other programs (desk/gate.py) and MCP tools
 (mcp_floor.hard), not by a page's press.
 """
 from __future__ import annotations
 
+import json
 import re
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from ..rules import SITES, Rules
 
 # Where earlier versions kept the sites let through, read once into the rule table (rules.py).
 ALLOW_FILE = SITES
-# Let through without a question at most this many a day on one site; past it the question comes back.
+# Let through without a question at most this many a day on one site; past it the question comes back
+# [own choice: neither Claude in Chrome nor ChatGPT's browser documents a daily cap; keeping one only asks more].
 SKIPPED_A_DAY = 60
 
 
@@ -190,6 +195,33 @@ def hands_over(text: str) -> bool:
     """Whether what a form or a request sends holds an identity number: handed over, the person's every time.
     Any other private detail is the reviewer's reading (review.py `costly`)."""
     return bool(PRIVATE_VALUES.search(str(text or "")))
+
+
+# The two parameters an OAuth authorization request must carry (RFC 6749 §4.1.1: response_type and client_id are
+# REQUIRED): the page that asks the person to grant a client access sits at that request's address.
+AUTHORIZATION = frozenset({"response_type", "client_id"})
+
+
+def _parameters(text: str) -> set[str]:
+    """The parameter names in an address's query, or in a form-encoded or JSON body."""
+    text = str(text or "").strip()
+    try:
+        body = json.loads(text)
+    except ValueError:
+        body = None
+    if isinstance(body, dict):
+        return set(body)
+    query = urlsplit(text).query if re.match(r"[a-z][a-z0-9+.-]*://", text, re.I) else text
+    return {name for name, _ in parse_qsl(query, keep_blank_values=True)}
+
+
+def authorizes(url: str, *sent: str) -> bool:
+    """Whether a press that sends something on the page at `url` grants a client access to the person's account, by
+    its shape alone: the page's own address, or what the press sends (`sent`: its form's address, a request's
+    address and body), carries both required parameters of an OAuth authorization request. No word is read.
+    Reading them off the page's own address too is [own choice]: a provider's consent form posts under its own
+    field names, but the consent page sits at the authorization request's address."""
+    return any(_parameters(part) >= AUTHORIZATION for part in (url, *sent))
 
 
 # What holds a secret: a tool named for one reads or changes the account's security (a page's secret fields are

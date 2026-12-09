@@ -49,7 +49,8 @@ ROUNDS = 50
 WITHIN_S = 900.0
 # Reads of one round under way at a time (dsh's maxParallelToolCalls).
 CALLS = 10
-# Reviewer refusals in a turn that end its acting; three in a row do too (review.Tally sets the verdict's stop).
+# Reviewer refusals in a turn that end its acting; three in a row do too (review.Tally sets the verdict's stop). Claude
+# Code's auto mode pauses after "3 times in a row or 20 times total" (code.claude.com/docs/en/permission-modes).
 REFUSALS = 20
 # A lookup's own time, so one slow page does not spend the turn's.
 _TOOL_WITHIN_S = {"web_search": 60.0, "read_page": 40.0}
@@ -107,8 +108,6 @@ ANSWER_NOW = "[Note from the app, not from them] Answer now from what was done; 
 PART_READ = ("[Note from the app, not from them] A result was too large to read whole: only its start and end are "
              "above, with how much was left out between them. Answer now from that part, say that you read only "
              "that part, and say what is left.")
-# The line above the trace of a reply they stopped.
-STOPPED_LINE = {"zh": "已按你的要求停止，以下为已完成的操作。", "en": "Stopped as you asked. What was done is below."}
 _TRACED = ("search", "read", "pick")
 # DeepSeek's own tool-call markup, sometimes left in the text instead of sent as calls.
 _DSML_CALL = re.compile(r"<｜DSML｜invoke name=\"([^\"]+)\">(.*?)</｜DSML｜invoke>", re.S)
@@ -508,7 +507,7 @@ def stopped_reply(lookups: ChatLookups, lang: str) -> str:
     above the trace of what was done, which says which."""
     words = "\n\n".join(t for t in lookups.text if t.strip())
     line = ("" if not (lookups.trace or lookups.activity) else i18n.t("chat.timedOutDone", lang) if lookups.timed_out
-            else STOPPED_LINE["zh" if lang.startswith("zh") else "en"])
+            else i18n.t("loop.stoppedDone", lang))
     return "\n\n".join(t for t in (words, line) if t)
 
 
@@ -605,7 +604,7 @@ class ToolLoop:
         token = review.turn_verdicts.set(lookups.verdicts)
         try:
             if lookups.parent is None:
-                await self._before_rounds(said, convo, schemas, lookups)
+                await self._before_rounds(convo, schemas, lookups)
             for _ in range(ROUNDS):
                 left = lookups.within - (time.monotonic() - started - lookups.away())
                 if left < 5 or lookups.refused():
@@ -661,13 +660,9 @@ class ToolLoop:
             if fit.rewrites:
                 logger.info("[Agent] %d older results cut to fit the model's window", fit.rewrites)
 
-    async def _before_rounds(self, said: str, convo: list[dict], schemas: dict, lookups: ChatLookups) -> None:
+    async def _before_rounds(self, convo: list[dict], schemas: dict, lookups: ChatLookups) -> None:
         """What the app reads for the model before its first round."""
         from .turns import turn_choices
-        if "read_page" in schemas and "web_search" not in lookups.off:
-            # A hot list the message asks for is read before the first round, which may answer from it; with web
-            # search off for the message, nothing is looked up on the web for it.
-            await self._live_list(said, convo, [], lookups)
         if turn_choices() & _ON_PAGE and "look" in schemas:
             # Asked to work in the app's browser: the page in front comes with the task, as browser agents hand
             # the model the page's state with it, and the first act takes its refs from there.
@@ -904,30 +899,6 @@ class ToolLoop:
         """The reply without tools, for an endpoint that takes none (or after the last call's refusal)."""
         with purpose("reply"):
             return await self._call_llm(system, _flat(convo), model, max_tokens=FROM_BUDGET)
-
-    async def _live_list(self, said: str, convo: list[dict], found: list[str], lookups: ChatLookups) -> bool:
-        """A hot list or ranking the message asks for (sources/live.py), read now and put in `convo` as a read_page
-        call the app made, before any search; whether one was."""
-        from .roam import fence_pages
-        from .sources import live
-        wanted = live.asked(_own_words(said))
-        if wanted is None:
-            return False
-        lang = getattr(self, "chat_lang", "") or "zh"
-        title = wanted.name[1] if lang.startswith("zh") else wanted.name[0]
-        lookups.doing("read", title)
-        text = await live.rows(self, wanted, lang, today.runtime_of(self).parent)
-        logger.info("[Agent] live list %s -> %s", wanted.name[0], f"{len(text)} chars" if text else "not read")
-        if not text:
-            # Nothing read: no step for it under the reply.
-            lookups.trace.remove({"tool": "read", "what": title})
-            return False
-        lookups.source(title, wanted.page, read=True)
-        lookups.crossing.saw(crossing.OUTSIDE, wanted.page, text)
-        lookups.took(f"{wanted.page}\n{text}")
-        found.append(fence_pages(text))
-        _app_call(convo, "live_0", "read_page", json.dumps({"url": wanted.page}), found[-1])
-        return True
 
     async def _page_in_front(self, convo: list[dict], lookups: ChatLookups) -> bool:
         """The page in front of them looked at now and put in `convo` as a look call the app made; whether one

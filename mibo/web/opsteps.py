@@ -7,15 +7,18 @@ from __future__ import annotations
 import contextlib
 import functools
 import re
+import secrets
 import time
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from urllib.parse import urlsplit
 
-from . import gate, signin
-from .opcarry import words_carried
+from .. import acting, i18n
+from ..crossing import named
+from . import gate
+from .opcarry import leaving, words_carried
 from .opheld import FOLLOW_S, TYPED_WATCHED
-from .opoutside import DRAWN, HEAR_S, PRESS_TAIL_S, strictness
+from .opoutside import DRAWN, HEAR_S, PRESS_TAIL_S, costly_read, strictness
 from .opsaid import SAID
 from .pageact import Refused
 from .pageinput import chord
@@ -121,7 +124,7 @@ class Steps:
         if do == "select":
             words = clip(" ".join(str(action.get("text") or "").split()), 30)
             return say["select"].format(name=clip(" ".join(str(name or action.get("element") or "").split()), 30),
-                                        text=(f"「{words}」" if self.lang == "zh" else f" “{words}”") if words else "")
+                                        text=i18n.t("browser.quoted", self.lang, text=words) if words else "")
         return ""
 
     async def _act(self, action: dict) -> dict:
@@ -233,27 +236,74 @@ class Steps:
             str(action.get("until") or ""), str(action.get("gone") or ""))}
 
     async def _navigate(self, action: dict) -> dict:
-        """Going to an address: free, unless the person turned off this site, or the address carries to another
-        site words read on a page that the person did not say."""
+        """Going to an address. Never to a site the person shut (Hands._shut), nor with words read on a page that
+        the person did not say carried to another site. A site the run has not been on and their words do not name
+        is first the reviewer's to read against what they asked (the kind "leave"), as Claude in Chrome's classifier
+        reviews "navigating to a new website" and ChatGPT "asks before using a new website"; passing a site their
+        words name with no review is [own choice]. In read only going stays free."""
         url = str(action.get("url") or "")
         if urlsplit(url).scheme not in ("http", "https"):
             return {"status": "failed", "line": "[failed] only http and https addresses"}
         site = gate.site_of(url)
-        if not signin.chose(self.allowed.path.parent, url, "task"):
-            # Settings › Connections: the person turned off the character opening this site by itself.
-            return {"status": "failed", "line": f"[refused] the person turned off opening {site} on your own "
-                                                f"(connect/sites, which the settings tool opens); nothing "
-                                                f"was opened. Ask them"}
+        shut = self._shut(url)
+        if shut:
+            return {"status": "failed", "line": f"[refused] {shut}; nothing was opened. Ask them"}
         carried = words_carried(url, "\n".join(self.read), self.said()) if site not in self.sites else ""
         if carried:
             # A page's words in an address to another site: what a page said would leave by the address.
             return {"status": "refused", "line": f"[refused] the address to {site} carries words read on a "
                                                  f"page ({carried!r}) that the person did not say; "
                                                  f"nothing was opened"}
+        if site not in self.sites and self.mode() == "auto" and not named(urlsplit(url).hostname or site, self.said(),
+                                                                          site=True):
+            held = await self._new_site(site, url)
+            if held:
+                return held
         self.sites.add(site)
         self._follow_until = time.monotonic() + FOLLOW_S
         self.tell(self._said(action))
         return {"status": "ok", "line": await self.page.goto(url), "said": self._said(action)}
+
+    async def _new_site(self, site: str, url: str) -> dict | None:
+        """A `go` to a site that is not one of the run's and that the person did not name: None when the reviewer
+        passes it or the person says yes on its card (kept for the turn, as the page's own going to another site is:
+        opheld), else the result that ends the step with nothing opened."""
+        card = {"id": secrets.token_urlsafe(8), "kind": "leave", "site": site, "url": await self._url(), "button": "",
+                "to": "", "text": clip(url, 300), "label": "", "skippable": False,
+                "why": "going to a site that is not one of this run's and that the person did not name",
+                "act": ("go", "leave", site)}
+        kept = self.kept.get(card["act"])
+        if kept is not None and not kept.get("yes"):
+            return {"status": "declined", "kind": "leave",
+                    "line": f"[declined] the person said no to going to {site} before in this turn; nothing was opened"}
+        if kept is not None and not kept.get("costly") and self.allowed.decision(site) != "ask":
+            return None
+        decision, passed, read = await self._decided("leave", site, leaving(url))
+        costly_read(card, read)
+        if decision == "go":
+            return None
+        if decision == "turned":
+            return {"status": "declined", "kind": card["kind"],
+                    "line": f"[declined] going to {site}: {passed}; nothing was opened"}
+        if decision == "down":
+            # The reviewer could not be reached, the first time this turn: not opened and not a refusal.
+            return {"status": "review_down", "kind": card["kind"], "line": f"[not done] going to {site}: {passed}"}
+        try:
+            card["picture"] = await self.page.screenshot()
+        except Exception:
+            card["picture"] = ""
+        answer = await self.ask(card)
+        if answer is None:
+            return {"status": "declined", "kind": card["kind"],
+                    "line": f"[declined] nobody answered the card for going to {site}; nothing was opened"}
+        if answer.get("waiting"):
+            return {"status": "waiting", "kind": card["kind"], "result": answer["waiting"],
+                    "line": f"[waiting] the card for going to {site} waits for the person's answer; nothing was opened"}
+        self.kept[card["act"]] = {"yes": bool(answer.get("yes")), "costly": card["kind"] in acting.HARD}
+        if not answer.get("yes"):
+            return {"status": "declined", "kind": card["kind"],
+                    "line": f"[declined] the person said no to going to {site}; nothing was opened"}
+        return None
 
     async def _back(self, action: dict) -> dict:
         self.tell(self._said(action))
@@ -571,7 +621,7 @@ class Steps:
             with contextlib.suppress(Exception):
                 await self.page.focus(ident)
             return {"status": "refused", "line": f"[handover] {self.page.describe(ident)} is a secret field, never "
-                                                 f"typed for them; it has the focus now, and they say 继续 once it is in"}
+                                                 f"typed for them; it has the focus now, and they tell you once it is in"}
         facts = await self.page.facts(ident)
         self.tell(said)
         if text.strip() and not facts.get("search"):
@@ -623,7 +673,7 @@ class Steps:
         if (ident is not None and len(key.rsplit("+", 1)[-1]) == 1 and not re.match(r"(Control|Alt|Meta)\+", key)
                 and await self.page.secret(ident)):
             return {"status": "refused", "line": f"[handover] {self.page.describe(ident)} is a secret field, never "
-                                                 f"typed for them; they say 继续 once it is in"}
+                                                 f"typed for them; they tell you once it is in"}
         kind = "watch" if mode == "watch" else ""
         if mode in ("enter", "click") and ident is not None:
             url = await self._url()

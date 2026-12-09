@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from mibo import dm, memory, person, profile
+from mibo import dm, memory, profile
 from mibo.agent import Agent
 from mibo.settings import AgentSettings
 
@@ -41,7 +41,7 @@ async def test_an_item_of_80_characters_is_kept_whole_and_one_of_250_is_refused_
             "店里还养着一只叫团子的橘猫，它总是趴在收银台旁边的纸箱里睡觉，客人来了也不起来")  # copy: voice
     assert 60 < len(long) <= 90
     assert await agent._person_keep(CONV, [long], "page") == ("", 1)
-    assert _kept(agent) == [("other", person.neutral(long))]
+    assert _kept(agent) == [("other", long)]
     assert await agent._person_keep(CONV, ["这是很长的一段话。" * 28], "page") == ("too_long", 0)  # copy: voice
     assert len(_kept(agent)) == 1
     item = agent.person_store.facts()[0]["id"]
@@ -54,26 +54,26 @@ async def test_their_own_wish_about_replies_is_filed_as_manner_and_reaches_every
     agent = _character(tmp_path, {"facts": [{"op": "add", "kind": "manner", "slot": "reply", "text": words,
                                              "quote": words, "from": ["L1"]}]})
     assert await agent._person_keep(CONV, [words], "page") == ("", 1)
-    assert _kept(agent) == [("manner", person.neutral(words))]
+    assert _kept(agent) == [("manner", words)]
     assert agent.person_store.facts()[0]["src"] == "page"
-    assert profile.manner_lines(memory.today_runtime(agent)) == [person.neutral(words)]
+    assert profile.manner_lines(memory.today_runtime(agent)) == [words]
 
 
 async def test_a_pasted_list_is_filed_by_the_judge_and_what_it_leaves_is_kept_as_written(tmp_path):
     lines = ["我叫林晓，叫我小晓就行", "对芒果过敏", "周末常去爬山"]  # copy: voice
     agent = _character(tmp_path, {"facts": [
-        {"op": "add", "kind": "who", "slot": "call_me", "name": "小晓", "text": "叫小晓",  # copy: voice
+        {"op": "add", "kind": "who", "slot": "call_me", "name": "小晓", "text": "叫我小晓",  # copy: voice
          "quote": "叫我小晓就行", "from": ["L1"]},  # copy: voice
         {"op": "add", "kind": "health", "slot": "allergy", "text": "对芒果过敏", "quote": "对芒果过敏",  # copy: voice
          "from": ["L2"]}]})
     assert await agent._person_keep(CONV, lines, "import") == ("", 3)
-    assert sorted(_kept(agent)) == sorted([("who", "叫小晓"), ("health", "对芒果过敏"), ("other", "周末常去爬山")])  # copy: voice
+    assert sorted(_kept(agent)) == sorted([("who", "叫我小晓"), ("health", "对芒果过敏"), ("other", "周末常去爬山")])  # copy: voice
     # The name is the judge's, given alone.
     assert agent.person_store.data["name"]["call_me"] == "小晓"  # copy: voice
 
 
 async def test_a_rewrite_replaces_the_item_everywhere_and_keeps_its_kind(tmp_path):
-    agent = _character(tmp_path, {"facts": [{"op": "add", "kind": "like", "slot": "food.spicy", "text": "喜欢吃辣",  # copy: voice
+    agent = _character(tmp_path, {"facts": [{"op": "add", "kind": "like", "slot": "food.spicy", "text": "辣，喜欢吃",  # copy: voice
                                              "quote": "喜欢吃辣", "from": ["L1"]}]})  # copy: voice
     runtime = memory.today_runtime(agent)
     assert await agent._person_keep(CONV, ["喜欢吃辣"], "page") == ("", 1)  # copy: voice
@@ -101,14 +101,12 @@ def test_a_rewrite_keeps_its_day_only_while_the_new_words_carry_its_date(tmp_pat
 
 async def test_a_rewritten_way_of_being_addressed_leaves_the_replies(tmp_path):
     words = "我喜欢你说话简短一点"  # copy: voice
-    # The judge reads their item as the store keeps it, without the first-person word it opens with.
-    line = person.neutral(words)
-    agent = _character(tmp_path, {"facts": [{"op": "add", "kind": "manner", "slot": "reply.length", "text": line,
-                                             "quote": line, "from": ["L1"]}]})
+    agent = _character(tmp_path, {"facts": [{"op": "add", "kind": "manner", "slot": "reply.length", "text": words,
+                                             "quote": words, "from": ["L1"]}]})
     runtime = memory.today_runtime(agent)
     await agent._person_keep(CONV, [words], "page")
     item = agent.person_store.facts()[0]["id"]
-    assert profile.manner_lines(runtime) == ["喜欢你说话简短一点"]  # copy: voice
+    assert profile.manner_lines(runtime) == [words]
     agent._person_edit(item, "我喜欢你说话详细一点")  # copy: voice
     # The rewrite is kept as typed; the line before it no longer reaches a reply.
     assert profile.manner_lines(runtime) == ["我喜欢你说话详细一点"]  # copy: voice

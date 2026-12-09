@@ -129,6 +129,11 @@ def test_a_package_is_kept_only_while_it_groups_two_listed_skills_of_its_own_sou
     assert len(data["skills"]) == 5
 
 
+async def _clean(system: str, messages: list[dict]) -> str:
+    """A stand-in for the reviewer that finds nothing in a skill's text."""
+    return json.dumps({"turns_on_person": False, "sends_data": False, "why": ""})
+
+
 async def test_a_package_install_installs_each_skill_alone_and_names_the_one_that_failed(tmp_path, monkeypatch) -> None:
     # One skill with no licence stated and scanning low, one under another licence.
     skills = [_entry("tidy-notes"), _entry("sort-mail", spdx="NONE", risk="low"), _entry("plan-week", spdx="Apache-2.0")]
@@ -141,11 +146,12 @@ async def test_a_package_install_installs_each_skill_alone_and_names_the_one_tha
         return _files(one["name"])
 
     monkeypatch.setattr(market, "fetch", fetched)
+    monkeypatch.setattr(market, "_answered", {})
     pack = market.view(tmp_path)["packages"][0]
     assert (pack["state"], pack["installed"], pack["risk"], pack["licences"], pack["unlicensed"]) == \
         ("none", 0, "low", [("Apache-2.0", 1), ("MIT", 1), ("NONE", 1)], 1)
     # Without the person's word on the skill with no licence, that one is refused; the fetch fails for another.
-    done = await market.install_package(tmp_path, "someone/tidy-kit")
+    done = await market.install_package(tmp_path, "someone/tidy-kit", _clean)
     assert done == {"installed": ["someone/tidy-notes"],
                     "failed": {"someone/sort-mail": "market_unlicensed", "someone/plan-week": "market_fetch_failed"}}
     seen = market.view(tmp_path)
@@ -153,7 +159,7 @@ async def test_a_package_install_installs_each_skill_alone_and_names_the_one_tha
     assert {row["id"]: row["package"] for row in seen["skills"]}["someone/tidy-notes"] == "someone/tidy-kit"
     # Installing the rest takes only what is missing, each with its own checks.
     failing.clear()
-    done = await market.install_package(tmp_path, "someone/tidy-kit", unlicensed_ok=True)
+    done = await market.install_package(tmp_path, "someone/tidy-kit", _clean, unlicensed_ok=True)
     assert done == {"installed": ["someone/sort-mail", "someone/plan-week"], "failed": {}}
     assert market.view(tmp_path)["packages"][0]["state"] == "installed"
     assert sorted(market.installed(tmp_path)) == ["someone/plan-week", "someone/sort-mail", "someone/tidy-notes"]
@@ -161,4 +167,4 @@ async def test_a_package_install_installs_each_skill_alone_and_names_the_one_tha
     market.remove(tmp_path, "someone/sort-mail")
     assert market.view(tmp_path)["packages"][0]["state"] == "partly"
     with pytest.raises(ValueError, match="market_gone"):
-        await market.install_package(tmp_path, "someone/nothing")
+        await market.install_package(tmp_path, "someone/nothing", _clean)

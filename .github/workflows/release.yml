@@ -93,6 +93,11 @@ jobs:
       - name: Build the installer
         shell: pwsh
         run: ./packaging/windows/build.ps1
+      - name: Check the licences of what the installer carries
+        # The distributions just frozen, in the build's own venv: each under an allowed licence and with its text
+        # (tools/notices.py, as cargo-deny checks licences in Codex's CI). Nothing is published if one fails.
+        shell: pwsh
+        run: packaging/windows/.venv/Scripts/python.exe tools/notices.py --check
       - name: Install it without a window, as a person's double click would, and start it
         # The installed program keeps the key it is given in this runner's own credential store.
         shell: pwsh
@@ -158,10 +163,12 @@ jobs:
           python-version: "3.12"
       - name: Freeze the app
         # Installed, not editable, and frozen from outside the checkout: the
-        # wheel's mibo/_bundled is what the spec reads.
+        # wheel's mibo/_bundled is what the spec reads. What it takes in passes
+        # the licence check first, as on Windows.
         run: |
           python -m venv "$RUNNER_TEMP/appenv"
           "$RUNNER_TEMP/appenv/bin/python" -m pip install --quiet ".[app,web]" "pyinstaller>=6.10,<7"
+          "$RUNNER_TEMP/appenv/bin/python" tools/notices.py --check
           cd packaging/windows
           "$RUNNER_TEMP/appenv/bin/python" -m PyInstaller --noconfirm --clean \
             --distpath "$RUNNER_TEMP/frozen" --workpath "$RUNNER_TEMP/work" mibo.spec

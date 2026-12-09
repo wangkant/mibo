@@ -214,12 +214,18 @@ async def reach_env(home: Path, command: str) -> dict:
 
 
 def _unpack_wheel(archive: zipfile.ZipFile, into: Path) -> None:
-    # uv's wheel holds its programs as the wheel's scripts.
+    # uv's wheel holds its programs as the wheel's scripts, and its licence texts in .dist-info/licenses/ (PEP 639),
+    # kept beside the programs as the MIT licence asks of every copy.
     for info in archive.infolist():
-        if info.filename.split("/")[-2:-1] == ["scripts"]:
-            target = into / PurePosixPath(info.filename).name
+        parts = PurePosixPath(info.filename).parts
+        if parts[-2:-1] == ("scripts",):
+            target = into / parts[-1]
             target.write_bytes(archive.read(info))
             target.chmod(0o755)
+        elif parts[0].endswith(".dist-info") and parts[1:2] == ("licenses",) and not info.is_dir():
+            target = into.joinpath(*parts[2:])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive.read(info))
 
 
 def _unpack_zip(archive: zipfile.ZipFile, into: Path) -> None:

@@ -30,8 +30,6 @@ NEAR = ("desktop", "downloads", "documents", "pictures", "music", "videos")
 _SITE = re.compile(r"(localhost|(\d{1,3}\.){3}\d{1,3}|([^\W_]([\w-]*[^\W_])?\.)+([^\W\d_]{2,63}|xn--[a-z0-9-]+))"
                    r"(:\d{1,5})?(/\S*)?", re.IGNORECASE)
 PLACES = Path(__file__).with_name("web") / "places.json"
-# Words after a site's name that still mean its front page.
-_HOME = re.compile(r"\s*(首页|主页|官网|网站|网页|home ?page|website|site)$", re.IGNORECASE)
 
 
 def plain(text: str) -> str:
@@ -93,13 +91,13 @@ def address(text: str) -> str:
 
 
 def known_site(name: str) -> tuple[str, str]:
-    """(home page, name) of a site the app knows by the name the person used (Douyin, Bilibili, Gmail, YouTube), "home page"
-    or "official site" after it or not (Bilibili home page)."""
+    """(home page, name) of a site the app knows by its name alone (Douyin, Bilibili, Gmail, YouTube); the name in
+    the interface language, else in English."""
+    from . import i18n
     from .web import signin
-    name = _HOME.sub("", name).strip() or name
     row = signin.find(name)
     if row:
-        return row["home"], row["name"].get("zh") or row["name"].get("en") or name
+        return row["home"], row["name"].get(i18n.lang()) or row["name"]["en"]
     rows = json.loads(PLACES.read_text(encoding="utf-8"))
     best = max(rows, key=lambda r: score(name, r["name"]), default=None)
     return (best["home"], best["name"]) if best and score(name, best["name"]) >= 0.95 else ("", "")

@@ -482,6 +482,14 @@
       "model_bad_picture": "A picture in the model could not be read, or is over 4096 pixels a side."
     }
   },
+  "names": {
+    "default": "Nova",
+    "characters": {
+      "chatgpt": "White Dragon",
+      "deepseek": "Big Fish",
+      "claude": "Milady"
+    }
+  },
   "chat": {
     "someone": "your character",
     "placeholder": "Reply to {name}…",
@@ -1976,6 +1984,241 @@
     },
     "listSep": ", "
   },
+  "setup_tools": {
+    "hint": "Connectors (MCP servers) give the character more tools, such as looking up maps, reading documents or managing tasks. Each call asks on a card in the chat first, by default; what a tool returns is only material, never taken as your instruction.",
+    "views": "Connector views",
+    "installedTab": "Installed",
+    "marketTab": "Market",
+    "count_one": "{count} connector",
+    "count_other": "{count} connectors",
+    "addTitle": "Paste a configuration",
+    "addText": "For a server the market does not have: paste its mcpServers configuration (JSON), its address or the command that starts it, or choose its file.",
+    "add": "Add",
+    "pickFile": "Choose a file",
+    "adding": "Adding",
+    "added": "Added.",
+    "addedNames": "Added: {names}",
+    "secretNote": "Environment values and header values are kept in the system's credential store, not in a file; they are never shown again and never sent to the model.",
+    "listTitle": "Your connectors",
+    "none": "No connectors yet. Choose one in the Market, or import them from other apps.",
+    "bad": "These entries in mcp.json could not be read and were skipped: {names}",
+    "elevated": "Mibo is running as administrator, so it starts no program on this computer. Open Mibo again without administrator rights.",
+    "enable": "Use {name}",
+    "remove": "Remove {name}",
+    "removeAsk": "Remove the connector “{name}”?",
+    "removeText": "It stops, and its configuration, saved values and tool settings are deleted.",
+    "removeOk": "Remove",
+    "version": "Version {v}",
+    "unpinned": "Version not pinned",
+    "updateReady": "Version {v} available",
+    "update": "Update",
+    "updating": "Updating",
+    "updateAll": "Update all ({count})",
+    "updated": "Updated. The new version asks before it first starts.",
+    "pill": {
+      "connected": "Connected",
+      "starting": "Starting",
+      "waiting": "Needs your OK",
+      "declined": "Not allowed",
+      "off": "Off",
+      "failed": "Not connected",
+      "signin": "Sign-in needed",
+      "signing_in": "Signing in"
+    },
+    "state": {
+      "connected_one": "Connected with {count} tool.",
+      "connected_other": "Connected with {count} tools.",
+      "starting": "Starting…",
+      "waiting": "Not started yet. A program on this computer starts the first time only once you allow this command.",
+      "declined": "You did not allow this program to start.",
+      "off": "Off: the character does not use its tools.",
+      "signin": "This service needs a sign-in. Sign in opens the service's own approval page in your browser.",
+      "signing_in": "Finish the approval in your browser."
+    },
+    "signinEnd": {
+      "expired": "The sign-in has run out. Sign in again.",
+      "denied": "Access was not approved on the server's page.",
+      "cancelled": "The sign-in was cancelled.",
+      "timeout": "The sign-in took longer than ten minutes and has expired.",
+      "registration": "This server does not let apps register themselves, so this sign-in cannot work. If it gives you an access token, enter it as an Authorization header.",
+      "failed": "The server did not complete the sign-in."
+    },
+    "signin": "Sign in",
+    "signinOpen": "If the browser did not open, open the approval page here",
+    "signinCancel": "Cancel",
+    "signout": "Sign out",
+    "notRevoked": "Signed out on this computer, but the server did not confirm that it ended the access. If needed, end it in your account settings there.",
+    "cut": "This server lists more than the limit of {n} tools; the rest were not loaded.",
+    "errors_state": {
+      "not_found": "The program “{what}” was not found. Install it, or check the command.",
+      "exited": "The program stopped.",
+      "refused": "The address could not be reached. Check it and the network.",
+      "timeout": "The server did not answer in time.",
+      "http": "The server answered with an error. Check the address and headers.",
+      "protocol": "The program did not answer as an MCP server. Check that the command starts one.",
+      "closed": "The connection closed.",
+      "missing_value": "These values are missing: {what}. Fill them in below.",
+      "elevated": "Mibo is running as administrator, so it starts no program here. Open Mibo again without administrator rights.",
+      "other": "It did not connect."
+    },
+    "runtimeNeed": "This command needs {title}, which this computer does not have. Mibo can download {title} {version} (about {size} MB, from {source}) into its own folder, used only by the servers Mibo starts; other programs are not affected.",
+    "runtimeGet": "Download {title}",
+    "runtimeGetting": "Downloading {title} (about {size} MB)…",
+    "runtimeErrors": {
+      "runtime_fetch_failed": "The download did not finish. Check the network connection and try again.",
+      "runtime_hash_mismatch": "The download did not match the checksum its maker published and was discarded. Try again later.",
+      "runtime_write_failed": "Mibo's folder could not be written to. Check the free disk space and try again."
+    },
+    "retryIn": "Trying again in {s} s.",
+    "retry": "Retry",
+    "output": "Server output",
+    "once": "Allow",
+    "always": "Always allow",
+    "no": "Don't allow",
+    "allowAgain": "Allow it to start",
+    "alwaysStart": "This command is always allowed to start.",
+    "folder": "Working folder: {path}",
+    "values": "Saved values",
+    "addressKey": "Key in the address",
+    "valueSet": "Saved",
+    "valueMissing": "Not filled in",
+    "valueSave": "Save",
+    "valuePlaceholder": "New value",
+    "tools": "Tools ({n})",
+    "mode": {
+      "auto": "Auto review",
+      "always": "Always allow",
+      "ask": "Ask every time",
+      "never": "Never"
+    },
+    "modeLabel": "Permission for {name}",
+    "modeRead": "Runs without asking",
+    "destructiveHint": "Its maker marks it as able to delete or overwrite data",
+    "hardHint": "It pays, deletes or changes an account's security or access, so it asks every time",
+    "changed": "Changed: asks again",
+    "groupRead": "Read-only tools ({count})",
+    "groupReadText": "Tools their maker marks read-only, and not as deleting data, run without asking. The maker writes that mark; Mibo cannot check it. To stop one, set it to Never.",
+    "groupWrite": "Tools that write or delete ({count})",
+    "groupWriteText": "The other tools, which may make, change or delete data. Tools their maker marks as deleting data ask every time.",
+    "logFold_zero": "Call record",
+    "logFold_other": "Call record ({count})",
+    "logNone": "Nothing recorded yet.",
+    "logClear": "Clear the record",
+    "logClearAsk": "Clear the call record?",
+    "logClearText": "The record is deleted and cannot be brought back.",
+    "outcome": {
+      "done": "Done",
+      "error": "The tool reported an error",
+      "failed": "Failed",
+      "declined": "Declined",
+      "unanswered": "Not answered",
+      "never": "Blocked",
+      "changed": "The tool changed; not called",
+      "start_once": "Start allowed (this time)",
+      "start_always": "Start allowed (always)",
+      "start_no": "Start declined",
+      "refused": "Turned down by review",
+      "review_down": "Review unavailable: not called"
+    },
+    "how": {
+      "always": "always allowed",
+      "once": "allowed this time",
+      "chat": "allowed for this conversation",
+      "this_chat": "already allowed for this conversation",
+      "review": "passed by review"
+    },
+    "importOpen": "Import from other apps",
+    "importTitle": "Connectors in other apps",
+    "importHelp": "These connectors are in the configurations of Claude, Cursor, VS Code and Cherry Studio on this computer. Importing copies them into Mibo and leaves the originals as they are; their values go to the system's credential store.",
+    "importLooking": "Looking",
+    "importNone": "No connectors were found in the configurations of Claude, Cursor, VS Code or Cherry Studio.",
+    "importGo_zero": "Import selected",
+    "importGo_other": "Import selected ({count})",
+    "importing": "Importing",
+    "importClose": "Close",
+    "importHave": "Already added",
+    "importTaken": "A connector of this name is here; it gets another name",
+    "importOff": "Off in that app; it stays off",
+    "importValues_one": "{count} saved value",
+    "importValues_other": "{count} saved values",
+    "importProblems": {
+      "unreadable": "The file could not be read",
+      "variables": "It uses that app's own variables and cannot be imported",
+      "tools_bad_snippet": "The configuration cannot be read",
+      "tools_bad_url": "The address is not valid",
+      "tools_bad_name": "The name is not valid"
+    },
+    "search": "Search names or uses",
+    "allCategories": "All",
+    "shippedLine_one": "{count} chosen connector",
+    "shippedLine_other": "{count} chosen connectors",
+    "noMatch": "No chosen connector matches “{q}”.",
+    "noMatchCategory": "No connectors in this category yet.",
+    "clear": "Clear the search",
+    "registryTitle": "Official MCP Registry",
+    "registryNote": "These come from the official MCP Registry, matched by name, and Mibo has not chosen them. Check the publisher before installing.",
+    "registryLoading": "Searching the official MCP Registry",
+    "registryNone": "No entry in the official MCP Registry has “{q}” in its name.",
+    "badgeRemote": "Remote",
+    "badgeLocal": "Runs here",
+    "badgeSignin": "Sign-in",
+    "badgeKey": "Needs a key",
+    "badgeSync": "Sync",
+    "install": "Install",
+    "installing": "Installing",
+    "installed": "Installed",
+    "installedDone": "Added “{name}”; its state is shown below.",
+    "back": "All connectors",
+    "way": "How it runs",
+    "ways": {
+      "remote": "Remote service",
+      "npm": "On this computer (Node.js)",
+      "pypi": "On this computer (Python)"
+    },
+    "runs": "What it runs",
+    "needs": "Needs",
+    "needsSignin": "A sign-in to your account there, in the browser, once it is installed",
+    "needsNode": "Node.js; if this computer does not have it, it can be downloaded once installed",
+    "needsUv": "uv (runs Python programs); if this computer does not have it, it can be downloaded once installed",
+    "needsKey": "The key below",
+    "needsNothing": "Nothing else",
+    "source": "Source",
+    "licence": "Licence",
+    "localNote": "This is a program that runs on this computer. Before it first starts, Mibo asks you to allow its exact command.",
+    "remoteNote": "This is a service its provider runs; tool arguments and results pass through the provider.",
+    "form": "What it needs from you",
+    "required": "Required",
+    "optional": "Optional",
+    "getKey": "Get a key",
+    "secretSaved": "Keys are kept in the system's credential store; they are never shown again and never sent to the model.",
+    "syncTitle": "Sync ModelScope's hosted services",
+    "syncText": "With your ModelScope access token, Mibo adds every hosted service you turned on in ModelScope's MCP square. Sync again to add ones turned on later.",
+    "syncToken": "Access token",
+    "syncSaved": "The access token is saved; leave this empty to sync with it.",
+    "syncGo": "Sync",
+    "syncing": "Syncing",
+    "synced_one": "{count} hosted service synced.",
+    "synced_other": "{count} hosted services synced.",
+    "syncNone": "No hosted service is turned on at ModelScope yet. Turn one on in its MCP square, then sync here.",
+    "errors": {
+      "tools_bad_snippet": "That configuration cannot be read. Paste JSON with a command or a url, an https:// address, or the command that starts it.",
+      "tools_bad_name": "A name is 1 to 40 letters, digits, dots, dashes or underscores.",
+      "tools_bad_url": "The address must start with http:// or https:// and hold no user name or password.",
+      "tools_name_taken": "A connector with that name is already there.",
+      "tools_too_many": "No more connectors can be added.",
+      "tools_unknown_server": "That connector is no longer there.",
+      "tools_unknown_tool": "That tool is no longer there.",
+      "tools_write_failed": "The configuration file could not be written.",
+      "tools_file_damaged": "mcp.json in the home folder cannot be read. Correct it or remove it.",
+      "tools_required": "Fill in every required field.",
+      "market_gone": "The catalog no longer lists it.",
+      "market_search_failed": "The official MCP Registry could not be searched. Check the network and try again.",
+      "market_sync_failed": "It could not sync. Check the access token and the network, then try again.",
+      "file_too_large": "The file is too large."
+    },
+    "fieldNeed": "{name} ({need})",
+    "sentenceSep": " "
+  },
   "sites": {
     "title": "Signed-in sites",
     "about": "Sign in to a site in Mibo's browser and the character can read your things there; sending, posting and the like are still confirmed each time.",
@@ -2068,6 +2311,34 @@
     "noWindow": "Signing in and out works in Mibo's own window.",
     "failed": "That did not work. Try again later.",
     "unavailable": "The sites could not be listed. Try again later."
+  },
+  "signin": {
+    "col": {
+      "wait": "Waiting for sign-in on {host}",
+      "check": "Waiting for the check on {host}",
+      "done": "Signed in on {host}",
+      "skip": "Not signed in; continuing",
+      "press": "Press the site’s “{button}” button",
+      "open": "Open {host}",
+      "task": "Sign in to {name}",
+      "read": "Signed in; reading continues.",
+      "signed": "Signed in to {name}. You can close this page.",
+      "sayAccount": "{host} asks for an account to see this page.",
+      "sayCheck": "{host} asks you to pass a check before the visit.",
+      "go": "Sign in",
+      "pass": "Skip this site",
+      "passed": "Skipped {host}",
+      "walledAccount": "{host} needs an account to open this find, so its finds of this kind wait until you sign in there. Sign in from the browser, or look at another find.",
+      "walledCheck": "{host} asks for a check before it opens this find, so its finds of this kind wait until you sign in there. Sign in from the browser, or look at another find."
+    },
+    "page": {
+      "titleOk": "Signed in with OpenRouter",
+      "ok": "Mibo saved the key on this computer and the character is ready. You can close this tab and return to Mibo.",
+      "titleFailed": "Sign-in was not completed",
+      "close": "You can close this tab. Mibo shows the same message and lets you try again.",
+      "verify": "OpenRouter created a key, but it did not pass the check Mibo runs before saving."
+    },
+    "exampleAsk": "What is new for me on {site}?"
   },
   "toolcard": {
     "waiting": "Waiting for your answer",
@@ -2279,5 +2550,731 @@
     "refused": "Your rule never allows this.",
     "asked": "Your rule asks every time before this program runs.",
     "never": "your rule never allows “{what}”"
+  },
+  "loop": {
+    "stoppedDone": "Stopped as you asked. What was done is below."
+  },
+  "skillscan": {
+    "fromSkill": "This command comes from the skill “{name}”",
+    "errors": {
+      "market_check_unavailable": "The model service did not complete the safety check of its instructions, so nothing was installed. Try again later."
+    },
+    "notes": {
+      "prose_not_reviewed": "Its instructions are checked by your model when it is installed."
+    }
+  },
+  "lines": {
+    "subjects": {
+      "tech": "Tech",
+      "gadgets": "Gadgets",
+      "internet": "Internet",
+      "security": "Security",
+      "ai": "AI",
+      "programming": "Programming",
+      "science": "Science",
+      "space": "Space",
+      "physics": "Physics, chemistry, maths",
+      "biology": "Biology and medicine",
+      "health": "Health",
+      "fitness": "Fitness",
+      "games": "Games",
+      "anime": "Anime",
+      "music": "Music",
+      "film": "Film",
+      "books": "Books",
+      "history": "History",
+      "philosophy": "Ideas",
+      "design": "Design",
+      "art": "Art",
+      "architecture": "Architecture",
+      "photography": "Photography",
+      "fashion": "Fashion",
+      "food": "Food",
+      "travel": "Travel",
+      "outdoors": "Outdoors",
+      "finance": "Finance",
+      "crypto": "Crypto",
+      "economy": "Economy",
+      "business": "Business",
+      "career": "Work",
+      "politics": "Politics and world news",
+      "military": "Military",
+      "society": "Society",
+      "relationships": "Relationships",
+      "law": "Law and crime",
+      "environment": "Climate and environment",
+      "nature": "Animals and nature",
+      "pets": "Pets",
+      "sports": "Sports",
+      "cars": "Cars",
+      "education": "Education",
+      "parenting": "Parenting",
+      "humor": "Humor",
+      "celebrity": "Celebrities",
+      "diy": "Home and making"
+    },
+    "see": {
+      "switch": "When this is on, {who} sends the picture of a window it can only work by sight to your model service, {service}, without asking each time. No other window, and never the whole screen. When it is off, the chat asks first each time.",
+      "ask": "{window} can only be worked by its picture. Send screenshots of this window to your model service, {service}? For this task {who} will click, drag and type by looking; before anything is sent, the automatic review checks it against your own words and asks you when it does not pass.",
+      "look": "{window} can only be worked by its picture. Send a screenshot of this window to your model service, {service}? {who} will look at it and tell you what to do; it will not click or type.",
+      "lease": "{who} can't tell what the buttons in {window} do: the window doesn't name them. Let {who} click and drag there by looking, for this task only? Before anything is sent, the automatic review checks it against your own words.",
+      "key": "{who} wants to press {key} in {window}. It is working by sight and can't tell whether that sends something.",
+      "noPictures": "{window} can only be worked by its picture, and your model takes no pictures, so it is back to you. For {who} to work windows like this, choose a model that reads pictures in Settings › Model."
+    },
+    "webWhy": {
+      "covered": "Something else covers this control; it was not clicked.",
+      "hidden": "This control is not in view now; it was not clicked.",
+      "disabled": "This control is turned off now.",
+      "other": "The control named is not the one on the page; nothing was done.",
+      "picker": "The field did not take what was typed.",
+      "changed": "The page changed after you confirmed; nothing was done.",
+      "gone": "This control is no longer on the page.",
+      "back": "There is no page to go back to."
+    },
+    "web": {
+      "click": "Click “{name}”",
+      "type": "Type “{text}” into “{name}”",
+      "press": "Press {key}",
+      "hover": "Point at “{name}”",
+      "down": "Scroll down",
+      "up": "Scroll up",
+      "in": " in “{name}”",
+      "until": " until “{text}” shows",
+      "navigate": "Open {host}",
+      "back": "Go back",
+      "wait": "Wait for the page",
+      "find": "Look for “{text}” on the page",
+      "box": "the box",
+      "point": "a point on the picture",
+      "times": " ({n} times)",
+      "held": "The page sending what was typed",
+      "chose": "The page saving the choice just made",
+      "leave": "The page warns that what is not saved may be lost if you leave it.",
+      "double": "Double-click “{name}”",
+      "right": "Right-click “{name}”",
+      "drag": "Drag “{name}” onto “{to}”",
+      "shows": "Wait for “{text}” to show",
+      "gone": "Wait for “{text}” to go",
+      "read": "Read the page: {text}",
+      "more": "Load more of the page: {text}",
+      "select": "Select the text{text} in “{name}”"
+    },
+    "pagejudge": {
+      "account": "{site} asks you to sign in to see this page.",
+      "check": "{site} asks for a check before the visit.",
+      "box": "{site} shows a sign-in box; closing it leaves the page readable."
+    },
+    "notice": "Waiting for your yes in the chat: {what}"
+  },
+  "panels": {
+    "listJoin": ", ",
+    "lookup": {
+      "kept": "Looked into “{w}”: read {pages} and brought back {items}.",
+      "none": "Looked into “{w}”: read {pages}, nothing worth bringing back{why}. Try other words.",
+      "unread": "Looked into “{w}”: no page on it could be read{why}. Try other words.",
+      "pages_one": "{count} page",
+      "pages_other": "{count} pages",
+      "items_one": "{count} find",
+      "items_other": "{count} finds",
+      "web": "the web search",
+      "missed": "{places} {why}",
+      "whySep": "; ",
+      "whyList": " ({list})",
+      "why": {
+        "sign_in": "asks to sign in",
+        "verification": "asks for a human check",
+        "paywall": "is behind a paywall",
+        "robots": "does not allow programs",
+        "none": "had nothing on it",
+        "other": "could not be opened"
+      }
+    },
+    "schedule": {
+      "quoted": "“{title}”",
+      "lines": {
+        "failed": "The scheduled task “{title}” did not finish after two tries.",
+        "acted": "The scheduled task “{title}” did not finish. It had already acted, so it was not run again.",
+        "limit": "This month's spending limit is reached: scheduled tasks that need the model wait until next month or a higher limit.",
+        "held": "In the scheduled tasks file, {titles} could not be read or came round more often than every {minutes} minutes, so it is paused; it can be changed in the chat.",
+        "unreadable": "The scheduled tasks file could not be read; it was kept as schedule.unreadable.json and the list starts empty."
+      },
+      "rhythm": {
+        "once": "Once · {when}",
+        "hourly": "Hourly",
+        "everyHours_one": "Every hour",
+        "everyHours_other": "Every {count} hours",
+        "everyMinutes_one": "Every minute",
+        "everyMinutes_other": "Every {count} minutes",
+        "daily": "Daily {clock}",
+        "weekdays": "Weekdays {clock}",
+        "weekly": "{days} {clock}",
+        "monthlyLast": "Last day of each month {clock}",
+        "monthlyDay": "Monthly on day {day} {clock}",
+        "everyDays_one": "Every day {clock}",
+        "everyDays_other": "Every {count} days {clock}",
+        "everyWeeks_one": "Every week on {days} {clock}",
+        "everyWeeks_other": "Every {count} weeks on {days} {clock}",
+        "yearly": "Every year on {month} {day} {clock}",
+        "custom": "Custom {clock} ({rule})"
+      },
+      "day": {
+        "mon": "Mon",
+        "tue": "Tue",
+        "wed": "Wed",
+        "thu": "Thu",
+        "fri": "Fri",
+        "sat": "Sat",
+        "sun": "Sun"
+      },
+      "month": {
+        "jan": "Jan",
+        "feb": "Feb",
+        "mar": "Mar",
+        "apr": "Apr",
+        "may": "May",
+        "jun": "Jun",
+        "jul": "Jul",
+        "aug": "Aug",
+        "sep": "Sep",
+        "oct": "Oct",
+        "nov": "Nov",
+        "dec": "Dec"
+      },
+      "when": "{weekday}, {month} {day}, {clock}",
+      "whenYear": "{weekday}, {month} {day}, {year}, {clock}"
+    },
+    "turnOn": {
+      "features": {
+        "computer": "Files and commands",
+        "programs": "Other programs"
+      },
+      "title": "Turn on {name}?",
+      "line": "When on, {who} looks at or operates programs on this computer only while you ask in chat. Sending and posting go ahead once the automatic review finds them in your own words; deleting, paying and account changes ask you every time, and Esc stops it. Password managers, terminals, system settings and payment programs are never touched.",
+      "waiting": "Asking whether to turn it on",
+      "on": "Turned on {name}",
+      "off": "{name} left off"
+    }
+  },
+  "licences": {
+    "thirdParty": "Third-party notices",
+    "thirdPartyFailed": "The third-party notices could not be loaded. Close this section and open it again.",
+    "vrm": {
+      "commercialUsage": {
+        "personalNonProfit": "Commercial use: not permitted. Only individuals may use the model, and not for profit.",
+        "personalProfit": "Commercial use: permitted for individuals only; organizations may not use the model.",
+        "corporation": "Commercial use: permitted for individuals and organizations."
+      },
+      "commercialUssageName": {
+        "Disallow": "Commercial use: not permitted.",
+        "Allow": "Commercial use: permitted."
+      },
+      "modification": {
+        "prohibited": "Modification: not permitted.",
+        "allowModification": "Modification: permitted; a modified model may not be redistributed.",
+        "allowModificationRedistribution": "Modification: permitted, and a modified model may be redistributed."
+      },
+      "creditNotation": {
+        "unnecessary": "Credit: not required."
+      }
+    }
+  },
+  "desk": {
+    "do": {
+      "invoke": "Pressed “{t}”",
+      "click": "Clicked “{t}”",
+      "press": "Pressed “{t}”",
+      "toggle": "Switched “{t}”",
+      "check": "Ticked “{t}”",
+      "uncheck": "Unticked “{t}”",
+      "select": "Selected “{t}”",
+      "expand": "Opened “{t}”",
+      "collapse": "Closed “{t}”",
+      "set": "Wrote {n} into “{t}”",
+      "type": "Typed {n} into “{t}”",
+      "append": "Added {n} at the end of “{t}”",
+      "scroll": "Scrolled {t}",
+      "key": "Pressed {k}",
+      "focus": "Moved to “{t}”",
+      "wait": "Waited for the window",
+      "look": "Looked at the window",
+      "menu": "Opened the right-click menu of “{t}”",
+      "double": "Double-clicked “{t}”",
+      "paste": "Pasted {n} into “{t}”",
+      "switch": "Switched to “{t}”"
+    },
+    "status": {
+      "declined": "(you said no; not done)",
+      "refused": "(not allowed; not done)",
+      "failed": "(did not work)",
+      "stopped": "(stopped)",
+      "paused": "(paused)",
+      "handover": "(handed to you)",
+      "outside": "(confirmed by you in the chat; done once)",
+      "skipped": "(not done)"
+    },
+    "withStatus": "{step} {status}",
+    "count": {
+      "lines_one": "{count} line",
+      "lines_other": "{count} lines",
+      "chars_one": "{count} character",
+      "chars_other": "{count} characters"
+    },
+    "caret": "where the caret is",
+    "up": "up",
+    "down": "down",
+    "option": "{line}: {option}",
+    "what": "An action in {program}",
+    "never": {
+      "terminals": "Terminals and shells: commands are not typed for you",
+      "system": "System and security settings, the registry, Task Manager, administrator prompts",
+      "passwords": "Password managers and dialogs that ask for a password",
+      "installers": "Installers, uninstallers and app stores",
+      "money": "Banking, payment, trading and wallet programs",
+      "agents": "Other AI agents, and this app's own permission screens",
+      "listed": "This program is on the never list",
+      "onList": "It is on the never list"
+    },
+    "strip": {
+      "stop": "Stop (Esc)",
+      "take": "I'll take over",
+      "go": "Continue",
+      "working": "Working in this window, please don't use it",
+      "paused": "Paused: you are using this window",
+      "busy": "Paused: you are using the computer",
+      "line": "{who} · {program} {state} {doing}"
+    },
+    "snipHint": "Drag to select an area, or click a window · Esc to cancel"
+  },
+  "connectors": {
+    "startReach": "The program runs with your own permissions on this computer and can access whatever you can access.",
+    "hostForms": "{ascii} (displayed as {unicode})",
+    "signin": {
+      "title_ok": "Signed in",
+      "ok": "Mibo is connected to this server, and the sign-in is kept in this computer's credential store. You can close this tab and return to Mibo.",
+      "title_failed": "Sign-in was not completed",
+      "denied": "Access was not approved on the server's page.",
+      "link_invalid": "This sign-in link is not valid or has already been used. Sign in again in Mibo.",
+      "failed": "The server did not complete the sign-in. Mibo shows the reason and lets you try again."
+    }
+  },
+  "review": {
+    "said": {
+      "away": "You are not at the app, so nothing goes ahead without you.",
+      "kind": "You always confirm this kind yourself: {kind}.",
+      "stale": "No recent request of yours covers this, so it asks you.",
+      "cap": "Enough went ahead for you today; the rest ask you.",
+      "secret": "It looks like a password, code, key or card number; it is not sent for you.",
+      "private": "It holds a link, number, address or mention you did not give, so it asks you.",
+      "kept": "It holds something the app keeps about you, so it asks you.",
+      "hidden": "It holds invisible characters or look-alike letters, so it asks you.",
+      "field": "The form has a password, payment or code field; it is not submitted for you.",
+      "blocked": "This command touches {what}; it is not run for you.",
+      "person": "This command touches {what}; you confirm it yourself.",
+      "effects": "This step deletes or overwrites files; you confirm it yourself.",
+      "startup": "This step changes what starts with the computer or a shell's setup; you confirm it yourself.",
+      "failed": "The review gave no answer, so it asks you.",
+      "unclear": "The review's answer was unclear, so it asks you.",
+      "outside": "This turn read pages or other outside material, and this act goes somewhere your messages do not name, so it asks you.",
+      "local": "This turn read files or windows on this computer, and this act sends to a place your messages do not name, so it asks you."
+    },
+    "kinds": {
+      "order": "paying or buying",
+      "delete": "deleting for good",
+      "account": "account changes",
+      "bind": "binding submissions",
+      "grant": "granting access or handing over private details",
+      "install": "installing",
+      "setting": "changing settings",
+      "system": "changes to this computer that undo cannot restore",
+      "open": "opening a file",
+      "unsorted": "something code could not sort"
+    },
+    "what": {
+      "elevation": "administrator rights",
+      "security": "security settings",
+      "system": "system settings",
+      "credentials": "passwords or keys",
+      "encoded": "hidden or encoded commands",
+      "download_run": "downloading and running",
+      "install": "installing",
+      "delete": "deleting or overwriting",
+      "network": "sending things over the network"
+    },
+    "lines": {
+      "go": "Passed by review: {reason}",
+      "ask": "Review asks you: {reason}",
+      "refuse": "Review turned it down: {reason}"
+    }
+  },
+  "steps": {
+    "folders": {
+      "downloads": "Downloads",
+      "documents": "Documents",
+      "desktop": "Desktop",
+      "pictures": "Pictures",
+      "music": "Music",
+      "videos": "Videos"
+    },
+    "scratch": "scratch folder",
+    "quote": "“{text}”",
+    "allFiles": "all {ext} files",
+    "theFiles": "the files",
+    "listSep": ", ",
+    "partSep": ", ",
+    "lineSep": "; ",
+    "andMore_one": "{items} and {count} more",
+    "andMore_other": "{items} and {count} more",
+    "acts": {
+      "list": {
+        "ing": "Listing the files in {places}",
+        "ed": "Listed the files in {places}"
+      },
+      "look": {
+        "ing": "Looking at {places}",
+        "ed": "Looked at {places}"
+      },
+      "read": {
+        "ing": "Reading {places}",
+        "ed": "Read {places}"
+      },
+      "search": {
+        "ing": "Searching the text of {places}",
+        "ed": "Searched the text of {places}"
+      },
+      "disk": {
+        "ing": "Checking the disk space",
+        "ed": "Checked the disk space"
+      },
+      "info": {
+        "ing": "Looking up this computer's facts",
+        "ed": "Looked up this computer's facts"
+      },
+      "apps": {
+        "ing": "Looking at the programs",
+        "ed": "Looked at the programs"
+      },
+      "mkdir": {
+        "ing": "Making the folder {places}",
+        "ed": "Made the folder {places}"
+      },
+      "newfile": {
+        "ing": "Making the file {places}",
+        "ed": "Made the file {places}"
+      },
+      "copy": {
+        "ing": "Copying {places} to {dest}",
+        "ed": "Copied {places} to {dest}"
+      },
+      "move": {
+        "ing": "Moving {places} to {dest}",
+        "ed": "Moved {places} to {dest}"
+      },
+      "rename": {
+        "ing": "Renaming {places} to {dest}",
+        "ed": "Renamed {places} to {dest}"
+      },
+      "delete": {
+        "ing": "Moving {places} to the Recycle Bin",
+        "ed": "Moved {places} to the Recycle Bin"
+      },
+      "empty": {
+        "ing": "Emptying {places}",
+        "ed": "Emptied {places}"
+      },
+      "write": {
+        "ing": "Writing {places}",
+        "ed": "Wrote {places}"
+      },
+      "append": {
+        "ing": "Adding to the end of {places}",
+        "ed": "Added to the end of {places}"
+      },
+      "attr": {
+        "ing": "Changing the properties of {places}",
+        "ed": "Changed the properties of {places}"
+      },
+      "zip": {
+        "ing": "Zipping {places} into {dest}",
+        "ed": "Zipped {places} into {dest}"
+      },
+      "unzip": {
+        "ing": "Unzipping {places} into {dest}",
+        "ed": "Unzipped {places} into {dest}"
+      },
+      "open": {
+        "ing": "Opening {places}",
+        "ed": "Opened {places}"
+      },
+      "net": {
+        "ing": "Reaching {name}",
+        "ed": "Reached {name}"
+      },
+      "browse": {
+        "ing": "Opening {name} in the browser",
+        "ed": "Opened {name} in the browser"
+      },
+      "install": {
+        "ing": "Installing or removing software",
+        "ed": "Installed or removed software"
+      },
+      "program": {
+        "ing": "Running {name}",
+        "ed": "Ran {name}"
+      },
+      "inline": {
+        "ing": "Running code written in the command",
+        "ed": "Ran code written in the command"
+      },
+      "script": {
+        "ing": "Running the script {name}",
+        "ed": "Ran the script {name}"
+      },
+      "written": {
+        "ing": "Running the script {name} written in this task",
+        "ed": "Ran the script {name} written in this task"
+      },
+      "code": {
+        "ing": "Its code reaching {name}",
+        "ed": "Its code reached {name}"
+      },
+      "env": {
+        "ing": "Setting the environment variable {name}",
+        "ed": "Set the environment variable {name}"
+      },
+      "stop": {
+        "ing": "Closing a program",
+        "ed": "Closed a program"
+      },
+      "clipboard": {
+        "ing": "Reading the clipboard",
+        "ed": "Read the clipboard"
+      },
+      "setting": {
+        "ing": "Changing a Windows setting",
+        "ed": "Changed a Windows setting"
+      },
+      "share": {
+        "ing": "Reaching the network share {name}",
+        "ed": "Reached the network share {name}"
+      }
+    },
+    "computedAddress": "an address worked out only as it runs",
+    "network": "the network",
+    "doing": "{what}",
+    "then": "{first}, then {next}",
+    "thenCase": "lower",
+    "thenMore": "{what} and more",
+    "running": "Running a command",
+    "ran": "Ran a command",
+    "unknown": "Run a command whose effect cannot be told first",
+    "unreadable": {
+      "ing": "Doing something that cannot be read first",
+      "ed": "Did something that could not be read first"
+    },
+    "bytes_one": "{count} byte",
+    "bytes_other": "{count} bytes",
+    "units": {
+      "decimal": ".",
+      "kb": "{n} KB",
+      "mb": "{n} MB",
+      "gb": "{n} GB"
+    },
+    "card": {
+      "namesMore": "{names} and more",
+      "binMany_one": "Move {items} items to the Recycle Bin ({count} file, {size}): {names}",
+      "binMany_other": "Move {items} items to the Recycle Bin ({count} files, {size}): {names}",
+      "binManyLeast_one": "Move {items} items to the Recycle Bin (at least {count} file, {size}): {names}",
+      "binManyLeast_other": "Move {items} items to the Recycle Bin (at least {count} files, {size}): {names}",
+      "binEmptyFolder": "Move the empty folder {name} to the Recycle Bin",
+      "binFolder_one": "Move the folder {name} to the Recycle Bin with the {count} file in it ({size}): {names}",
+      "binFolder_other": "Move the folder {name} to the Recycle Bin with the {count} files in it ({size}): {names}",
+      "binFolderLeast_one": "Move the folder {name} to the Recycle Bin with at least {count} file in it (at least {size}): {names}",
+      "binFolderLeast_other": "Move the folder {name} to the Recycle Bin with at least {count} files in it (at least {size}): {names}",
+      "binItem": "Move {name} to the Recycle Bin ({size})",
+      "links_one": "It holds {count} link; only the link itself is removed",
+      "links_other": "It holds {count} links; only the links themselves are removed",
+      "filtered": "Only the items its filter passes are removed",
+      "replaces": "Replace files that are there: {names}",
+      "binUnlisted": "Move {places} to the Recycle Bin (which files could not be listed first)",
+      "replacesOne": "Replace a file that is there: {places}",
+      "clipboard": "Read what is on the clipboard",
+      "outsideWrite": "Write to a place outside the folders you allowed: {where}",
+      "outsideRead": "Read a place outside the folders you allowed: {where}",
+      "moveOut": "Move files out of the folder you allowed, to {name}",
+      "browse": "Open {host} in your browser",
+      "codeNet": "The code reaches the network ({host}); it runs online only with your yes",
+      "sends": "Send data over the network to {host}",
+      "fetches": "Use the network to fetch from {host}; none of your files are sent",
+      "savedAs": "{line}, saved as {places}",
+      "install": "Install or remove software: {name}",
+      "runsLater": "Write where it runs or is loaded later by itself: {places}",
+      "system": "Change the system: {name}",
+      "pointsTo": "It points to: {aims}",
+      "newRunnable": "Make a file that runs when opened: {name}",
+      "inline": "Run the code written in the command: {name}",
+      "projectFile": "Write a file the project's tools run: {name}",
+      "written": "Run a script written in this task: {name}",
+      "env": "Set an environment variable that makes programs run the code it names: {name}",
+      "stop": "Close a running program: {name}",
+      "script": "Run the script {name} (what it does cannot be read first)",
+      "program": "Run the program {name} (what it does cannot be read first)",
+      "setting": "Change a Windows setting: {name}",
+      "unresolved": "Which files it works on is decided only as it runs, so it cannot be known first",
+      "pieces": "The code builds what it reads or runs from pieces, so it cannot be seen first",
+      "readOutside": "This chat has read a page, a message or an outside file, and this step may follow what it said",
+      "gitCode": "Change a Git setting that runs a program: {name}",
+      "started": "The code starts a program it names only as it runs",
+      "unparsed": "The code does not parse, so what it does cannot be read first",
+      "fromOutside": "This command's text comes from a page, message or file read in this task, not from your messages",
+      "unknown": "Mibo cannot tell beforehand all that this command will do. You can ask Mibo for a way whose effect is clear.",
+      "undoFilesOnly": "Undo puts back files only, not this command's other effects"
+    },
+    "refused": {
+      "elevate": "it needs administrator rights",
+      "system": "it changes the system or its security",
+      "secrets": "it reaches passwords, keys, browser profiles or other programs' private data",
+      "app": "it touches Mibo's own settings and model key",
+      "hidden": "it hides what it really does",
+      "shutdown": "it shuts down, restarts or signs out",
+      "downloaded": "it runs a program or script downloaded from the web"
+    },
+    "refusedPart": {
+      "elevate": "Run as administrator",
+      "system": "Change the system or its security",
+      "secrets": "Read private data",
+      "app": "Reach Mibo's own settings and model key",
+      "hidden": "Run a command that hides what it does",
+      "shutdown": "Shut down, restart or sign out",
+      "downloaded": "Run a program or script downloaded from the web"
+    },
+    "refusedSentence": "This is never done: {why}.",
+    "refusedJoin": "; ",
+    "refusedOutside": "it is outside what is allowed",
+    "file": {
+      "here": "the folder",
+      "read": {
+        "ing": "Reading {name}",
+        "ed": "Read {name}"
+      },
+      "list": {
+        "ing": "Listing the files in {name}",
+        "ed": "Listed the files in {name}"
+      },
+      "search": {
+        "ing": "Searching {name} for {text}",
+        "ed": "Searched {name} for {text}"
+      },
+      "write": {
+        "ing": "Writing {name}",
+        "ed": "Wrote {name}"
+      },
+      "make": {
+        "ing": "Making {name}",
+        "ed": "Made {name}"
+      },
+      "edit": {
+        "ing": "Changing {name}",
+        "ed": "Changed {name}"
+      },
+      "open": {
+        "ing": "Opening {name}",
+        "ed": "Opened {name}"
+      },
+      "move": {
+        "ing_one": "Moving {count} item",
+        "ing_other": "Moving {count} items",
+        "ed_one": "Moved {count} item",
+        "ed_other": "Moved {count} items"
+      },
+      "copy": {
+        "ing_one": "Copying {count} item",
+        "ing_other": "Copying {count} items",
+        "ed_one": "Copied {count} item",
+        "ed_other": "Copied {count} items"
+      },
+      "delete": {
+        "ing_one": "Moving {count} item to the Recycle Bin",
+        "ing_other": "Moving {count} items to the Recycle Bin",
+        "ed_one": "Moved {count} item to the Recycle Bin",
+        "ed_other": "Moved {count} items to the Recycle Bin"
+      },
+      "other": {
+        "ing": "Working on files",
+        "ed": "Worked on files"
+      }
+    },
+    "renamed": "Renamed {old} to {new}",
+    "movedTo_one": "Moved {count} item to {places}",
+    "movedTo_other": "Moved {count} items to {places}",
+    "copiedTo_one": "Copied {count} item to {places}",
+    "copiedTo_other": "Copied {count} items to {places}",
+    "folderCard": {
+      "turnOn": "Let Mibo work on this computer with commands and file tools?",
+      "write": "Let Mibo create and sort files in {name}?",
+      "read": "Let Mibo read the files in {name}?",
+      "note": "Deleting files, paying and changing an account are still confirmed separately. You can change this in {settings} › {page}.",
+      "mode": "This also sets “{setting}” to “{value}”."
+    },
+    "readOnly": "Read only: nothing was changed",
+    "cardEdit": "Change the text of {name}",
+    "cardReplace": "Replace {name} with new text",
+    "cardBin": "Move {name} to the Recycle Bin",
+    "cardBinMany_one": "Move {count} item to the Recycle Bin",
+    "cardBinMany_other": "Move {count} items to the Recycle Bin",
+    "cardDeleteOne": "Delete {name} for good?",
+    "cardDeleteMany_one": "Delete this {count} item for good?",
+    "cardDeleteMany_other": "Delete these {count} items for good?",
+    "moreNotShown_one": "{count} more not shown",
+    "moreNotShown_other": "{count} more not shown",
+    "deleteOutcome": "{moved} moved to the Recycle Bin, {gone} deleted for good, {left} left",
+    "never": {
+      "admin": "Anything run as administrator",
+      "security": "Changes to security, the firewall, antivirus or the script policy",
+      "system": "Changes to services, scheduled tasks, startup entries, the registry, boot or disk settings",
+      "secrets": "Reading saved passwords, browser profiles, key files, other programs' data, or Mibo's own model key and permissions",
+      "hidden": "Hidden or encoded commands, and downloading something to run it",
+      "power": "Shutting down, restarting or signing out"
+    }
+  },
+  "memory": {
+    "forgottenMark": "(forgotten)"
+  },
+  "browser": {
+    "steps": {
+      "wait": "Waiting for you: {act}",
+      "yes": "You confirmed: {act}",
+      "no": "You said no: {act}",
+      "none": "No answer came: {act}",
+      "unfinished": "Stopped at this step"
+    },
+    "acts": {
+      "outward": "Press “{button}”",
+      "outwardTo": "Press “{button}”",
+      "order": "Place the order",
+      "orderTo": "Order {to}",
+      "delete": "Delete",
+      "deleteTo": "Delete {to}",
+      "account": "Change account settings",
+      "accountTo": "Change {to}",
+      "grant": "Grant access or hand over private details",
+      "grantTo": "Grant {to} access",
+      "bind": "Sign or submit a formal application",
+      "bindTo": "Sign or submit: {to}",
+      "submit": "Submit the form",
+      "submitTo": "Submit “{to}”",
+      "upload": "Give the page a file",
+      "uploadTo": "Upload “{to}”",
+      "download": "Download a file",
+      "downloadTo": "Download “{to}”",
+      "dialog": "Answer the page",
+      "dialogTo": "Answer the page",
+      "leave": "Go to another site",
+      "leaveTo": "Go to {to}",
+      "press": "Press “{button}”",
+      "pressTo": "Press “{button}”",
+      "withAmount": "{act} ({amount})"
+    },
+    "field": "{name}: {value}",
+    "quoted": " “{text}”"
   }
 }

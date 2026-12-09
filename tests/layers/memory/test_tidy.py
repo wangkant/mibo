@@ -113,12 +113,12 @@ async def test_the_days_tidy_merges_what_says_one_thing_and_ends_what_a_later_fa
 async def test_a_merge_may_reword_and_say_no_in_one_clause_while_each_fact_is_still_said(tmp_path):
     agent = _character(tmp_path)
     _keep(agent, "people", "养了一只橘猫叫年糕", 50)  # copy: voice
-    _keep(agent, "people", "家里的猫年糕是橘猫，三岁了", 9)  # copy: voice
+    _keep(agent, "people", "橘猫年糕三岁了", 9)  # copy: voice
     _keep(agent, "life", "每天早上七点起床", 45)  # copy: voice
-    _keep(agent, "life", "七点钟就醒，不用闹钟", 5)  # copy: voice
+    _keep(agent, "life", "七点起床不用闹钟", 5)  # copy: voice
     _model(agent, lambda ids: {"ops": [
-        {"op": "merge", "ids": [ids["养了一只橘猫叫年糕"], ids["家里的猫年糕是橘猫，三岁了"]], "text": "养了一只橘猫叫年糕，三岁了"},
-        {"op": "merge", "ids": [ids["每天早上七点起床"], ids["七点钟就醒，不用闹钟"]], "text": "每天早上七点起床，不用闹钟"}]})
+        {"op": "merge", "ids": [ids["养了一只橘猫叫年糕"], ids["橘猫年糕三岁了"]], "text": "养了一只橘猫叫年糕，三岁了"},
+        {"op": "merge", "ids": [ids["每天早上七点起床"], ids["七点起床不用闹钟"]], "text": "每天早上七点起床，不用闹钟"}]})
     await _tidy(agent)
     assert _front(agent) == sorted(["养了一只橘猫叫年糕，三岁了", "每天早上七点起床，不用闹钟"])
 
@@ -316,13 +316,13 @@ async def test_past_what_one_request_holds_the_tidy_reads_what_was_said_since_be
     # Said long ago and moved to the background for room, and said of again since.
     cat = _keep(agent, "people", "养了一只橘猫叫年糕", 60)  # copy: voice
     cat.update(status=person.BACKGROUND, moved=time.time() - 30 * DAY)
-    _keep(agent, "people", "家里的猫年糕三岁了", 1)  # copy: voice
+    _keep(agent, "people", "橘猫年糕三岁了", 1)  # copy: voice
     store.data["fold"]["tidied"] = time.time() - 10 * DAY
     monkeypatch.setattr(consolidate, "PERSON_ALL_FACTS", 25)
     asked = _model(agent, lambda ids: {"ops": [
-        {"op": "merge", "ids": [ids["养了一只橘猫叫年糕"], ids["家里的猫年糕三岁了"]], "text": "养了一只橘猫叫年糕，三岁了"}]})  # copy: voice
+        {"op": "merge", "ids": [ids["养了一只橘猫叫年糕"], ids["橘猫年糕三岁了"]], "text": "养了一只橘猫叫年糕，三岁了"}]})  # copy: voice
     assert await _tidy(agent) == "tidy"
-    assert [f["text"] for f in asked[0]["payload"]["facts"]] == ["养了一只橘猫叫年糕", "家里的猫年糕三岁了"]  # copy: voice
+    assert [f["text"] for f in asked[0]["payload"]["facts"]] == ["养了一只橘猫叫年糕", "橘猫年糕三岁了"]  # copy: voice
     # One of them was front: the fact they become is, said as many times as the two were.
     merged = next(f for f in store.held() if f["text"] == "养了一只橘猫叫年糕，三岁了")  # copy: voice
     assert merged["status"] == "active" and person.times(merged) == 2 and cat["why"] == person.MERGED

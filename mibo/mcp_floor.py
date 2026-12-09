@@ -25,8 +25,11 @@ def group_of(tool: dict) -> str:
 
 
 def asks_each_time(tool: dict) -> bool:
-    """A tool that may never be always allowed: its provider marks it destructive, or what it does is a floor kind."""
-    return tool["hints"].get("destructiveHint") is True or bool(tool.get("hard"))
+    """A tool that may never be always allowed: its provider marks it destructive or as needing the person on every
+    call (mcp_tools.clean_tool), or what it does is a floor kind."""
+    hints = tool["hints"]
+    return hints.get("destructiveHint") is True or hints.get("requiresUserInteraction") is True \
+        or bool(tool.get("hard"))
 
 
 # The words are the app's one floor vocabulary (web/gate.py), read in every word of the tool's name, then, for a name

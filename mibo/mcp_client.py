@@ -4,24 +4,27 @@ The SDK speaks the protocol: stdio (a child process, in a Windows job object or
 its own process group, no console window) and Streamable HTTP, the handshake of
 every protocol version, paging, and the server's own requests: elicitation (a
 form for the person to fill, or a page for them to open) goes to the caller's
-`elicit`, which shows it on the card; sampling and roots are not declared and
-are refused. What is ours: the program's cleaned environment, its folder and
-its stderr kept for the person, one task that holds the session open until it
-is closed or the server goes away, and failures named by a short code the page
-turns into words.
+`elicit`, which shows it on the card; sampling and roots (both deprecated in MCP
+2026-07-28) are not declared and are refused. What is ours: the program's
+cleaned environment, its folder and its stderr kept for the person, one task
+that holds the session open until it is closed or the server goes away, and
+failures named by a short code the page turns into words.
 
 Everything a server sends is third-party material: text is passed on, pictures
-shrunk for a model that takes them, and other content is named.
+shrunk for a model that takes them, structured content that fails the tool's
+outputSchema held back, and other content is named.
 
 A remote server that asks for a sign-in gets the SDK's own OAuth client
-(OAuthClientProvider: metadata discovery, dynamic registration, PKCE, refresh),
-its tokens and registration kept in the system's credential store (KeptTokens).
+(OAuthClientProvider: metadata discovery, Mibo's Client ID Metadata Document or
+else dynamic registration, PKCE, refresh), its tokens and registration kept in
+the system's credential store (KeptTokens).
 """
 from __future__ import annotations
 
 import asyncio
 import base64
 import contextlib
+import functools
 import io
 import json
 import logging
@@ -47,6 +50,13 @@ INSTRUCTIONS_CHARS = 600
 PICTURES = 3
 PICTURE_SIDE = 1280
 PICTURE_BYTES = 20_000_000
+#: How a structured result that fails the tool's outputSchema is named to the model ("not shown: ... content").
+OFF_SCHEMA = "outputSchema-failing structured"
+#: Mibo's OAuth Client ID Metadata Document, packaging/oauth/mibo-client.json published here [own choice of host].
+#: MCP 2026-07-28 client registration: use it where the authorization server says client_id_metadata_document_supported,
+#: else Dynamic Client Registration (deprecated, kept until a revision on or after 2027-07-28). The SDK does exactly
+#: that (mcp 2.3.0: client/auth/utils.py:372-395, client/auth/oauth2.py:744-782).
+CLIENT_METADATA_URL = "https://charune.com/mibo/oauth-client.json"
 
 # What a server program may inherit besides the SDK's own short list: proxies and
 # certificates, and the settings of the runtimes servers are started with.
@@ -169,9 +179,9 @@ def picture(data: str) -> str:
     return f"data:image/{'png' if clear else 'jpeg'};base64,{base64.b64encode(out.getvalue()).decode()}"
 
 
-def result_of(raw: dict) -> ToolResult:
+def result_of(raw: dict, off_schema: bool = False) -> ToolResult:
     """A tools/call result: its text, and up to PICTURES of its pictures shrunk for a model that takes them;
-    anything else is named, not passed on."""
+    anything else is named, not passed on, as is structured content that failed the tool's outputSchema."""
     texts, pictures, left_out = [], [], []
     for item in raw.get("content") or ():
         kind = item.get("type") if isinstance(item, dict) else None
@@ -189,7 +199,10 @@ def result_of(raw: dict) -> ToolResult:
         else:
             left_out.append(str(kind or "unknown")[:32])
     structured = raw.get("structuredContent")
-    if not texts and structured is not None:
+    if structured is not None and off_schema:
+        # MCP 2026-07-28 tools: "Validate tool results before passing to LLM". First, so the line's cap keeps it.
+        left_out.insert(0, OFF_SCHEMA)
+    elif not texts and structured is not None:
         # The spec asks servers to send it as text as well; some do not.
         texts.append(json.dumps(structured, ensure_ascii=False))
     return ToolResult("\n".join(texts), bool(raw.get("isError")), left_out, pictures)
@@ -259,6 +272,8 @@ class Connection:
         #: Seconds of the call under way spent waiting for the person, which its time limit does not count.
         self.waited = 0.0
         self.asking = False
+        #: Whether the result of the call under way failed the check against the tool's outputSchema.
+        self.off_schema = False
         self.closed = asyncio.Event()
         self.changed = asyncio.Event()
         self.client = None
@@ -336,6 +351,16 @@ class Connection:
             self.waited += time.monotonic() - began
         return types.ElicitResult(**answer)
 
+    async def _check(self, check, name: str, result) -> None:
+        """The SDK's check of a result against the tool's outputSchema (MCP 2026-07-28 tools: "Clients SHOULD
+        validate structured results against this schema"). It raises RuntimeError on a failure, which would lose
+        the result of a tool that did run (mcp 2.3.0 client/session.py:1118-1154): noted for result_of instead."""
+        try:
+            await check(name, result)
+        except RuntimeError as e:
+            self.off_schema = True
+            logger.debug("[Tools] the result of %s fails its outputSchema: %s", name, str(e)[:300])
+
     async def _hold(self, ready: asyncio.Future) -> None:
         from mcp import Client
         from mcp_types import Implementation
@@ -346,6 +371,8 @@ class Connection:
                                 elicitation_callback=self._on_elicit if self.elicit else None,
                                 client_info=Implementation(name="Mibo", version=__version__))
                 await stack.enter_async_context(client)
+                client.session.validate_tool_result = functools.partial(self._check,
+                                                                        client.session.validate_tool_result)
                 self.client = client
                 self.instructions = str(client.instructions or "")[:INSTRUCTIONS_CHARS]
                 self.server_name = str(getattr(client.server_info, "name", "") or "")[:80]
@@ -429,7 +456,7 @@ class Connection:
 
     async def call_tool(self, name: str, arguments: dict, timeout: float) -> ToolResult:
         """One call, given `timeout` seconds besides the time the person spends on what the server asks them."""
-        self.waited = 0.0
+        self.waited, self.off_schema = 0.0, False
         call = asyncio.ensure_future(self._client().call_tool(name, arguments))
         began = time.monotonic()
         try:
@@ -450,7 +477,8 @@ class Connection:
         finally:
             call.cancel()
         # Pictures are shrunk off the loop.
-        return await asyncio.to_thread(result_of, raw.model_dump(by_alias=True, mode="json", exclude_none=True))
+        return await asyncio.to_thread(result_of, raw.model_dump(by_alias=True, mode="json", exclude_none=True),
+                                       self.off_schema)
 
     def _client(self):
         if self.client is None:
@@ -532,9 +560,11 @@ def oauth_client(url: str, storage: KeptTokens, redirect_handler=None, callback_
 
     # Kept tokens always come with the registration they were made for.
     redirect = storage.redirect or storage.read()["client"]["redirect_uris"][0]
+    # What dynamic registration sends; packaging/oauth/mibo-client.json says the same.
     metadata = OAuthClientMetadata(client_name="Mibo", redirect_uris=[redirect],
                                    grant_types=["authorization_code", "refresh_token"], response_types=["code"])
-    return Provider(url, metadata, storage, redirect_handler=redirect_handler, callback_handler=callback_handler)
+    return Provider(url, metadata, storage, redirect_handler=redirect_handler, callback_handler=callback_handler,
+                    client_metadata_url=CLIENT_METADATA_URL)
 
 
 async def revoke(record: dict) -> bool:

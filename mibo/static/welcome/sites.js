@@ -1,8 +1,8 @@
-// Settings › 连接: the sites signed in to in Mibo's own browser, one way for every site, mail too
+// Settings › Connections: the sites signed in to in Mibo's own browser, one way for every site, mail too
 // (panels/signins.py). On top, the general switches every signed-in site follows unless it has a choice of its
 // own. The rows are the sites signed in to and those signed out with a saved password: each is the site's icon and
-// name, when it was last used, its state and whether a password is saved, and 退出登录 or 登录; the row opens the
-// site's own choices. The first time a site is signed in, one line says what can now be asked there. 登录网站 opens
+// name, when it was last used, its state and whether a password is saved, and Sign out or Sign in; the row opens the
+// site's own choices. The first time a site is signed in, one line says what can now be asked there. Sign in to a site opens
 // a picker of the well-known sites and a field for any other address; the row comes once the person has signed in,
 // in the pane, however long it took. Below, how many other sites keep cookies here and the two ways to clear all.
 // The app never reads a cookie or a password; setup/connect.js mounts this inside its own root, with its kit.
@@ -161,7 +161,7 @@
     node.append(main, action);
     return node;
   }
-  // 登录: the site's sign-in comes up in the pane; the list is asked again until the wait there ends.
+  // Sign in: the site's sign-in comes up in the pane; the list is asked again until the wait there ends.
   async function signIn(what, node) {
     const answer = await busy(node, () => call("signins", { op: "signin", ...what }));
     if (!answer) return false;
@@ -224,7 +224,7 @@
     kept.append(row, el("p", "sites-faint", t.passwordsNote));
   }
 
-  // A panel in the look every place in 连接 opens: a head with a badge, a title and ×, a body, a foot.
+  // A panel in the look every place in Connections opens: a head with a badge, a title and ×, a body, a foot.
   function panel(cls, onClose) {
     const dialog = el("dialog", `places-root places-sheet ${cls}`);
     dialog.lang = document.documentElement.lang;
@@ -250,7 +250,7 @@
     return { dialog, badge, title, body, foot };
   }
 
-  // ---- 登录网站: the well-known sites by their own marks, mail after, and any other address
+  // ---- Sign in to a site: the well-known sites by their own marks, mail after, and any other address
   const picker = {
     open() {
       if (!this.dialog) Object.assign(this, panel("sites-picker", () => this.close()));
@@ -383,7 +383,7 @@
         }, more));
       }
       nodes.push(group);
-      // What the person chose 始终允许 for on this site, each taken back here.
+      // What the person chose Always allow for on this site, each taken back here.
       if (row.allowed.length) {
         const allowed = el("div", "sites-choices");
         allowed.append(el("p", "sites-choices-title", t.allowedTitle));

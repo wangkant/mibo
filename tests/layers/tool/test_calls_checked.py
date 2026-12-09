@@ -9,7 +9,6 @@ from types import SimpleNamespace
 from harness.model import call, fail, say
 
 from mibo import catalog, findtool, loop, mcp_offer, memtool, search, surface
-from mibo.sources import live
 
 
 def test_a_memory_change_with_no_words_asks_nothing_and_ends_nothing(app, turn):
@@ -44,24 +43,19 @@ def test_a_type_step_with_no_text_is_an_argument_error_before_the_page_is_reache
 
 
 def test_with_web_search_off_no_search_runs_up_front_by_use_tool_or_before_the_first_request(app, turn, monkeypatch):
-    searched, listed = [], []
+    searched = []
 
     async def rows(query, count):
         searched.append(query)
         return []
-
-    async def hot(agent, wanted, lang, home):
-        listed.append(wanted.page)
-        return "1. a hot topic"
     monkeypatch.setattr(app.workspace.character.agent, "_search_rows", rows)
-    monkeypatch.setattr(live, "rows", hot)
     done = turn("微博热搜有什么", call("web_search", query="weibo hot"),  # copy: voice
                 call(mcp_offer.USE, tool="web_search", arguments={"query": "weibo hot"}),
                 call(search.FIND_ON_SITE, site="weibo.com", query="hot"), say("没有查。"),  # copy: voice
                 choices=["search_off"])
     off = [done.result_of(c["id"]) for c in done.calls()]
     assert off == [loop.OFF.format(name=name) for name in ("web_search", "web_search", search.FIND_ON_SITE)]
-    assert searched == [] and listed == []
+    assert searched == []
     # The list sent is the same as on any message: the choice does not change the cached head.
     assert "web_search" in [t["function"]["name"] for t in done.asked()[0]["tools"]]
 

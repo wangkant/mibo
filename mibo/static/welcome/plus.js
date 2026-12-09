@@ -2,7 +2,7 @@
 // The composer's "+": a menu, opening upward, of what can go with a message (pictures and files, a
 // screenshot, the page open in the app's browser or one read there lately, the clipboard), what the
 // character may do for this message (search the web, operate the browser, operate the computer), and
-// what to ask of it now (a find, a subject to look up on a walk now, what it remembers, a 无痕对话). An entry shows only
+// what to ask of it now (a find, a subject to look up on a walk now, what it remembers, a temporary chat). An entry shows only
 // when it can work (GET /api/compose, panels/compose.py). What is chosen for the message rides as a chip
 // beside the "+", sent with it; the chat (chat.js) makes one of these per chat view.
 window.paPlus = (() => {
@@ -27,7 +27,7 @@ window.paPlus = (() => {
     right: '<path d="m9 18 6-6-6-6"/>',
     left: '<path d="m15 18-6-6 6-6"/>',
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
-    // A ghost: the 无痕对话.
+    // A ghost: the temporary chat.
     ghost: '<path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/>',
   };
   // What each choice for a message is called on its chip, and its icon.

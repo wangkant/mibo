@@ -1,14 +1,14 @@
-"""The runtime panel: keep running behind the window, the app window's bar, whether a new release is out, and
-the update to it (updates.py)."""
+"""The runtime panel: keep running behind the window, the app window's bar, whether a new release is out, the
+update to it (updates.py), and the licences of what this copy carries (notices.py)."""
 from __future__ import annotations
 
 import asyncio
 from pathlib import Path
 
 from fastapi import Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
-from .. import __version__, updates, usage
+from .. import __version__, notices, updates, usage
 from ..window import ACTIONS
 
 # Error codes this panel raises as ValueError, which the page may show.
@@ -54,6 +54,11 @@ def mount(app, workspace, body) -> None:
     @app.get("/api/runtime")
     async def runtime():
         return await asyncio.to_thread(summary)
+
+    # Settings › About: the licences of the software this copy carries, as text (notices.py).
+    @app.get("/api/runtime/notices")
+    async def third_party():
+        return PlainTextResponse(await asyncio.to_thread(notices.carried))
 
     @app.post("/api/runtime/background")
     async def background(request: Request):

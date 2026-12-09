@@ -172,7 +172,7 @@ def test_a_reply_typed_and_pressed_is_one_question_and_goes_on_yes(creator_page)
         return pressed
     pressed = creator_page.run(go())
     assert pressed["status"] == "ok"
-    assert len(errand.cards) == 1 and errand.cards[0]["text"] == f"回复阿杰：{REPLY}"
+    assert len(errand.cards) == 1 and errand.cards[0]["text"] == f"回复阿杰: {REPLY}"
     assert [json.loads(body)["text"] for body in posted("/api/reply")] == [REPLY]
 
 
@@ -303,6 +303,7 @@ def test_a_question_whose_time_runs_out_stays_answerable_and_its_answer_is_kept(
     run = Operating(SimpleNamespace(pane=pane, attended=lambda: True, show=lambda: None), tmp_path,
                     SimpleNamespace(home=tmp_path / "home", question_said=lambda conversation, entry: None,
                                     answer_said=lambda ident, state, line="": None))
+    run.lang = "zh"  # as the service's act call gives the interface language
     card = {"id": "c1", "kind": "outward", "site": "127.0.0.1", "to": "阿杰", "text": REPLY, "button": "回复",
             "skippable": True, "act": ("card", "outward", "127.0.0.1", "回复", REPLY, "阿杰")}
     assert asyncio.run(run.ask(card, 1)) == {"waiting": act_of(card, "zh")}

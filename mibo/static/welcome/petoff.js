@@ -1,5 +1,5 @@
 "use strict";
-// ---- 显示桌宠 off (petoff.py): no figure and nothing it does by itself. Its window waits at the screen's
+// ---- Show the desktop pet off (petoff.py): no figure and nothing it does by itself. Its window waits at the screen's
 // corner, takes the pointer over a card alone, and a find asked for from the tray still comes as its card
 // there; what it would say goes to the chat only (petbring.js bringRemark).
 (() => {

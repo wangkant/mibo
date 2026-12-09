@@ -488,6 +488,14 @@
       "model_bad_picture": "Una imagen del modelo no se pudo leer o supera los 4096 píxeles por lado."
     }
   },
+  "names": {
+    "default": "Nova",
+    "characters": {
+      "chatgpt": "Dragona Blanca",
+      "deepseek": "Pez Gordo",
+      "claude": "Señorita"
+    }
+  },
   "chat": {
     "someone": "su personaje",
     "placeholder": "Responder a {name}…",
@@ -1986,6 +1994,243 @@
     "listSep": ", ",
     "importGo_one": "Importar la selección ({count})"
   },
+  "setup_tools": {
+    "hint": "Los conectores (servidores MCP) dan al personaje más herramientas, por ejemplo para consultar mapas, leer documentos o gestionar tareas. De forma predeterminada, cada llamada se confirma primero en una tarjeta del chat; lo que devuelve una herramienta se trata solo como material y nunca como una instrucción suya.",
+    "views": "Vistas de conectores",
+    "installedTab": "Instalados",
+    "marketTab": "Mercado",
+    "count_one": "{count} conector",
+    "count_other": "{count} conectores",
+    "addTitle": "Pegar una configuración",
+    "addText": "Para un servidor que no está en el mercado: pegue su configuración mcpServers (JSON), su dirección o el comando que lo inicia, o elija su archivo.",
+    "add": "Añadir",
+    "pickFile": "Elegir un archivo",
+    "adding": "Añadiendo",
+    "added": "Añadido.",
+    "addedNames": "Añadidos: {names}",
+    "secretNote": "Los valores de las variables de entorno y de los encabezados se guardan en el almacén de credenciales del sistema, no en un archivo; no se vuelven a mostrar ni se envían al modelo.",
+    "listTitle": "Sus conectores",
+    "none": "Todavía no hay conectores. Elija uno en el Mercado o impórtelos desde otras aplicaciones.",
+    "bad": "Estas entradas de mcp.json no se pudieron leer y se omitieron: {names}",
+    "elevated": "Mibo se está ejecutando como administrador, por lo que no inicia ningún programa en este equipo. Vuelva a abrir Mibo sin permisos de administrador.",
+    "enable": "Usar {name}",
+    "remove": "Quitar {name}",
+    "removeAsk": "¿Quitar el conector «{name}»?",
+    "removeText": "Se detiene y se eliminan su configuración, sus valores guardados y los ajustes de sus herramientas.",
+    "removeOk": "Quitar",
+    "version": "Versión {v}",
+    "unpinned": "Versión sin fijar",
+    "updateReady": "Versión {v} disponible",
+    "update": "Actualizar",
+    "updating": "Actualizando",
+    "updateAll": "Actualizar todos ({count})",
+    "updated": "Actualizado. La nueva versión pide confirmación antes de iniciarse por primera vez.",
+    "pill": {
+      "connected": "Conectado",
+      "starting": "Iniciando",
+      "waiting": "Requiere su confirmación",
+      "declined": "No permitido",
+      "off": "Desactivado",
+      "failed": "Sin conexión",
+      "signin": "Requiere iniciar sesión",
+      "signing_in": "Iniciando sesión"
+    },
+    "state": {
+      "connected_one": "Conectado, con {count} herramienta.",
+      "connected_other": "Conectado, con {count} herramientas.",
+      "starting": "Iniciando…",
+      "waiting": "Aún no se ha iniciado. Un programa de este equipo solo se inicia por primera vez cuando usted permite este comando.",
+      "declined": "No permitió que este programa se iniciara.",
+      "off": "Desactivado: el personaje no usa sus herramientas.",
+      "signin": "Este servicio requiere iniciar sesión. «Iniciar sesión» abre la página de autorización del propio servicio en su navegador.",
+      "signing_in": "Complete la autorización en su navegador."
+    },
+    "signinEnd": {
+      "expired": "La sesión ha caducado. Vuelva a iniciar sesión.",
+      "denied": "El acceso no se aprobó en la página del servidor.",
+      "cancelled": "Se canceló el inicio de sesión.",
+      "timeout": "El inicio de sesión tardó más de diez minutos y ha caducado.",
+      "registration": "Este servidor no permite que las aplicaciones se registren por sí mismas, por lo que este inicio de sesión no puede funcionar. Si le proporciona un token de acceso, introdúzcalo como encabezado Authorization.",
+      "failed": "El servidor no completó el inicio de sesión."
+    },
+    "signin": "Iniciar sesión",
+    "signinOpen": "Si el navegador no se abrió, abra aquí la página de autorización",
+    "signinCancel": "Cancelar",
+    "signout": "Cerrar sesión",
+    "notRevoked": "Se cerró la sesión en este equipo, pero el servidor no confirmó que haya revocado el acceso. Si es necesario, revóquelo en la configuración de su cuenta en ese servicio.",
+    "cut": "Este servidor ofrece más herramientas que el límite de {n}; el resto no se cargó.",
+    "errors_state": {
+      "not_found": "No se encontró el programa «{what}». Instálelo o revise el comando.",
+      "exited": "El programa se detuvo.",
+      "refused": "No se pudo acceder a la dirección. Revísela y compruebe la red.",
+      "timeout": "El servidor no respondió a tiempo.",
+      "http": "El servidor respondió con un error. Revise la dirección y los encabezados.",
+      "protocol": "El programa no respondió como un servidor MCP. Compruebe que el comando inicie uno.",
+      "closed": "La conexión se cerró.",
+      "missing_value": "Faltan estos valores: {what}. Rellénelos abajo.",
+      "elevated": "Mibo se está ejecutando como administrador, por lo que no inicia ningún programa aquí. Vuelva a abrir Mibo sin permisos de administrador.",
+      "other": "No se pudo conectar."
+    },
+    "runtimeNeed": "Este comando necesita {title}, que este equipo no tiene. Mibo puede descargar {title} {version} (unos {size} MB, desde {source}) en su propia carpeta, que solo usan los servidores que Mibo inicia; los demás programas no se ven afectados.",
+    "runtimeGet": "Descargar {title}",
+    "runtimeGetting": "Descargando {title} (unos {size} MB)…",
+    "runtimeErrors": {
+      "runtime_fetch_failed": "La descarga no terminó. Compruebe la conexión de red e inténtelo de nuevo.",
+      "runtime_hash_mismatch": "La descarga no coincidía con la suma de comprobación publicada por su autor y se descartó. Inténtelo de nuevo más tarde.",
+      "runtime_write_failed": "No se pudo escribir en la carpeta de Mibo. Compruebe el espacio libre en disco e inténtelo de nuevo."
+    },
+    "retryIn": "Nuevo intento en {s} s.",
+    "retry": "Reintentar",
+    "output": "Salida del servidor",
+    "once": "Permitir",
+    "always": "Permitir siempre",
+    "no": "No permitir",
+    "allowAgain": "Permitir que se inicie",
+    "alwaysStart": "Este comando tiene permiso para iniciarse siempre.",
+    "folder": "Carpeta de trabajo: {path}",
+    "values": "Valores guardados",
+    "addressKey": "Clave en la dirección",
+    "valueSet": "Guardado",
+    "valueMissing": "Sin rellenar",
+    "valueSave": "Guardar",
+    "valuePlaceholder": "Nuevo valor",
+    "tools": "Herramientas ({n})",
+    "mode": {
+      "auto": "Revisión automática",
+      "always": "Permitir siempre",
+      "ask": "Preguntar cada vez",
+      "never": "Nunca"
+    },
+    "modeLabel": "Permiso para {name}",
+    "modeRead": "Se ejecuta sin preguntar",
+    "destructiveHint": "Su autor indica que puede eliminar o sobrescribir datos",
+    "hardHint": "Realiza pagos, elimina datos o cambia la seguridad o el acceso de una cuenta, por lo que pregunta cada vez",
+    "changed": "Modificada: vuelve a preguntar",
+    "groupRead": "Herramientas de solo lectura ({count})",
+    "groupReadText": "Las herramientas que su autor marca como de solo lectura, y no como capaces de eliminar datos, se ejecutan sin preguntar. Esa marca la escribe el autor; Mibo no puede comprobarla. Para bloquear una, establézcala en Nunca.",
+    "groupWrite": "Herramientas que escriben o eliminan ({count})",
+    "groupWriteText": "Las demás herramientas, que pueden crear, cambiar o eliminar datos. Las herramientas que su autor marca como capaces de eliminar datos preguntan cada vez.",
+    "logFold_zero": "Registro de llamadas",
+    "logFold_one": "Registro de llamadas ({count})",
+    "logFold_other": "Registro de llamadas ({count})",
+    "logNone": "Todavía no hay nada registrado.",
+    "logClear": "Borrar el registro",
+    "logClearAsk": "¿Borrar el registro de llamadas?",
+    "logClearText": "El registro se elimina y no se puede recuperar.",
+    "outcome": {
+      "done": "Completado",
+      "error": "La herramienta informó de un error",
+      "failed": "Error",
+      "declined": "Rechazado",
+      "unanswered": "Sin respuesta",
+      "never": "Bloqueado",
+      "changed": "La herramienta cambió; no se llamó",
+      "start_once": "Inicio permitido (esta vez)",
+      "start_always": "Inicio permitido (siempre)",
+      "start_no": "Inicio rechazado",
+      "refused": "Rechazado por la revisión",
+      "review_down": "Revisión no disponible: no se llamó"
+    },
+    "how": {
+      "always": "permitido siempre",
+      "once": "permitido esta vez",
+      "chat": "permitido en esta conversación",
+      "this_chat": "ya permitido en esta conversación",
+      "review": "aprobado por la revisión"
+    },
+    "importOpen": "Importar desde otras aplicaciones",
+    "importTitle": "Conectores de otras aplicaciones",
+    "importHelp": "Estos conectores están en las configuraciones de Claude, Cursor, VS Code y Cherry Studio de este equipo. Al importarlos se copian a Mibo y los originales no cambian; sus valores se guardan en el almacén de credenciales del sistema.",
+    "importLooking": "Buscando",
+    "importNone": "No se encontraron conectores en las configuraciones de Claude, Cursor, VS Code ni Cherry Studio.",
+    "importGo_zero": "Importar la selección",
+    "importGo_one": "Importar la selección ({count})",
+    "importGo_other": "Importar la selección ({count})",
+    "importing": "Importando",
+    "importClose": "Cerrar",
+    "importHave": "Ya añadido",
+    "importTaken": "Ya existe un conector con este nombre; recibirá otro nombre",
+    "importOff": "Desactivado en esa aplicación; seguirá desactivado",
+    "importValues_one": "{count} valor guardado",
+    "importValues_other": "{count} valores guardados",
+    "importProblems": {
+      "unreadable": "No se pudo leer el archivo",
+      "variables": "Usa variables propias de esa aplicación y no se puede importar",
+      "tools_bad_snippet": "No se puede leer la configuración",
+      "tools_bad_url": "La dirección no es válida",
+      "tools_bad_name": "El nombre no es válido"
+    },
+    "search": "Buscar por nombre o uso",
+    "allCategories": "Todas",
+    "shippedLine_one": "{count} conector seleccionado",
+    "shippedLine_other": "{count} conectores seleccionados",
+    "noMatch": "Ningún conector seleccionado coincide con «{q}».",
+    "noMatchCategory": "Todavía no hay conectores en esta categoría.",
+    "clear": "Borrar la búsqueda",
+    "registryTitle": "Registro oficial de MCP",
+    "registryNote": "Estas entradas proceden del registro oficial de MCP, buscadas por nombre, y Mibo no las ha seleccionado. Compruebe el editor antes de instalarlas.",
+    "registryLoading": "Buscando en el registro oficial de MCP",
+    "registryNone": "Ninguna entrada del registro oficial de MCP contiene «{q}» en su nombre.",
+    "badgeRemote": "Remoto",
+    "badgeLocal": "Se ejecuta aquí",
+    "badgeSignin": "Inicio de sesión",
+    "badgeKey": "Requiere clave",
+    "badgeSync": "Sincronización",
+    "install": "Instalar",
+    "installing": "Instalando",
+    "installed": "Instalado",
+    "installedDone": "Se añadió «{name}»; su estado se muestra abajo.",
+    "back": "Todos los conectores",
+    "way": "Forma de ejecución",
+    "ways": {
+      "remote": "Servicio remoto",
+      "npm": "En este equipo (Node.js)",
+      "pypi": "En este equipo (Python)"
+    },
+    "runs": "Qué ejecuta",
+    "needs": "Necesita",
+    "needsSignin": "Iniciar sesión en su cuenta del servicio, en el navegador, una vez instalado",
+    "needsNode": "Node.js; si este equipo no lo tiene, se puede descargar una vez instalado",
+    "needsUv": "uv (ejecuta programas de Python); si este equipo no lo tiene, se puede descargar una vez instalado",
+    "needsKey": "La clave de abajo",
+    "needsNothing": "Nada más",
+    "source": "Origen",
+    "licence": "Licencia",
+    "localNote": "Es un programa que se ejecuta en este equipo. Antes de que se inicie por primera vez, Mibo le pide que permita su comando exacto.",
+    "remoteNote": "Es un servicio que ejecuta su proveedor; los argumentos y resultados de las herramientas pasan por el proveedor.",
+    "form": "Datos que debe proporcionar",
+    "required": "Obligatorio",
+    "optional": "Opcional",
+    "getKey": "Obtener una clave",
+    "secretSaved": "Las claves se guardan en el almacén de credenciales del sistema; no se vuelven a mostrar ni se envían al modelo.",
+    "syncTitle": "Sincronizar los servicios alojados de ModelScope",
+    "syncText": "Con su token de acceso de ModelScope, Mibo añade todos los servicios alojados que haya activado en la plaza MCP de ModelScope. Vuelva a sincronizar para añadir los que active más adelante.",
+    "syncToken": "Token de acceso",
+    "syncSaved": "El token de acceso está guardado; deje este campo vacío para sincronizar con él.",
+    "syncGo": "Sincronizar",
+    "syncing": "Sincronizando",
+    "synced_one": "Se sincronizó {count} servicio alojado.",
+    "synced_other": "Se sincronizaron {count} servicios alojados.",
+    "syncNone": "Todavía no hay ningún servicio alojado activado en ModelScope. Active uno en su plaza MCP y luego sincronice aquí.",
+    "errors": {
+      "tools_bad_snippet": "No se puede leer esa configuración. Pegue un JSON con un command o una url, una dirección https:// o el comando que lo inicia.",
+      "tools_bad_name": "Un nombre tiene de 1 a 40 letras, dígitos, puntos, guiones o guiones bajos.",
+      "tools_bad_url": "La dirección debe empezar por http:// o https:// y no contener un nombre de usuario ni una contraseña.",
+      "tools_name_taken": "Ya existe un conector con ese nombre.",
+      "tools_too_many": "No se pueden añadir más conectores.",
+      "tools_unknown_server": "Ese conector ya no existe.",
+      "tools_unknown_tool": "Esa herramienta ya no existe.",
+      "tools_write_failed": "No se pudo escribir el archivo de configuración.",
+      "tools_file_damaged": "No se puede leer mcp.json en la carpeta principal. Corríjalo o elimínelo.",
+      "tools_required": "Rellene todos los campos obligatorios.",
+      "market_gone": "El catálogo ya no lo incluye.",
+      "market_search_failed": "No se pudo buscar en el registro oficial de MCP. Compruebe la red e inténtelo de nuevo.",
+      "market_sync_failed": "No se pudo sincronizar. Compruebe el token de acceso y la red, e inténtelo de nuevo.",
+      "file_too_large": "El archivo es demasiado grande."
+    },
+    "fieldNeed": "{name} ({need})",
+    "sentenceSep": " "
+  },
   "sites": {
     "title": "Sitios con sesión iniciada",
     "about": "Inicie sesión en un sitio en el navegador de Mibo y el personaje podrá leer sus cosas allí; enviar, publicar y similares se siguen confirmando cada vez.",
@@ -2079,6 +2324,34 @@
     "failed": "No se pudo completar. Vuelva a intentarlo más tarde.",
     "unavailable": "No se pudieron mostrar los sitios. Vuelva a intentarlo más tarde.",
     "others_one": "Otro {count} sitio guarda cookies aquí; al cerrar todas las sesiones también se eliminan."
+  },
+  "signin": {
+    "col": {
+      "wait": "Esperando el inicio de sesión en {host}",
+      "check": "Esperando la verificación de {host}",
+      "done": "Sesión iniciada en {host}",
+      "skip": "Sin iniciar sesión; la tarea continúa",
+      "press": "Pulsar el botón «{button}» del sitio",
+      "open": "Abrir {host}",
+      "task": "Iniciar sesión en {name}",
+      "read": "Sesión iniciada; la lectura continúa.",
+      "signed": "Sesión iniciada en {name}. Puede cerrar esta página.",
+      "sayAccount": "{host} pide una cuenta para ver esta página.",
+      "sayCheck": "{host} pide superar una verificación antes de la visita.",
+      "go": "Iniciar sesión",
+      "pass": "Omitir este sitio",
+      "passed": "Se omitió {host}",
+      "walledAccount": "{host} pide una cuenta para abrir esta recomendación, así que sus recomendaciones de este tipo quedan en espera hasta que inicie sesión allí. Inicie sesión desde el navegador o consulte otra recomendación.",
+      "walledCheck": "{host} pide una verificación antes de abrir esta recomendación, así que sus recomendaciones de este tipo quedan en espera hasta que inicie sesión allí. Inicie sesión desde el navegador o consulte otra recomendación."
+    },
+    "page": {
+      "titleOk": "Sesión iniciada con OpenRouter",
+      "ok": "Mibo guardó la clave en este equipo y el personaje está listo. Puede cerrar esta pestaña y volver a Mibo.",
+      "titleFailed": "No se completó el inicio de sesión",
+      "close": "Puede cerrar esta pestaña. Mibo muestra el mismo mensaje y permite volver a intentarlo.",
+      "verify": "OpenRouter creó una clave, pero no superó la comprobación que Mibo hace antes de guardarla."
+    },
+    "exampleAsk": "¿Qué hay de nuevo para mí en {site}?"
   },
   "toolcard": {
     "waiting": "Esperando su respuesta",
@@ -2291,5 +2564,731 @@
     "refused": "Su regla nunca permite esta acción.",
     "asked": "Su regla pide confirmación cada vez antes de ejecutar este programa.",
     "never": "su regla nunca permite «{what}»"
+  },
+  "loop": {
+    "stoppedDone": "Se detuvo según lo solicitado. Lo que se hizo figura abajo."
+  },
+  "skillscan": {
+    "fromSkill": "Este comando procede de la habilidad «{name}»",
+    "errors": {
+      "market_check_unavailable": "El servicio del modelo no completó la comprobación de seguridad de sus instrucciones, por lo que no se instaló nada. Vuelva a intentarlo más tarde."
+    },
+    "notes": {
+      "prose_not_reviewed": "Su modelo revisa las instrucciones al instalarla."
+    }
+  },
+  "lines": {
+    "subjects": {
+      "tech": "Tecnología",
+      "gadgets": "Dispositivos",
+      "internet": "Internet",
+      "security": "Ciberseguridad",
+      "ai": "IA",
+      "programming": "Programación",
+      "science": "Ciencia",
+      "space": "Espacio",
+      "physics": "Física, química y matemáticas",
+      "biology": "Biología y medicina",
+      "health": "Salud",
+      "fitness": "Fitness",
+      "games": "Videojuegos",
+      "anime": "Anime",
+      "music": "Música",
+      "film": "Cine",
+      "books": "Libros",
+      "history": "Historia",
+      "philosophy": "Ideas",
+      "design": "Diseño",
+      "art": "Arte",
+      "architecture": "Arquitectura",
+      "photography": "Fotografía",
+      "fashion": "Moda",
+      "food": "Gastronomía",
+      "travel": "Viajes",
+      "outdoors": "Aire libre",
+      "finance": "Finanzas",
+      "crypto": "Criptomonedas",
+      "economy": "Economía",
+      "business": "Negocios",
+      "career": "Trabajo",
+      "politics": "Política y actualidad internacional",
+      "military": "Defensa",
+      "society": "Sociedad",
+      "relationships": "Relaciones",
+      "law": "Derecho y sucesos",
+      "environment": "Clima y medio ambiente",
+      "nature": "Animales y naturaleza",
+      "pets": "Mascotas",
+      "sports": "Deportes",
+      "cars": "Automóviles",
+      "education": "Educación",
+      "parenting": "Crianza",
+      "humor": "Humor",
+      "celebrity": "Famosos",
+      "diy": "Hogar y bricolaje"
+    },
+    "see": {
+      "switch": "Si está activado, {who} envía la imagen de una ventana que solo puede manejar mirando a su servicio de modelos, {service}, sin preguntar cada vez. Nunca se envía otra ventana ni la pantalla entera. Si está desactivado, el chat pregunta antes de cada envío.",
+      "ask": "{window} solo se puede manejar mirando su imagen. ¿Enviar capturas de esta ventana a su servicio de modelos, {service}? En esta tarea {who} hará clic, arrastrará y escribirá mirando; antes de enviar algo, la revisión automática lo compara con sus propias palabras y le pregunta si no lo aprueba.",
+      "look": "{window} solo se puede manejar mirando su imagen. ¿Enviar una captura de esta ventana a su servicio de modelos, {service}? {who} la examinará y le indicará qué hacer; no hará clic ni escribirá.",
+      "lease": "{who} no puede saber qué hacen los botones de {window}: la ventana no les da nombre. ¿Permite que {who} haga clic y arrastre ahí mirando, solo para esta tarea? Antes de enviar algo, la revisión automática lo compara con sus propias palabras.",
+      "key": "{who} quiere pulsar {key} en {window}. Trabaja mirando y no puede saber si eso envía algo.",
+      "noPictures": "{window} solo se puede manejar mirando y su modelo no acepta imágenes, por lo que la tarea vuelve a usted. Para que {who} pueda manejar ventanas así, elija en Configuración › Modelo un modelo que lea imágenes."
+    },
+    "webWhy": {
+      "covered": "Otro elemento cubre este control; no se hizo clic.",
+      "hidden": "Este control no está a la vista; no se hizo clic.",
+      "disabled": "Este control está desactivado.",
+      "other": "El control indicado no es el de la página; no se hizo nada.",
+      "picker": "El campo no aceptó el texto escrito.",
+      "changed": "La página cambió después de la confirmación; no se hizo nada.",
+      "gone": "Este control ya no está en la página.",
+      "back": "No hay ninguna página anterior a la que volver."
+    },
+    "web": {
+      "click": "Hacer clic en «{name}»",
+      "type": "Escribir «{text}» en «{name}»",
+      "press": "Pulsar {key}",
+      "hover": "Señalar «{name}»",
+      "down": "Desplazarse hacia abajo",
+      "up": "Desplazarse hacia arriba",
+      "in": " en «{name}»",
+      "until": " hasta que aparezca «{text}»",
+      "navigate": "Abrir {host}",
+      "back": "Volver atrás",
+      "wait": "Esperar a que cargue la página",
+      "find": "Buscar «{text}» en la página",
+      "box": "el cuadro",
+      "point": "un punto de la imagen",
+      "times": " ({n} veces)",
+      "held": "La página envía lo escrito",
+      "chose": "La página guarda la elección realizada",
+      "leave": "La página advierte que lo no guardado puede perderse si se sale de ella.",
+      "double": "Hacer doble clic en «{name}»",
+      "right": "Hacer clic derecho en «{name}»",
+      "drag": "Arrastrar «{name}» hasta «{to}»",
+      "shows": "Esperar a que aparezca «{text}»",
+      "gone": "Esperar a que desaparezca «{text}»",
+      "read": "Leer la página: {text}",
+      "more": "Cargar más de la página: {text}",
+      "select": "Seleccionar el texto{text} en «{name}»"
+    },
+    "pagejudge": {
+      "account": "{site} pide iniciar sesión para ver esta página.",
+      "check": "{site} pide una verificación antes de la visita.",
+      "box": "{site} muestra un cuadro de inicio de sesión; al cerrarlo, la página se puede leer."
+    },
+    "notice": "Esperando su confirmación en el chat: {what}"
+  },
+  "panels": {
+    "listJoin": ", ",
+    "lookup": {
+      "kept": "Investigación de «{w}»: {pages}, {items}.",
+      "none": "Investigación de «{w}»: {pages}, nada que valga la pena traer{why}. Pruebe con otras palabras clave.",
+      "unread": "Investigación de «{w}»: no se pudo leer ninguna página sobre el tema{why}. Pruebe con otras palabras clave.",
+      "pages_one": "{count} página leída",
+      "pages_other": "{count} páginas leídas",
+      "items_one": "{count} recomendación traída",
+      "items_other": "{count} recomendaciones traídas",
+      "web": "búsqueda web",
+      "missed": "{places}: {why}",
+      "whySep": "; ",
+      "whyList": " ({list})",
+      "why": {
+        "sign_in": "requiere iniciar sesión",
+        "verification": "requiere verificación humana",
+        "paywall": "contenido de pago",
+        "robots": "no permite el acceso de programas",
+        "none": "sin resultados",
+        "other": "no se pudo abrir"
+      }
+    },
+    "schedule": {
+      "quoted": "«{title}»",
+      "lines": {
+        "failed": "La tarea programada «{title}» no se completó tras dos intentos.",
+        "acted": "La tarea programada «{title}» no se completó. Ya había realizado acciones, por lo que no se volvió a ejecutar.",
+        "limit": "Se alcanzó el límite de gasto de este mes: las tareas programadas que necesitan el modelo quedan en pausa hasta el mes próximo o hasta que se aumente el límite.",
+        "held": "En el archivo de tareas programadas, {titles} no se pudo leer o se repetía con más frecuencia que cada {minutes} minutos, por lo que se ha pausado; puede modificarse en el chat.",
+        "unreadable": "No se pudo leer el archivo de tareas programadas; se guardó como schedule.unreadable.json y la lista empieza vacía."
+      },
+      "rhythm": {
+        "once": "Una sola vez · {when}",
+        "hourly": "Cada hora",
+        "everyHours_one": "Cada hora",
+        "everyHours_other": "Cada {count} horas",
+        "everyMinutes_one": "Cada minuto",
+        "everyMinutes_other": "Cada {count} minutos",
+        "daily": "Todos los días a las {clock}",
+        "weekdays": "De lunes a viernes a las {clock}",
+        "weekly": "{days} a las {clock}",
+        "monthlyLast": "El último día de cada mes a las {clock}",
+        "monthlyDay": "El día {day} de cada mes a las {clock}",
+        "everyDays_one": "Todos los días a las {clock}",
+        "everyDays_other": "Cada {count} días a las {clock}",
+        "everyWeeks_one": "Cada semana, {days} a las {clock}",
+        "everyWeeks_other": "Cada {count} semanas, {days} a las {clock}",
+        "yearly": "Cada año, el {day} {month} a las {clock}",
+        "custom": "Personalizado, {clock} ({rule})"
+      },
+      "day": {
+        "mon": "lun",
+        "tue": "mar",
+        "wed": "mié",
+        "thu": "jue",
+        "fri": "vie",
+        "sat": "sáb",
+        "sun": "dom"
+      },
+      "month": {
+        "jan": "ene",
+        "feb": "feb",
+        "mar": "mar",
+        "apr": "abr",
+        "may": "may",
+        "jun": "jun",
+        "jul": "jul",
+        "aug": "ago",
+        "sep": "sept",
+        "oct": "oct",
+        "nov": "nov",
+        "dec": "dic"
+      },
+      "when": "{weekday}, {day} {month}, {clock}",
+      "whenYear": "{weekday}, {day} {month} {year}, {clock}"
+    },
+    "turnOn": {
+      "features": {
+        "computer": "Archivos y comandos",
+        "programs": "Otros programas"
+      },
+      "title": "¿Activar «{name}»?",
+      "line": "Una vez activado, {who} consulta o maneja los programas de este equipo solo cuando usted lo pide en el chat. El envío y la publicación se realizan cuando la revisión automática los encuentra en sus propias palabras; la eliminación, los pagos y los cambios de cuenta requieren su confirmación cada vez, y la tecla Esc lo detiene. Nunca se manejan los administradores de contraseñas, los terminales, la configuración del sistema ni los programas de pago.",
+      "waiting": "Esperando su confirmación para activarlo",
+      "on": "«{name}» activado",
+      "off": "«{name}» sigue desactivado"
+    }
+  },
+  "licences": {
+    "thirdParty": "Avisos de terceros",
+    "thirdPartyFailed": "No se pudieron cargar los avisos de terceros. Cierre esta sección y vuelva a abrirla.",
+    "vrm": {
+      "commercialUsage": {
+        "personalNonProfit": "Uso comercial: no permitido. Solo pueden usar el modelo particulares y sin fines de lucro.",
+        "personalProfit": "Uso comercial: permitido solo a particulares; las organizaciones no pueden usar el modelo.",
+        "corporation": "Uso comercial: permitido a particulares y organizaciones."
+      },
+      "commercialUssageName": {
+        "Disallow": "Uso comercial: no permitido.",
+        "Allow": "Uso comercial: permitido."
+      },
+      "modification": {
+        "prohibited": "Modificación: no permitida.",
+        "allowModification": "Modificación: permitida; un modelo modificado no puede redistribuirse.",
+        "allowModificationRedistribution": "Modificación: permitida, y un modelo modificado puede redistribuirse."
+      },
+      "creditNotation": {
+        "unnecessary": "Atribución: no requerida."
+      }
+    }
+  },
+  "desk": {
+    "do": {
+      "invoke": "Pulsó «{t}»",
+      "click": "Hizo clic en «{t}»",
+      "press": "Pulsó «{t}»",
+      "toggle": "Cambió «{t}»",
+      "check": "Marcó «{t}»",
+      "uncheck": "Desmarcó «{t}»",
+      "select": "Seleccionó «{t}»",
+      "expand": "Desplegó «{t}»",
+      "collapse": "Contrajo «{t}»",
+      "set": "Escribió {n} en «{t}»",
+      "type": "Tecleó {n} en «{t}»",
+      "append": "Añadió {n} al final de «{t}»",
+      "scroll": "Desplazó {t}",
+      "key": "Pulsó {k}",
+      "focus": "Pasó a «{t}»",
+      "wait": "Esperó a la ventana",
+      "look": "Consultó la ventana",
+      "menu": "Abrió el menú contextual de «{t}»",
+      "double": "Hizo doble clic en «{t}»",
+      "paste": "Pegó {n} en «{t}»",
+      "switch": "Cambió a «{t}»"
+    },
+    "status": {
+      "declined": "(usted dijo que no; no se hizo)",
+      "refused": "(no permitido; no se hizo)",
+      "failed": "(no funcionó)",
+      "stopped": "(detenido)",
+      "paused": "(en pausa)",
+      "handover": "(se le cedió el control)",
+      "outside": "(confirmado por usted en el chat; hecho una vez)",
+      "skipped": "(no se hizo)"
+    },
+    "withStatus": "{step} {status}",
+    "count": {
+      "lines_one": "{count} línea",
+      "lines_other": "{count} líneas",
+      "chars_one": "{count} carácter",
+      "chars_other": "{count} caracteres"
+    },
+    "caret": "la posición del cursor",
+    "up": "hacia arriba",
+    "down": "hacia abajo",
+    "option": "{line}: {option}",
+    "what": "Una acción en {program}",
+    "never": {
+      "terminals": "Terminales y consolas: no se escriben comandos en su nombre",
+      "system": "Configuración del sistema y de seguridad, el registro, el Administrador de tareas, las solicitudes de administrador",
+      "passwords": "Gestores de contraseñas y cuadros de diálogo que piden una contraseña",
+      "installers": "Instaladores, desinstaladores y tiendas de aplicaciones",
+      "money": "Programas de banca, pagos, bolsa y monederos",
+      "agents": "Otros agentes de IA y las pantallas de permisos de esta aplicación",
+      "listed": "Este programa está en la lista prohibida",
+      "onList": "Está en la lista prohibida"
+    },
+    "strip": {
+      "stop": "Detener (Esc)",
+      "take": "Tomo el control",
+      "go": "Continuar",
+      "working": "Trabajando en esta ventana; no la use, por favor",
+      "paused": "En pausa: usted está usando esta ventana",
+      "busy": "En pausa: usted está usando el equipo",
+      "line": "{who} · {program} {state} {doing}"
+    },
+    "snipHint": "Arrastre para seleccionar un área o haga clic en una ventana · Esc para cancelar"
+  },
+  "connectors": {
+    "startReach": "El programa se ejecuta con sus mismos permisos en este equipo y puede acceder a todo aquello a lo que usted tiene acceso.",
+    "hostForms": "{ascii} (se muestra como {unicode})",
+    "signin": {
+      "title_ok": "Sesión iniciada",
+      "ok": "Mibo está conectado a este servidor y el inicio de sesión se guarda en el almacén de credenciales de este equipo. Puede cerrar esta pestaña y volver a Mibo.",
+      "title_failed": "No se completó el inicio de sesión",
+      "denied": "No se aprobó el acceso en la página del servidor.",
+      "link_invalid": "Este enlace de inicio de sesión no es válido o ya se ha utilizado. Vuelva a iniciar sesión en Mibo.",
+      "failed": "El servidor no completó el inicio de sesión. Mibo muestra el motivo y permite intentarlo de nuevo."
+    }
+  },
+  "review": {
+    "said": {
+      "away": "Usted no se encuentra ante la aplicación; la operación queda en espera.",
+      "kind": "Este tipo de operación requiere siempre su confirmación: {kind}.",
+      "stale": "No se ha encontrado ninguna solicitud reciente que corresponda a esta operación; se requiere su confirmación.",
+      "cap": "Se ha alcanzado el límite diario de operaciones autorizadas automáticamente; las siguientes se consultarán una a una.",
+      "secret": "El contenido parece incluir una contraseña, un código, una clave o un número de tarjeta; se ha rechazado el envío.",
+      "private": "El contenido incluye un enlace, un número, una dirección o una mención que usted no ha indicado; se requiere su confirmación.",
+      "kept": "El contenido incluye información personal suya que la aplicación conserva; se requiere su confirmación.",
+      "hidden": "El contenido incluye caracteres invisibles o letras de apariencia similar; se requiere su confirmación.",
+      "field": "El formulario contiene un campo de contraseña, de pago o de código; se ha rechazado el envío.",
+      "blocked": "Se ha rechazado la ejecución de este comando porque afecta a lo siguiente: {what}.",
+      "person": "Este comando requiere su confirmación porque afecta a lo siguiente: {what}.",
+      "effects": "Esta operación elimina o sobrescribe archivos; se requiere su confirmación.",
+      "startup": "Esta operación modifica los elementos de inicio del equipo o la configuración de la línea de comandos; se requiere su confirmación.",
+      "failed": "La revisión no ha devuelto ningún resultado; se requiere su confirmación.",
+      "unclear": "No ha sido posible interpretar el resultado de la revisión; se requiere su confirmación.",
+      "outside": "En esta tarea se han leído páginas web u otro contenido externo y el destino de esta operación no figura en sus mensajes; se requiere su confirmación.",
+      "local": "En esta tarea se han leído archivos o ventanas de este equipo y el destino de este envío no figura en sus mensajes; se requiere su confirmación."
+    },
+    "kinds": {
+      "order": "pago o compra",
+      "delete": "eliminación irreversible",
+      "account": "cambios en la cuenta",
+      "bind": "envíos vinculantes",
+      "grant": "concesión de acceso o entrega de datos personales",
+      "install": "instalación",
+      "setting": "cambio de configuración",
+      "system": "cambios en este equipo que no pueden deshacerse",
+      "open": "apertura de un archivo",
+      "unsorted": "operación sin clasificar"
+    },
+    "what": {
+      "elevation": "privilegios de administrador",
+      "security": "configuración de seguridad",
+      "system": "configuración del sistema",
+      "credentials": "contraseñas o claves",
+      "encoded": "comandos ocultos o codificados",
+      "download_run": "descarga y ejecución",
+      "install": "instalación",
+      "delete": "eliminación o sobrescritura",
+      "network": "envío de datos a través de la red"
+    },
+    "lines": {
+      "go": "Aprobado por la revisión: {reason}",
+      "ask": "La revisión solicita su confirmación: {reason}",
+      "refuse": "Rechazado por la revisión: {reason}"
+    }
+  },
+  "steps": {
+    "folders": {
+      "downloads": "Descargas",
+      "documents": "Documentos",
+      "desktop": "Escritorio",
+      "pictures": "Imágenes",
+      "music": "Música",
+      "videos": "Vídeos"
+    },
+    "scratch": "carpeta temporal del chat",
+    "quote": "«{text}»",
+    "allFiles": "todos los archivos {ext}",
+    "theFiles": "los archivos",
+    "listSep": ", ",
+    "partSep": ", ",
+    "lineSep": "; ",
+    "andMore_one": "{items} y {count} más",
+    "andMore_other": "{items} y {count} más",
+    "acts": {
+      "list": {
+        "ing": "Listando los archivos de {places}",
+        "ed": "Listó los archivos de {places}"
+      },
+      "look": {
+        "ing": "Consultando {places}",
+        "ed": "Consultó {places}"
+      },
+      "read": {
+        "ing": "Leyendo {places}",
+        "ed": "Leyó {places}"
+      },
+      "search": {
+        "ing": "Buscando en el texto de {places}",
+        "ed": "Buscó en el texto de {places}"
+      },
+      "disk": {
+        "ing": "Comprobando el espacio en disco",
+        "ed": "Comprobó el espacio en disco"
+      },
+      "info": {
+        "ing": "Consultando los datos de este equipo",
+        "ed": "Consultó los datos de este equipo"
+      },
+      "apps": {
+        "ing": "Consultando los programas",
+        "ed": "Consultó los programas"
+      },
+      "mkdir": {
+        "ing": "Creando la carpeta {places}",
+        "ed": "Creó la carpeta {places}"
+      },
+      "newfile": {
+        "ing": "Creando el archivo {places}",
+        "ed": "Creó el archivo {places}"
+      },
+      "copy": {
+        "ing": "Copiando {places} a {dest}",
+        "ed": "Copió {places} a {dest}"
+      },
+      "move": {
+        "ing": "Moviendo {places} a {dest}",
+        "ed": "Movió {places} a {dest}"
+      },
+      "rename": {
+        "ing": "Cambiando el nombre de {places} a {dest}",
+        "ed": "Cambió el nombre de {places} a {dest}"
+      },
+      "delete": {
+        "ing": "Moviendo {places} a la Papelera de reciclaje",
+        "ed": "Movió {places} a la Papelera de reciclaje"
+      },
+      "empty": {
+        "ing": "Vaciando {places}",
+        "ed": "Vació {places}"
+      },
+      "write": {
+        "ing": "Escribiendo en {places}",
+        "ed": "Escribió en {places}"
+      },
+      "append": {
+        "ing": "Añadiendo contenido al final de {places}",
+        "ed": "Añadió contenido al final de {places}"
+      },
+      "attr": {
+        "ing": "Cambiando las propiedades de {places}",
+        "ed": "Cambió las propiedades de {places}"
+      },
+      "zip": {
+        "ing": "Comprimiendo {places} en {dest}",
+        "ed": "Comprimió {places} en {dest}"
+      },
+      "unzip": {
+        "ing": "Descomprimiendo {places} en {dest}",
+        "ed": "Descomprimió {places} en {dest}"
+      },
+      "open": {
+        "ing": "Abriendo {places}",
+        "ed": "Abrió {places}"
+      },
+      "net": {
+        "ing": "Conectando con {name}",
+        "ed": "Se conectó con {name}"
+      },
+      "browse": {
+        "ing": "Abriendo {name} en el navegador",
+        "ed": "Abrió {name} en el navegador"
+      },
+      "install": {
+        "ing": "Instalando o desinstalando software",
+        "ed": "Instaló o desinstaló software"
+      },
+      "program": {
+        "ing": "Ejecutando {name}",
+        "ed": "Ejecutó {name}"
+      },
+      "inline": {
+        "ing": "Ejecutando el código escrito en el comando",
+        "ed": "Ejecutó el código escrito en el comando"
+      },
+      "script": {
+        "ing": "Ejecutando el script {name}",
+        "ed": "Ejecutó el script {name}"
+      },
+      "written": {
+        "ing": "Ejecutando el script {name} escrito en esta tarea",
+        "ed": "Ejecutó el script {name} escrito en esta tarea"
+      },
+      "code": {
+        "ing": "El código conectándose con {name}",
+        "ed": "El código se conectó con {name}"
+      },
+      "env": {
+        "ing": "Configurando la variable de entorno {name}",
+        "ed": "Configuró la variable de entorno {name}"
+      },
+      "stop": {
+        "ing": "Cerrando un programa",
+        "ed": "Cerró un programa"
+      },
+      "clipboard": {
+        "ing": "Leyendo el portapapeles",
+        "ed": "Leyó el portapapeles"
+      },
+      "setting": {
+        "ing": "Cambiando una configuración de Windows",
+        "ed": "Cambió una configuración de Windows"
+      },
+      "share": {
+        "ing": "Conectando con el recurso compartido de red {name}",
+        "ed": "Se conectó con el recurso compartido de red {name}"
+      }
+    },
+    "computedAddress": "una dirección que solo se determina al ejecutarse",
+    "network": "la red",
+    "doing": "{what}",
+    "then": "{first} y luego {next}",
+    "thenCase": "lower",
+    "thenMore": "{what} y otras acciones",
+    "running": "Ejecutando un comando",
+    "ran": "Ejecutó un comando",
+    "unknown": "Ejecutar un comando cuyo efecto no se puede determinar de antemano",
+    "unreadable": {
+      "ing": "Haciendo algo que no se puede leer de antemano",
+      "ed": "Hizo algo que no se pudo leer de antemano"
+    },
+    "bytes_one": "{count} byte",
+    "bytes_other": "{count} bytes",
+    "units": {
+      "decimal": ",",
+      "kb": "{n} KB",
+      "mb": "{n} MB",
+      "gb": "{n} GB"
+    },
+    "card": {
+      "namesMore": "{names} y otros",
+      "binMany_one": "Mover {items} elementos a la Papelera de reciclaje ({count} archivo, {size}): {names}",
+      "binMany_other": "Mover {items} elementos a la Papelera de reciclaje ({count} archivos, {size}): {names}",
+      "binManyLeast_one": "Mover {items} elementos a la Papelera de reciclaje (al menos {count} archivo, {size}): {names}",
+      "binManyLeast_other": "Mover {items} elementos a la Papelera de reciclaje (al menos {count} archivos, {size}): {names}",
+      "binEmptyFolder": "Mover la carpeta vacía {name} a la Papelera de reciclaje",
+      "binFolder_one": "Mover la carpeta {name} a la Papelera de reciclaje con {count} archivo que contiene ({size}): {names}",
+      "binFolder_other": "Mover la carpeta {name} a la Papelera de reciclaje con los {count} archivos que contiene ({size}): {names}",
+      "binFolderLeast_one": "Mover la carpeta {name} a la Papelera de reciclaje con al menos {count} archivo que contiene (al menos {size}): {names}",
+      "binFolderLeast_other": "Mover la carpeta {name} a la Papelera de reciclaje con al menos {count} archivos que contiene (al menos {size}): {names}",
+      "binItem": "Mover {name} a la Papelera de reciclaje ({size})",
+      "links_one": "Contiene {count} enlace; solo se quita el propio enlace",
+      "links_other": "Contiene {count} enlaces; solo se quitan los propios enlaces",
+      "filtered": "Solo se quitan los elementos que pasan su filtro",
+      "replaces": "Reemplazar archivos existentes: {names}",
+      "binUnlisted": "Mover {places} a la Papelera de reciclaje (no se pudo saber de antemano qué archivos)",
+      "replacesOne": "Reemplazar un archivo existente: {places}",
+      "clipboard": "Leer el contenido del portapapeles",
+      "outsideWrite": "Escribir en un lugar fuera de las carpetas que permitió: {where}",
+      "outsideRead": "Leer un lugar fuera de las carpetas que permitió: {where}",
+      "moveOut": "Mover archivos fuera de la carpeta que permitió, a {name}",
+      "browse": "Abrir {host} en su navegador",
+      "codeNet": "El código se conecta a la red ({host}); solo se ejecuta en línea con su autorización",
+      "sends": "Enviar datos por la red a {host}",
+      "fetches": "Usar la red para obtener contenido de {host}; no se envía ninguno de sus archivos",
+      "savedAs": "{line}, guardado como {places}",
+      "install": "Instalar o desinstalar software: {name}",
+      "runsLater": "Escribir donde algo se ejecuta o se carga más tarde por sí solo: {places}",
+      "system": "Cambiar el sistema: {name}",
+      "pointsTo": "Apunta a: {aims}",
+      "newRunnable": "Crear un archivo que se ejecuta al abrirlo: {name}",
+      "inline": "Ejecutar el código escrito en el comando: {name}",
+      "projectFile": "Escribir un archivo que ejecutan las herramientas del proyecto: {name}",
+      "written": "Ejecutar un script escrito en esta tarea: {name}",
+      "env": "Configurar una variable de entorno que hace que los programas ejecuten el código que indica: {name}",
+      "stop": "Cerrar un programa en ejecución: {name}",
+      "script": "Ejecutar el script {name} (no se puede saber de antemano lo que hace)",
+      "program": "Ejecutar el programa {name} (no se puede saber de antemano lo que hace)",
+      "setting": "Cambiar una configuración de Windows: {name}",
+      "unresolved": "Los archivos con los que trabaja solo se determinan al ejecutarse, así que no se pueden conocer de antemano",
+      "pieces": "El código arma a partir de fragmentos lo que lee o ejecuta, así que no se puede ver de antemano",
+      "readOutside": "Este chat ha leído una página, un mensaje o un archivo externo, y este paso puede seguir lo que decía",
+      "gitCode": "Cambiar una configuración de Git que ejecuta un programa: {name}",
+      "started": "El código inicia un programa que solo se determina al ejecutarse",
+      "unparsed": "El código no se puede analizar, así que no se puede saber de antemano lo que hace",
+      "fromOutside": "El texto de este comando proviene de una página, un mensaje o un archivo leído en esta tarea, no de sus mensajes",
+      "unknown": "Mibo no puede determinar de antemano todo lo que hará este comando. Puede pedirle a Mibo una forma cuyo efecto sea claro.",
+      "undoFilesOnly": "Deshacer solo restaura archivos, no los demás efectos de este comando"
+    },
+    "refused": {
+      "elevate": "requiere permisos de administrador",
+      "system": "cambia el sistema o su seguridad",
+      "secrets": "accede a contraseñas, claves, perfiles de navegador o datos privados de otros programas",
+      "app": "afecta a la configuración y la clave de modelo de Mibo",
+      "hidden": "oculta lo que realmente hace",
+      "shutdown": "apaga, reinicia o cierra la sesión",
+      "downloaded": "ejecuta un programa o script descargado de la web"
+    },
+    "refusedPart": {
+      "elevate": "Ejecutar como administrador",
+      "system": "Cambiar el sistema o su seguridad",
+      "secrets": "Leer datos privados",
+      "app": "Acceder a la configuración y la clave de modelo de Mibo",
+      "hidden": "Ejecutar un comando que oculta lo que hace",
+      "shutdown": "Apagar, reiniciar o cerrar la sesión",
+      "downloaded": "Ejecutar un programa o script descargado de la web"
+    },
+    "refusedSentence": "Esto nunca se hace: {why}.",
+    "refusedJoin": "; ",
+    "refusedOutside": "está fuera de lo permitido",
+    "file": {
+      "here": "la carpeta",
+      "read": {
+        "ing": "Leyendo {name}",
+        "ed": "Leyó {name}"
+      },
+      "list": {
+        "ing": "Listando los archivos de {name}",
+        "ed": "Listó los archivos de {name}"
+      },
+      "search": {
+        "ing": "Buscando {text} en {name}",
+        "ed": "Buscó {text} en {name}"
+      },
+      "write": {
+        "ing": "Escribiendo {name}",
+        "ed": "Escribió {name}"
+      },
+      "make": {
+        "ing": "Creando {name}",
+        "ed": "Creó {name}"
+      },
+      "edit": {
+        "ing": "Modificando {name}",
+        "ed": "Modificó {name}"
+      },
+      "open": {
+        "ing": "Abriendo {name}",
+        "ed": "Abrió {name}"
+      },
+      "move": {
+        "ing_one": "Moviendo {count} elemento",
+        "ing_other": "Moviendo {count} elementos",
+        "ed_one": "Movió {count} elemento",
+        "ed_other": "Movió {count} elementos"
+      },
+      "copy": {
+        "ing_one": "Copiando {count} elemento",
+        "ing_other": "Copiando {count} elementos",
+        "ed_one": "Copió {count} elemento",
+        "ed_other": "Copió {count} elementos"
+      },
+      "delete": {
+        "ing_one": "Moviendo {count} elemento a la Papelera de reciclaje",
+        "ing_other": "Moviendo {count} elementos a la Papelera de reciclaje",
+        "ed_one": "Movió {count} elemento a la Papelera de reciclaje",
+        "ed_other": "Movió {count} elementos a la Papelera de reciclaje"
+      },
+      "other": {
+        "ing": "Trabajando con archivos",
+        "ed": "Trabajó con archivos"
+      }
+    },
+    "renamed": "Cambió el nombre de {old} a {new}",
+    "movedTo_one": "Movió {count} elemento a {places}",
+    "movedTo_other": "Movió {count} elementos a {places}",
+    "copiedTo_one": "Copió {count} elemento a {places}",
+    "copiedTo_other": "Copió {count} elementos a {places}",
+    "folderCard": {
+      "turnOn": "¿Permitir que Mibo trabaje en este equipo con comandos y herramientas de archivos?",
+      "write": "¿Permitir que Mibo cree y organice archivos en {name}?",
+      "read": "¿Permitir que Mibo lea los archivos de {name}?",
+      "note": "Eliminar archivos, pagar y cambiar una cuenta se siguen confirmando por separado. Puede cambiar esto en {settings} › {page}.",
+      "mode": "Esto también establece «{setting}» en «{value}»."
+    },
+    "readOnly": "Solo lectura: no se cambió nada",
+    "cardEdit": "Cambiar el texto de {name}",
+    "cardReplace": "Reemplazar {name} con texto nuevo",
+    "cardBin": "Mover {name} a la Papelera de reciclaje",
+    "cardBinMany_one": "Mover {count} elemento a la Papelera de reciclaje",
+    "cardBinMany_other": "Mover {count} elementos a la Papelera de reciclaje",
+    "cardDeleteOne": "¿Eliminar {name} para siempre?",
+    "cardDeleteMany_one": "¿Eliminar este {count} elemento para siempre?",
+    "cardDeleteMany_other": "¿Eliminar estos {count} elementos para siempre?",
+    "moreNotShown_one": "{count} más sin mostrar",
+    "moreNotShown_other": "{count} más sin mostrar",
+    "deleteOutcome": "Movidos a la Papelera de reciclaje: {moved}; eliminados para siempre: {gone}; sin eliminar: {left}",
+    "never": {
+      "admin": "Cualquier cosa ejecutada como administrador",
+      "security": "Cambios en la seguridad, el firewall, el antivirus o la directiva de scripts",
+      "system": "Cambios en servicios, tareas programadas, elementos de inicio, el registro, el arranque o la configuración de discos",
+      "secrets": "Leer contraseñas guardadas, perfiles de navegador, archivos de claves, datos de otros programas o la clave de modelo y los permisos de Mibo",
+      "hidden": "Comandos ocultos o codificados, y descargar algo para ejecutarlo",
+      "power": "Apagar, reiniciar o cerrar la sesión"
+    }
+  },
+  "memory": {
+    "forgottenMark": "(olvidado)"
+  },
+  "browser": {
+    "steps": {
+      "wait": "Pendiente de su confirmación: {act}",
+      "yes": "Confirmado: {act}",
+      "no": "Rechazado: {act}",
+      "none": "Sin respuesta: {act}",
+      "unfinished": "Detenido en este paso"
+    },
+    "acts": {
+      "outward": "Pulsar «{button}»",
+      "outwardTo": "Pulsar «{button}»",
+      "order": "Realizar el pedido",
+      "orderTo": "Pedir {to}",
+      "delete": "Eliminar",
+      "deleteTo": "Eliminar {to}",
+      "account": "Cambiar la configuración de la cuenta",
+      "accountTo": "Cambiar {to}",
+      "grant": "Conceder acceso o facilitar datos personales",
+      "grantTo": "Conceder acceso a {to}",
+      "bind": "Firmar o presentar una solicitud formal",
+      "bindTo": "Firmar o presentar: {to}",
+      "submit": "Enviar el formulario",
+      "submitTo": "Enviar «{to}»",
+      "upload": "Proporcionar un archivo a la página",
+      "uploadTo": "Subir «{to}»",
+      "download": "Descargar un archivo",
+      "downloadTo": "Descargar «{to}»",
+      "dialog": "Responder a la página",
+      "dialogTo": "Responder a la página",
+      "leave": "Ir a otro sitio",
+      "leaveTo": "Ir a {to}",
+      "press": "Pulsar «{button}»",
+      "pressTo": "Pulsar «{button}»",
+      "withAmount": "{act} ({amount})"
+    },
+    "field": "{name}: {value}",
+    "quoted": " «{text}»"
   }
 }

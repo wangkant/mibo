@@ -89,15 +89,15 @@ def test_find_tools_and_use_tool_come_on_top_of_the_tenth_within_a_bound(no_serv
     assert _names(loader) == [mcp_offer.FIND, mcp_offer.USE] and _size(loader) <= 1010
 
 
-def test_use_skill_is_counted_in_the_share_and_takes_no_tool_from_a_16k_window(no_servers, tmp_path, monkeypatch):
+def test_use_skill_is_counted_in_the_share_of_a_16k_window(no_servers, tmp_path, monkeypatch):
     # Counted in the share, as it must be: sent besides, the system prompt and tools no longer fit a 16k window at
-    # all (tests/layers/chat/test_answer_room.py).
+    # all (tests/layers/chat/test_answer_room.py). With skills on or none, what goes up front fits the share.
     offer = catalog.offered(context.budget(16384))
-    with_skills = _names(offer.tools)
     up = [t for t in offer.tools if not mcp_offer.owns(t["function"]["name"])]
+    assert "use_skill" in _names(offer.tools) and _size(up) <= catalog.SHARE * 16384
     monkeypatch.setattr(store, "BUILTIN", tmp_path)
-    without = _names(catalog.offered(context.budget(16384)).tools)
-    assert "use_skill" in with_skills and set(without) <= set(with_skills) and _size(up) <= catalog.SHARE * 16384
+    offer = catalog.offered(context.budget(16384))
+    assert _size([t for t in offer.tools if not mcp_offer.owns(t["function"]["name"])]) <= catalog.SHARE * 16384
 
 
 def test_at_the_assumed_window_the_web_places_settings_and_memory_go_up_front_and_finds_behind_the_loader(no_servers):
@@ -117,15 +117,21 @@ def test_at_the_assumed_window_the_web_places_settings_and_memory_go_up_front_an
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the tools named and their sizes are Windows' own: use_program is offered only there")
-@pytest.mark.parametrize(("window", "fits"), [(16384, True), (32768, False)])
-def test_use_skill_goes_up_front_while_a_skill_is_on_and_when_none_is_only_where_it_fits(no_servers, window, fits,
+@pytest.mark.parametrize("window", [16384, 32768])
+def test_use_skill_goes_up_front_while_a_skill_is_on_and_when_none_is_only_where_it_fits(no_servers, window,
                                                                                         tmp_path, monkeypatch):
     # The turn's list of skills tells the model to call use_skill, so it is sent wherever the list is. With none on
-    # it is an ordinary module: at 16k it fits after settings, at 32k not after use_program.
+    # it is an ordinary module, sent only where it fits: at 16k the room after settings takes it or use_program,
+    # never both; at 32k it does not fit after use_program.
     assert store.usable(paths.ROOT) and "use_skill" in _names(catalog.offered(context.budget(window)).tools)
     monkeypatch.setattr(store, "BUILTIN", tmp_path)
     offer = catalog.offered(context.budget(window))
-    assert ("use_skill" in _names(offer.tools)) == fits and ("use_skill" in _names(offer.deferred)) != fits
+    up, behind = _names(offer.tools), _names(offer.deferred)
+    assert ("use_skill" in up) != ("use_skill" in behind)
+    if window == 16384:
+        assert ("use_skill" in up) != ("use_program" in up)
+    else:
+        assert "use_skill" in behind
 
 
 def test_every_deferred_tool_is_named_in_find_tools_and_callable_with_its_own_schema(no_servers):

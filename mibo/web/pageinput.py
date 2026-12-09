@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import sys
+import unicodedata
 
 from .pagewords import norm
 
@@ -42,16 +43,22 @@ def chord(keys: str) -> tuple[str, int, str]:
     return "+".join([*named, "Space" if key == " " else key]), sum(mods[m] for m in named), key
 
 
-DATE_YMD = re.compile(r"(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})")
+# The value forms of HTML's input types (WHATWG HTML, "date", "time", "month" and "week" states): a date by its
+# numbers, year first or in the order the field shows; a time as HH:MM[:SS] on the 24-hour clock, after a date
+# with "T" or a space; a month YYYY-MM; a week YYYY-Www. Words for a time of day are not read: the model writes the
+# field's own form (SET_BY_VALUE), and anything else goes to the field as it is, which says what it takes.
+DATE_YMD = re.compile(r"(\d{4})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})")
 DATE_SHOWN = re.compile(r"(\d{1,2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{4})")
-CLOCK = re.compile(r"(上午|下午|晚上)?\s*(\d{1,2})\s*[:：时点]\s*(\d{1,2})?(?:\s*[:：]\s*(\d{1,2}))?\s*分?\s*(?:([ap])\.?\s*m\.?)?",
-                   re.I)
+CLOCK = re.compile(r"\s*(?:T\s*)?(\d{1,2})\s*:\s*(\d{1,2})(?:\s*:\s*(\d{1,2}))?\s*")
+MONTH = re.compile(r"(\d{4})-(\d{1,2})")
+WEEK = re.compile(r"(\d{4})-?W(\d{1,2})", re.I)
 
 
 def as_value(kind: dict, text: str) -> str:
-    """A date, time, month, week or colour as a person writes it, in the form its field takes (SET_BY_VALUE);
-    a date given by numbers only is read in the order the field shows it. Anything else as it is."""
-    t, typ = norm(text), kind["type"]
+    """A date, time, month, week or colour in the form its field takes (SET_BY_VALUE); a date given by numbers
+    only is read in the order the field shows it. Anything else as it is."""
+    # NFKC (Unicode UAX #15) makes full-width digits and colons the ASCII ones these forms are written in.
+    t, typ = norm(unicodedata.normalize("NFKC", text)), kind["type"]
 
     def day(s: str) -> tuple[str | None, str]:
         m = DATE_YMD.search(s)
@@ -66,16 +73,11 @@ def as_value(kind: dict, text: str) -> str:
         return f"{y}-{int(mo):02}-{int(d):02}", s[m.end():]
 
     def clock(s: str) -> str | None:
-        m = CLOCK.search(s)
+        m = CLOCK.fullmatch(s)
         if not m:
             return None
-        part, h, mi, sec, half = m.groups()
-        hour = int(h)
-        if half:
-            hour = hour % 12 + (12 if half.lower() == "p" else 0)
-        elif part in ("下午", "晚上") and hour < 12:
-            hour += 12
-        return f"{hour:02}:{int(mi or 0):02}" + (f":{int(sec):02}" if sec else "")
+        h, mi, sec = m.groups()
+        return f"{int(h):02}:{int(mi):02}" + (f":{int(sec):02}" if sec else "")
     if typ == "date":
         return day(t)[0] or t
     if typ == "time":
@@ -85,10 +87,10 @@ def as_value(kind: dict, text: str) -> str:
         c = clock(rest) if d else None
         return f"{d}T{c}" if d and c else t
     if typ == "month":
-        m = re.search(r"(\d{4})\s*[-/.年]\s*(\d{1,2})", t)
+        m = MONTH.search(t)
         return f"{m.group(1)}-{int(m.group(2)):02}" if m else t
     if typ == "week":
-        m = re.search(r"(\d{4})\s*[-年]?\s*(?:W|第)?\s*(\d{1,2})", t, re.I)
+        m = WEEK.search(t)
         return f"{m.group(1)}-W{int(m.group(2)):02}" if m else t
     if typ == "color":
         m = re.fullmatch(r"#?([0-9a-f]{3}|[0-9a-f]{6})", t, re.I)

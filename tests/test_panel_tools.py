@@ -4,7 +4,6 @@ the app's own page may give."""
 from __future__ import annotations
 
 import json
-import re
 import sys
 import time
 from pathlib import Path
@@ -100,16 +99,11 @@ def test_allowing_the_start_takes_the_apps_own_page(client, workspace):
     assert removed["servers"] == []
 
 
-def test_every_section_string_is_in_english_and_chinese_and_every_code_is_named():
+def test_every_error_code_is_named_in_the_connectors_words():
+    """The section's words are the setup_tools namespace; every language has every key (test_locales.py)."""
+    from mibo import i18n
     from mibo.panels import tools
 
-    source = (welcome.ASSETS / "setup" / "toolswords.js").read_text(encoding="utf-8")
-    zh, en = source.split("\n    en: {\n")
-    en = en.split("\n    },\n")[0]
-    keys_zh = set(re.findall(r"^      (\w+): ", zh, re.M))
-    keys_en = set(re.findall(r"^      (\w+): ", en, re.M))
-    assert keys_zh and keys_zh == keys_en
-    for code in tools.ERRORS:
-        assert f"{code}:" in zh and f"{code}:" in en, code
+    assert set(tools.ERRORS) <= set(i18n.catalog("en")["setup_tools"]["errors"])
     page = (welcome.ASSETS / "app.html").read_text(encoding="utf-8")
     assert "/assets/setup/tools.js" in page and "/assets/toolcard.js" in page

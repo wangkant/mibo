@@ -2,13 +2,17 @@
 not reach past it. The tests tell run() the wrong tier on purpose: a command passed as only reading that deletes,
 overwrites, renames, makes a file or writes the registry is refused by Windows and the files are as they were; no
 tier reads, lists or changes the app's home (its skills' folder stays readable); a child program is held as its
-parent; nothing leaves the job, and what a command started ends with it unless it opened a program; a stray is this
-copy's process outside its jobs, never another copy's; the commands the app really runs still work in their tier;
-and a command whose limits cannot be set up is not run."""
+parent; nothing leaves the job, and what a command started ends with it unless it opened a program; every tier but a
+program's run is on a desktop of the app's own, where it finds and lists none of the person's windows and may neither
+switch to it nor change who may use it; a stray is this copy's process outside its jobs, never another copy's; the
+commands the app really runs still work in their tier; and a command whose limits or desktop cannot be set up is not
+run."""
 from __future__ import annotations
 
+import ctypes
 import json
 import os
+import secrets
 import sys
 import time
 
@@ -121,6 +125,111 @@ def test_nothing_leaves_the_job_and_its_limits_hold(laid_out, tier):
     if tier in confine.LOW_TIERS:
         # WMI starts nothing outside the job for a command at low integrity.
         assert not (folder / "wmi.txt").exists()
+
+
+@pytest.fixture
+def unseen_window():
+    """A top-level window on the person's desktop, made by the test and never shown: its title."""
+    u32 = ctypes.WinDLL("user32", use_last_error=True)
+    u32.CreateWindowExW.argtypes = [ctypes.c_uint32, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32,
+                                    *[ctypes.c_int] * 4, *[ctypes.c_void_p] * 4]
+    u32.CreateWindowExW.restype = ctypes.c_void_p
+    u32.DestroyWindow.argtypes = [ctypes.c_void_p]
+    title = f"mibo-unseen-{secrets.token_hex(8)}"
+    # A style without WS_VISIBLE: it is never shown, takes no focus and is never activated.
+    window = u32.CreateWindowExW(0, "Static", title, 0, 0, 0, 0, 0, None, None, None, None)
+    assert window, ctypes.get_last_error()
+    try:
+        yield title
+    finally:
+        u32.DestroyWindow(window)
+
+
+def own_desktop() -> str:
+    u32 = ctypes.WinDLL("user32", use_last_error=True)
+    u32.GetThreadDesktop.restype = ctypes.c_void_p
+    u32.GetUserObjectInformationW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32,
+                                              ctypes.c_void_p]
+    name = ctypes.create_unicode_buffer(256)
+    assert u32.GetUserObjectInformationW(u32.GetThreadDesktop(ctypes.windll.kernel32.GetCurrentThreadId()),
+                                         confine.UOI_NAME, name, ctypes.sizeof(name), None)
+    return name.value
+
+
+# From inside the command: its own desktop's name (GetThreadDesktop, UOI_NAME), whether FindWindow finds the test's
+# window by its title, how many windows of the test's process EnumWindows lists, and which access to its own desktop
+# it is given (DESKTOP_SWITCHDESKTOP, WRITE_DAC, and what a console program uses).
+LOOKS = r"""Add-Type -Namespace Probe -Name Desk -MemberDefinition @'
+[DllImport("user32.dll")] static extern IntPtr GetThreadDesktop(int tid);
+[DllImport("kernel32.dll")] static extern int GetCurrentThreadId();
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformationW(IntPtr h, int i,
+  System.Text.StringBuilder b, int n, out int got);
+[DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenDesktopW(string name,
+  int flags, bool inherit, int access);
+[DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr h);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string cls, string title);
+public delegate bool Each(IntPtr w, IntPtr l);
+[DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr l);
+[DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr w, out int pid);
+public static string Name() { var b = new System.Text.StringBuilder(256); int n;
+  GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), {uoi}, b, 512, out n); return b.ToString(); }
+public static bool Finds(string title) { return FindWindowW("Static", title) != IntPtr.Zero; }
+public static int Listed(int pid) { int n = 0;
+  EnumWindows((w, l) => { int p; GetWindowThreadProcessId(w, out p); if (p == pid) { n++; } return true; }, IntPtr.Zero);
+  return n; }
+public static string Open(int access) { var h = OpenDesktopW(Name(), 0, false, access);
+  if (h == IntPtr.Zero) { return "refused " + Marshal.GetLastWin32Error(); } CloseDesktop(h); return "opened"; }
+'@
+'desktop ' + [Probe.Desk]::Name()
+'finds ' + [Probe.Desk]::Finds('{title}')
+'listed ' + [Probe.Desk]::Listed({pid})
+'switch ' + [Probe.Desk]::Open(0x100)
+'acl ' + [Probe.Desk]::Open(0x40000)
+'use ' + [Probe.Desk]::Open({use})
+"""
+
+
+@pytest.mark.parametrize("tier", confine.TIERS)
+def test_a_command_is_on_a_desktop_of_its_own_unless_it_runs_a_program(laid_out, unseen_window, tier):
+    folder, home = laid_out
+    done = running.run(LOOKS.replace("{title}", unseen_window).replace("{pid}", str(os.getpid()))
+                       .replace("{use}", str(confine.DESKTOP_COMMAND)).replace("{uoi}", str(confine.UOI_NAME)),
+                       str(folder), tier=tier, home=home)
+    seen = dict(line.split(" ", 1) for line in done["out"].splitlines())
+    if tier == "program":
+        # A program opened for the person is on their desktop, and the probe finds their windows there.
+        assert seen["desktop"] == own_desktop() and seen["finds"] == "True" and int(seen["listed"]) >= 1, done
+        return
+    assert tier in confine.DESKTOP_TIERS
+    assert seen["desktop"] == confine.desktop().split("\\")[1] != own_desktop(), done
+    assert seen["finds"] == "False" and seen["listed"] == "0", done
+    assert (seen["switch"], seen["acl"], seen["use"]) == ("refused 5", "refused 5", "opened"), done
+
+
+@pytest.mark.parametrize(("tier", "theirs"), [("change", True), ("read", False), ("scratch", False)])
+def test_only_a_change_read_as_using_the_network_stays_on_their_desktop(laid_out, unseen_window, tier, theirs):
+    # A push that needs a sign-in opens its window where the person can see it; nothing else read as online does.
+    folder, home = laid_out
+    done = running.run(LOOKS.replace("{title}", unseen_window).replace("{pid}", str(os.getpid()))
+                       .replace("{use}", str(confine.DESKTOP_COMMAND)).replace("{uoi}", str(confine.UOI_NAME)),
+                       str(folder), tier=tier, online=True, home=home)
+    seen = dict(line.split(" ", 1) for line in done["out"].splitlines())
+    assert (seen["desktop"] == own_desktop()) == theirs, done
+
+
+def test_a_command_whose_desktop_cannot_be_made_is_not_run(app, turn, tmp_path, monkeypatch):
+    folder = tmp_path / "files"
+    folder.mkdir()
+    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(folder)) == ""
+    # Nothing is waiting, and no desktop is made yet; a desktop's name may hold no backslash, so CreateDesktopW fails.
+    monkeypatch.setattr(running, "SPARE", running.Spare())
+    monkeypatch.setattr(confine, "_DESKTOP", [])
+    monkeypatch.setattr(confine, "DESKTOP_NAME", "not\\a-name")
+    done = turn("Make a note in my files folder", call("use_computer", command="Set-Content note.txt hello",
+                                                       folder=str(folder)), say("It was not run."))
+    assert not (folder / "note.txt").exists()
+    told = json.dumps(done.asked(), ensure_ascii=False)
+    assert "could not be set up" in told and "CreateDesktop" in told and "so it was not run" in told
 
 
 def test_what_a_command_started_ends_with_it_unless_it_opened_a_program(laid_out):

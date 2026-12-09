@@ -92,7 +92,7 @@ def test_a_douyin_video_page_gives_its_caption_author_cover_and_player():
     facts = facts_from(page["data"], page["url"])
     # The document's title without "- Douyin"; the author from its breadcrumb; the cover from its Lark preview meta.
     assert facts["title"] == "韩国🇰🇷便利店🏪沉浸式体验 #便利店 #冰杯 #韩国美食 #便利店美食 #马克定食"
-    assert (facts["author"], facts["site"], facts["kind"], facts["embed"]) == ("Jonice111", "抖音", "video", DY_PLAYER)
+    assert (facts["author"], facts["site"], facts["kind"], facts["embed"]) == ("Jonice111", "Douyin", "video", DY_PLAYER)
     assert facts["picture"].startswith("https://p3-pc-sign.douyinpic.com/image-cut-tos-priv/77e7dc43b9e6419fefea339fba619ee4")
     # Opened as a modal over “Featured”, the same video and player.
     over = facts_from(page["data"], f"https://www.douyin.com/jingxuan?modal_id={DY}")
@@ -147,7 +147,7 @@ def test_a_douyin_feed_is_kept_as_videos_at_their_own_addresses(saved, tmp_path,
     kept = {item.url: item for item in Library(runtime).items()}
     first = kept[DY_VIDEO]
     assert first.title == "韩国🇰🇷便利店🏪沉浸式体验 #便利店 #冰杯 #韩国美食 #便利店美食 #马克定食"
-    assert (first.author, first.kind, first.embed, first.site) == ("Jonice111", "video", DY_PLAYER, "抖音")
+    assert (first.author, first.kind, first.embed, first.site) == ("Jonice111", "video", DY_PLAYER, "Douyin")
     # The card linked as a modal over “Featured” is kept at its video's address.
     assert kept["https://www.douyin.com/video/7688942545711222025"].embed.endswith("vid=7688942545711222025&autoplay=0")
     assert all(item.picture for item in kept.values()) and len(covers) == 5

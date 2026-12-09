@@ -25,7 +25,7 @@ from pathlib import Path
 
 from fastapi import Request
 
-from .. import browsed, today
+from .. import browsed, i18n, langs, today
 from ..roam import LIMIT, WALKS_OFF, WEB
 
 ERRORS: frozenset[str] = frozenset({"compose_unavailable", "compose_invalid"})
@@ -35,23 +35,9 @@ SNIP_S = 300
 # Clipboard text up to this many characters is offered whole.
 CLIP_MAX = 20_000
 DWMWA_CLOAK = 13
-# The line a lookup's walk gets in the main chat: what it brought, nothing worth keeping, or nothing read.
-REPORT = {
-    "zh": {"kept": "已查看「{w}」：阅读 {n} 个网页，带回 {k} 条内容。",
-           "none": "已查看「{w}」：阅读 {n} 个网页，未找到值得带回的内容{why}。可更换关键词后重试。",
-           "unread": "已查看「{w}」：未能读到相关网页{why}。可更换关键词后重试。"},
-    "en": {"kept": "Looked into “{w}”: read {n} pages and brought back {k}.",
-           "none": "Looked into “{w}”: read {n} pages, nothing worth bringing back{why}. Try other words.",
-           "unread": "Looked into “{w}”: no page on it could be read{why}. Try other words."},
-}
-# Why a place could not be read, after its name (roam.Roam.walk's `missed`); any other reason is "could not open".
-WHY = {
-    "zh": {"sign_in": "需要登录", "verification": "需要人机验证", "paywall": "需要付费订阅", "robots": "不允许程序访问",
-           "none": "没有相关结果", "": "无法打开"},
-    "en": {"sign_in": "asks to sign in", "verification": "asks for a human check", "paywall": "is behind a paywall",
-           "robots": "does not allow programs", "none": "had nothing on it", "": "could not be opened"},
-}
-WEB_NAME = {"zh": "网页搜索", "en": "the web search"}
+# Why a place could not be read (roam.Roam.walk's `missed`) with words of its own in panels.lookup.why; any other
+# reason is said as "other" (could not be opened).
+WHY = ("sign_in", "verification", "paywall", "robots", "none")
 # Reasons named in one report, each with at most this many places.
 WHY_SHOWN, PLACES_SHOWN = 3, 3
 
@@ -191,26 +177,26 @@ def recent_pages(desktop: Path) -> list[dict]:
 
 
 def report(row: dict, lang: str) -> str:
-    """The main chat's line on a lookup's walk (a today.wondered row)."""
+    """The main chat's line on a lookup's walk (a today.wondered row), in `lang` (panels.lookup)."""
     places: dict[str, list[str]] = {}
     for site, why in row["missed"]:
-        names = places.setdefault(WHY[lang].get(why, WHY[lang][""]), [])
+        names = places.setdefault(why if why in WHY else "other", [])
         if site not in names:
             names.append(site)
-    join, space = ("、", "") if lang == "zh" else (", ", " ")
-    parts = [join.join(WEB_NAME[lang] if site == WEB else site for site in names[:PLACES_SHOWN]) + space + said
-             for said, names in list(places.items())[:WHY_SHOWN]]
-    why = (f"（{'；'.join(parts)}）" if lang == "zh" else f" ({'; '.join(parts)})") if parts else ""
+    join = i18n.t("panels.listJoin", lang)
+    parts = [i18n.t("panels.lookup.missed", lang, why=i18n.t(f"panels.lookup.why.{why}", lang), places=join.join(
+        i18n.t("panels.lookup.web", lang) if site == WEB else site for site in names[:PLACES_SHOWN]))
+        for why, names in list(places.items())[:WHY_SHOWN]]
+    why = i18n.t("panels.lookup.whyList", lang, list=i18n.t("panels.lookup.whySep", lang).join(parts)) if parts else ""
     shape = "kept" if row["kept"] else "none" if row["read"] else "unread"
-    return REPORT[lang][shape].format(w=row["w"], n=row["read"], k=row["kept"], why=why)
+    return i18n.t(f"panels.lookup.{shape}", lang, w=row["w"], why=why,
+                  pages=i18n.t("panels.lookup.pages", lang, count=row["read"]),
+                  items=i18n.t("panels.lookup.items", lang, count=row["kept"]))
 
 
 def mount(app, workspace, body) -> None:
     desktop = Path(workspace.home) / "runtime" / "desktop"
     reports: set = set()
-
-    def lang() -> str:
-        return "zh" if str(workspace.config().get("AGENT_LANG") or "").startswith("zh") else "en"
 
     def roam():
         return getattr(workspace.character.agent, "roam", None)
@@ -222,7 +208,8 @@ def mount(app, workspace, body) -> None:
         items = [item for item in (library.get(ident) for ident in row["ids"])
                  if item is not None and not feed.errand(item.url)]
         async with workspace._chat_lock:
-            workspace._append([{"role": "assistant", "text": report(row, lang()), "remark": True}])
+            workspace._append([{"role": "assistant", "text": report(row, i18n.lang(workspace.config())),
+                                "remark": True}])
             workspace._save_chat()
             if items:
                 await workspace._say(items, {})
@@ -269,7 +256,8 @@ def mount(app, workspace, body) -> None:
         payload = await body(request)
         if own_window(request) is None or os.name != "nt":
             raise ValueError("compose_unavailable")
-        lang = "zh" if str(payload.get("lang") or "").startswith("zh") else "en"
+        # The hint over the screen in the page's language, else the interface's.
+        lang = langs.normalize(payload.get("lang")) or i18n.lang(workspace.config())
         data = await asyncio.to_thread(snip, lang)
         return {"picture": base64.b64encode(data).decode() if data else ""}
 

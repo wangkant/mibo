@@ -1,6 +1,6 @@
 "use strict";
-// The sidebar's other chats under 今天 / 前 7 天 / 更早: the plain chats earlier versions made, kept and opened as
-// before, and the 无痕对话 of this run; each one's menu: rename in place, delete after one question. app.js mounts
+// The sidebar's other chats under Today / Previous 7 days / Earlier: the plain chats earlier versions made, kept and opened as
+// before, and the temporary chat of this run; each one's menu: rename in place, delete after one question. app.js mounts
 // it with the list it keeps and draws it with the rest of the sidebar.
 window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
   const $ = (id) => document.getElementById(id);
@@ -8,7 +8,7 @@ window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
   const TITLE_MAX = 60;
   const DAY_MS = 86400000;
   const GROUPS = ["today", "week", "earlier"];
-  // The one chat opened before it has a name is a 无痕对话 not written in yet (app.js privateChat).
+  // The one chat opened before it has a name is a temporary chat not written in yet (app.js privateChat).
   const titleOf = (chat) => chat.title || say("privateChat");
   const find = (id) => chats().find((chat) => chat.id === id);
 
@@ -101,7 +101,7 @@ window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
     button.title = title;
     row.classList.toggle("active", on);
     row.classList.toggle("untitled", !chat.title);
-    // A 无痕对话 wears its mark in the list too (app.css).
+    // A temporary chat wears its mark in the list too (app.css).
     row.classList.toggle("private", Boolean(chat.private));
     if (chat.private) button.title = `${title} · ${say("privateChat")}`;
     if (on) button.setAttribute("aria-current", "page");

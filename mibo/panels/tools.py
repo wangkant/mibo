@@ -21,26 +21,16 @@ import html
 from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from .. import mcp_market, runtimes, secretstore
+from .. import i18n, mcp_market, runtimes, secretstore
 from .. import mcp_tools as mt
+from ..langs import normalize
 from ..mcp_hub import Hub
 from ..rules import wider
 
 # Where a consent page sends the browser back.
 CALLBACK_PATH = "/signin/mcp"
-# The page the browser shows then, (en, zh).
-RETURN_TEXT = {
-    "title_ok": ("Signed in", "已登录"),
-    "ok": ("Mibo is connected to this server, and the sign-in is kept in this computer's credential store. "
-           "You can close this tab and return to Mibo.",
-           "Mibo 已连接此服务器，登录信息保存在本机的系统凭据存储中。可关闭此标签页，返回 Mibo。"),
-    "title_failed": ("Sign-in was not completed", "登录未完成"),
-    "denied": ("Access was not approved on the server's page.", "未在服务方页面上批准访问。"),
-    "link_invalid": ("This sign-in link is not valid or has already been used. Sign in again in Mibo.",
-                     "此登录链接无效或已使用。请在 Mibo 中重新登录。"),
-    "failed": ("The server did not complete the sign-in. Mibo shows the reason and lets you try again.",
-               "服务方未完成授权。Mibo 中会显示原因，并可重新登录。"),
-}
+# How a sign-in can end that the page the browser shows then names (connectors.signin.<code>); "failed" otherwise.
+SIGNIN_SAID = ("denied", "link_invalid")
 
 # Error codes this panel raises as ValueError, which the page may show.
 ERRORS: frozenset[str] = frozenset({
@@ -56,17 +46,16 @@ def _error(code: str, status: int = 400) -> JSONResponse:
 
 
 def return_page(lang: str, error: str) -> str:
-    """What the browser shows once the consent page sent it back."""
-    zh = lang == "zh"
-
+    """What the browser shows once the consent page sent it back, in `lang` (a code of the interface's languages,
+    which is a BCP 47 tag for `<html lang>`)."""
     def say(key: str) -> str:
-        return html.escape(RETURN_TEXT[key][1 if zh else 0])
+        return html.escape(i18n.t(f"connectors.signin.{key}", lang))
 
     title = say("title_failed" if error else "title_ok")
-    text = say((error if error in RETURN_TEXT else "failed") if error else "ok")
+    text = say((error if error in SIGNIN_SAID else "failed") if error else "ok")
     mark = "signin-mark signin-mark-failed" if error else "signin-mark"
     return ("<!doctype html>\n"
-            f'<html lang="{"zh-CN" if zh else "en"}"><head><meta charset="utf-8">'
+            f'<html lang="{lang}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             f"<title>{title} - Mibo</title>"
             '<link rel="stylesheet" href="/assets/welcome.css">'
@@ -237,11 +226,13 @@ def mount(app, workspace, body) -> None:
 
     @app.get(CALLBACK_PATH)
     async def mcp_signin_return(request: Request, code: str = "", state: str = "", iss: str = ""):
-        """The browser, sent back by a server's consent page with a code (or an error and no code)."""
+        """The browser, sent back by a server's consent page with a code (or an error and no code), answered in the
+        language of the Settings page the sign-in was started from, else the interface's."""
+        ui = await asyncio.to_thread(lambda: i18n.lang(workspace.config()))
         if not admitted(request):
-            return HTMLResponse(return_page("en", "link_invalid"), status_code=403)
+            return HTMLResponse(return_page(ui, "link_invalid"), status_code=403)
         lang, error = await hub.returned(code[:2048], state[:256], iss[:512])
-        return HTMLResponse(return_page(lang, error), status_code=400 if error else 200)
+        return HTMLResponse(return_page(normalize(lang) or ui, error), status_code=400 if error else 200)
 
     @app.get("/api/mcp/log")
     async def mcp_log(n: int = 40):

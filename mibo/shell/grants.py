@@ -91,30 +91,20 @@ ACTIVATE = ("activate", "activate.bat", "activate.ps1", "activate.fish", "activa
 PROJECT_FILES = ("package.json", "makefile", "gnumakefile", "pyproject.toml", "setup.py", "setup.cfg", "tox.ini",
                  "noxfile.py", "conftest.py", ".pre-commit-config.yaml")
 
-# What is never run, as Settings and the card say it.
-NEVER = (
-    ("以管理员身份运行任何程序或命令", "Anything run as administrator"),
-    ("更改安全设置、防火墙、杀毒软件或脚本执行策略", "Changes to security, the firewall, antivirus or the script policy"),
-    ("更改系统服务、计划任务、开机启动项、注册表、启动或磁盘设置",
-     "Changes to services, scheduled tasks, startup entries, the registry, boot or disk settings"),
-    ("读取保存的密码、浏览器资料、密钥文件、其他程序的数据，以及 Mibo 的模型密钥和权限",
-     ("Reading saved passwords, browser profiles, key files, other programs' data, or Mibo's own model key and "
-      "permissions")),
-    ("经过隐藏或编码的命令，以及下载后运行的命令", "Hidden or encoded commands, and downloading something to run it"),
-    ("关机、重启或注销", "Shutting down, restarting or signing out"),
-)
+# What is never run, as Settings says it: the locales' `steps.never` keys.
+NEVER = ("admin", "security", "system", "secrets", "hidden", "power")
 
 # The person's own folders, by Windows' own ids for them. They are granted from the start: reading, listing and
 # making or changing a file there needs no grant (what the asking rule asks, it still asks), as a product asks
 # nobody before saving the document they asked for in Documents or on the Desktop. Settings may set one to read only
-# or take it back.
+# or take it back. Each is named in the interface's language by the locales (`steps.folders.<key>`).
 KNOWN = (
-    ("downloads", "{374DE290-123F-4565-9164-39C4925E467B}", "下载", "Downloads"),
-    ("documents", "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}", "文档", "Documents"),
-    ("desktop", "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}", "桌面", "Desktop"),
-    ("pictures", "{33E28130-4E1E-4676-835A-98395C3BC3BB}", "图片", "Pictures"),
-    ("music", "{4BD8D571-6D19-48D3-BE97-422220080E43}", "音乐", "Music"),
-    ("videos", "{18989B1D-99B5-455B-841C-AB7C74E4DDFC}", "视频", "Videos"),
+    ("downloads", "{374DE290-123F-4565-9164-39C4925E467B}"),
+    ("documents", "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}"),
+    ("desktop", "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}"),
+    ("pictures", "{33E28130-4E1E-4676-835A-98395C3BC3BB}"),
+    ("music", "{4BD8D571-6D19-48D3-BE97-422220080E43}"),
+    ("videos", "{18989B1D-99B5-455B-841C-AB7C74E4DDFC}"),
 )
 
 
@@ -244,10 +234,10 @@ def own_folders() -> list[str]:
 
 def known_folders() -> list[dict]:
     rows = []
-    for key, guid, zh, en in KNOWN:
+    for key, guid in KNOWN:
         path = known_folder(guid)
         if path and os.path.isdir(path):
-            rows.append({"key": key, "path": path, "zh": zh, "en": en})
+            rows.append({"key": key, "path": path})
     return rows
 
 

@@ -44,9 +44,11 @@ STATE_MOST = 20_000
 ID_LINE = re.compile(r"\*?\[\d+\]")
 FIND_MAX = 20
 SECRET_MASK = "•••"
-# A name that says nothing by itself: empty, a count, a sign; and a count with its unit (1.2 wan (12,000), 11.8K).
+# A name that says nothing by itself: empty, a count, a sign; and a count with its unit (11.8K, 1.2 Mio., 5 Md) in
+# any language: a number, a short unit, an optional "+" [own choice: up to four characters, which hold nine in ten
+# of CLDR's short compact units; a longer word says what is counted].
 NAMELESS = re.compile(r"^[\W\d_]{0,6}$")
-COUNT = re.compile(r"^\d[\d.,]*\s*[万萬亿億千kKmMbBwW]?\+?$")
+COUNT = re.compile(r"^\d[\d.,]*\s*[^\d\s]{0,4}\+?$")
 # How long a blank page is given to draw.
 BLANK_S = 8.0
 # A document's first look also waits until no request its content needs has been in flight for NET_QUIET_S, at most

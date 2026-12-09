@@ -1,7 +1,7 @@
 "use strict";
 // Settings › About: the version, updates and the licences. Whether a new release is out and how this copy is
 // updated (GET /api/runtime, POST /api/runtime/check), the update itself on a press (POST /api/runtime/update,
-// mibo/updates.py), and what became of the one the last run began.
+// mibo/updates.py), what became of the one the last run began, and the third-party notices (mibo/notices.py).
 (() => {
   // The licence notice of the version running, at its release's tag; an installed copy carries it as NOTICE.txt.
   const NOTICE = "https://github.com/wangkant/mibo/blob/v{v}/NOTICE";
@@ -15,6 +15,7 @@
   window.paSetup.part("about", (kit) => {
     const { el, fill } = kit;
     const t = kit.words("setup_about");
+    const l = kit.words("licences");
     const ctx = kit.ctx;
     const node = kit.section("about");
     const box = kit.card();
@@ -23,7 +24,7 @@
     const up = buildUpdates();
     const licences = kit.optionRow(t.licences, t.licenceText);
     const notice = kit.link(t.licenceLink, "", true);
-    licences.words.append(notice);
+    licences.words.append(notice, buildNotices());
     box.append(kit.item("version", version.row), kit.item("updates", up.row), kit.item("licences", licences.row));
     node.append(box);
     let info = null;
@@ -48,6 +49,28 @@
       const error = kit.errorLine();
       about.after(meter, detail, command, notes, error);
       return { row, about, meter, detail, command, notes, go, check, error };
+    }
+
+    // The licences of the software this copy carries, read the first time the fold opens. The text comes through
+    // the API with the page's token, which a link cannot send (GET /api/runtime/notices).
+    function buildNotices() {
+      const fold = kit.fold(l.thirdParty);
+      const text = el("pre", "setup-shell-pre");
+      text.hidden = true;
+      const error = kit.errorLine();
+      fold.body.append(text, error);
+      fold.node.addEventListener("toggle", async () => {
+        if (!fold.node.open || !text.hidden) return;
+        error.hidden = true;
+        try {
+          text.textContent = await ctx.attachedText("/api/runtime/notices");
+          text.hidden = false;
+        } catch {
+          error.textContent = l.thirdPartyFailed;
+          error.hidden = false;
+        }
+      });
+      return fold.node;
     }
 
     const megabytes = (bytes) => (bytes / 1048576).toFixed(1);

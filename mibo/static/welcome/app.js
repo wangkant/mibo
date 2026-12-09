@@ -2,8 +2,8 @@
 // The app behind the pet: a sidebar as chat apps have one, the chats it opens, Settings,
 // and the window's own bar. At the top of the sidebar is the character's main chat, the one chat
 // with it, where it also brings what it found; under it, newest first, the plain chats earlier
-// versions made (kept, opened and written in as before) and the 无痕对话 of this run. No new plain
-// chat is made: a 无痕对话 is the only other chat, started from the composer's "+" (plus.js). Above those chats,
+// versions made (kept, opened and written in as before) and the temporary chat of this run. No new plain
+// chat is made: a temporary chat is the only other chat, started from the composer's "+" (plus.js). Above those chats,
 // the agents of theirs, each with a chat of its own (sideagents.js).
 // chat.js draws the chats, setup.js Settings, faces.js the character's figure and sidechats.js the
 // list under the main chat; onboard.js, when present, takes the whole window on the first run.
@@ -130,7 +130,7 @@
   const ctx = {
     api,
     confirm: confirmBox,
-    // On: a 无痕对话 opened in place of the chat on screen; off: back to the main chat.
+    // On: a temporary chat opened in place of the chat on screen; off: back to the main chat.
     privateChat: (on) => (on ? privateChat() : openChat(MAIN)),
     picture,
     attachedText,
@@ -208,7 +208,7 @@
       forget(id);
       loadChats();
     },
-    // What a reply on its way is doing ("正在搜索：…"), in the line under its name; "" when it is done.
+    // What a reply on its way is doing ("Searching the web: …"), in the line under its name; "" when it is done.
     doing(line) {
       if (line === doingLine) return;
       doingLine = line;
@@ -262,7 +262,7 @@
     return views.get(id);
   }
 
-  // The browser's 问角色 (browse.js): the chat on screen, else the main one, with `text` in its box.
+  // The browser's Ask Mibo (browse.askSelection, browse.js): the chat on screen, else the main one, with `text` in its box.
   window.paAsk = (text) =>
     openChat(current?.page === "chat" ? current.chat : MAIN, async (view, shown) => {
       await shown;
@@ -465,7 +465,7 @@
     });
   }
 
-  // A 无痕对话, as ChatGPT's Temporary Chat and Claude's incognito chat start one beside the kept chats; one not
+  // A temporary chat, as ChatGPT's Temporary Chat and Claude's incognito chat start one beside the kept chats; one not
   // written in yet is opened again rather than another made.
   async function privateChat() {
     const blank = chats.find((chat) => !chat.title && chat.private);

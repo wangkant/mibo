@@ -31,7 +31,7 @@ window.paI18n = (() => {
     String(text).replace(/\{(\w+)\}/g, (whole, name) => (name in values ? String(values[name]) : whole));
 
   // A count picks the language's own plural form (Intl.PluralRules); none takes key_zero when there is one.
-  function pick(tree, code, key, count) {
+  function plural(tree, code, key, count) {
     if (typeof count === "number") {
       const forms = [...(count === 0 ? ["zero"] : []), new Intl.PluralRules(code).select(count), "other"];
       for (const form of forms) {
@@ -43,9 +43,29 @@ window.paI18n = (() => {
   }
 
   function t(key, values = {}) {
-    const found = pick(strings, lang, key, values.count) ?? pick(english, "en", key, values.count);
+    const found = plural(strings, lang, key, values.count) ?? plural(english, "en", key, values.count);
     return typeof found === "string" ? fill(found, values) : key;
   }
+
+  const localeOf = () => (lang === "zh" ? "zh-CN" : lang);
+
+  // Items as one phrase, joined the language's way (CLDR list patterns: "A, B, and C", "A, B und C").
+  const list = (items, type = "conjunction") => new Intl.ListFormat(localeOf(), { type }).format(items);
+  // A count in the language's short form (CLDR compact decimals: 12.3K in English); one decimal [own choice].
+  const compact = (n) => new Intl.NumberFormat(localeOf(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
+  // A {language: text} map's text for this language: the tag, then its language alone, then English, then any
+  // (RFC 4647 §3.4 lookup); an empty text is no text.
+  function pick(map) {
+    const texts = map && typeof map === "object" ? map : {};
+    for (const code of [lang, lang.split("-")[0], "en"]) if (texts[code]) return texts[code];
+    return Object.values(texts).find((text) => typeof text === "string" && text) || "";
+  }
+  // The words of a text, lowercased, as word boundaries cut it (UAX #29; ICU's dictionaries cut the scripts written
+  // without spaces, such as Chinese, Japanese and Thai): "sort-mail" is sort and mail.
+  const terms = (text) =>
+    [...new Intl.Segmenter(localeOf(), { granularity: "word" }).segment(String(text))]
+      .filter((part) => part.isWordLike)
+      .map((part) => part.segment.toLowerCase());
 
   function overlay(base, over) {
     if (over === undefined) return base;
@@ -82,6 +102,10 @@ window.paI18n = (() => {
     t,
     fill,
     words,
+    list,
+    compact,
+    pick,
+    terms,
     load,
     use,
     languages: LANGUAGES,
@@ -92,7 +116,7 @@ window.paI18n = (() => {
     },
     // The language as a locale for Intl and toLocale*: Chinese as written in mainland China.
     get locale() {
-      return lang === "zh" ? "zh-CN" : lang;
+      return localeOf();
     },
   };
 })();

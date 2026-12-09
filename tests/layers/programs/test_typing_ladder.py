@@ -304,7 +304,7 @@ def test_the_hands_send_a_key_into_the_field_it_names(tmp_path, monkeypatch):
             sent.append((keys, ident))
             return f"[ok] key {keys}"
     monkeypatch.setattr(win32, "title_of", lambda hwnd: "Lumen")
-    hand = hands.Hands(tmp_path, ask=lambda card: {"yes": False})
+    hand = hands.Hands(tmp_path, ask=lambda card: {"yes": False}, lang="en")
     hand.task, hand.view, hand.program = "在消息框里按 End", View(), {"name": "Lumen", "exe": "C:\\Apps\\Lumen.exe"}  # copy: voice
     monkeypatch.setattr(hand, "_access_key", lambda keys, focused, top: None)
     done = hand.act({"do": "key", "key": "End", "name": "Message"})

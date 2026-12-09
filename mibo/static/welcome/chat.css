@@ -1052,7 +1052,7 @@ button.find-why:hover,
   height: 100%;
   border: 0;
 }
-/* 收起: at the right end of the card's top line, under the video, clear of the site's player. */
+/* Collapse (chat.collapse): at the right end of the card's top line, under the video, clear of the site's player. */
 .player-close {
   display: inline-flex;
   align-items: center;
@@ -1879,7 +1879,7 @@ button.find-why:hover,
 .line.typing + .mcp-form {
   margin-top: var(--pa-s2);
 }
-/* A 无痕对话 (chat.js): its mark heads the chat, and its empty start offers the way back under its ideas. */
+/* A temporary chat (chat.js): its mark heads the chat, and its empty start offers the way back under its ideas. */
 .chat-private {
   display: flex;
   align-items: baseline;

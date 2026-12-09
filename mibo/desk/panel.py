@@ -33,70 +33,48 @@ from urllib.request import url2pathname
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from .. import i18n
 from ..cardwait import Card
 from ..crossing import downloaded
+from ..langs import normalize
 from ..shell.pstables import EXE_INSTALL, EXE_NET, EXE_NEVER, INTERPRETERS, OPEN_RISKY
 from ..shell.tool import NAME as SHELL_TOOL
 from . import grants as g
 from .tool import TASK_MAX
 
+# [own choice] How long a program started from Start has to show its window.
 LAUNCH_S = 15.0
-# Programs one task may move across (copy in one, paste in another).
+# [own choice] Programs one task may move across (copy in one, paste in another).
 PARTS = 3
 
-# What a model writes for `program` when the person named none: the window in front of them.
-FRONT = {"", "front", "front window", "the window in front", "current window", "this window", "popup", "pop-up",
-         "this popup", "this pop-up", "unknown", "当前窗口", "这个窗口", "前台窗口", "弹窗", "这个弹窗", "未知"}  # copy: voice
-# Never operated, whatever was granted, by what the person calls it: the reason as Settings and the reply say it.
+# Never operated, whatever was granted, by what the person calls it: the key of the reason Settings and the reply
+# give (the locales' desk.never).
 NEVER = (
-    (r"terminal|终端|命令行|命令提示符|command prompt|\bcmd\b|powershell|\bshell\b|bash|wsl|控制台|console",
-     "终端和命令行：不代为输入命令","Terminals and shells: commands are not typed for you"),
+    (r"terminal|终端|命令行|命令提示符|command prompt|\bcmd\b|powershell|\bshell\b|bash|wsl|控制台|console", "terminals"),
     (r"设置|settings?|控制面板|control panel|注册表|regedit|registry|任务管理器|task ?manager|组策略|policy|"
-     r"defender|security|安全|防火墙|firewall|服务|services|设备管理器|device manager|管理员|admin|uac",
-     "系统和安全设置、注册表、任务管理器、管理员提示", "System and security settings, the registry, Task Manager, "
-     "administrator prompts"),
-    (r"password|密码|keepass|bitwarden|1password|lastpass|dashlane|credential|凭据|authenticator|身份验证器",
-     "密码管理器和输入密码的对话框", "Password managers and dialogs that ask for a password"),
-    (r"install|setup|安装|卸载|uninstall|store|应用商店|商店|update|更新", "安装程序、卸载和应用商店",
-     "Installers, uninstallers and app stores"),
-    (r"bank|银行|支付|alipay|支付宝|paypal|wallet|钱包|payment|付款|证券|股票|trading|broker|crypto|理财|网银",
-     "银行、支付、证券和钱包程序", "Banking, payment, trading and wallet programs"),
-    (r"claude|chatgpt|codex|copilot|cursor|windsurf|agent|智能体|mibo",
-     "其他 AI 智能体和本应用的权限页面", "Other AI agents, and this app's own permission screens"),
+     r"defender|security|安全|防火墙|firewall|服务|services|设备管理器|device manager|管理员|admin|uac", "system"),
+    (r"password|密码|keepass|bitwarden|1password|lastpass|dashlane|credential|凭据|authenticator|身份验证器", "passwords"),
+    (r"install|setup|安装|卸载|uninstall|store|应用商店|商店|update|更新", "installers"),
+    (r"bank|银行|支付|alipay|支付宝|paypal|wallet|钱包|payment|付款|证券|股票|trading|broker|crypto|理财|网银", "money"),
+    (r"claude|chatgpt|codex|copilot|cursor|windsurf|agent|智能体|mibo", "agents"),
 )
 # The launchers an installed program's shortcut starts it through (Zero Install's, Squirrel's Update.exe for
 # Discord or Slack): their file names read as an installer's, so the entry is judged by its own name, and the window
 # that comes up by its program's (Hands._grant).
 LAUNCHERS = frozenset({"0install-win.exe", "0install.exe", "update.exe"})
-ACTION_WORDS = {
-    "zh": {"invoke": "按下“{t}”", "click": "点击“{t}”", "press": "按下“{t}”", "toggle": "切换“{t}”",
-           "check": "勾选“{t}”", "uncheck": "取消勾选“{t}”", "select": "选中“{t}”",
-           "expand": "展开“{t}”", "collapse": "收起“{t}”", "set": "在“{t}”中写入{n}", "type": "在“{t}”中输入{n}",
-           "append": "在“{t}”末尾添加{n}",
-           "scroll": "滚动{t}", "key": "按 {k}", "focus": "将焦点移到“{t}”", "wait": "等待窗口响应", "look": "查看窗口",
-           "menu": "打开“{t}”的右键菜单", "double": "双击“{t}”", "paste": "在“{t}”中粘贴{n}",
-           "switch": "切换到“{t}”"},
-    "en": {"invoke": "Pressed “{t}”", "click": "Clicked “{t}”", "press": "Pressed “{t}”", "toggle": "Switched “{t}”",
-           "check": "Ticked “{t}”", "uncheck": "Unticked “{t}”", "select": "Selected “{t}”",
-           "expand": "Opened “{t}”", "collapse": "Closed “{t}”", "set": "Wrote {n} into “{t}”",
-           "type": "Typed {n} into “{t}”", "append": "Added {n} at the end of “{t}”",
-           "scroll": "Scrolled {t}", "key": "Pressed {k}", "focus": "Moved to “{t}”",
-           "menu": "Opened the right-click menu of “{t}”", "double": "Double-clicked “{t}”",
-           "paste": "Pasted {n} into “{t}”", "switch": "Switched to “{t}”",
-           "wait": "Waited for the window", "look": "Looked at the window"},
-}
-STATUS_WORDS = {
-    "zh": {"declined": "（已拒绝，未执行）", "refused": "（不允许，未执行）", "failed": "（未成功）",
-           "stopped": "（已停止）", "paused": "（已暂停）", "handover": "（已交由你操作）", "outside": "（经你在聊天中确认，仅执行一次）",
-           "skipped": "（未执行）"},
-    "en": {"declined": " (you said no; not done)", "refused": " (not allowed; not done)", "failed": " (did not work)",
-           "stopped": " (stopped)", "paused": " (paused)", "handover": " (handed to you)",
-           "outside": " (confirmed by you in the chat; done once)", "skipped": " (not done)"},
-}
 
 
 def _error(code: str, status: int = 400) -> JSONResponse:
     return JSONResponse({"error": code}, status_code=status)
+
+
+def _has(key: str) -> bool:
+    return i18n.t(key, "en") != key
+
+
+def in_all(key: str, **values) -> dict[str, str]:
+    """`key` in every language of the interface: the page shows its own, the model reads "en"."""
+    return {code: i18n.t(key, code, **values) for code in i18n.CODES}
 
 
 # A never-list program named in the task itself ("open the registry with the calculator"): names of programs only, not words that
@@ -107,17 +85,17 @@ NEVER_IN_TASK = re.compile(
     r"password manager|网银|支付宝|alipay|paypal", re.I)
 
 
-def never_named(program: str) -> tuple[str, str] | None:
-    """(zh, en) why a program named so is never operated, or None. A full path is judged by its file's name, not
-    by the folders it sits in."""
+def never_named(program: str) -> str | None:
+    """Why a program named so is never operated, as the key of its reason under desk.never, or None. A full path is
+    judged by its file's name, not by the folders it sits in."""
     from .names import SEVERAL
     name = " ".join((Path(program).name if os.path.isabs(program) else program).lower().split())
-    for pattern, zh, en in NEVER:
+    for pattern, reason in NEVER:
         if re.search(pattern, name, re.I):
-            return zh, en
+            return reason
     if g.NEVER_WORDS.search(name) or any(f"{part.strip().removesuffix('.exe')}.exe" in g.NEVER_EXE
                                           for part in SEVERAL.split(name)):
-        return "在永不操作的清单上", "It is on the never list"
+        return "onList"
     return None
 
 
@@ -151,29 +129,30 @@ def what_runs(app) -> tuple[list[str], str, str]:
 def said(action: dict, node, status: str, outside: bool, lang: str) -> str:
     """One step in the person's words, for the step log under the reply."""
     do = str(action.get("do") or "")
-    words = ACTION_WORDS[lang]
     text = str(action.get("text") or "")
     lines = text.count("\n") + 1 if text else 0
-    count = ((f"{lines} 行" if lines > 1 else f"{len(text)} 个字") if lang == "zh"
-             else (f"{lines} lines" if lines > 1 else f"{len(text)} characters"))
+    count = (i18n.t("desk.count.lines", lang, count=lines) if lines > 1
+             else i18n.t("desk.count.chars", lang, count=len(text)))
     name = (node.name if node is not None and node.name else (node.role if node is not None else "")) or str(
-        action.get("program") or action.get("name") or "") or ("当前位置" if lang == "zh" else "where the caret is")
+        action.get("program") or action.get("name") or "") or i18n.t("desk.caret", lang)
     if do == "scroll":
-        name = ("向上" if action.get("direction") == "up" else "向下") if lang == "zh" else (
-            "up" if action.get("direction") == "up" else "down")
-    line = words.get(do, do).format(t=name[:40], n=count, k=str(action.get("key") or "")[:20])
+        name = i18n.t("desk.up" if action.get("direction") == "up" else "desk.down", lang)
+    line = i18n.t(f"desk.do.{do}", lang, t=name[:40], n=count, k=str(action.get("key") or "")[:20]) if _has(
+        f"desk.do.{do}") else do
     if do == "select" and action.get("option"):
-        line += f"：{action['option']}" if lang == "zh" else f": {action['option']}"
-    tail = STATUS_WORDS[lang]["outside"] if outside else STATUS_WORDS[lang].get(status, "")
-    return line + tail
+        line = i18n.t("desk.option", lang, line=line, option=action["option"])
+    state = "outside" if outside else status
+    if _has(f"desk.status.{state}"):
+        line = i18n.t("desk.withStatus", lang, step=line, status=i18n.t(f"desk.status.{state}", lang))
+    return line
 
 
 def worded(action: dict, result: dict) -> dict:
     """An action's result with the step in the person's words, for the step log under the reply."""
     target = result.get("target")
     node = SimpleNamespace(**target) if target else None
-    result["said"] = {lang: said(action, node, result.get("status", ""), bool(result.get("outside")), lang)
-                      for lang in ("zh", "en")}
+    result["said"] = {code: said(action, node, result.get("status", ""), bool(result.get("outside")), code)
+                      for code in i18n.CODES}
     return result
 
 
@@ -212,7 +191,7 @@ class Desk:
         self.grants = g.Grants(self.desktop)
         self.worker = ThreadPoolExecutor(1, thread_name_prefix="desk")
         self.hands = None
-        self.lang = "zh"
+        self.lang = i18n.lang(workspace.config())
         self.conversation = ""
         # The question waiting for the person, and the event loop it waits on (the worker thread asks through it).
         self.cards = Card(workspace, lambda: getattr(app.state, "window", None))
@@ -257,8 +236,7 @@ class Desk:
         yes earlier in the turn that reaches its kind), {"yes": False} on any other message, None when nobody
         answered, the turn ended or the strip halted the run."""
         from ..cardwait import risk_of
-        program = card.get("program") or ""
-        what = {"zh": f"在{program}中操作", "en": f"An action in {program}"}
+        what = in_all("desk.what", program=card.get("program") or "")
         # Sending a window's pictures out is its own risk; a step the reviewer looked at as the gate says
         # (cardwait.reviewed_risk); any other step as its kind is.
         risk = "send" if card.get("type") == "see_grant" else card.get("risk") or risk_of(str(card.get("kind") or ""))
@@ -282,11 +260,12 @@ class Desk:
             return {"status": "unwatched"}
         named = NEVER_IN_TASK.search(task)
         for name in (program, *also):
-            why = never_named(name) or (never_named(named.group()) if named else None)
-            if why:
-                self.grants.log({"do": "use", "program": name[:60], "status": "refused", "line": why[1]})
-                return {"status": "refused", "line": f"[refused] {name[:60]} is never operated: {why[1]}",
-                        "why": {"zh": why[0], "en": why[1]}}
+            reason = never_named(name) or (never_named(named.group()) if named else None)
+            if reason:
+                why = in_all(f"desk.never.{reason}")
+                self.grants.log({"do": "use", "program": name[:60], "status": "refused", "line": why["en"]})
+                return {"status": "refused", "line": f"[refused] {name[:60]} is never operated: {why['en']}",
+                        "why": why}
         if self.hands is not None:
             await self.end("replaced", "")
         self.conversation, self.lang = conversation, lang
@@ -310,7 +289,7 @@ class Desk:
                 result = more
                 break
         if result["status"] == "refused":
-            result.setdefault("why", {"zh": "此程序在永不操作的清单上", "en": "This program is on the never list"})
+            result.setdefault("why", in_all("desk.never.listed"))
         if result["status"] != "ok":
             hands.end(result["status"], result["line"])
             self.hands = None
@@ -319,7 +298,8 @@ class Desk:
     def _window(self, program: str) -> dict:
         """The window a name means: {"hwnd"}, or the result that ends the task before it began."""
         from . import names, win32
-        if program.lower() in FRONT:
+        if not program:
+            # None named (the tool says "Left out for the window in front"): the window in front of them.
             hwnd = win32.root_owner(self.front) if win32.shown(self.front) else 0
             if hwnd:
                 # A dialog in front is read with the window it belongs to, when that one shows.
@@ -332,14 +312,16 @@ class Desk:
         if found.app:
             return self._launch(found.app)
         listed = ", ".join(found.names)
+        # Only a left-out program means the window in front: a model that named it some other way learns it here.
+        front = " If they meant the window in front of them, use the tool again with program left out."
         if found.several:
             return {"status": "unfound", "line": f"{program[:60]!r} could be any of: {listed}. Use the tool again "
-                                                 f"with the full name of the one they mean, or ask them which."}
+                                                 f"with the full name of the one they mean, or ask them which.{front}"}
         return {"status": "unfound", "line": (
             f"No program called {program[:60]!r} is open, on the Desktop or in the Start menu of this computer"
             + (f". Open now: {listed}" if listed else "")
             + f". Start names programs in {win32.ui_language() or 'its own language'} here: when this one goes by "
-              f"another name, use the tool again with that name; otherwise tell them it was not found.")}
+              f"another name, use the tool again with that name; otherwise tell them it was not found.{front}")}
 
     def _launch(self, app) -> dict:
         """A program Start or the Desktop lists and no window shows, opened from its entry with no question when it is
@@ -347,16 +329,14 @@ class Desk:
         program is opened at once, and that ends the task."""
         from . import names, win32
         launcher = Path(app.target).name.lower() in LAUNCHERS
-        why = never_named(app.name) or (None if launcher else never_named(Path(app.target).name))
-        word = "" if why else self.grants.blocked_by({"name": app.name, "exe": app.target or ""})
-        if word:
-            # A Never allow row of the person's (rules.py), in the locales' words.
-            from .. import i18n
-            why = tuple(i18n.t("setup_rules.never", lang, what=word) for lang in ("zh", "en"))
-        if why:
-            self.grants.log({"do": "use", "program": app.name, "exe": app.target, "status": "refused", "line": why[1]})
-            return {"status": "refused", "line": f"[refused] {app.name} is never operated: {why[1]}",
-                    "why": {"zh": why[0], "en": why[1]}}
+        reason = never_named(app.name) or (None if launcher else never_named(Path(app.target).name))
+        word = "" if reason else self.grants.blocked_by({"name": app.name, "exe": app.target or ""})
+        if reason or word:
+            # The never list's reason, or a Never allow row of the person's (rules.py).
+            why = in_all(f"desk.never.{reason}") if reason else in_all("setup_rules.never", what=word)
+            self.grants.log({"do": "use", "program": app.name, "exe": app.target, "status": "refused",
+                             "line": why["en"]})
+            return {"status": "refused", "line": f"[refused] {app.name} is never operated: {why['en']}", "why": why}
         files, command, web = what_runs(app)
         if any(f.startswith(("\\\\", "//")) for f in files):
             # Another computer's share: what it holds is not this computer's to start.
@@ -429,7 +409,7 @@ class Desk:
         restores or presses anything. The never lists hold as for a task; only in a chat turn under way."""
         if not self.turn_on(str(payload.get("conversation") or "")):
             return {"status": "unwatched", "line": "the chat turn ended"}
-        self.lang = "zh" if str(payload.get("lang") or "zh").startswith("zh") else "en"
+        self.lang = normalize(payload.get("lang")) or i18n.lang(self.workspace.config())
         return await self._on(self._open_place if op == "place_open" else self._peek, payload)
 
     def _open_place(self, payload: dict) -> dict:
@@ -440,9 +420,10 @@ class Desk:
                 "status": "unfound", "line": "that window is closed"}
         else:
             name = str(payload.get("program") or "")[:200]
-            why = never_named(name)
-            found = self._window(name) if not why else {
-                "status": "refused", "line": f"[refused] {name[:60]} is never operated: {why[1]}"}
+            reason = never_named(name)
+            found = self._window(name) if not reason else {
+                "status": "refused", "line": f"[refused] {name[:60]} is never operated: "
+                                             f"{i18n.t(f'desk.never.{reason}', 'en')}"}
         if not found.get("hwnd"):
             return found
         hwnd = found["hwnd"]
@@ -577,11 +558,12 @@ class Desk:
             "block": self.grants.blocked(),
             # Pictures of a window only a picture can work: sent with no question unless turned off here.
             "pictures": {"on": when.Switch(self.desktop).on(),
-                         "sentence": {lang: when.Switch.sentence(lang, who, service) for lang in ("zh", "en")}},
+                         "sentence": {code: when.Switch.sentence(code, who, service) for code in i18n.CODES}},
+            # Each kept program's tier, and the most it may be set to: its category's (grants.ceiling).
             "grants": [{**{k: row.get(k, "") for k in ("key", "name", "exe", "since")},
-                        "tier": row["tier"] if row.get("tier") in g.TIERS else g.default_tier(row.get("exe", ""))}
+                        "tier": g.capped(row.get("tier"), g.ceiling(row)), "most": g.ceiling(row)}
                        for row in self.grants.all()],
-            "never": [{"zh": zh, "en": en} for _, zh, en in NEVER],
+            "never": [in_all(f"desk.never.{reason}") for _, reason in NEVER],
         }
 
     def clear_log(self) -> None:
@@ -617,16 +599,17 @@ def mount(app, workspace, body) -> None:
         payload = await body(request)
         state = desk()
         # Turning off and tightening need no more than this computer; loosening needs the app's own page: pictures on,
-        # a word unblocked, a higher tier, or a grant taken back that held its program below its default tier.
+        # a word unblocked, a higher tier up to the category's, or a grant taken back that held its program below its
+        # category's tier.
         if (payload.get("pictures") is True or "unblock" in payload
                 or (payload.get("tier") or {}).get("tier") in ("full", "click")
                 or state.grants.narrowed(str(payload.get("revoke") or ""))) and not own_page(request):
             return _error("local_only", 403)
         if isinstance(payload.get("tier"), dict):
-            if payload["tier"].get("tier") not in g.TIERS:
+            # A tier above the program's category is refused from any page: tiers are lowered, never raised past it.
+            if payload["tier"].get("tier") not in g.TIERS or not await asyncio.to_thread(
+                    state.grants.set_tier, str(payload["tier"].get("key") or ""), payload["tier"]["tier"]):
                 return _error("generic")
-            await asyncio.to_thread(state.grants.set_tier, str(payload["tier"].get("key") or ""),
-                                    str(payload["tier"].get("tier") or ""))
             return await asyncio.to_thread(state.view)
         if isinstance(payload.get("block"), str) or isinstance(payload.get("unblock"), str):
             word = payload.get("block") if isinstance(payload.get("block"), str) else payload["unblock"]
@@ -666,7 +649,7 @@ def mount(app, workspace, body) -> None:
                     or len(program) > 80 or not isinstance(conversation, str) or not isinstance(also, list)
                     or len(also) > PARTS - 1 or not all(isinstance(a, str) and 0 < len(a) <= 80 for a in also)):
                 return _error("generic")
-            lang = "zh" if str(payload.get("lang") or "").startswith("zh") else "en"
+            lang = normalize(payload.get("lang")) or i18n.lang(workspace.config())
             return await state.begin(task.strip(), " ".join(program.split()), conversation, lang,
                                      str(payload.get("sight") or "")[:120], tuple(" ".join(a.split()) for a in also))
         if op in ("place_open", "place_look"):

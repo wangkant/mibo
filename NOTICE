@@ -4,10 +4,12 @@ https://github.com/wangkant/mibo
 
 Licensed under the Apache License, Version 2.0: see LICENSE.
 
-One part of this repository carries a licence of its own: the character
-portraits in `mibo/static/characters/` are under CC BY-NC-SA 4.0,
-which does not allow commercial use: see
-`mibo/static/characters/LICENSE.md`.
+One part of this repository carries a licence of its own: the pictures of
+the three characters, the portraits in `mibo/static/characters/` and the
+figures and pet sprites in `mibo/static/welcome/figures/`, are under
+CC BY-NC-SA 4.0, which does not allow commercial use: see
+`mibo/static/characters/LICENSE.md` and
+`mibo/static/welcome/figures/LICENSE.md`.
 
 The generic page reader (`mibo/web/reader.js`, `read.py`,
 `sites.py`) was written for this project; for an article's text it runs
@@ -110,6 +112,13 @@ Code taken from other projects, under the licences they were released with:
   its version and commit are in the file), its ICANN and private sections with
   the comments taken out: Mozilla Public License, Version 2.0,
   `https://mozilla.org/MPL/2.0/`. The unchanged list is at that address.
+- `mibo/data/secret_fields.json` holds Chromium's field-label patterns for
+  passwords, one-time codes, card numbers and card codes, as data
+  (chromium/chromium at 87fef6d53d9010cf15e5342f895d65d82e64ad02:
+  `components/autofill/core/browser/form_parsing/resources/legacy_regex_patterns.json`
+  and `components/password_manager/core/common/password_manager_constants.h`):
+  BSD 3-Clause License, Copyright 2015 The Chromium Authors; the licence
+  text is in the file (`source.license_text`).
 - `recycle` in `mibo/shell/files.py` and the Recycle Bin types in
   `mibo/shell/run.py` port Electron's `MoveItemToTrashWithError` and
   `DeleteFileProgressSink` (electron/electron,
@@ -117,6 +126,14 @@ Code taken from other projects, under the licences they were released with:
   the sink's PostDeleteItem telling an item in the bin from one deleted for
   good: MIT License, Copyright (c) Electron contributors, Copyright (c)
   2013-2020 GitHub Inc.
+- `mibo/static/welcome/providermarks.js` holds the model services' marks from
+  `@lobehub/icons-static-svg` 1.104.0 (lobehub/lobe-icons): MIT License,
+  Copyright (c) 2023 LobeHub. Each mark is the trademark of its owner and is
+  shown only to name that service.
+- The steps of the three document skills (`mibo/skills/builtin/word-document`,
+  `excel-workbook` and `powerpoint-deck`) follow anthropics/skills
+  `skills/docx`, `skills/xlsx` and `skills/pptx`: Apache License, Version 2.0
+  (see LICENSE).
 
 The MIT License, for the parts above that carry it:
 
@@ -137,13 +154,19 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-- `mibo/static/welcome/providermarks.js` holds the model services' marks from
-  `@lobehub/icons-static-svg` 1.104.0 (lobehub/lobe-icons): MIT License. Each mark is the
-  trademark of its owner and is shown only to name that service.
+
+Programs Mibo fetches when they are needed, and does not ship
+(`mibo/runtimes.py`): Electron for the app's window (MIT License, with
+Chromium's notices in its archive), and Node.js (MIT License) and uv (MIT
+License or Apache License, Version 2.0) for the MCP servers a person starts
+with npx or uvx. Each comes from its maker's release, or a mirror of it, is
+checked against the sha256 written in that file, and keeps the licence files
+it comes with.
 
 Libraries Mibo installs keep their own licences, which pip installs beside them.
 The Windows installer and the macOS app carry those texts, with Python's own, in
-THIRD_PARTY_NOTICES.txt beside this notice (tools/notices.py).
+THIRD_PARTY_NOTICES.txt beside this notice (tools/notices.py), and the About
+page of Mibo's settings shows them.
 The feeds in `mibo/sources/` are read by feedparser (kurtmckee/feedparser): BSD
 2-Clause License, Copyright (C) 2010-2025 Kurt McKee, Copyright (C) 2002-2008
 Mark Pilgrim. It brings feedparser-sgmllib: Python Software Foundation License.
@@ -153,4 +176,6 @@ License, Version 2.0), jusText (BSD 2-Clause), dateparser (BSD 3-Clause),
 charset-normalizer, pytz and urllib3 (MIT) and regex (Apache License, Version 2.0
 and CNRI-Python). The page's charset is read by w3lib (scrapy/w3lib): BSD 3-Clause
 License, Copyright (c) w3lib and Scrapy developers. lxml's HTML cleaner comes as
-lxml_html_clean: BSD 3-Clause License.
+lxml_html_clean: BSD 3-Clause License. lxml links GNU libiconv into its modules,
+under the GNU Lesser General Public License, version 2.1; THIRD_PARTY_NOTICES.txt
+holds that licence and the offer of its source (packaging/notices/lxml.txt).

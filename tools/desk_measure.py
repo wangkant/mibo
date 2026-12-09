@@ -846,7 +846,7 @@ async def main() -> int:
             hwnd, ctx, tasks, close = PROGRAMS[name](bench)
             try:
                 if args.dump:
-                    hands = bench.hands_mod.Hands(bench.home / "runtime" / "desktop", ask=bench.card)
+                    hands = bench.hands_mod.Hands(bench.home / "runtime" / "desktop", ask=bench.card, lang="en")
                     hands.begin("dump")
                     hands.use(hwnd)
                     print(hands.look().get("state", ""))

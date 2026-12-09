@@ -21,10 +21,13 @@ desktop, Start and Run box that share File Explorer's process; and any a
 Never allow row of the person's names, by the program or by a word of its name
 (`blocked_by`). The rows are the one rule table's (rules.py).
 
-A granted program has a tier, as Claude's computer use gives one: full; click
-(it presses but types nothing: an IDE, whose terminal pane runs what is typed);
-or view (it only looks: a web browser, whose pages go through the app's own
-browser and its gate instead). The person can change it per program.
+A program has a tier by its category, as Claude's computer use gives one: full;
+click (it clicks and scrolls, but types nothing, presses no key, opens no
+right-click menu and drags nothing: an IDE, whose terminal pane runs what is
+typed or pasted); or view (it only looks: a web browser, whose
+pages go through the app's own browser and its gate instead). As in Claude the
+category's tier is never raised; the person may only lower a kept program's,
+and a row an earlier version kept above it reads as the category's.
 
 Everything done is written to a log the person can read, one line per action.
 """
@@ -87,8 +90,8 @@ NEVER_CLASS = {
     "Shell_Flyout", "XamlExplorerHostIslandWindow", "TopLevelWindowForOverflowXamlIsland",
 }
 TIERS = ("full", "click", "view")
-# The tier a program gets until the person changes it: web browsers look only, IDEs and editors with a terminal
-# pane press only.
+# The tier of a program's category, the most it may do: web browsers look only, IDEs and editors with a terminal
+# pane click only (Claude's computer use: "These tiers are fixed by app category and can't be changed").
 VIEW_EXE = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "iexplore.exe",
             "360se.exe", "360chrome.exe", "qqbrowser.exe", "sogouexplorer.exe", "2345explorer.exe", "arc.exe",
             "chromium.exe", "maxthon.exe", "liebao.exe", "ucbrowser.exe", "quark.exe", "thorium.exe", "waterfox.exe"}
@@ -183,6 +186,17 @@ def default_tier(exe: str) -> str:
     return "view" if base in VIEW_EXE else "click" if base in CLICK_EXE else "full"
 
 
+def ceiling(row: dict) -> str:
+    """The tier of a kept row's category, by its executable or, with none kept, its key's (a path, or a package's
+    "family!file")."""
+    return default_tier(row.get("exe") or row["key"].rsplit("!", 1)[-1])
+
+
+def capped(tier, most: str) -> str:
+    """`tier` when it is one at or below `most`, else `most`."""
+    return tier if tier in TIERS and TIERS.index(tier) >= TIERS.index(most) else most
+
+
 def key_of(program: dict) -> str:
     """How a stored grant names a program."""
     if program.get("package"):
@@ -229,9 +243,9 @@ class Grants:
         return None
 
     def tier(self, program: dict) -> str:
-        """The tier of a running program: its stored row's, else the default for its executable."""
+        """The tier of a running program: its stored row's when at or below its category's, else the category's."""
         found = self.find(program)
-        return found.get("tier") if found and found.get("tier") in TIERS else default_tier(program.get("exe", ""))
+        return capped(found.get("tier") if found else None, default_tier(program.get("exe", "")))
 
     def narrowed(self, key: str) -> bool:
         """Whether the kept row `key` holds its program below its default tier, so taking it back lets it do more."""
@@ -239,13 +253,24 @@ class Grants:
         return bool(row) and row.get("tier") in TIERS and (
             TIERS.index(row["tier"]) > TIERS.index(default_tier(row.get("exe", ""))))
 
-    def set_tier(self, key: str, tier: str) -> None:
+    def set_tier(self, key: str, tier: str) -> bool:
+        """The kept row `key` set to `tier`, at most its category's; False, and nothing changed, for one above it. The
+        write also brings every kept row an earlier version raised down to its category's."""
+        row = next((g for g in self.all() if g["key"] == key), None)
+        if row is not None and capped(tier, ceiling(row)) != tier:
+            return False
+
         def change(rows: list[dict]) -> None:
-            for i, row in enumerate(rows):
-                if self._kept(row) and row["key"] == key:
-                    rows[i] = {**row, "tier": tier}
+            for i, kept in enumerate(rows):
+                if self._kept(kept):
+                    most = ceiling(kept)
+                    if kept["key"] == key:
+                        rows[i] = {**kept, "tier": capped(tier, most)}
+                    elif kept.get("tier") in TIERS and capped(kept["tier"], most) != kept["tier"]:
+                        rows[i] = {**kept, "tier": most}
         self.table.change(change)
         self.log({"do": "tier", "line": f"{key}: {tier}"})
+        return True
 
     def blocked(self) -> list[str]:
         """The person's own never words."""

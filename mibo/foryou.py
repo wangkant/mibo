@@ -35,7 +35,7 @@ from collections.abc import Iterator
 from functools import cached_property
 from pathlib import Path
 
-from . import browsed, channels, db, life, person, profile, recommend, taste, timewords, today
+from . import browsed, channels, db, life, person, profile, recommend, taste, today
 from . import setup_wizard as sw
 from .library import BROWSED, DISMISSED, Item, Library
 from .roam import fence_pages
@@ -127,15 +127,15 @@ class Record:
 
     @cached_property
     def lines(self) -> list[tuple]:
-        """(chat, seq, when, text) of the person's own lines in their chats with the character, newest first;
-        none that speaks of their health, and none while memory is off."""
-        if not self.store.on:
-            return []
+        """(chat, seq, when, text) of the person's own lines in their chats with the character, newest first: those
+        that may be told back to them (person.Person.tellable: read by a fold while their health details were kept,
+        and nothing of their health by the model's kind, no words read), and none while memory is off."""
+        may = self.store.tellable()
         rows = db.at(self.runtime).read(
             "SELECT conv, seq, t, text FROM chatlog WHERE self = 0 AND gone = 0 AND t >= ? "
             "ORDER BY t DESC, seq DESC", (self.now - MENTION_DAYS * 86400,))
         return [(conv, seq, at, text) for conv, seq, at, text in rows
-                if channels.is_dm(conv) and not person.health("", text)]
+                if channels.is_dm(conv) and may(conv, seq, at, text)]
 
     @cached_property
     def likes(self) -> list[dict]:
@@ -144,12 +144,11 @@ class Record:
     @cached_property
     def remembered(self) -> list[dict]:
         """What is remembered of them that may be a reason, newest first: nothing of their health, nothing
-        they dislike or said no to, and nothing while memory is off."""
+        they dislike, and nothing while memory is off."""
         if not self.store.on:
             return []
         rows = [fact for fact in self.store.facts()
-                if fact["kind"] != "dislike" and not person.health(fact["kind"], fact["text"])
-                and not timewords.has_negation(fact["text"])]
+                if fact["kind"] != "dislike" and not person.health(fact["kind"])]
         return sorted(rows, key=lambda fact: -fact["at"])
 
     @cached_property

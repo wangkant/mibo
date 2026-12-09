@@ -63,7 +63,7 @@ from .pagejs import (
     VALUE_JS,
     VISIBLE_JS,
 )
-from .pageprint import VALUE_MAX, Looking
+from .pageprint import VALUE_MAX, Looking, for_person
 from .pageread import Reading
 from .pagewords import (
     CDP_TIMEOUT_MS,
@@ -79,6 +79,26 @@ from .pagewords import (
     quote,
 )
 
+# Where each field secret by its type or autocomplete is in one document (`this`), in its own view's coordinates;
+# its open shadow roots walked, as a selector reaches into none.
+SECRET_BOXES_JS = r"""function(selector) {
+  const out = [];
+  const walk = (root) => {
+    for (const e of root.querySelectorAll(selector)) {
+      const r = e.getBoundingClientRect();
+      out.push({x: r.x, y: r.y, w: r.width, h: r.height});
+    }
+    for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot);
+  };
+  walk(this);
+  return out;
+}"""
+# A frame element's box and where the document in it starts, in the view of the document it is in.
+FRAME_BOX_JS = r"""function() {
+  const r = this.getBoundingClientRect(), cs = getComputedStyle(this);
+  return {x: r.x, y: r.y, w: r.width, h: r.height, inner: {x: r.x + this.clientLeft + parseFloat(cs.paddingLeft),
+                                                           y: r.y + this.clientTop + parseFloat(cs.paddingTop)}};
+}"""
 # The listeners that hear a press.
 PRESS_EVENTS = re.compile(r"^(?:click|dblclick|auxclick|mouse(?:down|up)|pointer(?:down|up)|touch(?:start|end))$")
 
@@ -400,6 +420,69 @@ class Page(Looking, Reading, Acting):
         b = await self.on_node(ident, BOX_JS)
         x, y = await self._offset(self._node(ident)[0])
         return {**b, "x": b["x"] + x, "y": b["y"] + y}
+
+    async def private_boxes(self) -> list[dict]:
+        """Where what is the person's alone stands in the page now, as {"x", "y", "w", "h"} in the top page's
+        coordinates, for a picture to cover: every field secret by its type or autocomplete, read off the DOM now in
+        every frame's document; a payment, sign-in or bot-check frame whole (pageprint.for_person); and the fields
+        the last look found secret by their own words. The page's own document must answer, or this raises and no
+        picture is made; a frame whose document does not answer is covered whole, and one gone draws nothing."""
+        boxes: list[dict] = []
+        # Where each frame's view starts in the top page, and the session its document is read in, by frame id.
+        starts: dict[str, tuple[float, float, str]] = {}
+
+        async def document(session: str, node: int, tree: dict, x: float, y: float) -> None:
+            """A frame's document (`node`, `tree` its part of the session's frame tree) whose view starts at (x, y),
+            and the frames in it of the same process."""
+            starts[tree["frame"]["id"]] = (x, y, session)
+            found = await self._call_on(session, node, SECRET_BOXES_JS, SECRET_SELECTOR)
+            boxes.extend({**b, "x": b["x"] + x, "y": b["y"] + y} for b in found or [])
+            for child in tree.get("childFrames") or []:
+                await frame(session, child, x, y)
+
+        async def frame(session: str, tree: dict, x: float, y: float, own: str | None = None) -> None:
+            """A frame in a document of `session` whose view starts at (x, y); `own` the session of a frame from
+            another site, whose document is read there."""
+            try:
+                owner = (await self._in(session, "DOM.getFrameOwner", frameId=tree["frame"]["id"]))["backendNodeId"]
+                at = await self._call_on(session, owner, FRAME_BOX_JS)
+            except Exception:
+                # Gone since the tree was read.
+                return
+            whole = {"x": at["x"] + x, "y": at["y"] + y, "w": at["w"], "h": at["h"]}
+            if for_person(tree["frame"].get("url", "")):
+                boxes.append(whole)
+                return
+            inner = (x + at["inner"]["x"], y + at["inner"]["y"])
+            try:
+                if own is None:
+                    node = (await self._in(session, "DOM.describeNode", backendNodeId=owner, depth=0))["node"]
+                    await document(session, node["contentDocument"]["backendNodeId"], tree, *inner)
+                else:
+                    root = (await self._in(own, "DOM.getDocument", depth=0))["root"]["backendNodeId"]
+                    await document(own, root, (await self._in(own, "Page.getFrameTree"))["frameTree"], *inner)
+            except Exception:
+                # Which of its fields are secret is not known: none of it is shown.
+                boxes.append(whole)
+
+        root = (await self._in("", "DOM.getDocument", depth=0))["root"]["backendNodeId"]
+        await document("", root, (await self._in("", "Page.getFrameTree"))["frameTree"], 0.0, 0.0)
+        # Each frame from another site sits in a frame read before it: the top page's first, then theirs.
+        waiting: dict[str, dict] = {}
+        for session in await self.tab.frames():
+            with contextlib.suppress(Exception):
+                # Gone since it was listed, or no frame at all (a worker).
+                waiting[session] = (await self._in(session, "Page.getFrameTree"))["frameTree"]
+        while ready := [s for s, tree in waiting.items() if tree["frame"].get("parentId") in starts]:
+            for session in ready:
+                tree = waiting.pop(session)
+                x, y, where = starts[tree["frame"]["parentId"]]
+                await frame(where, {"frame": tree["frame"]}, x, y, session)
+        for ident in self.secrets:
+            # One the page dropped since the look is no longer drawn.
+            with contextlib.suppress(Exception):
+                boxes.append(await self.box(ident))
+        return boxes
 
     async def _ring_world(self) -> int:
         """The app's own script world in the page now, made once per document."""

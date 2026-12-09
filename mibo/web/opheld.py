@@ -39,7 +39,7 @@ WATCHED = [{"urlPattern": "*", "resourceType": kind, "requestStage": "Request"}
 TYPED_WATCHED = WATCHED + [{"urlPattern": "*", "resourceType": kind, "requestStage": "Request"}
                            for kind in ("Image", "Script", "Stylesheet", "Font", "Media", "EventSource")]
 # After a link the run followed or an address it was let go to, how long the page may go on to other sites by
-# itself (a redirect, a search result's hop) without a card.
+# itself (a redirect, a search result's hop) without a card [own choice].
 FOLLOW_S = 10.0
 
 
@@ -129,6 +129,15 @@ class Holding:
             self._told.append(f"[not sent] the page's {params.get('resourceType') or 'request'} to "
                               f"{urlsplit(str(request.get('url') or '')).hostname or site}, another site, while what "
                               f"was typed was not sent yet; it was stopped")
+            return
+        shut = self._shut(str(request.get("url") or "")) if top else ""
+        if shut:
+            # However it is reached (a link pressed, a form, the page's own script, a redirect, a confirmed press):
+            # dropped with no card and no reviewer, and the page stays where it was.
+            await self._drop(params, True)
+            self._told.append(f"[refused] the page tried to go on to {site}: {shut}; it stayed where it was. "
+                              f"Ask them")
+            self._turned = {"status": "refused", "kind": "leave"}
             return
         hold = self._hold(params, carried, site, get, top)
         if hold is None:
@@ -378,6 +387,7 @@ class Holding:
     async def _card_of_held(self, request: dict, carried: list[dict], top: bool) -> tuple[dict, tuple[str, str]]:
         """The card for a held request, with the act it belongs to (one question for it, and the answer kept for
         the turn), and its line as (it went, it would have gone)."""
+        from .. import acting
         url = str(request.get("url") or "")
         site = gate.site_of(url)
         first = carried[0]
@@ -421,6 +431,11 @@ class Holding:
         if card["kind"] not in ("delete", "leave") and gate.hands_over(
                 "\n".join(f"{c['field']}: {c['text']}" for c in carried if c["text"])):
             # What was typed holds an identity number, a home address or a bank account: handed over, costly.
+            card["kind"] = "grant"
+        if card["kind"] not in (*acting.HARD, "leave") and gate.authorizes(
+                shown_at, url, leaves_of(request)[0]):
+            # What a press sends on an OAuth authorization page, or a request that is one: granting a client
+            # access, costly by its shape whatever the page calls it (gate.authorizes).
             card["kind"] = "grant"
         # One request, not one button: another body from the same press is another act (opcarry.digest).
         card["act"] = ("held", card["kind"], site, card["button"] if first.get("watch") else card["text"],

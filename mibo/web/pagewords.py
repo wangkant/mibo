@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from pathlib import Path
 from typing import Any
 
 # The roles of controls the model acts on.
@@ -19,13 +20,24 @@ CONTEXT_LOSS = re.compile(r"Execution context was destroyed|Cannot find context|
                           r"context|Inspected target navigated|Target closed|No frame")
 CDP_TIMEOUT_MS = 15_000
 SURROGATE = re.compile("[\ud800-\udfff]")
-# A field's own words that make it secret, whatever its type says: card and one-time-code words as Chromium's
-# autofill heuristics name them (card #, ccnum, csc, a 6-digit code, 2FA, PIN), and their Chinese.
-SECRET_LABEL = re.compile(r"password|passcode|passwd|\b(?:card|cc|acct)[\s._-]?(?:number|num|no\b|#)|cvv|cvc|cvn|csc|"
-                          r"security\s*code|one[-\s]?time|\botp\b|\botc\b|totp|\b2fa\b|two[-\s]?factor|\bpin\b|"
-                          r"verification\s*code|sms\s*code|\benter\s+(?:the\s+)?code\b|\d[-\s]?digit\s+code|"
-                          r"密码|口令|验证码|校验码|动态码|卡号|银行卡|信用卡|安全码|支付密码",
-                          re.I)
+SECRET_FIELDS = Path(__file__).parents[1] / "data" / "secret_fields.json"
+
+
+def _secret_label() -> re.Pattern:
+    """One pattern, for Python and for the page's JavaScript alike, of every row of SECRET_FIELDS but the ones it
+    leaves out."""
+    data = json.loads(SECRET_FIELDS.read_text(encoding="utf-8"))
+    # Chromium's negative_pattern: the whole of the words, read from their start, holds no `unless`.
+    parts = [rf"^(?![\s\S]*(?:{row['unless']}))[\s\S]*?(?:{row['pattern']})" if row.get("unless")
+             else f"(?:{row['pattern']})" for row in data["chromium"] + data["kept"]["rows"]]
+    return re.compile("|".join(parts), re.I)
+
+
+# A field's own words that make it secret whatever its type says (a password, a card number, a card's code, a
+# one-time code): Chromium's patterns (BSD-3-Clause; chromium/src 87fef6d53d9010cf15e5342f895d65d82e64ad02,
+# components/autofill/core/browser/form_parsing/resources/legacy_regex_patterns.json and
+# components/password_manager/core/common/password_manager_constants.h), and the words this app held before.
+SECRET_LABEL = _secret_label()
 SECRET_AUTOCOMPLETE = re.compile(r"^(?:cc-.*|one-time-code|current-password|new-password)$", re.I)
 SECRET_SELECTOR = ("input[type=password],input[autocomplete^=cc-],input[autocomplete=one-time-code],"
                    "input[autocomplete=current-password],input[autocomplete=new-password],textarea[autocomplete^=cc-],"

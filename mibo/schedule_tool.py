@@ -52,8 +52,8 @@ TOOLS = [
         "name": "schedule_create",
         "description": (
             "Make a scheduled task when their message asks for something at a set time or on a rhythm "
-            "(\"明天下午三点提醒我开会\", \"以后每天发一篇\", \"降到三千以下告诉我\"); make it in this reply, choosing a "
-            "sensible time yourself when they gave none. kind: remind (a line said then), task (work done each "
+            "(\"remind me of the meeting at 3 pm tomorrow\", \"post one every day from now on\"); make it in this "
+            "reply, choosing a sensible time yourself when they gave none. kind: remind (a line said then), task (work done each "
             "time), watch (a condition checked on a rhythm, said only when it holds)."),
         "parameters": {"type": "object", "properties": {
             "title": {"type": "string", "description": "action and object, at most 20 characters, no time words"},

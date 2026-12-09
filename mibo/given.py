@@ -28,6 +28,12 @@ the page shows it whole before opening it (linkcard.js). A search query is no ad
 The chat's link cards fetch a preview or an icon only for a given address, or one of a conversation that read nothing
 (`shown`).
 
+An address that carries a credential (a key, a password, a code, a card number: `credentials`) is not opened at all,
+steered or not, unless the person's own messages hold that credential or the address itself, as Anthropic's web fetch
+"cannot fetch a URL that appears to contain a credential, such as an API key or a password, unless that credential
+appears in the system prompt or in the text of a user message": a secret the model read in a file or a page does
+not leave in an address.
+
 Kept per conversation in runtime/desktop/given.json (MOST_CHATS conversations, MOST hashes each, the newest kept): a
 truncated SHA-256 of each given address's normal form and of its host (`digest`), never the address, so a chat's words
 forgotten leave none of their bytes there; and whether it read outside material. A “Temporary chat”'s are kept in this process
@@ -74,6 +80,10 @@ NOT_OPENED = {
             "from their request, a search result or a page you read, is not opened. Search for the page with "
             "web_search and read a result, or put it into propose_action for them to open."),
 }
+# What the model is told when its address carries a credential the person's own messages do not hold.
+CREDENTIAL_NOT_OPENED = ("Error: not opened: the address carries what reads as a credential (a key, a password, a "
+                         "code or a card number) that their own messages do not hold, and no address takes one out. "
+                         "Open the page without it; if the page needs it, they enter it themselves.")
 
 
 def found(text: str) -> list[str]:
@@ -143,6 +153,41 @@ def carried(address: str) -> list[str]:
         return []
     inside = unquote(unquote(f"{parts.path}?{parts.query}"))
     return found(re.sub(r"[=&]", " ", inside))
+
+
+def credentials(url: str) -> list[str] | None:
+    """The credentials an address carries, each as its own text, [] for none. Read part by part of the decoded
+    address (RFC 3986's delimiters between path segments and query pairs): what review.carries_secret's patterns find
+    in a part (a key by its prefix, a password or a code after its name), and the value of a pair named for a secret
+    (review.SECRET_NAMES, by the name's last word) that could be one (review.CREDENTIAL). None when the address
+    carries one that is no single part's value (a card number, a code in the next segment): then only the whole
+    address counts."""
+    from .review import CREDENTIAL, NOT_SECRET, SECRET_NAMES, SECRET_TEXT, _field_words, carries_secret
+    text = unquote(str(url or ""))
+    held, rest = [], []
+    for part in re.split(r"([/?&#;])", text):
+        name, pair, value = part.partition("=")
+        words = _field_words(name)
+        last = "apikey" if words[-2:] in (["api", "key"], ["private", "key"]) else (words or [""])[-1]
+        match = SECRET_TEXT.search(part)
+        if match:
+            # The value after its name ("password=...", "Bearer ..."), else the whole match (a key by its prefix).
+            held.append(re.split(r"[\s:=\"']+", match.group(0).strip(), maxsplit=1)[-1])
+        elif pair and last in SECRET_NAMES and not set(words[:-1]) & NOT_SECRET and CREDENTIAL.fullmatch(value):
+            held.append(value)
+        else:
+            rest.append(part)
+    return None if carries_secret("".join(rest)) else list(dict.fromkeys(held))
+
+
+def typed(url: str, words: list[str]) -> bool:
+    """Whether the person's own `words` hold what an address that carries a credential carries: the address itself,
+    or every credential in it."""
+    held = credentials(url)
+    if form(url) in {form(a) for w in words for a in found(w)}:
+        return True
+    said = "\n".join(words)
+    return bool(held) and all(secret in said for secret in held)
 
 
 @functools.lru_cache(maxsize=1)
@@ -306,36 +351,49 @@ def mount(app, workspace, body) -> None:
     async def address_given(request: Request):
         """From the character's turn, for an address it wrote after the conversation read outside material:
         {"given": true} when it is given by the chat's record, what the conversation was handed, or the stored request
-        of the scheduled task being run (`run`)."""
+        of the scheduled task being run (`run`); and for an address that carries a credential, {"typed": true} when
+        the person's own messages there, or that stored request, hold it (`typed`)."""
         payload = await body(request)
         url, conversation, run = payload.get("url"), payload.get("conversation"), payload.get("run")
         if not (isinstance(url, str) and form(url) and isinstance(conversation, str)
                 and (run is None or isinstance(run, str))):
             return JSONResponse({"error": "generic"}, status_code=400)
         cards, words = _record(workspace, conversation)
-        return {"given": given(url, kept(workspace._desktop).hashes(conversation) | cards,
-                               words + ([run] if run else []))}
+        words += [run] if run else []
+        return {"given": given(url, kept(workspace._desktop).hashes(conversation) | cards, words),
+                "typed": typed(url, words)}
 
 
 # ----------------------------------------------------------- the agent's side
 
 async def opens(agent, url: str, lookups) -> str:
-    """Whether the model's address `url` is opened: "" to go on, else the Error line the call answers with. Opened
+    """Whether the model's address `url` is opened: "" to go on, else the Error line the call answers with. Never
+    when it carries a credential the person's own messages do not hold (`credentials`), steered or not. Else opened
     while the conversation is not steered (and kept as given then), or when the address is given; never asked."""
     from . import today
     from .browsed import _ask
     from .crossing import steered
     from .schedule_tool import run_of
+    from .textproc import _strip_web_desc
     store = lookups.given
     if store is None or urlsplit(url).scheme not in ("http", "https") or not form(url):
         return ""
+    run = run_of()
+
+    def asked() -> dict:
+        return _ask(today.runtime_of(agent).parent, "POST", "/api/address/given", 30,
+                    json={"url": url, "conversation": lookups.conversation, "run": run["words"] if run else None})
+    answer = None
+    if credentials(url) != [] and not typed(url, [_strip_web_desc(lookups.said), *([run["words"]] if run else [])]):
+        # Not in this turn's message (what a page or a file added to it aside): the chat's own record of what they
+        # typed decides.
+        answer = await asyncio.to_thread(asked)
+        if not answer.get("typed"):
+            return CREDENTIAL_NOT_OPENED
     if not (steered(lookups.crossing.summary()) or store.steered(lookups.conversation)):
         store.took(lookups.conversation, [url])
         return ""
     if store.has(lookups.conversation, url):
         return ""
-    run = run_of()
-    answer = await asyncio.to_thread(_ask, today.runtime_of(agent).parent, "POST", "/api/address/given", 30,
-                                     json={"url": url, "conversation": lookups.conversation,
-                                           "run": run["words"] if run else None})
+    answer = answer or await asyncio.to_thread(asked)
     return "" if answer.get("given") else NOT_OPENED["run" if run else "turn"].format(url=url[:300])
