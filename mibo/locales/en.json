@@ -3297,5 +3297,9 @@
   },
   "standing": {
     "lift": "Lift this standing limit? “{value}”"
+  },
+  "always": {
+    "tool": "Always allow {tool}",
+    "toolHint": "Runs this call and stops asking about this tool. Settings can change it."
   }
 }

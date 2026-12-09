@@ -504,5 +504,19 @@ window.paActivity = (() => {
     return box;
   }
 
-  return { live, followThinking, liveThinking, thought, summary, sources, siteMark, changes, diff, asked };
+  // ---- Under a plain question that offers it (asked.py "always", a connector tool Settings would always allow): the
+  // one reply a press gives, "Always allow {tool}", in the app's words. Yes and no stay typed. Shown while the
+  // question waits, held while the answer is on its way, gone once it is answered. `opts.answer(id, "always")`.
+  function reply(ask, opts = {}) {
+    if (!ask.always || !(ask.state === "waiting" || ask.state === "answering")) return null;
+    const row = el("div", "ask-replies");
+    const press = button("pa-btn pa-btn-secondary pa-btn-sm", ask.always, () => opts.answer?.(ask.id, "always"));
+    press.title = paI18n.words("always").toolHint || "";
+    press.disabled = ask.state === "answering";
+    if (press.disabled) press.setAttribute("aria-busy", "true");
+    row.append(press);
+    return row;
+  }
+
+  return { live, followThinking, liveThinking, thought, summary, sources, siteMark, changes, diff, asked, reply };
 })();

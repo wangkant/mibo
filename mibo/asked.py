@@ -109,7 +109,8 @@ def _act(card: dict, risk: str, lang: str) -> str:
 
 def question(card: dict, risk: str, lang: str) -> dict:
     """The question for `card` asked as `risk`, in `lang` (the interface's language): {"text", "kind", "tier",
-    "detail"}, and "act" and "decline" for a card."""
+    "detail"}, "act" and "decline" for a card, and "always" (the reply's words) for a connector tool's question that
+    offers it."""
     from .cardwait import tier
     kind = str(card.get("type") or "page")
     code, text, own = _said(card, kind, lang)
@@ -136,4 +137,8 @@ def question(card: dict, risk: str, lang: str) -> dict:
             costly = i18n.t(f"ask.costly.{FROM_FILES.get(card.get('removes')) if risk == 'delete' else risk}", code)
         text = _join(code, costly, text)
         asked.update(act=_act(card, risk, code), decline=i18n.t("ask.decline", code))
+    elif kind == "mcp_tool" and risk == "act" and card.get("always") is True:
+        # The reply only a press gives (cardwait.Asking.answer): the tool by the name its rule is kept under, never
+        # the server's title, which could word the button as a narrower allow.
+        asked["always"] = i18n.t("always.tool", lang, tool=card["tool"])
     return {"text": text, **asked}

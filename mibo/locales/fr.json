@@ -3312,5 +3312,9 @@
   },
   "standing": {
     "lift": "Lever cette restriction permanente ? « {value} »"
+  },
+  "always": {
+    "tool": "Toujours autoriser {tool}",
+    "toolHint": "Exécute cet appel et ne pose plus la question pour cet outil. Modifiable dans les Paramètres."
   }
 }

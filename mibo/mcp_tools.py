@@ -504,29 +504,34 @@ _HINTS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
 
 
 def clean_tool(raw: dict) -> dict | None:
-    """One tool as a server described it, bounded, with a fingerprint of the whole description; None when
-    it has no usable name."""
+    """One tool as a server described it, bounded, with a fingerprint of the whole description, a schema not kept
+    included; None when it has no usable name. One whose schema was not kept is marked "schema_cut"."""
     name = raw.get("name")
     # The characters the spec gives tool names: a name is shown to the model unfenced, so nothing else.
     if not isinstance(name, str) or not TOOL_NAME_RE.fullmatch(name):
         return None
     annotations = raw.get("annotations") if isinstance(raw.get("annotations"), dict) else {}
     title = raw.get("title") or annotations.get("title") or ""
-    schema = raw.get("inputSchema")
-    if not isinstance(schema, dict) or len(json.dumps(schema, ensure_ascii=False)) > SCHEMA_CHARS:
-        schema = {"type": "object"}
+    given = raw.get("inputSchema")
+    unread = given is not None and (not isinstance(given, dict)
+                                    or len(json.dumps(given, ensure_ascii=False)) > SCHEMA_CHARS)
+    schema = given if isinstance(given, dict) and not unread else {"type": "object"}
     hints = {k: annotations[k] for k in _HINTS if isinstance(annotations.get(k), bool)}
     meta = raw.get("_meta") if isinstance(raw.get("_meta"), dict) else {}
     if meta.get(PERSON_META) is True:
         # Like the other hints it can only add a question; in the fingerprint, so its removal asks again.
         hints["requiresUserInteraction"] = True
     whole = json.dumps({"name": name, "title": title, "description": raw.get("description") or "",
-                        "inputSchema": schema, "hints": hints}, sort_keys=True, ensure_ascii=False)
+                        "inputSchema": given if unread else schema, "hints": hints}, sort_keys=True,
+                       ensure_ascii=False)
     tool = {"name": name,
             "title": scrub_third_party_text(title if isinstance(title, str) else "").strip()[:100],
             "description": scrub_third_party_text(raw.get("description") or "").strip()[:DESCRIPTION_CHARS],
             "inputSchema": schema, "hints": hints,
-            "fp": hashlib.sha256(whole.encode()).hexdigest()[:16]}
+            "fp": hashlib.sha256(whole.encode("utf-8", "surrogatepass")).hexdigest()[:16]}
+    if unread:
+        # What it may be sent was not read, so nothing can be judged by it (mcp_hub._may_always).
+        tool["schema_cut"] = True
     # What it does by its name, parameters and description: a floor kind asks every time.
     tool["hard"] = hard(tool)
     return tool
@@ -594,11 +599,12 @@ class Grants:
             said += [row["decision"] for row in rows if row.get("group") == "write"]
         return MODE_OF.get(strongest(said), AUTO), changed
 
-    def set_mode(self, server: str, tool: dict, mode: str) -> None:
+    def set_mode(self, server: str, tool: dict, mode: str, by: str = "settings") -> None:
+        """`by`: "settings", or "question" for a press of the question's own reply (rules.BY)."""
         self.table.replace(lambda row: row["kind"] == "connector" and row["key"] == server
                            and row.get("tool") == tool["name"],
                            {"kind": "connector", "key": server, "tool": tool["name"], "fp": tool["fp"],
-                            "decision": DECISION_OF[mode], "by": "settings"} if mode != AUTO else None)
+                            "decision": DECISION_OF[mode], "by": by} if mode != AUTO else None)
 
     def group(self, server: str) -> str:
         """The mode of the server's tools that write or delete: auto, ask or never, never always."""

@@ -1,6 +1,7 @@
 """A question a step waits on, in the chat (chat.js, chatthread.js, cardwait.py): the app's question is the
 character's message and the person's answer is their own message, in order, as the chat keeps them. An ordinary
-question has no card and no button: what the person types decides it, a plain yes runs the step and anything else is
+question has no card and no button, except a connector tool's "Always allow" reply (cardwait.py): what the person
+types decides it, a plain yes runs the step and anything else is
 a no that is then answered as the ordinary message it is; whether typed words are a yes is a model's reading
 (answered.py), scripted here. A very important step (cardwait.ALONE) is one card in the
 conversation, its act's button named in the app's words; a press or a typed yes answers it, and it stays answered."""

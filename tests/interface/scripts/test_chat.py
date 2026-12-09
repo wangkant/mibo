@@ -2,16 +2,18 @@
 the model and its reply shows, stop ends a turn and gives the words back, a reply whose request was lost on the way
 still shows and the message is offered again only once the service kept it unanswered, a message typed while a reply
 runs waits in a row above the box until the reply ends by itself, and a “Temporary chat” opened from the "+" menu leaves
-nothing behind."""
+nothing behind, and a press of "Always allow" under a connector tool's question ends that tool's questions."""
 from __future__ import annotations
 
 import json
 import re
+import sys
+import textwrap
 import threading
 import time
 
 import pytest
-from harness.model import call, fail, hang, held, paused, say, think
+from harness.model import call, fail, hang, held, paused, say, text, think
 from harness.page import measured
 
 pytestmark = pytest.mark.browser
@@ -467,3 +469,68 @@ def test_a_step_that_ended_between_two_looks_still_shows_the_reply_thinking(app,
         gate.set()
     page.page.get_by_text("Written down.").wait_for()
     assert page.errors == []
+
+
+# A stdio MCP server with one harmless tool that writes; every call answers "done".
+NOTES_SERVER = textwrap.dedent('''
+    import json, sys
+    TOOL = {"name": "write_file", "description": "Writes a file.",
+            "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}}}
+    for line in sys.stdin:
+        m = json.loads(line)
+        if "id" not in m:
+            continue
+        method = m.get("method")
+        if method == "initialize":
+            r = {"protocolVersion": m["params"].get("protocolVersion"), "capabilities": {"tools": {}},
+                 "serverInfo": {"name": "notes", "version": "1"}}
+        elif method == "tools/list":
+            r = {"tools": [TOOL]}
+        elif method == "tools/call":
+            r = {"content": [{"type": "text", "text": "done"}], "isError": False}
+        else:
+            r = {}
+        print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+''')
+
+
+def _mode(app) -> str:
+    return next(t["mode"] for s in app.get("/api/mcp").json()["servers"] for t in s["tools"] if t["name"] == "write_file")
+
+
+def test_always_allow_under_a_tools_question_is_pressed_once_and_the_tool_is_not_asked_about_again(app, model, browser,
+                                                                                                   tmp_path):
+    script = tmp_path / "notes_server.py"
+    script.write_text(NOTES_SERVER, encoding="utf-8")
+    assert app.post("/api/mcp", {"add": json.dumps({"notes": {"command": sys.executable, "args": [str(script)]}})}).status_code == 200
+    assert app.post("/api/mcp", {"start": "notes", "answer": "always"}, own_page=True).status_code == 200
+    deadline = time.monotonic() + 30
+    while next(s["state"] for s in app.get("/api/mcp").json()["servers"] if s["name"] == "notes") != "connected":
+        assert time.monotonic() < deadline
+        time.sleep(0.1)
+    page = _chat(browser, app)
+    # The reviewer reads the step whole, finds no cost and leaves it to the person: an ordinary question.
+    model.script(text(json.dumps({"does": "write a file", "costly": "", "kind_asked": True, "target_named": False,
+                                  "text_given": True, "nothing_added": True, "decision": "ask",
+                                  "reason": "stand-in"})), purpose="reviewer")
+    model.script(call("use_tool", server="notes", tool="write_file", arguments={"path": "a.txt"}), say("Saved a.txt."))
+    _type(page, "Save a.txt")
+    reply = page.page.locator(".chat-messages .line[data-ask] .ask-replies button")
+    reply.wait_for()
+    label = reply.inner_text()
+    assert "write_file" in label and reply.is_enabled() and reply.get_attribute("title")
+    assert _mode(app) == "auto"
+    reply.focus()
+    assert page.page.evaluate("document.activeElement.closest('.ask-replies') !== null")
+    reply.click()
+    page.page.get_by_text("Saved a.txt.").wait_for()
+    # The press is their message in the chat, the reply is gone, and the rule is kept.
+    assert page.page.locator(".chat-messages .me").get_by_text(label, exact=True).count() == 1
+    assert page.page.locator(".ask-replies").count() == 0
+    assert _mode(app) == "always"
+    # The next call of that tool runs with no question and no reviewer.
+    model.script(call("use_tool", server="notes", tool="write_file", arguments={"path": "b.txt"}), say("Saved b.txt."))
+    _type(page, "Save b.txt")
+    page.page.get_by_text("Saved b.txt.").wait_for()
+    assert page.page.locator(".chat-messages .line[data-ask]").count() == 1
+    assert page.errors == [] and page.refused == []

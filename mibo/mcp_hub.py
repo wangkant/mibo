@@ -44,7 +44,9 @@ to another step reaching it neither. A tool its provider marks read-only whose
 name reads by its own words (mcp_floor.group_of) runs with no reviewer and no
 question; any other goes to the reviewer on the person's own words, and is
 asked in the chat when it does not pass, unless the person set it to always
-(that exact description). A call of that read group whose connection closed
+(that exact description): in Settings, or by the question's own reply "Always allow", which only an ordinary
+question about a tool Settings would take an always for, and that runs nothing it is handed, offers (`_may_always`)
+and only a press gives (cardwait.py). A call of that read group whose connection closed
 before the answer is made once more on the server's next connection; no other
 call is ever repeated.
 Arguments holding a password, a code, a key or a card number are never sent.
@@ -76,7 +78,7 @@ from . import mcp_tools as mt
 from .cardwait import RULE, Card, reviewed_risk, risk_of
 from .chatlangs import CODES
 from .mcp_client import Connection, KeptTokens, McpError, describe, find_program, oauth_client, program_env, revoke
-from .mcp_floor import asks_each_time, cut, group_of, hard
+from .mcp_floor import asks_each_time, cut, free_form, group_of, hard
 from .textproc import scrub_third_party_text
 
 logger = logging.getLogger("agent.tools")
@@ -671,6 +673,8 @@ class Hub:
         if passed is not None:
             # Why the reviewer did not pass it, in one line (the fold beside its question shows it, activity.js).
             card["review"] = passed.line(i18n.lang(self.workspace.config()))
+        if self._may_always(runner, tool, arguments, mode, changed, risk):
+            card["always"] = True
         answer = await self.ask(card, conversation, risk)
         if answer in (None, "no"):
             status = "declined" if answer == "no" else "unanswered"
@@ -682,7 +686,26 @@ class Hub:
         if now is None or now["fp"] != tool["fp"] or runner.state != "connected":
             self._log(server, tool_name, arguments, "changed")
             return "", {"status": "changed"}
+        if answer == mt.ALWAYS:
+            # Their press on the question's reply (cardwait.Asking.answer): the row is theirs, by "question", for
+            # this exact description, when Settings would still take it; else the press is a yes for this call.
+            mode, changed = await asyncio.to_thread(self.grants.mode, server, now)
+            if self._may_always(runner, now, arguments, mode, changed, risk):
+                await asyncio.to_thread(self.grants.set_mode, server, now, mt.ALWAYS, "question")
+                return mt.ALWAYS, None
         return self.cards.how, None
+
+    @staticmethod
+    def _may_always(runner: Runner, tool: dict, arguments: dict, mode: str, changed: bool, risk: str) -> bool:
+        """Whether a question about this call may offer "Always allow": an ordinary question (never a risk asked on
+        its own) about a tool in no mode of the person's, that is no floor kind by itself or by this call, not
+        marked destructive or as needing the person, with a list that was read, and not one whose earlier always a
+        changed description ended [own choice: that one is given again in Settings, beside what changed]. Never a
+        tool that runs what it is handed (statements, commands, requests: no harmless call of it speaks for the
+        next) or whose schema was too long to read [own choice: those are given always in Settings alone]."""
+        return (mode == mt.AUTO and not changed and risk == "act" and not runner.stale
+                and not tool.get("schema_cut") and not asks_each_time(tool) and not hard(tool, arguments)
+                and not cut(arguments) and not free_form(tool, arguments))
 
     async def _run(self, runner: Runner, tool: dict, arguments: dict, how: str, conversation: str) -> dict:
         """The call itself, logged with how it went ahead. One that went ahead as a read (the read group: marked
@@ -752,12 +775,13 @@ class Hub:
 
     async def ask(self, card: dict, conversation: str, risk: str = "act") -> str | None:
         """Says `card` in the chat and waits: "once" on the person's typed yes, "no" on any other message, None when
-        nobody answered. A server's form is filled in on the page instead and answered by `press`."""
+        nobody answered, "always" on a press of a tool question's "Always allow" reply. A server's form is filled in on the page instead and answered by `press`."""
         names = {"server": card["server"], "tool": card.get("title") or card.get("tool") or ""}
         form = card["type"] == "mcp_ask" and card["mode"] == "form"
         # What it asks in each language, for the notification when the app window is not in front.
         what = {code: i18n.t(WHAT["form" if form else card["type"]], code, **names) for code in CODES}
-        return await self.cards.ask(card, conversation, what, yes="once", no="no", risk=risk, typed=not form)
+        return await self.cards.ask(card, conversation, what, yes="once", no="no", risk=risk, typed=not form,
+                                    always=mt.ALWAYS if card["type"] == "mcp_tool" else None)
 
     def press(self, ident: str, answer: str, values=None) -> str:
         """The person's answer to a server's form, sent or not: "ok", "gone" for a form no longer up, or where the

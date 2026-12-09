@@ -21,6 +21,11 @@ important step (`ALONE`) raises a card in the chat, its decisive facts in its se
 the act (the app's words, from the step's facts) and one that declines; a press is the answer, with no model call,
 and a typed yes answers it too. A click costs attention, so only these ask for one.
 
+One plain question offers a press as well: a connector tool Settings would let the person always allow (mcp_hub.py
+`_may_always`) shows a reply "Always allow {tool}" under its question. Only that press gives it (choice "always" on
+/api/confirm, the window's key); typed words, however they read, answer yes or no for the one call [own choice:
+press only; Claude's "Always allow" is a button of the prompt too].
+
 The asking rule, decided here and in the gates, never by the model:
 - A costly step (`COSTLY`: what Mibo's own undo cannot give back: paying, a deletion nothing restores, the account
   itself, handing over access or private details, a binding submission, this computer past the checkpoint) is asked
@@ -162,7 +167,7 @@ class Asking:
         while len(_TOLD) > 16:
             _TOLD.pop(next(iter(_TOLD)))
         self.open[ident] = {"turn": turn, "risk": risk, "settle": settle, "workspace": workspace, "told": told,
-                            **{k: asked[k] for k in ("tier", "act", "decline") if k in asked}}
+                            **{k: asked[k] for k in ("tier", "act", "decline", "always") if k in asked}}
         return text
 
     def close(self, ident: str, state: str = "unanswered") -> None:
@@ -185,12 +190,13 @@ class Asking:
 
     async def answer(self, ident: str, text: str | None = None, choice: str | None = None) -> dict:
         """The person's answer to question `ident`: what they typed under it, or for a card the button they pressed
-        (`choice` "yes" or "no"), which no plain question takes. {"ok", "yes", "seq": the number of their message
-        in the chat}; ok false when it is no longer waiting. Their words for a press are the button's own. What they
+        (`choice` "yes" or "no"), which no plain question takes, or "always" for a question that offers it and no
+        other. {"ok", "yes", "seq": the number of their message in the chat}; ok false when it is no longer waiting. Their words for a press are the button's own. What they
         typed is a yes when the reviewer's model reads it as one against the question (answered.py); a press is read
         by no model."""
         waiting = self.open.get(ident)
-        if waiting is None or (choice is not None and waiting["tier"] != "card"):
+        if waiting is None or (choice == "always" and "always" not in waiting) or (
+                choice in ("yes", "no") and waiting["tier"] != "card"):
             return {"ok": False, "yes": False}
         # Taken before it is read and the place settles it (an upload's settle waits on the Open dialog): one answer
         # a question.
@@ -201,9 +207,9 @@ class Asking:
                                       ask=acting.reviewer(waiting["workspace"])) is True
         else:
             yes = choice == "yes"
-        line = text if choice is None else waiting["act" if yes else "decline"]
+        line = text if choice is None else waiting["always" if choice == "always" else "act" if yes else "decline"]
         # What the place took it as: an upload whose Open dialog is cancelled hands nothing over.
-        yes = await waiting["settle"](yes)
+        yes = await (waiting["settle"](True, True) if choice == "always" else waiting["settle"](yes))
         if yes is None:
             # It stopped waiting meanwhile.
             waiting["workspace"].answer_said(ident, "unanswered")
@@ -272,24 +278,28 @@ class Card:
         return doing(self.workspace).get("conversation") == conversation
 
     async def ask(self, card: dict, conversation: str, what: dict, ended=None, *, yes=True, no=False,
-                  risk: str = "act", typed: bool = True):
+                  risk: str = "act", typed: bool = True, always=None):
         """Says `card` in the chat and waits: `yes` on the person's typed yes (or at once when a yes earlier in the
         turn reaches this risk; never for a costly one), `no` on any other message, None when the turn ended,
         `ended()` says the task did, or WAIT_S passed. `what` names it for the notification, by language code, "en"
         always among them. With `typed` false it is something they fill in rather than confirm (an MCP server's
-        form), answered by `press` alone and not said as a message."""
+        form), answered by `press` alone and not said as a message. `always`: what a press of the question's
+        "Always allow" reply returns; without it the question offers none, whatever the card says."""
         everyone, turn = asking(self.workspace), turn_of(self.workspace)
         if typed and everyone.carried(turn, risk):
             self.how = "carried"
             return yes
         loop = asyncio.get_running_loop()
         ident = secrets.token_urlsafe(10)
+        # Only an ordinary step's question may offer it: never one asked each on its own.
+        offers = always is not None and typed and risk == "act" and card.get("always") is True
+        card = {k: v for k, v in card.items() if k != "always"} | ({"always": True} if offers else {})
         self.card, self.answer = {**card, "id": ident, "risk": risk, "typed": typed}, loop.create_future()
 
-        async def settle(said: bool) -> bool | None:
+        async def settle(said: bool, for_good: bool = False) -> bool | None:
             if not self.up(ident):
                 return None
-            self.answer.set_result(yes if said else no)
+            self.answer.set_result(always if for_good and offers else yes if said else no)
             return said
         if typed:
             everyone.put(self.workspace, ident, conversation, turn, risk, card, settle,
@@ -339,7 +349,7 @@ def mount(app, workspace, body) -> None:
     async def confirm(request: Request):
         """The person's answer to a step waiting on their yes: from the app's own page on this computer alone, never
         from the service. {"id", "text"}: what they typed in the chat box; or {"id", "choice": "yes" | "no"}: a
-        card's button. -> {"ok", "yes", "seq"}: their message joins the chat as number `seq`. A message not read as a
+        card's button; {"id", "choice": "always"}: the "Always allow" reply of a question that offers it. -> {"ok", "yes", "seq"}: their message joins the chat as number `seq`. A message not read as a
         yes (answered.py) is a no for that step, and the page then sends it on with `answering` = seq, to be answered
         as the ordinary message it is (workspace.chat)."""
         window = getattr(app.state, "window", None)
@@ -347,7 +357,7 @@ def mount(app, workspace, body) -> None:
             return JSONResponse({"error": "local_only"}, status_code=403)
         payload = await body(request)
         ident, text, choice = payload.get("id"), payload.get("text"), payload.get("choice")
-        if not isinstance(ident, str) or (choice not in ("yes", "no") if "choice" in payload
+        if not isinstance(ident, str) or (choice not in ("yes", "no", "always") if "choice" in payload
                                           else not isinstance(text, str)):
             return JSONResponse({"error": "generic"}, status_code=400)
         # Held to the length of any message, as a no is then sent on to the model (workspace.chat).

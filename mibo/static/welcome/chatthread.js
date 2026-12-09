@@ -244,8 +244,16 @@ window.paThread = (() => {
     }
     // A question as it now stands (state "answering" while the answer is on its way): its card drawn again.
     function settle(text, ask) {
-      const card = messages.querySelector(`.line[data-ask="${CSS.escape(ask.id)}"] > .ask-card`);
+      const line = messages.querySelector(`.line[data-ask="${CSS.escape(ask.id)}"]`);
+      const card = line?.querySelector(":scope > .ask-card");
       if (card) card.replaceWith(askCard({ text, ask }));
+      // A plain question's "Always allow" reply (activity.js): held while answering, gone once answered.
+      const replies = line?.querySelector(":scope > .ask-replies");
+      if (replies) {
+        const now = window.paActivity.reply(ask, { answer: env.answer });
+        if (now) replies.replaceWith(now);
+        else replies.remove();
+      }
     }
 
     // One of the character's messages, a line in `body` (its run).
@@ -269,6 +277,8 @@ window.paThread = (() => {
           if (item.ask.detail?.picture) node.append(pictureNode({ picture: item.ask.detail.picture }));
           const fold = window.paActivity.asked(item.ask, { grew: env.grew });
           if (fold) node.append(fold);
+          const replies = window.paActivity.reply(item.ask, { answer: env.answer });
+          if (replies) node.append(replies);
         }
         body.append(node);
         return node;

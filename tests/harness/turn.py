@@ -31,10 +31,12 @@ class Typed:
     yes: bool
 
 
-# What the person types for a plain answer, and the button of a card pressed for "act" and "decline"; any other
+# What the person types for a plain answer, and the button pressed for "act" and "decline" (a card's) and "always"
+# (a tool question's "Always allow" reply; where the question takes no such press, a yes is typed after it and what
+# the press was told is kept as "pressed"); a function answers by itself (app, card) -> what it was told; any other
 # answer is a Typed.
 TYPED = {"yes": Typed("确定", True), "no": Typed("不用了", False)}
-PRESSED = {"act": "yes", "decline": "no"}
+PRESSED = {"act": "yes", "decline": "no", "always": "always"}
 
 
 def _answer(app, kind: str, card: dict, answer: str | Typed) -> dict:
@@ -44,8 +46,13 @@ def _answer(app, kind: str, card: dict, answer: str | Typed) -> dict:
     if card.get("typed") is False:
         app.post("/api/mcp/card", {"id": card["id"], "answer": "once" if answer == "yes" else "no"}, own_page=True)
         return {}
+    if callable(answer):
+        return answer(app, card)
     if answer in PRESSED:
-        return app.post("/api/confirm", {"id": card["id"], "choice": PRESSED[answer]}, own_page=True).json()
+        told = app.post("/api/confirm", {"id": card["id"], "choice": PRESSED[answer]}, own_page=True).json()
+        if answer == "always" and not told.get("ok"):
+            return {**_answer(app, kind, card, "yes"), "pressed": told}
+        return told
     typed = TYPED.get(answer, answer)
     app.model.script(reading(typed.yes), purpose="answer")
     return app.post("/api/confirm", {"id": card["id"], "text": typed.words}, own_page=True).json()
@@ -103,14 +110,14 @@ def run_turn(app, message: str, *script, cards="yes", conversation: str = "main"
              attachments: list | None = None, choices: list | None = None) -> TurnResult:
     """Send `message` in a chat, with `attachments` as chat.js sends them ({"kind": "picture", "data": base64});
     `script` rounds are queued on the model first. `cards` answers every question: "yes" (typed as “OK” and read
-    as a yes), "no" (typed as “no need” and read as not one), "act" or "decline" (a card's button), a Typed, or a list
+    as a yes), "no" (typed as “no need” and read as not one), "act" or "decline" (a card's button), "always" (a tool question's reply), a Typed, a function, or a list
     taken in order. Fails when the model was asked something no script covers or a scripted round, a reading of a
     typed answer among them, was never asked for. `choices`: what they chose under "+" for the message
     (turns.TURN_CHOICES)."""
     model = app.model
     model.script(*script)
     seen = len(model.requests)
-    answers = [cards] if isinstance(cards, (str, Typed)) else list(cards)
+    answers = [cards] if isinstance(cards, (str, Typed)) or callable(cards) else list(cards)
     raised: list = []
     done = threading.Event()
     sent: dict = {}

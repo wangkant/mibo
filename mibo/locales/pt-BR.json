@@ -3312,5 +3312,9 @@
   },
   "standing": {
     "lift": "Remover esta restrição permanente? “{value}”"
+  },
+  "always": {
+    "tool": "Sempre permitir {tool}",
+    "toolHint": "Executa esta chamada e deixa de perguntar sobre esta ferramenta. Pode ser alterado em Configurações."
   }
 }

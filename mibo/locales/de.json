@@ -3306,5 +3306,9 @@
   },
   "standing": {
     "lift": "Diese dauerhafte Einschränkung aufheben? „{value}“"
+  },
+  "always": {
+    "tool": "{tool} immer erlauben",
+    "toolHint": "Führt diesen Aufruf aus und fragt für dieses Tool nicht mehr nach. In den Einstellungen änderbar."
   }
 }

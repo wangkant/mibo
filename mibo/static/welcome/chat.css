@@ -1833,6 +1833,22 @@ button.find-why:hover,
 .ask-card-buttons .pa-btn-primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--pa-send) 86%, var(--pa-canvas));
 }
+/* Under a plain question: its "Always allow" reply (activity.js reply). */
+.ask-replies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.ask-replies .pa-btn {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ask-replies .pa-btn[aria-busy="true"] {
+  cursor: progress;
+}
 .ask-card-told {
   margin: 10px 0 0;
   color: var(--pa-faint);

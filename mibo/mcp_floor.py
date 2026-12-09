@@ -5,7 +5,8 @@ A tool runs with no reviewer only when its server marks it read-only and its nam
 account's security or access is decided here from the tool's name, parameters, description and the call's arguments
 with the app's one floor vocabulary (`hard`, web/gate.py); such a call is always asked in the chat, where a yes to
 another kind of step earlier in the turn does not reach it (cardwait.reaches). Arguments larger than the floor reads
-whole are asked about too (`cut`).
+whole are asked about too (`cut`). A tool that runs what it is handed, statements, commands or requests, is
+`free_form`: no harmless call of it speaks for the next.
 """
 from __future__ import annotations
 
@@ -76,6 +77,8 @@ _CODE_DELETES = re.compile(
     r"\bfind\b[^;|&\n]*\s-delete\b|\brmtree\s*\(|\bos\.(?:remove|unlink|rmdir|removedirs)\s*\(|\.unlink\s*\(|"
     r"\bfs\.(?:rm|rmdir|unlink)(?:Sync)?\s*\(|\brimraf\b|\b(?:File|Directory)\.Delete\s*\(", re.I)
 _ACTION_KEYS = frozenset(["action", "operation", "op", "method", "intent", "verb", "httpmethod"])
+# Fields that hold a request whole: where it goes or what it carries.
+_REQUEST_KEYS = frozenset(["url", "uri", "endpoint", "body"])
 # A request that writes to where payments are made.
 _PAY_PATH = re.compile(r"/(?:charges|payments?|payouts?|transfers|refunds|checkout|payment_intents|invoices/[^/]+/pay|"
                        r"subscriptions)\b", re.I)
@@ -174,6 +177,42 @@ def cut(value, depth: int = 0) -> bool:
     return False
 
 
+def _runs(tool: dict) -> bool:
+    """Its name or its description says it runs statements or commands."""
+    return bool(set(_words(tool["name"])) & _RUNS_NAME) or bool(_RUNS_SAID.search(tool.get("description") or ""))
+
+
+def _declared(schema, depth: int = 0) -> list[str] | None:
+    """Every parameter name a schema declares, at any depth; None past 16 levels, as not read."""
+    if not isinstance(schema, (dict, list)):
+        return []
+    if depth > 16:
+        return None
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    names = [str(k) for k in props] if isinstance(props, dict) else []
+    for inner in schema.values() if isinstance(schema, dict) else schema:
+        more = _declared(inner, depth + 1)
+        if more is None:
+            return None
+        names += more
+    return names
+
+
+def _hands_over(key: str) -> bool:
+    """A field holding a statement, a command, a query, an action or a request."""
+    return bool(set(_words(key)) & (_CODE_KEYS | _ASKED_KEYS | _REQUEST_KEYS)) \
+        or re.sub(r"[^a-z0-9]", "", key.lower()) in _ACTION_KEYS
+
+
+def free_form(tool: dict, arguments: dict | None = None) -> bool:
+    """A tool that runs what it is handed: by its name or description, or by a parameter or an argument holding a
+    statement, a command, a query, an action or a request. `hard` reads its calls only by the shapes it knows, so
+    one harmless call says nothing of the next."""
+    names = _declared(tool.get("inputSchema"))
+    return names is None or _runs(tool) or any(
+        _hands_over(key) for key in [*names, *(k for k, _ in _walk(arguments or {}))])
+
+
 def _statement_kind(key: str, value: str, runs: bool) -> str:
     """The floor kind of a statement or a command in one field: one that changes security or access, or one that
     deletes. In a field of plain words (a search's query) only a whole statement counts."""
@@ -217,7 +256,7 @@ def _arguments_kind(tool: dict, arguments: dict) -> str:
     amount with whom it goes to."""
     fields = _walk(arguments)
     keys = {re.sub(r"[^a-z0-9]", "", k.lower()) for k, _ in fields}
-    runs = bool(set(_words(tool["name"])) & _RUNS_NAME) or bool(_RUNS_SAID.search(tool.get("description") or ""))
+    runs = _runs(tool)
     for key, value in fields:
         if not isinstance(value, str):
             continue

@@ -804,12 +804,12 @@ window.paChat = (() => {
     }
 
     // ---- Answering the question a step waits on (cardwait.py): the person's own words typed in the box, or on a
-    // card a press of its buttons, drawn at once as their message. A plain yes runs the step and the reply goes on
+    // card a press of its buttons, or a press of a tool question's "Always allow" reply, drawn at once as their message. A plain yes runs the step and the reply goes on
     // after it; anything else is a no for that step, and their words are then answered as the message they are. Only
     // this window's page can pass it on (POST /api/confirm, the window's key), by the question's id.
     async function answer(text, choice = null) {
       const asking = question;
-      const words = choice ? asking[choice === "yes" ? "act" : "decline"] : text;
+      const words = choice ? asking[choice === "always" ? "always" : choice === "yes" ? "act" : "decline"] : text;
       if (!choice) {
         parts.input.value = "";
         grow();
