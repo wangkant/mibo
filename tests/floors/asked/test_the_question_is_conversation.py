@@ -150,7 +150,9 @@ def test_a_card_is_answered_by_its_buttons_in_the_apps_words(app, turn, folder, 
     # No checkpoint keeps a file: rewriting one is costly, asked on a card.
     monkeypatch.setattr(checkpoint, "KEEP_MAX", 1)
     write = call("write_file", path="notes.txt", content="new\n", folder=str(folder))
-    done = turn("Rewrite notes.txt", write, say("Rewritten."), cards="act")  # copy: voice
+    # A file is read before it is written over (shell/panel.py `_unread`).
+    read = call("read_file", path="notes.txt", folder=str(folder))
+    done = turn("Rewrite notes.txt", read, write, say("Rewritten."), cards="act")  # copy: voice
     (question,) = done.questions
     ask = question["ask"]
     assert ask["tier"] == "card" and ask["act"] == i18n.t("ask.acts.replace", "en")

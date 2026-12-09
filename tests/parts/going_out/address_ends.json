@@ -1,0 +1,18 @@
+[
+  {"text": "潮汐表见 https://example.com/tides ，更多内容", "addresses": ["https://example.com/tides"]},
+  {"text": "https://zh.wikipedia.org/wiki/北京。下一句", "addresses": ["https://zh.wikipedia.org/wiki/北京"]},
+  {"text": "（https://a.example/x?y=1）", "addresses": ["https://a.example/x?y=1"]},
+  {"text": "「https://b.example/p」", "addresses": ["https://b.example/p"]},
+  {"text": "https://c.example/a　b", "addresses": ["https://c.example/a"]},
+  {"text": "https://c.example/a b", "addresses": ["https://c.example/a"]},
+  {"text": "See https://d.example/path.", "addresses": ["https://d.example/path"]},
+  {"text": "https://e.example/x，https://f.example/y", "addresses": ["https://e.example/x", "https://f.example/y"]},
+  {"text": "<https://g.example/z>", "addresses": ["https://g.example/z"]},
+  {"text": "https://h.example/a—b", "addresses": ["https://h.example/a"]},
+  {"text": "«https://i.example/fr»", "addresses": ["https://i.example/fr"]},
+  {"text": "https://j.example/naïve-café/文档/第一章", "addresses": ["https://j.example/naïve-café/文档/第一章"]},
+  {"text": "https://k.example/q?a='x'", "addresses": ["https://k.example/q?a="]},
+  {"text": "https://l.example/путь/страница", "addresses": ["https://l.example/путь/страница"]},
+  {"text": "https://m.example/🙂", "addresses": ["https://m.example/🙂"]},
+  {"text": "https://，没有地址", "addresses": []}
+]

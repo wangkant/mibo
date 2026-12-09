@@ -89,7 +89,7 @@ def valid(row) -> dict | None:
     kind, key, decision = row.get("kind"), row.get("key"), row.get("decision")
     if kind not in KINDS or decision not in DECISIONS or not isinstance(key, str) or not key.strip():
         return None
-    if kind == "said" and decision != "allow":
+    if kind == "said" and decision not in ("allow", "ask"):
         return None
     if kind == "folder" and row.get("access", "change") not in ACCESS:
         return None

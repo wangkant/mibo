@@ -12,6 +12,7 @@ from __future__ import annotations
 import itertools
 import re
 
+from . import secretwords
 from .web import gate
 
 
@@ -127,7 +128,7 @@ def _text_kind(text: str, bag: set, leads: bool) -> str:
         if (leads and phrase in _THINGS) or (phrase in ("checkout", "check out") and bag & {"git", "branch"}):
             continue
         return kind
-    return "account" if gate.SECRET_WORDS.search(text) else ""
+    return "account" if secretwords.names_secret(text) else ""
 
 
 def _name_kind(words: list[str]) -> str:

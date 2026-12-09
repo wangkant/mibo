@@ -260,7 +260,10 @@
       "setting": "Alterar uma configuração",
       "print": "Imprimir",
       "submit": "Enviar formulário",
-      "press": "Executar um comando de menu"
+      "grant": "Conceder acesso",
+      "bind": "Vincular uma conta ou um serviço",
+      "recycle": "Mover para a Lixeira",
+      "press": "Acionar um controle"
     },
     "mcpTool": "Usar uma ferramenta: {tool}",
     "mcpStart": "Iniciar um programa neste computador: {server}",
@@ -834,7 +837,6 @@
     "notWant": "Não é para mim",
     "whereHint": "Uso isto para escolher em quais sites procurar e em quais idiomas trazer conteúdos.",
     "reads": "lê {names}",
-    "listSep": ", ",
     "platform": {
       "up": "acessível",
       "down": "inacessível",
@@ -971,11 +973,11 @@
     "failed": "Não concluída",
     "notice": "Pausada",
     "states": {
-      "made": "Criada",
-      "changed": "Alterada",
-      "paused": "Pausada",
-      "resumed": "Retomada",
-      "deleted": "Excluída"
+      "made": "“{title}” criada",
+      "changed": "“{title}” alterada",
+      "paused": "“{title}” pausada",
+      "resumed": "“{title}” retomada",
+      "deleted": "“{title}” excluída"
     },
     "next": "próxima {next}",
     "undo": "Desfazer",
@@ -2069,6 +2071,7 @@
       "closed": "A conexão foi encerrada.",
       "missing_value": "Estes valores estão faltando: {what}. Preencha-os abaixo.",
       "elevated": "O Mibo está sendo executado como administrador, então não inicia nenhum programa aqui. Abra o Mibo novamente sem direitos de administrador.",
+      "unconfined": "O Windows não conseguiu aplicar as restrições a este programa neste computador, por isso ele não foi iniciado.",
       "other": "Não foi possível conectar."
     },
     "runtimeNeed": "Este comando precisa de {title}, que este computador não tem. O Mibo pode baixar {title} {version} (cerca de {size} MB, de {source}) para a própria pasta, usada apenas pelos servidores que o Mibo inicia; outros programas não são afetados.",
@@ -2860,7 +2863,7 @@
     "snipHint": "Arraste para selecionar uma área ou clique em uma janela · Esc para cancelar"
   },
   "connectors": {
-    "startReach": "O programa é executado com as suas próprias permissões neste computador e pode acessar tudo o que você pode acessar.",
+    "startReach": "No Windows, os dados do próprio Mibo ficam fechados para este programa, e os limites do Windows se aplicam a ele como a um comando que não precisa da rede: no nível “Padrão”, ele não pode abrir dados de navegadores, gerenciadores de senhas, carteiras e apps de chat, nem chaves SSH e de nuvem, nem gravar onde algo é iniciado no login; no nível “Rígido”, também não consegue acessar a rede. Os seus outros arquivos e pastas continuam acessíveis ao programa. Em outros sistemas, o programa é executado com as suas próprias permissões e pode acessar tudo o que você pode acessar.",
     "hostForms": "{ascii} (exibido como {unicode})",
     "signin": {
       "title_ok": "Sessão iniciada",
@@ -3290,5 +3293,24 @@
     },
     "field": "{name}: {value}",
     "quoted": " “{text}”"
+  },
+  "connectors_page": {
+    "askEvery": "Pergunta a cada vez",
+    "addTrust": "Conecte-se apenas a servidores de organizações em que você confia e revise com atenção as permissões solicitadas."
+  },
+  "steplog": {
+    "fullStop": ".",
+    "wordJoin": " ",
+    "liveLine": "{head}: {detail}",
+    "etc": "…",
+    "desk": {
+      "front": "janela em primeiro plano",
+      "inProgram": "{program}: {task}",
+      "opened": "Aberto",
+      "looked": "Janela consultada"
+    }
+  },
+  "standing": {
+    "lift": "Remover esta restrição permanente? “{value}”"
   }
 }

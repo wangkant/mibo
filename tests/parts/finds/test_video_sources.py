@@ -69,7 +69,7 @@ def _read(key: str) -> list[base.Find]:
 def test_every_source_here_is_in_the_catalogue_as_a_video_source_of_a_platform() -> None:
     keys = [s.key for s in video.SOURCES]
     assert len(keys) == len(set(keys)) == len(EXPECTED)
-    assert all(s.group == "video" and s.platform and s.lang and s.name[1] and s.about[1] for s in video.SOURCES)
+    assert all(s.group == "video" and s.platform and s.lang and s.name and s.about for s in video.SOURCES)
     assert set(keys) <= set(catalog.all_sources([]))
 
 

@@ -4,7 +4,8 @@
 
 Offline, every entry: the fixed shape, one entry per skill (ids, folders and hashes unique), sources only on public
 https git hosts at a full commit, a licence marked installable only when it was read from a file or field and is
-an open one (or none was stated), and no third-party text beyond the skill's name (the written titles and
+an open one (or none was stated), a licence read from the repository's root file the same as GitHub's detection the
+build recorded, and no third-party text beyond the skill's name (the written titles and
 sentences share no long run of words with the skill's own description). Every package: the fixed shape, two or more
 listed skills from its own repository and commit, each in one package only, exactly the listed skills its plugin
 holds as the build read it, and texts held to the same rules against the plugin's own description. Online, a sample
@@ -28,7 +29,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from build import AGENT, OPEN, OUT, SHARE_ALIKE, market  # noqa: E402
+sys.path.insert(0, str(HERE.parent))
+from build import AGENT, OUT, kind_of, market  # noqa: E402
+from copy_check import RULES  # noqa: E402
 from places import layout  # noqa: E402
 
 HOSTS = ("https://github.com/", "https://gitlab.com/", "https://codeberg.org/", "https://gitee.com/")
@@ -39,15 +42,13 @@ PACKAGE_SOURCE = {"repo", "path", "commit", "manifest", "url"}
 # Written text may share no longer run than this with the publisher's own description.
 LONGEST_RUN = 60
 PLACES = layout()
-# The spoken forms tools/copy_check.py lists; the catalog's Chinese is interface text too.
-SPOKEN = re.compile(r"[吧啦呀哦嘛呗]|呢[。？！”\"]|一下|看看|试试|做了什么|先问你|替你|帮你|等你|[搞弄]|啥|咋|没找到|找不到|"
-                    r"打不开|用不了|这台电脑|东西|要不要|没问题|觅波")
 
 
 def problems_offline(catalog: dict, cache: Path) -> list[str]:
     out = []
-    facts = {}
+    facts, detected = {}, {}
     for data in json.loads((cache / "facts.json").read_text(encoding="utf-8")):
+        detected[(data["repo"], data["commit"])] = data["licence"]
         for s in data["skills"]:
             facts[(data["repo"], data["commit"], s["path"])] = s
     seen = defaultdict(set)
@@ -75,7 +76,7 @@ def problems_offline(catalog: dict, cache: Path) -> list[str]:
         out.extend(f"{sid}: missing {lang} text" for lang in ("zh", "en") if not e["title"][lang] or not e["about"][lang])
         out.extend(f"{sid}: spoken Chinese in {text!r}"
                    for text in (e["title"]["zh"], e["about"]["zh"], e["fit_note"], e["licence"]["note"])
-                   if SPOKEN.search(text or ""))
+                   if spoken(text))
         fact = facts.get((src["repo"], src["commit"], src["path"]))
         if not fact:
             out.append(f"{sid}: no build record at its commit")
@@ -84,15 +85,25 @@ def problems_offline(catalog: dict, cache: Path) -> list[str]:
             out.append(f"{sid}: hash differs from the build record")
         lic = e["licence"]
         read = fact["licence"]
-        if lic["spdx"] != read["spdx"] and not (lic["spdx"] == "CUSTOM" and read["spdx"] not in OPEN | SHARE_ALIKE):
+        if lic["spdx"] != read["spdx"] and not (lic["spdx"] == "CUSTOM" and kind_of(read["spdx"]) == "custom"):
             out.append(f"{sid}: licence {lic['spdx']} is not the {read['spdx']} read")
-        if lic["installable"] and not ((read["spdx"] in OPEN | SHARE_ALIKE and read.get("file"))
+        if lic["installable"] and not ((kind_of(read["spdx"]) in ("open", "share_alike") and read.get("file"))
                                        or read["spdx"] == "NONE"):
             out.append(f"{sid}: installable licence that was not read")
+        github = detected[(src["repo"], src["commit"])]
+        if github and read.get("file") == github["path"] and github["spdx"] != "NOASSERTION" \
+                and read["spdx"] != github["spdx"]:
+            out.append(f"{sid}: licence {read['spdx']} is not GitHub's {github['spdx']} for {github['path']}")
         # Third-party text: nothing written may share a long run with the skill's own description.
         out.extend(f"{sid}: about repeats {run} characters of the description"
                    for run in _runs(fact["description"], e))
     return out + problems_packages(catalog, cache)
+
+
+def spoken(text: str) -> bool:
+    """Whether a text holds one of the spoken forms tools/copy_check.py finds in interface text; the catalog's Chinese
+    is interface text too."""
+    return any(rule.search(text or "") for rule in RULES)
 
 
 def _runs(desc: str, e: dict) -> list[int]:
@@ -140,7 +151,7 @@ def problems_packages(catalog: dict, cache: Path) -> list[str]:
             packed[sid] = pid
         out.extend(f"{pid}: missing {lang} text" for lang in ("zh", "en") if not p["title"][lang] or not p["about"][lang])
         out.extend(f"{pid}: spoken Chinese in {text!r}" for text in (p["title"]["zh"], p["about"]["zh"])
-                   if SPOKEN.search(text))
+                   if spoken(text))
         plugin = plugins.get((src["repo"], src["commit"], p["name"]))
         if not plugin or plugin["root"] != src["path"]:
             out.append(f"{pid}: no plugin of that name at that folder in the build record")

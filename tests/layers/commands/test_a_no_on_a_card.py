@@ -59,11 +59,12 @@ def test_a_declined_write_is_never_done_later_in_the_turn_and_other_text_asks_on
     (folder / "notes.txt").write_text("first\n", encoding="utf-8")
     first = call("write_file", path="notes.txt", content="A\n", folder=str(folder))
     other = call("write_file", path="notes.txt", content="B\n", folder=str(folder))
-    done = turn("Rewrite notes.txt", first, other, first, say("Wrote B."), cards=["no", "yes"])  # copy: voice
+    read = call("read_file", path="notes.txt", folder=str(folder))
+    done = turn("Rewrite notes.txt", read, first, other, first, say("Wrote B."), cards=["no", "yes"])  # copy: voice
     assert [(c["kind"], c["answer"]) for c in done.cards] == [("shell", "no"), ("shell", "yes")]
     # The declined text comes back after a yes was given to the other: still not written.
     assert (folder / "notes.txt").read_text(encoding="utf-8") == "B\n"
-    assert [step["status"] for step in done.trace if step.get("tool") == "shell"] == ["declined", "done", "declined"]
+    assert [step["status"] for step in done.trace if step.get("tool") == "shell"] == ["done", "declined", "done", "declined"]
 
 
 def test_after_a_no_a_change_the_automatic_mode_would_pass_asks(app, turn, folder):
@@ -71,7 +72,9 @@ def test_after_a_no_a_change_the_automatic_mode_would_pass_asks(app, turn, folde
     app.model.script(*NO_REVIEW, purpose="reviewer")
     delete = call("delete_files", paths=["old.txt"], folder=str(folder))
     write = call("write_file", path="notes.txt", content="second\n", folder=str(folder))
-    done = turn("Tidy my work folder", delete, write, say("Changed notes.txt."), cards=["no", "yes"])  # copy: voice
+    read = call("read_file", path="notes.txt", folder=str(folder))
+    done = turn("Tidy my work folder", read, delete, write, say("Changed notes.txt."),
+                cards=["no", "yes"])  # copy: voice
     assert [(c["kind"], c["answer"]) for c in done.cards] == [("shell", "no"), ("shell", "yes")]
     assert (folder / "notes.txt").read_text(encoding="utf-8") == "second\n" and (folder / "old.txt").exists()
 
@@ -82,7 +85,8 @@ def test_after_a_no_in_another_program_a_change_the_automatic_mode_would_pass_as
     (folder / "notes.txt").write_text("first\n", encoding="utf-8")
     write = call("write_file", path="notes.txt", content="second\n", folder=str(folder))
     # Without a no anywhere, the automatic mode writes it with no question.
-    assert turn("Change notes.txt", write, say("Changed.")).cards == []  # copy: voice
+    read = call("read_file", path="notes.txt", folder=str(folder))
+    assert turn("Change notes.txt", read, write, say("Changed.")).cards == []  # copy: voice
     # The person said no to a step in another program this turn (desk/tool.py keeps it with the turn).
     monkeypatch.setattr(ChatLookups, "desk_said_no", {("notepad", "write the note")}, raising=False)
     again = call("write_file", path="notes.txt", content="third\n", folder=str(folder))

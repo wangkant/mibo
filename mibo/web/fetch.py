@@ -6,7 +6,8 @@ address is read again, in the same reply, in the signed-out visitor browser (vis
 Edge or Chrome, headless, its own profile) when the fetch was refused, came back a script's shell, or lacked
 the list a caller asks for. The rendered read takes the text from the live DOM with reader.js, scrolls a
 screen for a lazy list and ends by RENDER_S (web/read.py); a check, a sign-in or an error stops it as it stops
-any read, and nothing is clicked or sent.
+any read, and nothing is clicked or sent. A page too bare for its structure to tell is read by the turn's model
+(web/pagejudge.py), and the sign-in or check it sees there stops the read the same way.
 
 A fetched page is read as Scrapy and trafilatura read one: its bytes decoded in the charset its header names,
 else its own meta, else the one they show (w3lib's html_to_unicode, the order browsers follow); its head's meta
@@ -213,13 +214,19 @@ def _rows(rows: list) -> str:
 
 async def rendered(roam: Any, url: str, wants_list: bool) -> tuple[str, str, str, list[str]] | None:
     """(title, text, final address, its rows' links) of `url` read in the visitor browser by RENDER_S; None for a
-    wall, a private address or nothing read. A list asked for that shows few rows is scrolled a screen."""
+    wall, a private address or nothing read. A list asked for that shows few rows is scrolled a screen. A page
+    the reader cannot tell is judged by the model of the agent the browser belongs to (read.read's `judge`)."""
     from ..pagefacts import facts_from
     if not await roam.public(url):
         return None
     until = asyncio.get_running_loop().time() + RENDER_S - 2
+    ask = reading.asker(roam.agent)
+
+    async def judge(system: str, messages: list) -> str:
+        # Within the read's own time: a page not judged by then reads as its structure showed.
+        return await asyncio.wait_for(ask(system, messages), max(0.0, until + 1.5 - asyncio.get_running_loop().time()))
     async with roam.visitor.tab() as tab:
-        page = await reading.read(tab, url, within_s=until - asyncio.get_running_loop().time())
+        page = await reading.read(tab, url, within_s=until - asyncio.get_running_loop().time(), judge=judge)
         if wants_list and page.kind == "list" and len(page.rows) < LIST_ROWS and not page.wall:
             more = await reading.read(tab, url, here=True, screens=LIST_SCREENS,
                                       within_s=until - asyncio.get_running_loop().time())

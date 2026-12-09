@@ -245,7 +245,10 @@
       "setting": "變更設定",
       "print": "列印",
       "submit": "提交",
-      "press": "執行選單命令"
+      "grant": "授予存取權限",
+      "bind": "連結帳戶或服務",
+      "recycle": "移至資源回收筒",
+      "press": "按下控制項"
     },
     "mcpTool": "使用工具：{tool}",
     "mcpStart": "啟動本機程式：{server}",
@@ -817,7 +820,6 @@
     "notWant": "不感興趣",
     "whereHint": "我會據此選擇瀏覽哪些網站、帶回哪些語言的內容。",
     "reads": "閱讀 {names}",
-    "listSep": "、",
     "platform": {
       "up": "可連線",
       "down": "無法連線",
@@ -952,11 +954,11 @@
     "failed": "未完成",
     "notice": "已暫停",
     "states": {
-      "made": "已建立",
-      "changed": "已變更",
-      "paused": "已暫停",
-      "resumed": "已恢復",
-      "deleted": "已刪除"
+      "made": "已建立「{title}」",
+      "changed": "已變更「{title}」",
+      "paused": "已暫停「{title}」",
+      "resumed": "已恢復「{title}」",
+      "deleted": "已刪除「{title}」"
     },
     "next": "下次 {next}",
     "undo": "復原",
@@ -2037,6 +2039,7 @@
       "closed": "連線已中斷。",
       "missing_value": "缺少下列值：{what}。請在下方填寫。",
       "elevated": "Mibo 正以系統管理員權限執行，不會啟動本機程式。請以一般權限重新開啟 Mibo。",
+      "unconfined": "無法在本機為此程式設定 Windows 存取限制，因此未啟動此程式。",
       "other": "連線未成功。"
     },
     "runtimeNeed": "此命令需要 {title}，本機尚未安裝。可將 {title} {version}（約 {size} MB，來源：{source}）下載至 Mibo 的資料夾，僅供 Mibo 啟動的伺服器使用，不影響本機其他程式。",
@@ -2813,7 +2816,7 @@
     "snipHint": "拖曳以選取區域，或按一下以選取視窗 · Esc 取消"
   },
   "connectors": {
-    "startReach": "此程式在本機以你的權限執行，能夠存取的內容與你相同。",
+    "startReach": "在 Windows 上，此程式無法存取 Mibo 本身的資料，並依不需要連網的命令適用 Windows 限制：限制為「標準」時，此程式無法存取瀏覽器資料、密碼管理工具、錢包和聊天軟體的資料以及 SSH 和雲端服務金鑰，也無法寫入登入時自動執行的位置；限制為「強化」時，另外無法存取網路。你的其他檔案和資料夾仍可供此程式存取。在其他系統上，此程式以你的權限執行，能夠存取的內容與你相同。",
     "hostForms": "{ascii}（顯示為 {unicode}）",
     "signin": {
       "title_ok": "已登入",
@@ -3225,5 +3228,24 @@
     },
     "field": "{name}：{value}",
     "quoted": "「{text}」"
+  },
+  "connectors_page": {
+    "askEvery": "每次都詢問",
+    "addTrust": "請僅連線至來自可信任組織的伺服器，並仔細檢視各伺服器要求的權限。"
+  },
+  "steplog": {
+    "fullStop": "。",
+    "wordJoin": "",
+    "liveLine": "{head}：{detail}",
+    "etc": "等",
+    "desk": {
+      "front": "目前視窗",
+      "inProgram": "{program}：{task}",
+      "opened": "已開啟",
+      "looked": "已查看視窗"
+    }
+  },
+  "standing": {
+    "lift": "是否刪除此項限制規則？「{value}」"
   }
 }

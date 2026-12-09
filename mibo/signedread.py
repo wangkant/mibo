@@ -47,7 +47,9 @@ class Reader:
         list, `screens` more screens scrolled; the text from character `start`, with "from" and "of" where the
         page has more than one read gives), or {"error": why} with why one of not_web, sign_in_page,
         wall, host_day_cap, failed, or the wall met (verification, sign_in, sign_in_overlay, error, dead, empty,
-        robots for a `background` read robots.txt refuses)."""
+        robots for a `background` read robots.txt refuses). A page too bare for its structure to tell what it
+        asks comes with "suspect" (web/read.doubt: its address, title, words and hints), for a caller that holds
+        a model to have it judged; this read calls none, and a `background` read's answer carries none."""
         from .web import read as reading
         from .web.tabs import HiddenTab
         with self.pace.slot(url):
@@ -66,11 +68,11 @@ class Reader:
                 hidden.close()
             wall = "sign_in" if hidden.left else page.wall
             self.pace.done(url, wall if wall in ("verification", "sign_in", "sign_in_overlay") else "")
-            if wall:
-                return {"error": wall}
             # The whole text it read: the character's reader (web/pagetext.py) fits it to the model.
-            return page_of(page.url, page.data, page.rows, start, most=len(page.data.get("text") or ""),
-                           pictures=background)
+            found = {"error": wall} if wall else page_of(page.url, page.data, page.rows, start,
+                                                         most=len(page.data.get("text") or ""), pictures=background)
+            seen = {} if hidden.left or background else reading.doubt(page)
+            return {**found, "suspect": seen} if seen else found
 
 
 class Feeds:

@@ -37,6 +37,7 @@ user32.GetWindowTextLengthW.argtypes = [HWND]
 user32.IsWindow.argtypes = [HWND]
 user32.IsWindowVisible.argtypes = [HWND]
 user32.IsIconic.argtypes = [HWND]
+user32.GetWindowDisplayAffinity.argtypes = [HWND, ctypes.POINTER(DWORD)]
 user32.GetWindow.argtypes = [HWND, ctypes.c_uint]
 user32.GetWindow.restype = HWND
 user32.GetAncestor.argtypes = [HWND, ctypes.c_uint]
@@ -157,6 +158,13 @@ def on_desktop(hwnd: int) -> bool:
 
 def minimized(hwnd: int) -> bool:
     return bool(user32.IsIconic(hwnd))
+
+
+def capture_excluded(hwnd: int) -> bool:
+    """The window asked Windows to keep it out of captures: a display affinity other than WDA_NONE (0).
+    https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getwindowdisplayaffinity"""
+    affinity = DWORD()
+    return bool(user32.GetWindowDisplayAffinity(hwnd, ctypes.byref(affinity))) and affinity.value != 0
 
 
 def shown(hwnd: int) -> bool:

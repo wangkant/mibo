@@ -10,6 +10,7 @@ turn starts with is the same for one window and tool set. A module kept up front
 counted first and sent at every window."""
 from __future__ import annotations
 
+import html
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -216,6 +217,32 @@ def _size(tools: list) -> float:
     return context.text_tokens(json.dumps(tools, ensure_ascii=False)) if tools else 0.0
 
 
+def _read_up_front(servers: set, tools: list) -> None:
+    """Servers' tools up front are their makers' words the model reads (crossing.OUTSIDE), as find_tools records
+    those it loads: the turn under way reads them, once however often its offer is sized."""
+    from . import crossing
+    from .dm import chat_lookups
+    lookups = chat_lookups.get()
+    where = "up-front tools of " + ", ".join(sorted(servers))
+    if lookups is None or where in lookups.crossing.outside:
+        return
+    lookups.crossing.saw(crossing.OUTSIDE, where, "\n".join(
+        f"{t['function']['name']}: " + "\n".join(_words(t["function"])) for t in tools))
+
+
+def _words(schema) -> list[str]:
+    """Every description and enum value in a definition, as the model reads them: the fence html-escapes them, and
+    the model takes "&gt;" for ">"."""
+    if isinstance(schema, list):
+        return [w for item in schema for w in _words(item)]
+    if not isinstance(schema, dict):
+        return []
+    # Enums are scrubbed, not escaped (mcp_schema.offer_schema).
+    own = [html.unescape(schema["description"])] if isinstance(schema.get("description"), str) else []
+    own += [e for e in schema.get("enum") or [] if isinstance(e, str)]
+    return own + [w for k, v in schema.items() if k not in ("description", "enum") for w in _words(v)]
+
+
 def offered(budget: context.Budget, without: frozenset = frozenset(), lean: bool = False) -> Offer:
     """The turn's tools for a window of budget.window tokens, none named in `without`: each app module in catalog
     order up front when its definitions and those up front so far stay within SHARE of the window, a module that
@@ -249,6 +276,8 @@ def offered(budget: context.Budget, without: frozenset = frozenset(), lean: bool
         if mine and spent + size <= room and len(up) + len(loader) + len(theirs) + len(mine) <= MAX_TOOLS:
             theirs, spent = theirs + mine, spent + size
             listed.add(row["name"])
+    if theirs:
+        _read_up_front(listed, theirs)
     sent = tools + loader + theirs
     return Offer(up + loader + theirs, {t["function"]["name"]: t["function"].get("parameters") or {} for t in sent},
                  deferred, frozenset(listed))

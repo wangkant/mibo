@@ -101,9 +101,6 @@ def lang(values: dict | None = None) -> str:
 
 def step_lang(home) -> str:
     """The language of the app's own words for a step on the page (its waiting row, the line above the reply and its
-    steps): the interface's, as /locale.js reads it, where the app has words for steps in it (Chinese and English);
-    "" in another, whose page then says the step in its own words (activity.js). The model is told the step in the
-    character's language (AGENT_LANG), which Settings › Language leaves as it was."""
+    steps): the interface's, as /locale.js reads it. What the model reads of a step is English."""
     from . import settingsfile
-    code = lang({**os.environ, **settingsfile.values(home, keys=False)})
-    return code if code in ("zh", "en") else ""
+    return lang({**os.environ, **settingsfile.values(home, keys=False)})

@@ -2,23 +2,29 @@
 
 `read(tab, url)` opens the address in the tab, waits for the page to settle,
 runs reader.js (with Mozilla's Readability for an article's text) and, for a
-list, scrolls a few screens and merges the rows by link. No model is called.
-With `runtime` the host's card (sites.py) is asked first and told after: an
-address known dead, a wall still in its back-off, or for a background read a
-path the site's robots.txt keeps from Mibo, is not loaded at all.
+list, scrolls a few screens and merges the rows by link. With `runtime` the
+host's card (sites.py) is asked first and told after: an address known dead,
+a wall still in its back-off, or for a background read a path the site's
+robots.txt keeps from Mibo, is not loaded at all.
 
 Walls, first match wins: the address is a sign-in or check page; the page is
-gone (404, 410 or a page saying it was not found: "dead", that address only);
-the browser or the site refused the page; reader.js saw a check, a sign-in, an
-error, a sign-in layer in front of the page or nothing at all. Nothing gets
-around a wall: a check is never waited on or clicked, a layer never closed.
+gone (HTTP 404 or 410: "dead", that address only; RFC 9110 15.5.5, 15.5.11);
+the browser or the site refused the page; reader.js saw, in the page's
+structure, a check, a sign-in, a sign-in layer in front of the page or
+nothing at all. What a page says in words alone is not read by code: a page
+reader.js marks `suspect` (no wall in its structure, too little on it to
+tell) goes to the page judge (pagejudge.py) when the caller gives `judge`,
+the person's model; a read without one calls no model: a background read
+of a list or a home takes such a page as "empty" (not content, retried
+soon), other reads keep what the structure showed. Nothing gets around a wall: a
+check is never waited on or clicked, a layer never closed.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -51,8 +57,11 @@ EVIDENCE_MAX = 80
 STOPS = ("verification", "sign_in", "error", "dead", "sign_in_overlay")
 # Answers a bot check or a sign-in page often comes with: the page is read to say which it is.
 _REFUSALS = (401, 403, 429, 503)
-# Answers and page words that say this one address is gone.
+# Answers that say this one address is gone.
 _GONE = (404, 410)
+# The evidence of a wall the page judge named, and of a page in `doubt` read in the background with no model.
+JUDGED = "page judge"
+SUSPECT = "suspect"
 _SETTLE = "() => [document.getElementsByTagName('*').length, document.body ? document.body.innerText.length : 0]"
 # Milliseconds since the document last changed, watched from the first call on.
 _QUIET = """() => {
@@ -176,13 +185,50 @@ def _wall(data: dict) -> tuple[str, str]:
     return kind, evidence
 
 
+def doubt(page: Page) -> dict:
+    """What the page judge is asked about a page reader.js could not tell (its `wall.suspect`), also one the site
+    answered with a refusal: {"url", "title", "text", "hints"}; {} for a page told by a wall or by its content."""
+    seen = page.data.get("wall") if isinstance(page.data.get("wall"), dict) else {}
+    told = page.wall not in ("", "empty") and not (page.wall == "error" and page.status in _REFUSALS)
+    if told or not seen.get("suspect"):
+        return {}
+    return {"url": page.url, "title": str(page.data.get("title") or ""), "text": str(seen.get("words") or ""),
+            "hints": {"prompt": str(seen.get("prompt") or "")}}
+
+
+async def judged(seen: dict, ask: Callable[[str, list], Awaitable[str]]) -> str:
+    """The wall the person's model reads on a page in `doubt` (pagejudge.judge: one call, none for a page judged
+    before): "sign_in", "verification", or "" for a page that reads or when the model gave no answer."""
+    from .. import i18n
+    from . import pagejudge, signin
+    page = {name: seen[name] for name in ("url", "title", "text")}
+    verdict = await pagejudge.judge(page, {**seen["hints"], "flow": signin.in_flow(seen["url"])}, ask, i18n.lang())
+    return verdict.wall
+
+
+def asker(agent) -> Callable[[str, list], Awaitable[str]]:
+    """The page judge's call on the turn's agent: its judging model, one JSON answer, hidden reasoning off, as
+    the other short judging calls of a turn ask (inbox.py)."""
+    from ..llm import purpose
+    from .pagejudge import MAX_TOKENS
+
+    async def ask(system: str, messages: list) -> str:
+        with purpose("tools"):
+            return await agent._call_llm(system, messages, agent.llm_judge_model, max_tokens=MAX_TOKENS,
+                                         disable_thinking=True, temperature=0, json_object=True)
+    return ask
+
+
 async def read(tab: Tab, url: str, *, screens: int = 0, here: bool = False, runtime: Path | None = None,
-               background: bool = False, mode: str = "signed_out", item: bool = False, within_s: float = 0.0) -> Page:
+               background: bool = False, mode: str = "signed_out", item: bool = False, within_s: float = 0.0,
+               judge: Callable[[str, list], Awaitable[str]] | None = None) -> Page:
     """`url` read in `tab` (`here`: the page the tab is on, not loaded again). `screens` more screens are
     scrolled and merged for a list; an `item` page settles sooner. With `within_s`, the waits and the screens
     end by then and what was read so far is the answer. With `runtime`, the host's card is asked
     first (an address known dead, a wall in its back-off, and for a `background` read robots.txt, keep the
-    page from loading) and told what the page showed."""
+    page from loading) and told what the page showed. With `judge` (the person's model, as pagejudge.judge
+    takes it), a page in `doubt` is judged, and the sign-in or check it is judged to be is the page's wall; with
+    none, a `background` read of a list or a home takes such a page as "empty"."""
     from . import sites
     if runtime is not None and not here:
         held = sites.held(runtime, url, mode)
@@ -192,6 +238,14 @@ async def read(tab: Tab, url: str, *, screens: int = 0, here: bool = False, runt
             return Page(url, wall="robots", evidence="robots.txt")
     page = await _read(tab, url, screens=screens, here=here, item=item,
                        until=time.monotonic() + within_s if within_s else 0.0)
+    seen = doubt(page) if judge is not None else {}
+    wall = await judged(seen, judge) if seen else ""
+    if wall:
+        page.wall, page.evidence = wall, JUDGED
+    elif judge is None and background and not item and not page.wall and doubt(page):
+        # No model to tell a check said in words from a short page: not content, and retried soon. An item page's
+        # own facts (a player, a byline) are its caller's to weigh: a short video page is no check.
+        page.wall, page.evidence = "empty", SUSPECT
     if runtime is not None:
         sites.saw(runtime, page, mode, asked=url)
     return page
@@ -219,7 +273,7 @@ async def _read(tab: Tab, url: str, *, screens: int, here: bool, item: bool, unt
         return Page(tab.url, wall="error", evidence=f"unread ({type(exc).__name__})", status=status)
     kind, evidence = _wall(data)
     if status >= 400 and kind not in ("verification", "sign_in"):
-        return Page(tab.url, wall="error", evidence=f"http {status}", status=status)
+        return Page(tab.url, data=data, wall="error", evidence=f"http {status}", status=status)
     if kind == "empty" and left(SETTLE_S):
         # An empty shell gets one more chance to draw: a longer settle and a screen. A tab that stops answering
         # there leaves the shell as it was read.
@@ -255,6 +309,10 @@ async def _open(tab: Tab, url: str) -> tuple[int, Page | None]:
     found = wall_at(final)
     if found:
         return status, Page(final, wall=found, evidence="address", status=status)
+    # Cloudflare marks its challenge answers (developers.cloudflare.com/cloudflare-challenges/challenge-types/
+    # challenge-pages/detect-response/); the tab hands the header on where it has one.
+    if str(getattr(answer, "mitigated", "")).strip().lower() == "challenge":
+        return status, Page(final, wall="verification", evidence="cf-mitigated", status=status)
     if status in _GONE:
         return status, Page(final, wall="dead", evidence=f"http {status}", status=status)
     if status >= 400 and status not in _REFUSALS:

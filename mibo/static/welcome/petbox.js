@@ -13,8 +13,6 @@ const SAID_ONE_MS = 4000;
 // As the chat attaches (chat.js ATTACH, TEXT_KINDS): what the service takes. Words this long or shorter go
 // in the box as a quote, as the chat pastes them (plus.js QUOTE_MAX); longer, as a text file.
 const DROP = { most: 4, picked: 20 * 1024 * 1024, picture: 1000000, side: 1600, file: 512 * 1024, quote: 2000 };
-// The scripts of the languages not written in Latin letters.
-const SCRIPTS = { zh: /[一-鿿]/, "zh-TW": /[一-鿿]/, ja: /[\u3040-\u30ff]/, ko: /[\uac00-\ud7af]/, ru: /[\u0400-\u04ff]/ };
 const DROP_PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 const DROP_TEXTS = new Set(
   ("txt text md markdown rst csv tsv json jsonl yaml yml toml ini cfg conf log xml html htm " +
@@ -199,7 +197,7 @@ async function take(data) {
       }
     }
     const pictures = given.every((item) => item.kind === "picture");
-    const what = pictures ? paI18n.t("petbox.pictures", { count: given.length }) : given.map((item) => item.name).join("、");
+    const what = pictures ? paI18n.t("petbox.pictures", { count: given.length }) : paI18n.list(given.map((item) => item.name));
     return offer({ files: given }, what, pictures ? ["describe", "ask"] : ["summary", "ask"]);
   }
   const text = data.getData("text/plain").trim();
@@ -212,10 +210,8 @@ async function take(data) {
       text.length <= DROP.quote
         ? { text: text.split(/\r?\n/).map((line) => `> ${line}`).join("\n") + "\n" }
         : { files: [{ kind: "file", name: "selection.txt", type: "text/plain", data: await base64Of(blob) }] };
-    // Translated only when it is not already in the person's language: written in its script, or in Latin letters.
-    const script = SCRIPTS[paI18n.lang];
-    const theirs = script ? script.test(text) : !/[^\u0000-ɏ -⁯]/.test(text);
-    return offer(given, UX_WORDS.selection, theirs ? ["summary", "ask"] : ["summary", "translate", "ask"]);
+    // Translate is always offered: a script says nothing of the language when two share one [own choice].
+    return offer(given, UX_WORDS.selection, ["summary", "translate", "ask"]);
   }
   sayOne(UX_WORDS.cannot);
 }

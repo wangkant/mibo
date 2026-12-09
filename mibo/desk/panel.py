@@ -14,8 +14,9 @@ front-most first, or else its entry in Start, opened for the task with no questi
 program on the never list is refused by its name before any window is looked for.
 
 A window only a picture can work sends its pictures to the model service the person chose, as every word of the chat
-goes there, with no question; a password manager's, a bank's or a mail client's window asks in the chat first. The
-pictures allowed cover clicking by sight in that window for the task, while typing and keys ask as any step does.
+goes there, with no question; a password manager's, a bank's or a mail client's window and, whatever its words, one
+holding a password field ask in the chat first, and one kept out of captures is refused. The pictures allowed cover
+clicking by sight in that window for the task, while typing and keys ask as any step does.
 """
 from __future__ import annotations
 
@@ -504,17 +505,25 @@ class Desk:
     def _pictures(self, hands, look: bool) -> dict:
         """On the worker thread, before the first picture of a task goes to the model service the person chose: the
         pictures go with no question, as every word of the chat goes there, unless they turned that off in Settings.
-        A password manager's, a bank's or a mail client's window asks in the chat first, showing the window, and so
-        does any window while the Settings switch is off. `look`: the model only looks and tells them, and the
-        question says so."""
+        A password manager's, a bank's or a mail client's window asks in the chat first, showing the window, as does
+        any window, whatever its words, whose last look held a password field, and any window while the Settings
+        switch is off. A window kept out of captures is refused with no question, as see/capture refuses it. `look`:
+        the model only looks and tells them, and the question says so."""
         from .. import acting
         from ..see import when, words
         from . import win32
         service = self.service()
         name = hands.program["name"]
-        title = win32.title_of(hands.view.hwnd) if hands.view else ""
-        if acting.sensitive_window(name, os.path.basename(hands.program["exe"]), title) or not when.Switch(
-                self.desktop).on():
+        view = hands.view
+        if view is not None and win32.capture_excluded(view.hwnd):
+            return {"status": "refused", "line": "[refused] this window asks Windows to keep it out of pictures; "
+                                                 "nothing was sent"}
+        title = win32.title_of(view.hwnd) if view else ""
+        # The last look's password fields (UIA_IsPasswordPropertyId, painted over).
+        # https://learn.microsoft.com/windows/win32/winauto/uiauto-automation-element-propids
+        password = view is not None and any(n.secret for n in view.nodes.values())
+        if acting.sensitive_window(name, os.path.basename(hands.program["exe"]), title,
+                                   password=password) or not when.Switch(self.desktop).on():
             answer = self.ask({"id": secrets.token_urlsafe(8), "type": "see_grant", "program": name,
                                "exe": hands.program["exe"], "window": name, "task": hands.task,
                                "text": words.say(words.LOOK if look else words.ASK, self.lang, window=name,

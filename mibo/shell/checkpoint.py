@@ -26,10 +26,13 @@ from .grants import under
 from .library import NAME_SURROGATE
 from .paths import _matches
 
-# A file larger than this is listed but not copied, so it cannot be put back [own choice].
+# A file larger than this is listed but not copied, so it cannot be put back [own choice: no mature source found].
 KEEP_MAX = 20 * 1024 * 1024
-# Turns whose copies are kept; older ones keep their list only.
-TURNS_KEPT = 30
+# Each chat's newest turns whose copies are kept, and how long after a turn's last change: Claude Code keeps "the 100
+# most recent checkpoints in a session" and sweeps them "about 30 days after" (code.claude.com/docs, checkpointing).
+# Older turns keep their list only.
+TURNS_KEPT = 100
+KEPT_S = 30 * 24 * 3600
 # Places a wildcard is expanded to.
 EXPAND_MOST = 2000
 
@@ -198,18 +201,22 @@ def targets(read_) -> tuple[list[str], list[tuple[str, str]]]:
 class Turn:
     """The changes of one turn: turn.json holds the list, n.before (and n.after for text) the copies."""
 
-    def __init__(self, root: Path, turn: str):
+    def __init__(self, root: Path, turn: str, chat: str = ""):
         self.dir = root / turn
         self.file = self.dir / "turn.json"
         self.state = json.loads(self.file.read_text(encoding="utf-8")) if self.file.exists() else {
             "started": time.time(), "items": [], "undone": False}
+        # The chat it was taken in, by which it is kept (`Checkpoints.prune`) and deleted with the chat (`forget`).
+        if chat and not self.state.get("chat"):
+            self.state["chat"] = chat
         # Before a change: path -> (kind, hash, copy) as it was; when the change began.
         self.pending: dict[str, tuple] = {}
         self.began = time.time()
 
     def save(self) -> None:
         self.dir.mkdir(parents=True, exist_ok=True)
-        self.file.write_text(json.dumps(self.state, ensure_ascii=False), encoding="utf-8")
+        # ASCII escapes, as a path may hold a lone surrogate that UTF-8 cannot encode.
+        self.file.write_text(json.dumps(self.state), encoding="utf-8")
 
     def _copy(self, path: str, tag: str) -> str:
         """A copy of the file at `path` in the turn's folder, or "" when it is too large to keep."""
@@ -401,21 +408,41 @@ class Checkpoints:
     def __init__(self, home: Path):
         self.root = Path(home) / "runtime" / "checkpoints"
 
-    def turn(self, turn: str) -> Turn:
-        return Turn(self.root, os.path.basename(turn))
+    def turn(self, turn: str, chat: str = "") -> Turn:
+        return Turn(self.root, os.path.basename(turn), chat)
 
     def has(self, turn: str) -> bool:
         return (self.root / os.path.basename(turn) / "turn.json").exists()
 
-    def prune(self) -> None:
-        """Copies are kept for the newest TURNS_KEPT turns; older turns keep their list, marked so."""
-        turns = sorted((p for p in self.root.iterdir() if (p / "turn.json").exists()), key=lambda p: p.stat().st_mtime)
-        for folder in turns[:-TURNS_KEPT]:
-            state = json.loads((folder / "turn.json").read_text(encoding="utf-8"))
-            if state.get("expired"):
+    def _states(self) -> list[tuple[Path, dict, float]]:
+        """(folder, turn.json, when it last changed) of every turn, oldest first."""
+        rows = []
+        for folder in self.root.iterdir():
+            record = folder / "turn.json"
+            if record.exists():
+                rows.append((folder, json.loads(record.read_text(encoding="utf-8")), record.stat().st_mtime))
+        return sorted(rows, key=lambda row: row[2])
+
+    def prune(self, now: float | None = None) -> None:
+        """Copies are kept for each chat's newest TURNS_KEPT turns and for KEPT_S after a turn's last change; older
+        turns keep their list, marked so. A turn saved before turns named their chat is kept by its age alone."""
+        now = time.time() if now is None else now
+        rows = self._states()
+        newer: dict[str, int] = {}
+        for folder, state, changed in reversed(rows):
+            chat = state.get("chat") or ""
+            newer[chat] = newer.get(chat, 0) + 1
+            if state.get("expired") or (now - changed <= KEPT_S and (not chat or newer[chat] <= TURNS_KEPT)):
                 continue
             for copy in folder.iterdir():
                 if copy.name != "turn.json":
                     copy.unlink()
             state["expired"] = True
-            (folder / "turn.json").write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+            (folder / "turn.json").write_text(json.dumps(state), encoding="utf-8")
+
+
+def forget(home, chat: str) -> None:
+    """A deleted chat's checkpoints go with it: each of its turns' lists and copies."""
+    checkpoints = Checkpoints(home)
+    if checkpoints.root.is_dir():
+        files.destroy([str(folder) for folder, state, _ in checkpoints._states() if state.get("chat") == chat])

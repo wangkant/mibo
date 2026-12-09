@@ -28,6 +28,7 @@ Windows (the "scratch" tier, confine.py); one that reaches outside is judged as 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import os
 import re
@@ -45,7 +46,7 @@ from fastapi.responses import JSONResponse, Response
 from .. import i18n
 from ..cardwait import Card
 from ..crossing import downloaded
-from . import checkpoint, confine, filejob, files, guards, library, made, netguard, scratch, words
+from . import checkpoint, confine, filejob, files, guards, library, made, netguard, office, scratch, words
 from . import read as reading
 from . import run as running
 from .acts import RUNS_WHEN_STARTED
@@ -70,6 +71,17 @@ SCRATCH_NAME = "scratch"
 # places it names (code.py, read.py): Python's, run by Python, and PowerShell's.
 SCRATCH_CODE = (".py", ".ps1")
 PYTHONS = ("python", "py ", "pythonw")
+# A scratch file larger than this is not copied into the library by present_files: Claude.ai's "The maximum file size
+# is 30MB per file for both uploads and downloads" (support.claude.com, Create and edit files with Claude).
+PRESENT_COPY_MAX = 30 * 1024 * 1024
+# A write over, or an edit of, a file the chat has not read whole (Claude Code's tools reference: "a Write to an
+# unread existing file fails with an error"); the wording is Mibo's own, as today's docs give none.
+UNREAD = "read it first with read_file, then write it."
+PARTLY = ("your reads of {path} have not shown all of it yet: read it with read_file from line {line} on (offset "
+          "{line}), then change it.")
+STALE = "{path} changed on disk since you read it: read it again with read_file, then change it."
+STALE_EDIT = (" {path} also holds changes made since you last read it, by them or a program: read it again before "
+              "you change it further.")
 # The reasons a command asks that the reviewer may pass in automatic review.
 REVIEWED = ("program", "outside", "move_out")
 # The reasons that only read or change what the turn's undo gives back (a read outside the open places, a move out
@@ -249,6 +261,17 @@ def set_limits(home: Path, desktop: Path, level: str, now: dict) -> str:
     return ""
 
 
+def _merged(ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Line ranges joined where they meet or overlap, in order."""
+    out: list[tuple[int, int]] = []
+    for first, last in sorted(ranges):
+        if out and first <= out[-1][1] + 1:
+            out[-1] = (out[-1][0], max(out[-1][1], last))
+        else:
+            out.append((first, last))
+    return out
+
+
 def _error(code: str, status: int = 400) -> JSONResponse:
     return JSONResponse({"error": code}, status_code=status)
 
@@ -282,6 +305,61 @@ class Shell:
         # Per turn, the folders an Ask every time row holds that the person let through on their yes, for the rest of
         # that turn alone ({`norm`ed folder: to change in too}); the row stays as it is (grants.Passed).
         self.passes: dict[str, dict[str, bool]] = {}
+        # Per chat, the files it read whole with read_file or wrote itself: {`norm`ed path: (mtime_ns, size)} as they
+        # were then (`_unread`). Kept in memory only, so a restart asks for the reads again.
+        self.seen: dict[str, dict[str, tuple[int, int]]] = {}
+        # Per chat, the line ranges read so far of files not yet read whole, with the file as it was then:
+        # {`norm`ed path: ((mtime_ns, size), [(first, last)])}; ranges of an earlier version never add up.
+        self.parts: dict[str, dict[str, tuple[tuple[int, int], list[tuple[int, int]]]]] = {}
+
+    def _saw(self, conversation: str, path: str) -> None:
+        with contextlib.suppress(OSError):
+            info = os.stat(path)
+            self.seen.setdefault(conversation, {})[norm(path)] = (info.st_mtime_ns, info.st_size)
+            self.parts.get(conversation, {}).pop(norm(path), None)
+
+    def _read_lines(self, conversation: str, path: str, span: tuple[int, int, int]) -> None:
+        """Adds the lines a read showed; the file counts as read once its reads together showed every line."""
+        with contextlib.suppress(OSError):
+            info = os.stat(path)
+            now, (start, end, total) = (info.st_mtime_ns, info.st_size), span
+            mine = self.parts.setdefault(conversation, {})
+            was, ranges = mine.get(norm(path), (now, []))
+            ranges = _merged([*(ranges if was == now else []), (start, end)])
+            if ranges[0][0] <= 1 and ranges[0][1] >= total:
+                self._saw(conversation, path)
+            else:
+                mine[norm(path)] = (now, ranges)
+
+    def _unseen_line(self, conversation: str, place: str) -> int:
+        """The first line of `place` the chat's reads of it as it is now have not shown (1 when none did)."""
+        was, ranges = self.parts.get(conversation, {}).get(norm(place), ((0, 0), []))
+        info = os.stat(place)
+        if was != (info.st_mtime_ns, info.st_size) or ranges[0][0] > 1:
+            return 1
+        return ranges[0][1] + 1
+
+    def _unread(self, job: dict, args: dict, conversation: str) -> tuple[str, bool]:
+        """(why a write over or an edit of an existing file is not done, whether the file changed on disk since the
+        chat read it). Not done: one never read whole; a whole write, or an edit not of one exact match in plain text
+        (filejob.prepare found it once), after it changed since [own choice, from the docs' "In any other case …
+        reads the file again"]. A refusal comes first, as in `_made_new`, so a protected place never answers this."""
+        place = job.get("path", "")
+        if job["op"] != "write" or job.get("before") is None or self.mode() == "read" or \
+                self.grants.places.blocked(norm(place), False):
+            return "", False
+        seen = self.seen.get(conversation, {}).get(norm(place))
+        if seen is None:
+            if norm(place) in self.parts.get(conversation, {}):
+                return PARTLY.format(path=place, line=self._unseen_line(conversation, place)), False
+            return UNREAD, False
+        info = os.stat(place)
+        if seen == (info.st_mtime_ns, info.st_size):
+            return "", False
+        plain = os.path.splitext(place)[1].lower() not in office.KINDS
+        if job["kind"] == "edit" and plain and not args.get("replace_all"):
+            return "", True
+        return STALE.format(path=place), True
 
     def turn_on(self, conversation: str) -> bool:
         return self.cards.turn_on(conversation)
@@ -888,7 +966,7 @@ class Shell:
             if outcome:
                 return outcome
             # The files its reading names are kept first; what Remove-Item moved to the bin is listed as it runs.
-            kept = self.checkpoints.turn(turn)
+            kept = self.checkpoints.turn(turn, conversation)
             paths, moves = checkpoint.targets(context["read"])
             await asyncio.to_thread(kept.before, paths + context["verdict"].overwrites)
             # In the scratch folder, what its code makes is found by looking before and after.
@@ -1062,6 +1140,10 @@ class Shell:
                 job = await asyncio.to_thread(filejob.prepare, op, args, base, self.grants)
             except ValueError as e:
                 return {"status": "error", "message": str(e)}
+            # Before the gate, so a change that would not be done is never asked about.
+            unread, stale = await asyncio.to_thread(self._unread, job, args, conversation)
+            if unread:
+                return {"status": "error", "message": unread}
             if job["op"] == "open" and downloaded(job["path"]):
                 # A program or script that came from the web is never opened by the character.
                 said = words.in_each("refused.downloaded")
@@ -1072,7 +1154,7 @@ class Shell:
                                                  turn=turn, from_outside=from_outside)
             if outcome:
                 return outcome
-            kept = self.checkpoints.turn(turn)
+            kept = self.checkpoints.turn(turn, conversation)
             moves = [(m["from"], m["to"]) for m in job["moves"]] if job["op"] == "move" and not job["copy"] else []
             await asyncio.to_thread(kept.before, [job["path"]] if job["op"] == "write" else
                                     [m["to"] for m in job["moves"]] if job["op"] == "move" else [])
@@ -1084,6 +1166,14 @@ class Shell:
                          {"code": 1, "out": out, "seconds": 0, "timed_out": False, "stopped": False})
                 return {"status": "error", "message": out,
                         "changes": await asyncio.to_thread(self._kept, kept, moves, [])}
+            if job.get("span"):
+                await asyncio.to_thread(self._read_lines, conversation, job["path"], job["span"])
+            elif job["op"] == "write" and not stale:
+                # Its own write counts as a read [own choice: the docs are silent]; after a stale edit the other
+                # changes are still unseen, so the next change is told again.
+                await asyncio.to_thread(self._saw, conversation, job["path"])
+            if stale:
+                out += STALE_EDIT.format(path=job["path"])
             past = await self._past_bin(job.get("unbinned") or [], conversation, kept, context)
             if past and past["answer"] is False:
                 self.said_no.setdefault(turn, set()).add(("step", command, context["cwd"], ""))
@@ -1130,8 +1220,12 @@ class Shell:
             if self.grants.places.blocked(real, False) or not self.grants.open(real, False):
                 refused.append(f"{given}: a place the app does not show; copy it to this chat's scratch folder first")
                 continue
-            row = library.keep(self.home, conversation, turn, os.path.realpath(path),
-                               bool(here) and under(real, here) and real != here)
+            copy = bool(here) and under(real, here) and real != here
+            if copy and os.path.getsize(path) > PRESENT_COPY_MAX:
+                refused.append(f"{given}: larger than {PRESENT_COPY_MAX >> 20} MB, too large to keep a copy of; move "
+                               "it to one of their folders with move_files, then present it there")
+                continue
+            row = library.keep(self.home, conversation, turn, os.path.realpath(path), copy)
             shown.append(row["name"])
         return {"status": "done" if shown else "refused", "shown": shown, "refused": refused}
 

@@ -37,7 +37,7 @@ window.paScheduleChat = (() => {
     const at = new Date((seconds + offset * 60) * 1000);
     const pad = (n) => String(n).padStart(2, "0");
     const time = `${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())}`;
-    return `${at.toLocaleDateString(paI18n.lang === "en" ? "en-GB" : paI18n.locale,
+    return `${at.toLocaleDateString(paI18n.locale,
       { day: "numeric", month: "short", timeZone: "UTC" })} ${time}`;
   }
 
@@ -60,7 +60,7 @@ window.paScheduleChat = (() => {
   // A task made or changed by the reply: one line, and its undo.
   function noteLine(note, t) {
     const line = el("div", "task-note");
-    const words = [`${t.states[note.state] || ""}「${note.title}」`, note.rhythm, note.next && fill(t.next, note)]
+    const words = [fill(t.states[note.state] || "{title}", note), note.rhythm, note.next && fill(t.next, note)]
       .filter(Boolean).join(" · ");
     line.append(clock("i task-note-icon"), el("span", "task-note-text", words));
     const undo = el("button", "pa-btn pa-btn-link pa-btn-sm task-note-undo", t.undo);

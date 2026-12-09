@@ -33,7 +33,7 @@ import re
 from collections import Counter
 from functools import cached_property
 
-from . import drafting, i18n, life, profile, subjects, timewords
+from . import drafting, i18n, life, profile, subjects
 from .library import DISMISSED, Item, Library
 from .roam import fence_pages, knowing, manner
 from .textproc import _UNTRUSTED_INPUT_RULES, _fence_user_data, salvage_json_object, strip_json_fences
@@ -377,9 +377,8 @@ class Why:
 
     def _told(self, said: dict, item: Item, shaped: dict, name: str, title_of) -> str:
         words = i18n.words("reasons", self.lang)
-        zh = int(self.lang.startswith("zh"))
         known = self.reader.sources.get(item.source)
-        source = known.name[zh] if known else shaped["site"].removeprefix("www.")
+        source = known.name if known else shaped["site"].removeprefix("www.")
         kind = said["k"]
         if kind == "kept":
             word = self.record.anchor(said["fact"], item)
@@ -405,7 +404,7 @@ class Why:
         # What it is, for a reason the ranking could not give: its main subject, else what its source says it
         # brings, else its own tags, else its kind.
         own = own_subject(item)
-        about = known.about[zh] if known else ""
+        about = known.about if known else ""
         if own:
             what = words["what"].format(src=source, topic=subjects.name(own, self.lang))
         elif about:
@@ -485,7 +484,7 @@ You kept a few things you found for your person to look at when they choose. Eac
 
 - Answer JSON only: {{"lines": [{{"id": "<the thing's id>", "line": "<your sentence>"}}]}}, one entry for each thing.
 - Each line in {language} whatever language the thing is in, said as you would say it aloud to them, at most {limit} characters, with the thing's `word` in it exactly as written.
-- Of them, say only what the fact says. Of the thing, only what its title and summary say. Never add an interest, a habit, a day or a time, or anything else they said or did.
+- Of them, say only what the fact says. Of the thing, only what its title and summary say. Never add an interest, a habit, their health, a day or a time, or anything else they said or did.
 - Plain text only: no links, no markdown, no emoji, no name tag.
 
 """
@@ -535,11 +534,10 @@ def say_prompt(runtime, name: str, persona: str, lang: str, rows: list[dict]) ->
     return system, "The things:\n" + fence_pages(things)
 
 
-def checked(answer: str, rows: list[dict], lang: str, held: list, now: float) -> dict[str, str]:
+def checked(answer: str, rows: list[dict], lang: str, held: list) -> dict[str, str]:
     """The answer's sentences that say only what is true, by id. One is kept when it is for a thing asked
     about, carries that thing's word (spaces aside: "mechanical keyboard switch type" is said as one word), names nothing else
-    on record of the person (`held`: Record.held) that the thing's own words do not have, and, the word aside,
-    speaks of no day or time."""
+    on record of the person (`held`: Record.held) that the thing's own words do not have."""
     value = salvage_json_object(strip_json_fences(str(answer or "")))
     lines = value.get("lines") if isinstance(value, dict) else None
     asked = {row["id"]: row for row in rows}
@@ -549,8 +547,7 @@ def checked(answer: str, rows: list[dict], lang: str, held: list, now: float) ->
         line = clean_line(entry.get("line"), lang) if row and isinstance(entry.get("line"), str) else ""
         said, word = _fold(line), _fold(row["word"]) if row else ""
         if (not line or word.replace(" ", "") not in said.replace(" ", "")
-                or any(other.search(said) and not other.search(row["own"]) for other in held)
-                or timewords.resolve(said.replace(word, " "), now)):
+                or any(other.search(said) and not other.search(row["own"]) for other in held)):
             continue
         kept[row["id"]] = line
     return kept
@@ -600,7 +597,7 @@ class Teller:
                     # once; the second blank in a row is kept as the first used to be.
                     self._blank = self._blank + 1 if not str(answer or "").strip() else 0
                     if self._blank != 1:
-                        passed = checked(answer, seen["asked"], seen["lang"], seen["held"], seen["now"])
+                        passed = checked(answer, seen["asked"], seen["lang"], seen["held"])
                         self._lines.update(
                             {(row["id"], row["ref"]): passed.get(row["id"], "") for row in seen["asked"]})
             waits = {(row["id"], row["ref"]) for row in seen["rows"]}
@@ -702,9 +699,9 @@ def chat_finds(runtime, conversation: str, now: float, lang: str, name: str) -> 
     return ("<finds_in_this_chat>\nThe finds you showed in this chat lately, newest first, with why each was shown: "
             "asked why you brought one, that is the answer. A card their message answers ([reply …]) is one of "
             "these. One marked [aside …] you brought on your own between their words: their message after it goes "
-            "on with what you were talking about before it ('上面的结果', '刚才那个', 'that result', '继续', '存成文件' "
+            "on with what you were talking about before it ('that result', 'the one before', 'go on', 'save it as a file' "
             "mean your last answer to their request) unless their words plainly speak of the find (its subject, "
-            "'这个视频', '你推荐的那个'); when you truly cannot tell, ask in one short line. Bring one up only if "
+            "'this video', 'the one you recommended'); when you truly cannot tell, ask in one short line. Bring one up only if "
             "they do.\n" + fence_pages("\n".join(lines)) + "\n</finds_in_this_chat>")
 
 

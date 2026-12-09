@@ -1,8 +1,9 @@
 "use strict";
 // ---- its dial: while the pointer stays on it (petpointer.js showQuick), seven round buttons on an arc over
 // its head, all as far from it, always in the same places, the name of the one pointed at or focused in a
-// pill above them: 聊天, 推荐一条, 勿扰, 截图提问, 外出浏览, 打开浏览器, 设置. 推荐一条 and 勿扰 are petpointer.js's;
-// the rest are handled here, 聊天, 截图提问 and 外出浏览 in the compact chat (petchat.py). The window takes the
+// pill above them: Chat, Recommend one, Do not disturb, Ask about a screenshot, Browse a subject, Open the browser,
+// Settings. Recommend one and Do not disturb are petpointer.js's; the rest are handled here, Chat, Ask about a
+// screenshot and Browse a subject in the compact chat (petchat.py). The window takes the
 // pointer over the buttons while the dial is out.
 (() => {
   const W = paI18n.words("petdial");
@@ -114,7 +115,7 @@
         // Nothing taken.
       }
     },
-    // "+"'s own 外出浏览 in the compact chat, its subject to be written there; where walks are off, a word that it is not on.
+    // "+"'s own Browse a subject in the compact chat, its subject to be written there; where walks are off, a word that it is not on.
     async wonder() {
       let walks = false;
       try {
@@ -126,7 +127,8 @@
       if (walks) window.pywebview.api.chat("take", { wonder: true });
       else sayOne(W.noWonder);
     },
-    // The app window, its browser on the last page read there, else on a search page.
+    // The app window, its browser on the last page read there, else on Bing, which picks its market from the
+    // visitor's region and language [own choice until a start-page setting exists].
     async browser() {
       let address = "";
       try {
@@ -135,7 +137,7 @@
       } catch {
         // None known: the search page.
       }
-      window.pywebview.api.browse(address || (paI18n.lang === "zh" ? "https://cn.bing.com/" : "https://www.bing.com/"));
+      window.pywebview.api.browse(address || "https://www.bing.com/");
     },
     settings: () => window.pywebview.api.open_at("settings"),
   };

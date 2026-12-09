@@ -7,13 +7,15 @@ The words come from the gate's own card: the per-language title and lines of com
 acting on, settings, scheduled tasks and a forget typed in the chat (shell/words.py, turnon.py, appmap.py,
 panels/schedule.py, memory.py), the act of a page (panels/browser.py act_of), the
 sentence of a window worked by sight (see/words.py), a helper kept (kepthelpers.py), and the locale's "ask" words for programs and MCP servers.
-Kinds whose words exist in Chinese and English alone are asked in Chinese for zh and zh-TW and in English
-otherwise, as their cards were."""
+A card is read in the interface's language; one kept by an older version, in Chinese and English alone, in English
+and else in Chinese."""
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from . import i18n
+from .chatlangs import CODES
 
 # What a fold may show beside the question: the step's own facts as the gate read them. The sentence names a few
 # of them too (a page's recipient, button and amount, a window's program, a server's tool, a command's folder),
@@ -22,9 +24,12 @@ DETAIL = ("lines", "review", "skill", "command", "cwd", "diff", "folder", "progr
           "files", "server", "tool", "args", "raw", "env", "url", "host", "site", "to", "button", "amount", "message",
           "picture", "changed", "hard", "destructive")
 # An amount a page shows beside a payment, as the question and the pay button may name it: a number with its
-# currency symbol or code and nothing else.
-_AMOUNT = re.compile(r"(?:[¥$€£₩₽₹]\s?|[A-Z]{3}\s?)?\d[\d.,' ]{0,15}(?:\s?(?:元|円|원|[¥$€£₩₽₹]|[A-Z]{3}))?")
-_CLOSE = ("zh", "zh-TW", "ja")
+# currency sign (Unicode's Sc category) or ISO 4217 code and nothing else.
+_AMOUNT = re.compile(r"(?:(?P<before>\D)\s?|[A-Z]{3}\s?)?\d[\d.,' ]{0,15}(?:\s?(?:(?P<after>\D)|[A-Z]{3}))?")
+# CLDR's unit forms of CNY, JPY and KRW, written after the number ("{0}元", "{0}円", "{0}원").
+_UNITS = ("元", "円", "원")
+# Every language's full stop, which a sentence asked loses before its own.
+_STOPS = "".join({i18n.t("steplog.fullStop", code) for code in CODES})
 # A command's costly delete by what it takes (shell/panel.py `removes`): its own sentence; else the plain one. What
 # the Recycle Bin did not take (shell/panel.py `_past_bin`): Windows' and VS Code's question, with whether undo puts
 # it back.
@@ -32,12 +37,14 @@ FROM_FILES = {"delete": "binFull", "replace": "replace", "unbinned": "unbinned",
               None: "delete"}
 
 
-def _two(lang: str) -> str:
-    return "zh" if lang.startswith("zh") else "en"
+def _code(card: dict, lang: str) -> str:
+    """The language a card is read in, by RFC 4647 lookup as paI18n.pick: the interface's, its language alone, else
+    English (a card kept by 0.4.x has Chinese and English alone)."""
+    return next(code for code in (lang, lang.split("-")[0], "en", "zh") if code in card)
 
 
 def _join(lang: str, *parts: str) -> str:
-    return ("" if lang in _CLOSE else " ").join(p for p in parts if p)
+    return i18n.t("steplog.wordJoin", lang).join(p for p in parts if p)
 
 
 def _sentence(what: str, lang: str, where: str = "") -> str:
@@ -45,15 +52,16 @@ def _sentence(what: str, lang: str, where: str = "") -> str:
     if where:
         what = i18n.t("ask.in", lang, what=what, where=where)
     what = what.strip()
-    if what.endswith(("?", "？")):
+    # A question mark in any width (NFKC folds the fullwidth one).
+    if unicodedata.normalize("NFKC", what[-1:]) == "?":
         return what
-    return _join(lang, what.rstrip("。.") + ("。" if lang in _CLOSE else "."), i18n.t("ask.goOn", lang))
+    return _join(lang, what.rstrip(_STOPS) + i18n.t("steplog.fullStop", lang), i18n.t("ask.goOn", lang))
 
 
 def _said(card: dict, kind: str, lang: str) -> tuple[str, str, dict]:
     """(the language asked in, the sentence, facts the fold shows that the card keeps per language)."""
     if kind in ("command", "folder", "turn_on", "setting", "schedule", "forget", "memory", "helper"):
-        code = lang if lang in card else _two(lang)
+        code = _code(card, lang)
         own = card[code]
         where = card["where"][code] if kind == "command" else ""
         return code, _sentence(own["title"], code, where), {"lines": own.get("lines") or [],
@@ -73,14 +81,19 @@ def _said(card: dict, kind: str, lang: str) -> tuple[str, str, dict]:
     if kind == "mcp_ask":
         return lang, _sentence(i18n.t("ask.mcpLink", lang, server=card["server"]), lang, card.get("host") or ""), {}
     from .panels.browser import act_of
-    code = _two(lang)
-    return code, _sentence(act_of(card, code), code, str(card.get("site") or "")), {}
+    return lang, _sentence(act_of(card, lang), lang, str(card.get("site") or "")), {}
 
 
 def amount_of(card: dict) -> str:
     """The amount a page shows beside a payment when it reads as one, else ""."""
     amount = " ".join(str(card.get("amount") or "").split())
-    return amount if _AMOUNT.fullmatch(amount) else ""
+    found = _AMOUNT.fullmatch(amount)
+    if not found:
+        return ""
+    before, after = found["before"], found["after"]
+    sign = before is None or unicodedata.category(before) == "Sc"
+    unit = after is None or unicodedata.category(after) == "Sc" or after in _UNITS
+    return amount if sign and unit else ""
 
 
 def _act(card: dict, risk: str, lang: str) -> str:

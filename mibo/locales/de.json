@@ -255,7 +255,10 @@
       "setting": "Einstellung ändern",
       "print": "Drucken",
       "submit": "Absenden",
-      "press": "Menübefehl ausführen"
+      "grant": "Zugriff gewähren",
+      "bind": "Konto oder Dienst verknüpfen",
+      "recycle": "In den Papierkorb verschieben",
+      "press": "Steuerelement betätigen"
     },
     "mcpTool": "Ein Tool verwenden: {tool}",
     "mcpStart": "Ein Programm auf diesem Computer starten: {server}",
@@ -828,7 +831,6 @@
     "notWant": "Nichts für mich",
     "whereHint": "Danach richte ich mich, welche Websites ich besuche und in welchen Sprachen ich Inhalte mitbringe.",
     "reads": "liest {names}",
-    "listSep": ", ",
     "platform": {
       "up": "erreichbar",
       "down": "nicht erreichbar",
@@ -965,11 +967,11 @@
     "failed": "Nicht abgeschlossen",
     "notice": "Pausiert",
     "states": {
-      "made": "Erstellt",
-      "changed": "Geändert",
-      "paused": "Pausiert",
-      "resumed": "Fortgesetzt",
-      "deleted": "Gelöscht"
+      "made": "„{title}“ erstellt",
+      "changed": "„{title}“ geändert",
+      "paused": "„{title}“ pausiert",
+      "resumed": "„{title}“ fortgesetzt",
+      "deleted": "„{title}“ gelöscht"
     },
     "next": "nächster Lauf {next}",
     "undo": "Rückgängig",
@@ -2063,6 +2065,7 @@
       "closed": "Die Verbindung wurde getrennt.",
       "missing_value": "Diese Werte fehlen: {what}. Tragen Sie sie unten ein.",
       "elevated": "Mibo läuft als Administrator und startet daher hier kein Programm. Öffnen Sie Mibo erneut ohne Administratorrechte.",
+      "unconfined": "Windows konnte die Beschränkungen für dieses Programm auf diesem Computer nicht einrichten, daher wurde es nicht gestartet.",
       "other": "Die Verbindung kam nicht zustande."
     },
     "runtimeNeed": "Dieser Befehl benötigt {title}, das auf diesem Computer fehlt. Mibo kann {title} {version} (etwa {size} MB, von {source}) in seinen eigenen Ordner herunterladen; es wird nur von den Servern verwendet, die Mibo startet, andere Programme sind nicht betroffen.",
@@ -2854,7 +2857,7 @@
     "snipHint": "Ziehen Sie, um einen Bereich auszuwählen, oder klicken Sie auf ein Fenster · Esc zum Abbrechen"
   },
   "connectors": {
-    "startReach": "Das Programm läuft mit Ihren eigenen Berechtigungen auf diesem Computer und kann auf alles zugreifen, worauf Sie Zugriff haben.",
+    "startReach": "Unter Windows sind die Daten von Mibo selbst für dieses Programm gesperrt, und die Windows-Grenzen gelten dafür wie für einen Befehl, der kein Netzwerk braucht: Bei „Standard“ kann es weder Browserdaten, Passwortmanager, Wallets und Chat-Apps noch SSH- und Cloud-Schlüssel öffnen und nicht dorthin schreiben, wo etwas bei der Anmeldung startet; bei „Streng“ erreicht es außerdem das Netzwerk nicht. Ihre übrigen Dateien und Ordner bleiben für das Programm zugänglich. Auf anderen Systemen läuft das Programm mit Ihren eigenen Berechtigungen und kann auf alles zugreifen, worauf Sie Zugriff haben.",
     "hostForms": "{ascii} (angezeigt als {unicode})",
     "signin": {
       "title_ok": "Angemeldet",
@@ -3284,5 +3287,24 @@
     },
     "field": "{name}: {value}",
     "quoted": " „{text}“"
+  },
+  "connectors_page": {
+    "askEvery": "Fragt jedes Mal",
+    "addTrust": "Verbinden Sie sich nur mit Servern von Organisationen, denen Sie vertrauen, und prüfen Sie die angeforderten Berechtigungen sorgfältig."
+  },
+  "steplog": {
+    "fullStop": ".",
+    "wordJoin": " ",
+    "liveLine": "{head}: {detail}",
+    "etc": "…",
+    "desk": {
+      "front": "Fenster im Vordergrund",
+      "inProgram": "{program}: {task}",
+      "opened": "Geöffnet",
+      "looked": "Fenster angesehen"
+    }
+  },
+  "standing": {
+    "lift": "Diese dauerhafte Einschränkung aufheben? „{value}“"
   }
 }

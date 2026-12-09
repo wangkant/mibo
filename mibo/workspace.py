@@ -34,7 +34,7 @@ from .chatfinds import ChatFinds
 from .chatmedia import ChatMedia, read_attachments
 from .dm import OWN_FAULTS
 from .pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
-from .shell import library, scratch
+from .shell import checkpoint, library, scratch
 
 # Another assistant's memory list's items kept at most in one POST /api/person/import.
 PERSON_IMPORT_MAX = 200
@@ -102,6 +102,9 @@ def _trace(item: dict) -> list[dict]:
             # page it worked in to the front, and that page's title (loop.ChatLookups.browsed, browsechip.js).
             | ({"turn": str(t.get("turn") or "")[:32], "title": str(t.get("title") or "")[:200]}
                if t.get("tool") == "browser" else {})
+            # A program step keeps its programs and task for the page to word (desk/tool.py, activity.js).
+            | ({"program": [str(p)[:200] for p in t["program"]][:8], "task": str(t.get("task") or "")[:80]}
+               if t.get("tool") == "desk" and isinstance(t.get("program"), list) else {})
             # At most 32 steps of a long task (loop.py allows up to 50 rounds).
             for t in item.get("trace") or [] if isinstance(t, dict)][:32]
 
@@ -400,6 +403,8 @@ class Workspace(ChatFinds):
             # Its scratch folder goes with it (shell/scratch.py), and the files it gave the person (library.py).
             await asyncio.to_thread(scratch.forget, self.home, chat.conversation)
             await asyncio.to_thread(library.forget, self.home, chat.conversation)
+            # Its checkpoints too, the copies of their files that its turns' undo keeps (shell/checkpoint.py).
+            await asyncio.to_thread(checkpoint.forget, self.home, chat.conversation)
             # Its chat record goes with it (what was kept about them stays), so no search of past chats finds it.
             with contextlib.suppress(NotReady):
                 await self.character.forget_chat(chat.conversation, [c.conversation for c in self._all_chats()])

@@ -2,8 +2,8 @@
 // What the character did for a reply, as one component for every kind of step. While it works: one quiet live
 // line where the typing dots are. When done: one sentence above the reply saying what happened, with the time
 // taken, that opens to a timeline (a line a step: its icon, a plain title, the detail that matters, the raw
-// key presses and commands behind 详细信息); and under the reply one button for its sources, which lists them in the
-// panel beside the chat. Steps come as chat.js stores them ({ tool, what, out, cmd, status, ... }, welcome.py `_entry`);
+// key presses and commands behind Details, activity.more); and under the reply one button for its sources, which
+// lists them in the panel beside the chat. Steps come as chat.js stores them ({ tool, what, out, cmd, status, ... }, welcome.py `_entry`);
 // a kind not known here shows by its own words.
 window.paActivity = (() => {
   const { el, svg, button, anchor, hostOf, fill, pressHeaders } = window.paKit;
@@ -28,12 +28,14 @@ window.paActivity = (() => {
   };
   const kindOf = (step) => (ICONS[step?.tool] && step.tool !== "chevron" ? step.tool : "other");
   const OK = new Set(["", "done", "ok", "confirmed"]);
-  // "计算器：算 4 加 5" or "Calculator: add 4 and 5" as the program and the task. A step carries no program where it
-  // is the window in front and the app has no words for that in the page's language (desk/tool.py, i18n.step_lang):
-  // the page says it by its own.
-  const programOf = (what) => {
-    const at = String(what || "").search(/[：:]\s?/);
-    return at >= 0 ? [what.slice(0, at).trim(), what.slice(at + 1).trim()] : [String(what || ""), ""];
+  // A program step's program and task: its own fields (desk/tool.py, surface.py), else its "program: task" as 0.4.x
+  // kept it and the waiting row still says it. The window in front has no program: the page says it by its own words.
+  const programOf = (step) => {
+    if (Array.isArray(step.program)) return [paI18n.list(step.program), String(step.task || "")];
+    const what = String(step.what || "");
+    const at = what.search(/[\uFF1A:]\s?/);
+    const [program, task] = at >= 0 ? [what.slice(0, at).trim(), what.slice(at + 1).trim()] : [what, ""];
+    return [program === paI18n.t("steplog.desk.front") ? "" : program, task];
   };
   function clock(seconds, w) {
     const s = Math.max(1, Math.round(seconds));
@@ -75,13 +77,13 @@ window.paActivity = (() => {
     let head = w.live[kind] || w.live.other;
     let detail = kind === "recall" || kind === "write" ? "" : what;
     if (kind === "desk") {
-      const [program, task] = programOf(what);
+      const [program, task] = programOf(step);
       head = program ? fill(head, { program }) : w.live.other;
       detail = task;
     }
     if (!w.live[kind] && what) [head, detail] = [what, ""];
-    // A command is said by what it does (shell/words.py), a sentence of its own, in a language the app has those
-    // words in (else by the page's own words, i18n.step_lang); then how long it has run and the last line it printed.
+    // A command is said by what it does (shell/words.py), a sentence of its own in the page's language
+    // (i18n.step_lang); then how long it has run and the last line it printed.
     if (kind === "shell") [head, detail] = [what || head, step.last ? `· ${step.last}` : ""];
     // A step a helper takes says whose it is before its own words.
     if (step.helper) detail = detail ? `${step.helper} · ${detail}` : String(step.helper);
@@ -94,7 +96,7 @@ window.paActivity = (() => {
     label.before(svg(ICONS[kind], "i act-live-icon"));
     tick(row, time, step.seconds, w);
     if (kind === "shell") return head;
-    return detail ? `${head}：${detail}` : head;
+    return detail ? paI18n.t("steplog.liveLine", { head, detail }) : head;
   }
 
   // ---- When done: the sentence, and the timeline it opens to
@@ -114,14 +116,14 @@ window.paActivity = (() => {
       const status = String(step.status || "");
       if (step.tool === "operate") parts.push(OK.has(status) ? w.operated : w.operateNot);
       else if (step.tool === "desk") {
-        const program = programOf(step.what)[0];
+        const program = programOf(step)[0];
         const said = status === "declined" ? w.deskDeclined : status === "looked" || status === "unchanged" ? w.deskLooked
           : OK.has(status) ? w.desked : w.deskNot;
         parts.push(program ? fill(said, { program }) : w.title.desk);
       } else if (step.tool === "shell") {
-        // The app's own words for the command ("把「a.txt」移到「图片」"), made a finished sentence; a page in a
-        // language the app has no such words in has none, and says it by its own (i18n.step_lang).
-        const what = String(step.what || "").replace(/^运行了/, "运行");
+        // The app's own words for the command in the page's language (shell/words.py, i18n.step_lang); a step
+        // with none is said by the page's own.
+        const what = String(step.what || "");
         parts.push(status === "declined" ? w.shellDeclined : !OK.has(status) ? w.shellNot : what ? fill(w.shelled, { what }) : w.title.shell);
       } else if (step.tool === "skill") parts.push(fill(w.skilled, { name: step.what }));
       else if (step.tool === "helper") parts.push(fill(OK.has(status) ? w.helped : w.helpNot, { name: step.what }));
@@ -135,11 +137,10 @@ window.paActivity = (() => {
     const others = trace.filter((step) => !known.has(step.tool)).length;
     if (others) parts.push(paI18n.t("activity.otherSteps", { count: others }));
     const unique = [...new Set(parts)];
-    if (!paI18n.lang.startsWith("zh"))
-      return unique.slice(0, 2).map((part, n) => (n ? part[0].toLowerCase() + part.slice(1) : part)).join(w.listSep) + (unique.length > 2 ? "…" : "");
-    // Later parts join the first as one sentence: "已搜索网页，并在计算器中完成操作".
-    const also = paI18n.lang === "zh-TW" ? "並" : "并";
-    return unique.slice(0, 2).map((part, n) => (n && part.startsWith("已") ? `${also}${part.slice(1)}` : part)).join("，") + (unique.length > 2 ? "等" : "");
+    // The first two parts as one sentence, a later part starting in lower case where its script has case.
+    const lower = (part) => part.charAt(0).toLocaleLowerCase(paI18n.locale) + part.slice(1);
+    return unique.slice(0, 2).map((part, n) => (n ? lower(part) : part)).join(w.listSep) +
+      (unique.length > 2 ? paI18n.t("steplog.etc") : "");
   }
 
   // A site's icon, as linkcard.js keeps it; a letter in a square until one comes, or when there is none.
@@ -182,7 +183,7 @@ window.paActivity = (() => {
     let title = w.title[kind] || what || step.tool || w.title.other;
     let detail = kind === "other" || !w.title[kind] ? "" : what;
     if (kind === "desk") {
-      const [program, task] = programOf(what);
+      const [program, task] = programOf(step);
       [title, detail] = [program || w.title.desk, task];
     }
     head.append(el("span", "", title));
@@ -254,12 +255,15 @@ window.paActivity = (() => {
     }
   }
 
-  // The latest whole sentence of the reasoning: one ends at 。！？, at . ! ? before a space or at the end, or at a
-  // line's end, and one still being written waits until it ends. [own choice] Read from the last 600 characters, bold
-  // and heading marks left out.
+  // The latest whole sentence of the reasoning, as sentence boundaries cut it (UAX #29): one still being written waits
+  // until it ends in a sentence terminal (UAX #44 Sentence_Terminal) or a line break. [own choice] Read from the last
+  // 600 characters, bold and heading marks left out.
   function lastSentence(text) {
-    const whole = text.slice(-600).match(/[^\n。！？]*?(?:[。！？]|[.!?](?=\s|$)|\n)/g) || [];
-    return whole.map((one) => one.replace(/\*\*/g, "").replace(/^#+\s*/, "").trim()).findLast(Boolean) || "";
+    const parts = [...new Intl.Segmenter(paI18n.locale, { granularity: "sentence" }).segment(text.slice(-600))]
+      .flatMap((part) => part.segment.split(/(?<=\n)/));
+    const ended = (one) => one.endsWith("\n") || /\p{Sentence_Terminal}\s*$/u.test(one);
+    if (parts.length && !ended(parts.at(-1))) parts.pop();
+    return parts.map((one) => one.replace(/\*\*/g, "").replace(/^#+\s*/, "").trim()).findLast(Boolean) || "";
   }
 
   function thinkBlock() {
@@ -321,7 +325,8 @@ window.paActivity = (() => {
     const used = new Set();
     for (const step of trace) list.append(stepNode(step, item.sources || [], used, w, opts, said));
     node.append(head, list);
-    // A question nobody answered in time ended its step (cardwait.py): 继续 under the latest reply asks again.
+    // A question nobody answered in time ended its step (cardwait.py): Continue (activity.goOn) under the latest
+    // reply asks again.
     if (!opts.goOn || !trace.some((step) => step.status === "unanswered")) return node;
     const row = el("div", "act-go-on");
     const go = el("button", "pa-btn pa-btn-secondary pa-btn-sm", w.goOn);
@@ -396,7 +401,8 @@ window.paActivity = (() => {
     }).then((r) => r.json());
 
   // Under the reply: the files the turn made, changed, moved or moved to the Recycle Bin (shell/checkpoint.py), each
-  // shown in its folder by a click, an edit with its difference, and 撤销这次的改动 putting the whole turn back.
+  // shown in its folder by a click, an edit with its difference, and Undo these changes (activity.undoTurn) putting
+  // the whole turn back.
   function changes(item, opts = {}) {
     const turn = (item.trace || []).find((step) => step?.tool === "changes")?.what;
     if (!turn || !opts.api) return null;

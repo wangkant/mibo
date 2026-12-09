@@ -11,8 +11,9 @@ sentence about each skill and package, written for the catalog (texts.json besid
 kept under --cache, so a second run asks the network only for what changed; --offline rebuilds from the cache alone.
 
 Each repository costs one `git ls-remote`, one archive at its commit (codeload.github.com, not the rate-limited
-API), one blobless clone for folder dates (deleted after), one GitHub API call for stars, one skills.sh page for
-install counts, and its plugin manifests from raw.githubusercontent.com at the commit.
+API), one blobless clone for folder dates (deleted after), one GitHub API call for its licence (kept by commit) and
+one for stars, one skills.sh page for install counts, and its plugin manifests from raw.githubusercontent.com at the
+commit.
 """
 from __future__ import annotations
 
@@ -31,6 +32,8 @@ import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
+
+from packaging.licenses import InvalidLicenseExpression, canonicalize_license_expression
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -51,9 +54,6 @@ from mibo.skills.store import (  # noqa: E402
 HERE = Path(__file__).resolve().parent
 OUT = ROOT / "data" / "market"
 AGENT = "skill-catalog-builder (+https://github.com/wangkant/mibo)"
-# The coarse labels category_of gives when no reading has; places.place turns them into the market's categories.
-READINGS = ("documents", "writing", "research", "data", "design", "development", "productivity", "media",
-              "learning", "life", "tools")
 # Folders that hold a project's tests or examples, never skills offered to people.
 NOT_SKILLS = re.compile(r"(^|/)(node_modules|tests?|__tests__|fixtures|snapshots|testdata|evals?|\.git)(/|$)")
 TEXT = {".md", ".txt", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".sh", ".bash", ".zsh", ".ps1",
@@ -159,13 +159,65 @@ def head_commit(net: Net, repo: str) -> str:
 
 # ---------------------------------------------------------------- licences
 
+class LicenceMismatch(SystemExit):
+    """GitHub's detection and the archive read disagree; the build stops rather than guess."""
+
+
+def repo_licence(net: Net, repo: str, commit: str) -> dict | None:
+    """GitHub's own detection (Licensee) of the repository's licence file on its default branch, the branch whose
+    head `commit` is: {"path", "spdx", "sha"} ("NOASSERTION" when a file was found but not recognised), or None when
+    GitHub detects no licence file. Kept in the cache by commit."""
+    kept = net.cache / "licences" / f"{repo.replace('/', '__')}@{commit}.json"
+    if kept.exists():
+        return json.loads(kept.read_text(encoding="utf-8"))
+    if net.offline:
+        raise SystemExit(f"{repo}: GitHub's licence detection at {commit[:10]} is not in the cache; build online once")
+    try:
+        data = net.read(f"https://api.github.com/repos/{repo}/license", {"Accept": "application/vnd.github+json"})
+    except Limited:
+        raise SystemExit("GitHub's API limit was reached while reading licences; run again after it resets "
+                         "(what was read is kept)") from None
+    found = None
+    if data is not None:
+        answer = json.loads(data)
+        found = {"path": answer["path"], "spdx": answer["license"]["spdx_id"], "sha": answer["sha"]}
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(json.dumps(found), encoding="utf-8")
+    return found
+
+
+def blob_sha(data: bytes) -> str:
+    """Git's object id of a file's bytes, the `sha` GitHub reports for the licence file."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def stated_spdx(text: str) -> str:
+    """The SPDX expression a text states in SPDX's own form (an SPDX-License-Identifier line, or the whole text being
+    one expression), canonical by the SPDX list `packaging` carries; "" when it states none."""
+    m = re.search(r"SPDX-License-Identifier:\s*(.+)", text)
+    said = m.group(1) if m else " ".join(text.split())
+    # A tag inside a comment ends before the comment's closing mark.
+    said = re.sub(r"\s*(\*/|-->)\s*$", "", said.strip())
+    if not said or len(said) > 200:
+        return ""
+    try:
+        return canonicalize_license_expression(said)
+    except InvalidLicenseExpression:
+        return ""
+
+
 def _has(text: str, *phrases: str) -> bool:
     flat = " ".join(text.split()).lower()
     return all(" ".join(p.split()).lower() in flat for p in phrases)
 
 
 def licence_of(text: str) -> str:
-    """The SPDX identifier a licence text is, read from its own words; CUSTOM when it is none of the public ones."""
+    """The SPDX identifier a licence text is: the one it states in SPDX's form, else read from the public licences'
+    own wording; CUSTOM when it is none of them. Used for a skill's own folder, a folder between it and the root, and
+    its front matter; the repository's root licence is GitHub's detection (repo_licence)."""
+    stated = stated_spdx(text)
+    if stated:
+        return stated
     t = text
     if _has(t, "permission is hereby granted, free of charge"):
         return "MIT" if _has(t, "shall be included in all copies") else "MIT-0"
@@ -206,89 +258,127 @@ def licence_of(text: str) -> str:
     return "CUSTOM"
 
 
+# SPDX identifiers, both the current ones and the deprecated short forms GitHub still reports (GPL-3.0).
 OPEN = {"MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Unlicense", "CC0-1.0",
         "CC-BY-4.0", "BSL-1.0", "Zlib"}
-SHARE_ALIKE = {"CC-BY-SA-4.0", "GPL-2.0", "GPL-3.0", "AGPL-3.0", "LGPL-2.1", "LGPL-3.0", "MPL-2.0"}
+SHARE_ALIKE = {"CC-BY-SA-4.0", "MPL-2.0"} | {f"{base}{end}" for base in ("GPL-2.0", "GPL-3.0", "AGPL-3.0", "LGPL-2.1",
+                                                                           "LGPL-3.0")
+                                                for end in ("", "-only", "-or-later", "+")}
 LICENCE_FILE = re.compile(r"^(licen[cs]e|copying|unlicense)(\.(md|txt|rst))?$", re.I)
 
 
-def governing_licence(names: set[PurePosixPath], read, root: PurePosixPath, front: dict, readme: str) -> dict:
+def kind_of(spdx: str) -> str:
+    """"open", "share_alike", "non_commercial", "none" or "custom" for an SPDX expression. [own choice] Every licence
+    an expression names must allow it, whichever operator joins them; an exception after WITH only adds permission."""
+    if spdx == "NONE":
+        return "none"
+    words = re.split(r"[()\s]+", spdx)
+    ids = [w for n, w in enumerate(words) if w and w not in ("AND", "OR", "WITH") and (n == 0 or words[n - 1] != "WITH")]
+    if ids and all(i in OPEN for i in ids):
+        return "open"
+    if ids and all(i in OPEN | SHARE_ALIKE for i in ids):
+        return "share_alike"
+    return "non_commercial" if any(i.startswith("CC-BY-NC") for i in ids) else "custom"
+
+
+def _same(stated: str, detected: str) -> bool:
+    # Licensee reports one identifier per licence text, so "-only" and "-or-later" are the same text to it.
+    def bare(s: str) -> str:
+        return re.sub(r"(-only|-or-later|\+)$", "", s)
+    return bare(stated) == bare(detected)
+
+
+def root_licence(text: str, detected: dict) -> str:
+    """The repository's root licence: GitHub's detection, or, when GitHub found the file but recognised no licence in
+    it, the expression the file states in SPDX's form, else CUSTOM. [own choice] A file that states a licence other
+    than the one GitHub detects stops the build."""
+    stated = stated_spdx(text)
+    if detected["spdx"] == "NOASSERTION":
+        return stated or "CUSTOM"
+    if stated and not _same(stated, detected["spdx"]):
+        raise LicenceMismatch(f"{detected['path']} states {stated}; GitHub detects {detected['spdx']}")
+    return detected["spdx"]
+
+
+def governing_licence(names: set[PurePosixPath], read, root: PurePosixPath, front: dict,
+                      detected: dict | None) -> dict:
     """The licence that governs a skill: a licence file in its own folder, else its front matter's license field,
-    else the nearest licence file above it, else what the repository's README states. read(path) gives a file."""
+    else the nearest licence file above it, else none. read(path) gives a file; `detected` is repo_licence's answer,
+    whose file is the root's licence file."""
+    repo_file = PurePosixPath(detected["path"]) if detected else None
+
     def nearest(start: PurePosixPath, stop_at_own: bool):
         folder = start
         while True:
+            if repo_file and repo_file.parent == folder:
+                return repo_file
             for p in sorted(names):
                 if p.parent == folder and LICENCE_FILE.match(p.name):
                     return p
             if stop_at_own or not folder.parts:
                 return None
             folder = folder.parent
+
+    def spdx_in(path: PurePosixPath) -> str:
+        return root_licence(read(path), detected) if path == repo_file else licence_of(read(path))
+
     field = front.get("license")
     field = " ".join(field.split()) if isinstance(field, str) else ""
     own = nearest(root, True)
     if own:
-        return {"spdx": licence_of(read(own)), "file": str(own)}
+        return {"spdx": spdx_in(own), "file": str(own)}
     if field and re.search(r"propriet", field, re.I):
         return {"spdx": "CUSTOM", "file": "SKILL.md", "field": field}
-    named = licence_of(field) if field and not re.search(r"licen[cs]e\.(txt|md)|see |terms", field, re.I) else ""
+    named = licence_of(field) if field and (stated_spdx(field) or not re.search(
+        r"licen[cs]e\.(txt|md)|see |terms", field, re.I)) else ""
     above = nearest(root.parent, False) if root.parts else None
-    governs = licence_of(read(above)) if above else ""
+    governs = spdx_in(above) if above else ""
     # A field and a file above that disagree on whether it is open: the narrower one governs. A field that names
     # no licence ("Unknown", a link) is not a disagreement.
-    if named.startswith("CC-BY-NC") or (named == "CUSTOM" and re.search(r"commercial|\bNC\b", field, re.I)):
+    if kind_of(named) == "non_commercial" or (named == "CUSTOM" and re.search(r"commercial|\bNC\b", field, re.I)):
         return {"spdx": named, "file": "SKILL.md", "field": field}
-    if named and named != "CUSTOM" and (governs.startswith("CC-BY-NC") or governs == "CUSTOM"):
+    if named and named != "CUSTOM" and above and kind_of(governs) in ("non_commercial", "custom"):
         return {"spdx": governs, "file": str(above)}
     if named and named != "CUSTOM":
         return {"spdx": named, "file": "SKILL.md", "field": field}
     if above:
         return {"spdx": governs, "file": str(above)}
-    m = re.search(r"^#+\s*(licen[cs]e|许可|开源协议)[^\n]*\n+(.{0,300})", readme, re.I | re.M | re.S)
-    if m:
-        spdx = licence_of(m.group(2).split("\n\n")[0])
-        if spdx != "CUSTOM":
-            return {"spdx": spdx, "file": "README"}
     return {"spdx": "NONE", "file": ""}
 
 
+SHARE_ALIKE_NOTE = "An open licence allowing use and redistribution; changed copies must keep the same licence."
+
+
 def licence_entry(found: dict, repo: str, commit: str) -> dict:
+    """The catalog's licence fact. A note only says what the page's own words do not: the page states, in the
+    reader's language, that no licence was stated or that a licence keeps a skill from being installed."""
     spdx = found["spdx"]
     file = found.get("file") or ""
-    url = f"https://github.com/{repo}/blob/{commit}/{file}" if file and file not in ("SKILL.md", "README") else \
+    url = f"https://github.com/{repo}/blob/{commit}/{file}" if file and file != "SKILL.md" else \
         f"https://github.com/{repo}/tree/{commit}"
-    if spdx in OPEN:
-        return {"spdx": spdx, "url": url, "installable": True, "note": ""}
-    if spdx in SHARE_ALIKE:
-        return {"spdx": spdx, "url": url, "installable": True,
-                "note": "开源许可，允许使用与再分发；修改后再分发须沿用相同许可。"}
-    if spdx == "NONE":
-        return {"spdx": "NONE", "url": url, "installable": True,
-                "note": "未声明许可：作者未授予再分发许可，只能从其来源取得，仅供个人使用。"}
-    if spdx.startswith("CC-BY-NC"):
-        return {"spdx": spdx, "url": url, "installable": False,
-                "note": "许可禁止商业用途，此处不提供安装，请前往来源查看条款。"}
-    return {"spdx": "CUSTOM", "url": url, "installable": False,
-            "note": "许可限定了使用范围或无法归入公开许可，此处不提供安装，请前往来源查看条款。"}
+    kind = kind_of(spdx)
+    return {"spdx": spdx if kind != "custom" else "CUSTOM", "url": url,
+            "installable": kind in ("open", "share_alike", "none"),
+            "note": SHARE_ALIKE_NOTE if kind == "share_alike" else ""}
 
 
 # ---------------------------------------------------------------- reading one repository
 
 def walk_repo(net: Net, src: dict, commit: str, work: Path) -> dict:
-    """Every skill in the repository at commit, with its facts. The cache keeps only the skills' folders, the
-    licence files above them and the README, so a change to these rules never needs the network again."""
+    """Every skill in the repository at commit, with its facts. The cache keeps only the skills' folders and the
+    licence files above them, so a change to these rules never needs the network again."""
     repo = src["repo"]
+    detected = repo_licence(net, repo, commit)
     kept = net.cache / "skills" / f"{repo.replace('/', '__')}@{commit}.zip"
     if not kept.exists():
-        keep_skills(net, src, commit, work, kept)
+        keep_skills(net, src, commit, work, kept, detected["path"] if detected else "")
     zf = zipfile.ZipFile(kept)
     infos = {PurePosixPath(i.filename): i for i in zf.infolist() if not i.is_dir()}
     names = set(infos)
+    check_detection(repo, commit, detected, {p: zf.read(i) for p, i in infos.items() if not p.parent.parts}, kept)
     left_out = [PurePosixPath(x.strip("/")) for x in src.get("exclude", [])]
     roots = [PurePosixPath(r) for r in json.loads(zf.comment.decode("utf-8"))["roots"]]
     roots = [r for r in roots if not any(_under(r, x) for x in left_out)]
-    readme = next((zf.read(infos[p]).decode("utf-8", "replace") for p in sorted(names)
-                   if len(p.parts) == 1 and p.name.lower() in ("readme.md", "readme")), "")
     skills = []
     for root in roots:
         members = {p: infos[p] for p in sorted(names) if _under(p, root)}
@@ -322,7 +412,7 @@ def walk_repo(net: Net, src: dict, commit: str, work: Path) -> dict:
             if suffix in TEXT and len(data) <= 2_000_000:
                 texts[path] = data.decode("utf-8", "replace")
         licence = governing_licence(names, lambda p: zf.read(infos[p]).decode("utf-8", "replace"), root, front,
-                                    readme)
+                                    detected)
         skills.append({
             "path": str(root) if root.parts else "",
             "name": name, "description": description[:1024],
@@ -341,11 +431,30 @@ def walk_repo(net: Net, src: dict, commit: str, work: Path) -> dict:
     dates = folder_dates(net, repo, commit, [s["path"] for s in skills], work)
     for s in skills:
         s["updated"] = dates.get(s["path"], "")
-    return {"repo": repo, "commit": commit, "skills": skills}
+    return {"repo": repo, "commit": commit, "licence": detected, "skills": skills}
 
 
-def keep_skills(net: Net, src: dict, commit: str, work: Path, kept: Path) -> None:
-    """Downloads the repository's archive at commit and keeps, in a small zip, the skill folders found in it."""
+def check_detection(repo: str, commit: str, detected: dict | None, at_root: dict[PurePosixPath, bytes],
+                    kept: Path) -> None:
+    """GitHub's detection reads the default branch; it is taken for `commit` only when the licence file it read is
+    the archive's, byte for byte, and when the archive holds no licence file GitHub did not detect."""
+    if detected is None:
+        loose = sorted(str(p) for p in at_root if LICENCE_FILE.match(p.name))
+        if loose:
+            raise LicenceMismatch(f"{repo}: GitHub detects no licence file, but the archive at {commit[:10]} holds "
+                                  f"{', '.join(loose)}")
+        return
+    path = PurePosixPath(detected["path"])
+    if path not in at_root:
+        raise LicenceMismatch(f"{repo}: the kept archive lacks {path}, the licence file GitHub detects; delete {kept} "
+                              f"and run again")
+    if blob_sha(at_root[path]) != detected["sha"]:
+        raise LicenceMismatch(f"{repo}: {path} on the default branch differs from the one at {commit[:10]}")
+
+
+def keep_skills(net: Net, src: dict, commit: str, work: Path, kept: Path, licence_path: str) -> None:
+    """Downloads the repository's archive at commit and keeps, in a small zip, the skill folders found in it, the
+    licence files above them and `licence_path`, the root licence file GitHub detects under whatever name."""
     repo = src["repo"]
     archive = work / f"{repo.replace('/', '__')}.zip"
     log("  archive", repo, commit[:10])
@@ -366,11 +475,9 @@ def keep_skills(net: Net, src: dict, commit: str, work: Path, kept: Path) -> Non
                 continue
             if not any(_under(r, c) for c in roots):
                 roots.append(r)
-        # Licence files on the way up from each skill, and the README that may state the licence.
         above = {r.parents[i] for r in roots for i in range(len(r.parts))} | {PurePosixPath()}
         wanted = [p for p in infos if any(_under(p, r) for r in roots)
-                  or (p.parent in above and (LICENCE_FILE.match(p.name) or (not p.parent.parts
-                                                                            and p.name.lower() in ("readme.md", "readme"))))]
+                  or (p.parent in above and LICENCE_FILE.match(p.name)) or str(p) == licence_path]
         kept.parent.mkdir(parents=True, exist_ok=True)
         part = kept.with_suffix(".part")
         with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as out:
@@ -472,59 +579,21 @@ def signals(name: str, description: str, body: str, texts: dict[str, str]) -> di
         "coding_body": round(len(CODING.findall(body)) / per, 1),
         "host": len(HOST_ONLY.findall(purpose)),
         "host_body": len(HOST_ONLY.findall(body)),
-        "cjk": bool(re.search(r"[\u4e00-\u9fff]", purpose)),
     }
 
 
-CATEGORY_WORDS = {
-    "documents": r"\bpdf\b|\bdocx?\b|\bword documents?\b|\bpptx?\b|powerpoint|slides?\b|slide decks?|presentations?|"
-                 r"\bxlsx\b|spreadsheets?|resumes?|\bcv\b|contracts?|office|文档|幻灯片|演示|简历|排版|ppt",
-    "writing": r"\bwrit\w+|\bcopy(writing)?\b|\bblog\w*|articles?|essays?|humaniz\w+|\btone\b|\bvoice\b|newsletters?|"
-               r"posts?\b|captions?|stor(y|ies)|novels?|fiction|scripts? for|写作|文章|公众号|小说|网文|文案|润色|去ai味",
-    "research": r"\bresearch\w*|papers?\b|literature|academic|scientific|scien\w+|citations?|arxiv|pubmed|"
-                r"bioinformatics|chemistry|论文|科研|调研|学术",
-    "data": r"\bdata\b|datasets?|\bcsv\b|\bsql\b|analytics|charts?|dashboards?|statistic\w*|excel|metrics|"
-            r"finance|financial|trading|stocks?|investment|数据|表格|分析|股票|财务",
-    "design": r"\bdesign\w*|\bui\b|\bux\b|\bcss\b|figma|logos?|brand\w*|themes?|colou?rs?|typograph\w+|layouts?|"
-              r"posters?|diagrams?|infographics?|visual\w*|\bart\b|artwork|generative|设计|海报|配色|信息图|图表",
-    "media": r"\bvideos?\b|\bimages?\b|\baudio\b|music|podcasts?|animation|\bgifs?\b|speech|\btts\b|voices?\b|"
-             r"photos?|illustrat\w+|motion|视频|图片|配图|播客|动画|短剧|分镜|音频|插图|封面",
-    "learning": r"\blearn\w*|\bteach\w*|tutor\w*|quiz\w*|courses?|study|students?|flashcards?|explain\w*|"
-                r"学习|教学|考研|高考|讲解|老师",
-    "life": r"\btravel\w*|recipes?|cooking|health|fitness|weather|shopping|personal finance|careers?|jobs?\b|"
-            r"relationships?|生活|旅行|健康|美食|职业|求职|志愿",
-    "productivity": r"\bemails?\b|\bgmail\b|calendar|meetings?|\bnotes?\b|tasks?\b|todo|obsidian|notion|"
-                    r"\bplan\w*|workflows?|feishu|\blark\b|slack|okr|project management|product managers?|"
-                    r"sales|marketing|crm|飞书|会议|笔记|日程|任务|待办|周报|营销",
-    "tools": r"\bbrowser\w*|\bsearch\w*|scrap\w+|crawl\w*|\bcli\b|automat\w+|\bmcp\b|\bapi\b|skills?\b|"
-             r"浏览器|搜索|抓取|自动化",
-    "development": r"\bcod(e|ing)\b|\bgit\b|\btest\w*|debug\w*|deploy\w*|react|frontend|backend|refactor\w*|"
-                   r"\bpr\b|typescript|python|javascript|\bsdk\b|database|kubernetes|terraform|security|"
-                   r"vulnerab\w+|engineer\w*|software|编程|代码|开发",
-}
-CATEGORY_C = {k: re.compile(v, re.I) for k, v in CATEGORY_WORDS.items()}
-
-
-def category_of(name: str, description: str, product: str) -> str:
-    text = f"{name.replace('-', ' ')} {name.replace('-', ' ')} {description}"
-    scores = {k: len(rule.findall(text)) for k, rule in CATEGORY_C.items()}
-    if product:
-        scores["development"] += 2
-    # A skill about skills or agents is a tool; plain "data" in a coding description is development.
-    best = max(READINGS, key=lambda k: (scores[k], -READINGS.index(k)))
-    return best if scores[best] else "productivity"
-
-
+# Written for the entries the market leaves out (fit other than "ready"); the page shows no listed entry's.
 FIT_NOTES = {
-    "product": "面向{product}的专用技能，需要该产品的账号或环境。",
-    "cli": "需要本机安装并配置 {product} 命令行工具。",
-    "coding": "面向编程智能体的代码工作流，在 Mibo 中用处有限。",
-    "host": "依赖其他智能体宿主的功能（如插件、子代理或斜杠命令），在 Mibo 中无法完整使用。",
-    "mcp": "需要连接 MCP 服务器，Mibo 尚未接入该服务器时只能使用说明部分。",
-    "api_key": "需要第三方服务的 API 密钥。",
-    "image_generation": "需要图像生成服务，Mibo 本身不提供。",
-    "subagents": "依赖子代理并行工作，Mibo 只能按顺序完成其中一部分。",
-    "runtime": "附带的脚本需要本机安装 {runtimes}。",
+    "product": "Made for {product}; it needs that product's account or environment.",
+    "cli": "Needs the {product} command-line tool installed and set up.",
+    "coding": "A coding agent's workflow; of limited use in Mibo.",
+    "host": "Relies on another agent host's features (plugins, subagents or slash commands); Mibo can use only part "
+            "of it.",
+    "mcp": "Needs an MCP server; until Mibo is connected to it, only the written guidance applies.",
+    "api_key": "Needs an API key for a third-party service.",
+    "image_generation": "Needs an image generation service, which Mibo does not provide.",
+    "subagents": "Relies on subagents working in parallel; Mibo does part of it in sequence.",
+    "runtime": "Its scripts need {runtimes} installed.",
 }
 
 
@@ -545,7 +614,7 @@ def fit_of(s: dict, product: str, cli: str) -> tuple[str, str]:
         return "partial", FIT_NOTES["host"]
     odd = [r for r in s["runtimes"] if r not in ("python", "bash", "powershell", "cmd")]
     if odd:
-        return "partial", FIT_NOTES["runtime"].format(runtimes="、".join(
+        return "partial", FIT_NOTES["runtime"].format(runtimes=", ".join(
             {"node": "Node.js"}.get(r, r.capitalize()) for r in odd))
     if sig["coding"] or sig["coding_body"] >= 12:
         return "partial", FIT_NOTES["coding"]
@@ -763,9 +832,10 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             text = texts.get(sid)
             # Texts are written once per description, kept by a digest of it so none of its words are stored here; a
-            # changed description asks for them again.
+            # changed description asks for them again. The reading's category is one of them: no word list files a
+            # skill in any language.
             digest = hashlib.sha256(s["description"].encode("utf-8")).hexdigest()[:16]
-            if not text or text.get("desc") != digest:
+            if not text or text.get("desc") != digest or not text.get("category"):
                 pending[sid] = {"name": s["name"], "description": s["description"][:400], "repo": repo,
                                 "desc": digest}
                 text = {}
@@ -787,7 +857,7 @@ def main(argv: list[str] | None = None) -> int:
                 "licence": licence_entry(s["licence"], repo, commit),
                 "category": "",
                 "sub": "",
-                "tags": sorted(set(text.get("tags", [])) | ({"中文"} if s["signals"]["cjk"] else set())),
+                "tags": sorted(set(text.get("tags", []))),
                 "needs": {"scripts": bool(s["scripts"]), "runtimes": s["runtimes"],
                           "tools": [t for t in s["signals"]["tools"] if t not in ("python", "node")]},
                 "fit": fit,
@@ -799,8 +869,7 @@ def main(argv: list[str] | None = None) -> int:
                 "scan": s["scan"],
                 "updated": s["updated"],
             }
-            reading = text.get("category") or category_of(s["name"], s["description"], src.get("product", ""))
-            entry["category"], entry["sub"] = place(entry, reading, text.get("place", ""))
+            entry["category"], entry["sub"] = place(entry, text.get("category", ""), text.get("place", ""))
             if not offered(entry):
                 dropped["unfit"].append(f"{where}: {fit}, {entry['scan']['risk']}")
                 continue

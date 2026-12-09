@@ -33,10 +33,9 @@ TIMEOUT_S = 15
 CONNECT_S = 8
 # What one source may bring in one round.
 PER_SOURCE = 12
-# Sites answer a browser's request more readily than a script's.
+# Sites answer a browser's request more readily than a script's. A round adds the person's Accept-Language.
 HEADERS = {"User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                          "Chrome/126.0 Safari/537.36"),
-           "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"}
+                          "Chrome/126.0 Safari/537.36")}
 GROUPS = ("news", "tech", "video", "community", "science", "culture", "own")
 _TAG = re.compile(r"<[^>]+>")
 # A post's own stylesheet, script or comment reads as code once the tags are gone.
@@ -54,11 +53,11 @@ class Find:
 @dataclass(frozen=True)
 class Source:
     key: str                    # lower case, unique: "hackernews"
-    name: tuple[str, str]       # (English, Chinese)
-    about: tuple[str, str]      # one line saying what comes from it, (English, Chinese)
+    name: str                   # the source's name, in English
+    about: str                  # one line for the model on what comes from it
     group: str                  # one of GROUPS
     fetch: Callable[[httpx.AsyncClient], Awaitable[list[Find]]]
-    # Whose first rounds lean on it: readers of "zh", of "en", "all" or "" (nobody in particular).
+    # Whose first rounds lean on it: readers of this language (a primary code, or zh-Hant), "all", or "".
     default: str = ""
     # The language what it brings is written in; "" for the person's own feeds.
     lang: str = "en"
@@ -79,9 +78,11 @@ def local_to(region: str, sources: list[Source], keys: set[str] | None = None) -
 
 
 def client(transport: httpx.AsyncBaseTransport | None = None,
-           mounts: dict[str, httpx.AsyncBaseTransport] | None = None) -> httpx.AsyncClient:
-    """The sources' client; a round passes the transport that records reachability (`situation.client_options`)."""
-    return httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_S, connect=CONNECT_S), headers=HEADERS,
+           mounts: dict[str, httpx.AsyncBaseTransport] | None = None,
+           headers: dict[str, str] | None = None) -> httpx.AsyncClient:
+    """The sources' client; a round passes the transport that records reachability and the person's
+    Accept-Language (`situation.client_options`)."""
+    return httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_S, connect=CONNECT_S), headers={**HEADERS, **(headers or {})},
                              follow_redirects=True, transport=transport, mounts=mounts)
 
 
@@ -233,10 +234,10 @@ async def read_feed(http: httpx.AsyncClient, url: str, *, site: str = "",
     return await feed_finds(answer, site=site, text=text)
 
 
-def feed_source(key: str, name: tuple[str, str], about: tuple[str, str], group: str, url: str, *,
+def feed_source(key: str, name: str, about: str, group: str, url: str, *,
                 site: str = "", default: str = "") -> Source:
     """A source that is one feed address."""
     async def fetch(http: httpx.AsyncClient) -> list[Find]:
-        return (await read_feed(http, url, site=site or name[0]))[:PER_SOURCE]
+        return (await read_feed(http, url, site=site or name))[:PER_SOURCE]
 
     return Source(key, name, about, group, fetch, default)

@@ -6,8 +6,9 @@ app's home, which no command may read or change (`blocked` names the home as the
 keys' file, the settings and the browser pane's profile). Whether commands run at all is the one acting mode
 (acting.py). A fresh home is granted the person's own folders (Desktop, Documents, Downloads, Pictures, Music,
 Videos), and the rest of the profile and the other drives are open too (`open`), less the protected places, and so
-are the files of tool results the app keeps whole (spill.py), to reads, and each chat's scratch folder (scratch.py),
-to reads and changes; folders elsewhere on the system drive are granted from a question in the chat or in Settings.
+are the files of tool results the app keeps whole (spill.py) and the library's copies (library.py), to reads, and
+each chat's scratch folder (scratch.py), to reads and changes; folders elsewhere on the system drive are granted from
+a question in the chat or in Settings.
 Any is set to view only, to be asked every time or never allowed in Settings, the person's own folders too, and that
 holds until they change it; a folder taken back is asked for every time.
 
@@ -75,13 +76,28 @@ APPDATA_LOOK = 4
 # settings, shell start-up folders, Startup, scheduled tasks.
 TREES = (("site-packages",), ("dist-packages",), ("node_modules",), ("program files",), ("program files (x86)",),
          ("programdata",))
+# Claude Code's protected paths that run or load code (code.claude.com/docs/en/permission-modes, "Protected paths",
+# read 2026-12-07), and Codex's .agents (skills: learn.chatgpt.com/docs/build-skills) and .codex (project config:
+# learn.chatgpt.com/docs/config-file/config-basic), both read 2026-12-07: asked every time here, where Claude Code's
+# auto mode lets its classifier decide.
+CODE_PROTECTED = ((".config", "git"), (".idea",), (".husky",), (".cargo",), (".devcontainer",), (".yarn",), (".mvn",),
+                  (".agents",), (".codex",))
+# lefthook's -local files are read beside the main one (lefthook.dev, Configuration) [own choice to add].
+CODE_PROTECTED_NAMES = (".gitconfig", ".bash_aliases", ".bash_logout", ".zlogout", ".yarnrc", ".yarnrc.yml", ".pnp.cjs",
+                        ".pnp.loader.mjs", ".pnpmfile.cjs", "bunfig.toml", ".bunfig.toml", ".bazelrc", ".bazelversion",
+                        ".bazeliskrc", "lefthook.yml", "lefthook.yaml", ".lefthook.yml", ".lefthook.yaml",
+                        "lefthook-local.yml", "lefthook-local.yaml", ".lefthook-local.yml", ".lefthook-local.yaml",
+                        "gradle-wrapper.properties", "maven-wrapper.properties", ".devcontainer.json", ".ripgreprc",
+                        "pyrightconfig.json", ".mcp.json", ".claude.json")
 RUNS_PLACES = (*TREES, ("profile.d",), (".git", "hooks"), (".git", "config"), (".git", "info", "attributes"),
-               ("start menu", "programs", "startup"), ("system32", "tasks"), ("windowspowershell",), (".vscode",))
-# Files that run when a shell, PowerShell or a drive starts.
+               ("start menu", "programs", "startup"), ("system32", "tasks"), ("windowspowershell",), (".vscode",),
+               *CODE_PROTECTED)
+# Files that run when a shell, PowerShell, Git, pip or a drive starts, and the code-loading tools' files above.
 RUNS_NAMES = (".bashrc", ".bash_profile", ".bash_login", ".profile", ".zshrc", ".zprofile", ".zshenv", ".zlogin",
               ".cshrc", ".tcshrc", ".kshrc", ".inputrc", "profile.ps1", "microsoft.powershell_profile.ps1",
               "microsoft.vscode_powershell_profile.ps1", "autorun.inf", "desktop.ini", "sitecustomize.py",
-              "usercustomize.py", ".gitattributes", ".gitmodules", "pip.ini", "pip.conf", ".envrc", ".npmrc")
+              "usercustomize.py", ".gitattributes", ".gitmodules", "pip.ini", "pip.conf", ".envrc", ".npmrc",
+              *CODE_PROTECTED_NAMES)
 # A virtual environment's activation scripts (in its Scripts or bin folder), run each time it is activated.
 ACTIVATE = ("activate", "activate.bat", "activate.ps1", "activate.fish", "activate.csh", "activate.nu",
             "activate_this.py")
@@ -278,6 +294,10 @@ class Places:
         self.skills = [norm(Path(home) / "skills"), norm(Path(self.package) / "skills" / "builtin")]
         # Tool results kept whole for the model to read back (spill.py): its files are read, never written.
         self.spill = norm(spill.folder(home))
+        # Copies of the files given to the person (library.py), read back in a later chat once scratch is pruned, as
+        # ChatGPT's Library keeps "a presentation you made in an earlier chat": read, never written. As with spill,
+        # a command read passes the judge too; the home's command guard (guards.py) refuses it as it runs.
+        self.library = norm(Path(home) / "library" / "files")
         # The chats' scratch folders (scratch.py): what is in them is the model's own work, read and changed.
         self.scratch = norm(scratch.root(home))
         # The folders programs are looked up in: what is written there runs in place of a program of the same name.
@@ -290,7 +310,7 @@ class Places:
         "look" at one place, "shallow" or "deep" for a listing of a folder or of all below it) are free in the program
         places Start reads (FINDABLE); a look, two levels into AppData (whether a program is installed there), at
         anything but a file. Nothing of a secret's place is free, not even whether it is there."""
-        if not write and any(under(path, own) and path != own for own in (*self.skills, self.spill)):
+        if not write and any(under(path, own) and path != own for own in (*self.skills, self.spill, self.library)):
             return ""
         if any(under(path, own) for own in (self.home, self.package, self.python)):
             return "app"
@@ -353,6 +373,8 @@ class Places:
         hit = next((run for run in RUNS_PLACES if holds(parts[:-1] if len(run) == 1 else parts, run) >= 0), None)
         if hit:
             return f"{os.sep.join(hit)} runs or loads what is written there"
+        if parts and parts[-1] in CODE_PROTECTED_NAMES:
+            return f"{parts[-1]} is loaded by a tool that runs code"
         if parts and parts[-1] in RUNS_NAMES:
             return f"{parts[-1]} runs when a shell, PowerShell, Git, pip or a drive starts"
         if len(parts) > 2 and parts[-1] in ACTIVATE and parts[-2] in ("scripts", "bin"):
@@ -467,14 +489,14 @@ class Grants:
 
     def open(self, path: str, write: bool = False) -> bool:
         """A `norm`ed place the character may use under the mode with no folder granted first: one an Always allow
-        row holds and no other row holds back, the app's own scratch and kept results, or anywhere in the person's
-        profile or on a drive other than Windows' own that no row holds back (`held_back`). What is protected
-        (Places.blocked) is refused before this is asked."""
+        row holds and no other row holds back, the app's own scratch, its kept results and library copies (to read),
+        or anywhere in the person's profile or on a drive other than Windows' own that no row holds back (`held_back`).
+        What is protected (Places.blocked) is refused before this is asked."""
         said = self.decision(path, write)
         if said == "allow":
             return True
         places = self.places
-        if not write and under(path, places.spill) and path != places.spill:
+        if not write and any(under(path, own) and path != own for own in (places.spill, places.library)):
             return True
         if under(path, places.scratch) and path != places.scratch:
             return True

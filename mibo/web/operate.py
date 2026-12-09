@@ -86,29 +86,28 @@ MASK = (48, 48, 48)
 # Requests an act's Noticed line names.
 WENT_SHOWN = 6
 
-# A sign-in form, a check, a payment page: the page goes back to the person (what pageops sees is not enough).
+# A check or a password form, by the page's structure (the same signals as reader.js, which names their sources),
+# and its drawn parts (what pageops sees is not enough). A check or sign-in said in words alone gets no hint here:
+# the page judge is not asked in a run, and the run's model reads those words itself.
 WALL_JS = r"""() => {
   const shown = (e) => e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
-  const frames = [...document.querySelectorAll('iframe')].filter((f) => shown(f) && f.offsetWidth > 60 &&
-    /captcha|challenge|turnstile|geetest|verify|hcaptcha|recaptcha\/api2\/anchor/i.test(f.src || ''));
-  if (frames.length) return {kind: 'verification', evidence: (frames[0].src || '').slice(0, 80)};
-  const body = (document.body ? document.body.innerText : '').replace(/\s+/g, ' ');
-  // A short page that only says to sign in first, whatever its title calls itself: a sign-in, with no check to pass.
-  if (body.length < 1500 && /请先?登录|登录后(重试|继续|查看|访问)|(log|sign) ?in to (continue|view|see|access)|(must|need to) (be )?(log|sign)(ged|ed)? ?in/i.test(body))
-    return {kind: 'sign_in', evidence: 'sign-in notice'};
-  const top = document.title + ' ' + body.slice(0, 600);
-  if (/just a moment|verify you are human|are you a robot|人机验证|安全验证|滑动验证|环境异常|ロボットではありません|자동입력 방지|проверка.{0,20}робот/i.test(top))
-    return {kind: 'verification', evidence: top.slice(0, 80)};
-  for (const form of document.querySelectorAll('form')) {
-    if (!form.querySelector('input[type=password]') || !shown(form)) continue;
-    const words = [...form.querySelectorAll('button,input[type=submit]')].map((b) => b.innerText || b.value || '').join(' ');
-    if (/log\s?in|sign\s?in|登录|登入|ログイン|로그인|войти/i.test(words)) return {kind: 'sign_in', evidence: words.trim().slice(0, 80)};
-  }
   // A canvas, map or game filling a fifth of the window or more: drawn, not written.
   const drawn = [...document.querySelectorAll('canvas,embed,object')].filter((e) => {
     const r = e.getBoundingClientRect();
     return shown(e) && r.width * r.height >= 0.2 * innerWidth * innerHeight;
   }).map((e) => { const r = e.getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; });
+  const frames = [...document.querySelectorAll('iframe')].filter((f) => shown(f) && f.offsetWidth > 60 &&
+    /captcha|challenge|turnstile|geetest|verify|hcaptcha|recaptcha\/api2\/anchor/i.test(f.src || ''));
+  if (frames.length) return {kind: 'verification', evidence: (frames[0].src || '').slice(0, 80), drawn};
+  // The box a check's widget is documented to sit in, big enough to be one a person sees.
+  const widget = [...document.querySelectorAll('.g-recaptcha,.h-captcha,.cf-turnstile,[data-sitekey]')].some((e) =>
+    !/^(BUTTON|INPUT)$/.test(e.tagName) && e.getAttribute('data-size') !== 'invisible' && shown(e) &&
+    e.offsetWidth >= 100 && e.offsetHeight >= 60);
+  if (widget) return {kind: 'verification', evidence: 'check widget', drawn};
+  // A form that shows a password field is the person's, whatever its button says.
+  for (const form of document.querySelectorAll('form')) {
+    if (shown(form) && [...form.querySelectorAll('input[type=password]')].some(shown)) return {kind: 'sign_in', evidence: 'password form', drawn};
+  }
   return {kind: '', evidence: '', drawn};
 }"""
 

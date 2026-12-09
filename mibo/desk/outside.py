@@ -18,11 +18,16 @@ from ..web.pagewords import clip, quote
 from . import gate, uia, win32
 from .operate import UNANSWERED
 
-# How long a program is given to show what a confirmed action did, before the line says it does not show yet.
+# How long a program is given to show what a confirmed action did, before the line says it does not show yet
+# [own choice].
 PROOF_S = 1.5
 # The common Save and Open dialogs' file name box, by its control id: cmb13 = 1148 (dlgs.h) in the dialogs of
 # comdlg32, and the edit 1001 of the item dialogs' FileNameControlHost. The id is on the edit or on its combo box.
 FILE_NAME_IDS = ("1148", "1001", "FileNameControlHost")
+# The shell's search box (File Explorer's and the file dialogs'), by its AutomationId alone, never by its name in a
+# display language: what is typed there is looked for, not gone to. The id is the one the shell's UI Automation tree
+# gives; no page of Microsoft's documents it [own choice].
+SEARCH_IDS = ("SearchEditBox",)
 # Keys that leave a folder without reading it: close the dialog, go back, go up.
 LEAVE_KEYS = ("escape", "alt+arrowleft", "alt+arrowup")
 ITEMS = ("listitem", "row", "treeitem")
@@ -42,21 +47,26 @@ class Outside:
     def _outside(self, kind: str, why: str, node, text: str, files: list[str], run: Callable[[], str],
                  source=None) -> dict:
         """The person's press on a card first, each time (in auto mode the reviewer may pass what acting.decide
-        sends it); then the action exactly once; then a look again. `source` is the field the text comes from,
-        when it is not the target itself."""
+        sends it, and a cost it reads makes the card that cost's: gate.read_onto); then the action exactly once;
+        then a look again. `source` is the field the text comes from, when it is not the target itself."""
         from .. import acting
         v = self.view
         name = node.name if node is not None else ""
         before = (self._fingerprint(node), self._fingerprint(source))
-        window = clip(win32.title_of(node.top if node else v.hwnd), 120)
-        how = "confirmed by the person"
+        top = node.top if node else v.hwnd
+        window = clip(win32.title_of(top), 120)
+        how, gated = "confirmed by the person", kind
         answer = verdict = None
         # The person's Ask every time for this program (rules.py): put to them each time, with no reviewer.
         ruled = self.grants.decision(self.program)[0] == "ask"
         if not ruled and self.review is not None and acting.decide(self.modes.mode(), kind, "programs") == "review":
-            verdict = self.review({"kind": kind, "where": f"{self.program['name']} — {window}",
+            # What a dialog's button confirms is what the dialog says: the reviewer reads its words with the name.
+            asks = node is not None and node.role == "button" and top != v.hwnd
+            said = clip(" ".join(v.words.get(top, [])) or v.texts(top), 150) if asks else ""
+            says = f"{clip(name, 40)} ({said})" if said else name
+            verdict = self.review({"kind": gate.reviewed_as(kind), "where": f"{self.program['name']} — {window}",
                                    "target": files[:50] or ([name] if name else []), "text": text[:2000],
-                                   "page_says": name})
+                                   "page_says": says})
             if verdict.decision == "refuse":
                 return {"status": "declined", "kind": kind,
                         "line": f"[declined] {kind} ({clip(name, 40)}), nothing was done. {verdict.declined()}"
@@ -83,6 +93,7 @@ class Outside:
                     "risk": RULE if ruled and reviewed_risk(kind, verdict) == "act" else reviewed_risk(kind, verdict),
                     # Why the reviewer did not pass it, in one line.
                     **({"review": verdict.line(self.lang)} if verdict is not None else {})}
+            kind = gate.read_onto(card, verdict)
             answer = self.ask(card)
         if answer is None:
             return {"status": "declined", "kind": kind,
@@ -98,7 +109,7 @@ class Outside:
         line = run()
         if not line.startswith("[ok]"):
             return {"status": "failed", "kind": kind, "line": line}
-        proof = self._proof(kind, source or node, text, files)
+        proof = self._proof(gated, source or node, text, files)
         return {"status": "ok", "kind": kind, "outside": True, "line": f"{line} ({kind}, {how}; done once){proof}"}
 
     def _fingerprint(self, node) -> tuple:
@@ -164,8 +175,7 @@ class Outside:
 
     def _address_bar(self, node) -> bool:
         return node is not None and self._base() == "explorer.exe" and node.role in (
-            "textbox", "combobox") and not gate.in_shell_view(node) and not gate.SEARCH.search(
-                f"{node.name} {node.auto}")
+            "textbox", "combobox") and not gate.in_shell_view(node) and not search_box(node)
 
     def _is_folder(self, node) -> bool | None:
         """For an item of a file view, whether its Type column says folder; None when it has no such column."""
@@ -308,7 +318,7 @@ class Outside:
         elif node is not None and do not in ("select", "expand", "collapse", "menu"):
             # What a field of the window holds goes where its button or Enter sends it.
             fields = [n for n in self.view.nodes.values() if n.top == node.top and n.role in ("textbox", "combobox")
-                      and not n.secret and not gate.in_shell_view(n) and not gate.SEARCH.search(f"{n.name} {n.auto}")]
+                      and not n.secret and not gate.in_shell_view(n) and not search_box(n)]
             for field in fields:
                 places += self._placed(self._said(field), folders)
         for place in places:
@@ -363,6 +373,11 @@ class Outside:
             return []
         picked = box.el.GetCurrentPattern(A.SelectionPattern.Pattern).Current.GetSelection()
         return [uia.norm(it.Current.Name) for it in picked]
+
+
+def search_box(node) -> bool:
+    """The shell's search box, by its AutomationId (SEARCH_IDS)."""
+    return node.auto in SEARCH_IDS
 
 
 def thumbnail(image, quality: int) -> str:

@@ -261,24 +261,28 @@ def test_one_yes_finishes_the_job_for_steps_of_its_kind(app, turn, folder):
     first = call("delete_files", paths=["a.txt"], folder=str(folder))
     second = call("delete_files", paths=["b.txt"], folder=str(folder))
     write = call("write_file", path="notes.txt", content="new\n", folder=str(folder))
-    done = turn("Delete a.txt and b.txt, then rewrite notes.txt", first, second, write, say("Done."))  # copy: voice
+    # A file is read before it is written over (shell/panel.py `_unread`).
+    read = call("read_file", path="notes.txt", folder=str(folder))
+    done = turn("Delete a.txt and b.txt, then rewrite notes.txt", read, first, second, write,
+                say("Done."))  # copy: voice
     # The yes to the first delete carries the second; rewriting a file no checkpoint keeps is costly, asked alone.
     assert [(c["card"]["risk"], c["answer"]) for c in done.cards] == [("recycle", "yes"), ("delete", "yes")]
     assert len(done.asked("answer")) == 2
     assert not (folder / "a.txt").exists() and not (folder / "b.txt").exists()
     assert (folder / "notes.txt").read_text(encoding="utf-8") == "new\n"
-    assert _shell(done) == ["done", "done", "done"]
+    assert _shell(done) == ["done", "done", "done", "done"]
 
 
 def test_a_yes_to_an_ordinary_step_does_not_reach_a_costly_one(app, turn, folder):
     app.model.script(*NO_REVIEW, purpose="reviewer")
     delete = call("delete_files", paths=["a.txt"], folder=str(folder))
     write = call("write_file", path="notes.txt", content="new\n", folder=str(folder))
-    done = turn("Delete a.txt and rewrite notes.txt", delete, write, say("Done."),  # copy: voice
+    read = call("read_file", path="notes.txt", folder=str(folder))
+    done = turn("Delete a.txt and rewrite notes.txt", read, delete, write, say("Done."),  # copy: voice
                 cards=[Typed("好", yes=True), Typed("等一下", yes=False)])  # copy: voice
     assert [c["card"]["risk"] for c in done.cards] == ["recycle", "delete"]
     assert not (folder / "a.txt").exists() and (folder / "notes.txt").read_text(encoding="utf-8") == "notes.txt\n"
-    assert _shell(done) == ["done", "declined"]
+    assert _shell(done) == ["done", "done", "declined"]
 
 
 def test_words_from_the_model_a_file_or_a_tool_never_answer(app, turn, folder):

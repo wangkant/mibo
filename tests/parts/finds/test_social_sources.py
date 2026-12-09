@@ -63,7 +63,7 @@ def test_every_source_here_is_in_the_catalogue_once_with_its_names_group_and_lan
     keys = [s.key for s in social.SOURCES]
     assert len(keys) == len(set(keys))
     assert set(EXPECTED) <= set(keys) and set(keys) <= set(catalog.all_sources([]))
-    assert all(s.group in base.GROUPS and s.lang and s.name[1] and s.about[1] for s in social.SOURCES)
+    assert all(s.group in base.GROUPS and s.lang and s.name and s.about for s in social.SOURCES)
 
 
 @pytest.mark.parametrize("key", sorted(EXPECTED))
@@ -79,7 +79,7 @@ def test_a_recorded_answer_is_read_into_finds_with_title_link_and_cover(key: str
 
 def test_a_repository_carries_its_line_language_and_stars_of_the_day() -> None:
     first = _read("github-trending")[1].item
-    assert first.description == "An agentic skills framework & software development methodology that works. ｜ Shell ｜ 838 stars today"
+    assert first.description == "An agentic skills framework & software development methodology that works. · Shell · 838 stars today"
 
 
 def test_only_the_films_in_cinemas_are_read_the_most_wanted_first() -> None:
@@ -87,12 +87,12 @@ def test_only_the_films_in_cinemas_are_read_the_most_wanted_first() -> None:
     assert "即将上映" not in "".join(f.item.description for f in films)
     assert all(f.item.url != "https://movie.douban.com/subject/3001114/" for f in films)
     assert [f.item.title for f in films] == ["饥饿游戏：收获日出", "珠穆朗玛：云中彼岸", "试探"]
-    assert films[0].item.description.startswith("豆瓣 6.3 ｜ 美国 ｜ 159分钟")
+    assert films[0].item.description.startswith("★ 6.3 · 美国 · 159分钟")
 
 
 def test_a_group_topic_keeps_its_group_and_likes_and_loses_its_tracking_query() -> None:
     topic = _read("douban-groups")[0].item
-    assert (topic.description, topic.kind) == ("村庄爱好者小组 ｜ 86 人喜欢", "post")
+    assert (topic.description, topic.kind) == ("村庄爱好者小组 · 86 likes", "post")
     assert "?" not in topic.url
 
 
@@ -125,7 +125,7 @@ def test_an_apple_chart_is_each_storefronts_in_its_language_with_artwork_at_card
     assert all(s.platform == "apple.com" for key, s in by_key.items() if key.startswith("apple-"))
     show = _read("apple-podcasts-us")[0]
     assert show.picture.endswith("/600x600bb.jpg")
-    assert show.item.description == "The New York Times ｜ News"
+    assert show.item.description == "The New York Times · News"
     song = _read("apple-music-cn")[0].item
     assert song.published == "2003-01-10"
 

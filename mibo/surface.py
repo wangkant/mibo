@@ -47,13 +47,13 @@ GONE = ("Error: place {id} is closed: its tab is no longer open (it was closed, 
 OPEN = {"type": "function", "function": {
     "name": "open",
     "description": (
-        "Open what they name, as they would find it: a program, a shortcut on their desktop, a file, a folder, a web "
-        "page or a site (\"打开B站首页\", \"打开桌面的 grok bot\", \"切回记事本\"). show true brings it to the middle "
-        "for them to see (a page waits for them behind a box in the chat); left out, it opens out of sight for you to "
-        "read or work on. Returns the place id, the candidates when names tie, and a first look of a place opened out "
-        "of sight."),
+        "Open what they name, as they would find it: a program, a desktop shortcut, a file, a folder, a page or a "
+        "site (\"open YouTube\", \"grok bot on my desktop\", \"back to Notepad\"). show true brings it to the middle "
+        "for them to see (a page waits behind a box in the chat); left out, it opens out of sight for you to read or "
+        "work on. Returns the place id, the candidates when names tie, and a first look of one opened out of sight."),
     "parameters": {"type": "object", "properties": {
-        "name": {"type": "string", "description": "what they called it, or a web address or a full path"},
+        "name": {"type": "string", "description": "what they called it (a site by its name alone), an address or a "
+                                                  "full path"},
         "near": {"type": "string", "description": "where it is, when they said: desktop, downloads, documents, "
                                                   "pictures, music, videos, or a full folder path"},
         "as": {"type": "string", "enum": list(resolve.AS), "description": "only when the name could be either"},
@@ -63,7 +63,7 @@ LOOK = {"type": "function", "function": {
     "name": "look",
     "description": (
         "See a page, a window, a file or a folder as it is now. With no place: the page in front of them in the "
-        "app's browser (\"这个网页\"), else the place last shown to them. A page or a window comes as lines, each "
+        "app's browser (\"this page\"), else the place last shown to them. A page or a window comes as lines, each "
         "control with its ref in brackets [12], tables as rows; a long one in parts (from). ref reads one part "
         "whole, filter interactive only the controls, find the lines with these words. A file comes as its text, a "
         "folder as its list, and a Noticed line gives what the app spotted. Nothing is pressed."),
@@ -113,24 +113,23 @@ ACT = {"type": "function", "function": {
         "the page now, whose refs the next act takes. You decide whether the task is done."),
     "parameters": {"type": "object", "properties": {
         "place": {"type": "string", "description": "the place id; left out for the page in front"},
+        # [own choice] Eight steps a call.
         "steps": {"type": "array", "items": _STEP, "minItems": 1, "maxItems": 8}},
         "required": ["steps"]}}}
 TOOLS = [OPEN, LOOK, ACT]
 
 
-def _lang() -> str:
-    from . import langs
-    return "zh" if (langs.normalize(os.getenv("AGENT_LANG", "")) or "en").startswith("zh") else "en"
-
-
-def _in_window(home, where: str, zh: str, en: str) -> dict:
-    """A step done in a window, "where：what was done", for the step log: on the page in its language
-    (i18n.step_lang; the window alone in one the app has no words in), and as `told` in the character's where that
-    differs, which the model reads (dm.py)."""
+def _in_window(home, where: str, key: str) -> dict:
+    """A step done in a window (`key`: opened or looked), "where: what was done", for the step log in the page's
+    language (i18n.step_lang), and as `told` in English where that differs, which the model reads (dm.py)."""
     from . import i18n
-    said = {"zh": f"{where}：{zh}", "en": f"{where}: {en}"}
-    what, told = said.get(i18n.step_lang(home), where), said[_lang()]
-    return {"tool": "desk", "status": "done", "what": what, **({"told": told} if told != what else {})}
+    page = i18n.step_lang(home)
+
+    def said(code: str) -> str:
+        return i18n.t("steplog.desk.inProgram", code, program=where, task=i18n.t(f"steplog.desk.{key}", code))
+    what, told = said(page), said("en")
+    return {"tool": "desk", "status": "done", "what": what, **({"told": told} if told != what else {}),
+            "program": [where], "task": i18n.t(f"steplog.desk.{key}", page)}
 
 
 def _ask(home, path: str, timeout: float, fields: dict) -> dict:
@@ -240,7 +239,9 @@ async def _open_window(agent, home, found: resolve.Resolved, show: bool, lookups
         refusal = await _programs_on(agent, home, lookups)
         if refusal:
             return refusal
-    lang = _lang()
+    from . import i18n
+    # The app's questions in the interface's language.
+    lang = i18n.step_lang(home)
     target = {"hwnd": found.target} if found.kind == "window" else {"program": found.target}
     out = await _desk(home, "place_open", 60, conversation=lookups.conversation, show=show, lang=lang, **target)
     if unanswered(out):
@@ -249,7 +250,7 @@ async def _open_window(agent, home, found: resolve.Resolved, show: bool, lookups
     line = str(out.get("line") or status)
     if status == "done":
         # A shortcut to a script, a folder or a page: it opened, and it has no window of its own to work in.
-        lookups.trace.append(_in_window(home, found.title, "打开", "open"))
+        lookups.trace.append(_in_window(home, found.title, "opened"))
         return f"{line}. It has no window to work in; tell them it is open."
     if status == "refused":
         return f"Error: not opened: {line}. Tell them in a sentence; do not try another way."
@@ -259,7 +260,7 @@ async def _open_window(agent, home, found: resolve.Resolved, show: bool, lookups
                 f"otherwise tell them in a sentence.")
     program, title = out.get("program") or found.title, out.get("title") or ""
     place = places.add(lookups.conversation, "window", out["hwnd"], title or program, program, shown=show)
-    lookups.trace.append(_in_window(home, program, "打开", "open"))
+    lookups.trace.append(_in_window(home, program, "opened"))
     if show:
         return (f"{program} is in front of them as place {place.id} ({operate.fence(title)}). look with place "
                 f"{place.id} reads its window.")
@@ -406,12 +407,14 @@ async def _look_page(agent, home, place: places.Place, args: dict, lookups) -> s
 
 
 async def _look_window(agent, home, place: places.Place, args: dict, lookups) -> str:
+    from . import i18n
     from .desk import operate
     picture = _pictures(agent, args)
-    step = _in_window(home, place.where, "查看窗口", "look")
+    step = _in_window(home, place.where, "looked")
     lookups.doing("desk", step["what"])
     out = await _desk(home, "place_look", 120, conversation=lookups.conversation, hwnd=place.handle,
-                      most=_most(agent), picture=picture, lang=_lang(), **_part(args))
+                      most=_most(agent), picture=picture, lang=i18n.step_lang(home),
+                      **_part(args))
     status = out.get("status")
     if status == "gone":
         places.drop(lookups.conversation, place.id)
@@ -498,7 +501,9 @@ async def _do_steps(agent, home, place: places.Place, steps: list[dict], what: s
                     lookups) -> tuple[str, str, list[str], list[str]] | str:
     """The steps done in the page, until one does not end ok: (status, the address after, the step lines, what the
     app noticed), or the line the call answers with when the tab or the browser is gone."""
-    lang = _lang()
+    from . import i18n
+    # The column beside the page and the app's questions in the interface's language.
+    lang = i18n.step_lang(home)
     lines: list[str] = []
     noticed: list[str] = []
     status, url = "ok", ""

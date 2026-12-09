@@ -21,7 +21,7 @@ TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
         "Search your earlier chats with them and what you have kept about them: when they ask about what either "
-        "of you said before (\"上个月聊的那本书\", \"el sueño que me contaste\") or what you remember of them, or "
+        "of you said before (\"el sueño que me contaste\") or what you remember of them, or "
         "refer to a talk you cannot see above, instead of guessing what was said."),
     "parameters": {"type": "object", "properties": {
         "query": {"type": "string", "description": "a few words likely in those lines (a name, a title, a thing), "
@@ -90,7 +90,6 @@ def search(at: dict, query: str, since: str = "", until: str = "", hits: int = H
     store only."""
     log, tz, lang, store = at["log"], at["tz"], at["lang"], at["store"]
     now = time.time()
-    # The words that say what it is about, without the ones that frame a question ("what", "remember").
     words = " ".join(ranking.plain_terms(_focus_tokens(query, lang)))
     span = _span(since, until, tz)
     if store is not None and not words and span is None:

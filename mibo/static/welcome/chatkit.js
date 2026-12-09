@@ -29,7 +29,7 @@ window.paKit = (() => {
     calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     compass: '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/>',
     help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
-    // A ghost: the 无痕对话.
+    // A ghost: the temporary chat.
     ghost: '<path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/>',
   };
 
@@ -83,15 +83,13 @@ window.paKit = (() => {
     "X-Mibo-Setup-Token": sessionStorage.getItem("mibo-setup-token") || "",
     "X-Mibo-Window": sessionStorage.getItem("mibo-frame") || "" });
 
-  // 今天 · 11月20日 周五: `w` holds the section's week, today and yesterday.
+  // "Today · Fri, Nov 20": the date by the locale's CLDR pattern; `w` holds the section's today and yesterday.
   function dayLabel(time, w) {
     const date = new Date(time);
     const start = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     const back = Math.round((start(new Date()) - start(date)) / 86400000);
     const year = date.getFullYear() !== new Date().getFullYear();
-    const day = w.week
-      ? `${year ? `${date.getFullYear()}年` : ""}${date.getMonth() + 1}月${date.getDate()}日 ${w.week[date.getDay()]}`
-      : date.toLocaleDateString(paI18n.locale, { weekday: "short", month: "short", day: "numeric", ...(year ? { year: "numeric" } : {}) });
+    const day = date.toLocaleDateString(paI18n.locale, { weekday: "short", month: "short", day: "numeric", ...(year ? { year: "numeric" } : {}) });
     const near = back === 0 ? w.today : back === 1 ? w.yesterday : "";
     return near ? `${near} · ${day}` : day;
   }

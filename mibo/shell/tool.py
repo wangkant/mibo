@@ -449,6 +449,7 @@ async def present(agent, args: dict, lookups) -> str:
     reply keeps one entry naming the turn, by which its cards are drawn (madefiles.js)."""
     from .. import today
     from ..browsed import _ask
+    from . import library
     given = args.get("paths")
     paths = [p.strip() for p in given if isinstance(p, str) and p.strip()] if isinstance(given, list) else []
     if not paths:
@@ -468,7 +469,10 @@ async def present(agent, args: dict, lookups) -> str:
             step["told"] = ", ".join(dict.fromkeys(step["told"].split(", ") + shown))
     if not outcome:
         return "present_files: Not done: the app did not answer. Tell them where the files are."
-    told = [f"shown under your reply: {', '.join(shown)}"] if shown else ["nothing was shown"]
+    # The kept path lets a later chat read the copy back after this chat's scratch folder is pruned.
+    kept = library.kept(home, _turn(lookups)) if shown else {}
+    names = [f"{name} (kept at {kept[name]})" if name in kept else name for name in shown]
+    told = [f"shown under your reply: {', '.join(names)}"] if shown else ["nothing was shown"]
     return "present_files: " + "; ".join(told + [f"not shown: {line}" for line in refused]) + "."
 
 

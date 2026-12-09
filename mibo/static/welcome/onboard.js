@@ -19,9 +19,8 @@
   const PROBE_WAIT_MS = 6000;
   const PROBE_READS = 3;
   const TELL_MAX = 1000;
-  // Languages in their own words, as Settings shows them.
-  const AUTONYMS = { zh: "中文", en: "English", ja: "日本語", ko: "한국어", ru: "Русский", pt: "Português", es: "Español",
-                     fr: "Français", de: "Deutsch" };
+  // A language in its own words (CLDR display names), whichever the service reports.
+  const autonym = (code) => new Intl.DisplayNames([code], { type: "language" }).of(code);
   // The sites the "where" line checks, by their names in the catalog (onboard.platforms).
   const LINE_PLATFORMS = [["bilibili.com", "bilibili"], ["youtube.com", "youtube"]];
   // The platforms shown before "more": the list comes in the order a reader would look for them.
@@ -534,7 +533,7 @@
       actions.append(button);
     }
     box.append(el("p", "onboard-reading-title", words.title),
-      el("p", "onboard-reading-text onboard-reading-names", locked.map((one) => one.name).join(t.listSep)),
+      el("p", "onboard-reading-text onboard-reading-names", paI18n.list(locked.map((one) => one.name))),
       el("p", "onboard-reading-text", words.text),
       el("p", "onboard-reading-text onboard-reading-warn", words.warn), el("p", "onboard-reading-text", words.stop), actions);
     return box;
@@ -695,7 +694,7 @@
       .finally(() => step === ABOUT && paintWhere());
   }
 
-  // "Bilibili ✓ · YouTube ✗ · reads 中文", and the way to correct it. No place is shown.
+  // "Bilibili ✓ · YouTube ✗ · reads Chinese", and the way to correct it. No place is shown.
   function paintWhere() {
     whereBox.hidden = where === false;
     const hint = el("p", "onboard-hint onboard-where-hint", t.whereHint);
@@ -718,7 +717,7 @@
     }
     if (f.readable.value.length) {
       const reads = el("span", "onboard-where-site");
-      reads.append(sep(), el("span", "", paI18n.t("onboard.reads", { names: f.readable.value.map((c) => AUTONYMS[c] || c).join(t.listSep) })));
+      reads.append(sep(), el("span", "", paI18n.t("onboard.reads", { names: paI18n.list(f.readable.value.map(autonym)) })));
       line.append(reads);
     }
     // What it read from this computer, shown and not set here: the character keeps the languages from what they

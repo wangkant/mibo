@@ -29,10 +29,6 @@ from .view import View
 # The ways to press a control, and the state "check" and "uncheck" bring a tick box to.
 PRESSES = {"invoke", "click", "press", "toggle", "check", "uncheck", "select", "expand", "collapse"}
 TICKS = {"check": True, "uncheck": False}
-# Items of a file's right-click menu that change no file and start nothing (Rename only opens the name for
-# editing; the new name asks); every other one asks on a card.
-MENU_FREE = re.compile(r"copy|copy as path|properties|view|sort by|group by|refresh|show more options|rename|"
-                       r"复制|复制文件地址|复制为路径|属性|查看|排序方式|分组依据|刷新|显示更多选项|重命名", re.I)
 # What a view tier does (Claude's computer use: "See the app in screenshots"; UI Automation reads what is scrolled
 # out of sight), and what read only does besides (acting.py: it looks, reads and scrolls).
 VIEWS = {"look", "wait", "switch"}
@@ -574,17 +570,14 @@ class Hands(Outside):
 
     def _press_kind(self, node, do: str) -> tuple[str, str]:
         """(kind, why) of pressing `node` as the gate judges it. An item of a menu opened on a file acts on that
-        file: unless it only copies, shows or unfolds, it asks on a card whatever its name."""
+        file: unless it only unfolds, it is judged as a change to the file (or as opening it) whatever its name."""
         v = self.view
         kind, why = gate.press(node, win32.title_of(node.top), node.top == v.hwnd, v.texts(node.top),
                                self._is_folder(node), do, self._base(), node.top in self.typed_tops)
         origin = v.menus.get(node.top)
-        if kind == "press" and origin is not None and gate.in_shell_view(origin):
-            # A file's own menu: the rule below decides by MENU_FREE.
-            kind = ""
-        name = re.sub(r"\s*\(&?\w\)|&|\.\.\.|…", "", node.name).strip()
-        if not kind and origin is not None and gate.in_shell_view(origin) and do not in ("expand", "collapse") and (
-                "expand" not in node.patterns and not MENU_FREE.fullmatch(name)):
+        if kind in ("", "press") and origin is not None and gate.in_shell_view(origin) and do not in (
+                "expand", "collapse") and "expand" not in node.patterns:
+            name = re.sub(r"\s*\(&?\w\)|&|\.\.\.|…", "", node.name).strip()
             kind = "open" if gate.OPEN_WORDS.search(name) or re.search(r"run as|以管理员", name, re.I) else "file"
             why = f"{name!r} in the menu of {origin.name!r} acts on the file"
         return kind, why

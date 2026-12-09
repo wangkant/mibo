@@ -17,7 +17,7 @@ from pathlib import Path
 
 from fastapi import Request
 
-from .. import langs
+from .. import langs, situation
 from ..library import item_id
 from ..pagefacts import public_address, site_name
 from ..sources import base, catalog
@@ -61,7 +61,6 @@ class Sources:
 
     def view(self) -> dict:
         lang = self.lang()
-        zh = 1 if lang in ("zh", "zh-TW") else 0
         runtime = self.runtime()
         choice = catalog.load_choice(runtime)
         sources = catalog.all_sources(choice["own"])
@@ -70,7 +69,7 @@ class Sources:
             was = choice["last"].get(key, {})
             return {"at": _when(was.get("at")), "count": int(was.get("count") or 0), "error": str(was.get("error") or "")}
 
-        public = [{"key": row["source"].key, "name": row["source"].name[zh], "group": row["source"].group,
+        public = [{"key": row["source"].key, "name": row["source"].name, "group": row["source"].group,
                    "lang": row["source"].lang, "default": row["source"].default,
                    **{f: row[f] for f in ("weight", "prior", "learned", "reads", "items", "points", "hides", "fails")},
                    **last(row["source"].key)}
@@ -79,7 +78,8 @@ class Sources:
                 "url": e["url"], **(last(e["key"]) if e["key"] in sources
                                     else {"at": "", "count": 0, "error": "source_unavailable"})}
                for e in choice["own"]]
-        return {"running": self.rounds.busy, "reader": catalog.reader(lang), "last_round": self.rounds.last_picked,
+        return {"running": self.rounds.busy, "reader": sorted(situation.default_langs(runtime, lang)),
+                "last_round": self.rounds.last_picked,
                 "sources": public, "own": own}
 
     # -- feeds of the person's own

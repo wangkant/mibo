@@ -1,49 +1,53 @@
 """The fixed line, in another program, between what the character may do by
 itself and what goes to the reviewer or the person.
 
-Reading, scrolling, moving the focus and typing into a document or a field are
-free. The floor, the costly kinds (cardwait.COSTLY), asks the person in the chat
+Free is only what a control's structure shows changes nothing outside the
+window: a look, a scroll, moving the focus, unfolding or folding a control (a
+menu, a tree, a combo box), selecting an item, opening a folder in a file view,
+typing into a field that holds no secret or clicking in one, a key that moves
+about or edits, and the Cancel of a dialog the program opened, known by its
+control id, when the task typed nothing there. No name frees a press: a
+control called Search, Close, Copy or "Options..." is pressed on the
+reviewer's pass like any other, as in Claude Cowork "an automated check also
+reviews Claude's actions before they run".
+
+The floor, the costly kinds (cardwait.COSTLY), asks the person in the chat
 every time: a delete nothing restores (Shift+Delete, a program's own delete,
 emptying the Recycle Bin) or throwing away unsaved work, buying, changing an
 account, granting access, a binding submission, changing a setting of the
 program. A delete in a file view goes to the Recycle Bin ("recycle") and opening
 a file starts its program ("open"): each is asked as its own risk unless the
-reviewer passes it. The browser gate's floor
-vocabularies (web/gate.py) decide those by a control's name; the rest are rules
-for desktop programs: Enter and the Delete key by where the focus is, the
-shell's file views, a dialog's confirming button by what the dialog says, and
-a program's settings window.
+reviewer passes it. Code names these where it can, and a name only ever adds a
+question: the browser gate's floor vocabularies (web/gate.py) by a control's
+name, Enter and the Delete key by where the focus is, the shell's file views, a
+dialog's confirming button (by its words, or by its control id in any display
+language) by what the dialog says, and a program's settings window.
 
-The reviewer judges the rest, when the mode is automatic review: writing or
-replacing a file (file), printing (print), a menu command whose name does not
-say what it does (press), and any act that sends something out of the window.
-That last is one kind, "outward" (review.judged): the send, post, comment and
+The reviewer judges every other press, when the mode is automatic review, and
+reads what it costs: a cost it reads (review.py `costly`) makes the card that
+cost's, asked every time as the floor is (`read_onto`), so a control the
+vocabularies do not name, in any display language, is still the person's when
+it pays, deletes, changes the account or a setting. Writing or replacing a
+file (file) and printing (print) are named for it; the send, post, comment and
 like words, a button in a window where the task typed into a field (submit),
-and Enter or Ctrl+Enter in a one-line field are only readings of it, passed to
-the reviewer as a hint and naming the question, never deciding whether it goes. A
-name that says nothing is not taken as harmless: in a window where the task
-typed into a field, a button may send what was typed unless it only closes,
-goes back or opens another dialog; and a “Organize” of the program's own menu goes to
-the reviewer as a “Delete” would go to the person. It errs inclusive: a false
-positive costs one review or one press.
+and Enter or Ctrl+Enter in a one-line field are readings of the one kind
+"outward" (review.judged), passed as a hint and naming the question, never
+deciding whether it goes; and a press nothing here reads (press) is judged as
+an outward act too (`reviewed_as`), so it is held like one once the turn read
+material and the person's words do not name the window (crossing.held). It
+errs inclusive: a false positive costs one review or one question.
 """
 from __future__ import annotations
 
 import os
 import re
 
+from ..cardwait import costly
 from ..web import gate as web
+from ..web.opoutside import costly_read
 
 KINDS = ("send", "post", "delete", "recycle", "file", "open", "order", "account", "grant", "bind", "setting", "print",
          "submit", "press")
-# Buttons that send nothing typed: they close, go back, browse or explain.
-NO_EFFECT = re.compile(r"^(?:cancel|close|back|previous|browse|help|minimi[sz]e|maximi[sz]e|restore|"
-                       r"取消|关闭|返回|上一步|浏览|帮助|最小化|最大化|还原)(?:\b|$|\s*\()", re.I)
-# Commands of a program's own menu that only edit in place or change the view.
-MENU_EDIT = re.compile(r"undo|redo|copy|cut|paste|select all|find(?: next| previous)?|go to|zoom(?: in| out)?|"
-                       r"restore default zoom|word wrap|font|status bar|view|new(?: tab| window)?|"
-                       r"撤销|重做|复制|剪切|粘贴|全选|查找(?:下一个|上一个)?|转到|缩放|放大|缩小|恢复默认缩放|自动换行|字体|状态栏|"
-                       r"查看|新建(?:标签页|窗口)?", re.I)
 FILE_WORDS = web._words(
     ["save", "save as", "save all", "replace", "overwrite", "move", "move to", "move here", "paste", "rename",
      "cut and paste", "replace the file", "replace the files", "keep both"],
@@ -56,12 +60,11 @@ SETTINGS_WORDS = re.compile(r"settings|options|preferences|properties|configurat
                             re.I)
 CONFIRM = re.compile(r"^(?:ok|okay|yes|continue|confirm|apply|done|finish|确定|是|继续|确认|应用|完成)(?:\b|$|\s*\()",
                      re.I)
-SEARCH = re.compile(r"search|find|filter|查找|搜索|筛选|过滤", re.I)
-# Windows' own find and replace dialog (class #32770, as in Notepad): its Replace buttons edit the document.
-REPLACE_IN_TEXT = re.compile(r"(?:replace(?: all)?|全部替换|替换)(?:\s*\(&?\w\))?", re.I)
-FIND_FIELD = re.compile(r"find what|查找内容", re.I)
-# The menu item that opens that dialog ("Replace...", "Replace(R)..."): it changes nothing by itself.
-OPENS_REPLACE = re.compile(r"(?:replace|替换)(?:\s*\(&?\w\))?\s*(?:\.\.\.|…)", re.I)
+# A Win32 dialog's own buttons by their control ids (winuser.h: IDOK 1, IDCANCEL 2, IDYES 6, IDNO 7, the values
+# MessageBox returns: learn.microsoft.com/windows/win32/api/winuser/nf-winuser-messagebox), which UI Automation
+# gives as the AutomationId of a dialog's control in every display language: the ones that confirm, and Cancel.
+CONFIRM_IDS = frozenset({"1", "6", "7"})
+CANCEL_IDS = frozenset({"2"})
 # A delete past the Recycle Bin, by its words; one into it.
 FOR_GOOD = re.compile(r"permanent|for good|永久|彻底|徹底", re.I)
 TO_BIN = re.compile(r"\b(?:move|send)\b.{0,60}\bto\s+the\s+recycle\s+bin|(?:移动?到|移至|放入)回收站", re.I)
@@ -119,48 +122,51 @@ def by_name(name: str) -> tuple[str, str] | None:
 def press(node, title: str, main: bool, dialog_text: str, folder_item: bool | None = None, do: str = "invoke",
           program: str = "", typed: bool = False) -> tuple[str, str]:
     """(kind, why) of pressing `node` (`do`: invoke, click, toggle, select, expand, collapse): kind "" when it
-    is free. `title` is its window's title, `main` whether that is the program's target window rather than a
-    dialog it opened, `dialog_text` the words of that dialog, `folder_item` for a shell item whether it is a
-    folder (None: not known), `program` the executable's file name, `typed` whether this task typed into a
-    one-line field of that window."""
+    is free, which only its structure makes it; a name can only make it a kind that asks or is reviewed, and
+    what nothing here reads is "press". `title` is its window's title, `main` whether that is the program's
+    target window rather than a dialog it opened, `dialog_text` the words of that dialog, `folder_item` for a
+    shell item whether it is a folder (None: not known), `program` the executable's file name, `typed` whether
+    this task typed into a one-line field of that window."""
     name = " ".join(str(node.name or "").split())[:200]
+    unfolds = do in ("select", "expand", "collapse")
     if node.role in ("listitem", "treeitem", "row") and in_shell_view(node):
-        if do in ("select", "expand", "collapse"):
+        if unfolds:
             return "", "selecting or unfolding an item"
         return ("", "a folder opens in the same window") if folder_item else (
             "open", f"{name!r} is a file (or not known to be a folder): opening it starts its program")
-    if program == "explorer.exe" and re.fullmatch(r"rename|重命名", name, re.I):
-        return "", "it only opens the name for editing; Enter or the new name is what asks"
-    if in_settings(node, title) and (node.role in ("checkbox", "radio", "combobox", "slider", "listitem")
-                                     or CONFIRM.search(name) or FILE_WORDS.search(name)):
+    worded = bool(CONFIRM.search(name))
+    settings = in_settings(node, title)
+    if settings and (node.role in ("checkbox", "radio", "combobox", "slider", "listitem") or worded
+                     or FILE_WORDS.search(name)):
         return "setting", f"{name!r} in the program's settings ({title[:60]!r})"
     if (program == "explorer.exe" or in_shell_view(node)) and web.DELETE_WORDS.search(name) and not (
             FOR_GOOD.search(name) or re.search(r"recycle bin|回收站", name, re.I)):
         return "recycle", f"{name!r} in File Explorer moves the selected files to the Recycle Bin"
-    if not main and REPLACE_IN_TEXT.fullmatch(name) and FIND_FIELD.search(dialog_text) and _common_dialog(node.top):
-        return "", "it replaces words inside the document, from the find and replace dialog"
-    if node.role == "menuitem" and OPENS_REPLACE.fullmatch(name) and not in_shell_view(node):
-        return "", "it opens the find and replace dialog"
     named = by_name(name)
     if named:
         return named
-    if not main and CONFIRM.search(name):
+    # A button no word above names that confirms by its control id: in the settings as a worded one; in a dialog
+    # it takes a costly kind from the dialog's words, and what else it confirms is the reviewer's reading of them.
+    by_id = not worded and _dialog_button(node, CONFIRM_IDS)
+    if by_id and settings:
+        return "setting", f"{name!r} confirms in the program's settings ({title[:60]!r})"
+    if not main and (worded or by_id):
         said = by_name(dialog_text) if dialog_text else None
-        if said:
+        if said and (worded or costly(said[0])):
             return said[0], f"{name!r} confirms a dialog that says: {dialog_text[:120]!r}"
-        if re.search(r"replace|overwrite|already exists|替换|覆盖|已存在", dialog_text, re.I):
+        if worded and re.search(r"replace|overwrite|already exists|替换|覆盖|已存在", dialog_text, re.I):
             return "file", f"{name!r} confirms replacing a file"
     if node.role in ("menuitem", "button") and OPEN_WORDS.fullmatch(name.strip()) and in_shell_view(node):
         return "open", f"{name!r} opens the selected file in its program"
-    bare = re.sub(r"\s*\(&?\w\)|&", "", name).strip()
-    opens = bare.endswith(("...", "…"))
-    if do in ("invoke", "click") and not opens:
-        if typed and node.role == "button" and not NO_EFFECT.search(bare):
-            return "submit", f"{name!r} in a window where this task typed into a field: it may send what was typed"
-        if (node.role == "menuitem" and "expand" not in (node.patterns or []) and not in_shell_view(node)
-                and bare and not MENU_EDIT.fullmatch(bare)):
-            return "press", f"{name!r} is a command of the program's own menu whose name does not say what it does"
-    return "", "reading or moving about"
+    # A click in a field puts the caret there. One on a document lands on whatever it shows at that point (a page's
+    # own button), so it is a press.
+    if unfolds or node.role == "textbox" or (node.role == "menuitem" and "expand" in (node.patterns or [])):
+        return "", "selecting, unfolding, or putting the caret in a field"
+    if typed and node.role == "button":
+        return "submit", f"{name!r} in a window where this task typed into a field: it may send what was typed"
+    if not main and _dialog_button(node, CANCEL_IDS):
+        return "", "the dialog's Cancel, by its control id: it closes the dialog"
+    return "press", f"pressing {name!r} may change or send something: its structure does not show what it does"
 
 
 def key(keys: str, focused, title: str, main: bool, dialog_text: str) -> tuple[str, str]:
@@ -194,8 +200,6 @@ def key(keys: str, focused, title: str, main: bool, dialog_text: str) -> tuple[s
         if role == "document" or (role == "textbox" and focused.hwnd and _multiline(focused.hwnd)):
             return "", "a new line in a document"
         if role == "textbox" and k == "enter":
-            if SEARCH.search(name) or SEARCH.search(getattr(focused, "auto", "")):
-                return "", "Enter in a search box"
             return "submit", f"Enter in {name or 'a field'!r} submits or sends what it holds"
     if not main and k == "enter" and CONFIRM.search(dialog_text[:40]):
         said = by_name(dialog_text)
@@ -225,6 +229,29 @@ def set_text(node, text: str, title: str) -> tuple[str, str]:
 def address_ok(text: str) -> bool:
     """File Explorer's address bar runs what is typed into it: only an existing folder may go there."""
     return os.path.isdir(os.path.expandvars(text.strip().strip('"')))
+
+
+def reviewed_as(kind: str) -> str:
+    """The kind an act goes to the reviewer as. A press nothing here reads may send something out of the window:
+    it is judged as an outward act, and so held as one once the turn read material and the person's words do not
+    name the window (crossing.held)."""
+    return "outward" if kind == "press" else kind
+
+
+def read_onto(card: dict, verdict) -> str:
+    """The reviewer's reading of an act put onto its card as a page's card takes it (web/opoutside.costly_read):
+    what the act does; a cost it read makes the card that cost's, asked every time and reached by no earlier yes
+    (cardwait.reaches); a reviewer that gave no full reading leaves the card unread. `verdict` is None when
+    nobody reviewed it. The card's kind then."""
+    if verdict is not None:
+        costly_read(card, {"does": verdict.does, "costly": verdict.costly, "unread": verdict.unread})
+    return card["kind"]
+
+
+def _dialog_button(node, ids: frozenset) -> bool:
+    """A button of a Win32 dialog (window class #32770) whose control id is one of `ids`: a control with a window
+    of its own, as an element drawn inside one (a page the dialog shows) takes any id its author gives it."""
+    return node.role == "button" and bool(node.hwnd) and node.auto in ids and _common_dialog(node.top)
 
 
 def _common_dialog(hwnd: int) -> bool:

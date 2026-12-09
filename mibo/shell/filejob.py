@@ -88,8 +88,14 @@ def _text_change(op: str, path: str, args: dict) -> tuple[dict, list[str], list[
                                str(args.get("new_string") or ""), bool(args.get("replace_all")))
         if after == before:
             raise ValueError("old_string and new_string are the same: nothing would change.")
-    job = {"op": "write", "kind": op, "path": path, "folder": os.path.dirname(path),
-           "bytes": files.encode(after, files.written_as(path, after, encoding)), "before": data}
+    written = files.written_as(path, after, encoding)
+    try:
+        made = files.encode(after, written)
+    except UnicodeEncodeError as e:
+        raise ValueError(f"The new text holds {after[e.start:e.end]!r}, which {os.path.basename(path)}'s encoding "
+                         f"({written}) does not hold, so nothing was written: its encoding is never changed this "
+                         "way. Leave that character out, or ask them whether to convert the file to UTF-8.") from e
+    job = {"op": "write", "kind": op, "path": path, "folder": os.path.dirname(path), "bytes": made, "before": data}
     return job, before.splitlines(), after.splitlines()
 
 
@@ -286,7 +292,10 @@ def perform(job: dict, grants: Grants, home) -> str:
         if filmed:
             job["pictures"] = filmed[1]
             return filmed[0]
-        return files.read(job["path"], job["offset"], job["limit"])
+        out, pictures, job["span"] = files.taken(job["path"], job["offset"], job["limit"])
+        if pictures:
+            job["pictures"] = pictures
+        return out
     if op == "list":
         return files.listing(job["path"], grants.places, job["pattern"], job["recursive"], job["sort"])
     if op == "search":

@@ -47,10 +47,10 @@ SENSITIVE_WINDOW = re.compile(
     r"outlook|thunderbird|foxmail|mailbird|\bmail\b|gmail|e-?mail|inbox|邮件|邮箱|收件箱", re.I)
 
 
-def sensitive_window(*names: str) -> bool:
+def sensitive_window(*names: str, password: bool = False) -> bool:
     """A window of a password manager, a bank or payment program, or a mail client, by its program's or title's
-    words."""
-    return any(SENSITIVE_WINDOW.search(str(name or "")) for name in names)
+    words; in any language, one holding a password field (UI Automation IsPassword)."""
+    return password or any(SENSITIVE_WINDOW.search(str(name or "")) for name in names)
 
 
 def decide(mode: str, kind: str, area: str = "browser") -> str:

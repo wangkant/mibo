@@ -247,3 +247,13 @@ def test_a_second_press_replaces_the_first(page, openrouter) -> None:
 
 def test_a_tab_in_a_language_the_page_has_not_is_told_in_english() -> None:
     assert '<html lang="en">' in signin.page("xx", "")
+
+
+def test_a_return_with_no_attempt_is_told_in_the_interface_s_language(page) -> None:
+    settingsfile.write(page["workspace"].home, {"UI_LANG": "ja"})
+    client = page["client"]
+    back = _back(client, {"code": "c", "state": "s"})
+    assert back.status_code == 400 and '<html lang="ja">' in back.text
+    refused = client.get(signin.CALLBACK_PATH, params={"code": "c", "state": "s"},
+                         headers={"host": f"localhost:{PORT}", "x-forwarded-host": "evil.example"})
+    assert refused.status_code == 403 and '<html lang="ja">' in refused.text

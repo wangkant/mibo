@@ -1,6 +1,6 @@
 """The sentence under a find kept for the person: the catalog's says the one fact it was kept on, in their
 language, and the character's own is used only where it carries that fact's word, names nothing else on record
-of them and speaks of no day; any other answer, and a home with no model, leaves the catalog's. The call is made
+of them; any other answer, and a home with no model, leaves the catalog's. The call is made
 once when they look (a find asked for, the pet's mark pressed) and counted as "say". Which entry on record a find
 is about is the model's reading, which a stand-in gives here (harness.reader)."""
 from __future__ import annotations
@@ -174,8 +174,6 @@ def test_the_characters_sentence_is_used_only_where_it_says_the_fact_and_nothing
         {"id": before[PORK]["id"], "line": "A slow braise worth an evening."},
         # With a like of theirs that this find has nothing of.
         {"id": before[STARTER]["id"], "line": "For your sourdough starter, and you love food too."},
-        # With a day nobody gave it.
-        {"id": before[ZARNAK]["id"], "line": "You brought up a zarnak yesterday: here it is explained."},
         {"id": "0123456789abcdef", "line": "A zarnak for someone else."}]})))
     assert look(served) == {before[KEYS]["id"]: true}
     system, user = (m["content"] for m in served.model.asked()[0]["body"]["messages"])
@@ -242,7 +240,7 @@ def test_a_word_of_two_parts_counts_where_the_sentence_writes_it_as_one():
     row = {"id": "a", "word": "机械键盘 轴体", "own": "五款热门轴体横向对比 机械键盘 轴体"}
     line = "你让我查的机械键盘轴体，这篇把五款放在一起比了。"  # copy: voice
     answer = json.dumps({"lines": [{"id": "a", "line": line}]}, ensure_ascii=False)
-    assert recommend.checked(answer, [row], "zh", [], NOW) == {"a": line}
+    assert recommend.checked(answer, [row], "zh", []) == {"a": line}
 
 
 @pytest.mark.parametrize("page", [""], indirect=True)

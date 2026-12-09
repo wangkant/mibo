@@ -82,8 +82,9 @@ def test_an_edit_and_a_write_over_a_document_that_is_there_are_never_held_back(t
     path.write_bytes(office.make(".docx", REPORT))
     edit = call("edit_file", path=path.name, old_string="Every target", new_string="Most targets", folder=str(folder))
     write = call("write_file", path=path.name, content=REPORT.replace("met", "passed"), folder=str(folder))
-    done = turn("Change the report", edit, write, say("Changed."))
-    edited, written = _results(done)
+    read = call("read_file", path=path.name, folder=str(folder))
+    done = turn("Change the report", read, edit, write, say("Changed."))
+    edited, written = _results(done)[1:]
     assert edited.startswith("edit_file (working folder") and written.startswith("write_file (working folder")
     assert "Not written" not in edited + written and _skill_steps(done) == []
 

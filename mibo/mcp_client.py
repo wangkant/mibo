@@ -1,7 +1,6 @@
 """One connection to an MCP server, on the official Python SDK (`mcp`).
 
-The SDK speaks the protocol: stdio (a child process, in a Windows job object or
-its own process group, no console window) and Streamable HTTP, the handshake of
+The SDK speaks the protocol: stdio and Streamable HTTP, the handshake of
 every protocol version, paging, and the server's own requests: elicitation (a
 form for the person to fill, or a page for them to open) goes to the caller's
 `elicit`, which shows it on the card; sampling and roots (both deprecated in MCP
@@ -9,6 +8,14 @@ form for the person to fill, or a page for them to open) goes to the caller's
 cleaned environment, its folder and its stderr kept for the person, one task
 that holds the session open until it is closed or the server goes away, and
 failures named by a short code the page turns into words.
+
+On Windows a local program is not started by the SDK but under the limits the
+app's own commands run under (shell/confine.py: a restricted token that the
+app's home, the guarded secrets and the places that run code later refuse, a
+job object, the app's own desktop, no console window), as MCP security best
+practices ask: "Execute MCP server commands in a sandboxed environment with
+minimal default privileges". `held_client` gives the SDK's session the streams
+its own stdio_client would. Elsewhere the SDK starts it (its own process group).
 
 Everything a server sends is third-party material: text is passed on, pictures
 shrunk for a model that takes them, structured content that fails the tool's
@@ -23,14 +30,19 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import concurrent.futures
 import contextlib
 import functools
 import io
 import json
 import logging
 import os
+import queue
 import re
 import shutil
+import subprocess
+import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -40,12 +52,16 @@ from . import __version__, secretstore
 
 logger = logging.getLogger("agent.tools")
 
-#: Pages of tools/list read from one server.
+#: Pages of tools/list read from one server. [own choice]
 MAX_LIST_PAGES = 20
-#: Characters of a server's stderr kept to explain why it stopped.
+#: Characters of a server's stderr kept to explain why it stopped. [own choice]
 STDERR_TAIL = 1500
-#: Characters of a server's `instructions` kept.
+#: Characters of a server's `instructions` kept. [own choice]
 INSTRUCTIONS_CHARS = 600
+#: Seconds a local program has to exit once its stdin is closed, and again once its job is ended: the SDK's own
+#: PROCESS_TERMINATION_TIMEOUT (mcp 2.3.0 client/stdio.py), after MCP lifecycle's shutdown of a stdio server (close
+#: its input stream, wait for it to exit, then end it).
+STOP_S = 2.0
 #: Pictures of one result passed on, the long side they are shrunk to, and the largest one read.
 PICTURES = 3
 PICTURE_SIDE = 1280
@@ -74,7 +90,8 @@ _SECRET_NAME = re.compile(r"(_KEY|_TOKEN|_SECRET)$|PASSWORD|PASSWD|SECRET|_AUTH|
 
 class McpError(Exception):
     """A failure the page names: `code` is one of not_found, exited, refused,
-    timeout, oauth, http, protocol, closed."""
+    timeout, oauth, http, protocol, closed, unconfined (Windows' limits for a
+    local program could not be set up, so it was not started)."""
 
     def __init__(self, code: str, detail: str = "") -> None:
         super().__init__(f"{code}: {detail}" if detail else code)
@@ -250,6 +267,119 @@ async def _watched(transport, closed: asyncio.Event):
         yield _ReadWatch(read, closed), write
 
 
+async def _exits(process, seconds: float) -> bool:
+    """Whether a started program ended within `seconds`, looked at as often as the SDK looks (its
+    _EXIT_POLL_INTERVAL)."""
+    deadline = time.monotonic() + seconds
+    while process.poll() is None:
+        if time.monotonic() >= deadline:
+            return False
+        await asyncio.sleep(0.01)
+    return True
+
+
+def _unclaimed(started: asyncio.Future) -> None:
+    """A program whose start finished after its caller was cancelled: ended at once."""
+    if not started.cancelled() and started.exception() is None:
+        _, job = started.result()
+        job.end()
+        job.close()
+
+
+@contextlib.asynccontextmanager
+async def held_client(line: str, cwd: str, env: dict, errlog):
+    """A local program started under Windows' own limits (shell/confine.py), its stderr going to `errlog`, with the
+    two streams the SDK's stdio_client gives a session: each line of its stdout a message (one that is not is handed
+    on as the error it is), each of the session's messages a line on its stdin. The pipes are read and written in
+    threads of this program's own: a read of a pipe cannot be cancelled, and a program that stops reading would
+    hold one of the loop's shared threads for good. It ends as the SDK ends a server: no more traffic, its stdin
+    closed, STOP_S to exit by itself, then its whole job. McpError "unconfined" when the limits cannot be set up."""
+    import anyio
+    import mcp_types as types
+    from mcp.shared.message import SessionMessage
+
+    from .shell import confine
+
+    loop = asyncio.get_running_loop()
+    starting = loop.run_in_executor(None, functools.partial(confine.start, line, cwd, env, "change", server=True,
+                                                            errors=errlog.fileno()))
+    try:
+        process, job = await asyncio.shield(starting)
+    except asyncio.CancelledError:
+        starting.add_done_callback(_unclaimed)
+        raise
+    except confine.Unconfined as e:
+        raise McpError("unconfined", str(e)) from None
+    to_session, read_stream = anyio.create_memory_object_stream(0)
+    write_stream, from_session = anyio.create_memory_object_stream(0)
+    outbox: queue.SimpleQueue = queue.SimpleQueue()
+
+    async def deliver(text: str) -> None:
+        try:
+            message = SessionMessage(types.jsonrpc_message_adapter.validate_json(text, by_name=False))
+        except ValueError as e:
+            message = e
+        await to_session.send(message)
+
+    def hang_up() -> None:
+        # The session sees the connection end; nothing to tell once the loop itself has closed.
+        with contextlib.suppress(RuntimeError):
+            loop.call_soon_threadsafe(to_session.close)
+
+    def read() -> None:
+        listening = True
+        with contextlib.suppress(OSError, ValueError):
+            for raw in process.stdout:
+                # Past the session's end the rest is read and dropped, so the program never waits on a full pipe.
+                if listening:
+                    handing = deliver(raw.decode("utf-8", "replace"))
+                    try:
+                        asyncio.run_coroutine_threadsafe(handing, loop).result()
+                    except (anyio.ClosedResourceError, anyio.BrokenResourceError, concurrent.futures.CancelledError,
+                            RuntimeError):
+                        handing.close()
+                        listening = False
+        hang_up()
+        process.stdout.close()
+
+    def write() -> None:
+        with contextlib.suppress(OSError, ValueError):
+            while (data := outbox.get()) is not None:
+                process.stdin.write(data)
+                process.stdin.flush()
+        # A program that takes no more input is hung up on, where a call to it would wait for good.
+        hang_up()
+        with contextlib.suppress(OSError, ValueError):
+            process.stdin.close()
+
+    async def forward() -> None:
+        try:
+            async with from_session:
+                async for message in from_session:
+                    outbox.put((message.message.model_dump_json(by_alias=True, exclude_unset=True) + "\n").encode())
+        finally:
+            # After the last message: the writer closes the program's stdin.
+            outbox.put(None)
+
+    for work in (read, write):
+        threading.Thread(target=work, name=f"mcp-{work.__name__}-{process.pid}", daemon=True).start()
+    async with anyio.create_task_group() as tasks:
+        tasks.start_soon(forward)
+        try:
+            yield read_stream, write_stream
+        finally:
+            # Finished even when the caller is cancelled, or the program would be left running.
+            with anyio.CancelScope(shield=True):
+                read_stream.close()
+                write_stream.close()
+                if not await _exits(process, STOP_S):
+                    job.end()
+                    await _exits(process, STOP_S)
+                # Closing the job ends what the program started and left behind.
+                job.close()
+            tasks.cancel_scope.cancel()
+
+
 def _flat(error: BaseException) -> BaseException:
     """The first real failure inside an exception group (anyio's task groups raise them)."""
     while getattr(error, "exceptions", None):
@@ -303,6 +433,13 @@ class Connection:
             async with stdio_client(params, errlog=errlog) as streams:
                 yield streams
 
+    @contextlib.asynccontextmanager
+    async def _held(self, line: str, cwd: str, env: dict):
+        """The same for a program under Windows' limits (held_client)."""
+        with open(self.stderr_path, "wb") as errlog:
+            async with held_client(line, cwd, env, errlog) as streams:
+                yield streams
+
     def _transport(self, stack: contextlib.AsyncExitStack):
         from mcp.client.stdio import StdioServerParameters
         from mcp.client.streamable_http import streamable_http_client
@@ -318,6 +455,8 @@ class Connection:
             args = list(self.spec.get("args") or [])
             if os.name == "nt" and Path(program).suffix.lower() in (".cmd", ".bat"):
                 program, args, env = batch_launch(program, args, env)
+            if sys.platform == "win32":
+                return self._held(subprocess.list2cmdline([program, *map(str, args)]), cwd, env)
             params = StdioServerParameters(command=program, args=args, env=env, cwd=cwd,
                                            encoding_error_handler="replace")
             return self._stdio(params)
@@ -455,7 +594,8 @@ class Connection:
         return tools[:limit]
 
     async def call_tool(self, name: str, arguments: dict, timeout: float) -> ToolResult:
-        """One call, given `timeout` seconds besides the time the person spends on what the server asks them."""
+        """One call, given `timeout` seconds besides the time the person spends on what the server asks them.
+        McpError "closed" when the connection ended before the answer, whatever ended it: the tool may have run."""
         self.waited, self.off_schema = 0.0, False
         call = asyncio.ensure_future(self._client().call_tool(name, arguments))
         began = time.monotonic()
@@ -473,7 +613,8 @@ class Connection:
             if isinstance(_flat(e), MCPError) and not self.closed.is_set():
                 # The server answered the call with an error of its own: the call failed, not the server.
                 return ToolResult(str(_flat(e))[:1000], True)
-            raise self.failure(e) from None
+            failure = self.failure(e)
+            raise (McpError("closed", failure.detail) if self.closed.is_set() else failure) from None
         finally:
             call.cancel()
         # Pictures are shrunk off the loop.

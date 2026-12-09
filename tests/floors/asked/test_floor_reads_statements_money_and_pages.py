@@ -1,8 +1,10 @@
 """The floor's second look (mibo/mcp_floor.py, mibo/review.py, mibo/web/gate.py). A statement that deletes is a
 floor in a field that holds statements or questions alike (a database's `query`), while the words of a search are
 not; money is a payment only with whom it goes to; a call too large to read whole is asked about; a token that
-pages through a list or names a coin is not a secret, a credential is; and the words only a tool's name says (sell,
-deposit, rm, an email changed, a queue cleared) do not card a page's menu, a price in ringgit or a program's name.
+pages through a list or names a coin is not a secret, a credential is, said in any of the ten chat languages too
+(mibo/data/dlp.json), and a tool described with a secret's word in any of them is the account's; and the words only
+a tool's name says (sell, deposit, rm, an email changed, a queue cleared) do not card a page's menu, a price in
+ringgit or a program's name.
 (2026-11-21: a review ran each of these against the rebuilt floor and found them wrong.)"""
 from __future__ import annotations
 
@@ -77,6 +79,28 @@ def test_a_token_that_pages_or_names_a_coin_is_not_a_secret(plain):
     {"refresh_token": "abcdEFGH12345678xyzQ"}, {"password": "hunter2"}])
 def test_a_credential_under_a_token_a_pin_or_a_password_field_is_a_secret(secret):
     assert review.carries_secret(json.dumps(secret))
+
+
+@pytest.mark.parametrize("secret", [
+    {"message": "le mot de passe est Soleil-2024"}, {"text": "パスワードは Qx7mibo2291 です"},
+    {"note": "код подтверждения 482913"}, {"body": "la contraseña es Sol-2024-Mar"},
+    {"text": "비밀번호는 Qx7mibo2291"}, {"text": "das Passwort lautet Sonne-2024"}, {"text": "a senha é Sol-2024-Mar"},
+    {"text": "信箱密碼是 Qx7mibo2291"}, {"text": "卡号 4111111111111111"}, {"pin": 4321}, {"text": "my PIN is 4321"}])
+def test_a_credential_said_in_any_chat_language_under_a_plain_field_is_a_secret(secret):
+    assert review.carries_secret(json.dumps(secret, ensure_ascii=False))
+
+
+@pytest.mark.parametrize("description", [
+    "Resets the passphrase of a user", "Sends a verification code", "重设用户的密码", "重設使用者的密碼",
+    "パスワードを再設定します", "비밀번호를 재설정합니다", "Restablece la contraseña", "Réinitialise le mot de passe",
+    "Setzt das Kennwort zurück", "Redefine a senha", "Сбрасывает пароль", "APIキーを作成します"])
+def test_a_tool_described_with_a_secrets_word_in_any_chat_language_is_the_accounts(description):
+    assert mcp_floor.hard(tool("apply", description)) == "account"
+
+
+@pytest.mark.parametrize("description", ["Desenha um gráfico", "计算文件的校验码", "암호화 알고리즘을 고릅니다", "Prints pwd"])
+def test_a_word_that_also_names_something_else_does_not_make_a_tool_the_accounts(description):
+    assert mcp_floor.hard(tool("apply", description)) == ""
 
 
 def page(name: str) -> str:

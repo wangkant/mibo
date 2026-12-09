@@ -123,7 +123,9 @@ class PageChat:
             if isinstance(m.get("text"), str):
                 m["text"] = masked(m["text"])
             for step in m.get("trace") or []:
-                step.update((key, masked(step[key])) for key in ("what", "out") if isinstance(step.get(key), str))
+                step.update((key, masked(step[key])) for key in ("what", "out", "task") if isinstance(step.get(key), str))
+                if isinstance(step.get("program"), list):
+                    step["program"] = [masked(str(p)) for p in step["program"]]
             for entry in m.get("activity") or []:
                 entry["line"] = masked(entry["line"])
 

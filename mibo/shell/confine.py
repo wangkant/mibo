@@ -30,6 +30,13 @@ lookups find none of the person's windows, what it shows is never seen, and its 
 legacy Windows sandboxes do the same (learn.chatgpt.com/docs/windows/windows-sandbox: "By default, both legacy
 sandbox modes also use a private desktop for stronger UI isolation"). A program opened for the person stays on theirs.
 
+A local connector program (an MCP server the person added, mcp_client.py) is started as a change not read as using
+the network, so on the app's desktop, and lives until its connection ends: MCP security best practices ask a client
+to "Execute MCP server commands in a sandboxed environment with minimal default privileges". Its token also carries
+SERVER_SID, which only the home's folders lent to such programs allow (`lend`). It carries OFFLINE_SID so that
+network tools' sign-ins stay closed to it; the network itself stays open to it unless the optional hardening is on,
+which blocks every token that carries that SID. [own choice]
+
 What WMI starts for a command outside its job keeps the command's token and is ended (`strays`). Not held here, as
 measured on Windows 11 without administrator rights: the network (a job's rate control only slows it; the optional
 hardening, netguard.py, blocks it), reads and writes elsewhere in the person's profile that no guard covers, a
@@ -65,6 +72,9 @@ COMMANDS_SID = "S-1-9-1-2405443489-874036122-4286035555-1823921565"
 # a filter of Windows' own network stack blocks (netguard.py).
 GUARD_SID = "S-1-9-1-929109962-2780505523-494882048-4200935409"
 OFFLINE_SID = "S-1-9-1-2648098937-1802418873-3666617143-1379462614"
+# Carried by a local connector program's token alone, so that a folder of the home lent to such programs (`lend`)
+# opens to them and to no command.
+SERVER_SID = "S-1-9-1-1076829004-630812972-2398142374-3289338460"
 # This copy of the app's own, carried by every command it starts, so that `strays` tells its commands from another
 # copy's; no entry names it, so it grants nothing. [own choice]
 COPY_SID = "S-1-9-1-" + "-".join(str(secrets.randbits(32)) for _ in range(4))
@@ -112,10 +122,13 @@ WAIT_OBJECT_0, INFINITE = 0, 0xFFFFFFFF
 # Access control.
 SE_FILE_OBJECT = 1
 DACL_SECURITY_INFORMATION, LABEL_SECURITY_INFORMATION = 0x4, 0x10
+PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000
 GRANT_ACCESS, DENY_ACCESS = 1, 3
 SUB_CONTAINERS_AND_OBJECTS_INHERIT = 0x3
 TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN = 0, 0
 FILE_ALL_ACCESS, FILE_READ_EXECUTE = 0x1F01FF, 0x1200A9
+# Read, write, run and delete: every file right but changing who may (FILE_GENERIC_READ, _WRITE, _EXECUTE and DELETE).
+FILE_MODIFY = 0x1301BF
 SDDL_REVISION_1 = 1
 
 
@@ -205,6 +218,9 @@ def _api():
               "SetEntriesInAclW": ([DWORD, p, p, ctypes.POINTER(p)], d),
               "GetAclInformation": ([p, p, d, ctypes.c_int], b), "GetAce": ([p, d, ctypes.POINTER(p)], b),
               "ConvertStringSecurityDescriptorToSecurityDescriptorW": ([LPWSTR, d, ctypes.POINTER(p), p], b),
+              "ConvertSecurityDescriptorToStringSecurityDescriptorW": ([p, d, d, ctypes.POINTER(LPWSTR),
+                                                                        ctypes.POINTER(d)], b),
+              "GetSecurityDescriptorDacl": ([p, ctypes.POINTER(b), ctypes.POINTER(p), ctypes.POINTER(b)], b),
               "GetSecurityDescriptorSacl": ([p, ctypes.POINTER(b), ctypes.POINTER(p), ctypes.POINTER(b)], b)},
     }
     for dll, funcs in sigs.items():
@@ -274,18 +290,19 @@ def _token_info(token, cls: int) -> ctypes.Array:
     return buf
 
 
-def sids(tier: str, online: bool) -> list[str]:
+def sids(tier: str, online: bool, server: bool = False) -> list[str]:
     """The app's SIDs a command's token carries: COMMANDS_SID always (the app's own places); GUARD_SID unless it runs
     a program (secrets and the places that make code run later; a program opened or installed for the person may need
     its browser profile, its credentials or a startup entry); OFFLINE_SID when it is neither a program's run nor read
     as using the network (network tools' credentials, and the network itself with the hardening on), and always in
-    the scratch tier."""
+    the scratch tier; SERVER_SID for a local connector program (`server`), besides its tier's."""
     if tier == "program":
         return [COMMANDS_SID]
-    return [COMMANDS_SID, GUARD_SID] + ([] if online and tier != "scratch" else [OFFLINE_SID])
+    return ([COMMANDS_SID, GUARD_SID] + ([] if online and tier != "scratch" else [OFFLINE_SID])
+            + ([SERVER_SID] if server else []))
 
 
-def _token(tier: str, online: bool = False):
+def _token(tier: str, online: bool = False, server: bool = False):
     """The restricted token a command of `tier` runs under (its handle, to close)."""
     k32, adv = _api()
     own = ctypes.c_void_p()
@@ -301,7 +318,7 @@ def _token(tier: str, online: bool = False):
         restricting = [SID_AND_ATTRIBUTES.from_buffer(user_buf).Sid]
         restricting += [g.Sid for g in groups if g.Attributes & SE_GROUP_ENABLED
                         and not g.Attributes & (SE_GROUP_USE_FOR_DENY_ONLY | SE_GROUP_INTEGRITY)]
-        ours = [_Sid(s) for s in (*sids(tier, online), COPY_SID)]
+        ours = [_Sid(s) for s in (*sids(tier, online, server), COPY_SID)]
         made = [_Sid(ADMINISTRATORS), _Sid(LOCAL_ADMIN)]
         restricting += [s.value for s in ours]
         deny = (SID_AND_ATTRIBUTES * 2)(*(SID_AND_ATTRIBUTES(s.value, 0) for s in made))
@@ -504,10 +521,13 @@ def _environment_block(env: dict) -> ctypes.Array:
     return ctypes.create_unicode_buffer(text, len(text))
 
 
-def start(command_line: str, cwd: str, env: dict, tier: str, online: bool = False) -> tuple[Process, Job]:
+def start(command_line: str, cwd: str, env: dict, tier: str, online: bool = False, *, server: bool = False,
+          errors: int | None = None) -> tuple[Process, Job]:
     """Starts `command_line` under the token of `tier` (and `online`: read as using the network, see `sids`), in a
     job of its own before it runs a single instruction, on the app's desktop unless it runs a program (`desktop`),
-    with pipes for its standard streams and no other handle of this app's. Unconfined when any of it fails."""
+    with pipes for its standard streams and no other handle of this app's. `server`: a local connector program, whose
+    token carries SERVER_SID as well; `errors`: an open file's descriptor its standard error goes to in place of a
+    pipe. Unconfined when any of it fails."""
     if tier not in TIERS:
         raise Unconfined(0, f"no such tier: {tier}")
     k32, _ = _api()
@@ -524,9 +544,10 @@ def start(command_line: str, cwd: str, env: dict, tier: str, online: bool = Fals
     except Unconfined:
         shutil.rmtree(temp, ignore_errors=True)
         raise
-    fds = [*os.pipe(), *os.pipe(), *os.pipe()]
+    # A copy of `errors` is what the child inherits, closed here with the pipes' far ends once it has started.
+    fds = [*os.pipe(), *os.pipe(), *(os.pipe() if errors is None else (None, os.dup(errors)))]
     theirs = [fds[0], fds[3], fds[5]]
-    ours = [fds[1], fds[2], fds[4]]
+    ours = [fd for fd in (fds[1], fds[2], fds[4]) if fd is not None]
     token = attributes = None
     info = PROCESS_INFORMATION()
     try:
@@ -548,7 +569,7 @@ def start(command_line: str, cwd: str, env: dict, tier: str, online: bool = Fals
         # manager on a push) opens a window they must see, as guards.py keeps its credentials reachable. [own choice]
         if tier in DESKTOP_TIERS and not (online and tier == "change"):
             startup.StartupInfo.lpDesktop = desktop()
-        token = _token(tier, online)
+        token = _token(tier, online, server=True) if server else _token(tier, online)
         line = ctypes.create_unicode_buffer(command_line)
         # Made and put in its job under the lock `strays` holds, which would end it in between.
         with _JOBS_LOCK:
@@ -582,7 +603,7 @@ def start(command_line: str, cwd: str, env: dict, tier: str, online: bool = Fals
         for fd in theirs:
             os.close(fd)
     process = Process(info.hProcess, info.dwProcessId, os.fdopen(ours[0], "wb"), os.fdopen(ours[1], "rb"),
-                      os.fdopen(ours[2], "rb"), temp)
+                      os.fdopen(ours[2], "rb") if errors is None else None, temp)
     return process, job
 
 
@@ -613,6 +634,52 @@ def _entry(path: str, sid: str, mode: int, rights: int) -> None:
     finally:
         k32.LocalFree(merged)
         k32.LocalFree(descriptor)
+
+
+def _list_text(descriptor) -> str:
+    """A descriptor's entry list as SDDL writes it, less the marks of how Windows carried it down."""
+    k32, adv = _api()
+    text = LPWSTR()
+    _ok(adv.ConvertSecurityDescriptorToStringSecurityDescriptorW(
+        descriptor, SDDL_REVISION_1, DACL_SECURITY_INFORMATION, ctypes.byref(text), None),
+        "ConvertSecurityDescriptorToStringSecurityDescriptor")
+    try:
+        flags, _, entries = text.value.partition("(")
+        return "D:" + ("P" if "P" in flags[2:] else "") + "(" + entries
+    finally:
+        k32.LocalFree(ctypes.cast(text, ctypes.c_void_p))
+
+
+def lend(path: str, rights: int) -> None:
+    """Opens a folder of the home, and everything in it, to local connector programs (SERVER_SID) for `rights`, and
+    to no command. The folder gets a list of its own, not inherited from the home, which Windows reads in order: the
+    programs' entry; the home's own refusal of every command (COMMANDS_SID, which a connector program's token carries
+    too, so it gets `rights` and nothing more; guards.py knows that entry for its own and leaves the list as it is);
+    then the person, SYSTEM and Administrators in full, as a profile's folder has. Written only when it is not the
+    list there (never lent, or a guard placed anew since); Windows carries it down to what the folder holds now, and
+    what is made there later inherits it."""
+    k32, adv = _api()
+    wanted, now, dacl = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
+    _ok(adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        f"D:P(A;OICI;{rights:#x};;;{SERVER_SID})(D;OICI;FA;;;{COMMANDS_SID})(A;OICI;FA;;;{_own_sid()})"
+        "(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", SDDL_REVISION_1, ctypes.byref(wanted), None),
+        "ConvertStringSecurityDescriptorToSecurityDescriptor")
+    try:
+        _done(adv.GetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, None, None, None, None,
+                                        ctypes.byref(now)), "GetNamedSecurityInfo")
+        try:
+            if _list_text(now) == _list_text(wanted):
+                return
+        finally:
+            k32.LocalFree(now)
+        present, defaulted = BOOL(), BOOL()
+        _ok(adv.GetSecurityDescriptorDacl(wanted, ctypes.byref(present), ctypes.byref(dacl), ctypes.byref(defaulted)),
+            "GetSecurityDescriptorDacl")
+        _done(adv.SetNamedSecurityInfoW(path, SE_FILE_OBJECT,
+                                        DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, None, None,
+                                        dacl, None), "SetNamedSecurityInfo")
+    finally:
+        k32.LocalFree(wanted)
 
 
 # A mandatory label: low, no write up, inherited by files and folders.

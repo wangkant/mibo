@@ -27,12 +27,26 @@ TASK = {"tool": "desk", "out": "Typed “hi”", "status": "done"}
 
 
 @pytest.mark.parametrize(("lang", "step", "line"), [
-    ("zh", {**COMMAND, "what": "写入「a.txt」"}, "已写入「a.txt」"),
+    ("zh", {**COMMAND, "what": "写入「a.txt」"}, "写入「a.txt」"),
+    ("zh-TW", {**COMMAND, "what": "寫入「a.txt」"}, "寫入「a.txt」"),
     ("en", {**COMMAND, "what": "Wrote “a.txt”"}, "Wrote “a.txt”"),
+    ("de", {**COMMAND, "what": "„a.txt“ geschrieben"}, "„a.txt“ geschrieben"),
     ("de", {**COMMAND, "what": ""}, "Einen Befehl ausgeführt"),
-    ("zh", {**TASK, "what": "当前窗口：type hi"}, "已在当前窗口中完成操作"),
-    # The window in front, which the app has no words for in German (desk/tool.py).
+    # A program step with its fields (desk/tool.py), its names joined the language's way.
+    ("de", {**TASK, "what": "Rechner: type hi", "program": ["Rechner"], "task": "type hi"}, "In Rechner abgeschlossen"),
+    ("en", {**TASK, "what": "Excel, Word: copy", "program": ["Excel", "Word"], "task": "copy"},
+     "Finished in Excel and Word"),
+    ("ja", {**TASK, "what": "最前面のウィンドウ：type hi", "program": [], "task": "type hi"},
+     "プログラムで作業しました"),
+    # Kept by 0.4.x: "program: task", the window in front as the app wrote it then.
+    ("zh", {**TASK, "what": "计算器：type hi"}, "已在计算器中完成操作"),
+    ("zh", {**TASK, "what": "当前窗口：type hi"}, "操作程序"),
     ("de", {**TASK, "what": ": type hi"}, "In einem Programm gearbeitet"),
+    # The first two parts as one sentence, a later part in lower case, more said by the language's own word.
+    ("de", [{"tool": "search", "what": "Wetter"}, {**TASK, "what": "Rechner: x", "program": ["Rechner"], "task": "x"},
+            {**COMMAND, "what": "", "status": "declined"}], "Im Web gesucht, in Rechner abgeschlossen…"),
+    ("zh", [{"tool": "search", "what": "天气"}, {**TASK, "what": "计算器：x", "program": ["计算器"], "task": "x"},
+            {**COMMAND, "what": "", "status": "declined"}], "已搜索网页，已在计算器中完成操作等"),
     ("zh", {"tool": "helper", "what": "整理员", "out": "", "status": "done"}, "已交给子智能体「整理员」"),
     ("en", {"tool": "helper", "what": "Sorter", "out": "", "status": "error"}, "Helper “Sorter” did not finish")])
 def test_the_line_above_a_reply_says_a_step_in_the_page_language_alone(app, model, browser, lang, step, line):
@@ -48,7 +62,7 @@ def test_the_line_above_a_reply_says_a_step_in_the_page_language_alone(app, mode
             return
         for message in answer["messages"]:
             if message["role"] == "assistant":
-                message["trace"] = [step]
+                message["trace"] = step if isinstance(step, list) else [step]
         route.fulfill(json=answer)
 
     page.page.route("**/api/chat/history*", with_step)
@@ -82,4 +96,37 @@ def test_a_running_command_with_no_words_in_the_page_language_is_said_by_the_pag
     assert row.locator(".act-live-what").inner_text() == "· notes.txt"
     page.page.locator(".chat-send.stopping").click()
     page.page.locator(".chat-send:not(.stopping)").wait_for()
+    assert page.errors == []
+
+
+@pytest.mark.parametrize(("lang", "step", "line"), [
+    ("de", {"tool": "desk", "what": "Rechner: 4 + 5"}, "Arbeitet in Rechner: 4 + 5"),
+    ("fr", {"tool": "desk", "what": "Bloc-notes : taper"}, "Travaille dans Bloc-notes : taper"),
+    ("ja", {"tool": "desk", "what": "メモ帳：入力"}, "メモ帳 で作業しています：入力"),
+    ("zh", {"tool": "desk", "what": "当前窗口：输入"}, "正在处理：输入")])
+def test_the_live_line_joins_head_and_detail_the_languages_way(app, browser, lang, step, line):
+    page = _page(browser, app, lang)
+    page.page.locator(".chat-empty .chat-input:visible").wait_for()
+    said = page.page.evaluate("""(step) => {
+        const row = document.createElement("div");
+        row.append(Object.assign(document.createElement("span"), { className: "doing" }));
+        return window.paActivity.live(row, step);
+    }""", step)
+    assert said == line
+    assert page.errors == []
+
+
+@pytest.mark.parametrize(("lang", "text", "line"), [
+    ("zh", "先算二十。再算三！还在写", "再算三！"),
+    ("en", "Twenty first. Then 3.5 times two. Still writ", "Then 3.5 times two."),
+    ("de", "Erst zwanzig.\n**Dann drei**\nNoch", "Dann drei")])
+def test_the_reasoning_line_is_its_latest_whole_sentence_by_the_languages_boundaries(app, browser, lang, text, line):
+    page = _page(browser, app, lang)
+    page.page.locator(".chat-empty .chat-input:visible").wait_for()
+    said = page.page.evaluate("""(text) => {
+        const row = document.createElement("div");
+        window.paActivity.liveThinking(row, { text, s: 0, going: true });
+        return row.querySelector(".think-said").textContent;
+    }""", text)
+    assert said == line
     assert page.errors == []

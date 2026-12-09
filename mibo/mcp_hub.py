@@ -4,11 +4,18 @@ A local server is a program on the person's computer: it starts only after the
 person allowed that exact command (this once or always, on the asking card in
 the chat or on its row in Settings), never while the app runs as administrator,
 in its own folder, with a cleaned environment and only the values its
-configuration names. A remote server is reached with its headers, which never
-leave this process. A remote server that drops is reached again a few times
-with a growing pause, as Claude Code does; a local program that stops, a server
-past its tries, and one whose stop needs the person (a missing program or
-value, a sign-in) wait for the person's Retry in Settings.
+configuration names. On Windows it runs under the limits the app's own commands
+run under (mcp_client.held_client, shell/confine.py): the app's home, the
+guarded secrets and network sign-ins, and the places that run code later are
+closed to it, but for the home's folders lent to such programs (its own
+working folder, the runtimes Mibo fetched and their downloads); the person's
+other folders stay open to it, and the network unless the optional hardening
+is on; where those limits cannot be set up it is not started. A remote server
+is reached with its headers, which never leave this process. A remote server
+that drops is reached again a few times with a growing pause, as Claude Code
+does; a local program that stops, a server past its tries, and one whose stop
+needs the person (a missing program or value, a sign-in) wait for the person's
+Retry in Settings.
 A missing npx or uvx is said before any start is asked for, with a download of
 Node.js or uv into the home on the server's row (runtimes.py).
 Values and sign-in tokens live in the system's credential store (secretstore.py),
@@ -37,7 +44,9 @@ to another step reaching it neither. A tool its provider marks read-only whose
 name reads by its own words (mcp_floor.group_of) runs with no reviewer and no
 question; any other goes to the reviewer on the person's own words, and is
 asked in the chat when it does not pass, unless the person set it to always
-(that exact description).
+(that exact description). A call of that read group whose connection closed
+before the answer is made once more on the server's next connection; no other
+call is ever repeated.
 Arguments holding a password, a code, a key or a card number are never sent.
 Never, for a tool or for a server's tools that write, stops it. A question is
 asked only while the person's own chat turn is under way, waits for them there
@@ -54,6 +63,7 @@ import json
 import logging
 import re
 import secrets
+import sys
 import time
 import webbrowser
 from pathlib import Path
@@ -94,6 +104,11 @@ RECONNECTS, FIRST_RETRIES, BACKOFF_S = 5, 3, 1.0
 HEALTHY_S = 60.0
 #: A tool list said to have changed is read again at most this often. [own choice]
 RELIST_S = 3.0
+#: Seconds a read whose connection closed before the answer waits for the server's next connection, to be made once
+#: more there (Claude Code: "can repeat such a call to an HTTP server or a claude.ai connector once, on a new
+#: connection"). [own choice]: the first three tries to reach the server again fall inside it (1, 2 and 4 s apart,
+#: BACKOFF_S).
+RECALL_S = 10.0
 #: Failures that need the person before a start is worth trying again; a 5xx answer is transient.
 NEEDS_PERSON = ("not_found", "missing_value", "oauth", "elevated", "http")
 #: Failures of a first connection worth trying again: Claude Code's "a 5xx response, a connection refused, or a
@@ -323,6 +338,27 @@ class Hub:
             spec = {**spec, "env": {**reach_env, **runtimes.env(self.home, spec.get("env"))}}
         return spec
 
+    def _limits(self, name: str) -> None:
+        """Before a local program starts on Windows: the guards are in place (shell/guards.py), so that the home and
+        the guarded places refuse its token, and the home's folders such a program uses are lent to it
+        (confine.lend): its own working folder to change, each runtime Mibo fetched (runtimes.folder) to read and
+        run, and where runtimes.env keeps what they download in turn to change. McpError "unconfined" when any of it
+        cannot be done: the program is then not started."""
+        from .shell import confine, guards
+        folder = mt.server_folder(self.home, name)
+        fetched = [runtimes.folder(self.home, runtime) for runtime in runtimes.RELEASES
+                   if runtimes.ready(self.home, runtime)]
+        lent = [(folder, confine.FILE_MODIFY), *((path, confine.FILE_READ_EXECUTE) for path in fetched)]
+        if fetched:
+            lent.append((self.home / "runtime" / "cache", confine.FILE_MODIFY))
+        try:
+            guards.keeper(self.home).ready()
+            for path, rights in lent:
+                path.mkdir(parents=True, exist_ok=True)
+                confine.lend(str(path), rights)
+        except OSError as e:
+            raise McpError("unconfined", str(e)) from None
+
     async def _session(self, runner: Runner, spec: dict) -> tuple[str, str, float | None]:
         """One run of the server, from its start until it stops: (why it stopped, the detail, the seconds it was
         connected, None when it never was)."""
@@ -333,6 +369,8 @@ class Hub:
             auth = oauth_client(spec["url"], store, attempt and attempt.opened, attempt and attempt.returned)
         self._set(runner, "signing_in" if attempt else "starting")
         try:
+            if runner.local and sys.platform == "win32":
+                await asyncio.to_thread(self._limits, runner.name)
             runner.conn = Connection(spec, folder=mt.server_folder(self.home, runner.name), auth=auth,
                                      elicit=lambda request, runner=runner: self._elicit(runner, request))
             await runner.conn.open(SIGNIN_S if attempt else START_TIMEOUT_S)
@@ -647,11 +685,22 @@ class Hub:
         return self.cards.how, None
 
     async def _run(self, runner: Runner, tool: dict, arguments: dict, how: str, conversation: str) -> dict:
-        """The call itself, logged with how it went ahead."""
+        """The call itself, logged with how it went ahead. One that went ahead as a read (the read group: marked
+        read-only by its provider, a read by its name's own words, no floor kind, no question) and whose connection
+        closed before the answer is made once more on the server's next connection, as Claude Code repeats a call
+        to a tool marked `readOnlyHint` "once, on a new connection"; narrower than Claude Code, which also repeats
+        one marked `idempotentHint` [own choice]. No other call is repeated: what it did is not known."""
         server, tool_name = runner.name, tool["name"]
         runner.calling = {"conversation": conversation, "name": tool_name, "tool": tool["title"] or tool_name}
         try:
-            result = await runner.conn.call_tool(tool_name, arguments, CALL_TIMEOUT_S)
+            conn = runner.conn
+            try:
+                result = await conn.call_tool(tool_name, arguments, CALL_TIMEOUT_S)
+            except McpError as e:
+                if not (how == "read_only" and conn.closed.is_set() and await self._reconnected(runner, conn, tool)):
+                    raise
+                self._log(server, tool_name, arguments, "failed", how, e.code)
+                result = await runner.conn.call_tool(tool_name, arguments, CALL_TIMEOUT_S)
         except McpError as e:
             self._log(server, tool_name, arguments, "failed", how, e.code)
             return {"status": "failed", "error": e.code}
@@ -661,6 +710,20 @@ class Hub:
         return {"status": "done", "how": how, "is_error": result.is_error, "left_out": result.left_out,
                 "pictures": result.pictures, "text": result.text[: mcp_schema.RESULT_CHARS + 1],
                 "title": tool["title"] or tool["name"]}
+
+    async def _reconnected(self, runner: Runner, dropped: Connection, tool: dict) -> bool:
+        """Whether the server is connected again after `dropped` closed, within RECALL_S, with `tool` as it was. Only
+        a remote server comes back by itself (_keep); one that now waits for the person does not. Looked at ten times
+        a second [own choice]."""
+        deadline = time.monotonic() + RECALL_S
+        while not runner.local and not runner.stopped and time.monotonic() < deadline:
+            if runner.state == "connected" and runner.conn is not dropped:
+                now = next((t for t in runner.tools if t["name"] == tool["name"]), None)
+                return now is not None and now["fp"] == tool["fp"]
+            if runner.state in ("failed", "signin", "off") and not runner.retry_at:
+                return False
+            await asyncio.sleep(0.1)
+        return False
 
     async def _review(self, server: str, tool: dict, arguments: dict):
         """The reviewer's verdict on one call: the person's own messages of the turn under way, the tool's name and
@@ -711,8 +774,9 @@ class Hub:
 
     def _start_card(self, runner: Runner) -> dict:
         """The server and the program it runs in one line (python · tiny_server.py); under the question's fold what
-        the program can reach (MCP security best practices: "Warn that MCP servers run with the same privileges as the
-        client"), and the exact command, folder and values."""
+        the program can reach, which on Windows is what the limits it runs under leave it (_limits) and elsewhere all
+        the person can (MCP security best practices: "Warn that MCP servers run with the same privileges as the
+        client"; the one line says both), and the exact command, folder and values."""
         return {"type": "mcp_start", "server": runner.name, "program": mt.program_of(runner.spec),
                 "lines": [i18n.t("connectors.startReach", i18n.lang(self.workspace.config()))],
                 "command": mt.command_line(runner.spec),

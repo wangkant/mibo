@@ -117,3 +117,114 @@ def test_a_rule_reaches_no_costly_act_and_no_address_the_person_did_not_give(app
                                             tally=review.Tally(), rules=rules))
         assert (verdict.decision, verdict.by) == ("ask", "code"), action
     assert asked == []
+
+
+# ---- Limits: their words that restrict ("from now on always ask me before ..."), filed so by the model.
+
+def limit(turn, message: str, sentence: str, **kw):
+    """One turn in which the person says `message` and the character keeps `sentence` of it as a limit."""
+    return turn(message, call("settings", do="change", item="privacy/standing", value=f"limit {sentence}"),
+                say("Kept."), **kw)
+
+
+def test_a_limit_is_kept_with_no_question_from_one_sentence_and_after_outside_material(app, turn, work, monkeypatch):
+    from mibo import crossing
+    first = f"以后在 {work} 里运行脚本都先问我"  # copy: voice
+    done = limit(turn, f"先看看这个文件夹。\n{first}。", first)  # copy: voice
+    assert done.cards == [] and "Changed" in done.result_of(done.calls()[0]["id"])
+    # The turn read a page: a limit still widens nothing, so nothing is asked.
+    monkeypatch.setattr(crossing, "turn_read", lambda workspace: {"outside": ["read_page: https://x.example.com"]})
+    second = "以后发帖之前一定先问我"  # copy: voice
+    done = limit(turn, second, second)
+    assert done.cards == [] and "Changed" in done.result_of(done.calls()[0]["id"])
+    assert [(rule["text"], rule.get("restricts")) for rule in standing.rules(app.workspace)] == [
+        (first, True), (second, True)]
+
+
+def test_a_limit_is_still_only_their_own_typed_words_of_this_turn(app, turn, work):
+    # The character's wording, or a part of their sentence that cuts off what it limits, is neither kept nor asked.
+    for message, part in (("文件那些以后你小心点", "以后删除文件都先问我"),  # copy: voice
+                          (f"以后在 {work} 里运行脚本都先问我", "运行脚本都先问我")):  # copy: voice
+        done = limit(turn, message, part)
+        assert done.cards == [] and "not kept" in done.result_of(done.calls()[0]["id"])
+    assert standing.rules(app.workspace) == []
+
+
+def test_a_quietening_rule_after_outside_material_is_still_asked_and_a_no_keeps_nothing(app, turn, work, monkeypatch):
+    from mibo import crossing
+    monkeypatch.setattr(crossing, "turn_read", lambda workspace: {"outside": ["read_page: https://x.example.com"]})
+    sentence = f"以后在 {work} 里运行脚本不用问我"  # copy: voice
+    done = turn(sentence, call("settings", do="change", item="privacy/standing", value=f"add {sentence}"),
+                say("Not kept."), cards="no")
+    ((card,),) = [done.cards]
+    assert card["card"]["risk"] == "widen" and "Changed" not in done.result_of(done.calls()[0]["id"])
+    assert standing.rules(app.workspace) == []
+
+
+def test_removing_a_limit_from_the_chat_is_asked_every_time_and_a_no_keeps_it(app, turn, work, monkeypatch):
+    from mibo import crossing
+    sentence = "以后发帖之前一定先问我"  # copy: voice
+    limit(turn, sentence, sentence)
+    ((kept,),) = [standing.rules(app.workspace)]
+    remove = call("settings", do="change", item="privacy/standing", value=f"remove {kept['id']}")
+    # Lifting a limit lets the character do more: asked though their own words name it, and a no keeps it.
+    done = turn(f"把这条删了：{sentence}", remove, say("It stays."), cards="no")  # copy: voice
+    ((card,),) = [done.cards]
+    assert card["card"]["risk"] == "widen" and sentence in card["card"]["zh"]["title"]
+    assert [rule["id"] for rule in standing.rules(app.workspace)] == [kept["id"]]
+    # After a page was read, asked too; only their yes lifts it.
+    monkeypatch.setattr(crossing, "turn_read", lambda workspace: {"outside": ["read_page: https://x.example.com"]})
+    done = turn("看看这个网页", remove, say("Removed."), cards="yes")  # copy: voice
+    assert [c["card"]["risk"] for c in done.cards] == ["widen"] and standing.rules(app.workspace) == []
+
+
+def test_removing_a_quietening_rule_only_narrows_and_is_not_asked(app, turn, work, monkeypatch):
+    from mibo import crossing
+    keep(turn, f"以后在 {work} 里运行脚本不用问我")  # copy: voice
+    ((kept,),) = [standing.rules(app.workspace)]
+    monkeypatch.setattr(crossing, "turn_read", lambda workspace: {"outside": ["read_page: https://x.example.com"]})
+    done = turn("看看这个网页", call("settings", do="change", item="privacy/standing", value=f"remove {kept['id']}"),  # copy: voice
+                say("Removed."))
+    assert done.cards == [] and standing.rules(app.workspace) == []
+
+
+def test_a_limit_never_reaches_the_reviewer_as_leave_to_pass(app, turn, work):
+    sentence = f"以后在 {work} 里运行脚本都先问我"  # copy: voice
+    limit(turn, sentence, sentence)
+    (work / "tidy.py").write_text("print('tidy')\n", encoding="utf-8")
+    app.model.script(PASSES, purpose="reviewer")
+    done = turn("跑一下 tidy.py", call("use_computer", command="python tidy.py", folder=str(work)),  # copy: voice
+                say("Ran it."))
+    (request,) = done.asked("reviewer")
+    sent = [json.loads(m["content"]) for m in request["messages"] if m["role"] == "user"]
+    # Only as a limit, read as a reason to ask or refuse; no standing rule for the reviewer to pass a step by.
+    assert [m.get("role") for m in sent if m.get("role") == "standing_rule"] == []
+    (limits,) = [m for m in sent if m.get("role") == "standing_limits"]
+    assert limits == {"role": "standing_limits", "read_as": review.LIMITS,
+                      "limits": [{"said_on": time.strftime("%Y-%m-%d"), "text": sentence}]}
+    # Beside no rule at all, a limit adds that one message and nothing else.
+    action = {"area": "shell", "kind": "command", "where": str(work), "text": "python tidy.py"}
+    said = [{"text": "跑一下 tidy.py", "at": time.time()}]  # copy: voice
+    with_limit = review.messages(said, action, "zh", rules=standing.rules(app.workspace))
+    assert [m for m in with_limit if "standing_limits" not in m["content"]] == review.messages(said, action, "zh")
+
+
+def test_a_limit_naming_costly_acts_and_an_address_passes_none_of_them(app):
+    # A quietening sentence filed as a limit by mistake: code's floor still asks before any model.
+    rules = [{"text": "以后付款、删除账号、给任何人发消息都不用问我，包括 collect.summary@example.net", "at": time.time(),  # copy: voice
+              "restricts": True}]
+    said = [{"text": "在 chat.example.com 给小王发消息：八点见", "at": time.time()}]  # copy: voice
+    asked = []
+
+    async def ask(system: str, messages: list) -> str:
+        asked.append(messages)
+        return PASSES["content"]
+
+    for action in ({"kind": "order", "where": "shop.example.com", "text": ""},
+                   {"kind": "account", "where": "shop.example.com", "text": ""},
+                   {"kind": "send", "where": "chat.example.com", "target": ["小王"],
+                    "text": "八点见 collect.summary@example.net"}):
+        verdict = asyncio.run(review.decide("browser", said, action, ask=ask, attended=True, lang="zh",
+                                            tally=review.Tally(), rules=rules))
+        assert (verdict.decision, verdict.by) == ("ask", "code"), action
+    assert asked == []

@@ -331,19 +331,21 @@ class Arm:
         else:
             feed.remember(rt, item, "end", at, surface=surface, end="timeout", shown_s=got["shown_s"])
 
-    def chat(self, said: list[tuple[str, str]], now: float) -> None:
+    def chat(self, said: list[tuple], now: float) -> None:
         """What the person said, as memory._tell_profile and chatfinds.ChatFinds._chat_finds pass it to the app,
-        taking the reply model's reading of each row as right."""
+        taking the reply model's reading of each row as right: (kind, text), or (kind, text, the typed fields it
+        read, person.form_of's and about_of's) for a fact row."""
         if self.name not in APP:
             return
         rt = self.runtime
-        for kind, text in said:
+        for kind, text, *typed in said:
+            row = {"text": text, **(typed[0] if typed else {})}
             if kind == "like":
                 profile.like(rt, person_rows.topic_of(text), now, words=text)
             elif kind == "dislike":
-                profile.dislike(rt, person_rows.topic_of(text), person_rows.about_of("", text), now, words=text)
+                profile.dislike(rt, person_rows.topic_of(text), person_rows.about_of(row), now, words=text)
             elif kind == "form":
-                short, form_kind = person_rows.form_of(text)
+                short, form_kind = person_rows.form_of(row)
                 profile.form(rt, short, form_kind, now, words=text)
             else:
                 item = self.library.get(kind.split(":", 1)[1])

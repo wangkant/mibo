@@ -153,7 +153,7 @@ def weigh(sources: list, state: dict[str, dict], reader: str | set[str], *,
           unreadable: set[str] = frozenset(), defaults: set[str] | None = None, supply: Callable | None = None,
           origin: Callable[[str], float] | None = None, retry_s: float = RETRY_S,
           now: float | None = None, topical: dict[str, float] | None = None,
-          own: set[str] | None = None, platforms: set[str] = frozenset()) -> list[dict]:
+          own: set[str] | None = None, platforms: set[str] = frozenset(), here: str = "") -> list[dict]:
     """Each source's gate, prior, learned exponent and weight, highest weight first.
 
     w = G * prior * exp(supply(s) + theta) * HIDE^hides * FAILED^min(fails, FAILS_MAX), with
@@ -164,7 +164,11 @@ def weigh(sources: list, state: dict[str, dict], reader: str | set[str], *,
     for another language they read, 0 for one they said they cannot, OTHER_LANG otherwise;
     theta is `origin(key)` (the taste model's coefficient), or ln 2 times the reactions' exponent without it.
     A source with G or L at 0 gets weight 0 and is never drawn. is_default tests `defaults` (the reader's
-    languages unexpanded, so a Simplified reader's defaults are not a Traditional reader's) or else `reader`."""
+    languages unexpanded, so a Simplified reader's defaults are not a Traditional reader's) or else `reader`;
+    a local source's default counts only where the person is (`here`, their region; "" when unknown counts all).
+    Language picks the global defaults and region the local ones, as Google News asks "Language & region"
+    (https://support.google.com/googlenews/answer/9279810) and Windows keeps the country apart from the display
+    language (GetUserGeoID)."""
     readable = {reader} if isinstance(reader, str) else set(reader)
     own = (readable if own is None else own) - set(unreadable)
     defaults = readable if defaults is None else defaults
@@ -172,6 +176,10 @@ def weigh(sources: list, state: dict[str, dict], reader: str | set[str], *,
     acted = sum(row["items"] for row in state.values())
     default = DEFAULT * 0.5 ** (acted / DEFAULT_HALF)
     heard = own | readable
+
+    def is_default(source) -> bool:
+        return ((source.default in defaults or source.default == "all")
+                and (not source.region or not here or source.region == here))
 
     def chosen_by(source) -> bool:
         return source.platform in platforms and (not source.lang or source.lang in heard)
@@ -185,7 +193,7 @@ def weigh(sources: list, state: dict[str, dict], reader: str | set[str], *,
                 else 0.0 if source.lang in unreadable else OTHER_LANG)
         topic = PULL * topical.get(source.key, 0.0) if topical else 0.0
         chosen = PLATFORM / lists[source.platform] if chosen_by(source) else 0.0
-        prior = lang * (1 + default * (source.default in defaults or source.default == "all") + topic + chosen)
+        prior = lang * (1 + default * is_default(source) + topic + chosen)
         exponent = origin(source.key) if origin else math.log(2) * learned(row)
         situated = supply(source) if supply else 0.0
         weight = (gate * prior * math.exp(situated + exponent) * HIDE ** row["hides"]

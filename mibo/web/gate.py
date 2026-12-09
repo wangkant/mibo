@@ -224,11 +224,6 @@ def authorizes(url: str, *sent: str) -> bool:
     return any(_parameters(part) >= AUTHORIZATION for part in (url, *sent))
 
 
-# What holds a secret: a tool named for one reads or changes the account's security (a page's secret fields are
-# pageops.secret's).
-SECRET_WORDS = _words(["password", "passwd", "passcode", "passphrase", "otp", "totp", "credential", "credentials",
-                       "apikey", "api key", "private key", "secret key", "client secret", "recovery code"],
-                      ["密码", "口令", "密碼", "パスワード", "비밀번호"])
 # A name with no letters in it: a count (with its unit: 1.2 wan (12,000), 11.8K), a sign, nothing.
 NO_WORDS = re.compile(r"^[\W\d_]*(?:\d\s*[万萬亿億千kKmMbBwW]\+?[\W\d_]*)?$")
 # A press or Enter in another site's frame does what nothing here can see: the floor, asked in the chat.

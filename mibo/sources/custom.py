@@ -236,8 +236,7 @@ def source_for(entry: dict) -> Source:
     async def fetch(http: httpx.AsyncClient) -> list[Find]:
         return (await feed_finds(await _read(http, url), site=site))[:PER_SOURCE]
 
-    return Source(entry["key"], (title, title), (f"What {title} posts, from an address you added.",
-                                                 f"你添加的地址：{title} 的新内容。"), "own", fetch, "all", "")
+    return Source(entry["key"], title, f"What {title} posts, from an address you added.", "own", fetch, "all", "")
 
 
 def parse_opml(text: str) -> list[dict]:

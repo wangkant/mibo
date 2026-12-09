@@ -37,7 +37,6 @@
     // A rule's errors, a folder's among them (setup_shell's).
     const ruleWords = { errors: { ...sh.errors, ...r.errors } };
     const ctx = kit.ctx;
-    const zh = kit.lang === "zh";
     const act = { view: null, desk: null, asked: 0 };
     const remarks = { on: true, fewer: false, ignore: [], saving: false, known: false };
     const browsing = {};
@@ -96,7 +95,7 @@
     }
 
     async function setPictures(on) {
-      const sentence = act.desk.pictures.sentence[zh ? "zh" : "en"];
+      const sentence = paI18n.pick(act.desk.pictures.sentence);
       if (on) {
         act.pictures.box.checked = false;
         const sure = await ctx.confirm({ title: pr.picturesAsk, text: sentence, ok: t.modeYes });
@@ -213,10 +212,13 @@
         row.id === null ? null : () => changeRules({ remove: row.id }));
     }
 
-    // A sentence of theirs, with its day and the app's question it followed (standing.asked_before).
+    // A sentence of theirs, with its day, its decision when it is a limit (standing.py: ask), and the app's question
+    // it followed (standing.asked_before).
     function saidRow(row) {
+      const limit = row.decision === "ask" ? [r.decisions.ask] : [];
       return listRow(row.key,
-        [new Date(row.at * 1000).toLocaleDateString(paI18n.locale), ...(row.about || []).slice(-1)].join(" · "),
+        [new Date(row.at * 1000).toLocaleDateString(paI18n.locale), ...limit, ...(row.about || []).slice(-1)]
+          .join(" · "),
         [row.key, ...(row.about || [])].join("\n"), null,
         paI18n.t("setup_privacy.standingRemove", { text: row.key }), () => changeRules({ remove: row.id }));
     }
@@ -300,11 +302,11 @@
     }
 
     function renderNever() {
-      act.commands.replaceChildren(...act.view.never.map((row) => el("li", "", zh ? row.zh : row.en)));
+      act.commands.replaceChildren(...act.view.never.map((row) => el("li", "", paI18n.pick(row))));
       const desk = act.desk;
       act.programs.hidden = !desk;
       if (!desk) return;
-      act.named.replaceChildren(...desk.never.map((row) => el("li", "", zh ? row.zh : row.en)));
+      act.named.replaceChildren(...desk.never.map((row) => el("li", "", paI18n.pick(row))));
     }
 
     // ---- Windows' limits on every command at one of three levels, after Codex's sandbox levels
@@ -375,7 +377,7 @@
 
     function commandEntry(row) {
       const item = el("div", "setup-shell-entry");
-      const said = (row.said && (zh ? row.said.zh : row.said.en)) || row.granted || row.command || "";
+      const said = (row.said && paI18n.pick(row.said)) || row.granted || row.command || "";
       const outcome = (sh.outcomes[row.outcome] || row.outcome || "") + (row.outcome === "ran" ? paI18n.t("setup_shell.code", { count: row.code }) : "")
         + (sh.hows[row.how] ? ` · ${sh.hows[row.how]}` : "");
       item.append(el("p", "setup-option-name", said), el("p", "setup-help", `${when(row.at)} · ${outcome}`));
@@ -442,7 +444,7 @@
       act.elevated.hidden = !view.elevated;
       act.pictures.row.hidden = !desk || view.mode === "off";
       if (desk) {
-        act.pictures.about.textContent = desk.pictures.sentence[zh ? "zh" : "en"];
+        act.pictures.about.textContent = paI18n.pick(desk.pictures.sentence);
         act.pictures.about.hidden = false;
         act.pictures.box.checked = desk.pictures.on;
         act.pictures.box.disabled = false;
@@ -603,7 +605,7 @@
     }
 
     // ---- The app's own browser: whether the character may use what was read there, the history, and clearing it
-    // by a time range (sign-ins and saved passwords are in Settings › 连接).
+    // by a time range (sign-ins and saved passwords are in Settings › Connections).
     function buildBrowsing() {
       const { row, box: on, about } = kit.switchRow("browsing", t.browsingTitle, t.browsingText,
         (node) => saveBrowsing(node.checked));
@@ -723,7 +725,7 @@
       if (!history.list.querySelector(".setup-history-row")) loadHistory(true);
     }
 
-    // 今天 · 11月20日周五, as the chat's day lines read.
+    // Today · Fri, Nov 20, as the chat's day lines read.
     function dayLabel(at) {
       const date = new Date(at * 1000);
       const start = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();

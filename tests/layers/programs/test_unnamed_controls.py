@@ -182,6 +182,9 @@ class View:
     def texts(self, top: int) -> str:
         return "Lumen Main agent"
 
+    def look(self) -> str:
+        return ""
+
     def invoke(self, i: int) -> str:
         self.pressed.append(i)
         return f"[ok] press [{i}] (pressed once)"
@@ -191,9 +194,12 @@ class View:
 def hand(tmp_path, monkeypatch):
     if sys.platform != "win32":
         pytest.skip("the app operates other programs on Windows only")
+    from mibo import review
     from mibo.desk import hands, win32
     monkeypatch.setattr(win32, "title_of", lambda hwnd: "Lumen")
-    one = hands.Hands(tmp_path, ask=lambda card: {"yes": False}, lang="en")
+    # A press is the reviewer's (desk/gate.py): a stand-in that passes it; the person would answer no.
+    one = hands.Hands(tmp_path, ask=lambda card: {"yes": False}, lang="en",
+                      review=lambda action: review.Verdict("go", "stand-in", "review", complete=True))
     one.task, one.view, one.program = TASK, View(), {"name": "Lumen", "exe": "C:\\Apps\\Lumen.exe"}
     return one
 

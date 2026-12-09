@@ -14,14 +14,18 @@ import os
 import shutil
 import struct
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from harness.model import call, say
 from pypdf import PdfWriter
 
 from mibo import welcome
-from mibo.shell import checkpoint, files, library, made, office, paths, scratch
+from mibo.shell import checkpoint, files, guards, library, made, office, paths, scratch
+from mibo.shell import read as reading
+from mibo.shell.grants import Grants
 from mibo.window import AppWindow
 
 TOKEN = "test-local-capability"
@@ -396,3 +400,57 @@ def test_a_link_a_folder_a_place_never_touched_and_a_bare_name_are_not_given(cli
         assert client.post("/api/shell/present", headers=HEADERS, json=body).status_code != 200, body
     assert client.post("/api/shell/present", json={"paths": [str(secret)], "conversation": "c1",
                                                    "turn": "t1"}).status_code == 403
+
+
+def test_a_later_chat_reads_the_kept_copy_once_the_scratch_folder_is_gone(app, turn):
+    done = turn("Make me a file", call("write_file", path="deck.txt", content="the kept deck", folder="scratch"),
+                call("present_files", paths=["deck.txt"], folder="scratch"), say("Done."), cards="no")
+    told = done.result_of(done.calls()[1]["id"])
+    kept = told.split("(kept at ", 1)[1].split(")", 1)[0]
+    assert "shown under your reply: deck.txt (kept at " in told
+    assert Path(os.path.realpath(kept)).parent.parent == Path(os.path.realpath(library.root(app.home) / "files"))
+    scratch.forget(app.home, "main")
+    later = turn("Read the file you made last week", call("read_file", path=kept, folder=os.path.dirname(kept)),
+                 say("It says: the kept deck."), conversation=app.post("/api/chats", {}).json()["id"], cards="no")
+    assert "the kept deck" in later.result_of(later.calls()[0]["id"]) and later.cards == []
+
+
+def _judged(job: dict, grants, cwd: str):
+    return reading.judge(reading.Reading(files.call(job), cwd, files.acts(job, cwd), []), grants)
+
+
+def test_the_kept_copies_are_read_by_the_file_tools_and_never_changed(workspace, tmp_path):
+    here = scratch.made(workspace.home, "c1")
+    with open(os.path.join(here, "deck.txt"), "wb") as f:
+        f.write(b"the deck")
+    kept = library.keep(workspace.home, "c1", "t1", os.path.join(here, "deck.txt"), True)["path"]
+    scratch.forget(workspace.home, "c1")
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "b.txt").write_text("x", encoding="utf-8")
+    grants = Grants(workspace.home / "runtime" / "desktop", workspace.home)
+    assert grants.add(str(work)) == ""
+    folder, cwd = os.path.dirname(kept), str(work)
+    assert library.kept(workspace.home, "t1") == {"deck.txt": kept}
+    assert _judged({"op": "read", "path": kept, "folder": folder}, grants, cwd).action == "run"
+    assert "the deck" in files.read(kept)
+    refused = [{"op": "write", "kind": kind, "path": path, "folder": folder}
+               for kind in ("write", "edit") for path in (kept, os.path.join(folder, "new.txt"))]
+    refused += [{"op": "delete", "paths": [kept]},
+                {"op": "move", "copy": True, "moves": [{"from": str(work / "b.txt"), "to": kept, "folder": ""}]},
+                {"op": "move", "copy": False, "moves": [{"from": kept, "to": str(work / "c.txt"), "folder": ""}]},
+                # The library's own folder and its records stay the app's own.
+                {"op": "list", "path": str(library.root(workspace.home) / "files"), "folder": folder,
+                 "recursive": False, "sort": "name", "pattern": ""},
+                {"op": "read", "path": str(library.root(workspace.home) / "turns" / "t1.json"), "folder": folder},
+                {"op": "read", "path": os.path.join(folder, "..", "..", "..", "settings.json"), "folder": folder}]
+    for job in refused:
+        assert _judged(job, grants, cwd).action == "refuse", job
+    if sys.platform == "win32":
+        for command in (f"Set-Content -Path '{kept}' -Value x", f"Remove-Item '{kept}'",
+                        f"Copy-Item '{work / 'b.txt'}' '{folder}'", f"Add-Content '{kept}' x"):
+            verdict = reading.judge(reading.read(command, cwd), grants)
+            assert verdict.action == "refuse", (command, [a.why for a in verdict.reasons])
+        # As with spill, a command read passes the judge; the home's command guard still refuses it as it runs.
+        assert reading.judge(reading.read(f"Get-Content '{kept}'", cwd), grants).action == "run"
+        assert guards.guarded(kept, workspace.home).why == "app"

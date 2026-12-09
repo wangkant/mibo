@@ -88,7 +88,7 @@
     const addError = kit.errorLine();
     const addDone = el("p", "setup-help", t.added);
     addDone.hidden = true;
-    addFold.body.append(el("p", "setup-help", t.addText), paste, addRow, el("p", "setup-help", t.secretNote), addError, addDone);
+    addFold.body.append(el("p", "setup-help", t.addText), el("p", "setup-help", paI18n.t("connectors_page.addTrust")), paste, addRow, el("p", "setup-help", t.secretNote), addError, addDone);
 
     // The record.
     const record = kit.fold(counted("logFold", 0));
@@ -307,7 +307,8 @@
           }
           fold.body.append(head.row);
           for (const tool of tools) {
-            const marks = paI18n.list([tool.hard ? t.hardHint : tool.destructive ? t.destructiveHint : "",
+            const marks = paI18n.list([tool.hard ? t.hardHint : tool.requires_interaction ? paI18n.t("connectors_page.askEvery")
+              : tool.destructive ? t.destructiveHint : "",
               tool.changed ? t.changed : ""].filter(Boolean));
             const read = group === "read";
             const modes = read ? [["auto", t.modeRead], modeNames[2], ["never", t.mode.never]]

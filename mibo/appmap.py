@@ -14,7 +14,8 @@ out on its own, reading a site's own feed...) first passes crossing.widening, wh
 "widen" after outside material, or when the person's own words do not name it; general background browsing and
 automatic sign-in are asked every time they are turned on (`Item.always`). A standing rule (standing.py) is
 taken only as the person's own message of the turn as they typed it, whole, or one whole sentence of it, which is
-asked (crossing.said_in), and is then such a widening change. A key or a token is never read: an item says only
+asked (crossing.said_in), and is then such a widening change; one kept as a limit widens nothing, and removing a
+limit from the chat is asked every time. A key or a token is never read: an item says only
 whether one is set.
 """
 from __future__ import annotations
@@ -40,7 +41,7 @@ TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
         "The app's own settings and what it may do: list them, open Settings at one, or change one they asked to "
-        "change. When they say a kind of step need not ask them from now on, keep their sentence as a rule: change "
+        "change. When they say a kind of step need not, or must, ask them from now on, keep their sentence: change "
         "privacy/standing."),
     "parameters": {"type": "object", "properties": {
         "do": {"type": "string", "enum": ["list", "open", "change"]},
@@ -130,12 +131,13 @@ def _rule(text: str) -> dict:
     verb, _, rest = text.strip().partition(" ")
     if verb == "remove" and rest.strip().isdigit():
         return {"remove": int(rest)}
-    # Their sentence alone is an add: the item takes nothing else.
-    sentence = rest.strip() if verb == "add" else text.strip()
+    # The model's word files it: "limit" keeps a rule that can only make steps ask (standing.py); their sentence
+    # alone is an add, as the item takes nothing else.
+    sentence = rest.strip() if verb in ("add", "limit") else text.strip()
     if 0 < len(sentence) <= LONGEST:
-        return {"add": sentence}
-    raise ValueError(f"add and their sentence exactly as they typed it (at most {LONGEST} characters), or remove "
-                     "and a rule's number")
+        return {"add": sentence, **({"restricts": True} if verb == "limit" else {})}
+    raise ValueError(f"add (or limit) and their sentence exactly as they typed it (at most {LONGEST} characters), "
+                     "or remove and a rule's number")
 
 
 def shown(value: Any) -> str:
@@ -149,7 +151,7 @@ def shown(value: Any) -> str:
     if isinstance(value, dict) and "site" in value:
         return f"{value['site']} {shown(value['on'])}"
     if isinstance(value, dict) and "add" in value:
-        return f"a new rule 「{value['add']}」"
+        return f"a new {'limit' if value.get('restricts') else 'rule'} 「{value['add']}」"
     if isinstance(value, dict) and "remove" in value:
         return f"rule #{value['remove']} removed"
     if isinstance(value, (list, tuple)):
@@ -209,8 +211,10 @@ class Item:
     # their whole message, or one whole sentence of a longer one, which is asked; None for a value that carries none.
     # A value whose words are not theirs is neither taken nor asked about.
     words: Callable[[Any], str | None] | None = None
-    # The locale key of the question's title.
-    question: str = "appmap.ask"
+    # The locale key of the question's title, or one chosen by the new value.
+    question: str | Callable[[Any], str] = "appmap.ask"
+    # The new value as the question names it, given the value before; None: value_words.
+    shows: Callable[[Any, Any], str] | None = None
     # A widening asked every time, whatever their words name: one that acts with their account on sites unasked,
     # which a mention of it ("never turn on automatic sign-in for me") must not turn on.
     always: bool = False
@@ -297,11 +301,24 @@ async def _login(here: Here) -> bool:
     return (await here.get("/api/desk/shortcuts"))["login"] == "on"
 
 
+def _head(ident: int, restricts: bool) -> str:
+    return f"#{ident} {'limit ' if restricts else ''}「"
+
+
 async def _rules(here: Here) -> list[str]:
     from datetime import date
-    return [f"#{rule['id']} 「{rule['text']}」 ({date.fromtimestamp(rule['at']).isoformat()}"
+    return [f"{_head(rule['id'], rule.get('restricts', False))}{rule['text']}」 ({date.fromtimestamp(rule['at']).isoformat()}"
             + (f"; said after: {' / '.join(rule['about'])}" if rule.get("about") else "") + ")"
             for rule in (await here.get("/api/standing"))["rules"]]
+
+
+def _limit(was: Any, ident: int) -> str | None:
+    """The text of limit `ident` among the rules as _rules lists them; None for a quietening rule or none by that
+    number. Rules that could not be read count as a limit, so lifting one is asked."""
+    if not isinstance(was, list):
+        return f"#{ident}"
+    head = _head(ident, True)
+    return next((line[len(head):].rpartition("」 (")[0] for line in was if line.startswith(head)), None)
 
 
 ITEMS = (
@@ -380,10 +397,16 @@ ITEMS = (
          "question's answer"),
     Item("privacy", "standing", "setup_privacy.allowFold",
          "Standing rules: their own sentences for steps that need not ask them from now on, which the automatic "
-         "review reads as their words (the costly steps still ask); add one as add and their sentence exactly as "
-         "they typed it in this message, remove one as remove and its number",
-         _rules, "/api/standing", lambda v, now: v, _rule, lambda v, was: "add" in v,
-         named=lambda v, was: [v.get("add", "")], words=lambda v: v.get("add"), question="appmap.keep"),
+         "review reads as their words (the costly steps still ask), or limits, for steps that must ask or not "
+         "happen; add one as add, or limit, and their sentence exactly as they typed it in this message, remove one "
+         "as remove and its number",
+         # A limit can only make steps ask (review.LIMITS), so keeping one widens nothing and asks nothing; lifting
+         # one widens, and with no words of theirs to name a removal by, it is asked every time.
+         _rules, "/api/standing", lambda v, now: v, _rule,
+         lambda v, was: ("add" in v and not v.get("restricts")) or ("remove" in v and _limit(was, v["remove"]) is not None),
+         named=lambda v, was: [v["add"]] if "add" in v else [], words=lambda v: v.get("add"),
+         question=lambda v: "standing.lift" if "remove" in v else "appmap.keep",
+         shows=lambda v, was: v["add"] if "add" in v else _limit(was, v["remove"]) or ""),
     Item("privacy", "never", "setup_privacy.neverFold",
          "Commands never run and programs never operated, whatever a permission rule says"),
     Item("privacy", "limits", "setup_shell.limitsTitle",
@@ -527,8 +550,9 @@ def mount(app, workspace, body, token: str) -> None:
         if item.widening(value, was) and (item.always or stands == crossing.SENTENCE
                                           or crossing.widening_in(workspace, {"names": names})):
             card = {"type": "setting", **{code: {
-                "title": i18n.t(item.question, code, name=i18n.t(item.label, code, count=0),
-                                value=value_words(item, value, code)),
+                "title": i18n.t(item.question(value) if callable(item.question) else item.question, code,
+                                name=i18n.t(item.label, code, count=0),
+                                value=item.shows(value, was) if item.shows else value_words(item, value, code)),
                 "lines": [i18n.t("appmap.widens", code), *([i18n.t(item.warn, code)] if item.warn else [])]}
                 for code in CODES}}
             yes = await cards.ask(card, conversation, {code: card[code]["title"] for code in ("zh", "en")},

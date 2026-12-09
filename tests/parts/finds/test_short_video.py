@@ -1,11 +1,13 @@
 """Douyin and TikTok: every form their links take is one video's address with its player, the person's words for
 them name them, a video page gives its own facts, a feed's cards are kept as videos, and their walls are told
-apart. The pages are trimmed copies of what a signed-out visitor's headless browser drew (samples/shortvideo)."""
+apart: by the page's structure where it shows one, by the page judge (a stand-in here) where only its words say.
+The pages are trimmed copies of what a signed-out visitor's headless browser drew (samples/shortvideo)."""
 from __future__ import annotations
 
 import asyncio
 import json
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -13,8 +15,10 @@ from mibo import crossing, platforms, players, signedread
 from mibo import installed_browser as web
 from mibo.library import Library
 from mibo.pagefacts import facts_from
-from mibo.web import gate, signin, sites
+from mibo.web import gate, operate, pagejudge, signin, sites
+from mibo.web import read as reading
 from mibo.web.read import READER
+from mibo.web.tabs import PlaywrightTab
 
 SAMPLES = Path(__file__).parent / "samples" / "shortvideo"
 DY, TT = "7680171480428890495", "7681450201478892807"
@@ -107,28 +111,64 @@ def test_a_tiktok_video_page_gives_its_caption_not_its_byline():
     assert (facts["author"], facts["site"], facts["kind"], facts["embed"]) == ("homosapiens", "TikTok", "video", TT_PLAYER)
 
 
+class Looked(NamedTuple):
+    """One saved page as the three scripts read it: reader.js, signin.CHECK_JS and a run's WALL_JS."""
+    data: dict
+    check: dict
+    wall: dict
+
+    @property
+    def run(self) -> str:
+        """The wall a run's look makes of the two scripts it runs."""
+        return signin.judge(self.wall, self.check, None, False)["kind"]
+
+
 @pytest.fixture(scope="module")
 def saved():
-    """`saved(name)`: reader.js's answer and signin's look at a saved page, each in a fresh page of one headless
-    browser with every request refused. One browser for the file: closing it after a page that names pictures
-    takes fifteen seconds now and then."""
+    """`saved(name)`: a saved page as the three scripts read it, and `saved.read(name, judge)`: the page read
+    through read.read; each in a fresh page of one headless browser with every request refused. One browser for the
+    file: closing it after a page that names pictures takes fifteen seconds now and then."""
     from playwright.async_api import async_playwright
     loop = asyncio.new_event_loop()
     driver = loop.run_until_complete(async_playwright().start())
     browser = loop.run_until_complete(driver.chromium.launch(executable_path=str(web.find_browser()), headless=True))
 
-    async def read(name: str) -> tuple[dict, dict]:
+    async def opened(name: str, then):
         page = await browser.new_page(viewport={"width": 1280, "height": 900})
         try:
             await page.route("**/*", lambda route: route.abort())
             await page.set_content((SAMPLES / name).read_text(encoding="utf-8"))
-            return await page.evaluate(READER, {}), await page.evaluate(signin.CHECK_JS, {})
+            return await then(page)
         finally:
             await page.close()
-    yield lambda name: loop.run_until_complete(read(name))
+
+    async def scripts(page) -> Looked:
+        return Looked(await page.evaluate(READER, {}), await page.evaluate(signin.CHECK_JS, {}),
+                      await page.evaluate(operate.WALL_JS))
+
+    def look(name: str) -> Looked:
+        return loop.run_until_complete(opened(name, scripts))
+
+    def read(name: str, judge=None) -> reading.Page:
+        return loop.run_until_complete(opened(name, lambda page: reading.read(
+            PlaywrightTab(page), "https://saved.example/", here=True, judge=judge)))
+
+    look.read = read
+    yield look
     loop.run_until_complete(browser.close())
     loop.run_until_complete(driver.stop())
     loop.close()
+
+
+def _judge(asks: str):
+    """The person's model answering `asks` for every page, and the pages it was asked about."""
+    asked = []
+
+    async def ask(system, messages):
+        asked.append(messages[-1]["content"])
+        return json.dumps({"asks": asks, "say": "What the page needs."})
+    ask.asked = asked
+    return ask
 
 
 @needs_browser
@@ -140,8 +180,8 @@ def test_a_douyin_feed_is_kept_as_videos_at_their_own_addresses(saved, tmp_path,
         covers.append(address)
         return b"\xff\xd8 cover"
     monkeypatch.setattr(catalog, "_cover", cover)
-    data, _ = saved("douyin-jingxuan.html")
-    assert data["kind"] == "list" and not data["wall"]["kind"]
+    data = saved("douyin-jingxuan.html").data
+    assert data["kind"] == "list" and not data["wall"]["kind"] and not data["wall"].get("suspect")
     runtime = tmp_path / "runtime"
     assert signedread.keep_finds(runtime, "douyin.com", data["rows"]) == 5
     kept = {item.url: item for item in Library(runtime).items()}
@@ -161,7 +201,7 @@ def test_a_tiktok_feed_keeps_each_caption_without_the_sound_line(saved, tmp_path
     async def cover(http, address, referer):
         return b""
     monkeypatch.setattr(catalog, "_cover", cover)
-    data, _ = saved("tiktok-explore.html")
+    data = saved("tiktok-explore.html").data
     rows = [*data["rows"], {"title": "JENNIE", "link": "https://www.tiktok.com/@jennierubyjane"}]
     runtime = tmp_path / "runtime"
     # The profile row is no video of TikTok's: left.
@@ -176,18 +216,53 @@ def test_a_tiktok_feed_keeps_each_caption_without_the_sound_line(saved, tmp_path
 
 
 @needs_browser
-def test_douyins_sign_in_box_is_no_check_and_its_check_is_one(saved):
-    data, check = saved("douyin-search-signin.html")
-    # Its verification code is the code it texts to the phone number: a sign-in, the person's.
-    assert data["wall"]["kind"] == "sign_in_overlay" and check["kind"] != "verification" and check["form"]
-    data, check = saved("douyin-check.html")
-    assert data["wall"]["kind"] == "verification" == check["kind"]
+def test_douyins_sign_in_box_is_a_sign_in_layer_by_its_phone_field(saved):
+    box = saved("douyin-search-signin.html")
+    # A fixed box holding a phone field: a sign-in, the person's. The code it texts to that number is no check.
+    assert box.data["wall"]["kind"] == box.check["kind"] == box.run == "sign_in_overlay" and box.check["form"]
+    assert box.wall["kind"] == "" and not box.data["wall"].get("suspect")
 
 
 @needs_browser
-def test_tiktoks_login_box_is_a_sign_in_layer(saved):
-    data, check = saved("tiktok-login-box.html")
-    assert data["wall"]["kind"] == "sign_in_overlay" == check["kind"]
+def test_douyins_check_said_in_words_alone_is_the_page_judges_to_tell(saved, monkeypatch):
+    monkeypatch.setattr(pagejudge, "_kept", type(pagejudge._kept)())
+    monkeypatch.setattr(reading, "POLL_S", 0.01)
+    check = saved("douyin-check.html")
+    # No widget and no frame: no script calls it a check, and reader.js hands its words on.
+    assert check.check["kind"] == check.wall["kind"] == check.run == ""
+    assert check.data["wall"]["kind"] == "empty" and check.data["wall"]["suspect"]
+    assert "请完成下列验证后继续" in check.data["wall"]["words"]
+    # A read with the person's model has it judged; a read without one keeps what the structure showed.
+    judge = _judge("check")
+    page = saved.read("douyin-check.html", judge)
+    assert (page.wall, page.evidence) == ("verification", reading.JUDGED) and len(judge.asked) == 1
+    assert "请完成下列验证后继续" in judge.asked[0] and "验证码中间页" in judge.asked[0]
+    assert saved.read("douyin-check.html").wall == "empty"
+
+
+@needs_browser
+def test_tiktoks_login_box_is_a_dialog_reported_and_the_page_judge_says_what_it_asks(saved, monkeypatch):
+    monkeypatch.setattr(reading, "POLL_S", 0.01)
+    box = saved("tiktok-login-box.html")
+    # A modal dialog of links, no field in it: no wall by structure, its words reported.
+    assert box.data["wall"]["kind"] == box.check["kind"] == box.wall["kind"] == box.run == ""
+    assert box.data["wall"]["prompt"].startswith("Skip Log in to TikTok") and box.data["wall"]["suspect"]
+    for asks, wall in (("account", "sign_in"), ("box", ""), ("readable", "")):
+        monkeypatch.setattr(pagejudge, "_kept", type(pagejudge._kept)())
+        judge = _judge(asks)
+        assert saved.read("tiktok-login-box.html", judge).wall == wall, asks
+        assert "Log in to TikTok" in judge.asked[0] and "a sign-in box lies over the page" in judge.asked[0]
+    assert saved.read("tiktok-login-box.html").wall == ""
+
+
+@needs_browser
+@pytest.mark.parametrize(("name", "wall"), [("douyin-jingxuan.html", ""), ("tiktok-explore.html", ""),
+                                            ("douyin-search-signin.html", "sign_in_overlay"),
+                                            ("douyin-check.html", ""), ("tiktok-login-box.html", "")])
+def test_the_three_scripts_agree_on_what_a_saved_page_asks(saved, name, wall):
+    looked = saved(name)
+    # reader.js's "empty" is its own word for a page with nothing on it, not something the page asks.
+    assert looked.data["wall"]["kind"].replace("empty", "") == looked.check["kind"] == looked.run == wall
 
 
 def test_their_icon_buttons_are_pressed_and_watched_whatever_their_counts_or_test_ids_say():

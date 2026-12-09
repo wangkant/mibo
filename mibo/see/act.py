@@ -46,6 +46,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ..cardwait import reviewed_risk
+from ..desk.gate import read_onto, reviewed_as
 from ..review import DOWN
 from . import capture, words
 from .frame import Frame, b64, change, ring
@@ -538,9 +539,11 @@ class Sight:
             verdict = await self._reviewed(kind, {"target": [hit["what"]], "page_says": hit["what"]})
             if verdict is not None and (verdict.decision != "ask" or verdict.down == "again"):
                 return self._verdict(verdict, kind)
-            answer = await self._card({"type": "see_action", "kind": kind, "why": why, "target": hit["what"],
-                                       "picture": self._picture(at), "risk": reviewed_risk(kind, verdict),
-                                       **self._why(verdict)})
+            card = {"type": "see_action", "kind": kind, "why": why, "target": hit["what"],
+                    "picture": self._picture(at), "risk": reviewed_risk(kind, verdict), **self._why(verdict)}
+            # A cost the reviewer read is the card's kind, asked every time.
+            kind = read_onto(card, verdict)
+            answer = await self._card(card)
             if not _yes(answer):
                 return "declined", (f"[declined] the person {'said no to' if answer else 'did not answer'} "
                                     f"{kind} ({hit['what']}); nothing was done")
@@ -562,12 +565,12 @@ class Sight:
             verdict = await self._reviewed(kind or "submit", {"target": [], "text": self.typed, "page_says": key})
             if verdict is not None and (verdict.decision != "ask" or verdict.down == "again"):
                 return self._verdict(verdict, kind or "submit")
-            answer = await self._card({"type": "see_key", "key": key, "kind": kind or "submit",
-                                       "why": why or "a key that may send, pressed by sight",
-                                       "picture": self._picture(None), "text": self.typed,
-                                       "risk": reviewed_risk(kind or "submit", verdict), **self._why(verdict),
-                                       "said": words.say(words.KEY, self.lang, who=self.who,
-                                                         window=self.surface.name, key=key)})
+            card = {"type": "see_key", "key": key, "kind": kind or "submit",
+                    "why": why or "a key that may send, pressed by sight", "picture": self._picture(None),
+                    "text": self.typed, "risk": reviewed_risk(kind or "submit", verdict), **self._why(verdict),
+                    "said": words.say(words.KEY, self.lang, who=self.who, window=self.surface.name, key=key)}
+            read_onto(card, verdict)
+            answer = await self._card(card)
             if not _yes(answer):
                 return "declined", f"[declined] the person did not let {key} be pressed; nothing was done"
             return "", "a key confirmed by the person"
@@ -587,8 +590,9 @@ class Sight:
         return True
 
     async def _reviewed(self, kind: str, action: dict):
-        """The reviewer's verdict on an act of `kind` in this window, or None when the kind is the person's."""
-        return await self.review(kind, {"where": self.surface.name, **action})
+        """The reviewer's verdict on an act of `kind` in this window, or None when the kind is the person's. A
+        press the gate could not read is judged as an outward act (desk/gate.reviewed_as)."""
+        return await self.review(reviewed_as(kind), {"where": self.surface.name, **action})
 
     @staticmethod
     def _verdict(verdict, kind: str) -> tuple[str, str]:

@@ -37,7 +37,6 @@ from .frame import LONG_EDGE, Frame, fit, paint_over
 user32 = win32.user32
 user32.GetDpiForWindow.argtypes = [win32.HWND]
 user32.GetDpiForWindow.restype = ctypes.c_uint
-user32.GetWindowDisplayAffinity.argtypes = [win32.HWND, ctypes.POINTER(win32.DWORD)]
 GW_HWNDPREV = 3
 # Never counted as covering: drop shadows, the input method's windows, click-through overlays (below).
 NOT_COVERING = {"SysShadow", "IME", "MSCTFIME UI", "tooltips_class32", "Progman", "WorkerW"}
@@ -136,12 +135,6 @@ def covering(hwnd: int, pids: set[int], own: set[int]) -> tuple[list[int], str]:
     return mine, ""
 
 
-def _excluded(hwnd: int) -> bool:
-    """The window asked to be kept out of pictures (WDA_MONITOR or WDA_EXCLUDEFROMCAPTURE)."""
-    value = win32.DWORD()
-    return bool(user32.GetWindowDisplayAffinity(hwnd, ctypes.byref(value))) and value.value != 0
-
-
 def secret_boxes(hwnd: int) -> list[tuple]:
     """Physical boxes of the window's password fields, as UI Automation knows them (call inside aware())."""
     from ..desk import uia
@@ -169,7 +162,7 @@ def window(hwnd: int, pids: set[int], own: set[int] | None = None, long_edge: in
             raise Refused("[failed] the window is gone")
         if not win32.shown(hwnd):
             raise Refused("[refused] the window is minimised or hidden; nothing was captured")
-        if _excluded(hwnd):
+        if win32.capture_excluded(hwnd):
             raise Refused("[refused] this window asks Windows to keep it out of pictures; nothing was captured")
         mine, other = covering(hwnd, pids, own)
         if other:
@@ -178,7 +171,7 @@ def window(hwnd: int, pids: set[int], own: set[int] | None = None, long_edge: in
         image, (left, top) = win32.capture(hwnd)
         box = win32.rect(hwnd)
         for h in reversed(mine):
-            if _excluded(h):
+            if win32.capture_excluded(h):
                 raise Refused("[refused] a window of the program over it asks to be kept out of pictures")
             part, (x, y) = win32.capture(h)
             image.paste(part, (x - left, y - top))

@@ -1,6 +1,6 @@
 "use strict";
 // The model control beside the composer's "+": the saved model's short name, and in its menu the service's
-// other models, 管理模型, what the calls spent with the account's balance, and the chat's context: how much of the
+// other models, Manage models…, what the calls spent with the account's balance, and the chat's context: how much of the
 // model's window its last request took. Settings' model page shows the same: the measured abilities and the usage,
 // with the monthly limit (settings below). Reads /api/modelbar and /api/usage (panels/modelbar.py) and
 // /api/chat/context (welcome.py); the chat (chat.js) makes one control per chat view.
@@ -43,21 +43,11 @@ window.paModelBar = (() => {
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
 
   // ---- Numbers as people read them
-  function tokens(n) {
-    if (paI18n.lang === "zh") {
-      if (n >= 1e8) return `${(n / 1e8).toFixed(n >= 1e9 ? 0 : 1)} 亿`;
-      if (n >= 1e4) return `${(n / 1e4).toFixed(n >= 1e5 ? 0 : 1)} 万`;
-      return n.toLocaleString("zh-CN");
-    }
-    if (paI18n.lang !== "en") return new Intl.NumberFormat(paI18n.locale, { notation: "compact", maximumFractionDigits: 1 }).format(n);
-    if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`;
-    if (n >= 1e3) return `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}K`;
-    return String(n);
-  }
+  const tokens = (n) => paI18n.compact(n);
+  // ECMA-402 currency style; small sums keep more digits [own choice].
   function money(value, currency = "USD") {
-    const sign = { USD: "$", CNY: "¥" }[currency] ?? `${currency} `;
     const digits = value === 0 ? 2 : value < 0.01 ? 4 : value < 0.1 ? 3 : 2;
-    return `${sign}${value.toFixed(digits)}`;
+    return new Intl.NumberFormat(paI18n.locale, { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
   }
   // One period's figure: the cost where every token has a price, else tokens.
   function figure(period, w) {

@@ -49,7 +49,7 @@
     "deskNot": "{program}中的操作未完成",
     "deskDeclined": "已取消{program}中的操作",
     "deskLooked": "已查看{program}，未作更改",
-    "shelled": "已{what}",
+    "shelled": "{what}",
     "shellNot": "命令未完成",
     "shellDeclined": "已取消运行命令",
     "skilled": "已使用技能「{name}」",
@@ -245,7 +245,10 @@
       "setting": "更改设置",
       "print": "打印",
       "submit": "提交",
-      "press": "执行菜单命令"
+      "grant": "授予访问权限",
+      "bind": "关联账号或服务",
+      "recycle": "移到回收站",
+      "press": "按下控件"
     },
     "mcpTool": "使用工具：{tool}",
     "mcpStart": "启动本机程序：{server}",
@@ -536,15 +539,6 @@
     "reload": "重试",
     "today": "今天",
     "yesterday": "昨天",
-    "week": [
-      "周日",
-      "周一",
-      "周二",
-      "周三",
-      "周四",
-      "周五",
-      "周六"
-    ],
     "reply": "回复",
     "replyTo": "回复：{title}",
     "cancelReply": "取消回复",
@@ -826,7 +820,6 @@
     "notWant": "不感兴趣",
     "whereHint": "角色据此决定浏览哪些网站、查找哪些语言的内容。",
     "reads": "阅读 {names}",
-    "listSep": "、",
     "platform": {
       "up": "可连接",
       "down": "无法连接",
@@ -961,11 +954,11 @@
     "failed": "未完成",
     "notice": "已暂停",
     "states": {
-      "made": "已创建",
-      "changed": "已更改",
-      "paused": "已暂停",
-      "resumed": "已恢复",
-      "deleted": "已删除"
+      "made": "已创建「{title}」",
+      "changed": "已更改「{title}」",
+      "paused": "已暂停「{title}」",
+      "resumed": "已恢复「{title}」",
+      "deleted": "已删除「{title}」"
     },
     "next": "下次 {next}",
     "undo": "撤销",
@@ -2046,6 +2039,7 @@
       "closed": "连接已断开。",
       "missing_value": "缺少以下值：{what}。请在下方填写。",
       "elevated": "Mibo 正以管理员权限运行，不会启动本机程序。请以普通权限重新打开 Mibo。",
+      "unconfined": "无法在本机为该程序设置 Windows 访问限制，因此未启动该程序。",
       "other": "连接未成功。"
     },
     "runtimeNeed": "此命令需要 {title}，本机尚未安装。可将 {title} {version}（约 {size} MB，来源：{source}）下载至 Mibo 的文件夹，仅供 Mibo 启动的服务器使用，不影响本机其他程序。",
@@ -2822,7 +2816,7 @@
     "snipHint": "拖动选择区域，或单击选择窗口 · Esc 取消"
   },
   "connectors": {
-    "startReach": "该程序在本机以你的权限运行，能够访问的内容与你相同。",
+    "startReach": "在 Windows 上，该程序无法访问 Mibo 自身的数据，并按不需要联网的命令适用 Windows 限制：限制为“标准”时，该程序无法访问浏览器资料、密码管理器、钱包和聊天软件的数据以及 SSH 和云服务密钥，也无法写入登录时自动运行的位置；限制为“增强”时，另外无法访问网络。你的其他文件和文件夹仍可供该程序访问。在其他系统上，该程序以你的权限运行，能够访问的内容与你相同。",
     "hostForms": "{ascii}（显示为 {unicode}）",
     "signin": {
       "title_ok": "已登录",
@@ -3234,5 +3228,24 @@
     },
     "field": "{name}：{value}",
     "quoted": "「{text}」"
+  },
+  "connectors_page": {
+    "askEvery": "每次都询问",
+    "addTrust": "请仅连接来自可信组织的服务器，并仔细核对各服务器申请的权限。"
+  },
+  "steplog": {
+    "fullStop": "。",
+    "wordJoin": "",
+    "liveLine": "{head}：{detail}",
+    "etc": "等",
+    "desk": {
+      "front": "当前窗口",
+      "inProgram": "{program}：{task}",
+      "opened": "已打开",
+      "looked": "已查看窗口"
+    }
+  },
+  "standing": {
+    "lift": "是否删除此项限制规则？「{value}」"
   }
 }

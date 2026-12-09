@@ -8,7 +8,7 @@ window.paChatText = (() => {
   // too (README.md and mail addresses stay words); a picture is a link to it and is never loaded. Lines indented
   // four spaces are not code, and dashes under a paragraph are a rule, not a heading. Underscores never mark
   // emphasis (__init__); an asterisk or tilde run marks it only with no letter or digit outside it and no space
-  // inside (2 * 3, x**2 + y**2 stay as written), so bold that ends in Chinese punctuation closes (**注意：**明天).
+  // inside (2 * 3, x**2 + y**2 stay as written), so bold that ends in full-width punctuation closes (bold closed by a full-width colon, U+FF1A).
   const MD = (() => {
     const md = window.markdownit({ html: false, linkify: true });
     md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
@@ -47,7 +47,9 @@ window.paChatText = (() => {
   })();
   // Block elements: the line breaks markdown-it writes beside them are its own, not the reply's.
   const BLOCK = /^(P|UL|OL|LI|BLOCKQUOTE|TABLE|THEAD|TBODY|TR|TH|TD|PRE|HR|H[1-6]|DIV)$/;
-  const URL_RE = /https?:\/\/[^\s<>"'，。！？；）】」]+/g;
+  // An address ends at white space, <>"' or any non-ASCII punctuation, separator or control (linkify-it's
+  // src_ZPCc, in the vendored markdown-it); given.py cuts at the same place.
+  const URL_RE = /https?:\/\/(?:[^\s<>"'\u0080-\u{10FFFF}]|(?![\u0000-\u007F])[^\p{P}\p{Z}\p{Cc}])+/gu;
 
   // `text` into `node`, its web addresses as links.
   function linked(node, text, links) {

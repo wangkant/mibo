@@ -12,7 +12,7 @@ import asyncio
 
 from fastapi import Request
 
-from .. import langs, profile
+from .. import profile
 
 ERRORS: frozenset[str] = frozenset({"profile_invalid"})
 
@@ -23,9 +23,8 @@ class Profile:
 
     def view(self) -> dict:
         runtime = self.ws._runtime()
-        zh = 1 if langs.normalize(self.ws.config().get("AGENT_LANG")) in ("zh", "zh-TW") else 0
         return {**profile.load(runtime),
-                "sources": [{"key": s.key, "name": s.name[zh], "about": s.about[zh]}
+                "sources": [{"key": s.key, "name": s.name, "about": s.about}
                             for s in profile.readable_sources(runtime).values()],
                 "calls": profile.calls(runtime)}
 

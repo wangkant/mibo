@@ -131,7 +131,8 @@ def test_a_change_in_an_open_place_runs_with_no_question_and_undo_puts_it_back(a
     place = tmp_path / "open" / "notes.txt"
     place.parent.mkdir()
     place.write_text("one\n", encoding="utf-8")
-    done = turn("把 notes 里的 one 改成 two", call(  # copy: voice
+    # A file is read before it is changed (shell/panel.py `_unread`).
+    done = turn("把 notes 里的 one 改成 two", call("read_file", path=str(place)), call(  # copy: voice
         "edit_file", path=str(place), old_string="one", new_string="two"), say("改好了。"), cards="no")  # copy: voice
     assert done.cards == [] and done.questions == []
     assert place.read_text(encoding="utf-8") == "two\n"

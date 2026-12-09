@@ -82,6 +82,11 @@ def keep(home, chat: str, turn: str, real: str, copy: bool) -> dict:
     return row
 
 
+def kept(home, turn: str) -> dict[str, str]:
+    """{name: path} of the copies `turn` kept here, which a later chat reads back (grants.Places.library)."""
+    return {row["name"]: row["path"] for row in _read(home, turn)["files"] if row["kept"]}
+
+
 def place(home, turn: str, n: int, places) -> tuple[str, str, bool] | None:
     """(real path, name, kept here) of file `n` of `turn` while it may be shown: a plain file still there, a copy in
     the library or a file in no place that is never touched (Places.blocked); None for anything else."""

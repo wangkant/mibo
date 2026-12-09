@@ -823,7 +823,6 @@ def taught(runtime: Path, lang: str = "en") -> dict:
     model = load(runtime)
     sources = catalog.all_sources(catalog.load_choice(Path(runtime))["own"])
     said = profile.said_subjects(runtime)
-    zh = _base(lang) == "zh"
     told: dict[str, float] = {}
     for key, mean in model["m"].items():
         family, _, rest = key.partition(":")
@@ -843,7 +842,7 @@ def taught(runtime: Path, lang: str = "en") -> dict:
             name, mean = rest, mean - sum(forms) / len(forms)
         elif family == "origin":
             where, _, name = rest.partition(":")
-            name = sources[name].name[zh] if where == "src" and name in sources else name
+            name = sources[name].name if where == "src" and name in sources else name
         else:
             name = ""
         if name and abs(mean) >= LEARNED_MIN and abs(mean) * math.sqrt(model["q"].get(key, 1.0)) >= LEARNED_SURE:

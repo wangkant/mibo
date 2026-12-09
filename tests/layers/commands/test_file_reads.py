@@ -8,6 +8,7 @@ import io
 import json
 
 from harness.model import call, say
+from harness.page import measured
 from PIL import Image
 
 from mibo import context
@@ -138,3 +139,14 @@ def test_read_file_gives_the_model_a_notebooks_cells(app, turn, tmp_path):
     seen = done.result_of(done.calls()[0]["id"])
     assert "[cell 2: code]" in seen and "rows: 12" in seen and "[output: a picture, image/png]" in seen
     assert '"cell_type"' not in seen
+
+
+def test_a_notebooks_picture_output_reaches_a_model_that_takes_pictures(app, turn, tmp_path):
+    measured(app, pictures="yes")
+    book = tmp_path / "open" / "sales.ipynb"
+    book.parent.mkdir()
+    _notebook(book, _picture(160, 40))
+    done = turn("What does sales.ipynb plot?", call("read_file", path=str(book)), say("Sales."),  # copy: voice
+                cards="no")
+    last = done.asked()[-1]["messages"][-1]["content"]
+    assert [p["image_url"]["url"][:23] for p in last if p["type"] == "image_url"] == ["data:image/jpeg;base64,"]

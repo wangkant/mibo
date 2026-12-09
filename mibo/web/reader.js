@@ -5,7 +5,9 @@
 // opts: {maxRows: 120, maxText: 20000, article: false, debug: false}; `article` reads an item's article
 // whatever lists sit beside it.
 //   kind   'list' | 'item' | 'page'
-//   wall   {kind: '' | 'verification' | 'sign_in' | 'sign_in_overlay' | 'dead' | 'error' | 'empty', evidence}
+//   wall   {kind: '' | 'verification' | 'sign_in' | 'sign_in_overlay' | 'empty', evidence, prompt?, suspect?, words?}:
+//          read from the page's structure; `prompt` the words of a box in front of a page that still reads, and
+//          `suspect` with the page's `words` when its structure shows no wall and too little to tell
 //   rows   [{link, title, picture?, author?, avatar?, time?, at?, duration?, counts?: {label: value}, text?}]
 //          (time as the page shows it, at the moment it names as ISO 8601 UTC)
 //   main   {title, author, published, picture, video, duration, counts, site, type, lang, description, text}
@@ -132,59 +134,70 @@
   }
 
   // ---------- walls and empty shells ----------
+  // What a page asks of a visitor is read here from its structure alone. What its words say is the page judge's
+  // (web/pagejudge.py), asked by read.py about a page marked `suspect` when its caller has a model.
   const allText = textOf(document.body || document.documentElement);
   const bodyText = allText.slice(0, 20000);
   const title = clean(document.title);
-  const VERIFY = /(verify (that )?you are (a )?human|are you a robot|confirm (that )?you.re not a (ro)?bot|just a moment|checking your browser|security (check|verification)|performing security verification|unusual traffic|confirm (that )?you.re (a )?human|checking if the site connection is secure|captcha|人机验证|安全验证|环境异常|滑动.{0,6}验证|拖动.{0,10}(滑块|拼图)|请完成.{0,4}验证|验证码(?!登录)|ロボットではありません|画像認証|보안 문자|자동입력 방지|проверка.{0,10}(робот|браузер)|подтвердите, что вы не робот)/i;
-  const SIGNIN = /(sign in|log in|login|sign up|join now|create (an )?account|continue with (google|apple|email)|登录|登陆|注册|扫码|ログイン|新規登録|로그인|회원가입|войти|вход|регистрац)/i;
-  const GATE = /(to (see|view|continue|read|watch)|for (full|more) access|to keep (reading|watching)|后(查看|继续|观看|浏览)|查看更多|継続|続きを|계속|чтобы (продолжить|посмотреть|увидеть))/i;
-  // A page that says it is gone marks that one address dead; any other error page is a wall on the site.
-  const GONE = /^(404|410)\b|not found|page (isn.t|is not) available|页面不存在|找不到|ページが見つかりません|페이지를 찾을 수 없|страница не найдена/i;
-  const ERR = /^(403|429|5\d\d)\b|too many requests|access denied|forbidden/i;
   const wall = {kind: '', evidence: ''};
-  // Invisible score-only widgets sit on many open pages; only a challenge a person can see is a wall.
-  const frames = [...document.querySelectorAll('iframe[src]')].filter(f => { const b = f.getBoundingClientRect(); return b.width >= 100 && b.height >= 60 && getComputedStyle(f).visibility !== 'hidden'; })
+  // A check a person can see, at least 100x60 (invisible score-only widgets sit on many open pages): a frame whose
+  // address names a challenge provider, or the box the providers document for their widget: reCAPTCHA
+  // (https://developers.google.com/recaptcha/docs/display), hCaptcha (https://docs.hcaptcha.com/), Turnstile
+  // (https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/). A button the check is bound
+  // to (reCAPTCHA's invisible mode) is no box.
+  const sized = (el) => { const b = el.getBoundingClientRect(); return b.width >= 100 && b.height >= 60 && getComputedStyle(el).visibility !== 'hidden'; };
+  const frames = [...document.querySelectorAll('iframe[src]')].filter(sized)
     .map(f => f.src).filter(s => /captcha|challenge|turnstile|geetest|arkoselabs|verify/i.test(s));
-  const pw = [...document.querySelectorAll('input[type=password]')].some(shown);
-  // A sign-in box in front of the page: what sits at the middle of the screen belongs to a fixed layer that asks
-  // to sign in (a player's own "sign in for HD" strip is not in front of the page).
-  let overlay = null, overlayEl = null;
+  const widget = [...document.querySelectorAll('.g-recaptcha,.h-captcha,.cf-turnstile,[data-sitekey]')]
+    .some(el => !/^(BUTTON|INPUT)$/.test(el.tagName) && el.getAttribute('data-size') !== 'invisible' && sized(el));
+  // A sign-in control: a password or phone field, a field whose autofill token is a sign-in's (WHATWG autofill,
+  // https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#autofill), or a QR code to scan: a box
+  // whose class names one, or a square picture of 80 px or more, a canvas or an image whose address or alt names
+  // one [own choice: QR symbols are square, ISO/IEC 18004, and smaller ones do not scan off a screen]. An image's
+  // inline data is no address: any long one holds the letters.
+  const SIGN = 'input[type=password],input[type=tel],' + ['username', 'current-password', 'new-password', 'one-time-code', 'tel', 'webauthn']
+    .map(token => `input[autocomplete~="${token}" i]`).join(',');
+  const QR = 'canvas,img[src*="qr" i]:not([src^="data:" i]),img[alt*="qr" i],[class*="qrcode" i]';
+  const scanned = (el) => { const b = box(el); return shown(el) && (!/^(CANVAS|IMG)$/.test(el.tagName) || (b.width >= 80 && Math.abs(b.width - b.height) <= 0.1 * b.width)); };
+  const signs = (el) => [...el.querySelectorAll(SIGN)].some(shown) || [...el.querySelectorAll(QR)].some(scanned);
+  // A box in front of the page: what sits at the middle of the screen belongs to a fixed layer (a player's own
+  // "sign in for HD" strip is not in front of the page). One that holds a sign-in control asks to sign in; a modal
+  // dialog that holds none (WAI-ARIA's dialog roles and aria-modal, https://www.w3.org/TR/wai-aria-1.2/#dialog,
+  // HTML's dialog element) is only reported, as `prompt`.
+  const MODAL = '[role=dialog],[role=alertdialog],[aria-modal=true],dialog[open]';
+  let overlay = null, overlayEl = null, modalEl = null;
   for (const [x, y] of [[0.5, 0.5], [0.5, 0.35], [0.5, 0.65]]) {
     let el = document.elementFromPoint(VW * x, VH * y);
     for (; el && el !== document.body; el = el.parentElement) {
       const st = getComputedStyle(el);
       if (st.position !== 'fixed') continue;
       const b = box(el), t = textOf(el).slice(0, 2000);
-      if (b.width * b.height >= VW * VH * 0.08 && SIGNIN.test(t) && t.length < 1500 && !el.querySelector('video')) { overlay = t.slice(0, 160); overlayEl = el; break; }
+      if (b.width * b.height < VW * VH * 0.08 || t.length >= 1500 || el.querySelector('video')) continue;
+      if (signs(el)) { overlay = t.slice(0, 160); overlayEl = el; break; }
+      if (!modalEl && t && (el.matches(MODAL) || el.querySelector(MODAL))) modalEl = el;
     }
     if (overlay) break;
   }
   // A sign-in box over a page whose own words are still there is a prompt a visitor may read past, not a wall;
   // a password field inside it is the box's.
+  let promptEl = null;
   if (overlay && bodyText.length - textOf(overlayEl).length > 1500) {
     wall.prompt = overlay;
+    promptEl = overlayEl;
     overlay = null;
+  } else if (!overlay && modalEl) {
+    wall.prompt = textOf(modalEl).slice(0, 160);
   }
-  const pwOutside = [...document.querySelectorAll('input[type=password]')].some(p => shown(p) && !(wall.prompt && overlayEl.contains(p)));
-  const firstScreen = bodyText.slice(0, 1500);
-  // A sign-in box's own words are no check: its 验证码 is the code it texts to the phone number typed beside it.
-  const phone = [...document.querySelectorAll('input')].find(i => shown(i) && (i.type === 'tel' ||
-    /手机|電話|phone|mobile|휴대폰|телефон/i.test([i.placeholder, i.name, i.getAttribute('aria-label')].join(' '))));
-  let signBox = overlayEl || phone;
-  for (let k = 0; signBox && signBox !== overlayEl && k < 8 && !SIGNIN.test(textOf(signBox)); k++) signBox = signBox.parentElement;
-  const checked = (signBox ? bodyText.replace(textOf(signBox), ' ') : bodyText).slice(0, 1500);
-  if (frames.length || (VERIFY.test(title) || (VERIFY.test(checked) && bodyText.length < 3000))) {
-    wall.kind = 'verification'; wall.evidence = frames[0] || (title.match(VERIFY) || checked.match(VERIFY))[0];
-  } else if (pw && pwOutside && bodyText.length < 4000) {
+  const pwOutside = [...document.querySelectorAll('input[type=password]')].some(p => shown(p) && !(promptEl && promptEl.contains(p)));
+  // A page that is gone or refused is told by its HTTP status (read.py): one that says so in words under a 200 is
+  // a soft 404, read as a page (https://developers.google.com/search/docs/crawling-indexing/soft-404-errors). A
+  // paywall is the page's own isAccessibleForFree (pagefacts.py).
+  if (frames.length || widget) {
+    wall.kind = 'verification'; wall.evidence = frames[0] || 'check widget';
+  } else if (pwOutside && bodyText.length < 4000) {
     wall.kind = 'sign_in'; wall.evidence = 'password field';
-  } else if (GONE.test(title) || (bodyText.length < 600 && GONE.test(bodyText))) {
-    wall.kind = 'dead'; wall.evidence = (title.match(GONE) || bodyText.match(GONE))[0];
-  } else if (ERR.test(title) || (bodyText.length < 600 && ERR.test(bodyText))) {
-    wall.kind = 'error'; wall.evidence = (title.match(ERR) || bodyText.match(ERR))[0];
   } else if (overlay) {
     wall.kind = 'sign_in_overlay'; wall.evidence = overlay;
-  } else if (SIGNIN.test(firstScreen) && GATE.test(firstScreen) && bodyText.length < 2500) {
-    wall.kind = 'sign_in'; wall.evidence = (firstScreen.match(GATE) || [''])[0];
   }
 
   // ---------- the main list: repeated sibling blocks ----------
@@ -561,10 +574,6 @@
       if (textCol && textCol.vals[i] && textCol.vals[i].text !== t) row.text = textCol.vals[i].text.slice(0, 300);
       rows.push(row);
     }
-    // A line asking to sign in to see more, under a list a visitor reads, is a prompt and no wall.
-    if (wall.kind === 'sign_in' && wall.evidence !== 'password field' && rows.length >= 5) {
-      wall.prompt = wall.prompt || wall.evidence; wall.kind = ''; wall.evidence = '';
-    }
     if (opts.debug) columns_debug = per.slice(0, 2).map(ls => ls.map(l => [l.kind, l.path.split('/').slice(-2).join('/'), (l.text || l.src || l.href || '').slice(0, 60), l.title || '', l.area || l.font || '']));
   }
 
@@ -628,6 +637,8 @@
   }
   if (ldMain && ldMain.aggregateRating) counts.rating = String(ldMain.aggregateRating.ratingValue || '');
   const description = meta['og:description'] || meta['twitter:description'] || meta.description || pickLd('description');
+  // What the page shows of an article: its own text, before its description stands in for a short one.
+  let articleChars = text.length;
   if (text.length < 140 && description.length > text.length) text = description;
   const video = meta['og:video:secure_url'] || meta['og:video:url'] || meta['og:video'] || meta['twitter:player'] || pickLd('embedUrl') || pickLd('contentUrl') || (document.querySelector('video') ? 'video element' : '');
   const main = {
@@ -690,10 +701,20 @@
     const read = paras.join('\n\n');
     // What trails an article (related links, references, notes) is left by structure: STRIP's landmarks and
     // DPUB-ARIA roles (https://www.w3.org/TR/dpub-aria-1.1/), and Readability's dropping of blocks dense with links.
-    if (read.length >= 140 && read.length >= 0.3 * allText.length) text = main.text = read.slice(0, MAX_TEXT);
+    if (read.length >= 140 && read.length >= 0.3 * allText.length) { text = main.text = read.slice(0, MAX_TEXT); articleChars = text.length; }
   }
   const empty = bodyText.length < 120 && rows.length === 0 && !text;
   if (!wall.kind && empty) { wall.kind = 'empty'; wall.evidence = 'visible text ' + bodyText.length + ' chars'; }
+  // No wall in its structure, and too little on it to tell what it asks: under 3000 characters with no rows and no
+  // article (the 500 characters that make a page an item, above), or with a dialog in front and no more of its own
+  // beside it than a prompt leaves readable (1500, above). A check or a sign-in said in words alone looks like this,
+  // and so does a short page. Its words go to the page judge when the read has a model [own choice: the model only
+  // for such pages, and the 3000].
+  const bare = rows.length === 0 && articleChars < 500;
+  const boxed = !!modalEl && bodyText.length - textOf(modalEl).length <= 1500;
+  if ((!wall.kind || wall.kind === 'empty') && bodyText.length < 3000 && (bare || boxed)) {
+    wall.suspect = true; wall.words = bodyText;
+  }
 
   // ---------- what the site offers a visitor: its search, its feeds and its navigation ----------
   const sameSite = (u) => { try { const a = new URL(u).hostname.split('.').slice(-2).join('.'); return a === location.hostname.split('.').slice(-2).join('.'); } catch (e) { return false; } };

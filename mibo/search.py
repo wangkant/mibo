@@ -391,7 +391,7 @@ class WebSearch:
             if not signin.chose(home / "runtime" / "desktop", url, "task"):
                 return "(they turned off your reading this site on your own; ask them, do not read it another way)"
             lookups.doing("read", site_name(url))
-            page = await asyncio.to_thread(browsed.read_signed_in, home, url)
+            page = await self._read_signed(home, url)
             if page.get("error") in (*signin.WAITED, "wall") and not schedule_tool.run_of():
                 # A sign-in first: the page comes to the pane, they sign in, and it is read again.
                 page = await signin.read_after(home, url, lookups.said, page)
@@ -422,13 +422,27 @@ class WebSearch:
                 return refusal
         return await _connect.use(home, args, getattr(self, "chat_lang", ""))
 
+    async def _read_signed(self, home, url: str) -> dict:
+        """`url` read with their session in the app's browser (browsed.read_signed_in). A page too bare for its
+        structure to tell comes with its words ("suspect", signedread.Reader.read): the turn's model reads them
+        (web/pagejudge.py), and a sign-in or a check it sees there is the read's error; the site is then left
+        alone for a while, as after a wall the read itself met (browsed.Pace)."""
+        from . import browsed
+        from .web import read as reading
+        page = await asyncio.to_thread(browsed.read_signed_in, home, url)
+        seen = page.get("suspect")
+        wall = await reading.judged(seen, reading.asker(self)) if seen else ""
+        if not wall:
+            return {name: value for name, value in page.items() if name != "suspect"}
+        browsed.Pace(home / "runtime" / "desktop").done(url, wall)
+        return {"error": wall}
+
     async def _find_on_site(self, home, args: dict, lookups) -> str:
         """find_on_site: the things on a site they named. Its own page first, read in the app's browser with their
         session (its search for the words when the app knows its address, else what it shows now), then a web
         search within the site for the words; each item is a source of the reply, which bring_find url can make
         the card. A sign-in or a check the site shows is never gone round: the note says why and has the model
         offer to open the site."""
-        from . import browsed
         from .roam import fence_pages
         from .web import signin
         place = platform(home / "runtime", args.get("site"))
@@ -440,7 +454,7 @@ class WebSearch:
         address = place["search"].replace("{q}", quote(words)) if searched else place["list"]
         items, why = [], "chose"
         if signin.chose(home / "runtime" / "desktop", address, "task"):
-            page = await asyncio.to_thread(browsed.read_signed_in, home, address)
+            page = await self._read_signed(home, address)
             why = page.get("error", "")
             items = _site_rows(page.get("rows") or [], place["key"], "its search page" if searched
                                else "its front page, what it shows now") if not why else []

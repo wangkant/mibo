@@ -1,0 +1,164 @@
+{
+  "about": "The words that stand before a password, a PIN, a one-time code, a card's code, a key or a card number, and the words between such a word and its value, in the ten chat languages (mibo/chatlangs CODES). mibo/secretwords.py reads the rows of every language together, whatever language a chat is in: nothing here picks a language. A word alone finds nothing where text is kept or sent: it counts with a value after it, a key with a value shaped like one, a card number with its Luhn check. A pattern is a regular expression matched case-insensitively. Rows are only ever added.",
+  "sources": {
+    "purview": {
+      "what": "Microsoft Purview sensitive information types: a keyword list beside a pattern and, where the value has one, a checksum. The method here follows them; the rows marked purview are words their keyword lists also hold.",
+      "definitions": "https://learn.microsoft.com/en-us/purview/sit-sensitive-information-type-entity-definitions",
+      "cc": "Credit card number (https://learn.microsoft.com/en-us/purview/sit-defn-credit-card-number, as updated 2026-06-15): 14 to 19 digits that pass the Luhn test, with a keyword of Keyword_cc_verification or Keyword_cc_name within 300 characters.",
+      "password": "General password (https://learn.microsoft.com/en-us/purview/sit-defn-general-password, as updated 2026-06-15): a keyword, then = or :, then the value (\"password = D3m0P@sswd!\", \"secret : DemoPasswd!\"); its keywords are English only.",
+      "read": "2026-12-08"
+    },
+    "chromium": {
+      "what": "Chromium's autofill and password manager patterns for a field's label, as mibo/data/secret_fields.json holds them: the rows marked chromium are words those patterns also hold.",
+      "repository": "https://chromium.googlesource.com/chromium/src",
+      "revision": "87fef6d53d9010cf15e5342f895d65d82e64ad02",
+      "files": [
+        "components/autofill/core/browser/form_parsing/resources/legacy_regex_patterns.json (CREDIT_CARD_NUMBER, CREDIT_CARD_VERIFICATION_CODE)",
+        "components/password_manager/core/common/password_manager_constants.h (kPasswordRe, kOneTimePwdRe)"
+      ]
+    },
+    "secretwords": "The words mibo/secretwords.py masked before it read this file (mem-trial 4ebc109).",
+    "review": "The words mibo/review.py refused in outgoing text before it read this file (SECRET_TEXT, CARD_SAID, CMD_BLOCKED at mem-trial 4ebc109).",
+    "gate": "The words mibo/web/gate.py held for a tool named for a secret before mibo/mcp_floor.py read this file (SECRET_WORDS at mem-trial 4ebc109).",
+    "pagewords": "The words mibo/data/secret_fields.json keeps for a field's label (its `kept` rows).",
+    "iso9564": "ISO 9564-1:2017, Financial services - Personal Identification Number (PIN) management and security - Part 1: a PIN is not less than four and not more than twelve characters long.",
+    "own": "[own choice] Added here: the same kind of word in a language that had none, or another spelling of a word already held."
+  },
+  "kinds": {
+    "is": "The word between a secret's word and its value (\"the password is ...\"). The marks that do the same in every language (: = and the em dash) are in the code.",
+    "asks": "What stands in a value's place when the sentence asks for it: left as said where text is kept. Held for Chinese only, as before; a value in outgoing text is never passed over by these.",
+    "password": "A password's word. A value follows it after an `is` word or mark, or as four digits or more.",
+    "pin": "A PIN's word. Where text is kept a value follows it as a password's does; in outgoing text only four to twelve digits after an `is` word or mark (iso9564), so a flag or a place on a map under the same word is none [own choice].",
+    "one-time-code": "The word of a code sent to sign in or confirm. A value follows it as a password's does; in outgoing text also as three digits or more.",
+    "card-verification-code": "The word of the code on a card. Read as a one-time code's word.",
+    "key": "The word of a key of a service. A value shaped like a key follows it: 16 or more letters, digits, - and _, a letter and a digit among them.",
+    "credential": "A word for sign-in details as a whole. Read only as what a tool is named for (mibo/mcp_floor.py).",
+    "card-number": "A card's word. In outgoing text 13 to 19 digits that pass the Luhn test follow it; where text is kept such digits are masked with no word."
+  },
+  "also": "A row with `also` holds a word that names something else as well, or stands inside another word: it is read with a value after it, never alone as what a tool or a command names.",
+  "languages": {
+    "en": [
+      {"kind": "is", "pattern": "\\bis\\b", "from": "secretwords"},
+      {"kind": "password", "pattern": "passwords?|passcodes?|passwd", "from": "secretwords, review, gate; chromium kPasswordRe"},
+      {"kind": "password", "pattern": "passphrases?", "from": "gate"},
+      {"kind": "password", "pattern": "pwd", "from": "review; chromium kPasswordRe", "also": "the command that prints the working directory"},
+      {"kind": "pin", "pattern": "\\bpin\\b", "from": "secretwords"},
+      {"kind": "one-time-code", "pattern": "verification code|one[- ]time code|\\botp\\b", "from": "secretwords, review, gate; chromium kOneTimePwdRe"},
+      {"kind": "one-time-code", "pattern": "\\btotp\\b|\\brecovery[\\s_-]*codes?\\b", "from": "gate"},
+      {"kind": "one-time-code", "pattern": "\\b2fa\\b", "from": "review; chromium kOneTimePwdRe"},
+      {"kind": "card-verification-code", "pattern": "security code|\\bcvv2?\\b|\\bcvc\\b", "from": "secretwords, review; purview Keyword_cc_verification (security code, cvv2); chromium CREDIT_CARD_VERIFICATION_CODE"},
+      {"kind": "key", "pattern": "\\bapi[\\s_-]*keys?\\b", "from": "secretwords, gate"},
+      {"kind": "key", "pattern": "\\b(?:private|secret)[\\s_-]*keys?\\b|\\bclient[\\s_-]*secrets?\\b", "from": "gate"},
+      {"kind": "credential", "pattern": "\\bcredentials?\\b", "from": "gate"},
+      {"kind": "card-number", "pattern": "\\bcard\\b", "from": "review; purview Keyword_cc_name (credit card, card number, bank card, debit card)"}
+    ],
+    "zh": [
+      {"kind": "is", "pattern": "是|为", "from": "secretwords, review"},
+      {"kind": "asks", "pattern": "什么|甚么|多少|啥|哪", "from": "secretwords"},
+      {"kind": "password", "pattern": "密码|口令", "from": "secretwords, review, gate"},
+      {"kind": "pin", "pattern": "pin\\s?码", "from": "own"},
+      {"kind": "one-time-code", "pattern": "验证码|动态码", "from": "secretwords, review"},
+      {"kind": "one-time-code", "pattern": "校验码", "from": "secretwords, review", "also": "a file's checksum"},
+      {"kind": "one-time-code", "pattern": "短信码", "from": "review"},
+      {"kind": "card-verification-code", "pattern": "安全码", "from": "pagewords"},
+      {"kind": "key", "pattern": "密钥|秘钥|私钥", "from": "secretwords"},
+      {"kind": "card-number", "pattern": "卡号", "from": "review; chromium CREDIT_CARD_NUMBER zh-CN"},
+      {"kind": "card-number", "pattern": "银行卡|信用卡", "from": "pagewords"},
+      {"kind": "card-number", "pattern": "借记卡|储蓄卡", "from": "own"}
+    ],
+    "zh-TW": [
+      {"kind": "is", "pattern": "是|為", "from": "secretwords"},
+      {"kind": "password", "pattern": "密碼", "from": "secretwords, gate"},
+      {"kind": "pin", "pattern": "pin\\s?碼", "from": "own"},
+      {"kind": "one-time-code", "pattern": "驗證碼|動態碼", "from": "secretwords"},
+      {"kind": "one-time-code", "pattern": "校驗碼", "from": "secretwords", "also": "a file's checksum"},
+      {"kind": "card-verification-code", "pattern": "安全碼", "from": "own"},
+      {"kind": "key", "pattern": "金鑰|密鑰|私鑰", "from": "own"},
+      {"kind": "card-number", "pattern": "卡號", "from": "review; chromium CREDIT_CARD_NUMBER zh-TW"},
+      {"kind": "card-number", "pattern": "銀行卡|金融卡", "from": "own"}
+    ],
+    "ja": [
+      {"kind": "is", "pattern": "は", "from": "secretwords"},
+      {"kind": "password", "pattern": "パスワード|暗証番号", "from": "secretwords, gate"},
+      {"kind": "password", "pattern": "パスコード", "from": "own"},
+      {"kind": "pin", "pattern": "pin\\s?コード", "from": "own"},
+      {"kind": "one-time-code", "pattern": "認証コード|確認コード|ワンタイム(?:パスワード|コード)", "from": "secretwords"},
+      {"kind": "one-time-code", "pattern": "認証番号", "from": "own"},
+      {"kind": "card-verification-code", "pattern": "セキュリティ\\s?(?:コード|番号)", "from": "purview Keyword_cc_verification"},
+      {"kind": "key", "pattern": "api\\s?キー|秘密鍵|シークレットキー", "from": "own"},
+      {"kind": "card-number", "pattern": "カード", "from": "review; purview Keyword_cc_name; chromium CREDIT_CARD_NUMBER ja"},
+      {"kind": "card-number", "pattern": "クレカ", "from": "purview Keyword_cc_name"}
+    ],
+    "ko": [
+      {"kind": "is", "pattern": "는|은", "from": "secretwords"},
+      {"kind": "password", "pattern": "비밀번호", "from": "secretwords, gate"},
+      {"kind": "password", "pattern": "암호", "from": "secretwords", "also": "a cipher, as in 암호화 (encryption)"},
+      {"kind": "password", "pattern": "패스워드", "from": "own"},
+      {"kind": "pin", "pattern": "핀\\s?번호|pin\\s?번호", "from": "own"},
+      {"kind": "one-time-code", "pattern": "인증\\s?번호|인증\\s?코드", "from": "secretwords"},
+      {"kind": "card-verification-code", "pattern": "보안\\s?코드", "from": "own"},
+      {"kind": "key", "pattern": "api\\s?키|비밀\\s?키|개인\\s?키", "from": "own"},
+      {"kind": "card-number", "pattern": "카드", "from": "review; chromium CREDIT_CARD_NUMBER ko"}
+    ],
+    "es": [
+      {"kind": "is", "pattern": "\\bes\\b", "from": "secretwords"},
+      {"kind": "password", "pattern": "contrase[ñn]a", "from": "secretwords; chromium kPasswordRe (contrasena)"},
+      {"kind": "password", "pattern": "clave[\\s_-]de[\\s_-]acceso", "from": "own"},
+      {"kind": "one-time-code", "pattern": "c[oó]digo de verificaci[oó]n", "from": "secretwords; own (without the accents)"},
+      {"kind": "card-verification-code", "pattern": "c[oó]digo de seguridad", "from": "secretwords; chromium CREDIT_CARD_VERIFICATION_CODE es; own (without the accent)"},
+      {"kind": "key", "pattern": "clave (?:de )?api|clave (?:privada|secreta)", "from": "own"},
+      {"kind": "card-number", "pattern": "\\btarjeta\\b", "from": "purview Keyword_cc_name (tarjeta de crédito, número de tarjeta)"}
+    ],
+    "fr": [
+      {"kind": "is", "pattern": "\\best\\b", "from": "secretwords"},
+      {"kind": "password", "pattern": "mots?[\\s_-]de[\\s_-]passe", "from": "secretwords; chromium kPasswordRe (passe); own (the plural, a file name's separators)"},
+      {"kind": "one-time-code", "pattern": "code de (?:v[ée]rification|confirmation)", "from": "secretwords; own (without the accent)"},
+      {"kind": "card-verification-code", "pattern": "code de s[ée]curit[ée]", "from": "secretwords; own (without the accents)"},
+      {"kind": "card-verification-code", "pattern": "cryptogramme", "from": "purview Keyword_cc_verification"},
+      {"kind": "key", "pattern": "cl[ée] (?:d')?api|cl[ée] (?:priv[ée]e|secr[èe]te)", "from": "own"},
+      {"kind": "card-number", "pattern": "\\bcarte\\b", "from": "purview Keyword_cc_name (carte bancaire, carte de crédit, numéro de carte)"}
+    ],
+    "de": [
+      {"kind": "is", "pattern": "\\bist\\b", "from": "secretwords"},
+      {"kind": "is", "pattern": "\\blautet\\b", "from": "own"},
+      {"kind": "password", "pattern": "passw[oö]rt|kennw[oö]rt", "from": "secretwords; chromium kPasswordRe (passwort); own (the plural's umlaut)"},
+      {"kind": "one-time-code", "pattern": "bestätigungscode|verifizierungscode", "from": "secretwords"},
+      {"kind": "card-verification-code", "pattern": "sicherheitscode", "from": "secretwords; purview Keyword_cc_verification"},
+      {"kind": "card-verification-code", "pattern": "kartenprüfnummer", "from": "purview Keyword_cc_verification (kreditkartenprüfnummer); chromium CREDIT_CARD_VERIFICATION_CODE de"},
+      {"kind": "key", "pattern": "api[\\s-]?schlüssel|(?:privater|geheimer) schlüssel", "from": "own"},
+      {"kind": "card-number", "pattern": "karte", "from": "purview Keyword_cc_name (karte, kreditkarte, kartennummer, kartennr)"}
+    ],
+    "pt-BR": [
+      {"kind": "is", "pattern": "\\bé\\b", "from": "secretwords"},
+      {"kind": "password", "pattern": "senha", "from": "secretwords; chromium kPasswordRe", "also": "stands inside desenha (draws)"},
+      {"kind": "password", "pattern": "(?<![^\\W\\d_])senhas?(?![^\\W\\d_])", "from": "own (the same word with no letter beside it)"},
+      {"kind": "password", "pattern": "palavra[\\s_-]?passe", "from": "own"},
+      {"kind": "one-time-code", "pattern": "c[oó]digo de (?:verifica[cç][aã]o|confirma[cç][aã]o)", "from": "secretwords; own (without the accents)"},
+      {"kind": "card-verification-code", "pattern": "c[oó]digo de seguran[cç]a", "from": "purview Keyword_cc_verification; chromium CREDIT_CARD_VERIFICATION_CODE pt"},
+      {"kind": "key", "pattern": "chave (?:d[ea] )?api|chave (?:privada|secreta)", "from": "own"},
+      {"kind": "card-number", "pattern": "\\bcart[aã]o\\b", "from": "purview Keyword_cc_name (cartão de crédito, número do cartão, cartao de credito)"}
+    ],
+    "ru": [
+      {"kind": "password", "pattern": "пароль", "from": "secretwords"},
+      {"kind": "password", "pattern": "парол[яюеи]", "from": "own (the other case endings)"},
+      {"kind": "pin", "pattern": "пин[- ]?код", "from": "own"},
+      {"kind": "one-time-code", "pattern": "код подтверждения|код из смс", "from": "secretwords"},
+      {"kind": "one-time-code", "pattern": "код из sms|(?:смс|sms)[- ]код|одноразовый код|проверочный код", "from": "own"},
+      {"kind": "card-verification-code", "pattern": "код безопасности", "from": "own"},
+      {"kind": "key", "pattern": "api[- ]ключ|ключ api|(?:закрытый|секретный|приватный) ключ", "from": "own"},
+      {"kind": "card-number", "pattern": "\\bкарт[аыуе]\\b", "from": "chromium CREDIT_CARD_NUMBER ru (Номер.*карты); own (the other case endings)"}
+    ]
+  },
+  "kept": {
+    "why": "[own choice] What mibo/review.py refused in outgoing text before it read this file (the password part of SECRET_TEXT at mem-trial 4ebc109), as it was written: `is` on no word boundary and any value after it, a question among them. Read on outgoing text only and beside the rows above, so what is refused only grows.",
+    "rows": [
+      {"kind": "password", "from": "review",
+       "pattern": "(?:password|passwd|passcode|pwd|密码|口令)[\"']?\\s*(?:is|[:：=是为])\\s*[\"']?[^\\s\"',}]+"}
+    ]
+  },
+  "gaps": [
+    "Identity numbers: only the Chinese resident identity number (GB 11643, with its check digit) is masked where text is kept. The numbers of the other regions of the ten languages, which Purview defines with their checksums, are not here: data work, not scheduled.",
+    "Russian has no `is` word: a value follows a word after a colon or a dash.",
+    "What asks for a value (`asks`) is held for Simplified Chinese only: a question in another language whose word is followed by an `is` word is masked where text is kept, as before this file."
+  ]
+}

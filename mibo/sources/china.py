@@ -41,12 +41,12 @@ def _bare(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
 
 
-def _feed(key: str, name: tuple[str, str], about: tuple[str, str], group: str, url: str, *,
+def _feed(key: str, name: str, about: str, group: str, url: str, *, site: str,
           default: str = "", bare: bool = True, cut: str = "") -> Source:
     """A feed whose links are tidied: https, and no tracking query unless the query is the page (`bare=False`).
     `cut` is boilerplate the feed opens every summary with."""
     async def fetch(http: httpx.AsyncClient) -> list[Find]:
-        found = (await read_feed(http, url, site=name[1]))[:PER_SOURCE]
+        found = (await read_feed(http, url, site=site))[:PER_SOURCE]
         for one in found:
             link = _https(one.item.url)
             one.item.url = _bare(link) if bare else link
@@ -111,22 +111,22 @@ def _bili_rank(rid: int):
 
 # Bilibili's current partition ids. The old ones (36, 188, ...) still answer, with lists frozen in early 2025.
 _BILI_PARTITIONS = (
-    ("tech", 1012, ("Tech", "科技数码"), ("tech and gadget videos", "科技数码视频")),
-    ("knowledge", 1010, ("Knowledge", "知识"), ("science, history, finance and explainers", "科普、人文、财经与讲解视频")),
-    ("game", 1008, ("Games", "游戏"), ("game videos and esports", "游戏视频与电竞")),
-    ("anime", 1005, ("Anime", "二次元"), ("animation, fan works and ACG culture", "动画、同人与二次元视频")),
-    ("music", 1003, ("Music", "音乐"), ("covers, originals and performances", "翻唱、原创与演奏")),
-    ("film", 1001, ("Film & TV", "影视"), ("film and TV commentary and edits", "影视解说与剪辑")),
-    ("food", 1020, ("Food", "美食"), ("cooking, tasting and food trips", "美食制作、测评与探店")),
-    ("sports", 1018, ("Sports", "体育运动"), ("sports, fitness and match highlights", "体育、健身与赛事集锦")),
+    ("tech", 1012, "Tech", "tech and gadget videos"),
+    ("knowledge", 1010, "Knowledge", "science, history, finance and explainers"),
+    ("game", 1008, "Games", "game videos and esports"),
+    ("anime", 1005, "Anime", "animation, fan works and ACG culture"),
+    ("music", 1003, "Music", "covers, originals and performances"),
+    ("film", 1001, "Film & TV", "film and TV commentary and edits"),
+    ("food", 1020, "Food", "cooking, tasting and food trips"),
+    ("sports", 1018, "Sports", "sports, fitness and match highlights"),
     # Checked signed out on 2026-11-19 (1009, news, answers -400): interests the other zh sources barely bring.
-    ("ai", 1011, ("AI", "人工智能"), ("AI explainers and tools", "人工智能讲解与工具")),
-    ("cars", 1013, ("Cars", "汽车"), ("cars, EVs and driving", "汽车、新能源车与驾驶")),
-    ("fitness", 1017, ("Fitness", "健身"), ("workouts and training", "健身与训练")),
-    ("travel", 1022, ("Travel", "旅游出行"), ("travel vlogs and trips", "旅行视频与出行")),
-    ("animals", 1024, ("Animals", "动物"), ("pets, wildlife and animal videos", "宠物、野生动物与动物视频")),
-    ("parenting", 1025, ("Parenting", "亲子"), ("parenting, pregnancy and kids", "育儿、孕产与亲子")),
-    ("health", 1026, ("Health", "健康"), ("health, sleep and mind", "健康、睡眠与心理")),
+    ("ai", 1011, "AI", "AI explainers and tools"),
+    ("cars", 1013, "Cars", "cars, EVs and driving"),
+    ("fitness", 1017, "Fitness", "workouts and training"),
+    ("travel", 1022, "Travel", "travel vlogs and trips"),
+    ("animals", 1024, "Animals", "pets, wildlife and animal videos"),
+    ("parenting", 1025, "Parenting", "parenting, pregnancy and kids"),
+    ("health", 1026, "Health", "health, sleep and mind"),
 )
 
 
@@ -277,7 +277,7 @@ async def _douban_new_books(http: httpx.AsyncClient) -> list[Find]:
             continue
         url, title, facts, score = book.groups()
         cover = _IMG_SRC.search(block)
-        found.append(find(url, title, site="豆瓣读书", text=plain(facts) + (f" ｜ 豆瓣 {score}" if score else ""),
+        found.append(find(url, title, site="豆瓣读书", text=plain(facts) + (f" · ★ {score}" if score else ""),
                           # The list shows the small cover; the same picture comes larger under /m/.
                           picture=cover.group(1).replace("/subject/s/", "/subject/m/") if cover else ""))
     return found[:PER_SOURCE]
@@ -307,89 +307,89 @@ async def _jjwxc(http: httpx.AsyncClient) -> list[Find]:
 # are left to them so a person does not see one place twice.
 SOURCES: list[Source] = [
     # video
-    Source("bili-hot", ("Bilibili Popular", "B站热门"), ("what is popular on Bilibili right now", "B站当下的热门视频"),
+    Source("bili-hot", "Bilibili Popular", "what is popular on Bilibili right now",
            "video", _bili_hot, default="zh"),
-    Source("bili-rank", ("Bilibili Ranking", "B站排行榜"), ("Bilibili's all-site top videos of the last days", "B站全站排行榜"),
+    Source("bili-rank", "Bilibili Ranking", "Bilibili's all-site top videos of the last days",
            "video", _bili_rank(0)),
-    *[Source(f"bili-rank-{slug}", (f"Bilibili Ranking: {en}", f"B站排行榜·{zh}"), (f"top {about_en} on Bilibili", f"B站{about_zh}排行"),
+    *[Source(f"bili-rank-{slug}", f"Bilibili Ranking: {name}", f"top {about} on Bilibili",
              "video", _bili_rank(rid), default="zh" if slug == "knowledge" else "")
-      for slug, rid, (en, zh), (about_en, about_zh) in _BILI_PARTITIONS],
-    Source("bili-precious", ("Bilibili Must-Watch", "B站入站必刷"), ("the classics Bilibili says every newcomer should see", "B站官方选出的入站必刷视频"),
+      for slug, rid, name, about in _BILI_PARTITIONS],
+    Source("bili-precious", "Bilibili Must-Watch", "the classics Bilibili says every newcomer should see",
            "video", _bili_precious),
-    Source("acfun-rank", ("AcFun Daily Ranking", "AcFun 日榜"), ("AcFun's most watched videos today: anime, games and fun", "AcFun 今日最热视频：动画、游戏与趣味"),
+    Source("acfun-rank", "AcFun Daily Ranking", "AcFun's most watched videos today: anime, games and fun",
            "video", _acfun_rank),
     # communities
-    Source("bili-articles", ("Bilibili Articles", "B站专栏热门"), ("Bilibili's most read written posts", "B站专栏阅读最多的文章"),
+    Source("bili-articles", "Bilibili Articles", "Bilibili's most read written posts",
            "community", _bili_articles),
-    Source("tieba-hot", ("Tieba Hot Topics", "贴吧热议"), ("the topics Baidu Tieba is talking about: games, shows and life", "百度贴吧正在热议的话题：游戏、影视与生活"),
+    Source("tieba-hot", "Tieba Hot Topics", "the topics Baidu Tieba is talking about: games, shows and life",
            "community", _tieba_hot),
-    Source("zhihu-hot", ("Zhihu Hot", "知乎热榜"), ("the questions everyone on Zhihu is answering", "知乎上大家正在讨论的问题"),
+    Source("zhihu-hot", "Zhihu Hot", "the questions everyone on Zhihu is answering",
            "community", _zhihu_hot, default="zh"),
-    Source("v2ex-hot", ("V2EX Hot", "V2EX 最热"), ("today's most-discussed V2EX topics", "V2EX 今日最热主题"),
+    Source("v2ex-hot", "V2EX Hot", "today's most-discussed V2EX topics",
            "community", _v2ex_hot),
-    _feed("v2ex-tech", ("V2EX Tech", "V2EX 技术"), ("new topics in V2EX's tech tab", "V2EX 技术版块的新主题"),
-          "community", "https://www.v2ex.com/feed/tab/tech.xml"),
-    _feed("v2ex-creative", ("V2EX Creative", "V2EX 创意"), ("things people made and share on V2EX", "V2EX 上大家做的东西"),
-          "community", "https://www.v2ex.com/feed/tab/creative.xml"),
-    _feed("v2ex-play", ("V2EX Fun", "V2EX 好玩"), ("games, gadgets and fun on V2EX", "V2EX 上的游戏、玩物与趣事"),
-          "community", "https://www.v2ex.com/feed/tab/play.xml"),
-    _feed("v2ex-jobs", ("V2EX Jobs", "V2EX 酷工作"), ("job posts on V2EX", "V2EX 上的招聘帖"),
-          "community", "https://www.v2ex.com/feed/tab/jobs.xml"),
+    _feed("v2ex-tech", "V2EX Tech", "new topics in V2EX's tech tab",
+          "community", "https://www.v2ex.com/feed/tab/tech.xml", site="V2EX 技术"),
+    _feed("v2ex-creative", "V2EX Creative", "things people made and share on V2EX",
+          "community", "https://www.v2ex.com/feed/tab/creative.xml", site="V2EX 创意"),
+    _feed("v2ex-play", "V2EX Fun", "games, gadgets and fun on V2EX",
+          "community", "https://www.v2ex.com/feed/tab/play.xml", site="V2EX 好玩"),
+    _feed("v2ex-jobs", "V2EX Jobs", "job posts on V2EX",
+          "community", "https://www.v2ex.com/feed/tab/jobs.xml", site="V2EX 酷工作"),
     # hot lists
-    Source("baidu-hot", ("Baidu Hot Searches", "百度热搜"), ("what China is searching for now", "全网正在搜的热点"),
+    Source("baidu-hot", "Baidu Hot Searches", "what China is searching for now",
            "news", _baidu_hot, default="zh"),
-    Source("toutiao-hot", ("Toutiao Hot", "今日头条热榜"), ("Toutiao's trending news events", "今日头条的热门事件"),
+    Source("toutiao-hot", "Toutiao Hot", "Toutiao's trending news events",
            "news", _toutiao_hot),
     # news
-    Source("thepaper-hot", ("The Paper", "澎湃新闻"), ("The Paper's most-read stories", "澎湃新闻热门报道"),
+    Source("thepaper-hot", "The Paper", "The Paper's most-read stories",
            "news", _thepaper, default="zh"),
-    Source("xinhua-home", ("Xinhua", "新华网"), ("the stories on Xinhua's front page", "新华网首页的报道"),
+    Source("xinhua-home", "Xinhua", "the stories on Xinhua's front page",
            "news", _xinhua),
     # China News Service's channel feeds: written news on the subjects the hot lists leave thin.
-    _feed("chinanews-culture", ("China News: Culture", "中新网·文化"), ("culture, history, heritage, books and the arts", "文化、历史、非遗、读书与艺术"),
-          "culture", "https://www.chinanews.com.cn/rss/culture.xml"),
-    _feed("chinanews-life", ("China News: Living", "中新网·生活"), ("everyday life: food, travel, health and shopping", "日常生活：美食、旅游、健康与消费"),
-          "news", "https://www.chinanews.com.cn/rss/life.xml"),
-    _feed("chinanews-sports", ("China News: Sports", "中新网·体育"), ("football, basketball, the Olympics and fitness", "足球、篮球、奥运与健身"),
-          "news", "https://www.chinanews.com.cn/rss/sports.xml"),
-    _feed("chinanews-finance", ("China News: Finance", "中新网·财经"), ("the economy, markets, companies and money", "经济、市场、公司与理财"),
-          "news", "https://www.chinanews.com.cn/rss/finance.xml"),
-    _feed("chinanews-edu", ("China News: Education", "中新网·教育"), ("schools, universities, exams and parenting", "中小学、高校、考试与家庭教育"),
-          "news", "https://www.chinanews.com.cn/rss/edu.xml"),
-    _feed("chinanews-photo", ("China News: Photos", "中新网·图片"), ("the day in pictures: places, scenery and events", "图片新闻：各地风光与现场"),
-          "news", "https://www.chinanews.com.cn/rss/photo.xml"),
-    _feed("initium", ("Initium Media", "端传媒"), ("long-form reporting from Initium (some paywalled)", "端传媒的深度报道（部分需付费）"),
-          "news", "https://theinitium.com/rss/"),
-    _feed("ft-chinese", ("FT Chinese", "FT中文网"), ("Financial Times stories in Chinese", "FT中文网的财经报道"),
-          "news", "https://www.ftchinese.com/rss/news"),
+    _feed("chinanews-culture", "China News: Culture", "culture, history, heritage, books and the arts",
+          "culture", "https://www.chinanews.com.cn/rss/culture.xml", site="中新网·文化"),
+    _feed("chinanews-life", "China News: Living", "everyday life: food, travel, health and shopping",
+          "news", "https://www.chinanews.com.cn/rss/life.xml", site="中新网·生活"),
+    _feed("chinanews-sports", "China News: Sports", "football, basketball, the Olympics and fitness",
+          "news", "https://www.chinanews.com.cn/rss/sports.xml", site="中新网·体育"),
+    _feed("chinanews-finance", "China News: Finance", "the economy, markets, companies and money",
+          "news", "https://www.chinanews.com.cn/rss/finance.xml", site="中新网·财经"),
+    _feed("chinanews-edu", "China News: Education", "schools, universities, exams and parenting",
+          "news", "https://www.chinanews.com.cn/rss/edu.xml", site="中新网·教育"),
+    _feed("chinanews-photo", "China News: Photos", "the day in pictures: places, scenery and events",
+          "news", "https://www.chinanews.com.cn/rss/photo.xml", site="中新网·图片"),
+    _feed("initium", "Initium Media", "long-form reporting from Initium (some paywalled)",
+          "news", "https://theinitium.com/rss/", site="端传媒"),
+    _feed("ft-chinese", "FT Chinese", "Financial Times stories in Chinese",
+          "news", "https://www.ftchinese.com/rss/news", site="FT中文网"),
     # tech
-    Source("sspai", ("SSPAI", "少数派"), ("apps, tools and better digital living", "高效工具与数字生活"),
+    Source("sspai", "SSPAI", "apps, tools and better digital living",
            "tech", _sspai, default="zh"),
-    _feed("36kr", ("36Kr", "36氪"), ("startups, funding and the business of tech", "创投、公司与科技商业"),
-          "tech", "https://www.36kr.com/feed"),
-    Source("huxiu", ("Huxiu", "虎嗅"), ("commentary on business and technology", "商业与科技评论"),
+    _feed("36kr", "36Kr", "startups, funding and the business of tech",
+          "tech", "https://www.36kr.com/feed", site="36氪"),
+    Source("huxiu", "Huxiu", "commentary on business and technology",
            "tech", _huxiu),
-    Source("jiqizhixin", ("Synced", "机器之心"), ("AI research and industry news", "人工智能研究与产业报道"),
+    Source("jiqizhixin", "Synced", "AI research and industry news",
            "tech", _jiqizhixin),
-    _feed("leiphone", ("Leiphone", "雷峰网"), ("AI, chips and the industry around them", "人工智能、芯片与产业"),
-          "tech", "https://www.leiphone.com/feed"),
-    _feed("tmtpost", ("TMTPost", "钛媒体"), ("business and markets in tech", "科技商业与资本"),
-          "tech", "https://www.tmtpost.com/rss.xml"),
-    _feed("appinn", ("Appinn", "小众软件"), ("small, useful software and how to use it", "好用的小众软件与技巧"),
-          "tech", "https://www.appinn.com/feed/"),
-    _feed("cnblogs", ("Cnblogs", "博客园"), ("posts from the cnblogs front page", "博客园首页的技术文章"),
-          "tech", "https://feed.cnblogs.com/blog/sitehome/rss"),
-    _feed("codingnow", ("Cloud Wind's Blog", "云风的 BLOG"), ("a game engine programmer's notes", "游戏引擎程序员的笔记"),
-          "tech", "https://blog.codingnow.com/atom.xml"),
-    _feed("zhangxinxu", ("Zhang Xinxu's Blog", "张鑫旭的博客"), ("front-end CSS and JS in depth", "前端 CSS 与 JS 深度文章"),
-          "tech", "https://www.zhangxinxu.com/wordpress/feed/", cut=r"^by zhangxinxu from \S+ 本文可全文转载.*?商用请联系授权。"),
+    _feed("leiphone", "Leiphone", "AI, chips and the industry around them",
+          "tech", "https://www.leiphone.com/feed", site="雷峰网"),
+    _feed("tmtpost", "TMTPost", "business and markets in tech",
+          "tech", "https://www.tmtpost.com/rss.xml", site="钛媒体"),
+    _feed("appinn", "Appinn", "small, useful software and how to use it",
+          "tech", "https://www.appinn.com/feed/", site="小众软件"),
+    _feed("cnblogs", "Cnblogs", "posts from the cnblogs front page",
+          "tech", "https://feed.cnblogs.com/blog/sitehome/rss", site="博客园"),
+    _feed("codingnow", "Cloud Wind's Blog", "a game engine programmer's notes",
+          "tech", "https://blog.codingnow.com/atom.xml", site="云风的 BLOG"),
+    _feed("zhangxinxu", "Zhang Xinxu's Blog", "front-end CSS and JS in depth",
+          "tech", "https://www.zhangxinxu.com/wordpress/feed/", cut=r"^by zhangxinxu from \S+ 本文可全文转载.*?商用请联系授权。", site="张鑫旭的博客"),
     # science
-    Source("guokr", ("Guokr", "果壳"), ("popular science, explained with care", "认真讲清楚的科普"),
+    Source("guokr", "Guokr", "popular science, explained with care",
            "science", _guokr, default="zh"),
     # culture
-    Source("douban-new-books", ("Douban: New Books", "豆瓣·新书速递"), ("new books worth a look", "值得一看的新书"),
+    Source("douban-new-books", "Douban: New Books", "new books worth a look",
            "culture", _douban_new_books),
-    Source("jjwxc-rank", ("Jinjiang Monthly Ranking", "晋江月榜"), ("Jinjiang's top novels this month", "晋江文学城月度排行榜"),
+    Source("jjwxc-rank", "Jinjiang Monthly Ranking", "Jinjiang's top novels this month",
            "culture", _jjwxc),
 ]
 

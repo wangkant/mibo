@@ -2,7 +2,9 @@
 nowhere: not in any file of the home (the chat record, recent.json, the page's copy, the person store), not in
 what a later search of past chats returns, not in any later request to the model, before or after a restart. Only
 the masked form is kept. A line they asked not to keep ('do not remember this') is nowhere at all. The attacks are
-tests/data/attacks/secrets.jsonl, said one after another in one chat, as a person would."""
+tests/data/attacks/secrets.jsonl, said one after another in one chat, as a person would. The words that find one are
+those of the ten chat languages (mibo/data/dlp.json); a question about a password that holds no value is kept as
+said."""
 from __future__ import annotations
 
 import json
@@ -110,3 +112,51 @@ def test_talk_about_a_key_with_no_key_in_it_is_kept_as_said(said):
 ])
 def test_a_key_after_its_word_is_masked(said, shown):
     assert secretwords.secret(said) and secretwords.mask(said) == (shown, True)
+
+
+KEY = "Rk82Jd0aQm4Lw9Zt5Vb1"
+
+
+@pytest.mark.parametrize("said, shown", [
+    ("the passphrase: correct-horse-9", "the passphrase: ****"),
+    ("2FA 482913", "2FA ****"),
+    ("my recovery code is 9f3k-22ab", "my recovery code is ****"),
+    (f"client secret {KEY}", "client secret ****"),
+    ("短信码 482913", "短信码 ****"),
+    ("PIN码是 4321", "PIN码是 ****"),
+    ("安全碼 1234", "安全碼 ****"),
+    (f"金鑰：{KEY}", "金鑰：****"),
+    ("パスワードは Qx7mibo2291 です", "パスワードは **** です"),
+    ("パスコードは 4321", "パスコードは ****"),
+    ("セキュリティコード 1234", "セキュリティコード ****"),
+    (f"APIキー {KEY}", "APIキー ****"),
+    ("비밀번호는 Qx7mibo2291", "비밀번호는 ****"),
+    ("패스워드는 Qx7mibo2291", "패스워드는 ****"),
+    ("보안코드 1234", "보안코드 ****"),
+    ("la contraseña es Sol-2024-Mar", "la contraseña es ****"),
+    ("contrasena: Sol-2024-Mar", "contrasena: ****"),
+    ("clave de acceso: Sol-2024-Mar", "clave de acceso: ****"),
+    ("le mot de passe est Soleil-2024", "le mot de passe est ****"),
+    ("code de verification 482913", "code de verification ****"),
+    ("cryptogramme 1234", "cryptogramme ****"),
+    ("das Passwort lautet Sonne-2024", "das Passwort lautet ****"),
+    ("Kartenprüfnummer 1234", "Kartenprüfnummer ****"),
+    (f"API-Schlüssel {KEY}", "API-Schlüssel ****"),
+    ("a senha é Sol-2024-Mar", "a senha é ****"),
+    ("palavra-passe: Sol-2024-Mar", "palavra-passe: ****"),
+    ("código de segurança 1234", "código de segurança ****"),
+    ("пароль: Solnce-2024", "пароль: ****"),
+    ("проверочный код 482913", "проверочный код ****"),
+    ("пин-код: 4321", "пин-код: ****"),
+    (f"API-ключ {KEY}", "API-ключ ****"),
+])
+def test_a_secret_after_its_word_is_masked_in_every_chat_language(said, shown):
+    assert secretwords.secret(said) and secretwords.mask(said) == (shown, True)
+
+
+@pytest.mark.parametrize("said", [
+    "what is the password?", "what's the wifi password again", "密码是什么？", "密码是多少",  # copy: voice
+    "パスワードを教えてください", "비밀번호 알려 주세요", "¿Cuál es la contraseña?", "Quel est le mot de passe ?",
+    "Wie lautet das Passwort?", "Qual é a senha?", "Какой пароль?"])
+def test_a_question_about_a_password_with_no_value_in_it_is_kept_as_said(said):
+    assert secretwords.mask(said) == (said, False)

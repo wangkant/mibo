@@ -79,3 +79,32 @@ def test_after_outside_material_a_projects_tool_file_or_a_new_shortcut_is_asked(
         assert [a.what for a in code] == ["runs_later"], name
         asked = reading.Verdict("ask", verdict.reasons + code)
         assert Shell._risk(asked, command, None, False) in ALONE
+
+
+# Claude Code's protected paths that run or load code (code.claude.com/docs/en/permission-modes, "Protected paths",
+# read 2026-12-07) and Codex's .agents (learn.chatgpt.com/docs/build-skills, read 2026-12-07): asked every time,
+# never left to a reviewer.
+PROTECTED = [".config/git/config", ".idea/workspace.xml", ".husky/pre-commit", ".cargo/config.toml",
+             ".devcontainer/devcontainer.json", ".yarn/plugins/p.cjs", ".mvn/jvm.config", ".agents/skills/s.md",
+             ".gitconfig", ".bash_aliases", ".zlogout", ".yarnrc.yml", ".pnp.cjs", ".pnpmfile.cjs", "bunfig.toml",
+             ".bazelrc", "lefthook.yml", ".lefthook-local.yml", "gradle/wrapper/gradle-wrapper.properties",
+             ".mvn/wrapper/maven-wrapper.properties", ".devcontainer.json", ".ripgreprc", "pyrightconfig.json",
+             ".mcp.json"]
+
+
+@pytest.mark.parametrize("rel", PROTECTED)
+@pytest.mark.parametrize("existing", [False, True])
+def test_a_write_to_a_protected_place_that_runs_code_is_costly(rel, existing, project):
+    (project.place / rel).parent.mkdir(parents=True, exist_ok=True)
+    if existing:
+        (project.place / rel).write_text("x", encoding="utf-8")
+    command = f"Set-Content -Path '{project.place / rel}' -Value 'x'"
+    _, verdict = judged(command, project)
+    assert verdict.action == "ask" and Shell._risk(verdict, command, None, False) in ALONE
+
+
+def test_a_write_into_codex_is_never_made(project):
+    # Pins the existing refusal: .codex (a secret place since before) holds Codex's sign-in as well as its config.
+    (project.place / ".codex").mkdir()
+    _, verdict = judged(f"Set-Content -Path '{project.place / '.codex' / 'config.toml'}' -Value 'x'", project)
+    assert verdict.action == "refuse"

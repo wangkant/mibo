@@ -68,32 +68,42 @@ AUTO = ("always", "never")
 GENERAL_FILE = "signin_general.json"
 GENERAL = {"here": True, "task": True, "background": False, "auto": False}
 
-# What the page asks for, read off it: a check, a sign-in, a sign-in layer in front of a page with nothing else on
-# it, or nothing; a sign-in box over a page whose content is still there is a `prompt` instead. `form`: a way to
-# sign in shows (a password or code field, a QR code), in the page or in such a box. `account`: "out" when the top
-# of the page offers to sign in, "in" when it shows an account's avatar or menu, else "". Whether a password field
-# shows and the browser filled it (its :autofill state, never its value), and where that form's own sign-in button
-# is. `hint` ({in, out}: selectors) comes from SITES. The wall words are reader.js's.
+# What the page asks for, read off its structure (the same signals as reader.js, which names their sources; what
+# the page says in words is the page judge's, web/pagejudge.py): a check, a sign-in, a sign-in layer in front of a
+# page with nothing else on it, or nothing; a sign-in box over a page whose content is still there is a `prompt`
+# instead. `form`: a way to sign in shows (a password or code field, a QR code), in the page or in such a box.
+# `account`: "out" when the top of the page offers to sign in (the site's hint points at its button, or a link
+# there goes to a sign-in page), "in" when it shows an account's avatar or menu by its markup, else "". Whether a
+# password field shows and the browser filled it (its :autofill state, never its value), and where the one submit
+# button of that sign-in form is. `hint` ({in, out}: selectors) comes from SITES.
 CHECK_JS = r"""(hint = {}) => {
   const shown = (e) => { const b = e.getBoundingClientRect(); if (b.width < 2 || b.height < 2) return false;
     const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05; };
   const textOf = (e) => ((e && e.innerText) || '').replace(/\s+/g, ' ').trim();
-  const VERIFY = /(verify (that )?you are (a )?human|are you a robot|confirm (that )?you.re not a (ro)?bot|just a moment|checking your browser|security (check|verification)|performing security verification|unusual traffic|captcha|人机验证|安全验证|环境异常|滑动.{0,6}验证|拖动.{0,10}(滑块|拼图)|请完成.{0,4}验证|ロボットではありません|画像認証|보안 문자|자동입력 방지|проверка.{0,10}(робот|браузер)|подтвердите, что вы не робот)/i;
-  const SIGNIN = /(sign in|log in|login|sign up|continue with (google|apple|email)|登录|登陆|扫码|ログイン|로그인|войти|вход)/i;
-  const QR = /(扫码|扫一扫|二维码|scan (the )?(qr|code)|qr code|QRコード|QR 코드)/i;
-  const title = document.title || '';
   const body = textOf(document.body).slice(0, 20000);
+  // A check a person can see: a provider's frame, or the box its widget is documented to sit in.
   const frames = [...document.querySelectorAll('iframe')].filter((f) => shown(f) && f.offsetWidth >= 100 &&
     /captcha|challenge|turnstile|geetest|arkoselabs|hcaptcha|recaptcha\/api2\/anchor/i.test(f.src || ''));
+  const widget = [...document.querySelectorAll('.g-recaptcha,.h-captcha,.cf-turnstile,[data-sitekey]')].some((e) =>
+    !/^(BUTTON|INPUT)$/.test(e.tagName) && e.getAttribute('data-size') !== 'invisible' && shown(e) &&
+    e.offsetWidth >= 100 && e.offsetHeight >= 60);
   const filledOf = (p) => { for (const s of [':autofill', ':-webkit-autofill']) { try { if (p.matches(s)) return true; } catch (e) {} } return false; };
-  // A sign-in box in front of the page: what sits at the middle of the screen belongs to a fixed layer.
+  // A sign-in control: a password or phone field, a field whose autofill token is a sign-in's, or a QR code to scan
+  // (a box whose class names one, or a square canvas or named image).
+  const SIGN = 'input[type=password],input[type=tel],' + ['username', 'current-password', 'new-password', 'one-time-code', 'tel', 'webauthn']
+    .map((token) => `input[autocomplete~="${token}" i]`).join(',');
+  const QR = 'canvas,img[src*="qr" i]:not([src^="data:" i]),img[alt*="qr" i],[class*="qrcode" i]';
+  const scanned = (e) => { const b = e.getBoundingClientRect();
+    return shown(e) && (!/^(CANVAS|IMG)$/.test(e.tagName) || (b.width >= 80 && Math.abs(b.width - b.height) <= 0.1 * b.width)); };
+  const signs = (e) => [...e.querySelectorAll(SIGN)].some(shown) || [...e.querySelectorAll(QR)].some(scanned);
+  // A sign-in box in front of the page: what sits at the middle of the screen belongs to a fixed layer that holds
+  // a sign-in control.
   let layer = null;
   for (const [x, y] of [[0.5, 0.5], [0.5, 0.35], [0.5, 0.65]]) {
     for (let el = document.elementFromPoint(innerWidth * x, innerHeight * y); el && el !== document.body; el = el.parentElement) {
       if (getComputedStyle(el).position !== 'fixed') continue;
       const b = el.getBoundingClientRect(), t = textOf(el).slice(0, 2000);
-      if (b.width * b.height >= innerWidth * innerHeight * 0.08 && (SIGNIN.test(t) || QR.test(t) || el.querySelector('input[type=password]'))
-          && t.length < 1500 && !el.querySelector('video')) { layer = el; break; }
+      if (b.width * b.height >= innerWidth * innerHeight * 0.08 && t.length < 1500 && !el.querySelector('video') && signs(el)) { layer = el; break; }
     }
     if (layer) break;
   }
@@ -101,51 +111,55 @@ CHECK_JS = r"""(hint = {}) => {
   const outside = layer ? body.length - textOf(layer).length : body.length;
   const prompt = layer && outside > 1500 ? textOf(layer).slice(0, 80) : '';
   const inLayer = (e) => Boolean(prompt) && layer.contains(e);
-  // A password field is a sign-in when the page is short or its form says so (a settings page's
-  // "current password" is not one).
-  const asks = (p) => { const scope = p.form || p.closest('section,main,div[role=dialog],dialog') || document.body;
-    return body.length < 4000 || inLayer(p) || SIGNIN.test(textOf(scope).slice(0, 2000)); };
+  // A password field is a sign-in when the page is short, when it is the box's, or when its form is shaped as a
+  // sign-in form: one password field to see, not a new password's, beside a field named username
+  // (https://www.chromium.org/developers/design-documents/form-styles-that-chromium-understands/). A settings
+  // page's "current password" is not one.
+  const onePassword = (p) => Boolean(p.form) && [...p.form.querySelectorAll('input[type=password]')].filter(shown).length === 1 &&
+    !/\bnew-password\b/i.test(p.getAttribute('autocomplete') || '');
+  const signForm = (p) => onePassword(p) && [...p.form.querySelectorAll('input[autocomplete~="username" i]')].some(shown);
+  const asks = (p) => body.length < 4000 || inLayer(p) || signForm(p);
   const pwsAll = [...document.querySelectorAll('input[type=password]')].filter((p) => shown(p) && asks(p));
   const pws = pwsAll.filter((p) => !inLayer(p));
-  // A one-time code asked for on its own page: still the sign-in, and always the person's.
-  const codeOf = (i) => shown(i) && (body.length < 4000 || inLayer(i)) &&
-    (i.autocomplete === 'one-time-code' || /otp|\botc\b|totp|\b2fa\b|two.?factor|one.?time|verif.*code|sms.?code|enter (the )?code|\d.?digit code|\bpin\b|验证码|驗證碼|校验码|動態|认证码|確認コード|인증/i.test(
-      [i.name, i.id, i.placeholder, i.getAttribute('aria-label'), i.labels && i.labels[0] && i.labels[0].innerText].join(' ')));
+  // A one-time code asked for on its own page: still the sign-in, and always the person's. Told by markup: the
+  // autofill token, an OTP name in the field's name or id (identifiers, not prose), or a numeric box of 4 to 8
+  // characters the page names nothing else [own choice: the common shape of a code box].
+  const codeOf = (i) => shown(i) && (body.length < 4000 || inLayer(i)) && (i.autocomplete === 'one-time-code' ||
+    /otp|2fa/i.test(i.name + ' ' + i.id) ||
+    (i.inputMode === 'numeric' && i.maxLength >= 4 && i.maxLength <= 8 && (!i.autocomplete || i.autocomplete === 'off')));
   const codesAll = [...document.querySelectorAll('input')].filter(codeOf);
   const codes = codesAll.filter((i) => !inLayer(i));
   let kind = '', evidence = '';
-  // A short page that only says to sign in first ("请登录后重试"), whatever its title calls itself.
-  const notice = body.length < 1500 && /请先?登录|登录后(重试|继续|查看|访问)|(log|sign) ?in to (continue|view|see|access)|(must|need to) (be )?(log|sign)(ged|ed)? ?in/i.test(body);
-  if (frames.length || (!notice && (VERIFY.test(title) || (VERIFY.test(body.slice(0, 1500)) && body.length < 3000)))) {
-    kind = 'verification'; evidence = frames.length ? frames[0].src.slice(0, 80) : (title.match(VERIFY) || body.match(VERIFY))[0];
-  } else if (pws.length) { kind = 'sign_in'; evidence = 'password field'; }
-  else if (codes.length) { kind = 'sign_in'; evidence = 'code field'; }
+  if (frames.length || widget) { kind = 'verification'; evidence = frames.length ? frames[0].src.slice(0, 80) : 'check widget'; }
+  else if (pws.length) { kind = 'sign_in'; evidence = 'password field'; }
   else if (layer && !prompt) { kind = 'sign_in_overlay'; evidence = textOf(layer).slice(0, 80); }
-  // A sign-in flow's own short page with no field to see (a QR code to scan, a phone button).
-  else if (body.length < 4000 && SIGNIN.test(title + ' ' + body) && (/^(login|signin|passport|sso|auth|accounts?|id|idp)\./i.test(location.hostname)
+  else if (codes.length) { kind = 'sign_in'; evidence = 'code field'; }
+  // A sign-in flow's own short page with no field to see (a QR code to scan, a phone button): its address says so.
+  else if (body.length < 4000 && (/^(login|signin|passport|sso|auth|accounts?|id|idp)\./i.test(location.hostname)
     || /\/(log-?in|sign-?in|sso|passport)(\/|$|\.)/i.test(location.pathname))) { kind = 'sign_in'; evidence = 'sign-in page'; }
-  else if (notice) { kind = 'sign_in'; evidence = 'sign-in notice'; }
-  const form = Boolean(kind === 'sign_in' || kind === 'sign_in_overlay' || pwsAll.length || codesAll.length ||
-    (layer && (QR.test(textOf(layer)) || layer.querySelector('canvas,img[src*="qr" i],img[alt*="qr" i],[class*="qrcode" i]'))));
-  // The top of the page: a short "登录" offered there, or an account's avatar or menu.
+  const form = Boolean(kind === 'sign_in' || kind === 'sign_in_overlay' || pwsAll.length || codesAll.length || layer);
+  // The top of the page: what the site's hint points at; a link there to a sign-in page, by its path alone [own
+  // choice: an account's own pages sit on hosts named like a sign-in's, so a host is no evidence here]; or an
+  // account's avatar or menu by its class, id or address.
   const band = Math.max(140, innerHeight * 0.15);
   const top = (e) => { const b = e.getBoundingClientRect(); return b.top < band && b.bottom > 0 && shown(e) && !(layer && layer.contains(e)); };
   const pick = (list) => { for (const s of list || []) { try { const e = document.querySelector(s); if (e && shown(e)) return true; } catch (e) {} } return false; };
-  const OFFER = /^(登录|登入|登錄|立即登录|请登录|登录\s*[\/|｜]?\s*注册|亲，请登录|你好，请登录|log ?in|sign ?in|log ?in\s*[\/|]?\s*sign ?up|sign ?in\s*[\/|]?\s*(sign|join) ?(up|now)|hello, sign in|ログイン|로그인|войти|вход)$/i;
-  const offered = pick(hint.out) || [...document.querySelectorAll('a,button,[role=button],[class*="login" i],[class*="signin" i]')].some(
-    (e) => e.children.length <= 3 && OFFER.test(textOf(e).slice(0, 30)) && top(e));
-  const AVATAR = /avatar|头像|user-?(info|menu|face|pic)|account-?(menu|avatar)|profile-?(pic|photo|menu|avatar)|nav-?user/i;
+  const AVATAR = /avatar|user-?(info|menu|face|pic)|account-?(menu|avatar)|profile-?(pic|photo|menu|avatar)|nav-?user/i;
   const avatar = pick(hint.in) || [...document.querySelectorAll('img,[class*="avatar" i],[class*="user" i],[class*="account" i],[class*="profile" i]')].some(
-    (e) => top(e) && AVATAR.test([e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className, e.getAttribute('alt'), e.id, e.tagName === 'IMG' ? e.src : ''].join(' ')));
+    (e) => top(e) && AVATAR.test([e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className, e.id, e.tagName === 'IMG' ? e.src : ''].join(' ')));
+  const offered = pick(hint.out) || [...document.querySelectorAll('a[href]')].some((a) => /^https?:/.test(a.href) &&
+    /\/(log-?in|sign-?in)(\/|$|\.)/i.test(new URL(a.href).pathname) && top(a));
   const account = offered ? 'out' : avatar ? 'in' : '';
   const filled = pwsAll.find(filledOf);
   let button = null;
-  if (filled) {
-    const scope = filled.form || filled.closest('section,main,div[role=dialog],dialog') || document.body;
-    const all = [...scope.querySelectorAll('button,input[type=submit],input[type=image],[role=button]')].filter(shown);
-    const choose = all.find((b) => (b.type || '').toLowerCase() === 'submit' && SIGNIN.test(textOf(b) || b.value || ''))
-      || all.find((b) => SIGNIN.test(textOf(b) || b.value || '')) || all.find((b) => (b.type || '').toLowerCase() === 'submit');
-    if (choose) { choose.scrollIntoView({block: 'center'}); const r = choose.getBoundingClientRect();
+  if (filled && onePassword(filled)) {
+    // The button the filled password goes with: the one submit button of a form that asks for that one password,
+    // the button Enter in the field presses (HTML's implicit submission,
+    // https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission). Which of
+    // several submit buttons signs in is said in their words: such a form is left to the person.
+    const submits = [...filled.form.querySelectorAll('button,input[type=submit],input[type=image]')].filter(
+      (b) => (b.tagName !== 'BUTTON' || b.type === 'submit') && !b.disabled && shown(b));
+    if (submits.length === 1) { const choose = submits[0]; choose.scrollIntoView({block: 'center'}); const r = choose.getBoundingClientRect();
       button = {x: r.x + r.width / 2, y: r.y + r.height / 2, words: (textOf(choose) || choose.value || '').slice(0, 30)}; }
   }
   return {kind, evidence: String(evidence).slice(0, 80), password: pwsAll.length > 0, filled: Boolean(filled), button,
@@ -166,16 +180,20 @@ def in_flow(url: str) -> bool:
     return (parts.hostname or "").split(".")[0] in SIGNIN_HOST or bool(SIGNIN_PATH.search(parts.path or "/"))
 
 
+# `in_flow` as a page's script tells it of a link's address: the same hosts and paths.
+_FLOW_JS = (f"(address) => {{ const u = new URL(address); return {json.dumps(sorted(SIGNIN_HOST))}"
+            f".includes(u.hostname.split('.')[0]) || new RegExp({json.dumps(SIGNIN_PATH.pattern)}, 'i')"
+            f".test(u.pathname || '/'); }}")
 # What the model is shown of a page while the person signs in (web/pagejudge.py), and the page's own sign-in link
-# for the column's “Sign in” button.
+# for the column's “Sign in” button: a link it shows whose address is a sign-in flow's.
 PAGE_JS = r"""(() => {
   const shown = (e) => { const b = e.getBoundingClientRect(); return b.width > 2 && b.height > 2; };
   const text = ((document.body && document.body.innerText) || '').replace(/\s+/g, ' ').trim();
-  const link = [...document.querySelectorAll('a[href^="http"]')].find((a) => shown(a) &&
-    (a.innerText || '').trim().length <= 16 && /登录|登入|登錄|log ?in|sign ?in|ログイン|로그인|войти/i.test(a.innerText || ''));
+  const flow = FLOW;
+  const link = [...document.querySelectorAll('a[href]')].find((a) => shown(a) && /^https?:/.test(a.href) && flow(a.href));
   return {url: location.href, title: document.title || '', text: text.slice(0, 2500), chars: text.length,
     password: [...document.querySelectorAll('input[type=password]')].some(shown), link: link ? {href: link.href} : null};
-})()"""
+})()""".replace("FLOW", _FLOW_JS)
 
 
 def page(cdp: Callable[..., dict]) -> dict:
@@ -227,10 +245,11 @@ def find(words: str) -> dict:
 
 
 def named(row: dict, lang: str) -> str:
-    """A hinted site's name as the brand writes it for a reader of `lang` (in the hints' language for it,
-    langs.content), else its English one; "" for no row."""
+    """A hinted site's name as the brand writes it for a reader of `lang`: the hints' name in that language where
+    they have one, else in the language its bundled data reads (langs.content), else its English one; "" for no
+    row."""
     names = row.get("name") or {}
-    return names.get(content(lang)) or names.get("en", "")
+    return names.get(lang) or names.get(content(lang)) or names.get("en", "")
 
 
 def picks(lang: str) -> list[dict]:
@@ -552,7 +571,7 @@ def judge(wall: dict, layer: dict, before: str | None, clicked: bool) -> dict:
     if wall.get("kind") == "sign_in" and prompt and layer.get("kind") != "sign_in":
         wall = {**wall, "kind": "", "evidence": ""}
     if not wall.get("kind"):
-        if layer.get("kind") == "sign_in_overlay" or layer.get("evidence") in ("sign-in page", "sign-in notice"):
+        if layer.get("kind") == "sign_in_overlay" or layer.get("evidence") == "sign-in page":
             wall = {**wall, "kind": layer["kind"], "evidence": layer.get("evidence", "")}
         elif prompt and before == "" and clicked:
             wall = {**wall, "kind": "sign_in_overlay", "evidence": f"what was pressed needs an account: {prompt}"}

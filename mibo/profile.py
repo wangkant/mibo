@@ -402,7 +402,7 @@ def told(runtime: Path) -> list[str]:
             lines.append(f"Does not want {rule['topic']}"
                          + (f" (their words: {rule['words']})" if rule.get("words") else ""))
         elif rule.get("kind") == "hide_source" and rule.get("by") == "chat":
-            names = names or {k: s.name[0] for k, s in readable_sources(runtime).items()}
+            names = names or {k: s.name for k, s in readable_sources(runtime).items()}
             lines.append(f"Does not want things from {names.get(rule['key'], rule['key'])}")
         elif rule.get("kind") == "source_class":
             lines.append(f"Does not want things from {CLASS_NAMES.get(rule.get('key'), 'a kind of source')}"
@@ -725,7 +725,7 @@ def _prompt(runtime: Path, home: Path, values: dict, state: dict, now: float) ->
         block("Recently skipped or hidden", disliked, fence_pages),
         block("Where your judgement and the owner's reaction disagreed", disagreed, fence_pages),
         "Their situation:\n" + (situation.notes(runtime, now) or "(unknown)"),
-        "Sources:\n" + "\n".join(f"{s.key}: {s.about[0]}" for s in sources.values())])
+        "Sources:\n" + "\n".join(f"{s.key}: {s.about}" for s in sources.values())])
     return _INSTRUCTION.format(name=name, persona=persona[:1500], language=langs.NAMES.get(lang, lang)), user
 
 

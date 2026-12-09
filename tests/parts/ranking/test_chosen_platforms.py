@@ -22,7 +22,7 @@ NOW = 1_800_000_000
 
 
 def source(key: str, platform: str = "", lang: str = "zh") -> Source:
-    return Source(key, (key, key), ("", ""), "video", None, lang=lang, platform=platform)
+    return Source(key, key, "", "video", None, lang=lang, platform=platform)
 
 
 def test_a_chosen_platform_lifts_its_sources_prior_shared_among_its_lists():

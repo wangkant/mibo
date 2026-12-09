@@ -26,11 +26,11 @@ def _clean(url: str) -> str:
     return urlunsplit(parts._replace(query=urlencode(query)))
 
 
-def _feed(key: str, name: tuple[str, str], about: tuple[str, str], group: str, url: str, *, site: str = "",
+def _feed(key: str, name: str, about: str, group: str, url: str, *, site: str = "",
           default: str = "", link: Callable[[str], str] = _clean) -> Source:
     """A source that is one feed address, its links cleaned of tracking."""
     async def fetch(http: httpx.AsyncClient) -> list[Find]:
-        found = (await read_feed(http, url, site=site or name[0]))[:PER_SOURCE]
+        found = (await read_feed(http, url, site=site or name))[:PER_SOURCE]
         for one in found:
             one.item.url = link(one.item.url)
             # NPR's feed sometimes names an image its page script never filled in.
@@ -52,17 +52,24 @@ def _headline(text: str, limit: int = 100) -> str:
 
 async def _wiki_day(http: httpx.AsyncClient, lang: str) -> dict:
     day = datetime.now(timezone.utc).strftime("%Y/%m/%d")
-    # zh-cn asks the site to convert extracts and display titles to simplified characters.
-    answer = await http.get(f"https://{lang}.wikipedia.org/api/rest_v1/feed/featured/{day}",
-                            headers={"Accept-Language": "zh-cn" if lang == "zh" else "en"})
+    # The client's Accept-Language picks the script variant of extracts and titles (MediaWiki LanguageConverter,
+    # https://www.mediawiki.org/wiki/Writing_systems/Syntax).
+    answer = await http.get(f"https://{lang}.wikipedia.org/api/rest_v1/feed/featured/{day}")
     answer.raise_for_status()
     return answer.json()
 
 
-def _wiki_page(page: dict, lang: str, *, title: str = "", text: str = "") -> Find:
+def _variant(http: httpx.AsyncClient) -> str:
+    """The first Chinese variant the reader's Accept-Language names ("zh-tw"), or "" when it names none."""
+    tags = (tag.split(";")[0].strip().lower() for tag in http.headers.get("Accept-Language", "").split(","))
+    return next((tag for tag in tags if tag.startswith("zh-")), "")
+
+
+def _wiki_page(page: dict, lang: str, *, title: str = "", text: str = "", variant: str = "") -> Find:
     url = page["content_urls"]["desktop"]["page"]
-    if lang == "zh":
-        url = url.replace("/wiki/", "/zh-cn/", 1)
+    # A variant path shows the page in that script; /wiki/ is converted by the reader's Accept-Language.
+    if lang == "zh" and variant:
+        url = url.replace("/wiki/", f"/{variant}/", 1)
     picture = (page.get("thumbnail") or {}).get("source", "")
     return find(url, title or page.get("displaytitle") or page["normalizedtitle"], site="Wikipedia",
                 text=text or page.get("extract", ""), picture=picture)
@@ -71,19 +78,23 @@ def _wiki_page(page: dict, lang: str, *, title: str = "", text: str = "") -> Fin
 def _wiki_featured(lang: str):
     async def fetch(http: httpx.AsyncClient) -> list[Find]:
         day = await _wiki_day(http, lang)
-        return [_wiki_page(day["tfa"], lang)] if "tfa" in day else []
+        return [_wiki_page(day["tfa"], lang, variant=_variant(http))] if "tfa" in day else []
     return fetch
 
 
 def _wiki_mostread(lang: str):
     async def fetch(http: httpx.AsyncClient) -> list[Find]:
         articles = (await _wiki_day(http, lang))["mostread"]["articles"]
-        return [_wiki_page(page, lang) for page in sorted(articles, key=lambda a: a["rank"])[:PER_SOURCE]]
+        return [_wiki_page(page, lang, variant=_variant(http))
+                for page in sorted(articles, key=lambda a: a["rank"])[:PER_SOURCE]]
     return fetch
 
 
-# A year's own article ("1991", "1991" with the Chinese year mark) says nothing about the event.
-_YEAR_PAGE = re.compile(r"(AD )?\d{1,4}( BC)?年?")
+def _year_page(title: str, year: int) -> bool:
+    """A year's own article ("1991", "AD 79", "44 BC"), which says nothing about the event: its title's digits
+    are the year's, with at most 3 more characters [own choice]."""
+    digits = str(abs(year))
+    return re.sub(r"\D", "", title) == digits and len(title) <= len(digits) + 3
 
 
 def _wiki_onthisday(lang: str):
@@ -91,12 +102,11 @@ def _wiki_onthisday(lang: str):
         found: list[Find] = []
         seen: set[str] = set()
         for event in (await _wiki_day(http, lang))["onthisday"]:
-            pages = [p for p in event["pages"] if not _YEAR_PAGE.fullmatch(p["normalizedtitle"])] or event["pages"]
+            pages = [p for p in event["pages"] if not _year_page(p["normalizedtitle"], event["year"])] or event["pages"]
             if not pages or pages[0]["normalizedtitle"] in seen:
                 continue
             seen.add(pages[0]["normalizedtitle"])
-            year = f"{event['year']}年：" if lang == "zh" else f"{event['year']}: "
-            found.append(_wiki_page(pages[0], lang, title=year + event["text"]))
+            found.append(_wiki_page(pages[0], lang, title=f"{event['year']}: {event['text']}", variant=_variant(http)))
         return found[:PER_SOURCE]
     return fetch
 
@@ -215,167 +225,166 @@ def _bbc_simplified(url: str) -> str:
 
 SOURCES: list[Source] = [
     # News in English.
-    _feed("bbc-world", ("BBC News: World", "BBC 国际新闻"),
-          ("World news from the BBC", "BBC 的国际新闻"), "news",
+    _feed("bbc-world", "BBC News: World",
+          "World news from the BBC", "news",
           "https://feeds.bbci.co.uk/news/world/rss.xml", site="BBC", default="en"),
-    _feed("guardian-world", ("The Guardian: World", "卫报 国际"),
-          ("World news from The Guardian", "《卫报》的国际新闻"), "news",
+    _feed("guardian-world", "The Guardian: World",
+          "World news from The Guardian", "news",
           "https://www.theguardian.com/world/rss", site="The Guardian"),
-    _feed("npr-news", ("NPR News", "NPR 新闻"),
-          ("Top stories from America's public radio", "美国公共广播电台的头条"), "news",
+    _feed("npr-news", "NPR News",
+          "Top stories from America's public radio", "news",
           "https://feeds.npr.org/1001/rss.xml", site="NPR", default="en"),
-    _feed("nyt-home", ("The New York Times", "纽约时报"),
-          ("The front page of The New York Times", "《纽约时报》首页头条"), "news",
+    _feed("nyt-home", "The New York Times",
+          "The front page of The New York Times", "news",
           "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml"),
-    _feed("aljazeera-news", ("Al Jazeera", "半岛电视台"),
-          ("News from Al Jazeera English, strong on the Middle East and Global South",
-           "半岛电视台英文新闻，中东与南方国家报道多"), "news",
+    _feed("aljazeera-news", "Al Jazeera",
+          "News from Al Jazeera English, strong on the Middle East and Global South", "news",
           "https://www.aljazeera.com/xml/rss/all.xml"),
-    _feed("economist-latest", ("The Economist", "经济学人"),
-          ("The latest from The Economist", "《经济学人》最新文章"), "news",
+    _feed("economist-latest", "The Economist",
+          "The latest from The Economist", "news",
           "https://www.economist.com/latest/rss.xml"),
-    _feed("dw-en", ("DW News", "德国之声 英文"),
-          ("Deutsche Welle in English: Germany, Europe and the world", "德国之声英文：德国、欧洲与世界"), "news",
+    _feed("dw-en", "DW News",
+          "Deutsche Welle in English: Germany, Europe and the world", "news",
           "https://rss.dw.com/xml/rss-en-all", site="DW"),
-    _feed("france24-en", ("France 24", "法国24台"),
-          ("France 24 in English: news from a French view", "法国24台英文：法国视角的国际新闻"), "news",
+    _feed("france24-en", "France 24",
+          "France 24 in English: news from a French view", "news",
           "https://www.france24.com/en/rss"),
-    _feed("skynews-world", ("Sky News: World", "天空新闻 国际"),
-          ("World stories from Sky News", "英国天空新闻的国际报道"), "news",
+    _feed("skynews-world", "Sky News: World",
+          "World stories from Sky News", "news",
           "https://feeds.skynews.com/feeds/rss/world.xml", site="Sky News"),
-    _feed("abc-au-news", ("ABC News Australia", "澳大利亚广播公司新闻"),
-          ("Just in from the Australian Broadcasting Corporation", "澳大利亚广播公司的最新消息"), "news",
+    _feed("abc-au-news", "ABC News Australia",
+          "Just in from the Australian Broadcasting Corporation", "news",
           "https://www.abc.net.au/news/feed/51120/rss.xml", site="ABC News"),
-    _feed("scmp-news", ("South China Morning Post", "南华早报"),
-          ("Hong Kong, China and Asia from the SCMP, in English", "《南华早报》英文版：香港、中国与亚洲"), "news",
+    _feed("scmp-news", "South China Morning Post",
+          "Hong Kong, China and Asia from the SCMP, in English", "news",
           "https://www.scmp.com/rss/91/feed", site="SCMP"),
-    _feed("un-news-en", ("UN News", "联合国新闻 英文"),
-          ("Global news from the United Nations", "联合国新闻网的全球动态"), "news",
+    _feed("un-news-en", "UN News",
+          "Global news from the United Nations", "news",
           "https://news.un.org/feed/subscribe/en/news/all/rss.xml", site="UN News"),
-    _feed("propublica", ("ProPublica", "ProPublica"),
-          ("Investigative journalism in the public interest", "公共利益调查报道"), "news",
+    _feed("propublica", "ProPublica",
+          "Investigative journalism in the public interest", "news",
           "https://www.propublica.org/feeds/propublica/main"),
-    _feed("conversation-global", ("The Conversation", "The Conversation"),
-          ("News explained by academics and researchers", "学者和研究者写的新闻解读"), "news",
+    _feed("conversation-global", "The Conversation",
+          "News explained by academics and researchers", "news",
           "https://theconversation.com/global/articles.atom"),
-    _feed("pew-research", ("Pew Research Center", "皮尤研究中心"),
-          ("Survey findings on politics, religion, technology and society", "政治、宗教、科技与社会的民调发现"),
+    _feed("pew-research", "Pew Research Center",
+          "Survey findings on politics, religion, technology and society",
           "news", "https://www.pewresearch.org/feed/", site="Pew Research"),
-    Source("wiki-en-news", ("Wikipedia: In the news", "维基百科 新闻动态"),
-           ("The stories on English Wikipedia's front page", "英文维基百科首页的新闻条目"), "news", _wiki_news),
+    Source("wiki-en-news", "Wikipedia: In the news",
+           "The stories on English Wikipedia's front page", "news", _wiki_news),
 
     # News in Chinese and Japanese.
-    _feed("bbc-zh", ("BBC News Chinese", "BBC 中文"),
-          ("BBC's Chinese service", "BBC 中文网的新闻"), "news",
+    _feed("bbc-zh", "BBC News Chinese",
+          "BBC's Chinese service", "news",
           "https://feeds.bbci.co.uk/zhongwen/simp/rss.xml", site="BBC 中文", link=_bbc_simplified),
-    _feed("nyt-cn", ("The New York Times Chinese", "纽约时报中文网"),
-          ("The New York Times in Chinese", "《纽约时报》的中文报道"), "news",
+    _feed("nyt-cn", "The New York Times Chinese",
+          "The New York Times in Chinese", "news",
           "https://cn.nytimes.com/rss/", site="纽约时报中文网"),
-    _feed("dw-zh", ("DW Chinese", "德国之声 中文"),
-          ("Deutsche Welle's Chinese service", "德国之声中文网"), "news",
+    _feed("dw-zh", "DW Chinese",
+          "Deutsche Welle's Chinese service", "news",
           "https://rss.dw.com/xml/rss-chi-all", site="德国之声"),
-    _feed("rfi-zh", ("RFI Chinese", "法广 中文"),
-          ("Radio France Internationale in Chinese", "法国国际广播电台中文部"), "news",
+    _feed("rfi-zh", "RFI Chinese",
+          "Radio France Internationale in Chinese", "news",
           "https://www.rfi.fr/cn/rss", site="法广"),
-    _feed("un-news-zh", ("UN News Chinese", "联合国新闻 中文"),
-          ("The United Nations' news in Chinese", "联合国新闻网中文版"), "news",
+    _feed("un-news-zh", "UN News Chinese",
+          "The United Nations' news in Chinese", "news",
           "https://news.un.org/feed/subscribe/zh/news/all/rss.xml", site="联合国新闻"),
-    _feed("nhk-news", ("NHK News (Japanese)", "NHK 新闻（日文）"),
-          ("Japan's public broadcaster, in Japanese", "日本公共广播的日文新闻"), "news",
+    _feed("nhk-news", "NHK News (Japanese)",
+          "Japan's public broadcaster, in Japanese", "news",
           "https://www.nhk.or.jp/rss/news/cat0.xml", site="NHK"),
 
     # Sport.
-    Source("espn-top", ("ESPN", "ESPN"), ("Top sports headlines from ESPN", "ESPN 体育头条"), "news", _espn),
-    _feed("bbc-sport", ("BBC Sport", "BBC 体育"),
-          ("Football, cricket, tennis and more from the BBC", "BBC 的足球、板球、网球等体育新闻"), "news",
+    Source("espn-top", "ESPN", "Top sports headlines from ESPN", "news", _espn),
+    _feed("bbc-sport", "BBC Sport",
+          "Football, cricket, tennis and more from the BBC", "news",
           "https://feeds.bbci.co.uk/sport/rss.xml", site="BBC Sport"),
 
     # Magazines and long reads.
-    _feed("atlantic", ("The Atlantic", "大西洋月刊"),
-          ("Essays and reporting from The Atlantic", "《大西洋月刊》的评论与报道"), "culture",
+    _feed("atlantic", "The Atlantic",
+          "Essays and reporting from The Atlantic", "culture",
           "https://www.theatlantic.com/feed/all/"),
-    _feed("newyorker", ("The New Yorker", "纽约客"),
-          ("Reporting, criticism and fiction from The New Yorker", "《纽约客》的报道、评论与小说"), "culture",
+    _feed("newyorker", "The New Yorker",
+          "Reporting, criticism and fiction from The New Yorker", "culture",
           "https://www.newyorker.com/feed/everything"),
-    _feed("vox", ("Vox", "Vox"),
-          ("Explainers on politics, policy and culture", "政治、政策与文化的解释性文章"), "news",
+    _feed("vox", "Vox",
+          "Explainers on politics, policy and culture", "news",
           "https://www.vox.com/rss/index.xml"),
-    _feed("guardian-longread", ("The Guardian: The Long Read", "卫报 长读"),
-          ("The Guardian's weekly in-depth stories", "《卫报》的深度长文"), "culture",
+    _feed("guardian-longread", "The Guardian: The Long Read",
+          "The Guardian's weekly in-depth stories", "culture",
           "https://www.theguardian.com/news/series/the-long-read/rss", site="The Guardian"),
-    _feed("longreads", ("Longreads", "Longreads"),
-          ("Long-form stories, picked and published", "精选与原创的长篇非虚构"), "culture",
+    _feed("longreads", "Longreads",
+          "Long-form stories, picked and published", "culture",
           "https://longreads.com/feed/"),
-    _feed("aeon", ("Aeon", "Aeon"),
-          ("Essays and short films on ideas, science and culture", "关于思想、科学与文化的随笔和短片"), "culture",
+    _feed("aeon", "Aeon",
+          "Essays and short films on ideas, science and culture", "culture",
           "https://aeon.co/feed.rss"),
-    _feed("marginalian", ("The Marginalian", "The Marginalian"),
-          ("Maria Popova on books, art and how to live", "Maria Popova 谈书、艺术与生活"), "culture",
+    _feed("marginalian", "The Marginalian",
+          "Maria Popova on books, art and how to live", "culture",
           "https://www.themarginalian.org/feed/"),
-    _feed("kottke", ("Kottke.org", "Kottke.org"),
-          ("Jason Kottke's links to the best of the web", "Jason Kottke 收集的网上好东西"), "culture",
+    _feed("kottke", "Kottke.org",
+          "Jason Kottke's links to the best of the web", "culture",
           "https://feeds.kottke.org/main", site="kottke.org"),
-    _feed("atlas-obscura", ("Atlas Obscura", "Atlas Obscura"),
-          ("The world's hidden wonders and curious places", "世界各地的奇特地方与冷知识"), "culture",
+    _feed("atlas-obscura", "Atlas Obscura",
+          "The world's hidden wonders and curious places", "culture",
           "https://www.atlasobscura.com/feeds/latest", default="en"),
-    _feed("smithsonian", ("Smithsonian Magazine", "史密森尼杂志"),
-          ("History, science, art and travel", "历史、科学、艺术与旅行"), "culture",
+    _feed("smithsonian", "Smithsonian Magazine",
+          "History, science, art and travel", "culture",
           "https://www.smithsonianmag.com/rss/latest_articles/", site="Smithsonian"),
-    _feed("publicdomainreview", ("The Public Domain Review", "公共领域评论"),
-          ("Essays on curious art and books from the public domain", "公共领域中奇特图文的赏析"), "culture",
+    _feed("publicdomainreview", "The Public Domain Review",
+          "Essays on curious art and books from the public domain", "culture",
           "https://publicdomainreview.org/rss.xml"),
-    _feed("pudding", ("The Pudding", "The Pudding"),
-          ("Visual essays that explain culture with data", "用数据讲文化的可视化长文"), "culture",
+    _feed("pudding", "The Pudding",
+          "Visual essays that explain culture with data", "culture",
           "https://pudding.cool/feed/index.xml"),
-    Source("xkcd", ("xkcd", "xkcd"),
-           ("Randall Munroe's comic about romance, sarcasm, math and language", "关于浪漫、讽刺、数学和语言的网络漫画"),
+    Source("xkcd", "xkcd",
+           "Randall Munroe's comic about romance, sarcasm, math and language",
            "culture", _xkcd, "en"),
 
     # Science, data and space.
-    _feed("nautilus", ("Nautilus", "鹦鹉螺"),
-          ("Science told through stories", "用故事讲科学"), "science",
+    _feed("nautilus", "Nautilus",
+          "Science told through stories", "science",
           "https://nautil.us/feed/"),
-    _feed("owid", ("Our World in Data", "用数据看世界"),
-          ("Research and charts on the world's largest problems", "关于世界重大问题的研究与图表"), "science",
+    _feed("owid", "Our World in Data",
+          "Research and charts on the world's largest problems", "science",
           "https://ourworldindata.org/atom.xml"),
-    _feed("flowingdata", ("FlowingData", "FlowingData"),
-          ("Data visualisation and statistics, by Nathan Yau", "Nathan Yau 的数据可视化与统计"), "science",
+    _feed("flowingdata", "FlowingData",
+          "Data visualisation and statistics, by Nathan Yau", "science",
           "https://flowingdata.com/feed/"),
-    Source("nasa", ("NASA", "美国宇航局"),
-           ("NASA news and the Astronomy Picture of the Day", "NASA 新闻与每日天文图"), "science", _nasa, "en"),
-    _feed("esa-top", ("ESA", "欧洲空间局"),
-          ("Top news from the European Space Agency", "欧洲空间局的头条新闻"), "science",
+    Source("nasa", "NASA",
+           "NASA news and the Astronomy Picture of the Day", "science", _nasa, "en"),
+    _feed("esa-top", "ESA",
+          "Top news from the European Space Agency", "science",
           "https://www.esa.int/rssfeed/TopNews"),
 
     # Wikipedia's daily pages.
-    Source("wiki-en-featured", ("Wikipedia: Today's featured article", "英文维基 今日特色条目"),
-           ("The article English Wikipedia features today", "英文维基百科今天推荐的条目"), "culture",
+    Source("wiki-en-featured", "Wikipedia: Today's featured article",
+           "The article English Wikipedia features today", "culture",
            _wiki_featured("en")),
-    Source("wiki-en-mostread", ("Wikipedia: Most read", "英文维基 最多阅读"),
-           ("What people read most on English Wikipedia yesterday", "昨天英文维基百科上读得最多的条目"), "culture",
+    Source("wiki-en-mostread", "Wikipedia: Most read",
+           "What people read most on English Wikipedia yesterday", "culture",
            _wiki_mostread("en")),
-    Source("wiki-en-onthisday", ("Wikipedia: On this day", "英文维基 历史上的今天"),
-           ("What happened on this date in history", "历史上的今天发生了什么"), "culture",
+    Source("wiki-en-onthisday", "Wikipedia: On this day",
+           "What happened on this date in history", "culture",
            _wiki_onthisday("en")),
-    Source("wiki-zh-featured", ("Chinese Wikipedia: Featured article", "维基百科 今日典范条目"),
-           ("The article Chinese Wikipedia features today", "中文维基百科今天推荐的条目"), "culture",
+    Source("wiki-zh-featured", "Chinese Wikipedia: Featured article",
+           "The article Chinese Wikipedia features today", "culture",
            _wiki_featured("zh")),
-    Source("wiki-zh-mostread", ("Chinese Wikipedia: Most read", "维基百科 最多阅读"),
-           ("What people read most on Chinese Wikipedia yesterday", "昨天中文维基百科上读得最多的条目"), "culture",
+    Source("wiki-zh-mostread", "Chinese Wikipedia: Most read",
+           "What people read most on Chinese Wikipedia yesterday", "culture",
            _wiki_mostread("zh")),
-    Source("wiki-zh-onthisday", ("Chinese Wikipedia: On this day", "维基百科 历史上的今天"),
-           ("This date in history, from Chinese Wikipedia", "中文维基百科的历史上的今天"), "culture",
+    Source("wiki-zh-onthisday", "Chinese Wikipedia: On this day",
+           "This date in history, from Chinese Wikipedia", "culture",
            _wiki_onthisday("zh")),
 
     # The open social networks.
-    Source("mastodon-links", ("Mastodon: Trending links", "Mastodon 热门链接"),
-           ("The news stories most shared on mastodon.social", "mastodon.social 上分享最多的新闻"), "community",
+    Source("mastodon-links", "Mastodon: Trending links",
+           "The news stories most shared on mastodon.social", "community",
            _mastodon_links),
-    Source("mastodon-posts", ("Mastodon: Trending posts", "Mastodon 热门嘟文"),
-           ("The posts most boosted on mastodon.social", "mastodon.social 上转发最多的嘟文"), "community",
+    Source("mastodon-posts", "Mastodon: Trending posts",
+           "The posts most boosted on mastodon.social", "community",
            _mastodon_posts),
-    Source("bluesky-hot", ("Bluesky: What's Hot", "Bluesky 热门"),
-           ("The posts rising fastest across Bluesky", "Bluesky 上正在升温的帖子"), "community", _bluesky_hot, "en"),
+    Source("bluesky-hot", "Bluesky: What's Hot",
+           "The posts rising fastest across Bluesky", "community", _bluesky_hot, "en"),
 ]
 
 SOURCES = written_in("ja", written_in("zh", SOURCES, {"bbc-zh", "nyt-cn", "dw-zh", "rfi-zh", "un-news-zh",

@@ -377,13 +377,22 @@ def recording_transport(runtime: Path, proxy: str | None = None) -> httpx.AsyncH
     return _Recording(runtime, proxy=proxy)
 
 
-def client_options(runtime: Path) -> dict:
+def client_options(runtime: Path, lang: str = "") -> dict:
     """An httpx client's transport and mounts that record, and still go through the system's proxy as
-    httpx itself would (a transport passed in otherwise turns that off)."""
+    httpx itself would (a transport passed in otherwise turns that off); and the person's Accept-Language."""
     found = urllib.request.getproxies()
     mounts = {f"{scheme}://": recording_transport(runtime, url if "://" in url else "http://" + url)
               for scheme in ("http", "https", "all") if (url := found.get(scheme))}
-    return {"transport": recording_transport(runtime), "mounts": mounts}
+    return {"transport": recording_transport(runtime), "mounts": mounts,
+            "headers": {"Accept-Language": accept_language(runtime, lang)}}
+
+
+def accept_language(runtime: Path, lang: str = "") -> str:
+    """The languages the person reads as a browser sends them: the character's language `lang` first, then the
+    others, q 1.0, 0.9, 0.8 ... (RFC 9110 section 12.5.4); the lowest q is 0.1 [own choice]."""
+    rest = sorted(code for code in default_langs(runtime, lang) if code and primary(code) != primary(lang))
+    tags = [lang, *rest] if lang else rest
+    return ", ".join(tag if n == 0 else f"{tag};q={max(10 - n, 1) / 10:g}" for n, tag in enumerate(tags))
 
 
 def tally() -> dict:

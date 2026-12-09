@@ -5,11 +5,13 @@
 // site, its card below; a page that cannot be read is still a clean card with its host. Every card opens the
 // way every link in the app opens. The app reads a page or an icon only for an address given in the chat
 // (given.py): one the character composed after the chat read outside material stays its host, with no icon, and a
-// click on it shows the whole address under its line, opened only on 打开 (`guard`), as a site's ask in the browser
+// click on it shows the whole address under its line, opened only on Open (`guard`), as a site's ask in the browser
 // strip is answered (browsestrip.js).
 window.paLinks = (() => {
   const { el, anchor, hostOf } = window.paKit;
-  const URL_RE = /https?:\/\/[^\s<>"'，。！？；）】」　]+/g;
+  // An address ends at white space, <>"' or any non-ASCII punctuation, separator or control (linkify-it's
+  // src_ZPCc, in the vendored markdown-it); given.py cuts at the same place.
+  const URL_RE = /https?:\/\/(?:[^\s<>"'\u0080-\u{10FFFF}]|(?![\u0000-\u007F])[^\p{P}\p{Z}\p{Cc}])+/gu;
   const MARK = /^\s*(?:[-*•]|\d{1,2}[.)])\s+/;
   const MOST = 6;
   const previews = new Map();
@@ -28,7 +30,7 @@ window.paLinks = (() => {
     return found.slice(0, MOST);
   }
   // What a line says besides its addresses, its list mark and the colon before them.
-  const besides = (line) => line.replace(MARK, "").replace(URL_RE, "").replace(/[\s:：\-–—]+$/, "").trim();
+  const besides = (line) => line.replace(MARK, "").replace(URL_RE, "").replace(/[\s\p{Pd}\p{Po}]+$/u, "").trim();
   const hasUrl = (line) => line.search(URL_RE) >= 0;
   // The words with what the cards say taken out: a line that is only an address, and a list that only names
   // links (each item an address with at most a short label); "" when nothing else was said.
@@ -113,7 +115,7 @@ ${what}`;
     });
     return read.split(/\s+/).join(" ");
   }
-  // The address, what it is and 打开 / 取消, under the line or the cards the link stands in; one at a time.
+  // The address, what it is and Open / Cancel, under the line or the cards the link stands in; one at a time.
   function ask(node, url) {
     document.querySelector(".lk-ask")?.remove();
     const t = paI18n.words("chat").linkAsk;

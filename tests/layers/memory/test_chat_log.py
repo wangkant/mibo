@@ -10,7 +10,7 @@ from pathlib import Path
 from harness.model import say
 from harness.turn import run_turn
 
-from mibo import chatlog, db, pagechat, pastchats
+from mibo import chatlog, db, pagechat, pastchats, workspace
 
 CHAT = "private:page:c1"
 OTHER = "private:page:c2"
@@ -187,3 +187,15 @@ def test_a_forget_that_keeps_a_lines_place_gives_it_the_words_it_is_handed(tmp_p
 def test_what_memory_cites_is_read_as_a_few_line_numbers() -> None:
     assert chatlog.refs_of({"refs": [3, "4", -1, True, 3, 5, 6, 7, 8, 9, 10]}) == [3, 5, 6, 7, 8, 9]
     assert chatlog.refs_of({}) == [] == chatlog.refs_of({"refs": "1,2"}) == chatlog.refs_of(None)
+
+
+def test_a_program_steps_programs_and_task_are_kept_for_the_page_and_masked(tmp_path: Path) -> None:
+    chat = pagechat.PageChat(db.at(tmp_path), "steps")
+    chat.append([{"role": "user", "text": "my password is Hx7kq29zP, type it into Notepad"}])
+    step = {"tool": "desk", "what": "Notepad: type Hx7kq29zP", "program": ["Notepad"], "task": "type Hx7kq29zP",
+            "status": "done"}
+    (reply,) = chat.append([{"role": "assistant", "text": "Done.", "trace": workspace._trace({"trace": [step]})}])
+    chat.save()
+    (kept,) = reply["trace"]
+    assert kept["program"] == ["Notepad"] and kept["task"].startswith("type ")
+    assert "Hx7kq29zP" not in str(reply)

@@ -147,8 +147,13 @@ def test_anything_else_typed_shows_as_their_message_leaves_the_step_undone_and_i
     assert page.errors == [] and page.refused == []
 
 
+def _read(notes):
+    # A file is read before it is written over (shell/panel.py `_unread`).
+    return call("read_file", path="notes.txt", folder=str(notes.parent))
+
+
 def test_a_very_important_step_is_one_card_whose_act_button_runs_it_and_stays_answered(app, model, browser, notes):
-    model.script(call("write_file", path="notes.txt", content="new\n", folder=str(notes.parent)), say("Rewritten."))
+    model.script(_read(notes), call("write_file", path="notes.txt", content="new\n", folder=str(notes.parent)), say("Rewritten."))
     page = _chat(browser, app)
     _type(page, "Rewrite notes.txt")
     card = page.page.locator(".chat-messages .ask-card")
@@ -175,7 +180,8 @@ def test_a_very_important_step_is_one_card_whose_act_button_runs_it_and_stays_an
 
 
 def test_declining_a_card_leaves_the_step_undone(app, model, browser, notes):
-    model.script(call("write_file", path="notes.txt", content="new\n", folder=str(notes.parent)), say("Left it."))
+    model.script(_read(notes), call("write_file", path="notes.txt", content="new\n", folder=str(notes.parent)),
+                 say("Left it."))
     page = _chat(browser, app)
     _type(page, "Rewrite notes.txt")
     card = page.page.locator(".chat-messages .ask-card")
@@ -185,13 +191,13 @@ def test_declining_a_card_leaves_the_step_undone(app, model, browser, notes):
     assert notes.read_text(encoding="utf-8") == "old\n"
     assert page.page.evaluate(THREAD)[2] == ["me", i18n.t("ask.decline", "en")]
     assert card.locator(".ask-card-told").inner_text().startswith("Not done")
-    # A press is the answer: nothing is sent on to be answered as a message.
-    assert len(model.asked()) == 2
+    # A press is the answer: nothing is sent on to be answered as a message (read, write, reply).
+    assert len(model.asked()) == 3 and model.asked("answer") == []
     assert page.errors == [] and page.refused == []
 
 
 def test_a_typed_yes_answers_a_card_too(app, model, browser, notes):
-    model.script(call("write_file", path="notes.txt", content="new\n", folder=str(notes.parent)), say("Rewritten."))
+    model.script(_read(notes), call("write_file", path="notes.txt", content="new\n", folder=str(notes.parent)), say("Rewritten."))
     model.script(reading(True), purpose="answer")
     page = _chat(browser, app)
     _type(page, "Rewrite notes.txt")

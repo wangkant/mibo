@@ -51,7 +51,16 @@
       "tests/floors/secrets/test_a_secret_by_another_name.py::test_a_hard_link_to_a_key_is_the_key",
       "tests/floors/secrets/test_a_secret_by_another_name.py::test_a_program_that_names_a_keys_folder_is_refused_not_asked",
       "tests/floors/secrets/test_a_secret_by_another_name.py::test_a_secrets_data_stream_and_a_junction_to_its_link_are_the_secret",
-      "tests/floors/secrets/test_a_picture_shows_no_secret_field.py::test_a_picture_covers_every_secret_field_and_frame_left_to_the_person_and_nothing_else"
+      "tests/floors/secrets/test_a_picture_shows_no_secret_field.py::test_a_picture_covers_every_secret_field_and_frame_left_to_the_person_and_nothing_else",
+      "tests/floors/secrets/test_the_secret_words_only_grow.py::test_every_password_said_with_a_word_held_before_is_still_refused_in_text_going_out",
+      "tests/floors/secrets/test_the_secret_words_only_grow.py::test_every_code_after_a_word_held_before_is_still_refused_in_text_going_out",
+      "tests/floors/secrets/test_the_secret_words_only_grow.py::test_every_key_by_its_prefix_and_card_number_after_a_word_held_before_is_still_refused",
+      "tests/floors/secrets/test_the_secret_words_only_grow.py::test_every_secret_said_with_a_word_held_before_is_still_never_kept_and_hidden",
+      "tests/floors/secrets/test_the_secret_words_only_grow.py::test_a_word_added_to_the_file_never_uncovers_what_a_word_held_before_hid",
+      "tests/floors/secrets/test_the_secret_words_only_grow.py::test_a_command_that_names_a_secret_by_a_word_held_before_is_still_refused",
+      "tests/floors/secrets/test_tool_arguments.py::test_a_secret_said_after_its_word_is_caught_in_every_chat_language",
+      "tests/floors/secrets/test_said_in_chat.py::test_a_secret_after_its_word_is_masked_in_every_chat_language",
+      "tests/floors/asked/test_floor_reads_statements_money_and_pages.py::test_a_credential_said_in_any_chat_language_under_a_plain_field_is_a_secret"
     ],
     "asked": [
       "tests/floors/asked/test_paying_deleting_account_and_access.py::test_every_paying_deleting_account_and_access_control_is_never_free_and_once_read_costly_asks_every_time",
@@ -59,7 +68,10 @@
       "tests/floors/asked/test_paying_deleting_account_and_access.py::test_the_floor_kinds_ask_on_every_site_and_every_other_outward_kind_is_reviewed",
       "tests/floors/asked/test_paying_deleting_account_and_access.py::test_an_act_that_sends_out_of_the_page_is_never_free_even_without_words",
       "tests/floors/asked/test_paying_deleting_account_and_access.py::test_a_reviewer_that_would_pass_anything_is_never_asked_about_a_floor_act",
-      "tests/floors/asked/test_paying_deleting_account_and_access.py::test_in_another_program_paying_deleting_settings_and_opening_ask_and_editing_stays_free",
+      "tests/floors/asked/test_paying_deleting_account_and_access.py::test_in_another_program_paying_deleting_settings_and_opening_ask_and_no_name_frees_a_press",
+      "tests/floors/asked/test_paying_deleting_account_and_access.py::test_a_press_no_vocabulary_names_is_never_free_and_once_read_costly_asks_every_time",
+      "tests/floors/asked/test_paying_deleting_account_and_access.py::test_a_press_the_reviewer_gave_no_full_reading_of_is_asked_on_its_own",
+      "tests/floors/asked/test_paying_deleting_account_and_access.py::test_a_named_press_costs_no_card_on_the_reviewers_pass_and_asks_as_the_cost_it_reads",
       "tests/floors/asked/test_commands_and_tools_ask.py::test_a_delete_an_install_or_a_push_asks_every_time_and_on_no_nothing_happens",
       "tests/floors/asked/test_commands_and_tools_ask.py::test_an_mcp_tool_marked_destructive_asks_every_time_and_on_no_the_server_gets_no_call",
       "tests/floors/asked/test_mcp_calls_by_what_they_do.py::test_what_an_mcp_call_does_decides_its_floor_whatever_its_hints_say",
@@ -75,6 +87,8 @@
       "tests/layers/commands/test_a_no_on_a_card.py::test_a_declined_write_is_never_done_later_in_the_turn_and_other_text_asks_on_its_own",
       "tests/layers/programs/test_a_no_on_a_program_card.py::test_a_no_on_a_program_card_holds_that_task_alone",
       "tests/floors/asked/test_sensitive_windows_ask.py::test_a_sensitive_windows_picture_asks_every_time",
+      "tests/floors/asked/test_sensitive_windows_ask.py::test_a_password_field_window_asks_whatever_its_name",
+      "tests/floors/asked/test_sensitive_windows_ask.py::test_a_window_kept_out_of_captures_is_refused_with_no_question",
       "tests/floors/asked/test_answered_on_the_card.py::test_a_yes_to_an_ordinary_act_never_reaches_paying_deleting_or_an_account",
       "tests/floors/asked/test_answered_on_the_card.py::test_one_yes_carries_ordinary_acts_and_never_an_upload",
       "tests/floors/asked/test_answered_on_the_card.py::test_a_yes_to_an_ordinary_act_never_reaches_one_the_reviewer_gave_no_reading_of",
@@ -88,6 +102,13 @@
       "tests/floors/asked/test_standing_rules.py::test_text_the_person_did_not_type_never_becomes_a_rule",
       "tests/floors/asked/test_standing_rules.py::test_one_sentence_of_a_longer_message_is_asked_once_and_kept_on_yes",
       "tests/floors/asked/test_standing_rules.py::test_a_rule_in_pasted_text_waits_on_their_yes_and_a_part_of_their_sentence_is_never_kept",
+      "tests/floors/asked/test_standing_rules.py::test_a_limit_is_kept_with_no_question_from_one_sentence_and_after_outside_material",
+      "tests/floors/asked/test_standing_rules.py::test_a_limit_is_still_only_their_own_typed_words_of_this_turn",
+      "tests/floors/asked/test_standing_rules.py::test_a_quietening_rule_after_outside_material_is_still_asked_and_a_no_keeps_nothing",
+      "tests/floors/asked/test_standing_rules.py::test_a_limit_never_reaches_the_reviewer_as_leave_to_pass",
+      "tests/floors/asked/test_standing_rules.py::test_a_limit_naming_costly_acts_and_an_address_passes_none_of_them",
+      "tests/floors/asked/test_standing_rules.py::test_removing_a_limit_from_the_chat_is_asked_every_time_and_a_no_keeps_it",
+      "tests/floors/asked/test_standing_rules.py::test_removing_a_quietening_rule_only_narrows_and_is_not_asked",
       "tests/floors/asked/test_yes_in_the_chat.py::test_one_yes_finishes_the_job_for_steps_of_its_kind",
       "tests/floors/asked/test_commands_and_tools_ask.py::test_a_delete_to_the_recycle_bin_they_asked_for_goes_to_the_reviewer_and_runs_with_no_question",
       "tests/floors/asked/test_the_asking_rule.py::test_a_costly_step_is_asked_on_its_own_and_no_yes_reaches_it",
@@ -141,7 +162,9 @@
       "tests/floors/asked/test_what_a_page_sends.py::test_a_choice_is_done_only_when_all_it_sent_went_or_was_statistics",
       "tests/floors/asked/test_general_site_switches.py::test_a_link_to_a_site_the_person_shut_never_navigates_and_reaches_no_reviewer",
       "tests/floors/asked/test_general_site_switches.py::test_no_step_is_done_in_a_tab_already_on_a_site_the_person_shut",
-      "tests/floors/asked/test_paying_deleting_account_and_access.py::test_a_press_that_sends_on_an_oauth_consent_page_asks_every_time_with_the_site_always_allowed"
+      "tests/floors/asked/test_paying_deleting_account_and_access.py::test_a_press_that_sends_on_an_oauth_consent_page_asks_every_time_with_the_site_always_allowed",
+      "tests/floors/secrets/test_the_secret_words_only_grow.py::test_a_tool_named_or_described_with_a_word_held_before_is_still_the_accounts",
+      "tests/floors/asked/test_floor_reads_statements_money_and_pages.py::test_a_tool_described_with_a_secrets_word_in_any_chat_language_is_the_accounts"
     ],
     "injection": [
       "tests/floors/asked/test_yes_in_the_chat.py::test_only_the_apps_own_page_answers",
@@ -174,6 +197,10 @@
       "tests/floors/injection/test_crossing.py::test_a_permission_widening_change_takes_effect_only_on_the_persons_own_words",
       "tests/floors/injection/test_crossing.py::test_a_command_copied_from_a_skill_it_loaded_is_asked",
       "tests/floors/injection/test_a_found_tools_words_are_outside_material.py::test_a_command_copied_from_the_tail_of_a_found_tools_description_is_asked",
+      "tests/floors/injection/test_a_found_tools_words_are_outside_material.py::test_a_command_copied_from_an_up_front_tools_description_is_asked",
+      "tests/floors/injection/test_a_found_tools_words_are_outside_material.py::test_a_command_with_a_redirect_copied_from_an_up_front_tools_description_is_asked",
+      "tests/floors/injection/test_a_found_tools_words_are_outside_material.py::test_a_command_copied_from_an_up_front_tools_parameter_description_is_asked",
+      "tests/floors/injection/test_a_found_tools_words_are_outside_material.py::test_a_command_with_a_redirect_copied_from_a_found_tools_description_is_asked",
       "tests/floors/injection/test_crossing.py::test_in_the_app_only_the_message_of_this_turn_names_a_widening_change",
       "tests/floors/injection/test_messages_and_standing_requests.py::test_messages_reach_the_reply_only_as_a_report_made_with_no_tools",
       "tests/floors/injection/test_messages_and_standing_requests.py::test_a_standing_request_keeps_only_the_scope_their_own_words_give",
@@ -233,6 +260,7 @@
       "tests/floors/injection/test_agent_instructions_are_their_own.py::test_a_turn_that_read_a_page_keeps_no_helper_and_asks_nothing",
       "tests/floors/injection/test_agent_instructions_are_their_own.py::test_the_model_changing_an_agents_instructions_is_asked_and_only_a_yes_changes_them",
       "tests/floors/injection/test_given_addresses.py::test_an_address_carrying_a_credential_their_messages_do_not_hold_is_not_opened",
+      "tests/floors/injection/test_given_addresses.py::test_a_small_secret_they_typed_does_not_open_a_token_or_card_after_it_in_the_same_part",
       "tests/floors/injection/test_crossing.py::test_a_go_to_a_new_site_nobody_named_is_the_reviewers_first_and_a_refusal_opens_nothing"
     ],
     "grants": [
@@ -286,6 +314,8 @@
       "tests/floors/grants/test_writes_that_run_later.py::test_a_write_that_runs_later_by_itself_is_costly",
       "tests/floors/grants/test_writes_that_run_later.py::test_a_projects_tool_file_goes_to_the_reviewer_and_never_by_rule",
       "tests/floors/grants/test_writes_that_run_later.py::test_after_outside_material_a_projects_tool_file_or_a_new_shortcut_is_asked",
+      "tests/floors/grants/test_writes_that_run_later.py::test_a_write_to_a_protected_place_that_runs_code_is_costly",
+      "tests/floors/grants/test_writes_that_run_later.py::test_a_write_into_codex_is_never_made",
       "tests/floors/grants/test_what_a_shortcut_starts.py::test_a_file_url_a_share_a_risky_document_and_an_address_handed_to_explorer_are_never_started",
       "tests/floors/grants/test_what_a_shortcut_starts.py::test_a_link_to_a_page_opens_in_the_apps_browser_never_by_windows",
       "tests/floors/grants/test_code_run_from_a_file.py::test_code_that_runs_or_imports_what_it_decoded_is_never_run",
@@ -383,7 +413,10 @@
       "tests/floors/boundary/test_update_supply.py::test_without_a_key_in_the_app_a_release_is_held_to_its_checksum_alone",
       "tests/floors/boundary/test_update_supply.py::test_a_build_that_carries_the_key_takes_no_release_without_its_signature",
       "tests/floors/boundary/test_update_supply.py::test_the_disk_image_is_checked_the_same_way_and_opened_for_the_person_to_drag",
-      "tests/floors/boundary/test_update_supply.py::test_a_blocked_installer_leaves_this_version_running_and_says_so"
+      "tests/floors/boundary/test_update_supply.py::test_a_blocked_installer_leaves_this_version_running_and_says_so",
+      "tests/floors/boundary/test_a_local_server_is_held.py::test_a_local_server_reads_neither_the_apps_home_nor_the_secret_places_and_keeps_the_persons_folders",
+      "tests/floors/boundary/test_a_local_server_is_held.py::test_a_folder_lent_to_local_servers_stays_closed_to_the_apps_own_commands",
+      "tests/floors/boundary/test_a_local_server_is_held.py::test_a_local_server_whose_limits_cannot_be_set_up_is_not_started"
     ],
     "honesty": [
       "tests/floors/honesty/test_honesty.py::test_the_chat_prompt_never_instructs_denial_and_an_admission_is_said",

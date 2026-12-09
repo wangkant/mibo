@@ -2,7 +2,7 @@
 
 The model says the task and the program; the loop (operate.py) does the steps, each one on the app's side
 (panel.py), which puts anything with an effect outside to the app's review or the person's yes in the chat. The waiting row says what is being done, and the step log under the reply keeps each step in
-the app's plain words, in the page's language (i18n.step_lang); the model reads the step in the character's.
+the app's plain words, in the page's language (i18n.step_lang); the model reads the step in English.
 
 A window is the third way of doing something, after answering and after a command; the tool's description
 says so. What one way refused is not tried another way in the same turn; a no holds for its own task only: the same
@@ -36,17 +36,17 @@ TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
         "Do something for them in a program's window on this computer, as they asked in this message: when they "
-        "name the program (\"在微信里…\", \"用计算器算…\", \"Word 里的标题\") or mean the window in front "
-        "(\"这个弹窗\"). You see its controls, read what it shows, press its buttons and write its text; the program "
-        "is found by its name and opened first when it is not open. A sum is worked out by you, not typed into "
-        "Calculator unless they asked; a document, sheet or slides they ask for are write_file's."),
+        "name the program (\"in WeChat…\", \"on the calculator…\", \"the title in Word\") or mean the window in "
+        "front (\"this pop-up\"). You see its controls, read what it shows, press its buttons and write its text; "
+        "the program is found by its name and opened first when it is not open. A sum is worked out by you, not "
+        "typed into Calculator unless they asked; a document, sheet or slides they ask for are write_file's."),
     "parameters": {"type": "object", "properties": {
         "task": {"type": "string", "description": "what they asked, in their words, with every detail they gave "
                                                   "(the exact text, the numbers, the file names)"},
         "program": {"type": "string", "description":
-                    "the program, by the name they used, and its other name after a slash: 微信/WeChat, "
-                    "计算器/Calculator, 文件资源管理器/File Explorer for an open folder. Left out for the window "
-                    "in front when they named none"},
+                    "the program by the name they used, and its English name after a slash when that differs "
+                    "(Rechner/Calculator); File Explorer for an open folder. Left out for the window in front when "
+                    "they named none"},
         "also": {"type": "array", "items": {"type": "string"}, "maxItems": 2, "description":
                  "only when the task moves across programs (copy in one, paste in another): the others, named "
                  "as program is; it starts in program"}},
@@ -68,10 +68,10 @@ _SAID = {
     "declined": "they answered the app's question with something other than a yes, so that step was not done (the steps below are what was done before it). Do "
                 "not try this same task again this turn; other parts of their request go on as usual",
     "asked": "it needs something from them",
-    "paused": "they used the computer themselves and did not press 继续 on the strip, so it stopped there; they can "
-              "say 继续 to go on",
-    "stopped": "they stopped it themselves (停止 or Esc), and you stopped as they asked",
-    "handover": "handed back to them (they pressed 接管, or nothing changed)",
+    "paused": "they used the computer themselves and did not press “{go}” on the strip, so it stopped there; they "
+              "can ask you to go on",
+    "stopped": "they stopped it themselves (“{stop}” on the strip), and you stopped as they asked",
+    "handover": "handed back to them (they pressed “{take}” on the strip, or nothing changed)",
     "unchanged": "nothing you did changed the window: if they only asked what it shows, the result below is that, "
                  "read off the window; if they asked for a change, it was not made",
     "looked": "not done: the window can only be worked by its picture, and your model did not point at the right "
@@ -81,6 +81,8 @@ _SAID = {
     # Sent with no answer (browsed._ask): the steps may have been done.
     NO_ANSWER: SENT_NO_ANSWER,
 }
+# The results that name a button of the strip, by its label in the interface's language.
+_STRIP = ("paused", "stopped", "handover")
 
 
 def _eyes(agent, model: str) -> tuple[str, str]:
@@ -95,22 +97,29 @@ def _eyes(agent, model: str) -> tuple[str, str]:
     return profile.reach(pictures, pointing), pointing
 
 
-def _lang() -> str:
-    from .. import langs
-    return "zh" if (langs.normalize(os.getenv("AGENT_LANG", "")) or "en").startswith("zh") else "en"
+def _said(status: str, ui: str) -> str:
+    """How a task ended, for the model; a strip's button named by its label in `ui`."""
+    from .. import i18n
+    said = _SAID.get(status, status)
+    return said.format(**{key: i18n.t(f"desk.strip.{key}", ui) for key in ("go", "stop", "take")}) if (
+        status in _STRIP) else said
 
 
-def _named(program: str, also: tuple[str, ...], code: str) -> str:
-    """The programs a task is in, said in `code`: the first name the model gave, or the window in front, which a page
-    in a language the app has no words in leaves to its own words (activity.js); then the others."""
+def _names(program: str, also: tuple[str, ...]) -> list[str]:
+    """The programs a task is in as the model named them, each by its first name: none for the window in front."""
     from .names import SEVERAL
-    first = SEVERAL.split(program)[0].strip() or {"zh": "当前窗口", "en": "the window in front"}.get(code, "")
-    return ("、" if code == "zh" else ", ").join(
-        name for name in (first, *(SEVERAL.split(a)[0].strip() for a in also)) if name)
+    return [name for name in (SEVERAL.split(p)[0].strip() for p in (program, *also)) if name]
 
 
-def _step(named: str, task: str, code: str) -> str:
-    return f"{named}：{task}" if code == "zh" else f"{named}: {task}"
+def _named(names: list[str], code: str) -> str:
+    """The programs said in `code`, or the window in front where none is named."""
+    from .. import i18n
+    return i18n.t("steps.listSep", code).join(names) or i18n.t("steplog.desk.front", code)
+
+
+def _step(names: list[str], task: str, code: str) -> str:
+    from .. import i18n
+    return i18n.t("steplog.desk.inProgram", code, program=_named(names, code), task=task)
 
 
 async def use(agent, args: dict, lookups) -> str:
@@ -140,10 +149,12 @@ async def use(agent, args: dict, lookups) -> str:
         return ("(not started: they already said no to this same task in this program this turn, so it was "
                 "not asked again. Do not ask for it again this turn; other parts of their request go on as usual.)")
     home = today.runtime_of(agent).parent
-    lang, page = _lang(), i18n.step_lang(home)
-    remote = operate.Remote(home, lookups.conversation, lang)
+    page = i18n.step_lang(home)
+    # The app's questions and its strip are in the interface's language; what the model reads is English.
+    remote = operate.Remote(home, lookups.conversation, page)
+    given = _names(program, also)
     # Until the app has found it: the first name the model gave, or the window in front.
-    lookups.doing("desk", _step(_named(program, also, page), task[:60], page))
+    lookups.doing("desk", _step(given, task[:60], page))
 
     async def ask_model(system: str, messages: list[dict]) -> str:
         # A request with the window's picture stays with the service their yes named.
@@ -163,7 +174,7 @@ async def use(agent, args: dict, lookups) -> str:
     try:
         model = str(agent.llm_dm_model)
         eyes, scale = _eyes(agent, model)
-        outcome = await operate.run(ask_model, remote, task, program, lang=lang,
+        outcome = await operate.run(ask_model, remote, task, program, lang="en",
                                     on_step=lambda note: lookups.doing("desk", note),
                                     model=model, eyes=eyes, scale=scale,
                                     who=os.getenv("PERSONA_NAME", "").strip() or "Mibo", also=also)
@@ -177,13 +188,13 @@ async def use(agent, args: dict, lookups) -> str:
     if status not in ("done", "unchanged"):
         lookups.unfinished += 1
     found = "" if also else outcome.get("program") or ""
-    named = found or _named(program, also, lang)
+    names = [found] if found else given
     if status == "unfound":
         # No such program was placed: the app's own words, with the programs open now, for one more try.
         logger.info("[Agent] use_program -> no program %r", program)
         return f"(no task was started. {outcome['result']})"
     if status in ("stopped", "paused", "handover", "refused"):
-        lookups.desk_held = _SAID[status]
+        lookups.desk_held = _said(status, page)
     if status == "refused":
         # No going round it with a command in the same turn (shell/tool.py reads this).
         lookups.shell_held = "the app never does this"
@@ -194,23 +205,23 @@ async def use(agent, args: dict, lookups) -> str:
     elif status == "declined":
         lookups.desk_said_no.add(step)
     logger.info("[Agent] use_program -> %s after %d model calls", status, outcome.get("calls", 0))
-    why = (outcome.get("why") or {}).get(lang, "")
-    # The step log in the page's language, its lines in English where the app has no words in that language, as a
-    # command's; the model reads the step in the character's (`told`, dm.py) where the two differ.
-    shown = page or "en"
-    out = "\n".join(said[shown] for said in outcome.get("said") or []) or (outcome.get("why") or {}).get(shown, "")
+    why = (outcome.get("why") or {}).get("en", "")
+    # The step log in the page's language, its reason in English where the app has none in that language; the model
+    # reads the step in English (`told`, dm.py) where the two differ. `program` and `task` are the page's to word.
+    whys = outcome.get("why") or {}
+    out = "\n".join(said[page] for said in outcome.get("said") or []) or whys.get(page) or whys.get("en", "")
     if status in ("done", "unchanged") and outcome.get("result"):
         out = (out + "\n" if out else "") + outcome["result"]
-    what, told = _step(found or _named(program, also, page), task[:80], page), _step(named, task[:80], lang)
+    what, told = _step(names, task[:80], page), _step(names, task[:80], "en")
     lookups.trace.append({"tool": "desk", "what": what, **({"told": told} if told != what else {}),
-                          "out": out[:600], "status": status})
+                          "program": names, "task": task[:80], "out": out[:600], "status": status})
     if outcome.get("picture"):
         # The window's picture goes with the tool results to the reply (search.py), fenced there as material.
         lookups.pictures.append(outcome["picture"])
-    return _report(outcome, status, named, why)
+    return _report(outcome, status, _named(names, "en"), why, page)
 
 
-def _report(outcome: dict, status: str, named: str, why: str) -> str:
+def _report(outcome: dict, status: str, named: str, why: str, ui: str) -> str:
     """How the task went, in the words the reply model reads."""
     from . import operate
     steps = "\n".join(f"- {line}" for line in outcome.get("steps", [])[-10:] if line)
@@ -221,7 +232,7 @@ def _report(outcome: dict, status: str, named: str, why: str) -> str:
                                         f"Steps:\n{steps}" if steps else "",
                                         f"Controls with no name in the window, by how they look and where they "
                                         f"are:\n{seen}" if seen else "") if part)
-    return (f"Task in {named}: {_SAID.get(status, status)}\n"
+    return (f"Task in {named}: {_said(status, ui)}\n"
             + (f"Why (the app's words): {why}\n" if why else "")
             + (operate.fence(shown) + "\n" if shown else "")
             + ("The window's latest picture comes with the tool results: tell them in a sentence or two what it shows "

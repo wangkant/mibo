@@ -16,6 +16,7 @@ import difflib
 import fnmatch
 import io
 import json
+import locale
 import mimetypes
 import os
 import re
@@ -187,24 +188,31 @@ def acts(job: dict, cwd: str) -> list[Act]:
 
 # ---------------------------------------------------------------- text in whatever encoding it is in
 
+def ansi() -> str:
+    """The system's ANSI code page (GetACP on Windows), which a text file with no BOM that is not UTF-8 is in: "The
+    ANSI code pages can be different on different computers" (learn.microsoft.com, GetACP)."""
+    return locale.getencoding()
+
+
 def decode(data: bytes) -> tuple[str, str] | None:
-    """(text, encoding name) for text bytes, or None for a binary file. UTF-8 with or without a BOM, UTF-16
-    with a BOM or without one (by its zero bytes), then GB18030 (which holds GBK), as Chinese Windows writes."""
+    """(text, encoding name) for text bytes, or None for a binary file: UTF-8 with or without a BOM, UTF-16 with a
+    BOM or without one (by its zero bytes), then the ANSI code page. Bytes the encoding does not hold become U+FFFD,
+    for showing only: `read_for_change` refuses to change such a file."""
     if data.startswith(codecs.BOM_UTF8):
         return data[3:].decode("utf-8", errors="replace"), "utf-8-sig"
-    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
-        return data.decode("utf-16", errors="replace"), "utf-16"
+    if data.startswith(codecs.BOM_UTF16_LE):
+        return data[2:].decode("utf-16-le", errors="replace"), "utf-16"
+    if data.startswith(codecs.BOM_UTF16_BE):
+        return data[2:].decode("utf-16-be", errors="replace"), "utf-16-be-bom"
     head = data[:4096]
     if len(head) >= 4 and head[1::2].count(0) > len(head) // 4 and head[0::2].count(0) < len(head) // 16:
         return data.decode("utf-16-le", errors="replace"), "utf-16-le"
     if b"\x00" in head:
         return None
-    for name in ("utf-8", "gb18030"):
-        try:
-            return data.decode(name), name
-        except UnicodeDecodeError:
-            continue
-    return data.decode("cp1252", errors="replace"), "cp1252"
+    try:
+        return data.decode("utf-8"), "utf-8"
+    except UnicodeDecodeError:
+        return data.decode(ansi(), errors="replace"), ansi()
 
 
 def written_as(path: str, text: str, encoding: str) -> str:
@@ -218,11 +226,15 @@ def written_as(path: str, text: str, encoding: str) -> str:
 
 
 def encode(text: str, encoding: str) -> bytes:
+    """`text` in `encoding`; UnicodeEncodeError for a character it does not hold, which is never replaced."""
     if encoding == "utf-8-sig":
         return codecs.BOM_UTF8 + text.encode("utf-8")
     if encoding == "utf-16":
         return codecs.BOM_UTF16_LE + text.encode("utf-16-le")
-    return text.encode(encoding, errors="replace")
+    # Its own byte order kept, so a big-endian file reads back byte for byte.
+    if encoding == "utf-16-be-bom":
+        return codecs.BOM_UTF16_BE + text.encode("utf-16-be")
+    return text.encode(encoding)
 
 
 def size(n: int) -> str:
@@ -584,21 +596,30 @@ def notebook(path: str, offset: int = 1, limit: int = READ_LINES) -> tuple[str, 
     order, to be shown as a picture file is; None for any other file."""
     if os.path.splitext(path)[1].lower() != ".ipynb" or not os.path.isfile(path):
         return None
-    out, held = _read(path, offset, limit)
-    return out, [shown for shown in map(_shown_bytes, held) if shown]
+    out, pictures, _ = taken(path, offset, limit)
+    return out, pictures
 
 
-def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes]]:
-    """`read`'s text, and the bytes of the notebook pictures among the lines it shows."""
+def taken(path: str, offset: int = 1, limit: int = READ_LINES) -> tuple[str, list[str], tuple[int, int, int] | None]:
+    """`read`'s text, a notebook's picture outputs among the lines it shows (`notebook`), and the lines it showed as
+    (first, last, of how many), None when it showed none or the file is past what is read whole: the reads before a
+    change must together show every line (Claude Code: "a read cut short with a `PARTIAL view` notice doesn't
+    count"; its ranged reads do)."""
+    out, held, span = _read(path, offset, limit)
+    return out, [shown for shown in map(_shown_bytes, held) if shown], span
+
+
+def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes], tuple[int, int, int] | None]:
+    """`read`'s text, the bytes of the notebook pictures among the lines it shows, and those lines (`taken`)."""
     if os.path.isdir(path):
-        return f"{path} is a folder, not a file: list it with list_files.", []
+        return f"{path} is a folder, not a file: list it with list_files.", [], None
     if not os.path.isfile(path):
-        return f"{MISSING}file {path}. List the folder with list_files to see what is there.", []
+        return f"{MISSING}file {path}. List the folder with list_files to see what is there.", [], None
     stat = os.stat(path)
     pdf = os.path.splitext(path)[1].lower() == ".pdf"
     lines = pdf_lines(path) if pdf else document_lines(path)
     if isinstance(lines, str):
-        return lines, []
+        return lines, [], None
     how, held = "", {}
     if pdf:
         how = f", text of the PDF, {sum(line.startswith('[page ') for line in lines)} pages read"
@@ -609,7 +630,7 @@ def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes]]:
         if text is None:
             return (f"{os.path.basename(path)} is not text: a {kind_of(path)} of {size(stat.st_size)}, last changed "
                     f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime))}. open with show true opens it "
-                    "in its own program."), []
+                    "in its own program."), [], None
         cells = notebook_lines(text[0]) if path.lower().endswith(".ipynb") and len(data) <= TEXT_MAX else None
         if cells:
             (lines, held), how = cells, ", a Jupyter notebook read as its cells and their outputs"
@@ -623,10 +644,10 @@ def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes]]:
     # and an `offset` past the last line returns a notice giving the file's line count" (tools reference).
     if not total:
         return (f"{path} exists, but {'it holds no text' if stat.st_size else 'its contents are empty'} "
-                f"({size(stat.st_size)}{how})."), []
+                f"({size(stat.st_size)}{how})."), [], (1, 0, 0)
     if offset > total:
         return (f"{path} has {total} line{'s' if total != 1 else ''} ({size(stat.st_size)}{how}), so offset {offset} "
-                f"is past its end: read it with an offset from 1 to {total}."), []
+                f"is past its end: read it with an offset from 1 to {total}."), [], None
     start = max(1, offset)
     chosen = lines[start - 1:start - 1 + max(1, min(limit, READ_MAX))]
     body, used = [], 0.0
@@ -639,7 +660,8 @@ def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes]]:
     end = start + len(body) - 1
     head = f"{path} ({size(stat.st_size)}{how}; lines {start}-{end} of {total})"
     more = f"\n[{total - end} more lines: read again with offset {end + 1}]" if end < total else ""
-    return head + "\n" + "\n".join(body) + more, [held[i] for i in sorted(held) if start - 1 <= i < end]
+    span = (start, end, total) if stat.st_size <= TEXT_MAX else None
+    return head + "\n" + "\n".join(body) + more, [held[i] for i in sorted(held) if start - 1 <= i < end], span
 
 
 def _walk(root: str, places, deep: bool, most: int = WALK_MOST):
@@ -782,6 +804,16 @@ def read_for_change(path: str) -> tuple[str, str, bytes]:
     if decoded is None or document_lines(path) is not None:
         raise ValueError(f"{os.path.basename(path)} is not a plain text file ({kind_of(path)}), so it cannot be "
                          "edited as text.")
+    # Changed only when its bytes read back as they are: a byte no encoding here holds would be lost (Claude Code's
+    # tools "never convert a file's encoding on their own, so nothing was written", errors page).
+    try:
+        same = encode(decoded[0], decoded[1]) == data
+    except UnicodeEncodeError:
+        same = False
+    if not same:
+        raise ValueError(f"{os.path.basename(path)} is not valid {decoded[1]} text, so changing it here would lose "
+                         "some of its bytes and nothing was written. Change it with a command that keeps its "
+                         "encoding, or ask them whether to convert it to UTF-8.")
     return decoded[0], decoded[1], data
 
 

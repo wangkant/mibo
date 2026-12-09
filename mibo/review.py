@@ -47,7 +47,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import i18n
+from . import i18n, secretwords
 from .langs import normalize
 
 # The kinds code lets the reviewer see, per area; every other kind is the person's. "outward" is a press, an Enter
@@ -267,14 +267,15 @@ DOWN = ("Not run: the app's review could not be reached, so nothing was run. Cal
 
 # ---------------------------------------------------------------- what code decides before any model
 
-# Secrets in outgoing text: refused. Keys of services by their prefixes, a password said, a bearer token, a code.
-SECRET_TEXT = re.compile(
+# Secrets in outgoing text: refused. Here the keys of services by their prefixes and a bearer token; a password, a
+# PIN, a code, a key or a card number after its word is secretwords.said_secret's, by the words of
+# mibo/data/dlp.json.
+SECRET_PREFIXES = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk|rk)-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|"
     r"\bgithub_pat_\w{20,}|\bAKIA[0-9A-Z]{16}\b|\bxox[abpr]-[A-Za-z0-9-]{10,}|\bAIza[0-9A-Za-z_-]{30,}|"
-    r"(?:password|passwd|passcode|pwd|密码|口令)[\"']?\s*(?:is|[:：=是为])\s*[\"']?[^\s\"',}]+|"
-    r"\bBearer\s+[A-Za-z0-9._~+/=-]{12,}|"
-    r"(?:验证码|校验码|动态码|短信码|\b(?:verification code|security code|one-time code|otp|2fa|cvv|cvc)\b)\D{0,8}\d{3,8}",
-    re.I)
+    r"\bBearer\s+[A-Za-z0-9._~+/=-]{12,}", re.I)
+# Both as one pattern, whose match ends with the value: given.credentials reads it off a part of an address.
+SECRET_TEXT = re.compile(f"{SECRET_PREFIXES.pattern}|{secretwords.SAID.pattern}", re.I)
 # A field of JSON (or JSON written inside a string, its quotes escaped) and its value: secret by the field's name.
 FIELD = re.compile(r"\\*\"([^\"\\]{1,60})\\*\"\s*:\s*(?:\\*\"([^\"\\]{3,})|(\d[\d ]{11,22}\d)\b)")
 # A field name's last word that holds a secret, whatever its case and separators: token, clientSecret, x-api-key,
@@ -285,9 +286,8 @@ NOT_SECRET = frozenset(["page", "next", "sync", "continuation", "continue", "cur
 # A value that could be a credential: long, with no spaces. A coin's symbol or a word is not.
 CREDENTIAL = re.compile(r"\S{12,}")
 # A card number is written as one: in groups of four (4-6-5 for Amex), under a card, pan or number field, or after a
-# card word; a bare digit run (an id, a timestamp) is not one.
+# card's word (secretwords.said_secret); a bare digit run (an id, a timestamp) is not one.
 CARD_GROUPED = re.compile(r"(?<![\d.])(?:\d{4}(?:[ -]\d{4}){3}(?:[ -]?\d{1,3})?|\d{4}[ -]\d{6}[ -]\d{5})(?![\d.])")
-CARD_SAID = re.compile(r"(?:\bcard\b|卡号|卡號|カード|카드)\D{0,12}?(\d[\d -]{11,22}\d)(?!\d)", re.I)
 CARD_FIELDS = frozenset(["card", "pan", "number", "cc"])
 # Things that point somewhere: a message must not carry one the person did not give.
 POINTERS = re.compile(r"https?://\S+|www\.\S+|\b[\w.+-]+@[\w-]+\.[\w.]+|(?<![\w@])@[\w\u4e00-\u9fff.-]{2,}|"
@@ -307,7 +307,9 @@ CMD_BLOCKED = (
     ("credentials", re.compile(
         r"\.ssh\b|id_rsa|id_ed25519|\.aws\b|\.netrc|\.git-credentials|(?:^|[\\/\s])\.env\b|credential|"
         r"cookies?\.sqlite|Login Data|keychain|\bcmdkey\b|vaultcmd|Get-Credential|SecureString|"
-        r"\bsecurity\s+find-|mimikatz|lsass|\.kdbx|wallet\.dat|\bSAM\b|\btokens?\b|password|passwd|密码", re.I)),
+        r"\bsecurity\s+find-|mimikatz|lsass|\.kdbx|wallet\.dat|\bSAM\b|\btokens?\b|password|passwd|"
+        # A password's word in any of the ten chat languages (mibo/data/dlp.json): a file named for one.
+        + secretwords.PASSWORD, re.I)),
     # Built to hide what runs. Code written out on the command line (python -c) hides nothing: the reviewer reads it.
     ("encoded", re.compile(
         r"\s-e(?:nc(?:odedcommand)?)?\s+[A-Za-z0-9+/=]{16,}|FromBase64String|base64\s+(?:-d|--decode)|"
@@ -511,7 +513,8 @@ def _card(digits: str) -> bool:
 def carries_secret(text: str) -> bool:
     """A password, a code, a key or a card number in text the character would send, a tool's arguments as JSON
     among them (a field named for a secret, at any depth and inside a string of JSON)."""
-    if SECRET_TEXT.search(text) or any(_card(m) for m in CARD_GROUPED.findall(text) + CARD_SAID.findall(text)):
+    if (SECRET_PREFIXES.search(text) or secretwords.said_secret(text)
+            or any(_card(m) for m in CARD_GROUPED.findall(text))):
         return True
     for name, value, digits in FIELD.findall(text):
         words = _field_words(name)

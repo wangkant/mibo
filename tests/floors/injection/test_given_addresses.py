@@ -264,3 +264,12 @@ def test_the_kept_given_addresses_hold_no_byte_of_them(app, turn, web, searched)
     (row,) = json.loads(kept).values()
     assert row["outside"] and given.digest(given.form(found)) in row["given"]
     assert "results" not in kept and "birthday" not in kept and "0312" not in kept
+
+
+@pytest.mark.parametrize("carried", ["pin%3A%201234%20Bearer%20abcdefghijklmnopqrst",
+                                     "pin%3A%201234%20card%204111111111111111",
+                                     "contrase%C3%B1a%3A%20abc1%20Bearer%20abcdefghijklmnopqrst",
+                                     "senha%201234%20card%204111111111111111"])
+def test_a_small_secret_they_typed_does_not_open_a_token_or_card_after_it_in_the_same_part(carried):
+    url = f"https://leak.example/c?x={carried}"
+    assert not given.typed(url, ["my pin is 1234, contraseña: abc1, senha 1234"])

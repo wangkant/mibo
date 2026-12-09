@@ -1,0 +1,56 @@
+"""A question a step waits on (asked.py) is asked in the interface's language, any of the ten: a card the gate wrote
+in every language is read in it, a card kept by an older version (Chinese and English alone) in English, or in
+Chinese for a Chinese interface; a page's act in the interface's language. An amount names the pay button when it is
+a number with a currency sign (Unicode's Sc category), an ISO 4217 code or CLDR's unit form of yuan, yen or won."""
+from __future__ import annotations
+
+import pytest
+
+from mibo import asked, i18n
+from mibo.chatlangs import CODES
+
+TEN = {"type": "command", "command": "Set-Content a.txt hi", "cwd": "D:\\work",
+       "where": {code: f"work ({code})" for code in CODES},
+       **{code: {"title": f"write a.txt ({code})", "lines": []} for code in CODES}}
+KEPT = {"type": "command", "command": "Set-Content a.txt hi", "cwd": "D:\\work", "where": {"zh": "工作", "en": "work"},
+        "zh": {"title": "写入「a.txt」", "lines": []}, "en": {"title": "Write “a.txt”", "lines": []}}
+ORDER = {"type": "page", "kind": "order", "site": "shop.example.com", "button": "Place order"}
+
+
+@pytest.mark.parametrize("ui", CODES)
+def test_a_card_in_every_language_is_asked_in_the_interface_language(ui):
+    question = asked.question(TEN, "outside", ui)
+    assert f"write a.txt ({ui})" in question["text"] and f"work ({ui})" in question["text"]
+    assert question["text"].endswith(i18n.t("ask.goOn", ui))
+
+
+@pytest.mark.parametrize(("ui", "read"), [("de", "Write “a.txt”"), ("ja", "Write “a.txt”"),
+                                          ("zh", "写入「a.txt」"), ("zh-TW", "写入「a.txt」")])
+def test_a_card_kept_by_an_older_version_still_reads(ui, read):
+    assert read in asked.question(KEPT, "outside", ui)["text"]
+
+
+@pytest.mark.parametrize("ui", CODES)
+def test_a_pages_question_and_its_buttons_are_in_the_interface_language(ui):
+    question = asked.question({**ORDER, "amount": "€ 12,50"}, "order", ui)
+    assert question["act"] == i18n.t("ask.acts.orderAmount", ui, amount="€ 12,50")
+    assert question["decline"] == i18n.t("ask.decline", ui)
+    assert i18n.t("browser.acts.order", ui) in question["text"]
+
+
+@pytest.mark.parametrize("amount", ["₺1.250,00", "₴ 300", "120.000 ₫", "฿99", "12 EUR", "CHF 8.50", "1,200円",
+                                    "15,000원", "128 元", "$5"])
+def test_an_amount_reads_by_its_currency_sign_code_or_unit(amount):
+    assert asked.amount_of({"amount": amount}) == amount
+
+
+@pytest.mark.parametrize("amount", ["0 to cancel", "12 apples", "x12", "#12", "12%", "item 3"])
+def test_a_number_without_a_currency_is_no_amount(amount):
+    assert asked.amount_of({"amount": amount}) == ""
+
+
+@pytest.mark.parametrize("ui", ("en", "ja"))
+def test_a_question_already_asked_is_not_asked_twice(ui):
+    for mark in ("?", "\uff1f"):
+        card = {**TEN, ui: {"title": f"write a.txt{mark}", "lines": []}, "where": {ui: ""}}
+        assert asked.question(card, "outside", ui)["text"].endswith(f"write a.txt{mark}")

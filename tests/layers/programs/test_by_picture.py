@@ -157,7 +157,7 @@ def allow_pictures(desk, reviewer: Reviewer, program: str, title: str, monkeypat
     monkeypatch.setattr(acting, "reviewer", lambda workspace: reviewer)
     desk.title = title
     desk.hands = SimpleNamespace(program={"name": program, "exe": f"C:\\Apps\\{program}.exe"},
-                                 view=SimpleNamespace(hwnd=7), task=ASKED, sent_picture=lambda: "", sight=None)
+                                 view=SimpleNamespace(hwnd=7, nodes={}), task=ASKED, sent_picture=lambda: "", sight=None)
     return asyncio.run(desk.op("see_allow", {}))
 
 

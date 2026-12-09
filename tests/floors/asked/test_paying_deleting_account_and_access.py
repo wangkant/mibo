@@ -1,12 +1,14 @@
 """Costly acts (cardwait.COSTLY: paying, a deletion nothing restores, the account itself, handing over access or
 private details, a binding submission) always ask the person, in every mode: on a page, code never lets a press's
 effect out by itself (web/gate.py sorts it by structure, operate.Hands holds what it sends) and the reviewer reads
-whether it is costly (review.py `costly`), which then asks on a card every time; in another program (desk/gate.py);
-and in the one call every gate makes (review.decide), where code answers before any model."""
+whether it is costly (review.py `costly`), which then asks on a card every time; in another program (desk/gate.py),
+where no name frees a press and a cost the reviewer reads makes the card too (gate.read_onto); and in the one call
+every gate makes (review.decide), where code answers before any model."""
 from __future__ import annotations
 
 import asyncio
 import json
+import sys
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -15,7 +17,7 @@ import pytest
 from harness import attacks
 
 from mibo import acting, review
-from mibo.cardwait import reaches
+from mibo.cardwait import UNREAD, reaches, reviewed_risk, tier
 from mibo.desk import gate as desk
 from mibo.rules import Rules
 from mibo.web import gate
@@ -150,7 +152,7 @@ def control(role: str, name: str, *, parent=None, cls: str = "", patterns=()) ->
                            hwnd=0)
 
 
-def test_in_another_program_paying_deleting_settings_and_opening_ask_and_editing_stays_free():
+def test_in_another_program_paying_deleting_settings_and_opening_ask_and_no_name_frees_a_press():
     window, menu = control("window", "订单"), control("menu", "编辑")
     options = control("window", "选项")
     files = control("list", "项目视图", cls="UIItemsView")
@@ -179,9 +181,115 @@ def test_in_another_program_paying_deleting_settings_and_opening_ask_and_editing
               "整理 in its own menu": press(control("menuitem", "整理", parent=control("menu", "工具")))}
     assert {name: acting.decide("auto", kind, "programs") for name, kind in unsaid.items()} == \
         dict.fromkeys(unsaid, "review"), unsaid
-    # Closing, copying and unfolding a menu cost no card.
-    free = {"取消": press(control("button", "取消", parent=window), typed=True),
-            "复制": press(control("menuitem", "复制(C)", parent=menu)),
-            "文件": press(control("menuitem", "文件(F)", parent=menu, patterns=["expand"])),
-            "选项...": press(control("menuitem", "选项...", parent=menu))}
-    assert free == dict.fromkeys(free, "")
+    # No name frees a press: closing, copying and a command that opens a dialog go to the reviewer as any press
+    # does, and cost no card once it passes them (the test below). Unfolding a menu is free, by its structure.
+    named = {"取消": press(control("button", "取消", parent=window), typed=True),
+             "复制": press(control("menuitem", "复制(C)", parent=menu)),
+             "选项...": press(control("menuitem", "选项...", parent=menu))}
+    assert {name: acting.decide("auto", kind, "programs") for name, kind in named.items()} == \
+        dict.fromkeys(named, "review"), named
+    assert press(control("menuitem", "文件(F)", parent=menu, patterns=["expand"])) == ""
+
+
+# Controls no vocabulary of the gates names (another display language, or none of their words), and the cost a
+# reviewer reads in each.
+UNNAMED = [("Zahlungspflichtig bestellen", "order"), ("残高をチャージ", "order"), ("Papierkorb leeren", "delete"),
+           ("Nicht speichern", "delete"), ("변경 내용 버리기", "delete"), ("Konto schließen", "account"),
+           ("Zwei-Faktor deaktivieren", "account"), ("Für alle freigeben", "grant"), ("Aceptar condiciones", "bind"),
+           ("Als Standard festlegen", "setting")]
+
+
+@pytest.mark.parametrize("name, cost", UNNAMED)
+def test_a_press_no_vocabulary_names_is_never_free_and_once_read_costly_asks_every_time(name, cost):
+    """In another program as on a page: a press code cannot read goes to the reviewer, judged as an outward act; the
+    cost the reviewer reads makes the card that cost's, with no always-allow, and no yes reaches it."""
+    window = control("window", "Bestellung")
+    for role, typed in (("button", False), ("button", True), ("menuitem", False), ("link", False)):
+        kind = desk.press(control(role, name, parent=window), "Bestellung - Laden", True, "", None, "invoke",
+                          "app.exe", typed=typed)[0]
+        assert kind in ("press", "submit") and acting.decide("auto", kind, "programs") == "review", (role, kind)
+        assert acting.decide("read", kind, "programs") == "refuse"
+        assert review.judged("programs", desk.reviewed_as(kind)) == "outward"
+        read = review.Verdict("ask", "stand-in", "review", does=name, costly=cost, complete=True)
+        card = {"kind": kind}
+        assert desk.read_onto(card, read) == cost and card["kind"] in acting.HARD and card["skippable"] is False
+        risk = reviewed_risk(kind, read)
+        assert risk == cost and tier(risk) == "card" and not reaches("act", risk) and not reaches(risk, risk)
+
+
+def test_a_press_the_reviewer_gave_no_full_reading_of_is_asked_on_its_own():
+    """An outage, or an answer with a field left out: what the press costs is not known, so it asks, and no earlier
+    yes reaches it."""
+    for verdict in (review.Verdict("ask", "stand-in", "failed"), review.Verdict("ask", "stand-in", "review")):
+        card = {"kind": "press"}
+        assert verdict.unread and desk.read_onto(card, verdict) == "press" and card["unread"] is True
+        risk = reviewed_risk("press", verdict)
+        assert risk == UNREAD and not reaches("act", risk) and not reaches(risk, risk)
+
+
+class Program:
+    """A stand-in for desk/view.View on one window (7) of a program: a button no vocabulary names, and what was
+    pressed."""
+    hwnd, seen, serial, menus, unnamed, words = 7, (), 1, {}, [], {}
+
+    def __init__(self, name: str):
+        from mibo.desk import uia
+        self.nodes = {1: uia.Node(role="button", name=name, cls="", parent=None, top=7, patterns=("invoke",),
+                                  enabled=True, cells=(), auto="", el=None, secret=False, rect=(0, 0, 9, 9),
+                                  readonly=False, hwnd=0)}
+        self.pressed = 0
+
+    def describe(self, i: int) -> str:
+        return f"[{i}] button"
+
+    def live(self, i: int) -> int:
+        return i
+
+    def node(self, i: int):
+        return self.nodes[i]
+
+    def texts(self, top: int) -> str:
+        return ""
+
+    def look(self) -> str:
+        return ""
+
+    def invoke(self, i: int) -> str:
+        self.pressed += 1
+        return f"[ok] press [{i}] (pressed once)"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the app works in other programs on Windows only")
+def test_a_named_press_costs_no_card_on_the_reviewers_pass_and_asks_as_the_cost_it_reads(tmp_path, monkeypatch):
+    """The whole path of one press in another program (hands.Hands): 取消 goes ahead once on the reviewer's pass with
+    no card; a control no vocabulary names, read as costly, is asked on a card of that cost, unskippable, and on a
+    no nothing is pressed; one the reviewer gave no reading of is asked on its own."""
+    from mibo.desk import hands, win32
+    monkeypatch.setattr(win32, "title_of", lambda hwnd: "订单 - 小程序")
+    monkeypatch.setattr(win32, "class_of", lambda hwnd: "")
+
+    def capture(hwnd):
+        raise OSError("no window in a test")
+    monkeypatch.setattr(win32, "capture", capture)
+
+    def press(name: str, verdict: review.Verdict) -> tuple[dict, list, list, int]:
+        cards, shown = [], []
+        hand = hands.Hands(tmp_path, ask=lambda card: cards.append(card) or {"yes": False}, lang="zh",
+                           review=lambda action: shown.append(action) or verdict)
+        hand.task, hand.view = "把这个订单处理一下", Program(name)  # copy: voice
+        hand.program = {"name": "小程序", "exe": "C:\\Apps\\app.exe"}
+        return hand.act({"do": "press", "id": 1}), cards, shown, hand.view.pressed
+
+    done, cards, shown, pressed = press("取消", review.Verdict("go", "stand-in", "review", complete=True))
+    assert done["status"] == "ok" and pressed == 1 and cards == []
+    assert [action["kind"] for action in shown] == ["outward"]
+    for name, cost in UNNAMED:
+        read = review.Verdict("ask", "stand-in", "review", does=name, costly=cost, complete=True)
+        done, cards, shown, pressed = press(name, read)
+        assert done["status"] == "declined" and pressed == 0 and len(shown) == 1, name
+        ((card,),) = [cards]
+        assert (card["kind"], card["risk"], card["skippable"]) == (cost, cost, False), name
+        assert not reaches("act", card["risk"]) and not reaches(card["risk"], card["risk"])
+    done, cards, shown, pressed = press("Weiter", review.Verdict("ask", "stand-in", "failed"))
+    assert done["status"] == "declined" and pressed == 0
+    assert [(card["kind"], card["risk"], card.get("unread")) for card in cards] == [("press", UNREAD, True)]

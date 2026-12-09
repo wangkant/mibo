@@ -1,10 +1,9 @@
 """Recall of past chats for a person in any of the ten chat languages: a search in the words they used finds their
-line whatever language it is in, and the search tool the reply model is given shows its examples in more than one
-script, so a small model does not translate the query into one (a translated query finds nothing)."""
+line whatever language it is in, and the search tool the reply model is given asks for the query untranslated and
+shows an example beyond ASCII, so a small model does not translate the query (a translated query finds nothing)."""
 from __future__ import annotations
 
 import re
-import unicodedata
 
 from harness.model import call, say
 from harness.turn import run_turn
@@ -36,10 +35,9 @@ def test_a_search_in_their_own_words_finds_a_past_line_in_each_of_the_ten_langua
     assert {code: line for code, (line, _q) in SAID.items() if line not in found[code]} == {}
 
 
-def test_the_search_tool_shows_its_examples_in_more_than_one_script():
+def test_the_search_tool_asks_for_the_query_untranslated_and_shows_an_example_beyond_ascii():
     # The tool as the catalogue holds it: a system with more tools may offer it by find_tools, not up front.
     tool = pastchats.TOOL["function"]
-    words = [tool["description"], *(p["description"] for p in tool["parameters"]["properties"].values())]
-    examples = [e for w in words for e in re.findall(r'"([^"]+)"', w)]
-    scripts = {unicodedata.name(ch).split()[0] for e in examples for ch in e if ch.isalpha()}
-    assert {"CJK", "LATIN"} <= scripts, examples
+    assert "never translated" in tool["parameters"]["properties"]["query"]["description"]
+    examples = re.findall(r'"([^"]+)"', tool["description"])
+    assert any(not e.isascii() for e in examples), examples

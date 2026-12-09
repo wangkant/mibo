@@ -160,8 +160,6 @@ async def turn(agent, case: dict, window: int) -> tuple[str, list, list]:
     from mibo.library import Item, Library
     from mibo.pagechat import PageChat
     from mibo.panels import feed
-    from mibo.roam import fence_pages
-    from mibo.sources import live
     from mibo.web import signin
     given = case.get("context") or {}
     runtime, conversation, now = today.runtime_of(agent), case["id"], time.time()
@@ -205,9 +203,6 @@ async def turn(agent, case: dict, window: int) -> tuple[str, list, list]:
                                     pkey=dm.chat_key(conversation)[1], cut=agent._setup().cut)
     library.drop(lambda item: item.id in held)
     before = []
-    wanted = live.asked(loop._own_words(said))
-    if wanted is not None and (not wanted.signed or signin.signed_in(desktop, wanted.page)):
-        before.append(("live_0", "read_page", json.dumps({"url": wanted.page}), fence_pages(given["live"])))
     if turns.turn_choices() & loop._ON_PAGE:
         before.append(("front_0", "look", "{}", canned(case, "look", {}, 0)))
     return system, prompt.messages_with_context(prompt.messages), before
@@ -786,13 +781,6 @@ async def check() -> int:
         row = await play(agent, case, await turn(agent, case, WINDOW), WINDOW, ROUNDS)
         must("use_skill returns the shipped skill's instructions",
              row["verdict"] == "right" and '<skill_content name="trip-plan"' in stub.seen[1]["messages"][-1]["content"])
-        case = cases["web-hot-list"]
-        stub.script, stub.seen = ["热榜第一是……"], []
-        row = await play(agent, case, await turn(agent, case, WINDOW), WINDOW, ROUNDS)
-        made = stub.seen[0]["messages"][2:]
-        must("a hot list the message asks for is in the turn as the app's own read_page call",
-             row["verdict"] == "right" and row["before"] == ["read_page"]
-             and made[0]["tool_calls"][0]["function"]["name"] == "read_page" and case["context"]["live"] in made[1]["content"])
         # A run, stopped and started again, and two runs compared.
         some = [cases[ident] for ident in ("records-own-tasks", "none-multiply", "files-read-text")]
         a, b = folder / "a.jsonl", folder / "b.jsonl"

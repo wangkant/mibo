@@ -74,7 +74,7 @@ Paths are under `mibo/` unless noted.
 | Skills and MCP | `skills/`, `mcp_*.py`, `runtimes.py`, `secretstore.py` |
 | Scheduled tasks | `schedule.py`, `schedule_tool.py` |
 | Desktop figure | `petchat.py`, `petoff.py`, `petshot.py`, `remarks.py`, `activity.py`, `quiet.py` |
-| Languages | `i18n.py`, `locales/`, `langs.py`, `chatlangs/`, `timewords.py` |
+| Languages | `i18n.py`, `locales/`, `langs.py`, `chatlangs/` |
 | Home, settings and storage | `home.py`, `paths.py`, `settings.py`, `config_env.py`, `settingsfile.py` (`settings.json`), `secretstore.py` (the credential store), `db.py` (`runtime/mibo.db`), `setup_wizard.py`, `storage.py` |
 | Packaging | `packaging/windows/` (repository root) |
 | Scripts | `tools/` (repository root): measurements and checks, not shipped |

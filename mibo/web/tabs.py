@@ -61,6 +61,7 @@ class Answer:
     kind: str = ""                     # the content type, lower case
     length: int = 0                    # the declared content length, 0 when none
     body: Callable[[], Awaitable[bytes]] | None = None
+    mitigated: str = ""                # Cloudflare's cf-mitigated header, lower case
 
 
 class Tab:
@@ -153,7 +154,8 @@ class PlaywrightTab(Tab):
             length = int(headers.get("content-length") or 0)
         except ValueError:
             length = 0
-        return Answer(self.page.url, response.status, headers.get("content-type", "").lower(), length, response.body)
+        return Answer(self.page.url, response.status, headers.get("content-type", "").lower(), length, response.body,
+                      headers.get("cf-mitigated", "").lower())
 
     async def evaluate(self, script: str, arg: Any = None) -> Any:
         return await self.page.evaluate(script, arg)

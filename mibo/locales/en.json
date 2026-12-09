@@ -255,7 +255,10 @@
       "setting": "Change a setting",
       "print": "Print",
       "submit": "Submit",
-      "press": "Run a menu command"
+      "grant": "Grant access",
+      "bind": "Link an account or service",
+      "recycle": "Move to the Recycle Bin",
+      "press": "Press a control"
     },
     "mcpTool": "Use a tool: {tool}",
     "mcpStart": "Start a program on this computer: {server}",
@@ -547,7 +550,6 @@
     "reload": "Try again",
     "today": "Today",
     "yesterday": "Yesterday",
-    "week": null,
     "reply": "Reply",
     "replyTo": "Replying to: {title}",
     "cancelReply": "Cancel reply",
@@ -829,7 +831,6 @@
     "notWant": "Not for me",
     "whereHint": "I go by this to choose which sites to look on and which languages to bring.",
     "reads": "reads {names}",
-    "listSep": ", ",
     "platform": {
       "up": "reachable",
       "down": "unreachable",
@@ -965,11 +966,11 @@
     "failed": "Not finished",
     "notice": "Paused",
     "states": {
-      "made": "Made",
-      "changed": "Changed",
-      "paused": "Paused",
-      "resumed": "Resumed",
-      "deleted": "Deleted"
+      "made": "Made “{title}”",
+      "changed": "Changed “{title}”",
+      "paused": "Paused “{title}”",
+      "resumed": "Resumed “{title}”",
+      "deleted": "Deleted “{title}”"
     },
     "next": "next {next}",
     "undo": "Undo",
@@ -2059,6 +2060,7 @@
       "closed": "The connection closed.",
       "missing_value": "These values are missing: {what}. Fill them in below.",
       "elevated": "Mibo is running as administrator, so it starts no program here. Open Mibo again without administrator rights.",
+      "unconfined": "Windows could not apply the limits for this program on this computer, so it was not started.",
       "other": "It did not connect."
     },
     "runtimeNeed": "This command needs {title}, which this computer does not have. Mibo can download {title} {version} (about {size} MB, from {source}) into its own folder, used only by the servers Mibo starts; other programs are not affected.",
@@ -2846,7 +2848,7 @@
     "snipHint": "Drag to select an area, or click a window · Esc to cancel"
   },
   "connectors": {
-    "startReach": "The program runs with your own permissions on this computer and can access whatever you can access.",
+    "startReach": "On Windows, Mibo's own data is closed to this program, and the Windows limits apply to it as to a command that does not need the network: at the Standard level, it cannot open browser data, password managers, wallets, chat apps, or SSH and cloud keys, or write where things run at sign-in; at the Strong level, it also cannot reach the network. Your other files and folders remain open to it. On other systems, the program runs with your own permissions and can access whatever you can access.",
     "hostForms": "{ascii} (displayed as {unicode})",
     "signin": {
       "title_ok": "Signed in",
@@ -3276,5 +3278,24 @@
     },
     "field": "{name}: {value}",
     "quoted": " “{text}”"
+  },
+  "connectors_page": {
+    "askEvery": "Asks every time",
+    "addTrust": "Connect only to servers from organisations you trust, and review the permissions each one asks for."
+  },
+  "steplog": {
+    "fullStop": ".",
+    "wordJoin": " ",
+    "liveLine": "{head}: {detail}",
+    "etc": "…",
+    "desk": {
+      "front": "the window in front",
+      "inProgram": "{program}: {task}",
+      "opened": "Opened",
+      "looked": "Looked at the window"
+    }
+  },
+  "standing": {
+    "lift": "Lift this standing limit? “{value}”"
   }
 }

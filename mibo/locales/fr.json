@@ -260,7 +260,10 @@
       "setting": "Modifier un paramètre",
       "print": "Imprimer",
       "submit": "Soumettre",
-      "press": "Exécuter une commande de menu"
+      "grant": "Accorder un accès",
+      "bind": "Associer un compte ou un service",
+      "recycle": "Placer dans la corbeille",
+      "press": "Actionner un contrôle"
     },
     "mcpTool": "Utiliser un outil : {tool}",
     "mcpStart": "Lancer un programme sur cet ordinateur : {server}",
@@ -834,7 +837,6 @@
     "notWant": "Pas pour moi",
     "whereHint": "Je m'appuie sur ceci pour choisir les sites à explorer et les langues des contenus à rapporter.",
     "reads": "lit {names}",
-    "listSep": ", ",
     "platform": {
       "up": "accessible",
       "down": "inaccessible",
@@ -971,11 +973,11 @@
     "failed": "Non terminée",
     "notice": "En pause",
     "states": {
-      "made": "Créée",
-      "changed": "Modifiée",
-      "paused": "En pause",
-      "resumed": "Reprise",
-      "deleted": "Supprimée"
+      "made": "« {title} » créée",
+      "changed": "« {title} » modifiée",
+      "paused": "« {title} » mise en pause",
+      "resumed": "« {title} » reprise",
+      "deleted": "« {title} » supprimée"
     },
     "next": "prochaine {next}",
     "undo": "Annuler",
@@ -1580,7 +1582,7 @@
       "type": "A saisi",
       "scroll": "A fait défiler",
       "key": "Touche",
-      "focus": "Est passé à",
+      "focus": "A placé le focus sur",
       "wait": "A attendu",
       "look": "A regardé",
       "press": "A appuyé",
@@ -2069,6 +2071,7 @@
       "closed": "La connexion a été fermée.",
       "missing_value": "Ces valeurs manquent : {what}. Renseignez-les ci-dessous.",
       "elevated": "Mibo s’exécute en tant qu’administrateur ; il ne lance donc aucun programme ici. Rouvrez Mibo sans droits d’administrateur.",
+      "unconfined": "Windows n’a pas pu appliquer les restrictions à ce programme sur cet ordinateur ; il n’a donc pas été lancé.",
       "other": "La connexion a échoué."
     },
     "runtimeNeed": "Cette commande nécessite {title}, absent de cet ordinateur. Mibo peut télécharger {title} {version} (environ {size} Mo, depuis {source}) dans son propre dossier, utilisé uniquement par les serveurs que Mibo lance ; les autres programmes ne sont pas concernés.",
@@ -2860,7 +2863,7 @@
     "snipHint": "Faites glisser pour sélectionner une zone, ou cliquez sur une fenêtre · Échap pour annuler"
   },
   "connectors": {
-    "startReach": "Le programme s'exécute avec vos propres droits sur cet ordinateur et peut accéder à tout ce à quoi vous avez accès.",
+    "startReach": "Sous Windows, les données de Mibo lui-même sont fermées à ce programme, et les limites de Windows s'y appliquent comme à une commande qui n'a pas besoin du réseau : au niveau « Standard », il ne peut ouvrir ni les données des navigateurs, gestionnaires de mots de passe, portefeuilles et messageries, ni les clés SSH et cloud, et il ne peut pas écrire là où des éléments démarrent à l'ouverture de session ; au niveau « Renforcé », il ne peut pas non plus atteindre le réseau. Vos autres fichiers et dossiers lui restent accessibles. Sur les autres systèmes, le programme s'exécute avec vos propres droits et peut accéder à tout ce à quoi vous avez accès.",
     "hostForms": "{ascii} (affiché sous la forme {unicode})",
     "signin": {
       "title_ok": "Connexion effectuée",
@@ -3290,5 +3293,24 @@
     },
     "field": "{name} : {value}",
     "quoted": " « {text} »"
+  },
+  "connectors_page": {
+    "askEvery": "Demande à chaque fois",
+    "addTrust": "Ne vous connectez qu’à des serveurs d’organisations de confiance, et examinez attentivement les autorisations demandées."
+  },
+  "steplog": {
+    "fullStop": ".",
+    "wordJoin": " ",
+    "liveLine": "{head} : {detail}",
+    "etc": "…",
+    "desk": {
+      "front": "fenêtre au premier plan",
+      "inProgram": "{program} : {task}",
+      "opened": "Ouvert",
+      "looked": "Fenêtre consultée"
+    }
+  },
+  "standing": {
+    "lift": "Lever cette restriction permanente ? « {value} »"
   }
 }

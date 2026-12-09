@@ -49,6 +49,7 @@ import json
 import re
 import threading
 import time
+import unicodedata
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
@@ -62,12 +63,12 @@ SOURCES = frozenset({"web_search", "read_page", "read_with_their_session", "find
                      "pages_they_read"})
 # The tools that open the address the model gives as `url`.
 READS = frozenset({"read_page", "read_with_their_session"})
-# An address as the chat page finds one in a message (linkcard.js URL_RE), its closing marks trimmed.
-SCHEMED = re.compile(r"https?://[^\s<>\"'，。！？；）】」　]+", re.I)
+# An address as the chat page finds one in a message (linkcard.js URL_RE): cut by `_cut`, its closing marks trimmed.
+SCHEMED = re.compile(r"https?://\S+", re.I)
 _CLOSING = ".,;:!?)]"
 # A host with no scheme before it: dotted names ending in a public suffix, a port and a path after it.
 BARE = re.compile(r"(?<![A-Za-z0-9_@./:%-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63})(?::\d{1,5})?"
-                  r"(?:[/?][^\s<>\"'，。！？；）】」　]*)?", re.I)
+                  r"(?:[/?]\S*)?", re.I)
 _PATH_SAFE = "/:@!$&'()*+,;=~"
 _QUERY_SAFE = _PATH_SAFE + "?"
 # What the model is told when an address it composed is not opened: in the person's turn, and in a scheduled run.
@@ -86,15 +87,40 @@ CREDENTIAL_NOT_OPENED = ("Error: not opened: the address carries what reads as a
                          "Open the page without it; if the page needs it, they enter it themselves.")
 
 
+def _cut(address: str) -> str:
+    """`address` up to where the chat page ends one: <>"' or a non-ASCII punctuation, separator or control
+    (linkify-it's src_ZPCc, as in chattext.js and linkcard.js)."""
+    for n, c in enumerate(address):
+        if c in "<>\"'" or (ord(c) > 127 and unicodedata.category(c)[0] in "PZC"):
+            return address[:n]
+    return address
+
+
+def _spans(pattern: re.Pattern, text: str) -> list[tuple[int, int]]:
+    """Where `pattern` finds an address in `text`, each cut; the search goes on after the cut."""
+    spans, at = [], 0
+    while match := pattern.search(text, at):
+        end = match.start() + len(_cut(match.group(0)))
+        if pattern.fullmatch(text, match.start(), end):
+            spans.append((match.start(), end))
+        at = max(end, match.start() + 1)
+    return spans
+
+
 def found(text: str) -> list[str]:
     """The web addresses in `text`, with their scheme or without one, as written."""
     text = str(text or "")
-    out = [match.group(0).rstrip(_CLOSING) for match in SCHEMED.finditer(text)]
-    rest = SCHEMED.sub(" ", text)
+    schemed = _spans(SCHEMED, text)
+    out = [text[a:b].rstrip(_CLOSING) for a, b in schemed]
+    rest, at = [], 0
+    for a, b in schemed:
+        rest += [text[at:a], " "]
+        at = b
+    rest = "".join(rest) + text[at:]
     from .situation import _suffixes
     rules = _suffixes()[0]
-    out += [match.group(0).rstrip(_CLOSING) for match in BARE.finditer(rest)
-            if match.group(1).rsplit(".", 1)[-1].lower() in rules]
+    out += [rest[a:b].rstrip(_CLOSING) for a, b in _spans(BARE, rest)
+            if BARE.match(rest, a).group(1).rsplit(".", 1)[-1].lower() in rules]
     return [address for address in out if address]
 
 
@@ -169,10 +195,12 @@ def credentials(url: str) -> list[str] | None:
         name, pair, value = part.partition("=")
         words = _field_words(name)
         last = "apikey" if words[-2:] in (["api", "key"], ["private", "key"]) else (words or [""])[-1]
-        match = SECRET_TEXT.search(part)
-        if match:
-            # The value after its name ("password=...", "Bearer ..."), else the whole match (a key by its prefix).
-            held.append(re.split(r"[\s:=\"']+", match.group(0).strip(), maxsplit=1)[-1])
+        matches = list(SECRET_TEXT.finditer(part))
+        if matches:
+            # Each value after its name ("password=...", "Bearer ..."), else the whole match (a key by its prefix);
+            # what no match covers (a card after a PIN) is still checked with the rest.
+            held += [re.split(r"[\s:=\"']+", m.group(0).strip(), maxsplit=1)[-1] for m in matches]
+            rest.append(SECRET_TEXT.sub(" ", part))
         elif pair and last in SECRET_NAMES and not set(words[:-1]) & NOT_SECRET and CREDENTIAL.fullmatch(value):
             held.append(value)
         else:

@@ -20,7 +20,7 @@ window.paThread = (() => {
     return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   };
   const timeOf = (time) =>
-    new Date(time).toLocaleTimeString(paI18n.locale, paI18n.lang === "en" ? { hour: "numeric", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    new Date(time).toLocaleTimeString(paI18n.locale, { hour: "numeric", minute: "2-digit" });
   const stamp = (time, className = "") => {
     const node = el("time", className, timeOf(time));
     node.dateTime = new Date(time).toISOString();
@@ -284,7 +284,7 @@ window.paThread = (() => {
       if (browsed) node.append(browsed);
       const from = window.paActivity.sources(item.sources, links);
       if (from) node.append(from);
-      // The files the reply changed, with 撤销这次的改动 (activity.js).
+      // The files the reply changed, with Undo these changes (activity.js).
       const changed = window.paActivity.changes(item, links);
       if (changed) node.append(changed);
       // The files it made or changed, a card each that opens it in the panel beside the chat (madefiles.js).

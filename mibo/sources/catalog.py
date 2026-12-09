@@ -28,7 +28,7 @@ from urllib.parse import quote, urljoin
 
 import httpx
 
-from .. import db, labels, langs, platforms, profile, quiet, roam, situation, subjects
+from .. import db, labels, platforms, profile, quiet, roam, situation, subjects
 from ..library import Library, item_id
 from ..pagefacts import PICTURE_FETCH_MAX, host_of, public_address, small_picture
 from ..panels import feed as feed_panel
@@ -117,11 +117,6 @@ def brings(runtime: Path, sources: dict[str, Source]) -> dict[str, tuple]:
     return {**found, **{key: tuple(k for k, _ in counts.most_common(1)) for key, counts in firsts.items()}}
 
 
-def reader(lang: str) -> str:
-    """Which defaults a reader of `lang` gets: "zh" for Chinese, else "en"."""
-    return "zh" if langs.content(langs.normalize(lang) or "en") == "zh" else "en"
-
-
 # ----------------------------------------------------------- what is kept on disk --
 
 def _choice(read) -> dict:
@@ -168,7 +163,8 @@ def weighed(runtime: Path, lang: str, sources: dict[str, Source], rng: random.Ra
                          own=situation.expand({lang}), unreadable=situation.unreadable(runtime), defaults=defaults,
                          supply=situation.supplier(runtime), origin=origin,
                          retry_s=situation.retry_s(runtime),
-                         topical=pulls(runtime, public, time.time()), platforms=chosen)
+                         topical=pulls(runtime, public, time.time()), platforms=chosen,
+                         here=situation.value(runtime, "region"))
 
 
 # How far back what a source brought tells what it is about, and the fresh unseen things on an interest
@@ -201,7 +197,7 @@ def pulls(runtime: Path, sources: list[Source], now: float) -> dict[str, float] 
     out = {}
     for source in sources:
         count, hits = brought.get(source.key, (0, {}))
-        about = " ".join((*source.name, *source.about))
+        about = f"{source.name} {source.about}"
         out[source.key] = max(need[t] * (hits.get(t, 0) + (1.0 if subjects.bears(t, set(filed[source.key]), about, said)
                                                             else 0.1)) / (count + 2) for t in topics)
     return out
@@ -394,7 +390,7 @@ async def run_round(runtime: Path, lang: str) -> tuple[int, list[str]]:
     library = Library(runtime)
     known = {item.id for item in await asyncio.to_thread(library.items)}
     gate = asyncio.Semaphore(AT_ONCE)
-    async with base.client(**situation.client_options(runtime)) as http:
+    async with base.client(**situation.client_options(runtime, lang)) as http:
         answers = await asyncio.gather(*(_fetch(http, s, gate) for s in picked))
         new: list[Find] = []
         for source, (finds, _, _) in zip(picked, answers):

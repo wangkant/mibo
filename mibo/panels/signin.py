@@ -199,11 +199,12 @@ def mount(app, workspace, body) -> None:
 
     @app.get(CALLBACK_PATH)
     async def signin_callback(request: Request, code: str = "", state: str = ""):
+        ui = await asyncio.to_thread(lambda: i18n.lang(workspace.config()))
         if not admitted(request):
-            return HTMLResponse(page("en", "signin_link_invalid"), status_code=403)
+            return HTMLResponse(page(ui, "signin_link_invalid"), status_code=403)
         a, error = signin.claim(code[:1024], state[:256])
         shown = a or signin.attempt
-        lang = shown.lang if shown else "en"
+        lang = (langs.normalize(shown.lang) if shown else "") or ui
         if a is not None and not error:
             error = await asyncio.to_thread(signin.finish, a, code)
         return HTMLResponse(page(lang, error), status_code=200 if not error else 400)
