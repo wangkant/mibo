@@ -7,6 +7,8 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-09
+
 ### Added
 
 - Every part of the app that talks to you is shown in your interface language, in all ten: steps, questions, refusals, the lookup report, schedules, the sign-in column, Settings › Connectors and the privacy page, with each language's plural forms, dates, numbers, units and lists. Several of these fell back to English or Chinese before.
@@ -577,7 +579,8 @@ First release. Attached below: an installer and a zip that needs no installing f
 - **Walks** need Edge, Chrome or Chromium installed.
 - **Spending** shown from catalogue prices ignores peak-hour and long-context pricing, so it can read low for some services.
 
-[Unreleased]: https://github.com/wangkant/mibo/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/wangkant/mibo/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/wangkant/mibo/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/wangkant/mibo/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/wangkant/mibo/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/wangkant/mibo/compare/v0.4.0...v0.4.1
