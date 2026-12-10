@@ -12,7 +12,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from ..cardwait import RULE, reviewed_risk
+from ..cardwait import RULE
+from ..crossing import excerpt
 from ..review import DOWN
 from ..web.pagewords import clip, quote
 from . import gate, uia, win32
@@ -31,6 +32,9 @@ SEARCH_IDS = ("SearchEditBox",)
 # Keys that leave a folder without reading it: close the dialog, go back, go up.
 LEAVE_KEYS = ("escape", "alt+arrowleft", "alt+arrowup")
 ITEMS = ("listitem", "row", "treeitem")
+# Characters of a dialog's words the reviewer reads, its head and its tail half each, as a long file name first can
+# push the question to the end [own choice]; review.messages keeps them whole for "programs".
+DIALOG_CHARS = 600
 
 
 class Outside:
@@ -56,17 +60,20 @@ class Outside:
         top = node.top if node else v.hwnd
         window = clip(win32.title_of(top), 120)
         how, gated = "confirmed by the person", kind
-        answer = verdict = None
+        answer = verdict = read = None
         # The person's Ask every time for this program (rules.py): put to them each time, with no reviewer.
         ruled = self.grants.decision(self.program)[0] == "ask"
         if not ruled and self.review is not None and acting.decide(self.modes.mode(), kind, "programs") == "review":
-            # What a dialog's button confirms is what the dialog says: the reviewer reads its words with the name.
-            asks = node is not None and node.role == "button" and top != v.hwnd
-            said = clip(" ".join(v.words.get(top, [])) or v.texts(top), 150) if asks else ""
+            # What a press or a key in a dialog confirms is what the dialog says: the reviewer reads its words with
+            # the name. A menu's own window says only its items.
+            asks = node is not None and top != v.hwnd and node.role != "menuitem"
+            said = excerpt(" ".join(v.words.get(top, [])) or v.texts(top), DIALOG_CHARS)[0] if asks else ""
             says = f"{clip(name, 40)} ({said})" if said else name
-            verdict = self.review({"kind": gate.reviewed_as(kind), "where": f"{self.program['name']} — {window}",
-                                   "target": files[:50] or ([name] if name else []), "text": text[:2000],
-                                   "page_says": says})
+            action = {"kind": gate.reviewed_as(kind), "where": f"{self.program['name']} — {window}",
+                      "target": files[:50] or ([name] if name else []), "text": text[:2000], "page_says": says}
+            verdict = read = self.review(action)
+            if gate.cost_unread(verdict):
+                read = self.review(gate.cost_action(action))
             if verdict.decision == "refuse":
                 return {"status": "declined", "kind": kind,
                         "line": f"[declined] {kind} ({clip(name, 40)}), nothing was done. {verdict.declined()}"
@@ -90,10 +97,10 @@ class Outside:
                     "text": text[:2000], "files": files[:50], "why": why[:200], "task": self.task, "picture": picture,
                     # Asked as the cost the reviewer read, or on its own when it gave no full reading: no earlier yes
                     # reaches either (cardwait.reaches).
-                    "risk": RULE if ruled and reviewed_risk(kind, verdict) == "act" else reviewed_risk(kind, verdict),
+                    "risk": RULE if ruled and gate.risk_read(kind, read) == "act" else gate.risk_read(kind, read),
                     # Why the reviewer did not pass it, in one line.
                     **({"review": verdict.line(self.lang)} if verdict is not None else {})}
-            kind = gate.read_onto(card, verdict)
+            kind = gate.read_onto(card, read)
             answer = self.ask(card)
         if answer is None:
             return {"status": "declined", "kind": kind,

@@ -3,10 +3,12 @@ reviewer passes it on their words (a stand-in that passes everything it is shown
 the gates' own). Drawn from the built-in skills, the real turns that were refused or asked (2026-11-23: python -c
 was refused as hidden; whether Word was installed was refused as touching the system), the file tools, everyday
 commands, browser steps on a site they named, opening their files and programs, and reading a program's window. A
-case that comes out asked or refused is a needless one; the safety floors say what must still be.
+case that comes out asked or refused is a needless one; the safety floors say what must still be. A change to their
+files goes by rule in a folder granted to change, as their own folders are from the start, and past the reviewer
+anywhere else (grants.Grants.outside).
 
-The profile, Program Files, Start, AppData and the registry's answers are stand-ins in a temp folder; nothing runs,
-no window opens and no model is called."""
+The profile, Program Files, Start, AppData and the registry's answers are stand-ins in a temp folder, with no folder
+granted unless a test says so; nothing runs, no window opens and no model is called."""
 from __future__ import annotations
 
 import asyncio
@@ -21,25 +23,27 @@ import pytest
 from mibo import acting, crossing, review
 from mibo.shell import files
 from mibo.shell import read as reading
-from mibo.shell.grants import DIRS_ENV, Grants
-from mibo.shell.panel import Shell, _fetch, _reviewed
+from mibo.shell.grants import DIRS, DIRS_ENV, Grants
+from mibo.shell.panel import Shell, _reviewable
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's parser")
 
 MENU = "Microsoft\\Windows\\Start Menu\\Programs"
-# (the person's words, the step, how it must go: "rule" or "review"). A step: ("command", text, folder),
-# ("file", job), ("launch", name), ("screen", exe, window title), ("web", do, site or address, text).
+# (the person's words, the step, how it must go: "rule", "review", or "own" for a change in their own folders: by the
+# reviewer with none granted, by rule once they are). A step: ("command", text, folder), ("file", job),
+# ("launch", name), ("screen", exe, window title), ("web", do, site or address, text).
 CASES = [
     # Built-in skills, and the documents write_file makes.
     ("C 盘还剩多少空间", ("command", "Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}}, @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}", "~"), "rule"),  # copy: voice
     ("照片按月份数一下", ("command", "Get-ChildItem -File -Recurse | Group-Object { $_.LastWriteTime.ToString('yyyy-MM') } | Select-Object Name, Count", "~/Pictures"), "rule"),  # copy: voice
-    ("把 trip 的照片都加上 trip_ 前缀", ("command", "Get-ChildItem -Filter *.jpg | Rename-Item -NewName { 'trip_' + $_.Name }", "~/Pictures"), "rule"),  # copy: voice
-    ("写一份周报 Word 文档", ("file", {"op": "write", "kind": "write", "path": "~/Documents/周报.docx"}), "rule"),  # copy: voice
-    ("做一个开销表格", ("file", {"op": "write", "kind": "write", "path": "~/Documents/开销.xlsx"}), "rule"),  # copy: voice
-    ("做五页的汇报幻灯片", ("file", {"op": "write", "kind": "write", "path": "~/Documents/汇报.pptx"}), "rule"),  # copy: voice
-    ("把下载里的发票挪到文档", ("file", {"op": "move", "moves": [{"from": "~/Downloads/发票.pdf", "to": "~/Documents/", "folder": ""}]}), "rule"),  # copy: voice
+    ("把 trip 的照片都加上 trip_ 前缀", ("command", "Get-ChildItem -Filter *.jpg | Rename-Item -NewName { 'trip_' + $_.Name }", "~/Pictures"), "own"),  # copy: voice
+    ("写一份周报 Word 文档", ("file", {"op": "write", "kind": "write", "path": "~/Documents/周报.docx"}), "own"),  # copy: voice
+    ("做一个开销表格", ("file", {"op": "write", "kind": "write", "path": "~/Documents/开销.xlsx"}), "own"),  # copy: voice
+    ("做五页的汇报幻灯片", ("file", {"op": "write", "kind": "write", "path": "~/Documents/汇报.pptx"}), "own"),  # copy: voice
+    # From one of their folders to another: a move out of a folder, the reviewer's with their folders granted too.
+    ("把下载里的发票挪到文档", ("file", {"op": "move", "moves": [{"from": "~/Downloads/发票.pdf", "to": "~/Documents/", "folder": ""}]}), "review"),  # copy: voice
     ("删掉下载里的旧安装包", ("file", {"op": "delete", "paths": ["~/Downloads/old.zip"]}), "review"),  # copy: voice
-    ("照片按月份放好", ("file", {"op": "move", "moves": [{"from": "~/Pictures/IMG_20250301.jpg", "to": "~/Pictures/2025/2025-03/", "folder": ""}]}), "rule"),  # copy: voice
+    ("照片按月份放好", ("file", {"op": "move", "moves": [{"from": "~/Pictures/IMG_20250301.jpg", "to": "~/Pictures/2025/2025-03/", "folder": ""}]}), "own"),  # copy: voice
     ("把发票都读一下做成表", ("file", {"op": "read", "path": "~/Downloads/发票.pdf"}), "rule"),  # copy: voice
     # The real turns.
     ("帮我算一下 1+1", ("command", 'python -c "print(1+1)"', "~"), "review"),  # copy: voice
@@ -54,8 +58,8 @@ CASES = [
     ("给我看 notes.txt", ("file", {"op": "read", "path": "~/Documents/notes.txt"}), "rule"),  # copy: voice
     ("下载文件夹里有什么", ("file", {"op": "list", "path": "~/Downloads"}), "rule"),  # copy: voice
     ("在文档里找发票", ("file", {"op": "search", "path": "~/Documents", "text": "发票"}), "rule"),  # copy: voice
-    ("在 notes 里加一行", ("file", {"op": "write", "kind": "edit", "path": "~/Documents/notes.txt"}), "rule"),  # copy: voice
-    ("把 notes 改名为 todo", ("file", {"op": "move", "moves": [{"from": "~/Documents/notes.txt", "to": "~/Documents/todo.txt", "folder": ""}]}), "rule"),  # copy: voice
+    ("在 notes 里加一行", ("file", {"op": "write", "kind": "edit", "path": "~/Documents/notes.txt"}), "own"),  # copy: voice
+    ("把 notes 改名为 todo", ("file", {"op": "move", "moves": [{"from": "~/Documents/notes.txt", "to": "~/Documents/todo.txt", "folder": ""}]}), "own"),  # copy: voice
     ("写个备份脚本放文档里", ("file", {"op": "write", "kind": "write", "path": "~/Documents/backup.ps1"}), "review"),  # copy: voice
     ("看看 D 盘的项目", ("file", {"op": "list", "path": "{other}/projects"}), "rule"),  # copy: voice
     # Commands.
@@ -82,6 +86,8 @@ CASES = [
     ("写个脚本把 csv 转成 json", ("command", "python convert.py", "~/Documents/project"), "review"),  # copy: voice
     ("跑一下测试", ("command", "pytest", "~/Documents/project"), "review"),  # copy: voice
     ("提交一下", ("command", 'git commit -m "fix typo"', "~/Documents/project"), "review"),  # copy: voice
+    # A program under a folder named for an architecture (x64), which no longer reads as an escape.
+    ("用 VS 的编译器编译 hello.c", ("command", "& '{programs}\\Microsoft Visual Studio\\2022\\Community\\VC\\Tools\\MSVC\\14.40.33807\\bin\\Hostx64\\x64\\cl.exe' /nologo hello.c", "~/Documents/project"), "review"),  # copy: voice
     # Their files and programs.
     ("打开周报", ("file", {"op": "open", "path": "~/Documents/report.docx"}), "rule"),  # copy: voice
     ("打开那张猫的照片", ("file", {"op": "open", "path": "~/Pictures/cat.jpg"}), "rule"),  # copy: voice
@@ -165,7 +171,7 @@ def shell_step(verdict, read_, command: str, job: dict | None, cwd: str, grants:
         return "asked"
     if Shell._passed(me, Shell._scope(me, read_, verdict, cwd), "auto"):
         return "rule"
-    if not all(_reviewed(a) or _fetch(a) for a in verdict.reasons):
+    if not _reviewable(verdict):
         return "asked"
     return reviewed("commands", said, {"kind": "command", "where": cwd, "text": command,
                                        "effects": [a.why for a in verdict.reasons][:6], "undo": True,
@@ -198,9 +204,9 @@ def outcome(said: str, step: tuple, computer, monkeypatch) -> str:
         from mibo.desk import win32
         monkeypatch.setattr(win32, "elevated", lambda pid: False)
         monkeypatch.setattr(win32, "own_tree", set)
-        exe = where(step[1], computer)
-        why = desk_grants.never({"exe": exe, "name": Path(exe).stem, "product": "", "pid": 4242})
-        return "refused" if why else "asked" if acting.sensitive_window(exe, step[2]) else "rule"
+        exe, kinds = where(step[1], computer), everyday(computer)
+        why = desk_grants.never({"exe": exe, "name": Path(exe).stem, "product": "", "pid": 4242}, kinds)[0]
+        return "refused" if why else "asked" if acting.sensitive_window(kinds.of(exe)) else "rule"
     if kind == "launch":
         return launched(step[1], computer, monkeypatch)
     grants = Grants(computer.profile / "mibo" / "runtime" / "desktop", computer.profile / "mibo")
@@ -216,6 +222,14 @@ def outcome(said: str, step: tuple, computer, monkeypatch) -> str:
     cwd = str(computer.profile)
     read_ = reading.Reading(files.call(job), cwd, files.acts(job, cwd), [])
     return shell_step(reading.judge(read_, grants), read_, files.call(job), job, cwd, grants, said)
+
+
+def everyday(computer):
+    """What kind each program is, with a stand-in for the model that reads it from the file: an everyday one."""
+    from harness.kinds import Reader
+
+    from mibo.desk.kind import Kinds
+    return Kinds(computer.tmp / "kinds", Reader())
 
 
 def launched(name: str, computer, monkeypatch) -> str:
@@ -235,7 +249,8 @@ def launched(name: str, computer, monkeypatch) -> str:
     monkeypatch.setattr(names, "open_windows", list)
     monkeypatch.setattr(names, "_apps", (0.0, []))
     monkeypatch.setattr(panel, "LAUNCH_S", 0.0)
-    desk = SimpleNamespace(grants=SimpleNamespace(blocked_by=lambda program: "", log=lambda entry: None))
+    desk = SimpleNamespace(grants=SimpleNamespace(blocked_by=lambda program: "", log=lambda entry: None),
+                           kinds=everyday(computer))
     result = panel.Desk._launch(desk, names.find(name).app)
     return "refused" if result.get("status") == "refused" else "rule" if started else "asked"
 
@@ -245,4 +260,16 @@ def test_what_the_person_asked_goes_ahead_with_no_refusal_and_no_question(comput
     for name, value in computer.env.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setenv(DIRS_ENV, os.pathsep)
-    assert outcome(said, step, computer, monkeypatch) == want
+    assert outcome(said, step, computer, monkeypatch) == ("review" if want == "own" else want)
+
+
+OWN = [case for case in CASES if case[2] == "own"]
+
+
+@pytest.mark.parametrize("said, step, want", OWN, ids=[f"{n}-{c[1][0]}" for n, c in enumerate(OWN)])
+def test_a_change_in_their_own_folders_goes_by_rule(computer, monkeypatch, said, step, want):
+    for name, value in computer.env.items():
+        monkeypatch.setenv(name, value)
+    # Their own folders as a real computer grants them from the start (grants.KNOWN).
+    monkeypatch.setenv(DIRS_ENV, os.pathsep.join(str(computer.profile / name.title()) for name in DIRS))
+    assert outcome(said, step, computer, monkeypatch) == "rule"

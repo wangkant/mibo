@@ -51,7 +51,7 @@ from . import read as reading
 from . import run as running
 from .acts import RUNS_WHEN_STARTED
 from .acts import tier as tier_of
-from .grants import NEVER, Grants, Passed, known_folders, norm, under
+from .grants import NEVER, RUNS_LATER, Grants, Passed, known_folders, norm, under
 from .office import look
 
 # A turn's name as the character's side makes it (shell/tool.py), which names its folder of checkpoints.
@@ -84,9 +84,10 @@ STALE_EDIT = (" {path} also holds changes made since you last read it, by them o
               "you change it further.")
 # The reasons a command asks that the reviewer may pass in automatic review.
 REVIEWED = ("program", "outside", "move_out")
-# The reasons that only read or change what the turn's undo gives back (a read outside the open places, a move out
-# of a folder): when the review does not pass such a step it is not done, never asked. A delete the review doubts
-# is still asked, though the Recycle Bin keeps it.
+# The reasons that only read or change what the turn's undo gives back (a read outside the open places, a new file or
+# a change outside the folders granted to change, a move out of a folder): when the review does not pass such a step
+# it is not done, never asked, but past the day's passes (review.PASSES_A_DAY). A delete or an overwrite the review
+# doubts is still asked, though the Recycle Bin or the checkpoint keeps it.
 UNDONE = ("outside", "move_out")
 
 
@@ -97,6 +98,21 @@ def _reviewed(act) -> bool:
     (code.claude.com/docs/en/permission-modes); off the network and under a change's limits all the same."""
     return act.kind in REVIEWED or (act.kind, act.what) in (
         ("network", "browse"), ("delete", "delete"), ("unknown", "read_outside"))
+
+
+def _replaced(act) -> list[str]:
+    """The files an overwrite replaces: a copy's in its destination, else its own."""
+    if not act.dest:
+        return act.paths
+    return [os.path.join(act.dest, os.path.basename(p)) if os.path.isdir(act.dest) else act.dest for p in act.paths]
+
+
+def _reviewable(verdict: reading.Verdict) -> bool:
+    """Every reason the step asks for is the reviewer's (`_reviewed`, `_fetch`), an overwrite among them when each file
+    it replaces is in a place a change reaches only past the reviewer (grants.Grants.outside)."""
+    outside = [norm(p) for a in verdict.reasons if a.kind == "outside" and a.write for p in a.paths]
+    return all(_reviewed(a) or _fetch(a) or (a.kind == "overwrite" and bool(a.paths) and all(
+        any(under(norm(p), place) for place in outside) for p in _replaced(a))) for a in verdict.reasons)
 
 
 def critical(verdict: reading.Verdict, cwd: str, folders: list[str]) -> dict | None:
@@ -192,8 +208,17 @@ def _fetch(act) -> bool:
 OWN_SHELLS = ("powershell", "pwsh", "cmd")
 # Files of code a project's runner may load, read when the chat's steps wrote them (`Shell._code`).
 CODE_FILES = (".py", ".js", ".mjs", ".cjs", ".ts", ".ps1", ".bat", ".cmd", ".ipynb", ".json", ".toml", ".cfg", ".ini")
-# How much of a reviewed write the reviewer reads (`_shown`); a longer one is asked.
+# How much of a reviewed write the reviewer reads (`_shown`); a longer one is asked, but for plain data (`_data`).
 SHOWN_CHARS = 6000
+
+
+def _data(job: dict | None, verdict: reading.Verdict) -> bool:
+    """A file tool's write of plain data outside the granted folders, judged by its head and tail when it is longer
+    than SHOWN_CHARS, as a script is (`_script`) [own choice]: no code (CODE_FILES, grants.RUNS_LATER) and asked for
+    only as a change there; a script, a project's file and a place that runs what is written keep the question."""
+    ext = os.path.splitext((job or {}).get("path", ""))[1].lower()
+    return bool(job) and job["op"] == "write" and ext not in (*CODE_FILES, *RUNS_LATER) and all(
+        a.kind in ("outside", "overwrite") for a in verdict.reasons)
 
 
 def _shown(job: dict | None) -> tuple[str, bool]:
@@ -387,7 +412,8 @@ class Shell:
         if not reasons:
             return None
         if all(a.kind == "overwrite" for a in reasons):
-            paths = [p for a in reasons for p in a.paths] + verdict.overwrites
+            # In folders granted to change (Grants.open); elsewhere the reviewer reads it (`_reviewable`).
+            paths = [p for a in reasons for p in _replaced(a)] + verdict.overwrites
             if all(grants.open(norm(p), True) for p in paths):
                 return {"key": "edit", "paths": paths}
             return None
@@ -711,11 +737,12 @@ class Shell:
         passed = None
         if verdict.action == "ask" and step in down:
             return down[step], context
-        # A write the reviewer judges is judged with what it writes, one too long to show whole asked; a command that
-        # runs a script, with the script's text (`_script`).
+        # A write the reviewer judges is judged with what it writes, one too long to show whole asked unless it is plain
+        # data (`_data`); a command that runs a script, with the script's text (`_script`).
         shown, cut = _shown(job) if job else (_script(read_, cwd), False)
-        if verdict.action == "ask" and mild and not context["how"] and mode == "auto" and not no and not cut and all(
-                _reviewed(a) or _fetch(a) for a in verdict.reasons):
+        cut = cut and not _data(job, verdict)
+        if verdict.action == "ask" and mild and not context["how"] and mode == "auto" and not no and not cut and \
+                _reviewable(verdict):
             # A program run, a step outside the granted folders, a delete to the Recycle Bin, a page opened for them
             # or a request that only fetches: the reviewer first, on the person's own words of this turn. A costly
             # step (cardwait.COSTLY) and a command from material the turn read are asked each time.
@@ -753,12 +780,14 @@ class Shell:
                 # calls it once more (review.DOWN). A second outage this turn is asked below.
                 self.log(command, cwd, read_, verdict, "review_down", said=asked_said, review=context["review"])
                 return {"status": "review_down", "said": asked_said}, context
-            elif passed.by == "review" or (not passed.down and all(a.kind in UNDONE for a in verdict.reasons)):
+            elif passed.by == "review" or (not passed.down and passed.key != "cap" and all(
+                    a.kind in UNDONE for a in verdict.reasons)):
                 # The review read it and did not pass it: not done, and the turn goes on another way, as Claude
                 # Code's auto mode blocks an action and tells the model with no prompt to the person
                 # (code.claude.com/docs/en/permission-modes). A step that reads, or changes only what undo gives
                 # back, is not done when the review's answer could not be read either; any other is then asked
-                # (cardwait.py), and so is any step after a second outage of the reviewer this turn.
+                # (cardwait.py), and so is any step after a second outage of the reviewer this turn, and any the
+                # day's passes ran out for (review.PASSES_A_DAY: the card comes back).
                 self.log(command, cwd, read_, verdict, "not_passed", said=asked_said, how="review",
                          review=context["review"])
                 return {"status": "not_passed", "said": asked_said, "reason": passed.reason,
@@ -1217,7 +1246,8 @@ class Shell:
                 refused.append(f"{given}: no such file (a folder or a link is not given)")
                 continue
             real = norm(path)
-            if self.grants.places.blocked(real, False) or not self.grants.open(real, False):
+            # A file tool's reach: a copy kept in the library from an earlier chat is given again.
+            if self.grants.places.blocked(real, False, kept=True) or not self.grants.open(real, False, kept=True):
                 refused.append(f"{given}: a place the app does not show; copy it to this chat's scratch folder first")
                 continue
             copy = bool(here) and under(real, here) and real != here

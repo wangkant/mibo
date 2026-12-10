@@ -120,6 +120,11 @@ class Site:
                 + "</head><body><p>Subscribe.</p></body></html>"), {}
         if path == "/file":
             return 200, "application/zip", "PK", {"Content-Disposition": "attachment; filename=a.zip"}
+        if path == "/said":
+            # A check said in words alone, longer than a page reader.js calls empty: no widget, no frame.
+            return 200, html, ("<html><head><title>Security check</title></head><body><h1>Verify you are human</h1>"
+                               "<p>" + "We noticed unusual traffic from your network. Please wait while we check "
+                               "your browser before you go on. " * 3 + "</p></body></html>"), {}
         # A site's lists: a hot list its page fetches and draws, a search drawn by the server, and the items
         # they lead to, which declare no picture of their own (the row's is the cover).
         if path == "/hot":

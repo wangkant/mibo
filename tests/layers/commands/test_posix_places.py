@@ -134,7 +134,8 @@ def test_off_windows_a_folder_outside_the_profile_is_closed_until_it_is_granted(
     profile, elsewhere = places
     grants = Grants(profile / "mibo" / "runtime" / "desktop", profile / "mibo")
     inside, outside = norm(profile / "Documents" / "a.txt"), norm(elsewhere / "a.txt")
-    assert grants.open(inside) and grants.open(inside, True)
+    # Open to reads; with no folder granted, a change there is the reviewer's first.
+    assert grants.open(inside) and not grants.open(inside, True) and grants.outside(inside)
     assert not grants.open(outside) and not grants.open(outside, True)
     assert not grants.open(norm("/etc/hosts")) and not grants.open(norm("/usr/share/dict/words"))
     assert grants.add(str(elsewhere)) == ""
@@ -152,7 +153,9 @@ def test_off_windows_the_temporary_folders_are_open_as_windows_own_is(tmp_path, 
     monkeypatch.setenv("USERPROFILE", str(profile))
     monkeypatch.setenv("TMPDIR", str(tmp_path / "t"))
     grants = Grants(profile / "mibo" / "runtime" / "desktop", profile / "mibo")
-    assert grants.open(norm(tmp_path / "t" / "a.txt"), True) and grants.open(norm("/tmp/a.txt"), True)
+    # Open to reads, and a change there is the reviewer's first, as one in Windows' own is.
+    for place in (norm(tmp_path / "t" / "a.txt"), norm("/tmp/a.txt")):
+        assert grants.open(place) and not grants.open(place, True) and grants.outside(place), place
     # A file in the temporary folder is no drive's root and runs nothing.
     assert grants.places.blocked(norm("/tmp/a.txt"), True) == ""
 

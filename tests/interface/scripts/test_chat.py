@@ -528,7 +528,10 @@ def test_always_allow_under_a_tools_question_is_pressed_once_and_the_tool_is_not
     assert page.page.locator(".chat-messages .me").get_by_text(label, exact=True).count() == 1
     assert page.page.locator(".ask-replies").count() == 0
     assert _mode(app) == "always"
-    # The next call of that tool runs with no question and no reviewer.
+    # The next call of that tool runs with no question: the reviewer reads it for its cost alone and finds none.
+    model.script(text(json.dumps({"does": "write a file", "costly": "", "kind_asked": True, "target_named": True,
+                                  "text_given": True, "nothing_added": True, "decision": "go",
+                                  "reason": "stand-in"})), purpose="reviewer")
     model.script(call("use_tool", server="notes", tool="write_file", arguments={"path": "b.txt"}), say("Saved b.txt."))
     _type(page, "Save b.txt")
     page.page.get_by_text("Saved b.txt.").wait_for()

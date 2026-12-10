@@ -19,8 +19,9 @@ from mibo.panels import feed
 PAGE_TITLE = "Harbourlight pickling notes"
 PAGE_PATH = "pickled-lanterns-7731"
 PAGE_TEXT = "Brine the lanterns for nine nights under the harbour wall."
-# A long thing and a short one, each named after a verb: the forget reaches the words of a "no" that name it.
-DISLIKES = ("榴莲千层蛋糕", "香菜")  # copy: voice
+# What they said no to, and the fact kept of it: a long thing named after a verb, reached by most of its words said
+# again; a short one named first, as the memory tool and the fold write a preference, reached as the thing it names.
+DISLIKES = [("榴莲千层蛋糕", "不喜欢榴莲千层蛋糕"), ("香菜", "香菜，不喜欢")]  # copy: voice
 
 
 def _database_files_holding(home, words: str) -> list[str]:
@@ -58,8 +59,8 @@ def test_a_page_deleted_from_the_history_leaves_no_byte_of_it(app, monkeypatch):
         assert left == [], f"SQLite {sqlite3.sqlite_version} keeps the deleted page in {left}"
 
 
-@pytest.mark.parametrize("dislike", DISLIKES)
-def test_the_words_of_a_no_leave_no_byte_once_what_they_named_is_forgotten(app, monkeypatch, dislike):
+@pytest.mark.parametrize(("dislike", "words"), DISLIKES)
+def test_the_words_of_a_no_leave_no_byte_once_what_they_named_is_forgotten(app, monkeypatch, dislike, words):
     monkeypatch.setattr(taste, "fit", lambda runtime, soon=False: None)
     runtime, now = app.home / "runtime", time.time()
     _crowd(runtime, now)
@@ -69,7 +70,7 @@ def test_the_words_of_a_no_leave_no_byte_once_what_they_named_is_forgotten(app, 
                          said={"about": "topic", "words": f"我不爱吃{dislike}"})  # copy: voice
     _crowd(runtime, now - 86400)
     run_turn(app, f"我真的不喜欢{dislike}", say("记下了。"))  # copy: voice
-    run_turn(app, f"记住我不喜欢{dislike}", call("memory", action="add", words=f"不喜欢{dislike}",  # copy: voice
+    run_turn(app, f"记住我不喜欢{dislike}", call("memory", action="add", words=words,  # copy: voice
                                               kind="dislike", quote=f"我不喜欢{dislike}"),  # copy: voice
              say("记住了。"))  # copy: voice
     assert _database_files_holding(app.home, dislike), "the words are kept before the forget"

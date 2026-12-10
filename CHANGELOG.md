@@ -11,9 +11,10 @@ It is kept in English; the README describes the app in all ten interface languag
 
 - Every part of the app that talks to you is shown in your interface language, in all ten: steps, questions, refusals, the lookup report, schedules, the sign-in column, Settings › Connectors and the privacy page, with each language's plural forms, dates, numbers, units and lists. Several of these fell back to English or Chinese before.
 - Word, PowerPoint and Excel skills: a new document starts from its skill and is checked to render. The files Mibo makes are handed to you under its reply and in the file panel; one made in the chat's scratch folder is kept as a copy.
-- **Always allow** under a connector tool's question, for a tool that runs nothing it is handed: pressing it runs the call and keeps a rule for that tool. A call that touches a protected place, carries a secret or was cut short is still asked every time.
+- **Always allow** under a connector tool's question, for a tool that runs nothing it is handed: pressing it runs the call and keeps a rule for that tool. A call that touches a protected place, carries a secret, was cut short or is read by the reviewer as a cost is still asked every time.
 - A limit you state in a chat ("don't touch my photos") is kept as a standing limit without a question. Lifting one from the chat is always asked.
-- A local connector program runs under the same limits as a command, on Windows with a restricted token. When those limits cannot be set up, it does not start and waits for Retry in Settings.
+- A local connector program runs under the same limits as a command, on Windows with a restricted token, but keeps the network at every level. At the Standard and Strong levels, SSH, cloud and other sign-in key files stay closed to it. When those limits cannot be set up, it does not start and waits for Retry in Settings.
+- On macOS and Linux, your standard folders (Desktop, Documents, Downloads, Pictures, Music, and Movies or Videos) are granted from the start, as your known folders are on Windows.
 - Settings › About lists third-party notices, and the installer and the macOS app carry Mibo's licence and the licences of the bundled software.
 
 ### Changed
@@ -25,20 +26,30 @@ It is kept in English; the README describes the app in all ten interface languag
 - A site you turned off or set to Never allow cannot be reached by any route, and a site new to the task is reviewed before it opens.
 - A press on a page that grants access to your account is asked every time.
 - In other programs, every press that is not a plain read is reviewed; a button's name no longer lets it through.
+- What a step in another program or a connector call costs (paying, deleting, signing out, granting access, sending) is read by the reviewer instead of word lists. A cost it reads is asked every time, with no Always allow, and no earlier yes reaches it; a step it cannot read is asked on its own.
+- A step the reviewer asks about without reading a cost is an ordinary step, which an earlier yes in the turn reaches.
+- Choosing an option, a drop-down entry or a split menu entry in another program is reviewed as a press, and typing into a dialog or another window is reviewed with what is typed.
+- Every connector call is read by the reviewer, a read included: one reviewer call per read. A tool marked read-only gets no lighter reading, and a call too long to read whole is asked on its own.
+- A change outside the folders you granted, such as elsewhere in your profile or on another drive, goes to the reviewer first; before, a place open to reads was open to changes. A long data file written there is reviewed by its head and tail, and once the day's reviews are used up such a step is asked.
+- Files the library keeps can be read by the file tools only, not by a command.
 - Writes to places that load code later, such as tool configuration files, are asked every time.
 - Changing or overwriting a file needs a read of it first. Text files keep their encoding or the change is refused, and undo never writes through a link or a hard link.
 - A connector tool marked as needing you is asked on every call, and an over-long or malformed sign-in address from a connector is declined.
 - A skill you add is read by the model on your own service first, and refused when that service cannot answer.
 - Windows with a password field, or kept out of captures, ask before a picture of them is sent.
+- A program's kind (password manager, money, mail, terminal, system, installer, agent) is read by your model once per program file, from the file's own details and its Start menu names, and again when the file changes. Programs of the refused kinds are not operated, and one whose kind cannot be read is not used. Mail and money windows, and a window whose title reads as one, ask before a picture of them is sent.
 - Permissions are one rule table in Settings. Rules that widen access are taken only from the app's own page.
 - Office files no longer assume Chinese: a language that was not given is not marked, and fonts follow the document's language.
 - Hot lists and ranking pages are read when the model asks for the page, rather than decided from your message.
-- A page that is only a list or a check is read as empty in the background, without a model.
+- A page that is only a list or a check, or may be asking you to sign in, is read as empty in the background, without a model.
+- In a browser task, a short page whose structure cannot tell whether it asks you to sign in or to prove you are a person is read once by the page judge.
 - Sources are asked in your own languages, and country-specific defaults come first only for people in that country. The region comes from Windows, not from the interface language.
 - Chinese Wikipedia links follow your Chinese variant, and the pane's search is www.bing.com in every language.
 - Token counts read 12.3K in English and 1.2万 in Chinese; Chinese message times drop the leading zero.
 - A file read stops at 25,000 tokens instead of a fixed length, and notebooks are read cell by cell.
 - Memory takes how long a preference lasts, its medium and a passing like only from the model's own fields; a passing like ends on the last day given.
+- Memory checks a fact against your words by character pairs and words instead of word lists, and does not keep a clause added to what you said.
+- Text leaving the computer that carries something Mibo keeps about you is matched by character pairs and words; what is too common to count comes from your own typed messages, not a built-in list.
 - Skill search and licence checks use GitHub's own licence detection. A skill with an unknown or modified licence is no longer treated as open.
 
 ### Fixed
@@ -48,6 +59,8 @@ It is kept in English; the README describes the app in all ten interface languag
 - PowerShell scripts are read and written in the encoding they run in, which also fixes Chinese Windows setups.
 - Processes that commands start through Windows Management (WMI) are ended on newer Windows, and a refusal is understood in any display language.
 - File Explorer and file dialogs ask before showing a protected place.
+- A program under an x64 or x86 folder, such as a Visual Studio or MinGW compiler, is no longer refused as an encoded command; other hex escapes still are.
+- A search box marked only with `enterkeyhint` or `inputmode` "search" is known as a search box.
 
 ## [0.4.3] - 2026-12-05
 

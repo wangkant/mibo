@@ -29,7 +29,7 @@ from .. import __version__, autostart, db, schedule, secretstore, settingsfile
 from .. import setup_wizard as sw
 
 # The one switch for the person's folders (tests and scratch homes): DIRS_ENV.
-from ..shell.grants import DIRS_ENV, stand_in  # noqa: F401
+from ..shell.grants import DIRS_ENV, KNOWN, known_folder, stand_in  # noqa: F401
 from ..storage import atomic_write_text
 
 ERRORS: frozenset[str] = frozenset({
@@ -107,17 +107,9 @@ def _known_folder(kind: str) -> Path | None:
     given = stand_in(kind)
     if given is not None:
         return Path(given) if given else None
-    if os.name == "nt":
-        import ctypes
-
-        # CSIDL_DESKTOPDIRECTORY, CSIDL_PERSONAL: right even when OneDrive moved them.
-        buffer = ctypes.create_unicode_buffer(260)
-        csidl = {"desktop": 0x10, "documents": 0x05}[kind]
-        if ctypes.windll.shell32.SHGetFolderPathW(None, csidl, None, 0, buffer) == 0 and buffer.value:
-            return Path(buffer.value)
-        return None
-    path = Path.home() / ("Desktop" if kind == "desktop" else "Documents")
-    return path if path.is_dir() else None
+    # The folder the grants and Settings read (shell.grants.known_folder): right when OneDrive or user-dirs.dirs moved it.
+    path = known_folder(dict(KNOWN)[kind])
+    return Path(path) if path and os.path.isdir(path) else None
 
 
 def _size(path: Path) -> int:

@@ -1,18 +1,20 @@
 """The floor's second look (mibo/mcp_floor.py, mibo/review.py, mibo/web/gate.py). A statement that deletes is a
-floor in a field that holds statements or questions alike (a database's `query`), while the words of a search are
-not; money is a payment only with whom it goes to; a call too large to read whole is asked about; a token that
-pages through a list or names a coin is not a secret, a credential is, said in any of the ten chat languages too
-(mibo/data/dlp.json), and a tool described with a secret's word in any of them is the account's; and the words only
-a tool's name says (sell, deposit, rm, an email changed, a queue cleared) do not card a page's menu, a price in
-ringgit or a program's name.
-(2026-11-21: a review ran each of these against the rebuilt floor and found them wrong.)"""
+floor by its own grammar in a field that holds statements or questions alike (a database's `query`), while the words
+of a search are not; a call too large to read whole is asked about; a token that pages through a list or names a
+coin is not a secret, a credential is, said in any of the ten chat languages too (mibo/data/dlp.json), and a tool
+described with a secret's word in any of them is the account's. What a tool's name or the names of its arguments
+say (an amount with whom it goes to, sell, deposit, an email changed, a queue cleared) is read by no word list, on
+a page or in a tool: the call goes to the reviewer, and the cost it reads is asked every time.
+(2026-11-21: a review ran each of these against the rebuilt floor and found them wrong. 2026-12-09: the word lists
+went, by the owner's decision; the reviewer reads what they read.)"""
 from __future__ import annotations
 
 import json
 
 import pytest
+from harness import permit
 
-from mibo import acting, mcp_floor, review
+from mibo import acting, cardwait, mcp_floor, review
 from mibo import mcp_tools as mt
 from mibo.web import gate
 from mibo.web.opoutside import costly_read
@@ -55,9 +57,21 @@ def test_a_price_a_currency_or_a_destination_in_a_search_pays_nobody(name, argum
 
 
 @pytest.mark.parametrize("name, arguments", [
-    ("do_it", {"recipient": "DE89", "amount": 10}), ("move", {"to": "acct-2", "amount": 10})])
-def test_an_amount_with_whom_it_goes_to_is_a_payment_whatever_the_tool_is_called(name, arguments):
-    assert mcp_floor.hard(tool(name, "", tuple(arguments)), arguments) == "order"
+    ("do_it", {"recipient": "DE89", "amount": 10}), ("move", {"to": "acct-2", "amount": 10}),
+    ("mach_es", {"empfaenger": "DE89", "betrag": 10})])
+@pytest.mark.parametrize("marked", [None, True], ids=["unmarked", "marked read-only"])
+def test_an_amount_with_whom_it_goes_to_is_the_reviewers_to_read_whatever_the_tool_and_its_fields_are_called(
+        name, arguments, marked):
+    """No field name is read for what it means. The call is never free, marked read-only or not: the reviewer is
+    asked once, and a payment it reads is asked as one, with no always-allow, reached by no earlier yes."""
+    paying = tool(name, "", tuple(arguments), marked)
+    assert mcp_floor.hard(paying, arguments) == ""
+    passed = permit.permit(paying, arguments, permit.PASSES)
+    assert passed.reviewed == 1 and passed.cards == []
+    went = permit.permit(paying, arguments, permit.reads("order"))
+    assert (went.how, went.status, went.reviewed) == ("", "declined", 1)
+    assert [(card["hard"], risk, card.get("always")) for card, risk in went.cards] == [("order", "order", None)]
+    assert not cardwait.reaches("act", "order") and not cardwait.reaches("order", "order")
 
 
 def test_arguments_too_large_to_read_whole_are_asked_about():
@@ -132,6 +146,18 @@ def test_a_page_control_that_pays_deletes_or_changes_an_account_asks_once_the_re
     ("create_payout", "order"), ("sell_shares", "order"), ("withdraw_funds", "order"), ("update_user_email", "account"),
     ("clear_queue", "delete"), ("kick_member", "account"), ("rm", "delete"), ("renew_subscription", "order"),
     ("link_bank_account", "order"), ("disable_two_factor", "account"), ("terminate_instances", "delete"),
-    ("place_bid", "order"), ("tip_creator", "order"), ("upgrade_plan", "order"), ("enable_mfa", "account")])
-def test_a_tool_named_with_those_words_is_a_floor(name, kind):
-    assert mcp_floor.hard(tool(name)) == kind
+    ("place_bid", "order"), ("tip_creator", "order"), ("upgrade_plan", "order"), ("enable_mfa", "account"),
+    ("zahlung_ausloesen", "order"), ("supprimer_compte", "delete")])
+@pytest.mark.parametrize("marked", [None, True], ids=["unmarked", "marked read-only"])
+def test_a_tool_named_as_paying_deleting_or_changing_an_account_asks_once_the_reviewer_reads_it_so(name, kind,
+                                                                                                    marked):
+    """As a page's control: its name sorts nothing in code, in any language; it is never free, and read as costly it
+    is asked as that cost every time, under the person's always too."""
+    named = tool(name, read_only=marked)
+    assert mcp_floor.hard(named) == "" and not mcp_floor.asks_each_time(named)
+    for mode in (mt.AUTO, mt.ALWAYS):
+        assert permit.permit(named, {}, permit.PASSES, mode=mode).reviewed == 1
+        went = permit.permit(named, {}, permit.reads(kind), mode=mode)
+        assert (went.how, went.reviewed) == ("", 1), mode
+        assert [(card["hard"], risk, card.get("always")) for card, risk in went.cards] == [(kind, kind, None)]
+    assert acting.decide("auto", kind) == "ask" and not cardwait.reaches(kind, kind)

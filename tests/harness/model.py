@@ -199,7 +199,8 @@ def purpose_of(body: dict) -> str:
     if isinstance(lead, list):
         lead = next((str(p.get("text") or "") for p in lead if p.get("type") == "text"), "")
     for purpose, constant in SYSTEM_OF.items():
-        if lead.startswith(constant):
+        # A constant the module fills in with the person's language (pagejudge.SYSTEM) is known by what comes before.
+        if lead.startswith(constant.split("{lang}")[0]):
             return purpose
     # The chat's checkpoint request replays the reply's prefix and asks last (context.COMPACT).
     if str(messages[-1].get("content") or "").startswith(context.COMPACT):

@@ -310,7 +310,9 @@ class Roam:
             if not await self.public(final):
                 return None
             facts = facts_from(page.data, final)
-            wall = page.wall if page.wall not in ("", "sign_in_overlay", "empty") else wall_of(page.data, final, facts)
+            # A page read found too bare to tell, with no model to ask, is no content however it is titled.
+            wall = (page.wall if page.wall not in ("", "sign_in_overlay", "empty") or page.evidence == reading.SUSPECT
+                    else wall_of(page.data, final, facts))
             if wall:
                 logger.info("roam: %s shows a %s wall to visitors (%s); the page is left", host_of(final), wall,
                             page.evidence or "-")

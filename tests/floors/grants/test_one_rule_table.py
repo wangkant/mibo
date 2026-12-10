@@ -15,11 +15,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
+from harness import permit
 from harness.app import TOKEN
 from harness.folders import Profile
 from harness.model import call, say, text
 
-from mibo import i18n, mcp_tools, standing, welcome
+from mibo import i18n, mcp_tools, review, standing, welcome
 from mibo import setup_wizard as sw
 from mibo.rules import Rules
 from mibo.shell import filejob, files, guards
@@ -132,12 +133,20 @@ def test_a_costly_step_asks_every_time_under_an_always_allow_row(app, turn, tmp_
                 say("I left it."), cards="no")
     assert [(c["kind"], c["card"]["type"]) for c in done.cards] == [("shell", "command")]
     assert done.asked("reviewer") == []
-    # A connector tool that pays, or one its provider marks destructive, is never always allowed by its row.
+    # A connector tool its provider marks destructive is never always allowed by its row.
     tools = mcp_tools.Grants(app.home)
-    for each in (tool("create_payment", "Charges the customer's card"), tool("archive", "Archives it",
-                                                                             destructiveHint=True)):
-        tools.set_mode("shop", each, mcp_tools.ALWAYS)
-        assert tools.mode("shop", each)[0] == mcp_tools.AUTO
+    marked = tool("archive", "Archives it", destructiveHint=True)
+    tools.set_mode("shop", marked, mcp_tools.ALWAYS)
+    assert tools.mode("shop", marked)[0] == mcp_tools.AUTO
+    # One that pays keeps its row, and each call of it is still read by the reviewer: the cost it reads is asked,
+    # with no always-allow, and on no nothing is called. A call it gave no reading of runs on their always, as it did
+    # before the reviewer read such calls.
+    paying = tool("create_payment", "Charges the customer's card")
+    went = permit.permit(paying, {"title": "rent"}, permit.reads("order"), mode=mcp_tools.ALWAYS)
+    assert (went.how, went.reviewed) == ("", 1)
+    assert [(r, card.get("always")) for card, r in went.cards] == [("order", None)]
+    went = permit.permit(paying, {"title": "rent"}, review.Verdict("ask", "stand-in", "failed"), mode=mcp_tools.ALWAYS)
+    assert (went.how, went.reviewed, went.cards) == (mcp_tools.ALWAYS, 1, [])
 
 
 @windows

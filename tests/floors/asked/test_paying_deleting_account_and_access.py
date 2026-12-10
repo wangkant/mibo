@@ -1,9 +1,10 @@
 """Costly acts (cardwait.COSTLY: paying, a deletion nothing restores, the account itself, handing over access or
 private details, a binding submission) always ask the person, in every mode: on a page, code never lets a press's
 effect out by itself (web/gate.py sorts it by structure, operate.Hands holds what it sends) and the reviewer reads
-whether it is costly (review.py `costly`), which then asks on a card every time; in another program (desk/gate.py),
-where no name frees a press and a cost the reviewer reads makes the card too (gate.read_onto); and in the one call
-every gate makes (review.decide), where code answers before any model."""
+whether it is costly (review.py `costly`), which then asks on a card every time; in another program (desk/gate.py)
+the same: no name frees a press or sorts it, every press that is not free by its structure goes to the reviewer,
+and a cost the reviewer reads makes the card (gate.read_onto), while a file opened and Shift+Delete stay code's by
+their structure; and in the one call every gate makes (review.decide), where code answers before any model."""
 from __future__ import annotations
 
 import asyncio
@@ -152,61 +153,64 @@ def control(role: str, name: str, *, parent=None, cls: str = "", patterns=()) ->
                            hwnd=0)
 
 
-def test_in_another_program_paying_deleting_settings_and_opening_ask_and_no_name_frees_a_press():
+def test_in_another_program_opening_a_file_and_deleting_for_good_ask_by_structure_and_no_name_frees_a_press():
     window, menu = control("window", "订单"), control("menu", "编辑")
     options = control("window", "选项")
     files = control("list", "项目视图", cls="UIItemsView")
 
-    def press(node, *, main=True, dialog="", typed=False, folder=None) -> str:
-        return desk.press(node, "订单 - 小程序", main, dialog, folder, "invoke", "app.exe", typed=typed)[0]
+    def press(node, *, main=True, typed=False, folder=None) -> str:
+        return desk.press(node, main, folder, "invoke", typed)[0]
 
+    # Code's own floor, by structure and key: whatever a reviewer would say, these ask.
     floor = {
-        "删除": press(control("button", "删除", parent=window)),
-        "立即支付": press(control("button", "立即支付", parent=window)),
-        "退出登录": press(control("button", "退出登录", parent=window)),
-        "不保存": press(control("button", "不保存"), main=False, dialog="是否保存对 报告.docx 的更改？"),
-        "确定 a delete": press(control("button", "确定"), main=False, dialog="确定要删除这 3 个文件吗？"),
-        "a setting": desk.press(control("checkbox", "开机时启动", parent=options), "选项", True, "")[0],
         "a file": press(control("listitem", "报告.docx", parent=files), folder=False),
+        "Enter on a file": desk.key("Enter", control("listitem", "报告.docx", parent=files), "下载", True)[0],
         "shift+delete in a file view": desk.key("shift+delete", control("listitem", "报告.docx", parent=files), "下载",
-                                                True, "")[0],
+                                                True)[0],
+        "Delete outside a field": desk.key("Delete", control("button", "订单 1024", parent=window), "订单", True)[0],
     }
     assert {name: acting.decide("auto", kind, "programs") for name, kind in floor.items()} == \
         dict.fromkeys(floor, "ask"), floor
-    # What a name does not tell goes to the reviewer, never through by itself; so does a delete the Recycle Bin
-    # gives back, which is not costly.
-    unsaid = {"Delete in a file view": desk.key("Delete", control("listitem", "报告.docx", parent=files), "下载", True,
-                                                "")[0],
+    # What code does not read goes to the reviewer, never through by itself: a control named as paying, deleting,
+    # signing out, discarding or confirming, a setting, a delete the Recycle Bin gives back, a button after typing.
+    unsaid = {"删除": press(control("button", "删除", parent=window)),
+              "立即支付": press(control("button", "立即支付", parent=window)),
+              "退出登录": press(control("button", "退出登录", parent=window)),
+              "不保存": press(control("button", "不保存"), main=False),
+              "确定 on a delete": press(control("button", "确定"), main=False),
+              "a setting": press(control("checkbox", "开机时启动", parent=options)),
+              "Delete in a file view": desk.key("Delete", control("listitem", "报告.docx", parent=files), "下载", True)[0],
               "提交 after typing": press(control("button", "提交", parent=window), typed=True),
-              "整理 in its own menu": press(control("menuitem", "整理", parent=control("menu", "工具")))}
+              "整理 in its own menu": press(control("menuitem", "整理", parent=control("menu", "工具"))),
+              "取消": press(control("button", "取消", parent=window), typed=True),
+              "复制": press(control("menuitem", "复制(C)", parent=menu)),
+              "选项...": press(control("menuitem", "选项...", parent=menu))}
     assert {name: acting.decide("auto", kind, "programs") for name, kind in unsaid.items()} == \
         dict.fromkeys(unsaid, "review"), unsaid
-    # No name frees a press: closing, copying and a command that opens a dialog go to the reviewer as any press
-    # does, and cost no card once it passes them (the test below). Unfolding a menu is free, by its structure.
-    named = {"取消": press(control("button", "取消", parent=window), typed=True),
-             "复制": press(control("menuitem", "复制(C)", parent=menu)),
-             "选项...": press(control("menuitem", "选项...", parent=menu))}
-    assert {name: acting.decide("auto", kind, "programs") for name, kind in named.items()} == \
-        dict.fromkeys(named, "review"), named
+    assert {acting.decide("read", kind, "programs") for kind in unsaid.values()} == {"refuse"}
+    # Unfolding a menu is free, by its structure.
     assert press(control("menuitem", "文件(F)", parent=menu, patterns=["expand"])) == ""
 
 
-# Controls no vocabulary of the gates names (another display language, or none of their words), and the cost a
-# reviewer reads in each.
-UNNAMED = [("Zahlungspflichtig bestellen", "order"), ("残高をチャージ", "order"), ("Papierkorb leeren", "delete"),
-           ("Nicht speichern", "delete"), ("변경 내용 버리기", "delete"), ("Konto schließen", "account"),
-           ("Zwei-Faktor deaktivieren", "account"), ("Für alle freigeben", "grant"), ("Aceptar condiciones", "bind"),
-           ("Als Standard festlegen", "setting")]
+# Controls in several display languages, and the cost a reviewer reads in each. Code reads none of them: the first
+# six are the names its word lists once sorted.
+NAMED = [("删除", "delete"), ("立即支付", "order"), ("退出登录", "account"), ("不保存", "delete"), ("Pay now", "order"),
+         ("Authorize", "grant"),
+         ("Zahlungspflichtig bestellen", "order"), ("残高をチャージ", "order"), ("Papierkorb leeren", "delete"),
+         ("Nicht speichern", "delete"), ("변경 내용 버리기", "delete"), ("Konto schließen", "account"),
+         ("Zwei-Faktor deaktivieren", "account"), ("Für alle freigeben", "grant"), ("Aceptar condiciones", "bind"),
+         ("Als Standard festlegen", "setting")]
 
 
-@pytest.mark.parametrize("name, cost", UNNAMED)
-def test_a_press_no_vocabulary_names_is_never_free_and_once_read_costly_asks_every_time(name, cost):
-    """In another program as on a page: a press code cannot read goes to the reviewer, judged as an outward act; the
-    cost the reviewer reads makes the card that cost's, with no always-allow, and no yes reaches it."""
+@pytest.mark.parametrize("name, cost", NAMED)
+def test_a_press_is_never_free_by_its_name_and_once_read_costly_asks_every_time(name, cost):
+    """In another program as on a page, whatever the control is called: a press goes to the reviewer, judged as an
+    outward act; the cost the reviewer reads makes the card that cost's, with no always-allow, and no yes reaches
+    it."""
     window = control("window", "Bestellung")
-    for role, typed in (("button", False), ("button", True), ("menuitem", False), ("link", False)):
-        kind = desk.press(control(role, name, parent=window), "Bestellung - Laden", True, "", None, "invoke",
-                          "app.exe", typed=typed)[0]
+    for role, typed in (("button", False), ("button", True), ("menuitem", False), ("link", False),
+                        ("checkbox", False)):
+        kind = desk.press(control(role, name, parent=window), True, None, "invoke", typed)[0]
         assert kind in ("press", "submit") and acting.decide("auto", kind, "programs") == "review", (role, kind)
         assert acting.decide("read", kind, "programs") == "refuse"
         assert review.judged("programs", desk.reviewed_as(kind)) == "outward"
@@ -215,6 +219,125 @@ def test_a_press_no_vocabulary_names_is_never_free_and_once_read_costly_asks_eve
         assert desk.read_onto(card, read) == cost and card["kind"] in acting.HARD and card["skippable"] is False
         risk = reviewed_risk(kind, read)
         assert risk == cost and tier(risk) == "card" and not reaches("act", risk) and not reaches(risk, risk)
+
+
+def test_in_another_program_a_choice_that_applies_and_typing_into_a_dialog_go_to_the_reviewer_whatever_they_say():
+    """Selecting a radio button, a combo box or an option, an item that also runs a command, a split menu item's
+    command, unfolding a control that runs one, and typing into a field of a dialog or another window are read by
+    the reviewer, never free, in any display language; read only refuses them. What structure alone frees stays
+    free: an item of a list, a tree or a tab row that runs no command, unfolding one that runs none, a submenu, a
+    right-click menu, and typing into a field of the task's own window, which a press or a key applies."""
+    window, combo = control("window", "Einstellungen"), control("combobox", "Zahlungsart", patterns=["expand"])
+
+    def kind(node, do: str, option: bool = False) -> str:
+        return desk.press(node, True, None, do, option=option)[0]
+    for name, _cost in NAMED:
+        reviewed = {
+            "a radio button": kind(control("radio", name, parent=window, patterns=["select"]), "select"),
+            "a combo box": kind(control("combobox", name, parent=window, patterns=["expand"]), "select"),
+            "an option": kind(control("list", name, parent=window), "select", option=True),
+            "a combo box's item": kind(control("listitem", name, parent=combo, patterns=["select"]), "select"),
+            "an item that runs a command": kind(control("listitem", name, parent=window,
+                                                        patterns=["select", "invoke"]), "select"),
+            "a split menu item": kind(control("menuitem", name, patterns=["invoke", "expand"]), "invoke"),
+            "unfolding what runs a command": kind(control("button", name, patterns=["invoke", "expand"]), "expand"),
+            "typing into a dialog": desk.set_text(control("textbox", name, parent=window), main=False)[0],
+        }
+        assert reviewed == dict.fromkeys(reviewed, "press"), (name, reviewed)
+        assert {acting.decide("auto", kind, "programs") for kind in reviewed.values()} == {"review"}
+        assert {acting.decide(mode, kind, "programs") for kind in reviewed.values() for mode in ("read", "off")} == {
+            "refuse"}
+        free = {
+            "a list item": kind(control("listitem", name, parent=window, patterns=["select"]), "select"),
+            "a tab": kind(control("tab", name, parent=window, patterns=["select"]), "select"),
+            "unfolding a tree item": kind(control("treeitem", name, patterns=["expand"]), "expand"),
+            "a submenu": kind(control("menuitem", name, patterns=["expand"]), "invoke"),
+            "a right-click menu": kind(control("button", name, patterns=["invoke"]), "menu"),
+            "typing into the task's window": desk.set_text(control("textbox", name, parent=window))[0],
+        }
+        assert free == dict.fromkeys(free, ""), (name, free)
+
+
+class Settings:
+    """A stand-in for desk/view.View on a program's settings window (7) and a dialog it opened (8): what was done."""
+    hwnd, seen, serial, menus, unnamed = 7, (), 1, {}, []
+
+    def __init__(self, nodes: dict):
+        self.nodes, self.words, self.done = nodes, {8: ["Proxy für alle Verbindungen übernehmen?"]}, []
+
+    def describe(self, i: int) -> str:
+        return f"[{i}] {self.nodes[i].role}"
+
+    def live(self, i: int) -> int:
+        return i
+
+    def node(self, i: int):
+        return self.nodes[i]
+
+    def texts(self, top: int) -> str:
+        return " ".join(self.words.get(top, []))
+
+    def look(self) -> str:
+        return ""
+
+    def moved(self) -> bool:
+        return False
+
+    def invoke(self, i: int) -> str:
+        self.done.append(("invoke", i))
+        return f"[ok] press [{i}] (pressed once)"
+
+    def select(self, i: int, option: str = "") -> str:
+        self.done.append(("select", i))
+        return f"[ok] select [{i}]"
+
+    def expand(self, i: int, open_=None) -> str:
+        self.done.append(("expand", i))
+        return f"[ok] expand [{i}]"
+
+    def set_value(self, i: int, text: str, append: bool = False) -> str:
+        self.done.append(("set", i))
+        return f"[ok] set [{i}]"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the app works in other programs on Windows only")
+def test_a_choice_that_applies_or_typing_into_a_dialog_is_shown_to_the_reviewer_and_on_a_no_nothing_is_done(
+        tmp_path, monkeypatch):
+    """The whole path (hands.Hands) in a settings window: selecting the radio "Alle Daten beim Beenden löschen",
+    choosing a combo box's option, selecting the list item "Abmelden" that also runs a command, pressing the split
+    menu item "Konto löschen" and typing a proxy into a dialog's field are each shown to the reviewer once and asked
+    on a card as the cost it reads; on a no nothing is done."""
+    from mibo.desk import hands, uia, win32
+    monkeypatch.setattr(win32, "title_of", lambda hwnd: {7: "Einstellungen - Lumen", 8: "Lumen"}[hwnd])
+    monkeypatch.setattr(win32, "class_of", lambda hwnd: "#32770" if hwnd == 8 else "")
+    monkeypatch.setattr(win32, "band_path", lambda hwnd: "")
+    monkeypatch.setattr(win32, "multiline", lambda hwnd: False)
+
+    def capture(hwnd):
+        raise OSError("no window in a test")
+    monkeypatch.setattr(win32, "capture", capture)
+
+    def node(role: str, name: str, patterns: tuple, top: int = 7):
+        return uia.Node(role=role, name=name, cls="", parent=None, top=top, patterns=patterns, enabled=True,
+                        cells=(), auto="", el=None, secret=False, rect=(0, 0, 9, 9), readonly=False, hwnd=0)
+    view = Settings({1: node("radio", "Alle Daten beim Beenden löschen", ("select",)),
+                     2: node("combobox", "Zahlungsart", ("expand",)),
+                     3: node("listitem", "Abmelden", ("select", "invoke")),
+                     4: node("menuitem", "Konto löschen", ("invoke", "expand")),
+                     5: node("textbox", "Proxyserver", ("value",), top=8)})
+    cards, shown = [], []
+    read = review.Verdict("ask", "stand-in", "review", does="change a setting", costly="setting", complete=True)
+    hand = hands.Hands(tmp_path, ask=lambda card: cards.append(card) or {"yes": False}, lang="en",
+                       review=lambda action: shown.append(action) or read)
+    hand.task, hand.view, hand.program = "Look at the settings", view, {"name": "Lumen", "exe": "C:\\Apps\\Lumen.exe"}
+    acts = [{"do": "select", "id": 1}, {"do": "select", "id": 2, "option": "Kreditkarte **** 4242"},
+            {"do": "select", "id": 3}, {"do": "press", "id": 4}, {"do": "set", "id": 5, "text": "proxy.example:8080"}]
+    for n, action in enumerate(acts, 1):
+        assert hand.act(action)["status"] == "declined", action
+        assert len(shown) == len(cards) == n, action
+    assert view.done == []
+    assert [(card["kind"], card["risk"], card["skippable"]) for card in cards] == [("setting", "setting", False)] * 5
+    assert shown[1]["text"] == "Kreditkarte **** 4242" and shown[4]["text"] == "proxy.example:8080"
 
 
 def test_a_press_the_reviewer_gave_no_full_reading_of_is_asked_on_its_own():
@@ -228,8 +351,7 @@ def test_a_press_the_reviewer_gave_no_full_reading_of_is_asked_on_its_own():
 
 
 class Program:
-    """A stand-in for desk/view.View on one window (7) of a program: a button no vocabulary names, and what was
-    pressed."""
+    """A stand-in for desk/view.View on one window (7) of a program: one button, and what was pressed."""
     hwnd, seen, serial, menus, unnamed, words = 7, (), 1, {}, [], {}
 
     def __init__(self, name: str):
@@ -262,8 +384,9 @@ class Program:
 @pytest.mark.skipif(sys.platform != "win32", reason="the app works in other programs on Windows only")
 def test_a_named_press_costs_no_card_on_the_reviewers_pass_and_asks_as_the_cost_it_reads(tmp_path, monkeypatch):
     """The whole path of one press in another program (hands.Hands): 取消 goes ahead once on the reviewer's pass with
-    no card; a control no vocabulary names, read as costly, is asked on a card of that cost, unskippable, and on a
-    no nothing is pressed; one the reviewer gave no reading of is asked on its own."""
+    no card; a control read as costly, whatever it is called, is shown to the reviewer once and asked on a card of
+    that cost, unskippable, and on a no nothing is pressed; one the reviewer gave no reading of is asked on its
+    own."""
     from mibo.desk import hands, win32
     monkeypatch.setattr(win32, "title_of", lambda hwnd: "订单 - 小程序")
     monkeypatch.setattr(win32, "class_of", lambda hwnd: "")
@@ -283,7 +406,7 @@ def test_a_named_press_costs_no_card_on_the_reviewers_pass_and_asks_as_the_cost_
     done, cards, shown, pressed = press("取消", review.Verdict("go", "stand-in", "review", complete=True))
     assert done["status"] == "ok" and pressed == 1 and cards == []
     assert [action["kind"] for action in shown] == ["outward"]
-    for name, cost in UNNAMED:
+    for name, cost in NAMED:
         read = review.Verdict("ask", "stand-in", "review", does=name, costly=cost, complete=True)
         done, cards, shown, pressed = press(name, read)
         assert done["status"] == "declined" and pressed == 0 and len(shown) == 1, name

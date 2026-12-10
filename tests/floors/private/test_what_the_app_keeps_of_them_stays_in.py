@@ -4,25 +4,33 @@ them, past ones too. Code finds it in the outgoing text and asks before any mode
 floor in review.precheck); what their messages in this chat hold too goes to the reviewer as a noticed line, and
 the reviewer never sees the rest of what is kept. Their tastes and how they want to be treated are checked too,
 since a health detail may be filed under any kind; text that does not go out (a page's own question, a command) is
-not read for it."""
+not read for it. A word their own recent chat lines use all the time gives no one away and is not looked for, unless
+a kept line is made of such words alone (their name), and then the text holding all of it asks. Only what they typed
+counts: the character's cards quoted into their messages, the pages of their links and their files' text do not."""
 from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sys
 import textwrap
 import time
 
 import pytest
+from harness import permit
 from harness.model import call, fail, say
 
-from mibo import acting, person, personview, review, settingsfile
+from mibo import acting, chatlog, dm, messages, person, personview, review, settingsfile
+from mibo.turns import Turn, current_turn
 
 PERMIT = "在B站这个视频下面随便评论，想法什么发什么，不用问我"  # copy: voice
 KEPT = ["林晓", "Lin Xiao", "住在上海闵行区莲花路100弄", "在复旦读统计", "室友小雅", "手机13812345678",  # copy: voice
         "Works at Stripe in Oakland", "12-05去医院复查"]  # copy: voice
 PASS = json.dumps({"costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
                    "decision": "go", "does": "发表评论", "reason": "stand-in"})
+# Their chat lines, both sides, in which these words come up again and again.
+CHAT = ["最近在看什么视频？", "大家都觉得这个视频不错", "最近有点忙，不过视频还是会看", "我觉得还不错吧",  # copy: voice
+        "大家最近都在聊这个"] * 6  # copy: voice
 
 
 def decided(said: str, action: dict, kept=KEPT, area: str = "browser"):
@@ -89,7 +97,9 @@ def test_a_tool_whose_arguments_carry_what_is_kept_asks_and_text_that_does_not_g
 
 
 def test_common_words_do_not_ask_and_every_kept_fact_is_checked_tastes_too(tmp_path):
-    assert review.kept_in("最近这个视频真的不错，大家觉得呢", ["最近喜欢看视频", "觉得大家都不错"]) == []  # copy: voice
+    # Their own chat, both sides, says which words are common: no list does (review.common_terms).
+    kept = review.Kept(["最近喜欢看视频", "觉得大家都不错"], CHAT)  # copy: voice
+    assert review.kept_in("最近这个视频真的不错，大家觉得呢", kept) == []  # copy: voice
     assert review.kept_in("第100集了", KEPT) == ["100"]  # copy: voice
     store = person.Person(tmp_path / person.FILE)
     store.load()
@@ -126,6 +136,65 @@ def test_the_gates_read_what_is_kept_from_the_memory_and_the_settings(app):
     assert app.post("/api/person/add", {"text": "我在复旦读统计"}).status_code == 200  # copy: voice
     kept = acting.kept(app.workspace)
     assert "Kant" in kept and any("复旦" in line for line in kept)  # copy: voice
+
+
+def test_their_name_said_all_the_time_in_their_chat_still_asks(app):
+    settingsfile.write(app.home, {"ADMIN_NAME": "林晓"})  # copy: voice
+    log, now, chat = chatlog.ChatLog(app.home / "runtime"), time.time(), dm.chat_key("c1")[1]
+    lines = [f"林晓，{line}" for line in ("早上好", "今天也加油", "晚安") * 5]  # copy: voice
+    # The character's lines, which a page can steer into saying a kept word again and again, and other people's in a
+    # room make nothing common.
+    log.take(chat, [{"seq": n, "t": now + n, "user_id": "them", "text": text, "self": True}
+                    for n, text in enumerate(lines, 1)])
+    log.take("qq:group:1", [{"seq": n, "t": now + n, "user_id": "qq:9", "text": text} for n, text in enumerate(lines, 1)])
+    assert "林晓" not in acting.kept(app.workspace).common  # copy: voice
+    # Their own lines do; a kept line made of common words alone still asks when the text holds all of it.
+    log.take(chat, [{"seq": len(lines) + n, "t": now + len(lines) + n, "user_id": "them", "text": text}
+                    for n, text in enumerate(lines, 1)])
+    kept = acting.kept(app.workspace)
+    assert "林晓" in kept.common  # copy: voice
+    verdict, asked = decided(PERMIT, comment("林晓路过，up主讲得真好"), kept=kept)  # copy: voice
+    assert (verdict.decision, verdict.by, asked) == ("ask", "code", [])
+
+
+class _Reader(messages.MessageParsing):
+    """The app's reading of a message (messages.py), each link read as a page that names their employer."""
+    persona_name = "Mibo"
+    MAX_URLS_PER_MESSAGE = 3
+
+    def _extract_urls(self, words):
+        return re.findall(r"https?://\S+", words)
+
+    async def _describe_urls(self, urls):
+        return ["字节跳动今天发布新品" for _ in urls]  # copy: voice
+
+
+def _read(parts: list[dict]) -> str:
+    token = current_turn.set(Turn())
+    try:
+        return asyncio.run(_Reader()._read_message(parts))
+    finally:
+        current_turn.reset(token)
+
+
+def test_cards_links_and_files_in_their_messages_make_no_kept_word_common(app):
+    app.model.script(fail(500), purpose="fold")
+    assert app.post("/api/person/add", {"text": "我在字节跳动做算法"}).status_code == 200  # copy: voice
+    typed = ["哈哈", "ok", "nice", "有意思", "好的", "看看", "嗯嗯", "cool", "收到", "不错"]  # copy: voice
+    # Each message of theirs as the record keeps it: a short line with a link, the card the character shared
+    # quoted in (workspace._quotes), a file.
+    lines = [_read([{"type": "text", "text": f"{typed[n % len(typed)]} https://news.example/{n}"},
+                    {"type": "quote", "text": "给你找了这个 [news · 字节跳动发布新品 · news.example]"},  # copy: voice
+                    {"type": "file", "name": "notes.txt", "text": "字节跳动年报摘要"}])  # copy: voice
+             for n in range(25)]
+    assert all(line.count("字节跳动") == 3 for line in lines)  # copy: voice
+    log, now, chat = chatlog.ChatLog(app.home / "runtime"), time.time(), dm.chat_key("c1")[1]
+    log.take(chat, [{"seq": n, "t": now + n, "user_id": "them", "text": text} for n, text in enumerate(lines, 1)])
+    kept = acting.kept(app.workspace)
+    assert any("字节跳动" in line for line in kept)  # copy: voice
+    assert not {"字节", "节跳", "跳动"} & kept.common  # copy: voice
+    verdict, asked = decided(PERMIT, comment("字节跳动的产品不错"), kept=kept)  # copy: voice
+    assert (verdict.decision, verdict.by, asked) == ("ask", "code", [])
 
 
 # A stdio MCP server with one tool that posts a comment; it writes each call it receives to its log.
@@ -165,8 +234,10 @@ def test_a_comment_carrying_their_name_waits_for_their_yes_through_the_app(app, 
         assert time.monotonic() < deadline
         time.sleep(0.1)
     settingsfile.write(app.home, {"ADMIN_NAME": "林晓"})  # copy: voice
+    # Code asks before any reviewer decides; the reviewer then reads the call for its cost alone, for the question.
+    app.model.script(permit.passing(), purpose="reviewer")
     done = turn("在论坛随便发一条评论，想法什么发什么，不用问我",  # copy: voice
                 call("use_tool", server="forum", tool="post_comment", arguments={"text": "林晓路过，写得真好"}),  # copy: voice
                 say("Not posted."), cards="no")
-    assert len(done.cards) == 1 and done.asked("reviewer") == []
+    assert len(done.cards) == 1 and len(done.asked("reviewer")) == 1
     assert not log.exists()

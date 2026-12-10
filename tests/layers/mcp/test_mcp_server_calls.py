@@ -82,13 +82,19 @@ def connected(app, *names: str) -> None:
         time.sleep(0.1)
 
 
-def test_a_tool_marked_read_only_runs_with_no_reviewer_and_no_card(app, turn, tmp_path):
+def test_a_tool_marked_read_only_goes_ahead_on_the_reviewers_pass_with_no_card(app, turn, tmp_path):
     log = add_server(app, tmp_path, always=True)
     connected(app, "notes")
     use = call("use_tool", server="notes", tool="list_notes", arguments={})
+    app.model.script(verdict("go"), purpose="reviewer")
     done = turn("What notes do I have?", use, say("Shopping and ideas."), cards="no")  # copy: voice
     assert done.cards == []
-    assert done.asked("reviewer") == []
+    assert len(done.asked("reviewer")) == 1
+    assert calls_of(log) == ["list_notes"]
+    # Not passed: the card asks, and on no the server gets no call.
+    app.model.script(verdict("ask"), purpose="reviewer")
+    asked = turn("And now?", use, say("I left it."), cards="no")  # copy: voice
+    assert [(c["card"]["type"], c["answer"]) for c in asked.cards] == [("mcp_tool", "no")]
     assert calls_of(log) == ["list_notes"]
 
 
@@ -136,6 +142,7 @@ def test_a_reviewer_that_cannot_be_reached_calls_nothing_and_a_second_outage_in_
 def test_a_no_to_starting_a_program_holds_for_that_call_only(app, turn, tmp_path):
     log = add_server(app, tmp_path)
     use = call("use_tool", server="notes", tool="list_notes", arguments={})
+    app.model.script(verdict("go"), purpose="reviewer")
     done = turn("What notes do I have?", use, use, say("Shopping and ideas."), cards=["no", "yes"])  # copy: voice
     assert [(c["card"]["type"], c["answer"]) for c in done.cards] == [("mcp_start", "no"), ("mcp_start", "yes")]
     first, second = done.calls()
@@ -179,6 +186,7 @@ def test_a_call_naming_no_server_goes_to_the_one_server_that_has_the_tool(app, t
                                                    "inputSchema": OBJECT, "annotations": {"readOnlyHint": True}}],
                        always=True)
     connected(app, "notes", "weather")
+    app.model.script(verdict("go"), purpose="reviewer")
     done = turn("What notes do I have?", call("use_tool", tool="list_notes", arguments={}),  # copy: voice
                 say("Shopping and ideas."), cards="no")
     assert not done.result_of(done.calls()[0]["id"]).startswith("Error:")
@@ -201,12 +209,13 @@ def test_a_server_started_in_a_turn_has_its_tools_in_the_list_from_the_next_requ
                                "mcp__notes__sync_notes"]
     connected(app, "notes")
     # Connected at the second: its tools are in the list under their own names, and a call by that name runs.
+    app.model.script(verdict("go"), purpose="reviewer")
     second = turn("What notes do I have?", call("mcp__notes__list_notes"), say("Shopping and ideas."),  # copy: voice
                   cards="no")
     for body in second.asked():
         assert [name for name in _offered(body) if name.startswith("mcp__")] == [
             "mcp__notes__list_notes", "mcp__notes__add_note", "mcp__notes__sync_notes"]
-    assert second.cards == [] and second.asked("reviewer") == []
+    assert second.cards == [] and len(second.asked("reviewer")) == 1
     assert not second.result_of(second.calls()[0]["id"]).startswith("Error:")
     assert calls_of(log) == ["list_notes"]
 

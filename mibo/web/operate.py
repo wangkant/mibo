@@ -73,6 +73,7 @@ from .opsteps import Steps
 from .pageops import Page
 from .pageprint import STATE_MAX, STATE_MOST, view_of
 from .pagewords import clip, quote
+from .read import JUDGED, READER
 from .tabs import PageClosed
 
 logger = logging.getLogger("mibo.web")
@@ -85,10 +86,12 @@ CARD_S = 170.0
 MASK = (48, 48, 48)
 # Requests an act's Noticed line names.
 WENT_SHOWN = 6
+# The run's model as the page judge asks it (pagejudge.ASK).
+ASK = Callable[[str, list], Awaitable[str]]
 
 # A check or a password form, by the page's structure (the same signals as reader.js, which names their sources),
-# and its drawn parts (what pageops sees is not enough). A check or sign-in said in words alone gets no hint here:
-# the page judge is not asked in a run, and the run's model reads those words itself.
+# its drawn parts (what pageops sees is not enough) and how much it says, counted as reader.js counts it. A check or
+# sign-in said in words alone is the page judge's (wall_seen).
 WALL_JS = r"""() => {
   const shown = (e) => e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
   // A canvas, map or game filling a fifth of the window or more: drawn, not written.
@@ -96,20 +99,24 @@ WALL_JS = r"""() => {
     const r = e.getBoundingClientRect();
     return shown(e) && r.width * r.height >= 0.2 * innerWidth * innerHeight;
   }).map((e) => { const r = e.getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; });
+  const root = document.body || document.documentElement;
+  const chars = String(root.innerText || '').replace(/[\uE000-\uF8FF]/g, '').replace(/\s+/g, ' ').trim().length;
   const frames = [...document.querySelectorAll('iframe')].filter((f) => shown(f) && f.offsetWidth > 60 &&
     /captcha|challenge|turnstile|geetest|verify|hcaptcha|recaptcha\/api2\/anchor/i.test(f.src || ''));
-  if (frames.length) return {kind: 'verification', evidence: (frames[0].src || '').slice(0, 80), drawn};
+  if (frames.length) return {kind: 'verification', evidence: (frames[0].src || '').slice(0, 80), drawn, chars};
   // The box a check's widget is documented to sit in, big enough to be one a person sees.
   const widget = [...document.querySelectorAll('.g-recaptcha,.h-captcha,.cf-turnstile,[data-sitekey]')].some((e) =>
     !/^(BUTTON|INPUT)$/.test(e.tagName) && e.getAttribute('data-size') !== 'invisible' && shown(e) &&
     e.offsetWidth >= 100 && e.offsetHeight >= 60);
-  if (widget) return {kind: 'verification', evidence: 'check widget', drawn};
+  if (widget) return {kind: 'verification', evidence: 'check widget', drawn, chars};
   // A form that shows a password field is the person's, whatever its button says.
   for (const form of document.querySelectorAll('form')) {
-    if (shown(form) && [...form.querySelectorAll('input[type=password]')].some(shown)) return {kind: 'sign_in', evidence: 'password form', drawn};
+    if (shown(form) && [...form.querySelectorAll('input[type=password]')].some(shown)) return {kind: 'sign_in', evidence: 'password form', drawn, chars};
   }
-  return {kind: '', evidence: '', drawn};
+  return {kind: '', evidence: '', drawn, chars};
 }"""
+# reader.js's bound for a page too short to tell what it asks (its `wall.suspect`): a longer one is never judged.
+SUSPECT_CHARS = 3000
 
 
 class Hands(Holding, PageAsks, Steps, Outside):
@@ -138,16 +145,19 @@ class Hands(Holding, PageAsks, Steps, Outside):
     `mode()` is the person's mode for the browser (acting.py), read at every action; `review(action)` is the
     reviewer's verdict (review.decide) for what acting.decide sends it; `said()` is the person's own words of the
     turn under way (an address may carry what they said, never what a page showed); `page` is the tab's Page the
-    looks read, so a look's refs are the steps' refs."""
+    looks read, so a look's refs are the steps' refs; `judge()` is the run's model for the page judge (wall_seen),
+    read at every look, None while there is none."""
 
     def __init__(self, tab, *, ask: Callable[[dict], Awaitable[dict | None]], allowed: gate.Allowed,
                  attended: Callable[[], bool], held: Callable[[], str] = lambda: "",
                  tell: Callable[[str], None] = lambda line: None, lang: str = "en",
                  downloads: Callable[[], list[dict]] = list, mode: Callable[[], str] = lambda: "auto",
                  review: Callable[[dict], Awaitable] | None = None, kept: dict | None = None,
-                 said: Callable[[], str] = lambda: "", page: Page | None = None):
+                 said: Callable[[], str] = lambda: "", page: Page | None = None,
+                 judge: Callable[[], ASK | None] = lambda: None):
         self.page = page or Page(tab)
         self.said = said
+        self.judge = judge
         self.kept = {} if kept is None else kept
         self.tab = tab
         # Every card carries the step's own line of what it does.
@@ -248,11 +258,10 @@ class Hands(Holding, PageAsks, Steps, Outside):
         self.read.append(state)
         url = await self.page._evaluate("() => location.href")
         try:
-            wall = await self.page._evaluate(WALL_JS) or {}
             # A sign-in box over a page a visitor may read is a prompt to close, not a wall (web/signin.py).
-            layer = await self.page._evaluate(signin.CHECK_JS) or {}
             seen = self._prompt_seen
-            wall = signin.judge(wall, layer, seen[1] if seen[0] == url else None, self._last_do in ("click", "press"))
+            wall = await wall_seen(self.page, self.judge(), self.lang, seen[1] if seen[0] == url else None,
+                                   self._last_do in ("click", "press"))
             self._prompt_seen = (url, wall["prompt"])
             if wall["prompt"]:
                 state += signin.prompt_line(wall["prompt"], signin.key(url))
@@ -523,11 +532,43 @@ async def picture_of(page: Page) -> dict:
             "size": [round(wide), round(high)]}
 
 
+async def wall_seen(page: Page, judge: ASK | None, lang: str, before: str | None = None,
+                    clicked: bool = False) -> dict:
+    """What a run's look notices a page asks. By its structure: WALL_JS and signin.CHECK_JS as signin.judge reads
+    them (`before` and `clicked` as it takes them). On a page whose structure shows nothing and that reader.js marks
+    suspect (a check or a sign-in said in words alone, a box of links), by the page judge on the run's model `judge`
+    in `lang` (pagejudge.judge: one call, none for a page judged before): its check or sign-in is the wall, with
+    read.JUDGED for evidence, and a box it reads over the page is the prompt. With no judge, or a model that gave no
+    answer it can be held to, the structure's reading stands. {"kind", "evidence", "prompt", "drawn", "chars"}."""
+    wall = await page._evaluate(WALL_JS) or {}
+    layer = await page._evaluate(signin.CHECK_JS) or {}
+    judged = signin.judge(wall, layer, before, clicked)
+    if judge is None or judged.get("kind") or judged.get("chars", 0) >= SUSPECT_CHARS:
+        return judged
+    from . import pagejudge
+    data = await page._evaluate(READER) or {}
+    seen = data.get("wall") or {}
+    if not seen.get("suspect"):
+        return judged
+    url = str(data.get("url") or "")
+    hints = {**layer, "prompt": layer.get("prompt") or seen.get("prompt") or "", "flow": signin.in_flow(url)}
+    verdict = await pagejudge.judge({"url": url, "title": data.get("title"), "text": seen.get("words")}, hints,
+                                    judge, lang)
+    if verdict.source == "code":
+        return judged
+    if verdict.wall:
+        return {**judged, "kind": verdict.wall, "evidence": JUDGED, "prompt": ""}
+    if verdict.asks == "box":
+        return {**judged, "prompt": judged["prompt"] or str(seen.get("prompt") or "")[:80]}
+    return judged
+
+
 async def look_at(page: Page, most: int, *, ref: int | None = None, interactive: bool = False, find: str = "",
-                  start: int = 0, picture: bool = False) -> dict:
+                  start: int = 0, picture: bool = False, judge: ASK | None = None, lang: str = "en") -> dict:
     """A look at a page (surface.py's look): its print or a part of it, what was left out
-    and why, what the app noticed on it (hints from WALL_JS and signin.CHECK_JS, never a verdict), and with
-    `picture` the page as it stands. Nothing on the page is pressed and no request of it is held."""
+    and why, what the app noticed on it (wall_seen's hints, with the page judge on the run's model `judge` for a page
+    its structure cannot tell, never a verdict), and with `picture` the page as it stands. Nothing on the page is
+    pressed and no request of it is held."""
     # What the page's own script draws once it has loaded (a list, a table) is waited for.
     await page.watch_network()
     await page.settle()
@@ -544,8 +585,7 @@ async def look_at(page: Page, most: int, *, ref: int | None = None, interactive:
         left.append("payment and sign-in frames are not read (private)")
     noticed = []
     try:
-        wall = await page._evaluate(WALL_JS) or {}
-        judged = signin.judge(wall, await page._evaluate(signin.CHECK_JS) or {}, None, False)
+        judged = await wall_seen(page, judge, lang)
     except Exception:
         judged = {}
     if judged.get("kind") == "verification":

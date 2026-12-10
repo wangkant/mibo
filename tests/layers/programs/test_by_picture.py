@@ -153,8 +153,11 @@ def desk(tmp_path, monkeypatch):
     one.worker.shutdown()
 
 
-def allow_pictures(desk, reviewer: Reviewer, program: str, title: str, monkeypatch) -> dict:
+def allow_pictures(desk, reviewer: Reviewer, program: str, title: str, monkeypatch, kind: str = "other") -> dict:
+    """`kind` what the program's file is read as (desk/kind.py), and its title as showing none, with no model asked."""
     monkeypatch.setattr(acting, "reviewer", lambda workspace: reviewer)
+    monkeypatch.setattr(desk.kinds, "of", lambda exe, start=(): kind)
+    monkeypatch.setattr(desk.kinds, "titled", lambda title: "none")
     desk.title = title
     desk.hands = SimpleNamespace(program={"name": program, "exe": f"C:\\Apps\\{program}.exe"},
                                  view=SimpleNamespace(hwnd=7, nodes={}), task=ASKED, sent_picture=lambda: "", sight=None)
@@ -184,7 +187,7 @@ def test_with_the_settings_switch_off_every_window_asks_in_the_chat_first(desk, 
 
 def test_a_mail_clients_window_always_asks_and_never_reaches_the_reviewer(desk, monkeypatch):
     reviewer = Reviewer("go")
-    done = allow_pictures(desk, reviewer, "Grok Bot", "Outlook — 收件箱", monkeypatch)
+    done = allow_pictures(desk, reviewer, "Outlook", "收件箱 - Outlook", monkeypatch, kind="mail")
     assert done["status"] == "declined" and reviewer.seen == []
     ((card,),) = [desk.cards_seen]
     assert card["type"] == "see_grant"

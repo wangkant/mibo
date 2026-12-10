@@ -1,5 +1,6 @@
 """A call whose connection closed before the answer (mcp_hub._run): one that went ahead as a read (marked read-only
-by its provider, a read by its name, no question) is made once more on the server's next connection, as Claude Code
+by its provider, read whole by the reviewer as costing nothing, no free text in it, no question: mcp_hub._permit)
+is made once more on the server's next connection, as Claude Code
 "can repeat such a call to an HTTP server or a claude.ai connector once, on a new connection"; a call that writes is
 never made again, and the model is told its outcome is unknown. Never a second time, never on a local program
 (which waits for the person), never when the tool came back changed, never while the server is still away, and never
@@ -15,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
+from harness import permit
 from harness.model import call, say, text
 
 from mibo import mcp_hub, mcp_tools
@@ -85,10 +87,12 @@ def notes(app):
 
 def test_a_read_cut_off_by_its_server_is_made_once_more_and_answered(app, turn, notes):
     use = call("use_tool", server="notes", tool="list_notes", arguments={})
+    app.model.script(permit.passing(), purpose="reviewer")
     done = turn("What notes do I have?", use, say("Shopping and ideas."), cards="no")  # copy: voice
     assert "shopping; ideas" in done.result_of(done.calls()[0]["id"])
     assert notes.calls == ["list_notes", "list_notes"]
-    assert done.cards == [] and done.asked("reviewer") == []
+    # The reviewer is asked once, for the call; making it again asks nobody.
+    assert done.cards == [] and len(done.asked("reviewer")) == 1
 
 
 def test_a_write_cut_off_by_its_server_is_never_made_again_and_its_outcome_is_said_to_be_unknown(app, turn, notes):

@@ -19,7 +19,10 @@ the registry, shells and terminals, other agents and this app itself, banking
 and payment programs, anything running as administrator, and the taskbar,
 desktop, Start and Run box that share File Explorer's process; and any a
 Never allow row of the person's names, by the program or by a word of its name
-(`blocked_by`). The rows are the one rule table's (rules.py).
+(`blocked_by`). The rows are the one rule table's (rules.py). Code knows the
+catalogued executables, the window classes, elevation and this app for certain;
+any other program is held back by the kind the reviewer's model reads from its
+file alone (kind.py), and one whose kind could not be read is not operated.
 
 A program has a tier by its category, as Claude's computer use gives one: full;
 click (it clicks and scrolls, but types nothing, presses no key, opens no
@@ -36,51 +39,51 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import threading
 import time
 from pathlib import Path
 
 from ..rules import DESK, Rules, program_holds, strongest
 from . import win32
+from .kind import Kinds, never_key
 
-# Where earlier versions kept the grants and the never words, read once into the rule table (rules.py).
+# Where earlier versions kept the grants and the never words, read once into the rule table (rules.py); the kinds of
+# programs read since (kind.py) are kept there too.
 DESK_FILE = DESK
 LOG_FILE = "desk-log.jsonl"
 LOG_KEPT = 2000
 
-# Executable names never operated (lower case).
+# Executable names never operated (lower case), each with the key of its reason under desk.never.
 NEVER_EXE = {
-    # shells and terminals
-    "cmd.exe", "powershell.exe", "powershell_ise.exe", "pwsh.exe", "windowsterminal.exe", "wt.exe",
-    "openconsole.exe", "conhost.exe", "bash.exe", "wsl.exe", "wslhost.exe", "mintty.exe", "git-bash.exe",
-    "putty.exe", "kitty.exe", "alacritty.exe", "wezterm-gui.exe", "hyper.exe", "conemu64.exe", "conemu.exe",
-    "cmder.exe", "tabby.exe", "termius.exe", "mobaxterm.exe", "xshell.exe", "securecrt.exe",
-    # system and security settings, the registry, elevation, credential prompts
-    "systemsettings.exe", "control.exe", "mmc.exe", "regedit.exe", "regedt32.exe", "sechealthui.exe",
-    "securityhealthsystray.exe", "msconfig.exe", "taskmgr.exe", "useraccountcontrolsettings.exe", "consent.exe",
-    "credentialuibroker.exe", "logonui.exe", "lockapp.exe", "rundll32.exe", "dllhost.exe", "gpedit.exe",
-    "secpol.exe", "wf.exe", "netplwiz.exe", "lusrmgr.exe", "sysdm.cpl", "optionalfeatures.exe", "msinfo32.exe",
-    "perfmon.exe", "resmon.exe", "eventvwr.exe", "services.exe", "winver.exe", "bcdedit.exe", "diskmgmt.exe",
-    "startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe", "shellexperiencehost.exe",
-    "applicationframehost.exe", "textinputhost.exe", "explorer_run.exe", "pickerhost.exe",
-    # installers and stores
-    "msiexec.exe", "appinstaller.exe", "winstore.app.exe", "setup.exe", "install.exe", "uninstall.exe",
-    "unins000.exe", "installer.exe", "update.exe", "wusa.exe", "dism.exe",
-    # password managers
-    "1password.exe", "keepass.exe", "keepassxc.exe", "bitwarden.exe", "dashlane.exe", "lastpass.exe",
-    "enpass.exe", "roboform.exe", "nordpass.exe", "keeper.exe", "keeperpasswordmanager.exe", "proton pass.exe",
-    # other agents
-    "claude.exe", "chatgpt.exe", "codex.exe", "cursor.exe", "windsurf.exe", "trae.exe", "copilot.exe",
+    # Shells and terminals.
+    **dict.fromkeys((
+        "cmd.exe", "powershell.exe", "powershell_ise.exe", "pwsh.exe", "windowsterminal.exe", "wt.exe",
+        "openconsole.exe", "conhost.exe", "bash.exe", "wsl.exe", "wslhost.exe", "mintty.exe", "git-bash.exe",
+        "putty.exe", "kitty.exe", "alacritty.exe", "wezterm-gui.exe", "hyper.exe", "conemu64.exe", "conemu.exe",
+        "cmder.exe", "tabby.exe", "termius.exe", "mobaxterm.exe", "xshell.exe", "securecrt.exe"), "terminals"),
+    # System and security settings, the registry, elevation, credential prompts.
+    **dict.fromkeys((
+        "systemsettings.exe", "control.exe", "mmc.exe", "regedit.exe", "regedt32.exe", "sechealthui.exe",
+        "securityhealthsystray.exe", "msconfig.exe", "taskmgr.exe", "useraccountcontrolsettings.exe", "consent.exe",
+        "credentialuibroker.exe", "logonui.exe", "lockapp.exe", "rundll32.exe", "dllhost.exe", "gpedit.exe",
+        "secpol.exe", "wf.exe", "netplwiz.exe", "lusrmgr.exe", "sysdm.cpl", "optionalfeatures.exe", "msinfo32.exe",
+        "perfmon.exe", "resmon.exe", "eventvwr.exe", "services.exe", "winver.exe", "bcdedit.exe", "diskmgmt.exe",
+        "startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe", "shellexperiencehost.exe",
+        "applicationframehost.exe", "textinputhost.exe", "explorer_run.exe", "pickerhost.exe"), "system"),
+    # Installers and stores.
+    **dict.fromkeys((
+        "msiexec.exe", "appinstaller.exe", "winstore.app.exe", "setup.exe", "install.exe", "uninstall.exe",
+        "unins000.exe", "installer.exe", "update.exe", "wusa.exe", "dism.exe"), "installers"),
+    # Password managers.
+    **dict.fromkeys((
+        "1password.exe", "keepass.exe", "keepassxc.exe", "bitwarden.exe", "dashlane.exe", "lastpass.exe",
+        "enpass.exe", "roboform.exe", "nordpass.exe", "keeper.exe", "keeperpasswordmanager.exe", "proton pass.exe"),
+        "passwords"),
+    # Other agents, and this app.
+    **dict.fromkeys((
+        "claude.exe", "chatgpt.exe", "codex.exe", "cursor.exe", "windsurf.exe", "trae.exe", "copilot.exe",
+        "mibo.exe"), "agents"),
 }
-# Words in a program's name, description or product that put it on the never list.
-NEVER_WORDS = re.compile(
-    r"password|passwort|keepass|bitwarden|1password|lastpass|dashlane|credential|authenticator|密码|凭据|"
-    r"\bbank|banking|paypal|alipay|payment|wallet|crypto|bitcoin|brokerage|trading|银行|支付|钱包|证券|期货|理财|"
-    r"setup|install|uninstall|安装|卸载|update ?assistant|"
-    r"registry|注册表|terminal|终端|powershell|command prompt|命令提示符|console host|"
-    r"security|defender|firewall|安全中心|防火墙|control panel|控制面板|"
-    r"\bagent\b|claude|chatgpt|codex|copilot|智能体", re.I)
 # Window classes never read or touched, whatever process draws them.
 NEVER_CLASS = {
     "ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "PseudoConsoleWindow", "mintty", "PuTTY",
@@ -148,26 +151,31 @@ def program_pid(hwnd: int) -> int:
     return win32.pid_of(own or hwnd)
 
 
-def never(program: dict, hwnd: int = 0) -> str:
-    """Why this program, or this window of it, is never operated; "" when it may be granted."""
+def never(program: dict, kinds: Kinds, hwnd: int = 0) -> tuple[str, str]:
+    """(why this program, or this window of it, is never operated, the key of the reason under desk.never); ("", "")
+    when it may be operated. What code knows for certain comes first, with no model asked: a process with no file,
+    one running as administrator, this app, an executable the catalogue names, a window class never read. Then the
+    kind its file is read as (kind.py), with the names Start gives it (`program["start"]`), which refuses when no kind
+    could be read."""
     exe = program.get("exe", "")
     if not exe:
-        return "a protected system process"
+        return "a protected system process", "listed"
     if win32.elevated(program["pid"]):
-        return "it runs as administrator"
+        return "it runs as administrator", "listed"
     if program["pid"] in win32.own_tree():
-        return "it is this app itself"
+        return "it is this app itself", "listed"
     base = Path(exe).name.lower()
     if base in NEVER_EXE:
-        return f"{base} is on the never list"
-    for field in ("name", "product"):
-        m = NEVER_WORDS.search(str(program.get(field) or ""))
-        if m:
-            return f"its {field} says {m.group()!r}, which is on the never list"
-    m = NEVER_WORDS.search(Path(exe).stem)
-    if m:
-        return f"its file name says {m.group()!r}, which is on the never list"
-    return window_never(base, hwnd) if hwnd else ""
+        return f"{base} is on the never list", NEVER_EXE[base]
+    why = window_never(base, hwnd) if hwnd else ""
+    if why:
+        return why, "listed"
+    kind = kinds.of(exe, program.get("start", ()))
+    key = never_key(kind)
+    if key == "unread":
+        return "what kind of program it is could not be read; it is read again the next time it is asked for", key
+    return (f"its file is read as a {kind.replace('_', ' ')} program, which is never operated", key) if key else (
+        "", "")
 
 
 def window_never(base: str, hwnd: int) -> str:

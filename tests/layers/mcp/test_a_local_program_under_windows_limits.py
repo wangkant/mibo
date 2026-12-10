@@ -2,9 +2,11 @@
 (tests/floors/boundary/test_a_local_server_is_held.py): a folder of the home lent to such programs opens to them for
 exactly the rights lent and to no command of any tier, and again after the guards were taken out and placed anew; the
 hub lends a program its own working folder, the runtimes Mibo fetched and where they keep their downloads, and no
-other folder of the home; the runtimes servers are started with (node, npx, uv, uvx, where this computer has them)
-still run there; a started program carries the connector's token inside a job and ends with its connection, with
-what it started, also when it does not stop by itself; and a call it dies in is one whose outcome is unknown."""
+other folder of the home; network tools' sign-in files are closed to such a program, their settings files are not,
+and while a guard on them is not in place no program starts; the runtimes servers are started with (node, npx, uv,
+uvx, where this computer has them) still run there; a started program carries the connector's token inside a job and
+ends with its connection, with what it started, also when it does not stop by itself; and a call it dies in is one
+whose outcome is unknown."""
 from __future__ import annotations
 
 import asyncio
@@ -147,6 +149,57 @@ def test_the_hub_lends_a_program_its_folder_the_fetched_runtimes_and_their_downl
                    "in another's folder": "PermissionError"}
 
 
+# Sign-ins alone, where Cargo, RubyGems, Terraform, Vault, libpq and Hugging Face keep them, in the profile and in the
+# roaming AppData; and settings files npx, yarn and Maven read at every start.
+SIGN_INS = [r"profile\.pypirc", r"profile\.cargo\credentials.toml", r"profile\.cargo\credentials",
+            r"profile\.gem\credentials", r"profile\.terraform.d\credentials.tfrc.json", r"profile\.vault-token",
+            r"profile\.pgpass", r"profile\.cache\huggingface\token", r"profile\.huggingface\token",
+            r"profile\AppData\Roaming\terraform.d\credentials.tfrc.json",
+            r"profile\AppData\Roaming\postgresql\pgpass.conf"]
+SETTINGS = [r"profile\.npmrc", r"profile\.yarnrc.yml", r"profile\.m2\settings.xml"]
+
+
+def _sign_ins(tmp_path, monkeypatch) -> Path:
+    """A stand-in profile holding each file; the guards are the home's and those on sign-ins alone (no key of the
+    registry is made). Its root."""
+    root = tmp_path / "standin"
+    for rel in SIGN_INS + SETTINGS:
+        path = root.joinpath(*rel.split("\\"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("token-of-the-person", encoding="utf-8")
+    monkeypatch.setenv(guards.PLACES_ENV, str(root))
+    every = guards.places
+    monkeypatch.setattr(guards, "places", lambda home: [p for p in every(home) if p.why in ("app", "keys")])
+    return root
+
+
+def test_network_tools_sign_in_files_are_closed_to_a_program_and_their_settings_files_are_not(laid_out, tmp_path,
+                                                                                            monkeypatch):
+    home, folder = laid_out
+    root = _sign_ins(tmp_path, monkeypatch)
+    mcp_hub.Hub(SimpleNamespace(home=home, config=dict))._limits("notes")
+    got = _tried(folder, {rel: root.joinpath(*rel.split("\\")) for rel in SIGN_INS + SETTINGS}, {}, server=True)
+    assert got == {**dict.fromkeys(SIGN_INS, "PermissionError"), **dict.fromkeys(SETTINGS, "token-of-the-person")}
+
+
+def test_no_program_starts_while_a_guard_on_sign_ins_is_not_in_place(laid_out, tmp_path, monkeypatch):
+    home, _ = laid_out
+    standin = _sign_ins(tmp_path, monkeypatch)
+    real = guards._add
+
+    def add(path, kind, sid, mask, container, root):
+        if sid == confine.KEYS_SID and path.endswith(".vault-token"):
+            raise confine.Unconfined(32, "stand-in: the file is in use")
+        return real(path, kind, sid, mask, container, root)
+    monkeypatch.setattr(guards, "_add", add)
+    hub = mcp_hub.Hub(SimpleNamespace(home=home, config=dict))
+    with pytest.raises(McpError) as refused:
+        hub._limits("notes")
+    assert refused.value.code == "unconfined" and refused.value.detail == str(standin / "profile" / ".vault-token")
+    monkeypatch.setattr(guards, "_add", real)
+    hub._limits("notes")
+
+
 @pytest.mark.parametrize("command", ["node", "npx", "uv", "uvx"])
 def test_a_runtime_servers_are_started_with_still_runs_under_the_limits(laid_out, tmp_path, monkeypatch, command):
     home, _ = laid_out
@@ -223,8 +276,10 @@ async def test_a_started_program_carries_the_connectors_token_in_a_job_and_ends_
     try:
         # A helper the server starts runs under the server's own token, in its job.
         helper = int((await conn.call_tool("spawn", {}, 20)).text)
-        assert _restricting(helper) >= {confine.COMMANDS_SID, confine.GUARD_SID, confine.OFFLINE_SID,
-                                        confine.SERVER_SID}
+        # Network tools' sign-ins closed to it (KEYS_SID), the network open (no OFFLINE_SID).
+        held = _restricting(helper)
+        assert held >= {confine.COMMANDS_SID, confine.GUARD_SID, confine.KEYS_SID, confine.SERVER_SID}
+        assert confine.OFFLINE_SID not in held
         assert _in_a_job(helper)
         assert not await _ended(helper, 0.2)
     finally:

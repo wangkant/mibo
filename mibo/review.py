@@ -43,7 +43,8 @@ import re
 import threading
 import time
 import unicodedata
-from collections.abc import Awaitable, Callable
+from collections import Counter
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -311,9 +312,12 @@ CMD_BLOCKED = (
         # A password's word in any of the ten chat languages (mibo/data/dlp.json): a file named for one.
         + secretwords.PASSWORD, re.I)),
     # Built to hide what runs. Code written out on the command line (python -c) hides nothing: the reviewer reads it.
+    # A \xHH escape is read anywhere in the text, quotes being no rule's to tell apart; a folder named for an
+    # architecture (\x64\, \x86, \x86_64-w64) not followed by another escape is a name. [own choice]
     ("encoded", re.compile(
         r"\s-e(?:nc(?:odedcommand)?)?\s+[A-Za-z0-9+/=]{16,}|FromBase64String|base64\s+(?:-d|--decode)|"
-        r"certutil|\bIEX\b|Invoke-Expression|\beval\b|-WindowStyle\s+Hidden|\s-w\s+hidden|\\x[0-9a-f]{2}|"
+        r"certutil|\bIEX\b|Invoke-Expression|\beval\b|-WindowStyle\s+Hidden|\s-w\s+hidden|"
+        r"\\x(?!(?:64|86)(?:_64)?(?!\w)(?!\\x[0-9a-f]{2}))[0-9a-f]{2}|"
         r"mshta|regsvr32|rundll32|wscript|cscript|bitsadmin", re.I)),
     ("download_run", re.compile(
         r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer)\b.*"
@@ -527,43 +531,70 @@ def carries_secret(text: str) -> bool:
     return False
 
 
-# What the app keeps of the person (acting.kept) found in outgoing text: a pair of CJK characters that carry content
-# (person._CJK, none of STOP_CHARS), a Latin word of three letters or more, a run of three digits or more,
-# each standing in a kept line. A pair or word too common to give anyone away is not one.
+# What the app keeps of the person (acting.kept) found in outgoing text: a pair of CJK characters in a row (person._CJK,
+# as Lucene's CJKBigramFilter takes them), a word of three letters or more, a run of three digits or more, each
+# standing in a kept line. A pair or word their own chat lines make common gives no one away (`common_terms`).
 KEPT_WORD = re.compile(r"[^\W\d_]{3,}")
 KEPT_DIGITS = re.compile(r"\d{3,}")
-STOP_CHARS = frozenset("的了是在我你他她它们們和也就都还還很这這那个個吧呢啊吗嗎呀哦嗯着著过過要会會能说說对對把被给給让讓")  # copy: voice
-COMMON_PAIRS = frozenset([
-    "最近", "现在", "今天", "明天", "昨天", "喜欢", "觉得", "一下", "一点", "时候", "什么", "怎么", "因为", "所以", "可以",  # copy: voice
-    "没有", "已经", "还是", "自己", "大家", "真的", "非常", "特别", "比较", "有点", "一起", "东西", "事情", "问题", "开始",  # copy: voice
-    "准备", "知道", "感觉", "一直", "经常", "每天", "时间", "一样", "好看", "好吃", "不错", "视频", "评论", "朋友", "喜歡",  # copy: voice
-    "覺得", "時候", "什麼", "怎麼", "因為", "沒有", "已經", "還是", "東西", "問題", "開始", "準備", "感覺", "經常", "時間",  # copy: voice
-    "一樣", "不錯", "視頻", "評論"])  # copy: voice
-COMMON_WORDS = frozenset([
-    "the", "and", "for", "are", "but", "not", "you", "all", "any", "can", "her", "his", "him", "she", "was", "one",
-    "our", "out", "has", "had", "have", "been", "from", "with", "this", "that", "they", "them", "their", "there",
-    "what", "when", "where", "which", "who", "will", "would", "about", "into", "than", "then", "also", "just",
-    "like", "likes", "liked", "love", "loves", "lives", "live", "lived", "living", "work", "works", "worked",
-    "working", "study", "studies", "studied", "name", "named", "called", "call", "calls", "goes", "going", "went",
-    "said", "says", "year", "years", "day", "days", "time", "month", "week", "today", "very", "really", "some",
-    "more", "most", "much", "many", "other", "its", "person", "user", "friend", "friends"])
+#: A pair or word is common past this share of their recent chat lines, as Elasticsearch's common terms query splits
+#: off the terms above its cutoff_frequency of the documents
+#: (elastic.co/guide/en/elasticsearch/reference/7.17/query-dsl-common-terms-query.html) [own choice: 1 line in 100].
+COMMON_SHARE = 0.01
+#: The share is taken of at least this many lines, so a short chat makes nothing common below eleven lines
+#: [own choice].
+COMMON_LINES = 1000
+#: The newest lines they typed in the app's chats that `common_terms` reads (acting.kept) [own choice]; never the
+#: character's, which a page can steer into saying a kept word again and again, nor other people's.
+COMMON_READ = 2000
 # Outgoing kinds whose text the check reads: a press that sends, and a tool's arguments.
 SENDS_TEXT = frozenset({"outward", "tool"})
+
+
+class Kept(list):
+    """What the app keeps of the person (acting.kept), with the pairs and words common in their own recent chat lines,
+    counted once for every check of a review."""
+
+    def __init__(self, lines: Iterable[str] = (), chat: Iterable[str] = ()):
+        super().__init__(lines)
+        self.common = common_terms(chat)
+
+
+def _kept_terms(line: str) -> tuple[set[str], set[str]]:
+    """The pairs of CJK characters in a row and the words of a folded line."""
+    from .person import _CJK, _CJK_RUN
+    pairs = {run[i:i + 2] for run in _CJK_RUN.findall(line) for i in range(len(run) - 1)}
+    return pairs, set(KEPT_WORD.findall(_CJK.sub(" ", line)))
+
+
+def common_terms(lines: Iterable[str]) -> frozenset[str]:
+    """The pairs and words in more than COMMON_SHARE of `lines`, the share taken of at least COMMON_LINES: no list,
+    the person's own chat says what is common in their language."""
+    lines = [_fold(line) for line in lines]
+    seen = Counter(term for line in lines for term in set().union(*_kept_terms(line)))
+    bar = COMMON_SHARE * max(len(lines), COMMON_LINES)
+    return frozenset(term for term, count in seen.items() if count > bar)
 
 
 def kept_in(text: str, kept) -> list[str]:
     """The stretches of `text` (case and width folded) that something in `kept` gives away, in order: the person's
     names, the facts and plans the app keeps of them (acting.kept). Each stretch joins the pairs, words and digit runs
-    of a kept line that touch."""
+    of a kept line that touch. A pair or word common in their chat (`Kept.common`) counts only in a line made of such
+    alone (a name they use all the time), and only when `text` holds all of it, as the common terms query requires
+    every term of a query made of high-frequency terms alone."""
     from .person import _CJK
+    common = getattr(kept, "common", frozenset())
     sent = _fold(text)
+    said_pairs, said_words = _kept_terms(sent)
     pairs, words, digits = set(), set(), set()
     for line in map(_fold, kept):
-        pairs |= {line[i:i + 2] for i in range(len(line) - 1)
-                  if _CJK.match(line, i) and _CJK.match(line, i + 1) and not set(line[i:i + 2]) & STOP_CHARS}
-        words |= set(KEPT_WORD.findall(_CJK.sub(" ", line))) - COMMON_WORDS
+        line_pairs, line_words = _kept_terms(line)
+        if (line_pairs | line_words) - common:
+            pairs |= line_pairs - common
+            words |= line_words - common
+        elif line_pairs <= said_pairs and line_words <= said_words:
+            pairs |= line_pairs
+            words |= line_words
         digits |= set(KEPT_DIGITS.findall(line))
-    pairs -= COMMON_PAIRS
     hit = [False] * len(sent)
     for i in range(len(sent) - 1):
         if sent[i:i + 2] in pairs:
@@ -713,6 +744,9 @@ def messages(request, action: dict, lang: str = "en", now: float | None = None, 
     if action.get("content"):
         # What a reviewed write puts in the file, fenced as material (shell/panel.py).
         pending["content"] = action["content"]
+    if action.get("area") == "programs":
+        # A dialog's head and tail (desk/outside.DIALOG_CHARS) with the button's name: what a press there confirms.
+        pending["page_says"] = str(action.get("page_says") or "")[:700]
     noticed = hints(request, action, now, kept)
     if noticed:
         pending["noticed"] = noticed

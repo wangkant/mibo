@@ -9,9 +9,10 @@ AppContainer, pass the entry by. What is guarded (`places`):
 - "app": the home (everything; its skills' folder read and run), the app's package and its Python (writes);
 - "secrets", GUARD_SID: browser profiles, password managers, wallets and chat sessions, never touched by a command
   that is not a program's run;
-- "keys", OFFLINE_SID: network tools' credentials (.ssh, .aws, .azure, .kube, .docker, gcloud, gh, .claude,
-  .codex, .git-credentials, .netrc, .pypirc), which only a command read as using the network reaches, so that a
-  push the person asked for still signs in;
+- "keys", KEYS_SID: network tools' credentials (.ssh, .aws, .azure, .kube, .docker, gcloud, gh, .claude,
+  .codex, .git-credentials, .netrc, .pypirc, and the sign-in files of Cargo, RubyGems, Terraform, Vault, libpq and
+  Hugging Face), which only a command read as using the network reaches, so that a push the person asked for still
+  signs in, and never a local connector program, which keeps the network;
 - "later", GUARD_SID: places that make code run later, written only by a program's run: the Startup folder and
   the folders above it, PowerShell's profile folders, the shell's rc files, and the keys Windows starts things from
   (Run, RunOnce, Environment, the user's classes, the shell folders, Command Processor, Winlogon, Policies).
@@ -39,7 +40,7 @@ from pathlib import Path
 from ..storage import atomic_write_text
 from . import confine
 from .acts import CODE_SIGNS
-from .confine import COMMANDS_SID, DWORD, GUARD_SID, LPWSTR, OFFLINE_SID, Unconfined, _api, _done, _ok
+from .confine import COMMANDS_SID, DWORD, GUARD_SID, KEYS_SID, LPWSTR, OFFLINE_SID, Unconfined, _api, _done, _ok
 
 RECORD = ("runtime", "desktop", "guards.json")
 # A stand-in for every place found here (tests and the measuring scripts): a folder laid out as a profile
@@ -68,7 +69,8 @@ DELETE = 0x10000
 # what it holds (FILE_DELETE_CHILD), which Windows honours whatever the held thing's own list refuses.
 STAYS = DELETE | 0x40
 FILE_READ_EXECUTE = 0x1200A9
-OURS = (COMMANDS_SID, GUARD_SID, OFFLINE_SID)
+# OFFLINE_SID: the keys' guard of earlier versions, taken out where it is found (Keeper._one).
+OURS = (COMMANDS_SID, GUARD_SID, KEYS_SID, OFFLINE_SID)
 
 # Under the local and roaming AppData: what a command that is not a program's run never touches.
 SECRETS = (
@@ -81,10 +83,15 @@ SECRETS = (
     ("roaming", "atomic"), ("roaming", "Telegram Desktop"), ("roaming", "discord"), ("roaming", "Signal"),
     ("roaming", "Slack"), ("local", r"Packages\5319275A.WhatsAppDesktop_cv1g1gvanyjgm"),
 )
-# In the profile and the roaming AppData: network tools' sign-ins, read by a command read as using the network.
+# In the profile and the roaming AppData: network tools' sign-ins, read by a command read as using the network. Files
+# that hold a sign-in alone where each tool's documentation puts it (Cargo, RubyGems, Terraform, Vault, libpq, Hugging
+# Face); .npmrc, .yarnrc.yml and .m2\settings.xml stay open, since npx, yarn and Maven read them as their settings at
+# every start, and a server they start would fail. [own choice]
 KEYS = (".ssh", ".aws", ".azure", ".kube", ".docker", r".config\gcloud", ".claude", ".codex", ".git-credentials",
-        ".netrc", "_netrc", ".pypirc")
-KEYS_ROAMING = ("gh", "GitHub CLI")
+        ".netrc", "_netrc", ".pypirc", r".cargo\credentials.toml", r".cargo\credentials", r".gem\credentials",
+        r".terraform.d\credentials.tfrc.json", ".vault-token", ".pgpass", r".cache\huggingface\token",
+        r".huggingface\token")
+KEYS_ROAMING = ("gh", "GitHub CLI", r"terraform.d\credentials.tfrc.json", r"postgresql\pgpass.conf")
 # What the person's shells run at their start.
 RC_FILES = (".bashrc", ".bash_profile", ".bash_login", ".profile", ".zshrc", ".zprofile")
 STARTUP = r"Microsoft\Windows\Start Menu\Programs\Startup"
@@ -175,8 +182,8 @@ def places(home: Path) -> list[Place]:
             found.append(Place(path, "app", COMMANDS_SID, FILE_WRITES))
     base = {"local": local, "roaming": roaming}
     found += [Place(os.path.join(base[where], rel), "secrets", GUARD_SID, FILE_ALL) for where, rel in SECRETS]
-    found += [Place(os.path.join(profile, rel), "keys", OFFLINE_SID, FILE_ALL) for rel in KEYS]
-    found += [Place(os.path.join(roaming, rel), "keys", OFFLINE_SID, FILE_ALL) for rel in KEYS_ROAMING]
+    found += [Place(os.path.join(profile, rel), "keys", KEYS_SID, FILE_ALL) for rel in KEYS]
+    found += [Place(os.path.join(roaming, rel), "keys", KEYS_SID, FILE_ALL) for rel in KEYS_ROAMING]
     startup = os.path.join(roaming, STARTUP)
     found.append(Place(startup, "later", GUARD_SID, FILE_WRITES, make=True))
     found += [Place(os.path.join(documents, d), "later", GUARD_SID, FILE_WRITES, make=True)
@@ -502,12 +509,12 @@ class Keeper:
         finally:
             self.first.set()
 
-    def ready(self) -> None:
-        """Before a command: the first pass finished, the places looked at again (new ones guarded, small ones walked).
-        Unconfined when a guard of the app's own places is not there."""
+    def ready(self) -> dict:
+        """Before a command: the first pass finished, the places looked at again (new ones guarded, small ones walked);
+        the record. Unconfined when a guard of the app's own places is not there."""
         self.start()
         self.first.wait()
-        self.keep()
+        return self.keep()
 
     def keep(self) -> dict:
         """One pass: each place there guarded, a guard not finished finished, small ones walked."""
@@ -540,10 +547,11 @@ class Keeper:
         if place.kind == "file" and _reparse(place.path):
             data["places"][place.path] = {"why": place.why, "kind": place.kind, "skipped": "link"}
             return
-        if row and row.get("mask") not in (None, place.mask):
-            # Placed by a version that refused something else there: that entry is taken out and this one written.
-            _unguard(place.path, place.kind, row["sid"], row["mask"], row.get("inherit", True),
-                     skip=_skills(place.path, row))
+        was = (row or {}).get("was")
+        if row and (row.get("mask") not in (None, place.mask) or row.get("sid") not in (None, place.sid)):
+            # Placed by a version that refused something else there, or to another SID: this entry is written first
+            # and that one (`was`) taken out once it is everywhere, so a failure between never leaves neither.
+            was = {k: row.get(k) for k in ("why", "sid", "mask", "inherit")}
             row = None
         done = bool(row and row.get("done") and not row.get("failed"))
         if done and carries(place.path, place.kind, place.sid):
@@ -557,7 +565,7 @@ class Keeper:
             # Recorded before the entry is written: a start cut short leaves "done" empty, and the next walks again.
             row = {"why": place.why, "kind": place.kind, "sid": place.sid, "mask": place.mask,
                    "inherit": place.inherit, "ace": place.ace, "made": made,
-                   "placed": time.time(), "done": None}
+                   "placed": time.time(), "done": None, **({"was": was} if was else {})}
             data["places"][place.path] = row
             self.write(data)
         if place.skip:
@@ -569,6 +577,10 @@ class Keeper:
                 _write(place.skip, "file", head + f"(A;OICI;0x{FILE_READ_EXECUTE:x};;;{COMMANDS_SID})"
                        + "".join(m[0] for m in entries))
         count, own, missed = _guard(place)
+        if was and not missed:
+            _unguard(place.path, place.kind, was["sid"], was["mask"], was.get("inherit", True),
+                     skip=_skills(place.path, was))
+            row.pop("was")
         row.update(done=None if missed else row.get("done") or time.time(), count=count,
                    own=row.get("own", 0) + own, missed=missed)
         row.pop("failed", None)
@@ -588,8 +600,9 @@ class Keeper:
                     del data["places"][path]
                     continue
                 try:
-                    sid, mask, inherit = row["sid"], row["mask"], row.get("inherit", True)
-                    _unguard(path, kind, sid, mask, inherit, skip=_skills(path, row))
+                    for each in (row, *filter(None, [row.get("was")])):
+                        _unguard(path, kind, each["sid"], each["mask"], each.get("inherit", True),
+                                 skip=_skills(path, each))
                     skills = _skills(path, row)
                     if skills and os.path.isdir(skills):
                         dacl = sddl(skills)

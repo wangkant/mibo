@@ -129,9 +129,10 @@ TOPICS_SHOWN = 5
 #: how to treat them, what they cannot have or do not want, who they are.
 #: The rest are ranked by the message and placed while the budget lasts.
 ALWAYS_KINDS = ("manner", "health", "dislike", "form", "who")
-#: A fact is grounded when this share of its content characters (CJK) and words occurs in what the person said, and
-#: this share of its pairs of characters and words as well.
+#: A fact is grounded when this share of its pairs of CJK characters and its words occurs in what the person said.
 GROUND_SHARE = 0.6
+#: A fact holding this many pairs of CJK characters in a row that are not in what they said is not grounded.
+NEW_RUN = 3
 #: A new fact without a slot replaces an old one whose words it carries.
 SAME_FACT = 0.6
 #: New words that overlap a forgotten thing this much are refused.
@@ -143,28 +144,9 @@ NAME_SLOTS = {"name": "name", "name.full": "name", "name.real": "name", "call_me
 # Leading slot parts that say nothing: "family.brother" is "brother".
 _SLOT_DROP = frozenset({"user", "person", "owner", "personal", "info", "me", "my", "her",
                         "his", "family", "self", "profile", "the_person", "them"})
-# Characters that carry no content, left out of the first grounding share (`_units`). The list is kept as it was: a
-# share over pairs alone, or over every character, is reached on these characters by a fact with a "not" put in or
-# its one content word swapped, and asking for every character instead refuses a verb whose ending changed (Korean,
-# Japanese). review.kept_in reads it too.
-_STOP_CHARS = frozenset("的了是在我你他她它们們和也就都还還很这這那个個吧呢啊吗嗎呀哦嗯着著过過要会會能说說对對把被给給让讓")
 _CJK = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
 _CJK_RUN = re.compile(rf"{_CJK.pattern}+")
 _WORD = re.compile(r"[^\W_]{2,}|\d+", re.UNICODE)
-
-
-# Verbs that open a like or a dislike in Chinese and English, kept as they were for one use, a forget's tokens
-# (`said_thing`): no structure tells the thing a short line names from the verb before it, and a forget has to reach the
-# thing where it was said with another verb (tests/floors/private/test_finds_forget_leaves_no_bytes.py). They decide
-# nothing else: what a preference is about comes from its typed fields and its first clause (`topic_of`).
-_LIKE_LEAD = re.compile(r"^(?:最近|也|很|超|特别|特別|非常|挺|还|還|不太|不怎么|不怎麼)*(?:迷上了?|喜欢|喜歡|爱看|愛看|爱吃|愛吃|爱|愛"
-                        r"|讨厌|討厭|不喜欢|不喜歡|不爱|不愛|不想看|不看|不吃|怕|受不了|烦|煩|看腻了?|看膩了?"
-                        r"|想多?看(?:一?[点點些])?"
-                        r"|(?:别|別|不要|不想)再?(?:给我|給我)?(?:推荐?|推薦|推|看|要)了?)(?:看|吃|听|聽|玩|读|讀)?"
-                        r"|^(?:really |also )?(?:likes?|loves?|enjoys?|is into|hates?|dislikes?|can'?t stand"
-                        r"|(?:don'?t|do not) (?:like|want|enjoy)"
-                        r"|wants? (?:to (?:see|read|watch) )?more(?: of| about)?)\s+",
-                        re.IGNORECASE)
 
 
 def _without_days(text: str, *days: str) -> str:
@@ -221,14 +203,8 @@ def _words(text: str) -> set[str]:
 
 
 def _units(text: str) -> set[str]:
-    """What grounding compares first: CJK characters that carry content, and words."""
-    text = str(text or "").lower()
-    return {c for c in _CJK.findall(text) if c not in _STOP_CHARS} | _words(text)
-
-
-def _pair_units(text: str) -> set[str]:
-    """What grounding compares besides: the pairs of CJK characters in a row, a lone one whole (Lucene's
-    CJKBigramFilter, as textproc._focus_tokens takes them), and words."""
+    """What grounding compares: the pairs of CJK characters in a row, a lone one whole (Lucene's CJKBigramFilter, as
+    textproc._focus_tokens takes them), and words. No character is left out as common."""
     text = str(text or "").lower()
     pairs = set()
     for run in _CJK_RUN.findall(text):
@@ -246,9 +222,10 @@ def _same_stem(a: str, b: str) -> bool:
 
 
 def grounded(text: str, sources: str) -> bool:
-    """Is `text` made of the words in `sources`: GROUND_SHARE of its content characters and words, and of its pairs of
-    CJK characters and words, a word also in another form of it, and for CJK at least one pair of characters in a
-    row. Both shares: the pairs alone pass a "not" put into a line of common characters."""
+    """Is `text` made of the words in `sources`: GROUND_SHARE of its pairs of CJK characters and its words, a word
+    also in another form of it, and for CJK at least one pair of characters in a row and never NEW_RUN new ones in a
+    row. A "not" put into a short line can reach the share; what the line means is the model's to keep (memtool, the
+    fold)."""
     units = _units(text)
     if not units:
         return False
@@ -258,17 +235,23 @@ def grounded(text: str, sources: str) -> bool:
     def found(u: str) -> bool:
         return u in hay or (len(u) >= 5 and not u.isdigit() and not _CJK.match(u)
                             and any(_same_stem(u, w) for w in words))
-    for each in (units, _pair_units(text)):
-        if sum(1 for u in each if found(u)) / len(each) < GROUND_SHARE:
-            return False
+    if sum(1 for u in units if found(u)) / len(units) < GROUND_SHARE:
+        return False
     run = [c for c in str(text).lower() if _CJK.match(c)]
     pairs = {a + b for a, b in pairwise(run)}
-    return not pairs or any(p in hay for p in pairs)
+    if pairs and not any(p in hay for p in pairs):
+        return False
+    # A clause added to their line (a salary after "I work in Beijing"): NEW_RUN pairs in a row none of which they
+    # wrote, read on across punctuation. [own choice]
+    new = "".join("n" if r[i:i + 2] not in hay else "." for r in _CJK_RUN.findall(str(text).lower())
+                  for i in range(len(r) - 1))
+    return "n" * NEW_RUN not in new
 
 
 _ELLIPSIS = re.compile(r"\.{3,}|…+")
-# Where the first clause of a preference ends, and what is stripped round it.
-_TOPIC_END = re.compile(r"[，,；;。（(]")
+# Where the first clause of a preference ends, and what is stripped round it: as _CLAUSE parts clauses, a colon not
+# in a time or an address ("6:30", "https://"), and a dash between spaces or a Chinese one (——). [own choice]
+_TOPIC_END = re.compile(r"[，,、；;：。（(]|:(?![\d/])|\s[-–—]\s|——")
 _TOPIC_STRIP = " ，,。."
 # What parts a fact's words into clauses: a preference with one clause names the thing and no more.
 _CLAUSE = re.compile(r"[，,、；;:：]")
@@ -281,7 +264,7 @@ def _plain(text: str) -> str:
 
 def holds(line: str, quote: str) -> bool:
     """`quote` is in `line` word for word, case, punctuation and spacing aside; a "..." in it may leave words out
-    between its pieces, which come in order. A quote with no content word holds nothing."""
+    between its pieces, which come in order. A quote with no word holds nothing."""
     pieces = [p for p in map(_plain, _ELLIPSIS.split(str(quote or ""))) if p]
     if not pieces or not _units(" ".join(pieces)):
         return False
@@ -348,8 +331,8 @@ _PIECE = re.compile(rf"[，,、；;:：。\n]+|(?<={_CJK.pattern})\s+|\s+(?={_CJ
 
 def repeats(text: str, own: str, ok: Callable[[str], bool]) -> bool:
     """Whether every piece of `text` is in `own` word for word (`holds`) or passes `ok`: a fact made of the
-    character's own reply repeats it, where GROUND_SHARE would let two words in five be new. A piece with no content
-    word says nothing to check."""
+    character's own reply repeats it, where GROUND_SHARE would let two words in five be new. A piece with no word
+    says nothing to check."""
     pieces = [p for p in _PIECE.split(text) if _units(p)]
     return bool(pieces) and all(holds(own, p) or ok(p) for p in pieces)
 
@@ -1144,21 +1127,11 @@ def apply_turn(store: Person, reply: str, at: float, tz: tzinfo | None) -> list[
 
 
 def topic_of(text: str) -> str:
-    """A like's or a dislike's thing: its first clause, as the fold writes a preference, the thing first
-    ("badminton, two hours every weekend" is badminton)."""
+    """A like's or a dislike's thing: its first clause, as the fold and the memory tool write a preference, the thing
+    first ("badminton, two hours every weekend" is badminton). No verb is read off: which words are the thing is the
+    model's."""
     text = str(text or "").strip()
     return _TOPIC_END.split(text.strip(_TOPIC_STRIP))[0].strip() or text
-
-
-def said_thing(text: str) -> str:
-    """The thing a like or a dislike names when it is written verb first ("can't stand cilantro" is cilantro), for a
-    forget's tokens alone, beside `topic_of`: read as it was before the typed fields (`_LIKE_LEAD`), without the
-    first person or the verb that opens it and the filler that ends it."""
-    bare = re.sub(r"^(?:我(?![们們])|i\s+(?=\w))", "", str(text or "").strip(), flags=re.IGNORECASE)
-    thing = _TOPIC_END.split(_LIKE_LEAD.sub("", bare).strip(_TOPIC_STRIP))[0]
-    thing = re.sub(r"(?<=[^\x00-\x7f])(?:的?(?:内容|內容|东西|東西)|了|啦)$|\s+(?:content|stuff|things)$", "", thing,
-                   flags=re.IGNORECASE)
-    return thing.strip() or str(text or "")
 
 
 def typed_fields(kind: str, op: dict) -> dict:

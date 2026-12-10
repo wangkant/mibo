@@ -16,12 +16,13 @@ Tiers, from the reading (acts.tier):
   temporary folder is its own, in one of the app's labelled low, and is removed after it.
 - "scratch": a command that stays inside the chat's scratch folder (scratch.py) runs as one that only reads does,
   at low integrity, but its scratch folder is labelled low as well: there, and in its own temporary folder, it may
-  write, and nowhere else. It carries OFFLINE_SID always, as Codex's workspace-write sandbox runs offline (Agent
-  approvals and security: "Defaults include no network access and write permissions limited to the active
-  workspace"), and its environment points every proxy at a closed port (scratch.offline).
+  write, and nowhere else. It carries OFFLINE_SID and KEYS_SID always, as Codex's workspace-write sandbox runs
+  offline (Agent approvals and security: "Defaults include no network access and write permissions limited to the
+  active workspace"), and its environment points every proxy at a closed port (scratch.offline).
 - "change": the integrity level of the person's own programs; its tree is ended with its job when the command ends.
 - "program": as "change", but what it opens outlives the command, and the clipboard and other windows stay usable
-  to it, since a program opened for the person is theirs to use; it carries neither GUARD_SID nor OFFLINE_SID.
+  to it, since a program opened for the person is theirs to use; it carries none of GUARD_SID, OFFLINE_SID and
+  KEYS_SID.
 
 Every tier but "program" also runs on a desktop of the app's own (`desktop`), which nothing makes the input desktop,
 "the one that is currently visible to the user and that receives user input", and "Window messages can be sent only
@@ -30,12 +31,12 @@ lookups find none of the person's windows, what it shows is never seen, and its 
 legacy Windows sandboxes do the same (learn.chatgpt.com/docs/windows/windows-sandbox: "By default, both legacy
 sandbox modes also use a private desktop for stronger UI isolation"). A program opened for the person stays on theirs.
 
-A local connector program (an MCP server the person added, mcp_client.py) is started as a change not read as using
-the network, so on the app's desktop, and lives until its connection ends: MCP security best practices ask a client
-to "Execute MCP server commands in a sandboxed environment with minimal default privileges". Its token also carries
-SERVER_SID, which only the home's folders lent to such programs allow (`lend`). It carries OFFLINE_SID so that
-network tools' sign-ins stay closed to it; the network itself stays open to it unless the optional hardening is on,
-which blocks every token that carries that SID. [own choice]
+A local connector program (an MCP server the person added, mcp_client.py) is started as a change, on the app's
+desktop, and lives until its connection ends: MCP security best practices ask a client to "Execute MCP server
+commands in a sandboxed environment with minimal default privileges". Its token also carries SERVER_SID, which only
+the home's folders lent to such programs allow (`lend`), and KEYS_SID, so that network tools' sign-ins stay closed to
+it; never OFFLINE_SID, so that the network stays open to it with the optional hardening on as well, as servers that
+fetch, search or download their own packages need. [own choice]
 
 What WMI starts for a command outside its job keeps the command's token and is ended (`strays`). Not held here, as
 measured on Windows 11 without administrator rights: the network (a job's rate control only slows it; the optional
@@ -68,10 +69,12 @@ DWORD, WORD, UINT, BOOL, LPWSTR = ctypes.c_uint32, ctypes.c_uint16, ctypes.c_uin
 COMMANDS_SID = "S-1-9-1-2405443489-874036122-4286035555-1823921565"
 # Of the same authority, carried by fewer tokens (`sids`): GUARD_SID by every command that is not a program's run,
 # which the guards on secrets and on places that make code run later deny (guards.py); OFFLINE_SID by a command not
-# read as using the network, which the guards on network tools' credentials deny and, with the optional hardening,
-# a filter of Windows' own network stack blocks (netguard.py).
+# read as using the network, which, with the optional hardening, a filter of Windows' own network stack blocks
+# (netguard.py); KEYS_SID by such a command and by a local connector program, which the guards on network tools'
+# credentials deny (guards.py).
 GUARD_SID = "S-1-9-1-929109962-2780505523-494882048-4200935409"
 OFFLINE_SID = "S-1-9-1-2648098937-1802418873-3666617143-1379462614"
+KEYS_SID = "S-1-9-1-2945071550-3376611351-1921828703-5346698"
 # Carried by a local connector program's token alone, so that a folder of the home lent to such programs (`lend`)
 # opens to them and to no command.
 SERVER_SID = "S-1-9-1-1076829004-630812972-2398142374-3289338460"
@@ -293,12 +296,14 @@ def _token_info(token, cls: int) -> ctypes.Array:
 def sids(tier: str, online: bool, server: bool = False) -> list[str]:
     """The app's SIDs a command's token carries: COMMANDS_SID always (the app's own places); GUARD_SID unless it runs
     a program (secrets and the places that make code run later; a program opened or installed for the person may need
-    its browser profile, its credentials or a startup entry); OFFLINE_SID when it is neither a program's run nor read
-    as using the network (network tools' credentials, and the network itself with the hardening on), and always in
-    the scratch tier; SERVER_SID for a local connector program (`server`), besides its tier's."""
+    its browser profile, its credentials or a startup entry); OFFLINE_SID (the network, with the hardening on) and
+    KEYS_SID (network tools' credentials) when it is neither a program's run nor read as using the network, and always
+    in the scratch tier. A local connector program (`server`) is online whatever `online` says, and carries KEYS_SID
+    and SERVER_SID besides."""
     if tier == "program":
         return [COMMANDS_SID]
-    return ([COMMANDS_SID, GUARD_SID] + ([] if online and tier != "scratch" else [OFFLINE_SID])
+    offline = tier == "scratch" or not (online or server)
+    return ([COMMANDS_SID, GUARD_SID] + ([OFFLINE_SID] if offline else []) + ([KEYS_SID] if offline or server else [])
             + ([SERVER_SID] if server else []))
 
 

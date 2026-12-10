@@ -15,9 +15,10 @@ nothing at all. What a page says in words alone is not read by code: a page
 reader.js marks `suspect` (no wall in its structure, too little on it to
 tell) goes to the page judge (pagejudge.py) when the caller gives `judge`,
 the person's model; a read without one calls no model: a background read
-of a list or a home takes such a page as "empty" (not content, retried
-soon), other reads keep what the structure showed. Nothing gets around a wall: a
-check is never waited on or clicked, a layer never closed.
+takes such a page as "empty" (not content, retried soon) unless it is an
+item page whose own markup makes it one, other reads keep what the
+structure showed. Nothing gets around a wall: a check is never waited on or
+clicked, a layer never closed.
 """
 from __future__ import annotations
 
@@ -228,7 +229,8 @@ async def read(tab: Tab, url: str, *, screens: int = 0, here: bool = False, runt
     first (an address known dead, a wall in its back-off, and for a `background` read robots.txt, keep the
     page from loading) and told what the page showed. With `judge` (the person's model, as pagejudge.judge
     takes it), a page in `doubt` is judged, and the sign-in or check it is judged to be is the page's wall; with
-    none, a `background` read of a list or a home takes such a page as "empty"."""
+    none, a `background` read takes such a page as "empty" with SUSPECT for evidence, but for an `item` page whose
+    markup makes it one (reader.js's kind)."""
     from . import sites
     if runtime is not None and not here:
         held = sites.held(runtime, url, mode)
@@ -242,9 +244,11 @@ async def read(tab: Tab, url: str, *, screens: int = 0, here: bool = False, runt
     wall = await judged(seen, judge) if seen else ""
     if wall:
         page.wall, page.evidence = wall, JUDGED
-    elif judge is None and background and not item and not page.wall and doubt(page):
-        # No model to tell a check said in words from a short page: not content, and retried soon. An item page's
-        # own facts (a player, a byline) are its caller's to weigh: a short video page is no check.
+    elif judge is None and background and page.wall in ("", "empty") and doubt(page) and not (
+            item and page.kind == "item"):
+        # No model to tell a check said in words from a short page: not content, and retried soon. An item page
+        # that names itself one by its markup (a schema.org or Open Graph type, a big player) is content: a short
+        # video page is no check.
         page.wall, page.evidence = "empty", SUSPECT
     if runtime is not None:
         sites.saw(runtime, page, mode, asked=url)

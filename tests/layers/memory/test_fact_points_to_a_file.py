@@ -133,11 +133,12 @@ async def test_the_characters_own_reply_they_ask_to_keep_is_kept_when_the_fact_r
     _asked_for_a_format(agent2, REPORT)
     told = await _add(agent2, _turn("记住这个", seq=3), "周报格式：本周完成、下周计划、风险", quote="记住这个")  # copy: voice
     assert told.startswith("(kept: [")
-    # A piece the reply does not hold is not kept beside the ones it does.
+    # A piece the reply does not hold is not kept beside the ones it does: a clause neither holds (person.NEW_RUN new
+    # pairs in a row) is no retelling of the reply either.
     agent3 = _character(tmp_path / "three")
     _asked_for_a_format(agent3, REPORT)
     assert await _add(agent3, _turn(WISH, seq=3), "周报格式：本周完成、下周计划、风险、每月发老板") == (  # copy: voice
-        f"(not kept: {memtool.REFUSED['yours']})")
+        f"(not kept: {memtool.REFUSED['unsaid']})")
     # Retold in other words of the same reply: sent back to repeat it.
     assert await _add(agent3, _turn(WISH, seq=3), "周报按这个格式写：本周完成上线，下周改版计划") == (  # copy: voice
         f"(not kept: {memtool.REFUSED['yours']})")

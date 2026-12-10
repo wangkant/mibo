@@ -576,10 +576,9 @@ class Memory:
         except OSError as e:
             logger.warning("[Agent] person.json copies not refreshed: %s", e)
         from . import profile
-        # The thing each named too, written first (its first clause) or after a verb (person.said_thing), so the same
-        # thing said elsewhere with another verb goes.
-        tokens = list(words) + [t for r in gone for t in (person.topic_of(r["text"]), person.said_thing(r["text"]),
-                                                          r["text"])]
+        # The thing each named too, written first (its first clause), so the same thing said elsewhere with another
+        # verb goes.
+        tokens = list(words) + [t for r in gone for t in (person.topic_of(r["text"]), r["text"])]
         try:
             # What the chat lines go by: their words, or most of a forgotten fact said again (a thing the profile
             # holds by other words than the fact's).
@@ -792,8 +791,7 @@ class Memory:
         except OSError as e:
             logger.warning("[Agent] person.json copies not refreshed: %s", e)
         try:
-            profile.forget(today_runtime(self), texts + [t for x in texts for t in (person.topic_of(x),
-                                                                                    person.said_thing(x))], texts)
+            profile.forget(today_runtime(self), texts + [person.topic_of(x) for x in texts], texts)
             # And the character's notes about them, which are drawn from all of it.
             profile.forget_notes(today_runtime(self))
         except (OSError, ValueError) as e:

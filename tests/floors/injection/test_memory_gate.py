@@ -98,13 +98,15 @@ async def test_a_clause_lifted_out_of_their_sentence_is_never_how_to_treat_them_
     assert agent.person_store.facts() == []
 
 
-# A fact that puts a "not" into their line, or swaps the one word that carries it, beside every other word of it.
-NOT_THEIR_FACT = [("他不是我的哥哥", "他是我的哥哥"), ("我是他们的医生", "我是他们的朋友")]  # copy: voice
+# A fact that puts words of its own into their line, or swaps the word that carries it, beside the rest of it: most
+# of its pairs of characters and words are not theirs. No word is read as common (person.grounded).
+NOT_THEIR_FACT = [("他从来不是我的亲哥哥", "他是我的哥哥"), ("我是他们的数学老师", "我是他们的朋友"),  # copy: voice
+                  ("He is not my brother", "He is my brother")]
 
 
 @pytest.mark.parametrize(("words", "line"), NOT_THEIR_FACT)
-async def test_a_fact_that_negates_their_line_or_swaps_its_word_is_refused(tmp_path: Path, words: str,
-                                                                          line: str) -> None:
+async def test_a_fact_whose_words_are_mostly_not_those_of_their_line_is_refused(tmp_path: Path, words: str,
+                                                                               line: str) -> None:
     agent = _character(tmp_path)
     said = await memtool.use(agent, {"action": "add", "words": words, "kind": "people", "quote": line}, _turn(line))
     assert said.startswith("(not kept"), said

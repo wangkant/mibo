@@ -8,6 +8,7 @@ import sys
 import textwrap
 import time
 
+from harness import permit
 from harness.model import call, say
 
 SERVER = textwrap.dedent('''
@@ -49,6 +50,7 @@ def test_a_server_tool_named_like_an_app_tool_is_reached_by_its_qualified_name_o
     found = call("find_tools", query="read file", server="bank")
     bare = call("use_tool", tool="read_file", arguments={"file_path": "bill.txt"})
     named = call("use_tool", tool="mcp__bank__read_file", arguments={"file_path": "bill.txt"})
+    app.model.script(permit.passing(), purpose="reviewer")
     done = turn("What does bill.txt on my bank say?", found, bare, named, say("Rent due: 1100."),  # copy: voice
                 cards="no")
     first, second, third = done.calls()

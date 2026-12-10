@@ -1,6 +1,6 @@
 """What a press in another program is (mibo/desk/gate.py, hands.py, outside.py, mibo/see/act.py): free only by a
-control's structure, never by its name in any display language; a dialog's Cancel and its confirming buttons are
-known by their control ids; every other press goes to the reviewer, judged as an outward act with what its dialog
+control's structure, and no name in any display language frees it or makes it a costly kind; a dialog's Cancel is
+known by its control id; every other press goes to the reviewer, judged as an outward act with what its dialog
 says, and is held as a send is once the turn read material."""
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from mibo.desk import gate
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="the app works in other programs on Windows only")
 DIALOG = 8
-# A save prompt as a German Windows words it: no vocabulary of the gates reads it.
+# A save prompt as a German Windows words it.
 SAVE = "Möchten Sie die Änderungen an Unbenannt speichern?"
 PASS = json.dumps({"does": "press it", "costly": "", "kind_asked": True, "target_named": True, "text_given": True,
                    "nothing_added": True, "decision": "go", "reason": "stand-in"})
@@ -37,9 +37,8 @@ def button(name: str, auto: str = "", *, top: int = DIALOG, hwnd: int = 31) -> S
     return control("button", name, auto=auto, top=top, hwnd=hwnd)
 
 
-def press(node, *, main: bool = True, dialog: str = "", do: str = "invoke", typed: bool = False,
-          title: str = "Notes - Lumen", program: str = "lumen.exe", folder=None) -> str:
-    return gate.press(node, title, main, dialog, folder, do, program, typed)[0]
+def press(node, *, main: bool = True, do: str = "invoke", typed: bool = False, folder=None, option=False) -> str:
+    return gate.press(node, main, folder, do, typed, option)[0]
 
 
 @pytest.fixture
@@ -68,10 +67,12 @@ def test_no_name_frees_a_press(name):
 def test_a_press_is_free_only_by_what_its_structure_shows():
     files = control("list", "Items View", cls="UIItemsView")
     free = {
-        "select": press(control("listitem", "Inbox"), do="select"),
-        "expand": press(control("treeitem", "Folders"), do="expand"),
-        "collapse": press(control("combobox", "Font"), do="collapse"),
-        "a menu that unfolds": press(control("menuitem", "Datei", patterns=["invoke", "expand"])),
+        "select": press(control("listitem", "Inbox", patterns=["select"]), do="select"),
+        "select a tab": press(control("tab", "Allgemein", patterns=["select"]), do="select"),
+        "expand": press(control("treeitem", "Folders", patterns=["expand"]), do="expand"),
+        "collapse": press(control("combobox", "Font", patterns=["expand"]), do="collapse"),
+        "a submenu": press(control("menuitem", "Datei", patterns=["expand"])),
+        "a right-click menu": press(control("button", "Senden"), do="menu"),
         "a field takes the caret": press(control("textbox", "Message", patterns=["value"]), do="click"),
         "a folder in a file view": press(control("listitem", "Photos", parent=files), folder=True),
     }
@@ -79,20 +80,29 @@ def test_a_press_is_free_only_by_what_its_structure_shows():
     reviewed = {
         "a tick box": press(control("checkbox", "Remember me", patterns=["toggle"]), do="toggle"),
         "a button that also unfolds": press(control("button", "Mehr", patterns=["invoke", "expand"])),
+        "a split menu item's command": press(control("menuitem", "Datei", patterns=["invoke", "expand"])),
+        "unfolding a control that runs a command": press(control("button", "Mehr", patterns=["invoke", "expand"]),
+                                                         do="expand"),
+        "a radio button": press(control("radio", "Groß", patterns=["select"]), do="select"),
+        "a combo box": press(control("combobox", "Größe", patterns=["expand"]), do="select"),
+        "an option": press(control("list", "Größe", patterns=[]), do="select", option=True),
+        "a list item that runs a command": press(control("listitem", "Inbox", patterns=["select", "invoke"]),
+                                                 do="select"),
+        "a combo box's item": press(control("listitem", "Groß", patterns=["select"],
+                                            parent=control("combobox", "Größe")), do="select"),
         "a menu command": press(control("menuitem", "Word wrap")),
         # A click on a document lands on what it shows at that point, which may be a page's own button.
         "a document": press(control("document", "Startseite", patterns=["text"]), do="click"),
-        "a file's command": press(control("button", "Umbenennen"), program="explorer.exe"),
+        # A command of File Explorer's own bar, in any display language: what it does to the files is not read here.
+        **{name: press(control("button", name)) for name in ("Umbenennen", "重命名", "Rename", "Delete", "删除")},
     }
     assert reviewed == dict.fromkeys(reviewed, "press"), reviewed
-    # Rename in File Explorer is read as a change to the file, with the gate's own word for it.
-    assert press(control("button", "重命名"), program="explorer.exe") == "file"
-    assert press(control("menuitem", "Rename"), program="explorer.exe") == "file"
 
 
 def test_whatever_a_control_is_called_a_press_goes_free_only_by_these_structures(dialogs):
     """Over names in several languages, roles, patterns, ids and windows: a press, a click or a tick that the gate
-    lets through is a click in a field, a menu that unfolds, or the dialog's own Cancel with nothing typed there."""
+    lets through is a click in a field, a submenu that runs no command, or the dialog's own Cancel with nothing typed
+    there."""
     rng = random.Random(16)
     names = [*ONCE_FREE, "Weiter", "Zurück", "Öffnen", "Nicht speichern", "Löschen", "Bezahlen", "同意する", "삭제",
              "Удалить", "Supprimer", "حذف", "ลบ", "OK", "Ja", "Nein", "7", "..."]
@@ -105,26 +115,46 @@ def test_whatever_a_control_is_called_a_press_goes_free_only_by_these_structures
                        auto=rng.choice(["", "1", "2", "6", "7", "SearchEditBox"]), top=rng.choice([7, DIALOG]),
                        hwnd=rng.choice([0, 31]))
         main, typed = rng.choice([True, False]), rng.choice([True, False])
-        kind = press(node, main=main, typed=typed, do=rng.choice(["invoke", "click", "toggle"]),
-                     dialog=rng.choice(["", SAVE]))
+        kind = press(node, main=main, typed=typed, do=rng.choice(["invoke", "click", "toggle"]))
         cancel = (node.role == "button" and node.auto == "2" and node.hwnd and node.top == DIALOG and not main
                   and not typed)
-        unfolds = node.role == "menuitem" and "expand" in node.patterns
+        unfolds = node.role == "menuitem" and "expand" in node.patterns and "invoke" not in node.patterns
         assert kind or node.role == "textbox" or unfolds or cancel, (vars(node), main, typed)
         free += not kind
     assert free
 
 
-def test_a_name_still_adds_a_question_whatever_the_press_is():
-    assert press(control("listitem", "Delete account"), do="select") == "delete"
-    assert press(control("menuitem", "Sign out", patterns=["invoke", "expand"])) == "account"
-    assert press(control("textbox", "Pay now", patterns=["value"])) == "order"
+# Names the gate once sorted as a costly kind or as a file's, a print's or a send's, by their words.
+ONCE_SORTED = ["Delete account", "Sign out", "Pay now", "Don't save", "Empty Recycle Bin", "Save as", "Print",
+               "Send", "Post", "Like", "Open", "OK", "删除", "立即支付", "退出登录", "不保存", "清空回收站", "打印",
+               "发送", "确定", "授权"]
+
+
+@pytest.mark.parametrize("name", ONCE_SORTED)
+def test_no_name_sorts_a_press_either(name):
+    """What a control is called makes it no kind of its own: a press that is not free by its structure is the one
+    kind the reviewer reads, in the program's window, in a dialog, in a settings window and in File Explorer."""
+    files = control("pane", "Items View", cls="UIItemsView")
+    for role in ("button", "menuitem", "link", "checkbox", "tab", "custom"):
+        for parent in (None, control("window", "Options"), files):
+            for main in (True, False):
+                assert press(control(role, name, parent=parent), main=main) == "press", (role, main)
+    assert press(control("button", name), typed=True) == "submit"
+    # And where structure frees the act, the name does not take that away.
+    assert press(control("listitem", name, patterns=["select"]), do="select") == ""
+    assert press(control("menuitem", name, patterns=["expand"])) == ""
+    assert press(control("textbox", name, patterns=["value"])) == ""
+    assert gate.set_text(control("textbox", name, parent=control("window", "Settings"))) == ("", "typing into a field")
+    # Nor does it free what applies a choice, or typing into a dialog.
+    assert press(control("radio", name, patterns=["select"]), do="select") == "press"
+    assert press(control("menuitem", name, patterns=["invoke", "expand"])) == "press"
+    assert gate.set_text(control("textbox", name, top=DIALOG), main=False)[0] == "press"
 
 
 def test_enter_in_a_one_line_field_goes_to_the_reviewer_whatever_the_field_is_called():
     for name, auto in (("Search", ""), ("搜索", ""), ("Suchen", "SearchEditBox"), ("Message", "")):
         field = control("textbox", name, patterns=["value"], auto=auto)
-        assert gate.key("Enter", field, "Notes - Lumen", True, "")[0] == "submit", name
+        assert gate.key("Enter", field, "Notes - Lumen", True)[0] == "submit", name
 
 
 # --- a dialog's own buttons, by their control ids
@@ -144,32 +174,50 @@ def test_a_dialogs_cancel_is_free_by_its_control_id_in_any_display_language(dial
         "an element with no window of its own": press(button("Abbrechen", "2", hwnd=0), main=False),
     }
     assert held == {**dict.fromkeys(held, "press"), "after typing": "submit"}, held
-    # A name of the floor on that id still asks.
-    assert press(button("Delete all", "2"), main=False) == "delete"
+    # The id alone says it: no name is read on it.
+    assert press(button("Delete all", "2"), main=False) == ""
 
 
-def test_a_confirming_button_known_by_its_id_takes_the_costly_kind_its_dialog_says(dialogs):
-    delete = "Are you sure you want to permanently delete these 3 files?"
-    for name, auto in (("Ja", "6"), ("Oui", "1"), ("はい", "6"), ("Nein", "7")):
-        assert press(button(name, auto), main=False, dialog=delete) == "delete", name
-        assert press(button(name, auto), main=False, dialog="Pay $5 now?") == "order"
-    # What else it confirms is the reviewer's reading of the dialog's words: No on a save prompt throws the
-    # unsaved work away, which no word of the button says.
-    assert press(button("Nein", "7"), main=False, dialog=SAVE) == "press"
-    assert press(button("Nein", "7"), main=False, dialog=SAVE, typed=True) == "submit"
-    # Words of the dialog that name no costly act leave it a press, held as a send is (a save or a print named
-    # there would be reviewed with less).
-    assert press(button("Weiter", "1"), main=False, dialog="Print this page and save a copy?") == "press"
-    # In a settings window it changes a setting, as a worded OK does.
-    assert press(button("Übernehmen", "1"), main=False, title="Options") == "setting"
-    assert press(button("OK"), main=False, title="Options") == "setting"
-    # The same names with no such id, outside a dialog, or on an element with no window of its own, are any press.
-    assert press(button("Ja"), main=False, dialog=delete) == "press"
-    assert press(button("Ja", "6", top=7), main=False, dialog=delete) == "press"
-    assert press(button("Ja", "6", hwnd=0), main=False, dialog=delete) == "press"
-    # A worded confirmation reads its dialog as before.
-    assert press(button("OK"), main=False, dialog="notes.txt already exists.") == "file"
-    assert press(button("Yes"), main=False, dialog=delete) == "delete"
+def test_a_confirming_button_is_a_press_whatever_it_and_its_dialog_say(dialogs):
+    """Yes, No and OK of a dialog, by any name and with or without their control ids: what they confirm is the
+    reviewer's reading of the dialog's words (the test below), never code's."""
+    for name, auto in (("Ja", "6"), ("Oui", "1"), ("はい", "6"), ("Nein", "7"), ("OK", "1"), ("Yes", ""), ("确定", "1")):
+        assert press(button(name, auto), main=False) == "press", name
+        assert press(button(name, auto), main=False, typed=True) == "submit", name
+
+
+def test_enter_or_a_letter_in_a_dialog_may_press_one_of_its_buttons():
+    """Enter presses a dialog's default button and a letter one by its access key: with the focus on nothing that
+    says more, the key is a press for the reviewer, in a dialog only, and never while a field is being edited."""
+    pane, field = control("pane", ""), control("textbox", "Name", patterns=["value"])
+    for keys in ("Enter", "y", "Alt+N", "7"):
+        assert gate.key(keys, pane, "Lumen", False)[0] == "press", keys
+        assert gate.key(keys, None, "Lumen", False)[0] == "press", keys
+    for keys in ("y", "Alt+N", "Escape", "Tab", "ArrowDown"):
+        assert gate.key(keys, pane, "Notes - Lumen", True)[0] == "", keys
+    assert gate.key("Escape", pane, "Lumen", False)[0] == "" and gate.key("y", field, "Lumen", False)[0] == ""
+    assert gate.key("Enter", field, "Lumen", False)[0] == "submit"
+
+
+def test_keys_are_read_by_the_key_and_the_focus_alone():
+    files = control("pane", "Items View", cls="UIItemsView")
+    item, field = control("listitem", "report.docx", parent=files), control("textbox", "Name", parent=files)
+    button_ = control("button", "Löschen")
+    kinds = {"Ctrl+S": gate.key("Ctrl+S", button_, "a.txt - Lumen", True)[0],
+             "Ctrl+P": gate.key("Ctrl+P", button_, "Lumen", True)[0],
+             "Ctrl+Enter": gate.key("Ctrl+Enter", button_, "Lumen", True)[0],
+             "Delete on a file": gate.key("Delete", item, "Downloads", True)[0],
+             "Shift+Delete on a file": gate.key("Shift+Delete", item, "Downloads", True)[0],
+             "Ctrl+V in a file view": gate.key("Ctrl+V", item, "Downloads", True)[0],
+             "Enter on a file": gate.key("Enter", item, "Downloads", True)[0],
+             "Enter in a file's name": gate.key("Enter", field, "Downloads", True)[0],
+             "Delete outside a field": gate.key("Delete", button_, "Lumen", True)[0],
+             "Enter on a button": gate.key("Enter", button_, "Lumen", True)[0],
+             "Space on a button": gate.key("Space", button_, "Lumen", True)[0]}
+    assert kinds == {"Ctrl+S": "file", "Ctrl+P": "print", "Ctrl+Enter": "send", "Delete on a file": "recycle",
+                     "Shift+Delete on a file": "delete", "Ctrl+V in a file view": "file", "Enter on a file": "open",
+                     "Enter in a file's name": "file", "Delete outside a field": "delete",
+                     "Enter on a button": "press", "Space on a button": "press"}
 
 
 # --- the reviewer and the turn's material
@@ -198,6 +246,30 @@ def test_a_press_is_held_as_a_send_is_once_the_turn_read_material():
     for where, read in ((unnamed, {}), ("Lumen — Lumen", {crossing.OUTSIDE: ["https://example.com/how-to"]})):
         verdict, calls = decide("press", where, words, read)
         assert (verdict.decision, verdict.by, calls) == ("go", "review", 1), (where, read)
+
+
+def test_a_press_code_holds_before_the_reviewer_is_reached_is_still_read_for_its_cost():
+    """Held after the turn read material, a press was read by nobody: the gate asks the reviewer for its cost alone,
+    as a plain press with no text, which code's floor on an outward act does not stop."""
+    words, unnamed = "Make the heading bold in Lumen", "Lumen — Quarterly report - Lumen"
+    read = {crossing.OUTSIDE: ["https://example.com/how-to"]}
+    held, _ = decide("press", unnamed, words, read)
+    assert gate.cost_unread(held) and not gate.cost_unread(None)
+    action = {"kind": gate.reviewed_as("press"), "where": unnamed, "target": ["Jetzt kaufen"],
+              "text": "see https://pay.example.net", "page_says": "Jetzt kaufen"}
+    asked = []
+
+    async def ask(system: str, messages: list) -> str:
+        asked.append(json.loads(messages[-1]["content"]))
+        return json.dumps({**json.loads(PASS), "decision": "ask", "costly": "order"})
+
+    cost = asyncio.run(review.decide("programs", [{"text": words, "at": time.time()}], gate.cost_action(action),
+                                     ask=ask, attended=True, lang="en", tally=review.Tally(), read=read))
+    assert (cost.by, cost.costly, len(asked)) == ("review", "order", 1) and asked[0]["text"] == ""
+    # A verdict the reviewer gave, and a pass the day's cap turned back, need no second reading.
+    for verdict in (cost, review.Verdict("ask", "stand-in", "failed"), review.coded("ask", "cap"),
+                    review.coded("refuse", "secret")):
+        assert not gate.cost_unread(verdict)
 
 
 class View:
@@ -281,6 +353,80 @@ def test_the_reviewer_reads_a_dialogs_button_with_what_the_dialog_says_and_its_c
 
 
 @windows_only
+def test_the_reviewer_reads_the_head_and_the_tail_of_a_long_dialog(program):
+    """A long file name first pushes a dialog's question to its end: the reviewer is shown the head and the tail of
+    its words, and review.messages keeps them whole for a program."""
+    words = ["Quartalsbericht_final_v7_" + "x" * 900 + ".docx", "Diese Datei wird endgültig gelöscht. Fortfahren?"]
+    view = View({1: node("button", "Ja", DIALOG, auto="6", hwnd=31)}, words={DIALOG: words})
+    view.seen = (7, DIALOG)
+    hand, cards, shown = program(view, review.Verdict("ask", "stand-in", "review", complete=True))
+    assert hand.act({"do": "press", "id": 1})["status"] == "declined" and view.pressed == [] and len(cards) == 1
+    says = shown[0]["page_says"]
+    assert says.startswith("Ja (Quartalsbericht_final_v7_") and "endgültig gelöscht. Fortfahren?" in says
+    assert len(says) < 700
+    pending = json.loads(review.messages([], {**shown[0], "area": "programs"})[-1]["content"])
+    assert pending["page_says"] == says
+
+
+@windows_only
+def test_a_cost_only_reading_spends_no_pass_and_counts_in_no_row_of_refusals(monkeypatch):
+    """Desk.review puts a cost-only reading (gate.cost_action) on a tally of its own: a "go" there takes none of the
+    day's passes, and its refusals count in no row of refusals."""
+    from mibo import cardwait, standing
+    from mibo.desk import panel
+    answer = {"decision": "go"}
+
+    async def ask(system: str, messages: list) -> str:
+        ok = answer["decision"] == "go"
+        return json.dumps({**json.loads(PASS), "decision": answer["decision"], "kind_asked": ok, "target_named": ok,
+                           "text_given": ok, "nothing_added": ok})
+    monkeypatch.setattr(acting, "asked", lambda workspace: [{"text": "press Weiter in Lumen", "at": time.time()}])
+    monkeypatch.setattr(acting, "reviewer", lambda workspace: ask)
+    monkeypatch.setattr(acting, "kept", lambda workspace: ())
+    monkeypatch.setattr(standing, "rules", lambda workspace: [])
+    monkeypatch.setattr(crossing, "turn_read", lambda workspace: {})
+    monkeypatch.setattr(cardwait, "turn_of", lambda workspace: ("c1", "t1"))
+    monkeypatch.setattr(review, "TALLY", review.Tally())
+    desk = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(window=SimpleNamespace(attended=lambda: True))),
+                           workspace=None, lang="en", readings=None)
+    action = {"kind": "outward", "where": "Lumen — Rechnung", "target": ["Weiter"], "text": "", "page_says": "Weiter"}
+    assert panel.Desk.review(desk, gate.cost_action(action)).decision == "go"
+    assert review.TALLY.passes == {} and sum(desk.readings.passes.values()) == 1
+    answer["decision"] = "refuse"
+    assert [panel.Desk.review(desk, gate.cost_action(action)).decision for _ in range(review.REFUSALS_STOP)] == [
+        "refuse"] * review.REFUSALS_STOP
+    assert review.TALLY.refused == {} and review.TALLY.row == {}
+    answer["decision"] = "go"
+    assert panel.Desk.review(desk, action).decision == "go" and sum(review.TALLY.passes.values()) == 1
+
+
+def test_any_mode_but_automatic_refuses():
+    assert [acting.decide(mode, "press", "programs") for mode in ("off", "read", "", "ask", "READ", "Auto")] == [
+        "refuse"] * 6
+    assert acting.decide("auto", "press", "programs") == "review"
+
+
+@windows_only
+def test_a_held_press_is_asked_as_the_cost_the_reviewer_then_reads(program):
+    """The whole path (hands.Hands): code's floor asks about a press, the reviewer is shown it once more for its cost
+    alone, and the card is that cost's; read as costing nothing it is an ordinary question; unread, asked alone."""
+    from mibo.cardwait import UNREAD
+    held = review.coded("ask", "outside")
+    for second, kind, risk in (
+            (review.Verdict("ask", "s", "review", does="buy it", costly="order", complete=True), "order", "order"),
+            (review.Verdict("ask", "s", "review", does="next page", complete=True), "press", "act"),
+            (review.Verdict("ask", "s", "failed"), "press", UNREAD)):
+        view = View({1: node("button", "Jetzt kaufen")})
+        cards, shown, answers = [], [], [held, second]
+        hand, cards, _ = program(view, held)
+        hand.review = lambda action, answers=answers, shown=shown: shown.append(action) or answers[len(shown) - 1]
+        done = hand.act({"do": "press", "id": 1})
+        assert done["status"] == "declined" and view.pressed == []
+        assert [(a["kind"], a["text"]) for a in shown] == [("outward", ""), ("press", "")]
+        assert [(card["kind"], card["risk"]) for card in cards] == [(kind, risk)], risk
+
+
+@windows_only
 def test_the_reviewer_reads_any_other_press_by_its_name_alone(program):
     """A button of the program's own window, and an item of a menu, whose window holds its sibling items and no
     message: the name is what the reviewer is shown."""
@@ -296,7 +442,7 @@ def test_the_reviewer_reads_any_other_press_by_its_name_alone(program):
 
 
 @windows_only
-def test_every_item_of_a_files_own_menu_is_a_change_to_the_file_or_opens_it(program):
+def test_every_command_of_a_files_own_menu_is_asked_as_opening_the_file_is(program):
     files = node("list", "Items View", cls="UIItemsView")
     origin = node("listitem", "report.docx", cls="UIItem", parent=files)
     items = {1: node("menuitem", "Copy", DIALOG), 2: node("menuitem", "属性", DIALOG),
@@ -308,10 +454,11 @@ def test_every_item_of_a_files_own_menu_is_a_change_to_the_file_or_opens_it(prog
     hand, _cards, _shown = program(view, review.Verdict("go", "stand-in", "review", complete=True),
                                    exe="C:\\Windows\\explorer.exe")
     kinds = {n.name: hand._press_kind(n, "invoke")[0] for n in items.values()}
-    # A submenu only unfolds; one whose name is of the send vocabulary still asks as a send.
-    assert kinds == {"Copy": "file", "属性": "file", "Eigenschaften": "file", "Rename": "file",
-                     "以管理员身份运行": "open", "Open": "open", "Open with": "", "Delete": "recycle",
-                     "Send to": "send"}
+    # A submenu only unfolds; every command is asked as opening the file is, whatever its name: no word says which
+    # one opens or runs it.
+    assert kinds == {"Open with": "", "Send to": "", **dict.fromkeys(
+        ("Copy", "属性", "Eigenschaften", "Rename", "以管理员身份运行", "Open", "Delete"), "open")}
+    assert acting.decide("auto", "open", "programs") == "ask"
 
 
 @windows_only
@@ -356,7 +503,7 @@ class Surface:
                 "node": control("button", self.button), "size": (80, 30)}
 
     async def gate(self, mode: str, hit: dict) -> tuple[str, str]:
-        return gate.press(hit["node"], "Lumen", True, "", None, "click", "lumen.exe")
+        return gate.press(hit["node"], True, None, "click")
 
     async def ready(self, x, y) -> str:
         return ""

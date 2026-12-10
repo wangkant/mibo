@@ -9,6 +9,7 @@ answers, so this runs on any system. The model is scripted."""
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import sys
 import threading
@@ -17,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
-from harness.model import call, say
+from harness.model import call, say, text
 from harness.pane import Pane
 
 from mibo import catalog, installed_browser, resolve, turnon
@@ -185,10 +186,15 @@ def test_open_file_is_gone_and_open_and_look_are_offered_without_a_switch():
 # ---------------------------------------------------------------- look
 
 def test_look_with_no_place_reads_the_page_in_front_and_the_places_stay_listed_next_turn(app, in_app, turn):
+    # A page this short is one its structure cannot tell: the look asks the page judge once, on the person's model.
+    app.model.script(text(json.dumps({"asks": "check", "say": "A check."})), purpose="judge")
     first = turn("What does this page say?", call("look"), say("High water at 06:12."))
     result = first.result_of(first.calls()[0]["id"])
     ident = re.match(r"Place (p\d+) · page", result).group(1)
     assert "High water 06:12." in result
+    [judged] = app.model.asked("judge")
+    assert "High water 06:12." in judged["body"]["messages"][-1]["content"]
+    assert "Noticed: a check for people is on the page (page judge)" in result
     second = turn("And now?", say("Still the tide table."))
     sent = " ".join(str(m.get("content")) for m in second.asked()[0]["messages"])
     assert "<open_places>" in sent and f"{ident} · page · Tide tables" in sent

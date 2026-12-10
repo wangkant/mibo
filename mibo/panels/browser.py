@@ -171,8 +171,9 @@ class Operating:
 
     async def look_at(self, tab: dict, payload: dict) -> dict:
         """A look at tab `tab` ({"id", "private", ...} as Pane.tabs gives it): once its page has loaded, its print
-        or the part `payload` asks for (ref, filter, find, from), and a picture when asked. A page still being made
-        is waited for in the call (webview2.call_devtools); one whose tab closed meanwhile raises PageClosed at once."""
+        or the part `payload` asks for (ref, filter, find, from), and a picture when asked; what it notices with the
+        page judge on the person's model unless `noticed` is false. A page still being made is waited for in the
+        call (webview2.call_devtools); one whose tab closed meanwhile raises PageClosed at once."""
         from .. import browsed
         from ..web.operate import look_at
         from ..web.tabs import PageClosed
@@ -195,11 +196,22 @@ class Operating:
         ref, start, most = payload.get("ref"), payload.get("from") or 0, payload.get("most")
         if not (isinstance(most, int) and (ref is None or isinstance(ref, int)) and isinstance(start, int)):
             raise ValueError("browse_invalid")
+        # An act's snapshot of the page after its steps reads only the print (`noticed` false): no judge for it.
         found = await look_at(page, most, ref=ref, interactive=payload.get("filter") == "interactive",
                               find=str(payload.get("find") or "")[:200], start=start,
-                              picture=payload.get("picture") is True)
+                              picture=payload.get("picture") is True,
+                              judge=self.judge() if payload.get("noticed") is not False else None, lang=self.lang)
         self.seen.setdefault(tab["id"], []).append(str(found.get("state") or ""))
         return {**found, "snapshot": page.looks}
+
+    def judge(self):
+        """The run's model for the page judge of a look (operate.wall_seen): the person's own model as the app's
+        settings name it, as the sign-in wait asks it (panels/signins.py); None while none is set, so a look asks
+        none."""
+        from .. import acting, profile
+        if not profile.configured(self.workspace.config()):
+            return None
+        return lambda system, messages: acting.reviewer(self.workspace)(system, messages)
 
     def held(self) -> str:
         """"stopped" once the person stopped the turn; with the column showing, how the person holds it there
@@ -243,7 +255,8 @@ class Operating:
                 hands = Hands(page.tab, ask=lambda card: self.ask(card, tab["id"]), allowed=self.allowed,
                               attended=self.window.attended, held=self.held, tell=tell, lang=self.lang,
                               downloads=lambda: (pane.op or {}).pop("downloads", []) if self.showing else [],
-                              mode=self.modes.mode, review=self.review, kept=self.kept, page=page)
+                              mode=self.modes.mode, review=self.review, kept=self.kept, page=page,
+                              judge=self.judge)
                 hands.read = self.seen.setdefault(tab["id"], [])
                 self.places[tab["id"]] = hands
             hands.said = lambda: words

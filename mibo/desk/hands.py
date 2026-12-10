@@ -18,10 +18,12 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from .. import i18n
 from ..cardwait import WAIT_S
 from ..web.pagewords import clip, quote
 from . import gate, names, uia, win32
 from . import grants as g
+from .kind import Kinds
 from .outside import LEAVE_KEYS, Outside, thumbnail
 from .strip import Strip
 from .view import View
@@ -45,9 +47,11 @@ PROVED = ("read back", "looked again: the field is empty", "now shows as", "no l
 
 class Hands(Outside):
     def __init__(self, desktop: Path, *, ask: Callable[[dict], dict | None], lang: str, who: str = "Mibo",
-                 review: Callable[[dict], object] | None = None):
+                 review: Callable[[dict], object] | None = None, kinds: Kinds | None = None):
         from ..acting import Modes
         self.grants = g.Grants(desktop)
+        # What kind each program is (kind.py); with no model to read it, only what code knows is operated.
+        self.kinds = kinds if kinds is not None else Kinds(desktop)
         self.modes = Modes(desktop)
         # Auto mode's reviewer on one action (review.decide's Verdict), for what acting.decide sends it.
         self.review = review
@@ -128,25 +132,28 @@ class Hands(Outside):
     def _grant(self, hwnd: int) -> tuple[dict, dict | None]:
         """(the program of `hwnd`, None) when it may be used for the task, or ({}, the result that ends it): any
         program off the never lists, with no card to grant it."""
-        prog = g.identify(g.program_pid(hwnd))
-        why = g.never(prog, hwnd)
+        prog = self._identify(hwnd)
+        why, key = g.never(prog, self.kinds, hwnd)
         if not why:
             # Cards, the strip, Settings and the log call it what Start does (File Explorer, not Windows Explorer).
-            shown = names.start_name(prog["exe"])
-            word = g.NEVER_WORDS.search(shown)
+            prog = {**prog, "name": names.start_name(prog["exe"]) or prog["name"]}
+            word = self.grants.blocked_by(prog)
             if word:
-                why = f"Start calls it {shown!r}, and {word.group()!r} is on the never list"
-            elif shown:
-                prog = {**prog, "name": shown}
-        word = "" if why else self.grants.blocked_by(prog)
-        if word:
-            why = f"the person's rule never allows it ({word!r})"
+                why = f"the person's rule never allows it ({word!r})"
         if why:
             self.grants.log({"do": "use", "program": prog.get("name", ""), "exe": prog.get("exe", ""),
                              "status": "refused", "line": why})
             return {}, {"status": "refused", "line": f"[refused] {prog.get('name') or 'this program'} is never "
-                                                     f"operated: {why}"}
+                                                     f"operated: {why}",
+                        **({"why": {code: i18n.t(f"desk.never.{key}", code) for code in i18n.CODES}} if key else {})}
         return prog, None
+
+    @staticmethod
+    def _identify(hwnd: int) -> dict:
+        """The program of `hwnd` (grants.identify), with the names Start gives the entries that run its file, which
+        its kind is read with too (grants.never, Desk._pictures)."""
+        prog = g.identify(g.program_pid(hwnd))
+        return {**prog, "start": names.start_names(prog["exe"]) if prog["exe"] else ()}
 
     def _attach(self, hwnd: int, prog: dict) -> None:
         """The window this task's actions go to from now on, with the strip round it."""
@@ -184,8 +191,8 @@ class Hands(Outside):
                          if g.key_of(g.identify(g.program_pid(w.hwnd))) == part["key"]), 0)
         if not hwnd:
             return {"status": "failed", "line": f"[failed] no window of {part['name']} is open now"}
-        prog = g.identify(g.program_pid(hwnd))
-        why = g.never(prog, hwnd) or self.grants.blocked_by({**prog, "name": part["name"]})
+        prog = self._identify(hwnd)
+        why = g.never(prog, self.kinds, hwnd)[0] or self.grants.blocked_by({**prog, "name": part["name"]})
         if why:
             return {"status": "refused", "line": f"[refused] that window of {part['name']} is never operated: {why}"}
         self._attach(hwnd, {**prog, "name": part["name"]})
@@ -459,7 +466,7 @@ class Hands(Outside):
         if reached:
             return {"status": "refused", "line": reached}
         # A double click does what a press does (opens a file); a menu only unfolds, its items ask as presses.
-        kind, why = self._press_kind(node, "invoke" if do == "double" else "expand")
+        kind, why = self._press_kind(node, "invoke" if do == "double" else "menu")
         run = (lambda: v.double(ident)) if do == "double" else (lambda: v.menu(ident))
         if kind:
             return self._outside(kind, why, node, "", self._files(node, kind), run)
@@ -476,7 +483,8 @@ class Hands(Outside):
         reached = self._reaches(do, node)
         if reached:
             return {"status": "refused", "line": reached}
-        kind, why = self._press_kind(node, "toggle" if do in TICKS else "invoke" if do == "press" else do)
+        kind, why = self._press_kind(node, "toggle" if do in TICKS else "invoke" if do == "press" else do,
+                                     bool(option))
         run = {"invoke": lambda: v.invoke(ident), "click": lambda: v.invoke(ident), "press": lambda: v.invoke(ident),
                "toggle": lambda: v.toggle(ident), "check": lambda: v.toggle(ident, True),
                "uncheck": lambda: v.toggle(ident, False), "select": lambda: v.select(ident, option),
@@ -501,7 +509,7 @@ class Hands(Outside):
             return unfit
         run = {"set": lambda: v.set_value(ident, text), "append": lambda: v.set_value(ident, text, True),
                "type": lambda: v.type(ident, text), "paste": lambda: v.paste(ident, text)}[do]
-        kind, why = gate.set_text(node, text, win32.title_of(node.top))
+        kind, why = gate.set_text(node, node.top == v.hwnd)
         if kind:
             return self._outside(kind, why, node, text, self._files(node, kind), run)
         line = run()
@@ -556,7 +564,7 @@ class Hands(Outside):
                 source = self._composer(hit) if kind in ("send", "post", "submit") else None
                 return self._outside(kind, why, hit, self._said(source), self._files(hit, kind),
                                      lambda: v.key(keys, ident), source)
-        kind, why = gate.key(keys, focused, win32.title_of(top), top == v.hwnd, v.texts(top))
+        kind, why = gate.key(keys, focused, win32.title_of(top), top == v.hwnd)
         if kind == "submit" and self._address_bar(focused) and gate.address_ok(self._said(focused)):
             kind, why = "", "Enter in the address bar goes to an existing folder"
         if kind == "open" and focused is not None and self._is_folder(focused):
@@ -568,18 +576,18 @@ class Hands(Outside):
             return self._outside(kind, why, focused, said, files, lambda: v.key(keys, ident))
         return {"status": "ok", "line": v.key(keys, ident)}
 
-    def _press_kind(self, node, do: str) -> tuple[str, str]:
+    def _press_kind(self, node, do: str, option: bool = False) -> tuple[str, str]:
         """(kind, why) of pressing `node` as the gate judges it. An item of a menu opened on a file acts on that
-        file: unless it only unfolds, it is judged as a change to the file (or as opening it) whatever its name."""
+        file: unless it only unfolds, it is asked as opening the file is, whatever its name, since which command
+        opens or runs the file is not read from its words [own choice: the press on the file itself asks so]."""
         v = self.view
-        kind, why = gate.press(node, win32.title_of(node.top), node.top == v.hwnd, v.texts(node.top),
-                               self._is_folder(node), do, self._base(), node.top in self.typed_tops)
+        kind, why = gate.press(node, node.top == v.hwnd, self._is_folder(node), do, node.top in self.typed_tops,
+                               option)
         origin = v.menus.get(node.top)
         if kind in ("", "press") and origin is not None and gate.in_shell_view(origin) and do not in (
-                "expand", "collapse") and "expand" not in node.patterns:
+                "expand", "collapse", "menu") and "expand" not in node.patterns:
             name = re.sub(r"\s*\(&?\w\)|&|\.\.\.|…", "", node.name).strip()
-            kind = "open" if gate.OPEN_WORDS.search(name) or re.search(r"run as|以管理员", name, re.I) else "file"
-            why = f"{name!r} in the menu of {origin.name!r} acts on the file"
+            kind, why = "open", f"{name!r} in the menu of {origin.name!r} acts on the file: it may open or run it"
         return kind, why
 
     def _access_key(self, keys: str, focused, top: int):
@@ -619,7 +627,7 @@ class Hands(Outside):
                         cls=el.Current.ClassName, pid=el.Current.ProcessId, enabled=True, focused=False,
                         secret=el.Current.IsPassword, rect=(x, y, 0, 0), hwnd=0, patterns=[], readonly=False,
                         top=v.hwnd, parent=None, cells=[])
-        kind, why = gate.press(node, win32.title_of(v.hwnd), True, "", None, "click", self._base())
+        kind, why = gate.press(node, True, None, "click")
         if kind:
             return self._outside(kind, why, node, "", [], lambda: v.invoke(ident))
         return {"status": "ok", "line": v.invoke(ident)}

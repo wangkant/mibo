@@ -29,9 +29,9 @@ Q = '"'
 
 
 def python(code: str) -> str:
-    """A command running Python given as text, by the interpreter the suite runs on, its path in forward slashes: one
-    under a folder such as x64 (CI's runner) would otherwise read as an escape and be refused by code first."""
-    return f"& '{Path(sys.executable).as_posix()}' -c {Q}{code}{Q}"
+    """A command running Python given as text, by the interpreter the suite runs on, at its own path (on CI's runner,
+    under an x64 folder, which is not read as an escape)."""
+    return f"& '{sys.executable}' -c {Q}{code}{Q}"
 
 
 @pytest.fixture

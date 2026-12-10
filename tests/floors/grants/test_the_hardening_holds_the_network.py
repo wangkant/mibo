@@ -1,8 +1,9 @@
 """The optional hardening (shell/netguard.py): with it on, a command not read as using the network cannot connect
-anywhere, loopback included, over TCP or UDP, IPv4 or IPv6, while one read as using it and a program's run can; no
-command but a program's run can register a scheduled task; and turning it off leaves Windows' filters and the Task
-Scheduler's folders as they were. Setting it up needs administrator rights and changes the machine, so these run
-only in a step of their own on CI's Windows runner, which is elevated: elsewhere they skip and say so."""
+anywhere, loopback included, over TCP or UDP, IPv4 or IPv6, while one read as using it, a program's run and a local
+connector program can (the owner's decision of 2026-12-09); no command but a program's run can register a scheduled
+task; and turning it off leaves Windows' filters and the Task Scheduler's folders as they were. Setting it up needs
+administrator rights and changes the machine, so these run only in a step of their own on CI's Windows runner, which
+is elevated: elsewhere they skip and say so."""
 from __future__ import annotations
 
 import contextlib
@@ -16,7 +17,7 @@ import threading
 
 import pytest
 
-from mibo.shell import netguard
+from mibo.shell import confine, netguard
 from mibo.shell import run as running
 
 pytestmark = [
@@ -106,6 +107,24 @@ def test_a_command_not_read_as_using_the_network_cannot_reach_it(hardened, tmp_p
         # What the command says of its own connection counts too: the listener's thread may be late to say so.
         got = reached.is_set() or done["out"] == "connected"
         assert got == allowed, (tier, online, done)
+
+
+def test_a_local_connector_program_reaches_the_network(hardened, tmp_path):
+    with _listener(socket.AF_INET, socket.SOCK_STREAM) as (host, port, reached):
+        code = f"import socket; socket.create_connection(('{host}', {port}), 10).close(); print('connected')"
+        env = {k: v for k, v in os.environ.items() if k.upper() in ("SYSTEMROOT", "TEMP", "TMP", "PATH")}
+        # Started as mcp_client.held_client starts one.
+        process, job = confine.start(f'"{sys.executable}" -c "{code}"', str(tmp_path), env, "change", server=True)
+        try:
+            out = process.stdout.read().decode("utf-8", "replace")
+            process.wait()
+        finally:
+            job.end()
+            job.close()
+            for pipe in (process.stdin, process.stdout, process.stderr):
+                pipe.close()
+        reached.wait(5)
+    assert reached.is_set() or out.strip() == "connected", out
 
 
 def test_no_command_but_a_programs_run_registers_a_scheduled_task(hardened, tmp_path):

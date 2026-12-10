@@ -353,15 +353,24 @@ def test_walls_and_downloads_end_the_page(tmp_path):
     site = Site()
     walker = make(tmp_path, site=site)
 
+    walls: list[str] = []
+
     async def go():
-        return [await walker._read(f"{site.url}/{name}")
-                for name in ("login", "check", "paid", "file", "gone")]
+        got = [await walker._read(f"{site.url}/{name}") for name in ("login", "check", "paid", "file", "gone")]
+        # A walk's visit has no page judge: a check said in words alone is no content, and its site backs off; a
+        # short video page whose markup makes it one is still kept.
+        said = await walker._read(f"{site.url}/said", background=True, walls=walls)
+        video = await walker._read(f"{site.url}/item/BV1aa4116700", background=True)
+        return got, said, video
     try:
-        got = run(_closing(walker, go()))
+        got, said, video = run(_closing(walker, go()))
     finally:
         site.close()
     assert got == [None] * 5
     assert not list((tmp_path / "home").rglob("a.zip"))
+    assert said is None and walls == ["empty"]
+    assert sites.held(walker.library.root.parent, f"{site.url}/said", "signed_out") == "empty"
+    assert video is not None and (video.item.title, video.item.kind) == ("Stand-in video 0", "video")
 
 
 @pytest.mark.browser

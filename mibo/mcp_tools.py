@@ -28,9 +28,10 @@ to size, never obeyed (mcp_schema.py). Its annotations, and its mark that a
 tool needs the person on every call, are hints the specification says not to
 trust alone: they can only add a question, never take one away. What a tool
 and each call of it does (whether it pays, deletes or changes an account's
-security or access) is decided by code from its name, parameters, description
-and the call's arguments (mcp_floor.py), and such a call is always asked in
-the chat.
+security or access) is read by the reviewer from its name, title, description
+and the call's arguments (mcp_hub._review); code reads only grammars, the
+annotations and the secrets dictionary (mcp_floor.py). A cost either reads is
+asked in the chat every time.
 
 The page process runs the servers (mcp_hub.py); the reply model reaches them
 through it (mcp_offer.py).
@@ -532,7 +533,7 @@ def clean_tool(raw: dict) -> dict | None:
     if unread:
         # What it may be sent was not read, so nothing can be judged by it (mcp_hub._may_always).
         tool["schema_cut"] = True
-    # What it does by its name, parameters and description: a floor kind asks every time.
+    # A floor kind code reads in the tool alone (its destructive mark, a secret's word): asked every time.
     tool["hard"] = hard(tool)
     return tool
 
@@ -560,7 +561,8 @@ class Grants:
     time, Never allow, deny beating ask beating allow, so a group's Never holds over a tool's Always. The local
     programs allowed to start, and the server and destination each kept value and sign-in was given for, stay in the
     desktop folder's mcp-grants.json. A tool its provider marks destructive or as needing the person on every call,
-    or one that pays, deletes or changes an account or access (`hard`), is never always allowed."""
+    or one code reads a floor kind in (`hard`: a secret's word), is never always allowed; a call of a tool set to
+    always that the reviewer reads as costly is still asked (mcp_hub._permit)."""
 
     def __init__(self, home: Path):
         self.path = desktop_dir(home) / GRANTS_FILE

@@ -10,13 +10,16 @@ chat turn is under way in the app: nothing for a turn nobody started, on a timer
 stopped in the chat stops the run and closes the strip.
 
 Which program a name means is found the way Start finds one (names.py): a window of it already open, the
-front-most first, or else its entry in Start, opened for the task with no question; never a path from the model. No name at all means the window that was in front before the person came to the app. A
-program on the never list is refused by its name before any window is looked for.
+front-most first, or else its entry in Start, opened for the task with no question; never a path from the model. No
+name at all means the window that was in front before the person came to the app. A program the never list's
+catalogue names is refused by its name before any window is looked for; any other by the kind its file is read as
+(kind.py), before its entry is started when Start names its file, else once its window is found.
 
 A window only a picture can work sends its pictures to the model service the person chose, as every word of the chat
-goes there, with no question; a password manager's, a bank's or a mail client's window and, whatever its words, one
-holding a password field ask in the chat first, and one kept out of captures is refused. The pictures allowed cover
-clicking by sight in that window for the task, while typing and keys ask as any step does.
+goes there, with no question; the window of a program read as a password manager, a bank or payment program or a mail
+client, or of one whose kind could not be read, and, whatever its kind, one holding a password field ask in the chat
+first, and one kept out of captures is refused. The pictures allowed cover clicking by sight in that window for the
+task, while typing and keys ask as any step does.
 """
 from __future__ import annotations
 
@@ -41,6 +44,7 @@ from ..langs import normalize
 from ..shell.pstables import EXE_INSTALL, EXE_NET, EXE_NEVER, INTERPRETERS, OPEN_RISKY
 from ..shell.tool import NAME as SHELL_TOOL
 from . import grants as g
+from .kind import NEVER, Kinds, never_key
 from .tool import TASK_MAX
 
 # [own choice] How long a program started from Start has to show its window.
@@ -48,17 +52,6 @@ LAUNCH_S = 15.0
 # [own choice] Programs one task may move across (copy in one, paste in another).
 PARTS = 3
 
-# Never operated, whatever was granted, by what the person calls it: the key of the reason Settings and the reply
-# give (the locales' desk.never).
-NEVER = (
-    (r"terminal|终端|命令行|命令提示符|command prompt|\bcmd\b|powershell|\bshell\b|bash|wsl|控制台|console", "terminals"),
-    (r"设置|settings?|控制面板|control panel|注册表|regedit|registry|任务管理器|task ?manager|组策略|policy|"
-     r"defender|security|安全|防火墙|firewall|服务|services|设备管理器|device manager|管理员|admin|uac", "system"),
-    (r"password|密码|keepass|bitwarden|1password|lastpass|dashlane|credential|凭据|authenticator|身份验证器", "passwords"),
-    (r"install|setup|安装|卸载|uninstall|store|应用商店|商店|update|更新", "installers"),
-    (r"bank|银行|支付|alipay|支付宝|paypal|wallet|钱包|payment|付款|证券|股票|trading|broker|crypto|理财|网银", "money"),
-    (r"claude|chatgpt|codex|copilot|cursor|windsurf|agent|智能体|mibo", "agents"),
-)
 # The launchers an installed program's shortcut starts it through (Zero Install's, Squirrel's Update.exe for
 # Discord or Slack): their file names read as an installer's, so the entry is judged by its own name, and the window
 # that comes up by its program's (Hands._grant).
@@ -78,26 +71,14 @@ def in_all(key: str, **values) -> dict[str, str]:
     return {code: i18n.t(key, code, **values) for code in i18n.CODES}
 
 
-# A never-list program named in the task itself ("open the registry with the calculator"): names of programs only, not words that
-# ordinary text holds.
-NEVER_IN_TASK = re.compile(
-    r"注册表|regedit|命令提示符|(?<![a-z])cmd(?![a-z])|powershell|windows terminal|终端|任务管理器|taskmgr|task manager|"
-    r"控制面板|control panel|组策略|gpedit|系统设置|windows ?设置|keepass|bitwarden|1password|lastpass|密码管理器|"
-    r"password manager|网银|支付宝|alipay|paypal", re.I)
-
-
 def never_named(program: str) -> str | None:
-    """Why a program named so is never operated, as the key of its reason under desk.never, or None. A full path is
-    judged by its file's name, not by the folders it sits in."""
+    """Why a program named so is never operated, as the key of its reason under desk.never, when the catalogue
+    (grants.NEVER_EXE) names its executable, or None. A full path or a shortcut is judged by its file's name, not by
+    the folders it sits in. What kind any other program is, is read from its file once it is found (kind.py)."""
     from .names import SEVERAL
     name = " ".join((Path(program).name if os.path.isabs(program) else program).lower().split())
-    for pattern, reason in NEVER:
-        if re.search(pattern, name, re.I):
-            return reason
-    if g.NEVER_WORDS.search(name) or any(f"{part.strip().removesuffix('.exe')}.exe" in g.NEVER_EXE
-                                          for part in SEVERAL.split(name)):
-        return "onList"
-    return None
+    return next((g.NEVER_EXE[exe] for exe in (f"{os.path.splitext(part.strip())[0]}.exe"
+                                              for part in SEVERAL.split(name)) if exe in g.NEVER_EXE), None)
 
 
 def what_runs(app) -> tuple[list[str], str, str]:
@@ -190,6 +171,7 @@ class Desk:
         self.app, self.workspace = app, workspace
         self.desktop = Path(workspace.home) / "runtime" / "desktop"
         self.grants = g.Grants(self.desktop)
+        self.kinds = Kinds(self.desktop, self.kind_ask)
         self.worker = ThreadPoolExecutor(1, thread_name_prefix="desk")
         self.hands = None
         self.lang = i18n.lang(workspace.config())
@@ -203,6 +185,8 @@ class Desk:
         self.pictured = None
         # Windows looked at with no task (surface.py's look), each with Hands that only look, by window handle.
         self.peeks: dict[int, object] = {}
+        # The reviewer's tally for cost-only readings (`review`).
+        self.readings = None
 
     def who(self) -> str:
         return self.workspace.config().get("PERSONA_NAME", "").strip() or "Mibo"
@@ -225,6 +209,11 @@ class Desk:
 
     def turn_on(self, conversation: str) -> bool:
         return self.cards.turn_on(conversation)
+
+    async def kind_ask(self, system: str, messages: list[dict]) -> str:
+        """The question of a program's kind (kind.py), on the reviewer's model call and settings (acting.reviewer)."""
+        from .. import acting
+        return await acting.reviewer(self.workspace)(system, messages)
 
     async def _on(self, fn, *args):
         self.loop = asyncio.get_running_loop()
@@ -259,9 +248,9 @@ class Desk:
             return {"status": "off"}
         if not self.turn_on(conversation):
             return {"status": "unwatched"}
-        named = NEVER_IN_TASK.search(task)
+        # The task's text is not searched for programs: a program it leads to is judged when its window is reached.
         for name in (program, *also):
-            reason = never_named(name) or (never_named(named.group()) if named else None)
+            reason = never_named(name)
             if reason:
                 why = in_all(f"desk.never.{reason}")
                 self.grants.log({"do": "use", "program": name[:60], "status": "refused", "line": why["en"]})
@@ -277,7 +266,7 @@ class Desk:
 
     def _begin(self, task: str, program: str, sight: str = "", also: tuple[str, ...] = ()) -> dict:
         from .hands import Hands
-        hands = Hands(self.desktop, ask=self.ask, who=self.who(), lang=self.lang, review=self.review)
+        hands = Hands(self.desktop, ask=self.ask, who=self.who(), lang=self.lang, review=self.review, kinds=self.kinds)
         hands.begin(task)
         self.hands = hands
         result = self._window(program)
@@ -332,12 +321,14 @@ class Desk:
         launcher = Path(app.target).name.lower() in LAUNCHERS
         reason = never_named(app.name) or (None if launcher else never_named(Path(app.target).name))
         word = "" if reason else self.grants.blocked_by({"name": app.name, "exe": app.target or ""})
-        if reason or word:
-            # The never list's reason, or a Never allow row of the person's (rules.py).
-            why = in_all(f"desk.never.{reason}") if reason else in_all("setup_rules.never", what=word)
+
+        def refused(why: dict) -> dict:
             self.grants.log({"do": "use", "program": app.name, "exe": app.target, "status": "refused",
                              "line": why["en"]})
             return {"status": "refused", "line": f"[refused] {app.name} is never operated: {why['en']}", "why": why}
+        if reason or word:
+            # The never list's reason, or a Never allow row of the person's (rules.py).
+            return refused(in_all(f"desk.never.{reason}") if reason else in_all("setup_rules.never", what=word))
         files, command, web = what_runs(app)
         if any(f.startswith(("\\\\", "//")) for f in files):
             # Another computer's share: what it holds is not this computer's to start.
@@ -368,6 +359,11 @@ class Desk:
                              "line": "opened the shortcut"})
             return {"status": "done", "line": f"[done] opened {app.name} ({app.file}), which starts "
                                               f"{app.target or 'what the shortcut names'}"}
+        key = "" if launcher or not app.target.lower().endswith(".exe") else never_key(
+            self.kinds.of(app.target, (app.name,)))
+        if key:
+            # Its file's kind before it starts, so a program never operated is not opened only to be refused.
+            return refused(in_all(f"desk.never.{key}"))
 
         def its(window) -> bool:
             return names.runs(app, window.exe) or names.beside(app, window.exe) or names.named(app, window)
@@ -428,7 +424,8 @@ class Desk:
         if not found.get("hwnd"):
             return found
         hwnd = found["hwnd"]
-        prog, refused = Hands(self.desktop, ask=self.ask, who=self.who(), lang=self.lang)._grant(hwnd)
+        prog, refused = Hands(self.desktop, ask=self.ask, who=self.who(), lang=self.lang,
+                              kinds=self.kinds)._grant(hwnd)
         if refused:
             return refused
         if payload.get("show") is True:
@@ -452,7 +449,7 @@ class Desk:
             return {"status": "gone"}
         hands = self.peeks.get(hwnd)
         if hands is None:
-            hands = Hands(self.desktop, ask=self.ask, who=self.who(), lang=self.lang)
+            hands = Hands(self.desktop, ask=self.ask, who=self.who(), lang=self.lang, kinds=self.kinds)
             prog, refused = hands._grant(hwnd)
             if refused:
                 return refused
@@ -495,20 +492,28 @@ class Desk:
         from .. import acting, review, standing
         from ..cardwait import turn_of
         from ..crossing import turn_read
+        from .gate import COST_ONLY
         window = getattr(self.app.state, "window", None)
+        # A cost-only reading passes nothing (gate.cost_action): on a tally of its own, as mcp_hub.Hub.readings.
+        cost = action.get(COST_ONLY) is True
+        if cost and self.readings is None:
+            self.readings = review.Tally()
         return asyncio.run(review.decide("programs", acting.asked(self.workspace), action,
                                          ask=acting.reviewer(self.workspace),
                                          attended=window is not None and window.attended(), lang=self.lang,
+                                         tally=self.readings if cost else review.TALLY,
                                          read=turn_read(self.workspace), rules=standing.rules(self.workspace),
                                          kept=acting.kept(self.workspace), turn=turn_of(self.workspace)))
 
     def _pictures(self, hands, look: bool) -> dict:
         """On the worker thread, before the first picture of a task goes to the model service the person chose: the
         pictures go with no question, as every word of the chat goes there, unless they turned that off in Settings.
-        A password manager's, a bank's or a mail client's window asks in the chat first, showing the window, as does
-        any window, whatever its words, whose last look held a password field, and any window while the Settings
-        switch is off. A window kept out of captures is refused with no question, as see/capture refuses it. `look`:
-        the model only looks and tells them, and the question says so."""
+        The window of a program read as a password manager, a bank or payment program or a mail client (kind.py), or
+        of one whose kind could not be read, asks in the chat first, showing the window, as does any window, whatever
+        its kind, whose last look held a password field, and any window while the Settings switch is off. A window
+        kept out of captures is refused with no question, as see/capture refuses it. `look`: the model only looks and
+        tells them, and the question says so. A window of a program read as "other" whose title a model reads as
+        showing mail, money or passwords, or cannot read, asks too (kind.Kinds.titled)."""
         from .. import acting
         from ..see import when, words
         from . import win32
@@ -518,12 +523,15 @@ class Desk:
         if view is not None and win32.capture_excluded(view.hwnd):
             return {"status": "refused", "line": "[refused] this window asks Windows to keep it out of pictures; "
                                                  "nothing was sent"}
-        title = win32.title_of(view.hwnd) if view else ""
         # The last look's password fields (UIA_IsPasswordPropertyId, painted over).
         # https://learn.microsoft.com/windows/win32/winauto/uiauto-automation-element-propids
         password = view is not None and any(n.secret for n in view.nodes.values())
-        if acting.sensitive_window(name, os.path.basename(hands.program["exe"]), title,
-                                   password=password) or not when.Switch(self.desktop).on():
+        sort = self.kinds.of(hands.program["exe"], hands.program.get("start", ()))
+        asks = not when.Switch(self.desktop).on() or acting.sensitive_window(sort, password)
+        if not asks and view is not None:
+            # Read only where nothing else asks: a title can add a question and never take one away.
+            asks = acting.sensitive_window(sort, password, self.kinds.titled(win32.title_of(view.hwnd)))
+        if asks:
             answer = self.ask({"id": secrets.token_urlsafe(8), "type": "see_grant", "program": name,
                                "exe": hands.program["exe"], "window": name, "task": hands.task,
                                "text": words.say(words.LOOK if look else words.ASK, self.lang, window=name,
@@ -572,7 +580,7 @@ class Desk:
             "grants": [{**{k: row.get(k, "") for k in ("key", "name", "exe", "since")},
                         "tier": g.capped(row.get("tier"), g.ceiling(row)), "most": g.ceiling(row)}
                        for row in self.grants.all()],
-            "never": [in_all(f"desk.never.{reason}") for _, reason in NEVER],
+            "never": [in_all(f"desk.never.{reason}") for reason in NEVER.values()],
         }
 
     def clear_log(self) -> None:

@@ -27,7 +27,6 @@ approvals reviewer and Qwen Code's approval modes are what this follows.
 from __future__ import annotations
 
 import json
-import re
 import threading
 import time
 from datetime import datetime
@@ -40,25 +39,25 @@ DEFAULT = "auto"
 FILE = "acting.json"
 # The kinds that ask in every mode, each time: the costly ones.
 HARD = COSTLY
-# Windows whose pictures always ask before they go to a model service: password managers, banks and payment, mail.
-SENSITIVE_WINDOW = re.compile(
-    r"password|passwort|keepass|bitwarden|1password|lastpass|dashlane|enpass|keeper|authenticator|密码|凭据|"
-    r"bank|paypal|alipay|wallet|payment|broker|银行|支付|钱包|证券|网银|"
-    r"outlook|thunderbird|foxmail|mailbird|\bmail\b|gmail|e-?mail|inbox|邮件|邮箱|收件箱", re.I)
 
 
-def sensitive_window(*names: str, password: bool = False) -> bool:
-    """A window of a password manager, a bank or payment program, or a mail client, by its program's or title's
-    words; in any language, one holding a password field (UI Automation IsPassword)."""
-    return password or any(SENSITIVE_WINDOW.search(str(name or "")) for name in names)
+def sensitive_window(kind: str, password: bool = False, titled: str = "none") -> bool:
+    """Whether a picture of a window asks before it goes to a model service: a window of a password manager, a bank
+    or payment program or a mail client by the kind its program's file is read as (desk/kind.py), of a program whose
+    kind could not be read, one whose title a model reads as showing anything but "none" or could not read
+    (`titled`, kind.Kinds.titled: a title only adds a question), or, whatever the kind, one holding a password field
+    (UI Automation IsPassword)."""
+    from .desk.kind import SENSITIVE
+    return password or not kind or kind in SENSITIVE or titled != "none"
 
 
 def decide(mode: str, kind: str, area: str = "browser") -> str:
-    """What an action of an outside `kind` gets in `mode`: "refuse" (read only), "review" (a kind the reviewer
-    reads) or "ask" (the person's: a costly kind code's structure already names, or one the reviewer does not read).
-    A gate's structural sort of a press that sends is judged as the one kind "outward" (review.judged)."""
+    """What an action of an outside `kind` gets in `mode`: "refuse" (any mode but auto: read only, off, or one not
+    known), "review" (a kind the reviewer reads) or "ask" (the person's: a costly kind code's structure already
+    names, or one the reviewer does not read). A gate's structural sort of a press that sends is judged as the one
+    kind "outward" (review.judged)."""
     from .review import REVIEWABLE, judged
-    if mode in ("off", "read"):
+    if mode != "auto":
         return "refuse"
     if kind not in HARD and judged(area, kind) in REVIEWABLE[area]:
         return "review"
@@ -112,12 +111,23 @@ def asked(workspace) -> list[dict]:
 
 def kept(workspace) -> list[str]:
     """What the app keeps of the person (personview.private) and the name its settings give them, for code's floor:
-    outgoing text that carries any of it past their words asks (review.kept_in). From the character's own store while
-    it runs, else from the file."""
-    from . import person, personview
+    outgoing text that carries any of it past their words asks (review.kept_in), with what the newest lines they typed
+    make common (review.Kept). From the character's own store while it runs, else from the file."""
+    from . import channels, db, person, personview, review
+    from .textproc import _strip_web_desc
     agent = workspace.character.agent
-    store = agent.person_store if agent is not None else person.Person(workspace._runtime() / person.FILE)
-    return [workspace.config().get("ADMIN_NAME", ""), *personview.private(store)]
+    runtime = workspace._runtime()
+    store = agent.person_store if agent is not None else person.Person(runtime / person.FILE)
+    # Their own lines in the app's chats alone: other people's, and the character's a page can steer, would let a
+    # kept word be made common.
+    page = channels.dm_routing_key(f"{channels.PAGE_PLATFORM}:")
+    end = page[:-1] + chr(ord(page[-1]) + 1)
+    chat = db.at(runtime).read("SELECT text FROM chatlog WHERE conv >= ? AND conv < ? AND self = 0 AND gone = 0 "
+                               "ORDER BY t DESC LIMIT ?", (page, end, review.COMMON_READ))
+    # Only what they typed: the fenced rest of their line (cards of the character's quoted in, links, files,
+    # pictures read) is outside material too.
+    return review.Kept([workspace.config().get("ADMIN_NAME", ""), *personview.private(store)],
+                       (_strip_web_desc(text) for (text,) in chat))
 
 
 def reviewer(workspace):

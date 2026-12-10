@@ -4,7 +4,8 @@ As Claude.ai's present_files shows the person the files the model made, and only
 make them stays in its container (support.claude.com, Create and edit files with Claude), and as ChatGPT Work keeps
 the files it made in its Library (latent.space, Unpacking ChatGPT Work): a file presented from the chat's scratch
 folder is copied into the home's library, so it outlives that folder (scratch.KEPT_S) and later changes there; one in
-the person's own folders is shown where it is. The app writes the library; no command reaches it (the home's guard).
+the person's own folders is shown where it is. The app writes the library and the file tools read its copies; no
+command reaches it (grants.Places.blocked, and the home's guard as it runs).
 
 library/turns/<turn>.json lists a turn's files, [{"name", "path", "source", "kept"}], `kept` for a copy here; the
 copies are library/files/<turn>/<name>. A chat's go with it when it is deleted (`forget`).
@@ -101,7 +102,7 @@ def place(home, turn: str, n: int, places) -> tuple[str, str, bool] | None:
     if row["kept"]:
         if not under(norm(real), norm(root(home) / "files" / turn)):
             return None
-    elif places.blocked(norm(real), False):
+    elif places.blocked(norm(real), False, kept=True):
         return None
     return real, row["name"], bool(row["kept"])
 

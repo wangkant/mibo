@@ -582,7 +582,8 @@ async def act(agent, args: dict, lookups) -> str:
         # The page as the steps left it, as Playwright MCP answers each action with its snapshot: the next act
         # takes its refs from here with no look between.
         from .roam import fence_pages
-        now = await _browser(home, "place_look", 120, tab=place.handle, most=_most(agent))
+        # Only its print is read: no page judge is asked for what it notices.
+        now = await _browser(home, "place_look", 120, tab=place.handle, most=_most(agent), noticed=False)
         if now.get("status") == "ok":
             body += f"\nThe page now · snapshot {now.get('snapshot', 1)}\n{fence_pages(now.get('state') or '')}"
     if status == "declined":

@@ -190,10 +190,9 @@ def test_a_reason_the_reviewer_left_out_is_said_in_their_language_wherever_the_v
     assert beyond.line("zh") == left_out.line("zh")
 
 
-def test_the_reviewers_code_holds_no_cjk_literal_but_its_kept_lists_and_patterns():
-    # kept_in's lists, the secret patterns (package secrets-dict's) and the alternatives the floor still reads.
-    allowed = {"SECRET_TEXT", "CARD_SAID", "CMD_BLOCKED", "STOP_CHARS", "COMMON_PAIRS", "COMMON_WORDS",
-               "EFFECTS_DELETE", "EFFECTS_OUT", "STARTUP"}
+def test_the_reviewers_code_holds_no_cjk_literal_but_its_patterns():
+    # The secret patterns (package secrets-dict's) and the alternatives the floor still reads; kept_in holds no list.
+    allowed = {"SECRET_TEXT", "CARD_SAID", "CMD_BLOCKED", "EFFECTS_DELETE", "EFFECTS_OUT", "STARTUP"}
     source = Path(review.__file__).read_text(encoding="utf-8")
     spans = {}
     for node in ast.parse(source).body:

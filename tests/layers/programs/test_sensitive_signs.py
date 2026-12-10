@@ -1,5 +1,6 @@
-"""The structural signs of a sensitive window: a password field makes an ordinary name ask, and a display affinity
-other than none is read as kept out of captures."""
+"""The signs of a sensitive window: a password manager's, a bank's or a mail client's by its program's kind, a
+program whose kind could not be read, and, whatever the kind, a password field; and a display affinity other than none
+is read as kept out of captures."""
 from __future__ import annotations
 
 import sys
@@ -11,13 +12,12 @@ if sys.platform != "win32":
     pytest.skip("the app operates other programs on Windows only", allow_module_level=True)
 
 from mibo import acting
-from mibo.desk import win32
+from mibo.desk import kind, win32
 
 
-def test_the_signs_ask_whatever_the_name_and_the_words_still_ask_without_them():
-    assert not acting.sensitive_window("Kontor", "Kontor.exe", "Сводка")
-    assert acting.sensitive_window("Kontor", "Kontor.exe", "Сводка", password=True)
-    assert acting.sensitive_window("Outlook", "outlook.exe", "收件箱")
+def test_the_kinds_that_hold_money_passwords_or_mail_ask_and_a_password_field_asks_whatever_the_kind():
+    assert [k for k in kind.KINDS if acting.sensitive_window(k)] == ["password_manager", "money", "mail"]
+    assert acting.sensitive_window("") and acting.sensitive_window("other", password=True)
 
 
 @pytest.mark.parametrize(("succeeded", "affinity", "excluded"), [

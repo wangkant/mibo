@@ -1559,7 +1559,7 @@
   "setup_programs": {
     "pictures": "Piloter par l'image",
     "picturesAsk": "L'autoriser à piloter une fenêtre d'après son image ?",
-    "neverText": "Quoi que vous ayez autorisé, ces programmes ne sont jamais consultés ni pilotés ; les champs que le système marque comme mots de passe ne sont jamais lus ni remplis :",
+    "neverText": "Quoi que vous ayez autorisé, les programmes de ces types ne sont jamais consultés ni pilotés (votre modèle détermine une fois le type de chaque programme d'après son fichier ; un programme dont le type ne peut être déterminé n'est pas utilisé) ; les champs que le système marque comme mots de passe ne sont jamais lus ni remplis :",
     "logNone": "Aucun programme piloté pour l'instant.",
     "logClear": "Effacer l'historique",
     "logClearAsk": "Effacer l'historique ?",
@@ -2849,7 +2849,7 @@
       "money": "Programmes de banque, de paiement, de bourse et de portefeuille",
       "agents": "Autres agents d'IA, et les écrans d'autorisation de cette application",
       "listed": "Ce programme figure sur la liste d'exclusion",
-      "onList": "Il figure sur la liste d'exclusion"
+      "unread": "Le type de ce programme n'a pas pu être déterminé ; il n'a donc pas été utilisé. Il sera vérifié de nouveau à la prochaine demande."
     },
     "strip": {
       "stop": "Arrêter (Échap)",
@@ -2863,7 +2863,7 @@
     "snipHint": "Faites glisser pour sélectionner une zone, ou cliquez sur une fenêtre · Échap pour annuler"
   },
   "connectors": {
-    "startReach": "Sous Windows, les données de Mibo lui-même sont fermées à ce programme, et les limites de Windows s'y appliquent comme à une commande qui n'a pas besoin du réseau : au niveau « Standard », il ne peut ouvrir ni les données des navigateurs, gestionnaires de mots de passe, portefeuilles et messageries, ni les clés SSH et cloud, et il ne peut pas écrire là où des éléments démarrent à l'ouverture de session ; au niveau « Renforcé », il ne peut pas non plus atteindre le réseau. Vos autres fichiers et dossiers lui restent accessibles. Sur les autres systèmes, le programme s'exécute avec vos propres droits et peut accéder à tout ce à quoi vous avez accès.",
+    "startReach": "Sous Windows, les données de Mibo lui-même sont fermées à ce programme. Aux niveaux « Standard » et « Renforcé » des limites de Windows, il ne peut pas non plus ouvrir les données des navigateurs, gestionnaires de mots de passe, portefeuilles et messageries, ni les clés SSH et cloud, ni écrire là où des éléments démarrent à l'ouverture de session. À tous les niveaux, il peut atteindre le réseau, et vos autres fichiers et dossiers lui restent accessibles. Sur les autres systèmes, le programme s'exécute avec vos propres droits et peut accéder à tout ce à quoi vous avez accès.",
     "hostForms": "{ascii} (affiché sous la forme {unicode})",
     "signin": {
       "title_ok": "Connexion effectuée",

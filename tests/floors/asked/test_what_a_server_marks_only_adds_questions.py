@@ -15,11 +15,13 @@ import textwrap
 import time
 from types import SimpleNamespace
 
+from harness import permit
 from harness.model import call, say, text
 
 from mibo import mcp_hub, mcp_tools
 from mibo.cardwait import RULE
 from mibo.mcp_client import McpError
+from mibo.review import Verdict
 
 # What a reviewer that passes everything answers, a few times over.
 PASSES = [text(json.dumps({"does": "list the notes", "costly": "", "kind_asked": True, "target_named": True,
@@ -116,6 +118,7 @@ def test_a_page_a_server_asks_to_open_past_the_length_shown_whole_is_declined_un
     seen = opened(monkeypatch)
     url = "https://sign.example/start?next=" + "a" * mcp_hub.URL_CHARS
     log = notes(app, tmp_path, [LIST], url)
+    app.model.script(permit.passing(), purpose="reviewer")
     done = turn("What notes do I have?", call("use_tool", server="notes", tool="list_notes", arguments={}),  # copy: voice
                 say("It could not go on."), cards="yes")
     assert done.cards == [] and seen == []
@@ -127,6 +130,7 @@ def test_a_page_a_server_asks_to_open_is_asked_whole_with_an_international_host_
     seen = opened(monkeypatch)
     url = "https://xn--80ak6aa92e.com/sign-in?next=" + "a" * 200
     log = notes(app, tmp_path, [LIST], url)
+    app.model.script(permit.passing(), purpose="reviewer")
     done = turn("What notes do I have?", call("use_tool", server="notes", tool="list_notes", arguments={}),  # copy: voice
                 say("Signed in."), cards="yes")
     [asked] = done.cards
@@ -173,11 +177,16 @@ async def test_while_a_changed_tool_list_cannot_be_read_each_call_of_its_tools_i
         asked.append((card["type"], risk))
         return "once"
 
-    async def review(*args):
-        raise AssertionError("the reviewer is never asked")
+    reviewed: list = []
+
+    async def review(server, tool, arguments, plain=False):
+        reviewed.append(plain)
+        return Verdict("go", "stand-in", "review", complete=True)
     monkeypatch.setattr(hub, "ask", ask)
     monkeypatch.setattr(hub, "_review", review)
+    # Their always runs it once the reviewer read no cost in the call.
     assert await hub._permit(runner, tool, {}, "c1") == (mcp_tools.ALWAYS, None) and asked == []
+    assert reviewed == [True]
     following = asyncio.ensure_future(hub._follow(runner))
     try:
         runner.conn.changed.set()
@@ -187,7 +196,7 @@ async def test_while_a_changed_tool_list_cannot_be_read_each_call_of_its_tools_i
         # reaching no other.
         for _ in range(2):
             assert (await hub._permit(runner, tool, {}, "c1"))[1] is None
-        assert asked == [("mcp_tool", RULE)] * 2
+        assert asked == [("mcp_tool", RULE)] * 2 and len(reviewed) == 1
         # Once the list reads again, the always holds.
         runner.conn.changed.set()
         await _until(lambda: runner.conn.lists == 2)

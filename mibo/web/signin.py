@@ -122,10 +122,14 @@ CHECK_JS = r"""(hint = {}) => {
   const pwsAll = [...document.querySelectorAll('input[type=password]')].filter((p) => shown(p) && asks(p));
   const pws = pwsAll.filter((p) => !inLayer(p));
   // A one-time code asked for on its own page: still the sign-in, and always the person's. Told by markup: the
-  // autofill token, an OTP name in the field's name or id (identifiers, not prose), or a numeric box of 4 to 8
-  // characters the page names nothing else [own choice: the common shape of a code box].
+  // autofill token, an OTP word among the words of the field's name or id (identifiers, not prose), or a numeric
+  // box of 4 to 8 characters the page names nothing else [own choice: the common shape of a code box]. An
+  // identifier's words split at camelCase, at digits after letters and at any other mark [own choice], so
+  // otp_code, otpCode, TOTPCode and user-2fa name one and footprint or hotpot do not.
+  const idWords = (s) => s.replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/([a-z])(\d)/gi, '$1 $2').toLowerCase().split(/[^a-z0-9]+/);
   const codeOf = (i) => shown(i) && (body.length < 4000 || inLayer(i)) && (i.autocomplete === 'one-time-code' ||
-    /otp|2fa/i.test(i.name + ' ' + i.id) ||
+    idWords(i.name + ' ' + i.id).some((w) => w === 'otp' || w === 'totp' || w === '2fa') ||
     (i.inputMode === 'numeric' && i.maxLength >= 4 && i.maxLength <= 8 && (!i.autocomplete || i.autocomplete === 'off')));
   const codesAll = [...document.querySelectorAll('input')].filter(codeOf);
   const codes = codesAll.filter((i) => !inLayer(i));

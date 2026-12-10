@@ -1553,7 +1553,7 @@
   "setup_programs": {
     "pictures": "Per Bild bedienen",
     "picturesAsk": "Ein Fenster anhand seines Bildes bedienen lassen?",
-    "neverText": "Unabhängig davon, was Sie erlaubt haben, werden diese Programme nie angesehen oder bedient; Felder, die das System als Passwortfelder kennzeichnet, werden nie gelesen oder ausgefüllt:",
+    "neverText": "Unabhängig davon, was Sie erlaubt haben, werden Programme dieser Arten nie angesehen oder bedient (die Art jedes Programms bestimmt Ihr Modell einmal anhand seiner Datei; ein Programm, dessen Art sich nicht bestimmen lässt, wird nicht verwendet); Felder, die das System als Passwortfelder kennzeichnet, werden nie gelesen oder ausgefüllt:",
     "logNone": "Noch keine Programme bedient.",
     "logClear": "Protokoll löschen",
     "logClearAsk": "Protokoll löschen?",
@@ -2843,7 +2843,7 @@
       "money": "Banking-, Zahlungs-, Trading- und Wallet-Programme",
       "agents": "Andere KI-Agenten und die Berechtigungsseiten dieser App",
       "listed": "Dieses Programm steht auf der Sperrliste",
-      "onList": "Es steht auf der Sperrliste"
+      "unread": "Die Art dieses Programms ließ sich nicht bestimmen, daher wurde es nicht verwendet. Bei der nächsten Anfrage wird sie erneut geprüft."
     },
     "strip": {
       "stop": "Stopp (Esc)",
@@ -2857,7 +2857,7 @@
     "snipHint": "Ziehen Sie, um einen Bereich auszuwählen, oder klicken Sie auf ein Fenster · Esc zum Abbrechen"
   },
   "connectors": {
-    "startReach": "Unter Windows sind die Daten von Mibo selbst für dieses Programm gesperrt, und die Windows-Grenzen gelten dafür wie für einen Befehl, der kein Netzwerk braucht: Bei „Standard“ kann es weder Browserdaten, Passwortmanager, Wallets und Chat-Apps noch SSH- und Cloud-Schlüssel öffnen und nicht dorthin schreiben, wo etwas bei der Anmeldung startet; bei „Streng“ erreicht es außerdem das Netzwerk nicht. Ihre übrigen Dateien und Ordner bleiben für das Programm zugänglich. Auf anderen Systemen läuft das Programm mit Ihren eigenen Berechtigungen und kann auf alles zugreifen, worauf Sie Zugriff haben.",
+    "startReach": "Unter Windows sind die Daten von Mibo selbst für dieses Programm gesperrt. Bei den Stufen „Standard“ und „Streng“ der Windows-Grenzen kann es außerdem weder Browserdaten, Passwortmanager, Wallets und Chat-Apps noch SSH- und Cloud-Schlüssel öffnen und nicht dorthin schreiben, wo etwas bei der Anmeldung startet. Das Netzwerk erreicht es auf jeder Stufe, und Ihre übrigen Dateien und Ordner bleiben für das Programm zugänglich. Auf anderen Systemen läuft das Programm mit Ihren eigenen Berechtigungen und kann auf alles zugreifen, worauf Sie Zugriff haben.",
     "hostForms": "{ascii} (angezeigt als {unicode})",
     "signin": {
       "title_ok": "Angemeldet",

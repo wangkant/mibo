@@ -134,20 +134,34 @@ def test_a_forget_takes_from_the_profile_what_says_most_of_the_fact_in_other_wor
     assert kept["rules"] == [] and [x["topic"] for x in kept["likes"]] == ["barcos pequeños"]
 
 
-def test_a_forget_reaches_the_thing_a_verb_first_fact_names_where_another_verb_said_it(tmp_path):
+def test_a_forget_reaches_the_thing_a_fact_names_first_where_another_verb_said_it(tmp_path):
     agent = _character(tmp_path)
     runtime, now = memory.today_runtime(agent), time.time()
     runtime.mkdir(parents=True, exist_ok=True)
-    fact, _old = agent.person_store.put_fact("dislike", "", "不喜欢香菜", now)  # copy: voice
-    # What it is about is still its first clause; the verb before the thing is read for a forget's tokens alone.
-    assert (person.topic_of(fact["text"]), person.said_thing(fact["text"])) == ("不喜欢香菜", "香菜")  # copy: voice
-    assert [person.said_thing(t) for t in ("can't stand cilantro", "我讨厌看动漫解说的内容", "香菜，不喜欢")] == [  # copy: voice
-        "cilantro", "动漫解说", "香菜"]  # copy: voice
+    fact, _old = agent.person_store.put_fact("dislike", "", "香菜，不喜欢", now)  # copy: voice
+    # What it is about is its first clause, the thing as the model put it first; no verb is read off a fact.
+    assert [person.topic_of(t) for t in (fact["text"], "不喜欢香菜", "can't stand cilantro")] == [  # copy: voice
+        "香菜", "不喜欢香菜", "can't stand cilantro"]  # copy: voice
     profile.like(runtime, "海边散步", now, words="喜欢在海边散步")  # copy: voice
     profile.dislike(runtime, "香菜", "topic", now, words="我不爱吃香菜")  # copy: voice
     agent._forget_everywhere(CONV, [fact["text"]], [fact["text"]], now, chats=False)
     kept = profile.load(runtime, False)
     assert kept["rules"] == [] and [x["topic"] for x in kept["likes"]] == ["海边散步"]  # copy: voice
+
+
+@pytest.mark.parametrize(("fact", "thing"), [
+    ("香菜：不喜欢", "香菜"),  # copy: voice
+    ("Cilantro: can't stand it", "Cilantro"),
+    ("香菜、一点都不能吃", "香菜"),  # copy: voice
+    ("Cilantro - can't stand it", "Cilantro"),
+    ("香菜——一点都不能吃", "香菜"),  # copy: voice
+    # A time, an address and a hyphenated word are not where a clause ends.
+    ("Jogging at 6:30, every morning", "Jogging at 6:30"),
+    ("https://example.com/feed, every morning", "https://example.com/feed"),
+    ("Well-made pens", "Well-made pens"),
+])
+def test_the_thing_of_a_preference_ends_where_its_first_clause_does(fact, thing):
+    assert person.topic_of(fact) == thing
 
 
 def test_facts_made_one_or_put_back_keep_what_the_model_read_them_as(tmp_path):

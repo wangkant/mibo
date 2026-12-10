@@ -75,6 +75,8 @@ class Act:
     # The program whose run this act is read from, whatever its kind (git push is the network's): its file when
     # found, else its name as written, for the person's Never allow and Ask every time rows.
     program: str = ""
+    # Made by a file tool (files.acts), not read from a command: the library's copies are read by these alone.
+    tool: bool = False
 
 
 @dataclass

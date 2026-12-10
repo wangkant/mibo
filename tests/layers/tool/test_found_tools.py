@@ -27,6 +27,9 @@ SMALL = 16384
 # What a reviewer that passes everything answers.
 PASSES = text(json.dumps({"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
                           "decision": "go", "reason": "They asked for exactly this."}))
+# What a reviewer that reads the step as a payment answers.
+COSTS = text(json.dumps({"does": "pay the rent", "costly": "order", "kind_asked": True, "target_named": True,
+                         "text_given": True, "nothing_added": True, "decision": "ask", "reason": "It pays."}))
 
 
 def _small(app) -> None:
@@ -130,14 +133,14 @@ def test_a_found_payment_asks_every_time_by_name_as_through_use_tool(app, turn, 
     log = _bank(app, tmp_path)
     made = {"by_name": call("mcp__bank__send_money", **PAYMENT),
             "use_tool": call("use_tool", server="bank", tool="send_money", arguments=PAYMENT)}[how]
-    app.model.script(PASSES, PASSES, purpose="reviewer")
+    app.model.script(COSTS, purpose="reviewer")
     done = turn("Pay the rent of 1000 to US133000000121212121212", call("find_tools", server="bank"), made,  # copy: voice
                 say("I left it."), cards=["yes", "no"])
     assert "mcp__bank__send_money" in _named(done.asked()[1]) and "mcp__bank__send_money" not in _named(done.asked()[0])
-    # The program starts on their yes; the payment asks on its own card, with no reviewer, and on no is not sent.
+    # The program starts on their yes; the payment the reviewer reads asks on its own card, and on no is not sent.
     assert [(c["card"]["type"], c["card"].get("hard")) for c in done.cards] == [("mcp_start", None),
                                                                                 ("mcp_tool", "order")]
-    assert done.asked("reviewer") == [] and not log.exists()
+    assert len(done.asked("reviewer")) == 1 and not log.exists()
     assert done.result_of(done.calls()[-1]["id"]) == ("Error: they did not say yes in the chat, so send_money was not "
                                                       "called and nothing was done. Do not try it another way.")
 

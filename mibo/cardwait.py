@@ -69,11 +69,12 @@ from . import i18n
 WAIT_S = 600.0
 TICK_S = 0.5
 
-# The gates' kinds that are costly, wherever they are decided (web/gate.py, desk/gate.py, mcp_floor.hard, the shell's
-# panel): money paid or spent ("order"), a deletion nothing restores ("delete"), the account itself ("account"), access
-# or private details handed over ("grant"), a binding submission ("bind"), a program's or the system's settings
-# ("setting"), and this computer past what the turn's checkpoint and the Recycle Bin give back ("system": an install,
-# a command that deletes, overwrites or sends by a program or a switch, a step the app cannot read).
+# The kinds that are costly, whether code's floor decides them (web/gate.py, desk/gate.py, mcp_floor.hard, the shell's
+# panel) or the reviewer reads them (review.py `costly`): money paid or spent ("order"), a deletion nothing restores
+# ("delete"), the account itself ("account"), access or private details handed over ("grant"), a binding submission
+# ("bind"), a program's or the system's settings ("setting"), and this computer past what the turn's checkpoint and the
+# Recycle Bin give back ("system": an install, a command that deletes, overwrites or sends by a program or a switch, a
+# step the app cannot read).
 COSTLY = frozenset({"order", "delete", "account", "grant", "bind", "setting", "system"})
 # Risks asked each on their own, every time: the costly kinds, a change that widens the character's own
 # permissions (crossing.widening), a scheduled task that acts by itself each run ("standing", panels/schedule.py),

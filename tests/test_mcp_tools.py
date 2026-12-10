@@ -17,7 +17,7 @@ import mcp_standin
 import pytest
 from harness.model import reads
 
-from mibo import acting, cardwait, mcp_hub, mcp_schema, mcp_tools
+from mibo import acting, cardwait, mcp_hub, mcp_schema, mcp_tools, review
 from mibo.mcp_client import Connection, McpError
 from mibo.textproc import _WEB_DESC_CLOSE, _WEB_DESC_OPEN
 
@@ -314,6 +314,11 @@ async def _press(hub, typed: str) -> dict:
     raise AssertionError("no question")
 
 
+async def _left(hub, server: str, tool: dict, arguments: dict, plain: bool = False):
+    """The reviewer, stood in for: it reads the call whole, finds no cost and leaves it to the person."""
+    return review.Verdict("ask", "stand-in", "review", does="call it", complete=True)
+
+
 async def _state(hub, name: str, *states: str, seconds: float = 30) -> None:
     deadline = time.monotonic() + seconds
     while hub.runners[name].state not in states:
@@ -328,6 +333,7 @@ async def _stop(hub) -> None:
 async def test_a_local_program_starts_only_once_allowed_and_each_call_asks(tmp: Path, monkeypatch) -> None:
     # The model that reads a typed answer, stood in for: “OK” and ok are a yes, any other reply is not.
     monkeypatch.setattr(acting, "reviewer", reads(acting.reviewer, "确定", "ok"))
+    monkeypatch.setattr(mcp_hub.Hub, "_review", _left)
     mcp_tools.write_servers(tmp, {"stand": {**STDIO}}, _env_writer(tmp))
     turn = _Turn(tmp)
     hub = mcp_hub.Hub(turn.workspace)
@@ -387,6 +393,7 @@ async def test_the_offer_names_the_servers_and_a_search_finds_the_few_tools_with
 async def test_a_local_program_that_stops_waits_as_failed_until_the_persons_retry(tmp: Path, monkeypatch) -> None:
     # Claude Code marks a stdio server that stops as failed until its Reconnect; a pause would be this short.
     monkeypatch.setattr(mcp_hub, "BACKOFF_S", 0.01)
+    monkeypatch.setattr(mcp_hub.Hub, "_review", _left)
     mcp_tools.write_servers(tmp, {"stand": {**STDIO}}, _env_writer(tmp))
     turn = _Turn(tmp)
     hub = mcp_hub.Hub(turn.workspace)

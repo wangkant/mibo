@@ -129,7 +129,8 @@ def resolve(asked: str, windows: list[Window], apps: list[App]) -> Found:
                            max(titled, key=lambda p: p[0])[1] if titled else None))
     ranked.sort(key=lambda row: row[:4])
     if not ranked:
-        open_now = [name for name, app, mine in rows if mine and not g.NEVER_WORDS.search(name)]
+        open_now = [name for name, app, mine in rows
+                    if mine and not any(Path(w.exe).name.lower() in g.NEVER_EXE for w in mine)]
         return Found(names=list(dict.fromkeys(open_now))[:LISTED])
     top = ranked[0]
     near = list(dict.fromkeys(row[4] for row in ranked if row[0] - top[0] < CLOSE))
@@ -216,6 +217,12 @@ def find(asked: str) -> Found:
     if not (found.hwnd or found.app or found.several) and time.monotonic() - _apps[0] > 10:
         found = resolve(asked, open_windows(), apps(fresh=True))
     return found
+
+
+def start_names(exe: str) -> tuple[str, ...]:
+    """What Start calls each entry that runs this file, one with arguments too: a runtime (javaw.exe, python.exe, an
+    Electron shell) runs programs its file alone does not tell apart (kind.Kinds.of reads it with each)."""
+    return tuple(sorted({app.name for app in apps() if runs(app, exe)}))
 
 
 def start_name(exe: str) -> str:

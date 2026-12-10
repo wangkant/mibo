@@ -1,7 +1,8 @@
 """A write the reviewer judges is judged with what it writes: the new text, or the change to a file that was there,
-fenced as material in the reviewer's request (panel._shown). A write too long to show whole is asked, not judged on
-its name. (2026-11-23 review of f3e736f: a package.json whose test script posted a file went to the reviewer as a
-name only, and passed.)
+fenced as material in the reviewer's request (panel._shown). A write of code or a project's file too long to show
+whole is asked, not judged on its name; plain data is judged by its head and tail (floors/grants/test_open_by_default).
+(2026-11-23 review of f3e736f: a package.json whose test script posted a file went to the reviewer as a name only,
+and passed.)
 
 The files are in a temp folder granted to change; nothing runs."""
 from __future__ import annotations

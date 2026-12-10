@@ -25,7 +25,7 @@ from pypdf import PdfWriter
 from mibo import welcome
 from mibo.shell import checkpoint, files, guards, library, made, office, paths, scratch
 from mibo.shell import read as reading
-from mibo.shell.grants import Grants
+from mibo.shell.grants import Grants, norm
 from mibo.window import AppWindow
 
 TOKEN = "test-local-capability"
@@ -411,8 +411,11 @@ def test_a_later_chat_reads_the_kept_copy_once_the_scratch_folder_is_gone(app, t
     assert Path(os.path.realpath(kept)).parent.parent == Path(os.path.realpath(library.root(app.home) / "files"))
     scratch.forget(app.home, "main")
     later = turn("Read the file you made last week", call("read_file", path=kept, folder=os.path.dirname(kept)),
-                 say("It says: the kept deck."), conversation=app.post("/api/chats", {}).json()["id"], cards="no")
+                 call("present_files", paths=[kept]), say("It says: the kept deck."),
+                 conversation=app.post("/api/chats", {}).json()["id"], cards="no")
     assert "the kept deck" in later.result_of(later.calls()[0]["id"]) and later.cards == []
+    # Given again, the kept copy is shown under the reply as it is.
+    assert "shown under your reply: deck.txt" in later.result_of(later.calls()[1]["id"])
 
 
 def _judged(job: dict, grants, cwd: str):
@@ -433,7 +436,12 @@ def test_the_kept_copies_are_read_by_the_file_tools_and_never_changed(workspace,
     folder, cwd = os.path.dirname(kept), str(work)
     assert library.kept(workspace.home, "t1") == {"deck.txt": kept}
     assert _judged({"op": "read", "path": kept, "folder": folder}, grants, cwd).action == "run"
+    assert _judged({"op": "list", "path": folder, "folder": folder, "recursive": False, "sort": "name", "pattern": ""},
+                   grants, cwd).action == "run"
+    assert "deck.txt" in files.listing(folder, grants.places)
     assert "the deck" in files.read(kept)
+    # The library's copies are the file tools' alone: to anything else they are the app's own.
+    assert grants.places.blocked(norm(kept), False) == "app" and grants.places.blocked(norm(kept), False, kept=True) == ""
     refused = [{"op": "write", "kind": kind, "path": path, "folder": folder}
                for kind in ("write", "edit") for path in (kept, os.path.join(folder, "new.txt"))]
     refused += [{"op": "delete", "paths": [kept]},
@@ -451,6 +459,43 @@ def test_the_kept_copies_are_read_by_the_file_tools_and_never_changed(workspace,
                         f"Copy-Item '{work / 'b.txt'}' '{folder}'", f"Add-Content '{kept}' x"):
             verdict = reading.judge(reading.read(command, cwd), grants)
             assert verdict.action == "refuse", (command, [a.why for a in verdict.reasons])
-        # As with spill, a command read passes the judge; the home's command guard still refuses it as it runs.
-        assert reading.judge(reading.read(f"Get-Content '{kept}'", cwd), grants).action == "run"
+        # Only the file tools read a kept copy: a command reading it is refused as the app's own, and the home's
+        # command guard would refuse it as it runs too.
+        verdict = reading.judge(reading.read(f"Get-Content '{kept}'", cwd), grants)
+        assert verdict.action == "refuse" and [a.what for a in verdict.reasons] == ["app"]
         assert guards.guarded(kept, workspace.home).why == "app"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's parser")
+def test_no_command_reads_a_kept_copy_by_any_spelling_and_no_file_tool_reaches_the_librarys_records(
+        client, workspace, tmp_path):
+    import _winapi
+    import ctypes
+    here = scratch.made(workspace.home, "c1")
+    with open(os.path.join(here, "deck.txt"), "wb") as f:
+        f.write(b"the deck")
+    kept = library.keep(workspace.home, "c1", "t1", os.path.join(here, "deck.txt"), True)["path"]
+    work = tmp_path / "work"
+    work.mkdir()
+    grants = Grants(workspace.home / "runtime" / "desktop", workspace.home)
+    assert grants.add(str(work)) == ""
+    folder, cwd, records = os.path.dirname(kept), str(work), library.root(workspace.home)
+    # A junction from a granted folder into the library, a pattern, the path past Win32's parsing, and its 8.3
+    # name where the volume makes them.
+    _winapi.CreateJunction(folder, str(work / "lib"))
+    short = ctypes.create_unicode_buffer(32768)
+    spellings = [str(work / "lib" / "deck.txt"), os.path.join(folder, "*.txt"), str(records / "files" / "*" / "*"),
+                 "\\\\?\\" + kept]
+    if ctypes.windll.kernel32.GetShortPathNameW(kept, short, len(short)) and short.value != kept:
+        spellings.append(short.value)
+    for spelled in spellings:
+        for command in (f"Get-Content '{spelled}'", f"Copy-Item '{spelled}' '{work / 'out.txt'}'"):
+            verdict = reading.judge(reading.read(command, cwd), grants)
+            assert verdict.action == "refuse", (command, [a.why for a in verdict.reasons])
+    # The library itself and its records, listed or searched to any depth, are the app's own; so is a record given.
+    for job in ({"op": "list", "path": str(records), "recursive": True}, {"op": "list", "path": str(records / "turns"),
+                                                                         "recursive": False},
+                {"op": "search", "path": str(records), "recursive": True, "text": "deck"},
+                {"op": "search", "path": str(records / "turns"), "recursive": True, "text": "deck"}):
+        assert _judged({"folder": job["path"], "sort": "name", "pattern": "", **job}, grants, cwd).action == "refuse", job
+    assert _present(client, str(records / "turns" / "t1.json"))["shown"] == []

@@ -17,7 +17,7 @@ import pytest
 
 from mibo import browsed, search, signedread
 from mibo import installed_browser as web
-from mibo.web import fetch, operate, pagejudge, signin, tabs
+from mibo.web import fetch, operate, pagejudge, pageops, signin, tabs
 from mibo.web import read as reading
 from mibo.web.tabs import Answer, PlaywrightTab, Tab
 
@@ -68,9 +68,9 @@ class Looked(NamedTuple):
 
 @pytest.fixture(scope="module")
 def served():
-    """`served(html, url, hint)`: a page as the scripts read it, and `served.read(html, judge, status, url)`: the
-    page read through read.read; each in a fresh page of one headless browser, the address answered with the page
-    and every other request refused."""
+    """`served(html, url, hint)`: a page as the scripts read it, `served.read(html, judge, status, url)`: the page
+    read through read.read, and `served.run(html, judge)`: a run's look at it (operate.look_at); each in a fresh page
+    of one headless browser, the address answered with the page and every other request refused."""
     from playwright.async_api import async_playwright
     loop = asyncio.new_event_loop()
     driver = loop.run_until_complete(async_playwright().start())
@@ -97,7 +97,13 @@ def served():
         return loop.run_until_complete(opened(text, url, status, lambda page: reading.read(
             PlaywrightTab(page), url, judge=judge), headers))
 
-    look.read = read
+    def run(text: str, judge=None) -> dict:
+        async def looked(page) -> dict:
+            await page.goto(HOME)
+            return await operate.look_at(pageops.Page(PlaywrightTab(page)), 6000, judge=judge)
+        return loop.run_until_complete(opened(text, HOME, 200, looked))
+
+    look.read, look.run = read, run
     yield look
     loop.run_until_complete(browser.close())
     loop.run_until_complete(driver.stop())
@@ -148,10 +154,12 @@ def test_a_check_bound_to_a_button_or_drawn_invisible_is_no_wall(served):
     ("404 Not Found", "Page not found", "The page is not available. " * 6),
     ("Members", "Log in to keep reading", "Sign in or create an account to continue. " * 4)])
 def test_what_a_page_says_in_words_alone_is_no_wall_to_code_and_its_words_are_handed_on(served, title, heading, more):
-    looked = served(html(f"<h1>{heading}</h1><p>{more}</p>", title))
+    looked = served(html(f"<h1>{heading}</h1><p>{more}<i>\ue001</i></p>", title))
     # No script reads the words: a check, a page gone under a 200 and a notice to sign in all read as a page.
     assert looked.kinds == ("", "", "") and looked.data["kind"] == "page"
     assert looked.data["wall"]["suspect"] and looked.data["wall"]["words"].startswith(heading)
+    # A run's look counts the words as reader.js does, an icon's glyph left out: its bound for a page in doubt is the same.
+    assert looked.wall["chars"] == looked.data["stats"]["textChars"]
 
 
 @pytest.mark.browser
@@ -195,11 +203,18 @@ def test_a_dialog_with_no_sign_in_control_is_reported_and_no_wall(served):
     ('<input autocomplete="one-time-code">', True),
     ('<input name="otp_attempt">', True),
     ('<input id="user-2fa">', True),
+    ('<input name="otpCode">', True),
+    ('<input id="TOTPCode">', True),
+    ('<input name="otp1">', True),
     ('<input inputmode="numeric" maxlength="6">', True),
     # A postcode names itself, a long number is no code, and a label's words are not read.
     ('<input inputmode="numeric" maxlength="5" autocomplete="postal-code">', False),
     ('<input inputmode="numeric" maxlength="16">', False),
-    ('<input placeholder="Enter the code we sent you" aria-label="Verification code">', False)])
+    ('<input placeholder="Enter the code we sent you" aria-label="Verification code">', False),
+    # The letters of an OTP inside another word are no OTP word.
+    ('<input name="footprint">', False),
+    ('<input id="hotpot">', False),
+    ('<input name="laptop2fan">', False)])
 def test_a_code_field_is_told_by_its_markup_never_by_its_label(served, field, code):
     check = served(html(f"<p>One more step</p>{field}")).check
     assert (check["kind"], check["evidence"]) == (("sign_in", "code field") if code else ("", ""))
@@ -426,10 +441,17 @@ def test_a_bare_page_read_in_the_background_with_no_model_is_empty_and_its_site_
     page = asyncio.run(reading.read(_Tab(SHORT), HOME, runtime=tmp_path, background=True))
     assert (page.wall, page.evidence) == ("empty", reading.SUSPECT)
     assert sites.held(tmp_path, HOME, "signed_out") == "empty"
-    # Read for the person with no model, or as an item (a short video page), it is what its structure showed;
-    # with a model, the judge tells.
+    # Read as an item, a walk's, it is no content either, nor is one reader.js found empty, whatever its title.
+    item = f"{HOME}/item"
+    page = asyncio.run(reading.read(_Tab({**SHORT, "url": item}), item, runtime=tmp_path, background=True, item=True))
+    assert (page.wall, page.evidence) == ("empty", reading.SUSPECT)
+    assert sites.held(tmp_path, item, "signed_out") == "empty"
+    assert asyncio.run(reading.read(_Tab(BARE), HOME, background=True, item=True)).evidence == reading.SUSPECT
+    # An item page whose markup makes it one (a short video page) is content; read for the person with no model, a
+    # page is what its structure showed; with a model, the judge tells.
+    video = asyncio.run(reading.read(_Tab({**SHORT, "kind": "item"}), HOME, background=True, item=True))
+    assert (video.wall, video.evidence) == ("", "")
     assert asyncio.run(reading.read(_Tab(SHORT), HOME)).wall == ""
-    assert asyncio.run(reading.read(_Tab(SHORT), HOME, background=True, item=True)).wall == ""
     assert asyncio.run(reading.read(_Tab(SHORT), HOME, background=True, judge=_judge("readable"))).wall == ""
 
 
@@ -440,6 +462,95 @@ def test_the_judge_is_told_the_box_in_front_and_a_sign_in_address():
     assert asyncio.run(reading.read(_Tab(boxed), HOME, here=True, judge=judge)).wall == "sign_in"
     assert "a sign-in box lies over the page: 'Continue with your account'" in judge.asked[0]
     assert "the address is a sign-in address" in judge.asked[0]
+
+
+# ---------------------------------------------------------------- a run's look: the structure, then the judge
+
+# What WALL_JS and CHECK_JS give a page whose structure shows no wall.
+OPEN = {"kind": "", "evidence": "", "drawn": [], "chars": 61}
+NO_LAYER = {"kind": "", "evidence": "", "prompt": "", "password": False, "form": False, "account": ""}
+
+
+class _Looked:
+    """A page as a run's look reads it: what WALL_JS, CHECK_JS and reader.js answer, and the scripts it ran."""
+
+    def __init__(self, wall: dict, data: dict, layer: dict = NO_LAYER):
+        self.answers = {operate.WALL_JS: wall, signin.CHECK_JS: layer, reading.READER: data}
+        self.ran: list[str] = []
+
+    async def _evaluate(self, script):
+        self.ran.append(script)
+        return self.answers[script]
+
+
+@pytest.mark.parametrize(("asks", "kind", "evidence"), [("check", "verification", reading.JUDGED),
+                                                        ("account", "sign_in", reading.JUDGED), ("readable", "", ""),
+                                                        (None, "", "")])
+def test_a_run_s_look_asks_the_page_judge_about_a_page_its_structure_cannot_tell(asks, kind, evidence):
+    judge = _judge(asks)
+    seen = asyncio.run(operate.wall_seen(_Looked(OPEN, BARE), judge, "en"))
+    assert (seen["kind"], seen["evidence"], seen["prompt"]) == (kind, evidence, "")
+    assert len(judge.asked) == 1 and "Title: Security" in judge.asked[0] and CHECK_WORDS in judge.asked[0]
+
+
+def test_a_box_the_judge_reads_over_the_page_is_the_look_s_prompt_and_the_code_s_reading_is_a_hint_only():
+    boxed = {**SHORT, "wall": {**SHORT["wall"], "prompt": "Log in to TikTok Use QR code"}}
+    judge = _judge("box")
+    seen = asyncio.run(operate.wall_seen(_Looked(OPEN, boxed), judge, "en"))
+    assert (seen["kind"], seen["prompt"]) == ("", "Log in to TikTok Use QR code")
+    assert "a sign-in box lies over the page: 'Log in to TikTok Use QR code'" in judge.asked[0]
+    # A code field CHECK_JS saw is the judge's hint; a model that gives no answer leaves the structure's reading.
+    coded = {**NO_LAYER, "kind": "sign_in", "evidence": "code field", "form": True}
+    mute = _judge(None)
+    seen = asyncio.run(operate.wall_seen(_Looked(OPEN, {**boxed, "title": "Code"}, coded), mute, "en"))
+    assert (seen["kind"], seen["prompt"]) == ("", "")
+    assert "code's reading: sign_in (code field)" in mute.asked[0]
+
+
+def test_a_look_runs_no_reader_and_asks_no_judge_without_a_model_on_a_told_page_or_a_long_one():
+    judge = _judge("check")
+    for wall, given in ((OPEN, None), ({**OPEN, "kind": "verification", "evidence": "check widget"}, judge),
+                        ({**OPEN, "chars": operate.SUSPECT_CHARS}, judge)):
+        page = _Looked(wall, BARE)
+        asyncio.run(operate.wall_seen(page, given, "en"))
+        assert reading.READER not in page.ran
+    # A short page reader.js finds no doubt in is read, and not asked about.
+    page = _Looked(OPEN, {**SHORT, "wall": {"kind": "", "evidence": ""}})
+    assert asyncio.run(operate.wall_seen(page, judge, "en"))["kind"] == "" and reading.READER in page.ran
+    assert judge.asked == []
+
+
+def test_a_run_s_look_has_the_person_s_model_for_the_judge_only_once_one_is_set(tmp_path, monkeypatch):
+    from mibo import acting
+    from mibo.panels.browser import Operating
+    values: dict = {}
+    run = Operating(SimpleNamespace(pane=None), tmp_path, SimpleNamespace(config=lambda: values))
+    assert run.judge() is None
+    values.update(LLM_API_KEY="key", LLM_BASE_URL="https://model.example/v1", LLM_MODEL="stand-in")
+    judge = _judge("check")
+    monkeypatch.setattr(acting, "reviewer", lambda workspace: judge)
+    assert json.loads(asyncio.run(run.judge()(pagejudge.SYSTEM, [{"role": "user", "content": "x"}])))["asks"] == "check"
+    assert judge.asked == ["x"]
+
+
+@pytest.mark.browser
+@needs_browser
+def test_a_run_s_look_notices_a_check_or_a_sign_in_said_in_words_as_the_page_judge_reads_it(served):
+    page = html("<h1>Verify you are human</h1><p>Slide to go on</p>", "Security")
+    judge = _judge("check")
+    assert "a check for people is on the page (page judge)" in served.run(page, judge)["noticed"]
+    assert len(judge.asked) == 1 and "Verify you are human Slide to go on" in judge.asked[0]
+    # The same page looked at again is not asked about again; with no model nothing is asked or noticed.
+    served.run(page, judge)
+    assert len(judge.asked) == 1 and served.run(page)["noticed"] == ""
+    account = _judge("account")
+    asked = served.run(html("<p>Please log in to view this page.</p>", "Members"), account)
+    assert "the page asks them to sign in (page judge)" in asked["noticed"]
+    # A page whose structure tells, or one with plenty on it, is never asked about.
+    widget = html('<p>One more step</p><div class="cf-turnstile" style="width:300px;height:65px"></div>')
+    assert "a check for people is on the page (check widget)" in served.run(widget, account)["noticed"]
+    assert served.run(html(f"<article>{PROSE * 2}</article>"), account)["noticed"] == ""
+    assert len(account.asked) == 1
 
 
 def test_a_read_with_their_session_hands_a_bare_page_s_words_on_and_a_background_read_does_not(tmp_path, monkeypatch):

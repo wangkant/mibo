@@ -5,14 +5,15 @@ time, Never allow; deny beats ask beats allow); the log is shell-log.jsonl besid
 app's home, which no command may read or change (`blocked` names the home as the app's own, which holds the model
 keys' file, the settings and the browser pane's profile). Whether commands run at all is the one acting mode
 (acting.py). A fresh home is granted the person's own folders (Desktop, Documents, Downloads, Pictures, Music,
-Videos), and the rest of the profile and the other drives are open too (`open`), less the protected places, and so
-are the files of tool results the app keeps whole (spill.py) and the library's copies (library.py), to reads, and
-each chat's scratch folder (scratch.py), to reads and changes; folders elsewhere on the system drive are granted from
-a question in the chat or in Settings.
+Videos), and the rest of the profile and the other drives are open too (`open`), less the protected places, to reads,
+with a change there the reviewer's first (`outside`); so are the files of tool results the app keeps whole (spill.py)
+and, to the file tools, the library's copies (library.py), to reads, and each chat's scratch folder (scratch.py), to
+reads and changes; folders elsewhere on the system drive are granted from a question in the chat or in Settings.
 Any is set to view only, to be asked every time or never allowed in Settings, the person's own folders too, and that
 holds until they change it; a folder taken back is asked for every time.
 
-On macOS and Linux there is no system drive: the profile, the mounted volumes
+On macOS and Linux there is no system drive: the person's own folders are the
+system's standard ones (`user_dir`); the profile, the mounted volumes
 and the temporary folders are open, everything else is used by grant, a
 profile's Library is other programs' data as AppData is, and the system's own
 trees are the system's (posixplaces.py).
@@ -210,15 +211,50 @@ def stand_in(key: str) -> str | None:
     return dict(zip(DIRS, given.split(os.pathsep))).get(key, "") if given else None
 
 
+# Off Windows, the same six by DIRS key. macOS: the home's standard folders, as Foundation names them
+# (FileManager.SearchPathDirectory: desktopDirectory, documentDirectory, downloadsDirectory, picturesDirectory,
+# musicDirectory, moviesDirectory). Linux: the XDG user dirs (freedesktop.org, xdg-user-dirs), each named in
+# $XDG_CONFIG_HOME/user-dirs.dirs, else by user-dirs.defaults (DESKTOP=Desktop, DOWNLOAD=Downloads, ...).
+MAC = sys.platform == "darwin"
+MAC_DIRS = {"desktop": "Desktop", "documents": "Documents", "downloads": "Downloads", "pictures": "Pictures",
+            "music": "Music", "videos": "Movies"}
+XDG_DIRS = {"desktop": ("DESKTOP", "Desktop"), "documents": ("DOCUMENTS", "Documents"),
+            "downloads": ("DOWNLOAD", "Downloads"), "pictures": ("PICTURES", "Pictures"), "music": ("MUSIC", "Music"),
+            "videos": ("VIDEOS", "Videos")}
+# One line of user-dirs.dirs as xdg-user-dir-lookup.c reads it: XDG_<NAME>_DIR="$HOME/<path>" or "/<path>", a
+# backslash taking the next character as it is.
+XDG_LINE = re.compile(r'[ \t]*XDG_([A-Z_]+?)_DIR[ \t]*=[ \t]*"(\$HOME/|(?=/))((?:\\.|[^"\\])*)')
+
+
+def user_dir(key: str) -> str:
+    """One of the person's own folders off Windows, by DIRS key; "" for one the person turned off (an XDG dir set to
+    the home folder itself, as xdg-user-dirs disables one)."""
+    home = os.path.expanduser("~")
+    if MAC:
+        return os.path.join(home, MAC_DIRS[key])
+    name, path = XDG_DIRS[key][0], os.path.join(home, XDG_DIRS[key][1])
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+    try:
+        with open(os.path.join(config, "user-dirs.dirs"), encoding="utf-8", errors="surrogateescape") as f:
+            for line in f:
+                found = XDG_LINE.match(line)
+                if found and found.group(1) == name:
+                    value = re.sub(r"\\(.)", r"\1", found.group(3))
+                    path = os.path.join(home, value) if found.group(2) else value
+    except OSError:
+        pass
+    return "" if norm(path) == norm(home) else path
+
+
 def known_folder(guid: str) -> str:
-    """A known folder's real place (Downloads may be moved, Documents may be in OneDrive), or its stand-in from
-    DIRS_ENV; "" when none."""
+    """A known folder's real place (Downloads may be moved, Documents may be in OneDrive; off Windows `user_dir`), or
+    its stand-in from DIRS_ENV; "" when none."""
     key = next((row[0] for row in KNOWN if row[1] == guid), "")
     given = stand_in(key) if key else None
     if given is not None:
         return given
-    if sys.platform != "win32":
-        return ""
+    if not WINDOWS:
+        return user_dir(key) if key else ""
     import ctypes
     from ctypes import wintypes
 
@@ -295,22 +331,24 @@ class Places:
         # Tool results kept whole for the model to read back (spill.py): its files are read, never written.
         self.spill = norm(spill.folder(home))
         # Copies of the files given to the person (library.py), read back in a later chat once scratch is pruned, as
-        # ChatGPT's Library keeps "a presentation you made in an earlier chat": read, never written. As with spill,
-        # a command read passes the judge too; the home's command guard (guards.py) refuses it as it runs.
+        # ChatGPT's Library keeps "a presentation you made in an earlier chat": read by the file tools alone
+        # (`kept`), never written; a command that reads one is refused as touching the app's own.
         self.library = norm(Path(home) / "library" / "files")
         # The chats' scratch folders (scratch.py): what is in them is the model's own work, read and changed.
         self.scratch = norm(scratch.root(home))
         # The folders programs are looked up in: what is written there runs in place of a program of the same name.
         self.path_dirs = {norm(p) for p in env.get("PATH", "").split(os.pathsep) if p.strip()}
 
-    def blocked(self, path: str, write: bool, names: str = "", receives: bool = True) -> str:
+    def blocked(self, path: str, write: bool, names: str = "", receives: bool = True, kept: bool = False) -> str:
         """Why a command may not touch this `norm`ed path: "app" (this app's own) and "secrets" (keys, sign-ins,
         other programs' data) are never touched; "system" (Windows', a program's or a drive's own files) is changed
         only on the person's yes each time (read.judge). "" when it is none of them. Names, sizes and dates (`names`:
         "look" at one place, "shallow" or "deep" for a listing of a folder or of all below it) are free in the program
         places Start reads (FINDABLE); a look, two levels into AppData (whether a program is installed there), at
-        anything but a file. Nothing of a secret's place is free, not even whether it is there."""
-        if not write and any(under(path, own) and path != own for own in (*self.skills, self.spill, self.library)):
+        anything but a file. Nothing of a secret's place is free, not even whether it is there. `kept`: a file tool
+        asks (acts.Act.tool), which alone reads the library's copies."""
+        own = (*self.skills, self.spill, *([self.library] if kept else []))
+        if not write and any(under(path, place) and path != place for place in own):
             return ""
         if any(under(path, own) for own in (self.home, self.package, self.python)):
             return "app"
@@ -487,21 +525,34 @@ class Grants:
         """An Ask every time row holds this `norm`ed place: a yes lets it through for that turn and keeps nothing."""
         return any(row["decision"] == "ask" and under(path, norm(row["key"])) for row in self._folders())
 
-    def open(self, path: str, write: bool = False) -> bool:
-        """A `norm`ed place the character may use under the mode with no folder granted first: one an Always allow
-        row holds and no other row holds back, the app's own scratch, its kept results and library copies (to read),
-        or anywhere in the person's profile or on a drive other than Windows' own that no row holds back (`held_back`).
-        What is protected (Places.blocked) is refused before this is asked."""
+    def open(self, path: str, write: bool = False, kept: bool = False) -> bool:
+        """A `norm`ed place the character may use under the mode with no question first: one an Always allow row holds
+        and no other row holds back (with `write`, granted to change: the person's own folders among them), and the
+        app's own scratch; to read, also its kept results, the library's copies to a file tool (`kept`), and anywhere
+        open by default that no row holds back (`_by_default`). What is protected (Places.blocked) is refused before
+        this is asked; a change elsewhere open by default goes to the reviewer (`outside`)."""
         said = self.decision(path, write)
         if said == "allow":
             return True
         places = self.places
-        if not write and any(under(path, own) and path != own for own in (places.spill, places.library)):
+        if not write and any(under(path, own) and path != own
+                             for own in (places.spill, *([places.library] if kept else []))):
             return True
         if under(path, places.scratch) and path != places.scratch:
             return True
-        if said:
-            return False
+        return not said and not write and self._by_default(path)
+
+    def outside(self, path: str) -> bool:
+        """A `norm`ed place open by default that no row holds and no folder grants to change: a write, an edit, a move
+        into it or a delete there goes to the reviewer first, as Claude Code's auto mode approves file edits in the
+        working directory alone and sends the rest to its classifier (code.claude.com/docs/en/permission-modes) and
+        Codex asks to edit files outside the workspace (developers.openai.com/codex/agent-approvals-security)."""
+        return not self.decision(path, True) and not self.open(path, True) and self._by_default(path)
+
+    def _by_default(self, path: str) -> bool:
+        """Open to read with no folder granted: anywhere in the person's profile or on a drive other than Windows'
+        own."""
+        places = self.places
         if not WINDOWS:
             # No path is under a Windows drive here, which left every place open: the profile, a mounted volume
             # (the other drives) and the temporary folders are.
@@ -614,8 +665,8 @@ class Passed:
         hits = [root for root, change in self.passes.items() if under(path, root) and (change or not write)]
         return max(hits, key=len) if hits else ""
 
-    def open(self, path: str, write: bool = False) -> bool:
-        return self.grants.open(path, write) or bool(self._passed(path, write) and not self.grants.denied(path))
+    def open(self, path: str, write: bool = False, kept: bool = False) -> bool:
+        return self.grants.open(path, write, kept) or bool(self._passed(path, write) and not self.grants.denied(path))
 
     def root_of(self, path: str) -> str:
         return self.grants.root_of(path) or self._passed(path, False)

@@ -45,8 +45,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from ..cardwait import reviewed_risk
-from ..desk.gate import read_onto, reviewed_as
+from ..desk.gate import cost_action, cost_unread, read_onto, reviewed_as, risk_read
 from ..review import DOWN
 from . import capture, words
 from .frame import Frame, b64, change, ring
@@ -300,11 +299,10 @@ class WindowSurface:
         return await _answer(self._at, x, y)
 
     async def gate(self, mode: str, hit: dict) -> tuple[str, str]:
-        from ..desk import gate, win32
-        title = win32.title_of(self.hwnd)
+        from ..desk import gate
         if mode == "drag" and hit["role"] in ("listitem", "treeitem", "row"):
             return "file", f"dragging {hit['name']!r} can move it"
-        return gate.press(hit["node"], title, True, "", None, "click", self.exe)
+        return gate.press(hit["node"], True, None, "click")
 
     def _focused(self) -> dict:
         from ..desk import uia
@@ -329,7 +327,7 @@ class WindowSurface:
 
     async def key_gate(self, keys: str, focus: dict) -> tuple[str, str]:
         from ..desk import gate, win32
-        return gate.key(keys, focus.get("node"), win32.title_of(self.hwnd), True, "")
+        return gate.key(keys, focus.get("node"), win32.title_of(self.hwnd), True)
 
     def _ready(self, x: float | None, y: float | None) -> str:
         """Real input only into the window in front, and only at a point that lands on it, once the person's hands
@@ -536,13 +534,13 @@ class Sight:
             kind, why = await self.surface.gate("drag" if do == "drag" else "click", hit)
             if not kind:
                 return None
-            verdict = await self._reviewed(kind, {"target": [hit["what"]], "page_says": hit["what"]})
+            verdict, read = await self._reviewed(kind, {"target": [hit["what"]], "page_says": hit["what"]})
             if verdict is not None and (verdict.decision != "ask" or verdict.down == "again"):
                 return self._verdict(verdict, kind)
             card = {"type": "see_action", "kind": kind, "why": why, "target": hit["what"],
-                    "picture": self._picture(at), "risk": reviewed_risk(kind, verdict), **self._why(verdict)}
+                    "picture": self._picture(at), "risk": risk_read(kind, read), **self._why(verdict)}
             # A cost the reviewer read is the card's kind, asked every time.
-            kind = read_onto(card, verdict)
+            kind = read_onto(card, read)
             answer = await self._card(card)
             if not _yes(answer):
                 return "declined", (f"[declined] the person {'said no to' if answer else 'did not answer'} "
@@ -562,14 +560,15 @@ class Sight:
         elif focus.get("known") and key in ("Enter", "Space"):
             kind, why = await self.surface.gate("enter" if key == "Enter" else "click", focus)
         if kind or SENDING_KEYS.match(key):
-            verdict = await self._reviewed(kind or "submit", {"target": [], "text": self.typed, "page_says": key})
+            verdict, read = await self._reviewed(kind or "submit",
+                                                 {"target": [], "text": self.typed, "page_says": key})
             if verdict is not None and (verdict.decision != "ask" or verdict.down == "again"):
                 return self._verdict(verdict, kind or "submit")
             card = {"type": "see_key", "key": key, "kind": kind or "submit",
                     "why": why or "a key that may send, pressed by sight", "picture": self._picture(None),
-                    "text": self.typed, "risk": reviewed_risk(kind or "submit", verdict), **self._why(verdict),
+                    "text": self.typed, "risk": risk_read(kind or "submit", read), **self._why(verdict),
                     "said": words.say(words.KEY, self.lang, who=self.who, window=self.surface.name, key=key)}
-            read_onto(card, verdict)
+            read_onto(card, read)
             answer = await self._card(card)
             if not _yes(answer):
                 return "declined", f"[declined] the person did not let {key} be pressed; nothing was done"
@@ -590,9 +589,15 @@ class Sight:
         return True
 
     async def _reviewed(self, kind: str, action: dict):
-        """The reviewer's verdict on an act of `kind` in this window, or None when the kind is the person's. A
-        press the gate could not read is judged as an outward act (desk/gate.reviewed_as)."""
-        return await self.review(reviewed_as(kind), {"where": self.surface.name, **action})
+        """(The reviewer's verdict on an act of `kind` in this window, its reading of what the act costs): both None
+        when the kind is the person's. A press the gate could not read is judged as an outward act
+        (desk/gate.reviewed_as); where code's floor asked before the reviewer was reached, the cost is read apart
+        (desk/gate.cost_unread)."""
+        action = {"where": self.surface.name, **action}
+        verdict = read = await self.review(reviewed_as(kind), action)
+        if cost_unread(verdict):
+            read = await self.review("press", cost_action(action))
+        return verdict, read
 
     @staticmethod
     def _verdict(verdict, kind: str) -> tuple[str, str]:

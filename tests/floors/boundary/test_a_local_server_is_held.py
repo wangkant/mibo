@@ -2,12 +2,16 @@
 as MCP security best practices ask of a client: "Execute MCP server commands in a sandboxed environment with minimal
 default privileges". The in-repo stand-in server, started by the hub as the app starts any local server, cannot read
 the app's home, a network tool's key or a browser's saved data, nor write where things run at sign-in, while the
-person's own folder and its own working folder stay open to it; and where the limits cannot be set up it is not
-started at all. The home is a scratch one (tools/scratchhome.py) and the guarded places a stand-in profile beside it:
-nothing of this computer's is read or guarded, no key of the registry is touched, and the program has no window."""
+person's own folder and its own working folder stay open to it, and the network at every level of the limits: its
+token passes the Strong level's network filter, which a command not read as using the network does not (the owner's
+decision of 2026-12-09); where the limits cannot be set up it is not started at all. The home is a scratch one
+(tools/scratchhome.py) and the guarded places a stand-in profile beside it: nothing of this computer's is read or
+guarded, no key of the registry is touched, no network filter is added, and the program has no window."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import ctypes
 import os
 import sys
 import textwrap
@@ -19,7 +23,7 @@ import mcp_standin
 import pytest
 
 from mibo import mcp_hub, mcp_tools
-from mibo.shell import confine, guards
+from mibo.shell import confine, guards, netguard
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="these are Windows' own limits on a program")
 
@@ -199,3 +203,62 @@ async def test_a_local_server_whose_limits_cannot_be_set_up_is_not_started(compu
         assert not computer["started"].exists()
     finally:
         await _stop(hub)
+
+
+@contextlib.contextmanager
+def _process_token(pid: int):
+    """A process's token, to duplicate."""
+    k32, adv = confine._api()
+    process = k32.OpenProcess(confine.PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    token = ctypes.c_void_p()
+    try:
+        assert adv.OpenProcessToken(process, confine.TOKEN_QUERY | confine.TOKEN_DUPLICATE, ctypes.byref(token))
+        yield token
+    finally:
+        k32.CloseHandle(token)
+        k32.CloseHandle(process)
+
+
+def _matches(token, sddl: str) -> bool:
+    """Whether a token matches a network filter's user condition (FWPM_CONDITION_ALE_USER_ID), as Windows' filtering
+    engine tests it: an access check for FWP_ACTRL_MATCH_FILTER (0x1, "CC" in SDDL) against the condition's
+    descriptor, here given an owner and a group, which AccessCheck needs and which grant nothing asked for."""
+    p, d = ctypes.c_void_p, confine.DWORD
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    adv.DuplicateToken.argtypes = [p, ctypes.c_int, ctypes.POINTER(p)]
+    adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [confine.LPWSTR, d, ctypes.POINTER(p), p]
+    adv.AccessCheck.argtypes = [p, p, d, p, p, ctypes.POINTER(d), ctypes.POINTER(d), ctypes.POINTER(confine.BOOL)]
+    k32 = confine._api()[0]
+    copy, descriptor = p(), p()
+    assert adv.DuplicateToken(token, 2, ctypes.byref(copy)), ctypes.get_last_error()  # SecurityImpersonation
+    try:
+        assert adv.ConvertStringSecurityDescriptorToSecurityDescriptorW("O:SYG:SY" + sddl, 1, ctypes.byref(descriptor),
+                                                                        None)
+        mapping, privileges, size = (d * 4)(), ctypes.create_string_buffer(256), d(256)
+        granted, status = d(), confine.BOOL()
+        assert adv.AccessCheck(descriptor, copy, 1, mapping, privileges, ctypes.byref(size), ctypes.byref(granted),
+                               ctypes.byref(status)), ctypes.get_last_error()
+        return bool(status.value)
+    finally:
+        k32.LocalFree(descriptor)
+        k32.CloseHandle(copy)
+
+
+async def test_a_local_server_keeps_the_network_at_the_strong_level(computer):
+    permit = netguard.descriptors(netguard.own_sid())["permit"]
+    hub = _hub(computer["home"])
+    try:
+        await _state(hub, "connected")
+        # A helper the program starts carries its token.
+        helper = int((await hub.runners["stand"].conn.call_tool("spawn", {}, 30)).text)
+        with _process_token(helper) as token:
+            assert _matches(token, permit)
+    finally:
+        await _stop(hub)
+    # A command not read as using the network is what that filter holds back; one read as using it passes.
+    for online, passes in ((False, False), (True, True)):
+        token = confine._token("change", online)
+        try:
+            assert _matches(token, permit) is passes, online
+        finally:
+            confine._api()[0].CloseHandle(token)

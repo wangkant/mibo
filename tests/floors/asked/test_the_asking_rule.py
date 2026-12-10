@@ -75,20 +75,27 @@ def control(role: str, name: str, *, parent=None, cls: str = "") -> SimpleNamesp
 
 
 def test_in_file_explorer_the_recycle_bin_is_not_costly_and_past_it_is():
+    """The keys are sorted by code: Delete goes to the Recycle Bin, which undo gives back, and Shift+Delete past it.
+    A named command is the reviewer's to read, whatever it is called: the delete it reads past the bin makes the
+    card costly, asked every time, and one into the bin costs nothing."""
     item = control("listitem", "报告.docx", parent=control("list", "项目视图", cls="UIItemsView"))
     window = control("window", "下载")
-
-    def press(name: str) -> str:
-        return desk.press(control("button", name, parent=window), "下载 - 文件资源管理器", True, "", None, "invoke",
-                          "explorer.exe")[0]
-
-    sorted_as = {"Delete": desk.key("Delete", item, "下载", True, "")[0],
-                 "shift+delete": desk.key("shift+delete", item, "下载", True, "")[0],
-                 "删除": press("删除"), "永久删除": press("永久删除"), "清空回收站": press("清空回收站")}
-    assert sorted_as == {"Delete": "recycle", "shift+delete": "delete", "删除": "recycle", "永久删除": "delete",
-                         "清空回收站": "delete"}
+    assert desk.key("Delete", item, "下载", True)[0] == "recycle"
+    assert desk.key("shift+delete", item, "下载", True)[0] == "delete"
     assert acting.decide("auto", "recycle", "programs") == "review"
     assert acting.decide("auto", "delete", "programs") == "ask"
+    for name, cost in (("删除", ""), ("永久删除", "delete"), ("清空回收站", "delete"), ("Endgültig löschen", "delete")):
+        kind = desk.press(control("button", name, parent=window), True)[0]
+        assert kind == "press" and acting.decide("auto", kind, "programs") == "review", name
+        assert acting.decide("read", kind, "programs") == "refuse"
+        read = review.Verdict("ask" if cost else "go", "stand-in", "review", does=name, costly=cost, complete=True)
+        card = {"kind": kind, "skippable": True}
+        assert desk.read_onto(card, read) == (cost or "press") and cardwait.costly(card["kind"]) == bool(cost), name
+        risk = cardwait.reviewed_risk(kind, read)
+        assert risk == (cost or "act") and cardwait.reaches("act", risk) == (not cost), name
+        # A reviewer that gave no full reading of it leaves it asked on its own.
+        unread = cardwait.reviewed_risk(kind, review.Verdict("ask", "stand-in", "failed"))
+        assert unread == cardwait.UNREAD and not cardwait.reaches("act", unread)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the Recycle Bin is Windows'")

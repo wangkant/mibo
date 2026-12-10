@@ -557,10 +557,11 @@ FACTS_JS = r"""function() {
   const text = (e.innerText || e.value || '').trim().replace(/\s+/g, ' ').slice(0, 200);
   const isText = (n) => n && (n.tagName === 'TEXTAREA' || n.isContentEditable ||
     (n.tagName === 'INPUT' && ['text', 'search', 'email', 'url', 'tel', ''].includes((n.type || '').toLowerCase())));
-  // A search box by its markup only, never by its words: HTML's search state and <search> element, ARIA's searchbox
-  // role and search landmark (WAI-ARIA 1.2); a combobox counts only inside such a landmark.
+  // A search box by its markup only, never by its words: HTML's search state, <search> element, and enterkeyhint and
+  // inputmode "search" (WHATWG HTML, read through their IDL attributes, which reflect only known values), ARIA's
+  // searchbox role and search landmark (WAI-ARIA 1.2); a combobox counts only inside such a landmark.
   const searchy = (n) => (n.type || '').toLowerCase() === 'search' || n.getAttribute('role') === 'searchbox' ||
-    !!n.closest('[role=search],search');
+    n.enterKeyHint === 'search' || n.inputMode === 'search' || !!n.closest('[role=search],search');
   const form = e.form || e.closest('form');
   let f = null;
   if (form) {

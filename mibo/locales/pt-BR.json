@@ -1559,7 +1559,7 @@
   "setup_programs": {
     "pictures": "Operar pela imagem",
     "picturesAsk": "Permitir que opere uma janela pela imagem dela?",
-    "neverText": "Independentemente do que você permitiu, estes programas nunca são vistos nem operados; campos que o sistema marca como senha nunca são lidos nem preenchidos:",
+    "neverText": "Independentemente do que você permitiu, programas destes tipos nunca são vistos nem operados (seu modelo determina uma vez o tipo de cada programa a partir do arquivo; um programa cujo tipo não pode ser determinado não é usado); campos que o sistema marca como senha nunca são lidos nem preenchidos:",
     "logNone": "Nenhum programa operado ainda.",
     "logClear": "Limpar o registro",
     "logClearAsk": "Limpar o registro?",
@@ -2849,7 +2849,7 @@
       "money": "Programas de banco, pagamento, corretagem e carteira",
       "agents": "Outros agentes de IA e as telas de permissão deste aplicativo",
       "listed": "Este programa está na lista proibida",
-      "onList": "Está na lista proibida"
+      "unread": "Não foi possível determinar o tipo deste programa, por isso ele não foi usado. Ele será verificado novamente no próximo pedido."
     },
     "strip": {
       "stop": "Parar (Esc)",
@@ -2863,7 +2863,7 @@
     "snipHint": "Arraste para selecionar uma área ou clique em uma janela · Esc para cancelar"
   },
   "connectors": {
-    "startReach": "No Windows, os dados do próprio Mibo ficam fechados para este programa, e os limites do Windows se aplicam a ele como a um comando que não precisa da rede: no nível “Padrão”, ele não pode abrir dados de navegadores, gerenciadores de senhas, carteiras e apps de chat, nem chaves SSH e de nuvem, nem gravar onde algo é iniciado no login; no nível “Rígido”, também não consegue acessar a rede. Os seus outros arquivos e pastas continuam acessíveis ao programa. Em outros sistemas, o programa é executado com as suas próprias permissões e pode acessar tudo o que você pode acessar.",
+    "startReach": "No Windows, os dados do próprio Mibo ficam fechados para este programa. Nos níveis “Padrão” e “Rígido” dos limites do Windows, ele também não pode abrir dados de navegadores, gerenciadores de senhas, carteiras e apps de chat, nem chaves SSH e de nuvem, nem gravar onde algo é iniciado no login. Em qualquer nível, ele pode acessar a rede, e os seus outros arquivos e pastas continuam acessíveis ao programa. Em outros sistemas, o programa é executado com as suas próprias permissões e pode acessar tudo o que você pode acessar.",
     "hostForms": "{ascii} (exibido como {unicode})",
     "signin": {
       "title_ok": "Sessão iniciada",

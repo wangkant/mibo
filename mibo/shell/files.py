@@ -183,6 +183,8 @@ def acts(job: dict, cwd: str) -> list[Act]:
                    recurse=any(os.path.isdir(p) for p in job["paths"]))
     else:
         raise ValueError(op)
+    for act in sorter.acts:
+        act.tool = True
     return sorter.acts
 
 
@@ -676,7 +678,7 @@ def _walk(root: str, places, deep: bool, most: int = WALK_MOST):
             continue
         for entry in entries:
             seen += 1
-            if places.blocked(norm(entry.path), False):
+            if places.blocked(norm(entry.path), False, kept=True):
                 continue
             link = entry.is_symlink() or (entry.is_dir(follow_symlinks=False) and _junction(entry.path))
             yield entry, link

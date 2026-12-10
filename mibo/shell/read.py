@@ -210,20 +210,20 @@ def _reaches_protected(act: Act, places) -> str:
     deep = content and (act.recurse or act.what == "zip")
     for glob in act.globs:
         if _wild(glob):
-            reached = _pattern_protected(glob, act.write, deep, content, places)
+            reached = _pattern_protected(glob, act.write, deep, content, places, act.tool)
         elif deep:
             reached = next((root for root in (places.home, places.package, places.python, places.appdata)
                             if under(root, norm(glob))), "")
         else:
             reached = ""
         if not reached and deep and os.path.isdir(_base(glob)[0]):
-            reached = _inside_protected(_base(glob)[0], act.write, places)
+            reached = _inside_protected(_base(glob)[0], act.write, places, act.tool)
         if reached:
             return reached
     return ""
 
 
-def _pattern_protected(glob: str, write: bool, deep: bool, content: bool, places) -> str:
+def _pattern_protected(glob: str, write: bool, deep: bool, content: bool, places, kept: bool = False) -> str:
     """A protected place a wildcard path could match, or one it matches now; ""."""
     literal = _base(glob)[0]
     for root in (places.home, places.package, places.python, places.appdata,
@@ -240,16 +240,18 @@ def _pattern_protected(glob: str, write: bool, deep: bool, content: bool, places
     if len(p) > len(r) and _pattern_reaches(glob, places.profile, False) and (
             fnmatch.fnmatch(".x", p[len(r)]) or p[len(r)].startswith(".")) and (len(p) > len(r) + 1 or content):
         return places.profile + "\\."
-    return next((place for place in _matches(glob) if places.blocked(norm(place), write) in NEVER_PLACES), "")
+    return next((place for place in _matches(glob) if places.blocked(norm(place), write, kept=kept) in NEVER_PLACES),
+                "")
 
 
-def _inside_protected(folder: str, write: bool, places) -> str:
+def _inside_protected(folder: str, write: bool, places, kept: bool = False) -> str:
     """A place inside `folder` never touched (the app's own, a secret's), "" none, "?" when there are too many files
     to tell."""
     found = _walk(folder)
     if found is None:
         return "?"
-    return next((place for place in found if places.blocked(os.path.normcase(place), write) in NEVER_PLACES), "")
+    return next((place for place in found if places.blocked(os.path.normcase(place), write, kept=kept) in NEVER_PLACES),
+                "")
 
 
 def _receives(act: Act, path: str) -> bool:
@@ -322,7 +324,7 @@ def _refused_places(act: Act, cwd: str, places) -> list[Act]:
                     for path in dict.fromkeys(act.paths + [os.path.join(cwd, a) for a in act.args or []])
                     if downloaded(path)]
     for path in act.paths + ([act.dest] if act.dest else []):
-        why = places.blocked(norm(path), act.write or path == act.dest, _names(act))
+        why = places.blocked(norm(path), act.write or path == act.dest, _names(act), kept=act.tool)
         # A program's own file (user installs live in AppData) is run, not read: only the app's own refuse.
         if why in ("", "system") or (why != "app" and act.args is not None and path == act.paths[0]):
             continue
@@ -369,7 +371,8 @@ def _moves_and_links(act: Act, grants: Grants) -> list[Act]:
     if act.recurse and act.kind in ("read", "change", "delete"):
         asks += [Act("outside", "outside", f"{link} inside leads outside the open places", paths=[link])
                  for path in act.paths if os.path.isdir(path)
-                 for link in _escaping_links(path, lambda p: grants.open(p) and not grants.places.blocked(p, False))]
+                 for link in _escaping_links(path, lambda p: grants.open(p, kept=act.tool) and not grants.places.blocked(
+                     p, False, kept=act.tool))]
     return asks
 
 
@@ -467,11 +470,16 @@ def judge(reading: Reading, grants: Grants) -> Verdict:
         if new:
             asks.append(new)
             continue
-        # Open by default (Grants.open): the profile and the other drives; a place's name, size and dates anywhere,
-        # and the program places Start reads by name (grants.FINDABLE). What is protected was refused above.
-        if grants.open(norm(path), write) or (not write and (act.what == "look" or (
+        # Open by default (Grants.open): the profile and the other drives to read; a place's name, size and dates
+        # anywhere, and the program places Start reads by name (grants.FINDABLE). What is protected was refused above.
+        if grants.open(norm(path), write, act.tool) or (not write and (act.what == "look" or (
                 _names(act) and not places.blocked(norm(path), False, "deep") and any(
                     under(norm(path), p) for p in places.findable)))):
+            continue
+        if write and grants.outside(norm(path)):
+            # A change there is the reviewer's first, with no folder asked for (Grants.outside).
+            asks.append(Act("outside", "outside", f"{act.why}; {path} is outside the folders they granted",
+                            paths=[path], write=True))
             continue
         folder = _folder_to_grant(grants, path)
         if folder and not places.grantable(norm(folder)):

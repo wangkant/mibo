@@ -54,6 +54,8 @@ go.onclick = () => { said.textContent = "pressed"; };
 </script>"""
 REPLY = "See you Sunday"
 BROWSER = installed_browser.find_browser()
+# The page judge's answer for a stand-in page a run's look is in doubt about: a page to read.
+READABLE = text(json.dumps({"asks": "readable", "say": "A page to read."}))
 
 
 class Site(BaseHTTPRequestHandler):
@@ -111,10 +113,12 @@ def pages():
 @pytest.fixture
 def board(app, pages):
     """The board opened out of sight in tab 2 behind the front page, the app window a stand-in whose page answers
-    cards, and the refs a look of the board gives."""
+    cards, and the refs a look of the board gives. The board is short enough that a run's look of it asks the page
+    judge (operate.wall_seen), which reads it as a page; the answer is kept for the same page after."""
     shown = []
     app.app.state.window = SimpleNamespace(pane=pages.pane, show=lambda: shown.append("show"), attended=lambda: True,
                                            frame_key="k", is_own_page=lambda key: key == "k")
+    app.model.script(READABLE, purpose="judge")
     tab = pages.pane.open_tab(f"{pages.url}/board", front=False)
     page = Page(PaneTab(pages.pane, tab))
     asyncio.run(page.state(6000))
@@ -297,6 +301,7 @@ def test_work_asked_for_in_the_browser_comes_with_the_page_in_front(app, pages):
     app.app.state.window = SimpleNamespace(pane=pages.pane, show=lambda: None, attended=lambda: True,
                                            frame_key="k", is_own_page=lambda key: key == "k")
     app.model.script(say("High water is at 06:12."))
+    app.model.script(READABLE, purpose="judge")
     asked = len(app.model.asked())
     app.post("/api/chat", {"text": "When is high water?", "chat": "main", "choices": ["browser"]}, timeout=120)
     app.model.check()
