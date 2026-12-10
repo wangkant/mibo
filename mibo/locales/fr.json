@@ -1,5 +1,19 @@
 {
   "activity": {
+    "diagnostics": {
+      "title": "Historique des outils",
+      "round": "Tour",
+      "returned": "Réponse reçue",
+      "invalid": "Paramètres incorrects",
+      "unknown": "Outil inconnu",
+      "error": "Échec",
+      "blocked": "Inachevé",
+      "skipped": "Ignoré",
+      "interrupted": "Interrompu",
+      "uncertain": "Résultat inconnu",
+      "timeout": "Délai dépassé",
+      "attempt": "Tentative"
+    },
     "live": {
       "recall": "Se souvient",
       "write": "Réfléchit",
@@ -149,6 +163,14 @@
     "privateChat": "Discussion temporaire"
   },
   "agents": {
+    "runNew": "Créer « {name} » et exécuter la tâche dans sa conversation ?",
+    "runExisting": "Exécuter la tâche dans la conversation de « {name} » ?",
+    "normalAccess": "Autorisations normales avec confirmation",
+    "firstJob": "Mission",
+    "queued": "En attente",
+    "running": "En cours",
+    "finished": "Terminé",
+    "failed": "Inachevé",
     "title": "Agents",
     "new": "Nouvel agent",
     "renameTitle": "Renommer l'agent",

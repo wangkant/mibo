@@ -1,0 +1,112 @@
+"""Turn-local specialists, independent sidebar agents and the diagnostic trail of a reply."""
+from __future__ import annotations
+
+import asyncio
+import json
+import threading
+import time
+
+from harness.model import call, say
+
+from mibo import catalog, kepthelpers
+from mibo.loop import ChatLookups
+
+
+def test_a_specialist_is_reusable_only_in_the_turn_that_created_it(app, turn):
+    brief = "Check dates against original sources."
+    create = call("subagent", name="Verifier", specialty=brief, task="Check A.")
+    reuse = call("subagent", name="verifier", task="Check B.")
+    done = turn("Check the dates.", create, say("A verified."), reuse, say("B verified."), say("Both verified."))
+    for body in done.asked()[1:4:2]:
+        assert brief in body["messages"][1]["content"]
+        assert brief not in body["messages"][0]["content"]
+        assert {t["function"]["name"] for t in body["tools"]} <= catalog.READS
+    assert not app.get("/api/agents").json()["agents"]
+    later = turn("Another check.", reuse, say("Done."), say("Checked."))
+    assert brief not in later.asked()[1]["messages"][1]["content"]
+
+
+def test_a_read_only_specialist_cannot_be_upgraded_mid_turn(turn):
+    done = turn("Check it.", call("subagent", name="Check", specialty="Verify.", task="Read."),
+                say("Done."), call("subagent", name="Check", task="Write.", reads_only=False), say("Stopped."))
+    assert "read-only" in done.result_of(done.calls()[-1]["id"])
+
+
+def _launch():
+    return call("keep_subagent", action="launch", name="Reviewer", task="Check the evidence.",
+                assignment="Review item A.")
+
+
+def test_declining_an_independent_agent_creates_nothing(app, turn):
+    done = turn("Start a separate review.", _launch(), say("Cancelled."), cards="no")
+    assert done.cards and not app.get("/api/agents").json()["agents"]
+    assert not app.workspace.character.agent_jobs
+
+
+def test_an_independent_agent_runs_after_the_caller_and_keeps_its_own_result(app, turn, monkeypatch):
+    ready = threading.Event()
+    real = app.workspace.chat
+
+    async def delayed(*args, **kwargs):
+        if kwargs.get("approved_agent"):
+            await asyncio.wait_for(asyncio.to_thread(ready.wait, 8), 10)
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(app.workspace, "chat", delayed)
+    try:
+        done = turn("Start a separate review.", _launch(), say("Queued."), cards="yes")
+        assert done.reply == "Queued."
+        assert "Review item A." in done.cards[0]["card"]["en"]["lines"]
+        app.model.script(say("Independent report."))
+    finally:
+        ready.set()
+    for _ in range(100):
+        agent = app.get("/api/agents").json()["agents"][0]
+        if agent.get("runState") in ("finished", "failed"):
+            break
+        time.sleep(0.05)
+    assert agent["runState"] == "finished" and agent["readsOnly"]
+    messages = app.get("/api/chat/history?chat=" + agent["chat"]).json()["messages"]
+    assert [m["text"] for m in messages] == ["Review item A.", "Independent report."]
+    assert "Independent report." not in app.get("/api/chat/history").text
+    app.model.check()
+
+
+async def test_no_launch_from_helpers_private_chats_or_untrusted_material(tmp_path):
+    class Agent:
+        memory_file = tmp_path / "memory.json"
+
+    outer = ChatLookups(None, "main")
+    child = outer.helper("helper", reads_only=False)
+    outside = ChatLookups(None, "main")
+    outside.crossing.untyped.append("page")
+    for job in (child, outside, ChatLookups(None, "incognito-test"), ChatLookups(None, "agent-test")):
+        reply = await kepthelpers.use(Agent(), {"name": "A", "action": "launch", "task": "B", "assignment": "C"}, job)
+        assert reply.startswith("Error: launch only")
+    assert not kepthelpers.load(tmp_path)["kept"]
+
+
+def test_tool_evidence_survives_storage_without_arguments_or_output(app, turn):
+    invalid = call("subagent", name="private-marker")
+    done = turn("Try again.", invalid, invalid, call("subagent", name="Reviewer", task="Check."),
+                say("private report"), say("Done."))
+    evidence = done.entries[-1]["diagnostics"]
+    assert [event["state"] for event in evidence] == ["invalid", "invalid", "returned"]
+    assert [event["attempt"] for event in evidence] == [1, 2, 1]
+    assert evidence[0]["field"] == "task"
+    assert "private" not in json.dumps(evidence)
+    rows = app.workspace.db.read("SELECT body FROM page_messages WHERE kind = 'message' ORDER BY seq")
+    assert json.loads(list(rows)[-1][0])["diagnostics"] == evidence
+
+
+def test_a_skipped_write_is_distinct_from_the_call_that_failed(turn):
+    done = turn("Check.", [call("subagent", name="Missing"), call("subagent", name="Next", task="Check.")],
+                say("Stopped."))
+    assert [event["state"] for event in done.entries[-1]["diagnostics"]] == ["invalid", "skipped"]
+
+
+def test_a_temporary_chat_keeps_no_tool_evidence_on_disk(app, turn):
+    ident = app.post("/api/chats", {"private": True}).json()["id"]
+    done = turn("Check.", call("subagent", name="Missing"), say("Stopped."), conversation=ident)
+    assert done.entries[-1]["diagnostics"][0]["state"] == "invalid"
+    assert not list(app.workspace.db.read("SELECT body FROM page_messages WHERE chat = ?", (ident,)))

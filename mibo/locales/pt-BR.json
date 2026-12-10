@@ -1,5 +1,19 @@
 {
   "activity": {
+    "diagnostics": {
+      "title": "Histórico de ferramentas",
+      "round": "Rodada",
+      "returned": "Resposta recebida",
+      "invalid": "Argumentos inválidos",
+      "unknown": "Ferramenta desconhecida",
+      "error": "Falha",
+      "blocked": "Não concluída",
+      "skipped": "Ignorada",
+      "interrupted": "Interrompida",
+      "uncertain": "Resultado desconhecido",
+      "timeout": "Tempo esgotado",
+      "attempt": "Tentativa"
+    },
     "live": {
       "recall": "Lembrando",
       "write": "Pensando",
@@ -149,6 +163,14 @@
     "privateChat": "Conversa temporária"
   },
   "agents": {
+    "runNew": "Criar “{name}” e executar a tarefa no próprio chat?",
+    "runExisting": "Executar a tarefa no chat de “{name}”?",
+    "normalAccess": "Permissões normais com confirmação",
+    "firstJob": "Tarefa",
+    "queued": "Na fila",
+    "running": "Em execução",
+    "finished": "Encerrada",
+    "failed": "Não concluída",
     "title": "Agentes",
     "new": "Novo agente",
     "renameTitle": "Renomear agente",

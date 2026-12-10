@@ -51,6 +51,8 @@ class Character:
         self._stale = False
         # The follow-up loop of each event loop the page is served on (one, but for a page opened twice).
         self._tasks: dict = {}
+        self.launch_agent = None
+        self.agent_jobs: set[asyncio.Task] = set()
 
     # ---- its life with the page -------------------------------------------
 
@@ -62,6 +64,10 @@ class Character:
             self._build()
 
     async def close(self) -> None:
+        jobs = [job for job in self.agent_jobs if job.get_loop() is asyncio.get_running_loop()]
+        for job in jobs:
+            job.cancel()
+        await asyncio.gather(*jobs, return_exceptions=True)
         task = self._tasks.pop(asyncio.get_running_loop())
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -99,6 +105,7 @@ class Character:
         agent.saved_told = lambda conversation, update: self.said and self.said(
             conversation, [{"type": "memory", **update}])
         agent.ask_in_chat = self._ask_in_chat
+        agent.launch_agent = self.launch_agent
         # Where the day's tidy tells what it merged or ended: the main chat (consolidate.py).
         agent.main_conv = (lambda: chat_key(self.chats()[0])[1]) if self.chats else None
         self.agent = agent

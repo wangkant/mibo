@@ -1,5 +1,19 @@
 {
   "activity": {
+    "diagnostics": {
+      "title": "工具调用记录",
+      "round": "轮次",
+      "returned": "已返回",
+      "invalid": "参数无效",
+      "unknown": "工具不存在",
+      "error": "调用失败",
+      "blocked": "未完成",
+      "skipped": "已跳过",
+      "interrupted": "已中断",
+      "uncertain": "结果未知",
+      "timeout": "超时",
+      "attempt": "尝试次数"
+    },
     "live": {
       "recall": "正在回想",
       "write": "正在思考",
@@ -144,6 +158,14 @@
     "privateChat": "无痕对话"
   },
   "agents": {
+    "runNew": "创建“{name}”并在独立会话中执行任务吗？",
+    "runExisting": "在“{name}”的会话中执行任务吗？",
+    "normalAccess": "常规权限，操作仍需按规则确认",
+    "firstJob": "本次任务",
+    "queued": "排队中",
+    "running": "运行中",
+    "finished": "已结束",
+    "failed": "未完成",
     "title": "智能体",
     "new": "新建智能体",
     "renameTitle": "重命名智能体",

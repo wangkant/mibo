@@ -261,7 +261,8 @@ window.paThread = (() => {
       const node = el("div", "line");
       // Its reasoning and what it did for the reply, above its words (activity.js): above the first of them when it
       // said several.
-      const above = [window.paActivity.thought(item), window.paActivity.summary(item, links)].filter(Boolean);
+      const above = [window.paActivity.thought(item), window.paActivity.diagnostics?.(item),
+                     window.paActivity.summary(item, links)].filter(Boolean);
       const first = above.length && body.querySelector(":scope > .line:not(.typing)");
       if (first) first.before(...above);
       else node.append(...above);

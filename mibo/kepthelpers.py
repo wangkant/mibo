@@ -33,16 +33,17 @@ TASK_SHOWN = 160
 TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
-        "Keep a helper for a kind of task when they ask you to keep one, so a later subagent call by its name works "
-        "to the same instructions; or forget one. To keep one the app asks them in this chat itself, so your words "
-        "do not ask it too."),
+        "Launch an independent agent in its own sidebar chat when the work needs a separate result or ongoing "
+        "context. Design its standing task and first assignment yourself. The app asks before launch. It runs after "
+        "this turn, so do not wait or claim completion. For a result needed now use subagent. Keep or forget a "
+        "helper when asked."),
     "parameters": {"type": "object", "properties": {
-        "action": {"type": "string", "enum": ["keep", "forget"]},
+        "action": {"type": "string", "enum": ["keep", "forget", "launch"]},
         "name": {"type": "string", "description": "A few words in their language, the name it is started by."},
         "task": {"type": "string", "description": (
-            "To keep: its standing instructions in their language, what it does each time and how it reports; "
-            "the question shows them these.")},
-        "reads_only": {"type": "boolean", "description": "To keep: true when it only searches and reads."}},
+            "Standing instructions in their language. For launch, omit to reuse an existing agent by name.")},
+        "assignment": {"type": "string", "description": "For launch: first message in its own chat, shown for approval."},
+        "reads_only": {"type": "boolean", "description": "Search and read only. New independent agents default to true."}},
         "required": ["action", "name"]}}}
 
 
@@ -163,6 +164,8 @@ async def use(agent, args: dict, lookups) -> str:
     name = " ".join(str(args.get("name") or "").split())[:NAME_MAX]
     if not name:
         return "Error: give the helper's name."
+    if args.get("action") == "launch":
+        return await _launch(agent, args, lookups, runtime)
     data = load(runtime)
     if args.get("action") == "forget":
         left = [h for h in data["kept"] if h["name"] != (named(runtime, name) or {}).get("name")]
@@ -193,3 +196,44 @@ async def use(agent, args: dict, lookups) -> str:
     kept.sort(key=lambda h: -float(h.get("used") or 0))
     _save(runtime, {**data, "kept": kept[:MOST]})
     return f"(kept: the helper \"{name}\"; start it with subagent and this name)"
+
+
+async def _launch(agent, args: dict, lookups, runtime: Path) -> str:
+    """Only the approved assignment enters a separate persistent chat. Never promote a helper's own output."""
+    from . import channels, chatlangs, schedule_tool
+
+    if (lookups.parent is not None or channels.agent_of(lookups.conversation)
+            or channels.private_chat(lookups.conversation) or schedule_tool.run_of() is not None
+            or crossing.steered(lookups.crossing.summary())):
+        return "Error: launch only from an ordinary chat before reading outside material."
+    launch = getattr(agent, "launch_agent", None)
+    ask = getattr(agent, "ask_in_chat", None)
+    if not launch or not ask:
+        return "Error: independent agents need the app and an approval in this chat."
+    name = " ".join(str(args.get("name") or "").split())
+    assignment = str(args.get("assignment") or "").strip()
+    task = str(args.get("task") or "").strip()
+    if not assignment or len(assignment) > TASK_MAX or len(name) > NAME_MAX:
+        return "Error: give a short agent name and a concrete first assignment."
+    existing = named(runtime, name)
+    if existing and task and task != existing["task"]:
+        return "Error: that name is taken. Omit task to use its existing instructions or choose another name."
+    reads = bool(existing.get("reads_only")) if existing else args.get("reads_only") is not False
+    if existing and args.get("reads_only") is True and not reads:
+        return "Error: that saved agent is not read-only. Choose a new name for a read-only agent."
+    if existing:
+        task = existing["task"]
+    elif not task or len(task) > TASK_MAX or len(load(runtime)["kept"]) >= MOST:
+        return "Error: check the instructions and the number of agents before creating one."
+    card = {"type": "helper"}
+    for code in chatlangs.CODES:
+        title = i18n.t("agents.runExisting" if existing else "agents.runNew", code, name=name)
+        card[code] = {"title": title, "lines": [
+            i18n.t("agents.readsOnly" if reads else "agents.normalAccess", code),
+            i18n.t("agents.instructions", code), task, i18n.t("agents.firstJob", code), assignment]}
+    if await ask(lookups.conversation, card, "memory") is not True:
+        return "Error: launch declined. Do not retry."
+    if named(runtime, name) != existing or crossing.steered(lookups.crossing.summary()):
+        return "Error: context changed. No agent launched."
+    record = existing or make(runtime, name, task, reads, time.time())
+    return launch(record, assignment)

@@ -28,15 +28,17 @@ AT_ONCE = 3
 TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
-        "Start a helper (a sub-agent) that does one task by itself with your tools and reports back to you: for work "
-        "with many steps or much reading, or for several parts looked into at once. It sees nothing of this chat but "
-        "the task. Helpers that only read, started in one reply, run at the same time; any other runs alone. A step "
-        "that needs their yes is still asked of them here."),
+        "Handle simple work yourself. For independent work, choose or create a specialist yourself. Give it a "
+        "focused task with context. Verify the report. On failure, change approach. Reuse by name this turn. Read-only helpers "
+        "run in parallel. The same permissions apply. For independent work in a separate chat, find keep_subagent "
+        "and use launch instead."),
     "parameters": {"type": "object", "properties": {
         "task": {"type": "string", "description": (
             "The whole task as the helper reads it: what to find or do, what it needs to know from this chat, and "
             "what to report back.")},
         "name": {"type": "string", "description": "A few words in their language that the chat shows for it."},
+        "specialty": {"type": "string", "description": (
+            "For a new specialist, define its role and checks. Reuse by name without this field. Defaults to read-only.")},
         "reads_only": {"type": "boolean", "description": (
             "true when it only searches and reads (the web, their files, past chats) and changes nothing.")}},
         "required": ["task", "name"]}}}
@@ -72,12 +74,33 @@ async def use(agent, args: dict, lookups) -> str:
     # A helper kept for this kind of task (kepthelpers.py) works to its standing instructions.
     runtime = agent.memory_file.parent
     kept = kepthelpers.named(runtime, name)
+    # A named specialist belongs to this turn only. Its model-written brief is task data, never system authority.
+    specialty = str(args.get("specialty") or "").strip()
+    key = name.casefold()
+    profile = lookups.specialists.get(key)
+    if specialty:
+        if kept is not None:
+            return "Error: this name belongs to a saved agent. Use another name or omit specialty."
+        if len(specialty) > TASK_MAX:
+            return "Error: shorten the specialist brief."
+        if profile and profile["specialty"] != specialty:
+            return "Error: use another name for a different specialty."
+        if not profile:
+            profile = {"specialty": specialty, "reads_only": args.get("reads_only") is not False}
+            lookups.specialists[key] = profile
+    if profile:
+        if kept is not None:
+            return "Error: this name is now in use by a saved agent. Choose another name."
+        if profile["reads_only"] and args.get("reads_only") is False:
+            return "Error: this specialist is read-only. Do not widen its permissions."
+        task = json.dumps({"specialty": profile["specialty"], "task": task}, ensure_ascii=False)
     system = lookups.system + HELPER
     if kept is not None:
         name = kept["name"]
         system += KEPT.format(name=name, task=kept["task"])
         kepthelpers.used(runtime, name, time.time())
     reads = args.get("reads_only") is True or bool(kept and kept.get("reads_only"))
+    reads = reads or bool(profile and profile["reads_only"])
     gate = lookups.__dict__.setdefault("helpers_at_once", asyncio.Semaphore(AT_ONCE))
     async with gate:
         helper = lookups.helper(name, reads_only=reads)

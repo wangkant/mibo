@@ -12,7 +12,7 @@ import time
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from .. import agentchats, kepthelpers
+from .. import kepthelpers
 from .runtime import WINDOW_HEADER
 
 ERRORS: frozenset[str] = frozenset({"agent_name_required", "agent_name_long", "agent_name_taken",
@@ -31,7 +31,7 @@ def mount(app, workspace, body) -> None:
 
     def view() -> dict:
         """The agents, and the lengths the form's fields take."""
-        return {"agents": agentchats.listed(workspace.helpers_folder(), workspace._chats.values()),
+        return {"agents": workspace.list_agents(),
                 "nameMax": kepthelpers.NAME_MAX, "taskMax": kepthelpers.TASK_MAX}
 
     def gone(ident: str) -> None:
@@ -75,6 +75,7 @@ def mount(app, workspace, body) -> None:
         if chat:
             await workspace.delete_chat({"id": chat})
         kepthelpers.drop(workspace.helpers_folder(), ident)
+        workspace.agent_runs.pop(ident, None)
         return view()
 
     @app.post("/api/agents/chat")

@@ -1,5 +1,19 @@
 {
   "activity": {
+    "diagnostics": {
+      "title": "工具呼叫記錄",
+      "round": "輪次",
+      "returned": "已回傳",
+      "invalid": "參數無效",
+      "unknown": "找不到工具",
+      "error": "呼叫失敗",
+      "blocked": "未完成",
+      "skipped": "已略過",
+      "interrupted": "已中斷",
+      "uncertain": "結果未知",
+      "timeout": "逾時",
+      "attempt": "嘗試次數"
+    },
     "live": {
       "recall": "正在回想",
       "write": "正在思考",
@@ -144,6 +158,14 @@
     "privateChat": "無痕對話"
   },
   "agents": {
+    "runNew": "建立「{name}」並在獨立對話中執行此任務嗎？",
+    "runExisting": "在「{name}」的對話中執行此任務嗎？",
+    "normalAccess": "一般權限，操作仍須依規則確認",
+    "firstJob": "本次任務",
+    "queued": "排隊中",
+    "running": "執行中",
+    "finished": "已結束",
+    "failed": "未完成",
     "title": "智能體",
     "new": "新增智能體",
     "renameTitle": "重新命名智能體",

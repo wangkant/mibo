@@ -91,8 +91,9 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
   function paintRow(row, agent, on) {
     const button = row.querySelector(".side-chat-open");
     row.querySelector(".side-agent-mark").textContent = initial(agent.name);
-    row.querySelector(".side-chat-title").textContent = agent.name;
-    button.title = agent.name;
+    const title = agent.runState ? agent.name + " · " + say(agent.runState) : agent.name;
+    row.querySelector(".side-chat-title").textContent = title;
+    button.title = title;
     row.classList.toggle("active", on);
     if (on) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");

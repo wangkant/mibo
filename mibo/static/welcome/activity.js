@@ -309,6 +309,36 @@ window.paActivity = (() => {
     return node;
   }
 
+  // Keep tool evidence separate from the model's words. Offsets count Unicode code points as in Python.
+  function diagnostics(item) {
+    if (!item.diagnostics?.length) return null;
+    const w = paI18n.words("activity").diagnostics;
+    const node = el("details", "act tool-history");
+    const head = el("summary", "act-head");
+    const issues = item.diagnostics.filter((e) => e.state !== "returned").length;
+    head.append(el("span", "tool-label", w.title), el("span", "act-took", String(item.diagnostics.length)));
+    if (issues) head.append(el("strong", "tool-issue", "⚠ " + issues));
+    head.append(svg(ICONS.chevron, "i act-chevron"));
+    const list = el("div", "tool-events");
+    const text = Array.from(item.thinking?.text || "");
+    for (const event of item.diagnostics) {
+      if (event.end > event.start) {
+        const words = text.slice(event.start, event.end).join("").trim();
+        if (words) list.append(el("div", "think-text", words));
+      }
+      const line = el("div", "tool-event");
+      const parts = [event.helper, w.round + " " + event.round, event.tool, w[event.state]];
+      if (event.field) parts.push(event.field);
+      if (event.attempt > 1) parts.push(w.attempt + " " + event.attempt);
+      if (Number.isFinite(event.ms)) parts.push(event.ms + " ms");
+      line.textContent = parts.filter(Boolean).join(" · ");
+      if (event.state !== "returned") line.classList.add("tool-issue");
+      list.append(line);
+    }
+    node.append(head, list);
+    return node;
+  }
+
   // Above the reply: null when it took no steps worth telling. The turn's changes to files are drawn under it.
   function summary(item, opts = {}) {
     // The turn's record of the browser is its box under the reply (browsechip.js).
@@ -518,5 +548,5 @@ window.paActivity = (() => {
     return row;
   }
 
-  return { live, followThinking, liveThinking, thought, summary, sources, siteMark, changes, diff, asked, reply };
+  return { live, followThinking, liveThinking, thought, diagnostics, summary, sources, siteMark, changes, diff, asked, reply };
 })();

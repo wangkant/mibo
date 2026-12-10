@@ -537,3 +537,20 @@ def test_always_allow_under_a_tools_question_is_pressed_once_and_the_tool_is_not
     page.page.get_by_text("Saved b.txt.").wait_for()
     assert page.page.locator(".chat-messages .line[data-ask]").count() == 1
     assert page.errors == [] and page.refused == []
+
+
+def test_tool_history_links_visible_reasoning_to_calls_when_reopened(app, model, browser):
+    page = _chat(browser, app)
+    bad = call("subagent", name="Missing task")
+    model.script([think("First check."), bad], [think("Try a different call."), bad], say("Could not run."))
+    box = page.page.locator(".chat-input:visible")
+    box.fill("Check the report.")
+    box.press("Enter")
+    page.page.get_by_text("Could not run.", exact=True).wait_for()
+    page.reload()
+    trail = page.page.locator(".chat-messages .tool-history")
+    trail.locator("summary").click()
+    assert trail.locator(".think-text").all_text_contents() == ["First check.", "Try a different call."]
+    lines = trail.locator(".tool-event").all_text_contents()
+    assert len(lines) == 2 and "Invalid arguments" in lines[0] and "Attempt 2" in lines[1]
+    assert not page.errors

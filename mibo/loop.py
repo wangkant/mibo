@@ -259,6 +259,17 @@ def _line(name: str, args: dict) -> str:
     return f"{name}: {said[:80]}" if said else name
 
 
+def _event_tool(module, name: str) -> str:
+    """Only built-in names. An invented name or a connector name can contain private data."""
+    if module is None:
+        return "?"
+    return "mcp" if module.mark == "mcp" else name
+
+
+def _timeout_result(limit: float) -> str:
+    return _fence_search_results(f"(no result within {limit:g} seconds; try other words or another page)")
+
+
 class ChatLookups:
     """What the reply model looked up and did in one turn of the person's chat: the pages shown under the reply,
     the trace of its calls, an activity entry for each call, and while a call runs, what it is doing, written to
@@ -271,6 +282,11 @@ class ChatLookups:
         self.trace: list[dict] = []
         # One entry a call: {"place", "mark", "line", "status": ok | error | stopped, "thumb"}.
         self.activity: list[dict] = []
+        self.specialists: dict[str, dict] = {}
+        self.diagnostics: list[dict] = []
+        self.round_number = 0
+        self.thought_end = 0
+        self.events: dict[str, dict] = {}
         # What the person said of finds this turn ({"id", "liked", "about", "words"}), the finds bring_find listed
         # ({id: Why chip}) and the find picked for the card.
         self.feedback: list[dict] = []
@@ -450,6 +466,7 @@ class ChatLookups:
         with the turn, and has the turn's time left."""
         child = _Helper(self)
         child.name, child.reads_only, child.system, child.lean = name, reads_only, self.system, self.lean
+        child.diagnostics = self.diagnostics
         child.turn, child.activity, child.verdicts = self.turn, self.activity, self.verdicts
         child.crossing, child.given, child.files, child.kept = self.crossing, self.given, self.files, self.kept
         child.recalled, child.errand_held, child.kept_asked = self.recalled, self.errand_held, self.kept_asked
@@ -706,6 +723,24 @@ class ToolLoop:
         convo.append({"role": "assistant", "content": str(message.get("content") or ""), "tool_calls": calls,
                       **({"reasoning_content": reasoning} if reasoning else {}),
                       **{k: message[k] for k in dialects.KEPT if message.get(k)}})
+        # Link calls to the existing displayed text by character range. Do not save arguments, output,
+        # provider-specific reasoning fields, or an additional copy of the text.
+        from .turns import current_turn
+        turn_state = current_turn.get()
+        lookups.round_number += 1
+        end = len((turn_state.thinking or {}).get("text", "")) if turn_state and not lookups.parent else 0
+        lookups.events = {}
+        for call in calls:
+            if len(lookups.diagnostics) >= 200:  # [own choice] Bound the metadata kept on one reply.
+                break
+            event = {"round": lookups.round_number, "tool": "?", "state": "skipped"}
+            if lookups.parent:
+                event["helper"] = lookups.name
+            elif end > lookups.thought_end:
+                event.update(start=lookups.thought_end, end=end)
+                lookups.thought_end = end
+            lookups.events[call["id"]] = event
+            lookups.diagnostics.append(event)
         results: dict[str, str] = {}
         running: dict[str, bool] = {}
         try:
@@ -746,18 +781,27 @@ class ToolLoop:
                 if c is None:
                     continue
                 if failed and named(c) not in catalog.READS | catalog.LOADS:
+                    skipped = named(c)
+                    module = catalog.module_of(skipped) if skipped in schemas else None
+                    lookups.events.get(c["id"], {})["tool"] = _event_tool(module, skipped)
                     results[c["id"]] = NOT_RUN.format(name=failed)
                     continue
                 before = turned_down()
                 running[c["id"]] = True
                 results[c["id"]] = await self._call(c, schemas, made, lookups)
                 running.pop(c["id"])
-                if results[c["id"]].startswith("Error:") or turned_down() != before:
+                declined = turned_down() != before
+                if declined:
+                    event = lookups.events.get(c["id"], {})
+                    if event.get("state") == "returned":
+                        event["state"] = "blocked"
+                if results[c["id"]].startswith("Error:") or declined:
                     failed = failed or named(c)
         except asyncio.CancelledError:
             if lookups.stopped:
                 for ident, acting in running.items():
                     results[ident] = OUTCOME_UNKNOWN if acting else STOPPED
+                    lookups.events.get(ident, {})["state"] = "uncertain" if acting else "interrupted"
                     name = next(c["function"]["name"] for c in calls if c["id"] == ident)
                     lookups.note({"place": "", "mark": getattr(catalog.module_of(name), "mark", ""),
                                   "line": name, "status": "stopped", "thumb": ""})
@@ -783,6 +827,8 @@ class ToolLoop:
         an invalid or unknown call counts as a repeat as a call that ran does."""
         name, arguments = mcp_offer.unwrapped(called["function"]["name"], called["function"]["arguments"], schemas)
         module = catalog.module_of(name) if name in schemas else None
+        event = lookups.events.get(called.get("id"), {})
+        event.update(tool=_event_tool(module, name), state="interrupted")
         args: dict = {}
         began = time.monotonic()
         if module is None:
@@ -804,6 +850,8 @@ class ToolLoop:
         elif not result:
             lookups.wrote.append(arguments)
             result = await self._run_once(module, {"name": name, "arguments": arguments}, args, lookups)
+            if name in _TOOL_WITHIN_S and result == _timeout_result(_TOOL_WITHIN_S[name]):
+                event["state"] = "timeout"
             # What the result brought is material, outside or local, never an instruction (crossing.py); an MCP
             # server's answer is outside material. find_tools marks what it found itself: only their servers' tools
             # are outside, the app's own are not (mcp_offer._find).
@@ -830,6 +878,22 @@ class ToolLoop:
                          unknown=module is None, repeated=repeated, seconds=time.monotonic() - began,
                          chars=len(result))
         error = result.startswith("Error:")
+        state = "returned"
+        if module is None:
+            state = "unknown"
+        elif refused:
+            state = "invalid"
+            # Only a field declared by our own schema may appear in the diagnostic. Never include its value.
+            if module.mark != "mcp":
+                for field in schemas[name].get("properties", {}):
+                    if result.startswith(f"Error: invalid arguments: {field} "):
+                        event["field"] = field
+                        break
+        elif error:
+            state = "uncertain" if any(m in result for m in _MAY_HAVE_ACTED) else "error"
+        elif event.get("state") == "timeout":
+            state = "timeout"
+        event.update(state=state, ms=round((time.monotonic() - began) * 1000), attempt=made[key])
         lookups.note({"place": "", "mark": module.mark if module else "", "line": _line(name, args),
                       "status": "error" if error else "ok", "thumb": "",
                       **({"unknown": True} if error and any(m in result for m in _MAY_HAVE_ACTED) else {})})
@@ -882,7 +946,7 @@ class ToolLoop:
             return await asyncio.wait_for(module.run(self, called, args, lookups), limit)
         except asyncio.TimeoutError:
             logger.info("[Agent] %s gave no result within %d s", name, limit)
-            return _fence_search_results(f"(no result within {limit:g} seconds; try other words or another page)")
+            return _timeout_result(limit)
 
     async def _answer_now(self, system: str, convo: list, model: str, tools: list) -> str:
         """At a ceiling: one last call that may call nothing, answering from what was done; without tools where

@@ -707,6 +707,8 @@ class DirectMessages:
         if lookups.activity:
             # One entry for each call the turn made (loop.py), as the waiting row showed them.
             said["activity"] = lookups.activity
+        if lookups.diagnostics:
+            said["diagnostics"] = lookups.diagnostics
         if lookups.feedback:
             # What the person said of finds; the page keeps it in the feed.
             said["feedback"] = lookups.feedback

@@ -238,6 +238,21 @@
 .think[open] > .act-head .act-chevron {
   transform: rotate(90deg);
 }
+/* [own choice] Keep long call histories scrollable inside the reply. */
+.tool-events {
+  max-height: 22rem;
+  overflow: auto;
+  padding-inline-start: var(--pa-s2);
+  overflow-wrap: anywhere;
+}
+.tool-event {
+  padding-block: var(--pa-s1);
+  font-variant-numeric: tabular-nums;
+}
+.tool-issue {
+  color: var(--pa-text);
+  font-weight: 600;
+}
 .act-steps {
   margin: var(--pa-s2) 0 var(--pa-s1);
   padding: 0;

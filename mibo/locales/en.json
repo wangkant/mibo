@@ -1,5 +1,19 @@
 {
   "activity": {
+    "diagnostics": {
+      "title": "Tool history",
+      "round": "Round",
+      "returned": "Returned",
+      "invalid": "Invalid arguments",
+      "unknown": "Unknown tool",
+      "error": "Failed",
+      "blocked": "Not completed",
+      "skipped": "Skipped",
+      "interrupted": "Interrupted",
+      "uncertain": "Outcome unknown",
+      "timeout": "Timed out",
+      "attempt": "Attempt"
+    },
     "live": {
       "recall": "Recalling",
       "write": "Thinking",
@@ -149,6 +163,14 @@
     "privateChat": "Temporary chat"
   },
   "agents": {
+    "runNew": "Create “{name}” and run this task in its own chat?",
+    "runExisting": "Run this task in the chat of “{name}”?",
+    "normalAccess": "Standard permissions with approval checks",
+    "firstJob": "Assignment",
+    "queued": "Queued",
+    "running": "Running",
+    "finished": "Finished",
+    "failed": "Not completed",
     "title": "Agents",
     "new": "New agent",
     "renameTitle": "Rename agent",

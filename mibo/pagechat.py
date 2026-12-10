@@ -126,6 +126,17 @@ class PageChat:
                 step.update((key, masked(step[key])) for key in ("what", "out", "task") if isinstance(step.get(key), str))
                 if isinstance(step.get("program"), list):
                     step["program"] = [masked(str(p)) for p in step["program"]]
+            # Preserve round boundaries when masking changes the length of the displayed reasoning.
+            thought = m.get("thinking") or {}
+            text = thought.get("text", "")
+            for event in m.get("diagnostics") or []:
+                if event.get("helper"):
+                    event["helper"] = masked(event["helper"])
+                if "end" in event:
+                    for key in ("start", "end"):
+                        event[key] = len(masked(text[:event[key]]))
+            if text:
+                thought["text"] = masked(text)
             for entry in m.get("activity") or []:
                 entry["line"] = masked(entry["line"])
 

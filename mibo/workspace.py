@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import json
 import os
 import secrets
@@ -19,6 +20,7 @@ from . import (
     channels,
     db,
     given,
+    kepthelpers,
     langs,
     life,
     recommend,
@@ -150,6 +152,8 @@ class Workspace(ChatFinds):
         # The character this page talks to, started and stopped with the page (create_app's lifespan).
         self.character = Character(self.home, runtime=self._runtime, said=self.take_said,
                                    chats=lambda: [c.conversation for c in self._all_chats() if not c.private])
+        self.character.launch_agent = self.launch_agent
+        self.agent_runs: dict[str, str] = {}
         self._lock = threading.RLock()
         self._chat_lock = asyncio.Lock()
         # (chat, message, ended) while a reply to it is on its way: what the stop button stops.
@@ -344,13 +348,48 @@ class Workspace(ChatFinds):
     def chats(self) -> dict:
         """The main chat, the plain chats, the latest first, and the agents with their own chats (agentchats.py)."""
         main = self._main
-        agents = agentchats.listed(self.helpers_folder(), self._chats.values())
+        agents = self.list_agents()
         own = {agent["chat"] for agent in agents}
         listed = sorted((c for c in self._chats.values() if c.id not in own),
                         key=lambda c: datetime.fromisoformat(c.at), reverse=True)
         return {"main": {"id": MAIN_CHAT, "name": self.config().get("PERSONA_NAME", "").strip(),
                          "last": main.history[-1]["seq"] if main.history else 0},
                 "chats": [chat.listed() for chat in listed], "agents": agents}
+
+    def list_agents(self) -> list[dict]:
+        agents = agentchats.listed(self.helpers_folder(), self._chats.values())
+        for agent in agents:
+            if state := self.agent_runs.get(agent["id"]):
+                agent["runState"] = state
+        return agents
+
+    def launch_agent(self, record: dict, assignment: str) -> str:
+        """Queue a separate turn without taking the caller's chat lock or inheriting its context variables."""
+        ident = record["id"]
+        if self.agent_runs.get(ident) in ("queued", "running"):
+            return "Error: this agent already has a pending assignment."
+        self.agent_runs[ident] = "queued"
+
+        async def work():
+            try:
+                # The page has a single reply/approval slot. Wait for it without blocking the calling turn.
+                room = await self.agent_chat(ident)
+                result = await self.chat(assignment, chat=room["id"], approved_agent=record)
+                self.agent_runs[ident] = "finished" if result.get("reply") and not result.get("stopped") else "failed"
+            except asyncio.CancelledError:
+                self.agent_runs[ident] = "failed"
+                raise
+            except Exception:
+                # Never log an assignment or exception text.
+                self.agent_runs[ident] = "failed"
+            finally:
+                if not self._closed:
+                    self.chat_changed()
+
+        job = contextvars.Context().run(asyncio.create_task, work())
+        self.character.agent_jobs.add(job)
+        job.add_done_callback(self.character.agent_jobs.discard)
+        return "Queued in its own sidebar chat after this turn. Its result will appear there."
 
     async def new_chat(self, private: bool = False) -> dict:
         """A new plain chat, or with `private` a “Temporary chat”; one of that kind not written in yet is given again."""
@@ -371,6 +410,8 @@ class Workspace(ChatFinds):
     async def agent_chat(self, ident: str) -> dict:
         """The own chat of the agent `ident` (agentchats.py), made the first time it is opened."""
         async with self._chat_lock:
+            if not kepthelpers.by_id(self.helpers_folder(), ident):
+                raise ValueError("agent_gone")
             chat = next((c for c in self._chats.values() if channels.agent_of(c.conversation) == ident), None)
             if chat is None:
                 chat = PageChat(self.db, secrets.token_hex(8))
@@ -448,6 +489,7 @@ class Workspace(ChatFinds):
         return {"role": "assistant", "text": str(item["text"]), **({"card": card} if card else {}),
                 **({"sources": sources} if sources else {}), **({"trace": trace} if trace else {}),
                 **({"activity": activity} if activity else {}),
+                **({"diagnostics": item["diagnostics"][:200]} if item.get("diagnostics") else {}),
                 **({"thinking": thinking} if thinking else {}), **({"memory": {"used": used}} if used else {})}
 
     def _entries(self, items: list) -> list[dict]:
@@ -582,7 +624,8 @@ class Workspace(ChatFinds):
 
     async def chat(self, text: str, after: int | None = None, retry: int | None = None,
                    chat: str = MAIN_CHAT, reply_to: str = "", attachments: list | None = None,
-                   choices: list | None = None, answering: int | None = None) -> dict:
+                   choices: list | None = None, answering: int | None = None,
+                   approved_agent: dict | None = None) -> dict:
         """Send `text` in one chat; the reply, and every message since `after` in
         order, including what the character sent on its own meanwhile. `retry`
         names the unanswered message this one sends again, which then goes, and
@@ -605,6 +648,11 @@ class Workspace(ChatFinds):
         asked_at = time.time()
         async with self._chat_lock:
             room = self._chat(chat)
+            if approved_agent is not None:
+                ident = channels.agent_of(room.conversation)
+                if not ident or kepthelpers.by_id(self.helpers_folder(), ident) != approved_agent:
+                    raise ValueError("agent_gone")
+                self.agent_runs[ident] = "running"
             again, picked = self._take_retried(room, retry, picked)
             answer = None if answering is None else self._take_answer(room, answering)
             if answer is not None:

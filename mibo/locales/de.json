@@ -1,5 +1,19 @@
 {
   "activity": {
+    "diagnostics": {
+      "title": "Werkzeugverlauf",
+      "round": "Runde",
+      "returned": "Antwort erhalten",
+      "invalid": "Ungültige Argumente",
+      "unknown": "Unbekanntes Werkzeug",
+      "error": "Fehlgeschlagen",
+      "blocked": "Nicht abgeschlossen",
+      "skipped": "Übersprungen",
+      "interrupted": "Unterbrochen",
+      "uncertain": "Ergebnis unbekannt",
+      "timeout": "Zeitüberschreitung",
+      "attempt": "Versuch"
+    },
     "live": {
       "recall": "Erinnert sich",
       "write": "Denkt nach",
@@ -149,6 +163,14 @@
     "privateChat": "Temporärer Chat"
   },
   "agents": {
+    "runNew": "„{name}“ erstellen und die Aufgabe im eigenen Chat ausführen?",
+    "runExisting": "Aufgabe im Chat von „{name}“ ausführen?",
+    "normalAccess": "Standardberechtigungen mit Bestätigung",
+    "firstJob": "Auftrag",
+    "queued": "In Warteschlange",
+    "running": "Läuft",
+    "finished": "Beendet",
+    "failed": "Nicht abgeschlossen",
     "title": "Agenten",
     "new": "Neuer Agent",
     "renameTitle": "Agent umbenennen",

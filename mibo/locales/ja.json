@@ -1,5 +1,19 @@
 {
   "activity": {
+    "diagnostics": {
+      "title": "ツールの実行履歴",
+      "round": "ラウンド",
+      "returned": "応答あり",
+      "invalid": "引数が無効",
+      "unknown": "不明なツール",
+      "error": "失敗",
+      "blocked": "未完了",
+      "skipped": "スキップ",
+      "interrupted": "中断",
+      "uncertain": "結果不明",
+      "timeout": "タイムアウト",
+      "attempt": "試行回数"
+    },
     "live": {
       "recall": "思い出しています",
       "write": "考えています",
@@ -144,6 +158,14 @@
     "privateChat": "一時チャット"
   },
   "agents": {
+    "runNew": "「{name}」を作成し、専用チャットでタスクを実行しますか？",
+    "runExisting": "「{name}」のチャットでタスクを実行しますか？",
+    "normalAccess": "確認を伴う通常の権限",
+    "firstJob": "今回のタスク",
+    "queued": "待機中",
+    "running": "実行中",
+    "finished": "終了",
+    "failed": "未完了",
     "title": "エージェント",
     "new": "新しいエージェント",
     "renameTitle": "エージェントの名前を変更",
