@@ -95,7 +95,7 @@ jobs:
           curl -fsSLO "https://github.com/trycua/cua/releases/download/$CUA_TAG/checksums.txt"
           grep -q "^$CUA_SHA256  $CUA_ASSET\$" checksums.txt
           echo "$CUA_SHA256  $CUA_ASSET" | sha256sum -c -
-          unzip -q "$CUA_ASSET" -d bin
+          python -m zipfile -e "$CUA_ASSET" bin
           find bin -type f | head -20
           echo "CUA_DRIVER=$(cygpath -w "$(find "$PWD/bin" -name cua-driver.exe | head -1)")" >> "$GITHUB_ENV"
           du -sh bin

@@ -34,7 +34,7 @@
     const sh = kit.words("setup_shell");
     const pr = kit.words("setup_programs");
     const r = kit.words("setup_rules");
-    const g = kit.words("guards");
+    const g = paI18n.words("guards");
     // A rule's errors, a folder's among them (setup_shell's).
     const ruleWords = { errors: { ...sh.errors, ...r.errors } };
     const ctx = kit.ctx;

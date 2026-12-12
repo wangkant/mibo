@@ -51,6 +51,7 @@ def test_installs_pushes_and_code_reach_the_reviewer_with_no_word_list_or_cost(c
         assert verdict.action == "run", command
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' drive, system and program folders")
 def test_a_folder_on_windows_drive_outside_the_profile_is_open_and_a_change_there_is_reviewed(tmp_path):
     grants = Grants(tmp_path / "home" / "runtime" / "desktop", tmp_path / "home")
     places = grants.places

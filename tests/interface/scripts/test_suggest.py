@@ -77,7 +77,7 @@ def test_after_a_reply_the_guess_fills_the_empty_box_and_tab_puts_it_there(app, 
     assert box.input_value() == SUNDAY and page.page.locator(GHOST).count() == 0
     assert box.evaluate("(node) => document.activeElement === node")
     # Taken as typed: the box's undo takes it back, and the suggestion shows again until the next message.
-    box.press("Control+z")
+    box.press("ControlOrMeta+z")
     assert box.input_value() == "" and _shown(page) == SUNDAY
     assert page.errors == [] and page.refused == []
 
@@ -85,6 +85,7 @@ def test_after_a_reply_the_guess_fills_the_empty_box_and_tab_puts_it_there(app, 
 def test_right_arrow_takes_it_and_typing_what_it_begins_with_keeps_the_rest(app, browser):
     page, box = _page(browser, app)
     _replied(page, box, *CAFE, guessed(SUNDAY))
+    assert _shown(page) == SUNDAY
     box.press_sequentially("What t")
     assert _shown(page) == "ime does it open on Sunday?"
     box.press("ArrowRight")
@@ -198,6 +199,7 @@ def test_in_a_contrast_theme_the_suggestion_still_differs_from_what_is_typed(app
     page, box = _page(browser, app)
     page.page.emulate_media(forced_colors="active")
     _replied(page, box, *CAFE, guessed(SUNDAY))
+    assert _shown(page) == SUNDAY
     box.press_sequentially("What t")
     assert _shown(page) == "ime does it open on Sunday?"
     typed, copy, ghost = box.evaluate("""(node) => [node, node.nextElementSibling.firstChild,
