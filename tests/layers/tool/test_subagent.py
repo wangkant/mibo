@@ -118,3 +118,16 @@ def test_a_result_too_large_for_the_window_names_a_helper_to_the_turn_and_none_t
     by_helper, by_turn = (done.result_of(c["id"]) for c in done.calls() if c["name"] == "read_file")
     assert all("The whole result is in the file" in seen for seen in (by_helper, by_turn))
     assert context.SPILL_HELPER not in by_helper and context.SPILL_HELPER in by_turn
+
+
+def test_the_reply_model_is_told_when_to_hand_work_on_and_what_to_do_when_a_tool_fails(app, turn):
+    system = turn("What is two and two?", say("Four.")).asked()[0]["messages"][0]["content"]
+    # A failed call: its error chooses the next way, an identical one waits for a change, and what is left is said.
+    for line in ("let its error choose the next way", "repeat an identical call only after a relevant change",
+                 "what was done and where, what was not and why"):
+        assert line in system, line
+    offered = subagent.TOOL["function"]["description"]
+    for line in ("Handle straightforward work yourself.", "reuse a suitable one by name",
+                 "a focused goal, the context it needs and a way to check its result",
+                 "verify its report before using it", "The same permissions apply."):
+        assert line in offered, line

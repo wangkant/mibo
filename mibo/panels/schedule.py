@@ -525,6 +525,7 @@ class Board:
                 # What the pending time kept of its run; one an earlier version kept holds its due time alone.
                 self._record(task, {"at": running.get("at", now), "due": running["due"],
                                     "late": running.get("late", True), "missed": running.get("missed", 0),
+                                    **({"missedMore": True} if running.get("missedMore") else {}),
                                     "by": running.get("by", "time"),
                                     "state": "failed" if any(m["task"].get("failed") for m in said) else "done",
                                     "text": "\n".join(m.get("text") or "" for m in said)[:140], "tokens": 0,
@@ -616,12 +617,13 @@ class Board:
                 cost += one
         return int(tokens), (round(cost, 6) if cost is not None else None)
 
-    def _frame(self, task: dict, due: float, late: bool, missed: int, tz) -> str:
+    def _frame(self, task: dict, due: float, late: bool, missed: dict, tz) -> str:
         """The run's message to the character: what they set up, when it was due, and what a run may do."""
         head = f"[Scheduled task \"{task['title']}\" they set up earlier, due {sd.when_en(due, tz)}"
         if late:
+            more = "more than " if missed.get("missedMore") else ""
             head += "; it could not run then (the app closed, the computer asleep or another task running), so this comes late" + (
-                f" and {missed} earlier times were missed" if missed else "")
+                f" and {more}{missed['missed']} earlier times were missed" if missed else "")
         rules = ("Nobody is watching this run: look things up and read only. Whatever would send, post, buy, delete, "
                  "write or run something goes to propose_action, and is never said to be done.")
         if task.get("scope"):
@@ -640,12 +642,12 @@ class Board:
             body = f"Do it now, as they asked: {task['request']}\nReply with the result itself, in your own voice."
         return f"{head}]\n{body}\n{rules}"
 
-    def _mark(self, task: dict, due: float, late: bool, missed: int, **extra) -> dict:
+    def _mark(self, task: dict, due: float, late: bool, missed: dict, **extra) -> dict:
         # A late one says when it was due in their zone, which may not be the computer's: its UTC offset then, in minutes.
         offset = datetime.fromtimestamp(due, self.zone(due)[1]).utcoffset().total_seconds()
         late = {"late": True, "offset": round(offset / 60)} if late else {}
         return {"id": task["id"], "title": task["title"], "kind": task["kind"], "due": int(due), **late,
-                **({"missed": missed} if missed else {}), **extra}
+                **missed, **extra}
 
     def _write(self, entries: list[dict]) -> None:
         """Into the main chat, the chat's turn lock held."""
@@ -687,19 +689,20 @@ class Board:
             raise RuntimeError("the model did not answer")
         return [i for i in items if i.get("type") != "spent"], spent
 
-    def _due_time(self, task: dict, retry: dict | None, by_hand: bool, now: float, tz) -> tuple[float, int]:
-        """When the run was due and how many earlier times were missed; a timed run moves the task's next time."""
+    def _due_time(self, task: dict, retry: dict | None, by_hand: bool, now: float, tz) -> tuple[float, dict]:
+        """When the run was due and the earlier times missed, as its mark holds them ({"missed": n}, with "missedMore"
+        when more than n were); a timed run moves the task's next time."""
         if retry:
-            return retry["due"], 0
+            return retry["due"], {}
         if by_hand:
-            return now, 0
-        due, count = sd.caught_up(task["rule"], task["next"], now, tz)
+            return now, {}
+        due, count, exact = sd.caught_up(task["rule"], task["next"], now, tz)
         task["next"] = sd.next_after(task["rule"], now, tz)
         if task["next"] is None:
             task["active"] = False
-        return due, count - 1
+        return due, ({"missed": count - 1} if count > 1 else {}) | ({} if exact else {"missedMore": True})
 
-    async def _over_limit(self, task: dict, run: dict, now: float, due: float, late: bool, missed: int) -> bool:
+    async def _over_limit(self, task: dict, run: dict, now: float, due: float, late: bool, missed: dict) -> bool:
         """The monthly spending limit is reached: the run is recorded as stopped, said once a month, and kept as said
         only once the line is in the chat."""
         limit = await asyncio.to_thread(spend.limit_state, self.ws._runtime(), None, now)
@@ -720,7 +723,7 @@ class Board:
         return True
 
     async def _failed(self, task: dict, run: dict, error: Exception, tries: int, due: float, late: bool,
-                      missed: int, tz) -> None:
+                      missed: dict, tz) -> None:
         """A run that raised: tried once more RETRY_S later, else recorded as failed once that is said in the chat.
         Called with the chat's lock held."""
         self._after_run(task, tz)
@@ -745,7 +748,7 @@ class Board:
         by_hand = task.pop("now", False)
         due, missed = self._due_time(task, retry, by_hand, now, tz)
         late = now - due > sd.LATE_S
-        run = {"at": now, "due": due, "late": late, "missed": missed, "by": "hand" if by_hand else "time"}
+        run = {"at": now, "due": due, "late": late, "missed": 0, **missed, "by": "hand" if by_hand else "time"}
         tries = (retry or {}).get("tries", 0)
         if task["kind"] == "remind":
             task["running"] = {**run, "tries": tries}
@@ -776,7 +779,7 @@ class Board:
             await self._kept(task, run, items, spent, due, late, missed)
 
     async def _kept(self, task: dict, run: dict, items: list, spent: dict, due: float, late: bool,
-                    missed: int) -> None:
+                    missed: dict) -> None:
         """A run's reply into the main chat, marked with its task, and then into its record. Called with the chat's
         lock held."""
         entries = self.ws._entries(items)
@@ -822,7 +825,7 @@ class Board:
             line = self._said("failed", title=task["title"])
             async with self.ws._chat_lock:
                 self._deliver(task, run, [{"role": "assistant", "text": line,
-                                           "task": self._mark(task, run["due"], False, 0, failed=True)}])
+                                           "task": self._mark(task, run["due"], False, {}, failed=True)}])
             self._tell(line)
         while not self.ws._closed:
             try:

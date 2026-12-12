@@ -11,6 +11,8 @@ from . import channels, db, life
 
 # The chat that is the character's own: what it finds arrives there. The others are plain chats.
 MAIN_CHAT = "main"
+# A step's texts that are masked in the page's copy: its words, and what the code view draws of it (workspace._trace).
+MASKED_STEP = ("what", "out", "task", "cmd", "log", "err", "text", "diff")
 # A plain chat is named by the first message sent in it, cut to TITLE_FIRST; a name given may be longer.
 TITLE_FIRST, TITLE_MAX = 40, 60
 
@@ -58,6 +60,9 @@ class PageChat:
         # The secrets said in this chat since the page started, masked wherever a reply repeats them.
         self._secrets: dict = {}
         self.history = [json.loads(body) for body in self._stored.values()]
+        # The tool records a build of 10 December 2026 kept on replies are the developers' alone (tooltrace.py).
+        if [m.pop("diagnostics") for m in self.history if "diagnostics" in m]:
+            self.save()
         for message in self.history:
             # Sent while the page process ended: shown as not answered, to send again.
             if message.pop("pending", None):
@@ -107,9 +112,20 @@ class PageChat:
         """A “Temporary chat”: kept in this process only, and never in the character's record or memory."""
         return channels.private_chat(self.conversation)
 
+    def masked_steps(self, steps: list[dict]) -> list[dict]:
+        """Steps of the turn under way as the page may show them now: masked as a kept reply's are (`_mask`)."""
+        from . import secretwords
+        return [{k: secretwords.mask(v, self._secrets)[0] if k in MASKED_STEP and isinstance(v, str) else v
+                 for k, v in step.items()} for step in steps]
+
+    def masked(self, text: str) -> str:
+        """`text` as the page may show it now, before it is kept (a running command's lines)."""
+        from . import secretwords
+        return secretwords.mask(text, self._secrets)[0]
+
     def _mask(self, messages: list[dict]) -> None:
         """No ID or card number, password or code is kept in the page's copy (secretwords.mask): not in a line, its
-        steps or the chat's title, nor where a reply repeats a password of theirs without its word."""
+        steps, its reasoning or the chat's title, nor where a reply repeats a password of theirs without its word."""
         from . import secretwords
 
         def masked(text: str) -> str:
@@ -123,20 +139,12 @@ class PageChat:
             if isinstance(m.get("text"), str):
                 m["text"] = masked(m["text"])
             for step in m.get("trace") or []:
-                step.update((key, masked(step[key])) for key in ("what", "out", "task") if isinstance(step.get(key), str))
+                step.update((key, masked(step[key])) for key in MASKED_STEP if isinstance(step.get(key), str))
                 if isinstance(step.get("program"), list):
                     step["program"] = [masked(str(p)) for p in step["program"]]
-            # Preserve round boundaries when masking changes the length of the displayed reasoning.
             thought = m.get("thinking") or {}
-            text = thought.get("text", "")
-            for event in m.get("diagnostics") or []:
-                if event.get("helper"):
-                    event["helper"] = masked(event["helper"])
-                if "end" in event:
-                    for key in ("start", "end"):
-                        event[key] = len(masked(text[:event[key]]))
-            if text:
-                thought["text"] = masked(text)
+            if thought.get("text"):
+                thought["text"] = masked(thought["text"])
             for entry in m.get("activity") or []:
                 entry["line"] = masked(entry["line"])
 

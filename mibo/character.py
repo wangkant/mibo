@@ -14,7 +14,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from . import life, paths, person, personview, quiet, settingsfile
+from . import life, paths, person, personview, quiet, settingsfile, suggest
 from .dm import chat_key
 from .library import KEPT, Library
 from .memstore import MemoryFileDamaged
@@ -154,6 +154,14 @@ class Character:
         """One message of the person's in a chat, answered (dm.DirectMessages.answer)."""
         agent = await self._ready()
         return await agent.answer(conversation, parts, choices=choices, run=run)
+
+    async def suggest(self, said: list[dict]) -> str:
+        """The person's likely next message in a chat from what was said there (suggest.guess); "" with no character."""
+        try:
+            agent = await self._ready()
+        except NotReady:
+            return ""
+        return await suggest.guess(agent, said)
 
     def stop(self, conversation: str) -> bool:
         """The stop button: the reply under way in a chat is cancelled, and nothing of it is said or kept."""

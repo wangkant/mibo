@@ -77,7 +77,10 @@ window.paChatText = (() => {
     });
     head.append(el("span", "code-lang", lang), copy);
     const pre = el("pre");
-    pre.append(el("code", "", code));
+    const inner = el("code", "", code);
+    pre.append(inner);
+    // In its language's colours where the app has its grammar (codeview.js).
+    window.paCode?.paint(inner, lang);
     box.append(head, pre);
     return box;
   }

@@ -23,6 +23,7 @@ from . import (
     i18n,
     secretwords,
     today,
+    tooltrace,
     turnctx,
 )
 from .decision import PASS, SEND
@@ -514,6 +515,8 @@ class DirectMessages:
         # The person's words this turn; kept for their next turn unless committed.
         said: list[str] = []
         committed = False
+        # Whether the model gave this turn's answer itself, for the developers' record (tooltrace.py).
+        answered = False
         conversation = user_id.split(":", 1)[-1]
         lookups = ChatLookups(self.memory_file.parent / "desktop" / CHAT_DOING_FILE, conversation)
         # Outside material an earlier turn of the chat read still counts for code (crossing.code_outside).
@@ -561,6 +564,7 @@ class DirectMessages:
                         if not (lookups.trace or lookups.activity):
                             raise
                         # Work was under way: one more call says what was done, in place of a failure line.
+                        lookups.cut_short = True
                         reply = await asyncio.wait_for(self._chat_dm(
                             history, pkey=pkey, done=_done_so_far(lookups), **cue), self.llm_timeout_s)
                     except Exception as e:
@@ -570,6 +574,7 @@ class DirectMessages:
                             raise
                         logger.warning("[Agent] the answer failed after the turn's calls; asked once more for what "
                                        "was done: %r", e, exc_info=True)
+                        lookups.cut_short = True
                         reply = await asyncio.wait_for(self._chat_dm(
                             history, pkey=pkey, done=_done_so_far(lookups, _CUT_OFF), **cue), self.llm_timeout_s)
                     if not reply:
@@ -610,6 +615,7 @@ class DirectMessages:
                 unfinished = True
                 reply = _UNFINISHED + _done_so_far(lookups, _CUT_OFF)
 
+            answered = not (unfinished or lookups.stopped)
             if unfinished:
                 # Said as the app's own line over what was done, as a stop is (loop.stopped_reply).
                 texts = self._say(i18n.t("chat.unfinishedDone", self.chat_lang))
@@ -690,6 +696,8 @@ class DirectMessages:
             current_turn.get().said.extend(_after_reply("telling what was kept", lambda: self._tell_kept(lookups.kept),
                                                         []))
             chat_lookups.reset(context)
+            _after_reply("the tool record", lambda: tooltrace.write(self.memory_file.parent, conversation, lookups,
+                                                                    self.llm_dm_model, answered))
             if lookups.crossing.outside or lookups.crossing.came_in:
                 read_outside.add(conversation)
             if crossing.steered(lookups.crossing.summary()):
@@ -707,8 +715,6 @@ class DirectMessages:
         if lookups.activity:
             # One entry for each call the turn made (loop.py), as the waiting row showed them.
             said["activity"] = lookups.activity
-        if lookups.diagnostics:
-            said["diagnostics"] = lookups.diagnostics
         if lookups.feedback:
             # What the person said of finds; the page keeps it in the feed.
             said["feedback"] = lookups.feedback

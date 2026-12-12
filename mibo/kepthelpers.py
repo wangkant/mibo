@@ -3,8 +3,10 @@
 Claude Code keeps custom subagents the same way: a name, a description, and the subagent's own instructions, which it
 "proactively delegates tasks" to (code.claude.com/docs/en/sub-agents), and the person makes them (/agents); it offers
 none of its own. Here the model keeps one by calling keep_subagent when they ask for it, and it is kept only on their
-yes to the app's question in the chat. It is never kept in a turn that what it read from outside has steered
-(crossing.steered), so a page cannot plant one. The turn's context lists the kept helpers (`context`). The same
+yes to the app's question in the chat. It is never kept, launched or forgotten in a turn that what it read from
+outside has steered (`_steered`), so a page cannot plant or delete one; nor kept in a “Temporary chat”, and kept again
+under its name it keeps its access. A launch, which runs its assignment as their request in the agent's own chat, is
+asked on a card every time (cardwait.ALONE "agent"). The turn's context lists the kept helpers (`context`). The same
 records are the agents in the app's sidebar (agentchats.py), which the person also makes, renames, edits and deletes
 there on the app's own page (`make`, `change`, `drop`)."""
 from __future__ import annotations
@@ -83,6 +85,14 @@ def by_id(runtime: Path, ident: str) -> dict | None:
     return next((h for h in load(runtime)["kept"] if h["id"] == ident), None)
 
 
+def same(one: dict | None, other: dict | None) -> bool:
+    """Whether two looks at an agent find what a yes was given to: no agent either time, or the same id, name,
+    instructions and access. When it was last used is not among them."""
+    def terms(h: dict | None) -> tuple | None:
+        return h and (h["id"], h["name"], h["task"], h.get("reads_only") is True)
+    return terms(one) == terms(other)
+
+
 def used(runtime: Path, name: str, now: float) -> None:
     data = load(runtime)
     for helper in data["kept"]:
@@ -151,15 +161,30 @@ def context(runtime: Path) -> str:
             + "\n</kept_helpers>\n\n")
 
 
-def _card(name: str, task: str) -> dict:
-    """The question before a helper is kept (asked.py, kind "helper") in every interface language."""
+def _card(name: str, task: str, reads: bool) -> dict:
+    """The question before a helper is kept (asked.py, kind "helper") in every interface language: its access, then
+    its instructions."""
     from . import chatlangs
-    return {"type": "helper", **{code: {"title": i18n.t("ask.keepHelper", code, name=name), "lines": [task]}
-                                for code in chatlangs.CODES}}
+    return {"type": "helper", **{code: {"title": i18n.t("ask.keepHelper", code, name=name), "lines": [
+        i18n.t("agents.readsOnly" if reads else "agents.normalAccess", code), task]} for code in chatlangs.CODES}}
+
+
+# Set on a turn's lookups (its helpers' too) once they decline a keep or a launch: no other agent is asked for in
+# that turn.
+DECLINED = "agent_declined"
+
+
+def _steered(lookups) -> bool:
+    """Whether outside material may have written this call: what the turn read (crossing.steered), or the page of a
+    link in their message, which the app read ahead into it (messages.py)."""
+    from .turns import current_turn
+    turn = current_turn.get()
+    return crossing.steered(lookups.crossing.summary()) or bool(turn and turn.linked)
 
 
 async def use(agent, args: dict, lookups) -> str:
     """keep_subagent: a helper kept on their yes, or forgotten; what the model reads of it."""
+    from . import channels
     runtime = agent.memory_file.parent
     name = " ".join(str(args.get("name") or "").split())[:NAME_MAX]
     if not name:
@@ -168,6 +193,10 @@ async def use(agent, args: dict, lookups) -> str:
         return await _launch(agent, args, lookups, runtime)
     data = load(runtime)
     if args.get("action") == "forget":
+        # What a page asks for deletes none of their agents.
+        if _steered(lookups):
+            return ("(not forgotten: this turn read material from outside that may have steered it; a helper is "
+                    "forgotten only in a turn of their own words)")
         left = [h for h in data["kept"] if h["name"] != (named(runtime, name) or {}).get("name")]
         if len(left) == len(data["kept"]):
             return f"(no helper is kept by the name \"{name}\")"
@@ -176,23 +205,33 @@ async def use(agent, args: dict, lookups) -> str:
     task = " ".join(str(args.get("task") or "").split())[:TASK_MAX]
     if not task:
         return "Error: give its standing instructions in task."
-    if crossing.steered(lookups.crossing.summary()):
+    if _steered(lookups):
         return ("(not kept: this turn read material from outside that may have steered it; a helper is kept only "
                 "in a turn of their own words)")
+    # A “Temporary chat” keeps nothing, their words in it least of all (memtool.py).
+    if channels.private_chat(lookups.conversation):
+        return "(not kept: this is a temporary chat, which keeps nothing; say so plainly)"
+    if vars(lookups.parent or lookups).get(DECLINED):
+        return "(not kept: they declined an agent in this turn; do not ask again)"
     ask = getattr(agent, "ask_in_chat", None)
     if ask is None:
         return "(not kept: there is no chat to ask them in)"
-    yes = await ask(lookups.conversation, _card(name, task), "memory")
+    # Kept again under its name, it keeps its access: only the app's own page lets an agent do more.
+    before = named(runtime, name)
+    reads = args.get("reads_only") is True or bool(before and before.get("reads_only"))
+    yes = await ask(lookups.conversation, _card(name, task, reads), "memory")
     now, asked = time.time(), " ".join(_strip_web_desc(lookups.said).split())
     data = load(runtime)
     if yes is not True:
+        vars(lookups.parent or lookups)[DECLINED] = True
         return "(not kept: they said no)"
     # Kept again under its name, it keeps its id and its place, and with them its chat in the sidebar (agentchats.py).
-    same = next((h for h in data["kept"] if _key(h["name"]) == _key(name)), None)
-    kept = [h for h in data["kept"] if h is not same]
-    kept.append({"id": same["id"] if same else secrets.token_hex(8), "name": name, "task": task,
-                 "reads_only": args.get("reads_only") is True, "asked": asked, "at": same["at"] if same else now,
-                 "used": now})
+    old = next((h for h in data["kept"] if _key(h["name"]) == _key(name)), None)
+    if not same(old, before):
+        return "(not kept: that agent changed while they were asked; nothing was kept)"
+    kept = [h for h in data["kept"] if h is not old]
+    kept.append({"id": old["id"] if old else secrets.token_hex(8), "name": name, "task": task,
+                 "reads_only": reads, "asked": asked, "at": old["at"] if old else now, "used": now})
     kept.sort(key=lambda h: -float(h.get("used") or 0))
     _save(runtime, {**data, "kept": kept[:MOST]})
     return f"(kept: the helper \"{name}\"; start it with subagent and this name)"
@@ -203,9 +242,10 @@ async def _launch(agent, args: dict, lookups, runtime: Path) -> str:
     from . import channels, chatlangs, schedule_tool
 
     if (lookups.parent is not None or channels.agent_of(lookups.conversation)
-            or channels.private_chat(lookups.conversation) or schedule_tool.run_of() is not None
-            or crossing.steered(lookups.crossing.summary())):
+            or channels.private_chat(lookups.conversation) or schedule_tool.run_of() is not None or _steered(lookups)):
         return "Error: launch only from an ordinary chat before reading outside material."
+    if vars(lookups.parent or lookups).get(DECLINED):
+        return "Error: they declined an agent in this turn. Do not ask again."
     launch = getattr(agent, "launch_agent", None)
     ask = getattr(agent, "ask_in_chat", None)
     if not launch or not ask:
@@ -231,9 +271,11 @@ async def _launch(agent, args: dict, lookups, runtime: Path) -> str:
         card[code] = {"title": title, "lines": [
             i18n.t("agents.readsOnly" if reads else "agents.normalAccess", code),
             i18n.t("agents.instructions", code), task, i18n.t("agents.firstJob", code), assignment]}
-    if await ask(lookups.conversation, card, "memory") is not True:
+    # On a card with its lines in sight: the assignment runs as their request where they are not watching.
+    if await ask(lookups.conversation, card, "agent") is not True:
+        vars(lookups.parent or lookups)[DECLINED] = True
         return "Error: launch declined. Do not retry."
-    if named(runtime, name) != existing or crossing.steered(lookups.crossing.summary()):
+    if not same(named(runtime, name), existing) or _steered(lookups):
         return "Error: context changed. No agent launched."
     record = existing or make(runtime, name, task, reads, time.time())
     return launch(record, assignment)

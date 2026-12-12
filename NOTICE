@@ -65,6 +65,52 @@ Code taken from other projects, under the licences they were released with:
   `mibo/static/welcome/vendor/three-vrm/LICENSE`.
   The page finds these files by an import map that names `three`
   (`mibo/welcome.py`, IMPORT_MAP), so none of them is edited.
+- `mibo/static/welcome/vendor/highlight/` is highlight.js 11.12.0
+  (highlightjs/highlight.js), its ES module build taken unchanged from the npm
+  tarball
+  `https://registry.npmjs.org/@highlightjs/cdn-assets/-/cdn-assets-11.12.0.tgz`
+  (registry sha512
+  KvOKXODaiFmId9xaq3xc5xCL66wVLUuOngDbO9B/kewbFTqdGbn2nJxNhN3H5R1cgDTVj6R8vH0zgiNDEGjpDw==):
+  the core and the grammars of the languages the code view colours
+  (`mibo/static/welcome/codeview.js`), each under `es/` there:
+  `mibo/static/welcome/vendor/highlight/core.min.js`, sha256
+  67a339aa68880a40c9803def9c8cebb2225dec76230382db86e349370dee70e9;
+  `mibo/static/welcome/vendor/highlight/languages/bash.min.js`, sha256
+  7db1758fe6f04cd410760c29879812a3774edc54edcc91323511a24efc0b9e61;
+  `mibo/static/welcome/vendor/highlight/languages/css.min.js`, sha256
+  2f4264d9a07a4f5446e51e2d93b0c0e031b4fd910e8e44984cd17f996a990b99;
+  `mibo/static/welcome/vendor/highlight/languages/dos.min.js`, sha256
+  ab71cfa8dc6c02310b4e5eec03a94666da4be476187d53f385a934bd4fb760d2;
+  `mibo/static/welcome/vendor/highlight/languages/ini.min.js`, sha256
+  b2330623daa8da0c4ef98891b97f393daa2e809721842c312f217e0339e255db;
+  `mibo/static/welcome/vendor/highlight/languages/javascript.min.js`, sha256
+  c3dbd515a79e2c00ff4535aa5ad2fe539fb2587d047f9ab826107d0784da7bb6;
+  `mibo/static/welcome/vendor/highlight/languages/json.min.js`, sha256
+  8f2343ffbcc4fdea4b336a4241d54d223d52f99b67729d2d6d3556bbf66908ae;
+  `mibo/static/welcome/vendor/highlight/languages/markdown.min.js`, sha256
+  73cb474b4687421a0949ded1ba8314ec74c26058688dc7f6154084240352cc79;
+  `mibo/static/welcome/vendor/highlight/languages/powershell.min.js`, sha256
+  67c95a71dae92f010a15e959158aaf682cd850a008d466f1c5d40394cbe22f12;
+  `mibo/static/welcome/vendor/highlight/languages/python.min.js`, sha256
+  fd5d479dcc9d07b957cf07b1df76d3d8fb6ee6f6d1437238d9530a9be724c046;
+  `mibo/static/welcome/vendor/highlight/languages/sql.min.js`, sha256
+  79bead5cf2bfa93d3982073d000a97802f394fe287736644bab30f40cb5c7380;
+  `mibo/static/welcome/vendor/highlight/languages/typescript.min.js`, sha256
+  0e10ce9a81d42f8d43a54007ca7e31fe22ad801b2a2e1693d31736aa79fa5404;
+  `mibo/static/welcome/vendor/highlight/languages/xml.min.js`, sha256
+  2e8c8ba1e7a200cd83dfbf9c746b8e00f7d7bad966dbfd83eca142cf2caa4dd7;
+  `mibo/static/welcome/vendor/highlight/languages/yaml.min.js`, sha256
+  7010955f1f87aef1de085483d79d42817544aaf03c4f57a6fd4eb838f2cdf609.
+  BSD 3-Clause License, Copyright (c) 2006, Ivan Sagalaev; its LICENSE is
+  `mibo/static/welcome/vendor/highlight/LICENSE`.
+- `mibo/static/welcome/vendor/ansi_up/ansi_up.js` is ansi_up 6.0.6
+  (drudru/ansi_up), taken unchanged from the npm tarball
+  `https://registry.npmjs.org/ansi_up/-/ansi_up-6.0.6.tgz` (registry sha512
+  yIa1x3Ecf8jWP4UWEunNjqNX6gzE4vg2gGz+xqRGY+TBSucnYp6RRdPV4brmtg6bQ1ljD48mZ5iGSEj7QEpRKA==),
+  sha256 554a7d9ca4f3721db1f14941f92dc75b254f57d4b7bffeb84eea1174aa160780:
+  MIT License, Copyright (c) 2011 github.com/drudru; its LICENSE is
+  `mibo/static/welcome/vendor/ansi_up/LICENSE`. The code view draws a
+  program's coloured output with it.
 - `mibo/web/pageops.py` is ported from browser-use's
   `browser_use/ax.py`: MIT License, Copyright (c) 2024 Gregor Zunic. Its
   checks before a pointer action (attached, visible, stable over two

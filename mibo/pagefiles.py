@@ -20,19 +20,25 @@ PAGE_ASSETS = ("i18n.js", "app.js", "app.css", "chat.js", "chat.css", "signin.cs
                "pet.js", "petclips.js", "petwalk.js", "petpaint.js", "petlife.js", "petbring.js", "pethand.js",
                "petpointer.js", "pet.css", "card.js", "card.css", "characters.js", "characters.css",
                "browse.js", "browsetabs.js", "browsemenu.js", "browsestrip.js", "browse.css", "plus.js", "plus.css",
-               "activity.js", "activity.css",
+               "activity.js", "activity.css", "codeview.js", "codeview.css",
                "linkcard.js", "linkcard.css", "modelbar.js", "modelbar.css", "providermarks.js", "sites.js", "sites.css",
                "toolcard.js", "petux.css", "petbox.js", "petline.js", "petedge.js", "petdial.js",
                "petclick.js", "petoff.js", "compact.js", "compact.css", "schedulechat.js", "schedulechat.css",
                "replypanel.js", "replypanel.css", "madefiles.js", "madefiles.css", "fileview.js",
                "fileview.css", "browsechip.js",
                "markdown-it.umd.min.js",
-               "chatkit.js", "chattext.js", "findform.js", "findcard.js", "attach.js", "chatthread.js", "typeahead.js",
+               "chatkit.js", "chattext.js", "findform.js", "findcard.js", "attach.js", "chatthread.js", "suggest.js",
                "petmodel.js",
                "vrmview.js")
+# The languages the code view has a grammar for (highlight.js; codeview.js names the same).
+CODE_GRAMMARS = ("powershell", "bash", "python", "javascript", "typescript", "json", "xml", "css", "yaml", "sql", "ini",
+                 "dos", "markdown")
 # The vendored scripts a 3D model is drawn with (NOTICE), each at the path its own imports expect.
 VENDOR = ("three/three.module.js", "three/three.core.js", "three/loaders/GLTFLoader.js",
-          "three/utils/BufferGeometryUtils.js", "three/utils/SkeletonUtils.js", "three-vrm/three-vrm.module.min.js")
+          "three/utils/BufferGeometryUtils.js", "three/utils/SkeletonUtils.js", "three-vrm/three-vrm.module.min.js",
+          # What the code view colours code and a program's output with (codeview.js).
+          "highlight/core.min.js", *(f"highlight/languages/{name}.min.js" for name in CODE_GRAMMARS),
+          "ansi_up/ansi_up.js")
 # Settings' sections, each a script of its own under ASSETS/setup (setup.js is their shell), and the scripts they
 # draw on (the model chooser, the zip of a chosen folder).
 SETUP_PARTS = ("character", "model", "connect", "language", "privacy", "device", "about",

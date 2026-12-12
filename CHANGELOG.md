@@ -7,11 +7,7 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
-### Added
-
-- While you type in a chat, the rest of one of your earlier messages, or of a name or file name from that chat, shows faded after the cursor. Tab or Right Arrow accepts it and Esc dismisses it. Suggestions are matched on your computer without a model, never come from a temporary chat and never contain a secret.
-
-## [0.5.0] - 2026-12-09
+## [0.5.0] - 2026-12-11
 
 ### Added
 
@@ -21,10 +17,17 @@ It is kept in English; the README describes the app in all ten interface languag
 - A limit you state in a chat ("don't touch my photos") is kept as a standing limit without a question. Lifting one from the chat is always asked.
 - A local connector program runs under the same limits as a command, on Windows with a restricted token, but keeps the network at every level. At the Standard and Strong levels, SSH, cloud and other sign-in key files stay closed to it. When those limits cannot be set up, it does not start and waits for Retry in Settings.
 - On macOS and Linux, your standard folders (Desktop, Documents, Downloads, Pictures, Music, and Movies or Videos) are granted from the start, as your known folders are on Windows.
+- The code view: each command Mibo runs, and each file it writes or edits, is one fold in its step. Shut, it is one line: the command, its exit code where it failed (or that it was stopped or ran past its time limit) and the time it took. Open, it shows the whole command in its language's colours with its program and folder, then what it printed in the program's own colours and what the Recycle Bin could not take; long output is folded behind **Show all lines**. A written file shows its text and an edit its changed lines. While a command runs, its fold stands open and what it prints appears as it is printed; its errors appear when it ends. **Copy** copies the code. Code blocks in a reply are coloured the same way. Secrets are masked there as in the rest of the step.
+- After each reply, the message you would most likely send next appears as faded text in the empty chat box. Tab or Right Arrow puts it in the box for you to send, and Esc dismisses it. It is guessed by one short call to the model from what you and Mibo said, never from pages, files or tool results; none appears while Mibo waits for your answer, none agrees to an action for you, none contains a secret, and nothing of it is kept. Settings › This computer turns it off.
+- Mibo can start an agent of its own when work needs a chat of its own: it writes the agent's instructions and first assignment and shows them, with the agent's access, on a card; only **Start the agent** starts it, and it then works in its own chat in the sidebar until you delete it. No page, link, temporary chat, scheduled run or helper can start, keep or delete an agent, keeping a helper never widens its access, and a declined card is not asked again in that turn.
+- For a task with separate parts, Mibo can set up a specialist helper for that reply, with its own role and checks. What it writes for the specialist is task material, never instructions with authority, and the same permissions apply.
+- You can follow Mibo's hands while it works in its browser or in another program: a pointer moves to where it clicks, a light ripple marks the press, a thin outline holds the field or button it is using, a line runs under a field as it types, and a faint band passes over what it reads. The marks never appear in what the model sees, never take the focus or a click and never slow a step; with reduced motion only the outline shows.
+- Each turn that used tools leaves a short record on this computer of how its calls went: which of Mibo's own tools ran, whether each worked, and the reasoning shown with them, with secrets masked. It is there to find where Mibo struggled. It is never sent anywhere or shown in the app; a temporary chat leaves none, and deleting a chat removes its records.
 - Settings › About lists third-party notices, and the installer and the macOS app carry Mibo's licence and the licences of the bundled software.
 
 ### Changed
 
+- When a tool fails, Mibo uses the error to choose another way and repeats an identical call only after something relevant has changed. It handles simple work itself, gives a helper a focused task with what it needs and a way to check the result, and checks the report before using it.
 - Commands that read, make scratch files or change files run on a private desktop, so a window they open can be neither seen nor reached by other programs. When that desktop cannot be made, the command is refused.
 - After the chat has read outside material, code Mibo writes goes to the review, told what was read, instead of being asked every time. Code that reaches the network, builds its paths from pieces or makes a file that runs later is still asked. A step that stays inside the chat's scratch folder runs without a question.
 - Secret words (password, code, PIN, key, card number) are recognised in all ten chat languages before text leaves the computer.
@@ -60,6 +63,7 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ### Fixed
 
+- A task that repeats every few minutes counts every time it missed while the app was closed or the computer asleep; the count used to stop at 2,000. Working out a task's next time is also much faster.
 - Character names, subject names and known site names follow the interface language, and a language outside the ten falls back to English instead of failing.
 - The OpenRouter sign-in return page is in the interface language.
 - PowerShell scripts are read and written in the encoding they run in, which also fixes Chinese Windows setups.

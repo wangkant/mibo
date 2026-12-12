@@ -25,6 +25,17 @@ def visible(text: str) -> str:
     return _HIDING.sub(lambda m: f"[U+{ord(m.group()):04X}]", whole)
 
 
+# Control characters a page has no use for: all but tab, line feed and escape (which carries a program's colours).
+_CONTROL = re.compile("[\x00-\x08\x0b-\x1a\x1c-\x1f\x7f]")
+
+
+def printed(text: str) -> str:
+    """Text a program printed as a console leaves it: a line its carriage returns wrote over keeps its last
+    writing (a progress bar its last state), and no other control character."""
+    lines = [next((part for part in reversed(line.split("\r")) if part), "") for line in text.split("\n")]
+    return visible(_CONTROL.sub("", "\n".join(lines)))
+
+
 def t(key: str, lang: str, **fill) -> str:
     """One of the step words (the locales' `steps`) in `lang`."""
     return i18n.t(f"steps.{key}", lang, **fill)

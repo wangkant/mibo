@@ -99,11 +99,6 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
     async def history(after: int | None = None, chat: str = MAIN_CHAT):
         return workspace.history(after, chat)
 
-    @app.get("/api/chat/typeahead")
-    async def typeahead(chat: str = MAIN_CHAT):
-        # What the box offers as the rest of what is typed, read as it takes the focus (typeahead.js).
-        return await workspace.typeahead(chat)
-
     @app.post("/api/chat/bring")
     async def bring(request: Request):
         return await workspace.bring(await body(request))

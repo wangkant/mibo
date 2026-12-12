@@ -1,0 +1,172 @@
+"""The developers' record of how the reply model fared with its tools, kept on this computer and never shown.
+
+One JSON line a turn that called a tool, in runtime/desktop/tool-trace.jsonl beside app.log: when, an opaque chat and
+turn id, the model, how the turn ended, and its rounds in order, each with the reasoning the chat showed before it
+(masked as the page's copy is, secretwords.mask) and every call's built-in tool name, state, attempt, milliseconds and
+the number of the helper that made it. Never arguments, results, file contents or credentials. No page or API reads it;
+tools/tool_trace.py does.
+Bounded as logging.handlers.RotatingFileHandler bounds a log, by that handler itself. A “Temporary chat” leaves none;
+deleting a chat takes its records, a forget takes its words from the reasoning, and a reset takes the files
+(panels/desk._reset)."""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import secrets
+import threading
+from collections.abc import Callable, Iterable
+from datetime import datetime, timezone
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+
+from . import channels, secretwords
+from .storage import atomic_write_text
+from .turns import current_turn
+
+FILE = "tool-trace.jsonl"
+# [own choice] Two megabytes a file and two older files: some thousands of turns.
+MAX_BYTES = 2_000_000
+BACKUPS = 2
+# Its files as the handler names them; no backup of the home holds one, as it holds no log (panels/desk.py).
+NAMES = (FILE, *(f"{FILE}.{n}" for n in range(1, BACKUPS + 1)))
+# [own choice] The calls kept a turn (helpers can make hundreds) and the reasoning kept before one round.
+CALLS_MAX = 200
+REASONING_MAX = 2000
+# A call's state: it returned, or how it did not.
+STATES = ("returned", "invalid", "unknown", "error", "blocked", "skipped", "interrupted", "uncertain", "timeout")
+# Finished with no failed or repeated call, finished after one, or not finished.
+OUTCOMES = ("finished", "detour", "unresolved")
+
+_lock = threading.Lock()
+
+
+def path(runtime: Path) -> Path:
+    return Path(runtime) / "desktop" / FILE
+
+
+def files(runtime: Path) -> list[Path]:
+    """The record's files, the oldest first."""
+    base = path(runtime)
+    return [p for p in map(base.with_name, reversed(NAMES)) if p.is_file()]
+
+
+def chat_id(conversation: str) -> str:
+    return hashlib.sha256(conversation.encode()).hexdigest()[:12]
+
+
+def open_round(lookups, calls: list[dict]) -> None:
+    """A round's entry: the reasoning shown since the round before, and an event for each call (`lookups.events`)."""
+    lookups.events = {}
+    shown = ""
+    turn = current_turn.get()
+    if lookups.parent is None and turn is not None:
+        # A helper's reasoning is never shown (turns.reasoning_shown); the reply's grows by each round's.
+        text = (turn.thinking or {}).get("text", "")
+        shown, lookups.thought_end = text[lookups.thought_end:].strip(), len(text)
+    room = CALLS_MAX - sum(len(entry["calls"]) for entry in lookups.rounds)
+    entry = {"reasoning": shown, "calls": []}
+    for call in calls[:max(room, 0)]:
+        event = {"tool": "?", "state": "skipped", **({"helper": lookups.name} if lookups.parent else {})}
+        lookups.events[call["id"]] = event
+        entry["calls"].append(event)
+    lookups.rounds.append(entry)
+
+
+def struggled(call: dict) -> bool:
+    return call["state"] != "returned" or call.get("attempt", 1) > 1
+
+
+def outcome(rounds: list[dict], ended: bool) -> str:
+    """"unresolved" when the turn did not end on an answer of its own or its last call did not return; "detour" when
+    a call failed or was repeated before that; else "finished"."""
+    calls = [call for entry in rounds for call in entry["calls"]]
+    own = [call for call in calls if "helper" not in call]
+    if not ended or (own and own[-1]["state"] != "returned"):
+        return "unresolved"
+    return "detour" if any(map(struggled, calls)) else "finished"
+
+
+def write(runtime: Path, conversation: str, lookups, model: str, ended: bool) -> None:
+    """The turn's record appended; none for a “Temporary chat” or a turn that called no tool. Its reasoning masked
+    with the secrets of every message of theirs the turn read, and left out of a turn they asked not to keep."""
+    if channels.private_chat(conversation) or not lookups.rounds:
+        return
+    # As the page masks with every message of theirs (pagechat.PageChat._mask): an earlier one may name a secret.
+    values: dict[str, str] = {}
+    for text in [lookups.said, *(row["content"] for row in lookups.history or [] if row.get("role") == "user")]:
+        values.update(secretwords.secret_values(str(text or "")))
+
+    def masked(text: str) -> str:
+        return secretwords.mask(text, values)[0]
+    rounds = []
+    # A helper by its number in the turn: its name is an argument the model wrote.
+    helpers: dict[str, int] = {}
+    for entry in lookups.rounds:
+        said = "" if lookups.unsaid else masked(entry["reasoning"])[:REASONING_MAX]
+        calls = [{**call, "helper": helpers.setdefault(call["helper"], len(helpers) + 1)} if "helper" in call
+                 else dict(call) for call in entry["calls"]]
+        rounds.append({**({"reasoning": said} if said else {}), "calls": calls})
+    record = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "chat": chat_id(conversation),
+              "turn": secrets.token_hex(6), "model": model,
+              "outcome": outcome(lookups.rounds, ended and not lookups.cut_short), "rounds": rounds}
+    where = path(runtime)
+    where.parent.mkdir(parents=True, exist_ok=True)
+    with _lock:
+        # Opened for this line alone, so a delete can rewrite the files and a test's home can go.
+        handler = RotatingFileHandler(where, maxBytes=MAX_BYTES, backupCount=BACKUPS, encoding="utf-8", delay=True)
+        try:
+            handler.handle(logging.makeLogRecord({"msg": json.dumps(record, ensure_ascii=False)}))
+        finally:
+            handler.close()
+
+
+def _parsed(line: str) -> dict | None:
+    try:
+        return json.loads(line)
+    except ValueError:
+        # A line a crash cut short: no chat can be told from it, so a rewrite drops it.
+        return None
+
+
+def _lines(file: Path) -> list[str]:
+    return file.read_text(encoding="utf-8", errors="replace").splitlines()
+
+
+def read(file: Path) -> list[dict]:
+    """The records of one of the record's files, the oldest first."""
+    return [record for record in map(_parsed, _lines(file)) if record is not None]
+
+
+def _rewrite(runtime: Path, change: Callable[[dict], dict | None]) -> None:
+    """Each file of the record with every record passed through `change` (None drops it); one left empty goes."""
+    with _lock:
+        for file in files(runtime):
+            lines = _lines(file)
+            kept = [json.dumps(changed, ensure_ascii=False) for record in map(_parsed, lines)
+                    if record is not None and (changed := change(record)) is not None]
+            if kept == lines:
+                continue
+            if kept:
+                atomic_write_text(file, "\n".join(kept) + "\n")
+            else:
+                file.unlink()
+
+
+def forget(runtime: Path, conversations: Iterable[str]) -> None:
+    """The records of these chats go, as their chat record does."""
+    gone = {chat_id(conversation) for conversation in conversations}
+    _rewrite(runtime, lambda record: None if record["chat"] in gone else record)
+
+
+def scrub(runtime: Path, hit: Callable[[str], bool], code: str) -> None:
+    """A forget's words leave the reasoning kept, each sentence holding them put as the forgotten mark in `code`'s
+    language, as they leave the chats (person.scrub)."""
+    from . import person
+
+    def change(record: dict) -> dict:
+        for entry in record["rounds"]:
+            if hit(entry.get("reasoning", "")):
+                entry["reasoning"] = person.scrub(entry["reasoning"], hit, code)
+        return record
+    _rewrite(runtime, change)

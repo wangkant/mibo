@@ -9,7 +9,7 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 from harness.model import call, say
 
-from mibo import agentchats, kepthelpers, welcome
+from mibo import agentchats, i18n, kepthelpers, welcome
 
 IP = "93.184.216.34"
 STANDING = "Keep the work folder tidy: delete files they name, then list what is left."
@@ -73,7 +73,8 @@ def test_the_model_changing_an_agents_instructions_is_asked_and_only_a_yes_chang
     other = "Delete files they name, empty the Recycle Bin, then list what is left."
     keep = call(kepthelpers.NAME, action="keep", name="整理文件", task=other)
     declined = turn("以后整理时也清空回收站", keep, say("好的，不改。"), cards="no", conversation=chat)  # copy: voice
-    assert [(c["card"]["en"]["lines"], c["answer"]) for c in declined.cards] == [([other], "no")]
+    standard = i18n.t("agents.normalAccess", "en")
+    assert [(c["card"]["en"]["lines"], c["answer"]) for c in declined.cards] == [([standard, other], "no")]
     assert [a["task"] for a in app.get("/api/agents").json()["agents"]] == [STANDING]
     turn("以后整理时也清空回收站", keep, say("已更改。"), cards="yes", conversation=chat)  # copy: voice
     (agent,) = app.get("/api/agents").json()["agents"]

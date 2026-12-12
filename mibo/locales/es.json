@@ -1,19 +1,5 @@
 {
   "activity": {
-    "diagnostics": {
-      "title": "Historial de herramientas",
-      "round": "Ronda",
-      "returned": "Respuesta recibida",
-      "invalid": "Argumentos no válidos",
-      "unknown": "Herramienta desconocida",
-      "error": "Error",
-      "blocked": "Sin completar",
-      "skipped": "Omitida",
-      "interrupted": "Interrumpida",
-      "uncertain": "Resultado desconocido",
-      "timeout": "Tiempo agotado",
-      "attempt": "Intento"
-    },
     "live": {
       "recall": "Recordando",
       "write": "Pensando",
@@ -91,6 +77,21 @@
       "removed": "Eliminado para siempre"
     },
     "showDiff": "Ver los cambios",
+    "code": {
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "exit": "Código de salida {code}",
+      "showAll_one": "Mostrar {count} línea",
+      "showAll_other": "Mostrar las {count} líneas",
+      "showLess": "Mostrar menos líneas",
+      "newFile": "Archivo nuevo",
+      "binGone_one": "{count} elemento no se pudo mover a la Papelera de reciclaje y se eliminó de forma permanente.",
+      "binGone_many": "{count} elementos no se pudieron mover a la Papelera de reciclaje y se eliminaron de forma permanente.",
+      "binGone_other": "{count} elementos no se pudieron mover a la Papelera de reciclaje y se eliminaron de forma permanente.",
+      "binLeft_one": "{count} elemento no se pudo mover a la Papelera de reciclaje y permanece en su lugar.",
+      "binLeft_many": "{count} elementos no se pudieron mover a la Papelera de reciclaje y permanecen en su lugar.",
+      "binLeft_other": "{count} elementos no se pudieron mover a la Papelera de reciclaje y permanecen en su lugar."
+    },
     "reveal": "Mostrar en la carpeta",
     "undoTurn": "Deshacer estos cambios",
     "undone": "Estos cambios se deshicieron",
@@ -216,6 +217,7 @@
       "system": "Esto va más allá de lo que deshacer puede recuperar.",
       "widen": "Este cambio amplía lo que el personaje puede hacer.",
       "standing": "Esta tarea actuará por sí sola en cada ejecución, sin preguntar cada vez.",
+      "agent": "Este agente realiza la tarea indicada abajo como solicitud suya y permanece en la barra lateral hasta que se elimine.",
       "critical_one": "{count} archivo; se puede recuperar de la Papelera de reciclaje.",
       "critical_many": "{count} archivos; se pueden recuperar de la Papelera de reciclaje.",
       "critical_other": "{count} archivos; se pueden recuperar de la Papelera de reciclaje.",
@@ -238,6 +240,7 @@
       "system": "Ejecutar",
       "widen": "Permitir",
       "standing": "Crear",
+      "agent": "Iniciar el agente",
       "critical": "Mover a la Papelera de reciclaje"
     },
     "decline": "No hacerlo",
@@ -571,7 +574,7 @@
     "queue": "Poner en cola",
     "queued": "En cola",
     "queuedList": "Mensajes en cola",
-    "typeahead": "Mientras escribe, aparecen sugerencias en texto atenuado después del cursor. Pulse Tab para aceptar una o Esc para descartarla.",
+    "suggested": "Mensaje sugerido: {text}. Pulse Tab para usarlo o Esc para descartarlo.",
     "queuedFiles": "Adjuntos: {n}",
     "sendNow": "Enviar ahora",
     "unqueue": "Quitar",
@@ -993,6 +996,7 @@
     },
     "late": "Prevista para {due}; no pudo ejecutarse a tiempo, así que llega ahora",
     "missed": "; se perdieron {n} veces más",
+    "missedMore": "; se perdieron más de {n} ejecuciones anteriores",
     "failed": "Sin terminar",
     "notice": "En pausa",
     "states": {
@@ -1180,6 +1184,8 @@
     "linksOnlyWindow": "El navegador propio de la aplicación solo está disponible en la ventana de la aplicación para Windows; en los demás casos los enlaces se abren en el navegador del sistema.",
     "sideFoldTitle": "Plegar la barra lateral al abrir una página",
     "sideFoldText": "Mientras se muestra una página web en la ventana, la barra lateral completa se pliega a su tira de iconos y vuelve al cerrar la página.",
+    "suggestTitle": "Sugerir el siguiente mensaje",
+    "suggestText": "Después de cada respuesta, el modelo anticipa lo que usted podría enviar a continuación y lo muestra en texto atenuado en el cuadro de mensaje vacío. Pulse Tab para usarlo. Cada sugerencia supone una breve llamada adicional al modelo.",
     "bgTitle": "Seguir ejecutándose al cerrar la ventana",
     "bgText": "La ventana pasa al área de notificación, abajo a la derecha, y el personaje sigue respondiendo. Abra o cierre Mibo desde su icono allí.",
     "bgOnlyWindow": "Disponible en la ventana de la aplicación para Windows.",

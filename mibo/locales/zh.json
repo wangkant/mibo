@@ -1,19 +1,5 @@
 {
   "activity": {
-    "diagnostics": {
-      "title": "工具调用记录",
-      "round": "轮次",
-      "returned": "已返回",
-      "invalid": "参数无效",
-      "unknown": "工具不存在",
-      "error": "调用失败",
-      "blocked": "未完成",
-      "skipped": "已跳过",
-      "interrupted": "已中断",
-      "uncertain": "结果未知",
-      "timeout": "超时",
-      "attempt": "尝试次数"
-    },
     "live": {
       "recall": "正在回想",
       "write": "正在思考",
@@ -90,6 +76,16 @@
       "removed": "永久删除"
     },
     "showDiff": "查看改动",
+    "code": {
+      "copy": "复制",
+      "copied": "已复制",
+      "exit": "退出代码 {code}",
+      "showAll_other": "显示全部 {count} 行",
+      "showLess": "收起",
+      "newFile": "新文件",
+      "binGone_other": "{count} 项内容无法移到回收站，已永久删除。",
+      "binLeft_other": "{count} 项内容无法移到回收站，仍保留在原处。"
+    },
     "reveal": "在文件夹中显示",
     "undoTurn": "撤销这次的改动",
     "undone": "已撤销这次的改动",
@@ -211,6 +207,7 @@
       "system": "此操作超出撤销所能恢复的范围。",
       "widen": "此更改将扩大角色的权限。",
       "standing": "此任务每次运行时将自动执行操作，不再询问。",
+      "agent": "此智能体将把下方任务作为你的请求执行，并保留在侧边栏中，直至删除。",
       "critical_other": "共 {count} 个文件，可以从回收站恢复。",
       "criticalUnknown": "无法预先统计将删除的文件数量。",
       "unbinned": "无法将这些内容移到回收站，删除后无法恢复。",
@@ -229,6 +226,7 @@
       "system": "运行",
       "widen": "允许",
       "standing": "创建",
+      "agent": "启动智能体",
       "critical": "移到回收站"
     },
     "decline": "不执行",
@@ -554,7 +552,7 @@
     "queue": "排队发送",
     "queued": "已排队",
     "queuedList": "已排队的消息",
-    "typeahead": "输入时，建议内容以浅色文字显示在光标之后。按 Tab 键采用，按 Esc 键忽略。",
+    "suggested": "建议的消息：{text}。按 Tab 键采用，按 Esc 键忽略。",
     "queuedFiles": "{n} 个附件",
     "sendNow": "立即发送",
     "unqueue": "移除",
@@ -974,6 +972,7 @@
     },
     "late": "原定 {due}，当时未能按时运行，现补发",
     "missed": "，期间另有 {n} 次未运行",
+    "missedMore": "，期间另有超过 {n} 次未运行",
     "failed": "未完成",
     "notice": "已暂停",
     "states": {
@@ -1159,6 +1158,8 @@
     "linksOnlyWindow": "内置浏览器仅在 Windows 的应用窗口中可用，其他情况下使用系统浏览器。",
     "sideFoldTitle": "打开网页时收起侧边栏",
     "sideFoldText": "网页显示在窗口中时，完整的侧边栏会自动收为图标栏；网页关闭后恢复原状。",
+    "suggestTitle": "建议下一条消息",
+    "suggestText": "每次回复后，模型将推测你接下来可能发送的内容，并以浅色文字显示在空白的输入框中，按 Tab 键即可采用。每条建议需额外调用一次模型。",
     "bgTitle": "关闭窗口后继续运行",
     "bgText": "窗口收至屏幕右下角的通知区域，角色继续回复。可从该图标重新打开或退出。",
     "bgOnlyWindow": "仅在 Windows 的应用窗口中可用。",

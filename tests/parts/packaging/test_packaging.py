@@ -110,7 +110,8 @@ def test_each_file_notice_lists_with_a_sha256_is_that_release_byte_for_byte_and_
     shipped = {path.relative_to(ROOT).as_posix() for path in vendor.rglob("*") if path.is_file()}
     licences = {path for path in shipped if path.endswith("/LICENSE")}
     assert shipped - licences == {path for path in listed if path.startswith("mibo/static/welcome/vendor/")}
-    assert licences == {"mibo/static/welcome/vendor/three/LICENSE", "mibo/static/welcome/vendor/three-vrm/LICENSE"}
+    assert licences == {f"mibo/static/welcome/vendor/{name}/LICENSE" for name in ("three", "three-vrm", "highlight",
+                                                                                   "ansi_up")}
     assert all(f'"{path}"' in _pyproject() for path in licences)
 
 
@@ -138,9 +139,16 @@ def test_the_figures_carry_the_portraits_licence_and_notice_names_both_folders()
 
 def test_the_licence_expression_names_every_licence_in_the_wheel() -> None:
     """The wheel's License-Expression covers what it holds (core metadata: it "applies to the Distribution Archive
-    containing" it), the Public Suffix List's MPL-2.0 among them; the Electron shell's package states Mibo's."""
+    containing" it), the Public Suffix List's MPL-2.0 and the page's vendored scripts among them; the Electron shell's
+    package states Mibo's."""
     expression = re.search(r'^license = "([^"]+)"', _pyproject(), re.MULTILINE).group(1).split(" AND ")
-    assert expression == ["Apache-2.0", "MIT", "BSD-2-Clause", "CC-BY-NC-SA-4.0", "MPL-2.0"]
+    assert expression == ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "CC-BY-NC-SA-4.0", "MPL-2.0"]
+    # Each licence vendored for the page is named there by its SPDX id: MIT's grant, or BSD's third clause.
+    for path in (ROOT / "mibo" / "static" / "welcome" / "vendor").glob("*/LICENSE"):
+        text = path.read_text(encoding="utf-8")
+        spdx = ("MIT" if "Permission is hereby granted, free of charge" in text
+                else "BSD-3-Clause" if "Neither the name" in text else "")
+        assert spdx in expression, path
     psl = (ROOT / "mibo" / "web" / "public_suffix_list.dat").read_text(encoding="utf-8")
     assert psl.startswith("// This Source Code Form is subject to the terms of the Mozilla Public\n// License, v. 2.0.")
     shell = json.loads((ROOT / "mibo" / "electron" / "package.json").read_text(encoding="utf-8"))

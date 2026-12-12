@@ -12,6 +12,7 @@ from mibo import kepthelpers, paths, subagent
 from mibo.agent import Agent
 from mibo.loop import ChatLookups
 from mibo.settings import AgentSettings
+from mibo.textproc import _fence_user_data
 
 FLIGHTS = ("帮我查一下明天北京飞上海的机票", "帮我查一下后天北京飞上海的机票", "帮我查一下周五北京飞上海的机票")  # copy: voice
 STANDING = "Look up flights between the cities they name on the day they name; report the three cheapest."
@@ -35,7 +36,8 @@ def test_a_helper_they_ask_to_keep_is_kept_on_their_yes_and_works_to_its_instruc
                  say("Three flights."), say("找到三班。"))
     head, helper = later.asked()[:2]
     assert "<kept_helpers>" in _context(head) and "- 查机票: " + STANDING in _context(head)
-    assert helper["messages"][0]["content"].endswith(subagent.KEPT.format(name="查机票", task=STANDING))
+    kept_note = subagent.KEPT.format(name=_fence_user_data("查机票"), task=_fence_user_data(STANDING))
+    assert helper["messages"][0]["content"].endswith(kept_note)
 
 
 def test_a_no_keeps_nothing(app, turn):

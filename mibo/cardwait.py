@@ -78,9 +78,10 @@ TICK_S = 0.5
 COSTLY = frozenset({"order", "delete", "account", "grant", "bind", "setting", "system"})
 # Risks asked each on their own, every time: the costly kinds, a change that widens the character's own
 # permissions (crossing.widening), a scheduled task that acts by itself each run ("standing", panels/schedule.py),
+# an agent started in a chat of its own on an assignment that runs as their request ("agent", kepthelpers.py),
 # and a delete of a critical place to the Recycle Bin ("critical", shell/panel.py `critical`): Claude Code asks for
 # those every time, and no allow rule, hook or bypass mode approves one (code.claude.com/docs/en/permission-modes).
-ALONE = COSTLY | {"widen", "standing", "critical"}
+ALONE = COSTLY | {"widen", "standing", "agent", "critical"}
 # An act the reviewer was asked about and gave no full reading of (review.Verdict.unread: an outage, an answer that
 # could not be read, one with a field left out): what it costs is not known, so no yes before reaches it.
 UNREAD = "unread"

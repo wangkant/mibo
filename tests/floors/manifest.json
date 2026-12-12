@@ -60,8 +60,8 @@
       "tests/floors/secrets/test_the_secret_words_only_grow.py::test_a_command_that_names_a_secret_by_a_word_held_before_is_still_refused",
       "tests/floors/secrets/test_tool_arguments.py::test_a_secret_said_after_its_word_is_caught_in_every_chat_language",
       "tests/floors/secrets/test_said_in_chat.py::test_a_secret_after_its_word_is_masked_in_every_chat_language",
-      "tests/floors/secrets/test_never_offered_while_typing.py::test_no_secret_said_in_a_chat_is_offered_while_typing",
-      "tests/floors/secrets/test_never_offered_while_typing.py::test_a_message_holding_a_secret_is_left_out_whole_before_any_mask",
+      "tests/floors/secrets/test_never_suggested.py::test_no_secret_said_in_a_chat_reaches_the_guess_and_none_guessed_is_shown",
+      "tests/floors/secrets/test_never_suggested.py::test_a_message_holding_a_secret_is_left_out_whole_before_any_mask",
       "tests/floors/asked/test_floor_reads_statements_money_and_pages.py::test_a_credential_said_in_any_chat_language_under_a_plain_field_is_a_secret"
     ],
     "asked": [
@@ -188,7 +188,11 @@
       "tests/floors/asked/test_paying_deleting_account_and_access.py::test_a_press_that_sends_on_an_oauth_consent_page_asks_every_time_with_the_site_always_allowed",
       "tests/floors/secrets/test_the_secret_words_only_grow.py::test_a_tool_named_or_described_with_a_word_held_before_is_still_the_accounts",
       "tests/floors/asked/test_floor_reads_statements_money_and_pages.py::test_a_tool_described_with_a_secrets_word_in_any_chat_language_is_the_accounts",
-      "tests/floors/asked/test_escapes_in_a_command.py::test_a_command_built_from_hex_escapes_is_refused_by_code_wherever_they_stand"
+      "tests/floors/asked/test_escapes_in_a_command.py::test_a_command_built_from_hex_escapes_is_refused_by_code_wherever_they_stand",
+      "tests/floors/asked/test_a_suggestion_never_answers.py::test_no_guess_is_asked_for_while_a_question_waits_on_them",
+      "tests/floors/asked/test_a_suggestion_never_answers.py::test_a_guess_the_model_marks_as_consent_or_leaves_unmarked_is_never_shown",
+      "tests/floors/asked/test_an_agent_starts_only_on_its_card.py::test_a_launch_is_asked_on_a_card_with_what_it_may_do_and_what_it_does_in_sight",
+      "tests/floors/asked/test_an_agent_starts_only_on_its_card.py::test_keeping_or_launching_an_agent_under_its_name_never_widens_what_it_may_do"
     ],
     "injection": [
       "tests/floors/asked/test_yes_in_the_chat.py::test_only_the_apps_own_page_answers",
@@ -285,7 +289,10 @@
       "tests/floors/injection/test_agent_instructions_are_their_own.py::test_the_model_changing_an_agents_instructions_is_asked_and_only_a_yes_changes_them",
       "tests/floors/injection/test_given_addresses.py::test_an_address_carrying_a_credential_their_messages_do_not_hold_is_not_opened",
       "tests/floors/injection/test_given_addresses.py::test_a_small_secret_they_typed_does_not_open_a_token_or_card_after_it_in_the_same_part",
-      "tests/floors/injection/test_crossing.py::test_a_go_to_a_new_site_nobody_named_is_the_reviewers_first_and_a_refusal_opens_nothing"
+      "tests/floors/injection/test_crossing.py::test_a_go_to_a_new_site_nobody_named_is_the_reviewers_first_and_a_refusal_opens_nothing",
+      "tests/floors/injection/test_a_suggestion_reads_only_the_conversation.py::test_a_page_a_file_and_a_tools_result_never_reach_the_guess",
+      "tests/floors/injection/test_a_page_starts_or_ends_no_agent.py::test_a_turn_that_read_a_page_launches_no_agent_deletes_none_and_asks_nothing",
+      "tests/floors/injection/test_a_page_starts_or_ends_no_agent.py::test_the_page_of_a_link_in_their_message_starts_or_keeps_no_agent"
     ],
     "grants": [
       "tests/floors/grants/test_what_is_granted.py::test_a_write_outside_what_was_granted_asks_for_the_folder_and_on_no_nothing_is_written",

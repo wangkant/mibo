@@ -121,40 +121,72 @@ def _rule_of(rule: dict, around: datetime):
     return du.rrulestr(rule["rrule"], dtstart=since.replace(hour=h, minute=m))
 
 
+def _steps(rule: dict, at: float) -> int:
+    """How many times of an "every" rhythm fall at or before `at`."""
+    step, anchor = int(rule["minutes"]) * 60, float(rule["anchor"])
+    return math.floor((at - anchor) / step) + 1 if at >= anchor else 0
+
+
+def _times(rule: dict, after: float, until: float, tz: tzinfo):
+    """The instants of a wall-time rhythm in its order, from three hours before `after` to three after `until`: a
+    spring time pushed an hour later still counts that day."""
+    wall, end = _wall(after, tz), _wall(until, tz) + timedelta(hours=3)
+    for nxt in _rule_of(rule, wall).xafter(wall - timedelta(hours=3)):
+        if nxt > end:
+            return
+        yield _epoch(nxt, tz)
+
+
 def next_after(rule: dict, after: float, tz: tzinfo) -> float | None:
     """The first time of `rule` later than `after`; None when it has none left."""
     repeat = rule["repeat"]
     if repeat == "once":
         return rule["at"] if rule["at"] > after else None
     if repeat == "every":
-        step, anchor = int(rule["minutes"]) * 60, float(rule["anchor"])
-        if after < anchor:
-            return anchor
-        return anchor + (math.floor((after - anchor) / step) + 1) * step
+        return float(rule["anchor"]) + _steps(rule, after) * int(rule["minutes"]) * 60
     wall = _wall(after, tz)
-    found = _rule_of(rule, wall)
-    # From three hours back: a spring time pushed an hour later still counts today.
-    probe = wall - timedelta(hours=3)
-    for _ in range(400):
-        nxt = found.after(probe)
-        if nxt is None:
-            return None
+    for nxt in itertools.islice(_rule_of(rule, wall).xafter(wall - timedelta(hours=3)), 400):
         at = _epoch(nxt, tz)
         if at > after:
             return at
-        probe = nxt
     return None
 
 
-def caught_up(rule: dict, due: float, now: float, tz: tzinfo) -> tuple[float, int]:
-    """After the app was closed: the last time at or before `now` from `due` on, and how many fell."""
+# [own choice] The most times a catch-up walks one by one, about a second: past it the count is a lower bound.
+CATCH_UP_MAX = 100_000
+
+
+def _last(rule: dict, after: float, now: float, tz: tzinfo) -> float:
+    """The last time of a wall-time rhythm in (`after`, `now`], else `after`: looked for back from `now` over a span
+    that doubles, so the times between are not walked."""
+    span = 86400.0
+    while True:
+        start = max(after, now - span)
+        found = [at for at in _times(rule, start, now, tz) if start < at <= now]
+        if found or start == after:
+            return max(found, default=after)
+        span *= 2
+
+
+def caught_up(rule: dict, due: float, now: float, tz: tzinfo) -> tuple[float, int, bool]:
+    """After the app was closed: the last time at or before `now` from `due` on, how many fell, and whether that is
+    all (False: more than that many fell, past CATCH_UP_MAX)."""
+    repeat = rule["repeat"]
+    if repeat == "once":
+        return due, 1, True
+    if repeat == "every":
+        # A fixed step: counted, not walked.
+        fell = _steps(rule, now) - _steps(rule, due)
+        last = float(rule["anchor"]) + (_steps(rule, now) - 1) * int(rule["minutes"]) * 60
+        return (last, fell + 1, True) if fell > 0 else (due, 1, True)
     last, count = due, 1
-    for _ in range(2000):
-        nxt = next_after(rule, last, tz)
-        if nxt is None or nxt > now:
-            break
-        last, count = nxt, count + 1
-    return last, count
+    for at in _times(rule, due, now, tz):
+        # Two wall times fall at one instant about a change of the clocks (next_after takes it once).
+        if last < at <= now:
+            if count > CATCH_UP_MAX:
+                return _last(rule, last, now, tz), count, False
+            last, count = at, count + 1
+    return last, count, True
 
 
 def _sample(rule: dict, now: float, tz: tzinfo, days: int = 400) -> list[float]:

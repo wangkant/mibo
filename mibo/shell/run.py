@@ -380,6 +380,8 @@ def environment() -> dict:
               and not os.path.normcase(os.path.realpath(p)).startswith(own)]
     env["PATH"] = ";".join(dict.fromkeys(path + ([apps] if env.get("LOCALAPPDATA") else []) + theirs))
     env["NO_COLOR"] = "1"
+    # Python writes each line as it prints it, not when its buffer fills, so the page sees it run.
+    env["PYTHONUNBUFFERED"] = "1"
     return env
 
 
@@ -508,6 +510,33 @@ class _Kept:
         return "\n".join(self.head + cut + list(self.tail)).strip("\n")
 
 
+# The lines of a running command the page can still ask for (the code view's live output), and of each line the
+# characters [own choice].
+LIVE_LINES = 400
+LIVE_CHARS = 1000
+
+
+class Live:
+    """A running command's output for the page, as it comes: the last LIVE_LINES lines, each numbered from 1 by its
+    place in all the command printed, read from another thread while the command writes."""
+
+    def __init__(self):
+        self.lines: collections.deque = collections.deque(maxlen=LIVE_LINES)
+        self.count = 0
+        self.lock = threading.Lock()
+
+    def add(self, line: str) -> None:
+        with self.lock:
+            self.lines.append(line[:LIVE_CHARS])
+            self.count += 1
+
+    def since(self, after: int) -> tuple[int, list[str]]:
+        """(the number of the last line printed, the kept lines numbered above `after`)."""
+        with self.lock:
+            fresh = min(max(self.count - after, 0), len(self.lines))
+            return self.count, list(self.lines)[len(self.lines) - fresh:]
+
+
 def _quoted(text: str) -> str:
     """`text` as a single-quoted PowerShell string: each character PowerShell reads as a single quote is doubled, as
     its own CodeGeneration.EscapeSingleQuotedStringContent does (a folder's name may hold a curly one)."""
@@ -533,7 +562,7 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     `seconds` are the command's own time, from the first line of its script: the time its PowerShell takes to be
     ready is not in them and has its own cap (START_TIMEOUT_S), past which nothing of the command has run and
     `unready` says so. `stop` set from another thread ends the whole tree at once, ready or not; `progress` gets
-    the last line printed as it runs; `recycled` lists what Remove-Item moved to the Recycle Bin, `unbinned` what
+    the last line printed as it runs, and its `live` (Live) each line; `recycled` lists what Remove-Item moved to the Recycle Bin, `unbinned` what
     it was given that Windows would not move there and left as it was. A command of the scratch tier is given its
     `scratch_folder`, where its Remove-Item deletes for good. confine.Unconfined, with nothing run, when the limits
     cannot be set."""
@@ -583,9 +612,12 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
                 # The next PowerShell is made ready now, while this one runs, and not beside its start.
                 SPARE.warm((kind,))
                 continue
-            kept.add(hide_secret_names(line))
+            line = hide_secret_names(line)
+            kept.add(line)
             if progress is not None:
                 progress["last"] = kept.last
+                if "live" in progress:
+                    progress["live"].add(line)
 
     def drain_err() -> None:
         for chunk in iter(lambda: process.stderr.read(4096), b""):

@@ -1,8 +1,7 @@
-"""Turn-local specialists, independent sidebar agents and the diagnostic trail of a reply."""
+"""Turn-local specialists and independent sidebar agents."""
 from __future__ import annotations
 
 import asyncio
-import json
 import threading
 import time
 
@@ -72,6 +71,49 @@ def test_an_independent_agent_runs_after_the_caller_and_keeps_its_own_result(app
     app.model.check()
 
 
+def test_using_the_agent_by_name_after_its_launch_leaves_the_approved_run_in_place(app, turn, monkeypatch):
+    ready = threading.Event()
+    real = app.workspace.chat
+
+    async def delayed(*args, **kwargs):
+        if kwargs.get("approved_agent"):
+            await asyncio.wait_for(asyncio.to_thread(ready.wait, 8), 10)
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(app.workspace, "chat", delayed)
+    try:
+        # Started by its name as a helper in the same turn: when it was last used changes, nothing approved does.
+        turn("Start a separate review.", _launch(), call("subagent", name="Reviewer", task="Glance at item A."),
+             say("Item A is short."), say("Queued."), cards="yes")
+        app.model.script(say("Independent report."))
+    finally:
+        ready.set()
+    for _ in range(100):
+        agent = app.get("/api/agents").json()["agents"][0]
+        if agent.get("runState") in ("finished", "failed"):
+            break
+        time.sleep(0.05)
+    assert agent["runState"] == "finished"
+    app.model.check()
+
+
+async def test_a_temporary_chat_keeps_no_helper_and_asks_nothing(tmp_path):
+    asked = []
+
+    class Agent:
+        memory_file = tmp_path / "memory.json"
+
+        @staticmethod
+        async def ask_in_chat(conversation, card, risk):
+            asked.append(card)
+            return True
+
+    reply = await kepthelpers.use(Agent(), {"name": "A", "action": "keep", "task": "B"},
+                                  ChatLookups(None, "incognito-test"))
+    assert reply.startswith("(not kept: this is a temporary chat") and asked == []
+    assert not kepthelpers.load(tmp_path)["kept"]
+
+
 async def test_no_launch_from_helpers_private_chats_or_untrusted_material(tmp_path):
     class Agent:
         memory_file = tmp_path / "memory.json"
@@ -84,29 +126,3 @@ async def test_no_launch_from_helpers_private_chats_or_untrusted_material(tmp_pa
         reply = await kepthelpers.use(Agent(), {"name": "A", "action": "launch", "task": "B", "assignment": "C"}, job)
         assert reply.startswith("Error: launch only")
     assert not kepthelpers.load(tmp_path)["kept"]
-
-
-def test_tool_evidence_survives_storage_without_arguments_or_output(app, turn):
-    invalid = call("subagent", name="private-marker")
-    done = turn("Try again.", invalid, invalid, call("subagent", name="Reviewer", task="Check."),
-                say("private report"), say("Done."))
-    evidence = done.entries[-1]["diagnostics"]
-    assert [event["state"] for event in evidence] == ["invalid", "invalid", "returned"]
-    assert [event["attempt"] for event in evidence] == [1, 2, 1]
-    assert evidence[0]["field"] == "task"
-    assert "private" not in json.dumps(evidence)
-    rows = app.workspace.db.read("SELECT body FROM page_messages WHERE kind = 'message' ORDER BY seq")
-    assert json.loads(list(rows)[-1][0])["diagnostics"] == evidence
-
-
-def test_a_skipped_write_is_distinct_from_the_call_that_failed(turn):
-    done = turn("Check.", [call("subagent", name="Missing"), call("subagent", name="Next", task="Check.")],
-                say("Stopped."))
-    assert [event["state"] for event in done.entries[-1]["diagnostics"]] == ["invalid", "skipped"]
-
-
-def test_a_temporary_chat_keeps_no_tool_evidence_on_disk(app, turn):
-    ident = app.post("/api/chats", {"private": True}).json()["id"]
-    done = turn("Check.", call("subagent", name="Missing"), say("Stopped."), conversation=ident)
-    assert done.entries[-1]["diagnostics"][0]["state"] == "invalid"
-    assert not list(app.workspace.db.read("SELECT body FROM page_messages WHERE chat = ?", (ident,)))

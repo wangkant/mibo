@@ -89,7 +89,7 @@ window.paCompact = (() => {
   }
 
   // Esc puts it away, unless it closes a menu or a dialog, picks an input method's word or puts away a suggestion in
-  // the box (typeahead.js). Taken before the box sees it: there it would stop a reply on its way (chat.js), which goes
+  // the box (suggest.js). Taken before the box sees it: there it would stop a reply on its way (chat.js), which goes
   // on and is said by the pet.
   document.addEventListener(
     "keydown",

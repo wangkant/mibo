@@ -23,10 +23,11 @@ usage when `stream_options` asks for it, and [DONE].
 
 Inner calls go to their own scripts by purpose, recognised from the constant each module sends first
 (review.POLICY, answered.SYSTEM, pagejudge.SYSTEM, consolidate's prompt, ingestion's vision prompt, the
-finds' reading and labelling: foryou._ASK, labels.LEAD), or the
+finds' reading and labelling: foryou._ASK, labels.LEAD, the guess of the next message: suggest.SYSTEM), or the
 chat's checkpoint request by the constant it asks with last (context.COMPACT), never from prose. A request
 with max_tokens 1 is the endpoint probe a character makes when it starts, answered "ok" unless the test
-scripts "probe". Every request is recorded, with its key apart from its headers (None when none was sent).
+scripts "probe"; the guess the page asks for after each reply is answered with no message unless the test scripts
+"suggest". Every request is recorded, with its key apart from its headers (None when none was sent).
 
 Each answer reports a deterministic prompt count (`tokens`) as usage.prompt_tokens. With a `window` set, a request
 whose count and max_tokens pass it is answered 400 with the window stated, as vLLM and OpenAI word it.
@@ -51,7 +52,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from harness.vendors import FAMILIES
-from mibo import answered, consolidate, context, foryou, ingestion, labels, review
+from mibo import answered, consolidate, context, foryou, ingestion, labels, review, suggest
 from mibo.web import inbox, pagejudge
 
 MODEL = "scripted"
@@ -66,6 +67,7 @@ SYSTEM_OF = {
     "inbox": inbox.DIGEST,
     "keep": foryou._ASK,
     "label": labels.LEAD,
+    "suggest": suggest.SYSTEM,
 }
 PURPOSES = ("reply", "probe", "compact", *SYSTEM_OF)
 
@@ -83,6 +85,12 @@ def text(words: str) -> dict:
 def reading(yes: bool) -> dict:
     """The round of the call that reads a typed answer (answered.py): the reply read as a yes, or not."""
     return text(json.dumps({"yes": yes}))
+
+
+def guessed(message: str, consent: bool = False) -> dict:
+    """The round of the guess of the person's next message (suggest.py): `message`, marked as agreeing to an act or
+    asking for a costly one when `consent`."""
+    return text(json.dumps({"message": message, "consent": consent}, ensure_ascii=False))
 
 
 def reads(real, *yes: str):
@@ -352,6 +360,8 @@ class ScriptedModel:
             step = rounds.pop(0) if rounds else None
             if step is None and purpose == "probe":
                 step = text("ok")
+            if step is None and purpose == "suggest":
+                step = guessed("")
             if step is None:
                 self.unscripted.append(self.requests[-1])
                 return 500, {"error": {"message": f"unscripted {purpose} request"}}, {}

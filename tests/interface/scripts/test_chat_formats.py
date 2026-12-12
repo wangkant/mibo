@@ -76,6 +76,22 @@ def test_a_tasks_line_quotes_its_title_the_languages_way(app, browser, lang, lin
     assert shown == line
 
 
+@pytest.mark.parametrize(("lang", "more", "line"), [
+    ("en", False, "; 4319 more times were missed"),
+    ("en", True, "; more than 50 other times were missed"),
+    ("zh", True, "，期间另有超过 50 次未运行"),
+])
+def test_a_late_runs_line_says_how_many_times_were_missed_or_that_more_were(app, browser, lang, more, line):
+    page = _page(browser, app, lang)
+    shown = page.page.evaluate("""(task) => {
+        const node = document.createElement("div");
+        window.paScheduleChat.decorate(node, {task}, () => false);
+        return node.querySelector(".task-mark-late").textContent;
+    }""", {"id": "t1", "title": "Water", "kind": "remind", "due": 1796000000, "late": True, "offset": 0,
+           "missed": 50 if more else 4319, **({"missedMore": True} if more else {})})
+    assert shown.endswith(line)
+
+
 @pytest.mark.parametrize(("lang", "today", "shown"), [
     ("en", {"tokens": 12345, "cost": 0.0042}, "$0.0042"),
     ("en", {"tokens": 12345, "cost": None}, "12.3K"),

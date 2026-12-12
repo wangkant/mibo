@@ -3,6 +3,7 @@ have remembered, forgotten or not kept is the reply model's to read, through the
 ChatGPT's bio tool and Claude's memory tool are: no words of theirs are matched in code."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -22,6 +23,7 @@ from . import (
     person,
     personview,
     secretwords,
+    tooltrace,
 )
 from .channels import PAGE_PLATFORM
 from .context import CHECKPOINT
@@ -345,9 +347,13 @@ class Memory:
         conv = chat_key(conversation)[1]
         kept = {chat_key(c)[1] for c in keep}
         count = 0
-        for key in [conv, *sorted(self._page_convs() - kept - {conv})]:
+        gone = [conv, *sorted(self._page_convs() - kept - {conv})]
+        for key in gone:
             async with self.locks[key]:
                 count += self._forget_chat(key)
+        # The developers' record of their tool calls goes with them.
+        await asyncio.to_thread(tooltrace.forget, self.memory_file.parent,
+                                [channels.dm_user(key).split(":", 1)[-1] for key in gone])
         return count
 
     # ---- the one person of the app's own chats (person.py) ------------------

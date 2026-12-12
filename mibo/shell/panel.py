@@ -232,6 +232,33 @@ def _shown(job: dict | None) -> tuple[str, bool]:
     return fence("file", text), cut
 
 
+# The lines of a written file or of an edit's difference a step's record keeps for the code view [own choice].
+VIEW_LINES = 160
+VIEW_CHARS = 8000
+# The characters of a running command the code view is given, as its step's record keeps (tool.CMD_KEPT).
+CMD_KEPT = 4000
+
+
+def _view(job: dict) -> dict:
+    """What the code view shows of a write or an edit (codeview.js): the file, and its new text or its difference
+    from the file there, whole lines to VIEW_LINES and VIEW_CHARS and then how many more, as files.diff ends a long
+    one; an edit also its lines added and removed, counted on the whole difference."""
+    if job.get("op") != "write" or not isinstance(job.get("shown"), str):
+        return {}
+    lines = job["shown"].split("\n")
+    kept, size = [], 0
+    for line in lines[:VIEW_LINES]:
+        size += len(line) + 1
+        if size > VIEW_CHARS and kept:
+            break
+        kept.append(line[:VIEW_CHARS])
+    more = f"\n… +{len(lines) - len(kept)}" if len(kept) < len(lines) else ""
+    if job.get("before") is None:
+        return {"file": job["path"], "text": "\n".join(kept) + more}
+    return {"file": job["path"], "diff": "\n".join(kept) + more,
+            "adds": sum(line.startswith("+") for line in lines), "dels": sum(line.startswith("-") for line in lines)}
+
+
 def _script(read_: reading.Reading, cwd: str) -> str:
     """The script a command runs, as the reviewer reads it: fenced as material, its head and tail when it is longer
     than SHOWN_CHARS. What its middle does the reader has read (code.py): a network call, a name built from pieces or
@@ -1003,7 +1030,9 @@ class Shell:
             before = await asyncio.to_thread(scratch.survey, here) if here else None
             stop = threading.Event()
             watcher = asyncio.create_task(self._watch(conversation, stop))
-            self.running = {"started": time.monotonic(), "last": ""}
+            # The code view follows it as it runs (/api/shell/running): the command, its folder and each line.
+            self.running = {"started": time.monotonic(), "last": "", "turn": turn, "command": command,
+                            "conversation": conversation, "cwd": context["cwd"], "live": running.Live(), "run": os.urandom(4).hex()}
             try:
                 done = await asyncio.to_thread(running.run, command, context["cwd"], tier=context["tier"],
                                                online=context["online"], home=self.home, limit_s=limit_s, stop=stop,
@@ -1224,7 +1253,7 @@ class Shell:
                 job["pictures"] = await look.pictures(self.home, job["path"])
                 out += (" Pictures of it as the app shows it follow: look at each before you give it to them, and fix "
                         "what is off." if job["pictures"] else " It could not be drawn to look at.")
-            return {"status": "done", "out": out, "said": said,
+            return {"status": "done", "out": out, "said": said, **_view(job),
                     "asked": context["how"] in PRESSED, "how": context["how"], "cwd": context["cwd"], "changes": changes,
                     "came_in": await asyncio.to_thread(_came_in, context["read"]),
                     **({"pictures": job["pictures"]} if job.get("pictures") else {}),
@@ -1615,12 +1644,24 @@ def mount(app, workspace, body) -> None:
         return {"copied": True}
 
     @app.get("/api/shell/running")
-    async def shell_running():
-        """The command running now: seconds so far and the last line it printed, for the waiting row."""
+    async def shell_running(turn: str | None = None, run: str = "", after: int = 0):
+        """The command running now: seconds so far and the last line it printed, for the waiting row; for the code
+        view of the turn that runs it (`turn`), the command too and the lines it printed, those after line `after`
+        when the page already follows this run (`run`)."""
         now = shell().running
         if not now:
             return {}
-        return {"seconds": round(time.monotonic() - now["started"]), "last": words.visible(now.get("last", "")[:120])}
+
+        def shown(text: str) -> str:
+            # Masked as the step's record will be once it is kept (pagechat.MASKED_STEP).
+            return words.visible(workspace.page_text(now.get("conversation"), text))
+        said = {"seconds": round(time.monotonic() - now["started"]), "last": shown(now.get("last", "")[:120])}
+        if turn is None or "live" not in now or turn != now["turn"]:
+            return said
+        count, lines = now["live"].since(max(after, 0) if run == now["run"] else 0)
+        return {**said, "run": now["run"], "command": shown(now["command"][:CMD_KEPT]), "cwd": words.visible(now["cwd"]),
+                "lang": "powershell" if sys.platform == "win32" else "bash", "count": count,
+                "lines": [shown(words.printed(line)) for line in lines]}
 
     @app.get("/api/shell/card")
     async def shell_card():

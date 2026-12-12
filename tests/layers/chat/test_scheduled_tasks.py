@@ -206,3 +206,81 @@ def test_a_reminder_may_come_every_few_minutes_and_a_task_that_runs_the_model_ma
     refused = app.post("/api/schedule", {"action": "create", "fields": {
         "title": "Tides", "kind": "task", "request": "Look up today's tides", "rule": every_five}})
     assert (refused.status_code, refused.json()) == (400, {"error": "schedule_too_often"})
+
+
+# -- catching up after the app was closed ---------------------------------------------------------------------
+
+NEW_YORK = sd.zone("America/New_York")
+
+
+def _chain(rule: dict, due: float, now: float, tz) -> tuple[float, int]:
+    """The times from `due` to `now` one next_after at a time: what a catch-up must come to."""
+    last, count = due, 1
+    while (nxt := sd.next_after(rule, last, tz)) is not None and nxt <= now:
+        last, count = nxt, count + 1
+    return last, count
+
+
+def test_three_days_of_a_reminder_every_minute_are_counted_whole():
+    rule = {"repeat": "every", "minutes": 1, "anchor": NOW}
+    assert sd.caught_up(rule, NOW, NOW + 3 * 86400, NEW_YORK) == (NOW + 4320 * 60, 4321, True)
+    # Between two of its times, and before its first.
+    assert sd.caught_up(rule, NOW, NOW + 3 * 86400 + 59, NEW_YORK) == (NOW + 4320 * 60, 4321, True)
+    assert sd.caught_up(rule, NOW - 30, NOW + 90, NEW_YORK) == (NOW + 60, 3, True)
+    assert sd.caught_up(rule, NOW, NOW + 30, NEW_YORK) == (NOW, 1, True)
+    assert sd.caught_up({"repeat": "once", "at": NOW}, NOW, NOW + 86400, NEW_YORK) == (NOW, 1, True)
+
+
+@pytest.mark.parametrize(("rule", "start", "days"), [
+    # Across the end of daylight saving in New York (1 November 2026).
+    ({"repeat": "daily", "time": "01:30"}, datetime(2026, 10, 25, 1, 30), 14),
+    ({"repeat": "weekdays", "time": "08:00"}, datetime(2026, 10, 26, 8, 0), 40),
+    ({"repeat": "monthly", "day": 31, "time": "09:00"}, datetime(2026, 1, 31, 9, 0), 400),
+    # Every quarter hour across the start of daylight saving (8 March 2026), whose 02:00 to 03:00 never comes.
+    ({"repeat": "rrule", "rrule": "FREQ=MINUTELY;INTERVAL=15", "time": "00:00", "since": "2026-03-07"},
+     datetime(2026, 3, 7, 0, 0), 2),
+])
+def test_a_catch_up_over_wall_times_comes_to_what_each_next_time_comes_to(rule, start, days):
+    due = start.replace(tzinfo=NEW_YORK).timestamp()
+    now = due + days * 86400 + 600
+    last, count = _chain(rule, due, now, NEW_YORK)
+    assert count > 1 and sd.caught_up(rule, due, now, NEW_YORK) == (last, count, True)
+
+
+def test_past_the_most_it_walks_a_catch_up_says_more_fell_and_still_finds_the_last_time(monkeypatch):
+    monkeypatch.setattr(sd, "CATCH_UP_MAX", 50)
+    rule = {"repeat": "rrule", "rrule": "FREQ=MINUTELY;INTERVAL=5", "time": "00:00", "since": "2026-12-07"}
+    due = datetime(2026, 12, 7, 0, 0, tzinfo=NEW_YORK).timestamp()
+    now = due + 86400 + 120
+    assert sd.caught_up(rule, due, now, NEW_YORK) == (due + 86400, 51, False)
+    # Times that end before now: the last of them.
+    ended = {**rule, "rrule": "FREQ=MINUTELY;INTERVAL=5;UNTIL=20261207T080000"}
+    assert sd.caught_up(ended, due, now + 30 * 86400, NEW_YORK) == (due + 8 * 3600, 51, False)
+
+
+async def test_a_reminder_late_by_three_days_says_every_time_it_missed(tmp_path, monkeypatch):
+    clock, saved = Clock(monkeypatch, NOW), []
+    made = board(tmp_path, saved)
+    task = made.make({**DRINK, "rule": {"repeat": "every", "minutes": 1}}, "settings", NOW)
+    clock.move(3 * 86400 + 30)
+    await made.run(made._due(clock.now), clock.now)
+    (said,) = saved
+    # Its first time a minute after it was made; the last, half a minute ago, is the one said.
+    assert (said["task"]["due"], said["task"]["missed"]) == (int(NOW) + 4320 * 60, 4319)
+    assert "missedMore" not in said["task"] and task["next"] == NOW + 4321 * 60
+    assert stored(tmp_path)["runs"][-1]["missed"] == 4319
+
+
+async def test_a_run_past_the_most_a_catch_up_walks_tells_the_page_and_the_model_more_were_missed(
+        tmp_path, monkeypatch):
+    monkeypatch.setattr(sd, "CATCH_UP_MAX", 50)
+    clock, saved = Clock(monkeypatch, NOW), []
+    made = board(tmp_path, saved)
+    made.make({**DRINK, "rule": {"repeat": "rrule", "rrule": "FREQ=HOURLY", "time": "10:00"}}, "settings", NOW)
+    clock.move(4 * 86400 + 30)
+    task = made._due(clock.now)
+    _name, tz = made.zone(clock.now)
+    due, missed = made._due_time(task, None, False, clock.now, tz)
+    assert (due, missed) == (NOW + 4 * 86400, {"missed": 50, "missedMore": True})
+    assert "and more than 50 earlier times were missed" in made._frame(task, due, True, missed, tz)
+    assert made._mark(task, due, True, missed)["missedMore"] is True

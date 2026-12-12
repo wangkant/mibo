@@ -40,6 +40,7 @@ def test_the_empty_list_in_connect_is_a_filled_panel_with_no_dashed_border(app, 
 
 def test_no_stylesheet_or_script_draws_a_dashed_or_dotted_outline():
     drawn = [f"{path.relative_to(STATIC)}:{n}" for path in sorted(STATIC.rglob("*")) if path.suffix in {".css", ".js", ".html"}
-             and "markdown-it" not in path.name
+             # A vendored grammar names CSS's own words; it draws nothing.
+             and "markdown-it" not in path.name and "highlight" not in path.parts
              for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if OUTLINE.search(line)]
     assert drawn == []

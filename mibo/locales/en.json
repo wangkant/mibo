@@ -1,19 +1,5 @@
 {
   "activity": {
-    "diagnostics": {
-      "title": "Tool history",
-      "round": "Round",
-      "returned": "Returned",
-      "invalid": "Invalid arguments",
-      "unknown": "Unknown tool",
-      "error": "Failed",
-      "blocked": "Not completed",
-      "skipped": "Skipped",
-      "interrupted": "Interrupted",
-      "uncertain": "Outcome unknown",
-      "timeout": "Timed out",
-      "attempt": "Attempt"
-    },
     "live": {
       "recall": "Recalling",
       "write": "Thinking",
@@ -91,6 +77,19 @@
       "removed": "Deleted for good"
     },
     "showDiff": "Show the changes",
+    "code": {
+      "copy": "Copy",
+      "copied": "Copied",
+      "exit": "Exit code {code}",
+      "showAll_one": "Show all {count} line",
+      "showAll_other": "Show all {count} lines",
+      "showLess": "Show fewer lines",
+      "newFile": "New file",
+      "binGone_one": "{count} item could not be moved to the Recycle Bin and was deleted permanently.",
+      "binGone_other": "{count} items could not be moved to the Recycle Bin and were deleted permanently.",
+      "binLeft_one": "{count} item could not be moved to the Recycle Bin and remains in place.",
+      "binLeft_other": "{count} items could not be moved to the Recycle Bin and remain in place."
+    },
     "reveal": "Show in folder",
     "undoTurn": "Undo these changes",
     "undone": "These changes were undone",
@@ -216,6 +215,7 @@
       "system": "This goes beyond what undo can put back.",
       "widen": "This lets the character do more.",
       "standing": "This task acts on its own at each run, with no question each time.",
+      "agent": "This agent takes the assignment below as your request and stays in the sidebar until deleted.",
       "critical_one": "{count} file; it can be restored from the Recycle Bin.",
       "critical_other": "{count} files; they can be restored from the Recycle Bin.",
       "criticalUnknown": "How many files it takes cannot be counted first.",
@@ -236,6 +236,7 @@
       "system": "Run it",
       "widen": "Allow",
       "standing": "Make it",
+      "agent": "Start the agent",
       "critical": "Move to the Recycle Bin"
     },
     "decline": "Don't",
@@ -565,7 +566,7 @@
     "queue": "Queue",
     "queued": "Queued",
     "queuedList": "Queued messages",
-    "typeahead": "Suggestions appear as faded text after the cursor. Press Tab to accept one or Esc to dismiss it.",
+    "suggested": "Suggested message: {text}. Press Tab to use it or Esc to dismiss it.",
     "queuedFiles": "Attachments: {n}",
     "sendNow": "Send now",
     "unqueue": "Remove",
@@ -986,6 +987,7 @@
     },
     "late": "Due {due}; it could not run on time, so it comes now",
     "missed": "; {n} more times were missed",
+    "missedMore": "; more than {n} other times were missed",
     "failed": "Not finished",
     "notice": "Paused",
     "states": {
@@ -1173,6 +1175,8 @@
     "linksOnlyWindow": "The app's own browser is there only in the Windows app window; elsewhere links open in the system browser.",
     "sideFoldTitle": "Fold the sidebar when a page opens",
     "sideFoldText": "While a web page is shown in the window, the full sidebar folds to its icon rail and comes back when the page closes.",
+    "suggestTitle": "Suggest your next message",
+    "suggestText": "After each reply, the model suggests what you might send next. It appears as faded text in the empty message box; press Tab to use it. Each suggestion is one more short call to the model.",
     "bgTitle": "Keep running after the window closes",
     "bgText": "The window goes to the notification area at the bottom right and the character keeps answering. Open or quit Mibo from its icon there.",
     "bgOnlyWindow": "Available in the app window on Windows.",

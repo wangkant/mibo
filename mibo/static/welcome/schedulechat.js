@@ -49,7 +49,7 @@ window.paScheduleChat = (() => {
       el("span", "task-mark-kind", task.failed ? t.failed : task.notice ? t.notice : t.kinds[task.kind] || ""));
     if (task.late) {
       const late = el("p", "task-mark-late", fill(t.late, { due: when(task.due, task.offset) })
-        + (task.missed ? fill(t.missed, { n: task.missed }) : ""));
+        + (task.missed ? fill(task.missedMore ? t.missedMore : t.missed, { n: task.missed }) : ""));
       const wrap = el("div", "task-mark-wrap");
       wrap.append(node, late);
       return wrap;

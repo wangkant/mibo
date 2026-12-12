@@ -33,6 +33,7 @@ from . import (
     surface,
     today,
     toolcounts,
+    tooltrace,
 )
 from .endpoints import model_problem
 from .llm import FROM_BUDGET, home_only, purpose
@@ -47,6 +48,8 @@ logger = logging.getLogger("agent")
 # the person (the app's browser, their press on a card).
 ROUNDS = 50
 WITHIN_S = 900.0
+# The commands and file steps of the turn under way that the waiting row shows [own choice].
+LIVE_STEPS = 4
 # Reads of one round under way at a time (dsh's maxParallelToolCalls).
 CALLS = 10
 # Reviewer refusals in a turn that end its acting; three in a row do too (review.Tally sets the verdict's stop). Claude
@@ -260,7 +263,8 @@ def _line(name: str, args: dict) -> str:
 
 
 def _event_tool(module, name: str) -> str:
-    """Only built-in names. An invented name or a connector name can contain private data."""
+    """A call's tool as the developers' record names it (tooltrace.py): a built-in name only, as an invented name or a
+    connector's can carry private data."""
     if module is None:
         return "?"
     return "mcp" if module.mark == "mcp" else name
@@ -283,10 +287,13 @@ class ChatLookups:
         # One entry a call: {"place", "mark", "line", "status": ok | error | stopped, "thumb"}.
         self.activity: list[dict] = []
         self.specialists: dict[str, dict] = {}
-        self.diagnostics: list[dict] = []
-        self.round_number = 0
-        self.thought_end = 0
+        # The developers' record of the turn's rounds (tooltrace.py), helpers' included; the events of the round under
+        # way by call id; how much of the shown reasoning an earlier round took; whether the turn was answered at a
+        # ceiling or after its time or answer failed, so not on its own.
+        self.rounds: list[dict] = []
         self.events: dict[str, dict] = {}
+        self.thought_end = 0
+        self.cut_short = False
         # What the person said of finds this turn ({"id", "liked", "about", "words"}), the finds bring_find listed
         # ({id: Why chip}) and the find picked for the card.
         self.feedback: list[dict] = []
@@ -428,6 +435,9 @@ class ChatLookups:
         try:
             atomic_write_text(self.path, json.dumps({"conversation": self.conversation, "turn": self.turn, **step,
                                                      "at": time.time(), "entries": self.activity[-12:],
+                                                     # The turn's last commands and file steps, which the waiting
+                                                     # row keeps folded under the step under way (codeview.js).
+                                                     "steps": [s for s in self.trace if s.get("tool") == "shell"][-LIVE_STEPS:],
                                                      "read": self.crossing.summary(), "browser": self.browser,
                                                      **({"helper": self.name} if self.name else {})},
                                                     ensure_ascii=False))
@@ -466,7 +476,7 @@ class ChatLookups:
         with the turn, and has the turn's time left."""
         child = _Helper(self)
         child.name, child.reads_only, child.system, child.lean = name, reads_only, self.system, self.lean
-        child.diagnostics = self.diagnostics
+        child.rounds = self.rounds
         child.turn, child.activity, child.verdicts = self.turn, self.activity, self.verdicts
         child.crossing, child.given, child.files, child.kept = self.crossing, self.given, self.files, self.kept
         child.recalled, child.errand_held, child.kept_asked = self.recalled, self.errand_held, self.kept_asked
@@ -627,7 +637,7 @@ class ToolLoop:
                 if left < 5 or lookups.refused():
                     break
                 if not await fitted():
-                    return await self._last_word(system, convo, model, fit)
+                    return await self._last_word(system, convo, model, fit, lookups)
                 lookups.doing("write")
                 try:
                     message = await asked(left)
@@ -636,7 +646,7 @@ class ToolLoop:
                         raise
                     overflowed = True
                     if not await refitted(e):
-                        return await self._last_word(system, convo, model, fit)
+                        return await self._last_word(system, convo, model, fit, lookups)
                     message = await asked(left)
                 if message is None:
                     # No tools at this endpoint: the answer without them.
@@ -660,8 +670,10 @@ class ToolLoop:
                     lookups.text.append(content)
                 lookups.cut = bool(message.get("cut"))
                 await self._round(message, calls, convo, schemas, made, lookups)
+            # At a ceiling of rounds, time or refusals: answered from what was done, not on its own.
+            lookups.cut_short = True
             if not await fitted():
-                return await self._last_word(system, convo, model, fit)
+                return await self._last_word(system, convo, model, fit, lookups)
             return await self._answer_now(system, convo, model, lookups.tools)
         except asyncio.CancelledError:
             if lookups.stopped:
@@ -694,10 +706,11 @@ class ToolLoop:
         else:
             threading.Thread(target=surface._ask, args=done, daemon=True).start()
 
-    async def _last_word(self, system: str, convo: list, model: str, fit: context.Fit) -> str:
+    async def _last_word(self, system: str, convo: list, model: str, fit: context.Fit, lookups: ChatLookups) -> str:
         """A request still past the input limit with the older results cut and the history compacted: the turn's
         last call answers from what was done, without tools and with every result small."""
         logger.info("[Agent] turn past the model's input limit: answered from what was done")
+        lookups.cut_short = True
         fit.last(convo)
         note = PART_READ if fit.partial else ANSWER_NOW
         return await self._plain_reply(system, [*convo, {"role": "user", "content": note}], model)
@@ -723,24 +736,7 @@ class ToolLoop:
         convo.append({"role": "assistant", "content": str(message.get("content") or ""), "tool_calls": calls,
                       **({"reasoning_content": reasoning} if reasoning else {}),
                       **{k: message[k] for k in dialects.KEPT if message.get(k)}})
-        # Link calls to the existing displayed text by character range. Do not save arguments, output,
-        # provider-specific reasoning fields, or an additional copy of the text.
-        from .turns import current_turn
-        turn_state = current_turn.get()
-        lookups.round_number += 1
-        end = len((turn_state.thinking or {}).get("text", "")) if turn_state and not lookups.parent else 0
-        lookups.events = {}
-        for call in calls:
-            if len(lookups.diagnostics) >= 200:  # [own choice] Bound the metadata kept on one reply.
-                break
-            event = {"round": lookups.round_number, "tool": "?", "state": "skipped"}
-            if lookups.parent:
-                event["helper"] = lookups.name
-            elif end > lookups.thought_end:
-                event.update(start=lookups.thought_end, end=end)
-                lookups.thought_end = end
-            lookups.events[call["id"]] = event
-            lookups.diagnostics.append(event)
+        tooltrace.open_round(lookups, calls)
         results: dict[str, str] = {}
         running: dict[str, bool] = {}
         try:
@@ -827,6 +823,7 @@ class ToolLoop:
         an invalid or unknown call counts as a repeat as a call that ran does."""
         name, arguments = mcp_offer.unwrapped(called["function"]["name"], called["function"]["arguments"], schemas)
         module = catalog.module_of(name) if name in schemas else None
+        # Its event in the developers' record (tooltrace.py): interrupted until it returns.
         event = lookups.events.get(called.get("id"), {})
         event.update(tool=_event_tool(module, name), state="interrupted")
         args: dict = {}
@@ -883,7 +880,7 @@ class ToolLoop:
             state = "unknown"
         elif refused:
             state = "invalid"
-            # Only a field declared by our own schema may appear in the diagnostic. Never include its value.
+            # Only the name of a field our own schema declares, never its value.
             if module.mark != "mcp":
                 for field in schemas[name].get("properties", {}):
                     if result.startswith(f"Error: invalid arguments: {field} "):

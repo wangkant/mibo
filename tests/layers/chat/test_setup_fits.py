@@ -134,7 +134,9 @@ def test_no_block_asks_for_plain_text_where_the_chat_renders_markdown(turn):
 
 # Estimated tokens (context.text_tokens, Setup.parts) of the whole set-up and of its smallest: the system prompt, the
 # tool definitions and the lines modules add to the turn context, at default settings with the built-in skills on and
-# no MCP server. Measured on Windows, where they are largest: whole 5,271 / 6,008 / 7,649 / 11,171 and smallest 3,697
+# no MCP server. Measured on Windows, where they are largest: whole 5,248 / 5,985 / 7,625 / 11,192 and smallest 3,698
+# with a failed call's error choosing the next way and the helper tool's checks, its words paid for in the same
+# bullet; before it 5,271 / 6,008 / 7,649 / 11,171 and smallest 3,697
 # with the skills' list keeping its names within its room; before it 5,330 / 6,067 / 7,699 / 11,171 and smallest 3,697
 # with the three document skills listed, their format moved from write_file's description into them (about 210 less
 # at the largest window) and the skills' list head shortened to pay for their lines; before them 5,332 / 6,069 /

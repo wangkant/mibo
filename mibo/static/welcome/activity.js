@@ -186,6 +186,9 @@ window.paActivity = (() => {
       const [program, task] = programOf(step);
       [title, detail] = [program || w.title.desk, task];
     }
+    // A step with a code view is titled by what it did ("Ran “build.py”", "Wrote “tally.py”"); its fold says the rest.
+    const coded = kind === "shell" && (step.cmd || step.out || step.file);
+    if (coded) [title, detail] = [what || w.title.shell, ""];
     head.append(el("span", "", title));
     if (["operate", "desk", "shell", "mcp"].includes(kind) && !OK.has(status))
       head.append(el("span", "act-status", w.status[status] || w.status.other));
@@ -205,8 +208,8 @@ window.paActivity = (() => {
     // Not said twice: a detail the sentence above already says.
     if (detail && !said.includes(detail)) body.append(el("div", "act-detail", detail));
     const lines = String(step.out || "").split("\n").filter((line) => line.trim());
-    if (kind === "shell" && (step.cmd || step.out))
-      body.append(more(w, [[w.command, step.cmd, true], [w.result, step.out, true]]));
+    // A command, or a file written or edited: its code view, one fold (codeview.js).
+    if (coded) body.append(window.paCode.step(step, opts));
     else if (kind === "mcp" && (step.cmd || step.out)) body.append(more(w, [[w.args, step.cmd, true], [w.result, step.out, true]]));
     else if ((kind === "desk" || kind === "operate") && lines.length) body.append(more(w, [["", lines.join("\n"), false]]));
     else if (kind === "chats")
@@ -295,7 +298,10 @@ window.paActivity = (() => {
     let node = row.querySelector(":scope > .think");
     if (!node) {
       node = thinkBlock();
-      row.prepend(node);
+      // Under the turn's steps already done (codeview.js), above the step under way.
+      const done = row.querySelector(":scope > .cv-past");
+      if (done) done.after(node);
+      else row.prepend(node);
     }
     paintThinking(node, state);
   }
@@ -306,36 +312,6 @@ window.paActivity = (() => {
     if (!text) return null;
     const node = thinkBlock();
     paintThinking(node, { text, s: item.thinking.s, going: false });
-    return node;
-  }
-
-  // Keep tool evidence separate from the model's words. Offsets count Unicode code points as in Python.
-  function diagnostics(item) {
-    if (!item.diagnostics?.length) return null;
-    const w = paI18n.words("activity").diagnostics;
-    const node = el("details", "act tool-history");
-    const head = el("summary", "act-head");
-    const issues = item.diagnostics.filter((e) => e.state !== "returned").length;
-    head.append(el("span", "tool-label", w.title), el("span", "act-took", String(item.diagnostics.length)));
-    if (issues) head.append(el("strong", "tool-issue", "⚠ " + issues));
-    head.append(svg(ICONS.chevron, "i act-chevron"));
-    const list = el("div", "tool-events");
-    const text = Array.from(item.thinking?.text || "");
-    for (const event of item.diagnostics) {
-      if (event.end > event.start) {
-        const words = text.slice(event.start, event.end).join("").trim();
-        if (words) list.append(el("div", "think-text", words));
-      }
-      const line = el("div", "tool-event");
-      const parts = [event.helper, w.round + " " + event.round, event.tool, w[event.state]];
-      if (event.field) parts.push(event.field);
-      if (event.attempt > 1) parts.push(w.attempt + " " + event.attempt);
-      if (Number.isFinite(event.ms)) parts.push(event.ms + " ms");
-      line.textContent = parts.filter(Boolean).join(" · ");
-      if (event.state !== "returned") line.classList.add("tool-issue");
-      list.append(line);
-    }
-    node.append(head, list);
     return node;
   }
 
@@ -548,5 +524,5 @@ window.paActivity = (() => {
     return row;
   }
 
-  return { live, followThinking, liveThinking, thought, diagnostics, summary, sources, siteMark, changes, diff, asked, reply };
+  return { live, followThinking, liveThinking, thought, summary, sources, siteMark, changes, diff, asked, reply };
 })();

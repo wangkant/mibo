@@ -361,9 +361,9 @@
   text-underline-offset: 2px;
   overflow-wrap: anywhere;
 }
+/* A code block: the sunken ground with no frame, its language as faint text, as the step log's code (codeview.css). */
 .code {
   overflow: hidden;
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-md);
   background: var(--pa-sunken);
   white-space: normal;
@@ -372,9 +372,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 2px 6px 2px 12px;
-  border-bottom: 1px solid var(--pa-line);
-  color: var(--pa-muted);
+  padding: 4px 6px 0 12px;
+  color: var(--pa-faint);
   font-size: var(--pa-fs-xs);
 }
 .code-copy {
@@ -386,20 +385,25 @@
   font: inherit;
   cursor: pointer;
 }
-.code-copy:hover,
-.code-copy:focus-visible {
+.code-copy:hover {
   background: var(--pa-hover);
   color: var(--pa-ink);
-  outline: none;
+}
+.code-copy:active {
+  background: var(--pa-press);
+}
+.code-copy:focus-visible {
+  outline: var(--pa-focus);
+  outline-offset: 1px;
 }
 .code pre {
   margin: 0;
-  padding: 10px 12px;
+  padding: 4px 12px 10px;
   overflow-x: auto;
   color: var(--pa-text);
   font-family: var(--pa-font-mono);
   font-size: var(--pa-fs-sm);
-  line-height: 1.55;
+  line-height: 1.65;
   white-space: pre;
 }
 /* A passing remark: no face, quieter, on the text's edge. */
@@ -1259,9 +1263,12 @@ button.find-why:hover,
 .chat-input::placeholder {
   color: var(--pa-faint);
 }
-/* The likely rest of the message, faded after the caret (typeahead.js): a copy of the box laid over it whose own text
-   is clear, so only the suggestion shows. Its text metrics come from the box. */
-.typeahead {
+/* The message they would likely send next, faded in the box in place of its placeholder (suggest.js): a copy of the box
+   laid over it whose own text is clear, so only the suggestion shows. Its text metrics come from the box. */
+.chat-input.suggesting::placeholder {
+  color: transparent;
+}
+.suggest {
   position: absolute;
   margin: 0;
   overflow: hidden;
@@ -1270,10 +1277,10 @@ button.find-why:hover,
   color: transparent;
   pointer-events: none;
 }
-.typeahead-ghost {
+.suggest-ghost {
   color: var(--pa-muted);
 }
-.typeahead-key {
+.suggest-key {
   margin-inline-start: 6px;
   padding: 0 5px;
   border-radius: var(--pa-r-xs);
@@ -1285,18 +1292,19 @@ button.find-why:hover,
 /* A contrast theme gives all text one colour, so the suggestion would read as typed: the copy keeps its own text clear
    and the suggestion takes the theme's colour for dimmed text (CSS Color Adjust, forced-color-adjust). */
 @media (forced-colors: active) {
-  .typeahead {
+  .suggest,
+  .chat-input.suggesting::placeholder {
     forced-color-adjust: none;
   }
-  .typeahead-ghost,
-  .typeahead-key {
+  .suggest-ghost,
+  .suggest-key {
     color: GrayText;
   }
-  .typeahead-key {
+  .suggest-key {
     background: Canvas;
   }
 }
-.typeahead-sr {
+.suggest-sr {
   position: absolute;
   width: 1px;
   height: 1px;

@@ -26,9 +26,10 @@ from . import (
     recommend,
     settingsfile,
     setupform,
+    suggest,
     taste,
+    tooltrace,
     turns,
-    typeahead,
     updates,
 )
 from . import setup_wizard as sw
@@ -90,12 +91,50 @@ def chat_failure(error: BaseException) -> str:
         error, Exception) else "app_failed"
 
 
+# The most a step's record keeps of each text the code view draws (shell/tool.py CMD_KEPT, LOG_KEPT; panel.VIEW_CHARS).
+CODE_VIEW = {"cmd": 4000, "lang": 16, "cwd": 400, "ended": 16, "log": 6000, "err": 6000, "file": 400, "text": 8200,
+             "diff": 8200}
+# A reply keeps these texts whole for its last CODE_STEPS commands and file steps, to CODE_BUDGET characters in all;
+# an earlier one keeps its command as the step log did before the code view, and the marks of its fold [own choice].
+CODE_TEXTS = ("cmd", "log", "err", "text", "diff")
+CODE_STEPS, CODE_BUDGET = 8, 48_000
+
+
+def _code_view(step: dict, whole: bool = True) -> dict:
+    """What a command or a file step keeps for the code view: its texts (`whole`, else only the short ones), the
+    seconds it took, an edit's lines added and removed, and what the Recycle Bin did not take."""
+    kept = {k: str(step[k])[:most] for k, most in CODE_VIEW.items() if step.get(k) and (whole or k not in CODE_TEXTS)}
+    for key in ("secs", "adds", "dels", "bin_gone", "bin_left"):
+        if isinstance(step.get(key), (int, float)) and not isinstance(step[key], bool):
+            kept[key] = round(float(step[key]), 1) if key == "secs" else int(step[key])
+    return kept
+
+
+def _whole(steps: list[dict]) -> set[int]:
+    """The places of the commands and file steps that keep their code view's texts whole (CODE_STEPS, CODE_BUDGET)."""
+    whole, room = set(), CODE_BUDGET
+    for n in reversed(range(len(steps))):
+        if steps[n].get("tool") != "shell":
+            continue
+        size = sum(len(str(steps[n].get(k) or "")[:CODE_VIEW[k]]) for k in CODE_TEXTS)
+        if len(whole) >= CODE_STEPS or size > room:
+            break
+        whole.add(n)
+        room -= size
+    return whole
+
+
 def _trace(item: dict) -> list[dict]:
     """What the character looked up for a reply: each call's tool and what it was, with what the step log shows."""
+    # At most 32 steps of a long task (loop.py allows up to 50 rounds).
+    steps = [t for t in item.get("trace") or [] if isinstance(t, dict)][:32]
+    whole = _whole(steps)
     return [{k: str(t.get(k) or "")[:200] for k in ("tool", "what")}
             # A command keeps what was run and how it ended, for the step log (shell/tool.py).
             | ({k: str(t.get(k, ""))[:600] for k in ("cmd", "out", "status", "code")}
                if t.get("tool") in ("shell", "desk", "mcp") else {})
+            # A command or a file step keeps what the code view draws (shell/tool.py `_trace`, codeview.js).
+            | (_code_view(t, n in whole) if t.get("tool") == "shell" else {})
             # Work in the page keeps its steps (search.py); a plan of a computer task keeps its list of steps,
             # each marked ✓ done, → under way or · to do; a search of past chats keeps the chats it found
             # (pastchats.py); a helper keeps how it ended (subagent.py).
@@ -108,8 +147,7 @@ def _trace(item: dict) -> list[dict]:
             # A program step keeps its programs and task for the page to word (desk/tool.py, activity.js).
             | ({"program": [str(p)[:200] for p in t["program"]][:8], "task": str(t.get("task") or "")[:80]}
                if t.get("tool") == "desk" and isinstance(t.get("program"), list) else {})
-            # At most 32 steps of a long task (loop.py allows up to 50 rounds).
-            for t in item.get("trace") or [] if isinstance(t, dict)][:32]
+            for n, t in enumerate(steps)]
 
 
 def _quote(message: dict) -> dict:
@@ -161,6 +199,8 @@ class Workspace(ChatFinds):
         self._replying: tuple | None = None
         # The questions said in a chat and not yet decided, by id: (chat, the question's message) (cardwait.py).
         self._asked: dict[str, tuple] = {}
+        # The guess of each chat's next message under way, by chat id (`suggest`): a message sent there cancels it.
+        self._suggesting: dict[str, asyncio.Task] = {}
         # The scheduled tasks, set when their panel is mounted (panels/schedule.py).
         self.schedule = None
         self._forgetting = False
@@ -197,6 +237,11 @@ class Workspace(ChatFinds):
         if ident not in self._chats:
             raise ValueError("invalid_chat")
         return self._chats[ident]
+
+    def page_text(self, conversation: str, text: str) -> str:
+        """`text` of a turn under way as its chat's page may show it: masked as the chat's kept steps are."""
+        room = next((r for r in (self._main, *self._chats.values()) if r.conversation == conversation), self._main)
+        return room.masked(text)
 
     def config(self) -> dict:
         return settingsfile.values(self.home)
@@ -322,22 +367,47 @@ class Workspace(ChatFinds):
                     and time.time() - float(doing.get("at") or 0) < (300 if tool in DOING_LONG else 120)):
                 view["doing"] = {"tool": tool, "what": str(doing.get("what") or "")[:120],
                                  **({"after": True} if doing.get("after") else {})}
+                # The turn, by which the code view follows its running command (/api/shell/running), and its last
+                # commands and file steps as a reply keeps them (`_trace`), masked as a reply's are.
+                steps = room.masked_steps(_trace({"trace": doing.get("steps")}))
+                if tool == "shell" or steps:
+                    view["doing"].update(turn=str(doing.get("turn") or "")[:32], steps=steps)
                 if "seconds" in doing:
                     # As long as it had run when that was written, and the time since.
                     view["doing"].update(seconds=round(doing["seconds"] + time.time() - doing["at"]),
-                                         last=str(doing.get("last") or ""))
+                                         last=room.masked(str(doing.get("last") or "")))
             if doing.get("conversation") == room.conversation and doing.get("browser"):
                 # The site the turn works in in the app's browser, for the waiting row's box (browsechip.js).
                 view["browsing"] = {"turn": str(doing.get("turn") or ""), "host": str(doing["browser"])[:200]}
         return view
 
-    async def typeahead(self, chat: str = MAIN_CHAT) -> dict:
-        """What the box of chat `chat` offers as the rest of what is typed (typeahead.py); nothing in a “Temporary
-        chat”. Read in a thread: each message is checked for a secret."""
+    async def suggest(self, chat: str) -> dict:
+        """{"text": the message the person would likely send next in chat `chat`} (suggest.py), asked by the page once
+        a reply has come; "" while suggestions are off, a reply is on its way there or a question there waits on the
+        person, in an agent's own chat (the model writes its assignments), or when the guess gave none. A message sent
+        there, a second ask or the page's stop (stop_suggesting) cancels the call."""
         room = self._chat(chat)
-        if room.private:
-            return {"lines": [], "words": []}
-        return await asyncio.to_thread(typeahead.offered, typeahead.said(self._all_chats()), typeahead.shown(room))
+        if (not suggest.settings(self._runtime())["on"] or channels.agent_of(room.conversation)
+                or (self._replying is not None and self._replying[0] is room)
+                or any(asked is room for asked, _ in self._asked.values())):
+            return {"text": ""}
+        said = suggest.said(room.history)
+        if not said:
+            return {"text": ""}
+        self.stop_suggesting(room.id)
+        task = self._suggesting[room.id] = asyncio.create_task(self.character.suggest(said))
+        try:
+            await asyncio.wait({task})
+        finally:
+            task.cancel()
+            if self._suggesting.get(room.id) is task:
+                del self._suggesting[room.id]
+        return {"text": "" if task.cancelled() else task.result()}
+
+    def stop_suggesting(self, chat: str) -> None:
+        """Cancels the guess under way in chat `chat`, if one is."""
+        if (guessing := self._suggesting.get(str(chat or MAIN_CHAT))) is not None:
+            guessing.cancel()
 
     def reset_chat(self) -> None:
         given.kept(self._desktop).forget(self._main.conversation)
@@ -455,6 +525,8 @@ class Workspace(ChatFinds):
             await asyncio.to_thread(library.forget, self.home, chat.conversation)
             # Its checkpoints too, the copies of their files that its turns' undo keeps (shell/checkpoint.py).
             await asyncio.to_thread(checkpoint.forget, self.home, chat.conversation)
+            # And the developers' record of its turns' tool calls.
+            await asyncio.to_thread(tooltrace.forget, self._runtime(), [chat.conversation])
             # Its chat record goes with it (what was kept about them stays), so no search of past chats finds it.
             with contextlib.suppress(NotReady):
                 await self.character.forget_chat(chat.conversation, [c.conversation for c in self._all_chats()])
@@ -498,7 +570,6 @@ class Workspace(ChatFinds):
         return {"role": "assistant", "text": str(item["text"]), **({"card": card} if card else {}),
                 **({"sources": sources} if sources else {}), **({"trace": trace} if trace else {}),
                 **({"activity": activity} if activity else {}),
-                **({"diagnostics": item["diagnostics"][:200]} if item.get("diagnostics") else {}),
                 **({"thinking": thinking} if thinking else {}), **({"memory": {"used": used}} if used else {})}
 
     def _entries(self, items: list) -> list[dict]:
@@ -655,11 +726,14 @@ class Workspace(ChatFinds):
         taken = read_attachments(attachments or [])
         began = time.monotonic()
         asked_at = time.time()
+        # A suggestion still being guessed there is for the chat before this message.
+        self.stop_suggesting(chat)
         async with self._chat_lock:
             room = self._chat(chat)
             if approved_agent is not None:
                 ident = channels.agent_of(room.conversation)
-                if not ident or kepthelpers.by_id(self.helpers_folder(), ident) != approved_agent:
+                # Its name, instructions and access as approved; a use of it by name since changes none of them.
+                if not ident or not kepthelpers.same(kepthelpers.by_id(self.helpers_folder(), ident), approved_agent):
                     raise ValueError("agent_gone")
                 self.agent_runs[ident] = "running"
             again, picked = self._take_retried(room, retry, picked)
@@ -918,6 +992,9 @@ class Workspace(ChatFinds):
                 for chat in touched:
                     self._save_chat(chat)
             self.db.scrubbed()
+        if mark:
+            # The reasoning in the developers' record loses the words too.
+            tooltrace.scrub(self._runtime(), said, mark)
         return changed
 
     def _unanswered(self, said: dict, code: str, room: PageChat) -> None:

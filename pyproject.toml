@@ -11,10 +11,11 @@ requires-python = ">=3.10"
 # Mibo's own code and Readability are Apache 2.0, code taken from MIT and BSD projects keeps their licence, the
 # Public Suffix List is MPL 2.0 (NOTICE), and the pictures of the three characters are CC BY-NC-SA 4.0 (no
 # commercial use).
-license = "Apache-2.0 AND MIT AND BSD-2-Clause AND CC-BY-NC-SA-4.0 AND MPL-2.0"
+license = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND CC-BY-NC-SA-4.0 AND MPL-2.0"
 license-files = ["LICENSE", "NOTICE", "mibo/static/characters/LICENSE.md", "mibo/static/welcome/figures/LICENSE.md",
                  "mibo/static/welcome/markdown-it.LICENSE.txt", "mibo/static/welcome/vendor/three/LICENSE",
-                 "mibo/static/welcome/vendor/three-vrm/LICENSE"]
+                 "mibo/static/welcome/vendor/three-vrm/LICENSE", "mibo/static/welcome/vendor/highlight/LICENSE",
+                 "mibo/static/welcome/vendor/ansi_up/LICENSE"]
 authors = [{ name = "Qiankang Wang" }]
 keywords = [
     "agent", "ai-agent", "llm", "browser-automation", "computer-use", "desktop", "mcp", "skills",

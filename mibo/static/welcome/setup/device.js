@@ -2,7 +2,7 @@
 // Settings › This computer: start at sign-in (/api/desk/shortcuts), where links open
 // (GET/POST /api/browser {links: "app" | "system"}), closing the window keeps it running
 // (/api/runtime/background), the desk pet shown (/api/pet), hiding in full screen and games
-// (/api/quiet/settings), and backing up, restoring and resetting the home (/api/desk/data,
+// (/api/quiet/settings), suggesting the next message after each reply (/api/suggest/settings), and backing up, restoring and resetting the home (/api/desk/data,
 // backup, open, restore, reset). The version and updates are in About (about.js).
 (() => {
 
@@ -19,7 +19,8 @@
     box.classList.add("setup-options");
     const pet = { saving: false };
     const quiet = { saving: false };
-    box.append(buildStart(), buildLinks(), buildSideFold(), buildBackground(), buildPet(), buildQuiet());
+    const suggest = { saving: false };
+    box.append(buildStart(), buildLinks(), buildSideFold(), buildSuggest(), buildBackground(), buildPet(), buildQuiet());
     const data = { place: "", targets: [], backups: [], working: false };
     node.append(box, buildData());
 
@@ -131,6 +132,45 @@
       });
       on.checked = localStorage.getItem("mibo-side-page") !== "keep";
       return row;
+    }
+
+    // ---- Suggest the next message once a reply has come (suggest.py): on unless turned off here, as it costs one
+    // short model call a reply.
+    function buildSuggest() {
+      const { row, box: on, about } = kit.switchRow("suggest", t.suggestTitle, t.suggestText, (node) => setSuggest(node.checked));
+      const error = kit.errorLine();
+      about.after(error);
+      on.disabled = true;
+      Object.assign(suggest, { box: on, error });
+      return row;
+    }
+
+    async function loadSuggest() {
+      if (suggest.saving) return;
+      try {
+        const value = await ctx.api("suggest/settings");
+        if (suggest.saving) return;
+        suggest.box.checked = value.on;
+        suggest.box.disabled = false;
+        suggest.error.hidden = true;
+      } catch (error) {
+        kit.failed(suggest.error, error, t);
+      }
+    }
+
+    async function setSuggest(on) {
+      suggest.saving = true;
+      suggest.box.disabled = true;
+      suggest.error.hidden = true;
+      try {
+        suggest.box.checked = (await ctx.api("suggest/settings", { on })).on;
+      } catch (error) {
+        suggest.box.checked = !on;
+        kit.failed(suggest.error, error, t);
+      } finally {
+        suggest.saving = false;
+        suggest.box.disabled = false;
+      }
     }
 
     // ---- Keep running when the window closes.
@@ -427,6 +467,7 @@
       loadLinks();
       loadPet();
       loadQuiet();
+      loadSuggest();
       loadRuntime();
       loadData();
     }

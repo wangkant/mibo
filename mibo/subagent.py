@@ -17,6 +17,7 @@ import json
 import time
 
 from . import kepthelpers, turns
+from .textproc import _fence_user_data
 
 NAME = "subagent"
 # [own choice] The longest name the chat shows for a helper, and the longest task it is handed (a few pages).
@@ -28,10 +29,10 @@ AT_ONCE = 3
 TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
-        "Handle simple work yourself. For independent work, choose or create a specialist yourself. Give it a "
-        "focused task with context. Verify the report. On failure, change approach. Reuse by name this turn. Read-only helpers "
-        "run in parallel. The same permissions apply. For independent work in a separate chat, find keep_subagent "
-        "and use launch instead."),
+        "Handle straightforward work yourself. When a helper would help, reuse a suitable one by name or create one "
+        "with a focused goal, the context it needs and a way to check its result; verify its report before using it. "
+        "Read-only helpers run in parallel. The same permissions apply. For independent work in a separate chat, "
+        "find keep_subagent and use launch instead."),
     "parameters": {"type": "object", "properties": {
         "task": {"type": "string", "description": (
             "The whole task as the helper reads it: what to find or do, what it needs to know from this chat, and "
@@ -48,7 +49,8 @@ HELPER = (
     "\n\n<helper>\nThis run is a helper you started for one task; they do not read it. Do the task with your tools, "
     "then answer with a report for your main run: what you found, with each page's full URL, and what you did or "
     "could not do, only as the results show. No greeting, and no question to them.\n</helper>")
-# [own choice: wording] A kept helper's standing instructions, after HELPER (kepthelpers.py).
+# [own choice: wording] A kept helper's standing instructions, after HELPER (kepthelpers.py), fenced as the person's
+# own words as in its chat (agentchats.py): a yes to them gives them no more say than the rules above.
 KEPT = "\n<kept_helper>\nYou are the helper kept as \"{name}\"; each time: {task}\n</kept_helper>"
 REPORT = "Helper \"{name}\" ended. Its report:\n{report}"
 EMPTY = "(it gave no report)"
@@ -97,7 +99,7 @@ async def use(agent, args: dict, lookups) -> str:
     system = lookups.system + HELPER
     if kept is not None:
         name = kept["name"]
-        system += KEPT.format(name=name, task=kept["task"])
+        system += KEPT.format(name=_fence_user_data(name), task=_fence_user_data(kept["task"]))
         kepthelpers.used(runtime, name, time.time())
     reads = args.get("reads_only") is True or bool(kept and kept.get("reads_only"))
     reads = reads or bool(profile and profile["reads_only"])

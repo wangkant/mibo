@@ -168,12 +168,9 @@ window.paChat = (() => {
     parts.tray.hidden = true;
     parts.input = el("textarea", "chat-input");
     parts.input.rows = 2;
-    // The likely rest of what is typed, from this computer alone (typeahead.js); attached before the box's own keys,
-    // so its Tab, Right Arrow and Esc come first.
-    const typeahead = window.paTypeahead.attach(parts.input, {
-      load: () => ctx.api(`chat/typeahead?chat=${encodeURIComponent(id)}`),
-      grow: () => grow(),
-    });
+    // The message they would likely send next, guessed once a reply has come (suggest.js); attached before the box's
+    // own keys, so its Tab, Right Arrow and Esc come first.
+    const suggestion = window.paSuggest.attach(parts.input, { grow: () => grow() });
     const tools = el("div", "chat-tools");
     const attached = window.paAttach.create({ tray: parts.tray, form: parts.form, refused: parts.refused, input: parts.input,
       say, configured: () => Boolean(state?.configured), changed: () => syncSend() });
@@ -443,9 +440,9 @@ window.paChat = (() => {
       parts.send.disabled = !stopping && !question && (!state?.configured || !typed() || !attached.ready());
     }
     function grow() {
-      typeahead.sync();
+      suggestion.sync();
       parts.input.style.height = "auto";
-      parts.input.style.height = `${Math.min(Math.max(parts.input.scrollHeight, typeahead.height()), INPUT_MAX)}px`;
+      parts.input.style.height = `${Math.min(Math.max(parts.input.scrollHeight, suggestion.height()), INPUT_MAX)}px`;
       parts.input.classList.toggle("scrolls", parts.input.scrollHeight > INPUT_MAX);
       syncSend();
     }
@@ -710,6 +707,7 @@ window.paChat = (() => {
     // (workspace.chat `answering`).
     async function send(text, retrySeq = null, quote = null, files = [], choices = [], held = {}) {
       sending = true;
+      suggestion.clear();
       syncSend();
       // What the character was sending on its own comes back in order with the answer.
       stopReveal();
@@ -793,11 +791,18 @@ window.paChat = (() => {
         jumping = false;
         syncSend();
         if (visible()) parts.input.focus();
-        typeahead.sent();
         if (!main) hooks.changed();
         poll();
         bar.refresh();
         sendQueued();
+        // The reply came and nothing goes next: the message they would likely send now (suggest.py).
+        if (ended && !sending) suggestion.ask((signal) => {
+          // An aborted fetch leaves the model call running on the server: the stop ends it.
+          signal.addEventListener("abort", () => {
+            ctx.api("chat/suggest/stop", { chat: id }, { keepalive: true }).catch(() => {});
+          });
+          return ctx.api("chat/suggest", { chat: id }, { signal });
+        });
       }
     }
     // Once a reply has ended: words under its question that were not a yes, answered as the message they are; else,
@@ -917,6 +922,8 @@ window.paChat = (() => {
       during(value.messages);
       const step = value.doing;
       const line = window.paActivity.live(waiting, step);
+      // The turn's commands and file steps under it: those done folded, the one running open (codeview.js).
+      window.paCode.live(waiting, step, { api: ctx.api, grew: keepEnd, again: poll });
       // Working in the app's browser: the turn's card under the step, which brings that page up (browsechip.js).
       window.paBrowseChip.live(waiting, value.browsing, displayName(), links);
       if (question || ASKING_TOOLS.has(step?.tool)) {
@@ -1078,7 +1085,7 @@ window.paChat = (() => {
         for (const [type, run] of Object.entries(listeners)) document.removeEventListener(type, run);
         plus.drop();
         bar.drop();
-        typeahead.drop();
+        suggestion.drop();
         root.remove();
         for (const url of blobs.values()) url.then((value) => URL.revokeObjectURL(value)).catch(() => {});
         attached.drop();

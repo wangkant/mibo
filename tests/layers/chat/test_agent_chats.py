@@ -12,7 +12,7 @@ from harness.model import call, say, text
 from mibo import agentchats, catalog, subagent
 from mibo.shell import files as file_tools
 from mibo.shell.grants import Grants
-from mibo.textproc import _USER_DATA_CLOSE, _USER_DATA_OPEN
+from mibo.textproc import _USER_DATA_CLOSE, _USER_DATA_OPEN, _fence_user_data
 
 # A reviewer that gives no answer, twice: the step is then asked of the person.
 NO_REVIEW = (text("no decision"), text("no decision"))
@@ -85,4 +85,5 @@ def test_the_main_chat_starts_an_agent_by_its_name_as_a_helper_with_its_instruct
     done = turn("让整理文件看看 work 文件夹", call(subagent.NAME, task="Look at the work folder.", name="整理文件"),  # copy: voice
                 say("Nothing to tidy."), say("没有需要整理的文件。"))
     helper = done.asked()[1]
-    assert _system(helper).endswith(subagent.KEPT.format(name="整理文件", task=STANDING))
+    assert _system(helper).endswith(subagent.KEPT.format(name=_fence_user_data("整理文件"),
+                                                           task=_fence_user_data(STANDING)))

@@ -25,7 +25,7 @@ from pathlib import Path, PureWindowsPath
 from fastapi import Request
 from keyring.errors import KeyringError
 
-from .. import __version__, autostart, db, schedule, secretstore, settingsfile
+from .. import __version__, autostart, db, schedule, secretstore, settingsfile, tooltrace
 from .. import setup_wizard as sw
 
 # The one switch for the person's folders (tests and scratch homes): DIRS_ENV.
@@ -53,12 +53,12 @@ STAGING = ("runtime", "desktop", "restoring")
 # Never in an archive, and an archive holding one is refused, as no backup of this app writes it: the archives
 # themselves; the app page's own WebView2 storage and the walks' throwaway profile; what means something only
 # to the start that wrote it (its link and token, the restore or reset the next start is to do, what the last
-# one came to, a restore half unpacked, locks, logs, half-written files); a .env, which every backup moves into
-# the settings and the credential store first; the values kept on a system with no credential store (KEYS
-# carries the keys).
+# one came to, a restore half unpacked, locks, logs, half-written files); the developers' record of tool calls, a log
+# too (tooltrace.py); a .env, which every backup moves into the settings and the credential store first; the values
+# kept on a system with no credential store (KEYS carries the keys).
 NEVER = ("backups", "runtime/desktop/webview", "runtime/visitor", ".env", "/".join(PENDING), "/".join(RESTORED),
          "/".join(STAGING))
-NEVER_NAMES = frozenset({"welcome.json", "__pycache__", secretstore.FILE})
+NEVER_NAMES = frozenset({"welcome.json", "__pycache__", secretstore.FILE, *tooltrace.NAMES})
 NEVER_SUFFIXES = (".lock", ".tmp", ".part", ".pyc", ".log", "-wal", "-shm", "-journal")
 # What stays on this computer: a backup leaves it out and a restore leaves this computer's own as it is (an
 # older archive's copy is passed over).

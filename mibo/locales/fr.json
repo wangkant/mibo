@@ -1,19 +1,5 @@
 {
   "activity": {
-    "diagnostics": {
-      "title": "Historique des outils",
-      "round": "Tour",
-      "returned": "Réponse reçue",
-      "invalid": "Paramètres incorrects",
-      "unknown": "Outil inconnu",
-      "error": "Échec",
-      "blocked": "Inachevé",
-      "skipped": "Ignoré",
-      "interrupted": "Interrompu",
-      "uncertain": "Résultat inconnu",
-      "timeout": "Délai dépassé",
-      "attempt": "Tentative"
-    },
     "live": {
       "recall": "Se souvient",
       "write": "Réfléchit",
@@ -91,6 +77,21 @@
       "removed": "Supprimé définitivement"
     },
     "showDiff": "Afficher les modifications",
+    "code": {
+      "copy": "Copier",
+      "copied": "Copié",
+      "exit": "Code de sortie {code}",
+      "showAll_one": "Afficher {count} ligne",
+      "showAll_other": "Afficher les {count} lignes",
+      "showLess": "Afficher moins de lignes",
+      "newFile": "Nouveau fichier",
+      "binGone_one": "{count} élément n’a pas pu être déplacé dans la Corbeille et a été supprimé définitivement.",
+      "binGone_many": "{count} éléments n’ont pas pu être déplacés dans la Corbeille et ont été supprimés définitivement.",
+      "binGone_other": "{count} éléments n’ont pas pu être déplacés dans la Corbeille et ont été supprimés définitivement.",
+      "binLeft_one": "{count} élément n’a pas pu être déplacé dans la Corbeille et reste en place.",
+      "binLeft_many": "{count} éléments n’ont pas pu être déplacés dans la Corbeille et restent en place.",
+      "binLeft_other": "{count} éléments n’ont pas pu être déplacés dans la Corbeille et restent en place."
+    },
     "reveal": "Afficher dans le dossier",
     "undoTurn": "Annuler ces modifications",
     "undone": "Ces modifications ont été annulées",
@@ -216,6 +217,7 @@
       "system": "Cette action dépasse ce que l'annulation peut rétablir.",
       "widen": "Ce changement élargit ce que le personnage peut faire.",
       "standing": "Cette tâche agira d'elle-même à chaque exécution, sans demander à chaque fois.",
+      "agent": "Cet agent exécute la mission ci-dessous comme votre demande et reste dans la barre latérale jusqu'à sa suppression.",
       "critical_one": "{count} fichier ; il peut être restauré depuis la Corbeille.",
       "critical_many": "{count} fichiers ; ils peuvent être restaurés depuis la Corbeille.",
       "critical_other": "{count} fichiers ; ils peuvent être restaurés depuis la Corbeille.",
@@ -238,6 +240,7 @@
       "system": "Exécuter",
       "widen": "Autoriser",
       "standing": "Créer",
+      "agent": "Lancer l'agent",
       "critical": "Déplacer dans la Corbeille"
     },
     "decline": "Ne pas le faire",
@@ -571,7 +574,7 @@
     "queue": "Mettre en file",
     "queued": "En attente",
     "queuedList": "Messages en attente",
-    "typeahead": "Pendant la saisie, des suggestions s'affichent en texte estompé après le curseur. Appuyez sur Tab pour en accepter une ou sur Échap pour l'ignorer.",
+    "suggested": "Message suggéré : {text}. Appuyez sur Tab pour l'utiliser ou sur Échap pour l'ignorer.",
     "queuedFiles": "Pièces jointes : {n}",
     "sendNow": "Envoyer maintenant",
     "unqueue": "Retirer",
@@ -993,6 +996,7 @@
     },
     "late": "Prévue pour {due} ; elle n'a pas pu s'exécuter à l'heure, elle arrive donc maintenant",
     "missed": " ; {n} autres exécutions ont été manquées",
+    "missedMore": " ; plus de {n} autres exécutions ont été manquées",
     "failed": "Non terminée",
     "notice": "En pause",
     "states": {
@@ -1180,6 +1184,8 @@
     "linksOnlyWindow": "Le navigateur propre à l'application n'est disponible que dans la fenêtre de l'application Windows ; ailleurs, les liens s'ouvrent dans le navigateur du système.",
     "sideFoldTitle": "Replier la barre latérale à l'ouverture d'une page",
     "sideFoldText": "Tant qu'une page web est affichée dans la fenêtre, la barre latérale complète se replie en barre d'icônes et revient à la fermeture de la page.",
+    "suggestTitle": "Suggérer le prochain message",
+    "suggestText": "Après chaque réponse, le modèle anticipe ce que vous pourriez envoyer ensuite et l'affiche en texte estompé dans le champ de message vide. Appuyez sur Tab pour l'utiliser. Chaque suggestion représente un court appel supplémentaire au modèle.",
     "bgTitle": "Continuer après la fermeture de la fenêtre",
     "bgText": "La fenêtre passe dans la zone de notification en bas à droite et le personnage continue de répondre. Ouvrez ou quittez Mibo depuis son icône à cet endroit.",
     "bgOnlyWindow": "Disponible dans la fenêtre de l'application sous Windows.",

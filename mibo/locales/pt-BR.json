@@ -1,19 +1,5 @@
 {
   "activity": {
-    "diagnostics": {
-      "title": "Histórico de ferramentas",
-      "round": "Rodada",
-      "returned": "Resposta recebida",
-      "invalid": "Argumentos inválidos",
-      "unknown": "Ferramenta desconhecida",
-      "error": "Falha",
-      "blocked": "Não concluída",
-      "skipped": "Ignorada",
-      "interrupted": "Interrompida",
-      "uncertain": "Resultado desconhecido",
-      "timeout": "Tempo esgotado",
-      "attempt": "Tentativa"
-    },
     "live": {
       "recall": "Lembrando",
       "write": "Pensando",
@@ -91,6 +77,21 @@
       "removed": "Excluído de vez"
     },
     "showDiff": "Ver as alterações",
+    "code": {
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "exit": "Código de saída {code}",
+      "showAll_one": "Mostrar {count} linha",
+      "showAll_other": "Mostrar todas as {count} linhas",
+      "showLess": "Mostrar menos linhas",
+      "newFile": "Novo arquivo",
+      "binGone_one": "{count} item não pôde ser movido para a Lixeira e foi excluído permanentemente.",
+      "binGone_many": "{count} itens não puderam ser movidos para a Lixeira e foram excluídos permanentemente.",
+      "binGone_other": "{count} itens não puderam ser movidos para a Lixeira e foram excluídos permanentemente.",
+      "binLeft_one": "{count} item não pôde ser movido para a Lixeira e permanece no lugar.",
+      "binLeft_many": "{count} itens não puderam ser movidos para a Lixeira e permanecem no lugar.",
+      "binLeft_other": "{count} itens não puderam ser movidos para a Lixeira e permanecem no lugar."
+    },
     "reveal": "Mostrar na pasta",
     "undoTurn": "Desfazer estas alterações",
     "undone": "Estas alterações foram desfeitas",
@@ -216,6 +217,7 @@
       "system": "Isto vai além do que desfazer consegue restaurar.",
       "widen": "Esta mudança amplia o que o personagem pode fazer.",
       "standing": "Esta tarefa agirá por conta própria em cada execução, sem perguntar a cada vez.",
+      "agent": "Este agente executa a tarefa abaixo como uma solicitação sua e permanece na barra lateral até ser excluído.",
       "critical_one": "{count} arquivo; ele pode ser restaurado da Lixeira.",
       "critical_many": "{count} arquivos; eles podem ser restaurados da Lixeira.",
       "critical_other": "{count} arquivos; eles podem ser restaurados da Lixeira.",
@@ -238,6 +240,7 @@
       "system": "Executar",
       "widen": "Permitir",
       "standing": "Criar",
+      "agent": "Iniciar o agente",
       "critical": "Mover para a Lixeira"
     },
     "decline": "Não fazer",
@@ -571,7 +574,7 @@
     "queue": "Colocar na fila",
     "queued": "Na fila",
     "queuedList": "Mensagens na fila",
-    "typeahead": "Durante a digitação, sugestões aparecem em texto esmaecido após o cursor. Pressione Tab para aceitar uma ou Esc para descartá-la.",
+    "suggested": "Mensagem sugerida: {text}. Pressione Tab para usá-la ou Esc para descartá-la.",
     "queuedFiles": "Anexos: {n}",
     "sendNow": "Enviar agora",
     "unqueue": "Remover",
@@ -993,6 +996,7 @@
     },
     "late": "Prevista para {due}; não pôde ser executada no horário, por isso chega agora",
     "missed": "; mais {n} vezes foram perdidas",
+    "missedMore": "; mais de {n} outras vezes foram perdidas",
     "failed": "Não concluída",
     "notice": "Pausada",
     "states": {
@@ -1180,6 +1184,8 @@
     "linksOnlyWindow": "O navegador próprio do aplicativo só existe na janela do aplicativo para Windows; nos demais casos os links abrem no navegador do sistema.",
     "sideFoldTitle": "Recolher a barra lateral ao abrir uma página",
     "sideFoldText": "Enquanto uma página da web é exibida na janela, a barra lateral completa é recolhida para a faixa de ícones e volta quando a página é fechada.",
+    "suggestTitle": "Sugerir a próxima mensagem",
+    "suggestText": "Após cada resposta, o modelo prevê o que você pode enviar em seguida e exibe o texto esmaecido na caixa de mensagem vazia. Pressione Tab para usá-lo. Cada sugestão é uma breve chamada adicional ao modelo.",
     "bgTitle": "Continuar em execução após fechar a janela",
     "bgText": "A janela vai para a área de notificação, no canto inferior direito, e o personagem continua respondendo. Abra ou encerre o Mibo pelo ícone dele ali.",
     "bgOnlyWindow": "Disponível na janela do aplicativo no Windows.",
