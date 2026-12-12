@@ -1,5 +1,5 @@
 """Print the turns where the reply model struggled with its tools, from the developers' record on this computer
-(mibo/tooltrace.py): each failed or repeated call, what the model tried next, and whether the turn got there.
+(mibo/tooltrace.py): each failed or repeated call, the next round in that context, and how the turn ended.
 
     python tools/tool_trace.py [<home or record file>] [--all] [--last N]
 
@@ -44,21 +44,32 @@ def call_line(call: dict) -> str:
 def turn_lines(record: dict) -> list[str]:
     """One turn: its rounds, each failed or repeated call marked with what came next, and how it ended."""
     lines = [f"{record['at']}  chat {record['chat']}  turn {record['turn']}  {record['model']}  {record['outcome']}"]
-    flat = [call for entry in record["rounds"] for call in entry["calls"]]
-    at = 0
+    # Calls in a batch were chosen together. Only a later round from the same run can respond to a result.
+    following = {}
+    next_round = {}
+    for number, entry in reversed(list(enumerate(record["rounds"], 1))):
+        calls = entry["calls"]
+        if calls:
+            run = calls[0].get("helper")
+            following[number] = next_round.get(run)
+            next_round[run] = calls
+    issues = 0
     for number, entry in enumerate(record["rounds"], 1):
         said = " ".join(entry.get("reasoning", "").split())
         lines.append(f"  round {number}" + (f'  "{said[:SHOWN]}{"…" if len(said) > SHOWN else ""}"' if said else ""))
         for call in entry["calls"]:
-            at += 1
             lines.append(("    ! " if tooltrace.struggled(call) else "      ") + call_line(call))
             if tooltrace.struggled(call):
-                lines.append("        then " + (call_line(flat[at]) if at < len(flat) else "no further call"))
-    issues = sum(map(tooltrace.struggled, flat))
+                issues += 1
+        if any(map(tooltrace.struggled, entry["calls"])):
+            later = following[number]
+            lines.append("        then " + (" | ".join(map(call_line, later)) if later else "no later round recorded"))
     if record["outcome"] == "detour":
-        lines.append(f"  got there after {issues} failed or repeated call{'s' if issues != 1 else ''}")
+        lines.append(f"  answered after {issues} failed or repeated call{'s' if issues != 1 else ''}")
     elif record["outcome"] == "unresolved":
-        lines.append("  did not get there")
+        lines.append("  turn interrupted or last main call did not return")
+    elif record["outcome"] == "partial":
+        lines.append("  call limit reached in the record; later calls omitted")
     return lines
 
 

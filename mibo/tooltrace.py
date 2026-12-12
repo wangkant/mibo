@@ -37,8 +37,8 @@ CALLS_MAX = 200
 REASONING_MAX = 2000
 # A call's state: it returned, or how it did not.
 STATES = ("returned", "invalid", "unknown", "error", "blocked", "skipped", "interrupted", "uncertain", "timeout")
-# Finished with no failed or repeated call, finished after one, or not finished.
-OUTCOMES = ("finished", "detour", "unresolved")
+# These describe the tool sequence, not whether the person's goal was achieved.
+OUTCOMES = ("finished", "detour", "unresolved", "partial")
 
 _lock = threading.Lock()
 
@@ -65,16 +65,23 @@ def turn_id(turn: str) -> str:
 def open_round(lookups, calls: list[dict]) -> None:
     """A round's entry: the reasoning shown since the round before, and an event for each call (`lookups.events`)."""
     lookups.events = {}
+    room = CALLS_MAX - sum(len(entry["calls"]) for entry in lookups.rounds)
+    if room <= 0:
+        # Shared with all helpers. Do not keep empty rounds or additional reasoning past the limit.
+        if lookups.rounds:
+            lookups.rounds[-1]["truncated"] = True
+        return
     shown = ""
     turn = current_turn.get()
     if lookups.parent is None and turn is not None:
         # A helper's reasoning is never shown (turns.reasoning_shown); the reply's grows by each round's.
         text = (turn.thinking or {}).get("text", "")
         shown, lookups.thought_end = text[lookups.thought_end:].strip(), len(text)
-    room = CALLS_MAX - sum(len(entry["calls"]) for entry in lookups.rounds)
     entry = {"reasoning": shown, "calls": []}
-    for call in calls[:max(room, 0)]:
-        event = {"tool": "?", "state": "skipped", **({"helper": lookups.name} if lookups.parent else {})}
+    if len(calls) > room:
+        entry["truncated"] = True
+    for call in calls[:room]:
+        event = {"tool": "?", "state": "skipped", **({"helper": lookups.trace_run} if lookups.parent else {})}
         lookups.events[call["id"]] = event
         entry["calls"].append(event)
     lookups.rounds.append(entry)
@@ -87,6 +94,8 @@ def struggled(call: dict) -> bool:
 def outcome(rounds: list[dict], ended: bool) -> str:
     """"unresolved" when the turn did not end on an answer of its own or its last call did not return; "detour" when
     a call failed or was repeated before that; else "finished"."""
+    if rounds and rounds[-1].get("truncated"):
+        return "partial"
     calls = [call for entry in rounds for call in entry["calls"]]
     own = [call for call in calls if "helper" not in call]
     if not ended or (own and own[-1]["state"] != "returned"):
@@ -109,8 +118,8 @@ def write(runtime: Path, conversation: str, lookups, model: str, ended: bool, *,
     def masked(text: str) -> str:
         return secretwords.mask(text, values)[0]
     rounds = []
-    # A helper by its number in the turn: its name is an argument the model wrote.
-    helpers: dict[str, int] = {}
+    # A number per helper run. A reused name must not join two separate attempts.
+    helpers: dict[object, int] = {}
     for entry in lookups.rounds:
         said = "" if lookups.unsaid else masked(entry["reasoning"])[:REASONING_MAX]
         calls = [{**call, "helper": helpers.setdefault(call["helper"], len(helpers) + 1)} if "helper" in call
@@ -120,7 +129,7 @@ def write(runtime: Path, conversation: str, lookups, model: str, ended: bool, *,
               "turn": turn_id(turn) if turn else secrets.token_hex(6), "model": model,
               # The full set when any round was under it.
               "set": guards.LEAN if set(sets) == {guards.LEAN} else guards.FULL, "reviewer": reviewer,
-              "outcome": outcome(lookups.rounds, ended and not lookups.cut_short),
+              "outcome": outcome(lookups.rounds, ended and not stopped and not lookups.cut_short),
               **({"stopped": True} if stopped else {}), "rounds": rounds}
     where = path(runtime)
     where.parent.mkdir(parents=True, exist_ok=True)
@@ -142,7 +151,9 @@ def _parsed(line: str) -> dict | None:
 
 
 def _lines(file: Path) -> list[str]:
-    return file.read_text(encoding="utf-8", errors="replace").splitlines()
+    # Unicode line separators are legal inside a JSON string. Only a physical newline ends a record.
+    with file.open(encoding="utf-8", errors="replace") as stream:
+        return [line.rstrip("\n") for line in stream]
 
 
 def read(file: Path) -> list[dict]:

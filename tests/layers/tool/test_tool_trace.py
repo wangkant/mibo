@@ -13,6 +13,7 @@ import pytest
 from harness.model import call, say, think
 
 from mibo import db, tooltrace
+from mibo.loop import ChatLookups
 from mibo.pagechat import PageChat
 from mibo.panels import desk
 from mibo.shell.grants import Grants
@@ -181,10 +182,63 @@ def test_records_an_earlier_build_kept_on_replies_leave_the_chat(tmp_path):
     assert "diagnostics" not in store.read("SELECT body FROM page_messages")[0][0]
 
 
-def test_the_developers_script_shows_where_the_model_struggled_and_where_it_went_next(tmp_path, capsys):
+def _script():
     spec = importlib.util.spec_from_file_location("tool_trace", TOOL)
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
+    return script
+
+
+def test_a_failure_is_followed_by_the_same_helpers_next_batch(tmp_path):
+    main = ChatLookups(None, "main")
+    first = main.helper("private name", reads_only=True)
+    second = main.helper("private name", reads_only=True)
+
+    def batch(run, *events):
+        tooltrace.open_round(run, [{"id": n} for n in range(len(events))])
+        for n, (tool, state) in enumerate(events):
+            run.events[n].update(tool=tool, state=state)
+
+    batch(main, ("read_page", "timeout"), ("subagent", "returned"))
+    batch(first, ("list_files", "error"))
+    batch(second, ("read_file", "returned"))
+    batch(main, ("web_search", "returned"), ("look", "returned"))
+    batch(first, ("find_files", "returned"))
+    tooltrace.write(tmp_path, "main", main, "m", True)
+    (record,) = tooltrace.read(tooltrace.path(tmp_path))
+    assert "private name" not in _kept(tmp_path)
+    assert [c.get("helper") for c in _calls(record)] == [None, None, 1, 2, None, None, 1]
+    assert [line.strip() for line in _script().turn_lines(record) if line.strip().startswith("then ")] == [
+        "then web_search  returned | look  returned", "then find_files  returned  by helper 1"]
+
+
+@pytest.mark.parametrize("limit", [1, 2])
+def test_a_record_cut_in_or_between_rounds_never_claims_a_success(tmp_path, monkeypatch, limit):
+    monkeypatch.setattr(tooltrace, "CALLS_MAX", limit)
+    main = ChatLookups(None, "main")
+    tooltrace.open_round(main, [{"id": "a"}, {"id": "b"}])
+    for event in main.events.values():
+        event.update(tool="read_file", state="returned")
+    tooltrace.open_round(main.helper("private", reads_only=True), [{"id": "c"}])
+    tooltrace.open_round(main, [{"id": "d"}])
+    assert not main.events and len(main.rounds) == 1
+    tooltrace.write(tmp_path, "main", main, "m", True)
+    (record,) = tooltrace.read(tooltrace.path(tmp_path))
+    assert record["outcome"] == "partial" and len(_calls(record)) == limit
+    assert "later calls omitted" in _script().turn_lines(record)[-1]
+
+
+def test_line_separators_in_a_summary_survive_a_rewrite_and_a_stop_is_unresolved(tmp_path):
+    words = "Check\u2028the facts\u2029first."
+    tooltrace.write(tmp_path, "main", _lookups(words), "m", True, stopped=True)
+    tooltrace.write(tmp_path, "other", _lookups("gone"), "m", True)
+    tooltrace.forget(tmp_path, ["other"])
+    (record,) = tooltrace.read(tooltrace.path(tmp_path))
+    assert record["outcome"] == "unresolved" and record["rounds"][0]["reasoning"] == words
+
+
+def test_the_developers_script_shows_where_the_model_struggled_and_where_it_went_next(tmp_path, capsys):
+    script = _script()
     runtime = tmp_path / "home" / "runtime"
     smooth = _lookups("fine")
     rough = SimpleNamespace(rounds=[
@@ -197,14 +251,12 @@ def test_the_developers_script_shows_where_the_model_struggled_and_where_it_went
     out = capsys.readouterr().out
     assert out.count("chat ") == 1 and "detour" in out and '"Search instead."' in out
     assert "! read_page  timeout  40000 ms" in out and "then web_search  returned  900 ms" in out
-    assert "got there after 1 failed or repeated call" in out
+    assert "answered after 1 failed or repeated call" in out
     assert "2 turns: 1 finished, 1 detour, 0 unresolved" in out and "failed or repeated: read_page 1" in out
 
 
 def test_the_developers_script_counts_what_each_guardrail_and_the_reviewer_did_by_set_and_model(tmp_path, capsys):
-    spec = importlib.util.spec_from_file_location("tool_trace", TOOL)
-    script = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(script)
+    script = _script()
     runtime = tmp_path / "home" / "runtime"
 
     def turn(*calls):

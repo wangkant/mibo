@@ -306,6 +306,8 @@ class ChatLookups:
         # ceiling or after its time or answer failed, so not on its own.
         self.rounds: list[dict] = []
         self.events: dict[str, dict] = {}
+        # Two runs of the same specialist have separate contexts, including when they overlap.
+        self.trace_run = object()
         self.thought_end = 0
         self.cut_short = False
         # What the person said of finds this turn ({"id", "liked", "about", "words"}), the finds bring_find listed
@@ -779,9 +781,18 @@ class ToolLoop:
         them at a time, and every other call is a barrier that runs alone; once one has failed or been turned down,
         a later call that is no read and no load (catalog.LOADS) is answered NOT_RUN and not run. A stop answers
         each call under way and raises."""
-        # An id an endpoint gave twice in one round is told apart, each call keeping its own result.
+        # Reserve every supplied id before renaming duplicates: a generated suffix may itself be a later id.
         ids = [str(c.get("id") or f"call_{n}") for n, c in enumerate(calls)]
-        calls = [{"id": ids[n] if ids.index(ids[n]) == n else f"{ids[n]}_{n}", "type": "function",
+        reserved, used = set(ids), set()
+        for n, ident in enumerate(ids):
+            if ident in used:
+                candidate = f"{ident}_{n}"
+                while candidate in reserved:
+                    candidate += "_"
+                ids[n] = candidate
+                reserved.add(candidate)
+            used.add(ident)
+        calls = [{"id": ids[n], "type": "function",
                   "function": {"name": str(c["function"].get("name") or ""),
                                "arguments": _arguments(c["function"].get("arguments"))},
                   # Gemini 3 and 4 refuse a call sent back without its thought signature.

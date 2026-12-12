@@ -60,6 +60,20 @@ def test_reads_run_side_by_side_and_acting_calls_in_the_models_order(app, site, 
     assert plan["what"] == "second"
 
 
+def test_duplicate_ids_cannot_take_another_calls_result_even_when_the_suffix_is_in_use(turn):
+    batch = [call("read_page"), call("read_page", url=7), call("read_page")]
+    for request, ident in zip(batch, ("a", "a", "a_1")):
+        request["call"]["id"] = ident
+    done = turn("Check the pages.", batch, say("No pages."))
+    sent = done.asked()[1]["messages"]
+    ids = [one["id"] for one in sent[-4]["tool_calls"]]
+    assert len(set(ids)) == 3 and ids[0] == "a" and ids[2] == "a_1"
+    assert [message["tool_call_id"] for message in sent[-3:]] == ids
+    assert done.result_of(ids[0]) == "Error: invalid arguments: url is required"
+    assert done.result_of(ids[1]) == "Error: invalid arguments: url must be a string"
+    assert done.result_of(ids[2]) == "Error: invalid arguments: url is required"
+
+
 def test_the_loops_own_errors_are_said_in_one_wording(turn):
     done = turn("Try these", [call("no_such_tool", x=1), call("read_page"), call("read_page", url=7)],
                 say("Those did not work."))
