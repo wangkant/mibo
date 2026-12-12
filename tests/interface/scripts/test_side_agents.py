@@ -65,6 +65,38 @@ def test_a_long_agent_name_leaves_its_state_visible_when_the_menu_appears(app, b
     assert page.errors == []
 
 
+def test_the_menu_stops_only_the_assignment_it_opened_on(app, browser, monkeypatch):
+    ident = _make(app, "Reviewer")
+    listed = app.workspace.list_agents
+    active = {"runId": "first", "runState": "queued"}
+    seen = []
+
+    async def stop(agent, token):
+        seen.append((agent, token))
+        active.clear()
+        active.update(runState="stopped")
+        return True
+
+    monkeypatch.setattr(app.workspace, "list_agents", lambda: [{**listed()[0], **active}])
+    monkeypatch.setattr(app.workspace, "stop_assignment", stop)
+    page = _page(browser, app, lang="zh")
+    row = page.page.locator(".side-agent")
+    row.hover()
+    row.locator(".side-chat-more").click()
+    button = page.page.locator("#agent-stop")
+    assert button.inner_text() == i18n.t("chat.stop", "zh")
+    active.update(runId="second", runState="running")
+    page.page.evaluate("window.paChats()")
+    page.page.locator('.side-agent[data-run="running"]').wait_for()
+    button.click()
+    page.page.locator('.side-agent[data-run="stopped"]').wait_for()
+    assert seen == [(ident, "first")]
+    assert row.locator(".side-agent-state").inner_text() == i18n.t("chat.stopped", "zh")
+    row.hover()
+    row.locator(".side-chat-more").click()
+    assert button.is_hidden() and page.errors == []
+
+
 def test_the_new_agent_button_opens_a_form_that_refuses_what_the_app_refuses_and_saves_the_rest(app, browser):
     _make(app, "查机票")
     page = _page(browser, app, lang="zh")

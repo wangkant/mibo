@@ -48,6 +48,9 @@
 .side-agent-state:empty {
   display: none;
 }
+#agent-stop[hidden] {
+  display: none;
+}
 .side-agent-state::before {
   content: "";
   flex: none;

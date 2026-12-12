@@ -194,6 +194,7 @@ class Workspace(ChatFinds):
         self.character.launch_agent = self.launch_agent
         self.character.agent_pending = self.agent_pending
         self.agent_runs: dict[str, str] = {}
+        self._assignments: dict[str, tuple[str, asyncio.Task]] = {}
         self._lock = threading.RLock()
         self._chat_lock = asyncio.Lock()
         # (chat, message, ended) while a reply to it is on its way: what the stop button stops.
@@ -441,6 +442,8 @@ class Workspace(ChatFinds):
         for agent in agents:
             if state := self.agent_runs.get(agent["id"]):
                 agent["runState"] = state
+                if self.agent_pending(agent["id"]) and (job := self._assignments.get(agent["id"])):
+                    agent["runId"] = job[0]
         return agents
 
     def agent_pending(self, ident: str) -> bool:
@@ -451,30 +454,53 @@ class Workspace(ChatFinds):
         ident = record["id"]
         if self.agent_pending(ident):
             return kepthelpers.PENDING
-        self.agent_runs[ident] = "queued"
-        self.chat_changed()
 
         async def work():
+            state = "failed"
             try:
                 # The page has a single reply/approval slot. Wait for it without blocking the calling turn.
                 room = await self.agent_chat(ident)
                 result = await self.chat(assignment, chat=room["id"], approved_agent=record)
-                if result.get("reply") and not result.get("stopped"):
-                    self.agent_runs[ident] = "finished"
+                if result.get("stopped"):
+                    state = "stopped"
+                elif result.get("reply"):
+                    state = "finished"
             except Exception:
-                # Never log an assignment or exception text.
-                pass
+                # The exception text may contain the assignment.
+                return
             finally:
-                # Cancellation, an empty reply or changed instructions. A deleted agent stays gone.
-                if self.agent_pending(ident):
-                    self.agent_runs[ident] = "failed"
-                if not self._closed:
-                    self.chat_changed()
+                # A stopped queue entry may already have been replaced by another assignment.
+                if self._assignments.get(ident) == (token, asyncio.current_task()):
+                    self._assignments.pop(ident)
+                    if ident in self.agent_runs:
+                        self.agent_runs[ident] = state
+                    if not self._closed:
+                        self.chat_changed()
 
+        token = secrets.token_hex(8)
         job = contextvars.Context().run(asyncio.create_task, work())
+        self._assignments[ident] = (token, job)
+        self.agent_runs[ident] = "queued"
         self.character.agent_jobs.add(job)
         job.add_done_callback(self.character.agent_jobs.discard)
+        self.chat_changed()
         return "Queued in its own sidebar chat after this turn. Its result will appear there."
+
+    async def stop_assignment(self, ident: str, token: str) -> bool:
+        """A press on a particular assignment never stops a later job or a person's own turn."""
+        assignment = self._assignments.get(ident)
+        if not assignment or assignment[0] != token:
+            return False
+        if self.agent_runs.get(ident) == "queued":
+            self._assignments.pop(ident)
+            self.agent_runs[ident] = "stopped"
+            assignment[1].cancel()
+            self.chat_changed()
+            return True
+        # An active turn goes through the normal stop path, including its unanswered message.
+        if self._replying and channels.agent_of(self._replying[0].conversation) == ident:
+            return (await self.stop_chat(self._replying[0].id))["stopped"]
+        return False
 
     async def new_chat(self, private: bool = False) -> dict:
         """A new plain chat, or with `private` a “Temporary chat”; one of that kind not written in yet is given again."""
@@ -632,6 +658,8 @@ class Workspace(ChatFinds):
         # until there is, or until the reply has ended. A slow start is waited out, so no stop is lost.
         while not stopped and not ended.is_set():
             await asyncio.sleep(0.05)
+            if ended.is_set():
+                break
             stopped = stop()
         if stopped:
             with contextlib.suppress(asyncio.TimeoutError):
@@ -782,6 +810,8 @@ class Workspace(ChatFinds):
                 # A “Temporary chat” tells the recommender nothing.
                 await self._chat_finds(items, entries, said.get("quote"))
             reply = "\n".join(str(i.get("text", "")) for i in items if i.get("type") == "text")
+            if approved_agent is not None and stopped:
+                return {"reply": reply, "stopped": True, **room.view()}
             if dropped:
                 # Earlier messages went: the page draws the chat afresh.
                 return {"reply": reply, "forgotLines": dropped, **room.view()}

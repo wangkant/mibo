@@ -4,8 +4,9 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+from contextlib import contextmanager
 
-from harness.model import call, say
+from harness.model import call, hang, say
 
 from mibo import catalog, kepthelpers
 from mibo.loop import ChatLookups
@@ -42,30 +43,38 @@ def test_declining_an_independent_agent_creates_nothing(app, turn):
     assert not app.workspace.character.agent_jobs
 
 
-def test_a_pending_assignment_is_not_asked_for_twice_or_given_more_access(app, turn, monkeypatch):
+@contextmanager
+def _hold_assignments(app, monkeypatch):
+    """Let the caller finish and the test script the separate agent before it reaches the model."""
     ready = threading.Event()
     real = app.workspace.chat
-    states = []
 
     async def delayed(*args, **kwargs):
         if kwargs.get("approved_agent"):
             await asyncio.wait_for(asyncio.to_thread(ready.wait, 8), 10)
         return await real(*args, **kwargs)
 
+    monkeypatch.setattr(app.workspace, "chat", delayed)
+    try:
+        yield
+    finally:
+        ready.set()
+
+
+def test_a_pending_assignment_is_not_asked_for_twice_or_given_more_access(app, turn, monkeypatch):
+    states = []
+
     def changed():
         states.extend(app.workspace.agent_runs.values())
 
-    monkeypatch.setattr(app.workspace, "chat", delayed)
     monkeypatch.setattr(app.workspace, "chat_changed", changed)
-    try:
+    with _hold_assignments(app, monkeypatch):
         again = call("keep_subagent", action="launch", name="Reviewer", reads_only=False, assignment="Check B.")
         done = turn("Start a separate review.", _launch(), again, say("Queued once."), cards="yes")
         assert len(done.cards) == 1 and done.result_of(done.calls()[-1]["id"]) == kepthelpers.PENDING
         (agent,) = app.get("/api/agents").json()["agents"]
         assert agent["readsOnly"] and agent["runState"] == "queued"
         app.model.script(say("Independent report."))
-    finally:
-        ready.set()
     for _ in range(100):
         if "finished" in states:
             break
@@ -77,23 +86,44 @@ def test_a_pending_assignment_is_not_asked_for_twice_or_given_more_access(app, t
     app.model.check()
 
 
+def test_stopping_an_assignment_targets_only_the_job_that_was_on_screen(app, turn, monkeypatch):
+    def listed():
+        return app.get("/api/agents").json()["agents"][0]
+
+    def stop(agent):
+        return app.post("/api/agents/stop", {"id": agent["id"], "runId": agent["runId"]},
+                        own_page=True).json()["stopped"]
+
+    with _hold_assignments(app, monkeypatch):
+        turn("Start a separate review.", _launch(), say("Queued."), cards="yes")
+        first = listed()
+        assert first["runState"] == "queued" and stop(first)
+        assert listed()["runState"] == "stopped" and "runId" not in listed()
+        turn("Try again.", _launch(), say("Queued again."), cards="yes")
+        second = listed()
+        assert first["runId"] != second["runId"] and not stop(first)
+        app.model.script(hang())
+    for _ in range(200):
+        if listed()["runState"] == "running" and not app.model.left():
+            break
+        time.sleep(0.05)
+    assert listed()["runState"] == "running" and stop(second)
+    for _ in range(100):
+        if listed()["runState"] == "stopped":
+            break
+        time.sleep(0.05)
+    assert listed()["runState"] == "stopped" and not stop(second)
+    history = app.get("/api/chat/history?chat=" + listed()["chat"]).json()["messages"]
+    assert len(history) == 1 and history[0]["failed"] == "stopped"
+    app.model.check()
+
+
 def test_an_independent_agent_runs_after_the_caller_and_keeps_its_own_result(app, turn, monkeypatch):
-    ready = threading.Event()
-    real = app.workspace.chat
-
-    async def delayed(*args, **kwargs):
-        if kwargs.get("approved_agent"):
-            await asyncio.wait_for(asyncio.to_thread(ready.wait, 8), 10)
-        return await real(*args, **kwargs)
-
-    monkeypatch.setattr(app.workspace, "chat", delayed)
-    try:
+    with _hold_assignments(app, monkeypatch):
         done = turn("Start a separate review.", _launch(), say("Queued."), cards="yes")
         assert done.reply == "Queued."
         assert "Review item A." in done.cards[0]["card"]["en"]["lines"]
         app.model.script(say("Independent report."))
-    finally:
-        ready.set()
     for _ in range(100):
         agent = app.get("/api/agents").json()["agents"][0]
         if agent.get("runState") in ("finished", "failed"):
@@ -107,22 +137,11 @@ def test_an_independent_agent_runs_after_the_caller_and_keeps_its_own_result(app
 
 
 def test_using_the_agent_by_name_after_its_launch_leaves_the_approved_run_in_place(app, turn, monkeypatch):
-    ready = threading.Event()
-    real = app.workspace.chat
-
-    async def delayed(*args, **kwargs):
-        if kwargs.get("approved_agent"):
-            await asyncio.wait_for(asyncio.to_thread(ready.wait, 8), 10)
-        return await real(*args, **kwargs)
-
-    monkeypatch.setattr(app.workspace, "chat", delayed)
-    try:
+    with _hold_assignments(app, monkeypatch):
         # Started by its name as a helper in the same turn: when it was last used changes, nothing approved does.
         turn("Start a separate review.", _launch(), call("subagent", name="Reviewer", task="Glance at item A."),
              say("Item A is short."), say("Queued."), cards="yes")
         app.model.script(say("Independent report."))
-    finally:
-        ready.set()
     for _ in range(100):
         agent = app.get("/api/agents").json()["agents"][0]
         if agent.get("runState") in ("finished", "failed"):

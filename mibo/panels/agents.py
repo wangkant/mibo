@@ -78,6 +78,14 @@ def mount(app, workspace, body) -> None:
         workspace.agent_runs.pop(ident, None)
         return view()
 
+    @app.post("/api/agents/stop")
+    async def stop(request: Request):
+        if not own_page(request):
+            return refused()
+        payload = await body(request)
+        return {"stopped": await workspace.stop_assignment(str(payload.get("id") or ""),
+                                                           str(payload.get("runId") or ""))}
+
     @app.post("/api/agents/chat")
     async def chat(request: Request):
         ident = str((await body(request)).get("id") or "")

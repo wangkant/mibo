@@ -96,7 +96,7 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
     const button = row.querySelector(".side-chat-open");
     row.querySelector(".side-agent-mark").textContent = initial(agent.name);
     const state = row.querySelector(".side-agent-state");
-    const status = agent.runState ? say(agent.runState) : "";
+    const status = agent.runState === "stopped" ? paI18n.t("chat.stopped") : agent.runState ? say(agent.runState) : "";
     row.querySelector(".side-chat-title").textContent = agent.name;
     // The list polls even when nothing changed. Announce each transition only once.
     if (state.textContent !== status) state.textContent = status;
@@ -131,6 +131,7 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
   menuBox.setAttribute("role", "menu");
   menuBox.hidden = true;
   const items = [
+    ["agent-stop", "stop", '<rect x="5" y="5" width="14" height="14" rx="2"/>', stopAssignment],
     ["agent-rename", "rename", '<path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>', () => openForm("rename", menu.id, menu.from)],
     ["agent-edit", "edit", '<path d="M4 6h16M4 12h16M4 18h10"/>', () => openForm("edit", menu.id, menu.from)],
     ["agent-delete", "delete", '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>', remove],
@@ -150,22 +151,28 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
   });
   document.body.append(menuBox);
 
-  const menu = { id: "", from: null };
+  const menu = { id: "", from: null, runId: "" };
+  const visibleItems = () => items.filter((item) => !item.hidden);
   function openMenu(id, from) {
     closeMenu();
     closeForm();
     menu.id = id;
+    menu.runId = find(id)?.runId || "";
     menu.from = from;
     from.setAttribute("aria-expanded", "true");
     from.closest(".side-chat").classList.add("menu-open");
-    for (const item of items) item.querySelector("span").textContent = say(item.dataset.key);
+    for (const item of items) {
+      const stop = item.dataset.key === "stop";
+      item.hidden = stop && !menu.runId;
+      item.querySelector("span").textContent = stop ? paI18n.t("chat.stop") : say(item.dataset.key);
+    }
     menuBox.hidden = false;
     // Under the button, its right edge on the button's, so it stays over the sidebar.
     const at = from.getBoundingClientRect();
     const below = at.bottom + 4 + menuBox.offsetHeight < innerHeight - 8;
     menuBox.style.left = `${Math.max(8, at.right - menuBox.offsetWidth)}px`;
     menuBox.style.top = `${below ? at.bottom + 4 : at.top - 4 - menuBox.offsetHeight}px`;
-    items[0].focus();
+    visibleItems()[0].focus();
   }
   function closeMenu(focusBack = false) {
     if (!menu.id) return;
@@ -174,6 +181,7 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
     menu.from.closest(".side-chat")?.classList.remove("menu-open");
     if (focusBack) menu.from.focus();
     menu.id = "";
+    menu.runId = "";
     menu.from = null;
   }
   menuBox.addEventListener("keydown", (event) => {
@@ -185,8 +193,21 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step) return;
     event.preventDefault();
-    items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
+    const shown = visibleItems();
+    shown[(shown.indexOf(document.activeElement) + step + shown.length) % shown.length].focus();
   });
+
+  async function stopAssignment() {
+    const { id, runId } = menu;
+    closeMenu(true);
+    if (!runId) return;
+    try {
+      await api("agents/stop", { id, runId });
+    } catch {
+      // Keep the actual state visible if the request did not reach the app.
+    }
+    await reload();
+  }
 
   // Delete asks once, in the middle of the window, then goes with its chat.
   async function remove() {
