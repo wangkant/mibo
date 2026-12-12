@@ -192,6 +192,7 @@ class Workspace(ChatFinds):
         self.character = Character(self.home, runtime=self._runtime, said=self.take_said,
                                    chats=lambda: [c.conversation for c in self._all_chats() if not c.private])
         self.character.launch_agent = self.launch_agent
+        self.character.agent_pending = self.agent_pending
         self.agent_runs: dict[str, str] = {}
         self._lock = threading.RLock()
         self._chat_lock = asyncio.Lock()
@@ -442,26 +443,31 @@ class Workspace(ChatFinds):
                 agent["runState"] = state
         return agents
 
+    def agent_pending(self, ident: str) -> bool:
+        return self.agent_runs.get(ident) in ("queued", "running")
+
     def launch_agent(self, record: dict, assignment: str) -> str:
         """Queue a separate turn without taking the caller's chat lock or inheriting its context variables."""
         ident = record["id"]
-        if self.agent_runs.get(ident) in ("queued", "running"):
-            return "Error: this agent already has a pending assignment."
+        if self.agent_pending(ident):
+            return kepthelpers.PENDING
         self.agent_runs[ident] = "queued"
+        self.chat_changed()
 
         async def work():
             try:
                 # The page has a single reply/approval slot. Wait for it without blocking the calling turn.
                 room = await self.agent_chat(ident)
                 result = await self.chat(assignment, chat=room["id"], approved_agent=record)
-                self.agent_runs[ident] = "finished" if result.get("reply") and not result.get("stopped") else "failed"
-            except asyncio.CancelledError:
-                self.agent_runs[ident] = "failed"
-                raise
+                if result.get("reply") and not result.get("stopped"):
+                    self.agent_runs[ident] = "finished"
             except Exception:
                 # Never log an assignment or exception text.
-                self.agent_runs[ident] = "failed"
+                pass
             finally:
+                # Cancellation, an empty reply or changed instructions. A deleted agent stays gone.
+                if self.agent_pending(ident):
+                    self.agent_runs[ident] = "failed"
                 if not self._closed:
                     self.chat_changed()
 
@@ -736,6 +742,7 @@ class Workspace(ChatFinds):
                 if not ident or not kepthelpers.same(kepthelpers.by_id(self.helpers_folder(), ident), approved_agent):
                     raise ValueError("agent_gone")
                 self.agent_runs[ident] = "running"
+                self.chat_changed()
             again, picked = self._take_retried(room, retry, picked)
             answer = None if answering is None else self._take_answer(room, answering)
             if answer is not None:

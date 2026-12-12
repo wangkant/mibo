@@ -186,6 +186,7 @@ def _forget_card(name: str, lookups) -> dict:
 # Set on a turn's lookups (its helpers' too) once they decline a keep or a launch: no other agent is asked for in
 # that turn.
 DECLINED = "agent_declined"
+PENDING = "Error: this agent already has a pending assignment. Do not queue it again."
 
 
 def _steered(lookups) -> bool:
@@ -282,6 +283,9 @@ async def _launch(agent, args: dict, lookups, runtime: Path) -> str:
     if not assignment or len(assignment) > TASK_MAX or len(name) > NAME_MAX:
         return "Error: give a short agent name and a concrete first assignment."
     existing = named(runtime, name)
+    pending = getattr(agent, "agent_pending", None)
+    if existing and pending and pending(existing["id"]):
+        return PENDING
     if existing and task and task != existing["task"]:
         return "Error: that name is taken. Omit task to use its existing instructions or choose another name."
     reads = bool(existing.get("reads_only")) if existing else args.get("reads_only") is not False
@@ -306,6 +310,9 @@ async def _launch(agent, args: dict, lookups, runtime: Path) -> str:
         return "Error: launch declined. Do not retry."
     if not same(named(runtime, name), existing) or (_steered(lookups) and older.after_material()):
         return "Error: context changed. No agent launched."
+    # Check again before changing a saved agent's access. The card may have been open for a while.
+    if existing and pending and pending(existing["id"]):
+        return PENDING
     record = existing or make(runtime, name, task, reads, time.time())
     if widens:
         record = change(runtime, record["id"], reads_only=False)

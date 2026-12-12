@@ -52,6 +52,7 @@ class Character:
         # The follow-up loop of each event loop the page is served on (one, but for a page opened twice).
         self._tasks: dict = {}
         self.launch_agent = None
+        self.agent_pending = None
         self.agent_jobs: set[asyncio.Task] = set()
 
     # ---- its life with the page -------------------------------------------
@@ -106,6 +107,7 @@ class Character:
             conversation, [{"type": "memory", **update}])
         agent.ask_in_chat = self._ask_in_chat
         agent.launch_agent = self.launch_agent
+        agent.agent_pending = self.agent_pending
         # Where the day's tidy tells what it merged or ended: the main chat (consolidate.py).
         agent.main_conv = (lambda: chat_key(self.chats()[0])[1]) if self.chats else None
         self.agent = agent

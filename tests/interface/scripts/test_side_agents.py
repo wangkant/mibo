@@ -43,6 +43,28 @@ def _refused(page, code: str, lang: str = "en") -> None:
     assert error.text_content() == i18n.t(f"agents.errors.{code}", lang)
 
 
+def test_a_long_agent_name_leaves_its_state_visible_when_the_menu_appears(app, browser):
+    name = "Evidence reviewer for the annual report"
+    ident = _make(app, name)
+    app.workspace.agent_runs[ident] = "queued"
+    page = _page(browser, app, lang="de")
+    row = page.page.locator(".side-agent")
+    row.hover()
+    for state in ("queued", "running", "finished", "failed"):
+        app.workspace.agent_runs[ident] = state
+        page.page.evaluate("window.paChats()")
+        label = page.page.locator(f'.side-agent[data-run="{state}"] .side-agent-state')
+        label.wait_for()
+        assert label.inner_text() == i18n.t(f"agents.{state}", "de")
+        assert row.locator(".side-chat-title").text_content() == name
+        assert label.evaluate("""node => {
+          const menu = node.closest("li").querySelector(".side-chat-more");
+          return node.scrollWidth <= node.clientWidth &&
+            node.getBoundingClientRect().right <= menu.getBoundingClientRect().left;
+        }""")
+    assert page.errors == []
+
+
 def test_the_new_agent_button_opens_a_form_that_refuses_what_the_app_refuses_and_saves_the_rest(app, browser):
     _make(app, "查机票")
     page = _page(browser, app, lang="zh")

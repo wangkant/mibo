@@ -42,6 +42,41 @@ def test_declining_an_independent_agent_creates_nothing(app, turn):
     assert not app.workspace.character.agent_jobs
 
 
+def test_a_pending_assignment_is_not_asked_for_twice_or_given_more_access(app, turn, monkeypatch):
+    ready = threading.Event()
+    real = app.workspace.chat
+    states = []
+
+    async def delayed(*args, **kwargs):
+        if kwargs.get("approved_agent"):
+            await asyncio.wait_for(asyncio.to_thread(ready.wait, 8), 10)
+        return await real(*args, **kwargs)
+
+    def changed():
+        states.extend(app.workspace.agent_runs.values())
+
+    monkeypatch.setattr(app.workspace, "chat", delayed)
+    monkeypatch.setattr(app.workspace, "chat_changed", changed)
+    try:
+        again = call("keep_subagent", action="launch", name="Reviewer", reads_only=False, assignment="Check B.")
+        done = turn("Start a separate review.", _launch(), again, say("Queued once."), cards="yes")
+        assert len(done.cards) == 1 and done.result_of(done.calls()[-1]["id"]) == kepthelpers.PENDING
+        (agent,) = app.get("/api/agents").json()["agents"]
+        assert agent["readsOnly"] and agent["runState"] == "queued"
+        app.model.script(say("Independent report."))
+    finally:
+        ready.set()
+    for _ in range(100):
+        if "finished" in states:
+            break
+        time.sleep(0.05)
+    assert list(dict.fromkeys(states)) == ["queued", "running", "finished"]
+    (agent,) = app.get("/api/agents").json()["agents"]
+    history = app.get("/api/chat/history?chat=" + agent["chat"]).json()["messages"]
+    assert [message["text"] for message in history] == ["Review item A.", "Independent report."]
+    app.model.check()
+
+
 def test_an_independent_agent_runs_after_the_caller_and_keeps_its_own_result(app, turn, monkeypatch):
     ready = threading.Event()
     real = app.workspace.chat

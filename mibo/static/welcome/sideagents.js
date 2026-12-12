@@ -72,7 +72,11 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
     row.dataset.id = id;
     const button = el("button", "side-chat-open");
     button.type = "button";
-    button.append(el("span", "side-agent-mark"), el("span", "side-chat-title"));
+    const words = el("span", "side-agent-words");
+    const state = el("span", "side-agent-state");
+    state.setAttribute("aria-live", "polite");
+    words.append(el("span", "side-chat-title"), state);
+    button.append(el("span", "side-agent-mark"), words);
     button.addEventListener("click", () => openAgent(id));
     const more = el("button", "side-chat-more");
     more.type = "button";
@@ -91,9 +95,14 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
   function paintRow(row, agent, on) {
     const button = row.querySelector(".side-chat-open");
     row.querySelector(".side-agent-mark").textContent = initial(agent.name);
-    const title = agent.runState ? agent.name + " · " + say(agent.runState) : agent.name;
-    row.querySelector(".side-chat-title").textContent = title;
-    button.title = title;
+    const state = row.querySelector(".side-agent-state");
+    const status = agent.runState ? say(agent.runState) : "";
+    row.querySelector(".side-chat-title").textContent = agent.name;
+    // The list polls even when nothing changed. Announce each transition only once.
+    if (state.textContent !== status) state.textContent = status;
+    if (status) row.dataset.run = agent.runState;
+    else delete row.dataset.run;
+    button.title = status ? agent.name + " · " + status : agent.name;
     row.classList.toggle("active", on);
     if (on) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
