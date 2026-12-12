@@ -321,7 +321,10 @@ POINT_JS = r"""function(editableCover) {
     px += fr.x + f.clientLeft + parseFloat(cs.paddingLeft);
     py += fr.y + f.clientTop + parseFloat(cs.paddingTop);
   }
-  return {x: px, y: py, covered, multi};
+  // The control's own box in the view, for the outline the person sees round it (cues).
+  const b = t.getBoundingClientRect(), round = getComputedStyle(t).borderTopLeftRadius;
+  const r = parseFloat(round) * (round.endsWith('%') ? Math.min(b.width, b.height) / 100 : 1) || 0;
+  return {x: px, y: py, covered, multi, box: [b.x + px - x, b.y + py - y, b.width, b.height, r]};
 }"""
 
 # Playwright's stable: the same box over two animation frames running (an element sliding in is waited for). A tab

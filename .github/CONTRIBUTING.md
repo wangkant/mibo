@@ -68,7 +68,7 @@ Paths are under `mibo/` unless noted.
 | Memory | `person.py`, `consolidate.py`, `memory.py`, `memstore.py`, `chatlog.py`, `pastchats.py`, `retrieval.py`, `ranking.py`, `embeddings.py` |
 | Recommendations and walks | `recommend.py`, `taste.py`, `pacing.py`, `roam.py`, `library.py`, `today.py`, `sources/` |
 | Web and built-in browser | `web/`, `browser.py`, `browsed.py`, `signwatch.py`, `installed_browser.py`, `search.py`, `ingestion.py`; `surface.py`, `places.py` and `resolve.py` (open, look and act on pages, windows and files) |
-| Other programs (Windows) | `desk/` (UI Automation), `see/` (by screenshot, where no structure can be read) |
+| Other programs (Windows) | `desk/` (UI Automation), `see/` (by screenshot, where no structure can be read), `cues/` (the pointer, outline and band shown over a page or a program while Mibo works in it) |
 | Commands and files | `shell/` |
 | Approval | `acting.py` (the acting mode and what always asks), `review.py`, `cardwait.py`, `turnon.py`, `web/gate.py`, `desk/gate.py` and `desk/grants.py`, `shell/read.py` with `acts.py`, `paths.py` and the `ps*.py` modules, `shell/bashread.py` with the `bash*.py` modules, `shell/grants.py`, `mcp_tools.py` and `mcp_floor.py` |
 | Skills and MCP | `skills/`, `mcp_*.py`, `runtimes.py`, `secretstore.py` |

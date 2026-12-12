@@ -222,6 +222,14 @@ def rect(hwnd: int) -> tuple[int, int, int, int]:
     return r.left, r.top, r.right, r.bottom
 
 
+def scale_of(hwnd: int) -> float:
+    """The scale of the monitor a window is on: 1.0 at 100 %. The monitor's, not the window's own DPI, which a
+    program that is not DPI aware gives as 96 on every monitor."""
+    dpi = w.UINT()
+    shcore.GetDpiForMonitor(user32.MonitorFromWindow(hwnd, 2), 0, ctypes.byref(dpi), ctypes.byref(dpi))
+    return (dpi.value or 96) / 96
+
+
 def window_at(x: int, y: int) -> int:
     return top_of(user32.WindowFromPoint(w.POINT(x, y)) or 0)
 

@@ -554,6 +554,7 @@
     "queue": "排队发送",
     "queued": "已排队",
     "queuedList": "已排队的消息",
+    "typeahead": "输入时，建议内容以浅色文字显示在光标之后。按 Tab 键采用，按 Esc 键忽略。",
     "queuedFiles": "{n} 个附件",
     "sendNow": "立即发送",
     "unqueue": "移除",

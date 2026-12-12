@@ -17,6 +17,7 @@ import contextlib
 import time
 from collections.abc import Callable
 
+from ..cues.plan import within
 from ..web.pagewords import SECRET_LABEL, clip, quote, well_formed
 from . import uia, win32
 from .looking import Looking
@@ -30,10 +31,16 @@ IDLE_S = 1.5
 IDLE_MAX_S = 10.0
 # The snapshot an action left is the next one's start while it is this fresh.
 FRESH_S = 1.5
+# The actions marked on the screen as a press, and as writing (cues).
+POINTED = ("click", "press", "toggle", "select", "expand", "collapse", "menu", "double")
+WRITTEN = ("set", "append", "type", "paste")
 
 
 class View(Writing, Looking):
     """One granted program's target window: `look()` prints it, the actions act by the ids of the last look."""
+
+    # Where the marks of its hand are shown (cues.layer.Layer); None shows none.
+    cues = None
 
     # --- around every action
 
@@ -62,11 +69,34 @@ class View(Writing, Looking):
                 win32.top_of(win32.foreground()) in self.windows():
             win32.give_back(front)
 
+    def _cue(self, op: str, ident) -> None:
+        """The action marked on the screen for the person watching (cues): the pointer and a ripple where it
+        presses, an outline round the control, ink under a field written into. From the last look's rectangle, so
+        nothing is asked of the program for it."""
+        if self.cues is None or op not in POINTED + WRITTEN:
+            return
+        scale = win32.scale_of(self.hwnd)
+        if isinstance(ident, str) and ident in self.grid:
+            self.cues.click(*self.grid[ident], None, scale)
+            return
+        n = self.nodes.get(ident)
+        # Only the part the window shows: a document or a list runs on far past it.
+        left, top, right, bottom = win32.rect(self.hwnd)
+        box = n and within(n.rect, (left, top, right - left, bottom - top))
+        if not box:
+            return
+        x, y, wide, high = box
+        if op in WRITTEN:
+            self.cues.typing(box, scale)
+        else:
+            self.cues.click(x + wide / 2, y + high / 2, box, scale)
+
     def _act(self, op: str, ident, body: Callable[[], str], wait: float = uia.SETTLE_S) -> str:
         if self.halted():
             raise uia.Refused(f"[{self.halted()}]")
         before = self._before()
         what = self.describe(ident) if ident is not None else ""
+        self._cue(op, ident)
         front, self.forwarded = win32.foreground(), False
         # While this app's own window is the one in front, no other program may take the front for itself.
         if self.own is None:

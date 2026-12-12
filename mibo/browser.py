@@ -186,6 +186,9 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
         self._op_seen = 0
         self._op_looked = 0
         self._op_tick = lambda sender, args: self._input_tick()
+        # The marks of its hand over the page (cues.layer.Layer, made with the first one), and the view they lie on.
+        self._cues = None
+        self._cue_view = 0
         self._listeners: list = []
         # Zoom: the app page's px per CSS px, the person's own zoom per site (kept in KEPT; in private mode for this
         # run only), the menu's “Fit width” (fit to width, kept in KEPT, on until turned off), the factor last set here,
@@ -292,6 +295,8 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
         """The app is quitting: the page left is handed over now, while the page's server still answers. Its
         address stays kept, offered when the app starts again."""
         sent: list = []
+        if self._cues is not None:
+            self._cues.close()
         self.ui(lambda: sent.append(self._shut(forget=False)))
         if sent and sent[0]:
             with contextlib.suppress(Exception):

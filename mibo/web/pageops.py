@@ -44,6 +44,7 @@ import asyncio
 import contextlib
 import json
 import re
+from collections.abc import Callable
 from typing import Any
 
 from .pageact import Acting
@@ -142,6 +143,21 @@ class Page(Looking, Reading, Acting):
         # What a drag the browser caught carries (Input.dragIntercepted), and whether that event is heard yet.
         self._dragged: dict | None = None
         self._drag_heard = False
+        # Who draws the marks of the hand over the page for the person watching (cues): called as
+        # cues(kind, *args) on a thread of its own, None where nobody watches.
+        self.cues: Callable[..., None] | None = None
+
+    def cue(self, kind: str, *args: Any) -> None:
+        """A mark for the person watching: "click" (x, y, box), "typing" (box), "reading"; px of the top page's
+        view, a box as [x, y, wide, high, the radius of its corners]. Handed over and never waited for; one that
+        fails is dropped."""
+        if self.cues is None:
+            return
+
+        def tell() -> None:
+            with contextlib.suppress(Exception):
+                self.cues(kind, *args)
+        asyncio.get_running_loop().run_in_executor(None, tell)
 
     async def cdp(self, method: str, **params: Any) -> dict:
         return await self.tab.cdp(method, params)

@@ -1259,6 +1259,51 @@ button.find-why:hover,
 .chat-input::placeholder {
   color: var(--pa-faint);
 }
+/* The likely rest of the message, faded after the caret (typeahead.js): a copy of the box laid over it whose own text
+   is clear, so only the suggestion shows. Its text metrics come from the box. */
+.typeahead {
+  position: absolute;
+  margin: 0;
+  overflow: hidden;
+  border-style: solid;
+  border-color: transparent;
+  color: transparent;
+  pointer-events: none;
+}
+.typeahead-ghost {
+  color: var(--pa-muted);
+}
+.typeahead-key {
+  margin-inline-start: 6px;
+  padding: 0 5px;
+  border-radius: var(--pa-r-xs);
+  background: var(--pa-sunken);
+  color: var(--pa-faint);
+  font: 500 11px / 16px var(--pa-font);
+  white-space: nowrap;
+}
+/* A contrast theme gives all text one colour, so the suggestion would read as typed: the copy keeps its own text clear
+   and the suggestion takes the theme's colour for dimmed text (CSS Color Adjust, forced-color-adjust). */
+@media (forced-colors: active) {
+  .typeahead {
+    forced-color-adjust: none;
+  }
+  .typeahead-ghost,
+  .typeahead-key {
+    color: GrayText;
+  }
+  .typeahead-key {
+    background: Canvas;
+  }
+}
+.typeahead-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .chat-tools {
   display: flex;
   align-items: center;

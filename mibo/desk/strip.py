@@ -110,8 +110,13 @@ class Strip:
     windows that belong with the target (their rectangles are where the person's clicks pause it).
     `halted` is "" while it may go on, else "stopped", "handover" or "paused" (until Continue)."""
 
-    def __init__(self, hwnd: int, program: str, *, lang: str, who: str = "Mibo", windows=None):
+    # Called once the run is halted: the marks of the character's hand go at once (cues).
+    on_halt = staticmethod(lambda: None)
+
+    def __init__(self, hwnd: int, program: str, *, lang: str, who: str = "Mibo", windows=None, on_halt=None):
         self.hwnd = hwnd
+        if on_halt is not None:
+            self.on_halt = on_halt
         self.program = program
         self.who = who
         # Read once: a native window, its words set as it is made.
@@ -149,6 +154,7 @@ class Strip:
         """Halt the run: "stopped" and "handover" end it, also a paused one; "paused" waits for Continue."""
         if not self.halted or (self.halted == "paused" and why != "paused"):
             self.halted, self.why = why, detail
+            self.on_halt()
             if self.label:
                 user32.PostMessageW(self.strip, WM_SAY, 0, 0)
 

@@ -2,7 +2,7 @@
 stand-in programs it starts itself (a small test program built here, and File Explorer on a folder of its own),
 through tools/desk_manners.py: keys held back while the person is busy, a task paused and resumed, the right-click
 menu whose “Delete” raises the card and does nothing on no, and double clicks. desk_manners writes numbers; the verdicts
-on them are here.
+on them are here. The marks of its hand on the screen (mibo/cues) are checked by their own test, which needs a display.
 
 A hosted runner has no UAC: every program started there runs as administrator, and Mibo never operates one
 (desk/grants.py). desk_manners runs in this process with its programs started as a standard user of the runner's own
@@ -27,7 +27,8 @@ from types import SimpleNamespace
 from _suite import Suite, scratch_home, scrub_env, stand_in_model
 
 FEATURES = ("keys wait for a busy person", "pause and resume", "right-click menu behind the card", "double click",
-            "in File Explorer", "a Chromium message box")
+            "in File Explorer", "a Chromium message box", "marks of the hand")
+MARKS_TEST = "tests/parts/cues/test_marks_on_a_real_screen.py"
 # The stand-in for an Electron chat program: a page whose composer is a rich editor's contenteditable, shown by the
 # runner's Edge in app mode, which gives the same accessibility tree as Electron.
 BOX_PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chromium_box.html")
@@ -229,6 +230,12 @@ def main() -> int:
             suite.log(f"box stopped; windows on the screen, front first: {on_screen(bench[0].win32)}")
     (suite.out / "box.json").write_text(json.dumps(result["box"], ensure_ascii=False, indent=1), encoding="utf-8")
     judge(suite, result)
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    marks = subprocess.run([sys.executable, "-m", "pytest", "-q", "-m", "window", "-p", "no:cacheprovider", MARKS_TEST],
+                           cwd=root, env={**os.environ, "CI": "true", "MIBO_SANDBOX": "1"}, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace")
+    suite.check(FEATURES[6], "they show, take nothing from the window and leave no trace", marks.returncode == 0,
+                (marks.stdout + marks.stderr)[-1200:])
     return suite.finish()
 
 

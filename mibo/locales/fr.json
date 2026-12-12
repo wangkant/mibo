@@ -571,6 +571,7 @@
     "queue": "Mettre en file",
     "queued": "En attente",
     "queuedList": "Messages en attente",
+    "typeahead": "Pendant la saisie, des suggestions s'affichent en texte estompé après le curseur. Appuyez sur Tab pour en accepter une ou sur Échap pour l'ignorer.",
     "queuedFiles": "Pièces jointes : {n}",
     "sendNow": "Envoyer maintenant",
     "unqueue": "Retirer",

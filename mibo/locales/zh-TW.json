@@ -554,6 +554,7 @@
     "queue": "排隊傳送",
     "queued": "已排隊",
     "queuedList": "已排隊的訊息",
+    "typeahead": "輸入時，建議內容會以淺色文字顯示在游標之後。按 Tab 鍵採用，按 Esc 鍵略過。",
     "queuedFiles": "{n} 個附件",
     "sendNow": "立即傳送",
     "unqueue": "移除",

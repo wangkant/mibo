@@ -27,7 +27,8 @@ PAGE_ASSETS = ("i18n.js", "app.js", "app.css", "chat.js", "chat.css", "signin.cs
                "replypanel.js", "replypanel.css", "madefiles.js", "madefiles.css", "fileview.js",
                "fileview.css", "browsechip.js",
                "markdown-it.umd.min.js",
-               "chatkit.js", "chattext.js", "findform.js", "findcard.js", "attach.js", "chatthread.js", "petmodel.js",
+               "chatkit.js", "chattext.js", "findform.js", "findcard.js", "attach.js", "chatthread.js", "typeahead.js",
+               "petmodel.js",
                "vrmview.js")
 # The vendored scripts a 3D model is drawn with (NOTICE), each at the path its own imports expect.
 VENDOR = ("three/three.module.js", "three/three.core.js", "three/loaders/GLTFLoader.js",

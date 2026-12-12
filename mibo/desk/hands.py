@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .. import i18n
 from ..cardwait import WAIT_S
+from ..cues.layer import Layer
 from ..web.pagewords import clip, quote
 from . import gate, names, uia, win32
 from . import grants as g
@@ -70,6 +71,14 @@ class Hands(Outside):
         self.parts: list[dict] = []
         self.sight = None
         self.sees = ""
+        # The marks of its hand on the screen while it works in a program (cues), and whether the band of light
+        # has crossed the window in use: once, at its first look [own choice].
+        self.cues = Layer(lambda: (0, 0), self._on_program)
+        self.scanned = False
+
+    def _on_program(self, hwnd: int) -> bool:
+        """Whether the window at a point is one of the program in use, as the strip last listed them."""
+        return self.strip is not None and win32.top_of(hwnd) in self.strip.handles
 
     # --- the task
 
@@ -93,6 +102,7 @@ class Hands(Outside):
             self.strip.say(note)
 
     def end(self, status: str, note: str) -> None:
+        self.cues.close()
         if self.strip:
             self.strip.close()
         if self.view and self.task:
@@ -170,7 +180,10 @@ class Hands(Outside):
         if self.strip:
             self.strip.close()
         self.sight = None
-        self.strip = Strip(hwnd, prog["name"], lang=self.lang, who=self.who, windows=self.view.windows)
+        self.cues.clear()
+        self.view.cues, self.scanned = self.cues, False
+        self.strip = Strip(hwnd, prog["name"], lang=self.lang, who=self.who, windows=self.view.windows,
+                           on_halt=self.cues.clear)
         self.program = prog
         key = g.key_of(prog)
         self.parts = [p for p in self.parts if p["key"] != key] + [{"name": prog["name"], "key": key, "hwnd": hwnd}]
@@ -210,6 +223,10 @@ class Hands(Outside):
             state = self._read()
         except uia.Refused as e:
             return {"status": "failed", "line": str(e)}
+        if not self.scanned:
+            self.scanned = True
+            left, top, right, bottom = win32.rect(self.view.hwnd)
+            self.cues.reading((left, top, right - left, bottom - top), win32.scale_of(self.view.hwnd))
         return {"status": "ok", "state": state, "controls": self.view.interactive, "program": self.program["name"],
                 "named": self.view.named, "drawn": self.view.drawn, "unnamed": self.view.unnamed,
                 "others": [p["name"] for p in self.parts if p["key"] != g.key_of(self.program)]}
@@ -696,7 +713,8 @@ class Hands(Outside):
     def _surface(self):
         """The window in use as picture mode captures and works it."""
         from ..see import act as see_act
-        return see_act.WindowSurface(self.view.hwnd, self.view.pids, program=self.program["name"], idle=self.view.idle)
+        return see_act.WindowSurface(self.view.hwnd, self.view.pids, program=self.program["name"], idle=self.view.idle,
+                                     cues=self.cues)
 
     def sent_picture(self) -> str:
         """The picture a card about pictures shows: taken as the first one to the model service will be, by the same

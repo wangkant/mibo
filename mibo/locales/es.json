@@ -571,6 +571,7 @@
     "queue": "Poner en cola",
     "queued": "En cola",
     "queuedList": "Mensajes en cola",
+    "typeahead": "Mientras escribe, aparecen sugerencias en texto atenuado después del cursor. Pulse Tab para aceptar una o Esc para descartarla.",
     "queuedFiles": "Adjuntos: {n}",
     "sendNow": "Enviar ahora",
     "unqueue": "Quitar",

@@ -554,6 +554,7 @@
     "queue": "送信待ちに追加",
     "queued": "送信待ち",
     "queuedList": "送信待ちのメッセージ",
+    "typeahead": "入力中は、入力候補がカーソルの後ろに薄い文字で表示されます。Tab キーで確定し、Esc キーで閉じます。",
     "queuedFiles": "添付 {n} 件",
     "sendNow": "今すぐ送信",
     "unqueue": "削除",

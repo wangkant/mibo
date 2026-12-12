@@ -7,6 +7,10 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
+### Added
+
+- While you type in a chat, the rest of one of your earlier messages, or of a name or file name from that chat, shows faded after the cursor. Tab or Right Arrow accepts it and Esc dismisses it. Suggestions are matched on your computer without a model, never come from a temporary chat and never contain a secret.
+
 ## [0.5.0] - 2026-12-09
 
 ### Added

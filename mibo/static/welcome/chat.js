@@ -168,6 +168,12 @@ window.paChat = (() => {
     parts.tray.hidden = true;
     parts.input = el("textarea", "chat-input");
     parts.input.rows = 2;
+    // The likely rest of what is typed, from this computer alone (typeahead.js); attached before the box's own keys,
+    // so its Tab, Right Arrow and Esc come first.
+    const typeahead = window.paTypeahead.attach(parts.input, {
+      load: () => ctx.api(`chat/typeahead?chat=${encodeURIComponent(id)}`),
+      grow: () => grow(),
+    });
     const tools = el("div", "chat-tools");
     const attached = window.paAttach.create({ tray: parts.tray, form: parts.form, refused: parts.refused, input: parts.input,
       say, configured: () => Boolean(state?.configured), changed: () => syncSend() });
@@ -437,8 +443,9 @@ window.paChat = (() => {
       parts.send.disabled = !stopping && !question && (!state?.configured || !typed() || !attached.ready());
     }
     function grow() {
+      typeahead.sync();
       parts.input.style.height = "auto";
-      parts.input.style.height = `${Math.min(parts.input.scrollHeight, INPUT_MAX)}px`;
+      parts.input.style.height = `${Math.min(Math.max(parts.input.scrollHeight, typeahead.height()), INPUT_MAX)}px`;
       parts.input.classList.toggle("scrolls", parts.input.scrollHeight > INPUT_MAX);
       syncSend();
     }
@@ -786,6 +793,7 @@ window.paChat = (() => {
         jumping = false;
         syncSend();
         if (visible()) parts.input.focus();
+        typeahead.sent();
         if (!main) hooks.changed();
         poll();
         bar.refresh();
@@ -1070,6 +1078,7 @@ window.paChat = (() => {
         for (const [type, run] of Object.entries(listeners)) document.removeEventListener(type, run);
         plus.drop();
         bar.drop();
+        typeahead.drop();
         root.remove();
         for (const url of blobs.values()) url.then((value) => URL.revokeObjectURL(value)).catch(() => {});
         attached.drop();

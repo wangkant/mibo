@@ -571,6 +571,7 @@
     "queue": "Colocar na fila",
     "queued": "Na fila",
     "queuedList": "Mensagens na fila",
+    "typeahead": "Durante a digitação, sugestões aparecem em texto esmaecido após o cursor. Pressione Tab para aceitar uma ou Esc para descartá-la.",
     "queuedFiles": "Anexos: {n}",
     "sendNow": "Enviar agora",
     "unqueue": "Remover",

@@ -1,7 +1,8 @@
 """The character operating the page in the pane (web/operate.py drives it, through browser.Pane): DevTools calls and
 events of the page, the column beside the page that lists the run's steps (browse.js), and the watch on the
 person's own input in the pane, which pauses the run (Esc stops it). The run's own clicks go through DevTools, not
-Windows, so they never count as the person's."""
+Windows, so they never count as the person's. What its hand does on the page is marked over the pane for the person
+watching (cues): never in the page."""
 from __future__ import annotations
 
 import contextlib
@@ -10,6 +11,7 @@ import json
 import re
 import time
 from collections.abc import Callable
+from ctypes import wintypes
 from urllib.parse import urlsplit
 
 from . import browsed
@@ -154,6 +156,57 @@ class OperatedPane:
             return (state.get("result") or {}).get("value") in ("interactive", "complete")
         return False
 
+    def cue(self, tab: int, kind: str, *args) -> None:
+        """A mark of the character's hand over the page of tab `tab` (web/pageops.Page.cue: a click's point and
+        box, a field typed into, the page read), in the page's CSS px. Shown only while the run goes on in the tab
+        in front; from a thread other than the form's, and nothing waits for it."""
+        from .cues.layer import Layer
+        from .cues.plan import within
+        seen: list = []
+
+        def read() -> None:
+            view = self._view
+            shown = view is not None and view.Visible and self._tab.id == tab
+            if shown and self.op is not None and not self.op.get("held"):
+                # A CSS px of the page is the app page's scale times the page's own zoom in screen px.
+                seen.append((int(view.Handle.ToInt64()), self._scale, self._scale * float(view.ZoomFactor),
+                             view.Width, view.Height))
+                # Made on the form's thread: two marks handed over at once must not make two layers (two pointers).
+                if self._cues is None:
+                    self._cues = Layer(self._cue_origin, self._cue_on_page)
+        self.ui(read)
+        if not seen:
+            return
+        self._cue_view, scale, k, wide, high = seen[0]
+        if kind == "click":
+            x, y, box = args
+            self._cues.click(x * k, y * k, box and within(tuple(v * k for v in box), (0, 0, wide, high)), scale)
+        elif kind == "typing":
+            box = within(tuple(v * k for v in args[0]), (0, 0, wide, high))
+            if box is not None:
+                self._cues.typing(box, scale)
+        elif kind == "reading":
+            self._cues.reading((0, 0, wide, high), scale)
+
+    def _cue_origin(self) -> tuple[int, int] | None:
+        """Where the page's top left is on the screen now, on the layer's thread; None while it is not shown."""
+        user32, box = ctypes.windll.user32, wintypes.RECT()
+        if not user32.IsWindowVisible(wintypes.HWND(self._cue_view)):
+            return None
+        user32.GetWindowRect(wintypes.HWND(self._cue_view), ctypes.byref(box))
+        return box.left, box.top
+
+    def _cue_on_page(self, hwnd: int) -> bool:
+        """Whether the window at a point is the page's: not the chat or a card laid over it, nor another program.
+        The view itself counts too: where Chromium's own child windows let a hit test through, it finds the view."""
+        return hwnd == self._cue_view or bool(
+            ctypes.windll.user32.IsChild(wintypes.HWND(self._cue_view), wintypes.HWND(hwnd)))
+
+    def _uncue(self) -> None:
+        """The run ended, or the page is the person's: nothing of the hand stays on it."""
+        if self._cues is not None:
+            self._cues.clear()
+
     def operate(self, task: str, go_on: bool = False) -> None:
         """A run begins: the column beside the page shows it, and the person's moves in the pane pause it. Going
         on from a run that left the page to the person, the column keeps what was asked and the steps so far."""
@@ -230,6 +283,7 @@ class OperatedPane:
         op = self.op
         if op is None:
             return
+        self._uncue()
         self.ui(self._unwatch_input)
         waiting = status == "waiting" and op["card"] is not None
         for step in op["steps"]:
@@ -262,6 +316,7 @@ class OperatedPane:
         """The bar's “Stop” (or Esc) and “Take over”: the run stops at its next step."""
         if self.op is not None:
             self.op["held"] = "stopped" if stop else "paused"
+            self._uncue()
             self._tell_op()
 
     def _watch_input(self) -> None:
@@ -308,4 +363,5 @@ class OperatedPane:
         if self.op.get("wait") and VK_ESCAPE not in down:
             return
         self.op["held"] = "stopped" if VK_ESCAPE in down else "paused"
+        self._uncue()
         self._tell_op()

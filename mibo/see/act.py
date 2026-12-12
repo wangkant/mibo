@@ -169,6 +169,7 @@ class PaneSurface:
 
     async def click(self, x: float, y: float, count: int = 1, right: bool = False) -> None:
         button = "right" if right else "left"
+        self.page.cue("click", x, y, None)
         await self._mouse("mouseMoved", x, y)
         for n in range(1, count + 1):
             await self._mouse("mousePressed", x, y, button=button, clickCount=n, buttons=2 if right else 1)
@@ -213,9 +214,11 @@ class WindowSurface:
     kind = "window"
 
     def __init__(self, hwnd: int, pids: set[int], own: set[int] | None = None, program: str = "",
-                 idle: Callable[[], None] = lambda: None):
+                 idle: Callable[[], None] = lambda: None, cues=None):
         from ..desk import grants, win32
         self.hwnd = hwnd
+        # Where a click is marked on the screen for the person watching (cues.layer.Layer), when anywhere.
+        self.cues = cues
         # Waits until the person's keyboard and mouse are still, as the structure layer does before real input
         # (desk/view.View.idle); raises its Refused when they kept on, and the strip asks them.
         self.idle = idle
@@ -364,6 +367,8 @@ class WindowSurface:
 
     async def click(self, x: float, y: float, count: int = 1, right: bool = False) -> None:
         from ..desk import win32
+        if self.cues is not None:
+            self.cues.click(x, y, None, win32.scale_of(self.hwnd))
         await asyncio.to_thread(self._run, lambda: win32.click_at(round(x), round(y), double=count == 2, right=right))
 
     async def drag(self, x0: float, y0: float, x1: float, y1: float) -> None:

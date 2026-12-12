@@ -219,6 +219,7 @@ class Steps:
         list ("all")."""
         said = self._said(action)
         self.tell(said)
+        self.page.cue("reading")
         how = action.get("more")
         if how == "all":
             text, goes_on = await self.page.whole(), False

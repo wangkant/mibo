@@ -60,6 +60,8 @@
       "tests/floors/secrets/test_the_secret_words_only_grow.py::test_a_command_that_names_a_secret_by_a_word_held_before_is_still_refused",
       "tests/floors/secrets/test_tool_arguments.py::test_a_secret_said_after_its_word_is_caught_in_every_chat_language",
       "tests/floors/secrets/test_said_in_chat.py::test_a_secret_after_its_word_is_masked_in_every_chat_language",
+      "tests/floors/secrets/test_never_offered_while_typing.py::test_no_secret_said_in_a_chat_is_offered_while_typing",
+      "tests/floors/secrets/test_never_offered_while_typing.py::test_a_message_holding_a_secret_is_left_out_whole_before_any_mask",
       "tests/floors/asked/test_floor_reads_statements_money_and_pages.py::test_a_credential_said_in_any_chat_language_under_a_plain_field_is_a_secret"
     ],
     "asked": [

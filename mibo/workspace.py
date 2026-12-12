@@ -28,6 +28,7 @@ from . import (
     setupform,
     taste,
     turns,
+    typeahead,
     updates,
 )
 from . import setup_wizard as sw
@@ -329,6 +330,14 @@ class Workspace(ChatFinds):
                 # The site the turn works in in the app's browser, for the waiting row's box (browsechip.js).
                 view["browsing"] = {"turn": str(doing.get("turn") or ""), "host": str(doing["browser"])[:200]}
         return view
+
+    async def typeahead(self, chat: str = MAIN_CHAT) -> dict:
+        """What the box of chat `chat` offers as the rest of what is typed (typeahead.py); nothing in a “Temporary
+        chat”. Read in a thread: each message is checked for a secret."""
+        room = self._chat(chat)
+        if room.private:
+            return {"lines": [], "words": []}
+        return await asyncio.to_thread(typeahead.offered, typeahead.said(self._all_chats()), typeahead.shown(room))
 
     def reset_chat(self) -> None:
         given.kept(self._desktop).forget(self._main.conversation)

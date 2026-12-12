@@ -565,6 +565,7 @@
     "queue": "Queue",
     "queued": "Queued",
     "queuedList": "Queued messages",
+    "typeahead": "Suggestions appear as faded text after the cursor. Press Tab to accept one or Esc to dismiss it.",
     "queuedFiles": "Attachments: {n}",
     "sendNow": "Send now",
     "unqueue": "Remove",

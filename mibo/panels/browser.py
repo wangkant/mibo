@@ -260,6 +260,8 @@ class Operating:
                 hands.read = self.seen.setdefault(tab["id"], [])
                 self.places[tab["id"]] = hands
             hands.said = lambda: words
+            # What its hand does shows over the page while the tab is the one in front (never in the page itself).
+            hands.page.cues = (lambda kind, *at: pane.cue(tab["id"], kind, *at)) if tab.get("front") else None
             if tab.get("front") and not self.showing:
                 # In view: the column shows the steps, and the person's own moves in the pane pause them.
                 await asyncio.to_thread(pane.operate, what or words[:200])

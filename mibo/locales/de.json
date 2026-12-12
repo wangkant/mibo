@@ -565,6 +565,7 @@
     "queue": "Einreihen",
     "queued": "In Warteschlange",
     "queuedList": "Wartende Nachrichten",
+    "typeahead": "Während der Eingabe erscheinen Vorschläge in blasser Schrift hinter dem Cursor. Mit der Tabulatortaste übernehmen Sie einen Vorschlag, mit Esc blenden Sie ihn aus.",
     "queuedFiles": "Anhänge: {n}",
     "sendNow": "Jetzt senden",
     "unqueue": "Entfernen",

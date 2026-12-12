@@ -554,6 +554,7 @@
     "queue": "대기열에 추가",
     "queued": "대기 중",
     "queuedList": "대기 중인 메시지",
+    "typeahead": "입력하는 동안 커서 뒤에 제안이 흐린 글자로 표시됩니다. Tab 키를 누르면 적용되고 Esc 키를 누르면 닫힙니다.",
     "queuedFiles": "첨부 {n}개",
     "sendNow": "지금 보내기",
     "unqueue": "삭제",

@@ -107,11 +107,14 @@ class Acting:
         if p["covered"]:
             raise RuntimeError("Target covered by another element; nothing was clicked")
         x, y = await self._offset(session)
-        return {**p, "x": p["x"] + x, "y": p["y"] + y}
+        left, top, *size = p["box"]
+        return {**p, "x": p["x"] + x, "y": p["y"] + y, "box": [left + x, top + y, *size]}
 
-    async def _click_at(self, x: float, y: float, modifiers: int = 0, button: str = "left", count: int = 1) -> None:
+    async def _click_at(self, x: float, y: float, modifiers: int = 0, button: str = "left", count: int = 1,
+                        box: list | None = None) -> None:
         if not all(math.isfinite(v) for v in (x, y)):
             raise ValueError("Coordinates must be finite.")
+        self.cue("click", x, y, box)
         # A double click is two presses, the second counted as such (Playwright's clickCount).
         for n in range(1, count + 1):
             await self.cdp("Input.dispatchMouseEvent", type="mousePressed", x=x, y=y, button=button, clickCount=n,
@@ -193,7 +196,7 @@ class Acting:
                 p = await self._point(fresh)
             # Ctrl (2) adds an option to a list where several can be chosen, as a person does.
             await self._click_at(p["x"], p["y"], 2 if p["multi"] and not how else 0, "right" if how == "right" else "left",
-                                 2 if how == "double" else 1)
+                                 2 if how == "double" else 1, box=p["box"])
             return ""
         return await self._act(f"{how} click".strip(), ident, body)
 
@@ -298,7 +301,8 @@ class Acting:
         """The field clicked, its text selected (or the caret put at its end), then the text by insertText and its
         last character as a real key; Refused when the click moved the focus to another field."""
         p = await self._point(ident, True)
-        await self._click_at(p["x"], p["y"])
+        await self._click_at(p["x"], p["y"], box=p["box"])
+        self.cue("typing", p["box"])
         try:
             moved = bool(await self.on_node(ident, MOVED_JS))
         except Exception:

@@ -29,6 +29,8 @@ class Pane:
         self.placed: list[str] = []
         self.op = None
         self.column: list[tuple[str, str]] = []
+        # The marks of the hand the pane was asked to show over the page: (tab, kind, *what).
+        self.cues: list[tuple] = []
         self.private = False
         self.loop = asyncio.new_event_loop()
         self._ready = threading.Event()
@@ -148,6 +150,9 @@ class Pane:
 
     def op_said(self, text: str) -> None:
         pass
+
+    def cue(self, tab: int, kind: str, *args) -> None:
+        self.cues.append((tab, kind, *args))
 
     def op_card(self, card: dict, text: str) -> None:
         self.op["card"] = card
