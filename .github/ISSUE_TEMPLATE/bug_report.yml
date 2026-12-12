@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        For a wrong reply or action, use **Reply or action report**. Never paste keys, tokens or real conversations.
+        For a wrong reply or action, use **Reply or action report**. Never paste API keys, tokens or real conversations.
   - type: input
     id: version
     attributes:

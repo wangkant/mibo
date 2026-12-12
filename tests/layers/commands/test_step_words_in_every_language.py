@@ -128,25 +128,25 @@ def test_the_chinese_and_english_read_as_before(tmp_path, monkeypatch):
     assert [words.summary(Reading("x", str(tmp_path), [], []), lang, form) for lang in ("zh", "en")
             for form in ("ing", "ed", "card")] == ["正在运行一条命令", "已运行一条命令", "运行一条无法预先确定作用的命令",
                                                    "Running a command", "Ran a command",
-                                                   "Run a command whose effect cannot be told first"]
+                                                   "Run a command whose effect cannot be determined in advance"]
     one = Verdict("ask", [], deletes=[{"path": a, "files": 1, "folders": 0, "bytes": 5, "names": ["a.txt"]}])
     assert [words.card_lines(steps, one, lang) for lang in ("zh", "en")] == [
         [("delete", "将“a.txt”移到回收站（5 字节）")], [("delete", "Move “a.txt” to the Recycle Bin (5 bytes)")]]
     never = Verdict("refuse", [_act("elevate", "x"), _act("shutdown", "x")])
     assert [words.refused(never, lang) for lang in ("zh", "en")] == [
-        "此操作需要管理员权限，并且会关机、重启或注销，Mibo 从不执行。",
-        "This is never done: it needs administrator rights; it shuts down, restarts or signs out."]
+        "已阻止此操作：需要管理员权限，并且会关机、重启或注销。",
+        "Blocked: it needs administrator rights; it shuts down, restarts or signs out."]
     assert [words.file_doing("delete", {"paths": [a, b, a]}, lang, done=True) for lang in ("zh", "en")] == [
         "将 3 项移到回收站", "Moved 3 items to the Recycle Bin"]
     assert [words.move_said([{"from": a, "to": b}], False, lang) for lang in ("zh", "en")] == [
         "将“a.txt”重命名为“b.txt”", "Renamed “a.txt” to “b.txt”"]
     assert [words.folder_card(str(tmp_path / "Documents"), lang, False, True) for lang in ("zh", "en")] == [
         {"title": "允许 Mibo 读取“文档”中的文件？",
-         "lines": ["删除文件、付款和更改账号时仍将另行确认。可随时在 设置 › 隐私和安全性 中更改。",
-                   "此操作将同时把“操作方式”设为“自动审查”。"]},
-        {"title": "Let Mibo read the files in “Documents”?",
-         "lines": ["Deleting files, paying and changing an account are still confirmed separately. You can change "
-                   "this in Settings › Privacy & security.", "This also sets “How it works” to “Auto review”."]}]
+         "lines": ["删除文件、付款和更改账号时仍需另行确认。可随时在 设置 › 隐私和安全性 中更改。",
+                   "此操作将同时把“权限模式”设为“自动审查”。"]},
+        {"title": "Allow Mibo to read the files in “Documents”?",
+         "lines": ["Deleting files, paying and changing an account still require separate approval. You can change "
+                   "this in Settings › Privacy & security.", "This also sets “Permission mode” to “Auto-review”."]}]
 
 
 def test_a_size_and_a_count_take_the_language_s_units_and_forms():

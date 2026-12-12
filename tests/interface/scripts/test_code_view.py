@@ -160,7 +160,7 @@ def test_a_command_that_failed_or_was_stopped_says_so(app, model, browser):
     # no time, and its reason not said twice.
     item = page.page.locator(".act-step").nth(1)
     assert item.locator(".act-title > span").first.inner_text() == "Delete “old”"
-    assert item.locator(".act-status").inner_text() == "Cancelled"
+    assert item.locator(".act-status").inner_text() == "Canceled"
     assert declined.locator(".cv-end").count() == 0
     faint = page.page.evaluate("getComputedStyle(document.body).getPropertyValue('--pa-faint')")
     assert declined.locator(".cv-line").evaluate("(n, c) => { const s = document.createElement('i'); s.style.color = c;"

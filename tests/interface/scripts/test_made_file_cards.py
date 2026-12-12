@@ -120,7 +120,7 @@ def test_a_picture_shows_and_a_file_of_no_shown_kind_keeps_its_presses(app, turn
     panel = page.page.locator(".reply-panel")
     panel.locator(".made-note").wait_for()
     assert panel.locator(".made-note").inner_text() == (
-        "This kind of file cannot be shown here. Save a copy or open it in another program.")
+        "Preview is not available for this file type. Save a copy or open it in another program.")
     assert panel.locator(".reply-panel-name").inner_text() == "setup.exe" and panel.count() == 1
     assert cards.nth(1).get_attribute("aria-expanded") == "false"
     # A program is never opened from here; it can still be saved, shown and copied.
@@ -143,7 +143,7 @@ def test_on_a_narrow_chat_the_panel_lies_over_it_and_a_file_gone_says_so(app, tu
     page.page.locator(".made-card").first.click()
     panel = page.page.locator(".reply-panel")
     panel.locator(".made-note").wait_for()
-    assert panel.locator(".made-note").inner_text() == "文件已不在原处。"
+    assert panel.locator(".made-note").inner_text() == "文件已被移动或删除。"
     assert panel.locator(".reply-panel-actions").is_hidden()
     chat, side = page.page.locator(".chat-main").bounding_box(), panel.bounding_box()
     assert abs(side["x"] - chat["x"]) <= 1 and abs(side["width"] - chat["width"]) <= 1

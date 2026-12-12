@@ -379,8 +379,8 @@ class Memory:
             logger.warning("[Agent] person.json save failed: %s", e)
 
     def _tools_off(self) -> frozenset:
-        """The app tools not offered now (catalog.offered): past-chat search while “Refer to earlier chats” is off, and the
-        read of what is kept while “Use saved memories” is."""
+        """The app tools not offered now (catalog.offered): past-chat search while “Reference chat history” is off, and the
+        read of what is kept while “Reference saved memories” is."""
         return frozenset({name for name, on in ((pastchats.NAME, self.person_store.chats),
                                                 (memtool.NAME, self.person_store.on)) if not on})
 

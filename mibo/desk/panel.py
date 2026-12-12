@@ -70,8 +70,24 @@ def _has(key: str) -> bool:
 
 
 def in_all(key: str, **values) -> dict[str, str]:
-    """`key` in every language of the interface: the page shows its own, the model reads "en"."""
+    """`key` in every language of the interface, for the page to show its own."""
     return {code: i18n.t(key, code, **values) for code in i18n.CODES}
+
+
+# Why a program is never operated, as the model reads it (the catalog's desk.never is the person's), and a Never allow
+# rule's refusal.
+NEVER_EN = {
+    "terminals": "Terminals and shells: commands are not typed for you",
+    "system": "System and security settings, the registry, Task Manager, administrator prompts",
+    "passwords": "Password managers and dialogs that ask for a password",
+    "installers": "Installers, uninstallers and app stores",
+    "money": "Banking, payment, trading and wallet programs",
+    "agents": "Other AI agents, and this app's own permission screens",
+    "listed": "This program is on the never list",
+    "unread": ("What kind of program this is could not be determined, so it was not used. It is checked again the "
+        "next time it is asked for."),
+}
+RULE_NEVER_EN = "your rule never allows “{what}”"
 
 
 def never_named(program: str) -> str | None:
@@ -258,10 +274,9 @@ class Desk:
         for name in (program, *also):
             reason = never_named(name)
             if reason:
-                why = in_all(f"desk.never.{reason}")
-                self.grants.log({"do": "use", "program": name[:60], "status": "refused", "line": why["en"]})
-                return {"status": "refused", "line": f"[refused] {name[:60]} is never operated: {why['en']}",
-                        "why": why}
+                self.grants.log({"do": "use", "program": name[:60], "status": "refused", "line": NEVER_EN[reason]})
+                return {"status": "refused", "line": f"[refused] {name[:60]} is never operated: {NEVER_EN[reason]}",
+                        "why": in_all(f"desk.never.{reason}")}
         if self.hands is not None:
             await self.end("replaced", "")
         self.conversation, self.lang = conversation, lang
@@ -329,13 +344,14 @@ class Desk:
         reason = never_named(app.name) or (None if launcher else never_named(Path(app.target).name))
         word = "" if reason else self.grants.blocked_by({"name": app.name, "exe": app.target or ""})
 
-        def refused(why: dict) -> dict:
-            self.grants.log({"do": "use", "program": app.name, "exe": app.target, "status": "refused",
-                             "line": why["en"]})
-            return {"status": "refused", "line": f"[refused] {app.name} is never operated: {why['en']}", "why": why}
-        if reason or word:
-            # The never list's reason, or a Never allow row of the person's (rules.py).
-            return refused(in_all(f"desk.never.{reason}") if reason else in_all("setup_rules.never", what=word))
+        def refused(why: dict, told: str) -> dict:
+            self.grants.log({"do": "use", "program": app.name, "exe": app.target, "status": "refused", "line": told})
+            return {"status": "refused", "line": f"[refused] {app.name} is never operated: {told}", "why": why}
+        if reason:
+            return refused(in_all(f"desk.never.{reason}"), NEVER_EN[reason])
+        if word:
+            # A Never allow row of the person's (rules.py).
+            return refused(in_all("setup_rules.never", what=word), i18n.filled(RULE_NEVER_EN, what=word))
         files, command, web = what_runs(app)
         if any(f.startswith(("\\\\", "//")) for f in files):
             # Another computer's share: what it holds is not this computer's to start.
@@ -375,7 +391,7 @@ class Desk:
             g.kind_of({"exe": app.target, "start": (app.name,)}, self.kinds))
         if g.never_now(key):
             # Its file's kind before it starts, so a program never operated is not opened only to be refused.
-            return refused(in_all(f"desk.never.{key}"))
+            return refused(in_all(f"desk.never.{key}"), NEVER_EN[key])
 
         def its(window) -> bool:
             return names.runs(app, window.exe) or names.beside(app, window.exe) or names.named(app, window)
@@ -448,8 +464,7 @@ class Desk:
             name = str(payload.get("program") or "")[:200]
             reason = never_named(name)
             found = self._window(name, str(payload.get("conversation") or "")) if not reason else {
-                "status": "refused", "line": f"[refused] {name[:60]} is never operated: "
-                                             f"{i18n.t(f'desk.never.{reason}', 'en')}"}
+                "status": "refused", "line": f"[refused] {name[:60]} is never operated: {NEVER_EN[reason]}"}
         if not found.get("hwnd"):
             return found
         hwnd = found["hwnd"]

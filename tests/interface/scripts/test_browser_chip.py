@@ -84,7 +84,7 @@ def test_a_card_shows_the_page_in_use_and_a_press_brings_it_up(app, model, brows
     picture = live.locator("img.browse-card-picture")
     picture.wait_for()
     assert picture.get_attribute("src").startswith("data:image/jpeg;base64,")
-    assert picture.get_attribute("alt") == "Picture of the page"
+    assert picture.get_attribute("alt") == "Page screenshot"
     # The page's own title and its site, as text.
     assert live.locator(".browse-card-title").inner_text() == "Tides today <b>"
     assert live.locator(".browse-card-host").inner_text() == "tides.example"
@@ -156,5 +156,5 @@ def test_the_card_speaks_the_pages_language(app, model, browser, pane):
     name = page.page.locator(".ai-name").last.inner_text()
     assert card.locator(".browse-card-said").inner_text() == f"{name}操作了浏览器"
     assert card.get_attribute("title") == "在浏览器中显示此网页"
-    card.locator("img[alt='网页画面']").wait_for()
+    card.locator("img[alt='网页截图']").wait_for()
     assert page.missing_words("zh") == [] and page.errors == [] and page.refused == []

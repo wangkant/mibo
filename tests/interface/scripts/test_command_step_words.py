@@ -40,15 +40,15 @@ TASK = {"tool": "desk", "out": "Typed “hi”", "status": "done"}
      "プログラムで作業しました"),
     # Kept by 0.4.x: "program: task", the window in front as the app wrote it then.
     ("zh", {**TASK, "what": "计算器：type hi"}, "已在计算器中完成操作"),
-    ("zh", {**TASK, "what": "当前窗口：type hi"}, "操作程序"),
+    ("zh", {**TASK, "what": "前台窗口：type hi"}, "操作程序"),
     ("de", {**TASK, "what": ": type hi"}, "In einem Programm gearbeitet"),
     # The first two parts as one sentence, a later part in lower case, more said by the language's own word.
     ("de", [{"tool": "search", "what": "Wetter"}, {**TASK, "what": "Rechner: x", "program": ["Rechner"], "task": "x"},
             {**COMMAND, "what": "", "status": "declined"}], "Im Web gesucht, in Rechner abgeschlossen…"),
     ("zh", [{"tool": "search", "what": "天气"}, {**TASK, "what": "计算器：x", "program": ["计算器"], "task": "x"},
             {**COMMAND, "what": "", "status": "declined"}], "已搜索网页，已在计算器中完成操作等"),
-    ("zh", {"tool": "helper", "what": "整理员", "out": "", "status": "done"}, "已交给子智能体“整理员”"),
-    ("en", {"tool": "helper", "what": "Sorter", "out": "", "status": "error"}, "Helper “Sorter” did not finish")])
+    ("zh", {"tool": "helper", "what": "整理员", "out": "", "status": "done"}, "已委派给子智能体“整理员”"),
+    ("en", {"tool": "helper", "what": "Sorter", "out": "", "status": "error"}, "Subagent “Sorter” did not finish")])
 def test_the_line_above_a_reply_says_a_step_in_the_page_language_alone(app, model, browser, lang, step, line):
     model.script(say("Done."))
     assert app.post("/api/chat", {"text": "Write hi into a.txt"}).status_code == 200
@@ -103,7 +103,7 @@ def test_a_running_command_with_no_words_in_the_page_language_is_said_by_the_pag
     ("de", {"tool": "desk", "what": "Rechner: 4 + 5"}, "Arbeitet in Rechner: 4 + 5"),
     ("fr", {"tool": "desk", "what": "Bloc-notes : taper"}, "Travaille dans Bloc-notes : taper"),
     ("ja", {"tool": "desk", "what": "メモ帳：入力"}, "メモ帳 で作業しています：入力"),
-    ("zh", {"tool": "desk", "what": "当前窗口：输入"}, "正在处理：输入")])
+    ("zh", {"tool": "desk", "what": "前台窗口：输入"}, "正在处理：输入")])
 def test_the_live_line_joins_head_and_detail_the_languages_way(app, browser, lang, step, line):
     page = _page(browser, app, lang)
     page.page.locator(".chat-empty .chat-input:visible").wait_for()

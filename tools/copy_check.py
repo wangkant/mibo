@@ -9,6 +9,11 @@ rewritten. What the character itself says (its persona, its prompts, its lines)
 and what the person says (suggested messages) is not interface text: in the
 catalog it sits under VOICE_KEYS, in a module it is marked with `copy: voice`
 in a comment on it or on the line above, and it is not read here.
+
+It also lists retired shorthand: the plain-word coinages the interface once used where the industry has an
+established term (guardrail levels, auto-review, approval statuses, untrusted external content, command sandbox,
+background browsing...). RETIRED_EN is read over the English catalog, RETIRED_ZH over the Chinese catalog and its
+module labels, and RETIRED_LOCALE over the other catalogs; EXEMPT names keys whose wording is right in its own sense.
 """
 from __future__ import annotations
 
@@ -47,9 +52,80 @@ CATALOG = ROOT / "locales" / "zh.json"
 VOICE_KEYS = ("activity.goOnSaid", "chat.ideas", "chat.ideasPlain", "onboard.saying", "onboard.sayingNoModel",
               "onboard.bye", "onboard.findsSaying", "onboard.findsLooking", "onboard.heard", "petbox.asks")
 NOT_PAGES = ("cli", "start", "tray", "petshot", "catalog")
+# Retired shorthand: coined plain words where an established term exists (auto-review, Awaiting approval, block list,
+# command sandbox, subagent, recommendation, background browsing, model provider, API key...).
+RETIRED_EN = (
+    # security
+    r"\blean set\b", r"\bfull set\b", r"\bin both sets\b", r"\bFull for every model\b", r"^By model$",
+    r"\b(list of )?strong models\b", r"\bsafety review model\b", r"\breview model\b(?<!auto-review model)",
+    r"\b(outside|only) material\b", r"\b(is|are) material\b",
+    r"\b[Tt]he review\b", r"\b[Tt]he reviewer\b", r"\bReview (asks you|turned it down|unavailable)\b",
+    r"\b[Pp]assed by (the )?review\b", r"\b[Tt]urned (it )?down\b",
+    r"\bso it asks( you| again)?\b", r"\basks you\b", r"\bNeeds you\b", r"\bNeeds your OK\b", r"\byour yes\b",
+    r"\bWaiting for you\b(?! to take over)", r"\bYou said no\b", r"\bsaid no\b", r"\bNobody answered\b",
+    r"\bNo answer came\b",
+    r"\bstanding (rule|limit)s?\b", r"\bSteps that need not ask\b", r"^Your words$", r"\byour own words\b",
+    r"\bnever list\b", r"\bWindows limits\b", r"\bstronger limits\b", r"\bplaces closed to commands\b",
+    r"\bweb mark\b", r"\b[Ss]afety check\b",
+    r"\bfor good\b", r"\bhand(s|ing)? over\b", r"\bprivate details\b", r"\bcostly\b",
+    r"\bsomething code could not sort\b", r"\bhides what it (really )?does\b",
+    r"\bcannot be (read|seen|told) first\b", r"\bcould not be read first\b", r"\breviewed in advance\b",
+    r"^How it works$", r"^How it acts in pages$",
+    # product
+    r"\b[Hh]elpers?\b", r"\bfinds\b|\b(?:a|new|recent|bring a) find\b",
+    r"\b[Ww]alks?\b|\b[Gg]o(?:es|ing)? out\b|\blooked into\b",
+    r"\bpictures?\b(?<!Pictures)", r"\bmodel service\b|\bthe service\b|\bservice(?:'s)? (?:address|key)\b",
+    r"\b(?:the|a|your|saved|model) key\b", r"\bbackup model\b", r"\bmodel for quick decisions\b",
+    r"\bthis computer\b|\bthe computer Mibo runs on\b", r"\bthis copy\b|\bold copy\b|\banother copy\b",
+    r"\bmarket\b", r"\bchosen connectors?\b", r"\bput away\b",
+    r"\bover to you\b|\bhanded to you\b|\bI'll take over\b", r"\bI'll\b|\bI'm\b|\bmy own\b|\bI go by\b",
+    r"\bThat did not work\b|\bTry once more\b|\bDid not work\b", r"(?:^|\. )Empty:", r"\b(?:un)?tick(?:ed)?\b",
+    r"\bright-click menu\b", r"\bby picture\b|\bby sight\b|\bby looking\b|\bworked by its picture\b",
+    r"\bthe pet\b|\bdesktop figure\b", r"\blicence(s)?\b|\bcancelled\b|\borganis|\bcatalogue\b",
+    r"\bremarks of its own\b|\bmemory work\b|\bspeaks up on its own\b", r"\b(?:call |the |Activity )record\b",
+    r"\bwhat the model can do\b", r"\bsystem setup\b|\bbasic setup\b", r"\blonger than (?:this|the) model can read\b",
+    r"\bMade\b|\bMake it\b|\bNot made\b", r"\bservice address\b|\baddress of a repository\b",
+    r"\bscratch folder\b", r"\bits maker marks\b|\btheir maker marks\b",
+)
+RETIRED_ZH = (
+    r"精简护栏", r"完整护栏", r"强模型名单", r"按模型决定", r"安全审查模型",
+    r"素材", r"仅作为资料", r"外部素材",
+    r"(?<![动])审查", r"审核判断",
+    r"免确认规则", r"限制规则", r"原话",
+    r"禁止清单", r"阻止名单", r"Windows 限制", r"增强限制", r"对命令关闭的位置", r"重新开放",
+    r"安全检查", r"关键操作", r"未能归类", r"无法撤销的本机更改", r"无法预先审查",
+    r"隐藏了?真实用途", r"隐藏或编码", r"代您", r"这台电脑|此电脑|电脑上",
+    r"无人响应", r"确认超时",
+    r"外出|带回|出门", r"看图操作|按画面|看图", r"模型服务(?!商)|服务地址", r"模型密钥",
+    r"无痕对话", r"信息区", r"留存|(?<![视作])为你", r"图片识别", r"系统设定|基本设定", r"右键菜单",
+    r"主动发言", r"快速判断模型", r"(?<!保存)副本", r"已忘记", r"临时区",
+)
+# The other catalogs: the literal metaphors their translations carried. Stale until each is translated.
+RETIRED_LOCALE = {
+    "zh-TW": r"外出|看圖|無痕對話|精簡護欄|完整護欄|強模型|這台電腦|此電腦|(?<![動])審查|帶回|原話|素材|禁止清單|安全檢查",
+    "de": r"Streifzüge|Helfer|Weglegen|Per Bild|schlank|Prüfmodell",
+    "es": r"Paseos|Ayudante|mediante imagen|conjunto reducido",
+    "fr": r"Balades|Ranger|par l'image|jeu allégé",
+    "pt-BR": r"Passeios|pela imagem|conjunto reduzido|modelos fortes",
+    "ru": r"Прогулки|Помощник|по изображению|сокращённый набор|сильных моделей",
+    "ja": r"外出|しまう|画像で操作|簡易セット|高性能モデル",
+    "ko": r"외출|넣어 두기|화면 이미지로|간소 세트|고성능 모델",
+}
+# Wording that is correct in its own sense.
+EXEMPT = {
+    "setup_skills.subs.code": "编码与审查 is code review",
+    "chat.emptyMain": "查找资料 means looking up information",
+    "setup_skills.viewOnly": "View only is the skill verdict",
+    "setup_programs.tiers.view": "View only is the per-program tier",
+}
+# Keys the character or the person says besides VOICE_KEYS (the app.now lines that name a feature are read).
+RETIRED_VOICE = ("schedulechat.askText", "app.now.")
+FEATURE_LINES = ("app.now.back", "app.now.out", "app.now.outSomewhere")
 CJK = re.compile(r"[一-鿿]")
 VOICE = "copy: voice"
 RULES = [re.compile(p) for p in SPOKEN]
+RETIRED = {"en": [re.compile(p) for p in RETIRED_EN], "zh": [re.compile(p) for p in RETIRED_ZH],
+           **{code: [re.compile(p)] for code, p in RETIRED_LOCALE.items()}}
 QUOTES = "\"'`"
 
 
@@ -113,11 +189,29 @@ def catalog(tree, key=""):
         yield key, tree
 
 
+def interface(key: str) -> bool:
+    """Whether a catalog key is interface text: not a voice line, not the command line's."""
+    return key.split(".")[0] not in NOT_PAGES and not key.startswith(VOICE_KEYS)
+
+
+def retired(code: str) -> list[tuple[str, list[str], str]]:
+    """(key, retired words, text) for each interface string of locales/<code>.json that holds retired shorthand."""
+    tree = json.loads((ROOT / "locales" / f"{code}.json").read_text(encoding="utf-8"))
+    out = []
+    for key, text in catalog(tree):
+        if not interface(key) or key in EXEMPT or (key.startswith(RETIRED_VOICE) and key not in FEATURE_LINES):
+            continue
+        found = [m.group(0) for rule in RETIRED[code] for m in [rule.search(text)] if m]
+        if found:
+            out.append((key, found, text))
+    return out
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     hits = 0
     for key, text in catalog(json.loads(CATALOG.read_text(encoding="utf-8"))):
-        if key.split(".")[0] in NOT_PAGES or key.startswith(VOICE_KEYS):
+        if not interface(key):
             continue
         found = [m.group(0) for rule in RULES for m in [rule.search(text)] if m]
         if found:
@@ -125,10 +219,14 @@ def main() -> int:
             print(f"locales/zh.json:{key}: [{' '.join(found)}] {' '.join(text.split())[:110]}")
     for f, rel in files():
         for number, literal in strings(f.read_text(encoding="utf-8", errors="replace")):
-            found = [m.group(0) for rule in RULES for m in [rule.search(literal)] if m]
+            found = [m.group(0) for rule in RULES + RETIRED["zh"] for m in [rule.search(literal)] if m]
             if found:
                 hits += 1
                 print(f"{rel}:{number}: [{' '.join(found)}] {' '.join(literal.split())[:110]}")
+    for code in RETIRED:
+        for key, found, text in retired(code):
+            hits += 1
+            print(f"locales/{code}.json:{key}: retired [{' '.join(found)}] {' '.join(text.split())[:110]}")
     print(f"\n{hits} strings to rewrite")
     return 1 if hits else 0
 

@@ -18,7 +18,7 @@
 <g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="13" height="11" rx="2"/><path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h10A1.5 1.5 0 0 1 21 5.5v8a1.5 1.5 0 0 1-1.5 1.5H16"/></g>
 <text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Other programs</text>
 <text x="336" y="53" font-size="13" text-anchor="end" fill="#9ca3af" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">Windows</text>
-<text x="24" y="98" font-size="19" fill="#4b5563">Operates other apps' windows</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Operates other programs' windows</text>
 <text x="24" y="126" font-size="19" fill="#4b5563">through UI Automation.</text>
 </g>
 <g transform="translate(40 412)">
@@ -35,7 +35,7 @@
 <g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></g>
 <text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Web</text>
 <text x="24" y="98" font-size="19" fill="#4b5563">Reads pages and searches the web,</text>
-<text x="24" y="126" font-size="19" fill="#4b5563">no key needed.</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">no API key needed.</text>
 </g>
 <text x="424" y="60" font-size="16" font-weight="600" fill="#6b7280" letter-spacing="1.4">RUNS ON ITS OWN</text>
 <g transform="translate(420 80)">
@@ -44,14 +44,14 @@
 <g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></g>
 <text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Scheduled tasks</text>
 <text x="24" y="98" font-size="19" fill="#4b5563">Reminders, tasks and checks that</text>
-<text x="24" y="126" font-size="19" fill="#4b5563">run on a rhythm.</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">run on a schedule.</text>
 </g>
 <g transform="translate(420 246)">
 <rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
 <rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
 <g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.9-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9.5" r="2.4"/><path d="M16.6 14.2c2.2.2 3.6 1.8 4 4.3"/></g>
 <text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Agents</text>
-<text x="24" y="98" font-size="19" fill="#4b5563">Named helpers with standing</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Custom agents with persistent</text>
 <text x="24" y="126" font-size="19" fill="#4b5563">instructions and their own chats.</text>
 </g>
 <g transform="translate(420 412)">
@@ -60,24 +60,24 @@
 <g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></g>
 <text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Skills and MCP</text>
 <text x="24" y="98" font-size="19" fill="#4b5563">SKILL.md skills and MCP servers</text>
-<text x="24" y="126" font-size="19" fill="#4b5563">from curated markets.</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">from curated marketplaces.</text>
 </g>
 <g transform="translate(420 578)">
 <rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
 <rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
 <g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></g>
 <text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Recommendations</text>
-<text x="24" y="98" font-size="19" fill="#4b5563">One find at a time from public</text>
-<text x="24" y="126" font-size="19" fill="#4b5563">sources, with its reason.</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">One recommendation at a time, with</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">the reason.</text>
 </g>
-<text x="804" y="60" font-size="16" font-weight="600" fill="#6b7280" letter-spacing="1.4">MADE FOR YOU</text>
+<text x="804" y="60" font-size="16" font-weight="600" fill="#6b7280" letter-spacing="1.4">PERSONAL</text>
 <g transform="translate(800 80)">
 <rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
 <rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
 <g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.6 14.4c.9 1.2 2 1.8 3.4 1.8s2.5-.6 3.4-1.8"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></g>
 <text x="82" y="54" font-size="23" font-weight="600" fill="#111827">A character</text>
-<text x="24" y="98" font-size="19" fill="#4b5563">A name and a look; on Windows,</text>
-<text x="24" y="126" font-size="19" fill="#4b5563">also a figure on your desktop.</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">A name and an avatar; on Windows,</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">also a desktop pet.</text>
 </g>
 <g transform="translate(800 246)">
 <rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
@@ -85,15 +85,15 @@
 <g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h10a1 1 0 0 1 1 1V20l-6-3.6L6 20V4.5a1 1 0 0 1 1-1z"/></g>
 <text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Memory</text>
 <text x="24" y="98" font-size="19" fill="#4b5563">Dated facts and plans about you,</text>
-<text x="24" y="126" font-size="19" fill="#4b5563">changed or forgotten on request.</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">changed or deleted on request.</text>
 </g>
 <g transform="translate(800 412)">
 <rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>
 <rect x="24" y="24" width="44" height="44" rx="12" fill="#f1f3f6"/>
 <g transform="translate(33 33) scale(1.08)" color="#374151" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></g>
 <text x="82" y="54" font-size="23" font-weight="600" fill="#111827">Your model</text>
-<text x="24" y="98" font-size="19" fill="#4b5563">Any OpenAI-compatible service, or</text>
-<text x="24" y="126" font-size="19" fill="#4b5563">Ollama and LM Studio.</text>
+<text x="24" y="98" font-size="19" fill="#4b5563">Any OpenAI-compatible provider,</text>
+<text x="24" y="126" font-size="19" fill="#4b5563">or Ollama and LM Studio.</text>
 </g>
 <g transform="translate(800 578)">
 <rect width="360" height="150" rx="16" fill="#fff" stroke="#e5e7eb" filter="url(#lift)"/>

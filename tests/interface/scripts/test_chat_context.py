@@ -80,7 +80,7 @@ def test_the_menus_gauge_is_the_last_requests_share_of_the_input_limit_with_its_
     tip = page.page.locator(".mb-ctx-tip")
     tip.wait_for()
     said = tip.inner_text()
-    assert all(name in said for name in ("System setup", "Tool descriptions", "Recent messages"))
+    assert all(name in said for name in ("System prompt", "Tool definitions", "Recent messages"))
     box = tip.bounding_box()
     menu = page.page.locator(".mb-menu").bounding_box()
     # Beside the menu, whole, not cut off by the menu's own scrolling.
@@ -98,7 +98,7 @@ def test_a_message_cut_when_it_came_in_is_marked_under_it(app, browser):
     box.press("Enter")
     page.page.get_by_text("I read the beginning and the end.").wait_for()
     mark = page.page.locator(".me .msg-cut")
-    assert mark.inner_text() == "This message was longer than the model can read, so its beginning and end were kept."
+    assert mark.inner_text() == "This message exceeded the model's context window, so only its beginning and end were kept."
     assert page.errors == [] and page.refused == []
 
 
@@ -112,6 +112,6 @@ def test_a_model_whose_window_cannot_hold_the_setup_is_named_under_the_message(a
     box.press("Enter")
     note = page.page.locator(".notice")
     note.wait_for()
-    assert "context window is too small to hold Mibo's basic setup" in note.inner_text()
+    assert "context window is too small for Mibo's system prompt" in note.inner_text()
     assert app.model.asked() == []
     assert page.errors == [] and page.refused == []

@@ -200,7 +200,7 @@ def test_deleting_for_good_is_asked_on_its_own_card_even_after_a_card_that_said_
     # The step's own line under the reply says what came of it, not that it went to the bin.
     row = next(step for step in kept.trace if step.get("tool") == "shell")
     assert "said no to deleting it for good" in row["out"] and row["what"] in (
-        "0 moved to the Recycle Bin, 0 deleted for good, 1 left", "0 项移到回收站，0 项永久删除，1 项未删除")
+        "0 moved to the Recycle Bin, 0 permanently deleted, 1 not deleted", "0 项移到回收站，0 项永久删除，1 项未删除")
     gone = turn("Delete notes.txt", delete, say("Deleted."))  # copy: voice
     assert len(gone.cards) == 2 and not (folder / "notes.txt").exists()
     assert "Deleted for good" in gone.result_of(gone.calls()[0]["id"])

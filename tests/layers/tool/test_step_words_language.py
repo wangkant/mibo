@@ -100,9 +100,9 @@ async def test_a_task_in_the_window_in_front_is_said_in_the_interface_language_a
     assert (rows, step["what"], step["out"]) == ([front], front, TYPED[ui])
     # No program named: the page says the window in front by its own words.
     assert (step["program"], step["task"]) == ([], "type hi")
-    assert step.get("told", step["what"]) == "the window in front: type hi"
-    assert "desk the window in front: type hi" in dm._done_so_far(lookups)
-    assert said.startswith("Task in the window in front: done")
+    assert step.get("told", step["what"]) == "the foreground window: type hi"
+    assert "desk the foreground window: type hi" in dm._done_so_far(lookups)
+    assert said.startswith("Task in the foreground window: done")
     # The app's questions and strip in the interface's language; the loop's words for the model in English.
     assert (calls[0]["remote"], calls[0]["lang"]) == (ui, "en")
 

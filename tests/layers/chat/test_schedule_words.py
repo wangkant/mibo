@@ -78,8 +78,8 @@ def test_a_question_left_unanswered_tells_the_model_the_continue_buttons_label_a
 
 @pytest.mark.parametrize(("settings", "line"), [
     ({"AGENT_LANG": "zh"}, "定时任务文件中的“喝水”、“读报”无法读取或间隔短于 30 分钟，已暂停，可在对话中修改。"),
-    ({"UI_LANG": "en"}, "In the scheduled tasks file, “喝水”, “读报” could not be read or came round more often than every "
-                        "30 minutes, so it is paused; it can be changed in the chat."),
+    ({"UI_LANG": "en"}, "In the scheduled tasks file, “喝水”, “读报” could not be read or runs more often than every "
+                        "30 minutes, so it is paused; you can change it in the chat."),
 ])
 def test_tasks_paused_at_start_are_named_each_in_the_interfaces_quotes_and_list(tmp_path, settings, line):
     edited = [{"id": ident, "kind": "task", "title": title, "request": "x", "active": True,

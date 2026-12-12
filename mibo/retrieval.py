@@ -178,7 +178,7 @@ class Retrieval:
         tool by itself, which will not call search_past_chats: what that search finds for the message's words
         (pastchats.py), as ChatGPT's reference chat history brings what is relevant to every message, the kept items
         it names listed under the reply as the tool's are. "" when it finds nothing, for any other model, in a “Temporary chat”,
-        and while “Refer to earlier chats” is off."""
+        and while “Reference chat history” is off."""
         from . import pastchats
         from .dm import chat_lookups
         if channels.private_chat(conv) or not self.person_store.chats or self._searches_itself():

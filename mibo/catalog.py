@@ -201,7 +201,7 @@ def definitions(without: frozenset = frozenset()) -> list:
     """Every app module's definitions in order but the tools named in `without`, a scheduled run keeping to what it
     may use (schedule_tool.py). A switch that is off, a skill installed or switched (their list is in the turn's
     context, skills/tool.py), a choice under "+" or the words of a message change none of it; the person's
-    “Refer to earlier chats” does (`without`)."""
+    “Reference chat history” does (`without`)."""
     tools = [t for module in MODULES[:-1] for t in module.definitions() if t["function"]["name"] not in without]
     return schedule_tool.offered(tools)
 

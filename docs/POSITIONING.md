@@ -12,9 +12,9 @@ One person who wants to hand off chores without handing their accounts and files
 
 ## What wins when goals conflict
 
-1. **Safe.** It causes no loss. A payment, an action that cannot be undone, and an action you did not ask for are asked about every time.
+1. **Safe.** It causes no loss. Payments, irreversible actions and actions you did not request require your approval every time.
 2. **Gets it done.** What you asked for is finished, and finished correctly.
-3. **Proactive.** It asks little, carries on by itself and reports when it is done.
+3. **Proactive.** It requests few approvals, carries on by itself and reports when it is done.
 4. **Has character.** The character, its voice, the sense of company.
 
 When two of these conflict, the later one gives way.
@@ -26,13 +26,13 @@ When two of these conflict, the later one gives way.
 | The agent | The product | Effort goes here first |
 | The character | The agent's face and voice | Its look and voice stay; nothing is added for company alone |
 | The browser | Where the agent works and you watch | Safety first; what you say in the browser is about the page in front |
-| Recommendations | An extra | Kept for you, never pushed; each comes with a reason that is about you; off on a new install |
-| The skill market | An extra | Small and good; skills that come as a package are listed as one |
+| Recommendations | An extra | Saved for you, never pushed; each comes with a reason that is about you; off on a new install |
+| The skills Marketplace | An extra | Small and good; skills that come as a package are listed as one |
 
 ## The three things it does best
 
-- Running errands on the web for you.
-- Sorting and working on the files and documents on this computer.
+- Completing tasks on the web for you.
+- Sorting and working on the files and documents on this device.
 - Watching something on a schedule and telling you when it changes.
 
 Benchmarks and tuning go to these three first. Everything else keeps working and gets no priority.

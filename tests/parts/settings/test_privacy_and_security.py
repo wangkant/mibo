@@ -171,8 +171,8 @@ def test_off_ends_a_program_task_under_way_and_stops_every_place(client, workspa
 # 4. Through the settings tool, raising the mode or turning pictures on asks in the chat unless the person's own
 # words of the turn name it; a no leaves the value; lowering never asks.
 @pytest.mark.parametrize(("item", "low", "high", "named"), [
-    ("privacy/mode", "read", "auto", "把操作方式改成自动审查"),  # copy: voice
-    pytest.param("privacy/pictures", "off", "on", "打开看图操作", marks=windows),  # copy: voice
+    ("privacy/mode", "read", "auto", "把权限模式改成自动审查"),  # copy: voice
+    pytest.param("privacy/pictures", "off", "on", "打开基于截图操作", marks=windows),  # copy: voice
 ])
 def test_the_settings_tool_asks_before_it_raises_the_mode_or_turns_pictures_on(
         client, workspace, asked, monkeypatch, item, low, high, named):
@@ -196,7 +196,7 @@ def test_the_mode_the_settings_tool_reads_and_a_no_leaves_it(client, workspace, 
 
 
 def test_words_that_name_the_setting_but_not_the_mode_it_is_raised_to_still_ask(client, workspace, asked, monkeypatch):
-    said = ["把操作方式改成仅查看"]  # copy: voice
+    said = ["把权限模式改成只读"]  # copy: voice
     monkeypatch.setattr(crossing, "widening_in", lambda workspace, change: crossing.widening(change, said, {}))
     _mode(client, "off")
     assert _settings(client, "privacy/mode", "auto")["status"] == "declined" and len(asked) == 1

@@ -150,7 +150,7 @@ def test_the_question_says_the_tasks_own_fields_in_the_apps_words(tmp_path, monk
     (question,) = made.ws.said
     tz = made.zone(life.clock())[1]
     assert question["text"] == (f"创建定时任务“每日文章”：每天 20:00 · 下次 {sd.when_text(task['next'], tz, 'zh')}。"
-                                f"每次运行：每天写一篇短文发到微博。运行时只读取，不直接发送或发布。是否创建？")
+                                f"每次运行：每天写一篇短文发到微博。每次运行均为只读，不会自行发送或发布任何内容。是否创建？")
     assert question["ask"]["tier"] == "plain" and question["ask"]["kind"] == "schedule"
     # A long request is cut in the sentence; a reminder says its line.
     made = board(tmp_path / "long")
@@ -184,11 +184,11 @@ def test_a_task_that_acts_each_run_is_asked_on_a_card_and_made_exactly_as_asked(
         asking(made.ws).yes_given(("c1", "t1"), risk)
     told = create(made, monkeypatch, said, {**POSTING, "scope": SCOPE}, pressed="yes")
     (question,) = made.ws.said
-    assert (question["ask"]["tier"], question["ask"]["act"], question["ask"]["decline"]) == ("card", "创建", "不执行")
+    assert (question["ask"]["tier"], question["ask"]["act"], question["ask"]["decline"]) == ("card", "创建", "取消")
     assert question["text"].startswith("此任务每次运行时将自动执行操作，不再询问。创建定时任务“每日文章”：")
     # The lean set's card names where the task acts (review M9).
     area = "在内置浏览器中 · " if guards.now() == guards.LEAN else ""
-    assert f"运行时直接执行：{area}微博 · 发布 · 早安，今天也要加油。是否创建？" in question["text"]
+    assert f"每次运行时自动执行：{area}微博 · 发布 · 早安，今天也要加油。是否创建？" in question["text"]
     task = kept(made)
     stored = {**SCOPE, "area": "browser"} if area else SCOPE
     assert task["active"] and task["scope"] == stored and task["request"] == POSTING["request"]
@@ -251,7 +251,7 @@ def test_in_the_app_an_attachment_or_a_skill_of_theirs_makes_the_task_wait_for_t
     said = [one.result_of(one.calls()[-1]["id"]) for one in done]
     assert [line.split(":")[0] for line in said] == ["(made", "(made", "(made", "(not made"]
     assert [[c["kind"] for c in one.cards] for one in done] == [["schedule"], ["schedule"], [], ["schedule"]]
-    assert done[0].questions[0]["text"].startswith("Make the scheduled task “每日文章”: Daily 20:00 · next ")
+    assert done[0].questions[0]["text"].startswith("Create the scheduled task “每日文章”: Daily 20:00 · next ")
     assert len(app.get("/api/schedule").json()["tasks"]) == 3
 
 

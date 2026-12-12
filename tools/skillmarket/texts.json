@@ -1012,7 +1012,7 @@
 "desc": "30f10c5fc1327eac",
 "title_zh": "审慎提醒",
 "about_zh": "给出重要建议或草稿后，提示用户自行核实关键之处。",
-"about_en": "After advice or a draft, prompts the person to check what matters before acting.",
+"about_en": "After advice or a draft, prompts the user to check what matters before acting.",
 "category": "writing"
 },
 "anthropics/discover-brand": {
@@ -4739,7 +4739,7 @@
 "desc": "ce97427a061f16ea",
 "title_zh": "文章配图",
 "about_zh": "分析文章结构并在需要处生成插图。",
-"about_en": "Finds where an article needs pictures and generates them.",
+"about_en": "Finds where an article needs images and generates them.",
 "category": "media"
 },
 "jimliu/baoyu-comic": {
@@ -8800,7 +8800,7 @@
 "desc": "4d74950b003c63f6",
 "title_zh": "Remotion 许可",
 "about_zh": "查询 Remotion 的许可条款与购买方式。",
-"about_en": "Finds Remotion licence terms and where to buy one.",
+"about_en": "Finds Remotion license terms and where to buy one.",
 "category": "media"
 },
 "remotion-dev/remotion-maps": {

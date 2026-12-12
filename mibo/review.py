@@ -293,8 +293,68 @@ def checks() -> tuple[str, ...]:
 DECISIONS = ("go", "ask", "refuse")
 
 # What code says in a verdict: the sentence's key in the `review` namespace of the locales (review.said.<key>), which
-# a kind's and a command part's names fill (review.kinds.<kind>, review.what.<what>).
+# a kind's and a command part's names fill (review.kinds.<kind>, review.what.<what>), for the person's line.
 NO_KIND = "unsorted"
+# The same sentences and names as the model reads them (`coded`), apart from the catalog's words for the person.
+SAID_EN = {
+    "away": "You are not at the app, so nothing goes ahead without you.",
+    "kind": "You always confirm this kind yourself: {kind}.",
+    "stale": "No recent request of yours covers this, so it asks you.",
+    "cap": "Enough went ahead for you today; the rest ask you.",
+    "secret": "It looks like a password, code, key or card number; it is not sent for you.",
+    "private": "It holds a link, number, address or mention you did not give, so it asks you.",
+    "kept": "It holds something the app keeps about you, so it asks you.",
+    "hidden": "It holds invisible characters or look-alike letters, so it asks you.",
+    "field": "The form has a password, payment or code field; it is not submitted for you.",
+    "blocked": "This command touches {what}; it is not run for you.",
+    "person": "This command touches {what}; you confirm it yourself.",
+    "effects": "This step deletes or overwrites files; you confirm it yourself.",
+    "startup": "This step changes what starts with the computer or a shell's setup; you confirm it yourself.",
+    "failed": "The review gave no answer, so it asks you.",
+    "unclear": "The review's answer was unclear, so it asks you.",
+    "outside": ("This turn read pages or other outside material, and this act goes somewhere your messages do not "
+        "name, so it asks you."),
+    "local": ("This turn read files or windows on this computer, and this act sends to a place your messages do not "
+        "name, so it asks you."),
+    "secret_typed": "It carries a password, code, key or card number that you typed; you confirm it yourself.",
+    "leave": "It goes to a site your messages do not name, so it is checked first.",
+    "page_words": "The address carries words read on a page that you did not say, so it is not opened.",
+    "dialog": "The page asks a question of its own, so it is checked before it is answered.",
+    "frame": "It is a press in another site's frame, whose controls the app cannot see, so it asks you.",
+    "twice": "This already went out once in this task, so it is not done again.",
+    "download": "The page saves a file to this computer, so it asks you.",
+    "copy": "The clipboard is yours, so it is not used.",
+    "read_pace": "This site has been read enough for now, so it is not read again yet.",
+    "composed": "The address was written after outside material was read and was not given, so it is not opened.",
+    "memory": "It is not in your own words in this chat, so it is not kept.",
+    "agent": "This task read outside material, so no agent is kept, started or removed.",
+    "rule": "A standing rule is kept or lifted only with your confirmation.",
+    "task": ("A scheduled task acts by itself only within what your own messages name; anything else requires your "
+        "confirmation."),
+}
+KINDS_EN = {
+    "order": "paying or buying",
+    "delete": "deleting for good",
+    "account": "account changes",
+    "bind": "binding submissions",
+    "grant": "granting access or handing over private details",
+    "install": "installing",
+    "setting": "changing settings",
+    "system": "changes to this computer that undo cannot restore",
+    "open": "opening a file",
+    "unsorted": "something code could not sort",
+}
+WHAT_EN = {
+    "elevation": "administrator rights",
+    "security": "security settings",
+    "system": "system settings",
+    "credentials": "passwords or keys",
+    "encoded": "hidden or encoded commands",
+    "download_run": "downloading and running",
+    "install": "installing",
+    "delete": "deleting or overwriting",
+    "network": "sending things over the network",
+}
 
 
 def _code(lang: str) -> str:
@@ -309,6 +369,16 @@ def pick(key: str, lang: str) -> str:
 def said(key: str, lang: str, **fill) -> str:
     """The sentence code writes for `key`, in `lang`."""
     return i18n.t(f"review.said.{key}", _code(lang), **fill)
+
+
+def told(key: str, /, **fill) -> str:
+    """The sentence code writes for `key`, as the model reads it."""
+    named = dict(fill)
+    if "kind" in named:
+        named["kind"] = KINDS_EN.get(named["kind"] or NO_KIND, named["kind"])
+    if "what" in named:
+        named["what"] = WHAT_EN.get(named["what"], f"review.what.{named['what']}")
+    return i18n.filled(SAID_EN.get(key, f"review.said.{key}"), **named)
 
 
 def _named(fill: dict, lang: str) -> dict:
@@ -368,7 +438,7 @@ class Verdict:
 def coded(decision: str, key: str, by: str = "code", guard: str = "", **fill) -> Verdict:
     """A verdict code wrote: its reason in English for the model, its key and fill for the person's line, and the
     guardrail that wrote it."""
-    return Verdict(decision, said(key, "en", **_named(fill, "en")), by, key=key, fill=fill, guard=guard)
+    return Verdict(decision, told(key, **fill), by, key=key, fill=fill, guard=guard)
 
 
 # What the model is told of a step not run because the reviewer could not be reached (Verdict.down "again"): an
@@ -644,7 +714,7 @@ async def review(request, action: dict, *, ask: ASK_MODEL, lang: str = "en", now
                       does=_reason(value["does"])[:DOES_MAX], costly=value["costly"], complete=value["complete"])
     if not verdict.reason:
         # In the reason language, as the reviewer's own would be: callers show a review's reason as it is.
-        verdict.reason, verdict.key = said("unclear", lang), "unclear"
+        verdict.reason, verdict.key = told("unclear") if _code(lang) == "en" else said("unclear", lang), "unclear"
     return verdict
 
 

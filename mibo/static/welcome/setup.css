@@ -201,6 +201,10 @@
   height: 30px;
   font-size: var(--pa-fs-sm);
 }
+/* Choices whose names are long in every language, such as the protection levels. */
+.setup-select-wide {
+  max-width: 360px;
+}
 
 /* ---- Icons drawn in strokes, sized by their box. */
 .setup-icon {

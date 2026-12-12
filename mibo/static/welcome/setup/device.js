@@ -1,5 +1,5 @@
 "use strict";
-// Settings › This computer: start at sign-in (/api/desk/shortcuts), where links open
+// Settings › General: start at sign-in (/api/desk/shortcuts), where links open
 // (GET/POST /api/browser {links: "app" | "system"}), closing the window keeps it running
 // (/api/runtime/background), the desk pet shown (/api/pet), hiding in full screen and games
 // (/api/quiet/settings), suggesting the next message after each reply (/api/suggest/settings), and backing up, restoring and resetting the home (/api/desk/data,

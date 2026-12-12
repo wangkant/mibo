@@ -73,7 +73,12 @@ def t(key: str, lang: str, **values) -> str:
         found = _pick("en", key, values.get("count"))
     if not isinstance(found, str):
         return key
-    return _SLOT.sub(lambda m: str(values[m[1]]) if m[1] in values else m[0], found)
+    return filled(found, **values)
+
+
+def filled(text: str, /, **values) -> str:
+    """`text` with its {slots} filled as `t` fills them; a slot with no value stays as it is."""
+    return _SLOT.sub(lambda m: str(values[m[1]]) if m[1] in values else m[0], text)
 
 
 def words(ns: str, lang: str) -> dict:

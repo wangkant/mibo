@@ -24,18 +24,18 @@ FIELD = SimpleNamespace(name="Message", role="textbox")
 
 @pytest.mark.parametrize(("action", "node", "status", "outside", "zh", "en"), [
     ({"do": "type", "text": "abc"}, FIELD, "ok", True, "在“Message”中输入 3 个字符（经你在对话中确认，仅执行一次）",
-     "Typed 3 characters into “Message” (confirmed by you in the chat; done once)"),
-    ({"do": "set", "text": "a\nb"}, FIELD, "ok", False, "在“Message”中写入 2 行", "Wrote 2 lines into “Message”"),
-    ({"do": "type", "text": "a"}, None, "ok", False, "在“光标位置”中输入 1 个字符", "Typed 1 character into “where the caret is”"),
+     "Typed 3 characters into “Message” (approved in the chat; run once)"),
+    ({"do": "set", "text": "a\nb"}, FIELD, "ok", False, "将“Message”设为 2 行", "Set “Message” to 2 lines"),
+    ({"do": "type", "text": "a"}, None, "ok", False, "在“光标位置”中输入 1 个字符", "Typed 1 character into “the cursor position”"),
     ({"do": "scroll", "direction": "up"}, None, "ok", False, "向上滚动", "Scrolled up"),
     ({"do": "select", "option": "Large"}, SimpleNamespace(name="Size", role="combobox"), "ok", False,
      "选中“Size”：Large", "Selected “Size”: Large"),
-    ({"do": "invoke"}, SimpleNamespace(name="OK", role="button"), "refused", False, "按下“OK”（不允许，未执行）",
-     "Pressed “OK” (not allowed; not done)"),
+    ({"do": "invoke"}, SimpleNamespace(name="OK", role="button"), "refused", False, "按下“OK”（已阻止，未执行）",
+     "Pressed “OK” (blocked; not done)"),
     ({"do": "key", "key": "Enter"}, None, "declined", False, "按 Enter（已拒绝，未执行）",
-     "Pressed Enter (you said no; not done)"),
+     "Pressed Enter (declined; not run)"),
     ({"do": "wait"}, None, "ok", False, "等待窗口响应", "Waited for the window"),
-    ({"do": "hover"}, None, "failed", False, "hover（未成功）", "hover (did not work)"),
+    ({"do": "hover"}, None, "failed", False, "hover（失败）", "hover (failed)"),
 ])
 def test_a_step_is_said_as_before_in_chinese_and_english(action, node, status, outside, zh, en):
     assert [panel.said(action, node, status, outside, code) for code in ("zh", "en")] == [zh, en]
@@ -53,7 +53,7 @@ def test_every_step_is_said_in_every_language_of_the_interface():
     assert [panel.said({"do": "type", "text": "x" * n}, FIELD, "ok", False, "ru") for n in (1, 3, 5, 21)] == [
         "Ввод в «Message»: 1 символ", "Ввод в «Message»: 3 символа", "Ввод в «Message»: 5 символов",
         "Ввод в «Message»: 21 символ"]
-    assert panel.said({"do": "set", "text": "a\n" * 20 + "b"}, FIELD, "ok", False, "ru") == "Запись в «Message»: 21 строка"
+    assert panel.said({"do": "set", "text": "a\n" * 20 + "b"}, FIELD, "ok", False, "ru") == "Установка значения «Message»: 21 строка"
 
 
 def test_the_characters_steps_do_not_say_its_gender():
@@ -95,8 +95,8 @@ def test_a_program_on_the_never_list_is_refused_with_its_reason_in_every_languag
 
 
 @pytest.mark.parametrize(("lang", "working", "paused"), [
-    ("zh", "Mibo · 记事本　正在操作此窗口，请暂勿使用　输入标题", "Mibo · 记事本　已暂停：你正在使用此窗口"),
-    ("en", "Mibo · 记事本\u2003Working in this window, please don't use it\u2003输入标题",
+    ("zh", "Mibo · 记事本　正在操作此窗口，请暂勿使用。　输入标题", "Mibo · 记事本　已暂停：你正在使用此窗口"),
+    ("en", "Mibo · 记事本\u2003Controlling this window. Do not use it.\u2003输入标题",
      "Mibo · 记事本\u2003Paused: you are using this window"),
 ])
 def test_the_strip_says_its_line_in_the_language_it_was_made_in(monkeypatch, lang, working, paused):

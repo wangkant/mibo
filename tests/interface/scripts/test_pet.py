@@ -145,7 +145,7 @@ def test_finds_kept_for_them_are_a_still_mark_and_no_card_and_a_press_brings_eac
         && document.getAnimations().every((motion) => motion.playState !== 'running')""")
     mark = page.page.locator("#kept")
     mark.wait_for()
-    assert mark.get_attribute("aria-label") == "为你留存 2 条"
+    assert mark.get_attribute("aria-label") == "已保存 2 条"
     # Nothing is brought: no card, and nothing asked of the feed.
     assert page.page.locator("#card").is_hidden()
     # The window takes the pointer on the mark.

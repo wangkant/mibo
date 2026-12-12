@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Quote only the lines needed, with names, addresses and other personal details removed. Never paste keys or tokens.
+        Quote only the lines needed, with names, addresses and other personal details removed. Never paste API keys or tokens.
   - type: dropdown
     id: area
     attributes:
@@ -14,7 +14,7 @@ body:
         - Conversation
         - Memory
         - Recommendations
-        - Walks
+        - Background browsing
         - Built-in browser
         - Other programs
         - Commands and files
@@ -47,7 +47,7 @@ body:
     id: model
     attributes:
       label: Model
-      description: The model service and model id.
+      description: The model provider and model ID.
       placeholder: DeepSeek, deepseek-flash
     validations:
       required: true

@@ -69,8 +69,8 @@ def test_what_a_model_reads_here_is_english():
     assert not CJK.search(json.dumps(schedule_tool.TOOLS, ensure_ascii=False))
 
 
-@pytest.mark.parametrize("lang, start", [("ja", "Miboは「W」で Enter を押そうとしています。"),
-                                         ("zh-HK", " Mibo 将在“W”中按 Enter。"), ("xx", "Mibo wants to press Enter in W.")])
+@pytest.mark.parametrize("lang, start", [("ja", "Mibo は「W」で Enter を押そうとしています。"),
+                                         ("zh-HK", " Mibo 将在“W”中按 Enter。"), ("xx", "Mibo is about to press Enter in W.")])
 def test_a_picture_mode_sentence_is_said_in_the_language_else_its_base_else_english(lang, start):
     assert see.say(see.KEY, lang, who=see.spaced(lang, "Mibo"), window="W", key="Enter").startswith(start)
 
@@ -86,7 +86,7 @@ def test_the_web_steps_and_why_one_failed_are_there_in_every_language():
 def test_the_page_judge_says_its_own_sentence_in_the_interface_language_and_names_it_to_the_model():
     url = "https://www.example.com/feed"
     assert pagejudge.from_code({"kind": "sign_in"}, url, "de").say == \
-        "www.example.com verlangt eine Anmeldung, um diese Seite anzuzeigen."
+        "www.example.com erfordert eine Anmeldung, um diese Seite anzuzeigen."
     assert pagejudge.from_code({}, url, "ja") == pagejudge.Verdict("readable", "", "code")
     asked = []
 
@@ -95,7 +95,7 @@ def test_the_page_judge_says_its_own_sentence_in_the_interface_language_and_name
         return '{"asks": "check"}'
     page = {"url": url, "title": "T", "text": "Prove you are human"}
     verdict = asyncio.run(pagejudge.judge(page, {}, ask, "pt-BR"))
-    assert (verdict.asks, verdict.say) == ("check", "www.example.com pede uma verificação antes da visita.")
+    assert (verdict.asks, verdict.say) == ("check", "www.example.com exige uma verificação humana antes do acesso.")
     assert f"in {LANGUAGE_NAMES['pt-BR']}," in asked[0] and "{lang}" not in asked[0]
 
 
@@ -121,9 +121,9 @@ class _Workspace:
 
 
 @pytest.mark.parametrize("ui, told", [
-    ("ko", "채팅에서 확인을 기다리는 중: 파일 삭제"),
-    ("ja", "チャットでの確認を待っています：delete a file"),
-    ("en", "Waiting for your yes in the chat: delete a file")])
+    ("ko", "채팅에서 승인 대기 중: 파일 삭제"),
+    ("ja", "チャットで承認待ち：delete a file"),
+    ("en", "Awaiting approval in the chat: delete a file")])
 def test_the_notification_of_a_question_is_in_the_interface_language_with_its_words_else_english(ui, told):
     window = _Window()
     card = cardwait.Card(_Workspace(ui), window=lambda: window)

@@ -2926,7 +2926,7 @@
    },
    "about": {
     "zh": "给出重要建议或草稿后，提示用户自行核实关键之处。",
-    "en": "After advice or a draft, prompts the person to check what matters before acting."
+    "en": "After advice or a draft, prompts the user to check what matters before acting."
    },
    "publisher": "Anthropic",
    "source": {

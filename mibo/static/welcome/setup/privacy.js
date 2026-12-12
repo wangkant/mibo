@@ -90,7 +90,7 @@
     // lets the person keep the full set for every model. Back to "by model" is taken from the app's own page only
     // (/api/guardset).
     function buildGuards() {
-      const select = el("select", "setup-input setup-select setup-input-sm");
+      const select = el("select", "setup-input setup-select setup-input-sm setup-select-wide");
       select.setAttribute("aria-label", g.name);
       select.append(new Option(g.by_model, "model"), new Option(g.full_always, "full"));
       select.disabled = true;

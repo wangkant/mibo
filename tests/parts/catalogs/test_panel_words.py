@@ -86,13 +86,13 @@ def test_a_lookups_report_says_what_it_read_and_why_places_were_not_read_in_the_
     brought = {"w": "银杏", "read": 3, "kept": 2, "missed": []}
     missed = {"w": "银杏", "read": 1, "kept": 0, "missed": [
         [WEB, "none"], ["a.com", "sign_in"], ["b.com", "sign_in"], ["c.com", "unread"], ["d.com", ""]]}
-    assert compose.report(brought, "zh") == "已查看“银杏”：阅读 3 个网页，带回 2 条内容。"
-    assert compose.report(missed, "zh") == ("已查看“银杏”：阅读 1 个网页，未找到值得带回的内容（网页搜索无相关结果；"
+    assert compose.report(brought, "zh") == "已浏览“银杏”：阅读 3 个网页，找到 2 条内容。"
+    assert compose.report(missed, "zh") == ("已浏览“银杏”：阅读 1 个网页，未找到相关内容（网页搜索无相关结果；"
                                             "a.com、b.com需要登录；c.com、d.com无法打开）。可更换关键词后重试。")
     assert compose.report(missed, "en") == (
-        "Looked into “银杏”: read 1 page, nothing worth bringing back (the web search had nothing on it; a.com, b.com "
-        "asks to sign in; c.com, d.com could not be opened). Try other words.")
-    assert compose.report({**brought, "kept": 1}, "ru").endswith("прочитаны 3 страницы, принесена 1 рекомендация.")
+        "Browsed “银杏”: read 1 page, no relevant content found (the web search returned no relevant results; a.com, "
+        "b.com asks to sign in; c.com, d.com could not be opened). Try other keywords.")
+    assert compose.report({**brought, "kept": 1}, "ru").endswith("прочитаны 3 страницы, найден 1 материал.")
     for code in CODES:
         said = compose.report(missed, code) + compose.report({**missed, "read": 0}, code) + compose.report(brought, code)
         assert "panels." not in said and "{" not in said, code
@@ -123,14 +123,14 @@ def test_the_question_to_turn_an_ability_on_is_in_every_language_and_its_chinese
     assert set(card) == {"type", "feature", *CODES}
     assert card["zh"]["title"] == "开启“其他程序”？" and card["en"]["title"] == "Turn on Other programs?"
     assert card["zh"]["lines"] == ["开启后，仅当你在对话中提出要求时，Mibo才会查看或操作本机上的其他程序。发送、发布等操作经自动审查"
-                                   "核对你的原话后执行；删除、付款和更改账号每次均需你确认，可随时按 Esc 停止。密码管理器、终端、"
+                                   "对照你的消息核对后执行；删除、付款和更改账号每次均需你确认，可随时按 Esc 停止。密码管理器、终端、"
                                    "系统设置和付款程序始终不会被操作。"]
     assert all("Mibo" in card[code]["lines"][0] and card[code]["title"].endswith(("?", "？")) for code in CODES)
 
 
 @pytest.mark.parametrize(("ui", "status", "what", "told"), [
     ("de", "on", "„Andere Programme“ eingeschaltet", "Turned on Other programs"),
-    ("zh", "declined", "未开启“其他程序”", "Other programs left off"),
+    ("zh", "declined", "未开启“其他程序”", "Other programs not turned on"),
     ("en", "on", "Turned on Other programs", None),
 ])
 def test_turning_on_shows_its_step_in_the_interfaces_language_and_tells_the_model_in_english(

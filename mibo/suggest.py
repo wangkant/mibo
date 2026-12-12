@@ -5,7 +5,7 @@ One short call to the judge model reads what the person and the character said i
 tool's result, page, file, find or other outside material, so nothing from outside can plant a suggestion. The model
 marks a message that would agree to an act or ask for a costly one, and such a message is never shown; none is guessed
 while a question waits on the person (workspace.suggest), none holding a secret is shown, and nothing of it is kept.
-The switch is <runtime>/suggest.json, on unless the person turned it off (Settings › This computer)."""
+The switch is <runtime>/suggest.json, on unless the person turned it off (Settings › General)."""
 from __future__ import annotations
 
 import asyncio

@@ -39,8 +39,8 @@ def test_a_forget_marks_the_words_on_the_page_and_keeps_the_rest(workspace, monk
     gone = asyncio.run(workspace.chat("Mira, forget Denver"))
     texts = [m["text"] for m in workspace.history()["messages"]]
     # Only the sentences holding the words become the mark; the command and its answer stay.
-    assert texts == ["(forgotten) The weather is fine", "nice city", "Mira, what do you remember",
-                     "Here's what I remember:", "(forgotten)", "Mira, forget Paris",
+    assert texts == ["(deleted from memory) The weather is fine", "nice city", "Mira, what do you remember",
+                     "Here's what I remember:", "(deleted from memory)", "Mira, forget Paris",
                      "nothing matching to forget", "Mira, forget Denver", "forgotten: your sister lives in Denver"]
     assert gone["forgotLines"] == 2 and gone["messages"] == workspace.history()["messages"]
     kept = "".join(body for (body,) in workspace.db.read("SELECT body FROM page_messages"))

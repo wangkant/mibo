@@ -317,16 +317,16 @@ def test_forgetting_a_site_keeps_the_persons_off_and_a_walls_stop(client, worksp
 
 
 def test_a_page_is_found_by_the_name_settings_shows_for_it_and_a_sentence_alone_is_a_rule_to_add():
-    assert [appmap.page_of(name) for name in ("记忆", "Going out", "memory", "walks/walks-on", "no such")] == [
+    assert [appmap.page_of(name) for name in ("记忆", "Background browsing", "memory", "walks/walks-on", "no such")] == [
         "memory", "walks", "memory", "walks/walks-on", "no such"]
     assert appmap._rule("Tidy the downloads folder without asking") == appmap._rule(
         "add Tidy the downloads folder without asking") == {"add": "Tidy the downloads folder without asking"}
-    assert "going out" in appmap.TOOL["function"]["description"]
+    assert "background browsing" in appmap.TOOL["function"]["description"]
 
 
 def test_the_model_reads_that_an_area_with_no_page_is_set_in_the_chat_and_never_a_place_to_send_them():
     # A stand-in that read only "no page" told the person memory had no switch; one that read a place sent them to it.
-    assert "Not in Settings, with no page to send them to: recommendations, going out, memory; you list and change "            "their switches with this tool" in appmap.TOOL["function"]["description"]
+    assert "Not in Settings, with no page to send them to: recommendations, background browsing, memory; you list and change "            "their switches with this tool" in appmap.TOOL["function"]["description"]
     assert appmap._found({"id": "memory/memory-on", "where": "记忆 › 使用已保存的记忆"}) == (
         "no page, set by you in the chat: 记忆 › 使用已保存的记忆")
     assert appmap._found({"id": "device/pet-shown", "where": "设置 › 本机 › 显示桌宠"}) == "设置 › 本机 › 显示桌宠"

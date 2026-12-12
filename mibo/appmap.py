@@ -333,9 +333,9 @@ ITEMS = (
          "Which character it is: its name, picture and persona; choosing another changes the whole character",
          field("/api/state", "name")),
     Item("model", "service", "setup.names.model",
-         "The model service, the model and its key; every reply, page text, window picture and file text it reads "
-         "goes there. Only they choose it", _model),
-    Item("model", "more", "setup_model.more", "A backup model, the model for short calls, time limits"),
+         "The model provider, the model and its API key; every reply, page text, window screenshot and file text it "
+         "reads goes there. Only they choose it", _model),
+    Item("model", "more", "setup_model.more", "A fallback model, the lightweight model for short calls, time limits"),
     Item("connect", "sites", "setup.names.connect",
          "Sites they signed in to in the app's own browser, which you read and act on with their sign-in; they "
          "sign in themselves, and set a site's own choices there"),
@@ -350,7 +350,7 @@ ITEMS = (
          _switch, _turned_on),
     Item("connect", "sites-background", "sites.choices.background.name",
          "Every signed-in content platform the app knows (video, social, communities) without its own choice, mail "
-         "aside: browsing it with their account now and then for finds; other sites only by their own choice",
+         "aside: browsing it with their account now and then for recommendations; other sites only by their own choice",
          field("/api/signins", "general", "background"),
          "/api/signins/general", lambda v, now: {"name": "background", "on": v}, _switch, _turned_on,
          warn="setup_privacy.feedWarn", always=True),
@@ -363,8 +363,8 @@ ITEMS = (
          _ui_lang, "/api/look/ui", lambda v, now: {"lang": v}, _one_of("zh", "zh-TW", "en", "ja", "ko", "es", "fr",
                                                                      "de", "pt-BR", "ru")),
     Item("recs", "recs-kept", "appmap.items.recsKept",
-         "Keeping finds that relate to them, each with a reason about them, for when they look; nothing is pushed; "
-         "off on a new install", field("/api/foryou", "on"), "/api/foryou", lambda v, now: {"on": v}, _switch,
+         "Saving recommendations that relate to them, each with a reason about them, for when they look; nothing is "
+         "pushed; off on a new install", field("/api/foryou", "on"), "/api/foryou", lambda v, now: {"on": v}, _switch,
          _turned_on),
     Item("recs", "platforms", "appmap.items.platforms",
          "The platforms they use, as keys (douyin.com, bilibili.com) or none; the list given replaces it. One read "
@@ -373,12 +373,12 @@ ITEMS = (
          lambda v, now: {"topics": now["topics"], "platforms": v}, _platforms, _signin_added, merged=True,
          named=_signin_names, warn="setup_privacy.feedWarn"),
     Item("recs", "readable", "appmap.items.readable",
-         "The languages they read, which finds and sources come in; yours to set when their words show one they read "
-         "or cannot", field("/api/situation", "factors", "readable", "value"), "/api/situation",
+         "The languages they read, which recommendations and sources come in; yours to set when their words show one "
+         "they read or cannot", field("/api/situation", "factors", "readable", "value"), "/api/situation",
          lambda v, now: {"name": "readable", "value": v}, _codes),
-    Item("walks", "walks-on", "appmap.items.walksOn", "Going out on its own to public sites, as a visitor",
+    Item("walks", "walks-on", "appmap.items.walksOn", "Background browsing: visiting public sites on its own, as a visitor",
          field("/api/walks", "on"), "/api/walks", lambda v, now: {"on": v}, _switch, _turned_on),
-    Item("walks", "walks-count", "appmap.items.walksCount", "Walks a day, 0 to 6",
+    Item("walks", "walks-count", "appmap.items.walksCount", "Background browsing sessions per day, 0 to 6",
          field("/api/walks", "walks"), "/api/walks", lambda v, now: {"walks": v}, _count(0, 6), _from_none),
     Item("memory", "memory-on", "appmap.items.memoryOn", "Memory of them used and kept",
          field("/api/person", "settings", "on"), "/api/person/settings", lambda v, now: {"on": v}, _switch,
@@ -390,16 +390,18 @@ ITEMS = (
          field("/api/person", "settings", "health"), "/api/person/settings", lambda v, now: {"health": v}, _switch,
          _turned_on, always=True),
     Item("privacy", "mode", "setup_privacy.modeName",
-         "How much it does by itself when it acts in the app's browser, other programs, and commands and files: off, "
-         "read (look only) or auto (automatic review)",
+         "Permission mode: how much it does by itself when it acts in the app's browser, other programs, and commands "
+         "and files: off (Off), read (Read-only: look only) or auto (Auto-review)",
          field("/api/shell", "mode"), "/api/shell", lambda v, now: {"mode": v}, _one_of(*acting.MODES), _raises,
          "setup_privacy.modes", named=_mode_names),
     Item("privacy", "guards", "guards.name",
-         "Which guardrails hold: lean (fewer, with strong models) or full; by the models in use, or the full set "
-         "always; only the person changes it",
+         "Which guardrails hold: lean (fewer, with strong models) or full, shown to the user as Standard protection / "
+         "Strict protection; by the models in use or the full set always, the choices “Automatic (based on model "
+         "capability)” and “Strict protection for all models”; only the person changes it",
          field("/api/guardset", "set")),
     Item("privacy", "pictures", "setup_programs.pictures",
-         "Pictures of a window only a picture can work, sent to the model service with no question",
+         "Screenshot-based control: screenshots of a window only a screenshot can work, sent to the model provider "
+         "with no question",
          field("/api/programs", "pictures", "on"), "/api/programs", lambda v, now: {"pictures": v}, _switch,
          _turned_on),
     Item("privacy", "rules", "setup_rules.fold",
@@ -407,8 +409,8 @@ ITEMS = (
          "Never allow, with their own sentences (privacy/standing); only they set them, in Settings or by a "
          "question's answer"),
     Item("privacy", "standing", "setup_privacy.allowFold",
-         "Standing rules: their own sentences for steps that need not ask them from now on, which the automatic "
-         "review reads as their words (the costly steps still ask), or limits, for steps that must ask or not "
+         "Natural-language rules: their own sentences for steps that need not ask them from now on, which "
+         "auto-review reads as their words (the costly steps still ask), or limits, for steps that must ask or not "
          "happen; add one as add, or limit, and their sentence exactly as they typed it in this message, remove one "
          "as remove and its number",
          # A limit can only make steps ask (review.LIMITS), so keeping one widens nothing and asks nothing; lifting
@@ -421,8 +423,8 @@ ITEMS = (
     Item("privacy", "never", "setup_privacy.neverFold",
          "Commands never run and programs never operated, whatever a permission rule says"),
     Item("privacy", "limits", "setup_shell.limitsTitle",
-         "Windows' limits on every command: standard, strong (set up as administrator) or off; only the person "
-         "changes them"),
+         "The command sandbox, Windows' limits on every command: standard (Standard), strong (Enhanced, set up as "
+         "administrator) or off (Off); only the person changes them"),
     Item("privacy", "record", "setup_privacy.recordFold", "Every command run and what was done in which program"),
     Item("privacy", "remarks", "setup_privacy.remarksTitle",
          "Reading the program and window title in front, for a line now and then",
@@ -442,11 +444,11 @@ ITEMS = (
          _feeds, "/api/browser/sites", lambda v, now: {"site": v["site"], "feed": v["on"]}, _feed, _feed_on,
          named=lambda v, was: [v["site"]], warn="setup_privacy.feedWarn"),
     Item("privacy", "search-key", "setup_privacy.searchTitle",
-         "The web search service and its key, which they bring themselves", _search),
+         "The web search provider and its API key, which they bring themselves", _search),
     Item("abilities", "skills", "setup.names.skills", "Skills: guidance for kinds of task, installed or switched"),
     Item("abilities", "tools", "setup.names.tools",
          "Connectors (MCP servers): their programs and services, added, signed in, switched"),
-    Item("device", "start", "setup_device.startTitle", "Starting at sign-in to this computer",
+    Item("device", "start", "setup_device.startTitle", "Starting at sign-in to this device",
          _login, "/api/desk/shortcut", lambda v, now: {"which": "login", "on": v}, _switch),
     Item("device", "links", "setup_device.linksTitle", "Links open in the app's browser (app) or the system's (system)",
          field("/api/browser", "links"), "/api/browser", lambda v, now: {"links": v}, _one_of("app", "system")),
@@ -465,13 +467,13 @@ ITEMS = (
     # Read only: the update itself is a press on the page, never a change made from the chat.
     Item("about", "updates", "setup_about.updateTitle", "Whether a newer version is out, and updating to it",
          field("/api/runtime", "version")),
-    Item("about", "licences", "setup_about.licences", "The licences"),
+    Item("about", "licences", "setup_about.licences", "The licenses"),
 )
 BY_ID = {item.id: item for item in ITEMS}
 
 
 def where(item: Item, lang: str) -> str:
-    """The item as the person finds it: “Settings” › This computer › Show the desktop pet; an own area's without “Settings”."""
+    """The item as the person finds it: “Settings” › General › Show the desktop pet; an own area's without “Settings”."""
     parts = [i18n.t("setup.title", lang)] * (item.page in PAGES) + [i18n.t(_name(item.page), lang)]
     name = i18n.t(item.label, lang, count=0)
     return " › ".join(parts + ([name] if name != parts[-1] else []))
@@ -490,7 +492,7 @@ def value_words(item: Item, value: Any, lang: str) -> str:
 
 def page_of(name: str) -> str:
     """`name` as an item's id or a page's or own area's, also by the name shown for it in any language
-    ("Memory", "Going out")."""
+    ("Memory", "Background browsing")."""
     if name in BY_ID or name in PAGES + OWN:
         return name
     said = name.casefold()
