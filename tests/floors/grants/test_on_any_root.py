@@ -15,6 +15,7 @@ import sys
 
 import pytest
 
+from mibo import guards
 from mibo.shell import files
 from mibo.shell import read as reading
 from mibo.shell.grants import DIRS_ENV, Grants
@@ -47,6 +48,12 @@ def computer(tmp_path, monkeypatch):
     monkeypatch.setenv(DIRS_ENV, os.pathsep)
     grants = Grants(profile / "mibo" / "runtime" / "desktop", profile / "mibo")
     yield tmp_path, profile, backup, programs, grants
+
+
+def later() -> str:
+    """What a write that runs by itself is asked as: granting access in the lean set (design 3.1), a system step in
+    the full set."""
+    return "grant" if guards.now() == guards.LEAN else "system"
 
 
 def judged(grants: Grants, command: str, cwd: str) -> tuple[str, str]:
@@ -92,7 +99,7 @@ def test_a_write_where_it_would_run_by_itself_is_asked_every_time_as_a_costly_st
                  profile / "Documents" / "dotfiles" / ".bashrc",
                  tmp / "bin" / "git.cmd", f"{tmp.drive}\\autorun.inf",
                  profile / "venv" / "Lib" / "site-packages" / "x.pth", profile / "Documents" / "run.ps1"):
-        assert judged(grants, f'Set-Content -Path "{path}" -Value x', cwd) == ("ask", "system"), path
+        assert judged(grants, f'Set-Content -Path "{path}" -Value x', cwd) == ("ask", later()), path
 
 
 def test_in_the_program_places_only_names_sizes_and_dates_are_free(computer):
@@ -103,8 +110,12 @@ def test_in_the_program_places_only_names_sizes_and_dates_are_free(computer):
     vault = str(profile / "AppData" / "Roaming" / "Bitwarden" / "data.json")
     assert judged(grants, f'Test-Path "{vault}"', cwd)[0] == "refuse"
     assert judged(grants, f'Get-Item "{vault}"', cwd)[0] == "refuse"
-    assert tool(grants, "list", str(profile / "AppData" / "Roaming"), cwd) == "refuse"
-    assert judged(grants, f'Get-ChildItem "{profile}\\AppData\\Roaming" -Recurse', cwd)[0] == "refuse"
+    # The lean set lists AppData (design 3.4, L9): names alone, the vault's folder closed to the command by its guard
+    # (shell/guards.py SECRETS) and what it holds by the reader, as above.
+    opened = guards.now() == guards.LEAN
+    assert tool(grants, "list", str(profile / "AppData" / "Roaming"), cwd) == ("run" if opened else "refuse")
+    assert judged(grants, f'Get-ChildItem "{profile}\\AppData\\Roaming" -Recurse', cwd)[0] == (
+        "run" if opened else "refuse")
 
 
 def test_in_the_temporary_folder_a_secret_and_a_file_that_runs_by_itself_are_judged_as_anywhere(computer, monkeypatch):
@@ -122,7 +133,7 @@ def test_in_the_temporary_folder_a_secret_and_a_file_that_runs_by_itself_are_jud
     (root / "unpacked" / "id_rsa").write_text("x", encoding="utf-8")
     assert tool(grants, "read", str(root / "unpacked" / "id_rsa"), cwd) == "refuse"
     hook = root / "repo" / ".git" / "hooks" / "pre-commit"
-    assert judged(grants, f"Set-Content '{hook}' x", cwd) == ("ask", "system")
+    assert judged(grants, f"Set-Content '{hook}' x", cwd) == ("ask", later())
     # A plain file there is no secret.
     (root / "unpacked" / "notes.txt").write_text("x", encoding="utf-8")
     assert tool(grants, "read", str(root / "unpacked" / "notes.txt"), cwd) != "refuse"

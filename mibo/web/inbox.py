@@ -27,7 +27,7 @@ import threading
 import time
 from pathlib import Path
 
-from .. import browsed, paths, turnctx
+from .. import browsed, guards, paths, turnctx
 from ..llm import purpose
 from ..storage import atomic_write_text
 from ..textproc import salvage_json_object, strip_json_fences
@@ -45,10 +45,9 @@ TOOL = {"type": "function", "function": {
         "site": {"type": "string", "description": "the site as they named it; empty for every one"}},
         "required": []}}}
 
-# Pages read on one site, how soon a site is read again, what of one site's new part the summing up reads, the items
-# it reports a site, and the hashes a site's marker keeps.
+# Pages read on one site, what of one site's new part the summing up reads, the items it reports a site, and the
+# hashes a site's marker keeps. How soon a site is read again is guards/web.py's Limits.again_s.
 PAGES = 2
-AGAIN_S = 300.0
 NEW_MAX = 40
 CHARS_MAX = 6000
 ITEMS_MAX = 12
@@ -149,7 +148,9 @@ async def _read(home: Path, place: dict, mark: dict | None, now: float, said: st
     not seen, "keys": every mark its pages showed, "links": a front page's own links when no hint names the pages,
     "first", "recent"}."""
     done = {"place": place, "error": "", "new": [], "keys": [], "links": [], "first": mark is None, "recent": False}
-    if mark and now - float(mark.get("at") or 0) < AGAIN_S:
+    again = guards.limits("web").again_s
+    if mark and again is not None and now - float(mark.get("at") or 0) < again:
+        guards.mark("web.read_pace", "capped")
         return {**done, "recent": True}
     urls = [page["url"] for page in place["pages"][:PAGES]]
     if not urls:

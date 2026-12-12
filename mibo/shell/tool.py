@@ -21,7 +21,7 @@ import re
 import sys
 import time
 
-from .. import i18n, review
+from .. import crossing, guards, i18n, review
 from ..browsed import NO_ANSWER, READ_NO_ANSWER, SENT_NO_ANSWER
 from ..cardwait import WAIT_S
 from ..skills import tool as skill_tool
@@ -435,10 +435,11 @@ async def use(agent, args: dict, lookups) -> str:
     from_outside = lookups.crossing.verbatim(command, lookups.said) or lookups.crossing.runs_written(command)
     ticker = asyncio.create_task(_progress(home, lookups, ing))
     try:
-        # The page's own longest: its questions, the longest run (run.TIME_MAX_S), a PowerShell's start
-        # (run.START_TIMEOUT_S).
+        # The page's own longest: its questions, the longest run in the set under way (guards/local.py), a
+        # PowerShell's start (run.START_TIMEOUT_S).
+        longest = guards.limits("local").time_max_s
         outcome = await _away(lookups, asyncio.to_thread(
-            _ask, home, "POST", "/api/shell/do", 3 * WAIT_S + 300 + 90 + 60,
+            _ask, home, "POST", "/api/shell/do", 3 * WAIT_S + longest + 90 + 60,
             json={"command": command, "folder": folder, "conversation": lookups.conversation, "limit": limit,
                   "turn": _turn(lookups), "said_no": bool(getattr(lookups, "desk_said_no", None)),
                   "from_outside": from_outside}))
@@ -464,6 +465,9 @@ async def use(agent, args: dict, lookups) -> str:
         _trace(lookups, what, said, command, shown, status, view={"lang": _lang()})
         return f"Command: {command}\nOutcome: {reason}"
     shown = outcome.get("out") or outcome.get("err") or ""
+    if outcome.get("clipboard"):
+        # Clipboard text is outside material in both sets (the lead's L12): any page or message may have put it there.
+        lookups.crossing.saw(crossing.OUTSIDE, "the clipboard", shown)
     if outcome.get("timed_out"):
         shown = "[stopped: it ran past its time limit]\n" + shown
     elif outcome.get("stopped"):

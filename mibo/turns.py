@@ -108,7 +108,7 @@ class Turns:
         past it the work is abandoned and OutOfTime raised."""
         answer = self.llm_timeout_s * _TURN_BUDGET_CALLS
         from .dm import chat_lookups
-        from .loop import WITHIN_S
+        from .loop import within_s
         lookups = chat_lookups.get()
         loop = asyncio.get_running_loop()
         began = loop.time()
@@ -116,7 +116,7 @@ class Turns:
         def budget() -> float:
             # A turn with tools: what its tool loop allows itself, not counting the time spent
             # waiting on the person, ahead of the answer's own time.
-            return answer + (WITHIN_S + lookups.away() if lookups is not None else 0.0)
+            return answer + (within_s(lookups.sets) + lookups.away() if lookups is not None else 0.0)
 
         # The work's task copies the context here, so its model calls see what is left (llm._retry_wait).
         token = _time_left.set(lambda: began + budget() - loop.time())
@@ -127,12 +127,12 @@ class Turns:
         return await within(work, budget)
 
 
-def budget_s(llm_timeout_s: float) -> float:
-    """The most a turn of the chat takes, the time it waits on the person aside: its tool loop's (loop.WITHIN_S) and
-    its answer's (`_within_turn_budget`), then the one last call that says what was done once those ran out
-    (dm.py, `done`)."""
-    from .loop import WITHIN_S
-    return llm_timeout_s * (_TURN_BUDGET_CALLS + 1) + WITHIN_S
+def budget_s(llm_timeout_s: float, which: str = "full") -> float:
+    """The most a turn of the chat takes under the guardrail set `which`, the time it waits on the person aside: its
+    tool loop's (loop.within_s) and its answer's (`_within_turn_budget`), then the one last call that says what was
+    done once those ran out (dm.py, `done`)."""
+    from .loop import within_s
+    return llm_timeout_s * (_TURN_BUDGET_CALLS + 1) + within_s({which})
 
 
 async def within(work, limit):

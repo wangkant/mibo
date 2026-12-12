@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import db
+from . import db, guards
 from .library import BROWSED, Item, Library, item_id
 from .storage import atomic_write_text
 
@@ -41,14 +41,15 @@ ROW_TITLE_MAX = 300
 ROWS_NOTED = 10
 ITEM_S = 30.0
 ITEM_TEXT_MAX = 20_000
-# Reading with the person's session: a pause between reads of one site, how many a site gets in a day, and how many
-# sites are read side by side (a messages read of several sites at once, web/inbox.py).
+# Reading with the person's session: a pause between reads of one site and how many sites are read side by side (a
+# messages read of several sites at once, web/inbox.py); how many reads a site gets in a day is guards/web.py's
+# Limits.reads_a_day.
 READ_GAP_S = 20.0
-HOST_DAY_MAX = 20
 SIDE_BY_SIDE = 3
 # What is new on each site's message pages is told by this file: short hashes of what was seen, never its text.
 SEEN_FILE = "messages-seen.json"
-# A wall stays remembered this long; the person may sign in again meanwhile.
+# How long a wall stays remembered is guards/web.py's Limits.wall_s; the person may sign in again meanwhile. Walls
+# older than the longest are dropped from the file.
 WALL_S = 7 * 86400
 # The address bar's suggestions from the pages read: how many, and what a visit counts for by its age in days
 # (Firefox's frecency buckets).
@@ -243,9 +244,10 @@ def _drop(desktop: Path, gone) -> None:
 # ---------------------------------------------------------------- reading with the session
 
 class Pace:
-    """One read of a site at a time with READ_GAP_S between them, SIDE_BY_SIDE sites read side by side, HOST_DAY_MAX
-    a day for a site, and none for a site whose check or sign-in wall stopped a read (remembered WALL_S). A read
-    holds its site's `slot` from the refusal check to `done`."""
+    """One read of a site at a time with READ_GAP_S between them and SIDE_BY_SIDE sites read side by side; in the full
+    set Limits.reads_a_day a day for a site, and none for a site whose check or sign-in wall stopped a read
+    (remembered Limits.wall_s; guards web.read_pace). A read holds its site's `slot` from the refusal check to
+    `done`."""
 
     def __init__(self, desktop: Path, clock=time.time):
         self.path = Path(desktop) / WALLS_FILE
@@ -264,14 +266,14 @@ class Pace:
         with one, self.room:
             yield
 
-    def walls(self) -> dict:
+    def walls(self, within: float = WALL_S) -> dict:
         try:
             walls = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
         now = self.clock()
         return {site: row for site, row in walls.items()
-                if isinstance(row, dict) and now - float(row.get("at") or 0) < WALL_S}
+                if isinstance(row, dict) and now - float(row.get("at") or 0) < within}
 
     def refuse(self, url: str) -> str:
         """Why `url` may not be read now ("" when it may)."""
@@ -280,9 +282,12 @@ class Pace:
             return "not_web"
         if secret(url):
             return "sign_in_page"
-        if site in self.walls():
+        pace = guards.limits("web")
+        if pace.wall_s is not None and site in self.walls(pace.wall_s):
+            guards.mark("web.read_pace", "capped")
             return "wall"
-        if self.counts.get((time.strftime("%Y-%m-%d"), site), 0) >= HOST_DAY_MAX:
+        if pace.reads_a_day is not None and self.counts.get((time.strftime("%Y-%m-%d"), site), 0) >= pace.reads_a_day:
+            guards.mark("web.read_pace", "capped")
             return "host_day_cap"
         return ""
 
@@ -329,6 +334,7 @@ def _ask(home: Path, method: str, path: str, timeout: float = 60, **sent) -> dic
     {"status": NO_ANSWER} when it was sent and no answer came, or the page's route failed (a 5xx)."""
     import httpx
 
+    from . import guards
     from .welcome import TOKEN_HEADER
     try:
         url = json.loads((Path(home) / "runtime" / "desktop" / "welcome.json").read_text(encoding="utf-8"))["url"]
@@ -341,6 +347,8 @@ def _ask(home: Path, method: str, path: str, timeout: float = 60, **sent) -> dic
         answer = httpx.request(method, base + path, timeout=timeout, trust_env=False,
                                headers={TOKEN_HEADER: token}, **sent)
         answer.raise_for_status()
+        # What a guardrail or the reviewer did in the page goes on the call under way (guards.mark).
+        guards.carry(answer.headers.get(guards.HEADER))
         return answer.json()
     except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol,
             httpx.ProxyError):

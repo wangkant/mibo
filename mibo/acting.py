@@ -32,12 +32,13 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from . import guards
 from .cardwait import COSTLY, doing
 
 MODES = ("off", "read", "auto")
 DEFAULT = "auto"
 FILE = "acting.json"
-# The kinds that ask in every mode, each time: the costly ones.
+# The kinds that ask in every mode, each time: the costly ones (the full set's; a check reads guards.costly()).
 HARD = COSTLY
 
 
@@ -59,7 +60,7 @@ def decide(mode: str, kind: str, area: str = "browser") -> str:
     from .review import REVIEWABLE, judged
     if mode != "auto":
         return "refuse"
-    if kind not in HARD and judged(area, kind) in REVIEWABLE[area]:
+    if kind not in guards.costly() and judged(area, kind) in REVIEWABLE[area]:
         return "review"
     return "ask"
 
@@ -93,7 +94,12 @@ def asked(workspace) -> list[dict]:
     that answered a question], the latest last; none while no turn of theirs is under way."""
     if not workspace._chat_lock.locked():
         return []
-    conversation = doing(workspace).get("conversation")
+    record = doing(workspace)
+    conversation, run = record.get("conversation"), record.get("run")
+    if isinstance(run, dict) and run.get("scope") and not guards.older("mind").run_reads():
+        # A lean run that acts: the request is the task as its card showed it to them, never an older message of
+        # the chat, which asked for something else (schedule_tool.standing reads the same words).
+        return [{"text": str(run.get("words") or ""), "at": time.time(), "chat": conversation, "seq": 0}]
     room = next((chat for chat in [workspace._main, *workspace._chats.values()]
                  if chat.conversation == conversation), None)
     out = []
@@ -111,9 +117,9 @@ def asked(workspace) -> list[dict]:
 
 def kept(workspace) -> list[str]:
     """What the app keeps of the person (personview.private) and the name its settings give them, for code's floor:
-    outgoing text that carries any of it past their words asks (review.kept_in), with what the newest lines they typed
-    make common (review.Kept). From the character's own store while it runs, else from the file."""
-    from . import channels, db, person, personview, review
+    outgoing text that carries any of it past their words asks (reviewfloor.kept_in), with what the newest lines they typed
+    make common (reviewfloor.Kept). From the character's own store while it runs, else from the file."""
+    from . import channels, db, person, personview, reviewfloor
     from .textproc import _strip_web_desc
     agent = workspace.character.agent
     runtime = workspace._runtime()
@@ -123,11 +129,40 @@ def kept(workspace) -> list[str]:
     page = channels.dm_routing_key(f"{channels.PAGE_PLATFORM}:")
     end = page[:-1] + chr(ord(page[-1]) + 1)
     chat = db.at(runtime).read("SELECT text FROM chatlog WHERE conv >= ? AND conv < ? AND self = 0 AND gone = 0 "
-                               "ORDER BY t DESC LIMIT ?", (page, end, review.COMMON_READ))
+                               "ORDER BY t DESC LIMIT ?", (page, end, reviewfloor.COMMON_READ))
     # Only what they typed: the fenced rest of their line (cards of the character's quoted in, links, files,
     # pictures read) is outside material too.
-    return review.Kept([workspace.config().get("ADMIN_NAME", ""), *personview.private(store)],
+    return reviewfloor.Kept([workspace.config().get("ADMIN_NAME", ""), *personview.private(store)],
                        (_strip_web_desc(text) for (text,) in chat))
+
+
+def guardrails(workspace) -> dict:
+    """The guardrail set the person's settings give, and why, for Settings and the turn's limits: {"set", "why": the
+    `guards` locale key that says it, "model": the model that sentence names, "choice"}. By the model that acts
+    (LLM_DM_MODEL, blank for LLM_MODEL) and the review model (LLM_MODEL); a round the backup model answers is placed
+    by its own name as it runs (loop.py)."""
+    values = workspace.config()
+    review = str(values.get("LLM_MODEL") or "")
+    acts = str(values.get("LLM_DM_MODEL") or "") or review
+    choice = guards.chosen(workspace._runtime() / "desktop")
+    if choice != guards.BY_MODEL:
+        why, model = "full_chosen", ""
+    elif not guards.placed(acts):
+        why, model = "full_model", acts
+    elif not guards.placed(review):
+        why, model = "full_reviewer", review
+    else:
+        why, model = "lean", acts
+    return {"set": guards.resolve(acts, review, choice), "why": why, "model": model, "choice": choice}
+
+
+def choose_guardrails(workspace, choice: str) -> None:
+    """The person's choice of guardrail set (guards.CHOICES), kept in the desktop folder's guardset.json, which each
+    round reads (loop.py)."""
+    from .storage import atomic_write_text
+    desktop = workspace._runtime() / "desktop"
+    desktop.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(desktop / guards.CHOICE_FILE, json.dumps({"choice": choice}))
 
 
 def reviewer(workspace):

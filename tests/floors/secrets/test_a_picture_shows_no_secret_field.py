@@ -58,6 +58,14 @@ def red(image, box=None) -> int:
     return sum(1 for r, g, b in part.getdata() if r > 180 and g < 50 and b < 50)
 
 
+def encoded(image):
+    """`image` through the encoding picture_of sends, whose compression thins pure red text."""
+    from PIL import Image
+    out = io.BytesIO()
+    image.save(out, format="JPEG", quality=80)
+    return Image.open(io.BytesIO(out.getvalue())).convert("RGB")
+
+
 @pytest.fixture
 def pictured():
     from mibo import installed_browser
@@ -109,8 +117,9 @@ def test_a_picture_covers_every_secret_field_and_frame_left_to_the_person_and_no
     shown = tuple(places.pop("shown"))
     # Unmasked, each secret shows in red: the card number, the password, the code in each frame, the check frame.
     assert all(red(before, tuple(box)) > 100 for box in places.values()), places
-    # Masked, none of them does, and only the field that is no secret still shows red, nearly all of it.
+    # Masked, none of them does, and only the field that is no secret still shows red, nearly all of what the same
+    # encoding of the unmasked page shows.
     assert {name: red(after, tuple(box)) for name, box in places.items()} == dict.fromkeys(places, 0)
-    assert red(after) == red(after, shown) > 0.8 * red(before, shown)
+    assert red(after) == red(after, shown) > 0.8 * red(encoded(before), shown)
     # The field secret by its own words alone was so to the look.
     assert "Password" in {page.last[ident][1] for ident in page.secrets}

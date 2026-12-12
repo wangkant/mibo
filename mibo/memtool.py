@@ -40,11 +40,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 import time
 from datetime import date, datetime
 
-from . import channels, crossing, memgate, person, personview
+from . import channels, crossing, guards, memgate, person, personview
 from .schedule_tool import run_of
 from .textproc import _clean_prompt_source, _strip_web_desc
 
@@ -140,19 +141,28 @@ def _day(value) -> date | None:
         return None
 
 
-def _typed(agent, conv: str, lookups) -> list[dict]:
+def _typed(agent, conv: str, lookups, strict: bool = True) -> list[dict]:
     """The lines they typed in this chat that a write may stand on, oldest first: theirs among the last lines of
-    its record (LINES) and this turn's own message, each
+    its record (LINES; with `strict` false, the lean set's, the whole record) and this turn's own message, each
     without what was fetched or attached and none forgotten since. A scheduled run's request is not theirs."""
     log, store = agent.chat_log, agent.person_store
     last = log.last_seq(conv)
-    rows = [dict(r, conv=conv) for r in log.since(conv, max(0, last - LINES), LINES) if not agent._own_line(r)]
+    lines = LINES if strict else max(last, 1)
+    rows = [dict(r, conv=conv) for r in log.since(conv, max(0, last - lines), lines) if not agent._own_line(r)]
     now = next((r for r in reversed(lookups.history or []) if r.get("role") == "user"), None)
     if now is not None and not now.get("run") and all(r["seq"] != now.get("seq") for r in rows):
         rows.append({"seq": now.get("seq"), "t": now.get("t"), "text": str(now.get("content") or ""), "self": False,
                      "user_id": channels.dm_user(conv), "conv": conv})
     rows = [dict(r, text=_strip_web_desc(r["text"]).strip()) for r in rows]
     return [r for r in rows if r["text"] and not store.tombed(r["text"], float(r.get("t") or 0.0))]
+
+
+def _cited(lines: list[dict], quote: str) -> tuple[dict | None, str]:
+    """The lean set's reading of `quote`: (the message of theirs it names, "") or (None, "quote"). The newest line
+    of theirs that holds it, of any length and with pieces joined by "..." too: the quote says which message the
+    fact stands on, and the fact's own words are the model's reading of it."""
+    held = [r for r in lines if person.holds(r["text"], quote)]
+    return (held[-1], "") if held else (None, "quote")
 
 
 def _quoted(lines: list[dict], quote: str) -> tuple[dict | None, str]:
@@ -204,7 +214,8 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
     store, now = agent.person_store, time.time()
     if run_of():
         return "(nothing is kept from a scheduled run: only what they say in a chat is)"
-    if len(lookups.kept) >= person.OPS_MAX:
+    # The most changes a turn in the full set (person.OPS_MAX); the lean set has no such count (guards/mind.py).
+    if len(lookups.kept) >= (guards.limits("mind").memory_ops or math.inf):
         return f"(not kept: {REFUSED['many']})"
     conv = channels.dm_routing_key(f"{channels.PAGE_PLATFORM}:{lookups.conversation}")
     row = None
@@ -220,18 +231,22 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
         if row is None:
             return f"(not kept: {REFUSED['unquoted']})"
         return await _ask(agent, row, str(args.get("words") or "") if action == "change" else "", conv, lookups)
-    typed = await asyncio.to_thread(_typed, agent, conv, lookups)
-    line, why = _quoted(typed, quote)
+    steered = crossing.steered(lookups.crossing.summary())
+    # Their words alone make a fact in the full set, and in both after outside material; else the lean set takes the
+    # message of theirs the model names (older.Older.their_words).
+    strict = steered or bool(guards.older("mind").their_words())
+    typed = await asyncio.to_thread(_typed, agent, conv, lookups, strict)
+    line, why = _quoted(typed, quote) if strict else _cited(typed, quote)
     if line is None:
-        own = row is not None and why == "quote" and not crossing.steered(lookups.crossing.summary())
+        own = row is not None and why == "quote" and not steered
+        guards.mark("mind.memory_words", "refused")
         return f"(not kept: {REFUSED[why]}{UNQUOTED if own else ''})"
     sources = str(args.get("source_class") or "")
     # [own choice] A fact given no words of its own (a name in its slot, say) is kept in their words: the quote.
     op = {"op": {"add": "add", "change": "update", "end": "end"}[action], "quote": str(args.get("quote") or ""),
           "text": str(args.get("words") or quote), "kind": str(args.get("kind") or ("dislike" if sources else "other")),
           "source_class": sources, "slot": str(args.get("slot") or ""), "name": str(args.get("name") or "")}
-    steered = crossing.steered(lookups.crossing.summary())
-    if steered and op["kind"] == "manner":
+    if steered and op["kind"] == "manner" and guards.older("mind").manner_waits():
         return f"(not kept now: {REFUSED['manner']})"
     day = _day(args.get("day"))
     said_on = datetime.fromtimestamp(float(line.get("t") or now), agent._prompt_tz()).date()
@@ -266,13 +281,15 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
         return f"(not kept: {REFUSED['yours_long']})"
     said = "\n".join(r["text"] for r in typed if len(r["text"]) <= person.TEXT_MAX)
     done, changes = agent._turn_fact(store, op, line, now, [] if steered else lookups.files, "" if steered else mine,
-                                     said)
+                                     said, steered)
     applied = await asyncio.to_thread(_applied, agent, sources, now) if sources else ""
     if changes:
         lookups.kept.append(changes)
         kept = " ".join((store.get(c["id"]) or {}).get("text", "") for c in changes if c["op"] != "end").casefold()
         return _told(store, changes, not steered and any(f.casefold() in kept for f in lookups.files)) + left + applied
     refused = next((k.split(".", 1)[1] for k in done if k.startswith("refused.")), "")
+    if refused in ("unsaid", "sentence", "place"):
+        guards.mark("mind.memory_words", "refused")
     if refused in ("unsaid", "rule") and retold and lookups.files and not steered:
         return f"(not kept: {REFUSED['yours_filed']}{lookups.files[-1]})"
     if refused == "unsaid" and retold:
@@ -300,18 +317,23 @@ async def _ask(agent, row: dict, words: str, conv: str, lookups) -> str:
     in the chat and made on their yes alone; what the model reads of it."""
     from .memory import _kept_card
     store = agent.person_store
-    text = memgate.validate(_clean_prompt_source(words), max_chars=person.TEXT_MAX) if words else ""
+    text = memgate.written(_clean_prompt_source(words), max_chars=person.TEXT_MAX) if words else ""
+    # Asked first in the full set; in the lean set made on the model's reading, shown under the reply with its undo.
+    asks = bool(guards.older("mind").change_asked())
     why = ("own" if person.own(row) else "outside" if crossing.steered(lookups.crossing.summary())
            else "rule" if words and not text else "kept" if text and not store.keeps(row.get("kind", ""))
+           else "" if not asks
            else "asked" if lookups.kept_asked else "nowhere" if getattr(agent, "ask_in_chat", None) is None else "")
     if why:
         return f"(nothing changed: {REFUSED[why]})"
     if person._plain(text) == person._plain(row["text"]):
         return "(kept already: nothing changed)"
-    lookups.kept_asked = True
-    yes = await agent.ask_in_chat(lookups.conversation, _kept_card(row["text"], text), "memory")
-    if yes is not True:
-        return f"(nothing changed: {REFUSED['no' if yes is False else 'unanswered']})"
+    if asks:
+        guards.mark("mind.memory_change", "asked")
+        lookups.kept_asked = True
+        yes = await agent.ask_in_chat(lookups.conversation, _kept_card(row["text"], text), "memory")
+        if yes is not True:
+            return f"(nothing changed: {REFUSED['no' if yes is False else 'unanswered']})"
     changes = agent._turn_asked(store, row, text, conv, time.time())
     if not changes:
         return "(kept already: nothing changed)"

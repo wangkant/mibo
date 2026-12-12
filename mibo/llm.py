@@ -38,6 +38,9 @@ FROM_BUDGET = 0
 home_only: contextvars.ContextVar[bool] = contextvars.ContextVar("model_call_home_only", default=False)
 _call_purpose: contextvars.ContextVar[str] = contextvars.ContextVar(
     "model_call_purpose", default="other")
+# Where a call notes the model that answered it, the fallback when it took over: a round's guardrails are that
+# model's (loop.py, guards.resolve). A dict, so a call run in a task of its own (asyncio.wait_for) still reaches it.
+ANSWERED: contextvars.ContextVar[dict | None] = contextvars.ContextVar("model_answered", default=None)
 
 
 @contextmanager
@@ -687,6 +690,8 @@ class ModelCalls:
             try:
                 answer = await call(cur_model)
                 stays.pop(cur_model, None)
+                if ANSWERED.get() is not None:
+                    ANSWERED.get()["model"] = cur_model
                 return answer, cur_model
             except Exception as e:
                 kind = self._classify_api_error(e)

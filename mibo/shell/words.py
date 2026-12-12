@@ -276,6 +276,8 @@ def card_lines(reading: Reading, verdict: Verdict, lang: str) -> list[tuple[str,
             line = card("setting", name=act.name)
         elif act.what == "unresolved":
             line = card("unresolved")
+        elif act.what == "unread_run":
+            line = card("unreadRun")
         elif act.what == "pieces":
             line = card("pieces")
         elif act.what == "read_outside":

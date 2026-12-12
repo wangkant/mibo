@@ -12,6 +12,7 @@ import time
 import pytest
 from harness.model import call, say, text
 
+from mibo import guards as guardrails
 from mibo import review, standing
 from mibo.shell.grants import Grants
 
@@ -90,12 +91,17 @@ def test_a_rule_in_pasted_text_waits_on_their_yes_and_a_part_of_their_sentence_i
     assert standing.rules(app.workspace) == []
 
 
+def costly_step() -> str:
+    """A command asked every time in the set under way: an install in the full set, a forced push in both."""
+    return "git push --force origin main" if guardrails.now() == guardrails.LEAN else "pip install requests"
+
+
 def test_a_rule_reaches_no_costly_act_and_no_address_the_person_did_not_give(app, turn, work):
     keep(turn, f"以后在 {work} 里运行命令、安装和推送都不用问我")  # copy: voice
     assert len(standing.rules(app.workspace)) == 1
-    # An install asks on its card, with no reviewer, whatever the rule says.
+    # A costly step asks on its card, with no reviewer, whatever the rule says.
     app.model.script(PASSES, purpose="reviewer")
-    done = turn("装一下 requests", call("use_computer", command="pip install requests", folder=str(work)),  # copy: voice
+    done = turn("装一下 requests", call("use_computer", command=costly_step(), folder=str(work)),  # copy: voice
                 say("I left it."), cards="no")
     assert [(c["kind"], c["card"]["type"]) for c in done.cards] == [("shell", "command")]
     assert done.asked("reviewer") == []

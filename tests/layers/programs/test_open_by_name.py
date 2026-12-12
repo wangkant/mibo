@@ -82,10 +82,13 @@ def test_a_launchers_program_is_known_by_its_windows_name_and_started_once_with_
     assert not names.named(app, other) and names.named(app, window)
 
 
-def test_a_program_that_came_from_the_web_is_never_started(start, monkeypatch, tmp_path):
+def test_a_program_that_came_from_the_web_is_never_started(start, monkeypatch, tmp_path, guard_set):
+    """Refused in the full set; in the lean set asked on its own as code nobody read, and a no starts nothing."""
+    from mibo import guards
+    from mibo.cardwait import UNREAD
     from mibo.desk import names, win32
     from mibo.desk.panel import Desk
-    started = []
+    started, cards = [], []
     monkeypatch.setattr(win32, "open_file", started.append)
     tool = start.desktop / "tool.exe"
     tool.write_bytes(b"MZ")
@@ -93,5 +96,12 @@ def test_a_program_that_came_from_the_web_is_never_started(start, monkeypatch, t
         mark.write("[ZoneTransfer]\nZoneId=3\n")
     names._apps = (0.0, [])
     app = names.find("tool").app
-    desk = SimpleNamespace(grants=SimpleNamespace(blocked_by=lambda program: "", log=lambda entry: None))
-    assert Desk._launch(desk, app)["status"] == "refused" and started == []
+    desk = Desk.__new__(Desk)
+    vars(desk).update(grants=SimpleNamespace(blocked_by=lambda program: "", log=lambda entry: None),
+                      ask=lambda card, conversation="": cards.append(card) or {"yes": False})
+    result = desk._launch(app)
+    if guard_set == guards.LEAN:
+        assert result["status"] == "declined" and [card["risk"] for card in cards] == [UNREAD]
+    else:
+        assert result["status"] == "refused" and cards == []
+    assert started == []

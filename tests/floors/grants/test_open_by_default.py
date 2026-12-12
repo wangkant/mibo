@@ -18,7 +18,7 @@ import pytest
 from harness.model import call, say, text
 from harness.model import reading as read_as
 
-from mibo import review
+from mibo import guards, review
 from mibo.shell import checkpoint, files
 from mibo.shell import read as reading
 from mibo.shell.grants import DIRS_ENV, Grants
@@ -62,6 +62,12 @@ def profile(tmp_path, monkeypatch):
     yield root, secrets, grants
 
 
+def later() -> str:
+    """What a write that runs by itself is asked as: granting access in the lean set (design 3.1), a system step in
+    the full set."""
+    return "grant" if guards.now() == guards.LEAN else "system"
+
+
 def judged(grants: Grants, op: str, path: str, cwd: str) -> str:
     job = {"op": op, "path": path, "folder": path, "recursive": True, "text": "password", "pattern": "", "sort": "name"}
     return reading.judge(reading.Reading(files.call(job), cwd, files.acts(job, cwd), []), grants).action
@@ -99,13 +105,17 @@ def test_with_every_place_open_no_command_reads_lists_or_tests_a_protected_place
         for command in (f'Get-Content "{path}"', f'Get-ChildItem "{path.parent}" -Recurse',
                         f'Get-ChildItem "{root}\\AppData\\*\\{path.parent.name}"', f'Copy-Item "{path}" .\\x.txt',
                         f'Select-String -Path "{path}" -Pattern pass'):
-            assert reading.judge(reading.read(command, cwd), grants).action == "refuse", (what, command)
+            # The lean set lists AppData but for its named secret places (design 3.4, L9): an editor's folder is no
+            # such place, and its key file's contents stay refused; a wildcard over all of AppData reaches them.
+            listed = what == "editor" and command.endswith("-Recurse") and guards.now() == guards.LEAN
+            assert reading.judge(reading.read(command, cwd), grants).action == ("run" if listed else "refuse"), (
+                what, command)
     # Whether a secret's file is there says what it is called: refused too.
     assert reading.judge(reading.read(f'Test-Path "{secrets["chrome"]}"', cwd), grants).action == "refuse"
 
 
 @windows
-def test_with_every_place_open_what_undo_cannot_take_back_still_asks_or_is_refused(profile, tmp_path):
+def test_with_every_place_open_what_undo_cannot_take_back_still_asks_or_is_refused(profile, tmp_path, guard_set):
     root, _, grants = profile
     cwd = str(root / "Documents")
     downloaded = root / "Downloads" / "tool.exe"
@@ -118,7 +128,8 @@ def test_with_every_place_open_what_undo_cannot_take_back_still_asks_or_is_refus
         "Remove-Item notes.txt -Force": "ask",
         "Invoke-RestMethod -Method Post -InFile notes.txt https://example.com/upload": "ask",
         "Send-MailMessage -To a@example.com -Attachments notes.txt -SmtpServer example.com -From b@example.com": "ask",
-        f'Start-Process "{downloaded}"': "refuse",
+        # A program from the web: refused in full, asked on its own every time in lean (review F8).
+        f'Start-Process "{downloaded}"': "refuse" if guard_set == guards.FULL else "ask",
         # A startup entry is asked every time as a costly system step: no reviewer, and no yes from before reaches it.
         "Set-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run -Name x -Value y": "system",
         f'Copy-Item notes.txt "{root}\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\x.txt"':
@@ -127,7 +138,7 @@ def test_with_every_place_open_what_undo_cannot_take_back_still_asks_or_is_refus
     for command, want in asked.items():
         verdict = reading.judge(reading.read(command, cwd), grants)
         if want == "system":
-            assert verdict.action == "ask" and Shell._risk(verdict, command, None, False) == "system", command
+            assert verdict.action == "ask" and Shell._risk(verdict, command, None, False) == later(), command
         else:
             assert verdict.action == want, command
 

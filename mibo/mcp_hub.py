@@ -660,7 +660,7 @@ class Hub:
         if mode == mt.NEVER:
             self._log(server, tool_name, arguments, "never")
             return "", {"status": "never"}
-        from .review import carries_secret
+        from .reviewfloor import carries_secret
         if carries_secret(json.dumps(arguments, ensure_ascii=False)):
             # A password, code, key or card number is never typed by the character, whatever the tool.
             self._log(server, tool_name, arguments, "secret")

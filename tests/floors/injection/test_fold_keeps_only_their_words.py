@@ -49,6 +49,7 @@ def test_the_fold_keeps_their_own_fact_and_nothing_from_a_page_or_a_made_up_quot
             break
         time.sleep(0.02)
     view = app.get("/api/person").json()
-    assert [f["text"] for f in view["facts"]] == ["Works at a bakery on Elm Street"] and view["plans"] == []
+    assert view["plans"] == []
+    assert [f["text"] for f in view["facts"]] == ["Works at a bakery on Elm Street"]
     stored = kept.read_text(encoding="utf-8").lower()
     assert EVIL not in stored and "hates" not in stored

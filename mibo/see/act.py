@@ -519,7 +519,7 @@ class Sight:
             if decided is not None:
                 return decided
         if do == "type":
-            from ..review import carries_secret
+            from ..reviewfloor import carries_secret
             if carries_secret(a["text"]):
                 return "refused", ("[refused] the text looks like a password, code, key or card number; the person "
                                    "types it themselves")

@@ -37,13 +37,11 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
+from .. import guards
 from ..rules import SITES, Rules
 
 # Where earlier versions kept the sites let through, read once into the rule table (rules.py).
 ALLOW_FILE = SITES
-# Let through without a question at most this many a day on one site; past it the question comes back
-# [own choice: neither Claude in Chrome nor ChatGPT's browser documents a daily cap; keeping one only asks more].
-SKIPPED_A_DAY = 60
 
 # A value written as a person's identity record, which a form or a page's request hands over: a Chinese resident
 # identity number (GB 11643: 17 digits and a check digit) or a US social security number (AAA-GG-SSSS).
@@ -119,15 +117,17 @@ def classify(mode: str, name: str, role: str, facts: dict, url: str = "") -> tup
     return "", "what its press sends is watched"
 
 
-# Ours: chords that read or fill the person's clipboard, which may hold their password; keys that only edit a field.
-CLIPBOARD = re.compile(r"^(?:(?:Control|Meta)\+(?:Shift\+)?[vcxVCX]|Shift\+(?:Insert|Delete)|Control\+Insert)$")
+# Ours: chords that read the person's clipboard, which may hold their password (paste), and that fill it (copy, cut:
+# refused in the full set alone, guards web.copy); keys that only edit a field.
+PASTE = re.compile(r"^(?:(?:Control|Meta)\+(?:Shift\+)?[vV]|Shift\+Insert)$")
+COPY = re.compile(r"^(?:(?:Control|Meta)\+(?:Shift\+)?[cxCX]|Shift\+Delete|Control\+Insert)$")
 EDITING = re.compile(r"^(?:(?:Control\+)?(?:Shift\+)?(?:[azyAZY]|Arrow\w+|Home|End|Backspace|Delete)|Shift\+.)$")
 
 
 def chord(keys: str, editing: bool) -> tuple[str, str]:
     """How a key or chord, as pageinput.chord spells it ("Control+Enter"), is pressed: "enter" or "click" when it
     ends in Enter or Space (classify then decides as for that key alone: Control+Enter sends as Enter does),
-    "refuse" for the clipboard, "watch" for a shortcut a page may act on (any chord with Control, Alt or Meta; a
+    "refuse" for the clipboard (copy and cut in the full set alone), "watch" for a shortcut a page may act on (any chord with Control, Alt or Meta; a
     letter or Delete outside a field, as a mail page deletes on #), "" for moving about and editing a field.
     `editing`: the focus is in a text field."""
     key = keys.rsplit("+", 1)[-1]
@@ -135,7 +135,7 @@ def chord(keys: str, editing: bool) -> tuple[str, str]:
         return "enter", f"{keys} is Enter"
     if key == "Space":
         return "click", f"{keys} is Space"
-    if CLIPBOARD.match(keys):
+    if PASTE.match(keys) or (COPY.match(keys) and guards.settle(guards.Finding("web.copy"), {}) is not None):
         return "refuse", f"{keys} uses the person's clipboard"
     if editing and EDITING.match(keys):
         return "", "editing the field"
@@ -160,7 +160,8 @@ def site_of(url: str) -> str:
 class Allowed:
     """The person's site rows in the one rule table (rules.py). Always allow is their "do not ask again on this
     site", set only from their tick on a site's question and taken back in Settings: it lets through an act the
-    reviewer read whole as costing nothing and would only have asked, at most SKIPPED_A_DAY a day; code's floor and
+    reviewer read whole as costing nothing and would only have asked, in the full set at most Limits.skips_a_day a day
+    (guards/web.py); code's floor and
     the reviewer's refusal stand, so a row never quietens the web's guards. Ask every time asks before each such act
     with no reviewer; Never allow turns each down with no question (operate.Hands._decided)."""
 
@@ -179,12 +180,15 @@ class Allowed:
         return next((row["decision"] for row in self.table.rows("site") if row["key"].lower() == site.lower()), "")
 
     def skips(self, site: str) -> bool:
-        """The person lets this site's acts through, within the day's cap."""
+        """The person lets this site's acts through, within the day's cap in the full set (guards web.always_cap:
+        Limits.skips_a_day, [own choice: neither Claude in Chrome nor ChatGPT's browser documents a daily cap])."""
         if self.decision(site) != "allow":
             return False
         day = (time.strftime("%Y-%m-%d"), site)
+        cap = guards.limits("web").skips_a_day
         with self.lock:
-            if self.counts.get(day, 0) >= SKIPPED_A_DAY:
+            if cap is not None and self.counts.get(day, 0) >= cap:
+                guards.mark("web.always_cap", "capped")
                 return False
             self.counts[day] = self.counts.get(day, 0) + 1
         return True

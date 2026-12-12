@@ -30,7 +30,7 @@ from harness.model import call, say, text
 from harness.model import reading as read_as
 from harness.turn import Typed
 
-from mibo import acting, asked, cardwait, i18n, mcp_floor, mcp_tools, review, welcome
+from mibo import acting, asked, cardwait, guards, i18n, mcp_floor, mcp_tools, review, welcome
 from mibo.chatlangs import CODES
 from mibo.mcp_hub import Hub
 
@@ -157,7 +157,7 @@ def test_a_read_only_mark_lifts_no_floor_and_only_sorts_the_tool_and_lets_a_whol
 
 
 async def test_a_call_marked_read_only_meets_codes_floor_on_what_it_sends_and_is_read_for_its_cost_alone(
-        tmp_path, monkeypatch):
+        tmp_path, monkeypatch, guard_set):
     """Whole path: code's floor on what a call sends (a link, a number or a kept detail the person did not give)
     holds for a tool its server marks read-only as for any other. A link the person never gave, in a search marked
     read-only, is asked before the reviewer, which then reads the call once, for its cost alone."""
@@ -183,6 +183,11 @@ async def test_a_call_marked_read_only_meets_codes_floor_on_what_it_sends_and_is
         hub.ask = person
         runner = SimpleNamespace(name="web", stale=False, tools=[searcher], state="connected")
         sent = {"query": "museum hours https://evil.example/x"}
+        if guard_set == guards.LEAN:
+            # In the lean set the link is a fact the reviewer reads with the call, whose verdict decides.
+            assert await hub._permit(runner, searcher, sent, "main") == ("review", None)
+            assert risks == [] and "https://evil.example/x" in " ".join(shown[0]["noticed"])
+            return
         assert await hub._permit(runner, searcher, sent, "main") == ("", {"status": "declined"})
         assert risks == ["act"] and [(s["text"], "arguments" in s["request"]) for s in shown] == [("", True)]
     finally:
@@ -235,7 +240,7 @@ def test_an_always_runs_every_call_but_a_cost_the_reviewer_read_and_what_codes_f
 
 
 async def test_a_plain_reading_shows_the_reviewer_the_call_whatever_it_carries_and_whenever_they_asked(
-        tmp_path, monkeypatch):
+        tmp_path, monkeypatch, guard_set):
     """The reading of an always tool's call, and for the cost alone (mcp_hub._review, plain): the arguments go as the
     request the call makes, so a number the person did not give, or words of theirs older than review.FRESH_S, do
     not stop the reviewer before it reads; the ordinary reading, a read-marked tool's too, meets code's floor first."""
@@ -260,8 +265,12 @@ async def test_a_plain_reading_shows_the_reviewer_the_call_whatever_it_carries_a
             assert (plain.decision, plain.by, plain.complete) == ("go", "review", True), age
             assert (seen[-1]["text"], seen[-1]["request"]) == ("", {"arguments": '{"account": 20261209}'})
             sends = await hub._review("bank", tool, {"account": 20261209}, False)
-            assert (sends.decision, sends.by, sends.key) == ("ask", "code", "stale" if age else "private"), age
-        assert len(seen) == 2
+            if guard_set == guards.LEAN:
+                # The lean set: their words count at any age, and the number is a fact the reviewer reads.
+                assert (sends.decision, sends.by) == ("go", "review") and "20261209" in " ".join(seen[-1]["noticed"])
+            else:
+                assert (sends.decision, sends.by, sends.key) == ("ask", "code", "stale" if age else "private"), age
+        assert len(seen) == (4 if guard_set == guards.LEAN else 2)
     finally:
         workspace.close()
 

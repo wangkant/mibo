@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from .. import guards
 from ..cardwait import RULE
 from ..crossing import excerpt
 from ..review import DOWN
@@ -54,8 +55,22 @@ class Outside:
         sends it, and a cost it reads makes the card that cost's: gate.read_onto); then the action exactly once;
         then a look again. `source` is the field the text comes from, when it is not the target itself."""
         from .. import acting
+        from ..crossing import SENDS
         v = self.view
         name = node.name if node is not None else ""
+        # The lean set operates finance programs, other agents and installers (the lead's Q5, review F10): there a
+        # press that sends pays or hands over a task, asked every time with no reviewer passing it (design 3.1), and
+        # the first press of a task in an installer starts an installation, asked once a task as granting access.
+        held = {"money": ("order", "local.desk_money"), "agent": ("grant", "local.desk_agent")}.get(
+            self.program.get("kind", ""))
+        installing = self.program.get("kind") == "installer" and self.program.get("exe") not in self.installs
+        held = ("grant", "local.desk_installer") if installing else held
+        if held and gate.reviewed_as(kind) in SENDS["programs"]:
+            guards.mark(held[1], "asked")
+            kind, why = held[0], f"{why}; in a {self.program['kind']} program, so it is asked as {held[0]}" + (
+                " once for this task" if installing else "")
+        else:
+            installing = False
         before = (self._fingerprint(node), self._fingerprint(source))
         top = node.top if node else v.hwnd
         window = clip(win32.title_of(top), 120)
@@ -108,6 +123,8 @@ class Outside:
         if not answer.get("yes"):
             return {"status": "declined", "kind": kind,
                     "line": f"[declined] the person said no to {kind} ({clip(name, 40)}); nothing was done"}
+        if installing:
+            self.installs.add(self.program.get("exe"))
         if self.held():
             return {"status": self.held(), "kind": kind, "line": f"[{self.held()}] nothing was done"}
         if (self._fingerprint(node), self._fingerprint(source)) != before:

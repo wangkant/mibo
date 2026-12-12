@@ -17,7 +17,7 @@ import secrets
 import time
 from pathlib import Path
 
-from . import crossing, i18n
+from . import crossing, guards, i18n
 from .storage import atomic_write_text
 from .textproc import _strip_web_desc
 
@@ -161,12 +161,26 @@ def context(runtime: Path) -> str:
             + "\n</kept_helpers>\n\n")
 
 
-def _card(name: str, task: str, reads: bool) -> dict:
+def _read(lookups, code: str) -> list[str]:
+    """The card's line that the turn read outside material (`_steered`), in the lean set, where the card is then
+    still asked; none otherwise."""
+    return [i18n.t("agents.afterMaterial", code)] if _steered(lookups) else []
+
+
+def _card(name: str, task: str, reads: bool, lookups) -> dict:
     """The question before a helper is kept (asked.py, kind "helper") in every interface language: its access, then
     its instructions."""
     from . import chatlangs
     return {"type": "helper", **{code: {"title": i18n.t("ask.keepHelper", code, name=name), "lines": [
-        i18n.t("agents.readsOnly" if reads else "agents.normalAccess", code), task]} for code in chatlangs.CODES}}
+        *_read(lookups, code), i18n.t("agents.readsOnly" if reads else "agents.normalAccess", code), task]}
+        for code in chatlangs.CODES}}
+
+
+def _forget_card(name: str, lookups) -> dict:
+    """The lean set's question before a helper is forgotten in a turn that read outside material."""
+    from . import chatlangs
+    return {"type": "helper", **{code: {"title": i18n.t("ask.forgetHelper", code, name=name),
+                                        "lines": _read(lookups, code)} for code in chatlangs.CODES}}
 
 
 # Set on a turn's lookups (its helpers' too) once they decline a keep or a launch: no other agent is asked for in
@@ -192,34 +206,44 @@ async def use(agent, args: dict, lookups) -> str:
     if args.get("action") == "launch":
         return await _launch(agent, args, lookups, runtime)
     data = load(runtime)
+    older = guards.older("mind")
     if args.get("action") == "forget":
-        # What a page asks for deletes none of their agents.
-        if _steered(lookups):
+        # What a page asks for deletes none of their agents: refused in the full set, asked on a card in the lean.
+        if _steered(lookups) and older.after_material():
             return ("(not forgotten: this turn read material from outside that may have steered it; a helper is "
                     "forgotten only in a turn of their own words)")
         left = [h for h in data["kept"] if h["name"] != (named(runtime, name) or {}).get("name")]
         if len(left) == len(data["kept"]):
             return f"(no helper is kept by the name \"{name}\")"
+        if _steered(lookups):
+            ask = getattr(agent, "ask_in_chat", None)
+            if ask is None or await ask(lookups.conversation, _forget_card(name, lookups), "agent") is not True:
+                return "(not forgotten: they did not say yes)"
+            data = load(runtime)
+            left = [h for h in data["kept"] if h["name"] != (named(runtime, name) or {}).get("name")]
         _save(runtime, {**data, "kept": left})
         return f"(forgotten: the helper \"{name}\")"
     task = " ".join(str(args.get("task") or "").split())[:TASK_MAX]
     if not task:
         return "Error: give its standing instructions in task."
-    if _steered(lookups):
+    if _steered(lookups) and older.after_material():
         return ("(not kept: this turn read material from outside that may have steered it; a helper is kept only "
                 "in a turn of their own words)")
     # A “Temporary chat” keeps nothing, their words in it least of all (memtool.py).
     if channels.private_chat(lookups.conversation):
         return "(not kept: this is a temporary chat, which keeps nothing; say so plainly)"
-    if vars(lookups.parent or lookups).get(DECLINED):
+    if vars(lookups.parent or lookups).get(DECLINED) and older.declined():
         return "(not kept: they declined an agent in this turn; do not ask again)"
     ask = getattr(agent, "ask_in_chat", None)
     if ask is None:
         return "(not kept: there is no chat to ask them in)"
-    # Kept again under its name, it keeps its access: only the app's own page lets an agent do more.
+    # Kept again under its name, it keeps its access: only the app's own page lets an agent do more. In the lean set
+    # the card, which says its access, may widen it.
     before = named(runtime, name)
-    reads = args.get("reads_only") is True or bool(before and before.get("reads_only"))
-    yes = await ask(lookups.conversation, _card(name, task, reads), "memory")
+    reads = args.get("reads_only") is True or bool(
+        before and before.get("reads_only") and (args.get("reads_only") is not False or older.access_fixed()))
+    # A plain question in the full set; in the lean one a card of its own, in a turn that read outside material too.
+    yes = await ask(lookups.conversation, _card(name, task, reads, lookups), older.helper_risk() or "agent")
     now, asked = time.time(), " ".join(_strip_web_desc(lookups.said).split())
     data = load(runtime)
     if yes is not True:
@@ -241,10 +265,12 @@ async def _launch(agent, args: dict, lookups, runtime: Path) -> str:
     """Only the approved assignment enters a separate persistent chat. Never promote a helper's own output."""
     from . import channels, chatlangs, schedule_tool
 
+    older = guards.older("mind")
     if (lookups.parent is not None or channels.agent_of(lookups.conversation)
-            or channels.private_chat(lookups.conversation) or schedule_tool.run_of() is not None or _steered(lookups)):
+            or channels.private_chat(lookups.conversation) or schedule_tool.run_of() is not None
+            or (_steered(lookups) and older.after_material())):
         return "Error: launch only from an ordinary chat before reading outside material."
-    if vars(lookups.parent or lookups).get(DECLINED):
+    if vars(lookups.parent or lookups).get(DECLINED) and older.declined():
         return "Error: they declined an agent in this turn. Do not ask again."
     launch = getattr(agent, "launch_agent", None)
     ask = getattr(agent, "ask_in_chat", None)
@@ -261,6 +287,9 @@ async def _launch(agent, args: dict, lookups, runtime: Path) -> str:
     reads = bool(existing.get("reads_only")) if existing else args.get("reads_only") is not False
     if existing and args.get("reads_only") is True and not reads:
         return "Error: that saved agent is not read-only. Choose a new name for a read-only agent."
+    # In the lean set the card, which says its access, may widen a saved agent's.
+    widens = bool(existing and reads and args.get("reads_only") is False and not older.access_fixed())
+    reads = reads and not widens
     if existing:
         task = existing["task"]
     elif not task or len(task) > TASK_MAX or len(load(runtime)["kept"]) >= MOST:
@@ -269,13 +298,15 @@ async def _launch(agent, args: dict, lookups, runtime: Path) -> str:
     for code in chatlangs.CODES:
         title = i18n.t("agents.runExisting" if existing else "agents.runNew", code, name=name)
         card[code] = {"title": title, "lines": [
-            i18n.t("agents.readsOnly" if reads else "agents.normalAccess", code),
+            *_read(lookups, code), i18n.t("agents.readsOnly" if reads else "agents.normalAccess", code),
             i18n.t("agents.instructions", code), task, i18n.t("agents.firstJob", code), assignment]}
     # On a card with its lines in sight: the assignment runs as their request where they are not watching.
     if await ask(lookups.conversation, card, "agent") is not True:
         vars(lookups.parent or lookups)[DECLINED] = True
         return "Error: launch declined. Do not retry."
-    if not same(named(runtime, name), existing) or _steered(lookups):
+    if not same(named(runtime, name), existing) or (_steered(lookups) and older.after_material()):
         return "Error: context changed. No agent launched."
     record = existing or make(runtime, name, task, reads, time.time())
+    if widens:
+        record = change(runtime, record["id"], reads_only=False)
     return launch(record, assignment)

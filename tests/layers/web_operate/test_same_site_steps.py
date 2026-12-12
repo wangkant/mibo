@@ -199,5 +199,6 @@ def test_a_costly_act_is_asked_whatever_its_button_or_its_request_is_called(tran
     done, paid = translator.run(go())
     assert done["status"] == "not_done" and "[not done]" in done["line"] and paid["status"] == "declined"
     assert [c["kind"] for c in run.cards] == ["order"]
-    assert any((r.get("request") or {}).get("address", "").endswith("/api/order") for r in run.reviews)
+    # The reviewer read the order: as the request, or in the lean set among what the press's one reading sends.
+    assert any("/api/order" in str((r.get("request"), r.get("effects"))) for r in run.reviews)
     assert posted("/api/order") == [] and not any('"order"' in body for body in posted("/web/statistics"))

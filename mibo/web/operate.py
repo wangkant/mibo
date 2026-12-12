@@ -204,6 +204,8 @@ class Hands(Holding, PageAsks, Steps, Outside):
         # The step under way, for a costly yes to be spent on: the requests its press sends (a retry among them) go
         # on it, and the same request from a later step is asked again (opheld `_held_card`).
         self._step = object()
+        # What code noticed in the step under way for the press's one reading in the lean set (guards.settle).
+        self._facts: dict = {}
         self._noting = False
         self._went: list[tuple[str, str]] = []
         self._dialogs: list[str] = []
@@ -379,6 +381,7 @@ class Hands(Holding, PageAsks, Steps, Outside):
         self._last_do = action.get("do")
         self._what = clip(" ".join(str(action.get("what") or "").split()), 80)
         self._step = object()
+        self._facts = {}
         self._acting = True
         try:
             result = await self._act(action)

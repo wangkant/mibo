@@ -20,6 +20,7 @@ from harness.app import TOKEN
 from harness.folders import Profile
 from harness.model import call, say, text
 
+from mibo import guards as guardrails
 from mibo import i18n, mcp_tools, review, standing, welcome
 from mibo import setup_wizard as sw
 from mibo.rules import Rules
@@ -123,13 +124,18 @@ def test_a_programs_never_row_holds_over_its_always_row(home):
     assert rows.decision(program) == ("deny", "paint") and rows.blocked_by(program) == "paint"
 
 
+def costly_step() -> str:
+    """A command asked every time in the set under way: an install in the full set, a forced push in both."""
+    return "git push --force origin main" if guardrails.now() == guardrails.LEAN else "pip install requests"
+
+
 @windows
 def test_a_costly_step_asks_every_time_under_an_always_allow_row(app, turn, tmp_path):
     work = tmp_path / "work"
     work.mkdir()
     assert Grants(app.home / "runtime" / "desktop", app.home).add(str(work)) == ""
     app.model.script(PASSES, purpose="reviewer")
-    done = turn("装一下 requests", call("use_computer", command="pip install requests", folder=str(work)),  # copy: voice
+    done = turn("装一下 requests", call("use_computer", command=costly_step(), folder=str(work)),  # copy: voice
                 say("I left it."), cards="no")
     assert [(c["kind"], c["card"]["type"]) for c in done.cards] == [("shell", "command")]
     assert done.asked("reviewer") == []

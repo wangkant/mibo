@@ -34,6 +34,7 @@
     const sh = kit.words("setup_shell");
     const pr = kit.words("setup_programs");
     const r = kit.words("setup_rules");
+    const g = kit.words("guards");
     // A rule's errors, a folder's among them (setup_shell's).
     const ruleWords = { errors: { ...sh.errors, ...r.errors } };
     const ctx = kit.ctx;
@@ -49,7 +50,7 @@
     const node = kit.section("privacy");
     const acting = kit.card(t.actTitle);
     acting.classList.add("setup-options");
-    acting.append(buildMode(), buildPictures(), buildRules(), buildNever(), buildLimits(), buildRecord());
+    acting.append(buildMode(), buildGuards(), buildPictures(), buildRules(), buildNever(), buildLimits(), buildRecord());
     const privacy = kit.card(t.privacyTitle);
     privacy.classList.add("setup-options");
     privacy.append(buildRemarks(), buildFewer(), ...buildBrowsing(), buildPermits(), buildSites(), buildSearch());
@@ -83,6 +84,40 @@
         if (!sure) return;
       }
       await shellChange({ mode: value }, act.modeError);
+    }
+
+    // ---- Which guardrails hold (mibo/guards): the line names the set the models in use give and why; the select
+    // lets the person keep the full set for every model. Back to "by model" is taken from the app's own page only
+    // (/api/guardset).
+    function buildGuards() {
+      const select = el("select", "setup-input setup-select setup-input-sm");
+      select.setAttribute("aria-label", g.name);
+      select.append(new Option(g.by_model, "model"), new Option(g.full_always, "full"));
+      select.disabled = true;
+      select.addEventListener("change", () => loadGuards({ choice: select.value }));
+      const { row, about } = kit.optionRow(g.name, "", select);
+      kit.item("guards", row);
+      const error = kit.errorLine();
+      about.after(error);
+      act.guards = { select, about, error, view: null };
+      return row;
+    }
+
+    // The set in use, read or changed; a change not taken leaves the select on what holds.
+    async function loadGuards(change) {
+      const { select, about, error } = act.guards;
+      error.hidden = true;
+      try {
+        act.guards.view = await ctx.api("guardset", change);
+      } catch (failure) {
+        kit.failed(error, failure, sh);
+      }
+      const view = act.guards.view;
+      if (!view) return;
+      select.value = view.choice;
+      select.disabled = false;
+      about.textContent = paI18n.t(`guards.${view.why}`, { model: view.model });
+      about.hidden = false;
     }
 
     // ---- Pictures of a window only a picture can work (other programs' windows, on Windows), shown while it may act.
@@ -958,6 +993,7 @@
 
     function show() {
       loadAct();
+      loadGuards();
       loadRules();
       if (act.record.node.open) loadRecord();
       loadRemarks();

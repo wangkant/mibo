@@ -198,7 +198,8 @@
       "agent_gone": "This agent was deleted.",
       "local_only": "This can only be changed in the Mibo window.",
       "generic": "Something went wrong. Try again."
-    }
+    },
+    "afterMaterial": "Before this request, this task read a web page, a file or other outside material."
   },
   "ask": {
     "goOn": "Go ahead?",
@@ -281,7 +282,8 @@
       "grant": "Grant access",
       "bind": "Link an account or service",
       "recycle": "Move to the Recycle Bin",
-      "press": "Press a control"
+      "press": "Press a control",
+      "use": "Act on your behalf"
     },
     "mcpTool": "Use a tool: {tool}",
     "mcpStart": "Start a program on this computer: {server}",
@@ -292,7 +294,8 @@
     "forgetAll": "Forget everything kept about you",
     "forgetAllKept_one": "{count} kept item and everything deleted, which cannot come back",
     "forgetAllKept_other": "{count} kept items and everything deleted, which cannot come back",
-    "forgetAllChats": "The chats stay; forget them in the chat itself"
+    "forgetAllChats": "The chats stay; forget them in the chat itself",
+    "forgetHelper": "Delete the agent “{name}”?"
   },
   "browse": {
     "back": "Back",
@@ -1030,7 +1033,13 @@
     "askRuns": "Each run: {request}.",
     "askLine": "It will say: {request}.",
     "askReads": "A run only reads; it sends and posts nothing by itself.",
-    "askScope": "A run does this by itself: {scope}."
+    "askScope": "A run does this by itself: {scope}.",
+    "areas": {
+      "browser": "in the app's browser",
+      "commands": "with commands and files on this computer",
+      "programs": "in another program's window",
+      "tools": "through a connector"
+    }
   },
   "made": {
     "panel": "File",
@@ -2525,7 +2534,14 @@
     }
   },
   "guards": {
-    "command": "Show, close or reopen the places closed to commands (Windows)"
+    "command": "Show, close or reopen the places closed to commands (Windows)",
+    "lean": "Guardrails in use: the lean set. {model} is on Mibo's list of strong models.",
+    "full_model": "Guardrails in use: the full set. {model} is not on Mibo's list of strong models.",
+    "full_reviewer": "Guardrails in use: the full set. The review model, {model}, is not on Mibo's list of strong models.",
+    "full_chosen": "Guardrails in use: the full set, as you chose.",
+    "by_model": "By model",
+    "full_always": "Full for every model",
+    "name": "Guardrails"
   },
   "netguard": {
     "command": "Set up or remove the stronger limits; needs administrator rights (Windows)"
@@ -2904,7 +2920,21 @@
       "failed": "The review gave no answer, so it asks you.",
       "unclear": "The review's answer was unclear, so it asks you.",
       "outside": "This turn read pages or other outside material, and this act goes somewhere your messages do not name, so it asks you.",
-      "local": "This turn read files or windows on this computer, and this act sends to a place your messages do not name, so it asks you."
+      "local": "This turn read files or windows on this computer, and this act sends to a place your messages do not name, so it asks you.",
+      "secret_typed": "It carries a password, code, key or card number that you typed; you confirm it yourself.",
+      "leave": "It goes to a site your messages do not name, so it is checked first.",
+      "page_words": "The address carries words read on a page that you did not say, so it is not opened.",
+      "dialog": "The page asks a question of its own, so it is checked before it is answered.",
+      "frame": "It is a press in another site's frame, whose controls the app cannot see, so it asks you.",
+      "twice": "This already went out once in this task, so it is not done again.",
+      "download": "The page saves a file to this computer, so it asks you.",
+      "copy": "The clipboard is yours, so it is not used.",
+      "read_pace": "This site has been read enough for now, so it is not read again yet.",
+      "composed": "The address was written after outside material was read and was not given, so it is not opened.",
+      "memory": "It is not in your own words in this chat, so it is not kept.",
+      "agent": "This task read outside material, so no agent is kept, started or removed.",
+      "rule": "A standing rule is kept or lifted only with your confirmation.",
+      "task": "A scheduled task acts by itself only within what your own messages name; anything else requires your confirmation."
     },
     "kinds": {
       "order": "paying or buying",
@@ -3150,6 +3180,7 @@
       "setting": "Change a Windows setting: {name}",
       "unresolved": "Which files it works on is decided only as it runs, so it cannot be known first",
       "pieces": "The code builds what it reads or runs from pieces, so it cannot be seen first",
+      "unreadRun": "It runs code it downloads or decodes as it runs, so that code cannot be read first",
       "readOutside": "This chat has read a page, a message or an outside file, and this step may follow what it said",
       "gitCode": "Change a Git setting that runs a program: {name}",
       "started": "The code starts a program it names only as it runs",

@@ -6,12 +6,13 @@ browser is a stand-in and the summing up is scripted: no platform and no model i
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 from harness.model import call, say, text
 
-from mibo import browsed, catalog, schedule_tool
+from mibo import browsed, catalog, guards, schedule_tool
 from mibo.turns import current_turn
 from mibo.web import inbox, signin
 
@@ -69,7 +70,8 @@ def test_what_is_new_is_summed_up_with_no_tools_and_the_marker_keeps_no_words(ap
     assert "read less than five minutes ago" in again and pages.read == list(WEIBO)
 
     # Later, only what the marker has not seen goes to the summing up.
-    monkeypatch.setattr(inbox, "AGAIN_S", 0.0)
+    limits = guards.table("web").LIMITS
+    monkeypatch.setitem(limits, guards.FULL, replace(limits[guards.FULL], again_s=0.0))
     pages.pages["https://weibo.com/comment/inbox"]["text"] += "\n小周 回复了你：资料已发到邮箱"
     app.model.script(summed(("微博", [("小周", "资料已发送", False)])), purpose="inbox")
     _, later = read(turn, "微博又有新消息吗", "微博")  # copy: voice

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mibo import acting, cardwait, review
+from mibo import acting, cardwait, guards, review
 from mibo.desk import gate as desk
 from mibo.shell import files
 from mibo.web import gate
@@ -21,7 +21,8 @@ SHOP = "https://shop.example.com/item/1"
 
 
 def test_a_costly_step_is_asked_on_its_own_and_no_yes_reaches_it():
-    for kind in cardwait.COSTLY:
+    # The costly kinds of the guardrail set under way: the lean set's are fewer (guards/mind.py).
+    for kind in guards.costly():
         assert cardwait.costly(kind) and cardwait.risk_of(kind) == kind
         assert not any(cardwait.reaches(answered, kind) for answered in (kind, "act", "recycle", "open"))
     # Widening the character's own permissions is asked alone too.
@@ -33,7 +34,8 @@ def test_a_costly_step_is_asked_on_its_own_and_no_yes_reaches_it():
 
 def test_a_yes_to_a_costly_step_is_never_kept_for_the_turn():
     everyone = cardwait.Asking()
-    for kind in cardwait.COSTLY:
+    # The costly kinds of the guardrail set under way: the lean set's are fewer (guards/mind.py).
+    for kind in guards.costly():
         everyone.yes_given(("main", "t1"), kind)
         assert not everyone.carried(("main", "t1"), kind)
 

@@ -82,6 +82,11 @@ SECRETS = (
     ("roaming", "Bitcoin"), ("roaming", "Electrum"), ("roaming", "Exodus"), ("roaming", "Ethereum"),
     ("roaming", "atomic"), ("roaming", "Telegram Desktop"), ("roaming", "discord"), ("roaming", "Signal"),
     ("roaming", "Slack"), ("local", r"Packages\5319275A.WhatsAppDesktop_cv1g1gvanyjgm"),
+    # Cloud, sync and file-transfer sign-ins, connector keys and developers' secrets kept in AppData.
+    ("roaming", "gcloud"), ("roaming", "rclone"), ("roaming", "FileZilla"), ("roaming", "Claude"),
+    ("roaming", r"Microsoft\UserSecrets"), ("roaming", r"Microsoft\Teams"), ("local", "ngrok"),
+    # The Store's Claude keeps its roaming folder in its package.
+    ("local", r"Packages\Claude_pzs8sxrjxfjjc"),
 )
 # In the profile and the roaming AppData: network tools' sign-ins, read by a command read as using the network. Files
 # that hold a sign-in alone where each tool's documentation puts it (Cargo, RubyGems, Terraform, Vault, libpq, Hugging
@@ -696,7 +701,7 @@ def refused_line(err: str, tier: str, online: bool, home: Path) -> str:
         place = guarded(path, home)
         if place is None:
             continue
-        if place.why == "keys" and (online or tier == "program"):
+        if place.why == "keys" and ((online and tier != "install") or tier == "program"):
             continue
         if place.why in ("secrets", "later") and tier == "program":
             continue

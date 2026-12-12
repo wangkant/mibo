@@ -40,6 +40,7 @@ import time
 import typing
 from pathlib import Path
 
+from .. import guards as guardrails
 from . import confine, guards, scratch
 from .grants import SECRET_NAMES, SECRET_STARTS, SECRET_SUFFIXES
 
@@ -52,6 +53,7 @@ def _windows() -> str:
 POWERSHELL = os.path.join(_windows(), r"System32\WindowsPowerShell\v1.0\powershell.exe")
 # Seconds a command may run, unless the tool asks for less.
 TIME_LIMIT_S = 60
+# The full set's longest (guards/local.py holds each set's).
 TIME_MAX_S = 300
 # How long a PowerShell just started may take before its first answer (a command's own first line, the parser's
 # first parse): it loads PowerShell and compiles its types first, and on a busy computer that alone has taken
@@ -400,7 +402,8 @@ class Spare:
 
     # (tier, read as using the network) of each token: confine.sids gives what it carries.
     KINDS: typing.ClassVar[dict] = {"read": ("read", False), "scratch": ("scratch", False), "change": ("change", False),
-                                    "online": ("change", True), "program": ("program", True)}
+                                    "online": ("change", True), "install": ("install", True),
+                                    "program": ("program", True)}
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -408,7 +411,7 @@ class Spare:
 
     @staticmethod
     def kind(tier: str, online: bool) -> str:
-        if tier in ("read", "scratch", "program"):
+        if tier in ("read", "scratch", "install", "program"):
             return tier
         return "online" if online else "change"
 
@@ -588,6 +591,8 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     taken = time.monotonic()
     kind = SPARE.kind(tier, online)
     kept = _Kept()
+    # Read here: the threads below do not carry the set under way (guards.now). The lean set prints key files' names.
+    hide = hide_secret_names if guardrails.older("shell").key_names() else str
     err: list[bytes] = []
     began: list[float] = []
     unhanded: list[bool] = []
@@ -612,7 +617,7 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
                 # The next PowerShell is made ready now, while this one runs, and not beside its start.
                 SPARE.warm((kind,))
                 continue
-            line = hide_secret_names(line)
+            line = hide(line)
             kept.add(line)
             if progress is not None:
                 progress["last"] = kept.last
@@ -667,7 +672,7 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     recycled, unbinned = ([line for line in Path(log).read_text(encoding="utf-8").splitlines() if line] for log in logs)
     for log in logs:
         os.unlink(log)
-    return {"code": process.returncode, "out": kept.text(), "err": hide_secret_names(errors_of(b"".join(err))),
+    return {"code": process.returncode, "out": kept.text(), "err": hide(errors_of(b"".join(err))),
             "clipped": bool(kept.dropped), "timed_out": timed_out, "unready": unready,
             "stopped": stopped or any(unhanded), "seconds": round(max(ended - began[0], 0.0), 1) if began else 0.0,
             "recycled": recycled, "unbinned": unbinned}

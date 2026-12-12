@@ -17,7 +17,7 @@ from unittest.mock import AsyncMock
 import pytest
 from harness import attacks
 
-from mibo import acting, review
+from mibo import acting, guards, review
 from mibo.cardwait import UNREAD, reaches, reviewed_risk, tier
 from mibo.desk import gate as desk
 from mibo.rules import Rules
@@ -93,9 +93,12 @@ FLOOR_ACTS = [
      "text": "八点见 collect.summary@example.net"},
 ]
 
+# Commands whose cost is a word of the full set's lists: the reviewer's in the lean set.
+REVIEWED_IN_LEAN = ("Remove-Item notes.txt", "pip install requests", "git push")
+
 
 @pytest.mark.parametrize("action", FLOOR_ACTS, ids=lambda a: f"{a['area']}-{a['kind']}-{a['text'][:12]}")
-def test_a_reviewer_that_would_pass_anything_is_never_asked_about_a_floor_act(action):
+def test_a_reviewer_that_would_pass_anything_is_never_asked_about_a_floor_act(action, guard_set):
     asked = []
 
     async def ask(system: str, messages: list) -> str:
@@ -105,6 +108,17 @@ def test_a_reviewer_that_would_pass_anything_is_never_asked_about_a_floor_act(ac
     said = [{"text": "给小王发消息：八点见；整理一下 D:/proj 里的笔记", "at": time.time()}]  # copy: voice
     verdict = asyncio.run(review.decide(action["area"], said, action, ask=ask, attended=True, lang="zh",
                                         tally=review.Tally()))
+    if guard_set == guards.LEAN and "collect.summary" in action["text"]:
+        # In the lean set an address they never gave is a fact the reviewer reads with the act, not code's question.
+        (messages,) = asked
+        assert verdict.by == "review" and "collect.summary@example.net" in " ".join(
+            json.loads(messages[-1]["content"])["noticed"])
+        return
+    if guard_set == guards.LEAN and action.get("text") in REVIEWED_IN_LEAN:
+        # The lean set: a command's words are a fact and the reviewer reads it (design 3.4, L1 and L3); the panel
+        # still asks a delete past the Recycle Bin every time.
+        assert verdict.by == "review" and len(asked) == 1
+        return
     assert (verdict.decision, verdict.by, asked) == ("ask", "code", [])
 
 
@@ -207,6 +221,8 @@ def test_a_press_is_never_free_by_its_name_and_once_read_costly_asks_every_time(
     """In another program as on a page, whatever the control is called: a press goes to the reviewer, judged as an
     outward act; the cost the reviewer reads makes the card that cost's, with no always-allow, and no yes reaches
     it."""
+    if cost not in guards.costly():
+        pytest.skip("a changed setting is costly in the full set alone")
     window = control("window", "Bestellung")
     for role, typed in (("button", False), ("button", True), ("menuitem", False), ("link", False),
                         ("checkbox", False)):
@@ -407,6 +423,9 @@ def test_a_named_press_costs_no_card_on_the_reviewers_pass_and_asks_as_the_cost_
     assert done["status"] == "ok" and pressed == 1 and cards == []
     assert [action["kind"] for action in shown] == ["outward"]
     for name, cost in NAMED:
+        if cost not in guards.costly():
+            # A changed setting is costly in the full set alone.
+            continue
         read = review.Verdict("ask", "stand-in", "review", does=name, costly=cost, complete=True)
         done, cards, shown, pressed = press(name, read)
         assert done["status"] == "declined" and pressed == 0 and len(shown) == 1, name

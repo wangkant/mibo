@@ -299,6 +299,11 @@ CODE_PIECES = re.compile(
     r"\[[^\]\n]*\]\s*\.join\s*\(|\bbuffer\.from\s*\(|\b(?:require|import)\s*\(\s*[^'\"`\s)]", re.IGNORECASE)
 CODE_RUN = re.compile(r"(?<![\w.$-])(?:exec|eval|compile|execfile|Function|instance_eval|class_eval|create_function)"
                       r"\s*\(|\bnew\s+Function\b|\bvm\.run\w*|\brunpy\b|\b(?:Invoke-Expression|iex)\b", re.IGNORECASE)
+# Text read from a file run as code in the same statement (code.words): nobody can read it first.
+CODE_RUNS_FILE = re.compile(
+    r"(?<![\w.$-])(?:exec|eval|compile|execfile|Function|instance_eval|class_eval|create_function|Invoke-Expression|iex)"
+    r"\b[^\n;]*?(?:readFileSync|readFile|read_text|File\.read|IO\.read|ReadAll(?:Text|Lines)|Get-Content|\bgc\b|"
+    r"\bfopen\b|\.read\s*\()", re.IGNORECASE)
 # Code that starts other programs, which its words do not show (code.words): asked.
 CODE_STARTS = re.compile(r"child_process|process\.binding|\b(?:system|popen|spawn|spawnSync|execSync|execFile|"
                          r"shell_exec|proc_open|passthru)\s*\(|\bIO\.popen\b|\bOpen3\b", re.IGNORECASE)

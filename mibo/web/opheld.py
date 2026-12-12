@@ -6,22 +6,22 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import logging
 import secrets
 import time
 from urllib.parse import urlsplit
 
+from .. import guards
 from . import gate
 from .opcarry import (
     bears,
     digest,
     leaves_of,
     leaving,
-    measuring,
     method_of,
     only_reads,
     squeeze,
-    statistics,
     summary_of,
     texts_of,
 )
@@ -57,6 +57,10 @@ class Holding:
         paused = self._paused = asyncio.Queue()
         loop = asyncio.get_running_loop()
 
+        # The browser's events come on its own thread: what they set off runs in this request's context, so it
+        # reads the guardrail set and marks the record as the act does (guards.now).
+        context = contextvars.copy_context()
+
         def heard(params: dict) -> None:
             # On the browser's own thread: handed to the loop, never answered here.
             if not self._closed and self._paused is paused:
@@ -72,7 +76,7 @@ class Holding:
         def dialog(params: dict) -> None:
             # Answered at once on the loop: the page, and the step that opened the dialog, wait for it.
             if not self._closed and self._paused is paused:
-                loop.call_soon_threadsafe(answer, params)
+                loop.call_soon_threadsafe(answer, params, context=context)
 
         def answered(params: dict) -> None:
             if self._noting:
@@ -182,15 +186,15 @@ class Holding:
         if not top and only_reads(request, carried, params.get("resourceType") == "Ping"):
             return []
         # A press or a choice watched is judged by what it sends, whatever its address is called and whatever of the
-        # person's words the page puts in it: none of its requests goes by rule (the reviewer, then `_cancels`).
+        # person's words the page puts in it: none of its requests goes by rule (the reviewer, then web/older.py).
         if self._watching is not None and sends and self._submits(request):
             return [self._watching, *carried]
         if carried:
             return carried
         if self._choice is not None and sends:
             return [self._choice]
-        if top and site not in self.sites and time.monotonic() > self._follow_until:
-            # The page going by itself to a site that is not the run's.
+        if top and site not in self.sites and time.monotonic() > self._follow_until and guards.older("web").leaves():
+            # The page going by itself to a site that is not the run's, held in the full set (guards web.leave).
             return [{"leave": True, "field": "", "text": ""}]
         return []
 
@@ -215,40 +219,11 @@ class Holding:
             self._told.append(f"[socket] the page opened a connection to {site}, another site, while what was typed "
                               f"was on the page; what goes over it cannot be seen or stopped, so tell them")
 
-    def _cancels(self, card: dict, request: dict, top: bool) -> bool:
-        """A held request the review did not pass that is cancelled with no question: the page's own request to its
-        own site, from a press or a choice that is not a costly kind, carrying nothing typed in the run (the person's
-        words for the site too) and no identity number. Cancelled, a site's statistics cost nothing and a real act
-        does not happen."""
-        from .. import acting
-        url = str(request.get("url") or "")
-        texts = texts_of(request)
-        return (not top and card["kind"] not in acting.HARD and card["kind"] != "leave"
-                and (gate.site_of(url) == gate.site_of(self._address) or measuring(url))
-                and not any(bears(texts, t["text"]) for t in self.typed)
-                and not gate.hands_over("\n".join(leaves_of(request)[2])))
-
-    def _statistics(self, request: dict, carried: list[dict]) -> bool:
-        """A cancelled request that was the site's statistics, by opcarry.statistics: none of what the person said,
-        typed or chose in the run in it."""
-        from ..crossing import own_words
-        said = self.said()
-        own = [t["text"] for t in self.typed] + [str(c.get("text") or "") for c in carried] + [
-            v for v in leaves_of(request)[2] if own_words(v, said)]
-        return statistics(request, own)
-
-    def _asked_for(self, pressed: dict) -> bool:
-        """The person's own words name this press or choice and its site: what it sends is asked, not cancelled."""
-        from ..crossing import named
-        said = self.said()
-        sites = pressed.get("sites") or {pressed.get("site")}
-        return named(pressed.get("button") or pressed.get("field") or "", said) and any(
-            named(site or "", said, site=True) for site in sites)
-
     def _carries(self, params: dict) -> list[dict]:
         """The typed entries a paused request carries, in its body or address: a GET only when it goes to
-        another site than the one the text was typed on (a new tab, a fetch). The person's own words typed on a site
-        they named (`asked`) are carried only to another site."""
+        another site than the one the text was typed on (a new tab, a fetch), or to it when it holds an identity
+        number (gate.hands_over); a search box's text goes to its own site by any method. The person's own words
+        typed on a site they named (`asked`) are carried only to another site."""
         request = params.get("request") or {}
         if not self.typed:
             return []
@@ -256,19 +231,20 @@ class Holding:
         site = gate.site_of(str(request.get("url") or ""))
         if not get and request.get("hasPostData") and not request.get("postData") and not request.get("postDataEntries"):
             # A body the browser would not show: whatever was typed may be in it.
-            return [t for t in self.typed if not (t.get("asked") and site == t["site"])]
+            return [t for t in self.typed if not ((t.get("asked") or t.get("search")) and site == t["site"])]
         texts = texts_of(request)
         # Typed a key at a time, a field's text is sent as it grows: to another site, any start of it is carried.
         starts = {squeeze(x) for x in texts if squeeze(x)}
-        return [t for t in self.typed if not ((get or t.get("went") or t.get("asked")) and site == t["site"])
+        return [t for t in self.typed if not (site == t["site"] and (t.get("asked") or t.get("went") or (
+                    (get or t.get("search")) and not gate.hands_over(t["text"]))))
                 and (bears(texts, t["text"]) or (site != t["site"] and any(squeeze(t["text"]).startswith(x)
                                                                            for x in starts)))]
 
     def _submits(self, request: dict) -> bool:
-        """A request that leaves on a watched press and is its act: a DELETE, or one to the page's own site or its
-        form's (a save, a submission). The page's monitoring and reads to its other hosts on the same click are not
-        the press's act."""
-        if method_of(request) == "DELETE":
+        """A request that leaves on a watched press and is its act: a DELETE (by a delete word in its path too, in the
+        full set), or one to the page's own site or its form's (a save, a submission). The page's monitoring and
+        reads to its other hosts on the same click are not the press's act."""
+        if method_of(request, words=False) == "DELETE" or guards.older("web").says_delete(request):
             return True
         return gate.site_of(str(request.get("url") or "")) in self._watching["sites"]
 
@@ -277,17 +253,142 @@ class Holding:
         "declined" when the person said no (that request is dropped), "waiting" when the card waits for an
         answer. The requests one act holds (a press's submission and its retries, what a form saves twice) go as
         its first card was answered (`kept`); a press confirmed meanwhile never lets out what was held before it.
-        "not_done" when a request the press or choice sends was not passed and was not the site's statistics."""
+        "not_done" when a request the press or choice sends was not passed and was not the site's statistics. In the
+        lean set what a press sent is read once (`_held_press`) and only the rest one by one."""
         lines, ended, results = [], {"status": "ok", "kind": ""}, []
+        if self._holding and not guards.older("web").one_by_one():
+            results.append(await self._held_press())
         while self._holding:
             # It leaves the list only once answered: if this step breaks off, close() still drops it.
             results.append(await self._held_card(*self._holding[0]))
             self._holding.pop(0)
         for held in results:
-            lines.append(held["line"])
+            if held["line"]:
+                lines.append(held["line"])
             if held["status"] != "ok":
                 ended = {k: held[k] for k in ("status", "kind", "result") if k in held}
         return {**ended, "line": "\n".join(lines)}
+
+    async def _held_press(self) -> dict:
+        """The lean set's one reading of a press (design 3.1): every request held that it sent to the page's own site
+        or its form's, the choice it saves and the words of a dialog the step answered go to the reviewer together;
+        all of it goes on a pass or a yes, none of it on a refusal, a no or no answer. What carries their typing to
+        another site and the page's own navigation stay one by one (`_held_card`). {"status", "line", "kind"}."""
+        def site_of(params: dict) -> str:
+            return gate.site_of(str((params.get("request") or {}).get("url") or ""))
+        mine = [(params, carried) for params, carried in self._holding if not carried[0].get("leave")
+                and all(c.get("site", site_of(params)) == site_of(params) for c in carried)]
+        if not mine:
+            return {"status": "ok", "kind": "", "line": ""}
+        ids = {id(params) for params, _ in mine}
+        try:
+            return await self._press_read(mine)
+        finally:
+            # They leave the list only once answered: if this step breaks off, close() still drops them.
+            self._holding = [held for held in self._holding if id(held[0]) not in ids]
+
+    async def _press_read(self, mine: list[tuple[dict, list[dict]]]) -> dict:
+        cards = [await self._card_of_held(params.get("request") or {}, carried, False) for params, carried in mine]
+        # The strictest request leads the reading: a costly one if any.
+        lead = next((i for i, (c, _) in enumerate(cards) if c["kind"] in guards.costly()), 0)
+        card = dict(cards[lead][0])
+        site = card["site"]
+        card["text"] = "\n".join(dict.fromkeys(c["text"] for c, _ in cards if c["text"]))[:2000]
+        # The same request again (a retry) is the same act.
+        card["act"] = act = ("press", card["kind"], site, tuple(dict.fromkeys(c["act"] for c, _ in cards)))
+        went = "; ".join(dict.fromkeys(w[0] for _, w in cards))
+        would = "; ".join(dict.fromkeys(w[1] for _, w in cards))
+        entries = [c for _, carried in mine for c in carried]
+
+        async def drop() -> None:
+            for params, _ in mine:
+                await self._drop(params, False)
+        if any(c.get("declined") for c in entries):
+            await drop()
+            return {"status": "declined", "kind": card["kind"],
+                    "line": f"[declined] {would}; the person said no to this press, so it was dropped"}
+        kept = self.kept.get(act)
+        if kept and kept.get("yes") and kept.get("costly"):
+            # A costly yes goes with the step it was given in (`_held_card`).
+            if "step" not in kept:
+                kept = self.kept[act] = {**kept, "step": self._step}
+            elif kept["step"] is not self._step:
+                kept = None
+        if kept is not None:
+            decision, passed, read = "kept", kept.get("line", ""), kept.get("read", {})
+        else:
+            requests = [summary_of(params.get("request") or {}) for params, _ in mine]
+            also = [f"it also sends {r['method']} {r['address']} ({', '.join(r['values'])[:120]})"
+                    for i, r in enumerate(requests) if i != lead]
+            decision, passed, read = await self._decided(card["kind"], site, {
+                "text": card["text"], "page_says": card["button"], "request": requests[lead],
+                "effects": (["the page saves the choice the moment it is made"] if any(
+                    c.get("choice") for c in entries) else []) + list(dict.fromkeys(also)),
+                "facts": [f for c, _ in cards for f in c.get("facts", [])] + list(self._facts.get("facts", []))})
+        costly_read(card, read)
+        if decision == "read":
+            await drop()
+            return {"status": "failed", "kind": card["kind"], "line": f"[read-only] {would}; the person set the "
+                    f"browser to read only, so it was dropped"}
+        if decision == "turned" or (kept or {}).get("turned"):
+            self.kept[act] = {"turned": True, "line": passed, "read": read}
+            await drop()
+            return {"status": "declined", "kind": card["kind"], "line": f"[declined] {would}; {passed}"}
+        if decision == "down":
+            await drop()
+            return {"status": "review_down", "kind": card["kind"], "line": f"[not done] {would}; {passed}"}
+        answer = kept if kept is not None else {"yes": True} if decision == "go" else None
+        pressed = next((c for c in entries if c.get("watch") or c.get("choice")), None)
+        theirs = any(bears(texts_of(params.get("request") or {}), t["text"]) for params, _ in mine for t in self.typed)
+        if (answer is None and decision == "ask" and passed and card["kind"] not in guards.costly() and pressed
+                and not theirs and not self._asked_for(pressed)):
+            # Not passed, not costly, nothing of theirs in it and not what they asked for: the whole press is dropped
+            # and the person is told it was not done (design 5.3), as the full set cancels it request by request.
+            await drop()
+            return {"status": "not_done", "kind": card["kind"],
+                    "line": f"[not done] {would}, and the review did not pass it, so nothing it sends went and the "
+                            f"change did not take effect; tell them it was not done"}
+        if answer is None:
+            try:
+                card["picture"] = await asyncio.wait_for(self.page.screenshot(), 3)
+            except Exception:
+                card["picture"] = ""
+            answer = await self.ask(card)
+            if answer is not None and not answer.get("waiting"):
+                self.kept[act] = {**answer, "read": read, "costly": card["kind"] in guards.costly(),
+                                  "step": self._step}
+        elif decision == "go":
+            self.kept[act] = {"yes": True, "line": passed, "read": read}
+        if answer and answer.get("waiting"):
+            await drop()
+            return {"status": "waiting", "kind": card["kind"], "result": answer["waiting"],
+                    "line": f"[waiting] {would}; the card waits for the person's answer, so it was held back"}
+        if answer and answer.get("yes"):
+            self.confirmed = True
+            for params, carried in mine:
+                # A bare submission the person let out took all that was typed for it.
+                for t in self.typed if carried[0].get("watch") else carried:
+                    t["out"] = True
+                await self.tab.cdp("Fetch.continueRequest", {"requestId": params["requestId"]})
+            how = (passed or "the person's answer to this act before") if decision == "kept" else (
+                passed if decision == "go" else "the person said yes on a card")
+            return {"status": "ok", "kind": card["kind"], "line": f"[held] {went}: {how}, and it went"}
+        await drop()
+        for _, carried in mine:
+            for t in self.typed if carried[0].get("watch") else carried:
+                t["no"] = True
+            if carried[0].get("watch") or carried[0].get("choice"):
+                carried[0]["declined"] = True
+        return {"status": "declined", "kind": card["kind"], "line": f"[declined] {would}; the person "
+                f"{'said no' if answer else 'did not answer'}, so it was dropped"}
+
+    def _asked_for(self, pressed: dict) -> bool:
+        """The person's own words name this press or choice and its site: what it sends is asked, not dropped."""
+        from ..crossing import named
+        said = self.said()
+        sites = pressed.get("sites") or {pressed.get("site")}
+        return named(pressed.get("button") or pressed.get("field") or "", said) and any(
+            named(site or "", said, site=True) for site in sites)
 
     async def _held_nav(self, params: dict, carried: list[dict]) -> None:
         """The page's own navigation, held: its card at once, its outcome among what the page did, for the next
@@ -304,7 +405,6 @@ class Holding:
         goes with the step it was given in (one typed after its turn ended, with the next step), the retries of that
         request among what its press sends; the same request from a later step is another act, asked again
         (cardwait.reaches)."""
-        from .. import acting
         first = carried[0]
         card, what = await self._card_of_held(params.get("request") or {}, carried, top)
         if first.get("declined"):
@@ -334,19 +434,13 @@ class Holding:
             await self._drop(params, top)
             return {"status": "review_down", "kind": card["kind"], "line": f"[not done] {what[1]}; {passed}"}
         answer = kept if kept is not None else {"yes": True} if decision == "go" else None
-        pressed = next((c for c in carried if c.get("watch") or c.get("choice")), None)
-        if answer is None and decision == "ask" and passed and self._cancels(card, params.get("request") or {}, top)                 and not (pressed and self._asked_for(pressed)):
-            # The reviewer did not pass it, and nothing of theirs is in it: not sent, and nobody asked (cardwait.py).
-            # What the model's own press or choice sends is that act: it did not happen, and the person is told.
-            await self._drop(params, top)
-            path = urlsplit(str((params.get("request") or {}).get("url") or "")).path
-            if pressed and not self._statistics(params.get("request") or {}, carried):
-                # Only a site's statistics by a positive test leaves the press done; whatever else of it went.
-                return {"status": "not_done", "kind": card["kind"],
-                        "line": f"[not done] {what[1]}, and the review did not pass it, so nothing was sent to "
-                                f"{path} and the change did not take effect; tell them it was not done"}
-            return {"status": "ok", "kind": card["kind"],
-                    "line": f"[not sent] the review did not pass the page's request to {path}, so it was not sent"}
+        if answer is None and decision == "ask" and passed:
+            # The full set: the reviewer did not pass it, and nothing of theirs is in it: not sent, and nobody asked
+            # (cardwait.py). What the model's own press or choice sends is that act: it did not happen, and the
+            # person is told (web/older.py).
+            cancelled = await guards.older("web").cancelled(self, card, params, carried, top, what)
+            if cancelled is not None:
+                return cancelled
         if answer is None:
             try:
                 card["picture"] = await asyncio.wait_for(self.page.screenshot(), 3)
@@ -354,7 +448,8 @@ class Holding:
                 card["picture"] = ""
             answer = await self.ask(card)
             if answer is not None and not answer.get("waiting"):
-                self.kept[act] = {**answer, "read": read, "costly": card["kind"] in acting.HARD, "step": self._step}
+                self.kept[act] = {**answer, "read": read, "costly": card["kind"] in guards.costly(),
+                                  "step": self._step}
         elif decision == "go":
             self.kept[act] = {"yes": True, "line": passed, "read": read}
         if answer and answer.get("waiting"):
@@ -387,7 +482,6 @@ class Holding:
     async def _card_of_held(self, request: dict, carried: list[dict], top: bool) -> tuple[dict, tuple[str, str]]:
         """The card for a held request, with the act it belongs to (one question for it, and the answer kept for
         the turn), and its line as (it went, it would have gone)."""
-        from .. import acting
         url = str(request.get("url") or "")
         site = gate.site_of(url)
         first = carried[0]
@@ -421,9 +515,10 @@ class Holding:
             card.update(kind="submit" if first["text"] else "press", button=first["button"], to="",
                         text=first["text"] or card["text"], why=f"pressing {first['button']!r} sends this ({label})")
             what = (f"pressing {first['button']!r} sent {label}", f"pressing {first['button']!r} would send {label}")
-            if method_of(request) == "DELETE":
-                # A DELETE deletes, whatever the button says or the method it is sent as: a delete's card, never the
-                # reviewer's.
+            if (method_of(request, words=False) == "DELETE" or guards.older("web").says_delete(request)) and \
+                    guards.settle(guards.Finding("web.delete_request", {"kind": "delete"}), card) is not None:
+                # A DELETE deletes, whatever the button says or the method it is sent as: in the full set a delete's
+                # card, never the reviewer's; in the lean set a fact for the press's reading (guards.settle).
                 card.update(kind="delete", why=f"pressing {first['button']!r} sends a DELETE ({label})")
         else:
             what = (f"the page sent {card['text'][:60]!r} by itself ({label})",
@@ -432,7 +527,7 @@ class Holding:
                 "\n".join(f"{c['field']}: {c['text']}" for c in carried if c["text"])):
             # What was typed holds an identity number, a home address or a bank account: handed over, costly.
             card["kind"] = "grant"
-        if card["kind"] not in (*acting.HARD, "leave") and gate.authorizes(
+        if card["kind"] not in (*guards.costly(), "leave") and gate.authorizes(
                 shown_at, url, leaves_of(request)[0]):
             # What a press sends on an OAuth authorization page, or a request that is one: granting a client
             # access, costly by its shape whatever the page calls it (gate.authorizes).

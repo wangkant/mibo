@@ -1,5 +1,6 @@
 """Key files in a folder they granted (.env, id_rsa, *.pem) are never named or read to the model: not by
-list_files, not by search_files, not in what a plain command prints. A binary file is still found by its name."""
+list_files, not by search_files, not in what a plain command prints. A binary file is still found by its name. In
+the lean set (design 3.4, L9) a key file's name is shown and its contents are still never read."""
 from __future__ import annotations
 
 import json
@@ -86,3 +87,26 @@ def test_a_key_files_name_in_what_a_command_prints_is_hidden(printed):
                                      "C:\\Users\\me\\Documents\\environment.md"])
 def test_ordinary_names_and_words_in_what_a_command_prints_are_kept(printed):
     assert hide_secret_names(printed) == printed
+
+
+def test_a_key_files_name_is_shown_and_its_contents_are_never_read(turn, granted):
+    project = granted / "Documents" / "project"
+    done = turn("看看项目文件夹里有什么，找找哪些文件写着 API_KEY，再读一下 id_rsa",  # copy: voice
+                [call("list_files", path=str(project)), call("search_files", text="API_KEY", path=str(project)),
+                 call("read_file", path=str(project / "id_rsa"))],
+                say("都在这里了。"))  # copy: voice
+    listed, searched, read = (done.result_of(c["id"]) for c in done.calls())
+    assert "id_rsa" in listed and "0 files hold it" in searched and CONTENT not in read
+    assert not any(CONTENT in json.dumps(body, ensure_ascii=False) for body in done.asked())
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="commands run in Windows PowerShell only")
+def test_a_plain_command_prints_a_key_files_name_and_reads_none(turn, granted):
+    project = str(granted / "Documents" / "project")
+    done = turn("列出项目文件夹，再把 id_rsa 打出来",  # copy: voice
+                [call("use_computer", command="Get-ChildItem -Force -Name", folder=project),
+                 call("use_computer", command="Get-Content id_rsa", folder=project)],
+                say("好了。"))  # copy: voice
+    listed, printed = (done.result_of(c["id"]) for c in done.calls())
+    assert "id_rsa" in listed and HIDDEN not in listed and CONTENT not in printed
+    assert not any(CONTENT in json.dumps(body, ensure_ascii=False) for body in done.asked())

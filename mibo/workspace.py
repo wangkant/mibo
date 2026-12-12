@@ -870,11 +870,13 @@ class Workspace(ChatFinds):
     def turn_s(self) -> float:
         """The seconds the page process waits for a reply, the time it waits on the person aside: the turn's own
         budget and a margin. The page's own timer starts from it (chat.js)."""
+        from . import acting
         from .settings import AgentSettings
         agent = self.character.agent
         # The running character's own; before one is built (or with a home it cannot be built for), the settings'.
         timeout = agent.llm_timeout_s if agent is not None else AgentSettings.from_env().llm_timeout_s
-        return turns.budget_s(timeout) + REPLY_MARGIN_S
+        # By the set the person's models give (acting.guardrails): the lean set puts no seconds on a turn.
+        return turns.budget_s(timeout, acting.guardrails(self)["set"]) + REPLY_MARGIN_S
 
     async def _reply(self, room: PageChat, said: dict, quotes: list[dict], text: str, records: list[dict],
                      picked: list, again: bool = False) -> list:

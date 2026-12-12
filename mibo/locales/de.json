@@ -198,7 +198,8 @@
       "agent_gone": "Dieser Agent wurde gelöscht.",
       "local_only": "Dies lässt sich nur im Mibo-Fenster ändern.",
       "generic": "Ein Fehler ist aufgetreten. Versuchen Sie es erneut."
-    }
+    },
+    "afterMaterial": "Vor dieser Anfrage wurden in dieser Aufgabe eine Webseite, eine Datei oder andere externe Inhalte gelesen."
   },
   "ask": {
     "goOn": "Fortfahren?",
@@ -281,7 +282,8 @@
       "grant": "Zugriff gewähren",
       "bind": "Konto oder Dienst verknüpfen",
       "recycle": "In den Papierkorb verschieben",
-      "press": "Steuerelement betätigen"
+      "press": "Steuerelement betätigen",
+      "use": "In Ihrem Auftrag handeln"
     },
     "mcpTool": "Ein Tool verwenden: {tool}",
     "mcpStart": "Ein Programm auf diesem Computer starten: {server}",
@@ -292,7 +294,8 @@
     "forgetAll": "Alles über Sie Gespeicherte vergessen",
     "forgetAllKept_one": "{count} gespeicherter Eintrag und alles Gelöschte; das lässt sich nicht wiederherstellen",
     "forgetAllKept_other": "{count} gespeicherte Einträge und alles Gelöschte; das lässt sich nicht wiederherstellen",
-    "forgetAllChats": "Die Chats bleiben; sie lassen sich im Chat selbst vergessen"
+    "forgetAllChats": "Die Chats bleiben; sie lassen sich im Chat selbst vergessen",
+    "forgetHelper": "Den Agenten „{name}“ löschen?"
   },
   "browse": {
     "back": "Zurück",
@@ -1031,7 +1034,13 @@
     "askRuns": "Bei jedem Lauf: {request}.",
     "askLine": "Erinnerung: {request}.",
     "askReads": "Ein Lauf liest nur; er sendet und veröffentlicht nichts von sich aus.",
-    "askScope": "Jeder Lauf tut dies von sich aus: {scope}."
+    "askScope": "Jeder Lauf tut dies von sich aus: {scope}.",
+    "areas": {
+      "browser": "im Browser der App",
+      "commands": "mit Befehlen und Dateien auf diesem Computer",
+      "programs": "im Fenster eines anderen Programms",
+      "tools": "über einen Connector"
+    }
   },
   "made": {
     "panel": "Datei",
@@ -2533,7 +2542,14 @@
     }
   },
   "guards": {
-    "command": "Für Befehle gesperrte Orte anzeigen, sperren oder wieder öffnen (Windows)"
+    "command": "Für Befehle gesperrte Orte anzeigen, sperren oder wieder öffnen (Windows)",
+    "lean": "Aktive Schutzregeln: der schlanke Satz. {model} steht auf Mibos Liste leistungsstarker Modelle.",
+    "full_model": "Aktive Schutzregeln: der vollständige Satz. {model} steht nicht auf Mibos Liste leistungsstarker Modelle.",
+    "full_reviewer": "Aktive Schutzregeln: der vollständige Satz. Das Prüfmodell {model} steht nicht auf Mibos Liste leistungsstarker Modelle.",
+    "full_chosen": "Aktive Schutzregeln: der vollständige Satz, wie von Ihnen gewählt.",
+    "by_model": "Je nach Modell",
+    "full_always": "Vollständig für jedes Modell",
+    "name": "Schutzregeln"
   },
   "netguard": {
     "command": "Strengere Grenzen einrichten oder entfernen; braucht Administratorrechte (Windows)"
@@ -2913,7 +2929,21 @@
       "failed": "Die Prüfung hat kein Ergebnis geliefert; Ihre Bestätigung ist erforderlich.",
       "unclear": "Das Ergebnis der Prüfung konnte nicht ausgewertet werden; Ihre Bestätigung ist erforderlich.",
       "outside": "In dieser Aufgabe wurden Webseiten oder andere externe Inhalte gelesen, und das Ziel dieses Vorgangs wird in Ihren Nachrichten nicht genannt; Ihre Bestätigung ist erforderlich.",
-      "local": "In dieser Aufgabe wurden Dateien oder Fenster dieses Computers gelesen, und das Ziel dieser Übermittlung wird in Ihren Nachrichten nicht genannt; Ihre Bestätigung ist erforderlich."
+      "local": "In dieser Aufgabe wurden Dateien oder Fenster dieses Computers gelesen, und das Ziel dieser Übermittlung wird in Ihren Nachrichten nicht genannt; Ihre Bestätigung ist erforderlich.",
+      "secret_typed": "Der Inhalt enthält ein Passwort, einen Code, einen Schlüssel oder eine Kartennummer aus Ihrer Eingabe; das Senden erfordert Ihre Bestätigung.",
+      "leave": "Der Vorgang führt zu einer Website, die Ihre Nachrichten nicht nennen; er wird zuerst geprüft.",
+      "page_words": "Die Adresse enthält Wörter von einer Seite, die Sie nicht gesagt haben; sie wird nicht geöffnet.",
+      "dialog": "Die Seite stellt eine eigene Rückfrage; sie wird vor der Antwort geprüft.",
+      "frame": "Es handelt sich um einen Klick im Rahmen einer anderen Website, deren Bedienelemente die App nicht erkennen kann; Ihre Bestätigung ist erforderlich.",
+      "twice": "Dies wurde in dieser Aufgabe bereits einmal gesendet und wird nicht erneut ausgeführt.",
+      "download": "Die Seite speichert eine Datei auf diesem Computer; Ihre Bestätigung ist erforderlich.",
+      "copy": "Die Zwischenablage gehört Ihnen und wird nicht verwendet.",
+      "read_pace": "Diese Website wurde vorerst ausreichend gelesen und wird noch nicht erneut gelesen.",
+      "composed": "Die Adresse wurde nach dem Lesen externer Inhalte verfasst und nicht vorgegeben; sie wird nicht geöffnet.",
+      "memory": "Der Inhalt stammt nicht aus Ihren eigenen Worten in diesem Chat und wird nicht gespeichert.",
+      "agent": "In dieser Aufgabe wurden externe Inhalte gelesen; daher wird kein Agent gespeichert, gestartet oder gelöscht.",
+      "rule": "Eine dauerhafte Regel wird nur mit Ihrer Bestätigung gespeichert oder aufgehoben.",
+      "task": "Eine geplante Aufgabe handelt nur innerhalb dessen selbstständig, was Ihre eigenen Nachrichten nennen; alles Weitere erfordert Ihre Bestätigung."
     },
     "kinds": {
       "order": "Zahlung oder Kauf",
@@ -3159,6 +3189,7 @@
       "setting": "Windows-Einstellung ändern: {name}",
       "unresolved": "Welche Dateien betroffen sind, wird erst bei der Ausführung festgelegt und lässt sich vorab nicht ermitteln",
       "pieces": "Der Code setzt das, was er liest oder ausführt, aus Teilen zusammen; das lässt sich vorab nicht erkennen",
+      "unreadRun": "Es führt Code aus, den es während der Ausführung herunterlädt oder decodiert; dieser Code lässt sich vorab nicht lesen",
       "readOutside": "Dieser Chat hat eine Seite, eine Nachricht oder eine externe Datei gelesen, und dieser Schritt folgt möglicherweise deren Inhalt",
       "gitCode": "Git-Einstellung ändern, die ein Programm ausführt: {name}",
       "started": "Der Code startet ein Programm, das er erst bei der Ausführung benennt",

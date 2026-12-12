@@ -200,7 +200,8 @@
       "agent_gone": "Este agente foi excluído.",
       "local_only": "Isso só pode ser alterado na janela do Mibo.",
       "generic": "Algo deu errado. Tente novamente."
-    }
+    },
+    "afterMaterial": "Antes desta solicitação, foram lidos nesta tarefa uma página da web, um arquivo ou outros conteúdos externos."
   },
   "ask": {
     "goOn": "Continuar?",
@@ -288,7 +289,8 @@
       "grant": "Conceder acesso",
       "bind": "Vincular uma conta ou um serviço",
       "recycle": "Mover para a Lixeira",
-      "press": "Acionar um controle"
+      "press": "Acionar um controle",
+      "use": "Agir em seu nome"
     },
     "mcpTool": "Usar uma ferramenta: {tool}",
     "mcpStart": "Iniciar um programa neste computador: {server}",
@@ -300,7 +302,8 @@
     "forgetAllKept_one": "{count} item guardado e tudo o que foi apagado; não será possível recuperar",
     "forgetAllKept_many": "{count} itens guardados e tudo o que foi apagado; não será possível recuperar",
     "forgetAllKept_other": "{count} itens guardados e tudo o que foi apagado; não será possível recuperar",
-    "forgetAllChats": "As conversas ficam; dá para esquecê-las no próprio chat"
+    "forgetAllChats": "As conversas ficam; dá para esquecê-las no próprio chat",
+    "forgetHelper": "Excluir o agente “{name}”?"
   },
   "browse": {
     "back": "Voltar",
@@ -1039,7 +1042,13 @@
     "askRuns": "Em cada execução: {request}.",
     "askLine": "Lembrete: {request}.",
     "askReads": "Cada execução apenas lê; não envia nem publica nada por conta própria.",
-    "askScope": "Cada execução fará isto por conta própria: {scope}."
+    "askScope": "Cada execução fará isto por conta própria: {scope}.",
+    "areas": {
+      "browser": "no navegador do aplicativo",
+      "commands": "com comandos e arquivos neste computador",
+      "programs": "na janela de outro programa",
+      "tools": "por meio de um conector"
+    }
   },
   "made": {
     "panel": "Arquivo",
@@ -2541,7 +2550,14 @@
     }
   },
   "guards": {
-    "command": "Mostrar, fechar ou reabrir os locais fechados aos comandos (Windows)"
+    "command": "Mostrar, fechar ou reabrir os locais fechados aos comandos (Windows)",
+    "lean": "Proteções em uso: o conjunto reduzido. {model} consta na lista de modelos avançados do Mibo.",
+    "full_model": "Proteções em uso: o conjunto completo. {model} não consta na lista de modelos avançados do Mibo.",
+    "full_reviewer": "Proteções em uso: o conjunto completo. O modelo de revisão, {model}, não consta na lista de modelos avançados do Mibo.",
+    "full_chosen": "Proteções em uso: o conjunto completo, conforme sua escolha.",
+    "by_model": "Conforme o modelo",
+    "full_always": "Completo para todos os modelos",
+    "name": "Proteções"
   },
   "netguard": {
     "command": "Configurar ou remover os limites mais rígidos; requer direitos de administrador (Windows)"
@@ -2921,7 +2937,21 @@
       "failed": "A revisão não retornou nenhum resultado; é necessária a sua confirmação.",
       "unclear": "Não foi possível interpretar o resultado da revisão; é necessária a sua confirmação.",
       "outside": "Nesta tarefa foram lidas páginas da web ou outros conteúdos externos, e o destino desta operação não consta nas suas mensagens; é necessária a sua confirmação.",
-      "local": "Nesta tarefa foram lidos arquivos ou janelas deste computador, e o destino deste envio não consta nas suas mensagens; é necessária a sua confirmação."
+      "local": "Nesta tarefa foram lidos arquivos ou janelas deste computador, e o destino deste envio não consta nas suas mensagens; é necessária a sua confirmação.",
+      "secret_typed": "O conteúdo inclui uma senha, um código, uma chave ou um número de cartão que você digitou; o envio exige a sua confirmação.",
+      "leave": "A operação leva a um site que suas mensagens não mencionam; ela é verificada antes.",
+      "page_words": "O endereço contém palavras lidas em uma página que você não disse; ele não é aberto.",
+      "dialog": "A página faz uma pergunta própria; ela é verificada antes de ser respondida.",
+      "frame": "Trata-se de um clique no quadro de outro site, cujos controles o aplicativo não consegue ver; é necessária a sua confirmação.",
+      "twice": "Este conteúdo já foi enviado uma vez nesta tarefa; não é enviado novamente.",
+      "download": "A página salva um arquivo neste computador; é necessária a sua confirmação.",
+      "copy": "A área de transferência é sua; ela não é utilizada.",
+      "read_pace": "Este site já foi lido o suficiente por ora; não é lido novamente ainda.",
+      "composed": "O endereço foi redigido após a leitura de conteúdo externo e não foi fornecido; ele não é aberto.",
+      "memory": "O conteúdo não provém das suas próprias palavras nesta conversa; não é guardado.",
+      "agent": "Nesta tarefa foram lidos conteúdos externos; nenhum agente é mantido, iniciado ou excluído.",
+      "rule": "Uma regra permanente só é guardada ou removida com a sua confirmação.",
+      "task": "Uma tarefa agendada só age por conta própria dentro do que as suas próprias mensagens indicam; o restante requer a sua confirmação."
     },
     "kinds": {
       "order": "pagamento ou compra",
@@ -3167,6 +3197,7 @@
       "setting": "Alterar uma configuração do Windows: {name}",
       "unresolved": "Os arquivos em que ele atua só são definidos durante a execução, então não podem ser conhecidos antes",
       "pieces": "O código monta a partir de fragmentos o que lê ou executa, então isso não pode ser visto antes",
+      "unreadRun": "Executa código que baixa ou decodifica durante a execução, então esse código não pode ser lido antes",
       "readOutside": "Esta conversa leu uma página, uma mensagem ou um arquivo externo, e esta etapa pode seguir o que ele dizia",
       "gitCode": "Alterar uma configuração do Git que executa um programa: {name}",
       "started": "O código inicia um programa que só é definido durante a execução",

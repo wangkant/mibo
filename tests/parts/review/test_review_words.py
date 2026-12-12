@@ -16,11 +16,13 @@ from pathlib import Path
 
 import pytest
 
-from mibo import cardwait, drafting, i18n, langs, review, schedule_tool
+from mibo import cardwait, drafting, guards, i18n, langs, review, schedule_tool
 
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 SAID = ("away", "kind", "stale", "cap", "secret", "private", "kept", "hidden", "field", "blocked", "person", "effects",
-        "startup", "failed", "unclear", "outside", "local")
+        "startup", "failed", "unclear", "outside", "local",
+        # What each guardrail of the guards tables says when its cell asks or refuses.
+        *sorted({guard.said for guard in guards.declared().values() if guard.said}))
 ASKED = [{"text": "post good morning on chat.example.com", "at": time.time()}]
 POST = {"area": "browser", "kind": "outward", "where": "chat.example.com", "target": [], "text": "good morning"}
 

@@ -111,10 +111,10 @@ def test_no_test_reaches_into_the_agents_private_methods_or_the_group_bot_helper
     assert reaching == [], "enter through the page's API or the model's wire (harness), not the Agent's insides"
 
 
-def test_every_floor_test_the_manifest_names_exists() -> None:
-    manifest = json.loads((SUITE / "floors" / "manifest.json").read_text(encoding="utf-8"))
+def _missing(listed: dict[str, list[str]]) -> list[str]:
+    """The listed test ids (a file, or a file and its test) that do not exist."""
     missing = []
-    for floor, nodes in manifest["floors"].items():
+    for where, nodes in listed.items():
         for node in nodes:
             file, *names = node.split("[")[0].split("::")
             path = SUITE.parent / file
@@ -123,8 +123,19 @@ def test_every_floor_test_the_manifest_names_exists() -> None:
                 found = [part for part in scope if getattr(part, "name", None) == name]
                 scope = found[0].body if found and isinstance(found[0], ast.ClassDef) else found
             if not scope:
-                missing.append(f"{floor}: {node}")
-    assert missing == [], "a floor test moved or went: change floors/manifest.json in the same change"
+                missing.append(f"{where}: {node}")
+    return missing
+
+
+def test_every_floor_test_the_manifest_names_exists() -> None:
+    manifest = json.loads((SUITE / "floors" / "manifest.json").read_text(encoding="utf-8"))
+    assert _missing(manifest["floors"]) == [],         "a floor test moved or went: change floors/manifest.json in the same change"
+
+
+def test_every_test_a_guardrail_set_list_names_exists() -> None:
+    sets = json.loads((SUITE / "floors" / "manifest.json").read_text(encoding="utf-8"))["sets"]
+    listed = {key: sets[key] for key in ("full_only", "lean_only", "once")}
+    assert _missing(listed) == [], "a test a set list names moved or went: change its list in the same change"
 
 
 def test_few_tests_are_marked_slow() -> None:

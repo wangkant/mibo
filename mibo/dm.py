@@ -696,8 +696,9 @@ class DirectMessages:
             current_turn.get().said.extend(_after_reply("telling what was kept", lambda: self._tell_kept(lookups.kept),
                                                         []))
             chat_lookups.reset(context)
-            _after_reply("the tool record", lambda: tooltrace.write(self.memory_file.parent, conversation, lookups,
-                                                                    self.llm_dm_model, answered))
+            _after_reply("the tool record", lambda: tooltrace.write(
+                self.memory_file.parent, conversation, lookups, self.llm_dm_model, answered, turn=lookups.turn,
+                sets=lookups.sets, reviewer=self.model, stopped=lookups.stopped))
             if lookups.crossing.outside or lookups.crossing.came_in:
                 read_outside.add(conversation)
             if crossing.steered(lookups.crossing.summary()):

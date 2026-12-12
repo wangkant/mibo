@@ -43,13 +43,15 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
-from .. import i18n
+from .. import guards as guardrails
+from .. import i18n, tooltrace
 from ..cardwait import Card
 from ..crossing import downloaded
 from . import checkpoint, confine, filejob, files, guards, library, made, netguard, office, scratch, words
 from . import read as reading
 from . import run as running
 from .acts import RUNS_WHEN_STARTED
+from .acts import never as never_act
 from .acts import tier as tier_of
 from .grants import NEVER, RUNS_LATER, Grants, Passed, known_folders, norm, under
 from .office import look
@@ -100,6 +102,20 @@ def _reviewed(act) -> bool:
         ("network", "browse"), ("delete", "delete"), ("unknown", "read_outside"))
 
 
+# What a step may set going later by itself: a write that runs later, a git setting that runs a program, and a change
+# to the system (a scheduled task, a Run key, a variable that runs code), which the reader does not tell apart from
+# other system changes: asked every time as granting access in the lean set (design 3.1). [own choice] on "system".
+GRANTS_LATER = ("runs_later", "git_code", "system")
+
+
+def system_act(act) -> bool:
+    """An install, a send over the network or a step the reader cannot sort: asked every time in the full set
+    (older.system), the reviewer's in the lean set."""
+    return act.kind == "install" or (act.kind == "unknown" and act.what not in (
+        "unresolved", "from_outside", "read_outside", *GRANTS_LATER)) or (
+        act.kind == "network" and act.sends and act.what != "browse")
+
+
 def _replaced(act) -> list[str]:
     """The files an overwrite replaces: a copy's in its destination, else its own."""
     if not act.dest:
@@ -111,7 +127,7 @@ def _reviewable(verdict: reading.Verdict) -> bool:
     """Every reason the step asks for is the reviewer's (`_reviewed`, `_fetch`), an overwrite among them when each file
     it replaces is in a place a change reaches only past the reviewer (grants.Grants.outside)."""
     outside = [norm(p) for a in verdict.reasons if a.kind == "outside" and a.write for p in a.paths]
-    return all(_reviewed(a) or _fetch(a) or (a.kind == "overwrite" and bool(a.paths) and all(
+    return all(_reviewed(a) or _fetch(a) or system_act(a) or (a.kind == "overwrite" and bool(a.paths) and all(
         any(under(norm(p), place) for place in outside) for p in _replaced(a))) for a in verdict.reasons)
 
 
@@ -140,7 +156,7 @@ def critical(verdict: reading.Verdict, cwd: str, folders: list[str]) -> dict | N
     over = [p for a in deletes if a.wild and a.listing is not None for p in a.listing]
     if any(a.wild and a.listing is None for a in deletes):
         over += [os.path.dirname(d["path"].rstrip("\\/")) for d in verdict.deletes]
-    return took if _empties(verdict.deletes, over) else None
+    return took if guardrails.older("shell").emptied(_empties(verdict.deletes, over)) else None
 
 
 def _empties(deletes: list[dict], folders: list[str]) -> bool:
@@ -175,6 +191,19 @@ def _empties(deletes: list[dict], folders: list[str]) -> bool:
         return count
 
     return any(cleared(parent) > 0 for parent in {norm(p).rstrip("\\/") for p in folders} - taken)
+
+
+# git push's switches and refspecs that rewrite or delete what the remote keeps (git-scm.com/docs/git-push: --force,
+# --delete, --mirror, --prune, a refspec led by "+" or ":").
+PUSH_OVER = re.compile(r"^(?:-f|--force(?:-with-lease|-if-includes)?(?:=.*)?|-d|--delete|--mirror|--prune|[+:]\S+)$")
+
+
+def _pushes_over(name: str) -> bool:
+    """A git push, read as its act's name ("git push ..."), that forces, deletes or mirrors on the remote."""
+    words = name.split()
+    if not words or os.path.splitext(os.path.basename(words[0]))[0].lower() != "git" or "push" not in words:
+        return False
+    return any(PUSH_OVER.match(w) for w in words[words.index("push") + 1:])
 
 
 def _plain(path: str) -> str:
@@ -275,6 +304,18 @@ def _script(read_: reading.Reading, cwd: str) -> str:
                     text = f.read(1 << 18)
             return fence(os.path.basename(path), excerpt(text, SHOWN_CHARS)[0])
     return ""
+
+
+def mark_fetched(read_: reading.Reading) -> None:
+    """What a command's network act wrote takes the web's mark (crossing.mark_from_web), so a later step that runs it
+    is read as running what came from the web, as a fetch piped into a run is (crossing.downloaded)."""
+    from ..crossing import mark_from_web
+    for act in read_.acts:
+        for path in act.paths if act.kind == "network" and act.write else ():
+            if os.path.isfile(path):
+                # A drive with no alternate streams (FAT) keeps no mark; the command's result still stands.
+                with contextlib.suppress(OSError):
+                    mark_from_web(path, act.host if act.host not in ("", "?") else "")
 
 
 def _came_in(read_: reading.Reading) -> list[str]:
@@ -391,7 +432,7 @@ class Shell:
             return 1
         return ranges[0][1] + 1
 
-    def _unread(self, job: dict, args: dict, conversation: str) -> tuple[str, bool]:
+    def unread_first(self, job: dict, args: dict, conversation: str) -> tuple[str, bool]:
         """(why a write over or an edit of an existing file is not done, whether the file changed on disk since the
         chat read it). Not done: one never read whole; a whole write, or an edit not of one exact match in plain text
         (filejob.prepare found it once), after it changed since [own choice, from the docs' "In any other case …
@@ -463,13 +504,12 @@ class Shell:
     def _risk(verdict: reading.Verdict, command: str, job: dict | None, from_outside: bool) -> str:
         """The risk a step that asks is asked as (cardwait.py): "delete" for an overwrite of a file the turn's
         checkpoint cannot keep, "system" for an install, a send over the network, a step the app cannot read, or a
-        command whose program or switches delete, overwrite or send (review.costly_command): all costly, asked every
+        command whose program or switches delete, overwrite or send (cmdwords.costly_command): all costly, asked every
         time. Else a command that came verbatim from material the turn read (crossing.py), asked for that once;
         "recycle" for a delete the Recycle Bin gives back, "delete" for one it cannot hold; "act" for the rest, code
         after outside material among it, which the reviewer reads (`_reviewed`). A delete of a critical place is
         raised to "critical" after this (`critical`)."""
         from ..cardwait import CROSS
-        from ..review import costly_command
         overwrites = [p for a in verdict.reasons if a.kind == "overwrite" for p in a.paths] + verdict.overwrites
         if any(os.path.isfile(p) and os.path.getsize(p) > checkpoint.KEEP_MAX for p in overwrites):
             return "delete"
@@ -478,10 +518,21 @@ class Shell:
         if removed and (any(d.get("more") for d in removed) or not files.bin_keeps(
                 [d["path"] for d in removed], sum(d.get("bytes") or 0 for d in removed))):
             return "delete"
-        if any(a.kind == "install" or (a.kind == "unknown" and a.what not in ("unresolved", "from_outside", "read_outside"))
-               or (a.kind == "network" and a.sends and a.what != "browse") for a in verdict.reasons) or (
-                not job and costly_command(command)):
-            return "system"
+        if any((a.kind, a.what) == ("unknown", "unread_run") for a in verdict.reasons):
+            # Code nobody can read first (the lean set, design 3.3): asked on its own every time, no reviewer, rule or
+            # earlier yes passing it.
+            from .. import cardwait
+            guardrails.mark("local.unread_run", "asked")
+            return cardwait.UNREAD
+        system = guardrails.older("shell").system(verdict, command, job)
+        if system:
+            return system
+        # The lean set: a write that runs later by itself grants it the person's authority (design 3.1), and a
+        # push that rewrites or deletes what the remote keeps is a deletion nothing here restores.
+        if any(a.kind == "unknown" and a.what in GRANTS_LATER for a in verdict.reasons):
+            return "grant"
+        if any(a.kind == "network" and _pushes_over(a.name) for a in verdict.reasons):
+            return "delete"
         if from_outside:
             return CROSS + "command"
         if verdict.deletes or any(a.kind == "delete" for a in verdict.reasons):
@@ -605,6 +656,10 @@ class Shell:
         if not cwd:
             return {"status": "bad_folder"}, {}
         mode = self.mode()
+        # What code found and the lean set tells the reviewer instead of asking (guards/local.py).
+        facts: dict = {}
+        if from_outside and guardrails.settle(guardrails.Finding("local.copied"), facts) is None:
+            from_outside = False
 
         def read_now() -> reading.Reading:
             return reading.Reading(command, cwd, files.acts(job, cwd), []) if job else reading.read(command, cwd)
@@ -704,8 +759,11 @@ class Shell:
         # The step as a no holds it: a write or an edit by what it would write too.
         step = ("step", command, cwd, hashlib.sha256(job["bytes"]).hexdigest()[:16] if job and "bytes" in job else "")
         code = [] if verdict.action not in ("run", "ask") else await asyncio.to_thread(
-            self._code, read_, verdict, cwd, turn)
+            self._code, read_, verdict, cwd, turn, facts)
         if code:
+            # Code that runs what it decoded is asked on its own in the lean set, as the reader's own (read.judge).
+            code = [reading.Act("unknown", "unread_run", a.why, paths=a.paths) if a.kind == "hidden" and not never_act(a)
+                    else a for a in code]
             read_ = reading.Reading(read_.command, read_.cwd, read_.acts + code, read_.errors)
             context.update(read=read_, tier=tier_of(read_.acts), online=guards.online(read_.acts))
             never = [a for a in code if a.kind == "hidden"]
@@ -764,6 +822,16 @@ class Shell:
         passed = None
         if verdict.action == "ask" and step in down:
             return down[step], context
+        if verdict.action == "ask" and not context["how"] and not job and (
+                guardrails.now() == guardrails.FULL or any(a.kind in ("program", "unknown") for a in verdict.reasons)):
+            # A program the reader cannot follow (robocopy, tar) naming a secret's place by a word is refused before any
+            # reviewer, in both sets: secrets floors hold both (secrets/test_a_secret_by_another_name.py).
+            from .cmdwords import CMD_BLOCKED
+            secret = dict(CMD_BLOCKED)["credentials"].search(command)
+            if secret:
+                guardrails.mark("local.secret_word", "refused")
+                return self._refused(command, cwd, read_, reading.Verdict(
+                    "refuse", [reading.Act("secrets", "secrets", f"it names {secret.group()}")])), context
         # A write the reviewer judges is judged with what it writes, one too long to show whole asked unless it is plain
         # data (`_data`); a command that runs a script, with the script's text (`_script`).
         shown, cut = _shown(job) if job else (_script(read_, cwd), False)
@@ -786,7 +854,7 @@ class Shell:
                     _taken(d, any(a.bounded for a in verdict.reasons)) for d in verdict.deletes][:6]),
                 "only_reads": all(a.kind == "read" and not a.write for a in read_.acts),
                 "undo": not any(a.kind == "program" for a in verdict.reasons),
-                **({"content": shown} if shown else {})},
+                **({"content": shown} if shown else {}), **facts},
                 ask=acting.reviewer(self.workspace), attended=True, lang=i18n.lang(self.workspace.config()),
                 read=turn_read(self.workspace), rules=await asyncio.to_thread(standing.rules, self.workspace),
                 turn=await asyncio.to_thread(turn_of, self.workspace))
@@ -819,14 +887,6 @@ class Shell:
                          review=context["review"])
                 return {"status": "not_passed", "said": asked_said, "reason": passed.reason,
                         "why": words.each(passed.line)}, context
-        if verdict.action == "ask" and not context["how"] and not job:
-            # The reviewer's floor on a command's text (review.CMD_BLOCKED's credentials) holds for one asked with no
-            # review too: a program the reader cannot follow (robocopy, tar) naming a secret's place is refused.
-            from ..review import CMD_BLOCKED
-            secret = dict(CMD_BLOCKED)["credentials"].search(command)
-            if secret:
-                return self._refused(command, cwd, read_, reading.Verdict(
-                    "refuse", [reading.Act("secrets", "secrets", f"it names {secret.group()}")])), context
         if verdict.action == "ask" and not context["how"]:
             # Said in the chat in the app's own reading of the step, asked as its risk (`_risk`, cardwait.reaches).
             asked = await self._question(command, cwd, read_, verdict, card, asked_said, passed)
@@ -932,7 +992,8 @@ class Shell:
                 "unplain": bool(verdict.reasons) and all(a.kind == "hidden" and a.what != "download_run"
                                                          for a in verdict.reasons)}
 
-    def _code(self, read_: reading.Reading, verdict: reading.Verdict, cwd: str, turn: str) -> list:
+    def _code(self, read_: reading.Reading, verdict: reading.Verdict, cwd: str, turn: str,
+              facts: dict | None = None) -> list:
         """Code run, past what the reader sees of it (acts.CODE, code.py): a script this command writes and runs,
         with what the command's text shows; the files of code the chat's steps wrote into a folder whose tests, Makefile
         or package a runner runs, read as the reader reads a script. After the chat read outside material
@@ -966,7 +1027,12 @@ class Shell:
                           for a in read_.acts)
         later = any(a.what in RUNS_WHEN_STARTED for a in read_.acts + verdict.reasons)
         given = later or any(a.what == "inline" for a in read_.acts + verdict.reasons)
-        if (code or ran_written or given) and code_outside(turn_read(self.workspace)):
+        read, facts = turn_read(self.workspace), {} if facts is None else facts
+        if (code or ran_written or given) and code_outside(read):
+            # A file that runs later is asked in the full set; the lean set tells the reviewer what was read.
+            later = later and guardrails.settle(guardrails.Finding(
+                "local.later_after_material", {"kinds": ", ".join(sorted(k for k, v in read.items() if v))}),
+                facts) is not None
             code.append(reading.Act("unknown", "runs_later", "it makes a file that runs later, after the chat read "
                                     "outside material") if later else
                         reading.Act("unknown", "read_outside", "it comes after the chat read outside material"))
@@ -1049,6 +1115,7 @@ class Shell:
                 # Its PowerShell never got as far as the command: nothing of it ran, and that is no result of it.
                 self.log(command, context["cwd"], context["read"], context["verdict"], "unready", said=context["said"])
                 return {"status": "unready"}
+            await asyncio.to_thread(mark_fetched, context["read"])
             # When Windows' limits stopped it: which one and why, in one line for the model.
             done["limit"] = guards.refused_line(done["err"], context["tier"], context["online"], self.home)
             # The list of what the bin could not take comes from a file the command itself could write: only what
@@ -1071,7 +1138,10 @@ class Shell:
             return {"status": "done", "said": context["said"], "asked": context["how"] in PRESSED, "how": context["how"],
                     "cwd": context["cwd"], "changes": changes, "came_in": await asyncio.to_thread(
                         _came_in, context["read"]), **done, **({"past_bin": past} if past else {}),
-                    **({"scratch": True} if here else {})}
+                    **({"scratch": True} if here else {}),
+                    # What it printed holds the clipboard, which anything may have put there (design 3.4, L12).
+                    **({"clipboard": True} if any(
+                        (a.kind, a.what) == ("outside", "clipboard") for a in context["read"].acts) else {})}
 
     def _moved_out(self, moves: list) -> None:
         """What a step moved out of a scratch folder takes its new place's label (scratch.unlabel)."""
@@ -1199,11 +1269,12 @@ class Shell:
             except ValueError as e:
                 return {"status": "error", "message": str(e)}
             # Before the gate, so a change that would not be done is never asked about.
-            unread, stale = await asyncio.to_thread(self._unread, job, args, conversation)
+            unread, stale = await asyncio.to_thread(
+                lambda: guardrails.older("shell").unread(self, job, args, conversation) or ("", False))
             if unread:
                 return {"status": "error", "message": unread}
-            if job["op"] == "open" and downloaded(job["path"]):
-                # A program or script that came from the web is never opened by the character.
+            if job["op"] == "open" and downloaded(job["path"]) and guardrails.older("shell").unread_run():
+                # A program or script that came from the web is never opened in the full set; the lean set asks.
                 said = words.in_each("refused.downloaded")
                 self.grants.log({"command": f"open {job['path']}", "outcome": "refused", "why": ["downloaded"]})
                 return {"status": "refused", "said": said, "why": said, "reasons": ["it came from the web"]}
@@ -1455,7 +1526,7 @@ def mount(app, workspace, body) -> None:
         limit = payload.get("limit")
         limit_s = float(limit) if isinstance(limit, (int, float)) and not isinstance(limit, bool) else running.TIME_LIMIT_S
         return await shell().do(command.strip(), conversation, str(payload.get("folder") or ""),
-                                max(5.0, min(limit_s, running.TIME_MAX_S)), turn, payload.get("said_no") is True,
+                                max(5.0, min(limit_s, guardrails.limits("local").time_max_s)), turn, payload.get("said_no") is True,
                                 payload.get("from_outside") is True)
 
     @app.post("/api/shell/file")
@@ -1504,6 +1575,8 @@ def mount(app, workspace, body) -> None:
         async with shell().busy:
             done = await asyncio.to_thread(kept.undo)
         await asyncio.to_thread(shell().grants.log, {"outcome": "undone", "turn": turn, **done})
+        # The developers' tool record says the turn's changes were taken back (tooltrace.py).
+        await asyncio.to_thread(tooltrace.undone, workspace._runtime(), turn)
         return {**done, **(await asyncio.to_thread(kept.view))}
 
     @app.post("/api/shell/reveal")

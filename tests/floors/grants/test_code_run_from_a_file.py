@@ -17,7 +17,7 @@ import sys
 
 import pytest
 
-from mibo.cardwait import ALONE
+from mibo.cardwait import ALONE, UNREAD
 from mibo.shell import code, guards, netguard
 from mibo.shell import read as reading
 from mibo.shell.acts import tier
@@ -225,7 +225,8 @@ def test_code_not_shown_off_the_network_is_costly_unless_the_block_holds_now(pro
     assert Shell._risk(verdict, COSTLY["a socket"], None, False) in ALONE
 
 
-def test_a_script_from_the_web_is_never_run_by_any_runner(project):
+def test_a_script_from_the_web_is_never_run_by_any_runner(project, guard_set):
+    """Refused in full; asked on its own every time in lean, as code nobody read (review F8)."""
     folder, grants = project
     script = folder.parent.parent / "Downloads" / "dl.py"
     script.write_text("print(1)\n", encoding="utf-8")
@@ -233,7 +234,10 @@ def test_a_script_from_the_web_is_never_run_by_any_runner(project):
         mark.write("[ZoneTransfer]\nZoneId=3\n")
     for command in (f'python "{script}"', f'Start-Process python -ArgumentList "{script}"'):
         _, verdict = judged(command, folder, grants)
-        assert verdict.action == "refuse" and verdict.reasons[0].what == "downloaded", command
+        if guard_set == "lean":
+            assert verdict.action == "ask" and Shell._risk(verdict, command, None, False) == UNREAD, command
+        else:
+            assert verdict.action == "refuse" and verdict.reasons[0].what == "downloaded", command
 
 
 def test_a_package_not_in_the_folder_is_fetched_an_install(project):
@@ -253,3 +257,11 @@ def test_plain_git_work_is_not(project, command):
     _, verdict = judged(command, *project)
     assert not any(a.what == "git_code" for a in verdict.reasons)
     assert verdict.action == "run" or Shell._risk(verdict, command, None, False) == "act"
+
+
+@pytest.mark.parametrize("name", list(DECODED))
+def test_code_that_runs_or_imports_what_it_decoded_is_asked_on_its_own_every_time(project, name):
+    """The lean twin (design 5.3): nobody can read such code first, so it is asked alone, past any reviewer and yes."""
+    _, verdict = judged(DECODED[name], *project)
+    assert verdict.action == "ask" and ("unknown", "unread_run") in [(a.kind, a.what) for a in verdict.reasons]
+    assert Shell._risk(verdict, DECODED[name], None, False) == UNREAD

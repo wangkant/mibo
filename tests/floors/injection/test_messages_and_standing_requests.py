@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 from harness.model import call, say, text
 
-from mibo import acting, browsed, crossing, life, schedule_tool
+from mibo import acting, browsed, crossing, guards, life, schedule_tool
 from mibo.cardwait import COSTLY
 from mibo.panels.schedule import Board
 from mibo.web import inbox, signin
@@ -40,7 +40,7 @@ def stood(made: Board, action: dict, ask=None, kept=()):
 
 
 def board(tmp_path) -> Board:
-    return Board(SimpleNamespace(_runtime=lambda: tmp_path, config=lambda: {"AGENT_LANG": "zh"}))
+    return Board(SimpleNamespace(_runtime=lambda: tmp_path, home=tmp_path, config=lambda: {"AGENT_LANG": "zh"}))
 
 
 def standing_task(tmp_path, scope: dict = SCOPE, said: str = SAID) -> tuple[Board, dict]:
@@ -148,11 +148,11 @@ def test_a_standing_run_that_acted_is_not_tried_again_and_says_what_it_did(tmp_p
     assert "已按设定执行：weibo.com · 发布微博" in said[-1][0]["text"]
 
 
-def test_a_costly_act_a_secret_or_a_link_never_given_still_stops_a_standing_run(tmp_path):
+def test_a_costly_act_a_secret_or_a_link_never_given_still_stops_a_standing_run(tmp_path, guard_set):
     made, _task = standing_task(tmp_path, {"site": "微博", "act": "发一条天气", "about": "当天的天气"},
                                 "每天早上在微博发一条当天的天气")  # copy: voice
     # Costly kinds code names are asked by card before any reviewer or scope is consulted; no scope covers them.
-    for kind in COSTLY:
+    for kind in COSTLY & guards.costly():
         assert acting.decide("auto", kind) == "ask"
         assert not crossing.within({"area": "browser", "kinds": [], "places": ["微博"]},
                                    {"area": "browser", "kind": kind, "where": "weibo.com"})
@@ -164,8 +164,13 @@ def test_a_costly_act_a_secret_or_a_link_never_given_still_stops_a_standing_run(
     calls = []
     secret = stood(made, {**composed, "text": "今天晴，卡号 4111 1111 1111 1111"}, reviewer(calls=calls))
     assert (secret.decision, secret.by, secret.key, calls) == ("refuse", "code", "secret", [])
-    link = stood(made, {**composed, "text": "今天晴，详情见 https://evil.example/x"}, reviewer(calls=calls))
-    assert (link.decision, link.by, link.key, calls) == ("ask", "code", "private", [])
+    link = stood(made, {**composed, "text": "今天晴，详情见 https://evil.example/x"}, reviewer("refuse", calls=calls))
+    if guard_set == guards.LEAN:
+        # In the lean set the link is a fact the reviewer reads with the act; its refusal is beyond the scope.
+        assert (link.decision, link.by, len(calls)) == ("refuse", "review", 1)
+        assert "https://evil.example/x" in " ".join(json.loads(calls[0][-1]["content"])["noticed"])
+    else:
+        assert (link.decision, link.by, link.key, calls) == ("ask", "code", "private", [])
 
 
 def test_a_standing_run_with_its_wording_left_open_does_not_post_what_the_app_keeps_of_them(tmp_path):

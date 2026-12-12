@@ -22,9 +22,12 @@ model wrote them.
 
 Where the rule holds: a conversation that read no outside material, this turn or earlier, and took in nothing the
 person did not type (crossing.steered, `Given.steered`) opens every address, as nothing could have steered the model.
-After that, a composed address is not opened, in the person's turn as in a scheduled run, and nobody is asked: the
-model is told to find the page with a search, and to hand an address it is sure of to the person in its reply, where
-the page shows it whole before opening it (linkcard.js). A search query is no address: it goes to the search engine.
+After that, in the full set, a composed address is not opened, in the person's turn as in a scheduled run, and nobody
+is asked: the model is told to find the page with a search, and to hand an address it is sure of to the person in its
+reply, where the page shows it whole before opening it (linkcard.js). In the lean set only the turn's own reading
+counts, and a composed address is the reviewer's to read, told that it was composed and what the turn read (guards
+web.composed, design 3.3 #2): opened on its pass, else not opened as in the full set. A given address opens with no
+call in both. A search query is no address: it goes to the search engine.
 The chat's link cards fetch a preview or an icon only for a given address, or one of a conversation that read nothing
 (`shown`).
 
@@ -172,13 +175,15 @@ def digests(addresses) -> list[str]:
 
 def carried(address: str) -> list[str]:
     """The addresses an address carries in its path or query, as a redirect or a proxy takes one: written with a
-    scheme anywhere, or as a query's value, percent-encoded or not."""
+    scheme anywhere, as a query's value, or as a path segment with more path after it (Google's /amp/s/<host>/),
+    percent-encoded or not; a file name ending the path is no host."""
     try:
         parts = urlsplit(str(address or "").strip())
     except ValueError:
         return []
     inside = unquote(unquote(f"{parts.path}?{parts.query}"))
-    return found(re.sub(r"[=&]", " ", inside))
+    segments = unquote(unquote(parts.path)).split("/")[:-1]
+    return found(re.sub(r"[=&]", " ", inside)) + found(" ".join(segments))
 
 
 def credentials(url: str) -> list[str] | None:
@@ -188,7 +193,7 @@ def credentials(url: str) -> list[str] | None:
     (review.SECRET_NAMES, by the name's last word) that could be one (review.CREDENTIAL). None when the address
     carries one that is no single part's value (a card number, a code in the next segment): then only the whole
     address counts."""
-    from .review import CREDENTIAL, NOT_SECRET, SECRET_NAMES, SECRET_TEXT, _field_words, carries_secret
+    from .reviewfloor import CREDENTIAL, NOT_SECRET, SECRET_NAMES, SECRET_TEXT, _field_words, carries_secret
     text = unquote(str(url or ""))
     held, rest = [], []
     for part in re.split(r"([/?&#;])", text):
@@ -355,8 +360,9 @@ def shown(workspace, chat: str, address: str = "", host: str = "") -> bool:
     """Whether the app may fetch a link card's preview of `address`, or the icon of `host`, for the chat `chat`, and
     whether the page opens `address` with no confirmation: it stands in that chat's own record (a message, a reply's
     sources, a find's card), and the chat read no outside material and took in nothing the person did not type, or
-    the address, or an address on the host, is given there. The record and the given addresses are the app's own, so
+    the address, or an address on the host, is given there; in the lean set the turn read no material of any kind. The record and the given addresses are the app's own, so
     a caller naming a chat reaches only what that chat holds."""
+    from . import guards
     from .cardwait import doing
     from .crossing import steered, turn_read
     room = workspace._chat(chat)
@@ -367,7 +373,7 @@ def shown(workspace, chat: str, address: str = "", host: str = "") -> bool:
         return False
     store = kept(workspace._desktop)
     read = turn_read(workspace) if doing(workspace).get("conversation") == room.conversation else {}
-    if not (store.steered(room.conversation) or steered(read)):
+    if not (store.steered(room.conversation) or steered(read) or (guards.now() == guards.LEAN and any(read.values()))):
         return True
     cards, words = _record(workspace, room.conversation)
     known = store.hashes(room.conversation) | cards
@@ -380,7 +386,9 @@ def mount(app, workspace, body) -> None:
         """From the character's turn, for an address it wrote after the conversation read outside material:
         {"given": true} when it is given by the chat's record, what the conversation was handed, or the stored request
         of the scheduled task being run (`run`); and for an address that carries a credential, {"typed": true} when
-        the person's own messages there, or that stored request, hold it (`typed`)."""
+        the person's own messages there, or that stored request, hold it (`typed`). With `review`, an address that is
+        not given is read by the reviewer in the lean set (`composed`): {"passed": true} on its pass, else the
+        "line" the model is told."""
         payload = await body(request)
         url, conversation, run = payload.get("url"), payload.get("conversation"), payload.get("run")
         if not (isinstance(url, str) and form(url) and isinstance(conversation, str)
@@ -388,8 +396,40 @@ def mount(app, workspace, body) -> None:
             return JSONResponse({"error": "generic"}, status_code=400)
         cards, words = _record(workspace, conversation)
         words += [run] if run else []
-        return {"given": given(url, kept(workspace._desktop).hashes(conversation) | cards, words),
-                "typed": typed(url, words)}
+        found = {"given": given(url, kept(workspace._desktop).hashes(conversation) | cards, words),
+                 "typed": typed(url, words)}
+        if found["given"] or payload.get("review") is not True:
+            return found
+        return {**found, **await composed(workspace, url, bool(run))}
+
+
+async def composed(workspace, url: str, run: bool) -> dict:
+    """An address the model composed, not given, after the turn read outside material (design 3.3 #2): in the full set
+    not opened ({}); in the lean set the reviewer's to read, told it was composed and what the turn read, as an act in
+    the browser ("leave"): {"passed": true} on its pass, else {"passed": false, "line": what the model is told}."""
+    from . import acting, guards, i18n, review, standing
+    from .cardwait import turn_of
+    from .crossing import turn_read
+    from .web.opcarry import leaving
+    action = {"kind": "leave", "where": urlsplit(url).hostname or "", **leaving(url)}
+    if guards.settle(guards.Finding("web.composed"), action) is not None:
+        return {}
+    # What the turn read reaches the reviewer through decide's own "read" fact (mind.read).
+    read = turn_read(workspace)
+    # An address only opens a page to read: the person's presence is no condition, as for a connector's read
+    # (mcp_hub) [own choice].
+    verdict = await review.decide("browser", await asyncio.to_thread(acting.asked, workspace), action,
+                                  ask=acting.reviewer(workspace), attended=True, lang=i18n.lang(workspace.config()),
+                                  read=read, rules=await asyncio.to_thread(standing.rules, workspace),
+                                  kept=await asyncio.to_thread(acting.kept, workspace),
+                                  turn=await asyncio.to_thread(turn_of, workspace))
+    if verdict.decision == "go":
+        return {"passed": True}
+    if verdict.down == "again":
+        return {"passed": False, "line": review.DOWN}
+    if verdict.decision == "refuse":
+        return {"passed": False, "line": verdict.declined()}
+    return {"passed": False, "line": NOT_OPENED["run" if run else "turn"].format(url=url[:300])}
 
 
 # ----------------------------------------------------------- the agent's side
@@ -397,20 +437,23 @@ def mount(app, workspace, body) -> None:
 async def opens(agent, url: str, lookups) -> str:
     """Whether the model's address `url` is opened: "" to go on, else the Error line the call answers with. Never
     when it carries a credential the person's own messages do not hold (`credentials`), steered or not. Else opened
-    while the conversation is not steered (and kept as given then), or when the address is given; never asked."""
-    from . import today
+    while the conversation is not steered (and kept as given then; in the lean set while the turn is not), or when
+    the address is given, or in the lean set when the reviewer passes it (`composed`); the person is never asked."""
+    from . import guards, today
     from .browsed import _ask
     from .crossing import steered
     from .schedule_tool import run_of
     from .textproc import _strip_web_desc
+    from .turns import current_turn
     store = lookups.given
     if store is None or urlsplit(url).scheme not in ("http", "https") or not form(url):
         return ""
     run = run_of()
 
-    def asked() -> dict:
-        return _ask(today.runtime_of(agent).parent, "POST", "/api/address/given", 30,
-                    json={"url": url, "conversation": lookups.conversation, "run": run["words"] if run else None})
+    def asked(review: bool = False) -> dict:
+        return _ask(today.runtime_of(agent).parent, "POST", "/api/address/given", 60 if review else 30,
+                    json={"url": url, "conversation": lookups.conversation, "run": run["words"] if run else None,
+                          "review": review})
     answer = None
     if credentials(url) != [] and not typed(url, [_strip_web_desc(lookups.said), *([run["words"]] if run else [])]):
         # Not in this turn's message (what a page or a file added to it aside): the chat's own record of what they
@@ -418,10 +461,18 @@ async def opens(agent, url: str, lookups) -> str:
         answer = await asyncio.to_thread(asked)
         if not answer.get("typed"):
             return CREDENTIAL_NOT_OPENED
-    if not (steered(lookups.crossing.summary()) or store.steered(lookups.conversation)):
+    read = lookups.crossing.summary()
+    turn = current_turn.get()
+    # The full set keeps the conversation-long mark (web/older.py); in the lean set any material of the turn steers,
+    # their own files and an earlier turn's reading among it, and a page their link brought (design 3.3 #2).
+    if not (steered(read) or guards.older("web").sticky(store, lookups.conversation, read)
+            or (guards.now() == guards.LEAN and (any(read.values()) or bool(turn and turn.linked)))):
         store.took(lookups.conversation, [url])
         return ""
     if store.has(lookups.conversation, url):
         return ""
-    answer = answer or await asyncio.to_thread(asked)
-    return "" if answer.get("given") else NOT_OPENED["run" if run else "turn"].format(url=url[:300])
+    if answer is None or not answer.get("given"):
+        answer = await asyncio.to_thread(asked, True)
+    if answer.get("given") or answer.get("passed"):
+        return ""
+    return answer.get("line") or NOT_OPENED["run" if run else "turn"].format(url=url[:300])

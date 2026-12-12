@@ -1,0 +1,6 @@
+{
+  "about": "The tests' list of strong models: stand-ins only, so no test depends on the bundled list.",
+  "strong": [
+    {"match": "standin-strong*", "source": "https://example.com/standin", "says": "A stand-in.", "checked": "2026-12-11"}
+  ]
+}

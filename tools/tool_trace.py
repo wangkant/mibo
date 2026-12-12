@@ -5,7 +5,8 @@
 
 The home defaults to the one the app uses (mibo.home.find_home); only runtime/desktop/tool-trace.jsonl and the files
 it rolled over to are read. --all prints the turns that went smoothly too; --last keeps the latest N turns printed.
-A count by outcome and by tool ends the output.
+A count by outcome and by tool ends the output, then what each guardrail and the reviewer did, by guardrail set and
+model.
 """
 from __future__ import annotations
 
@@ -61,6 +62,29 @@ def turn_lines(record: dict) -> list[str]:
     return lines
 
 
+def guard_lines(turns: list[dict]) -> list[str]:
+    """What each guardrail did, by guardrail set and model (guards.mark): how often it asked and how the person
+    answered, refused, capped, or left a fact for the reviewer; and, under "review", what the reviewer passed in a
+    turn the person then undid or stopped. Asked and nearly always answered yes is a guardrail to drop from that
+    set; passed and then undone is one to add (design 4.4)."""
+    rows: dict[tuple, Counter] = {}
+    for record in turns:
+        which, model = record.get("set", "full"), record["model"]
+        for call in (call for entry in record["rounds"] for call in entry["calls"]):
+            for guard in call.get("guards") or []:
+                row = rows.setdefault((guard["id"], which, model), Counter())
+                row[guard["did"]] += 1
+                if guard["did"] == "asked" and call.get("answer"):
+                    row[call["answer"]] += 1
+            if call.get("review"):
+                row = rows.setdefault(("review", which, model), Counter())
+                row[call["review"]] += 1
+                if call["review"] == "go" and (record.get("undone") or record.get("stopped")):
+                    row["passed, then undone or stopped"] += 1
+    return [f"{ident}  {which}  {model}: " + ", ".join(f"{count} {what}" for what, count in sorted(row.items()))
+            for (ident, which, model), row in sorted(rows.items())]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="The turns where the reply model struggled with its tools.")
     parser.add_argument("where", nargs="?", type=Path, help="a Mibo home or a record file")
@@ -77,6 +101,9 @@ def main(argv: list[str] | None = None) -> int:
                     if tooltrace.struggled(call))
     if tools:
         print("failed or repeated: " + ", ".join(f"{tool} {n}" for tool, n in tools.most_common()))
+    guarded = guard_lines(turns)
+    if guarded:
+        print("\n  ".join(["guardrails (id, set, model):", *guarded]))
     return 0
 
 

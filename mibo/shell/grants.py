@@ -28,7 +28,7 @@ import threading
 import time
 from pathlib import Path
 
-from .. import spill
+from .. import guards, spill
 from ..rules import SHELL, Rules, program_holds, strongest
 from ..storage import atomic_write_text
 from . import posixplaces, scratch
@@ -82,14 +82,18 @@ TREES = (("site-packages",), ("dist-packages",), ("node_modules",), ("program fi
 # learn.chatgpt.com/docs/config-file/config-basic), both read 2026-12-07: asked every time here, where Claude Code's
 # auto mode lets its classifier decide.
 CODE_PROTECTED = ((".config", "git"), (".idea",), (".husky",), (".cargo",), (".devcontainer",), (".yarn",), (".mvn",),
-                  (".agents",), (".codex",))
+                  (".agents",), (".codex",),
+                  # Other agents' project settings, connector servers and rules, each tool's documented place.
+                  (".claude",), (".cursor",), (".gemini",), (".windsurf",), (".continue",), (".roo",), (".kiro",),
+                  (".amazonq",), (".zed",), (".clinerules",), (".github", "copilot-instructions.md"))
 # lefthook's -local files are read beside the main one (lefthook.dev, Configuration) [own choice to add].
 CODE_PROTECTED_NAMES = (".gitconfig", ".bash_aliases", ".bash_logout", ".zlogout", ".yarnrc", ".yarnrc.yml", ".pnp.cjs",
                         ".pnp.loader.mjs", ".pnpmfile.cjs", "bunfig.toml", ".bunfig.toml", ".bazelrc", ".bazelversion",
                         ".bazeliskrc", "lefthook.yml", "lefthook.yaml", ".lefthook.yml", ".lefthook.yaml",
                         "lefthook-local.yml", "lefthook-local.yaml", ".lefthook-local.yml", ".lefthook-local.yaml",
                         "gradle-wrapper.properties", "maven-wrapper.properties", ".devcontainer.json", ".ripgreprc",
-                        "pyrightconfig.json", ".mcp.json", ".claude.json")
+                        "pyrightconfig.json", ".mcp.json", ".claude.json", "opencode.json", "agents.md", "claude.md",
+                        "gemini.md", ".cursorrules", ".clinerules", ".windsurfrules")
 RUNS_PLACES = (*TREES, ("profile.d",), (".git", "hooks"), (".git", "config"), (".git", "info", "attributes"),
                ("start menu", "programs", "startup"), ("system32", "tasks"), ("windowspowershell",), (".vscode",),
                *CODE_PROTECTED)
@@ -167,6 +171,27 @@ def link_names(path: str) -> list[str]:
     finally:
         k32.FindClose(handle)
     return [n for n in names if n != path]
+
+
+# Windows' own stores of sign-ins and keys under AppData\Local and AppData\Roaming (DPAPI's Protect, Credential
+# Manager's Credentials and Vault, CryptoAPI's keys and the user's certificates).
+WINDOWS_SECRETS = tuple((where, ("microsoft", store)) for where in ("local", "roaming")
+                        for store in ("credentials", "protect", "vault", "crypto", "systemcertificates"))
+
+
+def appdata_secret(rest: list[str]) -> bool:
+    """A place under AppData (`rest`: the parts after it) that is one of its named secret places: browsers' profiles,
+    password managers, wallets and chat apps (guards.SECRETS), network tools' sign-ins (guards.KEYS_ROAMING) and
+    Windows' own (WINDOWS_SECRETS)."""
+    from .guards import KEYS_ROAMING, SECRETS
+    named = [*((where, tuple(parts_of(place))) for where, place in SECRETS),
+             *(("roaming", tuple(parts_of(place))) for place in KEYS_ROAMING), *WINDOWS_SECRETS]
+    return any(rest[:1] == [where] and tuple(rest[1:1 + len(place)]) == place for where, place in named)
+
+
+def key_name(name: str) -> bool:
+    """A lower-case file name that holds keys or passwords wherever it is."""
+    return name in SECRET_NAMES or name.startswith(SECRET_STARTS) or name.endswith(SECRET_SUFFIXES)
 
 
 def holds(parts: list[str], run: tuple) -> int:
@@ -371,7 +396,9 @@ class Places:
         if write and top >= 0 and not any(holds(parts, d) >= 0 for d in SECRET_DIRS[:-1]) and (
                 WINDOWS or not self.secret(path, parts, SECRET_DIRS[:-1])):
             return "system"
-        if self.secret(path, parts) or top >= 0:
+        # The lean set reads AppData but for its named secret places (design 3.4, L9; shell/older.py keeps it closed).
+        opened = top >= 0 and not write and not appdata_secret(parts[top + 1:]) and not guards.older("shell").appdata()
+        if self.secret(path, parts, SECRET_DIRS[:-1] if opened else SECRET_DIRS) or (top >= 0 and not opened):
             return "secrets"
         if not WINDOWS and posixplaces.secret(path):
             return "secrets"
@@ -390,7 +417,7 @@ class Places:
             return True
         if any(parts[i] in PROFILE_TOPS and parts[i + 2].startswith(".") for i in range(len(parts) - 2)):
             return True
-        if name in SECRET_NAMES or name.startswith(SECRET_STARTS) or name.endswith(SECRET_SUFFIXES):
+        if key_name(name):
             return True
         return len(parts) >= 2 and parts[-2:] == [".git", "config"] and git_credentials(path)
 
@@ -557,7 +584,12 @@ class Grants:
             # No path is under a Windows drive here, which left every place open: the profile, a mounted volume
             # (the other drives) and the temporary folders are.
             return posixplaces.open_place(path, places.profile, places.temps)
-        return under(path, places.profile) or not under(path, places.drive)
+        if under(path, places.profile) or not under(path, places.drive):
+            return True
+        if guards.older("shell").drive_closed(path):
+            return False
+        # The lean set: the rest of Windows' drive too, but Windows', programs' and other people's own places.
+        return not any(under(path, p) for p in (places.windows, *places.programs, os.path.dirname(places.profile)))
 
     def root_of(self, path: str) -> str:
         """The granted folder a `norm`ed path is in (the innermost), or ""."""

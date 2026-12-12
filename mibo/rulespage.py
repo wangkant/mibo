@@ -180,6 +180,26 @@ def mount(app, workspace, body) -> None:
         window = getattr(app.state, "window", None)
         return window is None or window.is_own_page(request.headers.get(WINDOW_HEADER, ""))
 
+    @app.get("/api/guardset")
+    async def guardset_view():
+        """The guardrail set the person's models give and why (acting.guardrails), for Settings."""
+        from . import acting
+        return await asyncio.to_thread(acting.guardrails, workspace)
+
+    @app.post("/api/guardset")
+    async def guardset_change(request: Request):
+        """{"choice": "model" | "full"} -> the view. The full set for every model is taken from this computer; back
+        to "by model" lets the character do more, so only the app's own page gives it, as a rule that allows."""
+        from . import acting, guards
+        choice = (await body(request)).get("choice")
+        if choice not in guards.CHOICES:
+            return JSONResponse({"error": "generic"}, status_code=400)
+        now = await asyncio.to_thread(acting.guardrails, workspace)
+        if choice == guards.BY_MODEL and now["choice"] != guards.BY_MODEL and not own_page(request):
+            return JSONResponse({"error": "local_only"}, status_code=403)
+        await asyncio.to_thread(acting.choose_guardrails, workspace, choice)
+        return await asyncio.to_thread(acting.guardrails, workspace)
+
     @app.get("/api/rules")
     async def rules_view():
         return {"rows": await asyncio.to_thread(table().rows)}

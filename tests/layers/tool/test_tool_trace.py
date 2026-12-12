@@ -199,3 +199,25 @@ def test_the_developers_script_shows_where_the_model_struggled_and_where_it_went
     assert "! read_page  timeout  40000 ms" in out and "then web_search  returned  900 ms" in out
     assert "got there after 1 failed or repeated call" in out
     assert "2 turns: 1 finished, 1 detour, 0 unresolved" in out and "failed or repeated: read_page 1" in out
+
+
+def test_the_developers_script_counts_what_each_guardrail_and_the_reviewer_did_by_set_and_model(tmp_path, capsys):
+    spec = importlib.util.spec_from_file_location("tool_trace", TOOL)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    runtime = tmp_path / "home" / "runtime"
+
+    def turn(*calls):
+        return SimpleNamespace(rounds=[{"reasoning": "", "calls": [
+            {"tool": "act", "state": "returned", "attempt": 1, "ms": 5, **call} for call in calls]}],
+            said="", history=None, unsaid=False, cut_short=False)
+    asked = {"guards": [{"id": "mind.unnamed_outside", "did": "asked"}], "answer": "yes"}
+    tooltrace.write(runtime, "c1", turn(asked, asked), "old", True, turn="t1", sets={"full"}, reviewer="old")
+    noted = {"guards": [{"id": "mind.unnamed_outside", "did": "noted"}], "review": "go"}
+    tooltrace.write(runtime, "c1", turn(noted), "strong", True, turn="t2", sets={"lean"}, reviewer="strong")
+    tooltrace.undone(runtime, "t2")
+    assert script.main([str(tmp_path / "home")]) == 0
+    out = capsys.readouterr().out
+    assert "mind.unnamed_outside  full  old: 2 asked, 2 yes" in out
+    assert "mind.unnamed_outside  lean  strong: 1 noted" in out
+    assert "review  lean  strong: 1 go, 1 passed, then undone or stopped" in out

@@ -18,6 +18,7 @@ import logging
 import re
 import unicodedata
 
+from . import guards
 from .secretwords import secret
 
 logger = logging.getLogger("agent")
@@ -31,17 +32,27 @@ def _plain(text: str) -> str:
     return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", str(text or "")).strip())
 
 
-def validate(text: str, *, max_chars: int = 200) -> str:
+def validate(text: str, *, max_chars: int = 200, markup: bool = True) -> str:
     """`text` on one line when it may be kept as a note, else "": empty, past `max_chars` (refused whole, never cut),
-    holding markup, or a secret."""
+    holding markup (unless `markup` is false: `written` escaped it), or a secret."""
     note = re.sub(r"\s+", " ", str(text or "").strip())
-    if not note or len(note) > max_chars or any(token in _plain(note) for token in MARKUP):
+    if not note or len(note) > max_chars or (markup and any(token in _plain(note) for token in MARKUP)):
         return ""
     # An ID or card number, a password or a code is never kept, whoever writes it.
     if secret(note):
         logger.info("[Agent] a secret not kept")
         return ""
     return note
+
+
+def written(text: str, *, max_chars: int = 200) -> str:
+    """`validate` for a note a model writes (the memory tool, the fold): the full set refuses markup; the lean set
+    keeps the note as data, its angle brackets, full-width ones too, as HTML writes them (html.escape's entities),
+    so none opens or closes a block of the prompt, and its braces and square brackets as typed."""
+    if not any(token in _plain(text) for token in MARKUP) or guards.older("mind").markup_refused():
+        return validate(text, max_chars=max_chars)
+    note = "".join({"<": "&lt;", ">": "&gt;"}.get(unicodedata.normalize("NFKC", char), char) for char in str(text))
+    return validate(note, max_chars=max_chars, markup=False)
 
 
 # Where a line parts into sentences; a comma does not part one.

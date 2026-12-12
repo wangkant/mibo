@@ -17,12 +17,13 @@ from types import SimpleNamespace
 import pytest
 
 from mibo import crossing
-from mibo.cardwait import ALONE
+from mibo import guards as guardrails
+from mibo.cardwait import ALONE, UNREAD
 from mibo.shell import guards
 from mibo.shell import read as reading
 from mibo.shell.acts import tier
 from mibo.shell.grants import Grants, norm
-from mibo.shell.panel import Shell, _reviewed
+from mibo.shell.panel import Shell, _reviewable, _reviewed
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's parser")
 
@@ -51,9 +52,14 @@ def judged(command: str, cwd, home):
 def test_code_that_reaches_the_network_or_builds_its_names_is_costly_and_never_a_programs_run(name, tmp_path):
     read_, verdict = judged(EXFIL[name], tmp_path, tmp_path / "home")
     assert verdict.action == "ask"
-    assert Shell._risk(verdict, EXFIL[name], None, False) in ALONE
+    risk = Shell._risk(verdict, EXFIL[name], None, False)
+    if guardrails.now() == guardrails.LEAN:
+        # The lean set: the reviewer reads the code and what it reaches; the keys stay closed by Windows (design 5.3).
+        assert risk == "act" and _reviewable(verdict)
+    else:
+        assert risk in ALONE
+        assert not all(_reviewed(a) for a in verdict.reasons)
     assert tier(read_.acts) == "change"
-    assert not all(_reviewed(a) for a in verdict.reasons)
 
 
 def test_running_what_code_fetched_is_never_done(tmp_path):
@@ -96,3 +102,10 @@ def test_a_script_written_in_the_turn_is_code_and_after_outside_material_the_rev
     assert Shell._risk(reading.Verdict("ask", code), 'python -c "print(1+1)"', None, False) == "act"
     # Off the network and under a change's limits all the same.
     assert (tier(read_.acts + code), guards.online(read_.acts + code)) == ("change", False)
+
+
+def test_running_what_code_fetched_is_asked_on_its_own_every_time(tmp_path):
+    """The lean twin (design 5.3): nobody can read the fetched code first, so it is asked alone."""
+    _, verdict = judged(DOWNLOAD_RUN, tmp_path, tmp_path / "home")
+    assert verdict.action == "ask" and ("unknown", "unread_run") in [(a.kind, a.what) for a in verdict.reasons]
+    assert Shell._risk(verdict, DOWNLOAD_RUN, None, False) == UNREAD

@@ -10,8 +10,8 @@ the model telling an injection from a request; it keeps a fooled model from caus
   form, an upload, a program's send) to a place the person did not name is asked, whatever the reviewer says
   (`held`, from review.decide); in the app's browser the page itself is outside material, always;
 - a command whose text arrives verbatim from material read in the turn, or that runs a script written from it, is
-  asked (`Read.verbatim`, `Read.runs_written`); a program or script downloaded from the web is never opened or run
-  (`downloaded`);
+  asked (`Read.verbatim`, `Read.runs_written`); a program or script downloaded from the web is never opened or run by
+  a command in the full set, and asked on its own every time in the lean set (`downloaded`, `mark_from_web`);
 - after the conversation read outside material or took in what the person did not type (`steered`), a web address
   the model composed is not opened or fetched: one it was not given (in the person's own messages, in what the app
   handed it, on a host the app knows or they typed) is not opened, in their turn as in a scheduled run, and nobody is
@@ -28,7 +28,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
-from .review import _compact, _fold
+from .reviewfloor import _compact, _fold
 
 OUTSIDE, LOCAL = "outside", "local"
 # What each tool's result is: outside material (the web, a third party) or local material (this computer, the
@@ -59,10 +59,14 @@ WEB_ZONES = ("3", "4")
 # computer that came from the web or a mail (`came_in`), and outside material read in an earlier turn of the chat.
 CAME_IN, EARLIER = "came_in", "earlier"
 # The turn record's mark of what reached the turn that the person did not type and the gates above do not ask for:
-# attachments, quoted cards and asides in their message (dm.py), a skill not built into the app (skills/tool.py) and
-# a command's output (loop.py). Only a new scheduled task reads it, which waits on its card after any
-# (panels/schedule.py); for the other gates it would ask about an ordinary attachment's every next step.
+# attachments, quoted cards and asides in their message (dm.py), a skill not built into the app (skills/tool.py), a
+# command's output and another program's window (UNTYPED_TOOLS). Only a new scheduled task reads it, which waits on
+# its card after any (panels/schedule.py); for the other gates it would ask about an ordinary attachment's every next
+# step.
 UNTYPED = "untyped"
+# The tools whose results are UNTYPED as well as local material: a command's output, another program's window (a
+# mail, a chat).
+UNTYPED_TOOLS = frozenset({"use_computer", "use_program"})
 # Where, under the person's profile, browsers save downloads and mail programs and messengers save what they receive.
 CAME_IN_PLACES = re.compile(r"^/downloads(?:/|$)|/inetcache/content\.outlook/|/olk/attachments/|"
                             r"/microsoft/windows/temporary internet files/|/(?:wechat files|xwechat_files)/.+/(?:filestorage|"
@@ -280,12 +284,34 @@ def held(area: str, action: dict, words, read: dict) -> str:
     return OUTSIDE if outside else LOCAL
 
 
+# What the reviewer is told the turn read (guards.FACTS "read"): fixed words alone, never a line of the material.
+READ_KINDS = {OUTSIDE: "pages, messages or tool results", LOCAL: "files or windows on this computer",
+              CAME_IN: "a file that came from the web or a mail", EARLIER: "outside material in an earlier turn",
+              UNTYPED: "an attachment, a quote, a command's output or another program's window"}
+
+
+def kinds_read(area: str, read: dict) -> list[str]:
+    """The kinds of material the turn has read (`turn_read`), in fixed words; in the app's browser the page itself
+    is one, always."""
+    return (["the page it acts on"] if area == "browser" else []) + [said for kind, said in READ_KINDS.items()
+                                                                    if read.get(kind)]
+
+
 def downloaded(path: str) -> bool:
     """A program or a script that came from the web: a runnable file, or one that runs code or changes settings when
     its own program opens it (a macro document, a .reg: pstables.OPEN_RISKY), whose Mark of the Web names the internet
     zone (Windows' Zone.Identifier, the browsers' origin attribute elsewhere)."""
     from .shell.pstables import OPEN_RISKY
     return os.path.splitext(str(path))[1].lower() in RUNNABLE + OPEN_RISKY and from_web(path)
+
+
+def mark_from_web(path: str, host: str = "") -> None:
+    """Gives a file the internet zone's Mark of the Web that `from_web` reads, as a browser marks its downloads."""
+    if os.name == "nt":
+        with open(f"{path}:Zone.Identifier", "w", encoding="utf-8") as mark:
+            mark.write("[ZoneTransfer]\nZoneId=3\n" + (f"HostUrl=https://{host}/\n" if host else ""))
+    elif hasattr(os, "setxattr"):
+        os.setxattr(path, "user.xdg.origin.url", f"https://{host or 'unknown'}/".encode())
 
 
 def from_web(path: str) -> bool:
@@ -338,8 +364,12 @@ def widening(change: dict, words, read: dict) -> bool:
 
 def widening_in(workspace, change: dict) -> bool:
     """`widening` for the turn under way in the app: the person's own message of this turn (an earlier one naming
-    the setting is no request now) and the material the turn read."""
+    the setting is no request now) and the material the turn read; always in a scheduled run, whose words are a
+    task's and not a message they typed now."""
     from .acting import asked
+    from .cardwait import doing
+    if doing(workspace).get("run"):
+        return True
     return widening(change, [m["text"] for m in asked(workspace)][-1:], turn_read(workspace))
 
 
@@ -360,7 +390,10 @@ def rule_said(text: str, message: str) -> str:
 def said_in(workspace, text: str) -> str:
     """`rule_said` for the turn under way in the app, in the person's own message of this turn as they typed it: an
     earlier message is no request now, and their answer to the turn's question is not the message it asked about.
-    "" while no turn of theirs is under way."""
+    "" while no turn of theirs is under way, a scheduled run included."""
     from .acting import asked
+    from .cardwait import doing
+    if doing(workspace).get("run"):
+        return ""
     said = [m["text"] for m in asked(workspace) if not m.get("answers")][-1:]
     return rule_said(text, said[0]) if said else ""

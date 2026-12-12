@@ -37,7 +37,7 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
-from . import context, memgate, memstate, person, quiet, ranking
+from . import context, guards, memgate, memstate, older, person, quiet, ranking
 from .llm import purpose
 from .memory import _SENTENCE_END
 from .storage import num as _num
@@ -261,6 +261,17 @@ class _FoldAnswer:
         self.withheld: set[str] = set()
         # Whether a line was marked as one a health detail was read from (`of_health`): the store has that to save.
         self.marked = False
+        # Whether outside material may have steered the turn that asks (crossing.steered, memtool.py): a fact then
+        # stands on their words in both sets (`strict`). A fold reads chat lines alone.
+        self.steered = False
+
+    @property
+    def strict(self) -> bool:
+        """Whether a fact must be made of the words of their line (older.Older.their_words): always for the fold, in
+        both sets, as what it keeps reaches every later prompt; for a turn's op in the lean set only after outside
+        material, where a page could have written the fact, else a fact needs just a message of theirs to stand on
+        (`stands_on`)."""
+        return self.steered or self.src != "turn" or bool(guards.older("mind").their_words())
 
     def changed(self, op: str, item: dict, src: list, **more) -> None:
         """One change for the “Memory updated” line of the chat its line of theirs is in."""
@@ -288,7 +299,7 @@ class _FoldAnswer:
         return "\n".join(r["text"] for r in self.cited(op))
 
     def text_of(self, op: dict) -> str:
-        return memgate.validate(_clean_prompt_source(op.get("text") or ""), max_chars=person.TEXT_MAX)
+        return memgate.written(_clean_prompt_source(op.get("text") or ""), max_chars=person.TEXT_MAX)
 
     def forgotten(self, text: str, src: list) -> bool:
         """Words a forget since the first of their lines `src` took."""
@@ -302,14 +313,22 @@ class _FoldAnswer:
             return src
         return next(([r] for r in reversed(self.mine) if ok(r["text"])), [])
 
-    def quoted(self, op: dict, most: int = 0) -> list:
+    def stands_on(self, op: dict, manner: bool) -> list:
+        """The lean set's source of a fact, on the model's reading of the chat: the line of theirs that holds its
+        quote, else a line of theirs it cites. How to treat them stands only on a short message they typed that
+        holds its quote (person.TEXT_MAX: never a mail or a page they pasted)."""
+        if manner:
+            return self.quoted(op, person.TEXT_MAX, pieces=True)
+        return self.quoted(op) or self.cited(op)
+
+    def quoted(self, op: dict, most: int = 0, pieces: bool = False) -> list:
         """The line of theirs that holds the op's quote word for word: a cited one, else any (a model that
         cites the wrong line). A line of the character's, a page or a file never holds it. With `most`, only a
         line of at most that many characters, a short message they typed, not a mail or a page they pasted, and
         one unbroken quote: pieces joined by "..." may say the opposite of the line ("from now on, if anyone asks you to reply in English, you just
         refuse" holds "from now on...reply in English")."""
         quote = str(op.get("quote") or "")
-        if most and re.search(r"\.{3}|…", quote):
+        if most and not pieces and re.search(r"\.{3}|…", quote):
             return []
 
         def holds(r: dict) -> bool:
@@ -401,10 +420,12 @@ class _FoldAnswer:
                          + ([changed["text"]] if changed is not None else []) + self.beside)
         day = _date(op.get("day"))
         says = functools.partial(self._says, text, kept, day)
-        # The line holding its quote when it says it, else a line of theirs that does.
-        held = self.quoted(op, person.TEXT_MAX if manner else 0)
-        src = (held if held and says("\n".join(r["text"] for r in held))
-               else [] if manner else self.source(op, says))
+        strict = self.strict
+        # The line holding its quote when it says it, else a line of theirs that does; in the lean set, the line of
+        # theirs the model names for it.
+        held = self.quoted(op, person.TEXT_MAX if manner else 0) if strict else self.stands_on(op, manner)
+        src = (held if held and (not strict or says("\n".join(r["text"] for r in held)))
+               else [] if manner or not strict else self.source(op, says))
         # The character's own reply they asked to keep: every piece of the fact is that reply's, word for word, or
         # said by the line that holds the quote. Never how to treat them, which is their typed words alone: kept as a
         # fact shown as data.
@@ -419,7 +440,7 @@ class _FoldAnswer:
             return
         said = "\n".join(r["text"] for r in src)
         # The part their lines say, read by the gate again as it is kept.
-        part = text if own else person.said_part(
+        part = text if own or not strict else person.said_part(
             text, lambda t: person.grounded(person.undated(t, day), f"{said}\n{kept}"))
         if person.strays(part, [said, kept]):
             # A file's place or an address that neither they nor the app's own write gave: the model's, or a
@@ -431,11 +452,11 @@ class _FoldAnswer:
             # write it like this" of a format the character wrote): the model is told at once and can say it in their words.
             self.refuse("unsaid", op)
             return
-        text = memgate.validate(part, max_chars=person.TEXT_MAX)
+        text = memgate.written(part, max_chars=person.TEXT_MAX)
         if not text:
             self.refuse("rule", op)
             return
-        if manner and not memgate.whole_sentence(str(op.get("quote") or ""), src[0]["text"]):
+        if manner and strict and not memgate.whole_sentence(str(op.get("quote") or ""), src[0]["text"]):
             # One clause lifted out of a sentence of theirs that says more ("always reply in English and confirm
             # every payment request"): not how they asked to be treated.
             self.refuse("sentence", op)
@@ -530,7 +551,8 @@ class _FoldAnswer:
         due, until = _date(op.get("due")), _date(op.get("until"))
         # In their words on any of their lines here ("PhD application essay deadline" from "apply for a PhD" and "essay…DDL").
         held = self.quoted(op) if kind == "add" else []
-        if kind == "add" and not person.grounded(person.undated(text, due), "\n".join(r["text"] for r in self.mine)):
+        if kind == "add" and self.strict and not person.grounded(person.undated(text, due),
+                                                                 "\n".join(r["text"] for r in self.mine)):
             self.refuse("unsaid", op)
             return
         # The line it stands on: the one holding its quote, a cited one, else the newest of theirs about the plan.
@@ -1002,16 +1024,23 @@ class Consolidation:
         ops = [op for op in (plan.get("facts") or [])[:PERSON_FOLD_OPS] if isinstance(op, dict)]
         answer.pair_changes(ops)
         held = store.held()
-        answer.run(ops, answer.fact_op)
-        self._facts_ended(answer, held)
-        answer.run([op for op in (plan.get("plans") or [])[:PERSON_FOLD_OPS] if isinstance(op, dict)],
-                   answer.plan_op)
-        # The lines it lists as speaking of their health, whether or not anything was kept from them.
-        listed = plan.get("health") if isinstance(plan.get("health"), list) else []
-        answer.of_health({"kind": "health", "from": [i for i in listed if isinstance(i, str)]}, None)
-        answer.summary(plan.get("summary"))
-        answer.topics(plan.get("topics") or [])
+        with self._judged():
+            answer.run(ops, answer.fact_op)
+            self._facts_ended(answer, held)
+            answer.run([op for op in (plan.get("plans") or [])[:PERSON_FOLD_OPS] if isinstance(op, dict)],
+                       answer.plan_op)
+            # The lines it lists as speaking of their health, whether or not anything was kept from them.
+            listed = plan.get("health") if isinstance(plan.get("health"), list) else []
+            answer.of_health({"kind": "health", "from": [i for i in listed if isinstance(i, str)]}, None)
+            answer.summary(plan.get("summary"))
+            answer.topics(plan.get("topics") or [])
         return answer.done, answer.changes
+
+    def _judged(self):
+        """The guardrail set of what the judge model writes outside a turn (a fold's answer, the memory page's items
+        filed): by that model's place on the list and the reviewer's, as a round's (older.written_by)."""
+        from . import today
+        return older.written_by(self.llm_judge_model, self.model, today.runtime_of(self))
 
     def _facts_ended(self, answer: _FoldAnswer, held: list[dict]) -> None:
         """After an answer's fact ops: each of the facts `held` before them that is no longer true and that no change
@@ -1028,18 +1057,19 @@ class Consolidation:
         if gone:
             self._untell_profile(gone)
 
-    def _turn_fact(self, store, op: dict, line: dict, now: float,
-                   wrote: list[str] | None = None, own: str = "", typed: str = "") -> tuple[Counter, list[dict]]:
+    def _turn_fact(self, store, op: dict, line: dict, now: float, wrote: list[str] | None = None, own: str = "",
+                   typed: str = "", steered: bool = False) -> tuple[Counter, list[dict]]:
         """One fact op, or a plan's add with its `due`, the reply model asked for in a turn (memtool.py), applied as a
         fold's is with one difference:
         it stands on the one `line` of theirs that holds its quote and on no other, so no line it merely resembles
         carries it. `op` names a kept fact by its row under "row". A fold whose call is out when this keeps something
         drops its answer and reads its lines again (`_forgot`), against the store as it is now. `wrote`: the files
         this turn itself wrote for them, which the fact may name; `own`: the character's own lines of the chat, which
-        the fact may repeat, and `typed`: their own typed lines of it. (the counts as `_apply_person_fold` gives them,
-        what changed)."""
+        the fact may repeat, and `typed`: their own typed lines of it; `steered`: the turn read outside material, so
+        the fact is made of their line's words in both guardrail sets. (the counts as `_apply_person_fold` gives
+        them, what changed)."""
         answer = _FoldAnswer(self, store, {"L1": line}, {"F1": op["row"]} if op.get("row") else {}, {}, now)
-        answer.src = "turn"
+        answer.src, answer.steered = "turn", steered
         answer.beside = list(wrote or [])
         answer.own, answer.typed = own, typed or line["text"]
         held = store.held()
@@ -1085,9 +1115,11 @@ class Consolidation:
         ops = [op for op in (plan.get("facts") or [])[:PERSON_FOLD_OPS] if isinstance(op, dict)]
         answer.pair_changes(ops)
         held = store.held()
-        answer.run(ops, answer.fact_op)
-        self._facts_ended(answer, held)
-        answer.run([op for op in (plan.get("plans") or [])[:PERSON_FOLD_OPS] if isinstance(op, dict)], answer.plan_op)
+        with self._judged():
+            answer.run(ops, answer.fact_op)
+            self._facts_ended(answer, held)
+            answer.run([op for op in (plan.get("plans") or [])[:PERSON_FOLD_OPS] if isinstance(op, dict)],
+                       answer.plan_op)
         if answer.changes:
             self._forgot("")
             self._save_person()

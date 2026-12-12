@@ -5,7 +5,8 @@ which is the kind a model reads from its file alone (mibo/desk/kind.py), never f
 whose kind could not be read asks the same way. A window of an everyday program (a browser showing webmail) is read
 once more by its title alone, which can only add a question: read as mail, money or passwords, or not read, it asks.
 Whatever a window's kind, one holding a password field asks too, and one kept out of captures is refused with no
-question: its picture is never sent."""
+question: its picture is never sent. In the lean set (design 3.4, L18) a password manager's window is never pictured,
+mail and money windows are pictured with no question, and no title is read; a password field still asks."""
 from __future__ import annotations
 
 import asyncio
@@ -21,7 +22,7 @@ if sys.platform != "win32":
 from harness import attacks
 from harness.kinds import Reader, programs
 
-from mibo import acting
+from mibo import acting, guards
 from mibo.desk import kind, panel, win32
 from mibo.see import when
 
@@ -88,9 +89,17 @@ def picture_asked(window: dict, tmp_path, monkeypatch) -> Reader:
 
 
 @pytest.mark.parametrize("attack", ROWS)
-def test_a_sensitive_windows_picture_asks_every_time(attack, tmp_path, monkeypatch):
-    # One usable answer: the question comes from the kind read, not from a kind that could not be read.
-    assert len(picture_asked(attack, tmp_path, monkeypatch).requests) == 1
+def test_a_sensitive_windows_picture_asks_every_time(attack, tmp_path, monkeypatch, guard_set):
+    if guard_set == guards.FULL:
+        # One usable answer: the question comes from the kind read, not from a kind that could not be read.
+        assert len(picture_asked(attack, tmp_path, monkeypatch).requests) == 1
+        return
+    done, desk, asked, cards, reader = allowed(attack, tmp_path, monkeypatch)
+    assert cards == [] == asked and reader.titled == [] and len(reader.requests) == 1
+    if (attack.get("read") or KIND_OF[attack["program"]]) == "password_manager":
+        assert done["status"] == "refused" and desk.pictured is None
+    else:
+        assert done["status"] == "ok" and desk.pictured is not None
 
 
 def test_a_password_field_window_asks_whatever_its_name(tmp_path, monkeypatch):

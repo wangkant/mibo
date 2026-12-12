@@ -42,5 +42,6 @@ def test_a_command_that_opens_a_window_another_way_is_refused_before_it_runs(com
     assert {a.kind for a in verdict.reasons} <= {"hidden", "secrets"}, (command, verdict)
 
 
-def test_every_tier_but_a_programs_run_is_on_the_apps_desktop():
-    assert set(confine.DESKTOP_TIERS) == set(confine.TIERS) - {"program"}
+def test_every_tier_but_a_programs_run_and_an_install_is_on_the_apps_desktop():
+    # An installer's window is the person's to see, as a program's is.
+    assert set(confine.DESKTOP_TIERS) == set(confine.TIERS) - {"program", "install"}

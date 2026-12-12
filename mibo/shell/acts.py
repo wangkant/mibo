@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .. import guards
+
 # Kinds of act, mildest first. The never kinds are refused whatever was granted when they are what is never done
 # (`never`); the rest of them is asked every time as a costly system step (read.judge).
 NEVER_KINDS = ("elevate", "system", "secrets", "hidden", "shutdown")
@@ -24,6 +26,8 @@ ASK_KINDS = ("delete", "overwrite", "outside", "move_out", "network", "install",
 # asked every time.
 CODE = ("inline", "written", "script", "env")
 CODE_SIGNS = ("pieces", "read_outside", "runs_later")
+# Code nobody can read before it runs: what a command fetches or decodes and runs, and a file from the web it runs.
+UNREAD_RUNS = ("download_run", "downloaded")
 # Writes the reviewer judges as it judges a program run (read._new_runnable): a file that runs when opened, a project's
 # tool file. They run nothing now, so they never lift a command's limits (`tier`).
 RUNS_WHEN_STARTED = ("new_runnable", "project_file")
@@ -32,7 +36,11 @@ COMMAND_MAX = 4000
 
 
 def never(act: Act) -> bool:
-    """Whether a never kind of act is one of what is never done (SECURITY's list), not a system change to ask."""
+    """Whether a never kind of act is one of what is never done (SECURITY's list), not a system change to ask. Code
+    that runs what it downloads or decodes, or a file that came from the web, is asked on its own in the lean set
+    (read.judge, shell/older.py)."""
+    if act.kind == "hidden" and act.what in UNREAD_RUNS:
+        return bool(guards.older("shell").unread_run())
     if act.kind in ("secrets", "elevate", "hidden") or (act.kind, act.what) == ("system", "device"):
         # A raw device path (\?\, \.\) reaches past every check of a place: hidden.
         return True
@@ -89,12 +97,15 @@ class Reading:
 
 
 def tier(acts: list[Act]) -> str:
-    """Which of Windows' own limits a command runs under (confine.py), from what it was read to do: "program" when it
-    runs or opens a program, "read" when it does nothing but read, else "change". Code run (python -c, a script, a
-    project's tests: `CODE`) is never a program's run, whatever else the command runs with it."""
+    """Which of Windows' own limits a command runs under (confine.py), from what it was read to do: "install" when it
+    installs, "program" when it runs or opens a program, "read" when it does nothing but read, else "change". Code
+    run (python -c, a script, a project's tests: `CODE`) is never a program's run, whatever else the command runs
+    with it."""
+    if any(a.kind == "install" for a in acts):
+        return "install"
     if any(a.what in CODE for a in acts):
         return "change"
-    if any((a.kind in ("program", "install") and a.what not in RUNS_WHEN_STARTED) or a.what == "open" for a in acts):
+    if any((a.kind == "program" and a.what not in RUNS_WHEN_STARTED) or a.what == "open" for a in acts):
         return "program"
     return "read" if all(a.kind == "read" and not a.write for a in acts) else "change"
 

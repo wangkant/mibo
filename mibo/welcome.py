@@ -30,7 +30,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import __version__, i18n, langs, life, quiet, settingsfile, updates
+from . import __version__, guards, i18n, langs, life, quiet, settingsfile, updates
 from . import home as homes
 from . import setup_wizard as sw
 from . import window as appwindow
@@ -169,7 +169,11 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
 
     @app.middleware("http")
     async def boundary(request: Request, call_next):
-        response = _judge(request, token) or await call_next(request)
+        # The turn record names the guardrail set for the gates (guards.now); their notes go back in a header.
+        with guards.serving(workspace) as marks:
+            response = _judge(request, token) or await call_next(request)
+        if marks:
+            response.headers[guards.HEADER] = json.dumps(marks)
         # Only the portraits set their own: they never change while the page runs.
         response.headers.setdefault("Cache-Control", "no-store")
         response.headers["X-Content-Type-Options"] = "nosniff"

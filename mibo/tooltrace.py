@@ -1,10 +1,12 @@
 """The developers' record of how the reply model fared with its tools, kept on this computer and never shown.
 
 One JSON line a turn that called a tool, in runtime/desktop/tool-trace.jsonl beside app.log: when, an opaque chat and
-turn id, the model, how the turn ended, and its rounds in order, each with the reasoning the chat showed before it
-(masked as the page's copy is, secretwords.mask) and every call's built-in tool name, state, attempt, milliseconds and
-the number of the helper that made it. Never arguments, results, file contents or credentials. No page or API reads it;
-tools/tool_trace.py does.
+turn id, the model, the guardrail set its rounds were under and the review model (guards.py), how the turn ended,
+whether they pressed Stop or later took its changes back (`undone`), and its rounds in order, each with the reasoning
+the chat showed before it (masked as the page's copy is, secretwords.mask) and every call's built-in tool name, state,
+attempt, milliseconds, the number of the helper that made it, and what a guardrail or the reviewer did and how they
+answered (guards.mark: ids and fixed words). Never arguments, results, reasons, file contents or credentials. No page
+or API reads it; tools/tool_trace.py does.
 Bounded as logging.handlers.RotatingFileHandler bounds a log, by that handler itself. A “Temporary chat” leaves none;
 deleting a chat takes its records, a forget takes its words from the reasoning, and a reset takes the files
 (panels/desk._reset)."""
@@ -20,7 +22,7 @@ from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from . import channels, secretwords
+from . import channels, guards, secretwords
 from .storage import atomic_write_text
 from .turns import current_turn
 
@@ -55,6 +57,11 @@ def chat_id(conversation: str) -> str:
     return hashlib.sha256(conversation.encode()).hexdigest()[:12]
 
 
+def turn_id(turn: str) -> str:
+    """A turn's record id: opaque, and found again from its token when its changes are taken back (`undone`)."""
+    return hashlib.sha256(f"turn:{turn}".encode()).hexdigest()[:12]
+
+
 def open_round(lookups, calls: list[dict]) -> None:
     """A round's entry: the reasoning shown since the round before, and an event for each call (`lookups.events`)."""
     lookups.events = {}
@@ -87,9 +94,11 @@ def outcome(rounds: list[dict], ended: bool) -> str:
     return "detour" if any(map(struggled, calls)) else "finished"
 
 
-def write(runtime: Path, conversation: str, lookups, model: str, ended: bool) -> None:
+def write(runtime: Path, conversation: str, lookups, model: str, ended: bool, *, turn: str = "", sets=(),
+          reviewer: str = "", stopped: bool = False) -> None:
     """The turn's record appended; none for a “Temporary chat” or a turn that called no tool. Its reasoning masked
-    with the secrets of every message of theirs the turn read, and left out of a turn they asked not to keep."""
+    with the secrets of every message of theirs the turn read, and left out of a turn they asked not to keep. `turn`
+    is its token (ChatLookups.turn), `sets` the guardrail sets its rounds were under, `reviewer` the review model."""
     if channels.private_chat(conversation) or not lookups.rounds:
         return
     # As the page masks with every message of theirs (pagechat.PageChat._mask): an earlier one may name a secret.
@@ -108,8 +117,11 @@ def write(runtime: Path, conversation: str, lookups, model: str, ended: bool) ->
                  else dict(call) for call in entry["calls"]]
         rounds.append({**({"reasoning": said} if said else {}), "calls": calls})
     record = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "chat": chat_id(conversation),
-              "turn": secrets.token_hex(6), "model": model,
-              "outcome": outcome(lookups.rounds, ended and not lookups.cut_short), "rounds": rounds}
+              "turn": turn_id(turn) if turn else secrets.token_hex(6), "model": model,
+              # The full set when any round was under it.
+              "set": guards.LEAN if set(sets) == {guards.LEAN} else guards.FULL, "reviewer": reviewer,
+              "outcome": outcome(lookups.rounds, ended and not lookups.cut_short),
+              **({"stopped": True} if stopped else {}), "rounds": rounds}
     where = path(runtime)
     where.parent.mkdir(parents=True, exist_ok=True)
     with _lock:
@@ -151,6 +163,12 @@ def _rewrite(runtime: Path, change: Callable[[dict], dict | None]) -> None:
                 atomic_write_text(file, "\n".join(kept) + "\n")
             else:
                 file.unlink()
+
+
+def undone(runtime: Path, turn: str) -> None:
+    """The person took a turn's changes back: its record says so."""
+    ident = turn_id(turn)
+    _rewrite(runtime, lambda record: {**record, "undone": True} if record.get("turn") == ident else record)
 
 
 def forget(runtime: Path, conversations: Iterable[str]) -> None:

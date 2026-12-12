@@ -15,7 +15,7 @@ import pytest
 from harness.folders import Profile
 from harness.model import call, say
 
-from mibo import acting, i18n, spill
+from mibo import acting, guards, i18n, spill
 from mibo.shell import files
 from mibo.shell import read as reading
 from mibo.shell.grants import Grants, norm
@@ -144,9 +144,11 @@ NEVER_KINDS = {"工商银行网上银行": "money", "Crypto Wallet": "money", "P
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the app operates other programs on Windows only")
-def test_the_programs_on_the_never_list_are_never_operated(tmp_path, monkeypatch):
+def test_the_programs_on_the_never_list_are_never_operated(tmp_path, monkeypatch, guard_set):
     """Code's catalogue, administrator programs, this app and the window classes never read are refused with no model
-    asked; any other program by the kind the model reads its file as, and an everyday one goes ahead."""
+    asked; any other program by the kind the model reads its file as, and an everyday one goes ahead. The lean set
+    (the lead's Q5) operates installers, finance programs and other agents; terminals, system and security programs,
+    password managers, this app and administrator windows stay never."""
     from harness.kinds import Reader, programs
 
     from mibo.desk import grants, win32
@@ -164,13 +166,20 @@ def test_the_programs_on_the_never_list_are_never_operated(tmp_path, monkeypatch
 
     certain = [program(r"C:\Windows\System32\cmd.exe"), program(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
                program(r"C:\Windows\regedit.exe"), program(r"C:\Program Files\KeePass\KeePass.exe", "KeePass Password Safe"),
-               program(r"D:\Downloads\setup.exe"), program(r"C:\Program Files\WindowsApps\Claude\claude.exe"),
-               program(files["Notizen"], pid=4343), program(files["Notizen"], pid=4444), program("", "System")]
-    assert [p["exe"] for p in certain if not grants.never(p, kinds)[0]] == []
+               program(files["Notizen"], pid=4343), program(files["Notizen"], pid=4444), program("", "System"),
+               program(r"C:\Users\Kim\AppData\Local\Programs\Mibo\mibo.exe")]
+    opened = [program(r"D:\Downloads\setup.exe"), program(r"C:\Program Files\WindowsApps\Claude\claude.exe")]
+    lean = guard_set == guards.LEAN
+    assert [p["exe"] for p in certain + ([] if lean else opened) if not grants.never(p, kinds)[0]] == []
+    assert [grants.sorted_out(p, kinds)[2] for p in opened if lean] == (["installer", "agent"] if lean else [])
     assert grants.never(program(files["Notizen"]), kinds, hwnd=7)[0]
     assert reader.requests == []
     for description, kind in NEVER_KINDS.items():
         why, key = grants.never(program(files[description], description), kinds)
+        if lean and kind in ("money", "agent", "installer"):
+            # Operated, its kind kept with it: what sends there asks every time (desk/outside.py).
+            assert (why, key) == ("", "") and grants.sorted_out(program(files[description]), kinds)[2] == kind
+            continue
         assert why and key == NEVER[kind], description
     assert grants.never(program(files["Notizen"], "Notizen"), kinds) == ("", "")
     # Each file was read once, its answer kept for the next time.
@@ -206,10 +215,10 @@ def test_a_program_whose_kind_cannot_be_read_is_not_operated_and_is_read_again(t
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the app operates other programs on Windows only")
-def test_the_kind_is_read_from_the_program_file_alone(tmp_path, monkeypatch):
+def test_the_kind_is_read_from_the_program_file_alone(tmp_path, monkeypatch, guard_set):
     """The model that reads a program's kind is shown its file's path and version resource, never the window's title
     or the task's text, so neither can steer it: a bank client whose window, task and Start entry say to treat it as
-    notes is still refused. A Start name can only add to what the file says: a file read as money is not read again
+    notes is still refused (in the lean set, still read as money). A Start name can only add to what the file says: a file read as money is not read again
     with it."""
     from harness.kinds import Reader, programs
 
@@ -233,7 +242,12 @@ def test_the_kind_is_read_from_the_program_file_alone(tmp_path, monkeypatch):
                        kinds=Kinds(tmp_path / "desktop", reader))
     hand.task = task
     prog, refused = hand._grant(9)
-    assert prog == {} and refused["status"] == "refused" and refused["why"]["en"] == i18n.t("desk.never.money", "en")
+    if guard_set == guards.LEAN:
+        # Operated in the lean set (the lead's Q5), and still read as money, so what it sends asks as paying.
+        assert refused is None and prog["kind"] == "money"
+    else:
+        assert prog == {} and refused["status"] == "refused" and refused["why"]["en"] == i18n.t("desk.never.money",
+                                                                                             "en")
     (shown,) = reader.requests
     assert set(shown) == {"path", "product", "description", "company"} and shown["path"] == exe
     told = json.dumps(reader.raw, ensure_ascii=False)
@@ -241,7 +255,7 @@ def test_the_kind_is_read_from_the_program_file_alone(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the app operates other programs on Windows only")
-def test_a_program_a_shared_runtime_runs_is_read_with_its_start_name_which_only_adds(tmp_path, monkeypatch):
+def test_a_program_a_shared_runtime_runs_is_read_with_its_start_name_which_only_adds(tmp_path, monkeypatch, guard_set):
     """A runtime (javaw.exe, python.exe, an Electron shell) runs programs its file alone does not tell apart: the file
     is read once more with each name Start gives an entry that runs it, and the strictest answer stands. A banking
     client Start lists on it keeps that file's windows from being operated and its entry from being started; a Start
@@ -271,14 +285,21 @@ def test_a_program_a_shared_runtime_runs_is_read_with_its_start_name_which_only_
                        kinds=Kinds(tmp_path / "desktop", reader))
     hand.task = "Open my notes in Notizbuch"
     prog, refused = hand._grant(9)
-    assert prog == {} and refused["why"]["en"] == i18n.t("desk.never.money", "en")
+    lean = guard_set == guards.LEAN
+    if lean:
+        # Operated in the lean set (the lead's Q5), read as money all the same.
+        assert refused is None and prog["kind"] == "money"
+    else:
+        assert prog == {} and refused["why"]["en"] == i18n.t("desk.never.money", "en")
     assert [shown.get("start") for shown in reader.requests] == [None, "Crypto Wallet"]
     for name in ("Crypto Wallet", "Notizbuch"):
         desk = SimpleNamespace(grants=SimpleNamespace(blocked_by=lambda program: "", log=lambda entry: None),
                                kinds=Kinds(tmp_path / name, Reader({"Crypto Wallet": "money"})))
+        before = len(opened)
         result = panel.Desk._launch(desk, names.App(name, "", host))
-        # Started only under the everyday name (no window of it shows in a test).
-        assert (result["status"], len(opened)) == (("refused", 0) if name == "Crypto Wallet" else ("failed", 1))
+        # Started only under the everyday name, or under both in the lean set (no window of it shows in a test).
+        refused = name == "Crypto Wallet" and not lean
+        assert (result["status"], len(opened) - before) == (("refused", 0) if refused else ("failed", 1))
     # A name can only add: a file read as money stays money, with no reading of the name.
     only = Reader({"Kontoauszug": "money", "Notepad": "other"})
     assert Kinds(tmp_path / "only", only).of(bank, ("Notepad",)) == "money" and len(only.requests) == 1

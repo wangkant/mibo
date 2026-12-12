@@ -83,6 +83,15 @@ def _remote(node: dict) -> bool:
     return any(p.lower() in ("computername", "cimsession", "session") for p in (node.get("bound") or {}))
 
 
+# A web request in parentheses, with nothing else in them.
+FETCHED = re.compile(r"\(\s*(?:irm|iwr|invoke-restmethod|invoke-webrequest)\s[^;|&()]+\)", re.I)
+# A file's text read in parentheses: Get-Content and its aliases, or .NET's whole-file reads.
+FILE_READ = re.compile(r"\(\s*(?:(?:get-content|gc|cat|type)\s[^;|&()]+|\[(?:system\.)?io\.file\]::readall(?:text|lines)"
+                       r"\s*\([^;|&()]*\))\s*\)", re.I)
+# A share or device path written anywhere in a command, behind a .NET member, a cast or another program's code too.
+WRITTEN_PLACE = re.compile(r"(?<![\w:/\\])(?:\\\\|//)[^\s'\"`;|(){}<>,]+")
+
+
 class Sorter(Programs, Methods):
     """Sorts one parsed command into acts (`acts`), following the folder it works in and the constants it sets."""
 
@@ -266,6 +275,14 @@ class Sorter(Programs, Methods):
             self.add("hidden", "redefine", "changes where programs are looked up, which hides what later commands run")
         elif provider == "env" and write and CODE_ENV.match(place[4:]):
             self.env(place[4:])
+
+    def written(self, command: str) -> None:
+        """Every share or device path the command's text holds, wherever it stands: Windows looks a share's name up
+        over the network as soon as anything touches it ([IO.File]::Exists, a cast, Python's open)."""
+        for raw in dict.fromkeys(WRITTEN_PLACE.findall(command)):
+            provider, place = self.paths.place(re.sub(r"^[\\/]{2}[?.][\\/]UNC[\\/]", r"\\\\", raw, flags=re.I))
+            if provider in ("unc", "device") and not any(place[:80] in a.why for a in self.acts):
+                self.provider(provider, place, False, {})
 
     def sort(self) -> None:
         """Sorts every node parse.ps1 found, in the order they stand in the command."""
@@ -453,6 +470,11 @@ class Sorter(Programs, Methods):
         kind of command does."""
         if name in NEVER_CMDLETS:
             kind = NEVER_CMDLETS[name]
+            fed = self._fed_into(node) if name == "invoke-expression" else ""
+            if fed:
+                # What it runs is what it downloads or reads from a file: never read first (acts.never).
+                self.add("hidden", "download_run", fed)
+                return
             self.add(kind, kind, f"runs {node.get('res', {}).get('n') or name}")
             return
         verb, _, noun = name.partition("-")
@@ -494,6 +516,22 @@ class Sorter(Programs, Methods):
         recurse = _switch(node, "Recurse") or self.unlisted_recurse(node, piped)
         self.add("read", what, f"{what}s {_some(paths) or 'what comes down the pipeline'}", paths=paths,
                  wild=wild or piped, unresolved=unresolved, recurse=recurse)
+
+    def _fed_into(self, node: dict) -> str:
+        """Why Invoke-Expression runs what nobody read: given what a plain web request returns (`iex (irm URL)`,
+        `irm URL | iex`) or a file's text (`iex (Get-Content x)`, `Get-Content x | iex`); "" for neither."""
+        fetched, filed = "runs what Invoke-RestMethod or Invoke-WebRequest downloads", "runs a file's text as code"
+        given = ((node.get("bound") or {}).get("Command") or {}).get("el") or {}
+        text = str(given.get("t") or "")
+        if given.get("type") == "ParenExpressionAst":
+            return fetched if FETCHED.fullmatch(text) else filed if FILE_READ.fullmatch(text) else ""
+        if given.get("type") == "InvokeMemberExpressionAst":
+            # The parser hands a lone member call in parentheses on bare.
+            return filed if FILE_READ.fullmatch(f"({text})") else ""
+        first = next((n for n in _items(self.parsed.get("nodes")) if n.get("type") == "cmd" and
+                      n.get("pipe") == node.get("pipe") and n.get("index") == 0), None)
+        source = str((first.get("res") or {}).get("n") or "").lower() if first is not None and node.get("index") else ""
+        return {"invoke-restmethod": fetched, "invoke-webrequest": fetched, "get-content": filed}.get(source, "")
 
     def clipboard(self, node: dict, name: str) -> None:
         self.add("outside", "clipboard", "reads what is on the clipboard")

@@ -24,6 +24,7 @@ task, while typing and keys ask as any step does.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import os
 import re
 import secrets
@@ -37,14 +38,16 @@ from urllib.request import url2pathname
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from .. import guards as guardrails
 from .. import i18n
-from ..cardwait import Card
+from ..cardwait import UNREAD, Card
 from ..crossing import downloaded
 from ..langs import normalize
 from ..shell.pstables import EXE_INSTALL, EXE_NET, EXE_NEVER, INTERPRETERS, OPEN_RISKY
 from ..shell.tool import NAME as SHELL_TOOL
 from . import grants as g
 from .kind import NEVER, Kinds, never_key
+from .operate import UNANSWERED
 from .tool import TASK_MAX
 
 # [own choice] How long a program started from Start has to show its window.
@@ -78,7 +81,8 @@ def never_named(program: str) -> str | None:
     from .names import SEVERAL
     name = " ".join((Path(program).name if os.path.isabs(program) else program).lower().split())
     return next((g.NEVER_EXE[exe] for exe in (f"{os.path.splitext(part.strip())[0]}.exe"
-                                              for part in SEVERAL.split(name)) if exe in g.NEVER_EXE), None)
+                                              for part in SEVERAL.split(name)) if g.never_now(g.NEVER_EXE.get(exe, ""))),
+                None)
 
 
 def what_runs(app) -> tuple[list[str], str, str]:
@@ -217,14 +221,15 @@ class Desk:
 
     async def _on(self, fn, *args):
         self.loop = asyncio.get_running_loop()
-        return await asyncio.wrap_future(self.worker.submit(fn, *args))
+        # In the context of the request it serves, as asyncio.to_thread runs one: the guardrail set (guards.now) too.
+        return await asyncio.wrap_future(self.worker.submit(contextvars.copy_context().run, fn, *args))
 
     # --- the question, from the worker thread
 
-    def ask(self, card: dict) -> dict | None:
-        """Says `card` in the chat and waits on the worker thread: {"yes": True} on the person's typed yes (or a
-        yes earlier in the turn that reaches its kind), {"yes": False} on any other message, None when nobody
-        answered, the turn ended or the strip halted the run."""
+    def ask(self, card: dict, conversation: str = "") -> dict | None:
+        """Says `card` in the chat of `conversation` (the task's when "") and waits on the worker thread: {"yes": True}
+        on the person's typed yes (or a yes earlier in the turn that reaches its kind), {"yes": False} on any other
+        message, None when nobody answered, the turn ended or the strip halted the run."""
         from ..cardwait import risk_of
         what = in_all("desk.what", program=card.get("program") or "")
         # Sending a window's pictures out is its own risk; a step the reviewer looked at as the gate says
@@ -234,7 +239,8 @@ class Desk:
         def halted() -> bool:
             return self.hands is not None and self.hands.strip is not None and self.hands.strip.halted
         return asyncio.run_coroutine_threadsafe(
-            self.cards.ask(card, self.conversation, what, halted, yes={"yes": True}, no={"yes": False}, risk=risk),
+            self.cards.ask(card, conversation or self.conversation, what, halted, yes={"yes": True}, no={"yes": False},
+                           risk=risk),
             self.loop).result()
 
     # --- the steps
@@ -285,7 +291,7 @@ class Desk:
             self.hands = None
         return result
 
-    def _window(self, program: str) -> dict:
+    def _window(self, program: str, conversation: str = "") -> dict:
         """The window a name means: {"hwnd"}, or the result that ends the task before it began."""
         from . import names, win32
         if not program:
@@ -300,7 +306,7 @@ class Desk:
         if found.hwnd:
             return {"hwnd": found.hwnd}
         if found.app:
-            return self._launch(found.app)
+            return self._launch(found.app, conversation)
         listed = ", ".join(found.names)
         # Only a left-out program means the window in front: a model that named it some other way learns it here.
         front = " If they meant the window in front of them, use the tool again with program left out."
@@ -313,10 +319,11 @@ class Desk:
             + f". Start names programs in {win32.ui_language() or 'its own language'} here: when this one goes by "
               f"another name, use the tool again with that name; otherwise tell them it was not found.{front}")}
 
-    def _launch(self, app) -> dict:
+    def _launch(self, app, conversation: str = "") -> dict:
         """A program Start or the Desktop lists and no window shows, opened from its entry with no question when it is
         off the never lists: {"hwnd"}, or the result that ends the task. A shortcut to something that is not a
-        program is opened at once, and that ends the task."""
+        program is opened at once, and that ends the task. What came from the web is refused in the full set and asked
+        in the lean set (`_unread_start`), in `conversation` (the task's when "")."""
         from . import names, win32
         launcher = Path(app.target).name.lower() in LAUNCHERS
         reason = never_named(app.name) or (None if launcher else never_named(Path(app.target).name))
@@ -340,8 +347,9 @@ class Desk:
             # A link to a page: opened in the app's browser as any link is, never by Windows' shell.
             return {"status": "unfound", "line": f"{app.name} is a link to the page {web}, not a program. If it is "
                                                  f"what they asked for, open that address in the browser as any link."}
-        if any(downloaded(f) for f in files):
-            # What came from the web is never started by the character (crossing.py), whatever shortcut names it.
+        came = [f for f in files if downloaded(f)]
+        if came and guardrails.older("shell").unread_run():
+            # Full set: what came from the web is never started by the character (crossing.py), whatever names it.
             self.grants.log({"do": "use", "program": app.name, "exe": app.file or app.target, "status": "refused",
                              "line": "downloaded from the web"})
             return {"status": "refused", "line": f"[refused] {app.name} starts what came from the web, which is never "
@@ -351,6 +359,10 @@ class Desk:
             return {"status": "unfound", "line": f"{app.name} is a shortcut that runs a command, not a program to work "
                                                  f"in: {command[:300]}. If running it is what they asked for, run it "
                                                  f"with {SHELL_TOOL}, where it is judged as any command."}
+        if came:
+            declined = self._unread_start(app, came, conversation)
+            if declined:
+                return declined
         if app.file and not app.target.lower().endswith(".exe"):
             # A shortcut to a script, a folder or a page, which the person named: opened as a double-click on it
             # opens it, and it has no window of its own to work in.
@@ -360,8 +372,8 @@ class Desk:
             return {"status": "done", "line": f"[done] opened {app.name} ({app.file}), which starts "
                                               f"{app.target or 'what the shortcut names'}"}
         key = "" if launcher or not app.target.lower().endswith(".exe") else never_key(
-            self.kinds.of(app.target, (app.name,)))
-        if key:
+            g.kind_of({"exe": app.target, "start": (app.name,)}, self.kinds))
+        if g.never_now(key):
             # Its file's kind before it starts, so a program never operated is not opened only to be refused.
             return refused(in_all(f"desk.never.{key}"))
 
@@ -383,6 +395,23 @@ class Desk:
                                  "line": "opened from Start"})
                 return {"hwnd": hwnd}
         return {"status": "failed", "line": f"[failed] {app.name} was started, but no window of it showed"}
+
+    def _unread_start(self, app, came: list[str], conversation: str) -> dict | None:
+        """The lean set's question before starting what came from the web (`came`): asked on its own every time as
+        code nobody read, with no reviewer and no earlier yes passing it, as a command that runs it is (shell/panel.py
+        `_risk`). None on their yes, else the result that ends the task."""
+        guardrails.mark("local.unread_run", "asked")
+        answer = self.ask({"id": secrets.token_urlsafe(8), "type": "desk_action", "kind": "open", "program": app.name,
+                           "exe": app.target or app.file, "window": "", "target": "", "text": "", "files": came[:50],
+                           "picture": "", "risk": UNREAD, "why": "it starts what came from the web, which nobody read"},
+                          conversation)
+        if answer and answer.get("yes"):
+            return None
+        why = UNANSWERED if answer is None else "the person said no"
+        self.grants.log({"do": "use", "program": app.name, "exe": app.file or app.target, "status": "declined",
+                         "line": f"downloaded from the web; {why}"})
+        return {"status": "declined", "line": f"[declined] {app.name} starts what came from the web and {why}; "
+                                              f"nothing was started"}
 
     async def op(self, op: str, payload: dict) -> dict:
         hands = self.hands
@@ -418,7 +447,7 @@ class Desk:
         else:
             name = str(payload.get("program") or "")[:200]
             reason = never_named(name)
-            found = self._window(name) if not reason else {
+            found = self._window(name, str(payload.get("conversation") or "")) if not reason else {
                 "status": "refused", "line": f"[refused] {name[:60]} is never operated: "
                                              f"{i18n.t(f'desk.never.{reason}', 'en')}"}
         if not found.get("hwnd"):
@@ -508,13 +537,11 @@ class Desk:
     def _pictures(self, hands, look: bool) -> dict:
         """On the worker thread, before the first picture of a task goes to the model service the person chose: the
         pictures go with no question, as every word of the chat goes there, unless they turned that off in Settings.
-        The window of a program read as a password manager, a bank or payment program or a mail client (kind.py), or
-        of one whose kind could not be read, asks in the chat first, showing the window, as does any window, whatever
-        its kind, whose last look held a password field, and any window while the Settings switch is off. A window
-        kept out of captures is refused with no question, as see/capture refuses it. `look`: the model only looks and
-        tells them, and the question says so. A window of a program read as "other" whose title a model reads as
-        showing mail, money or passwords, or cannot read, asks too (kind.Kinds.titled)."""
-        from .. import acting
+        Any window whose last look held a password field asks in the chat first, showing the window; in the full set
+        (desk/older.py) so do a password manager's, a bank's and a mail client's, one whose kind could not be read and
+        one whose title a model reads as showing them, while in the lean set a password manager's is never pictured.
+        A window kept out of captures is refused with no question, as see/capture refuses it. `look`: the model only
+        looks and tells them, and the question says so."""
         from ..see import when, words
         from . import win32
         service = self.service()
@@ -527,10 +554,15 @@ class Desk:
         # https://learn.microsoft.com/windows/win32/winauto/uiauto-automation-element-propids
         password = view is not None and any(n.secret for n in view.nodes.values())
         sort = self.kinds.of(hands.program["exe"], hands.program.get("start", ()))
-        asks = not when.Switch(self.desktop).on() or acting.sensitive_window(sort, password)
-        if not asks and view is not None:
-            # Read only where nothing else asks: a title can add a question and never take one away.
-            asks = acting.sensitive_window(sort, password, self.kinds.titled(win32.title_of(view.hwnd)))
+        switched = when.Switch(self.desktop).on()
+        asks = guardrails.older("desk").pictures(self.kinds, sort, password, switched, view)
+        if asks is None:
+            # The lean set (design 3.1): a password manager is never pictured; a password field, or Settings'
+            # switch off, asks.
+            if sort == "password_manager":
+                return {"status": "refused", "line": "[refused] this window is a password manager's, which is never "
+                                                     "pictured; nothing was sent"}
+            asks = password or not switched
         if asks:
             answer = self.ask({"id": secrets.token_urlsafe(8), "type": "see_grant", "program": name,
                                "exe": hands.program["exe"], "window": name, "task": hands.task,
@@ -580,7 +612,7 @@ class Desk:
             "grants": [{**{k: row.get(k, "") for k in ("key", "name", "exe", "since")},
                         "tier": g.capped(row.get("tier"), g.ceiling(row)), "most": g.ceiling(row)}
                        for row in self.grants.all()],
-            "never": [in_all(f"desk.never.{reason}") for reason in NEVER.values()],
+            "never": [in_all(f"desk.never.{reason}") for reason in NEVER.values() if g.never_now(reason)],
         }
 
     def clear_log(self) -> None:

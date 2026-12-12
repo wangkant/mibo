@@ -13,7 +13,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable
 from urllib.parse import urlsplit
 
-from .. import acting, i18n
+from .. import guards, i18n
 from ..crossing import named
 from . import gate
 from .opcarry import leaving, words_carried
@@ -237,9 +237,11 @@ class Steps:
             str(action.get("until") or ""), str(action.get("gone") or ""))}
 
     async def _navigate(self, action: dict) -> dict:
-        """Going to an address. Never to a site the person shut (Hands._shut), nor with words read on a page that
-        the person did not say carried to another site. A site the run has not been on and their words do not name
-        is first the reviewer's to read against what they asked (the kind "leave"), as Claude in Chrome's classifier
+        """Going to an address. Never to a site the person shut (Hands._shut). Words read on a page that the
+        person did not say, carried to another site: refused in the full set and in read only, read by the reviewer
+        with that fact in the lean set (guards web.page_words). In the full set a site the run has not been on and
+        their words do not name is first the reviewer's to read against what they asked (the kind "leave",
+        web/older.py), as Claude in Chrome's classifier
         reviews "navigating to a new website" and ChatGPT "asks before using a new website"; passing a site their
         words name with no review is [own choice]. In read only going stays free."""
         url = str(action.get("url") or "")
@@ -250,25 +252,31 @@ class Steps:
         if shut:
             return {"status": "failed", "line": f"[refused] {shut}; nothing was opened. Ask them"}
         carried = words_carried(url, "\n".join(self.read), self.said()) if site not in self.sites else ""
-        if carried:
+        noted: dict = {}
+        if carried and (self.mode() != "auto" or guards.settle(guards.Finding("web.page_words"), noted) is not None):
             # A page's words in an address to another site: what a page said would leave by the address.
             return {"status": "refused", "line": f"[refused] the address to {site} carries words read on a "
                                                  f"page ({carried!r}) that the person did not say; "
                                                  f"nothing was opened"}
-        if site not in self.sites and self.mode() == "auto" and not named(urlsplit(url).hostname or site, self.said(),
-                                                                          site=True):
-            held = await self._new_site(site, url)
-            if held:
-                return held
+        if noted:
+            # The lean set: the reviewer reads the go with what it carries.
+            held = await self._go_read(site, url, noted["facts"])
+        elif site not in self.sites and self.mode() == "auto" and not named(urlsplit(url).hostname or site,
+                                                                            self.said(), site=True):
+            held = await guards.older("web").new_site(self, site, url)
+        else:
+            held = None
+        if held:
+            return held
         self.sites.add(site)
         self._follow_until = time.monotonic() + FOLLOW_S
         self.tell(self._said(action))
         return {"status": "ok", "line": await self.page.goto(url), "said": self._said(action)}
 
-    async def _new_site(self, site: str, url: str) -> dict | None:
-        """A `go` to a site that is not one of the run's and that the person did not name: None when the reviewer
-        passes it or the person says yes on its card (kept for the turn, as the page's own going to another site is:
-        opheld), else the result that ends the step with nothing opened."""
+    async def _go_read(self, site: str, url: str, facts: list[str] = ()) -> dict | None:
+        """A `go` the reviewer reads first, with `facts` for it: None when the reviewer passes it or the person says
+        yes on its card (kept for the turn, as the page's own going to another site is: opheld), else the result
+        that ends the step with nothing opened."""
         card = {"id": secrets.token_urlsafe(8), "kind": "leave", "site": site, "url": await self._url(), "button": "",
                 "to": "", "text": clip(url, 300), "label": "", "skippable": False,
                 "why": "going to a site that is not one of this run's and that the person did not name",
@@ -279,7 +287,7 @@ class Steps:
                     "line": f"[declined] the person said no to going to {site} before in this turn; nothing was opened"}
         if kept is not None and not kept.get("costly") and self.allowed.decision(site) != "ask":
             return None
-        decision, passed, read = await self._decided("leave", site, leaving(url))
+        decision, passed, read = await self._decided("leave", site, {**leaving(url), "facts": list(facts)})
         costly_read(card, read)
         if decision == "go":
             return None
@@ -300,7 +308,7 @@ class Steps:
         if answer.get("waiting"):
             return {"status": "waiting", "kind": card["kind"], "result": answer["waiting"],
                     "line": f"[waiting] the card for going to {site} waits for the person's answer; nothing was opened"}
-        self.kept[card["act"]] = {"yes": bool(answer.get("yes")), "costly": card["kind"] in acting.HARD}
+        self.kept[card["act"]] = {"yes": bool(answer.get("yes")), "costly": card["kind"] in guards.costly()}
         if not answer.get("yes"):
             return {"status": "declined", "kind": card["kind"],
                     "line": f"[declined] the person said no to going to {site}; nothing was opened"}
@@ -370,7 +378,7 @@ class Steps:
         kind, why = judged["kind"], judged["why"]
         if how == "right":
             kind, why, times = "watch", "a right click opens the page's own menu", 1
-        elif how == "double" and kind and kind != "watch":
+        elif how == "double" and kind and kind != "watch" and guards.older("web").no_double():
             return {"status": "failed", "line": f"[failed] double click {self.page.describe(ident)}: it is {kind}, and a "
                                                 f"double click would press it twice; nothing was done. Click it once"}
         elif how == "double":
@@ -425,10 +433,8 @@ class Steps:
             return await self._choosing(lambda: press(said), label, url), said
         if times > 1:
             said += SAID[self.lang]["times"].format(n=times)
-        # A link or a tab leads somewhere; any other control's press is watched for what it saves to the page's
-        # own site and a DELETE, never for the page's traffic to its other hosts.
-        if facts.get("link") or facts.get("away") or role in ("link", "tab"):
-            return await self._press_times(press, said, times), said
+        # Every press, a link's and a tab's too, is watched for what it saves to the page's own site and a DELETE: a
+        # link's navigation by GET goes, and the page's traffic to its other hosts is not the press's.
         return await self._watched(lambda: self._press_times(press, said, times), label, facts, HEAR_S), said
 
     async def _cannot_land(self, ident: int, said: str) -> dict | None:
@@ -625,9 +631,10 @@ class Steps:
                                                  f"typed for them; it has the focus now, and they tell you once it is in"}
         facts = await self.page.facts(ident)
         self.tell(said)
-        if text.strip() and not facts.get("search"):
+        if text.strip():
             # What a request may not carry out of the page without the person's press; what the field held, to
-            # put back if the run ends with it never let out.
+            # put back if the run ends with it never let out. A field the page calls a search box is only trusted
+            # with its own site (opheld._carries).
             earlier = next((t for t in self.typed if t["node"] == ident and not t["out"]), None)
             before = earlier["before"] if earlier else await self.page.value(ident)
             if not self.typed:
@@ -636,7 +643,7 @@ class Steps:
             site = gate.site_of(self.page.frame_url(ident) or url)
             self.typed.append({"text": text.strip(), "field": clip(name or str(facts.get("label") or ""), 40),
                                "site": site, "node": ident, "before": before, "out": False,
-                               "asked": self._theirs(text, site)})
+                               "asked": self._theirs(text, site), "search": bool(facts.get("search"))})
         if facts.get("tag") == "select":
             line = await self._choosing(lambda: self.page.type(ident, text), name or str(facts.get("label") or ""), url,
                                         text)

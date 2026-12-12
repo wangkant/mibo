@@ -32,7 +32,7 @@ from urllib.parse import urlsplit
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from . import acting, i18n
+from . import acting, guards, i18n
 
 logger = logging.getLogger("agent.tools")
 
@@ -312,6 +312,13 @@ async def _rules(here: Here) -> list[str]:
             for rule in (await here.get("/api/standing"))["rules"]]
 
 
+def _lifted(was: Any, ident: int) -> list[str]:
+    """What names a limit being lifted, for its question to be skipped when their words of this turn hold it
+    (crossing.widening): nothing in the full set, where lifting one is asked every time; in the lean set the limit's
+    own sentence."""
+    return [] if guards.older("mind").lift_asked() else [_limit(was, ident) or ""]
+
+
 def _limit(was: Any, ident: int) -> str | None:
     """The text of limit `ident` among the rules as _rules lists them; None for a quietening rule or none by that
     number. Rules that could not be read count as a limit, so lifting one is asked."""
@@ -387,6 +394,10 @@ ITEMS = (
          "read (look only) or auto (automatic review)",
          field("/api/shell", "mode"), "/api/shell", lambda v, now: {"mode": v}, _one_of(*acting.MODES), _raises,
          "setup_privacy.modes", named=_mode_names),
+    Item("privacy", "guards", "guards.name",
+         "Which guardrails hold: lean (fewer, with strong models) or full; by the models in use, or the full set "
+         "always; only the person changes it",
+         field("/api/guardset", "set")),
     Item("privacy", "pictures", "setup_programs.pictures",
          "Pictures of a window only a picture can work, sent to the model service with no question",
          field("/api/programs", "pictures", "on"), "/api/programs", lambda v, now: {"pictures": v}, _switch,
@@ -404,7 +415,7 @@ ITEMS = (
          # one widens, and with no words of theirs to name a removal by, it is asked every time.
          _rules, "/api/standing", lambda v, now: v, _rule,
          lambda v, was: ("add" in v and not v.get("restricts")) or ("remove" in v and _limit(was, v["remove"]) is not None),
-         named=lambda v, was: [v["add"]] if "add" in v else [], words=lambda v: v.get("add"),
+         named=lambda v, was: [v["add"]] if "add" in v else _lifted(was, v["remove"]), words=lambda v: v.get("add"),
          question=lambda v: "standing.lift" if "remove" in v else "appmap.keep",
          shows=lambda v, was: v["add"] if "add" in v else _limit(was, v["remove"]) or ""),
     Item("privacy", "never", "setup_privacy.neverFold",
@@ -550,8 +561,17 @@ def mount(app, workspace, body, token: str) -> None:
         if said is not None and not stands:
             return {"status": "not_said", "now": shown(was)}
         names = item.named(value, was) if item.named else [i18n.t(item.label, code, count=0) for code in CODES]
-        if item.widening(value, was) and (item.always or stands == crossing.SENTENCE
-                                          or crossing.widening_in(workspace, {"names": names})):
+        older, asks = guards.older("mind"), False
+        if item.widening(value, was) and stands == crossing.SENTENCE and not item.always:
+            # One sentence of a longer message may be a pasted mail's: asked in both sets (review M7).
+            guards.mark("mind.rule_sentence", "asked")
+            asks = True
+        elif item.widening(value, was) and stands == crossing.WHOLE and not item.always:
+            # Their whole message of this turn: asked after outside material in the full set alone.
+            asks = bool(older.rule_after_material(workspace, names))
+        elif item.widening(value, was):
+            asks = item.always or crossing.widening_in(workspace, {"names": names})
+        if asks:
             card = {"type": "setting", **{code: {
                 "title": i18n.t(item.question(value) if callable(item.question) else item.question, code,
                                 name=i18n.t(item.label, code, count=0),

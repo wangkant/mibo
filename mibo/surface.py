@@ -432,8 +432,8 @@ async def _look_window(agent, home, place: places.Place, args: dict, lookups) ->
 # ---------------------------------------------------------------- act
 
 def _named(path: str, lookups) -> bool:
-    """A file the person named in their message, or that a tool's result gave this turn (list_files, search_files, a download):
-    the only files an upload may give a page."""
+    """A file the person named in their message, or that a file tool's result gave this turn (loop.FINDS_FILES): the
+    only files an upload may give a page."""
     want = os.path.normcase(os.path.normpath(path))
     texts = [lookups.said, *lookups.results]
     return any(want in os.path.normcase(text.replace("/", os.sep)) for text in texts)

@@ -198,7 +198,8 @@ async def use(agent, args: dict, lookups) -> str:
     if status == "refused":
         # No going round it with a command in the same turn (shell/tool.py reads this).
         lookups.shell_held = "the app never does this"
-    elif status == "declined" and any(operate.UNANSWERED in line for line in outcome.get("steps") or []):
+    elif status == "declined" and any(operate.UNANSWERED in line
+                                      for line in [*(outcome.get("steps") or []), outcome.get("result") or ""]):
         # Nobody was there to answer: nothing more is started or changed this turn, as with a command's question.
         status = "unanswered"
         lookups.desk_held = lookups.shell_held = "a question is still waiting for their answer"

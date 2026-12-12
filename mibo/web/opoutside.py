@@ -11,6 +11,7 @@ import secrets
 import time
 from collections.abc import Awaitable, Callable
 
+from .. import guards
 from . import gate
 from .opcarry import shape, squeeze
 from .pagewords import clip, fold
@@ -47,9 +48,9 @@ def item(facts: dict) -> str:
 def strictness(judged: dict) -> int:
     """How strictly a press is held, for the strictest of what it is a press on to decide: a floor kind (order,
     delete, account, grant), then a press in another site's frame, then outward, watch and free."""
-    from .. import acting
+    from .. import guards
     kind = judged["kind"]
-    if kind in acting.HARD:
+    if kind in guards.costly():
         return 4
     if judged["why"] == gate.FRAME_WHY:
         return 3
@@ -181,7 +182,9 @@ class Outside:
                             f"was pressed; read and tell them, or ask_person"}
         once = (kind, shape(url), button, said, self.page.near.get(ident, ""))
         words = (kind, shape(url), str(facts.get("to") or ""), squeeze(said))
-        done = await self._done_before(once, words, kind, button, said)
+        # What code notices of the press for the reviewer (guards.settle): in the lean set a press made again.
+        noted: dict = {}
+        done = await self._done_before(once, words, kind, button, said, noted)
         if done:
             return done
         # A form that still wants their password, card or code goes to them before any card.
@@ -196,7 +199,7 @@ class Outside:
         if kept is not None and not kept.get("yes"):
             return {"status": "declined", "kind": kind, "line": f"[declined] the person said no to {kind} "
                                                                 f"({button[:40]}) before in this turn; nothing was pressed"}
-        skipped, decision, passed = await self._decide_outside(card, kept, why, facts, typed)
+        skipped, decision, passed = await self._decide_outside(card, kept, why, facts, typed, noted.get("facts", []))
         kind = card["kind"]
         if decision == "turned":
             return {"status": "declined", "kind": kind, "line": f"[declined] {kind} ({button[:40]}): {passed}; "
@@ -222,18 +225,23 @@ class Outside:
             self.sent.add(words)
         how = ("let through by the person's setting for this site" if skipped else passed if decision == "go"
                else "confirmed by the person" + (" before in this turn" if decision == "kept" else ""))
+        again = "; it went out once already in this run" if noted.get("facts") else ""
         return {"status": "ok", "kind": kind, "outside": True,
-                "line": f"{line} ({kind}, {how}; pressed once){proof}"}
+                "line": f"{line} ({kind}, {how}; pressed once{again}){proof}"}
 
-    async def _done_before(self, once: tuple, words: tuple, kind: str, button: str, said: str) -> dict | None:
+    async def _done_before(self, once: tuple, words: tuple, kind: str, button: str, said: str,
+                           noted: dict) -> dict | None:
         """A press made once in this run on the person's word, on a page that has not changed since, or the same
-        words to the same place: not made again. The result, or None for a press not made yet."""
+        words to the same place: in the full set not made again, the result; in the lean set a fact on `noted` for
+        the reviewer (guards web.twice), and None, as for a press not made yet."""
         if once in self.pressed and self.pressed[once] == await self._shown():
+            if guards.settle(guards.Finding("web.twice"), noted) is None:
+                return None
             return {"status": "ok", "kind": kind, "proven": True,
                     "line": f"[already] {kind} on {button[:40]!r} was pressed once in "
                     f"this run, on the person's word, and nothing on the page has changed since; pressing it again "
                     f"would do it twice, or undo it. It is done: say done, or go on with what is left of the task"}
-        if not (said and words in self.sent):
+        if not (said and words in self.sent) or guards.settle(guards.Finding("web.twice"), noted) is None:
             return None
         # The same words to the same place a second time: they went once, on the person's yes. What was typed again
         # goes back out of the box, so nothing is left there to send by itself.
@@ -251,8 +259,10 @@ class Outside:
     def _outside_card(self, kind: str, why: str, button: str, facts: dict, url: str,
                       element: str) -> tuple[dict, list[str]]:
         """The card for a press with an effect outside, with the act it is (one question for it in this turn), and
-        whatever else typed on this site may leave with it, as "field: text" lines."""
-        from .. import acting
+        whatever else typed on this site may leave with it, as "field: text" lines. A press in another site's frame
+        is "framed": the person's every time, never the reviewer's, who could not read what is pressed, never let
+        through by a site's always-allow (guards web.frame)."""
+        framed = why == gate.FRAME_WHY and guards.settle(guards.Finding("web.frame"), {}) is not None
         site = gate.site_of(url)
         said = str(facts.get("said") or "")
         fields = self._fields(facts)
@@ -264,15 +274,15 @@ class Outside:
                 # Words that leave with the press, which the question keeps in sight (asked.question); not the item a
                 # press acts on.
                 "sends": bool(said or fields),
-                "skippable": kind not in acting.HARD and why != gate.FRAME_WHY}
+                "skippable": kind not in guards.costly() and not framed, "framed": framed}
         # Whatever was typed on this site in this run and not let out yet may leave with the press, not only the
         # box beside the button: the reviewer and code's floor (an address or number they never gave) see it all.
         typed = [f"{t['field']}: {t['text']}" for t in self.typed if not t["out"] and t["site"] == site
                  and squeeze(t["text"]) not in squeeze(card["text"])]
-        if kind not in acting.HARD and gate.hands_over("\n".join([card["text"], *typed])):
+        if kind not in guards.costly() and gate.hands_over("\n".join([card["text"], *typed])):
             # An identity number handed over is costly by its shape, whatever the button says.
             card["kind"], card["skippable"] = "grant", False
-        if kind not in acting.HARD and gate.authorizes(url, str((facts.get("form") or {}).get("action") or "")):
+        if kind not in guards.costly() and gate.authorizes(url, str((facts.get("form") or {}).get("action") or "")):
             # A press that sends something on an OAuth authorization page grants a client access: costly by the
             # page's shape, asked every time (gate.authorizes).
             card["kind"], card["skippable"] = "grant", False
@@ -281,13 +291,13 @@ class Outside:
         return card, typed
 
     async def _decide_outside(self, card: dict, kept: dict | None, why: str, facts: dict,
-                              typed: list[str]) -> tuple[bool, str, str]:
+                              typed: list[str], noticed: list[str] = ()) -> tuple[bool, str, str]:
         """Whether the person's always-allow for this site lets the press through with no card, and what decides it:
         "kept" (their yes before in this turn), "ask" (the card), or the reviewer's "go", "turned" or "down" with its
         words. The card takes the reviewer's reading (costly_read). The always-allow turns only the model's own "ask"
         on an act it read whole and as costing nothing into a press: an answer with a field left out or of an unknown
-        value reads no cost, so it is asked; code's floor and a refusal stand."""
-        from .. import acting
+        value reads no cost, so it is asked; code's floor and a refusal stand. `noticed` are code's facts for the
+        reviewer (guards.settle)."""
         kind, site = card["kind"], card["site"]
         # The person's Never allow row for the site: before a kept yes and before the frame's card.
         never = self._never(site)
@@ -295,11 +305,11 @@ class Outside:
             return False, "turned", never
         # A yes to a costly act before carries no second one (cardwait.reaches), nor one to an act on a site the
         # person's rule asks about every time or never allows (rules.py).
-        if kept and not kept.get("costly") and kind not in acting.HARD and self.allowed.decision(site) not in (
+        if kept and not kept.get("costly") and kind not in guards.costly() and self.allowed.decision(site) not in (
                 "ask", "deny"):
             return False, "kept", ""
-        # A press or Enter in another site's frame is the floor: the card, never the reviewer.
-        if why == gate.FRAME_WHY:
+        # A press or Enter in another site's frame, in the full set: the card, never the reviewer.
+        if card.get("framed"):
             return False, "ask", ""
         # What the press sends goes as text; the item a press acts on is what the page says of it.
         row = "" if card["sends"] else card["text"]
@@ -307,18 +317,21 @@ class Outside:
             kind, site, {"target": [card["to"]] if card["to"] else [],
                          "text": "\n".join([card["text"] if card["sends"] else "", *typed]).strip()[:2000],
                          "page_says": f"{card['button']} ({clip(row, 80)})" if row else card["button"],
-                         "fields": ["password"] if (facts.get("form") or {}).get("password") else []})
+                         "fields": ["password"] if (facts.get("form") or {}).get("password") else [],
+                         "facts": list(noticed)})
         costly_read(card, read)
         if card["kind"] == "order" and facts.get("money"):
             card["amount"] = str(facts["money"])[:40]
+        # Away from the app, a site's always-allow lets nothing through in the full set (guards web.always_away).
         skipped = (decision == "ask" and read.get("by") == "review" and read.get("complete") and card["skippable"]
-                   and self.attended() and self.allowed.skips(site))
+                   and self.allowed.decision(site) == "allow"
+                   and (self.attended() or guards.settle(guards.Finding("web.always_away"), {}) is None)
+                   and self.allowed.skips(site))
         return skipped, decision, passed
 
     async def _asked_outside(self, card: dict, ident: int, facts: dict) -> tuple[dict | None, int]:
         """The card put to the person, and on their yes what it showed checked again on the page: (the result when
         the press is not made, else None; the control's id now, a control drawn again being found again)."""
-        from .. import acting
         kind, button, said = card["kind"], card["button"], str(facts.get("said") or "")
         try:
             card["picture"] = await self.page.screenshot()
@@ -335,7 +348,7 @@ class Outside:
             return {"status": "waiting", "kind": kind, "result": answer["waiting"],
                     "line": f"[waiting] the card for {kind} ({button[:40]}) waits for the person's answer; "
                             f"nothing was pressed"}, ident
-        self.kept[card["act"]] = {"yes": bool(answer.get("yes")), "costly": card["kind"] in acting.HARD}
+        self.kept[card["act"]] = {"yes": bool(answer.get("yes")), "costly": card["kind"] in guards.costly()}
         if not answer.get("yes"):
             # What was typed for it stays unsent: the run puts it back when it ends.
             for t in self.typed:

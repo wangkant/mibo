@@ -196,9 +196,10 @@ def test_a_command_is_on_a_desktop_of_its_own_unless_it_runs_a_program(laid_out,
                        .replace("{use}", str(confine.DESKTOP_COMMAND)).replace("{uoi}", str(confine.UOI_NAME)),
                        str(folder), tier=tier, home=home)
     seen = dict(line.split(" ", 1) for line in done["out"].splitlines())
-    if tier == "program":
-        # A program opened for the person is on their desktop, and the probe finds their window there by its title
-        # (EnumWindows lists none of it on CI's Windows Server runner, so "listed" is not the control).
+    if tier in ("program", "install"):
+        # A program opened for the person, or an installer's window, is on their desktop, and the probe finds their
+        # window there by its title (EnumWindows lists none of it on CI's Windows Server runner, so "listed" is not
+        # the control).
         assert seen["desktop"] == own_desktop() and seen["finds"] == "True", done
         return
     assert tier in confine.DESKTOP_TIERS
@@ -287,6 +288,9 @@ WORKING = {
                ("Compress-Archive -Path c.txt -DestinationPath c.zip; Expand-Archive c.zip out; Test-Path out\\c.txt",
                 "True"),
                ("Remove-Item d.txt; Test-Path d.txt", "False")],
+    # An install writes where it is run and runs the interpreter it installs for.
+    "install": [("Copy-Item a.txt copied.txt; Test-Path copied.txt", "True"),
+                (f"& '{sys.executable}' -c \"import site; print('ran')\"", "ran")],
     # In a chat's scratch folder, where a delete is for good.
     "scratch": [("Set-Content made.txt made; Get-Content made.txt", "made"),
                 ("New-Item -ItemType Directory sub | Out-Null; Move-Item made.txt sub; Test-Path sub\\made.txt", "True"),

@@ -28,10 +28,10 @@ import zipfile
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
-from .. import context
+from .. import context, guards
 from . import office
 from .acts import Act
-from .grants import norm
+from .grants import key_name, norm
 from .office import design
 from .paths import _base, _copy_overwrites, _local_host
 from .pssort import Sorter
@@ -666,9 +666,10 @@ def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes], tuple[i
     return head + "\n" + "\n".join(body) + more, [held[i] for i in sorted(held) if start - 1 <= i < end], span
 
 
-def _walk(root: str, places, deep: bool, most: int = WALK_MOST):
+def _walk(root: str, places, deep: bool, most: int = WALK_MOST, keys: bool = False):
     """(entry, is a link) under `root`: links and junctions are named but never followed, protected places
-    skipped; (None, False) last when it stopped at `most` entries."""
+    skipped, but for a key file's own entry when `keys` (a name, a size and dates, never its contents); (None, False)
+    last when it stopped at `most` entries."""
     from .run import _junction
     stack, seen = [root], 0
     while stack and seen < most:
@@ -679,6 +680,8 @@ def _walk(root: str, places, deep: bool, most: int = WALK_MOST):
         for entry in entries:
             seen += 1
             if places.blocked(norm(entry.path), False, kept=True):
+                if keys and key_name(entry.name.lower()) and entry.is_file(follow_symlinks=False):
+                    yield entry, False
                 continue
             link = entry.is_symlink() or (entry.is_dir(follow_symlinks=False) and _junction(entry.path))
             yield entry, link
@@ -705,7 +708,9 @@ def listing(path: str, places, pattern: str = "", recursive: bool = False, sort:
     if not os.path.isdir(path):
         return f"{MISSING}folder {path}." if not os.path.exists(path) else f"{path} is a file: read it with read_file."
     rows, cut, budget = [], False, WALK_MOST
-    for entry, link in _walk(path, places, recursive):
+    # The lean set names key files in a listing (design 3.4, L9); the full set leaves them out (shell/older.py).
+    keys = not guards.older("shell").key_names()
+    for entry, link in _walk(path, places, recursive, keys=keys):
         if entry is None:
             cut = True
             break

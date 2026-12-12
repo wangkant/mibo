@@ -20,6 +20,9 @@ Tiers, from the reading (acts.tier):
   offline (Agent approvals and security: "Defaults include no network access and write permissions limited to the
   active workspace"), and its environment points every proxy at a closed port (scratch.offline).
 - "change": the integrity level of the person's own programs; its tree is ended with its job when the command ends.
+- "install": as a "change" read as using the network, on the person's desktop where an installer's window is seen,
+  carrying KEYS_SID as well: a package or an installer fetches what it installs and never needs network tools'
+  sign-ins, the secrets or the places that make code run later.
 - "program": as "change", but what it opens outlives the command, and the clipboard and other windows stay usable
   to it, since a program opened for the person is theirs to use; it carries none of GUARD_SID, OFFLINE_SID and
   KEYS_SID.
@@ -59,7 +62,7 @@ import tempfile
 import threading
 import time
 
-TIERS = ("read", "scratch", "change", "program")
+TIERS = ("read", "scratch", "change", "install", "program")
 # The tiers run at low integrity, each with a temporary folder of its own in the app's low one.
 LOW_TIERS = ("read", "scratch")
 # Windows' types, spelled with ctypes' own so that importing this on another system works.
@@ -295,13 +298,15 @@ def _token_info(token, cls: int) -> ctypes.Array:
 
 def sids(tier: str, online: bool, server: bool = False) -> list[str]:
     """The app's SIDs a command's token carries: COMMANDS_SID always (the app's own places); GUARD_SID unless it runs
-    a program (secrets and the places that make code run later; a program opened or installed for the person may need
-    its browser profile, its credentials or a startup entry); OFFLINE_SID (the network, with the hardening on) and
+    a program (secrets and the places that make code run later; a program opened for the person may need its browser
+    profile, its credentials or a startup entry); OFFLINE_SID (the network, with the hardening on) and
     KEYS_SID (network tools' credentials) when it is neither a program's run nor read as using the network, and always
     in the scratch tier. A local connector program (`server`) is online whatever `online` says, and carries KEYS_SID
-    and SERVER_SID besides."""
+    and SERVER_SID besides; so is an install, with KEYS_SID alone besides."""
     if tier == "program":
         return [COMMANDS_SID]
+    if tier == "install":
+        return [COMMANDS_SID, GUARD_SID, KEYS_SID]
     offline = tier == "scratch" or not (online or server)
     return ([COMMANDS_SID, GUARD_SID] + ([OFFLINE_SID] if offline else []) + ([KEYS_SID] if offline or server else [])
             + ([SERVER_SID] if server else []))

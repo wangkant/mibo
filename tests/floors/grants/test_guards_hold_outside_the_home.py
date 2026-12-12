@@ -26,7 +26,7 @@ from mibo.shell import run as running
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="these are Windows' own limits on a command")
 
 # (tier, read as using the network) of every token a command can run under.
-TOKENS = (("read", False), ("change", False), ("change", True), ("program", True))
+TOKENS = (("read", False), ("change", False), ("change", True), ("install", True), ("program", True))
 
 
 @pytest.fixture
@@ -61,7 +61,8 @@ def test_a_guarded_secret_outside_the_home_is_read_only_by_the_tiers_it_belongs_
         if tier == "program":
             assert read, (name, tier)
         elif name == "ssh key":
-            assert read == online, (name, tier, online)
+            # An install keeps network tools' sign-ins closed though it reaches the network.
+            assert read == (online and tier != "install"), (name, tier, online)
         else:
             assert not read, (name, tier, online)
 

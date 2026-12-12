@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import json
 import logging
+import math
 import re
 import secrets
 import sys
@@ -24,6 +26,7 @@ from . import (
     dialects,
     findtool,
     given,
+    guards,
     i18n,
     lookup_need,
     mcp_offer,
@@ -36,7 +39,7 @@ from . import (
     tooltrace,
 )
 from .endpoints import model_problem
-from .llm import FROM_BUDGET, home_only, purpose
+from .llm import ANSWERED, FROM_BUDGET, home_only, purpose
 from .shell import written as _written
 from .skills import tool as skill_tool
 from .storage import atomic_write_text
@@ -45,18 +48,23 @@ from .textproc import _fence_search_results
 logger = logging.getLogger("agent")
 
 # The ceilings: rounds of calls a turn, and seconds of model and tool time, not counting the time spent waiting on
-# the person (the app's browser, their press on a card).
-ROUNDS = 50
-WITHIN_S = 900.0
+# the person (the app's browser, their press on a card). These are the full set's (guards/mind.py LIMITS), named here
+# for what reads them; the loop reads guards.limits("mind"), where the lean set has a backstop of rounds and no seconds.
+ROUNDS = guards.table("mind").LIMITS[guards.FULL].rounds
+WITHIN_S = guards.table("mind").LIMITS[guards.FULL].within_s
+# With no limit on a turn's seconds its timers still need a number: a week. [own choice]
+UNBOUNDED_S = 7 * 86400.0
 # The commands and file steps of the turn under way that the waiting row shows [own choice].
 LIVE_STEPS = 4
 # Reads of one round under way at a time (dsh's maxParallelToolCalls).
 CALLS = 10
 # Reviewer refusals in a turn that end its acting; three in a row do too (review.Tally sets the verdict's stop). Claude
 # Code's auto mode pauses after "3 times in a row or 20 times total" (code.claude.com/docs/en/permission-modes).
-REFUSALS = 20
+REFUSALS = guards.table("mind").LIMITS[guards.FULL].refusals_turn
 # A lookup's own time, so one slow page does not spend the turn's.
 _TOOL_WITHIN_S = {"web_search": 60.0, "read_page": 40.0}
+# The tools whose results name files an upload may give a page; a page's or a connector's text never does (surface._named).
+FINDS_FILES = frozenset({"list_files", "search_files"})
 # The first turn after the app starts waits this long for the model's measure (panels/modelbar.py).
 MEASURE_WAIT_S = 15.0
 # The words ahead of the pictures a round's tools returned; the fit cuts only the pictures after them.
@@ -82,7 +90,7 @@ FAULT_ACTED = ("Error: {name} failed in the app ({error}) and may have acted; it
                "doing it again.")
 # One retry a tool a turn, Pydantic AI's built-in default retry count of 1: its second fault ends its calls this turn,
 # and the model goes another way where there is one before it says so.
-FAULTS = 2
+FAULTS = guards.table("mind").LIMITS[guards.FULL].faults
 FAULT_AGAIN_READ = ("Error: {name} failed in the app again; it is not run again this turn. Get it another way, or tell "
                     "them it could not be done.")
 FAULT_AGAIN_ACTED = ("Error: {name} failed in the app again and may have acted; it is not run again this turn. Check "
@@ -226,6 +234,11 @@ def needs(name: str, args: dict) -> str:
     return ""
 
 
+def within_s(sets) -> float:
+    """The seconds a turn's tool loop may take when its rounds ran under `sets`: unbounded once one was lean."""
+    return UNBOUNDED_S if guards.LEAN in sets else WITHIN_S
+
+
 def _unknown(name: str, tools: list[dict]) -> str:
     """The error for a call of a name no tool has: the turn's tools as its next request sends them, those
     find_tools found among them, and find_tools where it is one."""
@@ -237,7 +250,8 @@ def _fault(name: str, faults: int, error: str = "") -> str:
     """The result of a call whose tool failed in the app: by the tool's own kind, a read or not (catalog.READS), and
     by whether this was its last run of the turn."""
     read = name in catalog.READS
-    if faults >= FAULTS:
+    limit = guards.limits("mind").faults
+    if limit is not None and faults >= limit:
         return (FAULT_AGAIN_READ if read else FAULT_AGAIN_ACTED).format(name=name)
     return (FAULT_READ if read else FAULT_ACTED).format(name=name, error=error)
 
@@ -318,7 +332,7 @@ class ChatLookups:
         # How the person ended an act this turn (stopped, took the page, declined): no new one until they ask.
         self.errand_held = ""
         # The person's message, which the search query is checked against (lookup_need.query_for); the results of
-        # this turn's calls (an upload gives a page only a file they named or a tool gave, surface.act).
+        # this turn's file finds (an upload gives a page only a file they named or a file tool gave, surface.act).
         self.said = ""
         self.results: list[str] = []
         # Pictures a tool returned this round (data URLs, mcp_offer.py), shown to the model after its results.
@@ -337,6 +351,10 @@ class ChatLookups:
         # The material this turn read, outside and local (crossing.py); its summary goes with the turn's record to the
         # gates in the app's page.
         self.crossing = crossing.Read()
+        # The guardrail set of the round under way (guards.resolve), said in the turn record for the gates in the app's
+        # page, and every set the turn's rounds were under, for the tool record.
+        self.guard_set = guards.FULL
+        self.sets: set[str] = set()
         # The addresses given in this conversation (given.py), and the arguments of the model's calls this turn, whose
         # addresses a result that repeats them does not give.
         self.given = given.kept(path.parent) if path is not None else None
@@ -429,16 +447,23 @@ class ChatLookups:
         self._write(self._step)
 
     def _write(self, step: dict) -> None:
+        from .schedule_tool import run_of
         self._step = step
         if self.path is None:
             return
+        run = run_of()
         try:
             atomic_write_text(self.path, json.dumps({"conversation": self.conversation, "turn": self.turn, **step,
                                                      "at": time.time(), "entries": self.activity[-12:],
                                                      # The turn's last commands and file steps, which the waiting
                                                      # row keeps folded under the step under way (codeview.js).
                                                      "steps": [s for s in self.trace if s.get("tool") == "shell"][-LIVE_STEPS:],
-                                                     "read": self.crossing.summary(), "browser": self.browser,
+                                                     "read": self.crossing.summary(), "set": self.guard_set,
+                                                     # A scheduled run and the scope its task keeps, for the gates in
+                                                     # the app's page (review.decide).
+                                                     **({"run": {"scope": run.get("scope") or "", "words": run.get("words") or ""}}
+                                                        if run else {}),
+                                                     "browser": self.browser,
                                                      **({"helper": self.name} if self.name else {})},
                                                     ensure_ascii=False))
         except OSError as e:
@@ -464,8 +489,11 @@ class ChatLookups:
             self.path.unlink(missing_ok=True)
 
     def refused(self) -> bool:
-        """Whether the reviewer has ended this turn's acting: three refusals in a row, or REFUSALS in all."""
-        return any(v.stop for v in self.verdicts) or sum(v.decision == "refuse" for v in self.verdicts) >= REFUSALS
+        """Whether the reviewer has ended this turn's acting: three refusals in a row, or REFUSALS in all; never in a
+        set with no such limit."""
+        limit = guards.limits("mind").refusals_turn
+        return limit is not None and (any(v.stop for v in self.verdicts)
+                                      or sum(v.decision == "refuse" for v in self.verdicts) >= limit)
 
     def helper(self, name: str, *, reads_only: bool) -> ChatLookups:
         """The lookups of a helper this turn starts (subagent.py). Its own trace, tools, words and tally; this turn's
@@ -476,7 +504,7 @@ class ChatLookups:
         with the turn, and has the turn's time left."""
         child = _Helper(self)
         child.name, child.reads_only, child.system, child.lean = name, reads_only, self.system, self.lean
-        child.rounds = self.rounds
+        child.rounds, child.sets = self.rounds, self.sets
         child.turn, child.activity, child.verdicts = self.turn, self.activity, self.verdicts
         child.crossing, child.given, child.files, child.kept = self.crossing, self.given, self.files, self.kept
         child.recalled, child.errand_held, child.kept_asked = self.recalled, self.errand_held, self.kept_asked
@@ -568,7 +596,14 @@ class ToolLoop:
         # head of its requests. The found definitions take at most the same share of the window as those up front.
         budget = self._budget(url, model)
         without = self._tools_off() | lookups.without
-        offer = catalog.reads(without) if lookups.reads_only else catalog.offered(budget, without, lean=lookups.lean)
+        # Offered under the set the turn's model gives: no round has answered yet, and what a scheduled run may use
+        # differs by set (schedule_tool.offered).
+        expected = guards.ROUND.set(guards.resolve(model, self.model, guards.chosen(today.runtime_of(self) / "desktop")))
+        try:
+            offer = (catalog.reads(without) if lookups.reads_only
+                     else catalog.offered(budget, without, lean=lookups.lean))
+        finally:
+            guards.ROUND.reset(expected)
         lookups.off = catalog.off(turn_choices())
         home_only.set(False)
         lookups.tools, lookups.schemas = offer.tools, dict(offer.schemas)
@@ -629,16 +664,23 @@ class ToolLoop:
         made: dict[str, int] = {}
         overflowed = False
         token = review.turn_verdicts.set(lookups.verdicts)
+        # No round answered yet: the full set.
+        guarded = guards.ROUND.set(guards.FULL)
         try:
             if lookups.parent is None:
                 await self._before_rounds(convo, schemas, lookups)
-            for _ in range(ROUNDS):
-                left = lookups.within - (time.monotonic() - started - lookups.away())
-                if left < 5 or lookups.refused():
+            for count in itertools.count():
+                # Read each round: the set is that of the model that answered the last one.
+                limits = guards.limits("mind")
+                left = UNBOUNDED_S if limits.within_s is None else lookups.within - (
+                    time.monotonic() - started - lookups.away())
+                if count >= limits.rounds or left < 5 or lookups.refused():
                     break
                 if not await fitted():
                     return await self._last_word(system, convo, model, fit, lookups)
                 lookups.doing("write")
+                answered = {}
+                ANSWERED.set(answered)
                 try:
                     message = await asked(left)
                 except openai.APIStatusError as e:
@@ -648,6 +690,7 @@ class ToolLoop:
                     if not await refitted(e):
                         return await self._last_word(system, convo, model, fit, lookups)
                     message = await asked(left)
+                self._guard_round(lookups, answered.get("model") or model)
                 if message is None:
                     # No tools at this endpoint: the answer without them.
                     lookups.sent = (system, None)
@@ -681,6 +724,10 @@ class ToolLoop:
             raise
         finally:
             review.turn_verdicts.reset(token)
+            guards.ROUND.reset(guarded)
+            if lookups.parent is not None and lookups.parent.guard_set != lookups.guard_set:
+                # The turn's own set again in its record, for the calls after the helper's.
+                lookups.parent._write(lookups.parent._step)
             if lookups.counts:
                 threading.Thread(target=toolcounts.add, daemon=True,
                                  args=(today.runtime_of(self), model, lookups.counts, time.time())).start()
@@ -688,6 +735,17 @@ class ToolLoop:
                 await self._let_pages_go(lookups, ended_well=sys.exc_info()[0] is None)
             if fit.rewrites:
                 logger.info("[Agent] %d older results cut to fit the model's window", fit.rewrites)
+
+    def _guard_round(self, lookups: ChatLookups, answered: str) -> None:
+        """The guardrail set of the round `answered` (the model that answered it) wrote: by its placement and the
+        reviewer's (LLM_MODEL), unless the person chose the full set (guards.resolve); said in the turn record when it
+        changes."""
+        which = guards.resolve(answered, self.model, guards.chosen(today.runtime_of(self) / "desktop"))
+        guards.ROUND.set(which)
+        lookups.sets.add(which)
+        if which != lookups.guard_set:
+            lookups.guard_set = which
+            lookups._write(lookups._step)
 
     async def _before_rounds(self, convo: list[dict], schemas: dict, lookups: ChatLookups) -> None:
         """What the app reads for the model before its first round."""
@@ -842,11 +900,14 @@ class ToolLoop:
         elif not result and name in self._tools_off():
             # Switched off since the turn's list was made, by this turn's own settings call say: read as it is now.
             result = SWITCHED_OFF.format(name=name)
-        elif not result and lookups.faults.get(mcp_offer.counted(name, arguments), 0) >= FAULTS:
+        elif not result and lookups.faults.get(mcp_offer.counted(name, arguments), 0) >= (
+                guards.limits("mind").faults or math.inf):
             result = _fault(name, lookups.faults[mcp_offer.counted(name, arguments)])
         elif not result:
             lookups.wrote.append(arguments)
-            result = await self._run_once(module, {"name": name, "arguments": arguments}, args, lookups)
+            # What a guardrail or the reviewer did while it ran goes on its event (guards.mark).
+            with guards.noting(event):
+                result = await self._run_once(module, {"name": name, "arguments": arguments}, args, lookups)
             if name in _TOOL_WITHIN_S and result == _timeout_result(_TOOL_WITHIN_S[name]):
                 event["state"] = "timeout"
             # What the result brought is material, outside or local, never an instruction (crossing.py); an MCP
@@ -860,15 +921,15 @@ class ToolLoop:
                 seen = result.removeprefix("Command: " + str(args.get("command") or "").strip()) if (
                     name == "use_computer") else result
                 lookups.crossing.saw(material, _line(name, args), seen)
-                if name == "use_computer":
-                    # A command's output is not their typing either (crossing.UNTYPED).
+                if name in crossing.UNTYPED_TOOLS:
+                    # Not their typing either.
                     lookups.crossing.untyped.append(_line(name, args))
             if name in given.SOURCES and not result.startswith("Error:"):
                 lookups.took(result)
         # The same call again, by what it was sent when it was not taken.
         key = name + "\0" + (arguments if refused else json.dumps(args, sort_keys=True, ensure_ascii=False))
         made[key] = made.get(key, 0) + 1
-        result += _REPEATED.get(made[key], "")
+        result += _REPEATED[made[key]] if made[key] in guards.limits("mind").repeats else ""
         repeated = made[key] > 1
         toolcounts.count(lookups.counts, name if module is not None else "(unknown)",
                          error=result.startswith("Error:"), invalid=refused and module is not None,
@@ -894,7 +955,8 @@ class ToolLoop:
         lookups.note({"place": "", "mark": module.mark if module else "", "line": _line(name, args),
                       "status": "error" if error else "ok", "thumb": "",
                       **({"unknown": True} if error and any(m in result for m in _MAY_HAVE_ACTED) else {})})
-        lookups.results.append(result)
+        if name in FINDS_FILES:
+            lookups.results.append(result)
         logger.info("[Agent] call %s -> %s (%d chars)", name if module is not None else "(unknown)",
                     "error" if result.startswith("Error:") else "ok", len(result))
         return result

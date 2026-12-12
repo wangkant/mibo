@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import pytest
 from harness.model import call, reads, say
 
-from mibo import acting, crossing, life, schedule_tool
+from mibo import acting, crossing, guards, life, schedule_tool
 from mibo import schedule as sd
 from mibo.cardwait import asking, reaches
 from mibo.panels.schedule import Board
@@ -186,9 +186,12 @@ def test_a_task_that_acts_each_run_is_asked_on_a_card_and_made_exactly_as_asked(
     (question,) = made.ws.said
     assert (question["ask"]["tier"], question["ask"]["act"], question["ask"]["decline"]) == ("card", "创建", "不执行")
     assert question["text"].startswith("此任务每次运行时将自动执行操作，不再询问。创建定时任务“每日文章”：")
-    assert "运行时直接执行：微博 · 发布 · 早安，今天也要加油。是否创建？" in question["text"]
+    # The lean set's card names where the task acts (review M9).
+    area = "在内置浏览器中 · " if guards.now() == guards.LEAN else ""
+    assert f"运行时直接执行：{area}微博 · 发布 · 早安，今天也要加油。是否创建？" in question["text"]
     task = kept(made)
-    assert task["active"] and task["scope"] == SCOPE and task["request"] == POSTING["request"]
+    stored = {**SCOPE, "area": "browser"} if area else SCOPE
+    assert task["active"] and task["scope"] == stored and task["request"] == POSTING["request"]
     assert told.startswith("(made: 每日文章")
     # Its decline, or a typed no, keeps nothing.
     for answer in ({"pressed": "no"}, {"typed": "不用了"}):  # copy: voice

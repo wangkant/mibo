@@ -200,7 +200,8 @@
       "agent_gone": "Cet agent a été supprimé.",
       "local_only": "Ce réglage ne peut être modifié que dans la fenêtre de Mibo.",
       "generic": "Une erreur s'est produite. Réessayez."
-    }
+    },
+    "afterMaterial": "Avant cette demande, une page web, un fichier ou d'autres contenus externes ont été lus au cours de cette tâche."
   },
   "ask": {
     "goOn": "Continuer ?",
@@ -288,7 +289,8 @@
       "grant": "Accorder un accès",
       "bind": "Associer un compte ou un service",
       "recycle": "Placer dans la corbeille",
-      "press": "Actionner un contrôle"
+      "press": "Actionner un contrôle",
+      "use": "Agir en votre nom"
     },
     "mcpTool": "Utiliser un outil : {tool}",
     "mcpStart": "Lancer un programme sur cet ordinateur : {server}",
@@ -300,7 +302,8 @@
     "forgetAllKept_one": "{count} élément gardé et tout ce qui a été supprimé, sans retour possible",
     "forgetAllKept_many": "{count} éléments gardés et tout ce qui a été supprimé, sans retour possible",
     "forgetAllKept_other": "{count} éléments gardés et tout ce qui a été supprimé, sans retour possible",
-    "forgetAllChats": "Les conversations restent ; elles s’oublient dans la conversation même"
+    "forgetAllChats": "Les conversations restent ; elles s’oublient dans la conversation même",
+    "forgetHelper": "Supprimer l'agent « {name} » ?"
   },
   "browse": {
     "back": "Précédent",
@@ -1039,7 +1042,13 @@
     "askRuns": "À chaque exécution : {request}.",
     "askLine": "Rappel : {request}.",
     "askReads": "Une exécution ne fait que lire ; elle n'envoie et ne publie rien d'elle-même.",
-    "askScope": "Chaque exécution fera ceci d'elle-même : {scope}."
+    "askScope": "Chaque exécution fera ceci d'elle-même : {scope}.",
+    "areas": {
+      "browser": "dans le navigateur de l'application",
+      "commands": "avec des commandes et des fichiers sur cet ordinateur",
+      "programs": "dans la fenêtre d'un autre programme",
+      "tools": "par un connecteur"
+    }
   },
   "made": {
     "panel": "Fichier",
@@ -2541,7 +2550,14 @@
     }
   },
   "guards": {
-    "command": "Afficher, fermer ou rouvrir les emplacements fermés aux commandes (Windows)"
+    "command": "Afficher, fermer ou rouvrir les emplacements fermés aux commandes (Windows)",
+    "lean": "Garde-fous actifs : le jeu allégé. {model} figure dans la liste des modèles avancés de Mibo.",
+    "full_model": "Garde-fous actifs : le jeu complet. {model} ne figure pas dans la liste des modèles avancés de Mibo.",
+    "full_reviewer": "Garde-fous actifs : le jeu complet. Le modèle de vérification, {model}, ne figure pas dans la liste des modèles avancés de Mibo.",
+    "full_chosen": "Garde-fous actifs : le jeu complet, selon votre choix.",
+    "by_model": "Selon le modèle",
+    "full_always": "Complet pour tous les modèles",
+    "name": "Garde-fous"
   },
   "netguard": {
     "command": "Configurer ou retirer les limites renforcées ; droits d'administrateur requis (Windows)"
@@ -2921,7 +2937,21 @@
       "failed": "L'examen n'a renvoyé aucun résultat ; votre confirmation est requise.",
       "unclear": "Le résultat de l'examen n'a pas pu être interprété ; votre confirmation est requise.",
       "outside": "Au cours de cette tâche, des pages web ou d'autres contenus externes ont été lus et la destination de cette opération ne figure pas dans vos messages ; votre confirmation est requise.",
-      "local": "Au cours de cette tâche, des fichiers ou des fenêtres de cet ordinateur ont été lus et la destination de cet envoi ne figure pas dans vos messages ; votre confirmation est requise."
+      "local": "Au cours de cette tâche, des fichiers ou des fenêtres de cet ordinateur ont été lus et la destination de cet envoi ne figure pas dans vos messages ; votre confirmation est requise.",
+      "secret_typed": "Le contenu comporte un mot de passe, un code, une clé ou un numéro de carte que vous avez saisi ; l'envoi requiert votre confirmation.",
+      "leave": "L'opération mène à un site que vos messages ne nomment pas ; elle est d'abord vérifiée.",
+      "page_words": "L'adresse contient des mots lus sur une page que vous n'avez pas dits ; elle n'est pas ouverte.",
+      "dialog": "La page pose sa propre question ; elle est vérifiée avant toute réponse.",
+      "frame": "Il s'agit d'un clic dans le cadre d'un autre site, dont l'application ne peut voir les commandes ; votre confirmation est requise.",
+      "twice": "Ce contenu a déjà été envoyé une fois au cours de cette tâche ; il n'est pas envoyé de nouveau.",
+      "download": "La page enregistre un fichier sur cet ordinateur ; votre confirmation est requise.",
+      "copy": "Le presse-papiers vous appartient ; il n'est pas utilisé.",
+      "read_pace": "Ce site a été suffisamment lu pour le moment ; il n'est pas relu pour l'instant.",
+      "composed": "L'adresse a été rédigée après la lecture de contenus externes et n'a pas été fournie ; elle n'est pas ouverte.",
+      "memory": "Ce contenu ne provient pas de vos propres mots dans cette conversation ; il n'est pas conservé.",
+      "agent": "Des contenus externes ont été lus au cours de cette tâche ; aucun agent n'est conservé, lancé ni supprimé.",
+      "rule": "Une règle permanente n'est conservée ou levée qu'avec votre confirmation.",
+      "task": "Une tâche planifiée n'agit seule que dans les limites indiquées par vos propres messages ; le reste requiert votre confirmation."
     },
     "kinds": {
       "order": "paiement ou achat",
@@ -3167,6 +3197,7 @@
       "setting": "Modifier un paramètre Windows : {name}",
       "unresolved": "Les fichiers concernés ne sont déterminés qu'à l'exécution ; ils ne peuvent donc pas être connus à l'avance",
       "pieces": "Le code assemble à partir de fragments ce qu'il lit ou exécute ; cela ne peut donc pas être vu à l'avance",
+      "unreadRun": "Il exécute du code qu'il télécharge ou décode en cours d'exécution ; ce code ne peut donc pas être lu à l'avance",
       "readOutside": "Cette conversation a lu une page, un message ou un fichier externe, et cette étape peut suivre ce qu'il disait",
       "gitCode": "Modifier un paramètre Git qui exécute un programme : {name}",
       "started": "Le code lance un programme qu'il ne désigne qu'à l'exécution",

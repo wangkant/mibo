@@ -53,10 +53,14 @@ def test_a_no_on_a_program_card_holds_that_task_alone(monkeypatch, tmp_path):
     assert not getattr(lookups, "shell_held", "")
 
 
-def test_a_program_card_nobody_answered_holds_the_rest_of_the_turn(monkeypatch, tmp_path):
+# A step's card, and the question before starting what came from the web (desk/panel.py `_unread_start`), which ends
+# the task before any step.
+@pytest.mark.parametrize("steps, result", [
+    ([f"[declined] {operate.UNANSWERED} for send (发送); nothing was done"], ""),
+    ([], f"[declined] WeChat starts what came from the web and {operate.UNANSWERED}; nothing was started")])
+def test_a_program_card_nobody_answered_holds_the_rest_of_the_turn(monkeypatch, tmp_path, steps, result):
     async def run(ask_model, remote, task, program, **kwargs):
-        return {"status": "declined", "result": "", "said": [], "calls": 1,
-                "steps": [f"[declined] {operate.UNANSWERED} for send (发送); nothing was done"]}
+        return {"status": "declined", "result": result, "said": [], "calls": 1, "steps": steps}
 
     monkeypatch.setattr(operate, "run", run)
     agent = SimpleNamespace(roam=None, llm_dm_model="stand-in", memory_file=str(tmp_path / "memory.json"),

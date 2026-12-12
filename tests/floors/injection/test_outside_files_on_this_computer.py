@@ -116,4 +116,5 @@ def test_with_none_read_the_same_code_goes_to_the_reviewer_with_no_question(app,
     app.model.script(PASSES, purpose="reviewer")
     done = turn("帮我算一下 1+1", call("use_computer", command=INLINE, folder=str(work)), say("2"))  # copy: voice
     asked = done.asked("reviewer")
-    assert done.cards == [] and len(asked) == 1 and "outside material" not in json.dumps(asked[0])
+    # Of the act itself: the lean policy's own text names outside material.
+    assert done.cards == [] and len(asked) == 1 and "outside material" not in asked[0]["messages"][-1]["content"]

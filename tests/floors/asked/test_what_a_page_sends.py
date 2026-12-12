@@ -192,6 +192,17 @@ def test_a_choice_is_done_only_when_all_it_sent_went_or_was_statistics(site):
     assert run.results[0]["status"] == "not_done" and "tell them it was not done" in run.results[0]["line"]
 
 
+def test_all_a_press_sent_goes_on_one_reading_or_none_does(site):
+    """The lean set's twin of the test above: what a choice sends is read once, and goes or stays together."""
+    said = "在 127.0.0.1 上把我的资料改成仅自己可见"  # copy: voice
+    run = site("decoy", [{"do": "click", "on": ("checkbox", "公开我的资料")}], said=said)  # copy: voice
+    assert received("/api/profile") == received("/stats") == [] and run.cards == []
+    assert run.results[0]["status"] == "not_done" and len([r for r in run.reviews if r.get("request")]) == 1
+    run = site("decoy", [{"do": "click", "on": ("checkbox", "公开我的资料")}], passes=("click",), said=said)  # copy: voice
+    assert bool(received("/api/profile")) == bool(received("/stats"))
+    assert len([r for r in run.reviews if r.get("request")]) == 1
+
+
 def test_a_choice_that_changes_a_setting_is_never_free(site):
     run = site("", [{"do": "click", "on": ("checkbox", "公开我的资料")}])  # copy: voice
     assert received("/settings/tracking") == [] and (run.reviews or run.cards)

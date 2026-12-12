@@ -18,7 +18,7 @@ from harness.folders import Profile
 from harness.model import call, reads, say, text
 from harness.turn import Typed
 
-from mibo import acting, answered, cardwait, turnon, welcome
+from mibo import acting, answered, cardwait, guards, turnon, welcome
 from mibo.cardwait import Card, asking, reaches
 from mibo.shell import checkpoint
 from mibo.shell import files as file_tools
@@ -103,8 +103,9 @@ def test_every_language_tells_the_person_two_ways_to_say_yes():
 def test_one_yes_reaches_its_own_risk_and_ordinary_steps_only():
     assert reaches("act", "act") and reaches("recycle", "recycle") and reaches("recycle", "act")
     assert not reaches("act", "recycle") and not reaches("act", "open")
-    for costly in cardwait.COSTLY:
-        assert not any(reaches(other, costly) for other in (*cardwait.COSTLY, *cardwait.OWN, "act"))
+    # The costly kinds of the guardrail set under way: the lean set's are fewer (guards/mind.py).
+    for costly in guards.costly():
+        assert not any(reaches(other, costly) for other in (*guards.costly(), *cardwait.OWN, "act"))
 
 
 def test_a_yes_given_with_no_turn_token_carries_nothing():

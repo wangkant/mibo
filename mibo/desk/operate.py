@@ -32,14 +32,14 @@ import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+from .. import guards
 from ..cardwait import WAIT_S as CARD_S
 from ..textproc import _WEB_DESC_CLOSE, _WEB_DESC_OPEN, _clean_prompt_source
 
 logger = logging.getLogger("mibo.desk")
 
-# [own choice] these limits; Anthropic's reference loop max_iterations 10 is a sample default, not a product value.
-CALLS_MAX = 12
-ACTIONS_MAX = 60
+# [own choice] these limits; Anthropic's reference loop max_iterations 10 is a sample default, not a product value. An
+# errand's model calls and actions are the guardrail set's (guards/local.py `desk_calls`, `desk_actions`).
 ACTIONS_A_CALL = 20
 STUCK_AFTER = 3
 BAD_AFTER = 3
@@ -288,7 +288,8 @@ class Errand:
             if look.get("named", 99) < when.FEW:
                 # Almost nothing to read: by picture, or back to the person.
                 return await self.by_sight(look)
-            if self.calls >= CALLS_MAX or self.actions_used >= ACTIONS_MAX:
+            most = guards.limits("local")
+            if self.calls >= most.desk_calls or self.actions_used >= most.desk_actions:
                 return self.finish("cap", f"stopped after {self.calls} model calls")
             others = look.get("others") or []
             content, ended = await self.content(look, others)
@@ -484,7 +485,7 @@ class Errand:
                 return self.finish("handover", str(e))
             return {**self.finish("looked"), "picture": sight.frame.data_url()}
         outcome = await see_run.run(self.ask_model, sight, self.task, on_step=self.on_step,
-                                    calls_max=CALLS_MAX - self.calls)
+                                    calls_max=guards.limits("local").desk_calls - self.calls)
         self.steps.extend(outcome["steps"])
         out = {**self.finish(outcome["status"], outcome["result"]), "calls": self.calls + outcome["calls"]}
         if outcome["status"] in ("unchanged", "handover", "cap", "failed") and sight.frame is not None:

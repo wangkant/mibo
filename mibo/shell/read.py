@@ -26,7 +26,7 @@ from pathlib import Path
 
 from ..crossing import downloaded
 from . import run as running
-from .acts import ASK_KINDS, COMMAND_MAX, NEVER_KINDS, Act, Reading, download_run, never
+from .acts import ASK_KINDS, COMMAND_MAX, NEVER_KINDS, UNREAD_RUNS, Act, Reading, download_run, never
 from .code import scripts
 from .grants import PROJECT_FILES, RUNS_LATER, Grants, known_folders, norm, under
 from .paths import LIST_MOST, _base, _matches, _walk, _wild
@@ -124,6 +124,7 @@ def read(command: str, cwd: str, most: int = COMMAND_MAX) -> Reading:
     sorter = Sorter(parsed, cwd)
     if not errors:
         sorter.sort()
+        sorter.written(command)
     acts = sorter.acts
     acts += scripts(acts) + download_run(acts)
     return Reading(command, cwd, acts, errors)
@@ -318,7 +319,7 @@ def _refused_places(act: Act, cwd: str, places) -> list[Act]:
     change to Windows', a program's or a drive's own files, or one that would run by itself later, is asked every
     time as a costly system step instead (`_system_places`)."""
     refused = []
-    # A program or script that came from the web is never run or opened by the character (crossing.py).
+    # A program or script that came from the web: refused, or in the lean set asked as unread code (`judge`).
     if act.kind in ("program", "install") or act.args is not None or act.what == "open":
         refused += [Act("hidden", "downloaded", f"runs {path}, which was downloaded from the web", paths=[path])
                     for path in dict.fromkeys(act.paths + [os.path.join(cwd, a) for a in act.args or []])
@@ -426,8 +427,8 @@ def judge(reading: Reading, grants: Grants) -> Verdict:
     places = grants.places
     # Only what is never done is refused (acts.never); a system change past that is asked every time.
     refused = [a for a in reading.acts if a.kind in NEVER_KINDS and never(a)]
-    asks: list[Act] = [Act("unknown", "system", a.why, paths=a.paths, name=a.name) for a in reading.acts
-                       if a.kind in NEVER_KINDS and not never(a)]
+    asks: list[Act] = [Act("unknown", "unread_run" if a.what in UNREAD_RUNS else "system", a.why, paths=a.paths,
+                           name=a.name) for a in reading.acts if a.kind in NEVER_KINDS and not never(a)]
     for act in reading.acts:
         reached = _reaches_protected(act, places)
         if reached == "?":
@@ -440,7 +441,11 @@ def judge(reading: Reading, grants: Grants) -> Verdict:
             asks.append(Act("unknown", "runs_later", f"{act.why}, which reaches {system}, a program's or the "
                                                      "system's own file", paths=act.paths, write=True))
     for act in reading.acts:
-        refused += _refused_places(act, reading.cwd, places)
+        for held in _refused_places(act, reading.cwd, places):
+            if held.what == "downloaded" and not never(held):
+                asks.append(Act("unknown", "unread_run", held.why, paths=held.paths))
+            else:
+                refused.append(held)
         asks += _system_places(act, places)
         # A folder the person's rule never allows (rules.py), after the protected places and before any question.
         for path in [p for p in [*act.paths, act.dest] if p]:

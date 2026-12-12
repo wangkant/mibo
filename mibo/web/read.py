@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .. import guards
 from .tabs import Tab, TabError
 
 logger = logging.getLogger("mibo.web")
@@ -199,9 +200,13 @@ def doubt(page: Page) -> dict:
 
 async def judged(seen: dict, ask: Callable[[str, list], Awaitable[str]]) -> str:
     """The wall the person's model reads on a page in `doubt` (pagejudge.judge: one call, none for a page judged
-    before): "sign_in", "verification", or "" for a page that reads or when the model gave no answer."""
+    before): "sign_in", "verification", or "" for a page that reads or when the model gave no answer; "" in the lean
+    set, where the main model reads the page (web/older.py)."""
     from .. import i18n
     from . import pagejudge, signin
+    ask = guards.older("web").judge(ask)
+    if ask is None:
+        return ""
     page = {name: seen[name] for name in ("url", "title", "text")}
     verdict = await pagejudge.judge(page, {**seen["hints"], "flow": signin.in_flow(seen["url"])}, ask, i18n.lang())
     return verdict.wall
@@ -230,8 +235,10 @@ async def read(tab: Tab, url: str, *, screens: int = 0, here: bool = False, runt
     page from loading) and told what the page showed. With `judge` (the person's model, as pagejudge.judge
     takes it), a page in `doubt` is judged, and the sign-in or check it is judged to be is the page's wall; with
     none, a `background` read takes such a page as "empty" with SUSPECT for evidence, but for an `item` page whose
-    markup makes it one (reader.js's kind)."""
+    markup makes it one (reader.js's kind). The page judge is the full set's alone (web/older.py): in the lean set
+    the main model reads the page; a background read, outside any turn, is in the full set."""
     from . import sites
+    judge = guards.older("web").judge(judge) if judge is not None else None
     if runtime is not None and not here:
         held = sites.held(runtime, url, mode)
         if held:

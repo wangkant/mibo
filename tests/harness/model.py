@@ -206,6 +206,9 @@ def purpose_of(body: dict) -> str:
     lead = messages[0].get("content") or ""
     if isinstance(lead, list):
         lead = next((str(p.get("text") or "") for p in lead if p.get("type") == "text"), "")
+    if lead.startswith(review.POLICY_LEAN):
+        # The reviewer's call under the lean guardrail set.
+        return "reviewer"
     for purpose, constant in SYSTEM_OF.items():
         # A constant the module fills in with the person's language (pagejudge.SYSTEM) is known by what comes before.
         if lead.startswith(constant.split("{lang}")[0]):

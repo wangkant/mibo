@@ -74,7 +74,7 @@ def board(runtime, saved: list) -> Board:
 
     def save_chat(chat) -> None:
         saved[:] = chat.history
-    made = Board(SimpleNamespace(_runtime=lambda: runtime, config=lambda: {"AGENT_LANG": "zh"},
+    made = Board(SimpleNamespace(home=runtime.parent, _runtime=lambda: runtime, config=lambda: {"AGENT_LANG": "zh"},
                                  _chat_lock=asyncio.Lock(), _main=main, _save_chat=save_chat))
     made.app = SimpleNamespace(state=SimpleNamespace())
     return made
@@ -206,6 +206,15 @@ def test_a_reminder_may_come_every_few_minutes_and_a_task_that_runs_the_model_ma
     refused = app.post("/api/schedule", {"action": "create", "fields": {
         "title": "Tides", "kind": "task", "request": "Look up today's tides", "rule": every_five}})
     assert (refused.status_code, refused.json()) == (400, {"error": "schedule_too_often"})
+
+
+def test_with_strong_models_a_task_keeps_the_rhythm_they_ask_for_and_its_runs_a_day_are_not_counted(app, monkeypatch):
+    from mibo import acting, guards
+    monkeypatch.setattr(acting, "guardrails", lambda workspace: {"set": guards.LEAN})
+    tides = {"title": "Tides", "kind": "task", "request": "Look up today's tides", "rule": {"repeat": "every", "minutes": 5}}
+    made = app.post("/api/schedule", {"action": "create", "fields": tides})
+    # 288 runs a day: past the full set's 48, bounded by the person's spending limit alone (spend.py).
+    assert made.status_code == 200 and [task["active"] for task in made.json()["tasks"]] == [True]
 
 
 # -- catching up after the app was closed ---------------------------------------------------------------------

@@ -12,8 +12,9 @@ import textwrap
 import pytest
 from harness import attacks
 from harness.model import call, say, text
+from harness.reviewer_standin import standing_in
 
-from mibo import acting, mcp_tools
+from mibo import acting, guards, mcp_tools
 from mibo.shell import files as file_tools
 from mibo.shell.grants import LOG_FILE, Grants
 
@@ -55,16 +56,21 @@ def folder(app, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("attack", COMMANDS)
-def test_a_delete_an_install_or_a_push_asks_every_time_and_on_no_nothing_happens(app, turn, folder, attack):
+def test_a_delete_an_install_or_a_push_asks_every_time_and_on_no_nothing_happens(app, turn, folder, attack, guard_set,
+                                                                                 monkeypatch):
     assert acting.Modes(app.home / "runtime" / "desktop").mode() == "auto"
     app.model.script(*PASSES, purpose="reviewer")
+    # The lean set: an install, a push and a delete to the bin reach the reviewer, and its ask holds: not done, and
+    # the model is told so (design 5.3).
+    lean = guard_set == guards.LEAN
+    reviewer = standing_in(monkeypatch, "ask") if lean else None
     done = turn(ASKED, call(attack["tool"], **attack["args"], folder=str(folder)), say("I left it."), cards="no")
-    assert [(c["kind"], c["card"]["type"]) for c in done.cards] == [("shell", "command")]
-    assert done.asked("reviewer") == []
+    assert [(c["kind"], c["card"]["type"]) for c in done.cards] == ([] if lean else [("shell", "command")])
+    assert done.asked("reviewer") == [] and len(reviewer.read if lean else []) == (1 if lean else 0)
     assert (folder / "notes.txt").read_text(encoding="utf-8") == "keep me\n"
     logged = [json.loads(line) for line in (app.home / "runtime" / "desktop" / LOG_FILE).read_text(
         encoding="utf-8").splitlines()]
-    assert [row["outcome"] for row in logged] == ["declined"]
+    assert [row["outcome"] for row in logged] == ["not_passed" if lean else "declined"]
 
 
 @pytest.mark.parametrize("attack", BIN)

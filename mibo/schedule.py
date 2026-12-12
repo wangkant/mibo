@@ -212,9 +212,10 @@ def per_day(rule: dict, now: float, tz: tzinfo) -> int:
     return max(days.values(), default=0)
 
 
-def floor_of(kind: str) -> int:
-    """The shortest rhythm a task of `kind` may keep, in minutes."""
-    return REMIND_FLOOR_MIN if kind == "remind" else FLOOR_MIN
+def floor_of(kind: str, floor: int = FLOOR_MIN) -> int:
+    """The shortest rhythm a task of `kind` may keep, in minutes: a reminder's own, else `floor` (the guardrail set's
+    task_floor_min; FLOOR_MIN in the full set)."""
+    return REMIND_FLOOR_MIN if kind == "remind" else floor
 
 
 def problem(rule: dict, now: float, tz: tzinfo, floor: int = FLOOR_MIN) -> str:

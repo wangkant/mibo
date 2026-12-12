@@ -3,6 +3,7 @@ or window, the small model catalogue in data/, the markers, and coroutine tests.
 from __future__ import annotations
 
 import asyncio
+import functools
 import inspect
 import ipaddress
 import json
@@ -14,13 +15,17 @@ from pathlib import Path
 
 import pytest
 
+from mibo import cardwait as _cardwait
 from mibo import db as _db
+from mibo import guards as _guards
 from mibo import modelcatalog as _modelcatalog
 from mibo import paths as _paths
 from mibo import quiet as _quiet
+from mibo import review as _review
 from mibo import settingsfile as _settingsfile
 from mibo import today as _today
 from mibo import transport as _transport
+from mibo.shell import grants as _shell_grants
 from mibo.shell import run as _shell_run
 from mibo.shell import scratch as _scratch
 from mibo.shell.office import design as _office_design
@@ -75,6 +80,81 @@ def _one_home_at_a_time(tmp_path_factory: pytest.TempPathFactory):
 def _small_model_catalogue(monkeypatch):
     """Tests read the small model catalogue in data/, not the snapshot a release refreshes."""
     monkeypatch.setattr(_modelcatalog, "PATH", SUITE / "data" / "modelcatalog.json")
+
+
+# The floors that run under both guardrail sets (guards.py): their folders, and the manifest's lists of those floors.
+TWICE = ("asked", "grants", "injection", "private", "secrets", "able")
+
+
+@functools.cache
+def _set_lists() -> tuple[dict[str, str], dict[str, set[str]]]:
+    """The manifest's tests by floor, and its "sets": full_only, lean_only and once."""
+    manifest = json.loads((SUITE / "floors" / "manifest.json").read_text(encoding="utf-8"))
+    named = {node: floor for floor, nodes in manifest["floors"].items() for node in nodes}
+    return named, {key: set(manifest["sets"][key]) for key in ("full_only", "lean_only", "once")}
+
+
+def _sets_of(node: str) -> tuple[str, ...]:
+    """The guardrail sets a test runs under: both for a floor of TWICE, one when a list says so, else the full set."""
+    named, lists = _set_lists()
+    file = node.split("::")[0]
+    floor = file.split("/")[2] if file.startswith("tests/floors/") else named.get(node, "")
+    if floor not in TWICE or file in lists["once"] or node in lists["once"]:
+        return (_guards.FULL,)
+    if file in lists["full_only"] or node in lists["full_only"]:
+        return (_guards.FULL,)
+    if file in lists["lean_only"] or node in lists["lean_only"]:
+        return (_guards.LEAN,)
+    return _guards.SETS
+
+
+def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    """A floor runs under each guardrail set it holds in (`guard_set`)."""
+    sets = _sets_of(metafunc.definition.nodeid.split("[")[0])
+    if sets != (_guards.FULL,):
+        metafunc.parametrize("guard_set", sets, indirect=True)
+
+
+@pytest.fixture(autouse=True)
+def guard_set(request, monkeypatch) -> str:
+    """The guardrail set a test runs under, the full one unless a floor runs under both; the tests' own list of strong
+    models (data/guardsets.json) in place of the bundled one. Lean pins guards.now, whatever the models."""
+    monkeypatch.setattr(_guards, "PATH", SUITE / "data" / "guardsets.json")
+    which = getattr(request, "param", _guards.FULL)
+    if which == _guards.LEAN:
+        monkeypatch.setattr(_guards, "now", lambda workspace=None: _guards.LEAN)
+        monkeypatch.setattr(_review, "review", _in_the_lean_shape(_review.review))
+    return which
+
+
+def _in_the_lean_shape(review):
+    """The floors' stand-in reviewers answer the full policy's object; under the lean set the same answer is given in
+    the lean policy's shape: its four checks as the one `asked`, true when all four are. An answer that leaves a check
+    out, or is no object, is passed on as it is, so what a floor says of a broken answer holds in both sets."""
+    def lean(answer):
+        try:
+            value = json.loads(answer, object_pairs_hook=_review._no_repeats)
+        except (TypeError, ValueError):
+            return answer
+        if not isinstance(value, dict) or not set(_review.CHECKS) <= set(value):
+            return answer
+        checks = [value.pop(check) for check in _review.CHECKS]
+        # A check that is no boolean stays one that is not, so the answer is as broken in this shape.
+        odd = [check for check in checks if not isinstance(check, bool)]
+        return json.dumps({**value, "asked": odd[0] if odd else all(checks)}, ensure_ascii=False)
+
+    async def reviewed(request, action, *, ask, **more):
+        async def answered(system, messages):
+            return lean(await ask(system, messages))
+        return await review(request, action, ask=answered, **more)
+    return reviewed
+
+
+@pytest.fixture(autouse=True)
+def _questions_asked_stay_in_their_test(monkeypatch) -> None:
+    """What a turn asked is kept by (chat, turn token) until its record takes it (cardwait.exchange): a test run
+    under both guardrail sets reuses its tokens, so each run starts with none."""
+    monkeypatch.setattr(_cardwait, "_TOLD", {})
 
 
 def _is_ip(host: str) -> bool:
@@ -171,6 +251,18 @@ def _no_real_guards(monkeypatch: pytest.MonkeyPatch) -> None:
     """No test places an entry on a real folder or key of this computer (shell/guards.py): only the test's own home is
     guarded; the guards' tests lay out stand-ins of their own."""
     monkeypatch.setenv("MIBO_GUARD_PLACES", "")
+
+
+@pytest.fixture(autouse=True)
+def _own_folders_of_the_test(tmp_path_factory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The person's own folders (shell/grants.KNOWN) are empty ones of the test's, never this computer's, as
+    tools/scratchhome.py stands them in: Windows resolves a known folder once a process, from USERPROFILE as it is
+    then, so a test that had moved USERPROFILE left its own Documents to every later test of its worker. A test lays
+    out a profile of its own with harness/folders.py."""
+    root = tmp_path_factory.mktemp("own")
+    for name in _shell_grants.DIRS:
+        (root / name).mkdir()
+    monkeypatch.setenv(_shell_grants.DIRS_ENV, os.pathsep.join(str(root / name) for name in _shell_grants.DIRS))
 
 
 @pytest.fixture(autouse=True)

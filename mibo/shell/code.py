@@ -21,7 +21,7 @@ import re
 import threading
 
 from .acts import COMMAND_MAX, Act
-from .pstables import BATCH_DELETES, CODE_NET, CODE_PIECES, CODE_RUN, CODE_STARTS
+from .pstables import BATCH_DELETES, CODE_NET, CODE_PIECES, CODE_RUN, CODE_RUNS_FILE, CODE_STARTS
 
 # Modules whose code opens nothing on the network by design: the standard library's file, text and number work, and
 # the libraries scripts for documents, tables and charts use. os and subprocess are here because what their calls
@@ -63,17 +63,24 @@ ESCAPES = {"__builtins__", "__dict__", "__globals__", "__subclasses__", "__code_
 # Attributes that reach the network whatever the module.
 NET_ATTRS = re.compile(r"^(?:urlopen|urlretrieve|create_connection|gethostbyname\w*|getaddrinfo|open_connection|"
                        r"start_server|fetch_\w+)$")
+# Names that run text as code, and calls that read a file's text: code given what it reads is nobody's to read first.
+RUNS_TEXT = {"exec", "eval", "compile", "execfile"}
+FILE_TEXT = {"read", "read_text", "read_bytes", "readlines", "readline", "getline", "getlines"}
+DECODED, FILED = "runs or imports code it decoded as it runs", "runs code it reads from a file as it runs"
 # Calls that turn bytes or numbers into the text of a name or code.
 DECODERS = {"fromhex", "b64decode", "b32decode", "b16decode", "a85decode", "b85decode", "urlsafe_b64decode",
             "decodebytes", "unhexlify", "a2b_base64", "a2b_hex", "decompress", "chr"}
-# An address in a string: a scheme's, or a share's (\\host\, //host/).
-ADDRESS = re.compile(r"^(?!file:)[a-z][a-z0-9+.-]*://([^/\s'\"?#]*)|^(?:\\\\|//)([\w.$-]+)[\\/]", re.IGNORECASE)
+# An address in a string: a scheme's, or a share's anywhere in it (\\host\, //host/, \\?\UNC\host\, inside SQL's
+# ATTACH '\\host\x' too).
+ADDRESS = re.compile(r"^(?!file:)[a-z][a-z0-9+.-]*://([^/\s'\"?#]*)|"
+                     r"(?:^|[^\w:/\\])(?:\\\\|//)(?:[?.][\\/](?:UNC[\\/])?)?([\w.$-]+)[\\/]", re.IGNORECASE)
 # Notebook magics that only set how output shows; any other, and a line given to the shell (!), runs more than Python.
 QUIET_MAGICS = re.compile(r"^%{1,2}(?:matplotlib|config|time|timeit|pylab|precision|load_ext autoreload|autoreload)\b")
 # A string that names a place past the folder code runs in: a drive's ("C:x" starts in that drive's own folder, taken
-# here as its root), a share's, one from the root of the drive, the person's own (~), a file address, or one that
-# climbs out (..). Separators alone and patterns are not places.
-PLACE = re.compile(r"^(?:[A-Za-z]:(?!\s)|\\\\\w|//\w|/(?=[A-Za-z])|~|file:)|(?:^|[\\/])\.\.(?:[\\/]|$)",
+# here as its root), a share's or a device path's (\\?\, \\.\), one from the root of the drive, the person's own (~), a
+# file address, or one that climbs out (..). Separators alone and patterns are not places.
+PLACE = re.compile(r"^(?:[A-Za-z]:(?!\s)|\\\\(?:\w|[?.][\\/])|//(?:\w|[?.][\\/])|/(?=[A-Za-z])|~|file:)|"
+                   r"(?:^|[\\/])\.\.(?:[\\/]|$)",
                    re.IGNORECASE)
 # What finds the person's own places, or moves where relative names start: what code reaches through them is not
 # in its text.
@@ -102,6 +109,8 @@ def words(code: str) -> list[Act]:
     net, pieces = CODE_NET.search(code), CODE_PIECES.search(code)
     if CODE_RUN.search(code) and (net or pieces):
         return [Act("hidden", "download_run", "runs code it fetched or decoded as it runs")]
+    if CODE_RUNS_FILE.search(code):
+        return [Act("hidden", "download_run", FILED)]
     host = re.search(r"://([^/\s'\"?#]+)", code)
     return ([_act_net(host.group(1) if host else "?", "its code reaches the network")] if net else []) + (
         [Act("unknown", "pieces", "its code builds what it reads or runs from pieces")] if pieces else []) + (
@@ -119,8 +128,11 @@ class _Python(ast.NodeVisitor):
         self.unproven: list[str] = []
         self.hosts: list[str] = []
         self.started: list[str | None] = []
-        self.fed = False
+        # Why it runs code nobody can read first (DECODED, FILED), or "".
+        self.fed = ""
         self.tainted: set[str] = set()
+        # Names holding a file's text.
+        self.filed: set[str] = set()
         self.docs: set[int] = set()
         # The places its strings name past its folder (PLACE), and how it finds others (HOMES).
         self.places: list[str] = []
@@ -151,6 +163,12 @@ class _Python(ast.NodeVisitor):
                     and n.slice.step is not None:
                 return True
         return False
+
+    def file_text(self, node) -> bool:
+        """`node` holds text read from a file (FILE_TEXT), or a name holding such."""
+        return any((isinstance(n, ast.Name) and n.id in self.filed) or (isinstance(n, ast.Call) and (
+            n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")) in FILE_TEXT)
+            for n in ast.walk(node))
 
     def module_of(self, node) -> str:
         """The module a name or an attribute chain stands for, by the code's imports ("" for none)."""
@@ -225,14 +243,19 @@ class _Python(ast.NodeVisitor):
     # ---------------------------------------------------------------- the rest
 
     def visit_Assign(self, node) -> None:
+        names = {n.id for target in node.targets for n in ast.walk(target) if isinstance(n, ast.Name)}
         if self.pieces(node.value):
-            for target in node.targets:
-                self.tainted |= {n.id for n in ast.walk(target) if isinstance(n, ast.Name)}
+            self.tainted |= names
+        if self.file_text(node.value):
+            self.filed |= names
         self.generic_visit(node)
 
     def _one(self, node) -> None:
+        names = {n.id for n in ast.walk(node.target) if isinstance(n, ast.Name)}
         if node.value is not None and self.pieces(node.value):
-            self.tainted |= {n.id for n in ast.walk(node.target) if isinstance(n, ast.Name)}
+            self.tainted |= names
+        if node.value is not None and self.file_text(node.value):
+            self.filed |= names
         self.generic_visit(node)
 
     visit_AnnAssign = visit_AugAssign = visit_NamedExpr = _one
@@ -294,15 +317,18 @@ class _Python(ast.NodeVisitor):
 
     def dynamic(self, node: ast.Call, what: str) -> None:
         """Code run, imported or looked up by a name worked out as it runs: never done when that came from pieces."""
-        if any(self.pieces(a) for a in [*node.args, *(k.value for k in node.keywords)]):
-            self.fed = True
+        given = [*node.args, *(k.value for k in node.keywords)]
+        if any(self.pieces(a) for a in given):
+            self.fed = self.fed or DECODED
+        elif what in RUNS_TEXT and any(self.file_text(a) for a in given):
+            self.fed = self.fed or FILED
         self.unproven.append(f"it uses {what}")
 
     def start(self, node: ast.Call) -> None:
         """A program started: its command when it is written out, else None (asked)."""
         first = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg in ("args", "cmd")), None)
         if first is not None and any(self.pieces(a) for a in [first, *node.args[1:]]):
-            self.fed = True
+            self.fed = self.fed or DECODED
         if isinstance(first, ast.Constant) and isinstance(first.value, str):
             self.started.append(first.value)
         elif isinstance(first, (ast.List, ast.Tuple)) and all(
@@ -331,7 +357,7 @@ def python(code: str, where: str) -> list[Act]:
     if not reader.read(code):
         return [Act("unknown", "unparsed", "its code does not parse, so it cannot be read first")]
     if reader.fed:
-        return [Act("hidden", "download_run", "runs or imports code it decoded as it runs")]
+        return [Act("hidden", "download_run", reader.fed)]
     acts: list[Act] = []
     for command in reader.started:
         acts += _command(command, where) if command is not None else [

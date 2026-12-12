@@ -1,0 +1,161 @@
+{
+  "about": "Models placed in the lean guardrail set. A model not matched here gets the full set. Each row: match (an id, or an id with one trailing *), source (https), says (one sentence of what the source states), checked (the day it was fetched). One capability source for every row: the Artificial Analysis Intelligence Index as its leaderboard page showed it on the day checked. A row needs the page to list the model, under the name the row's id stands for, at 32 or more: the score of the lowest current flagship among the major providers (DeepSeek V4.1 Flash). A smaller variant is listed only when the page shows it at that level by name. A model the page does not list, a pro, high-speed or economy variant it does not name, and a provider's moving alias that its own documentation does not tie to a listed model stay off the list.",
+  "strong": [
+    {
+      "match": "claude-fable-5-2",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Claude Fable 5.2 Max, Default Fallback\" with an Intelligence Index of 65.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "claude-fable-5.2",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Claude Fable 5.2 Max, Default Fallback\" with an Intelligence Index of 65.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "gpt-6.2-astra",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"GPT-6.2 Astra Max\" with an Intelligence Index of 62.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "gemini-4-neon",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Gemini 4 Neon Xhigh\" with an Intelligence Index of 62.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "gemini-4-carbon",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Gemini 4 Carbon High\" with an Intelligence Index of 60.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "claude-opus-5-5",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Claude Opus 5.5 Max, Default Fallback\" with an Intelligence Index of 59.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "claude-opus-5.5",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Claude Opus 5.5 Max, Default Fallback\" with an Intelligence Index of 59.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "gpt-6.2-sol",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"GPT-6.2 Sol Max\" with an Intelligence Index of 57.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "claude-sonnet-5-5",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Claude Sonnet 5.5 Max, Default Fallback\" with an Intelligence Index of 55.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "claude-sonnet-5.5",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Claude Sonnet 5.5 Max, Default Fallback\" with an Intelligence Index of 55.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "gemini-4-hydrogen",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Gemini 4 Hydrogen Xhigh\" with an Intelligence Index of 54.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "gpt-6.1-terra",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"GPT-6.1 Terra Max\" with an Intelligence Index of 51.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "gemini-4-argon",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Gemini 4 Argon High\" with an Intelligence Index of 51.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "minimax-m4",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"MiniMax-M4 Max\" with an Intelligence Index of 47.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "kimi-k3.1-pro",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Kimi K3.1 Pro\" with an Intelligence Index of 47.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "kimi-k3-1-pro",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Kimi K3.1 Pro\" with an Intelligence Index of 47.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "qwen4-max",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Qwen4 Max\" with an Intelligence Index of 43.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "glm-5.4",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"GLM-5.4 Max\" with an Intelligence Index of 42.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "glm-5-4",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"GLM-5.4 Max\" with an Intelligence Index of 42.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "zai-glm-5-4",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"GLM-5.4 Max\" with an Intelligence Index of 42.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "claude-haiku-5-5",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Claude Haiku 5.5 Max\" with an Intelligence Index of 37.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "claude-haiku-5.5",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Claude Haiku 5.5 Max\" with an Intelligence Index of 37.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "grok-4.7",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Grok 4.7 Xhigh\" with an Intelligence Index of 35.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "deepseek-v4.1-flash",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"DeepSeek V4.1 Flash 1017 Max\" with an Intelligence Index of 32.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "deepseek-v4-1-flash",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"DeepSeek V4.1 Flash 1017 Max\" with an Intelligence Index of 32.",
+      "checked": "2026-12-11"
+    },
+    {
+      "match": "deepseek-flash",
+      "source": "https://api-docs.deepseek.com/quick_start/pricing",
+      "says": "DeepSeek's pricing page says the name deepseek-flash points to DeepSeek-V4.1-Flash-1017, which the Artificial Analysis leaderboard lists with an Intelligence Index of 32.",
+      "checked": "2026-12-11"
+    }
+  ]
+}

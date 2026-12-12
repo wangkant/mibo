@@ -36,8 +36,14 @@ PROPOSE = "propose_action"
 # What a run may always use: reading only; what it would do beyond that goes to propose_action, not into words.
 UNATTENDED = ("web_search", "read_page", "read_with_their_session", "read_messages", "read_file", "list_files",
               "search_files")
-# The tools each allowed act kind adds to a run.
-ACT_TOOLS = {"browser": ("open", "look", "act")}
+# The tools each allowed act kind adds to a run, and in the lean set each area a scope may act in (`_allowed`).
+ACT_TOOLS = {"browser": ("open", "look", "act"),
+             "commands": ("use_computer", "write_file", "edit_file", "move_files", "delete_files", "present_files",
+                          "update_plan"),
+             "programs": ("use_program",), "tools": ("find_tools", "use_tool")}
+# Where a scope acts, as the reviewer and the run are told it.
+AREAS = {"browser": "in the app's browser", "commands": "with commands and files on this computer",
+         "programs": "in another program's window", "tools": "through a connector"}
 
 _RULE = {"type": "object", "description": (
     "the time: at \"YYYY-MM-DD HH:MM\" or in (minutes from now) for once, days (0 is Monday) for weekly, day (-1 the "
@@ -53,23 +59,23 @@ TOOLS = [
         "description": (
             "Make a scheduled task when their message asks for something at a set time or on a rhythm "
             "(\"remind me of the meeting at 3 pm tomorrow\", \"post one every day from now on\"); make it in this "
-            "reply, choosing a sensible time yourself when they gave none. kind: remind (a line said then), task (work done each "
+            "reply, choosing a sensible time when they gave none. kind: remind (a line said then), task (work done each "
             "time), watch (a condition checked on a rhythm, said only when it holds)."),
         "parameters": {"type": "object", "properties": {
             "title": {"type": "string", "description": "action and object, at most 20 characters, no time words"},
             "kind": {"type": "string", "enum": ["remind", "task", "watch"]},
             "request": {"type": "string", "description": (
                 "what to do each time, in their words with every detail; for remind, the line to say then. A run "
-                f"has no skills and no chat to look back on, so this is the whole recipe, at most {REQUEST_MAX} "
+                f"has no skills and no earlier chat, so this is the whole recipe, at most {REQUEST_MAX} "
                 "characters")},
             "condition": {"type": "string", "description": "watch only: what must hold for them to be told"},
-            "when": {"type": "string", "description": "their time words as they said them; \"\" when the time is "
+            "when": {"type": "string", "description": "their time words as said; \"\" when the time is "
                                                      "your choice"},
             "rule": _RULE,
             "scope": {"type": "object", "description": (
-                "only for a task that acts on a site each time (posts, sends, replies), each part from their own "
-                "messages; none for one that only looks up or reads"),
-                      "properties": {"site": {"type": "string"},
+                "only for a task that acts each time (posts, sends, tidies files), each part from their messages; "
+                "none if it only reads"),
+                      "properties": {"area": {"type": "string", "enum": list(AREAS)}, "site": {"type": "string"},
                                      "act": {"type": "string", "description": "the act, in their words"},
                                      "to": {"type": "string"},
                                      "text": {"type": "string", "description": "their exact words"},
@@ -135,13 +141,37 @@ def recent(messages: list[dict], now: float, used: dict | None = None) -> list[s
             if now - m["at"] <= RECENT_S and m["seq"] > used.get(m["chat"], 0)]
 
 
+def _allowed(run: dict) -> set:
+    """The tools a run may use. A run uses its short list: reading, and the acts its task was allowed. In the lean set a
+    run whose task keeps a scope the person said yes to on its card has reading and the tools of the scope's area
+    (review M9): each act then meets its own gate, the reviewer told nobody is there and what the scope is
+    (review.decide), and what would ask them is held as a proposal (cardwait.Card.ask)."""
+    from . import guards
+    if run.get("scope") and not guards.older("mind").run_reads():
+        return set(UNATTENDED).union(ACT_TOOLS.get(run.get("area") or "browser", ()))
+    return set(UNATTENDED).union(*(ACT_TOOLS.get(a, ()) for a in run.get("acts") or ()))
+
+
 def offered(tools: list) -> list:
-    """The turn's tools: in a run, reading, the allowed acts and propose_action; else all of them."""
+    """The turn's tools: in a run, what it may use (`_allowed`) and propose_action; else all of them."""
     run = run_of()
     if run is None:
         return tools
-    allowed = set(UNATTENDED).union(*(ACT_TOOLS.get(a, ()) for a in run.get("acts") or ()))
+    allowed = _allowed(run)
     return [t for t in tools if t["function"]["name"] in allowed] + [PROPOSE_TOOL]
+
+
+def scope_given(fields: dict) -> dict | None:
+    """The scope of a standing request as schedule_create gave it, each part on one line and cut to length; None
+    when none was given or it names no act or no place."""
+    given = fields.get("scope")
+    if not isinstance(given, dict):
+        return None
+    scope = {key: " ".join(str(given.get(key) or "").split())[:200] for key in ("site", "act", "to", "text", "about")}
+    if not (scope["act"] and scope["site"]):
+        return None
+    return {**{key: value for key, value in scope.items() if value},
+            "area": given["area"] if given.get("area") in AREAS else "browser"}
 
 
 def scope_of(fields: dict, words: list[str]) -> dict | None:
@@ -150,15 +180,13 @@ def scope_of(fields: dict, words: list[str]) -> dict | None:
     one of them. What the act is stays the reviewer's to judge in each run (`standing`). None when no scope was given
     or a part is not theirs: the task then keeps no scope, and each run's outward act goes to the person."""
     from .crossing import _squeeze, named
-    given = fields.get("scope")
-    if not isinstance(given, dict):
+    scope = scope_given(fields)
+    if (scope is None or not named(scope["site"], words, site=True)
+            or (scope.get("to") and not named(scope["to"], words))
+            or (scope.get("text") and not any(_squeeze(scope["text"]) in _squeeze(w) for w in words))):
         return None
-    scope = {key: " ".join(str(given.get(key) or "").split())[:200] for key in ("site", "act", "to", "text", "about")}
-    if (not scope["act"] or not named(scope["site"], words, site=True)
-            or (scope["to"] and not named(scope["to"], words))
-            or (scope["text"] and not any(_squeeze(scope["text"]) in _squeeze(w) for w in words))):
-        return None
-    return {key: value for key, value in scope.items() if value}
+    # The full set's runs act in the app's browser alone.
+    return {key: value for key, value in scope.items() if key != "area"}
 
 
 async def standing(task: dict, action: dict, lang: str, ask, kept=()):
@@ -170,21 +198,23 @@ async def standing(task: dict, action: dict, lang: str, ask, kept=()):
     costly act; any other verdict is not done, as nobody is there to ask. None when the task keeps no scope or the
     act sends nothing out. A costly reading, code's floor and an outage stand as review.review gives them, for the
     person."""
-    from . import review
+    from . import guards, review, reviewfloor
     from .crossing import SENDS, within
     from .i18n import t
     scope = task.get("scope")
     kind = str(action.get("kind") or "")
     if not scope or kind not in SENDS["browser"]:
         return None
-    act = {"area": "browser", "kind": kind, "where": action.get("where"), "target": review._targets(action)}
+    act = {"area": "browser", "kind": kind, "where": action.get("where"), "target": reviewfloor._targets(action)}
     beyond = review.Verdict("refuse", t("schedulechat.beyondScope", lang), "code", checks={"scope": "beyond"})
     if not (within({"area": "browser", "places": [scope["site"], scope.get("to", "")]}, act)
-            and not (scope.get("text") and review.unsaid(str(action.get("text") or ""), [scope["text"]]))):
+            and not (scope.get("text") and reviewfloor.unsaid(str(action.get("text") or ""), [scope["text"]]))):
         return beyond
     words = [task["made"].get("words", ""), task["request"], scope.get("text", ""), scope.get("about", "")]
-    verdict = await review.review([w for w in words if w], {**action, "area": "browser"}, ask=ask, lang=lang,
-                                  kept=kept)
+    action = {**action, "area": "browser"}
+    # The lean set's reviewer is told nobody is there and what the person stored (guards/mind.py).
+    guards.settle(guards.Finding("mind.unattended", {"scope": "; ".join(f"{k}: {v}" for k, v in scope.items())}), action)
+    verdict = await review.review([w for w in words if w], action, ask=ask, lang=lang, kept=kept)
     if verdict.decision == "go":
         return review.Verdict("go", t("schedulechat.inScope", lang), "code", checks={"scope": "inside"},
                               does=verdict.does)
@@ -207,9 +237,10 @@ def refused(name: str) -> str:
         return "(no task is running: propose_action is only for a scheduled run)" if name == PROPOSE else ""
     if name == PROPOSE:
         return ""
-    allowed = set(UNATTENDED).union(*(ACT_TOOLS.get(a, ()) for a in run.get("acts") or ()))
-    if name in allowed:
+    if name in _allowed(run):
         return ""
+    from . import guards
+    guards.mark("mind.run_tools", "refused")
     return (f"(not done: {name} is not allowed in a scheduled run nobody is watching. Write it into "
             f"propose_action so they can have it done with one press; never say it was done)")
 

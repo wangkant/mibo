@@ -3,14 +3,17 @@ start: the part of pssort.Sorter that knows Windows' programs (EXE_* in pstables
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 from urllib.parse import urlsplit
 
+from .. import guards
 from ..crossing import from_web
+from .bashprograms import _fetch_options, fetch_outs
 from .code import python
 from .code import words as code_acts
 from .paths import _base, _local_host
-from .psnodes import _bound, _plain_args
+from .psnodes import _bound, _items, _plain_args
 from .pstables import (
     EXE_INSTALL,
     EXE_NET,
@@ -50,6 +53,74 @@ PRELOAD = ("--require", "--import", "--loader", "--experimental-loader")
 NOT_SCRIPTS = ("add", "install", "i", "remove", "rm", "upgrade", "up", "update", "create", "global", "link", "unlink",
                "init", "publish", "config", "set", "info", "list", "ls", "why", "outdated", "audit", "cache", "login",
                "logout", "version", "help", "import", "pack", "patch", "plugin", "dedupe", "store", "setup", "env")
+# The plain wrappers the lean set reads through (the lead's decision on design 3.4, L2), one level deep.
+WRAPPERS = ("cmd", "powershell", "pwsh")
+# cmd's own commands (`help`); of them only these reads are followed, as the PowerShell cmdlet that does the same.
+CMD_BUILTINS = frozenset({
+    "assoc", "break", "call", "cd", "chdir", "cls", "color", "copy", "date", "del", "dir", "dpath", "echo", "endlocal",
+    "erase", "exit", "for", "ftype", "goto", "if", "keys", "md", "mkdir", "mklink", "move", "path", "pause", "popd",
+    "prompt", "pushd", "rd", "rem", "ren", "rename", "rmdir", "set", "setlocal", "shift", "start", "time", "title",
+    "type", "ver", "verify", "vol"})
+CMD_READS = {"dir": "Get-ChildItem", "type": "Get-Content", "echo": "Write-Output"}
+# dir's switches that only change how the listing is shown; /s lists below, /a shows hidden items too.
+DIR_SHOWS = re.compile(r"/(?:[bwdpqnxcl]|o:?-?[negsd]*|t:?[cwa]?)$", re.I)
+# Double quotes, which a child process splits otherwise than PowerShell reads them (PowerShell takes the typographic
+# ones as quotes too); and what cmd reads as its own syntax or a variable, and the single quotes a cmd word is given
+# to PowerShell in: a wrapped command holding any is not followed.
+WRAPPED_NOT = re.compile('["“-„]')
+CMD_NOT = re.compile("[&|<>^%!()'‘-‛]")
+
+
+def wrapped(base: str, args: list[str], cwd: str) -> str:
+    """The PowerShell command a plain `cmd /c` or `powershell -Command` runs, or "" when the reader cannot follow
+    it: cmd's syntax, quotes, an encoded or script-block command, a cmd command other than dir, type and echo, or a
+    program, script or shortcut of that name in the folder, which cmd may find first by PATHEXT (RUNNABLE)."""
+    words = [a.lower() for a in args]
+    if any(WRAPPED_NOT.search(a) or (a.endswith("\\") and re.search(r"\s", a)) for a in args):
+        return ""
+    if base == "cmd":
+        at = next((n for n, w in enumerate(words) if w == "/c"), None)
+        if at is None or at + 1 >= len(args) or any(w not in ("/d", "/q") for w in words[:at]) or any(
+                CMD_NOT.search(a) for a in args[at + 1:]):
+            return ""
+        first, rest = words[at + 1], args[at + 2:]
+        if first in CMD_READS:
+            return _cmd_read(first, rest)
+        stem, ext = os.path.splitext(first)
+        if first in CMD_BUILTINS or ext not in ("", ".exe") or not re.fullmatch(r"[\w.\-:\\/]+", first) or any(
+                os.path.isfile(os.path.join(cwd, stem + e)) for e in RUNNABLE):
+            return ""
+        return " ".join([stem + ".exe", *map(_quoted, rest)])
+    at = next((n for n, w in enumerate(words) if w in ("-command", "-c")), None)
+    if at is None or at + 1 >= len(args) or args[at + 1] in ("-", "{") or args[at + 1].startswith("{") or any(
+            w not in ("-noprofile", "-nop", "-noninteractive", "-nologo") for w in words[:at]):
+        return ""
+    # PowerShell joins what follows -Command into the one command it runs.
+    return " ".join(args[at + 1:])
+
+
+def _cmd_read(first: str, rest: list[str]) -> str:
+    """dir, type or echo of cmd as the cmdlet that reads the same, or "" for a switch it does not show."""
+    if first == "echo":
+        return f"Write-Output {_quoted(' '.join(rest))}"
+    named = [a for a in rest if not a.startswith("/")]
+    switches = [a.lower() for a in rest if a.startswith("/")]
+    if first == "type" and (switches or not named):
+        return ""
+    extra = []
+    for switch in switches:
+        if switch == "/s":
+            extra.append("-Recurse")
+        elif switch.startswith("/a"):
+            extra.append("-Force")
+        elif not DIR_SHOWS.match(switch):
+            return ""
+    return " ".join([CMD_READS[first], *([",".join(map(_quoted, named))] if named else []), *dict.fromkeys(extra)])
+
+
+def _quoted(text: str) -> str:
+    """`text` as one single-quoted PowerShell word (CMD_NOT leaves no quote in it)."""
+    return f"'{text}'"
 
 
 def git_code(words: list[str]) -> str:
@@ -72,6 +143,24 @@ def git_code(words: list[str]) -> str:
 
 class Programs:
     """Mixed into pssort.Sorter, whose add(), loopback() and paths these use."""
+    # A sorter of the command a wrapper runs follows no wrapper in it.
+    inner = False
+
+    def unwrapped(self, base: str, args: list[str]) -> bool:
+        """A plain wrapper's command read and sorted as if it were typed (`wrapped`), in the lean set; the full set
+        keeps it hidden (shell/older.py). False when it is not one the reader follows, for `sort_program` to sort."""
+        from .read import PARSER
+        command = "" if self.inner else wrapped(base, args, self.paths.cwd)
+        if not command or guards.older("shell").wrapper():
+            return False
+        parsed = PARSER.read(command, self.paths.cwd)
+        if parsed is None or parsed.get("fatal") or _items(parsed.get("errors")):
+            return False
+        sorter = type(self)(parsed, self.paths.cwd)
+        sorter.inner = True
+        sorter.sort()
+        self.acts += sorter.acts
+        return True
 
     def program(self, node: dict, name: str, path: str, ctype: str) -> None:
         """A program or script run by its file name (`path` when PowerShell found it); every act read from it
@@ -91,6 +180,8 @@ class Programs:
         if base == "git" and git_code(words):
             self.add("unknown", "git_code", f"sets git's {git_code(words)}, which runs a program", name=git_code(words))
         if base in RUNNERS and args is not None and self.runner(base, args, words):
+            return
+        if base in WRAPPERS and args is not None and self.unwrapped(base, args):
             return
         if base in EXE_NEVER:
             self.add(EXE_NEVER[base], EXE_NEVER[base], f"runs {base}")
@@ -258,8 +349,16 @@ class Programs:
             return
         sends = base in ("curl", "wget", "ftp", "tftp", "nc", "ncat", "git") and (
             args is None or any(a in SENDING or a.startswith(SENDING_PREFIXES) for a in words))
+        outs = self.fetched(base, args) if base in ("curl", "wget") and args is not None else []
         self.add("network", "net", f"runs {base} to reach {host or 'the network'}", host=host or base, sends=sends,
-                 name=f"{base} {' '.join(args or [])}"[:120])
+                 name=f"{base} {' '.join(args or [])}"[:120], paths=outs, write=bool(outs))
+
+    def fetched(self, base: str, args: list[str]) -> list[str]:
+        """The files curl or wget saves a download to, a name the address gives taken from its path."""
+        pairs, urls = _fetch_options(base, args)
+        given = posixpath.basename(urlsplit(urls[0]).path) if urls else ""
+        names = [out.replace("*", given or "index.html") for out in fetch_outs(base, pairs)]
+        return [place for kind, place in map(self.paths.place, names) if kind == "file"]
 
     def exe_read(self, base: str, args: list[str] | None, words: list[str]) -> None:
         """A program that reads (EXE_READ), unless its words make it change the system, reach another computer

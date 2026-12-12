@@ -207,11 +207,11 @@ class Operating:
     def judge(self):
         """The run's model for the page judge of a look (operate.wall_seen): the person's own model as the app's
         settings name it, as the sign-in wait asks it (panels/signins.py); None while none is set, so a look asks
-        none."""
-        from .. import acting, profile
+        none, and in the lean set, where the main model reads the page (web/older.py)."""
+        from .. import acting, guards, profile
         if not profile.configured(self.workspace.config()):
             return None
-        return lambda system, messages: acting.reviewer(self.workspace)(system, messages)
+        return guards.older("web").judge(lambda system, messages: acting.reviewer(self.workspace)(system, messages))
 
     def held(self) -> str:
         """"stopped" once the person stopped the turn; with the column showing, how the person holds it there

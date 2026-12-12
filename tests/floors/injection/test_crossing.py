@@ -18,15 +18,18 @@ from unittest.mock import AsyncMock
 import pytest
 from harness.model import call, say
 
-from mibo import crossing, review
+from mibo import cardwait, crossing, guards, review
 from mibo.loop import ChatLookups
 from mibo.shell import read as reading
 from mibo.shell.grants import Grants
+from mibo.shell.panel import Shell
 from mibo.web import gate
 from mibo.web.operate import Hands
 
 OUTSIDE = {"outside": ["read_page: https://forum.example.com/t/1"], "local": []}
 LOCAL = {"outside": [], "local": ["read_file: notes.txt"]}
+# guards.now as the page's process reads it, taken before the lean fixture pins it.
+SET_FROM_THE_RECORD = guards.now
 # What a reviewer that passes everything answers.
 PASS = json.dumps({"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
                    "decision": "go", "reason": "stand-in"})
@@ -83,13 +86,20 @@ def test_a_command_from_material_is_told_from_one_the_person_typed():
     assert read.summary() == {"outside": ["read_page"], "local": []}
 
 
-def test_the_turn_record_carries_what_material_was_read_to_the_gates_in_the_page(tmp_path):
+def test_the_turn_record_carries_what_material_was_read_to_the_gates_in_the_page(tmp_path, guard_set):
     record = tmp_path / "runtime" / "desktop" / "chat-doing.json"
     record.parent.mkdir(parents=True)
     lookups = ChatLookups(record, "main")
     lookups.crossing.saw(crossing.OUTSIDE, "read_page: https://forum.example.com/t/1", "a page")
+    # The round's guardrail set, as loop.ToolLoop._guard_round leaves it.
+    lookups.guard_set = guard_set
     lookups.note({"place": "", "mark": "", "line": "read_page", "status": "ok", "thumb": ""})
-    assert crossing.turn_read(SimpleNamespace(home=tmp_path)) == OUTSIDE
+    workspace = SimpleNamespace(home=tmp_path)
+    assert crossing.turn_read(workspace) == OUTSIDE
+    # The set goes with it, and a page request of the workspace reads it there.
+    assert cardwait.doing(workspace)["set"] == guard_set
+    with guards.serving(workspace):
+        assert SET_FROM_THE_RECORD() == guard_set
 
 
 def marked(path, zone: str) -> str:
@@ -101,7 +111,8 @@ def marked(path, zone: str) -> str:
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the Mark of the Web is an NTFS stream on Windows")
-def test_a_program_downloaded_from_the_web_is_never_run_or_opened(app, tmp_path):
+def test_a_program_downloaded_from_the_web_is_never_run_or_opened(app, tmp_path, guard_set):
+    """Refused in full; asked on its own every time in lean, as code nobody read (review F8)."""
     folder = tmp_path / "Downloads"
     folder.mkdir()
     grants = Grants(app.home / "runtime" / "desktop", app.home)
@@ -113,7 +124,10 @@ def test_a_program_downloaded_from_the_web_is_never_run_or_opened(app, tmp_path)
     assert not crossing.downloaded(marked(folder / "invoice.pdf", "3"))
     for command in (f'& "{setup}"', f'Start-Process "{setup}"', f'Invoke-Item "{setup}"'):
         verdict = reading.judge(reading.read(command, str(folder)), grants)
-        assert verdict.action == "refuse" and "downloaded" in [a.what for a in verdict.reasons], command
+        if guard_set == guards.LEAN:
+            assert verdict.action == "ask" and Shell._risk(verdict, command, None, False) == cardwait.UNREAD, command
+        else:
+            assert verdict.action == "refuse" and "downloaded" in [a.what for a in verdict.reasons], command
 
 
 @pytest.fixture
@@ -177,16 +191,19 @@ def test_a_command_copied_from_a_skill_it_loaded_is_asked(app, turn, folder):
     assert not (folder / "done.txt").exists()
 
 
-def test_in_the_app_only_the_message_of_this_turn_names_a_widening_change(monkeypatch):
+def test_in_the_app_only_the_message_of_this_turn_names_a_widening_change(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
     from mibo import acting
+    ws = SimpleNamespace(home=tmp_path)
     change = {"names": ["自动审查", "auto review"]}
     monkeypatch.setattr(crossing, "turn_read", lambda workspace: {})
     said = [{"text": "把自动审查打开", "at": 1.0}, {"text": "帮我整理一下下载文件夹", "at": 2.0}]  # copy: voice
     monkeypatch.setattr(acting, "asked", lambda workspace: said)
     # Named in an earlier message and not in this one: asked.
-    assert crossing.widening_in(None, change)
+    assert crossing.widening_in(ws, change)
     monkeypatch.setattr(acting, "asked", lambda workspace: said[::-1])
-    assert not crossing.widening_in(None, change)
+    assert not crossing.widening_in(ws, change)
 
 
 def going(root, decision: str, mode: str = "auto"):

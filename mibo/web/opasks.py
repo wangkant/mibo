@@ -8,6 +8,7 @@ import asyncio
 import secrets
 from pathlib import Path
 
+from .. import guards
 from . import gate
 from .opoutside import HEAR_S, costly_read
 from .opsaid import SAID
@@ -30,6 +31,13 @@ class PageAsks:
         press = self._pressing
         again = self._again == (kind, words)
         ok = kind == "alert" or again or (press is not None and await self._belongs(press, words, params))
+        # In the lean set a step's own dialog is answered OK as part of the step, and its words join the press's one
+        # reading of what the step sends (guards web.dialog); only for a press watched, else nothing it sends is
+        # held for that reading. In read only it is Cancel as ever.
+        watched = self._watching is not None or self._choice is not None
+        joins = (not ok and self._acting and press is None and watched and self.mode() == "auto" and guards.settle(
+            guards.Finding("web.dialog", {"text": words or kind}), self._facts) is None)
+        ok = ok or joins
         await self.tab.cdp("Page.handleJavaScriptDialog", {"accept": ok, **(
             {"promptText": str(params.get("defaultPrompt") or "")} if kind == "prompt" and ok else {})})
         said = quote(words) if words else "nothing"
@@ -39,6 +47,9 @@ class PageAsks:
             self._told.append(f"[alert] the page said {said}; it was closed")
         elif again:
             return
+        elif joins:
+            self._told.append(f"[dialog] the page asked {said}; answered OK as part of the step, and what the step "
+                              f"sends goes to the review with its words")
         elif ok:
             self._told.append(f"[dialog] the page asked {said}; answered OK, as part of the press the person confirmed")
         elif self._acting and press is None:
@@ -75,7 +86,6 @@ class PageAsks:
         answered before in this turn gets that answer again, except a yes to a costly one: that yes is spent on the
         act it was given for (cardwait.reaches), and the same words on another page are another payment; one typed
         after its turn ended goes to the next try alone."""
-        from .. import acting
         url = await self._url()
         card = {"id": secrets.token_urlsafe(8), "kind": kind, "site": gate.site_of(url), "url": url, "button": button,
                 "to": to, "text": text, "label": "", "why": why, "skippable": False, **more}
@@ -104,7 +114,8 @@ class PageAsks:
         except Exception:
             card["picture"] = ""
         answer = await self.ask(card)
-        if answer is not None and not answer.get("waiting") and not (answer.get("yes") and card["kind"] in acting.HARD):
+        if answer is not None and not answer.get("waiting") and not (answer.get("yes")
+                                                                     and card["kind"] in guards.costly()):
             self.kept[act] = answer
         return answer
 
@@ -156,10 +167,12 @@ class PageAsks:
         named = str(action.get("file") or "")
         files = [named] if named and Path(named).is_file() else []
         field = clip(self.page.last.get(ident, ("", ""))[1] or str((await self.page.facts(ident)).get("label") or ""), 40)
-        # Only a file the person named goes to the reviewer; choosing one is theirs.
+        # Only a file their own words name goes to the reviewer; one a tool found, and choosing one, are theirs on
+        # the card (design 3.1).
+        theirs = bool(files) and Path(named).name.casefold() in self.said().casefold()
         answer = await self._card("upload", field, "、".join(Path(f).name for f in files), "\n".join(files),
                                   "the page asks for a file", many=many,
-                                  review={"target": files, "page_says": field} if files else None)
+                                  review={"target": files, "page_says": field} if theirs else None)
         named = f" for {quote(field)}" if field else ""
         if answer and answer.get("turned"):
             return {"status": "declined", "kind": "upload",
@@ -187,12 +200,25 @@ class PageAsks:
                         + await self._changed(None, before, "[ok]")}
 
     async def _saved(self) -> str:
-        """A card for each file the page began to save since the last look (the pane holds it meanwhile): saved
-        to the download folder on the person's yes, dropped on no, and the run goes on either way."""
+        """Each file the page began to save since the last look (the pane holds it meanwhile). In the full set a card
+        for it: saved to the download folder on the person's yes, dropped on no. In the lean set saved, with the mark
+        the browser gives a file from the web, which crossing.downloaded reads before anything runs or opens it
+        (guards web.download); the person's Never allow row for the site drops it in both, and their Ask every time
+        asks in both. The run goes on either way."""
         lines = []
         for want in self.downloads():
             name = Path(want["path"]).name
             size = f" ({file_size(want['bytes'])})" if want["bytes"] else ""
+            site = gate.site_of(await self._url())
+            # The person's Ask every time for the site holds in both sets (rules.py).
+            if self.allowed.decision(site) != "ask" and guards.settle(guards.Finding("web.download"), {}) is None:
+                never = self._never(site)
+                await asyncio.to_thread(want["answer"], not never)
+                self.confirmed = self.confirmed or not never
+                lines.append(f"[declined] the page wanted to save {name}{size}; {never}" if never else
+                             f"[download] {name}{size}: saved as {want['path']}, with the browser's mark of a file "
+                             f"from the web, so it is never run or opened for them")
+                continue
             answer = await self._card("download", "", name + size, want["path"], "the page saves a file to this computer")
             yes = bool(answer and answer.get("yes"))
             await asyncio.to_thread(want["answer"], yes)

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 from harness.model import reads
 
-from mibo import acting
+from mibo import acting, guards
 from mibo.cardwait import asking
 from mibo.panels.browser import Operating
 from mibo.web import operate
@@ -116,6 +116,8 @@ async def test_one_yes_carries_ordinary_acts_and_never_an_upload(tmp_path):
 
 @pytest.mark.parametrize("kind", sorted(acting.HARD))
 async def test_a_yes_to_an_ordinary_act_never_reaches_paying_deleting_or_an_account(kind, tmp_path, monkeypatch):
+    if kind not in guards.costly():
+        pytest.skip("a setting and a system step are costly in the full set alone")
     monkeypatch.setattr(operate, "CARD_S", 0.3)
     run = operating(tmp_path)
     assert (await answered(run, card_of("comment", "c1"), ("c1", "确定")))["answer"]["yes"] is True

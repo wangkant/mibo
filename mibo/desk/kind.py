@@ -154,6 +154,9 @@ class Kinds:
         self.ask = ask
         self.lock = threading.Lock()
         self.titles: dict[str, str] = {}
+        # Programs whose kind nobody could read that the person let be operated, by file, in this run of the app
+        # (the lean set: hands.Hands._grant).
+        self.allowed: set[str] = set()
 
     def of(self, exe: str, start=()) -> str:
         """The kind of the program file `exe`, or "" when no usable answer came (not kept, so asked again). `start`

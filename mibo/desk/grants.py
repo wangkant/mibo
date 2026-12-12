@@ -22,7 +22,11 @@ Never allow row of the person's names, by the program or by a word of its name
 (`blocked_by`). The rows are the one rule table's (rules.py). Code knows the
 catalogued executables, the window classes, elevation and this app for certain;
 any other program is held back by the kind the reviewer's model reads from its
-file alone (kind.py), and one whose kind could not be read is not operated.
+file alone (kind.py), and one whose kind could not be read is not operated. In
+the lean set (guards/local.py) installers, finance programs and other agents are
+operated: each press that sends in a finance program or an agent is asked every
+time as paying or granting access, the first in an installer once a task as
+granting access, and a program whose kind could not be read is asked about once.
 
 A program has a tier by its category, as Claude's computer use gives one: full;
 click (it clicks and scrolls, but types nothing, presses no key, opens no
@@ -43,6 +47,7 @@ import threading
 import time
 from pathlib import Path
 
+from .. import guards
 from ..rules import DESK, Rules, program_holds, strongest
 from . import win32
 from .kind import Kinds, never_key
@@ -79,11 +84,14 @@ NEVER_EXE = {
         "1password.exe", "keepass.exe", "keepassxc.exe", "bitwarden.exe", "dashlane.exe", "lastpass.exe",
         "enpass.exe", "roboform.exe", "nordpass.exe", "keeper.exe", "keeperpasswordmanager.exe", "proton pass.exe"),
         "passwords"),
-    # Other agents, and this app.
+    # Other agents.
     **dict.fromkeys((
-        "claude.exe", "chatgpt.exe", "codex.exe", "cursor.exe", "windsurf.exe", "trae.exe", "copilot.exe",
-        "mibo.exe"), "agents"),
+        "claude.exe", "chatgpt.exe", "codex.exe", "cursor.exe", "windsurf.exe", "trae.exe", "copilot.exe"), "agents"),
+    # This app, in any copy of it.
+    "mibo.exe": "listed",
 }
+# The kind a catalogued reason stands for, where the lean set operates such a program (kind.py's names).
+CATALOGUE_KINDS = {"agents": "agent", "installers": "installer"}
 # Window classes never read or touched, whatever process draws them.
 NEVER_CLASS = {
     "ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "PseudoConsoleWindow", "mintty", "PuTTY",
@@ -101,7 +109,7 @@ VIEW_EXE = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe",
 CLICK_EXE = {"code.exe", "code - insiders.exe", "vscodium.exe", "devenv.exe", "idea64.exe", "pycharm64.exe",
              "webstorm64.exe", "goland64.exe", "clion64.exe", "rider64.exe", "phpstorm64.exe", "rubymine64.exe",
              "datagrip64.exe", "studio64.exe", "sublime_text.exe", "zed.exe", "fleet.exe", "eclipse.exe",
-             "spyder.exe", "rstudio.exe", "hbuilderx.exe"}
+             "spyder.exe", "rstudio.exe", "hbuilderx.exe", "cursor.exe", "windsurf.exe", "trae.exe"}
 # Processes that draw many unrelated things (File Explorer is also the taskbar and the desktop): only these
 # window classes are the program, and what they own.
 SHARED = {"explorer.exe": {"CabinetWClass"}}
@@ -152,30 +160,50 @@ def program_pid(hwnd: int) -> int:
 
 
 def never(program: dict, kinds: Kinds, hwnd: int = 0) -> tuple[str, str]:
+    """(why this program, or this window of it, is never operated, the key of the reason under desk.never) as
+    `sorted_out` gives them."""
+    return sorted_out(program, kinds, hwnd)[:2]
+
+
+def sorted_out(program: dict, kinds: Kinds, hwnd: int = 0) -> tuple[str, str, str]:
     """(why this program, or this window of it, is never operated, the key of the reason under desk.never); ("", "")
     when it may be operated. What code knows for certain comes first, with no model asked: a process with no file,
     one running as administrator, this app, an executable the catalogue names, a window class never read. Then the
     kind its file is read as (kind.py), with the names Start gives it (`program["start"]`), which refuses when no kind
-    could be read."""
+    could be read; with the kind it was read as last ("" when none was)."""
     exe = program.get("exe", "")
     if not exe:
-        return "a protected system process", "listed"
+        return "a protected system process", "listed", ""
     if win32.elevated(program["pid"]):
-        return "it runs as administrator", "listed"
+        return "it runs as administrator", "listed", ""
     if program["pid"] in win32.own_tree():
-        return "it is this app itself", "listed"
+        return "it is this app itself", "listed", ""
     base = Path(exe).name.lower()
-    if base in NEVER_EXE:
-        return f"{base} is on the never list", NEVER_EXE[base]
+    if never_now(NEVER_EXE.get(base, "")):
+        return f"{base} is on the never list", NEVER_EXE[base], ""
     why = window_never(base, hwnd) if hwnd else ""
     if why:
-        return why, "listed"
-    kind = kinds.of(exe, program.get("start", ()))
+        return why, "listed", ""
+    kind = kind_of(program, kinds)
     key = never_key(kind)
+    if not never_now(key):
+        return "", "", kind
     if key == "unread":
-        return "what kind of program it is could not be read; it is read again the next time it is asked for", key
-    return (f"its file is read as a {kind.replace('_', ' ')} program, which is never operated", key) if key else (
-        "", "")
+        return ("what kind of program it is could not be read; it is read again the next time it is asked for", key,
+                kind)
+    return f"its file is read as a {kind.replace('_', ' ')} program, which is never operated", key, kind
+
+
+def never_now(key: str) -> bool:
+    """Whether a program whose reason under desk.never is `key` is never operated in the set under way
+    (guards/local.py `desk_never`); "listed" always is, "" never."""
+    return key == "listed" or key in guards.limits("local").desk_never
+
+
+def kind_of(program: dict, kinds: Kinds) -> str:
+    """A program's kind (kind.py): the catalogue's for a program it names, else the one its file is read as."""
+    return CATALOGUE_KINDS.get(NEVER_EXE.get(Path(program.get("exe", "")).name.lower(), "")) or kinds.of(
+        program["exe"], program.get("start", ()))
 
 
 def window_never(base: str, hwnd: int) -> str:

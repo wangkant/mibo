@@ -113,6 +113,16 @@ def press(node, main: bool, folder_item: bool | None = None, do: str = "invoke",
     return "press", f"pressing {name!r} may change or send something: its structure does not show what it does"
 
 
+# Keys that only move about: in a money or agent program every other key may act at once (hands.Hands._key).
+NAVIGATION = frozenset({"arrowup", "arrowdown", "arrowleft", "arrowright", "tab", "shift+tab", "pageup", "pagedown",
+                        "home", "end", "escape"})
+
+
+def field_of(node) -> tuple:
+    """A field as a task's typing remembers it: its window, its own window handle, its role and its name."""
+    return node.top, node.hwnd, node.role, node.name
+
+
 def key(keys: str, focused, title: str, main: bool) -> tuple[str, str]:
     """(kind, why) of one keystroke, by the key and where the focus is."""
     k = keys.replace(" ", "").lower()

@@ -18,7 +18,7 @@ import threading
 import pytest
 from harness.model import call, say, text
 
-from mibo import asked, cardwait
+from mibo import asked, cardwait, guards
 from mibo.shell import checkpoint
 from mibo.shell import files as file_tools
 from mibo.shell import read as reading
@@ -91,13 +91,15 @@ def test_which_deletes_are_critical(tmp_path):
         listed = Act("delete", "delete", "deletes them", wild=True, listing=[str(granted / "sub")])
         return critical(reading.Verdict("ask", [listed], deletes=took), str(tmp_path), [])
 
-    assert by_pattern("a.log", "b.log", "c.md") == {"files": 3, "unknown": False}
+    # The lean set leaves all a folder holds to the reviewer, with its count (design 3.4).
+    full = guards.now() == guards.FULL
+    assert by_pattern("a.log", "b.log", "c.md") == ({"files": 3, "unknown": False} if full else None)
     assert by_pattern("a.log", "b.log") is None
     # Every file at every depth, with the folders left (Get-ChildItem -Recurse -File), is all it holds too.
     (granted / "sub" / "deep" / "empty").mkdir(parents=True)
     (granted / "sub" / "deep" / "d.log").write_text("x", encoding="utf-8")
     assert by_pattern("a.log", "b.log", "c.md") is None
-    assert by_pattern("a.log", "b.log", "c.md", "deep/d.log") == {"files": 4, "unknown": False}
+    assert by_pattern("a.log", "b.log", "c.md", "deep/d.log") == ({"files": 4, "unknown": False} if full else None)
     shutil.rmtree(granted / "sub" / "deep")
     # The same files named one by one are the person's own list.
     named = reading.Verdict("ask", delete, deletes=[{"path": str(granted / "sub" / n), "files": 1}

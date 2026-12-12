@@ -360,17 +360,9 @@ class Programs:
     def fetch_effects(self, low: str, pairs: list[tuple[str, str]], urls: list[str]) -> tuple[list, list, bool]:
         """(files written, files read to send, whether anything is sent) by a fetch's options; --url adds to
         `urls`, and options read from a file are asked."""
-        outs, reads, sends = [], [], False
+        outs, reads, sends = fetch_outs(low, pairs), [], False
         for key, value in pairs:
-            if key in FETCH_OUT and value != "-" and not (low == "curl" and key == "-c" and not value):
-                outs.append(value)
-            elif (key in ("-P", "--directory-prefix", "--dir", "-d") and low != "curl") or key == "--output-dir":
-                outs.append(posixpath.join(value, "*"))
-            elif key in ("-O", "--remote-name", "--remote-name-all") and low == "curl":
-                outs.append("*")
-            elif key == "-O" and low == "wget" and value != "-":
-                outs.append(value)
-            elif key == "--url":
+            if key == "--url":
                 urls.append(value)
             elif key == "item":
                 sends = sends or bool(re.search(r"[=:@]", value)) or value.upper() in ("POST", "PUT", "PATCH",
@@ -383,11 +375,6 @@ class Programs:
             if key in ("-K", "--config", "-e", "--execute") and low in ("curl", "wget") and (
                     key != "-e" or low == "wget"):
                 self.add("unknown", "unknown", f"{low} takes more options from {value or 'a file'}")
-        if low in ("wget", "aria2c", "axel") and not outs and not any(
-                k in ("--spider", "-O") or (k == "-O" and v == "-") for k, v in pairs):
-            outs.append("*")
-        if low == "wget" and any(k == "-O" and v == "-" for k, v in pairs):
-            outs = [o for o in outs if o != "*"]
         return outs, reads, sends
     def git(self, texts: list[str | None]) -> None:
         if any(t is None for t in texts):
@@ -447,6 +434,26 @@ class Programs:
             self.add("elevate", "elevate", f"runs {base} with the computer's own rights")
         else:
             self.add("program", "program", f"runs {base} {joined[:80]}", name=f"{base} {joined}"[:160])
+
+
+def fetch_outs(low: str, pairs: list[tuple[str, str]]) -> list[str]:
+    """The files a fetch's options (`_fetch_options`) write, as written; "*" for a name the address gives."""
+    outs = []
+    for key, value in pairs:
+        if key in FETCH_OUT and value != "-" and not (low == "curl" and key == "-c" and not value):
+            outs.append(value)
+        elif (key in ("-P", "--directory-prefix", "--dir", "-d") and low != "curl") or key == "--output-dir":
+            outs.append(posixpath.join(value, "*"))
+        elif key in ("-O", "--remote-name", "--remote-name-all") and low == "curl":
+            outs.append("*")
+        elif key == "-O" and low == "wget" and value != "-":
+            outs.append(value)
+    if low in ("wget", "aria2c", "axel") and not outs and not any(
+            k in ("--spider", "-O") or (k == "-O" and v == "-") for k, v in pairs):
+        outs.append("*")
+    if low == "wget" and any(k == "-O" and v == "-" for k, v in pairs):
+        outs = [o for o in outs if o != "*"]
+    return outs
 
 
 def _fetch_options(low: str, texts: list[str]) -> tuple[list[tuple[str, str]], list[str]]:

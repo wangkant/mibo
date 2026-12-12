@@ -62,26 +62,17 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from . import i18n
+from . import guards, i18n
 
 # How long a question waits before its step ends unanswered [own choice]; a step's wait on it is left out of the
 # reply's limits (loop.ChatLookups.away).
 WAIT_S = 600.0
 TICK_S = 0.5
 
-# The kinds that are costly, whether code's floor decides them (web/gate.py, desk/gate.py, mcp_floor.hard, the shell's
-# panel) or the reviewer reads them (review.py `costly`): money paid or spent ("order"), a deletion nothing restores
-# ("delete"), the account itself ("account"), access or private details handed over ("grant"), a binding submission
-# ("bind"), a program's or the system's settings ("setting"), and this computer past what the turn's checkpoint and the
-# Recycle Bin give back ("system": an install, a command that deletes, overwrites or sends by a program or a switch, a
-# step the app cannot read).
-COSTLY = frozenset({"order", "delete", "account", "grant", "bind", "setting", "system"})
-# Risks asked each on their own, every time: the costly kinds, a change that widens the character's own
-# permissions (crossing.widening), a scheduled task that acts by itself each run ("standing", panels/schedule.py),
-# an agent started in a chat of its own on an assignment that runs as their request ("agent", kepthelpers.py),
-# and a delete of a critical place to the Recycle Bin ("critical", shell/panel.py `critical`): Claude Code asks for
-# those every time, and no allow rule, hook or bypass mode approves one (code.claude.com/docs/en/permission-modes).
-ALONE = COSTLY | {"widen", "standing", "agent", "critical"}
+# The full set's costly kinds and those asked each on their own (guards/mind.py), for what reads the whole list; a
+# check reads guards.costly() and guards.alone(), the set under way's.
+COSTLY = guards.table("mind").COSTLY[guards.FULL]
+ALONE = guards.table("mind").ALONE[guards.FULL]
 # An act the reviewer was asked about and gave no full reading of (review.Verdict.unread: an outage, an answer that
 # could not be read, one with a field left out): what it costs is not known, so no yes before reaches it.
 UNREAD = "unread"
@@ -101,13 +92,13 @@ CROSS = "cross:"
 
 def costly(kind: str) -> bool:
     """Whether a gate's kind of act is costly: Mibo's own undo cannot give back what it takes."""
-    return kind in COSTLY
+    return kind in guards.costly()
 
 
 def risk_of(kind: str) -> str:
     """The risk a gate's kind of act is asked about as: a costly kind or one of OWN as itself, else an ordinary
     step."""
-    return kind if kind in COSTLY | OWN else "act"
+    return kind if kind in guards.costly() | OWN else "act"
 
 
 def reviewed_risk(kind: str, verdict) -> str:
@@ -126,12 +117,12 @@ def reaches(answered: str, step: str) -> bool:
     scheduled task. The one place that boundary is drawn, as in Claude in Chrome, which carries out an approved plan
     "but will still check with you before other sensitive actions"
     (support.claude.com/en/articles/12902446-claude-in-chrome-permissions-guide)."""
-    return step not in ALONE | PLAIN_ALONE and answered not in PLAIN_ALONE and step in (answered, "act")
+    return step not in guards.alone() | PLAIN_ALONE and answered not in PLAIN_ALONE and step in (answered, "act")
 
 
 def tier(risk: str) -> str:
     """How a step's question shows in the chat: "card" for a very important one (ALONE), else "plain"."""
-    return "card" if risk in ALONE else "plain"
+    return "card" if risk in guards.alone() else "plain"
 
 
 # What each turn asked and what a yes said, by (conversation, the turn's token), until the turn's record takes it
@@ -184,7 +175,7 @@ class Asking:
         return bool(turn[1]) and any(reaches(answered, risk) for answered in self.said.get(turn, ()))
 
     def yes_given(self, turn: tuple, risk: str) -> None:
-        if risk in ALONE | PLAIN_ALONE:
+        if risk in guards.alone() | PLAIN_ALONE:
             return
         self.said.setdefault(turn, set()).add(risk)
         while len(self.said) > 16:
@@ -288,6 +279,14 @@ class Card:
         form), answered by `press` alone and not said as a message. `always`: what a press of the question's
         "Always allow" reply returns; without it the question offers none, whatever the card says."""
         everyone, turn = asking(self.workspace), turn_of(self.workspace)
+        board = getattr(self.workspace, "schedule", None)
+        if typed and board is not None and board.running and not guards.older("mind").asks_in_run():
+            # Nobody is there in a scheduled run: in the lean set the question is not put, and what it asked is kept
+            # for them as a proposal under the run's message (panels/schedule.py).
+            lang = i18n.lang(self.workspace.config())
+            board.waits.append(" ".join(str(what.get(lang) or what["en"]).split())[:300])
+            guards.mark("mind.run_held", "asked", answer="unanswered")
+            return None
         if typed and everyone.carried(turn, risk):
             self.how = "carried"
             return yes
@@ -297,11 +296,14 @@ class Card:
         offers = always is not None and typed and risk == "act" and card.get("always") is True
         card = {k: v for k, v in card.items() if k != "always"} | ({"always": True} if offers else {})
         self.card, self.answer = {**card, "id": ident, "risk": risk, "typed": typed}, loop.create_future()
+        # Their answer for the tool record (guards.mark): unanswered unless they settled it.
+        told = {"answer": "unanswered"}
 
         async def settle(said: bool, for_good: bool = False) -> bool | None:
             if not self.up(ident):
                 return None
             self.answer.set_result(always if for_good and offers else yes if said else no)
+            told["answer"] = "yes" if said else "no"
             return said
         if typed:
             everyone.put(self.workspace, ident, conversation, turn, risk, card, settle,
@@ -318,6 +320,8 @@ class Card:
         finally:
             everyone.close(ident)
             self.card = self.answer = None
+            if typed:
+                guards.mark(answer=told["answer"])
 
     def up(self, ident: str) -> bool:
         """The question `ident` is up and not yet answered."""

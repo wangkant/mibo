@@ -153,27 +153,41 @@ def statistics(request: dict, own: list[str]) -> bool:
 
 
 def only_reads(request: dict, carried: list[dict], ping: bool) -> bool:
-    """What code is certain only reads, let through with no card and no reviewer: a beacon or ping, or a GraphQL
-    query, that carries nothing typed in this run. Every other request a press sends is the reviewer's, whatever its
-    address is called."""
-    return not carried and (ping or asks_only(request))
+    """What code is certain only reads, let through with no card and no reviewer: a beacon or ping, or in the full
+    set a GraphQL query (web/older.py), that carries nothing typed in this run. Every other request a press sends is
+    the reviewer's, whatever its address is called."""
+    from .. import guards
+    return not carried and (ping or bool(guards.older("web").asks_only(request)))
 
 
-def method_of(request: dict) -> str:
-    """The method a request does: DELETE when its method, an override (OVERRIDE_KEYS in its headers, query or body)
-    or a delete verb in its path or in its body's action field says so; else the method it is sent as."""
-    method = str(request.get("method") or "GET").upper()
+def _fields(request: dict) -> dict:
+    """A request's body fields (JSON or form) and its query's, by lower-case name."""
     body, url = leaves_of(request)[:2]
-    headers = {str(k).lower(): str(v) for k, v in (request.get("headers") or {}).items()}
     fields: dict = {}
     with contextlib.suppress(ValueError, AttributeError):
         fields = {str(k).lower(): str(v) for k, v in json.loads(body).items()}
     fields.update((k.lower(), v) for k, v in parse_qsl(body, keep_blank_values=True) if not fields)
     fields.update((k.lower(), v) for k, v in parse_qsl(urlsplit(url).query, keep_blank_values=True))
-    said = [headers.get(k) or fields.get(k) or "" for k in OVERRIDE_KEYS]
+    return fields
+
+
+def says_delete(request: dict) -> bool:
+    """A delete verb in a request's path or in its body's action field (DELETE_VERB)."""
+    fields = _fields(request)
     actions = [fields.get(k) or "" for k in ("action", "op", "operation", "do", "method", "verb", "type")]
-    if any(m.strip().upper() == "DELETE" for m in said) or DELETE_VERB.search(urlsplit(url).path) or any(
-            DELETE_VERB.search(a) for a in actions if len(a) <= 40):
+    return bool(DELETE_VERB.search(urlsplit(str(request.get("url") or "")).path)) or any(
+        DELETE_VERB.search(a) for a in actions if len(a) <= 40)
+
+
+def method_of(request: dict, words: bool = True) -> str:
+    """The method a request does: DELETE when its method or an override (OVERRIDE_KEYS in its headers, query or body)
+    says so, or with `words` a delete verb in its path or its body's action field (`says_delete`); else the method
+    it is sent as."""
+    method = str(request.get("method") or "GET").upper()
+    headers = {str(k).lower(): str(v) for k, v in (request.get("headers") or {}).items()}
+    fields = _fields(request)
+    said = [headers.get(k) or fields.get(k) or "" for k in OVERRIDE_KEYS]
+    if any(m.strip().upper() == "DELETE" for m in said) or (words and says_delete(request)):
         return "DELETE"
     return next((m.strip().upper() for m in said if m.strip()), method)
 

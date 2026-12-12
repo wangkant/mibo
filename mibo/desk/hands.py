@@ -14,12 +14,13 @@ from __future__ import annotations
 import asyncio
 import difflib
 import re
+import secrets
 import time
 from collections.abc import Callable
 from pathlib import Path
 
-from .. import i18n
-from ..cardwait import WAIT_S
+from .. import guards, i18n
+from ..cardwait import RULE, WAIT_S
 from ..cues.layer import Layer
 from ..web.pagewords import clip, quote
 from . import gate, names, uia, win32
@@ -46,6 +47,11 @@ EDITING = "the name is still being edited, the file is not renamed yet: the key 
 PROVED = ("read back", "looked again: the field is empty", "now shows as", "no longer show")
 
 
+# The guardrails (guards/local.py) whose refusal a reason under desk.never is, for the tool record.
+REFUSED_BY = {"money": "local.desk_money", "agents": "local.desk_agent", "installers": "local.desk_installer",
+              "unread": "local.desk_unread"}
+
+
 class Hands(Outside):
     def __init__(self, desktop: Path, *, ask: Callable[[dict], dict | None], lang: str, who: str = "Mibo",
                  review: Callable[[dict], object] | None = None, kinds: Kinds | None = None):
@@ -58,6 +64,10 @@ class Hands(Outside):
         self.review = review
         # The windows where this task typed into a one-line field: their buttons may send it.
         self.typed_tops: set[int] = set()
+        # Every field this task typed into (gate.field_of): Enter there may send it.
+        self.typed_fields: set[tuple] = set()
+        # The installers this task's person let it operate (outside.Outside._outside).
+        self.installs: set[str] = set()
         self.ask = ask
         self.who = who
         self.lang = lang
@@ -88,6 +98,8 @@ class Hands(Outside):
         self.end("replaced", "")
         self.task = " ".join(str(task).split())[:300]
         self.typed_tops = set()
+        self.typed_fields = set()
+        self.installs = set()
         return {"status": "ok"}
 
     def held(self) -> str:
@@ -143,20 +155,42 @@ class Hands(Outside):
         """(the program of `hwnd`, None) when it may be used for the task, or ({}, the result that ends it): any
         program off the never lists, with no card to grant it."""
         prog = self._identify(hwnd)
-        why, key = g.never(prog, self.kinds, hwnd)
+        why, key, kind = g.sorted_out(prog, self.kinds, hwnd)
         if not why:
             # Cards, the strip, Settings and the log call it what Start does (File Explorer, not Windows Explorer).
-            prog = {**prog, "name": names.start_name(prog["exe"]) or prog["name"]}
+            prog = {**prog, "name": names.start_name(prog["exe"]) or prog["name"], "kind": kind}
             word = self.grants.blocked_by(prog)
             if word:
                 why = f"the person's rule never allows it ({word!r})"
         if why:
+            if key in REFUSED_BY:
+                guards.mark(REFUSED_BY[key], "refused")
             self.grants.log({"do": "use", "program": prog.get("name", ""), "exe": prog.get("exe", ""),
                              "status": "refused", "line": why})
             return {}, {"status": "refused", "line": f"[refused] {prog.get('name') or 'this program'} is never "
                                                      f"operated: {why}",
                         **({"why": {code: i18n.t(f"desk.never.{key}", code) for code in i18n.CODES}} if key else {})}
+        if not kind and not self._unread_allowed(prog, hwnd):
+            return {}, {"status": "declined", "line": f"[declined] what kind of program {prog['name']} is could not be "
+                                                      f"read, and the person did not let it be operated; nothing was "
+                                                      f"done"}
         return prog, None
+
+    def _unread_allowed(self, prog: dict, hwnd: int) -> bool:
+        """The lean set's question for a program whose kind nobody could read (design 3.4, L17): asked once, on its
+        own, and its yes kept for this run of the app."""
+        key = g.key_of(prog)
+        if key in self.kinds.allowed:
+            return True
+        guards.mark("local.desk_unread", "asked")
+        answer = self.ask({"id": secrets.token_urlsafe(8), "type": "desk_action", "kind": "use",
+                           "program": prog["name"], "exe": prog["exe"], "window": clip(win32.title_of(hwnd), 120),
+                           "target": "", "text": "", "files": [], "task": self.task, "picture": "", "risk": RULE,
+                           "why": "what kind of program it is could not be read, so it is asked before it is used"})
+        if answer and answer.get("yes"):
+            self.kinds.allowed.add(key)
+            return True
+        return False
 
     @staticmethod
     def _identify(hwnd: int) -> dict:
@@ -205,10 +239,11 @@ class Hands(Outside):
         if not hwnd:
             return {"status": "failed", "line": f"[failed] no window of {part['name']} is open now"}
         prog = self._identify(hwnd)
-        why = g.never(prog, self.kinds, hwnd)[0] or self.grants.blocked_by({**prog, "name": part["name"]})
+        why, _key, kind = g.sorted_out(prog, self.kinds, hwnd)
+        why = why or self.grants.blocked_by({**prog, "name": part["name"]})
         if why:
             return {"status": "refused", "line": f"[refused] that window of {part['name']} is never operated: {why}"}
-        self._attach(hwnd, {**prog, "name": part["name"]})
+        self._attach(hwnd, {**prog, "name": part["name"], "kind": kind})
         return {"status": "ok", "line": f"[ok] switch to {part['name']}: its window is the one read and acted in now"}
 
     # --- looking and acting
@@ -527,9 +562,15 @@ class Hands(Outside):
         run = {"set": lambda: v.set_value(ident, text), "append": lambda: v.set_value(ident, text, True),
                "type": lambda: v.type(ident, text), "paste": lambda: v.paste(ident, text)}[do]
         kind, why = gate.set_text(node, node.top == v.hwnd)
+        if self.program.get("kind") == "agent":
+            # Typing a request into another agent hands it a task (the lead's Q5): asked every time.
+            guards.mark("local.desk_agent", "asked")
+            kind, why = "grant", "typing into another agent's window hands it a task, which acts for them"
         if kind:
             return self._outside(kind, why, node, text, self._files(node, kind), run)
         line = run()
+        if line.startswith("[ok]"):
+            self.typed_fields.add(gate.field_of(node))
         one_line = node.role == "textbox" and not (node.hwnd and win32.multiline(node.hwnd))
         if one_line and line.startswith("[ok]"):
             # A one-line field of a form: its window's buttons may now send what was typed.
@@ -582,6 +623,13 @@ class Hands(Outside):
                 return self._outside(kind, why, hit, self._said(source), self._files(hit, kind),
                                      lambda: v.key(keys, ident), source)
         kind, why = gate.key(keys, focused, win32.title_of(top), top == v.hwnd)
+        k = keys.replace(" ", "").lower()
+        if not kind and k == "enter" and focused is not None and gate.field_of(focused) in self.typed_fields:
+            # Many composers send on Enter, whatever their field is called: what this errand typed may leave.
+            kind, why = "submit", "Enter in a field this errand typed into may send what it holds"
+        elif not kind and self.program.get("kind") in ("money", "agent") and k not in gate.NAVIGATION:
+            # A hotkey there may place an order or approve an agent's step: asked as that program's send.
+            kind, why = "send", f"{keys} may act at once in a {self.program['kind']} program"
         if kind == "submit" and self._address_bar(focused) and gate.address_ok(self._said(focused)):
             kind, why = "", "Enter in the address bar goes to an existing folder"
         if kind == "open" and focused is not None and self._is_folder(focused):
