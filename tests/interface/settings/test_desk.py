@@ -2,6 +2,7 @@
 routes and the restores it refuses are floors in tests/floors/boundary/."""
 from __future__ import annotations
 
+import builtins
 import io
 import json
 import os
@@ -255,6 +256,25 @@ def test_backup_reports_a_folder_it_cannot_write(client, workspace, places, monk
     monkeypatch.setenv(desk.DIRS_ENV, "")
     monkeypatch.setattr(desk, "_known_folder", lambda kind: None)
     assert post(client, "/backup", {"to": "desktop"}).json() == {"error": "desk_missing"}
+
+
+def test_a_backup_waits_out_a_file_the_app_is_replacing(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    (home / "runtime").mkdir(parents=True)
+    tally = home / "runtime" / "model_usage.json"
+    tally.write_text('{"days": {}}', encoding="utf-8")
+    real, refusals = builtins.open, [PermissionError(13, "Permission denied")] * 2
+
+    def opening(file, *args, **kwargs):
+        # What Windows answers an open of a file at the instant storage.replace puts a new one in its place.
+        if file == tally and refusals:
+            raise refusals.pop()
+        return real(file, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", opening)
+    with zipfile.ZipFile(desk.write(home, tmp_path / "out", False)) as archive:
+        assert archive.read("runtime/model_usage.json") == b'{"days": {}}'
+    assert refusals == []
 
 
 # -- restoring ------------------------------------------------------------------

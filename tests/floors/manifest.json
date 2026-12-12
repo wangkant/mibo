@@ -571,6 +571,7 @@
       "tests/floors/secrets/test_credentials_across_redirects.py",
       "tests/floors/private/test_forget_leaves_no_bytes.py",
       "tests/floors/private/test_finds_forget_leaves_no_bytes.py",
+      "tests/floors/grants/test_the_hardening_holds_the_network.py",
       "tests/floors/grants/test_which_guardrails.py::test_lean_needs_both_models_on_the_list_and_the_person_s_choice",
       "tests/floors/grants/test_which_guardrails.py::test_the_list_and_the_tables_hold_only_what_exists",
       "tests/floors/grants/test_which_guardrails.py::test_only_the_apps_own_page_gives_the_choice_back_to_the_models",

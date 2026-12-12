@@ -70,7 +70,8 @@ def _replied(app, model, browser, steps: list[dict], reply: str = "Done.", lang:
                 message["trace"] = steps
         route.fulfill(json=answer)
 
-    page = browser.open(app, settle=False)
+    # Settled first: a reload sent as the first page commits can find no active page in Chromium.
+    page = browser.open(app)
     page.page.route("**/api/chat/history*", with_steps)
     page.reload()
     if steps:

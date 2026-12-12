@@ -139,7 +139,10 @@ jobs:
         shell: bash
         env:
           MIBO_HARDENING_TESTS: "1"
-        run: python -m pytest -q -rs -p no:cacheprovider tests/floors/grants/test_the_hardening_holds_the_network.py
+        # One line per test and each test's time; a test past 300 s dumps every thread's stack, so a hang is named.
+        run: >-
+          python -m pytest -v -rs -p no:cacheprovider --durations=0 -o faulthandler_timeout=300
+          tests/floors/grants/test_the_hardening_holds_the_network.py
 
   package:
     # A checkout hides packaging breakage, so the built artifacts are installed and run elsewhere.

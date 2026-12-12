@@ -178,6 +178,17 @@ def key_names(home: Path) -> list[str]:
             *(f"MIBO_OAUTH_{server}" for server in servers)]
 
 
+def _opened(source: Path, member: str):
+    """(its entry, `source` open to read). On Windows a file the running app is replacing (storage.replace) refuses
+    an open for an instant: waited out as rules.Rules._read does, before anything goes into the archive."""
+    for _ in range(19):
+        try:
+            return zipfile.ZipInfo.from_file(source, member), open(source, "rb")
+        except PermissionError:
+            time.sleep(0.05)
+    return zipfile.ZipInfo.from_file(source, member), open(source, "rb")
+
+
 def write(home: Path, folder: Path, secrets: bool, tag: str = "") -> Path:
     """One archive of `home` in `folder`; what the credential store holds for it only when `secrets`."""
     # Moves a .env, or a key typed into settings.json, where it belongs before anything is copied.
@@ -198,10 +209,13 @@ def write(home: Path, folder: Path, secrets: bool, tag: str = "") -> Path:
                 archive.writestr(KEYS, json.dumps(keys))
             for source, member in members(home):
                 try:
-                    archive.write(source, member)
+                    info, held = _opened(source, member)
                 except FileNotFoundError:
                     # Replaced mid-walk by an atomic write; nothing to copy.
                     continue
+                info.compress_type = zipfile.ZIP_DEFLATED
+                with held, archive.open(info, "w") as into:
+                    shutil.copyfileobj(held, into)
             copy = home / "runtime" / f"{db.FILE}.part"
             try:
                 if db.snapshot(home / "runtime", copy):
