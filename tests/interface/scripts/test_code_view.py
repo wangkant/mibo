@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import time
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from harness.model import hang, say
@@ -364,15 +365,23 @@ def _stop(page) -> None:
     page.page.locator(".chat-send:not(.stopping)").wait_for()
 
 
+def _answered(told: dict, url: str) -> dict:
+    """/api/shell/running as the app answers it: the lines after those the page says it has (`after`)."""
+    if not told:
+        return {}
+    after = int(parse_qs(urlsplit(url).query).get("after", ["0"])[0])
+    return {**told, "count": len(told["lines"]), "lines": told["lines"][after:]}
+
+
 def test_a_running_command_stands_open_with_its_lines_as_they_come_then_folds(app, model, browser):
     page, record, turn = _running(app, model, browser)
     told = {"now": {"seconds": 1, "last": "", "run": "r1", "command": "python build.py", "cwd": "D:\\work",
-                    "lang": "powershell", "count": 2, "lines": ["compiling a", f"{ESC}[32mok{ESC}[0m a"]}}
+                    "lang": "powershell", "lines": ["compiling a", f"{ESC}[32mok{ESC}[0m a"]}}
     asked = []
 
     def running(route) -> None:
         asked.append(route.request.url.split("?")[1])
-        route.fulfill(json=told["now"])
+        route.fulfill(json=_answered(told["now"], route.request.url))
 
     page.page.route("**/api/shell/running*", running)
     _step(record, turn, tool="shell", what="Running “build.py”", seconds=1, last="", steps=[FAILED])
@@ -390,10 +399,9 @@ def test_a_running_command_stands_open_with_its_lines_as_they_come_then_folds(ap
     assert stream.inner_text() == "compiling a\nok a\n"
     assert asked[0] == f"turn={turn['turn']}"
     # The next look asks for the lines after those it has, and adds what came: nothing is drawn twice.
-    told["now"] = {**told["now"], "count": 3, "lines": ["compiling b"]}
+    told["now"] = {**told["now"], "lines": [*told["now"]["lines"], "compiling b"]}
     page.page.wait_for_function("(node) => node.textContent.endsWith('compiling b\\n')", arg=stream.element_handle())
     assert f"turn={turn['turn']}&run=r1&after=2" in asked
-    told["now"] = {**told["now"], "lines": []}
     page.page.wait_for_timeout(700)
     assert asked[-1].endswith("after=3") and stream.inner_text() == "compiling a\nok a\ncompiling b\n"
     # It ended: the view stands still until the step's record comes, then gives way to its fold, shut.
@@ -427,12 +435,12 @@ def test_a_record_that_comes_before_the_end_is_seen_still_folds_the_view_and_kee
     page, record, turn = _running(app, model, browser)
     command = "\n".join(f"Write-Output 'step {n}'" for n in range(30))
     told = {"seconds": 1, "last": "", "run": "r1", "command": command, "cwd": "D:\\work", "lang": "powershell",
-            "count": 2, "lines": ["step 0", "step 1"]}
+            "lines": ["step 0", "step 1"]}
     asked = []
 
     def running(route) -> None:
         asked.append(route.request.url)
-        route.fulfill(json=told)
+        route.fulfill(json=_answered(told, route.request.url))
 
     page.page.route("**/api/shell/running*", running)
     _step(record, turn, tool="shell", what="Running a script", seconds=1, last="")
