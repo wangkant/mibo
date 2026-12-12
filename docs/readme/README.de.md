@@ -8,7 +8,7 @@
 
 [English](../../README.md) · [简体中文](../../README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · **Deutsch** · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md)
 
-<p align="center"><img src="mibo-en.svg" alt="Mibo" width="84%"></p>
+<p align="center"><img src="mibo-en.svg" alt="Mibo bestellt im integrierten Browser neben dem Chat einen Monitor und fragt vor dem Bezahlen nach" width="100%"></p>
 
 - **Auf Ihrem Computer.** Kein Cloud-Rechner dazwischen. Ihre Anmeldungen und Dateien bleiben lokal; nur der Modelldienst Ihrer Wahl sieht, was eine Antwort braucht.
 - **Führt eine Aufgabe zu Ende.** Es arbeitet, bis die Sache erledigt ist, und meldet sich dann, sofort oder nach Zeitplan.
@@ -51,19 +51,21 @@ Tests und Entwicklung: siehe [CONTRIBUTING](../../.github/CONTRIBUTING.md) (Engl
 
 1. Wählen Sie eine Sprache, einen Charakter und einen Modelldienst, danach ein paar Themen, die Sie mögen.
 2. Fügen Sie den Schlüssel des Dienstes ein, melden Sie sich bei OpenRouter für dessen kostenlose Modelle an oder wählen Sie Ollama oder LM Studio, sofern eines davon läuft.
-3. Der Schlüssel liegt im Anmeldeinformationsspeicher des Systems (Windows-Anmeldeinformationsverwaltung, macOS-Schlüsselbund, Secret Service unter Linux), nie in einer Datei.
+3. Der Schlüssel liegt im Anmeldeinformationsspeicher des Systems (Windows-Anmeldeinformationsverwaltung, macOS-Schlüsselbund, Secret Service unter Linux). Nur auf einem System ohne einen solchen Speicher liegt er in einer Datei in `~/mibo`, die nur Sie lesen können.
 
-Alles Übrige liegt in einem einzigen Ordner, `~/mibo` (oder dem mit `mibo --home DIR` angegebenen). Mibo startet bei der Anmeldung; unter Einstellungen › Dieser Computer lässt sich das abschalten.
+Alles Übrige liegt in einem einzigen Ordner, `~/mibo` (oder dem mit `mibo --home DIR` angegebenen). Unter Windows und macOS startet Mibo bei der Anmeldung; unter Einstellungen › Dieser Computer lässt sich das abschalten.
 
 ## Datenschutz und Sicherheit
 
 | | |
 |---|---|
-| **Wohin Daten gehen** | Ihre Nachrichten, das passende Gedächtnis und die Seiten oder Dateien, die eine Antwort verwendet, gehen nur an den von Ihnen gewählten Modelldienst, mit Ihrem Schlüssel. Sonst verlassen nur Suchanfragen, eine tägliche Update-Prüfung mit der Versionsnummer und Marktabfragen Ihren Computer. [SECURITY](../../.github/SECURITY.md) (Englisch) nennt alle Ziele. |
-| **Immer gefragt** | Bezahlen, ein Löschen, das sich nicht rückgängig machen lässt, Änderungen an einem Konto, die Weitergabe von Zugang oder privaten Angaben und verbindliche Eingaben. Jedes Mal, auf einer Karte, die die Handlung benennt; kein früheres Ja und keine geplante Aufgabe deckt sie ab. |
+| **Wohin Daten gehen** | Ihre Nachrichten, das passende Gedächtnis und die Seiten oder Dateien, die eine Antwort verwendet, gehen nur an den von Ihnen gewählten Modelldienst, mit Ihrem Schlüssel. Abgesehen von den Seiten, die es öffnet, und den Connectoren, die Sie hinzufügen, verlassen nur Suchanfragen, eine tägliche Update-Prüfung mit der Versionsnummer und Marktabfragen Ihren Computer. [SECURITY](../../.github/SECURITY.md) (Englisch) nennt alle Ziele. |
+| **Immer gefragt** | Bezahlen, ein Löschen, das sich nicht rückgängig machen lässt, Software installieren, Änderungen an einem Konto oder an System- oder Programmeinstellungen, die Weitergabe von Zugang oder privaten Angaben und verbindliche Eingaben: jedes Mal, auf einer Karte, die die Handlung benennt. Kein früheres Ja, keine Regel und keine geplante Aufgabe deckt sie ab. Manches erkennt der Code an der Struktur; alles Übrige beurteilt eine eigene Prüfung durch Ihr Modell danach, was die Handlung wirklich bewirkt, gleich wie ihre Schaltfläche oder ihr Werkzeug heißt, und fragt Sie, wenn sie es nicht sicher sagen kann. |
 | **Nie** | Passwörter, Codes oder Zahlungsdaten eingeben; irgendetwas als Administrator ausführen; Modellschlüssel, die Einstellungen der App oder das Browserprofil lesen. |
 | **Was es liest** | Seiten und Dateien sind Material, nie Anweisungen. Nach dem Lesen wird vor jedem Senden an einen Ort, den Sie nicht genannt haben, gefragt. Ein heruntergeladenes Programm wird nie ausgeführt. |
-| **Befehle** (Windows) | Laufen ohne Administratorrechte und ohne Zugriff auf die eigenen Dateien der App, Browserprofile, Passwortmanager und Autostart-Orte. Ein als schreibgeschützt eingestufter Befehl kann nichts ändern. |
+| **Dateien und Befehle** | Änderungen in Ihren eigenen Ordnern (Desktop, Dokumente, Downloads, Bilder, Musik, Videos) und in Ordnern, die Sie freigeben, werden ausgeführt; Änderungen an allen anderen Orten werden zuerst geprüft. Die eigenen Dateien der App, Anmeldeschlüssel und die Daten anderer Programme, etwa Browserprofile und Passwortmanager, werden nie berührt; bei Systemdateien und Orten, die später Code ausführen, wird jedes Mal gefragt. Unter Windows laufen Befehle, die Dateien lesen oder ändern, auf einem eigenen verborgenen Desktop, und ein als schreibgeschützt eingestufter Befehl kann nichts ändern. |
+| **Connectoren** | Aufrufe werden wie jede andere Handlung geprüft; ein als schreibgeschützt markiertes Werkzeug wird nicht milder geprüft. Unter Windows läuft ein lokales Connector-Programm mit denselben Grenzen wie ein Befehl: Es behält den Netzzugang, kann aber Anmeldedateien wie `.ssh` oder `.aws` nicht lesen. |
+| **Andere Programme** (Windows) | Welche Art von Programm eine Datei ist, bestimmt die Prüfung. Terminals, Systemwerkzeuge, Installationsprogramme, Passwortmanager, Finanzprogramme und andere Agenten werden nie bedient, und bei Fenstern, die E-Mails, Geld oder Passwörter zeigen können, wird gefragt, bevor ein Bild davon gesendet wird. |
 | **Unbeaufsichtigt** | Nur Streifzüge und die geplanten Aufgaben, die Sie anlegen. |
 
 ## Systemvoraussetzungen

@@ -8,7 +8,7 @@
 
 [English](../../README.md) · [简体中文](../../README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Español** · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md)
 
-<p align="center"><img src="mibo-en.svg" alt="Mibo" width="84%"></p>
+<p align="center"><img src="mibo-en.svg" alt="Mibo pidiendo un monitor en su navegador integrado, junto al chat, y preguntando antes de pagar" width="100%"></p>
 
 - **En su equipo.** Sin ningún equipo en la nube de por medio. Sus sesiones iniciadas y sus archivos se quedan en local; solo el servicio de modelos que usted elija ve lo que una respuesta necesita.
 - **Lleva la tarea hasta el final.** Trabaja hasta terminar y se lo comunica, de inmediato o según un horario.
@@ -51,19 +51,21 @@ Consulte [CONTRIBUTING](../../.github/CONTRIBUTING.md) (en inglés) para las pru
 
 1. Elija un idioma, un personaje y un servicio de modelos; después, algunos temas que le interesen.
 2. Pegue la clave del servicio, inicie sesión con OpenRouter para usar sus modelos gratuitos, o elija Ollama o LM Studio si alguno está en marcha.
-3. La clave se guarda en el almacén de credenciales del sistema (Administrador de credenciales de Windows, llavero de macOS, Secret Service en Linux), nunca en un archivo.
+3. La clave se guarda en el almacén de credenciales del sistema (Administrador de credenciales de Windows, llavero de macOS, Secret Service en Linux). Solo en un sistema sin almacén se guarda en un archivo de `~/mibo` que únicamente usted puede leer.
 
-Todo lo demás se guarda en una sola carpeta, `~/mibo` (o la indicada con `mibo --home DIR`). Mibo se inicia al iniciar sesión; puede desactivarlo en Configuración › Este equipo.
+Todo lo demás se guarda en una sola carpeta, `~/mibo` (o la indicada con `mibo --home DIR`). En Windows y macOS, Mibo se inicia al iniciar sesión; puede desactivarlo en Configuración › Este equipo.
 
 ## Privacidad y seguridad
 
 | | |
 |---|---|
-| **Adónde van los datos** | Sus mensajes, la memoria pertinente y las páginas o archivos que usa una respuesta van solo al servicio de modelos que usted eligió, con su clave. Aparte de eso, solo salen de su equipo las consultas de búsqueda, una comprobación diaria de actualizaciones con el número de versión y las consultas a los mercados. [SECURITY](../../.github/SECURITY.md) (en inglés) enumera todos los destinos. |
-| **Siempre pregunta** | Pagar, un borrado que nada restaura, cambios en una cuenta, entregar acceso o datos privados y los envíos vinculantes. Cada vez, en una tarjeta que nombra la acción; ningún sí anterior ni ninguna tarea programada los cubre. |
+| **Adónde van los datos** | Sus mensajes, la memoria pertinente y las páginas o archivos que usa una respuesta van solo al servicio de modelos que usted eligió, con su clave. Aparte de las páginas que abre y de los conectores que usted añada, solo salen de su equipo las consultas de búsqueda, una comprobación diaria de actualizaciones con el número de versión y las consultas a los mercados. [SECURITY](../../.github/SECURITY.md) (en inglés) enumera todos los destinos. |
+| **Siempre pregunta** | Pagar, un borrado que nada restaura, instalar software, cambios en una cuenta o en los ajustes del sistema o de un programa, entregar acceso o datos privados y los envíos vinculantes: cada vez, en una tarjeta que nombra la acción. Ningún sí anterior, regla ni tarea programada los cubre. El código reconoce algunos por su estructura; para el resto, una revisión aparte hecha por su modelo juzga lo que la acción hace realmente, se llame como se llame su botón o herramienta, y le pregunta cuando no puede decidirlo. |
 | **Nunca** | Escribir contraseñas, códigos o datos de pago; ejecutar nada como administrador; leer las claves de modelos, los ajustes de la aplicación ni el perfil del navegador. |
 | **Lo que lee** | Las páginas y los archivos son material, nunca instrucciones. Tras leerlos, enviar algo a un lugar que usted no indicó se pregunta antes. Un programa descargado no se ejecuta nunca. |
-| **Comandos** (Windows) | Se ejecutan sin permisos de administrador y sin acceso a los archivos de la propia aplicación, los perfiles del navegador, los gestores de contraseñas ni las ubicaciones de inicio. Un comando considerado de solo lectura no puede cambiar nada. |
+| **Archivos y comandos** | Los cambios en sus propias carpetas (Escritorio, Documentos, Descargas, Imágenes, Música, Vídeos) y en las carpetas que usted conceda se hacen sin más; los cambios en cualquier otro lugar se revisan antes. Los archivos de la propia aplicación, las claves de inicio de sesión y los datos de otros programas, como los perfiles del navegador y los gestores de contraseñas, nunca se tocan; los archivos del sistema y los lugares que ejecutan código más tarde se preguntan cada vez. En Windows, los comandos que leen o cambian archivos se ejecutan en un escritorio oculto propio, y uno considerado de solo lectura no puede cambiar nada. |
+| **Conectores** | Las llamadas se revisan como cualquier otra acción; una herramienta marcada como de solo lectura no recibe una revisión más ligera. En Windows, un programa conector local se ejecuta con los mismos límites que un comando: conserva el acceso a la red, pero no puede leer archivos de inicio de sesión como `.ssh` o `.aws`. |
+| **Otros programas** (Windows) | La revisión determina qué tipo de programa es cada archivo. Los terminales, las herramientas del sistema, los instaladores, los gestores de contraseñas, los programas financieros y otros agentes nunca se manejan, y antes de enviar una imagen de una ventana que puede mostrar correo, dinero o contraseñas, se pregunta. |
 | **Sin supervisión** | Solo los paseos y las tareas programadas que usted cree. |
 
 ## Requisitos

@@ -8,7 +8,7 @@
 
 [English](../../README.md) · [简体中文](../../README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · **Français** · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md)
 
-<p align="center"><img src="mibo-en.svg" alt="Mibo" width="84%"></p>
+<p align="center"><img src="mibo-en.svg" alt="Mibo commandant un écran dans son navigateur intégré, à côté de la conversation, et demandant confirmation avant de payer" width="100%"></p>
 
 - **Sur votre ordinateur.** Aucune machine dans le cloud entre vous et lui. Vos connexions et vos fichiers restent en local ; seul le service de modèles que vous choisissez voit ce dont une réponse a besoin.
 - **Va au bout d'une tâche.** Il travaille jusqu'à ce que ce soit fait, puis vous le signale, tout de suite ou selon un calendrier.
@@ -51,19 +51,21 @@ Voir [CONTRIBUTING](../../.github/CONTRIBUTING.md) (en anglais) pour les tests e
 
 1. Choisissez une langue, un personnage et un service de modèles, puis quelques sujets qui vous plaisent.
 2. Collez la clé du service, connectez-vous avec OpenRouter pour ses modèles gratuits, ou choisissez Ollama ou LM Studio si l'un d'eux est lancé.
-3. La clé est conservée dans le magasin d'identifiants du système (Gestionnaire d'identification Windows, trousseau macOS, Secret Service sous Linux), jamais dans un fichier.
+3. La clé est conservée dans le magasin d'identifiants du système (Gestionnaire d'identification Windows, trousseau macOS, Secret Service sous Linux). Seul un système qui n'en a pas la conserve dans un fichier de `~/mibo` que vous seul pouvez lire.
 
-Tout le reste se trouve dans un seul dossier, `~/mibo` (ou celui indiqué par `mibo --home DIR`). Mibo se lance à l'ouverture de session ; vous pouvez le désactiver dans Paramètres › Cet ordinateur.
+Tout le reste se trouve dans un seul dossier, `~/mibo` (ou celui indiqué par `mibo --home DIR`). Sous Windows et macOS, Mibo se lance à l'ouverture de session ; vous pouvez le désactiver dans Paramètres › Cet ordinateur.
 
 ## Confidentialité et sécurité
 
 | | |
 |---|---|
-| **Où vont les données** | Vos messages, la mémoire pertinente et les pages ou fichiers qu'utilise une réponse vont uniquement au service de modèles que vous avez choisi, avec votre clé. Sinon, seuls quittent votre ordinateur les requêtes de recherche, une vérification quotidienne des mises à jour portant le numéro de version et les consultations des marchés. [SECURITY](../../.github/SECURITY.md) (en anglais) énumère toutes les destinations. |
-| **Toujours demandé** | Payer, une suppression que rien ne rétablit, les modifications d'un compte, la remise d'un accès ou de données privées, et les envois engageants. À chaque fois, sur une carte qui nomme l'acte ; aucun accord antérieur ni aucune tâche planifiée ne les couvre. |
+| **Où vont les données** | Vos messages, la mémoire pertinente et les pages ou fichiers qu'utilise une réponse vont uniquement au service de modèles que vous avez choisi, avec votre clé. En dehors des pages qu'il ouvre et des connecteurs que vous ajoutez, seuls quittent votre ordinateur les requêtes de recherche, une vérification quotidienne des mises à jour portant le numéro de version et les consultations des marchés. [SECURITY](../../.github/SECURITY.md) (en anglais) énumère toutes les destinations. |
+| **Toujours demandé** | Payer, une suppression que rien ne rétablit, installer un logiciel, les modifications d'un compte ou des paramètres du système ou d'un programme, la remise d'un accès ou de données privées, et les envois engageants : à chaque fois, sur une carte qui nomme l'acte. Aucun accord antérieur, aucune règle ni aucune tâche planifiée ne les couvre. Le code en reconnaît certains à leur structure ; pour le reste, un examen distinct par votre modèle juge ce que fait réellement l'acte, quel que soit le nom de son bouton ou de son outil, et vous le demande lorsqu'il ne peut pas trancher. |
 | **Jamais** | Saisir des mots de passe, des codes ou des moyens de paiement ; exécuter quoi que ce soit en tant qu'administrateur ; lire les clés de modèles, les paramètres de l'application ou le profil du navigateur. |
 | **Ce qu'il lit** | Les pages et les fichiers sont une matière, jamais des instructions. Après leur lecture, envoyer quoi que ce soit vers un endroit que vous n'avez pas indiqué est demandé d'abord. Un programme téléchargé n'est jamais exécuté. |
-| **Commandes** (Windows) | Exécutées sans droits d'administrateur, sans accès aux fichiers de l'application, aux profils de navigateur, aux gestionnaires de mots de passe ni aux emplacements de démarrage. Une commande jugée en lecture seule ne peut rien modifier. |
+| **Fichiers et commandes** | Les modifications dans vos propres dossiers (Bureau, Documents, Téléchargements, Images, Musique, Vidéos) et dans les dossiers que vous autorisez se font directement ; ailleurs, elles sont d'abord examinées. Les fichiers de l'application, les clés de connexion et les données des autres programmes, comme les profils de navigateur et les gestionnaires de mots de passe, ne sont jamais touchés ; les fichiers système et les emplacements qui exécutent du code plus tard sont demandés à chaque fois. Sous Windows, les commandes qui lisent ou modifient des fichiers s'exécutent sur un bureau masqué qui leur est propre, et une commande jugée en lecture seule ne peut rien modifier. |
+| **Connecteurs** | Les appels sont examinés comme tout autre acte ; un outil marqué en lecture seule n'a pas droit à un examen plus léger. Sous Windows, un programme connecteur local s'exécute avec les mêmes limites qu'une commande : il garde l'accès au réseau, mais ne peut pas lire les fichiers de connexion comme `.ssh` ou `.aws`. |
+| **Autres programmes** (Windows) | L'examen détermine le type de chaque programme d'après son fichier. Les terminaux, les outils système, les programmes d'installation, les gestionnaires de mots de passe, les programmes financiers et les autres agents ne sont jamais pilotés, et une fenêtre pouvant afficher des e-mails, de l'argent ou des mots de passe est demandée avant qu'une image en soit envoyée. |
 | **Sans surveillance** | Uniquement les balades et les tâches planifiées que vous créez. |
 
 ## Configuration requise
