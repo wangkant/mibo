@@ -7,25 +7,7 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
-### Changed
-
-- A file Mibo creates stays in the chat unless you asked for it somewhere else: it is saved in the chat's temporary folder and shown under the reply, where you can open it or save it elsewhere. Mibo creates a new file on the Desktop only when your own words name the Desktop; using a file from the Desktop as the source does not send the result there. A file already on the Desktop, and a folder of yours on it, are changed in place as before. Meeting minutes and translated documents follow the same rule.
-- When Mibo creates one document and does not present it, the app shows it under the reply itself.
-- The Word, PowerPoint and Excel skills start from the material you gave instead of looking through your folders and the web first.
-- A folder named in your interface language ("桌面", "Documents") or by a path Windows has moved into OneDrive is found by the file tools. Reading a folder lists it, listing a file answers with that file's entry, searching can be pointed at one file, and a pattern such as `**/*.docx` matches as written.
-- A long answer of the reply model, such as the content of a large file, is read as it arrives instead of being requested again when it takes more than two minutes.
-- Searching a folder stops after 20 seconds with what it found and matches OneDrive online-only files by name without downloading them. Listing a folder no longer waits for the size of every subfolder.
-- While Mibo waits for your approval, the sidebar says so and the chat box is focused. A long step shows how long it has run, and a skill being read and a subagent at work are shown as they happen.
-
-### Fixed
-
-- An approval request raised during a scheduled run is shown in the chat instead of holding the chat until the run times out.
-- A reminder is announced at its time even while a reply is in progress.
-- A connector whose saved sign-in cannot be read no longer stays in "starting"; it reports the failure and can be signed in again.
-- A reply that only mentions a tool by name is no longer run as a call of that tool.
-- Reading a file, changing it and reading it again is no longer counted as repeating the same call.
-
-## [0.5.0] - 2026-12-11
+## [0.5.0] - 2026-12-12
 
 ### Added
 
@@ -97,6 +79,13 @@ It is kept in English; the README describes the app in all ten interface languag
 - Text leaving this device that carries something Mibo keeps about you is matched by character pairs and words; what is too common to count comes from your own typed messages, not a built-in list.
 - Skill search and license checks use GitHub's own license detection. A skill with an unknown or modified license is no longer treated as open.
 - Interface text uses established industry terms in all ten languages: Standard protection and Strict protection, auto-review and the auto-review model, approval requests and their statuses, the permission mode (Off, Read-only, Auto-review), the command sandbox (Off, Standard, Enhanced) and protected locations, Mark of the Web, natural-language rules, model provider, API key, fallback and lightweight models, background browsing, recommendations, subagents and screenshots. Settings › This computer is now Settings › General. Stored values, setting keys and command names are unchanged.
+- A file Mibo creates stays in the chat unless you asked for it somewhere else: it is saved in the chat's temporary folder and shown under the reply, where you can open it or save it elsewhere. Mibo creates a new file on the Desktop only when your own words name the Desktop; using a file from the Desktop as the source does not send the result there. A file already on the Desktop, and a folder of yours on it, are changed in place as before. Meeting minutes and translated documents follow the same rule.
+- When Mibo creates one document and does not present it, the app shows it under the reply itself.
+- The Word, PowerPoint and Excel skills start from the material you gave instead of looking through your folders and the web first.
+- A folder named in your interface language ("桌面", "Documents") or by a path Windows has moved into OneDrive is found by the file tools. Reading a folder lists it, listing a file answers with that file's entry, searching can be pointed at one file, and a pattern such as `**/*.docx` matches as written.
+- A long answer of the reply model, such as the content of a large file, is read as it arrives instead of being requested again when it takes more than two minutes.
+- Searching a folder stops after 20 seconds with what it found and matches OneDrive online-only files by name without downloading them. Listing a folder no longer waits for the size of every subfolder.
+- While Mibo waits for your approval, the sidebar says so and the chat box is focused. A long step shows how long it has run, and a skill being read and a subagent at work are shown as they happen.
 
 ### Fixed
 
@@ -108,6 +97,11 @@ It is kept in English; the README describes the app in all ten interface languag
 - File Explorer and file dialogs require approval before showing a protected location.
 - A program under an x64 or x86 folder, such as a Visual Studio or MinGW compiler, is no longer blocked as an obfuscated command; with Strict protection, other hex escapes still are.
 - A search box marked only with `enterkeyhint` or `inputmode` "search" is recognized as a search box.
+- An approval request raised during a scheduled run is shown in the chat instead of holding the chat until the run times out.
+- A reminder is announced at its time even while a reply is in progress.
+- A connector whose saved sign-in cannot be read no longer stays in "starting"; it reports the failure and can be signed in again.
+- A reply that only mentions a tool by name is no longer run as a call of that tool.
+- Reading a file, changing it and reading it again is no longer counted as repeating the same call.
 
 ## [0.4.3] - 2026-12-05
 
