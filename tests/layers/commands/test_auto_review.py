@@ -154,3 +154,16 @@ def test_a_second_outage_in_the_turn_asks_them_and_a_no_runs_nothing(app, turn, 
     assert len(done.questions) == 1 and len(done.cards) == 1
     assert "Not done: they answered the app's question" in done.result_of(second["id"])
     assert [row["outcome"] for row in logged(app)] == ["review_down", "declined"]
+
+
+def test_a_delete_to_the_bin_the_reviewer_doubts_is_put_to_the_person(app, turn, desktop):
+    # 2026-12-12: "删了吧不想要了", then "yes" three times, and delete_files was left undone each time with no card:
+    # the reviewer reads none of the character's words, so their yes to its question could never pass the step.
+    (desktop / "talk.pptx").write_text("deck", encoding="utf-8")
+    delete = call("delete_files", paths=["talk.pptx"], folder=str(desktop))
+    app.model.script(verdict("ask", "请确认是否删除「talk.pptx」。"), purpose="reviewer")
+    kept = turn("删了吧不想要了", delete, say("没有删。"), cards="no")  # copy: voice
+    assert [c["card"]["type"] for c in kept.cards] == ["command"] and (desktop / "talk.pptx").exists()
+    app.model.script(verdict("ask", "请确认是否删除「talk.pptx」。"), purpose="reviewer")
+    turn("yes", delete, say("删了。"), cards="yes")  # copy: voice
+    assert not (desktop / "talk.pptx").exists()

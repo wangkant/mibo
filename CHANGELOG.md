@@ -102,6 +102,8 @@ It is kept in English; the README describes the app in all ten interface languag
 - A connector whose saved sign-in cannot be read no longer stays in "starting"; it reports the failure and can be signed in again.
 - A reply that only mentions a tool by name is no longer run as a call of that tool.
 - Reading a file, changing it and reading it again is no longer counted as repeating the same call.
+- A file you asked to delete is no longer left undeleted with no question when the automatic review is unsure: Mibo asks you, and your yes moves it to the Recycle Bin.
+- Scrollbars are a thin rounded thumb again; the chat showed a bar with arrow buttons along its right edge.
 
 ## [0.4.3] - 2026-12-05
 

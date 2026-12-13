@@ -875,6 +875,11 @@ class Shell:
                 # calls it once more (review.DOWN). A second outage this turn is asked below.
                 self.log(command, cwd, read_, verdict, "review_down", said=asked_said, review=context["review"])
                 return {"status": "review_down", "said": asked_said}, context
+            elif passed.by == "review" and passed.decision == "ask" and job and job.get("op") == "delete":
+                # delete_files to the Recycle Bin that the review doubts is theirs to answer: left undone with no
+                # question, their yes in the chat could never reach it, since the reviewer sees none of the
+                # character's words and doubts the same step each time. A command that deletes stays not done.
+                pass
             elif passed.by == "review" or (not passed.down and passed.key != "cap" and all(
                     a.kind in UNDONE for a in verdict.reasons)):
                 # The review read it and did not pass it: not done, and the turn goes on another way, as Claude

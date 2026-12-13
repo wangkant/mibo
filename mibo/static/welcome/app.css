@@ -384,10 +384,33 @@ button {
   outline: var(--pa-focus);
   outline-offset: 2px;
 }
-/* Scrollbars that stay out of the way. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--pa-line-strong) transparent;
+/* Scrollbars that stay out of the way: a rounded thumb on no track, with no arrow buttons. Chromium draws its own
+   bar, arrows and all, once scrollbar-width or scrollbar-color is set, so those go only to an engine without the
+   ::-webkit-scrollbar parts. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 10px;
+  background: var(--pa-line-strong) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--pa-faint) padding-box;
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--pa-line-strong) transparent;
+  }
 }
 /* A stroked icon, lucide-style, sized by its class. */
 svg.i {
