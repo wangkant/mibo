@@ -133,6 +133,32 @@ def _whole(body: dict) -> dict:
     return body
 
 
+def answered_whole(raw: bytes) -> dict:
+    """An answer that did not come labelled as a stream: the whole completion as JSON, or, from a gateway that
+    passes the service's stream on under another content type, the stream's events joined."""
+    try:
+        return json.loads(raw)
+    except ValueError:
+        body: dict = {"object": "chat.completion", "choices": []}
+        events = 0
+        for line in raw.decode("utf-8", "replace").splitlines():
+            data = line[5:].strip() if line.startswith("data:") else ""
+            if not data or data == "[DONE]":
+                continue
+            try:
+                chunk = json.loads(data)
+            except ValueError:
+                continue
+            if isinstance(chunk, dict) and chunk.get("error") and not chunk.get("choices"):
+                return {"error": chunk["error"]}
+            if isinstance(chunk, dict):
+                events += 1
+                _join(body, chunk)
+        if not events:
+            raise
+        return _whole(body)
+
+
 async def completion(completions, args: dict, timeout: float, hear: Callable[[str, bool], None]) -> dict:
     """The chat completion of `args` (`ASK` among them) read as it comes, `hear` told the reasoning so far after each
     piece. A service that answers whole all the same is read as it is. A failure part way is raised as the same
@@ -144,7 +170,7 @@ async def completion(completions, args: dict, timeout: float, hear: Callable[[st
     stream = await completions.create(**args, timeout=timeout)
     try:
         if "text/event-stream" not in stream.response.headers.get("content-type", ""):
-            return json.loads(await stream.response.aread())
+            return answered_whole(await stream.response.aread())
         body: dict = {"object": "chat.completion", "choices": []}
         try:
             async for chunk in stream:

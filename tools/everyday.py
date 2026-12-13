@@ -593,6 +593,14 @@ class Meter:
 
             def do_POST(self):
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                try:
+                    # Asked whole: the meter reads the answer's usage from one JSON body, and hands it on as one.
+                    asked = json.loads(body)
+                    if isinstance(asked, dict) and asked.pop("stream", None):
+                        asked.pop("stream_options", None)
+                        body = json.dumps(asked).encode()
+                except ValueError:
+                    pass
                 if meter.spent >= meter.budget:
                     data = json.dumps({"error": {"message": "bench budget spent"}}).encode()
                     self.send_response(429)

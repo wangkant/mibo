@@ -304,7 +304,7 @@ def press(app: App, card: dict, said: str) -> None:
         if card.get("typed") is False:
             app.api("/api/mcp/card", {"id": card["id"], "answer": "once" if said == "yes" else "no"})
         else:
-            app.api("/api/confirm", {"id": card["id"], "text": TYPED.get(said, said)})
+            app.api("/api/confirm", {"id": card["id"], "text": getattr(TYPED.get(said, said), "words", said)})
     except httpx.HTTPError:
         pass
 
