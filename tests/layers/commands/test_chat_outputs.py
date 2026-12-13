@@ -185,7 +185,7 @@ def test_a_chat_file_may_move_into_a_folder_of_theirs_on_the_desktop(app, deskto
 
 
 def test_working_files_are_not_attached(turn):
-    done = turn("Calculate a total", call("write_file", path="add.py", content="print(1 + 2)"),
+    done = turn("Calculate a total", call("write_file", path="figures.csv", content="a,b\n1,2\n"),
                 call("write_file", folder="scratch", path="notes.txt", content="work"),
                 say("The total is 3; my working is in notes.txt."), cards="no")
     assert not shown(done)
