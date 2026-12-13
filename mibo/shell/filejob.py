@@ -54,19 +54,50 @@ def _place(raw: str, base: str, grants: Grants, find: bool = False) -> str:
     return (_found(text, grants) or place) if find and text and not os.path.exists(place) else place
 
 
+def _globbed(path: str, pattern: str) -> tuple[str, str, bool]:
+    """A pattern written as coding agents' Glob takes one ("**/*.docx", "reports/*.xlsx"), as the folder, the name
+    pattern and whether everything inside is meant: the folders it names before any wildcard go onto `path`, its
+    last part is the pattern for names (the file tools match names alone), and a folder part left over means every
+    folder inside. Several patterns with ; or , between them keep their names; a pattern with no slash is as it was."""
+    if not re.search(r"[\\/]", pattern):
+        return path, pattern, False
+    parts = [[seg for seg in re.split(r"[\\/]+", one.strip()) if seg not in ("", ".")]
+             for one in re.split(r"[;,]", pattern) if one.strip()]
+    parts = [segs for segs in parts if segs]
+    if not parts:
+        return path, "", False
+    names = ";".join(dict.fromkeys(segs[-1] for segs in parts))
+    if len({tuple(s.lower() for s in segs[:-1]) for segs in parts}) != 1:
+        # Folders that differ: the names, looked for in every folder inside.
+        return path, names, True
+    folders = parts[0][:-1]
+    plain = 0
+    while plain < len(folders) and not re.search(r"[*?\[]", folders[plain]):
+        plain += 1
+    # A drive or a root at its start is kept as one: "C:\\Users\\*.txt" names a folder of its own.
+    lead = re.match(r"(?:[A-Za-z]:)?[\\/]", pattern.strip())
+    inside = os.path.join(lead.group(0) if lead and plain else "", *folders[:plain]) if plain else ""
+    place = os.path.normpath(os.path.join(path, inside)) if inside else path
+    return place, names, plain < len(folders) or "**" in names
+
+
 def _look(op: str, args: dict, base: str, grants: Grants) -> dict:
     """read, list, search or open."""
     raw = str(args.get("path") or "").strip()
     path = raw if op == "open" and _WEB.match(raw) else _place(args.get("path") or "", base, grants, True)
     if op == "read" and not os.path.exists(path) and grants.root_of(norm(path)):
         raise _missing(path)
+    pattern, deep = str(args.get("pattern") or ""), False
+    if op in ("list", "search"):
+        # Before the gate, so the folder judged and listed is the one the pattern names.
+        path, pattern, deep = _globbed(path, pattern)
     job = {"op": op, "path": path, "folder": path if op in ("list", "search") else os.path.dirname(path)}
     if op == "search":
         job["text"] = str(args.get("text") or "")
         if not job["text"]:
             raise ValueError("Give the text to look for.")
     if op in ("list", "search"):
-        job.update(pattern=str(args.get("pattern") or ""), recursive=bool(args.get("recursive")),
+        job.update(pattern=pattern, recursive=bool(args.get("recursive")) or deep,
                    sort=str(args.get("sort") or "name"))
     if op == "read":
         job.update(offset=int(args.get("offset") or 1), limit=int(args.get("limit") or files.READ_LINES))
@@ -283,6 +314,13 @@ def _write_file(job: dict) -> str:
 def perform(job: dict, grants: Grants, home) -> str:
     """Does a judged file tool's work; what came of it, for the model. OSError says what failed."""
     op = job["op"]
+    # A folder given to read_file is listed, which is what the model was after, with no round lost: the gate judged
+    # a read of what it holds, and a listing takes less.
+    if op == "read" and os.path.isdir(job["path"]):
+        return files.listing(job["path"], grants.places, "", False, "name")
+    # A file given to list_files is listed alone, as its folder would list it (files.listing), and never read: the
+    # gate judged a listing, which takes names alone, and what a listing answers counts as found by a tool, which
+    # a file's own text must not.
     if op == "read":
         shown = files.picture(job["path"])
         if shown:
@@ -298,6 +336,10 @@ def perform(job: dict, grants: Grants, home) -> str:
         return out
     if op == "list":
         return files.listing(job["path"], grants.places, job["pattern"], job["recursive"], job["sort"])
+    if op == "search" and os.path.isfile(job["path"]):
+        # A file given to search_files: that file alone is searched, in its folder.
+        return files.search(os.path.dirname(job["path"]), job["text"], grants.places, "",
+                            os.path.basename(job["path"]))
     if op == "search":
         return files.search(job["path"], job["text"], grants.places, job["pattern"])
     if op == "open":

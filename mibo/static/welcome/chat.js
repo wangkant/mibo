@@ -863,6 +863,12 @@ window.paChat = (() => {
     // message answers.
     function asked(ask, drawn = false) {
       if (!drawn) thread.settle(ask.text, ask);
+      // A question new to the chat in view is answered by typing: the composer takes the keys, unless the person
+      // is in another field (a rename in the sidebar, the page beside the chat, a form).
+      const held = document.activeElement;
+      const free = !held || held === document.body || root.contains(held);
+      if (ask.state === "waiting" && question?.id !== ask.id && visible() && free)
+        parts.input.focus({ preventScroll: true });
       if (ask.state === "waiting") question = ask;
       else if (question?.id === ask.id) question = null;
       syncAsk();
@@ -935,8 +941,9 @@ window.paChat = (() => {
         const card = (await ctx.api("mcp/card")).card;
         window.paToolCard.show(waiting, card?.typed === false ? card : null, keepEnd);
       }
-      // The sidebar's line under the character's name says it too (app.js).
-      if (sending) hooks.doing(line);
+      // The sidebar's line under the character's name says it too (app.js); while a question waits on the person,
+      // that it does.
+      if (sending) hooks.doing(question ? paI18n.words("activity").status.asked : line);
     }
     // Otherwise: what the character sent on its own.
     async function pollMessages() {

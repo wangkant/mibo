@@ -11,10 +11,9 @@ finished file: the header styled and frozen, a filter on each table, every colum
 Never open Excel, and never write an openpyxl or other script for it. Headers and text are in the language they
 use.
 
-1. Gather first: what the table is for and what one row is (one expense, one person, one day). Read the files
-   they name and look things up before writing; use only figures from there. Ask one question only when the
-   table turns on it.
-2. Save it in scratch, unless they named a folder, under a name in their language that says what it is.
+1. Decide what one row represents. Use only supported figures.
+   Use supplied material. read_file named sources directly. Look up only missing facts. Skip shell and scans.
+2. write_file a descriptive name in their language with folder="scratch" unless they chose a save location.
 3. One sheet per table. A `# Expenses` line names the sheet the table under it fills (at most 31 characters,
    none of / \ ? * [ ] :). The first row is the header, then one record per row, every row with the same columns:
    ```

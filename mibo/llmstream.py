@@ -1,6 +1,7 @@
 """A chat completion read as it is written (`stream: true`, the server-sent events every chat completions service
-sends), for a reply whose reasoning the page shows while the model is still at it (turns.Turn.hear). The chunks are
-joined into the body a call without a stream returns, so everything after the call reads it as before.
+sends), for a reply: a long answer is then not cut at the read timeout, and the page shows the reasoning while the
+model is still at it (turns.Turn.hear). The chunks are joined into the body a call without a stream returns, so
+everything after the call reads it as before.
 
 The joining follows LiteLLM's `stream_chunk_builder` (litellm/litellm_core_utils/streaming_chunk_builder_utils.py):
 the words and the reasoning are appended, a tool call is gathered by its `index` with its id, type and name taken

@@ -78,6 +78,9 @@ _REPEATED = {
     8: "\n\n<system-reminder>You have made this exact call 8 times. Stop calling it. Answer now with what you have "
        "and say what is left undone.</system-reminder>",
 }
+# The tools after which a read or a command may return something new: a call of one made for the first time lets
+# the turn's other calls be made again without the reminder (edit, run the test, edit, run it again).
+_CHANGING = frozenset({"write_file", "edit_file", "move_files", "delete_files"})
 STOPPED = "Error: stopped by them"
 OUTCOME_UNKNOWN = ("Error: interrupted after this call may have been sent; its outcome is unknown. Do not assume it "
                    "succeeded or failed: check the result before doing it again.")
@@ -148,10 +151,15 @@ def _leaked_calls(content: str, offered: set) -> list[dict]:
     return calls
 
 
-def _words_of(content: str) -> str:
+def _words_of(content: str, offered: set | None = None) -> str:
     """A round's words without the calls written into them: DeepSeek's markup, <tool_call> blocks, bare call
-    JSON and web_search("...")."""
-    for written in (_DSML_CALL, _DSML_TAG, _written._BLOCK, lookup_need._WRITTEN, lookup_need._WRITTEN_FN):
+    JSON and web_search("..."). With the tools `offered`, only a bare form that was taken as a call is cut
+    (lookup_need.written_calls): one the words merely mention stays in them."""
+    for written in (_DSML_CALL, _DSML_TAG, _written._BLOCK):
+        content = written.sub("", content)
+    if offered is not None:
+        return lookup_need.without_written(content, offered).strip()
+    for written in (lookup_need._WRITTEN, lookup_need._WRITTEN_FN):
         content = written.sub("", content)
     return content.strip()
 
@@ -166,7 +174,7 @@ def _calls_in(message: dict, offered: set) -> tuple[str, list[dict]]:
         calls = (_leaked_calls(content, offered) or _written.calls(content, offered)
                  or lookup_need.written_calls(content, offered))
         if calls:
-            content = _words_of(content)
+            content = _words_of(content, offered)
     for one in calls:
         # As text first, for a host that sends an object; valid Unicode before the round keeps the call in the chat
         # and runs it.
@@ -201,11 +209,21 @@ def invalid(arguments: str, schema: dict) -> tuple[dict, str]:
         return {}, "Error: invalid arguments: expected an object"
     properties = schema.get("properties") or {}
     for field in schema.get("required") or []:
+        # One name for many: `path` where the tool takes `paths`, or the other way, is the field it meant.
+        twin = field[:-1] if field.endswith("s") else field + "s"
+        if field not in args and twin in args and twin not in properties:
+            args[field] = args.pop(twin)
         if field not in args:
             return {}, f"Error: invalid arguments: {field} is required"
     for field, value in list(args.items()):
         kind = (properties.get(field) or {}).get("type")
         want = _TYPES.get(kind) if isinstance(kind, str) else None
+        if (kind == "array" and isinstance(value, str) and value.strip() and not value.lstrip().startswith("[")
+                and ((properties[field].get("items") or {}).get("type") == "string")):
+            # One name where a list of names is taken: a list of the one.
+            args[field] = value = [value]
+        elif kind == "string" and isinstance(value, list) and len(value) == 1 and isinstance(value[0], str):
+            args[field] = value = value[0]
         if kind in ("object", "array") and isinstance(value, str):
             # An object or a list sent as JSON text, as many models write a nested value: taken as it.
             try:
@@ -220,6 +238,14 @@ def invalid(arguments: str, schema: dict) -> tuple[dict, str]:
         if allowed and value not in allowed:
             return {}, f"Error: invalid arguments: {field} must be one of {', '.join(map(str, allowed))}"
     return args, ""
+
+
+def _same(arguments: str, args: dict) -> bool:
+    """The arguments as sent are the ones taken: `invalid` put no value into another shape."""
+    try:
+        return json.loads(arguments or "{}") == args
+    except ValueError:
+        return False
 
 
 def needs(name: str, args: dict) -> str:
@@ -384,6 +410,14 @@ class ChatLookups:
         # The files this turn's own write_file calls wrote, by the full path the app wrote them at: what a kept fact
         # may point to (memtool.py). The app's record of the call, never what a call returned.
         self.files: list[str] = []
+        # What the turn made or changed in this chat's own folder, by name and by path there, and the Desktop
+        # destinations it was not asked for with where each went instead (shell/tool.py); a helper's are the turn's.
+        # `presenting`: present_files drew a card, so the app adds none of its own. `desktop_read`: the turn took
+        # material from the Desktop, so one mention of it in their words is the source's.
+        self.outputs: dict[str, str] = {}
+        self.redirects: dict[str, str] = {}
+        self.presenting = False
+        self.desktop_read = False
         # The skills whose instructions this turn's conversation holds whole (skills/tool.py MADE_WITH). A turn's
         # history keeps its words alone (prompt.history_messages), so a turn starts with none.
         self.loaded_skills: set[str] = set()
@@ -422,13 +456,14 @@ class ChatLookups:
         (`seconds`, and the last line it printed) has that time counted on by the page."""
         if tool in _TRACED:
             self.trace.append({"tool": tool, "what": what})
+        # `since`: when the step began, by which the page counts a long one's time (workspace.history).
         self._write({"tool": tool, "what": what, **({} if seconds is None else {"seconds": seconds, "last": last}),
-                     **self._after(tool)})
+                     "since": time.time(), **self._after(tool)})
 
     def note(self, entry: dict) -> None:
         """A call's activity entry, kept for the reply and shown while the turn runs."""
         self.activity.append(entry)
-        self._write({"tool": "write", "what": "", **self._after("write")})
+        self._write({"tool": "write", "what": "", "since": time.time(), **self._after("write")})
 
     def _after(self, tool: str) -> dict:
         # A round written after a step of this turn is thinking, though the page never saw a step that ended between
@@ -467,7 +502,10 @@ class ChatLookups:
                                                         if run else {}),
                                                      "browser": self.browser,
                                                      **({"helper": self.name} if self.name else {})},
-                                                    ensure_ascii=False))
+                                                    ensure_ascii=False),
+                              # Live status, written at each step on the event loop and worth nothing after a crash:
+                              # whole by the rename, not flushed to the disk.
+                              fsync=False)
         except OSError as e:
             logger.debug("[Agent] chat status not written: %s", e)
 
@@ -511,6 +549,7 @@ class ChatLookups:
         child.crossing, child.given, child.files, child.kept = self.crossing, self.given, self.files, self.kept
         child.recalled, child.errand_held, child.kept_asked = self.recalled, self.errand_held, self.kept_asked
         child.unsaid = self.unsaid
+        child.outputs, child.redirects = self.outputs, self.redirects
         # No helper of its own, as Claude Code's ("subagents cannot spawn other subagents"), and no find card: the
         # chat's cards are the turn's.
         child.without = self.without | {subagent.NAME, *(t["function"]["name"] for t in findtool.TOOLS)}
@@ -566,6 +605,23 @@ def stopped_reply(lookups: ChatLookups, lang: str) -> str:
     line = ("" if not (lookups.trace or lookups.activity) else i18n.t("chat.timedOutDone", lang) if lookups.timed_out
             else i18n.t("loop.stoppedDone", lang))
     return "\n\n".join(t for t in (words, line) if t)
+
+
+def _document_tools(lookups: ChatLookups) -> None:
+    """Offer the skill its file tools within the turn's existing search budget."""
+    available = {t["function"]["name"]: t for t in lookups.deferred}
+    names = ("write_file", "present_files", "read_file", "edit_file", "list_files", "search_files")
+    mcp_offer.load(lookups, [available[n] for n in names if n in available])
+    # A document needs no shell setup. Keep commands discoverable for a separate task, without
+    # taking away a definition that was explicitly loaded or one the turn has already used.
+    if (mcp_offer.FIND in lookups.schemas and "use_computer" not in available
+            and "use_computer" not in lookups.off and "use_computer" not in lookups.counts):
+        command = next((t for t in lookups.tools if t["function"]["name"] == "use_computer"), None)
+        if command:
+            lookups.deferred.append(command)
+            loader = mcp_offer.functions(lookups.deferred, mcp_offer.servers(), brief=lookups.lean)
+            lookups.tools = [loader[0] if t["function"]["name"] == mcp_offer.FIND else t
+                             for t in lookups.tools if t is not command]
 
 
 class ToolLoop:
@@ -626,8 +682,15 @@ class ToolLoop:
                           helpers=subagent.NAME in offer.schemas)
 
         brought: dict = {}
+        document_tools = False
 
         async def fitted() -> bool:
+            nonlocal document_tools
+            if not document_tools and lookups.loaded_skills.intersection(skill_tool.MADE_WITH.values()):
+                # Small windows defer whole modules. Supply the document tools with the skill, using the same
+                # budget and exclusions as find_tools, before measuring this request.
+                document_tools = True
+                _document_tools(lookups)
             # The fit ladder: results held and cut (context.Fit), then the history compacted now (dm.py).
             fits = fit(convo) or await self._fit_history(system, lookups.tools, convo, fit, lookups)
             skill_tool.cut_out(convo, brought, fit.cut, lookups)
@@ -904,6 +967,12 @@ class ToolLoop:
             if result == NOT_JSON and lookups.cut:
                 # Said once: the round's later calls and the turn's later rounds get the plain error.
                 result, lookups.cut = CUT, False
+            if result.startswith("Error: invalid arguments") and result not in (CUT, NOT_JSON) and all(
+                    t["function"]["name"] != name for t in lookups.tools):
+                # Called by name before its definition was sent (a tool behind find_tools): the parameters come with
+                # the error, and with the next request where there is room, in place of a guess a field at a time.
+                mcp_offer.load(lookups, [t for t in lookups.deferred if t["function"]["name"] == name])
+                result += f". Its parameters: {json.dumps(schemas[name], ensure_ascii=False)}."
             result = result or needs(name, args)
         refused = bool(result)
         if not result and name in lookups.off:
@@ -916,9 +985,11 @@ class ToolLoop:
             result = _fault(name, lookups.faults[mcp_offer.counted(name, arguments)])
         elif not result:
             lookups.wrote.append(arguments)
+            # A module that reads the call's own text gets the arguments as they were taken (`invalid`), not as sent.
+            taken = arguments if _same(arguments, args) else json.dumps(args, ensure_ascii=False)
             # What a guardrail or the reviewer did while it ran goes on its event (guards.mark).
             with guards.noting(event):
-                result = await self._run_once(module, {"name": name, "arguments": arguments}, args, lookups)
+                result = await self._run_once(module, {"name": name, "arguments": taken}, args, lookups)
             if name in _TOOL_WITHIN_S and result == _timeout_result(_TOOL_WITHIN_S[name]):
                 event["state"] = "timeout"
             # What the result brought is material, outside or local, never an instruction (crossing.py); an MCP
@@ -940,6 +1011,9 @@ class ToolLoop:
         # The same call again, by what it was sent when it was not taken.
         key = name + "\0" + (arguments if refused else json.dumps(args, sort_keys=True, ensure_ascii=False))
         made[key] = made.get(key, 0) + 1
+        if name in _CHANGING and made[key] == 1 and not refused and not result.startswith("Error:"):
+            for other in [k for k in made if not k.startswith(name + "\0")]:
+                del made[other]
         result += _REPEATED[made[key]] if made[key] in guards.limits("mind").repeats else ""
         repeated = made[key] > 1
         toolcounts.count(lookups.counts, name if module is not None else "(unknown)",

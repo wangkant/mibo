@@ -17,6 +17,7 @@ import re
 import pytest
 from docx import Document
 from harness.model import call, say
+from harness.page import measured
 from PIL import Image
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
@@ -106,6 +107,8 @@ def test_a_deck_made_comes_back_with_pictures_of_its_slides_as_the_panel_draws_t
     if not installed_browser.find_browser():
         pytest.skip("no Edge, Chrome or Chromium installed here")
     monkeypatch.setattr(look, "pictures", DRAW)
+    # Pictures are drawn only for a model that can look at them.
+    measured(app, pictures="yes")
     deck = "---\nbackground: #1E1E2E\ntext: #F5F5F5\n---\n" + "".join(f"# Slide {n}\n- a point\n\n" for n in range(14))
     done = turn("Make the deck", call("write_file", path="plan.pptx", content=deck, folder=str(folder)), say("Done."))
     assert "Pictures of it as the app shows it follow" in done.result_of(done.calls()[0]["id"])

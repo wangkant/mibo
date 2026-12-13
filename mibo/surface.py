@@ -273,7 +273,11 @@ async def _open_file(agent, found: resolve.Resolved, show: bool, lookups) -> str
     path = str(found.target)
     place = places.add(lookups.conversation, found.kind, path, found.title, os.path.dirname(path), shown=show)
     if not show:
-        return f"{path} is place {place.id} ({found.kind}). look with place {place.id} reads it."
+        # The first look open promises, read through the same gate as look's: a read that was not done (a no on the
+        # folder's question, a file that cannot be read) is told under the place line, so the model keeps the id.
+        first = await shell_tool.use_file(agent, "list_files" if found.kind == "folder" else "read_file",
+                                          {"path": path}, lookups)
+        return f"{path} is place {place.id} ({found.kind}). look with place {place.id} reads it.\n{first}"
     # A file this reply made or changed, or one in the chat's scratch folder where the chat makes its files, is given
     # to the person with present_files, a card under the reply that opens it in the app and has its own Open
     # (shell/library.py): its program is not started over their screen for them, as Claude.ai presents the files it

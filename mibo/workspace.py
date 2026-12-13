@@ -54,9 +54,13 @@ STOP_AWAITS_S = 4
 # [own choice] Seconds between two looks at the reasoning of the reply under way, for the page's stream of it.
 THINKING_EVERY_S = 0.1
 # The steps a reply in progress names above the chat (loop.ChatLookups.doing), and those that may wait minutes on
-# the person's press: a step in the browser, a command or a program.
-DOING_TOOLS = ("recall", "search", "read", "pick", "write", "look", "pages", "operate", "shell", "desk", "mcp")
-DOING_LONG = ("operate", "shell", "desk", "mcp")
+# the person's press or on work of their own: a step in the browser, a command, a program or a helper.
+DOING_TOOLS = ("recall", "search", "read", "pick", "write", "look", "pages", "operate", "shell", "desk", "mcp",
+               "skill", "helper", "chats", "other", "turn_on", "settings")
+DOING_LONG = ("operate", "shell", "desk", "mcp", "helper")
+# [own choice] Seconds a step without a clock of its own has run before the page is told how long (`history`): a
+# step shorter than this is over before a clock beside it would say anything.
+DOING_CLOCK_S = 10
 
 
 class AppFault(RuntimeError):
@@ -122,6 +126,11 @@ def _whole(steps: list[dict]) -> set[int]:
         whole.add(n)
         room -= size
     return whole
+
+
+def _seconds(value) -> float:
+    """A time of the status file as a number; 0.0 for anything else it may hold."""
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
 
 
 def _trace(item: dict) -> list[dict]:
@@ -199,6 +208,10 @@ class Workspace(ChatFinds):
         self._chat_lock = asyncio.Lock()
         # (chat, message, ended) while a reply to it is on its way: what the stop button stops.
         self._replying: tuple | None = None
+        # When the reply under way began, or the last one ended (time.time(), as the status file's own times
+        # are): a step written since the reply under way began is that reply's, however long it has run
+        # (`history`).
+        self._replying_at = 0.0
         # The questions said in a chat and not yet decided, by id: (chat, the question's message) (cardwait.py).
         self._asked: dict[str, tuple] = {}
         # The guess of each chat's next message under way, by chat id (`suggest`): a message sent there cancels it.
@@ -365,10 +378,18 @@ class Workspace(ChatFinds):
         if self._chat_lock.locked():
             doing = sw._read_json(self._runtime() / "desktop" / "chat-doing.json")
             tool = doing.get("tool")
+            now, at = time.time(), _seconds(doing.get("at"))
+            # A step written since this chat's reply began stays for as long as the reply does: a round in which
+            # the model writes a long file outlives any fixed age. Any other record (a scheduled run's, one a turn
+            # before left behind) is dropped once it is old.
+            own = self._replying is not None and self._replying[0] is room and at >= self._replying_at
             if (doing.get("conversation") == room.conversation and tool in DOING_TOOLS
-                    and time.time() - float(doing.get("at") or 0) < (300 if tool in DOING_LONG else 120)):
+                    and (own or now - at < (300 if tool in DOING_LONG else 120))):
                 view["doing"] = {"tool": tool, "what": str(doing.get("what") or "")[:120],
                                  **({"after": True} if doing.get("after") else {})}
+                if doing.get("helper"):
+                    # Whose step it is, when a helper takes it (subagent.py): a name the model chose.
+                    view["doing"]["helper"] = room.masked(str(doing["helper"]))[:80]
                 # The turn, by which the code view follows its running command (/api/shell/running), and its last
                 # commands and file steps as a reply keeps them (`_trace`), masked as a reply's are.
                 steps = room.masked_steps(_trace({"trace": doing.get("steps")}))
@@ -378,6 +399,12 @@ class Workspace(ChatFinds):
                     # As long as it had run when that was written, and the time since.
                     view["doing"].update(seconds=round(doing["seconds"] + time.time() - doing["at"]),
                                          last=room.masked(str(doing.get("last") or "")))
+                else:
+                    # A step that keeps no time of its own is timed from when it began (loop.ChatLookups.doing
+                    # `since`), once it has run long enough to say; one begun before this reply is not.
+                    since = _seconds(doing.get("since"))
+                    if since and since >= self._replying_at and now - since >= DOING_CLOCK_S:
+                        view["doing"]["seconds"] = round(now - since)
             if doing.get("conversation") == room.conversation and doing.get("browser"):
                 # The site the turn works in in the app's browser, for the waiting row's box (browsechip.js).
                 view["browsing"] = {"turn": str(doing.get("turn") or ""), "host": str(doing["browser"])[:200]}
@@ -844,10 +871,16 @@ class Workspace(ChatFinds):
     def question_said(self, conversation: str, entry: dict) -> None:
         """A question a step of the reply under way waits on joins that reply's chat as the character's message,
         after the request and before the reply; a picture the fold shows is stored as the chat's pictures are. Only
-        into the chat of the reply under way, and only when its conversation is the asking step's."""
-        if self._replying is None or self._replying[0].conversation != conversation:
+        into the chat of the reply under way, and only when its conversation is the asking step's; a scheduled run's
+        question joins the main chat."""
+        if self._replying is not None and self._replying[0].conversation == conversation:
+            room = self._replying[0]
+        elif self.schedule is not None and self.schedule.running and conversation == self._main.conversation:
+            # A scheduled run is no reply to a message (panels/schedule.py `_turn`), and what it asks is asked in
+            # the main chat it runs in: unseen there, the step would wait on a question nobody can answer.
+            room = self._main
+        else:
             return
-        room = self._replying[0]
         detail = entry["ask"]["detail"]
         if detail.get("picture"):
             detail["picture"] = self.media.keep_picture(detail["picture"])
@@ -920,6 +953,7 @@ class Workspace(ChatFinds):
         """The character's reply to `said`, which the stop button may cancel; a failure leaves it unanswered.
         `again`: the words are an unanswered message sent again, which the character holds once (dm._answer)."""
         self._replying = (room, said, asyncio.Event())
+        self._replying_at = time.time()
         try:
             # Its own line, apart from what follows it.
             words = ([{"type": "text", "text": f"{text}\n" if records else text, **({"again": True} if again else {})}]
@@ -934,6 +968,9 @@ class Workspace(ChatFinds):
         finally:
             self._replying[2].set()
             self._replying = None
+            # What this reply left in the status file is no step of whatever holds the chat next (a scheduled
+            # run, before its own first step is written): it is given no clock there.
+            self._replying_at = time.time()
 
     def _refuse_unanswered(self, room: PageChat, said: dict, items: list, shown: list, asked_at: float) -> None:
         """A reply the model failed, or one with no words, leaves the message unanswered to send again, and is

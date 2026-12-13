@@ -259,9 +259,10 @@ def test_a_request_the_service_refuses_gets_one_try_on_the_backup_in_its_own_err
 def test_a_400_whose_plain_text_echoes_account_words_is_still_the_requests_fault(opened):
     app = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
     run_turn(app, "hi", say("Hi."))
-    done = run_turn(app, "my bank balance is low", fail(400, "invalid request: my bank balance is low"),
-                    say("From the backup."))
-    assert replies(done) == ["scripted", "backup"]
+    refused = fail(400, "invalid request: my bank balance is low")
+    # Refused read as it comes and whole (llm._post_chat): then the backup's.
+    done = run_turn(app, "my bank balance is low", refused, refused, say("From the backup."))
+    assert replies(done) == ["scripted", "scripted", "backup"]
 
 
 @pytest.mark.slow
@@ -287,7 +288,7 @@ def test_one_refused_request_leaves_the_model_in_and_a_throttled_one_sits_out_it
     assert replies(throttled) == ["scripted", "scripted", "scripted", "backup"]
     assert replies(run_turn(app, "still?", say("Still the backup."))) == ["backup"]
     # The backup failing while the model sits out: the model gets its one try after all.
-    assert replies(run_turn(app, "and?", fail(400), say("Back early."))) == ["backup", "scripted"]
+    assert replies(run_turn(app, "and?", fail(400), fail(400), say("Back early."))) == ["backup", "backup", "scripted"]
     clock[0] += 8.1
     assert replies(run_turn(app, "later", say("Back."))) == ["scripted"]
 

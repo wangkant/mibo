@@ -62,10 +62,11 @@ def test_the_page_hears_the_reasoning_while_the_reply_is_under_way(app, thinks):
     assert turn.entries[-1]["thinking"]["text"] == REASONING
 
 
-def test_a_model_not_seen_to_think_is_asked_for_its_answer_whole(turn):
+def test_a_model_not_seen_to_think_is_read_as_it_writes_too_and_shows_no_reasoning(turn):
+    # A long call of such a model: tests/parts/model_transport/test_a_reply_is_read_as_it_comes.py.
     done = turn("hello", say("Hello."))
     (body,) = done.asked()
-    assert "stream" not in body and done.reply == "Hello."
+    assert body["stream"] is True and done.reply == "Hello." and "thinking" not in done.entries[-1]
 
 
 def test_a_service_that_refuses_a_stream_is_asked_whole_from_then_on(turn, thinks):

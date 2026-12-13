@@ -10,10 +10,9 @@ The deck is write_file on a path ending in .pptx; its content is Markdown and th
 Never open PowerPoint, and never write a python-pptx or other script for it. Write the deck in the language they
 use.
 
-1. Gather first: who it is for, how long the talk is, what they should take away. Use what they gave you and
-   what you remember; read their files and look things up before writing, and use only facts from there. Ask
-   one question only when the deck turns on it. About one slide a minute.
-2. Save it in scratch, unless they named a folder, under a name in their language that says what it is.
+1. Plan for the audience and takeaway. Allow about one slide a minute.
+   Use supplied material. read_file named sources directly. Look up only missing facts. Skip shell and scans.
+2. write_file a descriptive name in their language with folder="scratch" unless they chose a save location.
 3. Design it for the topic and the audience before you write, never plain white by default. Front matter at the
    very top:
    ```

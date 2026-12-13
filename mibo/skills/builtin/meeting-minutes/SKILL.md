@@ -17,6 +17,6 @@ license: Apache-2.0
 4. Keep names, numbers and dates exactly as in the notes. Merge repeats and cut small talk. Never add a decision
    that was not made.
 5. Give the minutes in the reply, ready to copy. When they want a file, write_file a .docx named by
-   the meeting's date (`2026-11-22 weekly meeting minutes.docx`) in their Documents. Sending or posting the minutes is a
-   separate request of theirs, asked in the chat.
+   the meeting's date in scratch unless they request another destination. Give it with present_files.
+   Sending or posting the minutes is a separate request of theirs, asked in the chat.
 6. Offer reminders for the due dates only as a question; schedule_create runs only when they say so.

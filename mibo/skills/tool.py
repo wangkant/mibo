@@ -58,8 +58,8 @@ TOOL = {"type": "function", "function": {
 # Paid for the three document skills' lines in the smallest set-up (tests/layers/chat/test_setup_fits.py): no turn
 # but the last carries a turn context, so no earlier list is there to replace.
 _LIST_HEAD = (
-    "Skills, the app's and the person's, each for one kind of task. Before a task one fits, load each that fits with "
-    "use_skill; a <skill_content> of an unlisted version is out of date.")
+    "When a skill fits the task, load it with use_skill before starting. Add another only for a distinct need. "
+    "A <skill_content> of an unlisted version is out of date.")
 _GESTURED = (
     "[The person typed /{name}: the skill below is loaded for this message. Follow it, and do not load it again "
     "with use_skill; call it only for the pieces or files it names.]")

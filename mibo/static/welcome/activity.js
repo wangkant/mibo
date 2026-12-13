@@ -65,9 +65,10 @@ window.paActivity = (() => {
     tick(row, null);
     row.querySelector(".act-live-icon")?.remove();
     // Before any step the reply is being written: the dots themselves. A round after a step is thinking, a step
-    // that ended between two looks included (`after`).
+    // that ended between two looks included (`after`); so is a first round long enough to be timed (`seconds`),
+    // which says how long it has been.
     if (step?.after) row.dataset.stepped = "1";
-    if (!step || (step.tool === "write" && !row.dataset.stepped)) {
+    if (!step || (step.tool === "write" && !row.dataset.stepped && step.seconds == null)) {
       label.textContent = "";
       return "";
     }
@@ -189,6 +190,8 @@ window.paActivity = (() => {
     // A step with a code view is titled by what it did ("Ran “build.py”", "Wrote “tally.py”"); its fold says the rest.
     const coded = kind === "shell" && (step.cmd || step.out || step.file);
     if (coded) [title, detail] = [what || w.title.shell, ""];
+    // A plan of the task is titled by the step it is on; its fold lists them all, each with its mark (shell/tool.py).
+    if (step.tool === "plan") title = what || w.title.other;
     head.append(el("span", "", title));
     if (["operate", "desk", "shell", "mcp"].includes(kind) && !OK.has(status))
       head.append(el("span", "act-status", w.status[status] || w.status.other));
@@ -211,7 +214,8 @@ window.paActivity = (() => {
     // A command, or a file written or edited: its code view, one fold (codeview.js).
     if (coded) body.append(window.paCode.step(step, opts));
     else if (kind === "mcp" && (step.cmd || step.out)) body.append(more(w, [[w.args, step.cmd, true], [w.result, step.out, true]]));
-    else if ((kind === "desk" || kind === "operate") && lines.length) body.append(more(w, [["", lines.join("\n"), false]]));
+    else if ((kind === "desk" || kind === "operate" || step.tool === "plan") && lines.length)
+      body.append(more(w, [["", lines.join("\n"), false]]));
     else if (kind === "chats")
       // The chats the lines came from, a line each ("id\tday\ttitle", pastchats.py), each opening that chat.
       for (const line of lines) {

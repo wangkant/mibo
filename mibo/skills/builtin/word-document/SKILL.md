@@ -10,10 +10,9 @@ The document is write_file on a path ending in .docx; its content is Markdown an
 file with Word's own heading and list styles and page numbers. Never open Word, and never write a python-docx or
 other script for it. Write it in the language they use, following that place's conventions for the kind of paper.
 
-1. Gather first: what it is for, who reads it, how long it should be. Use what they gave you and what you
-   remember; read their files and look things up before writing, and use only facts from there. Ask one question
-   only when the document turns on it.
-2. Save it in scratch, unless they named a folder, under a name in their language that says what it is.
+1. Plan for the reader, purpose and requested length.
+   Use supplied material. read_file named sources directly. Look up only missing facts. Skip shell and scans.
+2. write_file a descriptive name in their language with folder="scratch" unless they chose a save location.
 3. Design it for the reader, in front matter at the very top:
    ```
    ---

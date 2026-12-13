@@ -56,6 +56,8 @@ logger = logging.getLogger("agent.tools")
 MAX_LIST_PAGES = 20
 #: Characters of a server's stderr kept to explain why it stopped. [own choice]
 STDERR_TAIL = 1500
+#: Bytes read from the end of that log to find them. [own choice]
+STDERR_READ = 16384
 #: Characters of a server's `instructions` kept. [own choice]
 INSTRUCTIONS_CHARS = 600
 #: Seconds a local program has to exit once its stdin is closed, and again once its job is ended: the SDK's own
@@ -418,8 +420,11 @@ class Connection:
         return self.folder / "stderr.log"
 
     def stderr_tail(self) -> str:
+        # Only its end is read: the program writes the log for as long as it runs, and this is called on the loop.
         try:
-            text = self.stderr_path.read_text(encoding="utf-8", errors="replace")
+            with open(self.stderr_path, "rb") as log:
+                log.seek(max(0, log.seek(0, os.SEEK_END) - STDERR_READ))
+                text = log.read().decode("utf-8", errors="replace")
         except OSError:
             return ""
         lines = [line.rstrip() for line in text.splitlines() if line.strip()]
@@ -647,7 +652,13 @@ class KeptTokens:
         self.home, self.key, self.redirect = home, f"MIBO_OAUTH_{server}", redirect
 
     def read(self) -> dict:
-        return json.loads(secretstore.get(self.home, self.key) or "{}")
+        # A record cut short (the app closed between the parts of a write) reads as signed out: signing in again
+        # writes it whole.
+        try:
+            kept = json.loads(secretstore.get(self.home, self.key) or "{}")
+        except ValueError:
+            return {}
+        return kept if isinstance(kept, dict) else {}
 
     def _write(self, **changes) -> None:
         secretstore.put(self.home, self.key, json.dumps({**self.read(), **changes}))

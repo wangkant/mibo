@@ -84,6 +84,8 @@ def _now() -> float:
 
 # A refusal that speaks of tools, in the start of its body.
 _TOOL_WORDS = re.compile(r"tool|function", re.IGNORECASE)
+# A refusal that names the stream ("stream", "streaming", "stream_options"), and not a proxy's "upstream".
+_STREAM_WORDS = re.compile(r"(?<![a-z])stream", re.IGNORECASE)
 
 
 def _host(url: str) -> str:
@@ -387,9 +389,10 @@ class ModelCalls:
         """One chat completion through the SDK: the answer's body as a dict, or the SDK's APIStatusError. A 400
         refusing a field (`thinking`, `max_tokens`, `temperature`, or `reasoning` off) is resent without it, and
         the endpoint's answer remembered; `retries` is the SDK's own (transport.client). The model's family shapes
-        each request sent and the answer (dialects.py). `shown`: the answer is the reply's, so one that reasons is
-        read as it is written (llmstream.py), the turn told its reasoning as it comes; a request refused that way is
-        asked whole, and the endpoint remembered once that is answered."""
+        each request sent and the answer (dialects.py). `shown`: the answer is the reply's, so it is read as it
+        is written (llmstream.py), the person's own turn told its reasoning as it comes; a request refused that way
+        is asked whole, and the endpoint remembered once that is answered. A 400 naming nothing is asked whole once
+        too, and raised as it first came when the whole request is refused as well."""
         import openai
 
         self._apply_quirks(url, payload)
@@ -403,11 +406,21 @@ class ModelCalls:
         # OpenRouter answers 404 ("no endpoints found that support image input") for pictures to a model without eyes.
         pictured = any(isinstance(m.get("content"), list) for m in payload.get("messages") or [])
         completions = transport.client(url, key, retries).chat.completions
+        # Every round of a reply is read as it comes, a scheduled run's and a helper's too: the service's silence is
+        # then timed between pieces, and a long answer (a file written in one call) is not cut at the read timeout
+        # and asked for again. Only the person's own reply is heard by its turn.
         turn = self._reply_turn() if shown else None
-        streaming = (turn is not None and ("stream", url, model) not in self._api_quirks
-                     and self._reasons(url, model, payload, off_honoured))
+        streaming = shown and _call_purpose.get() == "reply" and ("stream", url, model) not in self._api_quirks
+        # A reply whose reasoning is shown has any unnamed refusal read as the stream's; every other stream is taken
+        # to be refused where the service says so, and is otherwise tried whole once (`unnamed`).
+        guessed = turn is not None and self._reasons(url, model, payload, off_honoured)
         # The stream was refused, and nothing else of the request was changed since.
         whole_only = False
+        # A streamed request's 400 that named nothing, while the same request is tried whole: the stream may be what
+        # was refused in words of the service's own (before every reply was read as it comes, such a call was sent
+        # whole and answered). The request's own fault when that is refused too, and raised as it first came. A
+        # refusal that speaks of tools is the round's to read (`_tool_round`), and is not tried whole.
+        unnamed: openai.APIStatusError | None = None
         for tries_left in range(3, -1, -1):
             # Again on each try: a resend without a refused switch may now run with thinking on.
             dialects.prepare(payload, url, off_honoured)
@@ -416,7 +429,7 @@ class ModelCalls:
             try:
                 if streaming:
                     body = await llmstream.completion(completions, transport.args({**payload, **llmstream.ASK}),
-                                                      timeout, turn.hear)
+                                                      timeout, turn.hear if turn is not None else (lambda *_: None))
                 else:
                     body = (await completions.create(**transport.args(payload), timeout=timeout)).to_dict()
                 break
@@ -430,9 +443,15 @@ class ModelCalls:
                 if field:
                     # The service named the field it refuses: known from now on, to a call made beside this one too.
                     self._remember_refusal(url, model, field)
-                elif streaming and tries_left and not model_problem(e.status_code, e.response.text):
+                elif (streaming and tries_left and not model_problem(e.status_code, e.response.text)
+                      and (guessed or _STREAM_WORDS.search(e.response.text))):
                     # No field named and nothing known of the failure: the stream may be what is refused.
                     streaming, whole_only = False, True
+                    continue
+                elif (streaming and tries_left and e.status_code in (400, 422)
+                      and not model_problem(e.status_code, e.response.text)
+                      and not _TOOL_WORDS.search(e.response.text[:300])):
+                    streaming, whole_only, unnamed = False, True, e
                     continue
                 elif asking and "thinking" in payload and model_problem(e.status_code, e.response.text) != "context":
                     # An endpoint being asked may refuse it in words of its own: a guess, kept once the resend is
@@ -440,10 +459,13 @@ class ModelCalls:
                     payload.pop("thinking")
                     field = "thinking"
                     refused.append(field)
+                if not field and unnamed is not None:
+                    # Refused whole as well, with no field named: not the stream's refusal, and nothing is learned.
+                    raise unnamed from None
                 if not field or not tries_left:
                     raise
                 # The refusal was of the field, so the stream is asked again on the next call.
-                whole_only = False
+                whole_only, unnamed = False, None
         body = dialects.normalise(body, url, model)
         self._count_usage(model, body)
         if whole_only:

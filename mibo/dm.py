@@ -628,6 +628,10 @@ class DirectMessages:
                 reply = final.text
                 texts = self._say(reply)
             if texts:
+                if (answered and not run_of() and not lookups.unsaid and not lookups.cut_short
+                        and lookups.outputs and not lookups.presenting):
+                    from .shell import tool as shell_tool
+                    await shell_tool.show_output(self, lookups, reply)
                 self._show_work(texts[-1], lookups)
 
             asked = "\n".join(said)

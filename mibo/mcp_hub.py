@@ -306,12 +306,26 @@ class Hub:
         tries, ran = 0, False
         while True:
             runner.wake.clear()
-            spec = await self._startable(runner)
+            try:
+                spec = await self._startable(runner)
+                if spec is not None:
+                    code, detail, up = await self._session(runner, spec)
+            except Exception as e:
+                # What neither catches itself, a credential store that refuses a read among it: left to end this
+                # task, the server would say "starting" for good and no press of the person's would reach it.
+                self._set(runner, "failed", *describe(e))
+                # A sign-in the person started ends here too: kept, their next Retry would open the browser with it.
+                if runner.attempt is not None:
+                    self._finish(runner, runner.error)
+                logger.warning("[Tools] %s could not be started (%s); it waits for the person", runner.name,
+                               runner.error)
+                await runner.wake.wait()
+                tries, ran = 0, False
+                continue
             if spec is None:
                 await runner.wake.wait()
                 tries, ran = 0, False
                 continue
-            code, detail, up = await self._session(runner, spec)
             if runner.stopped:
                 return
             tries = 1 if up is not None and up >= HEALTHY_S else tries + 1

@@ -14,6 +14,7 @@ import base64
 import json
 import logging
 import os
+import time
 from pathlib import Path
 
 from . import preview_deck, preview_doc
@@ -30,6 +31,13 @@ WIDTH = 1200
 DRAW_S = 45
 QUALITY = 70
 KINDS = {".pptx": "deck", ".docx": "pages"}
+# The drawings begun and not yet ended, the ones past their time and still closing their browser among them.
+_drawing: set[asyncio.Task] = set()
+# How long a drawing cut off at its time may go on closing and still keep the render profile to itself; one that
+# has not ended by then (a driver that never answers) no longer stands in the way of the next [own choice].
+CLOSING_S = 60
+# When each drawing was cut off (time.monotonic), until it ends.
+_cut: dict[asyncio.Task, float] = {}
 
 _PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline';
@@ -114,6 +122,15 @@ async def _draw(home: Path, kind: str, html: str) -> list[str]:
         await browser.stop()
 
 
+def _drawn(task: asyncio.Task) -> None:
+    """A drawing has ended, in time or cancelled after it: off the list, and what it raised is taken so the loop
+    does not report it as never retrieved."""
+    _drawing.discard(task)
+    _cut.pop(task, None)
+    if not task.cancelled():
+        task.exception()
+
+
 async def pictures(home, path: str) -> list[str]:
     """Pictures of the deck's slides or the document's pages at `path` as base64 JPEG, a dozen slides or six pages
     each; [] for any other file and when they cannot be drawn."""
@@ -122,7 +139,43 @@ async def pictures(home, path: str) -> list[str]:
         if not found or not (found[1].get("slides") or found[1].get("blocks")):
             return []
         html = await asyncio.to_thread(page, *found)
-        return await asyncio.wait_for(_draw(Path(home), found[0], html), DRAW_S)
+        # A drawing that ran out of time is left to close its browser behind the reply; until it has, the render
+        # profile is its own, and a file made meanwhile goes without pictures. A task of another loop is none of
+        # this one's (a loop that ended took its tasks with it). Nothing is awaited between this look and the
+        # start below, so two files made at once cannot both find the profile free.
+        loop = asyncio.get_running_loop()
+        _drawing.difference_update([task for task in _drawing if task.done() or task.get_loop() is not loop])
+        for task in [task for task in _drawing if time.monotonic() - _cut.get(task, float("inf")) > CLOSING_S]:
+            # Cut off that long ago and never ended: given up on, said once, so it does not cost every later
+            # file its pictures until the app starts again.
+            _drawing.discard(task)
+            logger.warning("a drawing cut off %s seconds ago has not ended: no longer waited for", CLOSING_S)
+        for task in [task for task in _cut if task not in _drawing]:
+            del _cut[task]
+        if _drawing:
+            logger.warning("pictures of %s not drawn: an earlier drawing is still closing", os.path.basename(path))
+            return []
+        task = asyncio.ensure_future(_draw(Path(home), found[0], html))
+        _drawing.add(task)
+        task.add_done_callback(_drawn)
+        try:
+            done, _ = await asyncio.wait({task}, timeout=DRAW_S)
+        except asyncio.CancelledError:
+            _cut[task] = time.monotonic()
+            task.cancel()
+            raise
+        if not done:
+            # Not awaited: wait_for would wait out the browser's whole closing, and a driver that never starts
+            # for good, so the deadline was no bound on the write.
+            _cut[task] = time.monotonic()
+            task.cancel()
+            logger.warning("pictures of %s not drawn: not done in %s seconds", os.path.basename(path), DRAW_S)
+            return []
+        if task.cancelled():
+            # Ended from inside the browser's own start or stop: no picture, and not this write's cancelling.
+            logger.warning("pictures of %s not drawn: the drawing was cut off", os.path.basename(path))
+            return []
+        return task.result()
     except Exception as error:  # a file, a browser or a driver of any make: the file stands without its pictures
         logger.warning("pictures of %s not drawn: %s", os.path.basename(path), error)
         return []

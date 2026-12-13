@@ -1244,17 +1244,25 @@ class Shell:
         return verdict.action not in ("refuse", "invalid", "bin") and not os.path.exists(place)
 
     async def file(self, op: str, args: dict, conversation: str, folder: str, turn: str,
-                   said_no: bool = False, from_outside: bool = False, skill_first: bool = False) -> dict:
+                   said_no: bool = False, from_outside: bool = False, skill_first: bool = False,
+                   look_at: bool = True) -> dict:
         """One file tool: made ready and checked (filejob.prepare), judged by its paths (files.acts: the same folder
         question, question and refusal as a command doing it), then done in Python (filejob.perform). With
         `skill_first`, a write that would make a new file is not done and nothing is asked: the character hands the
-        model the skill it is made with instead (skills/tool.py MADE_WITH), unless it is refused (`_made_new`)."""
+        model the skill it is made with instead (skills/tool.py MADE_WITH), unless it is refused (`_made_new`). With
+        `look_at` false nobody can look at pictures of what was made (shell/tool.py `_can_look`), so none are drawn.
+        "took": the seconds each stage ended at, for the developers' log (shell/tool.py)."""
         not_now = self.ready(conversation)
         if not_now:
             return not_now
         if said_no:
             self.said_no.setdefault(turn, set()).add(ELSEWHERE)
+        began, took = time.monotonic(), {}
+
+        def mark(stage: str) -> None:
+            took[stage] = round(time.monotonic() - began, 1)
         async with self.busy:
+            mark("queued")
             base, ask_first = self.cwd_for(folder, conversation)
             if ask_first or (not base and folder and os.path.isdir(folder)):
                 # A folder not granted, often the parent of a granted one when the model split a path: the paths
@@ -1281,8 +1289,9 @@ class Shell:
             command = files.call(job)
             outcome, context = await self.judged(command, conversation, folder, card=job.get("card"), job=job,
                                                  turn=turn, from_outside=from_outside)
+            mark("judged")
             if outcome:
-                return outcome
+                return {**outcome, "took": took}
             kept = self.checkpoints.turn(turn, conversation)
             moves = [(m["from"], m["to"]) for m in job["moves"]] if job["op"] == "move" and not job["copy"] else []
             await asyncio.to_thread(kept.before, [job["path"]] if job["op"] == "write" else
@@ -1318,13 +1327,15 @@ class Shell:
             self.log(command, context["cwd"], context["read"], context["verdict"], "ran",
                      {"code": 0, "out": out, "seconds": 0, "timed_out": False, "stopped": False},
                      said=said, how=context["how"], review=context.get("review"))
-            if job["op"] in ("write", "edit") and os.path.splitext(job["path"])[1].lower() in look.KINDS:
+            mark("done")
+            if look_at and job["op"] in ("write", "edit") and os.path.splitext(job["path"])[1].lower() in look.KINDS:
                 # A deck or a document made or changed comes back with pictures of it, as the panel draws it, for the
                 # model to check before it gives it to them (look.py).
                 job["pictures"] = await look.pictures(self.home, job["path"])
                 out += (" Pictures of it as the app shows it follow: look at each before you give it to them, and fix "
                         "what is off." if job["pictures"] else " It could not be drawn to look at.")
-            return {"status": "done", "out": out, "said": said, **_view(job),
+                mark("drawn")
+            return {"status": "done", "out": out, "said": said, "took": took, **_view(job),
                     "asked": context["how"] in PRESSED, "how": context["how"], "cwd": context["cwd"], "changes": changes,
                     "came_in": await asyncio.to_thread(_came_in, context["read"]),
                     **({"pictures": job["pictures"]} if job.get("pictures") else {}),
@@ -1540,7 +1551,7 @@ def mount(app, workspace, body) -> None:
             return _error("generic")
         return await shell().file(op, args, conversation, str(payload.get("folder") or ""), turn,
                                   payload.get("said_no") is True, payload.get("from_outside") is True,
-                                  payload.get("skill_first") is True)
+                                  payload.get("skill_first") is True, payload.get("look") is not False)
 
     @app.post("/api/shell/present")
     async def shell_present(request: Request):

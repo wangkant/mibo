@@ -246,12 +246,33 @@
 }
 /* Beside the dots: what it is looking up for the reply. */
 .line.typing .doing {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
   margin-left: var(--pa-s3);
   overflow: hidden;
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+/* A long step is cut short before how long it has run is: the time stays whole, and what the step printed last
+   takes the room left over. */
+.line.typing .doing .act-live-head,
+.line.typing .doing .act-live-what {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.line.typing .doing .act-live-head {
+  flex: 0 1 auto;
+}
+.line.typing .doing .act-live-what {
+  flex: 1 1 0;
+}
+.line.typing .doing .act-live-time {
+  flex: none;
 }
 
 /* The character's words, drawn from their Markdown (chattext.js sayNode). */

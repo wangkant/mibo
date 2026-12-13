@@ -45,11 +45,9 @@ _FOLDER = {"type": "string", "description": "start of relative paths: a full pat
 TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
-        "Run one Windows PowerShell 5.1 command for what they asked: disk space, facts about this "
-        "computer, renaming files by a rule, zipping, anything the file tools do not cover. It runs in a granted "
-        "folder or by default in this chat's scratch: no question, no network; make things there unless they name "
-        "a folder. Deletes go to the Recycle Bin, and Undo under your reply takes back this message's "
-        "changes."),
+        "Run Windows PowerShell 5.1 only for work other tools cannot do, like disk space, zipping or computing over data. "
+        "Use file tools for ordinary file work. No command is needed to locate scratch or known folders. "
+        "Scratch is offline. Deletes go to the Recycle Bin. Undo takes back this message's changes."),
     "parameters": {"type": "object", "properties": {
         "command": {"type": "string", "description": "the PowerShell command, relative paths from `folder`"},
         "folder": _FOLDER,
@@ -59,7 +57,7 @@ TOOL = {"type": "function", "function": {
 
 def _tool(name: str, description: str, properties: dict, required: list[str]) -> dict:
     return {"type": "function", "function": {"name": name, "description": description, "parameters": {
-        "type": "object", "properties": {**properties, "folder": _FOLDER}, "required": required}}}
+        "type": "object", "properties": {"folder": _FOLDER, **properties}, "required": required}}}
 
 
 _PATH = {"type": "string", "description": "a file name or path, relative to `folder`, or a full path"}
@@ -83,9 +81,9 @@ FILE_TOOLS = [
     # The Markdown a .docx, .xlsx or .pptx is made from is its skill's (skills/builtin), as Anthropic's docx, pptx and
     # xlsx skills hold theirs (github.com/anthropics/skills); a new one is first handed its skill (skills/tool.py
     # MADE_WITH).
-    _tool("write_file", "Write a whole file: text (UTF-8), or a .docx, .xlsx or .pptx made from Markdown in its "
-                        "skill's format. A document, sheet or slides they ask for is made so, in scratch unless they "
-                        "name a folder, never typed into Word, Excel or PowerPoint.",
+    _tool("write_file", "Create a file: by name alone it stays in this chat (scratch), elsewhere only where they "
+                        "asked. UTF-8 text, or .docx, .xlsx or .pptx from its skill's Markdown. Give finished "
+                        "files with present_files.",
           {"path": _PATH, "content": {"type": "string", "description": "the whole text"}}, ["path", "content"]),
     _tool("edit_file", "Change part of a text file, .docx, .xlsx or .pptx by exact replacement: old_string must be "
                        "in the file exactly once (from read_file, no line numbers), or set replace_all; in a "
@@ -120,7 +118,7 @@ PLAN_TOOL = {"type": "function", "function": {
             "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]}},
             "required": ["step", "status"]}}},
         "required": ["steps"]}}}
-TOOLS = [TOOL, *FILE_TOOLS, PRESENT_TOOL, PLAN_TOOL]
+TOOLS = [*FILE_TOOLS, PRESENT_TOOL, TOOL, PLAN_TOOL]
 # File tool name -> the panel's op; open (surface.py) calls the panel's "open" by that name.
 OPS = {"read_file": "read", "list_files": "list", "search_files": "search", "write_file": "write",
        "edit_file": "edit", "move_files": "move", "delete_files": "delete"}
@@ -417,6 +415,7 @@ async def use(agent, args: dict, lookups) -> str:
     from .. import today
     from ..browsed import _ask
     from .words import visible
+    args = _canon(args)
     command = str(args.get("command") or "").strip()
     folder = str(args.get("folder") or "").strip()
     if not command:
@@ -509,14 +508,35 @@ async def present(agent, args: dict, lookups) -> str:
     paths = [p.strip() for p in given if isinstance(p, str) and p.strip()] if isinstance(given, list) else []
     if not paths:
         return "present_files: Not done: name the files in `paths`."
+    args = _canon(args)
+    folder = str(args.get("folder") or "").strip()
     home = today.runtime_of(agent).parent
+    from . import scratch
+    here = scratch.folder(home, lookups.conversation)
+
+    def placed(p: str) -> str:
+        """A name with no folder is this turn's output of that name, else the file of that name in this chat's own
+        folder; never one from whichever source folder was read last."""
+        if folder or os.path.isabs(p):
+            return p
+        mine = os.path.join(here, p)
+        made = lookups.outputs.get(os.path.normcase(p)) or ""
+        return made if os.path.isfile(made) else (mine if os.path.isfile(mine) else p)
+
+    def kept(p: str) -> str:
+        """Where a file asked for on the Desktop was kept instead, while it is still there (not moved on since)."""
+        place = lookups.redirects.get(_target(folder, p)) or ""
+        return place if os.path.isfile(place) else ""
+    paths = [kept(p) or placed(p) for p in paths]
     outcome = await _away(lookups, asyncio.to_thread(
         _ask, home, "POST", "/api/shell/present", 60,
-        json={"paths": paths, "folder": str(args.get("folder") or "").strip(), "conversation": lookups.conversation,
+        json={"paths": paths, "folder": folder, "conversation": lookups.conversation,
               "turn": _turn(lookups)})) or {}
     shown, refused = outcome.get("shown") or [], outcome.get("refused") or []
     logger.info("[Agent] present_files -> %d shown, %d not", len(shown), len(refused))
     if shown:
+        # Only a card that was drawn stands in for the automatic one (show_output).
+        _root(lookups).presenting = True
         step = next((s for s in lookups.trace if s.get("tool") == "presented"), None)
         if step is None:
             lookups.trace.append({"tool": "presented", "what": _turn(lookups), "told": ", ".join(shown)})
@@ -529,6 +549,44 @@ async def present(agent, args: dict, lookups) -> str:
     names = [f"{name} (kept at {kept[name]})" if name in kept else name for name in shown]
     told = [f"shown under your reply: {', '.join(names)}"] if shown else ["nothing was shown"]
     return "present_files: " + "; ".join(told + [f"not shown: {line}" for line in refused]) + "."
+
+
+# How long the reply waits for the card the app adds itself (show_output) [own choice]: the reply is written by then.
+SHOW_OUTPUT_S = 15
+_TEXT_OUTPUTS = (".txt", ".md", ".csv", ".tsv", ".html")
+
+
+def _to_show(outputs: list[str], reply: str) -> list[str]:
+    """Which of the turn's chat outputs the reply plainly gives: the one document it made; of several, those the
+    reply names (a name inside a longer one it also names is the longer one's); a lone text file it names. Scripts,
+    notes beside a document and unnamed drafts stay working files."""
+    said = reply.casefold()
+    names = {path: os.path.basename(path).casefold() for path in outputs}
+    told = [path for path in outputs if names[path] in said]
+    told = [path for path in told
+            if not any(names[path] != names[other] and names[path] in names[other] for other in told)]
+    documents = [path for path in outputs if os.path.splitext(path)[1].lower() in skill_tool.MADE_WITH]
+    if len(documents) == 1:
+        return documents
+    if documents:
+        return [path for path in documents if path in told]
+    if len(outputs) == 1 and os.path.splitext(outputs[0])[1].lower() in _TEXT_OUTPUTS:
+        return told
+    return []
+
+
+async def show_output(agent, lookups, reply: str) -> None:
+    """Fill in a missing card only for an unambiguous output. Never sweep the working directory, or
+    promote scripts, earlier versions, or helper files into the library."""
+    if ("present_files" not in lookups.schemas or "present_files" in lookups.off
+            or "present_files" in agent._tools_off() or getattr(lookups, "shell_held", "")):
+        return
+    paths = _to_show([p for p in dict.fromkeys(lookups.outputs.values()) if os.path.isfile(p)], reply)
+    if paths:
+        try:
+            await asyncio.wait_for(present(agent, {"paths": paths}, lookups), SHOW_OUTPUT_S)
+        except Exception:
+            logger.warning("Could not attach the chat output", exc_info=True)
 
 
 def _call_line(name: str, args: dict) -> str:
@@ -552,6 +610,29 @@ def _named(op: str, args: dict) -> list[str]:
 # The share of what the system prompt and tools leave that the pictures of one file may take, at context.py's size
 # of a picture [own choice]; the vision model reads out as many as a message carries pictures.
 PICTURES_SHARE = 0.25
+# How long the vision model has to read out a file's pictures, all at once [own choice]: one slow picture no longer
+# holds the write that made the file.
+LOOK_READ_S = 40
+# A file step slower than this is logged as a warning with where its time went [own choice].
+SLOW_S = 30
+
+
+def _sees(agent) -> bool:
+    """The reply model is shown pictures itself: it was measured to take them and no vision model reads for it."""
+    from .. import abilities
+    url, _ = agent._endpoint_for(agent.llm_dm_model)
+    return agent._shows_pictures() and (abilities.record(abilities.runtime_of(agent), url, agent.llm_dm_model)
+                                        or {}).get("pictures") == "yes"
+
+
+def _can_look(agent) -> bool:
+    """Somebody can look at pictures of a file: the reply model, or the vision model for it. With neither, none are
+    drawn (Shell.file `look_at`)."""
+    try:
+        return agent._vision_configured() or _sees(agent)
+    except AttributeError:
+        # Not a whole character (a measuring script's stand-in): drawn as before.
+        return True
 
 
 async def _shown(agent, pictures: list[str], lookups) -> str:
@@ -559,7 +640,7 @@ async def _shown(agent, pictures: list[str], lookups) -> str:
     see them: the reply model when it was measured to take pictures (after the round's results, as a window's
     picture goes), as many as its window has room for, taken evenly; else read out by the vision model when one is
     set; what the result says of it."""
-    from .. import abilities, context
+    from .. import context
     from ..chatmedia import ATTACH_MAX
     url, _ = agent._endpoint_for(agent.llm_dm_model)
 
@@ -567,8 +648,7 @@ async def _shown(agent, pictures: list[str], lookups) -> str:
         most = min(most, len(pictures))
         return [pictures[len(pictures) * n // most] for n in range(most)]
 
-    if agent._shows_pictures() and (abilities.record(abilities.runtime_of(agent), url, agent.llm_dm_model)
-                                    or {}).get("pictures") == "yes":
+    if _sees(agent):
         room = agent._budget(url, agent.llm_dm_model).available * PICTURES_SHARE
         sent = evenly(max(1, int(room // context.PICTURE_TOKENS)))
         lookups.pictures += [f"data:image/jpeg;base64,{picture}" for picture in sent]
@@ -576,14 +656,185 @@ async def _shown(agent, pictures: list[str], lookups) -> str:
             return " You are shown it after these results."
         return (f" You are shown {len(sent)} of them after these results"
                 + (", taken evenly: your window holds no more." if len(sent) < len(pictures) else "."))
-    read = [await agent._describe_image("base64://" + picture) for picture in evenly(ATTACH_MAX)]
+    tasks = [asyncio.ensure_future(agent._describe_image("base64://" + picture)) for picture in evenly(ATTACH_MAX)]
+    try:
+        await asyncio.wait(tasks, timeout=LOOK_READ_S)
+    finally:
+        # Late ones, and all of them when the turn is stopped meanwhile, are not left reading.
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+    read = [task.result() or "" if task.done() and not task.cancelled() and task.exception() is None else ""
+            for task in tasks]
     if any(read):
         if len(pictures) == 1:
             return f" You cannot see it yourself; the vision model read it out:\n{read[0]}"
-        return (f" You cannot see them yourself; the vision model read out {len(read)} of them, taken evenly:\n"
+        return (f" You cannot see them yourself; the vision model read out {sum(map(bool, read))} of them, taken "
+                "evenly:\n"
                 + "\n".join(f"[picture {n}: {words}]" for n, words in enumerate(read, 1) if words))
     return (" You cannot be shown it: their model is not measured to take pictures and no vision model is set. "
             "Say so; do not guess what it shows.")
+
+
+def _desktop() -> str:
+    from . import grants
+    return grants.known_folder(dict(grants.KNOWN)["desktop"])
+
+
+def _canon(args: dict) -> dict:
+    """A call whose `folder` names one of the person's own folders some other way than by its key, by that key: in
+    an interface language (its `folders.<key>` name), or by the place under their profile where Windows keeps it no more
+    (a Desktop moved into OneDrive). A folder that is there under the name given is left as it is."""
+    from . import grants, words
+    folder = str(args.get("folder") or "").strip().strip('"')
+    if not folder or folder.casefold() in dict(grants.KNOWN):
+        return args
+    place = os.path.expandvars(os.path.expanduser(folder))
+    if os.path.isdir(place):
+        return args
+    profile = os.path.expanduser("~")
+    for key, _ in grants.KNOWN:
+        labels = {_squashed(value) for value in words.in_each(f"folders.{key}").values() if value}
+        if _squashed(folder) in labels or os.path.normcase(os.path.normpath(place)) == os.path.normcase(
+                os.path.join(profile, key)):
+            return {**args, "folder": key}
+    return args
+
+
+def _in_chat(op: str, args: dict, lookups, home) -> dict:
+    """A change that names no folder and only files by their bare names, each one in this chat's own folder: made
+    there, as write_file made them there (`_output`). Anything else is left to say its place in full."""
+    from . import scratch
+    here = scratch.folder(home, lookups.conversation)
+    moves = [m for m in args.get("moves") or [] if isinstance(m, dict)]
+    sources = [str(m.get("from") or "") for m in moves] if op == "move" else _named(op, args)
+    bare = [*sources, *(str(m.get("to") or "") for m in moves)]
+    if sources and all(name and os.path.basename(name) == name for name in bare) and all(
+            os.path.isfile(os.path.join(here, name)) for name in sources):
+        return {**args, "folder": "scratch"}
+    return args
+
+
+def _norm(path: str) -> str:
+    """A path as two of them are compared: macOS keeps a name's case and finds it by any, as Windows does."""
+    path = os.path.normcase(os.path.normpath(path))
+    return path.lower() if sys.platform == "darwin" else path
+
+
+def _target(folder: str, path: str) -> str:
+    """A stable key for a proposed destination, including an alias for a redirected Windows Desktop."""
+    if folder.casefold() == "desktop":
+        folder = _desktop() or "desktop"
+    folder = os.path.expandvars(os.path.expanduser(folder))
+    path = os.path.expandvars(os.path.expanduser(path.strip().strip('"')))
+    return _norm(os.path.join(folder, path))
+
+
+def _on_desktop(target: str, inside: bool = False) -> bool:
+    """A `_target` is the Desktop itself or a file directly on it; with `inside`, anywhere in it. A folder of theirs on
+    the Desktop is a working folder like any other, so what is made in one is never moved."""
+    desktop = _target("desktop", "")
+    if target == desktop or os.path.dirname(target) == desktop:
+        return True
+    return inside and target.startswith(desktop + os.sep)
+
+
+def _new_on_desktop(target: str) -> bool:
+    """A `_target` would put something new on the Desktop: a file straight on it, or one in a folder on it that is
+    not there yet. What is there already, and anything in a folder of theirs there, is theirs to change."""
+    desktop = _target("desktop", "")
+    if not target.startswith(desktop + os.sep):
+        return False
+    return not os.path.exists(os.path.join(desktop, target[len(desktop) + 1:].split(os.sep)[0]))
+
+
+# Forms of "Desktop" the interface's own folder names (`folders.desktop`) do not contain: the inflected Russian.
+_DESKTOP_FORMS = ("рабочем столе", "рабочего стола", "рабочему столу", "рабочим столом")
+# How many of the person's earlier messages may name the Desktop for a follow-up ("the third quarter's") [own choice].
+_DESKTOP_BACK = 2
+
+
+def _squashed(text: str) -> str:
+    """Text as it is matched for a folder's name: no case, accents or spaces ("바탕화면" is "바탕 화면")."""
+    import unicodedata
+    text = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in text if not c.isspace() and not unicodedata.combining(c)).casefold()
+
+
+def _root(lookups):
+    while lookups.parent is not None:
+        lookups = lookups.parent
+    return lookups
+
+
+def _desktop_named(lookups) -> tuple[int, bool]:
+    """How often the person's message of this turn names the Desktop, and whether one of the few before it did. Only
+    their own words count: nothing a tool returned and nothing the model writes can name a destination."""
+    from ..loop import _own_words
+    from . import words
+    owner = _root(lookups)
+    labels = {_squashed(value) for value in [*words.in_each("folders.desktop").values(), *_DESKTOP_FORMS] if value}
+
+    def count(text) -> int:
+        text = _squashed(_own_words(text if isinstance(text, str) else " ".join(
+            part.get("text") or "" for part in text or [] if isinstance(part, dict))))
+        return max(text.count(label) for label in labels)
+    earlier = [row.get("content") for row in owner.history or [] if row.get("role") == "user"][:-1]
+    return count(owner.said), any(count(text) for text in earlier[-_DESKTOP_BACK:])
+
+
+def _desktop_asked(lookups) -> bool:
+    """The person's words put what is made on the Desktop: they name it, now or a moment ago. Named once in a turn
+    that read from it, the one mention is the source's ("a deck from the sheet on my desktop"), and what is made
+    stays in the chat."""
+    now, before = _desktop_named(lookups)
+    if now == 1 and not before and _root(lookups).desktop_read:
+        return False
+    return bool(now) or before
+
+
+def _output(args: dict, lookups) -> tuple[dict, bool]:
+    """A bare filename starts in chat. A new file on the Desktop needs the person's own words to name the Desktop;
+    one that is there already is theirs to change. This selects a working path only. The app still judges the
+    actual write, including replacements."""
+    path = os.path.expandvars(os.path.expanduser(str(args.get("path") or "").strip().strip('"')))
+    folder = str(args.get("folder") or "").strip()
+    if not path or path in (".", ".."):
+        return args, False
+    if not folder and os.path.basename(path) == path:
+        return {**args, "folder": "scratch"}, False
+    target = _target(folder, path)
+    if not _new_on_desktop(target) or _desktop_asked(lookups):
+        return args, False
+    return {**args, "folder": "scratch", "path": os.path.basename(target)}, True
+
+
+def _unasked(op: str, name: str, args: dict, lookups, home) -> str:
+    """Why a call that reaches for the Desktop is not made, when the person did not point there: a chat file moved
+    onto it, or the whole Desktop listed or searched for a document's material. "" otherwise."""
+    folder = str(args.get("folder") or "").strip()
+    if op == "move":
+        from . import scratch
+        here = str(scratch.folder(home, lookups.conversation))
+        mine = _norm(here) + os.sep
+        if folder.casefold() == "scratch":
+            folder = here
+        for move in args.get("moves") or []:
+            if not isinstance(move, dict):
+                continue
+            source, to = _target(folder, str(move.get("from") or "")), _target(folder, str(move.get("to") or ""))
+            # Into a folder of theirs on the Desktop is into that folder; onto a file there is that file's change.
+            onto = _on_desktop(to) and not os.path.isfile(to) and (to == _target("desktop", "") or not os.path.isdir(to))
+            if source.startswith(mine) and (onto or _new_on_desktop(to)) and not _desktop_asked(lookups):
+                return (f"{name}: Not done: they did not ask for the Desktop. The file stays in this chat: give it "
+                        "with present_files.")
+    elif (op in ("list", "search") and lookups.loaded_skills.intersection(skill_tool.MADE_WITH.values())
+          and _target(folder, str(args.get("path") or "")) == _target("desktop", "")
+          and not any(_desktop_named(lookups))):
+        return (f"{name}: Desktop was not requested. Read a named source directly with read_file, or use "
+                "the supplied material and write_file in scratch. No folder setup is needed.")
+    return ""
 
 
 async def use_file(agent, name: str, args: dict, lookups) -> str:
@@ -594,6 +845,17 @@ async def use_file(agent, name: str, args: dict, lookups) -> str:
     if getattr(lookups, "shell_held", "") and op not in ("read", "list", "search"):
         return f"(no more changes this turn: {lookups.shell_held}. Tell them how it stands.)"
     home = today.runtime_of(agent).parent
+    redirected = False
+    args = _canon(args)
+    if op in ("edit", "move", "delete") and not str(args.get("folder") or "").strip():
+        args = _in_chat(op, args, lookups, home)
+    original = args
+    if op == "write":
+        args, redirected = _output(args, lookups)
+    else:
+        unasked = _unasked(op, name, args, lookups, home)
+        if unasked:
+            return unasked
     page = i18n.step_lang(home)
     from .words import file_doing
     lookups.doing("shell", file_doing(op, args, page) if page else "")
@@ -610,11 +872,13 @@ async def use_file(agent, name: str, args: dict, lookups) -> str:
         # A script written from material the turn read is remembered, so running it later is asked (crossing.py).
         lookups.crossing.wrote(path, str(args.get("content") or ""), lookups.said)
         skill = skill_tool.first_for(agent, path, lookups)
+    began = time.monotonic()
     outcome = await _away(lookups, asyncio.to_thread(
         _ask, home, "POST", "/api/shell/file", 3 * WAIT_S + 120,
         json={"op": op, "args": args, "folder": folder, "conversation": lookups.conversation,
               "turn": _turn(lookups), "said_no": bool(getattr(lookups, "desk_said_no", None)),
-              "from_outside": op == "open" and lookups.crossing.runs_written(path), "skill_first": skill is not None}))
+              "from_outside": op == "open" and lookups.crossing.runs_written(path), "skill_first": skill is not None,
+              "look": op not in ("write", "edit") or _can_look(agent)}))
     if (outcome or {}).get("status") == "skill_first":
         # A new deck, document or workbook whose skill the model has not loaded: the skill instead (skills/tool.py
         # MADE_WITH); a later call of the same round waits for the model to read it.
@@ -628,7 +892,10 @@ async def use_file(agent, name: str, args: dict, lookups) -> str:
     def said_in(code: str) -> str:
         return ((outcome or {}).get("said") or {}).get(code) or file_doing(op, args, code, done=True)
     said, what = said_in("en"), said_in(page) if page else ""
-    logger.info("[Agent] %s -> %s", name, status)
+    # Where a slow step's time went (waiting its turn, the question, the change, the drawing), never what it held.
+    spent = time.monotonic() - began
+    logger.log(logging.WARNING if spent > SLOW_S else logging.INFO, "[Agent] %s -> %s in %.1fs (%s, how=%s)", name,
+               status, spent, (outcome or {}).get("took") or {}, (outcome or {}).get("how") or "")
     _hold(lookups, status, outcome)
     call = _call_line(name, args)
     if status != "done":
@@ -641,9 +908,24 @@ async def use_file(agent, name: str, args: dict, lookups) -> str:
     out = outcome.get("out") or ""
     if outcome.get("pictures"):
         out += await _shown(agent, outcome["pictures"], lookups)
-    if op == "write":
-        # Where the app wrote it: under the folder as the app resolved it ("documents" is a name, not a place).
-        lookups.files.append(os.path.normpath(os.path.join(outcome.get("cwd") or folder, path)))
+    # Where the app worked: under the folder as the app resolved it ("documents" is a name, not a place).
+    place = os.path.normpath(os.path.join(outcome.get("cwd") or folder, path)) if path else ""
+    if op == "read" and place and place not in lookups.files and _on_desktop(_norm(place), inside=True):
+        # What the turn took from the Desktop, not a look at it or at what the turn put there: a single mention of
+        # it is then the source's (_desktop_asked).
+        _root(lookups).desktop_read = True
+    if op in ("write", "edit") and place:
+        if op == "write":
+            lookups.files.append(place)
+        from . import scratch
+        mine = _norm(str(scratch.folder(home, lookups.conversation)))
+        if _norm(place).startswith(mine + os.sep):
+            # A file made or changed in this chat's own folder is the chat's output, by its name and by its path there.
+            lookups.outputs[os.path.normcase(os.path.relpath(place, mine))] = place
+            lookups.outputs[os.path.normcase(os.path.basename(place))] = place
+        if redirected:
+            lookups.redirects[_target(str(original.get("folder") or "").strip(), original["path"])] = place
+            out += " Kept in this chat: they did not ask for the Desktop. Give it with present_files."
     _trace(lookups, what, said, call, (_past_bin(outcome.get("past_bin")) + chr(10) + out).lstrip(), "done", "0",
            {key: outcome.get(key) for key in ("file", "text", "diff", "adds", "dels")} | _bin_view(outcome.get("past_bin")))
     return (f"{name} (working folder {outcome.get('cwd', '')}{SCRATCH_SAID if outcome.get('scratch') else ''})"

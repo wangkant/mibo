@@ -1,0 +1,112 @@
+"""Every round of a reply is read as it is written (`stream`), whether or not the model is known to reason: the
+service's silence is then timed between pieces, so a long tool argument is not cut at the read timeout and asked for
+again. A model not known to reason has a refused request read as the stream's refusal when the service says so; a 400
+that names nothing is asked whole once, the stream's refusal when that is answered and the request's own fault, with
+nothing learned, when it is not. A 400 the app knows the cause of is asked once."""
+from __future__ import annotations
+
+import asyncio
+import os
+from pathlib import Path
+
+import openai
+import pytest
+from harness.app import KEY, App, quiet_start
+from harness.model import MODEL, call, fail, say
+from harness.turn import run_turn
+
+from mibo import drafting, llm, usage
+from mibo.endpoints import chat_completions_url
+from mibo.shell.grants import Grants
+
+# Longer than one piece of anything: the harness sends a call's arguments in two halves.
+LONG = "".join(f"Line {n} of the report.\n" for n in range(400))
+
+
+@pytest.fixture
+def backed(model, monkeypatch):
+    """The app with a backup model beside the scripted one, both on the scripted service."""
+    quiet_start(monkeypatch)
+    served = App(Path(os.environ["AGENT_HOME"]), model, LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup").open()
+    yield served
+    served.close()
+
+
+def streams(done) -> list:
+    """Whether each reply request of a turn asked for a stream, in order."""
+    return [body.get("stream") for body in done.asked()]
+
+
+def test_a_long_file_written_in_one_call_by_a_model_not_seen_to_think_comes_as_a_stream(app, turn, tmp_path):
+    folder = tmp_path / "work"
+    folder.mkdir()
+    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(folder)) == ""
+    done = turn("write the report", call("write_file", path="report.md", content=LONG, folder=str(folder)),
+                say("Written."))
+    assert streams(done) == [True, True]
+    assert all(body["stream_options"] == {"include_usage": True} for body in done.asked())
+    assert (folder / "report.md").read_text(encoding="utf-8") == LONG
+    assert done.reply == "Written." and "thinking" not in done.entries[-1]
+
+
+def test_a_400_whose_cause_is_known_is_not_asked_again_whole_by_a_model_not_seen_to_think(backed):
+    run_turn(backed, "hi", say("Hi."))
+    refused = run_turn(backed, "hello", fail(400, {"error": {"message": "Input data may contain inappropriate content."}}),
+                       say("From the backup."))
+    assert [body["model"] for body in refused.asked()] == ["scripted", "backup"]
+    assert streams(refused) == [True, True]
+    # Nothing was learned of the stream from it.
+    assert streams(run_turn(backed, "and now?", say("Back."))) == [True]
+
+
+# A proxy's wording: its "upstream" does not name the stream.
+UNNAMED = {"error": {"message": "bad response status code 400 from upstream"}}
+
+
+def test_a_400_that_names_nothing_is_asked_again_whole_and_remembered_once_that_is_answered(backed):
+    run_turn(backed, "hi", say("Hi."))
+    first = run_turn(backed, "hello", fail(400, UNNAMED), say("Hello."))
+    second = run_turn(backed, "again", say("Hello again."))
+    assert [body["model"] for body in first.asked()] == ["scripted", "scripted"]
+    assert streams(first) == [True, None] and streams(second) == [None]
+    assert (first.reply, second.reply) == ("Hello.", "Hello again.")
+
+
+def test_a_400_that_names_nothing_and_is_refused_whole_too_is_the_requests_own_fault(backed):
+    run_turn(backed, "hi", say("Hi."))
+    refused = run_turn(backed, "hello", fail(400, UNNAMED), fail(400, UNNAMED), say("From the backup."))
+    # Whole once, and no more: then the backup, as for any request refused for itself.
+    assert [body["model"] for body in refused.asked()] == ["scripted", "scripted", "backup"]
+    assert streams(refused) == [True, None, True]
+    # Nothing was learned of the stream from it.
+    assert streams(run_turn(backed, "and now?", say("Back."))) == [True]
+
+
+def test_a_request_refused_whole_too_fails_with_the_words_it_was_first_refused_in(model, tmp_path):
+    caller = drafting._Client({"LLM_BASE_URL": model.url, "LLM_API_KEY": KEY, "LLM_MODEL": MODEL},
+                              tmp_path / "runtime" / usage.PAGE_USAGE_FILE)
+    url = chat_completions_url(model.url)
+    model.script(fail(400, {"error": {"message": "the first refusal"}}),
+                 fail(400, {"error": {"message": "the second refusal"}}))
+    with llm.purpose("reply"), pytest.raises(openai.APIStatusError, match="the first refusal"):
+        asyncio.run(caller._post_chat(url, KEY, {"model": MODEL, "messages": [{"role": "user", "content": "hi"}]},
+                                      timeout=10, shown=True))
+    assert [one["body"].get("stream") for one in model.asked()] == [True, None]
+    assert ("stream", url, MODEL) not in caller._api_quirks
+
+
+def test_a_failure_that_is_no_400_is_not_asked_again_whole(backed):
+    run_turn(backed, "hi", say("Hi."))
+    failed = run_turn(backed, "hello", *[fail(500)] * 3, say("From the backup."))
+    assert None not in streams(failed) and failed.reply == "From the backup."
+    assert streams(run_turn(backed, "and now?", say("Back."))) == [True]
+
+
+def test_a_400_that_names_the_stream_is_asked_again_whole_and_remembered(backed):
+    run_turn(backed, "hi", say("Hi."))
+    first = run_turn(backed, "hello", fail(400, {"error": {"message": "stream is not supported for this model"}}),
+                     say("Hello."))
+    second = run_turn(backed, "again", say("Hello again."))
+    assert [body["model"] for body in first.asked()] == ["scripted", "scripted"]
+    assert streams(first) == [True, None] and streams(second) == [None]
+    assert (first.reply, second.reply) == ("Hello.", "Hello again.")

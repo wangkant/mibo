@@ -23,6 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 from urllib.parse import urlsplit
@@ -63,6 +64,18 @@ _FFMPEG_S = 30
 LIST_ROWS = 300
 SEARCH_ROWS = 250
 WALK_MOST = 50000
+# Seconds a search may take, and seconds a listing may spend on its subfolders' totals: past them the answer says
+# so, and the model narrows the call [own choice: a search the person waits on; a listing is a quick look].
+SEARCH_S = 20
+TOTALS_S = 2.0
+# Windows marks a cloud file kept online only with FILE_ATTRIBUTE_OFFLINE (0x1000) or
+# FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS (0x400000): opening one makes OneDrive download it
+# (learn.microsoft.com, "File Attribute Constants").
+_ONLINE_ONLY = 0x401000
+# Documents whose extracted text is kept between the parts of one long read, and the most characters of one kept
+# [own choice: the few a chat reads at a time; a larger one is extracted again].
+DOCS_KEPT = 4
+DOC_KEPT_CHARS = 4_000_000
 # How a read, a listing and a search say they found nothing (`nothing` reads them back).
 MISSING, EMPTY, NO_HITS = "There is no ", "(empty)", ": 0 files hold it"
 # Files larger than this are not searched, nor read whole for an edit.
@@ -611,6 +624,29 @@ def taken(path: str, offset: int = 1, limit: int = READ_LINES) -> tuple[str, lis
     return out, [shown for shown in map(_shown_bytes, held) if shown], span
 
 
+# The text of the documents read last, by (path, time of last change, size): `_document_text`.
+_DOCS: dict[tuple[str, int, int], list[str]] = {}
+_DOCS_LOCK = threading.Lock()
+
+
+def _document_text(path: str, stat: os.stat_result) -> list[str] | str | None:
+    """`pdf_lines` or `document_lines` of the file at `path`, kept until the file changes: a long document is read
+    in parts ("read again with offset N"), and each part would extract the whole of it again. The lines kept are
+    never changed by a reader, only sliced."""
+    key = (norm(path), stat.st_mtime_ns, stat.st_size)
+    with _DOCS_LOCK:
+        kept = _DOCS.get(key)
+    if kept is not None:
+        return kept
+    lines = pdf_lines(path) if os.path.splitext(path)[1].lower() == ".pdf" else document_lines(path)
+    if isinstance(lines, list) and sum(map(len, lines)) <= DOC_KEPT_CHARS:
+        with _DOCS_LOCK:
+            _DOCS[key] = lines
+            while len(_DOCS) > DOCS_KEPT:
+                del _DOCS[next(iter(_DOCS))]
+    return lines
+
+
 def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes], tuple[int, int, int] | None]:
     """`read`'s text, the bytes of the notebook pictures among the lines it shows, and those lines (`taken`)."""
     if os.path.isdir(path):
@@ -619,7 +655,7 @@ def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes], tuple[i
         return f"{MISSING}file {path}. List the folder with list_files to see what is there.", [], None
     stat = os.stat(path)
     pdf = os.path.splitext(path)[1].lower() == ".pdf"
-    lines = pdf_lines(path) if pdf else document_lines(path)
+    lines = _document_text(path, stat)
     if isinstance(lines, str):
         return lines, [], None
     how, held = "", {}
@@ -628,7 +664,12 @@ def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes], tuple[i
     elif lines is None:
         with open(path, "rb") as f:
             data = f.read(TEXT_MAX + 1)
-        text = decode(data[:TEXT_MAX])
+        # A file past TEXT_MAX is cut at its last whole line, as made.py cuts one: a cut inside a character would
+        # make valid UTF-8 read as the ANSI code page.
+        text = decode(data[:data.rfind(b"\n", 0, TEXT_MAX) + 1 or TEXT_MAX] if len(data) > TEXT_MAX else data)
+        if text and text[1].startswith("utf-16") and len(data) > TEXT_MAX:
+            # UTF-16 is cut at TEXT_MAX as it was: its line end is two bytes, and the cut above falls between them.
+            text = decode(data[:TEXT_MAX])
         if text is None:
             return (f"{os.path.basename(path)} is not text: a {kind_of(path)} of {size(stat.st_size)}, last changed "
                     f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime))}. open with show true opens it "
@@ -666,13 +707,13 @@ def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes], tuple[i
     return head + "\n" + "\n".join(body) + more, [held[i] for i in sorted(held) if start - 1 <= i < end], span
 
 
-def _walk(root: str, places, deep: bool, most: int = WALK_MOST, keys: bool = False):
+def _walk(root: str, places, deep: bool, most: int = WALK_MOST, keys: bool = False, until: float | None = None):
     """(entry, is a link) under `root`: links and junctions are named but never followed, protected places
     skipped, but for a key file's own entry when `keys` (a name, a size and dates, never its contents); (None, False)
-    last when it stopped at `most` entries."""
+    last when it stopped at `most` entries or, given `until`, when that time (time.monotonic) had passed."""
     from .run import _junction
     stack, seen = [root], 0
-    while stack and seen < most:
+    while stack and seen < most and (until is None or time.monotonic() <= until):
         try:
             entries = sorted(os.scandir(stack.pop()), key=lambda e: e.name.lower())
         except OSError:
@@ -691,10 +732,10 @@ def _walk(root: str, places, deep: bool, most: int = WALK_MOST, keys: bool = Fal
         yield None, False
 
 
-def _folder_total(path: str, places, most: int) -> tuple[int, int, bool]:
-    """(files, bytes, whether it stopped at `most` entries) of everything in a folder."""
+def _folder_total(path: str, places, most: int, until: float | None = None) -> tuple[int, int, bool]:
+    """(files, bytes, whether it stopped at `most` entries or at the time `until`) of everything in a folder."""
     files = total = 0
-    for entry, link in _walk(path, places, True, most):
+    for entry, link in _walk(path, places, True, most, until=until):
         if entry is None:
             return files, total, True
         if not link and entry.is_file(follow_symlinks=False):
@@ -703,11 +744,40 @@ def _folder_total(path: str, places, most: int) -> tuple[int, int, bool]:
     return files, total, False
 
 
+def _named(name: str, pattern: str) -> bool:
+    """Whether a file's name matches `pattern`: the whole of it as one wildcard pattern, or any of the patterns it
+    lists with ; or , between them ("*.jpg;*.png"), as a file dialog's filter lists them."""
+    name, pattern = name.lower(), pattern.lower()
+    return fnmatch.fnmatch(name, pattern) or any(
+        fnmatch.fnmatch(name, part.strip()) for part in re.split(r"[;,]", pattern) if part.strip())
+
+
+def _online_only(stat: os.stat_result) -> bool:
+    """Whether a file is a cloud placeholder whose contents are not on this computer (_ONLINE_ONLY)."""
+    return bool(getattr(stat, "st_file_attributes", 0) & _ONLINE_ONLY)
+
+
+def _listed_file(path: str, places, keys: bool) -> str:
+    """A file given where a folder was meant, as its folder's listing shows it: its date, its size and its name,
+    and nothing of what it holds. One a listing leaves out (a protected place) is only said to be a file."""
+    name = os.path.basename(path)
+    if places.blocked(norm(path), False, kept=True) and not (keys and key_name(name.lower())):
+        return f"{path} is a file: read it with read_file."
+    stat = os.stat(path)
+    return (f"{path} is a file, not a folder (read_file reads it). As {os.path.dirname(path)} lists it:\n"
+            f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime))}  {size(stat.st_size):>9}  {name}")
+
+
 def listing(path: str, places, pattern: str = "", recursive: bool = False, sort: str = "name") -> str:
-    """Files and folders under `path` with sizes and dates; a folder's own total when not recursive."""
+    """Files and folders under `path` with sizes and dates; a folder's own total when not recursive. A file at
+    `path` is listed alone (`_listed_file`)."""
+    if os.path.isfile(path):
+        return _listed_file(path, places, not guards.older("shell").key_names())
     if not os.path.isdir(path):
         return f"{MISSING}folder {path}." if not os.path.exists(path) else f"{path} is a file: read it with read_file."
-    rows, cut, budget = [], False, WALK_MOST
+    rows, cut, budget, unsized, partly = [], False, WALK_MOST, 0, 0
+    # The subfolders' totals share one stretch of time; the entries of `path` itself are always all listed.
+    until = time.monotonic() + TOTALS_S
     # The lean set names key files in a listing (design 3.4, L9); the full set leaves them out (shell/older.py).
     keys = not guards.older("shell").key_names()
     for entry, link in _walk(path, places, recursive, keys=keys):
@@ -715,7 +785,7 @@ def listing(path: str, places, pattern: str = "", recursive: bool = False, sort:
             cut = True
             break
         is_dir = entry.is_dir(follow_symlinks=False) and not link
-        if pattern and not fnmatch.fnmatch(entry.name.lower(), pattern.lower()):
+        if pattern and not _named(entry.name, pattern):
             continue
         if pattern and is_dir and recursive:
             continue
@@ -724,29 +794,40 @@ def listing(path: str, places, pattern: str = "", recursive: bool = False, sort:
             rows.append((entry.path, 0, stat.st_mtime, "link"))
         elif is_dir and recursive:
             rows.append((entry.path, 0, stat.st_mtime, "folder"))
+        elif is_dir and time.monotonic() > until:
+            # Reached after the time for totals: named with no size, which is not counted, rather than as empty.
+            unsized += 1
+            rows.append((entry.path, None, stat.st_mtime, "folder, size not counted"))
         elif is_dir:
             # Each folder's total, walked within what is left of one budget for the whole listing.
-            count, total, cut_here = _folder_total(entry.path, places, max(1, budget))
+            count, total, cut_here = _folder_total(entry.path, places, max(1, budget), until)
             budget -= count + 1
+            partly += cut_here
             rows.append((entry.path, total, stat.st_mtime,
                          f"folder, {'at least ' if cut_here else ''}{count} files"))
         else:
             rows.append((entry.path, stat.st_size, stat.st_mtime, ""))
-    key = {"size": lambda r: -r[1], "date": lambda r: -r[2]}.get(sort, lambda r: r[0].lower())
+    # By size, a folder whose size was not counted goes first: it is not known to be small.
+    key = {"size": lambda r: (r[1] is not None, -(r[1] or 0)),
+           "date": lambda r: -r[2]}.get(sort, lambda r: r[0].lower())
     rows.sort(key=key)
+    short = ", ".join(filter(None, (f"{unsized} folders not sized" if unsized else "",
+                                    f"{partly} folders sized only in part" if partly else "")))
     files = [r for r in rows if not r[3]]
     head = (f"{path}: {len(files)} files ({size(sum(r[1] for r in files))})"
             + (f", {len(rows) - len(files)} folders or links" if len(rows) > len(files) else "")
             + (f" matching {pattern}" if pattern else "") + (", everything inside" if recursive else "")
             + f", sorted by {sort if sort in ('size', 'date') else 'name'}"
-            + (f"; stopped after {WALK_MOST} entries" if cut else ""))
+            + (f"; stopped after {WALK_MOST} entries" if cut else "")
+            + (f"; totals stopped early: {short}" if short else ""))
     lines = []
     for full, n, mtime, what in rows[:LIST_ROWS]:
         rel = os.path.relpath(full, path)
-        shown = "" if what == "link" else size(n) if (not what or not recursive) else ""
+        shown = "" if what == "link" or n is None else size(n) if (not what or not recursive) else ""
         lines.append(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(mtime))}  {shown:>9}  {rel}"
                      + (f"  [{what}]" if what else ""))
-    more = f"\n[{len(rows) - LIST_ROWS} more not shown]" if len(rows) > LIST_ROWS else ""
+    more = (f"\n[{len(rows) - LIST_ROWS} more not shown: narrow with pattern, or list a subfolder]"
+            if len(rows) > LIST_ROWS else "")
     return head + "\n" + ("\n".join(lines) or EMPTY) + more
 
 
@@ -755,29 +836,71 @@ def nothing(out: str) -> bool:
     return out.startswith(MISSING) or out.endswith(("\n" + EMPTY, NO_HITS))
 
 
-def search(path: str, text: str, places, pattern: str = "") -> str:
-    """Lines holding `text` (any case) in the text files under `path`, in every common encoding."""
+def _one_file_lines(path: str, stat: os.stat_result) -> list[str] | str:
+    """The lines of the one file a search was given, as `read` takes them (a PDF's and a document's text, kept by
+    `_document_text`); or why it has none to search, for the model. A file kept online only is never opened."""
+    if _online_only(stat):
+        return "it is kept online only, not on this computer, so only its name was looked at."
+    lines = _document_text(path, stat)
+    if isinstance(lines, str):
+        return "its text could not be read. " + lines
+    if lines is not None:
+        return lines
+    if stat.st_size > TEXT_MAX:
+        return f"it is {size(stat.st_size)}, larger than the 10 MB searched as text; only its name was looked at."
+    try:
+        with open(path, "rb") as f:
+            decoded = decode(f.read())
+    except OSError as e:
+        return f"it could not be opened ({type(e).__name__})."
+    if decoded is None:
+        return f"it is not text (a {kind_of(path)}), so only its name was looked at."
+    return decoded[0].splitlines()
+
+
+def search(path: str, text: str, places, pattern: str = "", only: str = "") -> str:
+    """Lines holding `text` (any case) in the text files under `path`, in every common encoding; with `only`, in
+    the one file of that name in `path` itself, a PDF's or a document's text as `read` shows it, and when that file
+    cannot be searched the answer says why rather than that nothing holds the text. A file kept online only is
+    matched by its name and never opened."""
     if not os.path.isdir(path):
         return f"{MISSING}folder {path}."
-    found, files, hits = [], 0, set()
+    found, files, hits, away, unsearched = [], 0, set(), 0, ""
     needle = text.lower()
-    for entry, link in _walk(path, places, True):
+    until = time.monotonic() + SEARCH_S
+    for entry, link in _walk(path, places, not only):
         if entry is None:
             found.append(f"[stopped after {WALK_MOST} entries]")
             break
+        if time.monotonic() > until:
+            found.append(f"[stopped after {SEARCH_S} s: narrow with path or pattern]")
+            break
         if link or not entry.is_file(follow_symlinks=False):
             continue
-        if pattern and not fnmatch.fnmatch(entry.name.lower(), pattern.lower()):
+        if only and os.path.normcase(entry.name) != os.path.normcase(only):
+            continue
+        if pattern and not _named(entry.name, pattern):
             continue
         # The name is matched first, so a binary or a large file is found by it too.
         if needle in entry.name.lower():
             hits.add(entry.path)
             if len(found) < SEARCH_ROWS:
                 found.append(f"{os.path.relpath(entry.path, path)}: (the name holds it)")
-        if entry.stat(follow_symlinks=False).st_size > TEXT_MAX:
+        stat = entry.stat(follow_symlinks=False)
+        if only:
+            lines = _one_file_lines(entry.path, stat)
+            if isinstance(lines, str):
+                unsearched = lines
+                continue
+            files += 1
+        elif _online_only(stat):
+            away += 1
             continue
-        files += 1
-        lines = document_lines(entry.path)
+        elif stat.st_size > TEXT_MAX:
+            continue
+        else:
+            files += 1
+            lines = document_lines(entry.path)
         if lines is None:
             try:
                 with open(entry.path, "rb") as f:
@@ -792,9 +915,15 @@ def search(path: str, text: str, places, pattern: str = "") -> str:
                 hits.add(entry.path)
                 if len(found) < SEARCH_ROWS:
                     found.append(f"{os.path.relpath(entry.path, path)}:{n}: {line.strip()[:300]}")
-    head = f"Searched {files} files under {path} for {text!r}: {len(hits)} files hold it"
+    if unsearched:
+        # Not a search that found nothing (`nothing`): the text may well be in it.
+        return (f"{os.path.join(path, only)} was not searched for {text!r}: {unsearched}"
+                + ("\n" + "\n".join(found) if found else ""))
+    # What was not opened is said inside the head, which still ends as `nothing` reads a search with no hits.
+    head = (f"Searched {files} files under {path}" + (f" ({away} online-only files by name only)" if away else "")
+            + f" for {text!r}: {len(hits)} files hold it")
     return head + ("\n" + "\n".join(found) if found else "") + (
-        "\n[more lines not shown]" if len(found) >= SEARCH_ROWS else "")
+        "\n[more lines not shown: narrow with path or pattern]" if len(found) >= SEARCH_ROWS else "")
 
 
 # ---------------------------------------------------------------- changes

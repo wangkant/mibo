@@ -577,7 +577,9 @@ class Board:
                                     "state": "failed", "text": "closed", "tokens": 0, "cost": None}))
                 continue
             else:
-                task["retry"] = {"at": now, "due": running["due"], "tries": 1}
+                # A reminder already told on the pet and as a notification is not told there again (`run`).
+                task["retry"] = {"at": now, "due": running["due"], "tries": 1,
+                                 **({"told": True} if running.get("told") else {})}
             task.pop("running")
             changed = True
         if changed:
@@ -793,14 +795,21 @@ class Board:
         run = {"at": now, "due": due, "late": late, "missed": 0, **missed, "by": "hand" if by_hand else "time"}
         tries = (retry or {}).get("tries", 0)
         if task["kind"] == "remind":
-            task["running"] = {**run, "tries": tries}
+            # Kept as told before it is: closed while its line waits for the chat, the next start says the line
+            # and tells nothing a second time (`recover`).
+            told = bool((retry or {}).get("told"))
+            task["running"] = {**run, "tries": tries, "told": True}
             self._save()
             run.update(state="done", text=task["request"][:140], tokens=0, cost=0.0)
+            # Told at its time, whoever holds the chat; a pet or a notification that fails does not keep the line
+            # from the chat.
+            if not told:
+                with contextlib.suppress(Exception):
+                    self._tell(task["request"])
             # The person's turn may hold the chat a while: the line waits for it, pending.
             async with self.ws._chat_lock:
                 self._deliver(task, run, [{"role": "assistant", "text": task["request"],
                                            "task": self._mark(task, due, late, missed, quote=True)}])
-            self._tell(task["request"])
             return
         if await self._over_limit(task, run, now, due, late, missed):
             return
