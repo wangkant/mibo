@@ -14,6 +14,12 @@
       "checked": "2026-12-11"
     },
     {
+      "match": "gpt-6.3-astra",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"GPT-6.3 Astra Max\" with an Intelligence Index of 64.",
+      "checked": "2026-12-14"
+    },
+    {
       "match": "gpt-6.2-astra",
       "source": "https://artificialanalysis.ai/leaderboards/models",
       "says": "The Artificial Analysis leaderboard lists \"GPT-6.2 Astra Max\" with an Intelligence Index of 62.",
@@ -98,6 +104,12 @@
       "checked": "2026-12-11"
     },
     {
+      "match": "muse-wonder",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Muse Wonder Max\" with an Intelligence Index of 44.",
+      "checked": "2026-12-14"
+    },
+    {
       "match": "qwen4-max",
       "source": "https://artificialanalysis.ai/leaderboards/models",
       "says": "The Artificial Analysis leaderboard lists \"Qwen4 Max\" with an Intelligence Index of 43.",
@@ -122,6 +134,18 @@
       "checked": "2026-12-11"
     },
     {
+      "match": "muse-ember-1.1",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Muse Ember 1.1 Max\" with an Intelligence Index of 41.",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "step-5",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Step 5\" with an Intelligence Index of 40.",
+      "checked": "2026-12-14"
+    },
+    {
       "match": "claude-haiku-5-5",
       "source": "https://artificialanalysis.ai/leaderboards/models",
       "says": "The Artificial Analysis leaderboard lists \"Claude Haiku 5.5 Max\" with an Intelligence Index of 37.",
@@ -138,6 +162,18 @@
       "source": "https://artificialanalysis.ai/leaderboards/models",
       "says": "The Artificial Analysis leaderboard lists \"Grok 4.7 Xhigh\" with an Intelligence Index of 35.",
       "checked": "2026-12-11"
+    },
+    {
+      "match": "hy4",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Tencent Hy4\" with an Intelligence Index of 35.",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "ling-3.2-flash",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Ling 3.2 Flash\" with an Intelligence Index of 33.",
+      "checked": "2026-12-14"
     },
     {
       "match": "deepseek-v4.1-flash",
