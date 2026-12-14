@@ -7,7 +7,7 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-12
+## [0.5.0] - 2026-12-14
 
 ### Added
 
@@ -104,6 +104,11 @@ It is kept in English; the README describes the app in all ten interface languag
 - Reading a file, changing it and reading it again is no longer counted as repeating the same call.
 - A file you asked to delete is no longer left undeleted with no question when the automatic review is unsure: Mibo asks you, and your yes moves it to the Recycle Bin.
 - Scrollbars are a thin rounded thumb again; the chat showed a bar with arrow buttons along its right edge.
+- What a program writes to its error stream reaches the model as part of the program's output, in order. A passing test run used to arrive as errors with no output.
+- File text and command output reach the model as written; only text shaped as markup is escaped. Every `<`, `>` and `&` used to be rewritten, so code read back differently from the file.
+- Writing a file named by its full path into the folder above a granted one asks for that folder at once instead of first answering with a redirect.
+- The approval request for replacing a script names the folder the file is in.
+- After a script has run, the summary no longer says that code connected to an address when no address was read.
 
 ## [0.4.3] - 2026-12-05
 
