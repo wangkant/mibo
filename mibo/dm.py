@@ -455,7 +455,7 @@ class DirectMessages:
 
         async def ask(model: str) -> dict:
             url, key = self._endpoint_for(model)
-            payload = {"model": model, "max_tokens": _SUMMARY_ROOM * plan.checkpoint, "messages": messages,
+            payload = {"model": model, "max_tokens": plan.capped(_SUMMARY_ROOM * plan.checkpoint), "messages": messages,
                        **({"tools": tools} if tools else {})}
             self._thinking_off(payload, url)
             body = await self._post_chat(url, key, payload, timeout=self.llm_timeout_s)

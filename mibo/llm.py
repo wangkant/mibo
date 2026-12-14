@@ -347,7 +347,7 @@ class ModelCalls:
         """The request budget of `model` at `url` (context.py), replies thinking at `effort`'s level, with `fixed`
         tokens of system prompt and tool definitions."""
         window, _ = context.known_window(self, url, model, self._setting(model))
-        return context.budget(window, effort[0] if effort else "", fixed)
+        return context.budget(window, effort[0] if effort else "", fixed, context.known_output(self, url, model))
 
     def _shows_pictures(self) -> bool:
         """Whether a turn's pictures go to the reply model itself: not while a
@@ -798,8 +798,8 @@ class ModelCalls:
             # Per call: `mdl` changes across the rungs, and the endpoint with it. `total`: max_tokens as it is.
             _url, _key = self._endpoint_for(mdl)
             effort = None if force_disable_thinking else self._reply_effort(_url, mdl)
-            payload = {"model": mdl, "max_tokens": total or mtok or self._budget(_url, mdl, effort).answer,
-                       "messages": _oai_messages}
+            plan = self._budget(_url, mdl, effort)
+            payload = {"model": mdl, "max_tokens": total or mtok or plan.answer, "messages": _oai_messages}
             if temperature is not None:
                 payload["temperature"] = temperature
             if json_object:
@@ -810,6 +810,7 @@ class ModelCalls:
                     payload["max_tokens"] = mtok + thought
             elif disable_thinking or force_disable_thinking:
                 self._thinking_off(payload, _url)
+            payload["max_tokens"] = plan.capped(payload["max_tokens"])
             sent["room"] = payload["max_tokens"]
             body = await self._post_chat(_url, _key, payload, timeout=self.llm_timeout_s, shown=True)
             return self._answered(_url, mdl, payload, body)
@@ -856,8 +857,9 @@ class ModelCalls:
             # with four times the room, within what the window leaves, then say
             # plainly what happened.
             used_url = self._endpoint_for(used_model)[0]
-            retry_tokens = min(4 * sent["room"], self._budget(used_url, used_model).window
-                               - int((data.get("usage") or {}).get("prompt_tokens") or 0))
+            plan = self._budget(used_url, used_model)
+            retry_tokens = plan.capped(min(4 * sent["room"],
+                                           plan.window - int((data.get("usage") or {}).get("prompt_tokens") or 0)))
             logger.warning(
                 "[Agent] empty reply, finish_reason=length (model=%s, "
                 "max_tokens=%d) — retrying once at %d. If this repeats, the "

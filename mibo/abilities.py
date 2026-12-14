@@ -289,7 +289,7 @@ def thinking_on(payload: dict, url: str, level: str, param: str) -> int:
         payload["reasoning"] = {"effort": word}
     elif param == "enable_thinking":
         payload["enable_thinking"] = True
-        if not dialects.alibaba_kimi(url, str(payload.get("model") or "")):
+        if dialects.model_profile(url, str(payload.get("model") or ""))["thinking_budget"]:
             payload["thinking_budget"] = budget
     elif param == "thinking":
         row = dialects.host(url)

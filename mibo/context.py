@@ -5,7 +5,8 @@ changed since) (MIT, NOTICE).
     window(rec, setting)            (W, where it came from): the CONTEXT_WINDOW setting, the host's model list, the
                                     public catalogue (modelcatalog.py), the number an overflow error stated, else
                                     ASSUMED
-    budget(W, level, fixed)         the answer's room, the safety margin, the input limit and the shares of a request
+    budget(W, level, fixed, output) the answer's room, the safety margin, the input limit and the shares of a request;
+                                    the answer never above the model's output limit when the catalogue states one
     estimate(payload)               tokens of a chat request by characters, before any calibration
     measured(caller, url, model, payload, usage)
                                     a reply request's reported prompt_tokens: the anchor, and the model's ratio
@@ -121,19 +122,27 @@ class Budget:
     message: int     # the person's newest message whole up to this
     result: int      # one tool result at ingestion at most
     small: int       # an older tool result once cut past the ceiling
+    output: int = 0  # the model's output limit as the catalogue states it, 0 when it states none
+
+    def capped(self, tokens: int) -> int:
+        """`tokens` of max_tokens within the model's output limit, which a host refuses or truncates above."""
+        return min(tokens, self.output) if self.output else tokens
 
     def retry(self, prompt: int) -> int:
         """max_tokens for a reply cut off at the cap: four times the room, within what the window leaves."""
-        return min(4 * self.answer, self.window - prompt)
+        return self.capped(min(4 * self.answer, self.window - prompt))
 
 
-def budget(window: int, level: str = "", fixed: int = 0) -> Budget:
+def budget(window: int, level: str = "", fixed: int = 0, output: int = 0) -> Budget:
     """The shares of one request for a window of `window` tokens, replies thinking at `level` (abilities.LEVELS,
-    "" for off), with `fixed` tokens of system prompt and tool definitions."""
+    "" for off), with `fixed` tokens of system prompt and tool definitions, for a model whose output limit is
+    `output` tokens (0 when not stated)."""
     from .abilities import LEVELS
     answer = min(32768, max(1024, window // 8))
     if level:
         answer += min(LEVELS[level][1], window // 8)
+    if output:
+        answer = min(answer, output)
     safety = max(256, window // 32)
     limit = window - answer - safety
     available = limit - fixed
@@ -144,7 +153,8 @@ def budget(window: int, level: str = "", fixed: int = 0) -> Budget:
     return Budget(window=window, answer=answer, safety=safety, limit=limit, available=available,
                   turn=turn, history=history, tail=history // 2,
                   checkpoint=max(300, round(0.15 * history)), ceiling=min(round(0.85 * limit), 100_000),
-                  message=available // 2, result=RESULT_TOKENS, small=min(SMALL_TOKENS, round(0.1 * available)))
+                  message=available // 2, result=RESULT_TOKENS, small=min(SMALL_TOKENS, round(0.1 * available)),
+                  output=output)
 
 
 # ------------------------------------------------------------------ count --
@@ -241,6 +251,12 @@ def known_window(caller, url: str, model: str, setting: int = 0) -> tuple[int, s
     rec = dict(abilities.record(abilities.runtime_of(caller), url, model) or {})
     rec.update((k, v) for k, v in (_learned(caller).get((url, model)) or {}).items() if k == "context_error")
     return window(rec, setting)
+
+
+def known_output(caller, url: str, model: str) -> int:
+    """The model's output limit as the catalogue states it, 0 when it states none."""
+    from . import abilities
+    return int((abilities.record(abilities.runtime_of(caller), url, model) or {}).get("output_catalogue") or 0)
 
 
 # -------------------------------------------------------------------- fit --

@@ -5,12 +5,14 @@ named beside it, read 2026-12-04:
 - A host's spelling (`HOSTS`, by the endpoint's host): its thinking switch on and off, its output-length field, the
   tool choices it takes, and what a tool round's answer carries that must go back to it. An address no row names
   keeps the generic rule, learned from what the service refuses (endpoints.adapt_rejected_payload).
-- A model's needs on any host, by its name after any vendor/ prefix (a relay, a router or a gateway serves it as
-  its maker does): DeepSeek's reasoning on every assistant message, the models that always think, the models that
-  refuse a forced tool call.
+- A model's needs on any host (a relay, a router or a gateway serves it as its maker does), which models have
+  which need being data (mibo/data/modelprofiles.json, read by modelprofile.py): reasoning on every assistant
+  message, no off switch, a forced tool call refused, its own effort words, signed calls. The mechanics stay here.
 
     host(url)                         the host's row, or None
+    model_profile(url, model)         the model's profile with the rows of the endpoint's host
     family(url, model)                "deepseek", or "" for any other
+    effort(model, word)               the effort word as the model spells it
     always_thinks(model)              whether the model has no off switch
     thinks(payload, off_honoured)     whether the request runs with thinking on
     prepare(payload, url, off_honoured)
@@ -24,10 +26,11 @@ named beside it, read 2026-12-04:
 seen although it was sent off is False), None before a check."""
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
+
+from . import modelprofile
 
 DEEPSEEK = "deepseek"
 OPENAI, ANTHROPIC, GEMINI, QWEN, SILICONFLOW = "openai", "anthropic", "gemini", "qwen", "siliconflow"
@@ -128,33 +131,6 @@ _BY_NAME = {row.name: row for row in _ROWS}
 # to any other host.
 KEPT = frozenset(k for row in _ROWS for k in row.keeps)
 
-# Every model on DeepSeek's own service is DeepSeek's (its row); on any other host, a model named as DeepSeek names its
-# models (deepseek-v4-flash, DeepSeek-V4-Flash), after any vendor/ prefix a router or relay puts before it
-# (deepseek/…, deepseek-ai/…, Pro/deepseek-ai/…).
-_DEEPSEEK_NAME = re.compile(r"deepseek(?:[-_.]|$)", re.IGNORECASE)
-# Models with no off switch, by name on any host: sent none, which would be refused or spend a call.
-_ALWAYS_THINKS = re.compile(
-    # "Reasoning cannot be turned off for Gemini 3 or Gemini 4 models" (ai.google.dev/gemini-api/docs/openai).
-    r"gemini-[3-9]"
-    # "`kimi-k3.1-pro` always reasons and does not support the `thinking` parameter"; kimi-k2.7-code: "Only
-    # "enabled" is supported" (platform.kimi.ai/docs/api/models-overview.md).
-    r"|kimi-k3|kimi-k2\.7-code"
-    # "`GLM-5.4` `GLM-5.3` `GLM-5.3-FLASH` series can only be enabled" (docs.z.ai/api-reference/llm/chat-completion).
-    r"|glm-5\.[34]"
-    # MiniMax-M4 and MiniMax-M3.1-Flash answer `disabled` with a 400 (platform.minimax.io text-openai-api).
-    r"|minimax-m4|minimax-m3\.1-flash", re.IGNORECASE)
-# Models that refuse a forced tool call, by name on any host, and what it becomes (`Dialect.forced`).
-_FORCED = (
-    # "Some models return a 400 error for forced tool use: Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5,
-    # Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1. Use "auto"" (platform.claude.com openai-sdk).
-    (re.compile(r"claude-(?:fable|mythos)-5[-.][12]|claude-(?:opus|sonnet)-5[-.]5", re.IGNORECASE), "forced"),
-    # kimi-k2.6 and kimi-k2.7-code: "Passing "required" returns an error" (platform.kimi.ai models-overview).
-    (re.compile(r"kimi-k2\.(?:6|7-code)", re.IGNORECASE), "required"),
-    # MiniMax-M3.1-Flash "only supports `auto`" (alibabacloud.com model-studio qwen-function-calling).
-    (re.compile(r"minimax-m3\.1-flash", re.IGNORECASE), "auto"),
-    # DeepSeek: thinking mode answers a forced call 400 (api-docs.deepseek.com/guides/thinking_mode).
-    (_DEEPSEEK_NAME, "thinking"),
-)
 # What LiteLLM gives an assistant message that has no reasoning of its own: one space (litellm/llms/deepseek/chat/
 # transformation.py, DeepSeekChatConfig._fill_reasoning_content).
 PLACEHOLDER = " "
@@ -176,59 +152,35 @@ def host(url: str) -> Dialect | None:
     return None
 
 
-def _named(model: str) -> str:
-    """The model's own name, after any vendor/ prefix."""
-    return str(model or "").rsplit("/", 1)[-1]
+def model_profile(url: str, model: str) -> dict:
+    """The model's own needs (modelprofile.py), with the rows of this endpoint's host."""
+    row = host(url)
+    return modelprofile.profile(str(model or ""), row.name if row is not None else "")
 
 
 def family(url: str, model: str) -> str:
-    """DeepSeek's family, whose needs (`prepare`) hold on any host: its own host, or its name."""
+    """DeepSeek's family, whose needs (`prepare`) hold on any host: its own host, or a model whose profile needs
+    reasoning on every turn."""
     row = host(url)
     if row is not None and row.name == DEEPSEEK:
         return DEEPSEEK
-    return DEEPSEEK if _DEEPSEEK_NAME.match(_named(model)) else ""
-
-
-# A model's own effort words where they differ from low / medium / high, by name on any host.
-_EFFORTS = (
-    # https://platform.kimi.ai/docs/guide/use-reasoning-effort: K3 "supports "low", "high", and "max", with "max" as
-    # the default". [own choice] the standard level asks for "high" and the deep one for "max".
-    (re.compile(r"kimi-k3"), {"medium": "high", "high": "max"}),
-)
+    return DEEPSEEK if model_profile(url, model)["reasoning_every_turn"] else ""
 
 
 def effort(model: str, word: str) -> str:
     """The effort word as this model spells it."""
-    for pattern, words in _EFFORTS:
-        if pattern.match(_named(model)):
-            return words.get(word, word)
-    return word
-
-
-# Alibaba's own deployment of Kimi K3, named with no vendor prefix at its host (the `kimi/` ones are Moonshot's,
-# passed through). https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions: "kimi-k3.1-pro
-# (Alibaba Cloud Bailian deployment) the default is `true`, and it can be set to `false` to turn thinking off", "kimi-k3 accepts `false` to turn thinking off", and of `thinking_budget`
-# "kimi-k3.1-pro and kimi-k3 do not support this parameter".
-_ALIBABA_KIMI = re.compile(r"kimi-k3(?:\.1-pro)?$", re.IGNORECASE)
-
-
-def alibaba_kimi(url: str, model: str) -> bool:
-    row = host(url)
-    return row is not None and row.name == QWEN and bool(_ALIBABA_KIMI.match(str(model or "")))
+    return modelprofile.profile(str(model or ""))["efforts"].get(word, word)
 
 
 def always_thinks(model: str, url: str = "") -> bool:
-    """Whether the model has no off switch: by its name on any host, but for Alibaba's own Kimi K3, which has one."""
-    return bool(_ALWAYS_THINKS.match(_named(model))) and not alibaba_kimi(url, model)
+    """Whether the model has no off switch."""
+    return model_profile(url, model)["always_thinks"]
 
 
 def _forced(url: str, model: str) -> str:
     """What a forced tool call becomes for this model at this host (`Dialect.forced`); the model's own rule first."""
-    for pattern, rule in _FORCED:
-        if pattern.match(_named(model)):
-            return rule
     row = host(url)
-    return row.forced if row is not None else ""
+    return model_profile(url, model)["forced"] or (row.forced if row is not None else "")
 
 
 def _asked_off(payload: dict) -> bool:
@@ -278,14 +230,14 @@ def prepare(payload: dict, url: str, off_honoured: bool | None) -> None:
     (`_router`).
 
     DeepSeek's, on any host, for a request that runs with thinking on
-    (https://api-docs.deepseek.com/guides/thinking_mode): a forced tool call is asked as `auto` (`_FORCED`); and with
+    (https://api-docs.deepseek.com/guides/thinking_mode): a forced tool call is asked as `auto` (`_forced`); and with
     tools, every assistant message carries `reasoning_content`, since "the reasoning_content must be fully passed
     back to the API in all subsequent requests" or "the API will return a 400 error". A message without reasoning of
     its own (an earlier turn, a call the app made) gets LiteLLM's placeholder, as its _fill_reasoning_content does for
     every assistant message missing it; LiteLLM fills without tools too, where DeepSeek ignores it, so requests
     without tools are left as they are.
 
-    Gemini's, at Google's host, for a model that always thinks: the first call of every assistant message carries a
+    Gemini's, at Google's host, for a model whose profile signs its calls: the first call of every assistant message carries a
     thought signature (`_signed`)."""
     model = str(payload.get("model") or "")
     row = host(url)
@@ -300,7 +252,7 @@ def prepare(payload: dict, url: str, off_honoured: bool | None) -> None:
     kept = KEPT - set(row.keeps if row is not None else ())
     if any(k in m for m in payload.get("messages") or [] for k in kept):
         payload["messages"] = [{k: v for k, v in m.items() if k not in kept} for m in payload["messages"]]
-    if row is not None and row.name == GEMINI and always_thinks(model, url):
+    if row is not None and row.name == GEMINI and model_profile(url, model)["signs_calls"]:
         payload["messages"] = [_signed(m) for m in payload.get("messages") or []]
     if family(url, model) != DEEPSEEK or not thinking:
         return

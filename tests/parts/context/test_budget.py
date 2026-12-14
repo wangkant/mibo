@@ -44,6 +44,16 @@ def test_a_reply_cut_off_asks_four_times_the_room_within_what_the_window_leaves(
     assert b.retry(prompt=12000) == 16384 - 12000
 
 
+def test_the_answer_and_its_retry_stay_within_the_model_s_output_limit():
+    b = context.budget(1_048_576, "standard", output=8192)
+    assert b.answer == 8192 and b.retry(prompt=1000) == 8192 and b.capped(16384) == 8192
+    # The room the answer does not take is the request's.
+    assert b.answer + b.safety + b.limit == 1_048_576
+    # A limit above the design's answer leaves the budget as it was.
+    wide, none = context.budget(16384, output=65536), context.budget(16384)
+    assert (wide.answer, wide.limit, wide.retry(1000)) == (none.answer, none.limit, none.retry(1000))
+
+
 def test_the_window_comes_from_the_setting_then_the_host_then_an_overflow_then_an_assumption():
     assert context.window({"context": 1_048_576, "context_error": 163_840}, setting=65536) == (65536, "setting")
     assert context.window({"context": 1_048_576}) == (1_048_576, "host")

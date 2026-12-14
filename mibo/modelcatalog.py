@@ -112,7 +112,8 @@ def abilities(url: str, model: str) -> dict | None:
             # The parameter that turns thinking on is the check's to find; until then replies do not think.
             "thinking_detail": {"reasons": reasons, "param": "",
                                 "off": not reasons or toggles(line) or lowest_effort(line) in ("none", "minimal")},
-            "context_catalogue": int(line.get("context") or 0)}
+            "context_catalogue": int(line.get("context") or 0),
+            "output_catalogue": int(line.get("output") or 0)}
 
 
 def fixed_temperature(url: str, model: str) -> bool:

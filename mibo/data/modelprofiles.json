@@ -1,0 +1,215 @@
+{
+  "about": "What each model needs on the wire beyond its host's own rules (mibo/dialects.py HOSTS), read by mibo/modelprofile.py. After Aider's aider/resources/model-settings.yml: rows keyed by model id carrying only the fields they override, and one default entry merged into every model. Resolution after OpenAI Codex's codex-rs/models-manager/src/manager.rs (find_model_by_longest_prefix) and model_info.rs (model_info_from_slug): the default, then the longest matching prefix row, then an exact row; a model no row matches gets the default and one log line. A row with host applies only at that host (a dialects.HOSTS family) and only to a model named there without a vendor/ prefix, the host's own deployment. Ids are matched as the guardrail list matches them (mibo/guards fits): lower case, no vendor/ prefix, no :suffix, no trailing date; an id, or an id with one trailing *. Each row: match, the fields it sets, source (https), says (what the source states), checked (the day it was read). Fields: always_thinks (the model has no off switch, so none is sent); forced (what a forced tool call becomes, as dialects.Dialect.forced); efforts (the model's own words for the effort levels low, medium, high); reasoning_every_turn (with tools and thinking on, every assistant message carries reasoning_content, and a relay's reasoning is read as it); signs_calls (at Google's host, the first call of every assistant message carries a thought signature); thinking_budget (thinking_budget is sent beside enable_thinking).",
+  "default": {
+    "always_thinks": false,
+    "forced": "",
+    "efforts": {},
+    "reasoning_every_turn": false,
+    "signs_calls": false,
+    "thinking_budget": true
+  },
+  "rows": [
+    {
+      "match": "deepseek",
+      "forced": "thinking",
+      "reasoning_every_turn": true,
+      "source": "https://api-docs.deepseek.com/guides/thinking_mode",
+      "says": "With tools, \"the reasoning_content must be fully passed back to the API in all subsequent requests\", or the API answers 400; in thinking mode a forced tool call is answered 400.",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "deepseek-*",
+      "forced": "thinking",
+      "reasoning_every_turn": true,
+      "source": "https://api-docs.deepseek.com/guides/thinking_mode",
+      "says": "With tools, \"the reasoning_content must be fully passed back to the API in all subsequent requests\", or the API answers 400; in thinking mode a forced tool call is answered 400.",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "deepseek_*",
+      "forced": "thinking",
+      "reasoning_every_turn": true,
+      "source": "https://api-docs.deepseek.com/guides/thinking_mode",
+      "says": "With tools, \"the reasoning_content must be fully passed back to the API in all subsequent requests\", or the API answers 400; in thinking mode a forced tool call is answered 400.",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "deepseek.*",
+      "forced": "thinking",
+      "reasoning_every_turn": true,
+      "source": "https://api-docs.deepseek.com/guides/thinking_mode",
+      "says": "With tools, \"the reasoning_content must be fully passed back to the API in all subsequent requests\", or the API answers 400; in thinking mode a forced tool call is answered 400.",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "gemini-3*",
+      "always_thinks": true,
+      "signs_calls": true,
+      "source": "https://aistudio.google.com/docs/openai",
+      "says": "\"Reasoning cannot be turned off for Gemini 3 or Gemini 4 models\"; the thought-signatures page: the first function call of a step without a signature is answered 400, and skip_thought_signature_validator stands in for a call the model did not make.",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "gemini-4*",
+      "always_thinks": true,
+      "signs_calls": true,
+      "source": "https://aistudio.google.com/docs/openai",
+      "says": "\"Reasoning cannot be turned off for Gemini 3 or Gemini 4 models\"; the thought-signatures page: the first function call of a step without a signature is answered 400, and skip_thought_signature_validator stands in for a call the model did not make.",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "kimi-k3*",
+      "always_thinks": true,
+      "efforts": {"medium": "high", "high": "max"},
+      "source": "https://platform.kimi.ai/docs/guide/use-reasoning-effort",
+      "says": "K3 \"supports \"low\", \"high\", and \"max\", with \"max\" as the default\"; the models overview: thinking is \"Not supported\" as a parameter for the K3 series. The standard level asking for high and the deep one for max is the app's own choice.",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "kimi-k3",
+      "host": "qwen",
+      "always_thinks": false,
+      "thinking_budget": false,
+      "source": "https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions",
+      "says": "Alibaba Cloud's own kimi-k3 \"accepts false to turn thinking off\", and of thinking_budget \"kimi-k3.1-pro and kimi-k3 do not support this parameter\".",
+      "checked": "2026-12-04"
+    },
+    {
+      "match": "kimi-k3.1-pro",
+      "host": "qwen",
+      "always_thinks": false,
+      "thinking_budget": false,
+      "source": "https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions",
+      "says": "Alibaba Cloud's own kimi-k3.1-pro: \"the default is true, and it can be set to false to turn thinking off\"; of thinking_budget \"kimi-k3.1-pro and kimi-k3 do not support this parameter\".",
+      "checked": "2026-12-04"
+    },
+    {
+      "match": "kimi-k2.7-code*",
+      "always_thinks": true,
+      "forced": "required",
+      "source": "https://platform.kimi.ai/docs/api/models-overview.md",
+      "says": "kimi-k2.7-code: \"Thinking and Preserved Thinking are always on\"; \"Passing \"required\" returns an error.\"",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "kimi-k2.6*",
+      "forced": "required",
+      "source": "https://platform.kimi.ai/docs/api/models-overview.md",
+      "says": "kimi-k2.6: \"Passing \"required\" returns an error.\"",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "glm-5.3*",
+      "always_thinks": true,
+      "source": "https://docs.z.ai/api-reference/llm/chat-completion",
+      "says": "\"GLM-5.4 GLM-5.3 GLM-5.3-FLASH series can only be enabled\".",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "glm-5.4*",
+      "always_thinks": true,
+      "source": "https://docs.z.ai/api-reference/llm/chat-completion",
+      "says": "\"GLM-5.4 GLM-5.3 GLM-5.3-FLASH series can only be enabled\".",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "minimax-m4*",
+      "always_thinks": true,
+      "source": "https://platform.minimax.io/docs/api-reference/text-openai-api",
+      "says": "MiniMax-M4 answers thinking {\"type\": \"disabled\"} with a 400.",
+      "checked": "2026-12-04"
+    },
+    {
+      "match": "minimax-m3.1-flash*",
+      "always_thinks": true,
+      "forced": "auto",
+      "source": "https://www.alibabacloud.com/help/en/model-studio/qwen-function-calling",
+      "says": "MiniMax-M3.1-Flash \"only supports auto\" as its tool choice; platform.minimax.io text-openai-api: it answers thinking {\"type\": \"disabled\"} with a 400.",
+      "checked": "2026-12-04"
+    },
+    {
+      "match": "claude-fable-5-2*",
+      "forced": "forced",
+      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
+      "says": "\"Some models return a 400 error for forced tool use: Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1. Use \"auto\" on those models.\"",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "claude-fable-5.2*",
+      "forced": "forced",
+      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
+      "says": "\"Some models return a 400 error for forced tool use: Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1. Use \"auto\" on those models.\"",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "claude-fable-5-1*",
+      "forced": "forced",
+      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
+      "says": "\"Some models return a 400 error for forced tool use: Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1. Use \"auto\" on those models.\"",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "claude-fable-5.1*",
+      "forced": "forced",
+      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
+      "says": "\"Some models return a 400 error for forced tool use: Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1. Use \"auto\" on those models.\"",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "claude-mythos-5-2*",
+      "forced": "forced",
+      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
+      "says": "\"Some models return a 400 error for forced tool use: Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1. Use \"auto\" on those models.\"",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "claude-mythos-5.2*",
+      "forced": "forced",
+      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
+      "says": "\"Some models return a 400 error for forced tool use: Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1. Use \"auto\" on those models.\"",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "claude-mythos-5-1*",
+      "forced": "forced",
+      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
+      "says": "\"Some models return a 400 error for forced tool use: Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1. Use \"auto\" on those models.\"",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "claude-mythos-5.1*",
+      "forced": "forced",
+      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
+      "says": "\"Some models return a 400 error for forced tool use: Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1. Use \"auto\" on those models.\"",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "claude-opus-5-5*",
+      "forced": "forced",
+      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
+      "says": "\"Some models return a 400 error for forced tool use: Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1. Use \"auto\" on those models.\"",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "claude-opus-5.5*",
+      "forced": "forced",
+      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
+      "says": "\"Some models return a 400 error for forced tool use: Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1. Use \"auto\" on those models.\"",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "claude-sonnet-5-5*",
+      "forced": "forced",
+      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
+      "says": "\"Some models return a 400 error for forced tool use: Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1. Use \"auto\" on those models.\"",
+      "checked": "2026-12-14"
+    },
+    {
+      "match": "claude-sonnet-5.5*",
+      "forced": "forced",
+      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
+      "says": "\"Some models return a 400 error for forced tool use: Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.1, and Claude Mythos 5.1. Use \"auto\" on those models.\"",
+      "checked": "2026-12-14"
+    }
+  ]
+}

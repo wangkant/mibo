@@ -10,6 +10,7 @@ reads; it records the day, the size and the sha256 of the file it was trimmed fr
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import sys
@@ -21,13 +22,18 @@ from urllib.parse import urlsplit
 # This checkout's mibo, not the one the environment has installed.
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from mibo import setup_wizard  # noqa: E402
+from mibo import guards, setup_wizard  # noqa: E402
 
 SOURCE = "https://models.dev/api.json"
 OUT = ROOT / "mibo" / "modelcatalog.json"
 # The fields of a model the app reads (mibo/modelcatalog.py).
 FIELDS = ("tool_call", "reasoning", "reasoning_options", "temperature", "structured_output")
 COSTS = ("input", "output", "cache_read")
+# The snapshot's name for each models.dev field kept when stated: release_date is YYYY-MM-DD or YYYY-MM, status
+# e.g. "deprecated".
+KEPT_AS = {"released": "release_date", "status": "status"}
+# How far back a refresh names the new models no guardsets row places yet.
+RECENT_DAYS = 60
 # The catalogue leaves out the address of the services its AI SDK packages carry themselves; these are those
 # packages' own default base URLs.
 SDK_BASES = {"openai": "https://api.openai.com/v1", "anthropic": "https://api.anthropic.com/v1",
@@ -45,6 +51,11 @@ def trim_model(model: dict) -> dict:
     out["images"] = images
     limit = model.get("limit") or {}
     out["context"] = int(limit.get("context") or 0)
+    if limit.get("output"):
+        out["output"] = int(limit["output"])
+    for key, name in KEPT_AS.items():
+        if model.get(name):
+            out[key] = model[name]
     cost = model.get("cost") or {}
     if "input" in cost and "output" in cost:
         out["cost"] = [cost.get(k) for k in COSTS]
@@ -61,6 +72,16 @@ def trim(catalogue: dict) -> dict:
             continue
         providers[pid] = {"api": api, "models": {mid: trim_model(m) for mid, m in sorted(provider["models"].items())}}
     return providers
+
+
+def unplaced(providers: dict, today: datetime.date) -> list[str]:
+    """The bare ids of the models released in the last RECENT_DAYS that no guardsets row places, retired ones left
+    out: what a refresh should look up on the leaderboard."""
+    since = (today - datetime.timedelta(days=RECENT_DAYS)).isoformat()
+    # models.dev gives some dates as a month only: the month counts when the window reaches into it.
+    return sorted({guards.bare(mid) for provider in providers.values() for mid, line in provider["models"].items()
+                   if (released := line.get("released", "")) and released >= since[:len(released)]
+                   and line.get("status") != "deprecated" and not guards.placed(mid)})
 
 
 def main() -> int:
@@ -86,6 +107,9 @@ def main() -> int:
                and not any(host(v["api"]) == host(p.base_url) for v in providers.values())]
     if missing:
         print("not in the catalogue (the probe measures their models):", ", ".join(missing))
+    new = unplaced(providers, datetime.date.today())
+    if new:
+        print(f"released in the last {RECENT_DAYS} days and on no row of mibo/data/guardsets.json:", ", ".join(new))
     return 0
 
 

@@ -111,12 +111,15 @@ def _parts(name: str) -> set[str]:
     return set(re.split(r"[^a-z0-9]+", name))
 
 
-def matches(pattern: str, model: str) -> bool:
-    """`model` is `pattern`, or starts with it before its one trailing "*"; a smaller variant only when the
-    pattern spells that part."""
+def fits(pattern: str, model: str) -> bool:
+    """`model` is `pattern`, or starts with it before its one trailing "*" (modelprofile.py matches by this too)."""
     name, pattern = bare(model), pattern.lower()
-    hit = name.startswith(pattern[:-1]) if pattern.endswith("*") else name == pattern
-    return hit and _parts(name) & SMALL <= _parts(pattern)
+    return name.startswith(pattern[:-1]) if pattern.endswith("*") else name == pattern
+
+
+def matches(pattern: str, model: str) -> bool:
+    """`fits`, and a smaller variant only when the pattern spells that part."""
+    return fits(pattern, model) and _parts(bare(model)) & SMALL <= _parts(pattern.lower())
 
 
 @functools.cache

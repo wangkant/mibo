@@ -6,6 +6,7 @@ says; and the build tool writes what the app reads. The suite reads the small ca
 from __future__ import annotations
 
 import asyncio
+import datetime
 import json
 import os
 import time
@@ -18,7 +19,7 @@ from harness.app import KEY, App, quiet_start
 from harness.model import MODEL, call, say
 from harness.turn import run_turn
 
-from mibo import abilities, context, loop, modelcatalog, spend, usage
+from mibo import abilities, context, guards, loop, modelcatalog, spend, usage
 from mibo.endpoints import chat_completions_url
 from mibo.panels import modelbar
 
@@ -159,13 +160,27 @@ def test_a_model_that_sets_its_own_temperature_is_sent_none(model, monkeypatch, 
     assert "temperature" not in model.asked()[0]["body"]
 
 
+def test_a_reply_and_an_inner_call_ask_no_more_than_the_model_s_output_limit(served, model, monkeypatch, tmp_path):
+    from mibo import drafting
+    # A window whose design answer (25000) is above the limit.
+    _listed(monkeypatch, tmp_path, model.url, output=2000)
+    done = run_turn(served(), "hello", say("Hello."))
+    assert done.reply == "Hello." and done.asked()[0]["max_tokens"] == 2000
+    caller = drafting._Client({"LLM_BASE_URL": model.url, "LLM_API_KEY": KEY, "LLM_MODEL": MODEL},
+                              tmp_path / "runtime" / usage.PAGE_USAGE_FILE)
+    model.script(say("ok"))
+    asyncio.run(caller._call_llm("", [{"role": "user", "content": "hi"}], MODEL, max_tokens=4096))
+    assert model.asked()[-1]["body"]["max_tokens"] == 2000
+
+
 def test_the_build_tool_writes_what_the_app_reads(tmp_path, monkeypatch):
     raw = {
         "deepseek": {"api": "https://api.deepseek.com", "models": {"deepseek-flash": {
             "id": "deepseek-flash", "name": "DeepSeek Flash", "description": "long words", "tool_call": True,
             "reasoning": True, "reasoning_options": [{"type": "toggle"}], "temperature": True,
             "modalities": {"input": ["text", "image"], "output": ["text"]}, "limit": {"context": 1000, "output": 10},
-            "cost": {"input": 2.0, "output": 4.0}, "release_date": "2026-10-17"}}},
+            "cost": {"input": 2.0, "output": 4.0}, "release_date": "2026-10-17", "family": "deepseek-flash",
+            "status": "deprecated", "knowledge": "2026-06"}}},
         # The catalogue carries no address for a service its AI SDK package knows.
         "openai": {"models": {"gpt-luna": {"tool_call": True, "reasoning": False,
                                            "modalities": {"input": ["text"]}, "limit": {"context": 5}}}},
@@ -178,9 +193,30 @@ def test_the_build_tool_writes_what_the_app_reads(tmp_path, monkeypatch):
     monkeypatch.setattr(modelcatalog, "PATH", path)
     assert modelcatalog.entry("https://api.deepseek.com/v1/chat/completions", "DeepSeek-Flash") == {
         "tool_call": True, "reasoning": True, "reasoning_options": [{"type": "toggle"}], "temperature": True,
-        "images": True, "context": 1000, "cost": [2.0, 4.0, None]}
+        "images": True, "context": 1000, "output": 10, "released": "2026-10-17", "status": "deprecated",
+        "cost": [2.0, 4.0, None]}
     assert modelcatalog.price("https://api.deepseek.com", "deepseek-flash") == (2e-6, 4e-6, None)
     assert modelcatalog.abilities("https://api.openai.com/v1", "gpt-luna")["pictures"] == "no"
+    # The output limit by name at a relay too; a model that states none has none.
+    assert modelcatalog.abilities("https://relay.example/v1", "router/deepseek-flash")["output_catalogue"] == 10
+    assert modelcatalog.abilities("https://api.openai.com/v1", "gpt-luna")["output_catalogue"] == 0
+
+
+def test_the_snapshot_keeps_only_fields_the_app_reads():
+    lines = [line for _, _, models in modelcatalog._load(modelcatalog.PATH) for line in models.values()]
+    assert lines and not any("family" in line for line in lines)
+
+
+def test_a_refresh_names_the_new_models_no_guardsets_row_places(tmp_path, monkeypatch):
+    rows = tmp_path / "guardsets.json"
+    rows.write_text(json.dumps({"strong": [{"match": "placed-2"}]}), encoding="utf-8")
+    monkeypatch.setattr(guards, "PATH", rows)
+    providers = {"here": {"api": "https://api.here.example/v1", "models": {
+        "placed-2": {"released": "2026-12-01"}, "vendor/placed-2-mini": {"released": "2026-12-01"},
+        "new-one": {"released": "2026-11-01"}, "router/new-one:free": {"released": "2026-11-01"},
+        "old-one": {"released": "2026-09-01"}, "retired-one": {"released": "2026-12-10", "status": "deprecated"},
+        "undated": {}, "this-month-only": {"released": "2026-10"}, "month-before": {"released": "2026-09"}}}}
+    assert build.unplaced(providers, datetime.date(2026, 12, 14)) == ["new-one", "placed-2-mini", "this-month-only"]
 
 
 def test_the_bundled_snapshot_names_its_source_and_every_service_its_address():
