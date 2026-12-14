@@ -90,11 +90,14 @@ PREAMBLE = ("$__out = [System.IO.StreamWriter]::new([Console]::OpenStandardOutpu
 # The command runs inside this, so a table is as wide as its text and not cut at a console's width, each error
 # is one line apart from the output, and the exit code is a program's own or the command's `exit`. A refusal
 # ends with its ErrorCategory, which no display language changes as it does the message ("拒绝访问。" on Chinese
-# Windows), for guards.refused_line.
+# Windows), for guards.refused_line. A program's own stderr comes as records too (NativeCommandError for its first
+# line, NativeCommandErrorMessage after): it is output as a terminal shows it, each line marked with this run's own
+# mark so the reader keeps it for refused_line as well; only PowerShell's own errors are errors.
 WRAP = ("& {{\n{command}\n}} 2>&1 | ForEach-Object {{ if ($_ -is [System.Management.Automation.ErrorRecord]) {{ "
+        "if ($_.FullyQualifiedErrorId -like 'NativeCommandError*') {{ '{native}' + $_.Exception.Message }} else {{ "
         "$__err.WriteLine(($(if ($_.InvocationInfo.MyCommand.Name) {{ $_.InvocationInfo.MyCommand.Name + ': ' }})"
         " + $_.Exception.Message + $(if ($_.CategoryInfo.Category -eq 'PermissionDenied') {{ ' (PermissionDenied)' }}))"
-        " -replace '\\s*\\r?\\n\\s*', ' ') }} else {{ $_ }} }} "
+        " -replace '\\s*\\r?\\n\\s*', ' ') }} }} else {{ $_ }} }} "
         "| Out-String -Width 2048 -Stream | ForEach-Object {{ $__out.WriteLine($_.TrimEnd()) }}\n"
         "if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}\n")
 # Remove-Item as the Recycle Bin: a function comes before the cmdlet, and the aliases rm, del, ri and rd reach it
@@ -552,7 +555,10 @@ def errors_of(raw: bytes) -> str:
     own, _, xml = text.partition("#< CLIXML")
     plain = own + "".join(html.unescape(re.sub(r"_x([0-9A-Fa-f]{4})_", lambda m: chr(int(m.group(1), 16)), part))
                           for part in CLIXML_ERROR.findall(xml))
-    plain = "\n".join(line.rstrip() for line in plain.replace("\r\n", "\n").split("\n") if line.strip())
+    return _clipped("\n".join(line.rstrip() for line in plain.replace("\r\n", "\n").split("\n") if line.strip()))
+
+
+def _clipped(plain: str) -> str:
     return plain if len(plain) <= ERRORS_KEPT else plain[:ERRORS_KEPT] + f"\n[... {len(plain) - ERRORS_KEPT} characters left out ...]"
 
 
@@ -561,11 +567,11 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
         scratch_folder: str = "") -> dict:
     """Runs `command` in `cwd` under the limits of `tier` (confine.TIERS, as acts.tier read it) and of `online` (read
     as using the network), with the app's `home` and the guarded places (guards.py) denied to it: {"code", "out",
-    "err", "clipped", "timed_out", "unready", "stopped", "seconds", "recycled", "unbinned"}. `limit_s` and
+    "err", "native", "clipped", "timed_out", "unready", "stopped", "seconds", "recycled", "unbinned"}. `limit_s` and
     `seconds` are the command's own time, from the first line of its script: the time its PowerShell takes to be
     ready is not in them and has its own cap (START_TIMEOUT_S), past which nothing of the command has run and
     `unready` says so. `stop` set from another thread ends the whole tree at once, ready or not; `progress` gets
-    the last line printed as it runs, and its `live` (Live) each line; `recycled` lists what Remove-Item moved to the Recycle Bin, `unbinned` what
+    the last line printed as it runs, and its `live` (Live) each line; `native` holds what a program wrote to its stderr, which is in `out` too; `recycled` lists what Remove-Item moved to the Recycle Bin, `unbinned` what
     it was given that Windows would not move there and left as it was. A command of the scratch tier is given its
     `scratch_folder`, where its Remove-Item deletes for good. confine.Unconfined, with nothing run, when the limits
     cannot be set."""
@@ -584,16 +590,18 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     # The script's first line is a mark of this run's own, which the reader takes out: the command's time starts
     # there. Then it moves into `cwd`, and runs nothing anywhere else when that is gone.
     mark = "mibo-begun-" + secrets.token_hex(8)
+    native_mark = "mibo-native-" + secrets.token_hex(8)
     script = (f"$__out.WriteLine('{mark}')\n$__bin = {_quoted(bin_log)}\n$__nobin = {_quoted(nobin_log)}\n"
               f"$__scratch = {_quoted(scratch_folder.rstrip(chr(92)) if tier == 'scratch' else '')}\n"
               f"try {{ Set-Location -LiteralPath {quoted} -ErrorAction Stop }} catch {{ $__err.WriteLine($_); exit 1 }}\n"
-              f"[Environment]::CurrentDirectory = {quoted}\n" + WRAP.format(command=command))
+              f"[Environment]::CurrentDirectory = {quoted}\n" + WRAP.format(command=command, native=native_mark))
     taken = time.monotonic()
     kind = SPARE.kind(tier, online)
     kept = _Kept()
     # Read here: the threads below do not carry the set under way (guards.now). The lean set prints key files' names.
     hide = hide_secret_names if guardrails.older("shell").key_names() else str
     err: list[bytes] = []
+    native: list[str] = []
     began: list[float] = []
     unhanded: list[bool] = []
 
@@ -617,7 +625,10 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
                 # The next PowerShell is made ready now, while this one runs, and not beside its start.
                 SPARE.warm((kind,))
                 continue
-            line = hide(line)
+            mine = line.startswith(native_mark)
+            line = hide(line[len(native_mark):] if mine else line)
+            if mine and sum(map(len, native)) < 200_000:
+                native.append(line)
             kept.add(line)
             if progress is not None:
                 progress["last"] = kept.last
@@ -673,6 +684,7 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     for log in logs:
         os.unlink(log)
     return {"code": process.returncode, "out": kept.text(), "err": hide(errors_of(b"".join(err))),
+            "native": _clipped("\n".join(line for line in native if line.strip())),
             "clipped": bool(kept.dropped), "timed_out": timed_out, "unready": unready,
             "stopped": stopped or any(unhanded), "seconds": round(max(ended - began[0], 0.0), 1) if began else 0.0,
             "recycled": recycled, "unbinned": unbinned}

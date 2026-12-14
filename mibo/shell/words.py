@@ -135,6 +135,9 @@ def phrase(act: Act, lang: str, form: str) -> str:
     """An act in words (`steps.acts`): "ed" once done, else while doing; "" for an act with no words of its own."""
     if act.what not in i18n.catalog("en")["steps"]["acts"]:
         return ""
+    if form == "ed" and act.what == "code" and act.host == "?":
+        # Read from code that names no address: whether it connected was never seen, so it is not said it did.
+        return ""
     dest = ""
     if act.dest:
         dest = quote(os.path.basename(act.dest.rstrip("\\/")), lang) if act.what == "rename" else (

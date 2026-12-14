@@ -206,6 +206,22 @@ def _pushes_over(name: str) -> bool:
     return any(PUSH_OVER.match(w) for w in words[words.index("push") + 1:])
 
 
+def _batch(payload: dict) -> int:
+    value = payload.get("batch")
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _named_in(acts: list, parent: str, inside: list[str]) -> bool:
+    """Every place `acts` name in `parent` lies in it itself, in none of the granted folders `inside` it, and is
+    there or is made by them: no badly built path that meant one of those."""
+    places = [(p, a.write, a.wild or a.unresolved) for a in acts for p in a.paths]
+    places += [(a.dest, True, a.dest_unresolved) for a in acts if a.dest]
+    places = [(norm(p), made, vague) for p, made, vague in places if under(norm(p), norm(parent))]
+    return bool(places) and all(
+        not vague and p != norm(parent) and not any(under(p, norm(f)) for f in inside) and (made or os.path.lexists(p))
+        for p, made, vague in places)
+
+
 def _plain(path: str) -> str:
     """A path as written, made full and of one case, its short (8.3) names written out as PowerShell writes a name:
     no link in it is followed."""
@@ -646,12 +662,12 @@ class Shell:
         return None
 
     async def judged(self, command: str, conversation: str, folder: str, card: dict | None = None,
-                     job: dict | None = None, turn: str = "", from_outside: bool = False) -> tuple:
+                     job: dict | None = None, turn: str = "", from_outside: bool = False, batch: int = 0) -> tuple:
         """Reads and judges `command` in `folder`, asks for a folder and for the yes a step needs: (outcome,
         context), the outcome None when it may run now. A file tool's `job` is judged by its own acts (files.acts),
         `command` being its call; `card` gives its own title and lines. `from_outside`: the service found the
         command's text, or a script it runs, in material the turn read (crossing.py); it is asked even when it
-        would run."""
+        would run. `batch` numbers the model's round of calls, of which every one is steered alike."""
         cwd, ask_first = self.cwd_for(folder, conversation)
         if not cwd:
             return {"status": "bad_folder"}, {}
@@ -698,12 +714,15 @@ class Shell:
                     return {"status": "read_mode", "shown": words.in_each("readOnly")}, {}
             inside = [f for f in self.grants.folders()
                       if under(norm(f), norm(folder_to_grant)) and norm(f) != norm(folder_to_grant)]
-            if inside and ("steered", norm(folder_to_grant)) not in no:
+            steered = {mark[2] for mark in no if mark[:2] == ("steered", norm(folder_to_grant))}
+            if inside and steered <= {batch} and not _named_in(
+                    (first if ask_first else read_).acts, folder_to_grant, inside):
                 # A badly built path in the folder above one they granted: the model is told once which folder
-                # to use, with no question. Named again in the same turn, the folder above is what the task
-                # needs, and they are asked for it (on a Harness-Bench task a first grant of <task>\docs left
-                # <task> itself, where the task's files were, out of reach for the whole turn).
-                no.add(("steered", norm(folder_to_grant)))
+                # to use, with no question, and so is each call it wrote beside that one. Named again in a later
+                # round of the same turn, the folder above is what the task needs, and they are asked for it (on a
+                # Harness-Bench task a first grant of <task>\docs left <task> itself, where the task's files were,
+                # out of reach for the whole turn). A path plainly in the folder above is asked for at once.
+                no.add(("steered", norm(folder_to_grant), batch))
                 self.log(command, cwd, read_, None, "use_granted")
                 return {"status": "use_granted", "folder": folder_to_grant, "folders": inside}, {}
             if norm(folder_to_grant) in asked_for:
@@ -894,7 +913,8 @@ class Shell:
                         "why": words.each(passed.line)}, context
         if verdict.action == "ask" and not context["how"]:
             # Said in the chat in the app's own reading of the step, asked as its risk (`_risk`, cardwait.reaches).
-            asked = await self._question(command, cwd, read_, verdict, card, asked_said, passed)
+            asked = await self._question(command, (job or {}).get("folder") or cwd, read_, verdict, card, asked_said,
+                                         passed)
             if took is not None:
                 asked["removing"] = took
             lines = {lang: asked[lang]["lines"] for lang in i18n.CODES}
@@ -1046,7 +1066,8 @@ class Shell:
     async def _question(self, command: str, cwd: str, read_: reading.Reading, verdict: reading.Verdict,
                         card: dict | None, asked_said: dict, passed) -> dict:
         """The question said in the chat for a step: the app's own lines for it, a file tool's own lines and
-        difference, why the reviewer did not pass it, and the skill a command's file comes from."""
+        difference, why the reviewer did not pass it, and the skill a command's file comes from. `cwd` is where a
+        file tool's target is, not the folder it was called from."""
         asked = {"type": "command", "command": words.visible(command), "cwd": words.visible(cwd),
                  "where": words.folder_names(cwd),
                  **words.each(lambda lang: {
@@ -1082,14 +1103,15 @@ class Shell:
         return asked
 
     async def do(self, command: str, conversation: str, folder: str, limit_s: float, turn: str,
-                 said_no: bool = False, from_outside: bool = False) -> dict:
+                 said_no: bool = False, from_outside: bool = False, batch: int = 0) -> dict:
         not_now = self.ready(conversation)
         if not_now:
             return not_now
         if said_no:
             self.said_no.setdefault(turn, set()).add(ELSEWHERE)
         async with self.busy:
-            outcome, context = await self.judged(command, conversation, folder, turn=turn, from_outside=from_outside)
+            outcome, context = await self.judged(command, conversation, folder, turn=turn, from_outside=from_outside,
+                                                 batch=batch)
             if outcome:
                 return outcome
             # The files its reading names are kept first; what Remove-Item moved to the bin is listed as it runs.
@@ -1122,7 +1144,8 @@ class Shell:
                 return {"status": "unready"}
             await asyncio.to_thread(mark_fetched, context["read"])
             # When Windows' limits stopped it: which one and why, in one line for the model.
-            done["limit"] = guards.refused_line(done["err"], context["tier"], context["online"], self.home)
+            done["limit"] = guards.refused_line(done["err"] + "\n" + done.get("native", ""), context["tier"],
+                                                context["online"], self.home)
             # The list of what the bin could not take comes from a file the command itself could write: only what
             # the gate read this command as deleting is asked about. Compared as written, never through a link: a
             # link deleted as itself does not stand for what it points to.
@@ -1250,7 +1273,7 @@ class Shell:
 
     async def file(self, op: str, args: dict, conversation: str, folder: str, turn: str,
                    said_no: bool = False, from_outside: bool = False, skill_first: bool = False,
-                   look_at: bool = True) -> dict:
+                   look_at: bool = True, batch: int = 0) -> dict:
         """One file tool: made ready and checked (filejob.prepare), judged by its paths (files.acts: the same folder
         question, question and refusal as a command doing it), then done in Python (filejob.perform). With
         `skill_first`, a write that would make a new file is not done and nothing is asked: the character hands the
@@ -1293,7 +1316,7 @@ class Shell:
                 return {"status": "refused", "said": said, "why": said, "reasons": ["it came from the web"]}
             command = files.call(job)
             outcome, context = await self.judged(command, conversation, folder, card=job.get("card"), job=job,
-                                                 turn=turn, from_outside=from_outside)
+                                                 turn=turn, from_outside=from_outside, batch=batch)
             mark("judged")
             if outcome:
                 return {**outcome, "took": took}
@@ -1543,7 +1566,7 @@ def mount(app, workspace, body) -> None:
         limit_s = float(limit) if isinstance(limit, (int, float)) and not isinstance(limit, bool) else running.TIME_LIMIT_S
         return await shell().do(command.strip(), conversation, str(payload.get("folder") or ""),
                                 max(5.0, min(limit_s, guardrails.limits("local").time_max_s)), turn, payload.get("said_no") is True,
-                                payload.get("from_outside") is True)
+                                payload.get("from_outside") is True, _batch(payload))
 
     @app.post("/api/shell/file")
     async def shell_file(request: Request):
@@ -1556,7 +1579,7 @@ def mount(app, workspace, body) -> None:
             return _error("generic")
         return await shell().file(op, args, conversation, str(payload.get("folder") or ""), turn,
                                   payload.get("said_no") is True, payload.get("from_outside") is True,
-                                  payload.get("skill_first") is True, payload.get("look") is not False)
+                                  payload.get("skill_first") is True, payload.get("look") is not False, _batch(payload))
 
     @app.post("/api/shell/present")
     async def shell_present(request: Request):

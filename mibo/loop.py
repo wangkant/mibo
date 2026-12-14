@@ -351,6 +351,8 @@ class ChatLookups:
         self.verdicts: list = []
         # The calls this turn whose tool reported them as not finished, counted by the tool itself (loop._round).
         self.unfinished = 0
+        # The model's rounds of calls so far, by which the page tells calls written together (shell/panel.py judged).
+        self.batch = 0
         # The round being run came cut off at its length limit (llm._tool_round), until one call has been told so.
         self.cut = False
         # Seconds spent working in the app's browser, waiting on the person's press among them: the
@@ -869,6 +871,7 @@ class ToolLoop:
                       **({"reasoning_content": reasoning} if reasoning else {}),
                       **{k: message[k] for k in dialects.KEPT if message.get(k)}})
         tooltrace.open_round(lookups, calls)
+        lookups.batch += 1
         results: dict[str, str] = {}
         running: dict[str, bool] = {}
         try:

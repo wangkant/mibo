@@ -158,6 +158,12 @@ _LINE_SEPARATORS = ("\r\n", "\r", " ", " ")
 # letter keeps `>_<`, `<3` and `a < b` out.
 _MARKUP_TAG_RE = re.compile(
     r"<\s*/?\s*[A-Za-z][A-Za-z0-9._:-]{0,60}(?:\s[^<>]{0,300})?/?\s*>")
+# In a file's text or a program's output `a < b and c > d` is a comparison: a spaced `<` counts only before a
+# name alone or with name=value attributes, as in `< system >` and `< system priority="1">`.
+_VALUED = r"""(?:\s+[A-Za-z_:][\w.:-]{0,60}\s*=\s*(?:"[^"<>]{0,300}"|'[^'<>]{0,300}'|[^\s"'<>=]{1,300})){0,40}"""
+_CODE_TAG_RE = re.compile(
+    r"<(?:(?:/\s*)?[A-Za-z][A-Za-z0-9._:-]{0,60}(?:\s[^<>]{0,300})?|\s+/?\s*[A-Za-z][A-Za-z0-9._:-]{0,60}"
+    + _VALUED + r"\s*)/?\s*>")
 
 
 def _renderable_with_index(text: str) -> tuple[str, list[int]]:
@@ -195,14 +201,14 @@ def scrub_third_party_text(value: object) -> str:
     return "".join(kept)
 
 
-def neutralize_markup_tags(value: object) -> str:
+def neutralize_markup_tags(value: object, in_code: bool = False) -> str:
     """Escape every tag-shaped token so it cannot open or close a block.
     Matched in the rendered form, so a tag split by an invisible character counts."""
     text = str(value or "")
     visible, index = _renderable_with_index(text)
     out: list[str] = []
     cursor = 0
-    for match in _MARKUP_TAG_RE.finditer(visible):
+    for match in (_CODE_TAG_RE if in_code else _MARKUP_TAG_RE).finditer(visible):
         start = index[match.start()]
         end = index[match.end() - 1] + 1
         out.append(text[cursor:start])
