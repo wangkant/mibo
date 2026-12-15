@@ -72,7 +72,7 @@ _NOTE = (
 # The skill a new file of each kind is made with. A write_file of one whose skill the model has not loaded is not done
 # the first time: its answer is the skill, now loaded (`first_for`, `handed`), after Claude Code's Write tool, which
 # refuses a file the session has not read ("File has not been read yet. Read it first before writing to it.").
-# Loaded means its instructions are whole in the model's own conversation (loop.ChatLookups.loaded_skills): this
+# Loaded means its instructions are whole in the model's own conversation (lookups.ChatLookups.loaded_skills): this
 # turn's, since a turn keeps its words alone (prompt.history_messages), not cut since (`cut_out`), and not a helper's.
 MADE_WITH = {".pptx": "powerpoint-deck", ".docx": "word-document", ".xlsx": "excel-workbook"}
 _FIRST = ("Not written: a new {kind} is made with the skill {name}, which was not loaded. It is loaded now, below: "

@@ -14,7 +14,7 @@ from harness.app import App, quiet_start
 from harness.model import call, fail, say, think
 from harness.turn import run_turn
 
-from mibo import abilities, decision, dm, loop, pastchats, prompt, schedule_tool, toolcounts, turnctx, turns
+from mibo import abilities, decision, dm, lookups, pastchats, prompt, schedule_tool, toolcounts, turnctx, turns
 from mibo.endpoints import chat_completions_url
 from mibo.prompts import PersonaStyle, dm_style_guide
 from mibo.textproc import USER_DATA_CLOSE, USER_DATA_OPEN, ReplyStyle
@@ -136,7 +136,7 @@ def hurried(model, monkeypatch):
     """The app with one second for a model answer and the least tool time two rounds need, where schedule_edit
     stands in for a command that runs past the turn's whole time."""
     quiet_start(monkeypatch)
-    monkeypatch.setattr(loop, "WITHIN_S", 6.0)
+    monkeypatch.setattr(lookups, "WITHIN_S", 6.0)
     real = schedule_tool.use
 
     async def use(agent, called, lookups):
@@ -170,7 +170,7 @@ def test_out_of_time_after_calls_were_made_the_reply_says_what_was_done(hurried)
 def test_the_page_waits_past_every_limit_the_turn_sets_itself(hurried):
     # One second a model call and six of tool time (`hurried`): the tools' time and the answer's, then the one last
     # call that says what was done once those ran out.
-    inner = loop.WITHIN_S + 1 * turns._TURN_BUDGET_CALLS + 1
+    inner = lookups.WITHIN_S + 1 * turns._TURN_BUDGET_CALLS + 1
     assert turns.budget_s(1.0) == inner
     assert hurried.get("/api/state").json()["turnS"] == hurried.workspace.turn_s() > inner
 

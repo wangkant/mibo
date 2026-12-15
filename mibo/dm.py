@@ -1,15 +1,14 @@
 """The chat with the one person: their message read, a turn of the model, and
-what the character says."""
+what the character says. The checkpoint of its older turns is compaction.py's."""
 from __future__ import annotations
 
 import asyncio
 import contextvars
-import json
 import logging
 import re
 import time
 from dataclasses import dataclass
-from datetime import datetime
+from functools import cached_property
 
 from . import (
     abilities,
@@ -18,28 +17,19 @@ from . import (
     channels,
     context,
     crossing,
-    db,
-    dialects,
     i18n,
-    secretwords,
     today,
     tooltrace,
     turnctx,
 )
-from .answer import answer_text
+from .compaction import Compaction, foldable, page_turns
 from .decision import PASS, SEND
-from .llm import FROM_BUDGET, ProviderError, classify_error, purpose
+from .llm import FROM_BUDGET, classify_error, purpose
 from .loop import ANSWER_NOW, ChatLookups, stopped_reply
 from .messages import UNTYPED_PARTS, turn_pictures
-from .pastchats import NAME as PAST_CHATS
 from .prompt import SHRINK, history_messages
 from .schedule_tool import run_of
-from .textproc import (
-    TextProcessing,
-    detect_image_mime,
-    scrub_third_party_text,
-    strip_web_desc,
-)
+from .textproc import TextProcessing, detect_image_mime, strip_web_desc
 from .turns import OutOfTime, Turn, current_turn
 
 logger = logging.getLogger("agent")
@@ -52,17 +42,8 @@ OWN_FAULTS = (LookupError, TypeError, AttributeError, NameError, AssertionError)
 
 # The name the person's turns are kept under; the prompt calls them by the name they gave (ADMIN_NAME).
 _THEM = "you"
-# A page message said this many seconds before the checkpoint's first verbatim turn comes back with it when the
-# chat is read from the page: the turn is stamped when the character hears it, after the page stamped it.
-_HEARD_AFTER_S = 60.0
-# The summary's own room: twice the checkpoint's size, so one a little long still finishes and is kept.
-_SUMMARY_ROOM = 2
 # The person's newest message past its share, cut at ingestion (context design: the person's newest message).
 _MESSAGE_CUT = "\n\n[... {n} characters of this message left out: it is longer than the model can read ...]\n\n"
-# After two failed summaries in a row the older turns are cut without one (context design: compaction failure).
-_FAILS_BEFORE_CUT = 2
-# The line a cut without a summary adds to the checkpoint, which the model reads: English.
-_CUT_LINE = "(The conversation of {span} is not in this checkpoint; {tool} finds it.)"
 # The set-up (the system prompt, the tool definitions and the lines modules add to the turn context, none of which
 # is held to a share of its own) may take this share of the input limit at most: past it the set-up is made smaller
 # (prompt.SHRINK).
@@ -167,77 +148,6 @@ def _after_reply(what: str, step, none=None):
         return none
 
 
-def _at(stamp) -> float:
-    """A page message's time (pagechat.PageChat stamps ISO with its offset) as seconds; 0 without one."""
-    return datetime.fromisoformat(stamp).timestamp() if isinstance(stamp, str) and stamp else 0.0
-
-
-_OF_CHAT = "SELECT id FROM page_chats WHERE conversation = ?"
-
-
-def _page_mark(runtime, conversation: str) -> dict:
-    """The page's summary row of the chat `conversation`: its checkpoint or the mark of a clear; {} without one."""
-    marks = db.at(runtime).read(f"SELECT body FROM page_messages WHERE kind = 'summary' AND chat IN ({_OF_CHAT})",
-                                (conversation,))
-    return json.loads(marks[0][0]) if marks else {}
-
-
-def _write_page_mark(runtime, conversation: str, mark: dict) -> None:
-    """The page's summary row of the chat `conversation` (page_messages kind 'summary', seq 0, which the page's
-    own messages never take) replaced by `mark`; a chat the page does not keep gets none."""
-    with db.at(runtime).write() as conn:
-        conn.execute("INSERT OR REPLACE INTO page_messages(chat, seq, kind, body) "
-                     "SELECT id, 0, 'summary', ? FROM page_chats WHERE conversation = ?",
-                     (json.dumps(mark, ensure_ascii=False), conversation))
-
-
-def _foldable(rows: list[dict], start: int) -> bool:
-    """Whether the turns before `start` can become the checkpoint: some beside the checkpoint, and a turn after."""
-    first = 1 if rows and rows[0].get("role") == context.CHECKPOINT else 0
-    return first < start < len(rows)
-
-
-def _page_turns(runtime, conversation: str) -> list[dict]:
-    """The page's own saved copy of the chat `conversation` (pagechat.PageChat, in the runtime database) as turns,
-    for a page chat that has no recent window yet: its checkpoint first (the page's summary row), then the turns
-    from where the checkpoint's verbatim turns began; [] if the page keeps no such chat."""
-    mark = _page_mark(runtime, conversation)
-    since = float(mark.get("from") or 0.0)
-    # Nothing said before the last “Clear context” comes back, whatever the grace.
-    after = max(since - _HEARD_AFTER_S, float(mark.get("floor") or 0.0))
-    turns: list[dict] = []
-    store = db.at(runtime)
-    for (body,) in store.read(f"SELECT body FROM page_messages WHERE kind = 'message' AND chat IN ({_OF_CHAT}) "
-                              "ORDER BY seq", (conversation,)):
-        message = json.loads(body)
-        # A message that was never answered is shown to the person, not a turn the character had.
-        if message.get("failed"):
-            continue
-        at = _at(message.get("at"))
-        # What the checkpoint holds; a turn may come back with it, never go missing.
-        if at < after:
-            continue
-        role, text = message.get("role"), message.get("text")
-        if not isinstance(text, str):
-            continue
-        # What the person attached, as their turn named it.
-        attached = [f"[file: {a.get('file')}]" if a.get("kind") == "file" else "[image]"
-                    for a in message.get("attachments") or []]
-        text = "\n".join(t for t in (text, *attached) if t.strip())
-        if role not in ("user", "assistant") or not text.strip():
-            continue
-        # One turn per side in a row, as the history keeps them.
-        if turns and turns[-1]["role"] == role:
-            turns[-1]["content"] += "\n" + text
-        else:
-            turns.append({"role": role, "content": text, "t": at})
-    # The words still waiting for this answer are the turn being answered.
-    while turns and turns[-1]["role"] == "user":
-        turns.pop()
-    head = [{"role": context.CHECKPOINT, "content": mark["text"], "t": since}] if mark.get("text") else []
-    return head + turns
-
-
 def chat_key(conversation: str) -> tuple[str, str]:
     """The names a chat of the page goes by inside: its reader and its key (channels.py)."""
     user_id = f"{channels.PAGE_PLATFORM}:{conversation}"
@@ -245,6 +155,11 @@ def chat_key(conversation: str) -> tuple[str, str]:
 
 
 class DirectMessages:
+    @cached_property
+    def compaction(self) -> Compaction:
+        """The checkpoints of the chats (compaction.py), on this agent's model client and runtime folder."""
+        return Compaction(self.models, self.memory_file.parent)
+
     async def answer(self, conversation: str, parts: list[dict], *, choices=(),
                      run: dict | None = None) -> list[dict]:
         """One message of the person's in the chat `conversation`, answered by a
@@ -339,7 +254,7 @@ class DirectMessages:
         if pkey in done:
             return
         done.add(pkey)
-        turns = _page_turns(self.memory_file.parent, user_id.split(":", 1)[-1])
+        turns = page_turns(self.memory_file.parent, user_id.split(":", 1)[-1])
         head = turns[:1] if turns and turns[0]["role"] == context.CHECKPOINT else []
         rest = turns[len(head):]
         model = self.llm_dm_model
@@ -413,101 +328,27 @@ class DirectMessages:
     async def _compacted(self, user_id: str, rows: list[dict], start: int, sent: tuple, plan: context.Budget, *,
                          now: bool) -> tuple[list[dict], bool] | None:
         """(`rows` with those before `start` made one checkpoint, the one before merged into it, and kept as the
-        page's summary row; whether it was a cut without a summary). None when there is nothing to fold, when a
-        forget, a clear or another compaction changed the chat while the summary was written (what was read then
-        is not written back), or when the summary failed and the turns can wait. A failed summary, the second in a
-        row or with `now`, leaves a cut without one: the turns go, and the old checkpoint says which days went and
-        that past-chat search finds them (the chat's record keeps them)."""
-        if not _foldable(rows, start):
+        page's summary row; whether it was a cut without a summary, `Compaction.checkpoint`). None when there is
+        nothing to fold, when a forget, a clear or another compaction changed the chat while the summary was written
+        (what was read then is not written back), or when the summary failed and the turns can wait."""
+        if not foldable(rows, start):
             return None
         span = rows[:start]
         pkey = channels.dm_routing_key(user_id)
         held, forgets = self.dm_history.get(user_id), self._memory_gen(pkey)
         size = len(held or ())
-        summary = await self._summary(span, sent, plan)
+        summary = await self.compaction.summary(span, sent, plan, self.llm_dm_model, self.chat_lang)
         # A turn answered meanwhile is added to the same list: its length tells.
         if (self.dm_history.get(user_id) is not held or len(held or ()) != size
                 or self._memory_gen(pkey) != forgets):
             logger.info("[Agent] the chat changed while its checkpoint was written; it was not kept")
             return None
-        fails = self.__dict__.setdefault("_compact_fails", {})
-        cut = summary is None
-        if summary is None:
-            fails[user_id] = fails.get(user_id, 0) + 1
-            if fails[user_id] < _FAILS_BEFORE_CUT and not now:
-                return None
-            summary = self._cut_without_summary(span)
-        fails.pop(user_id, None)
-        head = {"role": context.CHECKPOINT, "content": summary, "t": float(rows[start].get("t") or time.time()),
-                "seq": 0}
-        self._keep_checkpoint(user_id, head)
-        logger.info("[Agent] %d older turns of the chat condensed into its checkpoint",
-                    sum(r.get("role") != context.CHECKPOINT for r in span))
-        return [head, *rows[start:]], cut
-
-    async def _summary(self, span: list[dict], sent: tuple, plan: context.Budget) -> str | None:
-        """The checkpoint of `span`, written by the reply model on the same prefix as the chat's last request (its
-        system prompt and tools as sent, then the turns), thinking off, with the request appended (dsh
-        summarizer.ts); None when the call fails, the answer is cut off, calls a tool or does not shrink the span."""
-        system, tools = sent
-        steps = [r["steps"] for r in span if r.get("steps")]
-        messages = ([{"role": "system", "content": system}] if system else []) + history_messages(span) + [
-            {"role": "user", "content": context.instruction(plan.checkpoint, self.chat_lang, steps)}]
-
-        async def ask(model: str) -> dict:
-            url, key = self.models.endpoint_for(model)
-            payload = {"model": model, "max_tokens": plan.capped(_SUMMARY_ROOM * plan.checkpoint), "messages": messages,
-                       **({"tools": tools} if tools else {})}
-            self.models.thinking_off(payload, url)
-            body = await self.models.post(url, key, payload, timeout=self.llm_timeout_s)
-            if body.get("error") or not body.get("choices"):
-                raise ProviderError(body)
-            failed = dialects.failed_choice(body)
-            if failed:
-                raise ProviderError(failed)
-            return body
-
-        try:
-            with purpose("reply"):
-                body, _ = await self.models.recovered(ask, self.llm_dm_model)
-        except Exception as e:
-            logger.warning("[Agent] the chat's checkpoint was not written: %s", type(e).__name__)
+        head = self.compaction.checkpoint(user_id, span, rows[start], summary, now=now, tz=self._prompt_tz())
+        if head is None:
             return None
-        choice = body["choices"][0]
-        message = choice.get("message") or {}
-        text = self._checked_checkpoint(answer_text(message))
-        if choice.get("finish_reason") == "length" or message.get("tool_calls") or not text \
-                or context.text_tokens(text) >= context.rows_tokens(span):
-            logger.warning("[Agent] the chat's checkpoint was not kept (%s)", choice.get("finish_reason"))
-            return None
-        return text
+        return [head, *rows[start:]], summary is None
 
-    def _checked_checkpoint(self, text: str) -> str:
-        """The summary as it may be kept: nothing invisible, and an ID or card number, password or code masked. What it
-        says is read back only inside the checkpoint's block, as a record and never instructions (prompt.py,
-        _CHECKPOINT_OPEN), as a compaction's summary is context and not a command (the dual-LLM pattern,
-        simonwillison.net/2023/Apr/25/dual-llm-pattern); no line is judged by its words."""
-        lines = [secretwords.mask(line, {})[0] for line in scrub_third_party_text(text).splitlines()]
-        return "\n".join(lines).strip()
-
-    def _cut_without_summary(self, span: list[dict]) -> str:
-        """The checkpoint after a cut without a summary: the old one, and a line naming the days of the turns cut."""
-        old = span[0]["content"] if span[0].get("role") == context.CHECKPOINT else ""
-        days = [datetime.fromtimestamp(float(r["t"]), self._prompt_tz()).strftime("%Y-%m-%d")
-                for r in span if r.get("role") != context.CHECKPOINT and r.get("t")]
-        span_words = "before" if not days else days[0] if days[0] == days[-1] else f"{days[0]} to {days[-1]}"
-        line = _CUT_LINE.format(span=span_words, tool=PAST_CHATS)
-        return f"{old}\n{line}".strip()
-
-    def _keep_checkpoint(self, user_id: str, head: dict) -> None:
-        """The checkpoint as the page's summary row of the chat (page_messages kind 'summary', seq 0, which the
-        page's own messages never take), replaced on each compaction with the floor of the last clear carried on;
-        a “Temporary chat” has no row on the page."""
-        conversation = user_id.split(":", 1)[-1]
-        runtime = self.memory_file.parent
-        floor = _page_mark(runtime, conversation).get("floor")
-        _write_page_mark(runtime, conversation, {"text": head["content"], "from": head["t"], "at": time.time(),
-                                                 **({"floor": floor} if floor else {})})
+    # ---- one turn of the model ------------------------------------------------------------------------
 
     async def _dm_turn(self, user_id: str, pkey: str, text: str, untyped: list[str]) -> None:
         """One turn of the model: the call under the turn's time budget, the
@@ -519,35 +360,13 @@ class DirectMessages:
         # Whether the model gave this turn's answer itself, for the developers' record (tooltrace.py).
         answered = False
         conversation = user_id.split(":", 1)[-1]
-        lookups = ChatLookups(self.memory_file.parent / "desktop" / CHAT_DOING_FILE, conversation)
-        # Outside material an earlier turn of the chat read still counts for code (crossing.code_outside).
-        read_outside = vars(self).setdefault("_read_outside", set())
-        lookups.crossing.earlier = conversation in read_outside
-        lookups.crossing.untyped += untyped
-        if current_turn.get().linked:
-            # A page of a link in their message, read ahead, steers the addresses the model writes (given.py).
-            lookups.given.mark(conversation)
-        context = chat_lookups.set(lookups)
+        lookups = self._turn_lookups(conversation, untyped)
+        token = chat_lookups.set(lookups)
         # Where the stop button finds this turn (`stop_turn`).
         vars(self).setdefault("_page_turns", {})[conversation] = lookups
         try:
             async with self.locks[pkey]:
-                self._rehydrate_page(user_id, pkey)
-                held = self.dm_history.get(user_id)
-                history = list(held or [])
-                # Everything taken in since the last committed reply is one
-                # user turn, so two user turns never sit in a row; a run's turn is its frame alone, and the
-                # person's words waiting stay theirs.
-                said = [text] if run_of() else list(self._dm_unanswered.get(user_id) or [text])
-                # Shown with this turn only: later turns read their place as [image].
-                pictures = vars(self).get("_dm_pictures", {}).pop(user_id, [])
-                heard = vars(self).get("_dm_heard_at", {}).get(user_id)
-                # A scheduled run's request is the app's frame, not words they typed: it is marked so the chat's
-                # record never takes it as a line of theirs (memory._log_rows).
-                history.append({"role": "user",
-                                "content": "\n".join(said),
-                                "name": _THEM, "t": heard or time.time(),
-                                "seq": self._next_seq(pkey), **({"run": True} if run_of() else {})})
+                held, history, said, pictures = self._turn_rows(user_id, pkey, text)
             # What a turn's fit compacts now is kept with the turn (_fit_history).
             lookups.history = history
 
@@ -559,28 +378,7 @@ class DirectMessages:
             unfinished = False
             try:
                 try:
-                    try:
-                        reply = await self._within_turn_budget(self._chat_dm(history, pkey=pkey, **cue))
-                    except OutOfTime:
-                        if not (lookups.trace or lookups.activity):
-                            raise
-                        # Work was under way: one more call says what was done, in place of a failure line.
-                        lookups.cut_short = True
-                        reply = await asyncio.wait_for(self._chat_dm(
-                            history, pkey=pkey, done=_done_so_far(lookups), **cue), self.llm_timeout_s)
-                    except Exception as e:
-                        # The same one call after a failure once work was under way, unless the key or the account
-                        # is what failed: no call can help that, and one could cost them.
-                        if not _answered_from_work(lookups) or classify_error(e) == "fatal_auth":
-                            raise
-                        logger.warning("[Agent] the answer failed after the turn's calls; asked once more for what "
-                                       "was done: %r", e, exc_info=True)
-                        lookups.cut_short = True
-                        reply = await asyncio.wait_for(self._chat_dm(
-                            history, pkey=pkey, done=_done_so_far(lookups, _CUT_OFF), **cue), self.llm_timeout_s)
-                    if not reply:
-                        # No words even when asked without tools: a failure, as below.
-                        raise ValueError("the answer had no words")
+                    reply = await self._turn_reply(history, pkey, cue, lookups)
                 finally:
                     stoppable = lookups.work
                     lookups.work = None
@@ -589,11 +387,7 @@ class DirectMessages:
                     raise
                 # Python 3.11+ counts cancels; this one is handled here.
                 getattr(stoppable, "uncancel", lambda: None)()
-                # Stopped by the person or as the page gave up waiting: no excuse; what was said and done so far is
-                # the reply.
-                logger.info("[Agent] turn stopped %s (chat=%s)",
-                            "as the page gave up waiting" if lookups.timed_out else "by the person", conversation)
-                reply = stopped_reply(lookups, self.chat_lang)
+                reply = self._stopped(lookups, conversation)
                 if not reply:
                     said = []
                     if not run_of():
@@ -601,117 +395,219 @@ class DirectMessages:
                         self._recent_dirty.add(pkey)
                     return
             except Exception as e:
-                # With where it failed, and whose failure it is: the app's own is not written as the model's.
-                own = isinstance(e, OWN_FAULTS)
-                logger.warning("[Agent] %s: %r", "the turn failed in the app" if own else "model call failed", e,
-                               exc_info=True)
-                if not _answered_from_work(lookups):
-                    # Told to the waiting person in place of an answer, marked so the page shows its own
-                    # error; not committed to the history, and their words wait for the next message.
-                    for item in self._say(self._model_failure_excuse()):
-                        item["reason"] = "excuse"
-                        if own:
-                            item["fault"] = True
+                if self._excused(e, lookups):
                     return
                 unfinished = True
                 reply = _UNFINISHED + _done_so_far(lookups, _CUT_OFF)
 
             answered = not (unfinished or lookups.stopped)
-            if unfinished:
-                # Said as the app's own line over what was done, as a stop is (loop.stopped_reply).
-                texts = self._say(i18n.t("chat.unfinishedDone", self.chat_lang))
-            else:
-                final = self._final_reply(reply, log_ctx=f"chat={conversation}")
-                if final.verdict == PASS:
-                    logger.info("[Agent] PASS (chat=%s)", conversation)
-                if final.verdict != SEND:
-                    return
-                reply = final.text
-                texts = self._say(reply)
-            if texts:
-                if (answered and not run_of() and not lookups.unsaid and not lookups.cut_short
-                        and lookups.outputs and not lookups.presenting):
-                    from .shell import tool as shell_tool
-                    await shell_tool.show_output(self, lookups, reply)
-                self._show_work(texts[-1], lookups)
+            spoken = await self._speak(reply, lookups, conversation, unfinished=unfinished, answered=answered)
+            if spoken is None:
+                return
+            reply, texts = spoken
 
             asked = "\n".join(said)
             # They asked for this message not to be kept: the memory tool's forget with no words (memtool.py).
             unsaid = lookups.unsaid
             async with self.locks[pkey]:
-                if self.dm_history.get(user_id) is not held:
-                    # A forget, a clear or a compaction changed the chat while the model answered: the turns as
-                    # that left them, then this turn's own. The copy taken before the call is not written back.
-                    history = [*self.dm_history.get(user_id, []), history[-1]]
-                # The questions the turn asked in the chat and the person's yes to them, then the reply: the
-                # conversation as the page shows it (cardwait.exchange). A no or no answer is followed by the
-                # reply, and the words of a no are the next turn's own. A row of the character's after another
-                # joins it, so two never sit in a row.
-                from .cardwait import exchange
-                rows = []
-                for one in exchange(conversation, lookups.turn):
-                    rows += [("assistant", one["question"])] + ([("user", one["answer"])] if one["answer"] else [])
-                for role, content in [*rows, ("assistant", reply)]:
-                    if role == history[-1]["role"] == "assistant":
-                        history[-1]["content"] += "\n\n" + content
-                    else:
-                        history.append({"role": role, "content": content, **({"name": _THEM} if role == "user" else {}),
-                                        "t": time.time(), "seq": self._next_seq(pkey)})
-                if lookups.trace:
-                    # What it did on the way, short: the next turns read it (prompt._recent_steps), in the model's
-                    # words where the page's differ (`told`, shell/tool.py), with how each ended where it was not
-                    # done: a step refused or not run is never read back later as done.
-                    history[-1]["steps"] = [_step_line(s) for s in lookups.trace[-12:]]
+                history = self._turn_history(user_id, pkey, held, history, reply, lookups)
                 # Their words are answered before the chat is written: the commit may flush recent.json at once, and
                 # words still waiting there would come back with their next message after a restart.
                 if not run_of():
                     self._dm_unanswered.pop(user_id, None)
                 self._commit_dm_history(user_id, pkey, history)
                 committed = True
-                # From here the reply stands: a step that fails is logged, and the reply is still said.
-                private = channels.private_chat(pkey)
-                if not run_of() and not private and not unfinished:
-                    # The one person's store, which every chat reads (person.py); a scheduled run's
-                    # request is not something they said now, and a “Temporary chat” keeps nothing.
-                    _after_reply("the person's store", lambda: self._person_turn(pkey, asked, reply, unsaid))
-                # What a forget took out of every chat (memtool.py): the page drops it from its own copies.
-                scrub = vars(self).get("_page_scrub", {}).pop(pkey, None)
-                if scrub and scrub.get("words"):
-                    _after_reply("the forget in this turn", lambda: self._forget_in_turn(pkey, scrub))
-                if unsaid:
-                    scrub = _after_reply("dropping the unsaid", lambda: self._drop_unsaid(pkey, asked, reply))
-                if texts and scrub:
-                    texts[-1]["scrub"] = scrub
-                used = _after_reply("the memory it used", lambda: self._looked_up(lookups.recalled))
-                if used and texts:
-                    # The kept items the turn looked up, listed under the reply with edit and forget (activity.js).
-                    texts[-1]["memory"] = {"used": used}
-                _after_reply("the memory's tidy", lambda: self._maybe_consolidate(pkey, "trim"))
+                self._after_commit(pkey, asked, reply, unsaid, texts, lookups, unfinished=unfinished)
             if lookups.sent is not None:
                 _after_reply("the context gauge", lambda: self._note_request(user_id, pkey, lookups.sent))
                 self._spawn(self._compact_after(user_id, pkey, lookups.sent))
             # Never the words: what they say may be forgotten later.
             logger.info("[Agent] reply (chat=%s, %d chars)", conversation, len(reply))
         finally:
-            # No await: this also runs when the turn is cancelled. A scheduled run that said nothing
-            # leaves nothing for their next turn.
-            if said and not committed and not run_of():
-                self._dm_unanswered[user_id] = said
-                self._recent_dirty.add(pkey)
-            current_turn.get().said.extend(_after_reply("telling what was kept", lambda: self._tell_kept(lookups.kept),
-                                                        []))
-            chat_lookups.reset(context)
-            _after_reply("the tool record", lambda: tooltrace.write(
-                self.memory_file.parent, conversation, lookups, self.llm_dm_model, answered, turn=lookups.turn,
-                sets=lookups.sets, reviewer=self.model, stopped=lookups.stopped))
-            if lookups.crossing.outside or lookups.crossing.came_in:
-                read_outside.add(conversation)
-            if crossing.steered(lookups.crossing.summary()):
-                # Kept with the chat's given addresses, so its link cards and a restart still know (given.py).
-                lookups.given.mark(conversation)
-            lookups.done()
-            if vars(self).get("_page_turns", {}).get(conversation) is lookups:
-                del self._page_turns[conversation]
+            self._close_turn(user_id, pkey, lookups, token, said, committed=committed, answered=answered)
+
+    def _turn_lookups(self, conversation: str, untyped: list[str]) -> ChatLookups:
+        """The lookups of a turn in the chat `conversation`, with what earlier turns read and what came with the
+        message (`untyped`)."""
+        lookups = ChatLookups(self.memory_file.parent / "desktop" / CHAT_DOING_FILE, conversation)
+        # Outside material an earlier turn of the chat read still counts for code (crossing.code_outside).
+        lookups.crossing.earlier = conversation in vars(self).setdefault("_read_outside", set())
+        lookups.crossing.untyped += untyped
+        if current_turn.get().linked:
+            # A page of a link in their message, read ahead, steers the addresses the model writes (given.py).
+            lookups.given.mark(conversation)
+        return lookups
+
+    def _turn_rows(self, user_id: str, pkey: str, text: str) -> tuple[list[dict] | None, list[dict], list[str], list]:
+        """Under the chat's lock: (the turns held, a copy of them with this turn's row of the person's, their words
+        it holds, the pictures shown with it)."""
+        self._rehydrate_page(user_id, pkey)
+        held = self.dm_history.get(user_id)
+        history = list(held or [])
+        # Everything taken in since the last committed reply is one
+        # user turn, so two user turns never sit in a row; a run's turn is its frame alone, and the
+        # person's words waiting stay theirs.
+        said = [text] if run_of() else list(self._dm_unanswered.get(user_id) or [text])
+        # Shown with this turn only: later turns read their place as [image].
+        pictures = vars(self).get("_dm_pictures", {}).pop(user_id, [])
+        heard = vars(self).get("_dm_heard_at", {}).get(user_id)
+        # A scheduled run's request is the app's frame, not words they typed: it is marked so the chat's
+        # record never takes it as a line of theirs (memory._log_rows).
+        history.append({"role": "user",
+                        "content": "\n".join(said),
+                        "name": _THEM, "t": heard or time.time(),
+                        "seq": self._next_seq(pkey), **({"run": True} if run_of() else {})})
+        return held, history, said, pictures
+
+    async def _turn_reply(self, history: list[dict], pkey: str, cue: dict, lookups: ChatLookups) -> str:
+        """The model's reply to the turn under its time budget. Once work was under way, a turn out of time, or an
+        answer that failed by anything but the key or the account, asks once more for what was done."""
+        try:
+            reply = await self._within_turn_budget(self._chat_dm(history, pkey=pkey, **cue))
+        except OutOfTime:
+            if not (lookups.trace or lookups.activity):
+                raise
+            # Work was under way: one more call says what was done, in place of a failure line.
+            lookups.cut_short = True
+            reply = await asyncio.wait_for(self._chat_dm(
+                history, pkey=pkey, done=_done_so_far(lookups), **cue), self.llm_timeout_s)
+        except Exception as e:
+            # The same one call after a failure once work was under way, unless the key or the account
+            # is what failed: no call can help that, and one could cost them.
+            if not _answered_from_work(lookups) or classify_error(e) == "fatal_auth":
+                raise
+            logger.warning("[Agent] the answer failed after the turn's calls; asked once more for what "
+                           "was done: %r", e, exc_info=True)
+            lookups.cut_short = True
+            reply = await asyncio.wait_for(self._chat_dm(
+                history, pkey=pkey, done=_done_so_far(lookups, _CUT_OFF), **cue), self.llm_timeout_s)
+        if not reply:
+            # No words even when asked without tools: a failure, as below.
+            raise ValueError("the answer had no words")
+        return reply
+
+    def _stopped(self, lookups: ChatLookups, conversation: str) -> str:
+        """The reply of a turn stopped by the person or as the page gave up waiting: no excuse; what was said and
+        done so far."""
+        logger.info("[Agent] turn stopped %s (chat=%s)",
+                    "as the page gave up waiting" if lookups.timed_out else "by the person", conversation)
+        return stopped_reply(lookups, self.chat_lang)
+
+    def _excused(self, e: Exception, lookups: ChatLookups) -> bool:
+        """Whether the turn's failure `e` was told to the person in place of an answer; else the turn is kept with
+        what was done."""
+        # With where it failed, and whose failure it is: the app's own is not written as the model's.
+        own = isinstance(e, OWN_FAULTS)
+        logger.warning("[Agent] %s: %r", "the turn failed in the app" if own else "model call failed", e,
+                       exc_info=True)
+        if _answered_from_work(lookups):
+            return False
+        # Told to the waiting person in place of an answer, marked so the page shows its own
+        # error; not committed to the history, and their words wait for the next message.
+        for item in self._say(self._model_failure_excuse()):
+            item["reason"] = "excuse"
+            if own:
+                item["fault"] = True
+        return True
+
+    async def _speak(self, reply: str, lookups: ChatLookups, conversation: str, *, unfinished: bool,
+                     answered: bool) -> tuple[str, list[dict]] | None:
+        """The reply said, with the turn's work under it: (the reply as kept, the messages said); None when it is not
+        sent (PASS)."""
+        if unfinished:
+            # Said as the app's own line over what was done, as a stop is (loop.stopped_reply).
+            texts = self._say(i18n.t("chat.unfinishedDone", self.chat_lang))
+        else:
+            final = self._final_reply(reply, log_ctx=f"chat={conversation}")
+            if final.verdict == PASS:
+                logger.info("[Agent] PASS (chat=%s)", conversation)
+            if final.verdict != SEND:
+                return None
+            reply = final.text
+            texts = self._say(reply)
+        if texts:
+            if (answered and not run_of() and not lookups.unsaid and not lookups.cut_short
+                    and lookups.outputs and not lookups.presenting):
+                from .shell import tool as shell_tool
+                await shell_tool.show_output(self, lookups, reply)
+            self._show_work(texts[-1], lookups)
+        return reply, texts
+
+    def _turn_history(self, user_id: str, pkey: str, held: list[dict] | None, history: list[dict], reply: str,
+                      lookups: ChatLookups) -> list[dict]:
+        """Under the chat's lock: the turns to commit, this turn's questions, the person's yes to them and the
+        reply after the turns held."""
+        if self.dm_history.get(user_id) is not held:
+            # A forget, a clear or a compaction changed the chat while the model answered: the turns as
+            # that left them, then this turn's own. The copy taken before the call is not written back.
+            history = [*self.dm_history.get(user_id, []), history[-1]]
+        # The questions the turn asked in the chat and the person's yes to them, then the reply: the
+        # conversation as the page shows it (cardwait.exchange). A no or no answer is followed by the
+        # reply, and the words of a no are the next turn's own. A row of the character's after another
+        # joins it, so two never sit in a row.
+        from .cardwait import exchange
+        rows = []
+        for one in exchange(lookups.conversation, lookups.turn):
+            rows += [("assistant", one["question"])] + ([("user", one["answer"])] if one["answer"] else [])
+        for role, content in [*rows, ("assistant", reply)]:
+            if role == history[-1]["role"] == "assistant":
+                history[-1]["content"] += "\n\n" + content
+            else:
+                history.append({"role": role, "content": content, **({"name": _THEM} if role == "user" else {}),
+                                "t": time.time(), "seq": self._next_seq(pkey)})
+        if lookups.trace:
+            # What it did on the way, short: the next turns read it (prompt._recent_steps), in the model's
+            # words where the page's differ (`told`, shell/tool.py), with how each ended where it was not
+            # done: a step refused or not run is never read back later as done.
+            history[-1]["steps"] = [_step_line(s) for s in lookups.trace[-12:]]
+        return history
+
+    def _after_commit(self, pkey: str, asked: str, reply: str, unsaid, texts: list[dict], lookups: ChatLookups, *,
+                      unfinished: bool) -> None:
+        """What follows a committed reply, under the chat's lock: the person's store, a forget's scrub, the memory
+        used and its tidy. From here the reply stands: a step that fails is logged, and the reply is still said."""
+        private = channels.private_chat(pkey)
+        if not run_of() and not private and not unfinished:
+            # The one person's store, which every chat reads (person.py); a scheduled run's
+            # request is not something they said now, and a “Temporary chat” keeps nothing.
+            _after_reply("the person's store", lambda: self._person_turn(pkey, asked, reply, unsaid))
+        # What a forget took out of every chat (memtool.py): the page drops it from its own copies.
+        scrub = vars(self).get("_page_scrub", {}).pop(pkey, None)
+        if scrub and scrub.get("words"):
+            _after_reply("the forget in this turn", lambda: self._forget_in_turn(pkey, scrub))
+        if unsaid:
+            scrub = _after_reply("dropping the unsaid", lambda: self._drop_unsaid(pkey, asked, reply))
+        if texts and scrub:
+            texts[-1]["scrub"] = scrub
+        used = _after_reply("the memory it used", lambda: self._looked_up(lookups.recalled))
+        if used and texts:
+            # The kept items the turn looked up, listed under the reply with edit and forget (activity.js).
+            texts[-1]["memory"] = {"used": used}
+        _after_reply("the memory's tidy", lambda: self._maybe_consolidate(pkey, "trim"))
+
+    def _close_turn(self, user_id: str, pkey: str, lookups: ChatLookups, token: contextvars.Token, said: list[str],
+                    *, committed: bool, answered: bool) -> None:
+        """What ends every turn, a cancelled one too, so nothing here awaits: the person's words kept for their next
+        turn unless committed (a scheduled run that said nothing leaves nothing), what was kept told, the tool
+        record, what the chat read from outside, and the stop button's handle dropped."""
+        conversation = lookups.conversation
+        if said and not committed and not run_of():
+            self._dm_unanswered[user_id] = said
+            self._recent_dirty.add(pkey)
+        current_turn.get().said.extend(_after_reply("telling what was kept", lambda: self._tell_kept(lookups.kept),
+                                                    []))
+        chat_lookups.reset(token)
+        _after_reply("the tool record", lambda: tooltrace.write(
+            self.memory_file.parent, conversation, lookups, self.llm_dm_model, answered, turn=lookups.turn,
+            sets=lookups.sets, reviewer=self.model, stopped=lookups.stopped))
+        if lookups.crossing.outside or lookups.crossing.came_in:
+            vars(self)["_read_outside"].add(conversation)
+        if crossing.steered(lookups.crossing.summary()):
+            # Kept with the chat's given addresses, so its link cards and a restart still know (given.py).
+            lookups.given.mark(conversation)
+        lookups.done()
+        if vars(self).get("_page_turns", {}).get(conversation) is lookups:
+            del self._page_turns[conversation]
 
     def _show_work(self, said: dict, lookups: ChatLookups) -> None:
         """What the turn looked up and did, put on the reply's last message for the page (welcome.py)."""
@@ -761,6 +657,8 @@ class DirectMessages:
         lookups.work.cancel()
         return True
 
+    # ---- the request of a turn ---------------------------------------------------------------------------
+
     async def _chat_dm(self, history: list[dict], pkey: str = "", follow_up: str = "",
                        pictures: list[bytes] = (), done: str = "") -> str:
         """One model turn of the chat `pkey` (LLM_DM_MODEL): the reply, plain text. `follow_up`: nobody
@@ -768,11 +666,7 @@ class DirectMessages:
         `pictures` go with the last turn for the model to see itself. `done`: what the turn had done when its
         time ran out or its answer failed (`_done_so_far`), so this call only says what was done, without tools."""
         await self._prepare_retrieval(self._last_user_text(history), pkey)
-        setup = self._setup(tools=not follow_up)
-        if setup.share > _REFUSE_SHARE:
-            # Not even the smallest set-up leaves the chat its room: no request is sent, and the page names why.
-            abilities.note_problem(self.models, "window_small", self.models.endpoint_for(self.llm_dm_model)[0])
-            raise ValueError("the model's window cannot hold the chat's system prompt and tools")
+        setup = self._turn_setup(tools=not follow_up)
         system, plan, ratio = setup.system, setup.plan, setup.ratio
         # In the chat of an agent of theirs, its standing instructions after the system prompt (agentchats.py).
         agent = agentchats.of(self.memory_file.parent, pkey)
@@ -791,26 +685,7 @@ class DirectMessages:
             lookups.reads_only = bool(agent and agent.get("reads_only"))
         messages = prompt.messages_with_context(prompt.messages)
         if pictures:
-            # As many of the turn's pictures as the request still holds beside its words, taken evenly: a video's
-            # are many, and a small window holds few.
-            def told(most: int) -> str:
-                return (f"\n[{most} of the {len(pictures)} pictures are shown to you, taken evenly: your window holds "
-                        "no more]")
-            left_out = ""
-            room = plan.available / ratio - sum(map(context.message_tokens, messages))
-            if room < len(pictures) * context.PICTURE_TOKENS:
-                # The line that says so is sent too, so it is counted in the room.
-                room -= context.text_tokens(told(len(pictures)))
-            most = max(1, int(room // context.PICTURE_TOKENS))
-            if len(pictures) > most:
-                left_out = told(most)
-                pictures = [pictures[len(pictures) * n // most] for n in range(most)]
-            # Image parts after the words; an endpoint that refuses them gets the words alone (endpoints.py).
-            urls = [await self._vision_data_url(data, detect_image_mime(data)) for data in pictures]
-            last = messages[-1]
-            messages = [*messages[:-1], {**last, "content": [
-                {"type": "text", "text": last["content"] + left_out},
-                *({"type": "image_url", "image_url": {"url": url}} for url in urls if url)]}]
+            messages = await self._with_pictures(messages, pictures, plan, ratio)
         if lookups is None or done:
             if done:
                 messages = _with_found(messages, done + "\n" + ANSWER_NOW)
@@ -818,6 +693,38 @@ class DirectMessages:
             with purpose("reply"):
                 return await self.models.ask(system, messages, self.llm_dm_model, max_tokens=FROM_BUDGET)
         return await self._reply(system, messages, self.llm_dm_model, lookups, said=self._last_user_text(history))
+
+    def _turn_setup(self, tools: bool) -> Setup:
+        """The set-up of a turn (`_setup`); a ValueError when not even the smallest leaves the chat its room: no
+        request is sent, and the page names why."""
+        setup = self._setup(tools=tools)
+        if setup.share > _REFUSE_SHARE:
+            abilities.note_problem(self.models, "window_small", self.models.endpoint_for(self.llm_dm_model)[0])
+            raise ValueError("the model's window cannot hold the chat's system prompt and tools")
+        return setup
+
+    async def _with_pictures(self, messages: list[dict], pictures: list[bytes], plan: context.Budget,
+                             ratio: float) -> list[dict]:
+        """`messages` with as many of the turn's pictures as the request still holds beside its words, taken evenly
+        (a video's are many, and a small window holds few), as image parts after the last turn's words; an endpoint
+        that refuses them gets the words alone (endpoints.py)."""
+        def told(most: int) -> str:
+            return (f"\n[{most} of the {len(pictures)} pictures are shown to you, taken evenly: your window holds "
+                    "no more]")
+        left_out = ""
+        room = plan.available / ratio - sum(map(context.message_tokens, messages))
+        if room < len(pictures) * context.PICTURE_TOKENS:
+            # The line that says so is sent too, so it is counted in the room.
+            room -= context.text_tokens(told(len(pictures)))
+        most = max(1, int(room // context.PICTURE_TOKENS))
+        if len(pictures) > most:
+            left_out = told(most)
+            pictures = [pictures[len(pictures) * n // most] for n in range(most)]
+        urls = [await self._vision_data_url(data, detect_image_mime(data)) for data in pictures]
+        last = messages[-1]
+        return [*messages[:-1], {**last, "content": [
+            {"type": "text", "text": last["content"] + left_out},
+            *({"type": "image_url", "image_url": {"url": url}} for url in urls if url)]}]
 
     def _offered_tools(self) -> list:
         """The tool definitions the reply model's window is offered up front (catalog.offered, at the set-up's)."""
@@ -893,7 +800,7 @@ class DirectMessages:
         self._rehydrate_page(user_id, pkey)
         rows = self.dm_history.get(user_id) or []
         first = 1 if rows and rows[0].get("role") == context.CHECKPOINT else 0
-        out = {"known": False, "compactable": _foldable(rows, context.tail_from(rows, 0)), "held": bool(rows)}
+        out = {"known": False, "compactable": foldable(rows, context.tail_from(rows, 0)), "held": bool(rows)}
         seen = vars(self).get("_chat_requests", {}).get(pkey)
         if not seen:
             return out
@@ -921,7 +828,7 @@ class DirectMessages:
             self._rehydrate_page(user_id, pkey)
             rows = self.dm_history.get(user_id) or []
             start = context.tail_from(rows, 0)
-            if not _foldable(rows, start):
+            if not foldable(rows, start):
                 return {"compacted": False}
             seen = vars(self).get("_chat_requests", {}).get(pkey)
             sent = seen["sent"] if seen else (self._dm_system(), self._offered_tools())
@@ -935,16 +842,11 @@ class DirectMessages:
 
     async def clear_context(self, conversation: str) -> dict:
         """“Clear context”: the model no longer reads the chat's turns or checkpoint; the page's copy, the chat's record
-        and the memory keep everything. The page's summary row becomes the clear's mark, so the turns before it
-        never come back on a restart, nor after a later compaction, which carries its floor on. The mark ({"text",
-        "from", "at", "cleared", "floor"})."""
+        and the memory keep everything (`Compaction.clear`). The mark ({"text", "from", "at", "cleared", "floor"})."""
         user_id, pkey = chat_key(conversation)
         async with self.turn_locks[pkey], self.locks[pkey]:
-            now = time.time()
             self.dm_history[user_id] = []
-            vars(self).get("_compact_fails", {}).pop(user_id, None)
-            mark = {"text": "", "from": now, "at": now, "cleared": True, "floor": now}
-            _write_page_mark(self.memory_file.parent, conversation, mark)
+            mark = self.compaction.clear(user_id, conversation, time.time())
             self._recent_dirty.add(pkey)
             self._maybe_flush_recent()
             logger.info("[Agent] the chat's context was cleared by the person")

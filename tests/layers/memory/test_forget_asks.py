@@ -211,7 +211,7 @@ async def test_a_forget_takes_the_sentences_it_names_out_of_the_chats_checkpoint
     _page_chat(tmp_path, "p1", CHATS[0])
     head = {"role": CHECKPOINT, "content": "Threads:\n- They moved to Lisbon. They like green tea.\nMood: calm",
             "t": time.time(), "seq": 0}
-    agent._keep_checkpoint(reader, head)
+    agent.compaction.keep(reader, head)
     agent.dm_history[reader] = [head]
     await _forget(agent, tmp_path, True, "Lisbon")
     (row,) = db.at(tmp_path).read("SELECT body FROM page_messages WHERE kind = 'summary'")

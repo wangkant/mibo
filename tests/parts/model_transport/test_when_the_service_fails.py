@@ -17,7 +17,7 @@ from harness.app import KEY, App, quiet_start
 from harness.model import content_filter, drop, error_in_200, fail, failed_choice, hang, say
 from harness.turn import run_turn
 
-from mibo import llm, loop
+from mibo import llm, lookups, loop
 from mibo.shell import written
 
 RATE_LIMITED = {"error": {"message": "Rate limit reached for requests", "type": "rate_limit_error"}}
@@ -135,9 +135,9 @@ def test_a_retry_after_given_as_a_date_is_read_as_the_seconds_until_it(opened):
 
 
 def test_the_turns_time_cuts_the_retries_short(opened, monkeypatch):
-    # A turn with no tool time (loop.WITHIN_S) has one and a half answer-waits, 3 s at LLM_TIMEOUT_S 2: after one
+    # A turn with no tool time (lookups.WITHIN_S) has one and a half answer-waits, 3 s at LLM_TIMEOUT_S 2: after one
     # wait less than a whole one is left, so the backup answers now.
-    monkeypatch.setattr(loop, "WITHIN_S", 0)
+    monkeypatch.setattr(lookups, "WITHIN_S", 0)
     backed = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup", LLM_TIMEOUT_S="2")
     began = time.monotonic()
     done = run_turn(backed, "hello", hang(), say("From the backup."))

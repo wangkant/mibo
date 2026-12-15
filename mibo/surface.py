@@ -228,7 +228,7 @@ async def _open_page(agent, home, found: resolve.Resolved, show: bool, lookups) 
 
 async def _worked(home, lookups, place: places.Place) -> None:
     """The turn works in the page of `place`: the app learns its tab for the turn's box in the chat, which a press
-    brings to the front (/api/browser/turn), and the box names the page and its site (loop.ChatLookups.browsed)."""
+    brings to the front (/api/browser/turn), and the box names the page and its site (lookups.ChatLookups.browsed)."""
     await _browser(home, "worked", 15, tab=place.handle, turn=lookups.turn)
     lookups.browsed(place.where, place.title)
 

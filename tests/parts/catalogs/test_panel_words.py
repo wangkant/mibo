@@ -14,7 +14,7 @@ import pytest
 from mibo import browsed, life, loop, pastchats, turnon
 from mibo import schedule as sd
 from mibo.chatlangs import CODES
-from mibo.dm import DirectMessages
+from mibo.compaction import cut_without_summary
 from mibo.panels import compose
 from mibo.roam import WEB
 
@@ -144,10 +144,9 @@ def test_turning_on_shows_its_step_in_the_interfaces_language_and_tells_the_mode
 
 
 def test_a_cut_without_a_summary_tells_the_model_in_english_whatever_the_chats_language():
-    agent = SimpleNamespace(chat_lang="zh", _prompt_tz=lambda: TZ)
     day = datetime(2026, 12, 1, 9, tzinfo=TZ).timestamp()
     span = [{"role": "user", "content": "你好", "t": day}, {"role": "assistant", "content": "你好", "t": day + 86400}]
-    line = DirectMessages._cut_without_summary(agent, span)
+    line = cut_without_summary(span, TZ)
     assert line == f"(The conversation of 2026-12-01 to 2026-12-02 is not in this checkpoint; {pastchats.NAME} finds it.)"
-    assert DirectMessages._cut_without_summary(agent, span[:1]).startswith("(The conversation of 2026-12-01 is not")
-    assert "before" in DirectMessages._cut_without_summary(agent, [{"role": "user", "content": "x"}])
+    assert cut_without_summary(span[:1], TZ).startswith("(The conversation of 2026-12-01 is not")
+    assert "before" in cut_without_summary([{"role": "user", "content": "x"}], TZ)

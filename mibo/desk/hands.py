@@ -26,7 +26,7 @@ from ..web.pagewords import clip, quote
 from . import gate, names, uia, win32
 from . import grants as g
 from .kind import Kinds
-from .outside import LEAVE_KEYS, Outside, thumbnail
+from .outside import LEAVE_KEYS, Folders, Outward, address_bar, composer, is_folder, thumbnail
 from .strip import Strip
 from .view import View
 
@@ -52,7 +52,7 @@ REFUSED_BY = {"money": "local.desk_money", "agents": "local.desk_agent", "instal
               "unread": "local.desk_unread"}
 
 
-class Hands(Outside):
+class Hands:
     def __init__(self, desktop: Path, *, ask: Callable[[dict], dict | None], lang: str, who: str = "Mibo",
                  review: Callable[[dict], object] | None = None, kinds: Kinds | None = None):
         from ..acting import Modes
@@ -60,14 +60,15 @@ class Hands(Outside):
         # What kind each program is (kind.py); with no model to read it, only what code knows is operated.
         self.kinds = kinds if kinds is not None else Kinds(desktop)
         self.modes = Modes(desktop)
-        # Auto mode's reviewer on one action (review.decide's Verdict), for what acting.decide sends it.
-        self.review = review
+        # The readers are looked up on each call: they are where a stand-in for UI Automation replaces them.
+        self.outward = Outward(grants=self.grants, modes=self.modes, review=review, ask=ask, held=self.held, lang=lang,
+                               said=lambda node: self._said(node))
+        self.folders = Folders(self.grants.desktop, said=lambda node: self._said(node),
+                               selected=lambda node: self._selected(node), selected_in=lambda box: self._selected_in(box))
         # The windows where this task typed into a one-line field: their buttons may send it.
         self.typed_tops: set[int] = set()
         # Every field this task typed into (gate.field_of): Enter there may send it.
         self.typed_fields: set[tuple] = set()
-        # The installers this task's person let it operate (outside.Outside._outside).
-        self.installs: set[str] = set()
         self.ask = ask
         self.who = who
         self.lang = lang
@@ -99,7 +100,7 @@ class Hands(Outside):
         self.task = " ".join(str(task).split())[:300]
         self.typed_tops = set()
         self.typed_fields = set()
-        self.installs = set()
+        self.outward.installs.clear()
         return {"status": "ok"}
 
     def held(self) -> str:
@@ -281,13 +282,13 @@ class Hands(Outside):
                 raise
             except Exception as e:
                 raise uia.Refused(f"[failed] the window could not be read: {str(e).splitlines()[0][:120]}") from None
-        barred = self._barred()
+        barred = self.folders.barred(self.view)
         if barred:
             raise uia.Refused(barred)
         return state
 
     def picture(self) -> dict:
-        barred = self._barred()
+        barred = self.folders.barred(self.view)
         if barred:
             return {"status": "refused", "line": barred}
         jpeg, marks = self.view.picture()
@@ -358,7 +359,7 @@ class Hands(Outside):
             self._log(do, "", "refused", limit, named=str(action.get("name") or "")[:80])
             return {"status": "failed", "line": limit, "proved": False}
         # Places.blocked holds in File Explorer and the file dialogs as it holds for every file tool and command.
-        barred = "" if do in ("wait", "switch") else self._barred(do, str(action.get("key") or ""))
+        barred = "" if do in ("wait", "switch") else self.folders.barred(self.view, do, str(action.get("key") or ""))
         if barred:
             self._log(do, "", "refused", barred, named=str(action.get("name") or "")[:80])
             return {"status": "refused", "line": barred, "proved": False}
@@ -514,14 +515,15 @@ class Hands(Outside):
         node, failed = self._control(do, ident)
         if failed:
             return failed
-        reached = self._reaches(do, node)
+        reached = self.folders.reaches(v, self.program.get("exe", ""), do, node)
         if reached:
             return {"status": "refused", "line": reached}
         # A double click does what a press does (opens a file); a menu only unfolds, its items ask as presses.
         kind, why = self._press_kind(node, "invoke" if do == "double" else "menu")
         run = (lambda: v.double(ident)) if do == "double" else (lambda: v.menu(ident))
         if kind:
-            return self._outside(kind, why, node, "", self._files(node, kind), run)
+            return self.outward.confirm(v, self.program, self.task, kind, why, node, "",
+                                        self.folders.files(v, node, kind), run)
         return {"status": "ok", "line": run()}
 
     def _press(self, do: str, ident, option: str) -> dict:
@@ -532,7 +534,7 @@ class Hands(Outside):
         node, failed = self._control(do, ident)
         if failed:
             return failed
-        reached = self._reaches(do, node)
+        reached = self.folders.reaches(v, self.program.get("exe", ""), do, node)
         if reached:
             return {"status": "refused", "line": reached}
         kind, why = self._press_kind(node, "toggle" if do in TICKS else "invoke" if do == "press" else do,
@@ -542,8 +544,9 @@ class Hands(Outside):
                "uncheck": lambda: v.toggle(ident, False), "select": lambda: v.select(ident, option),
                "expand": lambda: v.expand(ident, True), "collapse": lambda: v.expand(ident, False)}[do]
         if kind:
-            source = self._composer(node) if kind in ("send", "post", "submit") and not option else None
-            return self._outside(kind, why, node, option or self._said(source), self._files(node, kind), run, source)
+            source = composer(v, node, self._said) if kind in ("send", "post", "submit") and not option else None
+            return self.outward.confirm(v, self.program, self.task, kind, why, node, option or self._said(source),
+                                        self.folders.files(v, node, kind), run, source)
         return {"status": "ok", "line": run()}
 
     def _write(self, do: str, ident, text: str) -> dict:
@@ -567,7 +570,8 @@ class Hands(Outside):
             guards.mark("local.desk_agent", "asked")
             kind, why = "grant", "typing into another agent's window hands it a task, which acts for them"
         if kind:
-            return self._outside(kind, why, node, text, self._files(node, kind), run)
+            return self.outward.confirm(v, self.program, self.task, kind, why, node, text,
+                                        self.folders.files(v, node, kind), run)
         line = run()
         if line.startswith("[ok]"):
             self.typed_fields.add(gate.field_of(node))
@@ -591,10 +595,10 @@ class Hands(Outside):
         if "\n" in text and node.role == "textbox" and not (node.hwnd and win32.multiline(node.hwnd)):
             return {"status": "failed", "line": "[failed] a line break in a one-line field would press Enter; type the "
                                                 "text, then the key Enter"}
-        if self._address_bar(node) and not gate.address_ok(text):
+        if address_bar(node, self.program.get("exe", "")) and not gate.address_ok(text):
             return {"status": "refused", "line": "[refused] File Explorer's address bar runs what is typed; only an "
                                                  "existing folder goes there"}
-        reached = self._reaches("set", node, text)
+        reached = self.folders.reaches(self.view, self.program.get("exe", ""), "set", node, text)
         return {"status": "refused", "line": reached} if reached else None
 
     def _key(self, keys: str, ident) -> dict:
@@ -609,7 +613,8 @@ class Hands(Outside):
         v.forward()
         focused = v.node(ident) if ident is not None else v.focused()
         top = focused.top if focused else v.hwnd
-        reached = "" if keys.replace(" ", "").lower() in LEAVE_KEYS else self._reaches("key", focused)
+        exe = self.program.get("exe", "")
+        reached = "" if keys.replace(" ", "").lower() in LEAVE_KEYS else self.folders.reaches(v, exe, "key", focused)
         if reached:
             return {"status": "refused", "line": reached}
         hit = self._access_key(keys, focused, top)
@@ -619,9 +624,9 @@ class Hands(Outside):
             # A key that presses a button (Alt+D for &Delete, Enter on a menu item) is judged as that press.
             kind, why = self._press_kind(hit, "invoke")
             if kind:
-                source = self._composer(hit) if kind in ("send", "post", "submit") else None
-                return self._outside(kind, why, hit, self._said(source), self._files(hit, kind),
-                                     lambda: v.key(keys, ident), source)
+                source = composer(v, hit, self._said) if kind in ("send", "post", "submit") else None
+                return self.outward.confirm(v, self.program, self.task, kind, why, hit, self._said(source),
+                                            self.folders.files(v, hit, kind), lambda: v.key(keys, ident), source)
         kind, why = gate.key(keys, focused, win32.title_of(top), top == v.hwnd)
         k = keys.replace(" ", "").lower()
         if not kind and k == "enter" and focused is not None and gate.field_of(focused) in self.typed_fields:
@@ -630,15 +635,16 @@ class Hands(Outside):
         elif not kind and self.program.get("kind") in ("money", "agent") and k not in gate.NAVIGATION:
             # A hotkey there may place an order or approve an agent's step: asked as that program's send.
             kind, why = "send", f"{keys} may act at once in a {self.program['kind']} program"
-        if kind == "submit" and self._address_bar(focused) and gate.address_ok(self._said(focused)):
+        if kind == "submit" and address_bar(focused, exe) and gate.address_ok(self._said(focused)):
             kind, why = "", "Enter in the address bar goes to an existing folder"
-        if kind == "open" and focused is not None and self._is_folder(focused):
+        if kind == "open" and focused is not None and is_folder(focused):
             kind, why = "", "Enter opens a folder in the same window"
         if kind:
             said = self._said(focused)
             # With the program not in front there is no focus to read: the items selected in its file view.
-            files = self._files(focused, kind) if focused is not None else self._picked(v.hwnd)
-            return self._outside(kind, why, focused, said, files, lambda: v.key(keys, ident))
+            files = self.folders.files(v, focused, kind) if focused is not None else self.folders.picked(v, v.hwnd)
+            return self.outward.confirm(v, self.program, self.task, kind, why, focused, said, files,
+                                        lambda: v.key(keys, ident))
         return {"status": "ok", "line": v.key(keys, ident)}
 
     def _press_kind(self, node, do: str, option: bool = False) -> tuple[str, str]:
@@ -646,8 +652,7 @@ class Hands(Outside):
         file: unless it only unfolds, it is asked as opening the file is, whatever its name, since which command
         opens or runs the file is not read from its words [own choice: the press on the file itself asks so]."""
         v = self.view
-        kind, why = gate.press(node, node.top == v.hwnd, self._is_folder(node), do, node.top in self.typed_tops,
-                               option)
+        kind, why = gate.press(node, node.top == v.hwnd, is_folder(node), do, node.top in self.typed_tops, option)
         origin = v.menus.get(node.top)
         if kind in ("", "press") and origin is not None and gate.in_shell_view(origin) and do not in (
                 "expand", "collapse", "menu") and "expand" not in node.patterns:
@@ -694,8 +699,43 @@ class Hands(Outside):
                         top=v.hwnd, parent=None, cells=[])
         kind, why = gate.press(node, True, None, "click")
         if kind:
-            return self._outside(kind, why, node, "", [], lambda: v.invoke(ident))
+            return self.outward.confirm(v, self.program, self.task, kind, why, node, "", [], lambda: v.invoke(ident))
         return {"status": "ok", "line": v.invoke(ident)}
+
+    # --- what UI Automation reads of a control, where a stand-in replaces it
+
+    def _said(self, node) -> str:
+        """What a field or document holds now (never a password field's), or ""."""
+        A = uia.automation()
+        if node is None or node.secret:
+            return ""
+        try:
+            if node.el.GetCurrentPropertyValue(A.AutomationElement.IsValuePatternAvailableProperty):
+                return str(node.el.GetCurrentPropertyValue(A.ValuePattern.ValueProperty) or "")[:2000]
+            if node.el.GetCurrentPropertyValue(A.AutomationElement.IsTextPatternAvailableProperty):
+                return str(node.el.GetCurrentPattern(A.TextPattern.Pattern).DocumentRange.GetText(2000))
+        except Exception:
+            return ""
+        return ""
+
+    @staticmethod
+    def _selected(n) -> bool:
+        A = uia.automation()
+        return bool(n.el.GetCurrentPropertyValue(A.SelectionItemPattern.IsSelectedProperty))
+
+    @staticmethod
+    def _selected_in(box) -> list[str]:
+        """The names of the items a list or tree says are selected (UIA SelectionPattern.GetSelection), which
+        holds the rows scrolled out of view too."""
+        A = uia.automation()
+        if not box.el.GetCurrentPropertyValue(A.AutomationElement.IsSelectionPatternAvailableProperty):
+            return []
+        picked = box.el.GetCurrentPattern(A.SelectionPattern.Pattern).Current.GetSelection()
+        return [uia.norm(it.Current.Name) for it in picked]
+
+    def _dialog_file(self, top: int) -> str:
+        """In a Save or Open dialog of the program in use: the file its File name box names."""
+        return self.folders.dialog_file(self.view, top)
 
     # --- the log
 
@@ -722,7 +762,7 @@ class Hands(Outside):
             return {"status": why, "line": f"[{why}] {self.strip.why if self.strip else ''}".strip()}
         if not self.view or not self.sees:
             return {"status": "refused", "line": "[refused] this window is not worked by picture"}
-        barred = self._barred()
+        barred = self.folders.barred(self.view)
         if barred:
             return {"status": "refused", "line": barred}
         # An act by picture is held to the tier and the mode as any action is.
@@ -753,9 +793,10 @@ class Hands(Outside):
         """The reviewer on an act by picture that acting.decide sends it, off the picture loop's thread; None when
         the kind is the person's (a delete, paying, an account) or nobody reviews."""
         from .. import acting
-        if self.review is None or acting.decide(self.modes.mode(), kind, "programs") != "review":
+        review = self.outward.review
+        if review is None or acting.decide(self.modes.mode(), kind, "programs") != "review":
             return None
-        return await asyncio.to_thread(self.review, {"kind": kind, **action,
+        return await asyncio.to_thread(review, {"kind": kind, **action,
                                                      "where": f"{self.program['name']} — {action.get('where', '')}"})
 
     def _surface(self):

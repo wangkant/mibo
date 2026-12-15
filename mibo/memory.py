@@ -182,7 +182,7 @@ class Memory:
                 told(channels.dm_user(conv).split(":", 1)[-1], {"update": uid, "saved": items})
 
     def _tell_kept(self, writes: list[list[dict]]) -> list[dict]:
-        """What the memory tool changed in one turn (loop.ChatLookups.kept), kept as one update for “Undo” as a fold's
+        """What the memory tool changed in one turn (lookups.ChatLookups.kept), kept as one update for “Undo” as a fold's
         is: the turn's one “Memory updated” item, which goes under its reply, or nothing. Never waits."""
         rows = [{k: v for k, v in row.items() if k != "conv"} for write in writes for row in write]
         if not rows:
@@ -322,7 +322,7 @@ class Memory:
             if text:
                 mark = {**mark, "text": text, "at": time.time()}
             elif mark.get("floor"):
-                # The clear before it stays, so no turn from before the clear comes back (dm._page_turns).
+                # The clear before it stays, so no turn from before the clear comes back (compaction.page_turns).
                 mark = {**mark, "text": "", "from": mark["floor"], "at": time.time(), "cleared": True}
             else:
                 mark = None
@@ -400,26 +400,10 @@ class Memory:
         from . import profile
         runtime = today_runtime(self)
         for row in rows:
-            kind, text = row.get("kind"), row["text"]
+            kind = row.get("kind")
             try:
-                # What each is about is the model's, in the fact's typed fields (person.typed_fields): no words
-                # are read.
-                short, media = person.form_of(row)
-                if kind == "like":
-                    until = self._day_end(row.get("last_day"))
-                    # A like said for now whose last day is over tells the profile nothing.
-                    if until is None or until > now:
-                        profile.like(runtime, person.topic_of(text), now, words=text, until=until)
-                elif kind == "dislike" and person.about_of(row) == "source":
-                    profile.dislike_sources(runtime, row["source_class"], now, words=text)
-                elif kind == "dislike":
-                    profile.dislike(runtime, person.topic_of(text), person.about_of(row), now, words=text,
-                                    short=short, media=media)
-                elif kind == "form":
-                    if short is not None or media is not None:
-                        profile.form(runtime, short, media, now, words=text)
-                elif kind == "manner":
-                    profile.manner(runtime, text, now, fewer=row.get("fewer") is True)
+                until = self._day_end(row.get("last_day")) if kind == "like" else None
+                profile.tell(runtime, row, now, until=until)
             except (OSError, ValueError) as e:
                 logger.warning("[Agent] profile not told (%s): %s", kind, e)
 

@@ -62,7 +62,7 @@ from pathlib import Path
 from . import guards, i18n
 
 # How long a question waits before its step ends unanswered [own choice]; a step's wait on it is left out of the
-# reply's limits (loop.ChatLookups.away).
+# reply's limits (lookups.ChatLookups.away).
 WAIT_S = 600.0
 TICK_S = 0.5
 
@@ -235,7 +235,7 @@ def said_no(home, turn: tuple) -> int:
 
 
 def doing(workspace) -> dict:
-    """The app's record of the chat turn under way (loop.ChatLookups): {"conversation", "turn", ...}, or {}."""
+    """The app's record of the chat turn under way (lookups.ChatLookups): {"conversation", "turn", ...}, or {}."""
     try:
         return json.loads((Path(workspace.home) / "runtime" / "desktop" / "chat-doing.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):

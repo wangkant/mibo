@@ -735,7 +735,7 @@ async def decide(area: str, request, action: dict, *, ask: ASK_MODEL, attended: 
     found = [guards.Finding("mind.away")] if not attended else []
     found += [guards.Finding("mind.read", {"kinds": ", ".join(kinds_read(area, read))})] if kinds_read(area, read) else []
     found += [guards.Finding(f"mind.unnamed_{crossed}")] if crossed else []
-    # A scheduled run, as the turn record of the page's request says it (loop.ChatLookups), with the scope its task
+    # A scheduled run, as the turn record of the page's request says it (lookups.ChatLookups), with the scope its task
     # keeps: the lean set's reviewer judges the act against that.
     run = guards.turn().get("run")
     found += [guards.Finding("mind.unattended", {"scope": run.get("scope") or "none"})] if isinstance(run, dict) else []

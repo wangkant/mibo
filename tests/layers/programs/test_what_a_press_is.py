@@ -419,7 +419,8 @@ def test_a_held_press_is_asked_as_the_cost_the_reviewer_then_reads(program):
         view = View({1: node("button", "Jetzt kaufen")})
         cards, shown, answers = [], [], [held, second]
         hand, cards, _ = program(view, held)
-        hand.review = lambda action, answers=answers, shown=shown: shown.append(action) or answers[len(shown) - 1]
+        hand.outward.review = lambda action, answers=answers, shown=shown: shown.append(action) or answers[
+            len(shown) - 1]
         done = hand.act({"do": "press", "id": 1})
         assert done["status"] == "declined" and view.pressed == []
         assert [(a["kind"], a["text"]) for a in shown] == [("outward", ""), ("press", "")]
@@ -463,13 +464,10 @@ def test_every_command_of_a_files_own_menu_is_asked_as_opening_the_file_is(progr
 
 @windows_only
 def test_file_explorers_search_box_is_known_by_its_id_and_never_by_its_name():
-    from mibo.desk.outside import Outside
-
-    explorer = Outside()
-    explorer.program = {"name": "File Explorer", "exe": "C:\\Windows\\explorer.exe"}
+    from mibo.desk.outside import address_bar
 
     def bar(name: str, auto: str) -> bool:
-        return explorer._address_bar(node("textbox", name, auto=auto, patterns=("value",)))
+        return address_bar(node("textbox", name, auto=auto, patterns=("value",)), "C:\\Windows\\explorer.exe")
     assert not bar("Search Box", "SearchEditBox") and not bar("Suchfeld", "SearchEditBox")
     # A field only called a search box, or whose id only holds the word, is held as the address bar is: nothing but
     # an existing folder goes in.

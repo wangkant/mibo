@@ -580,9 +580,6 @@ class Person:
         name = self.data["name"]
         return name.get("call_me") or name.get("name") or ""
 
-    def manner(self) -> list[str]:
-        return [f["text"] for f in self.facts() if f.get("kind") == "manner"]
-
     @property
     def on(self) -> bool:
         """Memory is used and kept (memory/memory-on); off, what is kept stays and nothing is read or

@@ -23,7 +23,7 @@ logger = logging.getLogger("agent")
 
 #: The meta row that says the record took in the page's copy of what it lacked (ChatLog.backfill).
 BACKFILLED = "chatlog_backfilled"
-# How far apart the page's time of a message and its turn's time in the record may be (dm._HEARD_AFTER_S).
+# How far apart the page's time of a message and its turn's time in the record may be (compaction._HEARD_AFTER_S).
 _SKEW_S = 60.0
 #: The most lines one search returns.
 SEARCH_MAX = 20

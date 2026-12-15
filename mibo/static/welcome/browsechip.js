@@ -5,7 +5,7 @@
 // works in to the front, beside the chat (browser.Pane.front). Once the reply is in, the card stays under it as the
 // turn's record and still brings that page up; with its tab gone, as after a restart, it names the page and site
 // alone. As ChatGPT agent and Claude in Chrome show the browser at work in the conversation, and Manus shows its
-// computer when its line is clicked. One card a turn, drawn from the turn's record (loop.ChatLookups.browsed); the
+// computer when its line is clicked. One card a turn, drawn from the turn's record (lookups.ChatLookups.browsed); the
 // title and site come as text alone. `opts`: what the chat's links take (chat.js), for the site's icon.
 window.paBrowseChip = (() => {
   const { el, button, fill, hostOf, pressHeaders } = window.paKit;

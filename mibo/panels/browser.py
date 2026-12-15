@@ -53,7 +53,7 @@ _SITE = re.compile(r"(localhost|\[[0-9a-f:.]+\]|(\d{1,3}\.){3}\d{1,3}|([^\W_]([\
 SITES_LATELY = 8
 # The newest turns whose box in the chat still brings their tab to the front [own choice: a few hundred bytes].
 TURNS_KEPT = 200
-# A turn's token as the service makes it (loop.ChatLookups.turn).
+# A turn's token as the service makes it (lookups.ChatLookups.turn).
 TURN = re.compile(r"[0-9a-f]{16}")
 # The acts a card is about, by the gate's structural kind or the cost the reviewer read: each has its words in the
 # locales (browser.acts.<kind>, and browser.acts.<kind>To with whom or what it goes to), for when the reviewer did
@@ -150,7 +150,7 @@ class Operating:
         # card); the person stopped the turn.
         self.showing = False
         self.stopping = False
-        # The tab each turn opened or acted in last, by the turn's token (loop.ChatLookups.turn), newest last: the
+        # The tab each turn opened or acted in last, by the turn's token (lookups.ChatLookups.turn), newest last: the
         # chat's box of that turn brings it to the front (/api/browser/turn). For this run of the app alone, as the
         # tabs' numbers are.
         self.turns: dict[str, int] = {}

@@ -119,7 +119,7 @@ def test_an_act_by_picture_is_held_to_the_tier_and_the_mode(hand, monkeypatch, t
     monkeypatch.setattr(win32, "title_of", lambda hwnd: "Lumen")
     hand.state.update(tier=tier, mode=mode)
     hand.task, hand.view, hand.sees, hand.sight = "Draw a box", SimpleNamespace(hwnd=7), "scripted", object()
-    monkeypatch.setattr(hand, "_barred", lambda: "")
+    monkeypatch.setattr(hand.folders, "barred", lambda view: "")
     for do in ("wait", "scroll", "click", "double_click", "drag", "type", "key"):
         result = hand.see("see_act", {"action": {"do": do}})
         assert (result["status"] == "ok") == (do in done), (do, result)

@@ -298,6 +298,26 @@ def manner(runtime: Path, text: str, now: float, *, fewer: bool = False) -> None
     _said(runtime, state, now)
 
 
+def tell(runtime: Path, row: dict, now: float, *, until: float | None = None) -> None:
+    """A preference fact of person.json (`row`) as the line it keeps here, read by its typed fields
+    (person.typed_fields), never by its words; `until`: the moment a like said for now runs out."""
+    kind, text = row.get("kind"), row["text"]
+    short, media = person.form_of(row)
+    if kind == "like":
+        # A like said for now whose last day is over tells the profile nothing.
+        if until is None or until > now:
+            like(runtime, person.topic_of(text), now, words=text, until=until)
+    elif kind == "dislike" and person.about_of(row) == "source":
+        dislike_sources(runtime, row["source_class"], now, words=text)
+    elif kind == "dislike":
+        dislike(runtime, person.topic_of(text), person.about_of(row), now, words=text, short=short, media=media)
+    elif kind == "form":
+        if short is not None or media is not None:
+            form(runtime, short, media, now, words=text)
+    elif kind == "manner":
+        manner(runtime, text, now, fewer=row.get("fewer") is True)
+
+
 def unsay(runtime: Path, words: list[str]) -> None:
     """Take out what the person's words `words` put here (a like, a rule, the form wish, a manner line) once the
     fact they were kept as is past: a later word replaced it, or they took it back."""

@@ -19,7 +19,7 @@ from harness.page import measured
 from harness.turn import run_turn
 from PIL import Image
 
-from mibo import acting, character, i18n, loop, pastchats, places, schedule_tool, surface, welcome
+from mibo import acting, character, i18n, lookups, loop, pastchats, places, schedule_tool, surface, welcome
 from mibo.review import Verdict
 from mibo.shell import tool as shell_tool
 from mibo.shell.grants import Grants
@@ -215,7 +215,7 @@ def test_at_fifty_rounds_one_last_call_answers_with_no_tool(turn):
 
 
 def test_out_of_time_the_last_call_goes_without_tools_where_none_is_refused(app, turn, monkeypatch):
-    monkeypatch.setattr(loop, "WITHIN_S", 4.0)
+    monkeypatch.setattr(lookups, "WITHIN_S", 4.0)
     # The endpoint is known to take no thinking switch, so the refusal is not first tried without one.
     measured(app, quirks=[["thinking", False]])
     refused = fail(400, {"error": {"message": "tool_choice none is not supported"}})

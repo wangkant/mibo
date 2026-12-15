@@ -7,7 +7,7 @@ the caller, and "subagents cannot spawn other subagents" (code.claude.com/docs/e
 tool loop of the turn's own (loop.ToolLoop._reply): the turn's system prompt with HELPER after it, the task as its
 one message, the same model, and the turn's tools but this one and the chat's find cards. It meets the same gates: a
 question of its own comes to the person in this chat within this turn, a refusal counts toward the turn's ceiling, and
-what it read weighs on what the turn does after it (loop.ChatLookups.helper). Its last answer is this call's result.
+what it read weighs on what the turn does after it (lookups.ChatLookups.helper). Its last answer is this call's result.
 Helpers that only read run side by side with the round's other reads (loop.ToolLoop._round); any other runs alone, in
 the model's order."""
 from __future__ import annotations

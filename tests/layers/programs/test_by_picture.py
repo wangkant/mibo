@@ -19,7 +19,7 @@ if sys.platform != "win32":
 
 from mibo import acting, review
 from mibo.desk import panel, win32
-from mibo.desk.outside import Outside
+from mibo.desk.outside import Outward
 from mibo.see import act, frame, profile
 
 ASKED = "帮我打开桌面上的grok bot并给主agent发一个hello"  # copy: voice
@@ -222,7 +222,7 @@ def test_enter_with_the_reviewer_unreachable_is_not_pressed_and_pressed_again_go
     assert [card["type"] for card in cards] == ["see_key"] and ("key", "Enter") not in window.sent
 
 
-class Pressing(Outside):
+class Pressing:
     """The desk's gate for an action with an effect outside the window, on a stand-in window with no controls, with
     the desk's own reviewer (panel.Desk.review); `press` counts the presses."""
 
@@ -230,9 +230,8 @@ class Pressing(Outside):
         self.view = SimpleNamespace(hwnd=7, nodes={}, look=lambda: None)
         self.program = {"name": "Grok Bot", "exe": r"C:\Apps\Grok Bot.exe"}
         # The person's rows for programs (an Ask every time is put to them with no reviewer): none here.
-        self.grants = desk.grants
-        self.modes = SimpleNamespace(mode=lambda: "auto")
-        self.review, self.ask, self.held, self.lang, self.task = desk.review, desk.ask, lambda: "", "en", ASKED
+        self.outward = Outward(grants=desk.grants, modes=SimpleNamespace(mode=lambda: "auto"), review=desk.review,
+                               ask=desk.ask, held=lambda: "", lang="en", said=lambda node: "")
         self.pressed = 0
 
     def press(self) -> str:
@@ -240,7 +239,8 @@ class Pressing(Outside):
         return "[ok] pressed Send"
 
     def send(self) -> dict:
-        return self._outside("send", "a Send button", None, "hello", [], self.press)
+        return self.outward.confirm(self.view, self.program, ASKED, "send", "a Send button", None, "hello", [],
+                                    self.press)
 
 
 def test_a_send_in_a_program_with_the_reviewer_unreachable_is_not_pressed_until_it_passes(desk, monkeypatch):

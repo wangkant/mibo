@@ -54,7 +54,7 @@ REPLY_MARGIN_S = 15
 STOP_AWAITS_S = 4
 # [own choice] Seconds between two looks at the reasoning of the reply under way, for the page's stream of it.
 THINKING_EVERY_S = 0.1
-# The steps a reply in progress names above the chat (loop.ChatLookups.doing), and those that may wait minutes on
+# The steps a reply in progress names above the chat (lookups.ChatLookups.doing), and those that may wait minutes on
 # the person's press or on work of their own: a step in the browser, a command, a program or a helper.
 DOING_TOOLS = ("recall", "search", "read", "pick", "write", "look", "pages", "operate", "shell", "desk", "mcp",
                "skill", "helper", "chats", "other", "turn_on", "settings")
@@ -151,7 +151,7 @@ def _trace(item: dict) -> list[dict]:
             | ({k: str(t.get(k, ""))[:600] for k in ("out", "status")}
                if t.get("tool") in ("operate", "plan", "chats", "helper") else {})
             # The turn that worked in the app's browser keeps its token, by which the chat's box shows and brings the
-            # page it worked in to the front, and that page's title (loop.ChatLookups.browsed, browsechip.js).
+            # page it worked in to the front, and that page's title (lookups.ChatLookups.browsed, browsechip.js).
             | ({"turn": str(t.get("turn") or "")[:32], "title": str(t.get("title") or "")[:200]}
                if t.get("tool") == "browser" else {})
             # A program step keeps its programs and task for the page to word (desk/tool.py, activity.js).
@@ -395,7 +395,7 @@ class Workspace(ChatFinds):
     def history(self, after: int | None = None, chat: str = MAIN_CHAT) -> dict:
         room = self.room(chat)
         view = room.view(after)
-        # While a reply is on its way: the step it is on (loop.ChatLookups.doing).
+        # While a reply is on its way: the step it is on (lookups.ChatLookups.doing).
         if self._chat_lock.locked():
             doing = sw.read_json(self.runtime() / "desktop" / "chat-doing.json")
             tool = doing.get("tool")
@@ -421,7 +421,7 @@ class Workspace(ChatFinds):
                     view["doing"].update(seconds=round(doing["seconds"] + time.time() - doing["at"]),
                                          last=room.masked(str(doing.get("last") or "")))
                 else:
-                    # A step that keeps no time of its own is timed from when it began (loop.ChatLookups.doing
+                    # A step that keeps no time of its own is timed from when it began (lookups.ChatLookups.doing
                     # `since`), once it has run long enough to say; one begun before this reply is not.
                     since = _seconds(doing.get("since"))
                     if since and since >= self._replying_at and now - since >= DOING_CLOCK_S:
@@ -644,7 +644,7 @@ class Workspace(ChatFinds):
                     "text": str(thought.get("text") or "")[:8000]} if thought.get("text") else None
         # The memories the reply drew on (dm.py), listed under it.
         used = memories((item.get("memory") or {}).get("used"))
-        # One entry for each call the turn made (loop.ChatLookups.note).
+        # One entry for each call the turn made (lookups.ChatLookups.note).
         activity = [{k: str(a.get(k) or "")[:200] for k in ("place", "mark", "line", "status", "thumb")}
                     for a in item.get("activity") or [] if isinstance(a, dict)][:50]
         return {"role": "assistant", "text": str(item["text"]), **({"card": card} if card else {}),
