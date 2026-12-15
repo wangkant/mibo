@@ -221,10 +221,8 @@ def bearing(agent, items: list[Item], focus_text: str, now: float, limit: int = 
     docs = [_doc(item) for item in items]
     query = ranking.Query(focus_tokens(focus_text, lang), focus_text, docs,
                           before_tokens=focus_tokens(before, lang), before=before, before_weight=weight)
-    model = getattr(agent, "embedding_model", "")
-    vector = (agent._query_vector(f"{before}\n{focus_text}" if weight >= _LEANS else focus_text)
-              if model else None)
-    similar = [ranking.cosine(vector, agent._stored_vector(embeddings.text_key(vector_text(item))))
+    vector = agent.vectors.query(f"{before}\n{focus_text}" if weight >= _LEANS else focus_text)
+    similar = [ranking.cosine(vector, agent.vectors.stored(embeddings.text_key(vector_text(item))))
                if vector is not None else None for item in items]
     known = sorted(s for s in similar if s is not None)
     middle = known[len(known) // 2] if known else 0.0

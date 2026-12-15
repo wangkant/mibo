@@ -105,5 +105,5 @@ def test_a_keyless_search_asks_in_the_region_the_app_holds_for_the_person(app, m
             regions.append(region)
             return [{"title": "Météo", "href": "https://meteo.example/", "body": "Demain"}]
     monkeypatch.setattr(search, "_ddgs", lambda: Engines)
-    assert asyncio.run(agent._web_search_ddg("météo demain", 3))[0]["title"] == "Météo"
+    assert asyncio.run(agent.web._web_search_ddg("météo demain", 3))[0]["title"] == "Météo"
     assert regions == ["fr-fr"]

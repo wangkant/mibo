@@ -196,7 +196,6 @@ def test_a_follow_up_that_failed_is_tried_once_more_that_day_and_one_that_was_as
     from types import SimpleNamespace
 
     from mibo import followup
-    from mibo.decision import SEND
     asked: list[str] = []
     answers = [RuntimeError("down"), RuntimeError("down"), "How did the interview go?"]
 
@@ -207,17 +206,14 @@ def test_a_follow_up_that_failed_is_tried_once_more_that_day_and_one_that_was_as
             raise answer
         return answer
 
-    async def within(work):
-        return await work
-
     def agent() -> SimpleNamespace:
         store = SimpleNamespace(on=True, data={"followed_day": ""}, mark_asked=lambda plan, now: None)
         return SimpleNamespace(
             enabled=True, person_store=store, _prompt_tz=lambda: timezone.utc, turn_locks=defaultdict(aio.Lock),
             _follow_up_plan=lambda today, evening=True: {"due": "2026-12-03", "text": "an interview"},
             last_dm_activity_at={}, _save_person=lambda: None, _wake=lambda pkey: None, dm_history={},
-            _within_turn_budget=within, _chat_dm=chat, _next_seq=lambda pkey: 1,
-            _final_reply=lambda reply, log_ctx: SimpleNamespace(verdict=SEND, text=reply),
+            llm_timeout_s=60.0, _chat_dm=chat, _next_seq=lambda pkey: 1,
+            output_filter=SimpleNamespace(apply=lambda reply: reply),
             _commit_dm_history=lambda user_id, pkey, rows: None)
 
     one = agent()

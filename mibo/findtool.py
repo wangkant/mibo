@@ -155,7 +155,7 @@ def _list(agent, runtime, wish: str, avoid: list, kind: str, length: str) -> lis
 
 
 def _found(source: dict):
-    """An item find_on_site gave (search.WebSearch._find_on_site), as the library keeps it once it is the card."""
+    """An item find_on_site gave (search._find_on_site), as the library keeps it once it is the card."""
     from .library import CHAT, Item
     from .players import player_for
     embed = player_for(source["url"])

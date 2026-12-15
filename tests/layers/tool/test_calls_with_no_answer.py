@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from mibo import appmap, browsed, loop, mcp_offer, paths, places, schedule_tool, surface, turnon
+from mibo import appmap, browsed, loop, mcp_offer, paths, places, schedule_tool, search, surface, turnon
 from mibo.desk import tool as desk_tool
 from mibo.shell import tool as shell_tool
 
@@ -170,7 +170,8 @@ async def test_act_keeps_the_lines_of_the_steps_done_before_the_steps_that_got_n
         {"status": "ok", "lines": ["click [3] Mine: the list shows 3 replies"], "url": "https://board.test/mine"},
         {"status": "ok", "lines": [], "texts": [{"text": "3 replies", "goes_on": False}]},
         httpx.ReadTimeout]})
-    agent = SimpleNamespace(models=SimpleNamespace(ask=reader), llm_dm_model="scripted", _page_room=lambda: 3000)
+    monkeypatch.setattr(search, "page_room", lambda agent: 3000)
+    agent = SimpleNamespace(models=SimpleNamespace(ask=reader), llm_dm_model="scripted")
     said = await surface.act(agent, {"steps": [{"do": "click", "ref": 3, "what": "open mine"},
                                                {"do": "read", "what": "count", "question": "how many replies?"},
                                                {"do": "click", "ref": 7, "what": "send"}]}, _lookups())

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from mibo import dm, i18n, loop, paths, places, settingsfile, surface
+from mibo import dm, i18n, loop, paths, places, search, settingsfile, surface
 from mibo.chatlangs import CODES
 from mibo.desk import operate
 from mibo.desk import tool as desk_tool
@@ -141,7 +141,8 @@ async def test_a_look_at_a_window_is_said_in_the_interface_language_and_told_to_
                                              "snapshot": 1}})
     lookups, rows = _lookups(monkeypatch)
     place = places.Place("p1", "window", "todo.txt - Notepad", 77, "Notepad")
-    await surface._look_window(SimpleNamespace(_page_room=lambda: 3000), paths.ROOT, place, {}, lookups)
+    monkeypatch.setattr(search, "page_room", lambda agent: 3000)
+    await surface._look_window(SimpleNamespace(), paths.ROOT, place, {}, lookups)
     step = lookups.trace[-1]
     looked = i18n.t("steplog.desk.looked", ui)
     what = i18n.t("steplog.desk.inProgram", ui, program="Notepad", task=looked)

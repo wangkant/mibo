@@ -16,6 +16,26 @@ pytestmark = pytest.mark.browser
 CLIP = Path(__file__).parents[2] / "data" / "media" / "clip.webm"
 
 
+# What the frame grab saw: each picture the player presented and each one drawn, with its time. A failure on a
+# system this cannot be reproduced on then says which of the two went wrong.
+WATCH = """() => {
+  window.grabbed = [];
+  const ask = HTMLVideoElement.prototype.requestVideoFrameCallback;
+  if (ask) HTMLVideoElement.prototype.requestVideoFrameCallback = function (fn) {
+    return ask.call(this, (now, frame) => {
+      window.grabbed.push(["presented", Math.round(performance.now()), frame.mediaTime, frame.presentedFrames]);
+      fn(now, frame);
+    });
+  };
+  const draw = CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage = function (source, ...rest) {
+    if (source instanceof HTMLVideoElement)
+      window.grabbed.push(["drawn", Math.round(performance.now()), source.currentTime, source.readyState]);
+    return draw.call(this, source, ...rest);
+  };
+}"""
+
+
 def _chat(browser, app):
     app.post("/api/look/toured")
     measured(app, pictures="yes")
@@ -32,6 +52,7 @@ def _pick(page, name: str, kind: str, data: bytes) -> None:
 def test_a_video_goes_as_a_picture_for_each_second_and_the_message_says_what_went(app, model, browser):
     page = _chat(browser, app)
     model.script(say("A test pattern with a counter."))
+    page.page.evaluate(WATCH)
     _pick(page, "clip.webm", "video/webm", CLIP.read_bytes())
     chip = page.page.locator(".chat-tray .att-video:not(.pa-shimmer)")
     chip.wait_for()
@@ -49,7 +70,8 @@ def test_a_video_goes_as_a_picture_for_each_second_and_the_message_says_what_wen
     assert "[video: clip.webm, 0:04 long; 4 pictures taken from it at even steps follow in order" in parts[0]["text"]
     shown = [p["image_url"]["url"] for p in parts if p["type"] == "image_url"]
     # Four pictures of four different moments.
-    assert len(shown) == len(set(shown)) == 4 and all(url.startswith("data:image/jpeg;base64,") for url in shown)
+    assert len(shown) == len(set(shown)) == 4 and all(url.startswith("data:image/jpeg;base64,") for url in shown), (
+        [len(url) for url in shown], page.page.evaluate("() => window.grabbed"))
     sent = page.page.locator(".me-att .att-sent-video")
     assert sent.locator("figcaption").inner_text() == "0:04 · 4 frames sent, without sound"
     sent.locator(".pic img").wait_for()

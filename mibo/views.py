@@ -1,4 +1,4 @@
-"""Seed data kept fresh on disk: the filters."""
+"""The person's output filter, kept fresh from its file on disk."""
 from __future__ import annotations
 
 import json
@@ -9,58 +9,48 @@ from pathlib import Path
 logger = logging.getLogger("agent")
 
 
-class DataViews:
-    @staticmethod
-    def _pool_stamp(paths, *, strict: bool = False) -> tuple:
-        """Identity, nanosecond mtime and size per file; `strict` raises on an
-        unreadable (not absent) file."""
-        out: list = []
-        for p in paths:
-            try:
-                st = p.stat()
-                out.append((st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size))
-            except FileNotFoundError:
-                out.append((0, 0, 0, 0))
-            except OSError:
-                if strict:
-                    raise
-                out.append((0, 0, 0, 0))
-        return tuple(out)
+def _file_stamp(path: Path) -> tuple:
+    """Identity, nanosecond mtime and size of a file; zeros when it is absent. An unreadable file raises."""
+    try:
+        st = path.stat()
+    except FileNotFoundError:
+        return (0, 0, 0, 0)
+    return (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size)
 
-    def _reload_json_if_stale(self, path: Path, attr: str, parse,
-                              name: str, unit: str) -> None:
-        """Re-read a changed JSON config; a missing file empties
-        the cache. `parse(data)` returns the entries to cache."""
-        try:
-            stamp = self._pool_stamp((path,), strict=True)
-        except OSError as exc:
-            logger.warning("[Agent] %s stat failed: %s", name, exc)
-            return
-        if stamp == ((0, 0, 0, 0),):
-            setattr(self, attr + "_cache", [])
-            setattr(self, attr + "_stamp", stamp)
-            return
-        if stamp == getattr(self, attr + "_stamp"):
-            return
-        try:
-            entries = parse(json.loads(path.read_text(encoding="utf-8-sig")))
-            setattr(self, attr + "_cache", entries)
-            setattr(self, attr + "_stamp", stamp)
-            logger.info("[Agent] %s loaded %d %s", name, len(entries), unit)
-        except Exception as e:
-            logger.warning("[Agent] %s.json load failed: %s", name, e)
 
-    def _reload_filters_if_stale(self) -> None:
-        self._reload_json_if_stale(self.output_filter_file, "_filters", parse_filters,
-                                   "output_filter", "rules")
+class OutputFilter:
+    """The person's own rules applied to every reply, read again whenever their file changes; a broken edit keeps
+    the last good rules, a missing file has none."""
 
-    def _apply_output_filter(self, reply: str) -> str:
-        """The reply with the person's own rules applied: each rule's matches
-        replaced by its `replacement`. The app ships no rules."""
-        self._reload_filters_if_stale()
-        for f in self._filters_cache:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._rules: list = []
+        self._stamp: tuple = ()
+
+    def apply(self, reply: str) -> str:
+        """The reply with each rule's matches replaced by its `replacement`. The app ships no rules."""
+        self._reload_if_stale()
+        for f in self._rules:
             reply = f["regex"].sub(f["replacement"], reply)
         return reply
+
+    def _reload_if_stale(self) -> None:
+        try:
+            stamp = _file_stamp(self.path)
+        except OSError as exc:
+            logger.warning("[Agent] output_filter stat failed: %s", exc)
+            return
+        if stamp == (0, 0, 0, 0):
+            self._rules, self._stamp = [], stamp
+            return
+        if stamp == self._stamp:
+            return
+        try:
+            rules = parse_filters(json.loads(self.path.read_text(encoding="utf-8-sig")))
+            self._rules, self._stamp = rules, stamp
+            logger.info("[Agent] output_filter loaded %d rules", len(rules))
+        except Exception as e:
+            logger.warning("[Agent] output_filter.json load failed: %s", e)
 
 
 def parse_filters(data) -> list:

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mibo import chatlangs, i18n
+from mibo import chatlangs, i18n, turns
 from mibo.agent import Agent
 from mibo.settings import AgentSettings
 
@@ -22,8 +22,8 @@ def test_a_failed_model_call_answers_in_the_chats_language(tmp_path: Path, code:
     character = Agent(AgentSettings(api_key="test-key", persona_name="Nova", lang="en", persona="A friend.",
                                     memory_file=str(tmp_path / "memory.json")))
     character.chat_lang = code
-    line = character._model_failure_excuse()
+    line = turns.failure_excuse(character.chat_lang)
     assert line == i18n.t("chat.modelFailed", code) and line != "chat.modelFailed"
     # The settings keep a language outside the ten, with a warning; its failure line is English.
     character.chat_lang = "it"
-    assert character._model_failure_excuse() == i18n.t("chat.modelFailed", "en")
+    assert turns.failure_excuse(character.chat_lang) == i18n.t("chat.modelFailed", "en")

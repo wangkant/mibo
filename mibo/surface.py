@@ -33,7 +33,7 @@ import os
 import time
 from urllib.parse import urlsplit
 
-from . import given, places, resolve, today
+from . import given, places, resolve, search, today
 from .browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
 from .llm import purpose
 
@@ -314,7 +314,7 @@ def _most(agent) -> int:
     """Characters one look may carry: twice the tokens of page the reply model's measured window leaves a result
     (search.py's page room), between the least able model's part and the most a print gives."""
     from .web.pageprint import STATE_MAX, STATE_MOST
-    return max(STATE_MAX, min(STATE_MOST, 2 * int(agent._page_room())))
+    return max(STATE_MAX, min(STATE_MOST, 2 * int(search.page_room(agent))))
 
 
 def _part(args: dict) -> dict:
@@ -493,7 +493,7 @@ async def _read_step(agent, home, place: places.Place, step: dict, lang: str) ->
             return await agent.models.ask(system, messages, agent.llm_dm_model, max_tokens=READ_ANSWER,
                                           disable_thinking=True, temperature=0.2, json_object=True)
     reading = await operate.read_page(ask_model, _Reading(home, place.handle, lang), step,
-                                      str(step.get("question") or ""), agent._page_room())
+                                      str(step.get("question") or ""), search.page_room(agent))
     status = str(reading.get("status") or "failed")
     line = str(reading.get("line") or "")
     if status == "ok":

@@ -29,12 +29,12 @@ def _rules(path: Path, word: str, stamp: int) -> None:
 
 
 def _blocks(agent: Agent, word: str) -> bool:
-    return agent._apply_output_filter(word) == ""
+    return agent.output_filter.apply(word) == ""
 
 
 def test_an_edited_filter_is_applied_and_a_broken_edit_keeps_the_last_good_rules(tmp_path: Path) -> None:
     agent = _character(tmp_path, "first")
-    rules = agent.output_filter_file
+    rules = agent.output_filter.path
     assert rules == paths.ROOT / "data" / "output_filter.en.json"
     assert _blocks(agent, "first")
     # A file put back from a copy is older; a rewrite may keep its time and change its size.
@@ -47,14 +47,14 @@ def test_an_edited_filter_is_applied_and_a_broken_edit_keeps_the_last_good_rules
     _rules(rules, "repaired", STAMP + 10_000_000_000)
     assert _blocks(agent, "repaired")
     rules.unlink()
-    assert agent._apply_output_filter("repaired") == "repaired"
+    assert agent.output_filter.apply("repaired") == "repaired"
     _rules(rules, "recreated", STAMP)
     assert _blocks(agent, "recreated")
 
 
 def test_a_filter_file_that_cannot_be_read_for_a_moment_keeps_its_rules(tmp_path: Path, monkeypatch) -> None:
     agent = _character(tmp_path, "blocked")
-    rules = agent.output_filter_file
+    rules = agent.output_filter.path
     assert _blocks(agent, "blocked")
     real_stat = Path.stat
 

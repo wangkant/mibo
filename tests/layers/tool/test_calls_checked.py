@@ -48,7 +48,7 @@ def test_with_web_search_off_no_search_runs_up_front_by_use_tool_or_before_the_f
     async def rows(query, count):
         searched.append(query)
         return []
-    monkeypatch.setattr(app.workspace.character.agent, "_search_rows", rows)
+    monkeypatch.setattr(app.workspace.character.agent.web, "_search_rows", rows)
     done = turn("微博热搜有什么", call("web_search", query="weibo hot"),  # copy: voice
                 call(mcp_offer.USE, tool="web_search", arguments={"query": "weibo hot"}),
                 call(search.FIND_ON_SITE, site="weibo.com", query="hot"), say("没有查。"),  # copy: voice

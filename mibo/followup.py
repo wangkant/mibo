@@ -7,8 +7,9 @@ import logging
 import time
 from datetime import date, datetime
 
-from .decision import SEND
+from .decision import SEND, final_reply
 from .dm import chat_key
+from .turns import within_turn_budget
 
 logger = logging.getLogger("agent")
 
@@ -65,7 +66,7 @@ class FollowUp:
             said = f" (they said \"{plan['said']}\")" if plan.get("said") else ""
             note = f"They had planned this for {plan['due']}{said}: {plan.get('text', '')}"
             try:
-                reply = await self._within_turn_budget(self._chat_dm(history, pkey=pkey, follow_up=note))
+                reply = await within_turn_budget(self._chat_dm(history, pkey=pkey, follow_up=note), self.llm_timeout_s)
             except Exception as e:
                 logger.warning("[Agent] follow-up of a plan failed: %s", e)
                 # The day is spent once it was asked or the model chose to say nothing; a failed try gets one more
@@ -77,7 +78,7 @@ class FollowUp:
                 return None
             store.data["followed_day"] = today.isoformat()
             self._save_person()
-            final = self._final_reply(reply, log_ctx="follow-up")
+            final = final_reply(reply, self.output_filter.apply, log_ctx="follow-up")
             if final.verdict != SEND:
                 return None
             self._commit_dm_history(user_id, pkey, [

@@ -19,7 +19,7 @@ _TURN_BUDGET_CALLS = 1.5
 TURN_CHOICES = ("search_off", "browser", "computer", "page", "page_on")
 
 
-# The seconds left of the running turn's budget, as `_within_turn_budget` counts them; unset outside a turn.
+# The seconds left of the running turn's budget, as `within_turn_budget` counts them; unset outside a turn.
 _time_left: contextvars.ContextVar = contextvars.ContextVar("turn_time_left", default=None)
 
 
@@ -30,7 +30,7 @@ def time_left() -> float | None:
 
 
 class OutOfTime(TimeoutError):
-    """A turn's model work outran its budget (`_within_turn_budget`)."""
+    """A turn's model work outran its budget (`within_turn_budget`)."""
 
 
 class Turn:
@@ -112,39 +112,39 @@ def spend(model: str, usage) -> None:
         row["costed"] = row.get("costed", 0) + 1
 
 
-class Turns:
-    def _model_failure_excuse(self) -> str:
-        """The app's line for when the model call failed, in the chat's language: no model wrote it, so it is the
-        interface's own words (locales, chat.modelFailed), not the character's."""
-        return i18n.t("chat.modelFailed", self.chat_lang)
+def failure_excuse(lang: str) -> str:
+    """The app's line for when the model call failed, in the chat's language `lang`: no model wrote it, so it is the
+    interface's own words (locales, chat.modelFailed), not the character's."""
+    return i18n.t("chat.modelFailed", lang)
 
-    async def _within_turn_budget(self, model_work):
-        """Await a turn's model work (`_chat_dm`) under its one time budget;
-        past it the work is abandoned and OutOfTime raised."""
-        answer = self.llm_timeout_s * _TURN_BUDGET_CALLS
-        from .dm import chat_lookups
-        from .loop import within_s
-        lookups = chat_lookups.get()
-        loop = asyncio.get_running_loop()
-        began = loop.time()
 
-        def budget() -> float:
-            # A turn with tools: what its tool loop allows itself, not counting the time spent
-            # waiting on the person, ahead of the answer's own time.
-            return answer + (within_s(lookups.sets) + lookups.away() if lookups is not None else 0.0)
+async def within_turn_budget(model_work, timeout_s: float):
+    """Await a turn's model work (`_chat_dm`) under its one time budget, in calls of `timeout_s` (LLM_TIMEOUT_S);
+    past it the work is abandoned and OutOfTime raised."""
+    answer = timeout_s * _TURN_BUDGET_CALLS
+    from .dm import chat_lookups
+    from .loop import within_s
+    lookups = chat_lookups.get()
+    loop = asyncio.get_running_loop()
+    began = loop.time()
 
-        # The work's task copies the context here, so its model calls see what is left (ModelClient._retry_wait).
-        token = _time_left.set(lambda: began + budget() - loop.time())
-        try:
-            work = asyncio.ensure_future(model_work)
-        finally:
-            _time_left.reset(token)
-        return await within(work, budget)
+    def budget() -> float:
+        # A turn with tools: what its tool loop allows itself, not counting the time spent
+        # waiting on the person, ahead of the answer's own time.
+        return answer + (within_s(lookups.sets) + lookups.away() if lookups is not None else 0.0)
+
+    # The work's task copies the context here, so its model calls see what is left (ModelClient._retry_wait).
+    token = _time_left.set(lambda: began + budget() - loop.time())
+    try:
+        work = asyncio.ensure_future(model_work)
+    finally:
+        _time_left.reset(token)
+    return await within(work, budget)
 
 
 def budget_s(llm_timeout_s: float, which: str = "full") -> float:
     """The most a turn of the chat takes under the guardrail set `which`, the time it waits on the person aside: its
-    tool loop's (loop.within_s) and its answer's (`_within_turn_budget`), then the one last call that says what was
+    tool loop's (loop.within_s) and its answer's (`within_turn_budget`), then the one last call that says what was
     done once those ran out (dm.py, `done`)."""
     from .loop import within_s
     return llm_timeout_s * (_TURN_BUDGET_CALLS + 1) + within_s({which})

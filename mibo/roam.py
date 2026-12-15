@@ -436,7 +436,7 @@ class Roam:
         """The web search's results for `words` as pages to read; the visitor's guards apply as each is read."""
         found = []
         avoided = {key for key, how in sites.steered(self.library.root.parent).items() if how == "avoid"}
-        for row in await self.agent._search_rows(words, max_results=WEB_RESULTS):
+        for row in await self.agent.web._search_rows(words, max_results=WEB_RESULTS):
             url = row["url"]
             # A site's front page is a place to go, not a thing to read, and a broad word finds mostly those;
             # a site the person keeps walks off is left.

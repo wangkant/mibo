@@ -585,4 +585,4 @@ async def start_up(caller) -> None:
             # What the page's status shows, until an answer from the model clears it.
             if not n:
                 models.unreachable = True
-    await caller._probe_embeddings()
+    await caller.vectors.probe()

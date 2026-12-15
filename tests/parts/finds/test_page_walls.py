@@ -597,7 +597,7 @@ def test_a_bare_page_read_with_their_session_is_judged_by_the_turn_s_model(tmp_p
     seen = {"url": HOME, "title": "Shop", "text": "Please sign in to see this page", "hints": {"prompt": ""}}
     monkeypatch.setattr(browsed, "read_signed_in", lambda home, url: {"error": "empty", "suspect": seen})
     agent = _Agent("account")
-    assert asyncio.run(search.WebSearch._read_signed(agent, tmp_path, HOME)) == {"error": "sign_in"}
+    assert asyncio.run(search._read_signed(agent, tmp_path, HOME)) == {"error": "sign_in"}
     assert agent.asked == [{"model": "judging", "max_tokens": pagejudge.MAX_TOKENS, "disable_thinking": True,
                             "temperature": 0, "json_object": True}]
     # The site is left alone for a while, as after a sign-in the read itself met.
@@ -609,12 +609,12 @@ def test_a_bare_page_the_model_reads_as_a_page_comes_back_as_it_was_read(tmp_pat
     read = {"url": HOME, "title": "Harbour office", "text": "Open daily from nine."}
     seen = {"url": HOME, "title": "Harbour office", "text": "Open daily from nine.", "hints": {"prompt": ""}}
     monkeypatch.setattr(browsed, "read_signed_in", lambda home, url: {**read, "suspect": seen})
-    assert asyncio.run(search.WebSearch._read_signed(_Agent("readable"), tmp_path, HOME)) == read
+    assert asyncio.run(search._read_signed(_Agent("readable"), tmp_path, HOME)) == read
     assert browsed.Pace(tmp_path / "runtime" / "desktop").walls() == {}
     # A page with nothing in doubt is not asked about.
     monkeypatch.setattr(browsed, "read_signed_in", lambda home, url: dict(read))
     silent = _Agent("check")
-    assert asyncio.run(search.WebSearch._read_signed(silent, tmp_path, HOME)) == read and silent.asked == []
+    assert asyncio.run(search._read_signed(silent, tmp_path, HOME)) == read and silent.asked == []
 
 
 def _roam(data: dict, agent: _Agent):

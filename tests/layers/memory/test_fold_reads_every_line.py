@@ -102,6 +102,8 @@ async def test_a_long_line_goes_whole_and_a_chunk_holds_8000_characters(tmp_path
 async def test_one_line_and_five_quiet_minutes_keep_a_plan(tmp_path: Path) -> None:
     agent = _character(tmp_path)
     now = time.time()
+    # With the day's fold done, a line said just before midnight is not read as an earlier day's.
+    agent.person_store.data["fold"]["day"] = memstate._day(now)
     _log(agent, ["下周三面试"], now - 4 * 60, theirs_only=True)
     judge = Judge(agent, {"facts": [], "plans": [
         {"op": "add", "text": "下周三面试", "due": (date.today() + timedelta(days=7)).isoformat(), "quote": "下周三面试",

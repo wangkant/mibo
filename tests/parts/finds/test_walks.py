@@ -42,6 +42,12 @@ class Clock:
         return self.now
 
 
+class NoSearch:
+    async def _search_rows(self, query, max_results=6):
+        # The walk's web search leg: no search engine here.
+        return []
+
+
 class FakeAgent:
     def __init__(self, answer=None, *, lang: str = "en", **settings) -> None:
         self.settings = AgentSettings(api_key="k", **{"roam_enabled": True, **settings})
@@ -53,10 +59,7 @@ class FakeAgent:
         self.answer = answer
         # Its own model client.
         self.models = self
-
-    async def _search_rows(self, query, max_results=6):
-        # The walk's web search leg: no search engine here.
-        return []
+        self.web = NoSearch()
 
     async def ask(self, system, messages, model, **options):
         if isinstance(self.answer, Exception):

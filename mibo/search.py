@@ -8,7 +8,9 @@ import logging
 import re
 import time
 import types
+from collections.abc import Callable
 from html import unescape
+from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -274,6 +276,13 @@ def _part(args: dict) -> tuple[int, str]:
 
 
 class WebSearch:
+    """The search back end the agent holds as `agent.web`. The runtime folder and the chat's language are asked for
+    at each search: the walks' library is set after the agent is built, and the person may change the language."""
+
+    def __init__(self, runtime: Callable[[], Path], lang: Callable[[], str]):
+        self._runtime = runtime
+        self._lang = lang
+
     async def _search_rows(self, query: str, max_results: int = 6) -> list[dict]:
         """Up to `max_results` results as {"title", "url", "snippet"}: from the search API the person brought
         (Brave Search or Tavily), else, or when it answers nothing, from keyless DuckDuckGo in the person's
@@ -304,8 +313,8 @@ class WebSearch:
         answer is asked again: the engines in the other order, then ddgs's own pick in no region."""
         from . import situation
         DDGS = _ddgs()
-        country = await asyncio.to_thread(situation.value, today.runtime_of(self), "region")
-        region = ddg_region(country, getattr(self, "chat_lang", ""), query)
+        country = await asyncio.to_thread(situation.value, self._runtime(), "region")
+        region = ddg_region(country, self._lang(), query)
         others = ", ".join(reversed(_DDG_BACKENDS.split(", ")))
 
         def text(where: str, backend: str) -> list:
@@ -321,179 +330,185 @@ class WebSearch:
         logger.warning("[Agent] web_search DDG failed (%d-char query) after three tries", len(query))
         return []
 
-    async def _web_tool(self, name: str, args: dict, lookups) -> str:
-        """One call of a web tool; what it found, fenced as external material."""
-        from .pagefacts import site_name
-        from .roam import fence_pages
-        from .sources import live
-        if name == "web_search":
-            query = " ".join(str(args.get("query") or "").split())[:200]
-            if not query:
-                return fence_search_results("(no query given)")
-            lookups.doing("search", query)
-            # Nothing found: the note below has the model search again in other words of its own choosing, as
-            # a ReAct loop reformulates a query, rather than the app cutting words from it.
-            rows = await self._search_rows(query, _ROWS_A_SEARCH)
-            logger.info("[Agent] web_search (%d-char query) -> %d results", len(query), len(rows))
-            for row in rows[:2]:
-                lookups.source(row["title"], row["url"], read=False)
-            return fence_search_results(
-                f"Results for: {query}\n" + ("\n".join(f"- {r['title']} ({r['url']})\n  {r['snippet']}"
-                                                         for r in rows) or "(nothing found)")) + lookup_need.after_search(
-                bool(rows), [query]) + ("" if rows else mcp_offer.elsewhere("Nothing was found on the web."))
-        if name == "read_page":
-            url = str(args.get("url") or "").strip()
-            lookups.doing("read", site_name(url) if url.startswith(("http://", "https://")) else url[:80])
-            listed = await live.read(url)
-            if listed:
-                # A hot list's own page: its rows from the site's API, in the list's order.
-                logger.info("[Agent] read_page %s -> a list of %d chars", site_name(url), len(listed))
-                lookups.source(site_name(url), url, read=True)
-                today.read_in_chat(self, url, site_name(url), listed, time.time())
-                return fence_pages(listed)
-            page = await self._read_for_chat(url)
-            if page is None:
-                logger.info("[Agent] read_page %s -> not read", site_name(url))
-                return (fence_pages(f"{url[:300]}\n(this page could not be read from here)") + lookup_need.UNREAD
-                        + mcp_offer.elsewhere("This page could not be read from this computer.", mcp_offer.ADDRESS,
-                                              "an address"))
-            title, text, final, links = page
-            logger.info("[Agent] read_page %s -> %d chars", site_name(final), len(text))
-            lookups.source(title or site_name(final), final, read=True)
-            # The page's links are given as its words are (given.py), though the model reads only its words.
-            lookups.took("\n".join(links))
-            today.read_in_chat(self, final, title, text, time.time())
-            from .web import pagetext
-            given, note = pagetext.give(text, lookups.said, self._page_room() - pagetext.tokens(f"{title}\n{final}"),
-                                        *_part(args))
-            return fence_pages(f"{title}\n{final}\n\n{given}\n\n({note})")
-        # The rest reach the app's own browser: their time is not the turn's.
-        lookups.away_since = time.monotonic()
-        try:
-            return await self._browser_tool(name, args, lookups)
-        finally:
-            lookups.away_s, lookups.away_since = lookups.away(), None
 
-    async def _browser_tool(self, name: str, args: dict, lookups) -> str:
-        """The app's own browser: a page read signed in, the pages read lately, or a site's sign-in. Page words come
-        back fenced as external material."""
-        from . import browsed
-        from .pagefacts import site_name
-        from .roam import fence_pages
-        from .web import signin
-        home = today.runtime_of(self).parent
-        if name == "read_with_their_session":
-            url = str(args.get("url") or "").strip()
-            if not url.startswith(("http://", "https://")):
-                return "(give a full http(s) address)"
-            if not signin.chose(home / "runtime" / "desktop", url, "task"):
-                return "(they turned off your reading this site on your own; ask them, do not read it another way)"
-            lookups.doing("read", site_name(url))
-            page = await self._read_signed(home, url)
-            if page.get("error") in (*signin.WAITED, "wall") and not schedule_tool.run_of():
-                # A sign-in first: the page comes to the pane, they sign in, and it is read again.
-                page = await signin.read_after(home, url, lookups.said, page)
-            if page.get("error"):
-                logger.info("[Agent] read_with_their_session %s -> %s", site_name(url), page["error"])
-                return _SESSION_ERRORS.get(page["error"], f"(not read: {page['error']})") + NOT_READ
-            lookups.source(page.get("title") or site_name(page["url"]), page["url"], read=True)
-            return fence_pages(_page_words(page, lookups.said, self._page_room(), args))
-        if name == FIND_ON_SITE:
-            return await self._find_on_site(home, args, lookups)
-        if name == "pages_they_read":
-            lookups.doing("pages")
-            rows = await asyncio.to_thread(browsed.recent_pages, home, max(1, min(int(args.get("n") or 15), 30)))
-            if not rows:
-                return "(no pages read lately in the app's browser, or sharing is off)"
-            return fence_pages("\n".join(
-                f"- {row.get('title') or row['url']} ({row['url']}) "
-                f"{time.strftime('%m-%d %H:%M', time.localtime(row.get('at') or 0))}, {round(row.get('s') or 0)} s"
-                + "".join(f"\n    · {r.get('title', '')}" for r in row.get("rows") or [])
-                for row in rows))
-        lookups.doing("operate", str(args.get("site") or "")[:80])
-        place = _connect.place(str(args.get("site") or ""))
-        if place and not signin.find(str(args.get("site") or "")):
-            # An address it wrote, not a site the app knows by name: opened in the pane as any address it writes.
-            from . import given
-            refusal = await given.opens(self, place["url"], lookups)
-            if refusal:
-                return refusal
-        return await _connect.use(home, args, getattr(self, "chat_lang", ""))
-
-    async def _read_signed(self, home, url: str) -> dict:
-        """`url` read with their session in the app's browser (browsed.read_signed_in). A page too bare for its
-        structure to tell comes with its words ("suspect", signedread.Reader.read): the turn's model reads them
-        (web/pagejudge.py), and a sign-in or a check it sees there is the read's error; the site is then left
-        alone for a while, as after a wall the read itself met (browsed.Pace)."""
-        from . import browsed
-        from .web import read as reading
-        page = await asyncio.to_thread(browsed.read_signed_in, home, url)
-        seen = page.get("suspect")
-        wall = await reading.judged(seen, reading.asker(self)) if seen else ""
-        if not wall:
-            return {name: value for name, value in page.items() if name != "suspect"}
-        browsed.Pace(home / "runtime" / "desktop").done(url, wall)
-        return {"error": wall}
-
-    async def _find_on_site(self, home, args: dict, lookups) -> str:
-        """find_on_site: the things on a site they named. Its own page first, read in the app's browser with their
-        session (its search for the words when the app knows its address, else what it shows now), then a web
-        search within the site for the words; each item is a source of the reply, which bring_find url can make
-        the card. A sign-in or a check the site shows is never gone round: the note says why and has the model
-        offer to open the site."""
-        from .roam import fence_pages
-        from .web import signin
-        place = platform(home / "runtime", args.get("site"))
-        if not place:
-            return "Error: site takes the site as they named it (TikTok, YouTube) or its web address (youtube.com)"
-        words = " ".join(str(args.get("words") or "").split())[:100]
-        lookups.doing("search", f"{place['name']} {words}".strip())
-        searched = bool(place["search"] and words)
-        address = place["search"].replace("{q}", quote(words)) if searched else place["list"]
-        items, why = [], "chose"
-        if signin.chose(home / "runtime" / "desktop", address, "task"):
-            page = await self._read_signed(home, address)
-            why = page.get("error", "")
-            items = _site_rows(page.get("rows") or [], place["key"], "its search page" if searched
-                               else "its front page, what it shows now") if not why else []
-        if words and len(items) < SITE_ITEMS:
-            rows = await self._search_rows(f"site:{place['key']} {words}", _ROWS_A_SEARCH)
-            items += _site_rows([{"link": r["url"], "title": r["title"], "text": r["snippet"]} for r in rows],
-                                place["key"], "a web search within the site")
-        unique: dict = {}
-        for item in items:
-            unique.setdefault(item["link"], item)
-        items = list(unique.values())[:SITE_ITEMS]
-        logger.info("[Agent] find_on_site %s (%d-char words) -> %d items%s", place["key"], len(words), len(items),
-                    f", own page not read ({why})" if why else "")
-        for item in items:
-            lookups.source(item["title"], item["link"], read=True)
-            # bring_find url may make it the card (findtool.bring).
-            lookups._read[-1]["found"] = True
-        listed = "\n".join(f"{n}. {item['title']}" + (f" | {item['author']}" if item["author"] else "")
-                           + f" ({item['link']})" + f"\n   from {item['origin']}"
-                           + (f": {item['text']}" if item["text"] else "")
-                           for n, item in enumerate(items, 1))
-        return fence_pages(f"{place['name']} ({place['key']}), for: {words or 'what it shows now'}\n\n"
-                           + (listed or "(nothing found)")) + site_note(place["name"], address, items, why)
-
-    def _page_room(self) -> int:
-        """Tokens of page one tool result may carry, by the estimate a page is measured with (web/pagetext.tokens):
-        the reader's room in the reply model's budget (web/pagetext.room), within the share one result takes in
-        the turn (context.Budget.result). Both are the endpoint's own tokens, so they are divided by its tokens
-        per estimated one, as context.Fit divides them, less the note and the fence a result puts round the page.
-        So a long page comes as its outline and the lines that match rather than cut blind, and a page given
-        whole is not cut again where the turn is fitted."""
-        from . import context
+async def web_tool(agent, name: str, args: dict, lookups) -> str:
+    """One call of a web tool; what it found, fenced as external material."""
+    from .pagefacts import site_name
+    from .roam import fence_pages
+    from .sources import live
+    if name == "web_search":
+        query = " ".join(str(args.get("query") or "").split())[:200]
+        if not query:
+            return fence_search_results("(no query given)")
+        lookups.doing("search", query)
+        # Nothing found: the note below has the model search again in other words of its own choosing, as
+        # a ReAct loop reformulates a query, rather than the app cutting words from it.
+        rows = await agent.web._search_rows(query, _ROWS_A_SEARCH)
+        logger.info("[Agent] web_search (%d-char query) -> %d results", len(query), len(rows))
+        for row in rows[:2]:
+            lookups.source(row["title"], row["url"], read=False)
+        return fence_search_results(
+            f"Results for: {query}\n" + ("\n".join(f"- {r['title']} ({r['url']})\n  {r['snippet']}"
+                                                     for r in rows) or "(nothing found)")) + lookup_need.after_search(
+            bool(rows), [query]) + ("" if rows else mcp_offer.elsewhere("Nothing was found on the web."))
+    if name == "read_page":
+        url = str(args.get("url") or "").strip()
+        lookups.doing("read", site_name(url) if url.startswith(("http://", "https://")) else url[:80])
+        listed = await live.read(url)
+        if listed:
+            # A hot list's own page: its rows from the site's API, in the list's order.
+            logger.info("[Agent] read_page %s -> a list of %d chars", site_name(url), len(listed))
+            lookups.source(site_name(url), url, read=True)
+            today.read_in_chat(agent, url, site_name(url), listed, time.time())
+            return fence_pages(listed)
+        page = await _read_for_chat(agent, url)
+        if page is None:
+            logger.info("[Agent] read_page %s -> not read", site_name(url))
+            return (fence_pages(f"{url[:300]}\n(this page could not be read from here)") + lookup_need.UNREAD
+                    + mcp_offer.elsewhere("This page could not be read from this computer.", mcp_offer.ADDRESS,
+                                          "an address"))
+        title, text, final, links = page
+        logger.info("[Agent] read_page %s -> %d chars", site_name(final), len(text))
+        lookups.source(title or site_name(final), final, read=True)
+        # The page's links are given as its words are (given.py), though the model reads only its words.
+        lookups.took("\n".join(links))
+        today.read_in_chat(agent, final, title, text, time.time())
         from .web import pagetext
-        url = self.models.endpoint_for(self.llm_dm_model)[0]
-        plan = self.models.budget(url, self.llm_dm_model)
-        return int(min(pagetext.room(plan), plan.result) / context.ratio(self.models, url, self.llm_dm_model)) - pagetext.FRAME
+        given, note = pagetext.give(text, lookups.said, page_room(agent) - pagetext.tokens(f"{title}\n{final}"),
+                                    *_part(args))
+        return fence_pages(f"{title}\n{final}\n\n{given}\n\n({note})")
+    # The rest reach the app's own browser: their time is not the turn's.
+    lookups.away_since = time.monotonic()
+    try:
+        return await _browser_tool(agent, name, args, lookups)
+    finally:
+        lookups.away_s, lookups.away_since = lookups.away(), None
 
-    async def _read_for_chat(self, url: str) -> tuple[str, str, str, list[str]] | None:
-        """(title, readable text, final address, its links) of a public page (web/fetch.py): fetched plainly, and
-        read again rendered in the visitor browser when the fetch is thin; None when it cannot or may not be read."""
-        from .web import fetch
-        if len(url) > 4096 or urlsplit(url).scheme not in ("http", "https"):
-            return None
-        return await fetch.for_chat(self, url)
+
+async def _browser_tool(agent, name: str, args: dict, lookups) -> str:
+    """The app's own browser: a page read signed in, the pages read lately, or a site's sign-in. Page words come
+    back fenced as external material."""
+    from . import browsed
+    from .pagefacts import site_name
+    from .roam import fence_pages
+    from .web import signin
+    home = today.runtime_of(agent).parent
+    if name == "read_with_their_session":
+        url = str(args.get("url") or "").strip()
+        if not url.startswith(("http://", "https://")):
+            return "(give a full http(s) address)"
+        if not signin.chose(home / "runtime" / "desktop", url, "task"):
+            return "(they turned off your reading this site on your own; ask them, do not read it another way)"
+        lookups.doing("read", site_name(url))
+        page = await _read_signed(agent, home, url)
+        if page.get("error") in (*signin.WAITED, "wall") and not schedule_tool.run_of():
+            # A sign-in first: the page comes to the pane, they sign in, and it is read again.
+            page = await signin.read_after(home, url, lookups.said, page)
+        if page.get("error"):
+            logger.info("[Agent] read_with_their_session %s -> %s", site_name(url), page["error"])
+            return _SESSION_ERRORS.get(page["error"], f"(not read: {page['error']})") + NOT_READ
+        lookups.source(page.get("title") or site_name(page["url"]), page["url"], read=True)
+        return fence_pages(_page_words(page, lookups.said, page_room(agent), args))
+    if name == FIND_ON_SITE:
+        return await _find_on_site(agent, home, args, lookups)
+    if name == "pages_they_read":
+        lookups.doing("pages")
+        rows = await asyncio.to_thread(browsed.recent_pages, home, max(1, min(int(args.get("n") or 15), 30)))
+        if not rows:
+            return "(no pages read lately in the app's browser, or sharing is off)"
+        return fence_pages("\n".join(
+            f"- {row.get('title') or row['url']} ({row['url']}) "
+            f"{time.strftime('%m-%d %H:%M', time.localtime(row.get('at') or 0))}, {round(row.get('s') or 0)} s"
+            + "".join(f"\n    · {r.get('title', '')}" for r in row.get("rows") or [])
+            for row in rows))
+    lookups.doing("operate", str(args.get("site") or "")[:80])
+    place = _connect.place(str(args.get("site") or ""))
+    if place and not signin.find(str(args.get("site") or "")):
+        # An address it wrote, not a site the app knows by name: opened in the pane as any address it writes.
+        from . import given
+        refusal = await given.opens(agent, place["url"], lookups)
+        if refusal:
+            return refusal
+    return await _connect.use(home, args, agent.chat_lang)
+
+
+async def _read_signed(agent, home, url: str) -> dict:
+    """`url` read with their session in the app's browser (browsed.read_signed_in). A page too bare for its
+    structure to tell comes with its words ("suspect", signedread.Reader.read): the turn's model reads them
+    (web/pagejudge.py), and a sign-in or a check it sees there is the read's error; the site is then left
+    alone for a while, as after a wall the read itself met (browsed.Pace)."""
+    from . import browsed
+    from .web import read as reading
+    page = await asyncio.to_thread(browsed.read_signed_in, home, url)
+    seen = page.get("suspect")
+    wall = await reading.judged(seen, reading.asker(agent)) if seen else ""
+    if not wall:
+        return {name: value for name, value in page.items() if name != "suspect"}
+    browsed.Pace(home / "runtime" / "desktop").done(url, wall)
+    return {"error": wall}
+
+
+async def _find_on_site(agent, home, args: dict, lookups) -> str:
+    """find_on_site: the things on a site they named. Its own page first, read in the app's browser with their
+    session (its search for the words when the app knows its address, else what it shows now), then a web
+    search within the site for the words; each item is a source of the reply, which bring_find url can make
+    the card. A sign-in or a check the site shows is never gone round: the note says why and has the model
+    offer to open the site."""
+    from .roam import fence_pages
+    from .web import signin
+    place = platform(home / "runtime", args.get("site"))
+    if not place:
+        return "Error: site takes the site as they named it (TikTok, YouTube) or its web address (youtube.com)"
+    words = " ".join(str(args.get("words") or "").split())[:100]
+    lookups.doing("search", f"{place['name']} {words}".strip())
+    searched = bool(place["search"] and words)
+    address = place["search"].replace("{q}", quote(words)) if searched else place["list"]
+    items, why = [], "chose"
+    if signin.chose(home / "runtime" / "desktop", address, "task"):
+        page = await _read_signed(agent, home, address)
+        why = page.get("error", "")
+        items = _site_rows(page.get("rows") or [], place["key"], "its search page" if searched
+                           else "its front page, what it shows now") if not why else []
+    if words and len(items) < SITE_ITEMS:
+        rows = await agent.web._search_rows(f"site:{place['key']} {words}", _ROWS_A_SEARCH)
+        items += _site_rows([{"link": r["url"], "title": r["title"], "text": r["snippet"]} for r in rows],
+                            place["key"], "a web search within the site")
+    unique: dict = {}
+    for item in items:
+        unique.setdefault(item["link"], item)
+    items = list(unique.values())[:SITE_ITEMS]
+    logger.info("[Agent] find_on_site %s (%d-char words) -> %d items%s", place["key"], len(words), len(items),
+                f", own page not read ({why})" if why else "")
+    for item in items:
+        lookups.source(item["title"], item["link"], read=True)
+        # bring_find url may make it the card (findtool.bring).
+        lookups._read[-1]["found"] = True
+    listed = "\n".join(f"{n}. {item['title']}" + (f" | {item['author']}" if item["author"] else "")
+                       + f" ({item['link']})" + f"\n   from {item['origin']}"
+                       + (f": {item['text']}" if item["text"] else "")
+                       for n, item in enumerate(items, 1))
+    return fence_pages(f"{place['name']} ({place['key']}), for: {words or 'what it shows now'}\n\n"
+                       + (listed or "(nothing found)")) + site_note(place["name"], address, items, why)
+
+
+def page_room(agent) -> int:
+    """Tokens of page one tool result may carry, by the estimate a page is measured with (web/pagetext.tokens):
+    the reader's room in the reply model's budget (web/pagetext.room), within the share one result takes in
+    the turn (context.Budget.result). Both are the endpoint's own tokens, so they are divided by its tokens
+    per estimated one, as context.Fit divides them, less the note and the fence a result puts round the page.
+    So a long page comes as its outline and the lines that match rather than cut blind, and a page given
+    whole is not cut again where the turn is fitted."""
+    from . import context
+    from .web import pagetext
+    url = agent.models.endpoint_for(agent.llm_dm_model)[0]
+    plan = agent.models.budget(url, agent.llm_dm_model)
+    return int(min(pagetext.room(plan), plan.result) / context.ratio(agent.models, url, agent.llm_dm_model)) - pagetext.FRAME
+
+
+async def _read_for_chat(agent, url: str) -> tuple[str, str, str, list[str]] | None:
+    """(title, readable text, final address, its links) of a public page (web/fetch.py): fetched plainly, and
+    read again rendered in the visitor browser when the fetch is thin; None when it cannot or may not be read."""
+    from .web import fetch
+    if len(url) > 4096 or urlsplit(url).scheme not in ("http", "https"):
+        return None
+    return await fetch.for_chat(agent, url)

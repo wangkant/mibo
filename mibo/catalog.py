@@ -72,7 +72,7 @@ def _loader() -> list:
 
 
 async def _web(agent, called: dict, args: dict, lookups) -> str:
-    return await agent._web_tool(called["name"], args, lookups)
+    return await search.web_tool(agent, called["name"], args, lookups)
 
 
 async def _finds(agent, called: dict, args: dict, lookups) -> str:

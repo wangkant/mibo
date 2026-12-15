@@ -11,15 +11,14 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from . import channels, langs, mcp_offer, places, turnctx
-from . import embeddings as embeddings_mod
+from . import channels, langs, mcp_offer, places, today, turnctx
 from . import recent as recent_mod
 from .consolidate import Consolidation
-from .decision import ReplyDecision
 from .dm import _THEM, DirectMessages
+from .embeddings import Vectors
 from .followup import FollowUp
 from .ingestion import ContentIngestion
-from .llm import ModelCalls, ModelClient, UsageTally
+from .llm import ModelClient, UsageTally
 from .loop import ToolLoop
 from .memory import Memory
 from .messages import MessageParsing
@@ -35,9 +34,8 @@ from .search import WebSearch
 from .settings import AgentSettings
 from .skills import tool as skill_tool
 from .textproc import ReplyStyle
-from .turns import Turns
 from .usage import USAGE_FILE
-from .views import DataViews
+from .views import OutputFilter
 from .web import inbox
 
 logger = logging.getLogger("agent")
@@ -104,9 +102,9 @@ def _loop_time() -> float:
         return time.monotonic()
 
 
-class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
-            Retrieval, ModelCalls, ToolLoop, WebSearch, FollowUp, Consolidation, Memory,
-            DataViews, ContentIngestion):
+class Agent(DirectMessages, MessageParsing, PromptBuilder,
+            Retrieval, ToolLoop, FollowUp, Consolidation, Memory,
+            ContentIngestion):
     def __init__(self, settings: AgentSettings | None = None, **overrides):
         """Wire one agent from one settings record: ``Agent(settings)``, or
         the settings fields as keywords (``Agent(api_key=..., ...)``)."""
@@ -118,6 +116,7 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
         self._apply_settings(settings)
         self._init_runtime_state()
         self._init_stores()
+        self.web = WebSearch(lambda: today.runtime_of(self), lambda: self.chat_lang)
 
         self.enabled = bool(self.api_key)
         if not self.enabled:
@@ -170,9 +169,8 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
         self.vision_model = s.vision_model
         self.vision_api_key = s.vision_api_key
         self.vision_base_url = s.vision_base_url
-        self.embedding_model = s.embedding_model
-        self.embedding_base_url = s.embedding_base_url
-        self.embedding_api_key = s.embedding_api_key
+        self.vectors = Vectors(self.models, s.embedding_model, s.embedding_base_url, s.embedding_api_key,
+                               folder=lambda: self.memory_file.parent, spawn=self._spawn, wanted=self._vector_texts)
 
     @property
     def model(self) -> str:
@@ -360,16 +358,9 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
         hangs off the settings."""
         # The person fold, while it runs (consolidate.py).
         self._folding: set[str] = set()
-        # The embedding backfill in flight, retry time and warned flag (retrieval.py).
-        self._embedding_backfill: asyncio.Task | None = None
-        self._embedding_retry_at = 0.0
-        self._embedding_warned = False
 
         # Pre-send regex filter.
-        self.output_filter_file = resolve_seed_lang_file(
-            "output_filter", "json", self.agent_lang)
-        self._filters_cache: list = []
-        self._filters_stamp: tuple = ()
+        self.output_filter = OutputFilter(resolve_seed_lang_file("output_filter", "json", self.agent_lang))
 
     def _sidecar(self, attr: str, cls, path: Path):
         """A lazy sidecar object, rebuilt whenever its path moves (harnesses
@@ -379,11 +370,6 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
             obj = cls(path)
             setattr(self, attr, obj)
         return obj
-
-    @property
-    def embedding_cache(self) -> embeddings_mod.EmbeddingCache:
-        """Retrieval's vectors, in the database beside memory.json."""
-        return self._sidecar("_embedding_cache", embeddings_mod.EmbeddingCache, self.memory_file.parent)
 
     def _spawn(self, coro) -> asyncio.Task:
         """Launch a background task, held until it finishes; a crash is logged."""

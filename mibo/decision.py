@@ -9,7 +9,7 @@ from .textproc import TextProcessing
 
 logger = logging.getLogger("agent")
 
-#: Verdicts of `_final_reply`.
+#: Verdicts of `final_reply`.
 SEND, PASS, BLOCKED = "send", "pass", "blocked"
 
 
@@ -24,16 +24,15 @@ class FinalReply:
     text: str = ""
 
 
-class ReplyDecision:
-    def _final_reply(self, raw: str, *, log_ctx: str) -> FinalReply:
-        """A draft as it is said, after the person's own filter rules and
-        without the characters no reader sees, and its verdict: SEND, a
-        deliberate PASS, or BLOCKED (a draft with words that came out empty)."""
-        had_words = bool((raw or "").strip())
-        text = TextProcessing._sanitize_reply(self._apply_output_filter(raw or ""))
-        if had_words and not text:
-            logger.warning("[Agent] a draft with words came out empty (%s)", log_ctx)
-            return FinalReply(BLOCKED)
-        if not text or is_pass_sentinel(text):
-            return FinalReply(PASS)
-        return FinalReply(SEND, text)
+def final_reply(raw: str, apply, *, log_ctx: str) -> FinalReply:
+    """A draft as it is said, after `apply` (the person's own filter rules, OutputFilter.apply) and without the
+    characters no reader sees, and its verdict: SEND, a deliberate PASS, or BLOCKED (a draft with words that came out
+    empty)."""
+    had_words = bool((raw or "").strip())
+    text = TextProcessing._sanitize_reply(apply(raw or ""))
+    if had_words and not text:
+        logger.warning("[Agent] a draft with words came out empty (%s)", log_ctx)
+        return FinalReply(BLOCKED)
+    if not text or is_pass_sentinel(text):
+        return FinalReply(PASS)
+    return FinalReply(SEND, text)

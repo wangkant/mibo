@@ -101,8 +101,8 @@ class StubEndpoint:
 async def prepared(a: Agent, focus: str = QUERY) -> None:
     """One turn's async half: the query now, what was read in the background."""
     await a._prepare_retrieval(focus, "g1")
-    if a._embedding_backfill is not None:
-        await a._embedding_backfill
+    if a.vectors.backfilling is not None:
+        await a.vectors.backfilling
 
 
 async def test_vectors_are_cached_in_memory_and_on_disk(tmp: Path) -> None:
@@ -129,11 +129,11 @@ async def test_the_startup_probe_reports_an_unreachable_endpoint(tmp: Path, capl
     endpoint = StubEndpoint(status=404)
     a = make_agent(tmp, **endpoint.embedding)
     try:
-        await a._probe_embeddings()
+        await a.vectors.probe()
     finally:
         endpoint.close()
     check("probe: a configured but unreachable endpoint is reported",
           any("embedding endpoint failed" in r.getMessage() and r.levelno == logging.WARNING
               for r in caplog.records))
     check("probe: and not retried on the next turn",
-          a._embedding_retry_at > time.monotonic())
+          a.vectors.retry_at > time.monotonic())

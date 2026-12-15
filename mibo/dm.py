@@ -23,14 +23,14 @@ from . import (
     turnctx,
 )
 from .compaction import Compaction, foldable, page_turns
-from .decision import PASS, SEND
+from .decision import PASS, SEND, final_reply
 from .llm import FROM_BUDGET, classify_error, purpose
 from .loop import ANSWER_NOW, ChatLookups, stopped_reply
 from .messages import UNTYPED_PARTS, turn_pictures
 from .prompt import SHRINK, history_messages
 from .schedule_tool import run_of
 from .textproc import TextProcessing, detect_image_mime, strip_web_desc
-from .turns import OutOfTime, Turn, current_turn
+from .turns import OutOfTime, Turn, current_turn, failure_excuse, within_turn_budget
 
 logger = logging.getLogger("agent")
 
@@ -463,7 +463,7 @@ class DirectMessages:
         """The model's reply to the turn under its time budget. Once work was under way, a turn out of time, or an
         answer that failed by anything but the key or the account, asks once more for what was done."""
         try:
-            reply = await self._within_turn_budget(self._chat_dm(history, pkey=pkey, **cue))
+            reply = await within_turn_budget(self._chat_dm(history, pkey=pkey, **cue), self.llm_timeout_s)
         except OutOfTime:
             if not (lookups.trace or lookups.activity):
                 raise
@@ -504,7 +504,7 @@ class DirectMessages:
             return False
         # Told to the waiting person in place of an answer, marked so the page shows its own
         # error; not committed to the history, and their words wait for the next message.
-        for item in self._say(self._model_failure_excuse()):
+        for item in self._say(failure_excuse(self.chat_lang)):
             item["reason"] = "excuse"
             if own:
                 item["fault"] = True
@@ -518,7 +518,7 @@ class DirectMessages:
             # Said as the app's own line over what was done, as a stop is (loop.stopped_reply).
             texts = self._say(i18n.t("chat.unfinishedDone", self.chat_lang))
         else:
-            final = self._final_reply(reply, log_ctx=f"chat={conversation}")
+            final = final_reply(reply, self.output_filter.apply, log_ctx=f"chat={conversation}")
             if final.verdict == PASS:
                 logger.info("[Agent] PASS (chat=%s)", conversation)
             if final.verdict != SEND:
