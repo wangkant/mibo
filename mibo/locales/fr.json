@@ -1191,8 +1191,6 @@
       ]
     ],
     "linksOnlyWindow": "Le navigateur intégré n'est disponible que dans la fenêtre de l'application sous Windows ; ailleurs, les liens s'ouvrent dans le navigateur du système.",
-    "sideFoldTitle": "Réduire la barre latérale à l'ouverture d'une page",
-    "sideFoldText": "Tant qu'une page web est affichée dans la fenêtre, la barre latérale se réduit à une barre d'icônes et se développe à nouveau à la fermeture de la page.",
     "suggestTitle": "Suggérer le prochain message",
     "suggestText": "Après chaque réponse, le modèle suggère ce que vous pourriez envoyer ensuite. La suggestion s'affiche en texte estompé dans le champ de message vide ; appuyez sur Tab pour l'accepter. Chaque suggestion effectue une requête supplémentaire au modèle.",
     "bgTitle": "Continuer après la fermeture de la fenêtre",

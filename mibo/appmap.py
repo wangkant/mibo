@@ -452,7 +452,6 @@ ITEMS = (
          _login, "/api/desk/shortcut", lambda v, now: {"which": "login", "on": v}, _switch),
     Item("device", "links", "setup_device.linksTitle", "Links open in the app's browser (app) or the system's (system)",
          field("/api/browser", "links"), "/api/browser", lambda v, now: {"links": v}, _one_of("app", "system")),
-    Item("device", "side-fold", "setup_device.sideFoldTitle", "The sidebar folds while a page is open; kept per window"),
     Item("device", "suggest", "setup_device.suggestTitle",
          "Their likely next message suggested in the empty chat box after each reply, one short model call a reply",
          field("/api/suggest/settings", "on"), "/api/suggest/settings", lambda v, now: {"on": v}, _switch),

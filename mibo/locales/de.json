@@ -1183,8 +1183,6 @@
       ]
     ],
     "linksOnlyWindow": "Der integrierte Browser ist nur im App-Fenster unter Windows verfügbar; andernfalls werden Links im Systembrowser geöffnet.",
-    "sideFoldTitle": "Seitenleiste reduzieren, wenn eine Seite geöffnet wird",
-    "sideFoldText": "Solange eine Webseite im Fenster angezeigt wird, wird die Seitenleiste auf eine Symbolleiste reduziert und beim Schließen der Seite wieder erweitert.",
     "suggestTitle": "Nächste Nachricht vorschlagen",
     "suggestText": "Nach jeder Antwort schlägt das Modell vor, was Sie als Nächstes senden könnten. Der Vorschlag erscheint als abgeblendeter Text im leeren Nachrichtenfeld; drücken Sie die Tabulatortaste, um ihn zu übernehmen. Jeder Vorschlag verursacht eine zusätzliche Modellanfrage.",
     "bgTitle": "Nach dem Schließen des Fensters weiterlaufen",

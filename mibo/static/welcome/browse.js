@@ -3,7 +3,8 @@
 // lay it: the tabs, the tab in front being the address, and the buttons), and the space under it, where
 // window.py lays the site's own WebView (browser.py). The site never runs in this page and never sees its token.
 // The conversation stays beside the page: the chat on screen, as it is (chat.js), in a column at the page's
-// right, so the person talks to the character and watches it work in the page. A window too narrow for both
+// left, so the chat keeps the middle of the window and the page comes at its right, where the person watches
+// the character work in it. A window too narrow for both
 // lays that column over the page instead, opened and closed from the bar. While the page is in the chat's
 // context (the chip in its box) what is sent is done in the page (turns "page" / "page_on").
 // Minimize or Settings put the page behind a chip: it goes on, with its sound and its history, and the chip
@@ -21,8 +22,8 @@
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />',
     close: '<path d="M6 6l12 12M18 6 6 18" />',
     minimize: '<path d="M6 18h12" />',
-    // The chat beside the page: a window with its right column marked.
-    beside: '<rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M14.5 4v16" /><path d="M17 9h1.5M17 12h1.5" />',
+    // The chat beside the page: a window with its left column marked.
+    beside: '<rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M9.5 4v16" /><path d="M5.5 9H7M5.5 12H7" />',
     // The page behind the chip, and its sound: playing, or muted.
     page: '<rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M3.5 9h17" />',
     sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />',
@@ -42,10 +43,12 @@
   const chatView = document.getElementById("chat-view");
   if (!frameKey || !stage) return;
   // The chat beside the page, CSS px (browse.css); what a site laid out for a desktop wants, which the window
-  // grows to give it (browser.py); and the least a page keeps beside the chat before the chat lies over it instead.
+  // grows to give it (browser.py); and the least a page keeps beside the chat before the chat lies over it instead:
+  // what a 1280 px window leaves beside the whole sidebar and the chat (the pane zooms a site out to fit,
+  // panemenus.py).
   const BESIDE = parseFloat(getComputedStyle(document.body).getPropertyValue("--pa-beside"));
   const PAGE_WIDE = 1024;
-  const PAGE_LEAST = 720;
+  const PAGE_LEAST = 600;
 
   const HEADERS = { "Content-Type": "application/json", "X-Mibo-Setup-Token": token,
     "X-Mibo-Window": frameKey };
@@ -468,17 +471,9 @@
     pane.hidden = !on;
     bar.hidden = !on;
     placed = "";
-    fold(on);
     drawChip();
     layout();
     room(on);
-  }
-  // The sidebar folds to its rail while the page is in front, and unfolds when it leaves (app.js decides, by the
-  // person's setting): told here whether the screen has no room for the sidebar, a site laid out for a desktop
-  // and the chat beside it.
-  function fold(on) {
-    const side = parseFloat(getComputedStyle(document.body).getPropertyValue("--pa-side-width"));
-    window.paSideFold?.(on, side + PAGE_WIDE + (choice === "closed" ? 0 : BESIDE) > screen.availWidth);
   }
   function show() {
     post("browser/do", { action: "return" });
@@ -520,8 +515,8 @@
     const box = area.getBoundingClientRect();
     const cuts = [];
     if (beside && narrow) {
-      const left = Math.max(box.left, Math.round(chatView.getBoundingClientRect().left));
-      if (left < box.right) cuts.push([left - box.left, 0, box.right - left, box.height]);
+      const right = Math.min(box.right, Math.round(chatView.getBoundingClientRect().right));
+      if (right > box.left) cuts.push([0, 0, right - box.left, box.height]);
     }
     for (const over of stage.querySelectorAll(".browse-over")) {
       if (over.hidden) continue;

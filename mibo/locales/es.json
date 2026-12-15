@@ -1191,8 +1191,6 @@
       ]
     ],
     "linksOnlyWindow": "El navegador integrado solo está disponible en la ventana de la aplicación en Windows; en los demás casos, los enlaces se abren en el navegador del sistema.",
-    "sideFoldTitle": "Contraer la barra lateral al abrir una página",
-    "sideFoldText": "Mientras se muestra una página web en la ventana, la barra lateral se contrae a una barra de iconos y se vuelve a expandir al cerrar la página.",
     "suggestTitle": "Sugerir el siguiente mensaje",
     "suggestText": "Después de cada respuesta, el modelo sugiere lo que podría enviar a continuación. La sugerencia aparece como texto atenuado en el cuadro de mensaje vacío; pulse Tab para aceptarla. Cada sugerencia realiza una solicitud adicional al modelo.",
     "bgTitle": "Seguir ejecutándose al cerrar la ventana",

@@ -52,6 +52,67 @@ def test_settings_opened_from_anywhere_takes_the_stage_from_the_web_page(app, br
     assert page.errors == []
 
 
+RECTS = """() => Object.fromEntries(['#chat-view', '.browse-area', '.browse-bar', '#page-title', '.stage'].map((s) => {
+  const node = document.querySelector(s);
+  const r = node.getBoundingClientRect();
+  // The stage inside its hairline.
+  const left = r.left + (s === '.stage' ? node.clientLeft : 0);
+  return [s, [Math.round(left), Math.round(r.right)]];
+}))"""
+
+
+def _places(p) -> list:
+    """Where the page tells the window to lay the site's view, as it tells it."""
+    told = []
+    p.on("request", lambda request: told.append(request.post_data_json) if "/api/browser/place" in request.url else None)
+    return told
+
+
+def test_the_chat_keeps_the_middle_and_the_page_comes_at_its_right(app, browser):
+    app.post("/api/look/toured")
+    measured(app)
+    page = browser.open(app, width=1800)
+    p = page.page
+    p.evaluate("sessionStorage.setItem('mibo-frame', 'stand-in')")
+    page.reload()
+    p.locator(".chat-empty .chat-input:visible").wait_for()
+    told = _places(p)
+    p.evaluate("paBrowse({ open: true, url: 'https://example.org/', title: 'Example' })")
+    p.wait_for_function("document.body.classList.contains('beside')")
+    at = p.evaluate(RECTS)
+    stage, chat, area = at[".stage"], at["#chat-view"], at[".browse-area"]
+    assert chat[0] == stage[0] and chat[1] - chat[0] == 380, "the chat stands next to the sidebar"
+    assert area == [chat[1], stage[1]], "the page has the rest, to the window's right edge"
+    assert abs(at[".browse-bar"][0] - chat[1]) <= 1, "the page's bar is over the page"
+    assert at["#page-title"][1] <= chat[1]
+    p.wait_for_timeout(300)
+    assert told and told[-1]["box"][0] == area[0] and told[-1]["cuts"] == []
+    assert page.errors == []
+
+
+def test_in_a_narrow_window_the_chat_lies_over_the_page_s_left_side(app, browser):
+    app.post("/api/look/toured")
+    measured(app)
+    page = browser.open(app, width=1000)
+    p = page.page
+    p.evaluate("sessionStorage.setItem('mibo-frame', 'stand-in')")
+    page.reload()
+    p.locator(".chat-empty .chat-input:visible").wait_for()
+    told = _places(p)
+    p.evaluate("paBrowse({ open: true, url: 'https://example.org/', title: 'Example' })")
+    p.locator("section.browse").wait_for(state="visible")
+    assert not p.evaluate("document.body.classList.contains('beside')"), "no room for both: the page alone"
+    p.locator(".browse-beside").click()
+    p.wait_for_function("document.body.classList.contains('beside-over')")
+    at = p.evaluate(RECTS)
+    stage, chat, area = at[".stage"], at["#chat-view"], at[".browse-area"]
+    assert area == stage and chat == [stage[0], stage[0] + 380]
+    p.wait_for_timeout(300)
+    box, cuts = told[-1]["box"], told[-1]["cuts"]
+    assert cuts == [[0, 0, 380, box[3]]], "the site's view is cut where the chat lies"
+    assert page.errors == []
+
+
 def test_the_chat_set_beside_a_page_stays_on_its_newest_message(app, model, browser):
     page = _app_window(browser, app)
     p = page.page

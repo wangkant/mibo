@@ -1,5 +1,5 @@
 /* The browser inside the app window (browse.js): one bar in the window's title bar, and the space under it where
-   the site's own WebView lies, with the conversation in a column at its right. */
+   the site's own WebView lies, at the right of the conversation, which keeps a column between the sidebar and it. */
 body {
   /* How wide the chat is beside the page. */
   --pa-beside: 380px;
@@ -16,9 +16,9 @@ body {
 .browse[hidden] {
   display: none;
 }
-/* The bar: in the title bar, as wide as the page up to the figure's corner and the window's buttons, or to the
-   chat beside the page. Its empty parts still move the window. It lays itself out by its own width (the narrow
-   rules at the end). */
+/* The bar: in the title bar, over the page, from the chat beside it up to the figure's corner and the window's
+   buttons. Its empty parts still move the window. It lays itself out by its own width (the narrow rules at the
+   end). */
 .browse-bar {
   flex: 1 1 auto;
   min-width: 0;
@@ -34,11 +34,17 @@ body {
   display: none;
 }
 body.beside:not(.beside-over) .browse-bar {
-  max-width: calc(100% - var(--pa-beside));
+  margin-left: var(--pa-beside);
 }
-/* Over a page the title bar holds the bar alone. */
+/* Over a page the title bar holds the bar alone; with the chat beside the page, the chat's title over the chat. */
 .titlebar:has(> .browse-bar:not([hidden])) .titlebar-page {
   display: none;
+}
+body.beside:not(.beside-over) .titlebar .titlebar-page:not(:empty) {
+  display: flex;
+  left: 0;
+  right: auto;
+  width: var(--pa-beside);
 }
 body.frameless .browse-bar .browse-tab,
 body.frameless .browse-bar .browse-field,
@@ -531,23 +537,24 @@ body.frameless .browse-run-pill {
   min-height: 0;
 }
 
-/* ---- The chat beside the page: the conversation on screen, as it is, in a column at the page's right. */
+/* ---- The chat beside the page: the conversation on screen, as it is, in a column at the page's left, so the chat
+   stays in the middle of the window and the page comes at its right. */
 body.beside:not(.beside-over) .browse {
-  right: var(--pa-beside);
+  left: var(--pa-beside);
 }
 body.beside #chat-view {
   position: absolute;
   z-index: 6;
   top: var(--pa-bar);
-  right: 0;
+  left: 0;
   bottom: 0;
   width: min(var(--pa-beside), 100%);
-  border-left: 1px solid var(--pa-line);
+  border-right: 1px solid var(--pa-line);
 }
-/* A window too narrow for both: the chat lies over the page's right side, under the bar (the WebView is cut
+/* A window too narrow for both: the chat lies over the page's left side, under the bar (the WebView is cut
    there, browser.py), and the bar's button puts it away. */
 body.beside-over #chat-view {
-  border-left-color: var(--pa-line-strong);
+  border-right-color: var(--pa-line-strong);
 }
 /* The page in the chat's context: a chip in the chat's box, over the words. */
 .browse-context {

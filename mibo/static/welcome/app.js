@@ -487,16 +487,8 @@
   // ---- The rail: below 1000px, or folded by hand, the sidebar is a strip of icons;
   // opening it from there lays the whole sidebar over the page.
   let collapsed = stored("mibo-side") === "collapsed";
-  // A page in front folds the whole sidebar to its rail while it is there (browse.js), and the sidebar comes back
-  // when the page leaves: by the switch in Settings (setup/device.js; on unless turned off there), and with it off
-  // only on a screen with no room for the sidebar beside the page (`tight`), unless the person folded or unfolded
-  // it themselves once. Not kept, and the fold button unfolds it.
-  let paged = false;
-  const railed = () => NARROW.matches || collapsed || paged;
-  window.paSideFold = (on, tight) => {
-    paged = on && (stored("mibo-side-page") !== "keep" || (tight && !stored("mibo-side")));
-    renderSideState();
-  };
+  // A page in front leaves the sidebar as it is: only the person folds it.
+  const railed = () => NARROW.matches || collapsed;
   function renderSideState() {
     const rail = railed();
     document.body.classList.toggle("side-rail", rail);
@@ -532,7 +524,6 @@
     } else if (railed() && NARROW.matches) openDrawer();
     else {
       collapsed = !railed();
-      paged = false;
       store("mibo-side", collapsed ? "collapsed" : "open");
       renderSideState();
     }

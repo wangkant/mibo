@@ -20,7 +20,7 @@
     const pet = { saving: false };
     const quiet = { saving: false };
     const suggest = { saving: false };
-    box.append(buildStart(), buildLinks(), buildSideFold(), buildSuggest(), buildBackground(), buildPet(), buildQuiet());
+    box.append(buildStart(), buildLinks(), buildSuggest(), buildBackground(), buildPet(), buildQuiet());
     const data = { place: "", targets: [], backups: [], working: false };
     node.append(box, buildData());
 
@@ -121,17 +121,6 @@
       }
       links.saving = false;
       links.choice.set(links.value);
-    }
-
-    // ---- A page in front folds the whole sidebar to its rail (app.js paSideFold): kept in this window's own
-    // storage as the sidebar's fold is, on unless turned off here.
-    function buildSideFold() {
-      const { row, box: on } = kit.switchRow("side-fold", t.sideFoldTitle, t.sideFoldText, (node) => {
-        if (node.checked) localStorage.removeItem("mibo-side-page");
-        else localStorage.setItem("mibo-side-page", "keep");
-      });
-      on.checked = localStorage.getItem("mibo-side-page") !== "keep";
-      return row;
     }
 
     // ---- Suggest the next message once a reply has come (suggest.py): on unless turned off here, as it costs one

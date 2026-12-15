@@ -1182,8 +1182,6 @@
       ]
     ],
     "linksOnlyWindow": "The built-in browser is available only in the app window on Windows; elsewhere, links open in the system browser.",
-    "sideFoldTitle": "Collapse the sidebar when a page opens",
-    "sideFoldText": "While a web page is shown in the window, the sidebar collapses to an icon bar and expands again when the page closes.",
     "suggestTitle": "Suggest your next message",
     "suggestText": "After each reply, the model suggests what you might send next. The suggestion appears as dimmed text in the empty message box; press Tab to accept it. Each suggestion makes one additional model request.",
     "bgTitle": "Keep running after the window closes",

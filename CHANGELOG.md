@@ -13,6 +13,8 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ### Changed
 
+- With a web page open, the chat keeps the middle of the window and the page comes at its right, with its bar over it; before, the page was at the left and the chat in a column at the window's right edge. In a window too narrow for both, the chat lies over the page's left side.
+- The sidebar no longer collapses by itself when a web page opens, and the switch for it in Settings › This computer is gone; its own button still folds it.
 - A reply, its retry and every other model call made for it ask for no more output than the model's own output limit, as the bundled model catalog states it, so a model with a small output limit no longer refuses a request for asking too much; the room this frees goes to the conversation.
 - What each model needs in a request (whether its thinking can be turned off, how a forced tool call is sent, its words for effort levels, passing back its reasoning, and thought signatures) is kept per model with the provider documentation it comes from. A model name with a trailing date or written in capitals now gets the same handling as its model.
 - Gemini models from version 5 on are no longer taken to always think or to need thought signatures, since Google's page states this for Gemini 3 and 4 only; a newer generation is handled as such once its own entry is added.
