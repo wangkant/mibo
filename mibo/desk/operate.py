@@ -34,7 +34,7 @@ from pathlib import Path
 
 from .. import guards
 from ..cardwait import WAIT_S as CARD_S
-from ..textproc import _WEB_DESC_CLOSE, _WEB_DESC_OPEN, _clean_prompt_source
+from ..textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source
 
 logger = logging.getLogger("mibo.desk")
 
@@ -137,8 +137,8 @@ DRAWN = ("\nPart of this window is drawn, with no controls in it (a canvas, a pi
 
 def fence(text: str) -> str:
     """A window's words as data they cannot close or turn into instructions."""
-    cleaned = html.escape(_clean_prompt_source(text), quote=False)
-    return f"{_WEB_DESC_OPEN}[window]\n{cleaned}\n[/window]{_WEB_DESC_CLOSE}"
+    cleaned = html.escape(clean_prompt_source(text), quote=False)
+    return f"{WEB_DESC_OPEN}[window]\n{cleaned}\n[/window]{WEB_DESC_CLOSE}"
 
 
 def parse(answer: str) -> tuple[str, list[dict]]:

@@ -17,13 +17,14 @@ from datetime import datetime
 from pathlib import Path
 
 from . import browsed, context, embeddings, ranking
+from .clock import env_tz
 from .library import BROWSED, CHAT, DISMISSED, KEPT, TEXT_MAX, Item, Library, item_id
 from .pagefacts import site_name
 from .paths import runtime_dir
 from .players import player_for
 from .roam import fence_pages
 from .storage import atomic_write_text
-from .textproc import _clean_prompt_source, _env_tz, _focus_tokens
+from .textproc import clean_prompt_source, clip, focus_tokens
 
 BEARING_MAX = 3
 EXCERPT_MAX = 240
@@ -77,9 +78,9 @@ def _items(library: Library) -> list[Item]:
     return items
 
 
-def _clip(text, limit: int) -> str:
-    value = " ".join(_clean_prompt_source(text).split())
-    return value if len(value) <= limit else value[:limit - 1] + "…"
+def _prompt_clip(text, limit: int) -> str:
+    """`clip`, the frame delimiters taken out first: the text goes into a prompt."""
+    return clip(clean_prompt_source(text), limit)
 
 
 # ---------------------------------------------------------------- the words a chat raised
@@ -107,7 +108,7 @@ def wonder(runtime: Path, words: str, now: float, asked: bool = False, typed: bo
     Words a chat raised on its own are not queued again within DONE_DAYS, nor on a topic the person said
     they do not want. The words queued, "" for none."""
     from . import profile
-    words = _clip(words, WONDER_LEN)
+    words = _prompt_clip(words, WONDER_LEN)
     if not words or (not asked and profile.unwanted(runtime, words)):
         return ""
     key = words.casefold()
@@ -185,7 +186,7 @@ def read_in_chat(agent, url: str, title: str, text: str, now: float) -> None:
     text = re.sub(r"\n{3,}", "\n\n", text)[:TEXT_MAX]
     embed = player_for(url)
     kind = "video" if embed else "article" if len(text) >= 1500 else "page"
-    library.add(Item(url=url, site=site_name(url), kind=kind, title=_clip(title, 300) or site_name(url),
+    library.add(Item(url=url, site=site_name(url), kind=kind, title=_prompt_clip(title, 300) or site_name(url),
                      text=text, embed=embed, seen_at=int(now), via=CHAT))
 
 
@@ -218,8 +219,8 @@ def bearing(agent, items: list[Item], focus_text: str, now: float, limit: int = 
     lang = str(getattr(agent, "agent_lang", "") or "en")
     before, weight = turn_before(_person_turns(agent), focus_text, lang)
     docs = [_doc(item) for item in items]
-    query = ranking.Query(_focus_tokens(focus_text, lang), focus_text, docs,
-                          before_tokens=_focus_tokens(before, lang), before=before, before_weight=weight)
+    query = ranking.Query(focus_tokens(focus_text, lang), focus_text, docs,
+                          before_tokens=focus_tokens(before, lang), before=before, before_weight=weight)
     model = getattr(agent, "embedding_model", "")
     vector = (agent._query_vector(f"{before}\n{focus_text}" if weight >= _LEANS else focus_text)
               if model else None)
@@ -246,15 +247,15 @@ def excerpt(item: Item, focus_text: str, lang: str, limit: int = EXCERPT_MAX) ->
     sentences = [s.strip() for s in _SENTENCE.split(item.text or item.description) if s and s.strip()]
     if not sentences:
         return ""
-    terms = ranking.plain_terms(_focus_tokens(focus_text, lang))
+    terms = ranking.plain_terms(focus_tokens(focus_text, lang))
     chars = ranking.han_chars(focus_text.lower())
     hits = [sum(t in s.lower() for t in terms) + ranking.CHAR_WEIGHT * sum(c in s for c in chars)
             for s in sentences]
     start = max(range(len(sentences)), key=lambda n: (hits[n], -n))
     words = " ".join(sentences[start:])
     if start and item.text and item.description:
-        words = f"{_clip(item.description, 100)} … {words}"
-    return _clip(words, limit)
+        words = f"{_prompt_clip(item.description, 100)} … {words}"
+    return _prompt_clip(words, limit)
 
 
 # ---------------------------------------------------------------- the day
@@ -306,15 +307,15 @@ def _hhmm(t: float, tz) -> str:
 
 def _line(item: Item, reactions: dict, tz, below: frozenset = frozenset()) -> str:
     """One thing of the day; one shown below with its words gets no sentence or address here."""
-    parts = [f"- [{item.kind}] {_clip(item.title, 60)} ({item.site}, {_hhmm(item.seen_at, tz)})"]
+    parts = [f"- [{item.kind}] {_prompt_clip(item.title, 60)} ({item.site}, {_hhmm(item.seen_at, tz)})"]
     if item.wonder:
-        parts.append(f'you went looking because they mentioned "{_clip(item.wonder, 40)}"')
+        parts.append(f'you went looking because they mentioned "{_prompt_clip(item.wonder, 40)}"')
     if item.why and item.id not in below:
-        parts.append(f'you thought: "{_clip(item.why, 80)}"')
+        parts.append(f'you thought: "{_prompt_clip(item.why, 80)}"')
     became = _what_became(item, reactions.get(item.id, {}))
     if became:
         parts.append(became)
-    parts.append("more on it below" if item.id in below else _clip(item.url, 120))
+    parts.append("more on it below" if item.id in below else _prompt_clip(item.url, 120))
     return "; ".join(parts)
 
 
@@ -327,14 +328,14 @@ def _sites_today(runtime: Path, now: float) -> str:
     if not isinstance(counts, dict) or counts.get("day") != time.strftime("%Y-%m-%d", time.localtime(now)):
         return ""
     sites = counts.get("sites") if isinstance(counts.get("sites"), dict) else {}
-    named = [("web search" if site == "Web" else _clip(site, 40), int(n)) for site, n in sites.items() if n]
+    named = [("web search" if site == "Web" else _prompt_clip(site, 40), int(n)) for site, n in sites.items() if n]
     return ", ".join(f"{site} ({n})" for site, n in named)
 
 
 def _now_line(library: Library, now: float, start: float, tz) -> str:
     outing = library.outing()
     if outing.state == "out":
-        where = f", at {_clip(outing.site, 40)}" if outing.site else ""
+        where = f", at {_prompt_clip(outing.site, 40)}" if outing.site else ""
         return f"You are out on a walk now{where}, since {_hhmm(outing.since or now, tz)}."
     if outing.last_end >= start:
         minutes = max(1, int((now - outing.last_end) // 60))
@@ -378,7 +379,7 @@ def _day(runtime: Path, items: list[Item], now: float, start: float, tz) -> tupl
         lines.append(f"Places your walks went today (pages read): {sites}")
     lines.append("Today:" if today else "Today: nothing read or watched on a walk.")
     lines += today
-    lines += [f'- you looked up "{_clip(row["w"], 40)}" because they '
+    lines += [f'- you looked up "{_prompt_clip(row["w"], 40)}" because they '
               f'{"asked" if row.get("asked") else "mentioned it"}; read {int(row.get("read") or 0)} pages, '
               "nothing worth keeping" for row in looked]
     if chat:
@@ -386,16 +387,16 @@ def _day(runtime: Path, items: list[Item], now: float, start: float, tz) -> tupl
         lines += chat
     if theirs:
         lines.append("What your person read today in the app's browser (their reading, not yours):")
-        lines += [f"- {_clip(item.title, 60)} ({item.site})" for item in theirs]
+        lines += [f"- {_prompt_clip(item.title, 60)} ({item.site})" for item in theirs]
     if shown:
         lines.append("From your feeds today, they reacted to:")
-        lines += [f"- {_clip(item.title, 60)} ({item.site}): {_what_became(item, reactions[item.id])}"
+        lines += [f"- {_prompt_clip(item.title, 60)} ({item.site}): {_what_became(item, reactions[item.id])}"
                   for item in shown]
     lines.append("Yesterday:" if yesterday else "Yesterday: nothing read on a walk.")
     lines += yesterday
     if wonders["queue"]:
         lines.append("Still to look up on a walk: "
-                     + ", ".join(f'"{_clip(row["w"], 30)}"' for row in wonders["queue"][-4:]))
+                     + ", ".join(f'"{_prompt_clip(row["w"], 30)}"' for row in wonders["queue"][-4:]))
     stayed = not today and not looked and not chat and not sites
     head = ("\n\n<your_day>\n"
             "Your own record of your day, the only truth about it. Where you went and what you read are what is "
@@ -423,7 +424,7 @@ class Day:
     def __init__(self, agent, focus_text: str, now: float) -> None:
         runtime = runtime_of(agent)
         items = _items(Library(runtime))
-        self.tz = _env_tz()
+        self.tz = env_tz()
         self.lang = str(getattr(agent, "agent_lang", "") or "en")
         start = datetime.fromtimestamp(now, self.tz).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
         self.head, self.lines, self.reactions = _day(runtime, items, now, start, self.tz)
@@ -447,10 +448,10 @@ class Day:
             when = "today" if days == 0 else "yesterday" if days == 1 else f"{days} days ago"
             how = ("in a chat" if item.via == CHAT else "by your person in the app's browser, not by you"
                    if item.via == BROWSED else "on a walk" if not item.source else "from your feeds")
-            row = (f"{len(rows) + 1}. [{item.kind}] {_clip(item.title, 80)} ({item.site}; read {how}, {when}) "
-                   f"{_clip(item.url, 120)}")
+            row = (f"{len(rows) + 1}. [{item.kind}] {_prompt_clip(item.title, 80)} ({item.site}; read {how}, {when}) "
+                   f"{_prompt_clip(item.url, 120)}")
             if item.why:
-                row += f'\nyou thought: "{_clip(item.why, 80)}"'
+                row += f'\nyou thought: "{_prompt_clip(item.why, 80)}"'
             words = excerpt(item, self.focus_text, self.lang)
             row += f"\n{words}" if words else ""
             cost = self._placed(row + "\n\n")

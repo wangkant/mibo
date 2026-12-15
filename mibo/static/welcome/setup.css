@@ -147,18 +147,6 @@
   border-radius: var(--pa-r-lg);
   transition: outline-color 0.6s;
 }
-.setup-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.setup-quiet {
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-sm);
-}
 .setup-fine {
   color: var(--pa-faint);
   font-size: var(--pa-fs-xs);
@@ -317,12 +305,6 @@
   padding: 0 var(--pa-s3);
   font-size: var(--pa-fs-sm);
 }
-.setup-button-lg {
-  height: 42px;
-  padding: 0 22px;
-  border-radius: var(--pa-r-md);
-  font-size: var(--pa-fs-lg);
-}
 /* Busy: a spinner before the words, and the button keeps its colour so it reads as working. */
 .setup-button.setup-busy {
   cursor: progress;
@@ -402,14 +384,12 @@
   font-size: var(--pa-fs-sm);
   line-height: 1.5;
 }
-.setup-field .setup-error,
-.setup-memory-refused {
+.setup-field .setup-error {
   display: flex;
   gap: 6px;
   font-size: var(--pa-fs-xs);
 }
-.setup-field .setup-error::before,
-.setup-memory-refused::before {
+.setup-field .setup-error::before {
   content: "!";
   flex: none;
   width: 15px;
@@ -484,15 +464,6 @@
   padding: 10px 12px;
   line-height: var(--pa-lh-loose);
   resize: vertical;
-}
-.setup-count {
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
-  font-variant-numeric: tabular-nums;
-}
-.setup-count-over {
-  color: var(--pa-error);
-  font-weight: var(--pa-fw-label);
 }
 
 /* A key: the field with a show / hide button inside its right end. */
@@ -814,54 +785,6 @@
 .setup-segment:focus-visible {
   outline: var(--pa-focus);
   outline-offset: 1px;
-}
-
-/* ---- Chips that are on or off: the languages it reads. */
-.setup-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--pa-s2);
-}
-.setup-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 14px;
-  border: 1px solid var(--pa-line-strong);
-  border-radius: var(--pa-r-pill);
-  background: var(--pa-surface);
-  color: var(--pa-text);
-  font: inherit;
-  font-size: var(--pa-fs-sm);
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background var(--pa-t-fast),
-    border-color var(--pa-t-fast),
-    color var(--pa-t-fast);
-}
-.setup-chip:hover:not(:disabled) {
-  border-color: var(--pa-n300);
-  color: var(--pa-ink);
-}
-.setup-chip[aria-pressed="true"] {
-  border-color: var(--pa-accent);
-  background: var(--pa-accent-soft);
-  color: var(--pa-accent-ink);
-  box-shadow: inset 0 0 0 1px var(--pa-accent);
-  font-weight: var(--pa-fw-label);
-}
-.setup-chip:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-.setup-chips[aria-busy="true"] .setup-chip {
-  cursor: progress;
-}
-.setup-chip:focus-visible {
-  outline: var(--pa-focus);
-  outline-offset: 2px;
 }
 
 /* ---- Names in a list, each with a way to take it out: the programs it never looks at. */

@@ -1,6 +1,5 @@
-"""Crash-conscious primitives for the runtime's plain files: one process per
-root, locked appends, durable atomic replacement, private permissions, and
-JSONL replay that quarantines invalid rows without deleting them.
+"""Crash-conscious primitives for the runtime's plain files: file locks,
+durable atomic replacement, private permissions, and rebuildable JSON.
 """
 from __future__ import annotations
 
@@ -13,14 +12,12 @@ import shutil
 import tempfile
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
 logger = logging.getLogger("agent.storage")
 
 PRIVATE_FILE_MODE = 0o600
-DEFAULT_LOCK_TIMEOUT_SEC = 30.0
 
 _T = TypeVar("_T")
 
@@ -48,13 +45,13 @@ def num(value, kind=float):
         return kind(0)
 
 
-def file_stamp(path: str | Path) -> tuple[int, int]:
-    """(size, mtime_ns) of ``path``; (0, 0) when it cannot be stat'ed."""
+def file_stamp(path: str | Path) -> tuple[int, int] | None:
+    """(size, mtime_ns) of ``path``; None when it cannot be stat'ed."""
     try:
         stat = Path(path).stat()
         return stat.st_size, stat.st_mtime_ns
     except OSError:
-        return 0, 0
+        return None
 
 
 class LockUnavailable(RuntimeError):
@@ -165,67 +162,6 @@ class FileLock:
         self.release()
 
 
-class RuntimeInstanceLock(FileLock):
-    """Non-blocking single-holder lock for one deployment root: AGENT_HOME,
-    not the runtime dir, which two processes could set apart."""
-
-    def __init__(self, deployment_root: str | Path):
-        deployment_root = Path(deployment_root)
-        super().__init__(
-            deployment_root / ".mibo.instance.lock", timeout=0.0)
-
-
-def append_lock_path(path: str | Path) -> Path:
-    path = Path(path)
-    return path.with_name(f".{path.name}.append.lock")
-
-
-def append_lock(path: str | Path, *,
-                timeout: float | None = DEFAULT_LOCK_TIMEOUT_SEC) -> FileLock:
-    return FileLock(append_lock_path(path), timeout=timeout)
-
-
-def _write_all(fd: int, data: bytes) -> None:
-    offset = 0
-    while offset < len(data):
-        offset += os.write(fd, data[offset:])
-
-
-def append_jsonl_unlocked(path: str | Path, row: dict) -> int:
-    """Append one complete JSON object; caller must hold ``append_lock(path)``."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = (json.dumps(
-        row, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
-    existed = path.exists()
-    # O_BINARY: in text mode Windows would write CRLF.
-    fd = os.open(
-        path,
-        os.O_RDWR | os.O_CREAT | os.O_APPEND | getattr(os, "O_BINARY", 0),
-        PRIVATE_FILE_MODE)
-    try:
-        _set_private_permissions(path)
-        size = os.fstat(fd).st_size
-        if size:
-            os.lseek(fd, -1, os.SEEK_END)
-            if os.read(fd, 1) != b"\n":
-                _write_all(fd, b"\n")
-        _write_all(fd, payload)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-    if not existed:
-        _sync_directory(path.parent)
-    return len(payload)
-
-
-def append_jsonl(path: str | Path, row: dict, *,
-                 lock_timeout: float | None = DEFAULT_LOCK_TIMEOUT_SEC) -> int:
-    """Serialize and durably append one JSONL row under a process lock."""
-    with append_lock(path, timeout=lock_timeout):
-        return append_jsonl_unlocked(path, row)
-
-
 _WINDOWS = os.name == "nt"
 
 
@@ -305,58 +241,3 @@ def load_rebuildable_json(path: str | Path,
     logger.warning("%s does not load (%s): %s, starting empty",
                    path, reason, kept)
     return None
-
-
-@dataclass(frozen=True)
-class QuarantinedRow:
-    """An invalid row excluded from replay while remaining in the source log."""
-
-    line_number: int
-    reason: str
-
-
-@dataclass(frozen=True)
-class ValidatedJsonl:
-    rows: list[dict]
-    quarantined: list[QuarantinedRow]
-
-
-def read_validated_jsonl(
-    path: str | Path,
-    validate: Callable[[dict], str | None],
-) -> ValidatedJsonl:
-    """Valid JSON-object rows; invalid ones are skipped and reported, never
-    removed from the file."""
-    path = Path(path)
-    try:
-        lines = path.read_bytes().splitlines()
-    except OSError:
-        return ValidatedJsonl([], [])
-    rows: list[dict] = []
-    quarantined: list[QuarantinedRow] = []
-    for line_number, raw in enumerate(lines, 1):
-        if not raw.strip():
-            continue
-        try:
-            text = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            quarantined.append(QuarantinedRow(line_number, "invalid utf-8"))
-            continue
-        try:
-            row = json.loads(text)
-        except json.JSONDecodeError:
-            quarantined.append(QuarantinedRow(line_number, "invalid json"))
-            continue
-        if not isinstance(row, dict):
-            quarantined.append(
-                QuarantinedRow(line_number, "row is not an object"))
-            continue
-        try:
-            reason = validate(row)
-        except (KeyError, TypeError, ValueError, OverflowError) as exc:
-            reason = f"validation failed: {type(exc).__name__}"
-        if reason:
-            quarantined.append(QuarantinedRow(line_number, reason))
-            continue
-        rows.append(row)
-    return ValidatedJsonl(rows, quarantined)

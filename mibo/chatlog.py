@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import channels, db, ranking
-from .textproc import _focus_tokens
+from .textproc import focus_tokens
 
 __all__ = ["ChatLog", "clean_row", "merge_refs", "quote", "refs_of", "row_args"]
 
@@ -160,7 +160,7 @@ class ChatLog:
         limit = max(0, min(int(limit), SEARCH_MAX))
         if not words:
             return rows[::-1][:limit]
-        query = _focus_tokens(words, lang)
+        query = focus_tokens(words, lang)
         if not query or not rows:
             return []
         docs = [(row["text"].lower(),) for row in rows]

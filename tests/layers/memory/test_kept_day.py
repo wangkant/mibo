@@ -1,4 +1,4 @@
-"""The day and the hour an instant is shown with are the ones it had for the person (textproc._env_tz). The zone was
+"""The day and the hour an instant is shown with are the ones it had for the person (clock.env_tz). The zone was
 today's offset, fixed: in winter every instant of last summer was placed an hour early, so a fact kept just after
 midnight was shown as kept the day before, and a line of an old chat an hour off. Now, while the prompt's clock is
 this computer's, the zone is the computer's named one with its rules. The computer here is in Los Angeles in
@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 import tzlocal
 
-from mibo import chatlog, person, personview, textproc
+from mibo import chatlog, clock, person, personview
 from mibo.retrieval import Retrieval
 
 # 00:30 on 18 May in Los Angeles (daylight time, UTC-7), and 23:30 on 3 December (standard time, UTC-8).
@@ -21,7 +21,7 @@ NOW = datetime(2026, 12, 4, 7, 30, tzinfo=timezone.utc).timestamp()
 @pytest.fixture(autouse=True)
 def winter_in_los_angeles(monkeypatch):
     monkeypatch.setattr(tzlocal, "get_localzone_name", lambda: "America/Los_Angeles")
-    monkeypatch.setattr(textproc, "_local_tz_offset", lambda: -8.0)
+    monkeypatch.setattr(clock, "local_tz_offset", lambda: -8.0)
     monkeypatch.delenv("PERSONA_TZ_OFFSET_HOURS", raising=False)
 
 
@@ -52,12 +52,12 @@ def test_the_memory_tool_and_an_earlier_chats_line_show_that_day(store):
 
 def test_a_setting_that_names_this_computers_offset_is_still_this_computers_zone(monkeypatch):
     monkeypatch.setenv("PERSONA_TZ_OFFSET_HOURS", "-8")
-    assert datetime.fromtimestamp(KEPT, textproc._env_tz()).strftime("%Y-%m-%d %H:%M") == "2026-05-18 00:30"
+    assert datetime.fromtimestamp(KEPT, clock.env_tz()).strftime("%Y-%m-%d %H:%M") == "2026-05-18 00:30"
 
 
 def test_another_clock_or_a_zone_with_no_name_keeps_one_offset_all_year(monkeypatch):
     monkeypatch.setenv("PERSONA_TZ_OFFSET_HOURS", "8")
-    assert textproc._env_tz() == timezone(timedelta(hours=8))
+    assert clock.env_tz() == timezone(timedelta(hours=8))
     monkeypatch.delenv("PERSONA_TZ_OFFSET_HOURS")
     monkeypatch.setattr(tzlocal, "get_localzone_name", lambda: None)
-    assert textproc._env_tz() == timezone(timedelta(hours=-8))
+    assert clock.env_tz() == timezone(timedelta(hours=-8))

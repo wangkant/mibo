@@ -34,6 +34,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable
 
 from .. import context
+from ..textproc import CJK_LETTERS, CJK_RUN
 
 # The part of the model's input limit (context.Budget.limit) the instructions and the question around a page take,
 # and the share of the rest a page read may take; one call never carries more than PAGE_MOST tokens of page
@@ -61,9 +62,6 @@ AT_ONCE = 4
 ROUNDS = 2
 RESULT_MAX = 4000
 SEP = re.compile(r"\|( --- \|)+")
-# Kana, CJK ideographs and Hangul: scripts written without spaces, looked for as pairs of characters.
-CJK = "\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF"
-CJK_RUN = re.compile(f"[{CJK}]+")
 
 
 @functools.cache
@@ -79,7 +77,7 @@ def _word() -> tuple[re.Pattern, str]:
             else:
                 spans.append([c, c])
     marks = "".join(f"{chr(a)}-{chr(b)}" for a, b in spans)
-    letter = rf"[^\W_{CJK}][{marks}]*"
+    letter = rf"[^\W_{CJK_LETTERS}][{marks}]*"
     return re.compile(rf"{letter}(?:[._-]?{letter})+"), marks
 
 READ = """You read a web page for a question a person asked. Answer from the page only, never from what you know; \
@@ -229,7 +227,7 @@ def _finder(term: str) -> Callable[[str], object]:
     "branches", never "is" in "this"), as an edge n-gram index finds it; a CJK pair anywhere."""
     word, marks = _word()
     if word.fullmatch(term):
-        return re.compile(rf"(?<![^\W_{CJK}])(?<![{marks}]){re.escape(term)}").search
+        return re.compile(rf"(?<![^\W_{CJK_LETTERS}])(?<![{marks}]){re.escape(term)}").search
     return lambda line: term in line
 
 

@@ -27,6 +27,7 @@ from urllib.parse import urlsplit
 
 from . import installed_browser as web
 from . import profile, quiet, situation, subjects
+from .answer import first_object
 from .library import TEXT_MAX, Item, Library, item_id
 from .llm import purpose
 from .pagefacts import (
@@ -43,12 +44,11 @@ from .pagefacts import (
 from .panels.feed import load_platforms, site_taste
 from .storage import atomic_write_text
 from .textproc import (
-    _UNTRUSTED_INPUT_RULES,
-    _WEB_DESC_CLOSE,
-    _WEB_DESC_OPEN,
-    _clean_prompt_source,
-    _fence_user_data,
-    salvage_json_object,
+    UNTRUSTED_INPUT_RULES,
+    WEB_DESC_CLOSE,
+    WEB_DESC_OPEN,
+    clean_prompt_source,
+    fence_user_data,
     strip_json_fences,
 )
 from .visitor import IDLE_S, Visitor
@@ -604,11 +604,11 @@ class Roam:
             f"sentence in {NAMES.get(lang, lang)}, in your own voice, on why you stopped there, say whether it "
             "fits your owner, judged by what you know about them, how much you yourself love it (0-3), and 3-5 "
             "tags. " + LOW_QUALITY + " " + WHY_RULE + " Answer with JSON only: " '{"items": [' + ROW_FORM + ']}.\n\n'
-            + manner(self.library.root.parent) + _UNTRUSTED_INPUT_RULES)
+            + manner(self.library.root.parent) + UNTRUSTED_INPUT_RULES)
         wonder = self._wonder
         user = (knowing(self.library.root.parent, self.clock())
                 + ("\n\nYou went out to look this up because your owner brought it up in a chat: "
-                   + _fence_user_data(wonder) if wonder else "")
+                   + fence_user_data(wonder) if wonder else "")
                 + "\n\nThe pages:\n" + page_rows([page.item for page in read], PROMPT_EXCERPT))
         return system, user
 
@@ -628,7 +628,7 @@ def knowing(runtime: Path, now: float) -> str:
     known = profile.load(runtime)
 
     def block(title: str, text: str) -> str:
-        return f"{title}:\n" + (_fence_user_data(text) if text.strip() else "(nothing yet)")
+        return f"{title}:\n" + (fence_user_data(text) if text.strip() else "(nothing yet)")
 
     return "\n\n".join([block("Your notes about your owner", known["owner"]),
                         block("What they told you in the chat about their tastes (this comes first)",
@@ -716,8 +716,8 @@ def page_rows(items: list[Item], excerpt: int) -> str:
 
 def fence_pages(text: str) -> str:
     """Pages' words as external material their content cannot close."""
-    cleaned = html.escape(_clean_prompt_source(text), quote=False)
-    return f"{_WEB_DESC_OPEN}[external_web_pages]\n{cleaned}\n[/external_web_pages]{_WEB_DESC_CLOSE}"
+    cleaned = html.escape(clean_prompt_source(text), quote=False)
+    return f"{WEB_DESC_OPEN}[external_web_pages]\n{cleaned}\n[/external_web_pages]{WEB_DESC_CLOSE}"
 
 
 def _whole(value: Any) -> int | None:
@@ -734,7 +734,7 @@ def _whole(value: Any) -> int | None:
 def parse_choice(answer: Any, count: int, limit: int = KEEP_MAX) -> list[Choice] | None:
     """The valid rows of the model's answer, at most `limit`, each page once; a row that is not
     in the asked form is left out. None when the answer is not the asked JSON at all."""
-    value = salvage_json_object(strip_json_fences(str(answer or "")))
+    value = first_object(strip_json_fences(str(answer or "")))
     rows = (value.get("items", value.get("keep")) if isinstance(value, dict) else None)
     if not isinstance(rows, list):
         return None

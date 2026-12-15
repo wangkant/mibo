@@ -34,7 +34,7 @@ def _desktop(workspace) -> Path:
 
 
 def _lang(values: dict) -> str:
-    return langs.normalize(values.get("AGENT_LANG")) or sw.detect_lang()
+    return langs.normalize(values.get("AGENT_LANG")) or langs.detect()
 
 
 def _name_line(name: str, lang: str) -> str:

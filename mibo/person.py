@@ -25,7 +25,7 @@ from pathlib import Path
 from . import i18n, memstore, ranking
 from .chatlog import REFS_MAX
 from .storage import num as _num
-from .textproc import _focus_tokens
+from .textproc import CJK, CJK_RUN, focus_tokens, one_line
 
 FILE = "person.json"
 #: 2: a fact with no day no longer lapses by time (`migrate`).
@@ -144,8 +144,6 @@ NAME_SLOTS = {"name": "name", "name.full": "name", "name.real": "name", "call_me
 # Leading slot parts that say nothing: "family.brother" is "brother".
 _SLOT_DROP = frozenset({"user", "person", "owner", "personal", "info", "me", "my", "her",
                         "his", "family", "self", "profile", "the_person", "them"})
-_CJK = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
-_CJK_RUN = re.compile(rf"{_CJK.pattern}+")
 _WORD = re.compile(r"[^\W_]{2,}|\d+", re.UNICODE)
 
 
@@ -199,15 +197,15 @@ def _same_slot(a: str, b: str) -> bool:
 
 
 def _words(text: str) -> set[str]:
-    return {w for w in _WORD.findall(_CJK.sub(" ", text)) if len(w) >= 3 or w.isdigit()}
+    return {w for w in _WORD.findall(CJK.sub(" ", text)) if len(w) >= 3 or w.isdigit()}
 
 
 def _units(text: str) -> set[str]:
     """What grounding compares: the pairs of CJK characters in a row, a lone one whole (Lucene's CJKBigramFilter, as
-    textproc._focus_tokens takes them), and words. No character is left out as common."""
+    textproc.focus_tokens takes them), and words. No character is left out as common."""
     text = str(text or "").lower()
     pairs = set()
-    for run in _CJK_RUN.findall(text):
+    for run in CJK_RUN.findall(text):
         pairs.update([run] if len(run) == 1 else (a + b for a, b in pairwise(run)))
     return pairs | _words(text)
 
@@ -230,20 +228,20 @@ def grounded(text: str, sources: str) -> bool:
     if not units:
         return False
     hay = str(sources or "").lower()
-    words = {w for w in _WORD.findall(_CJK.sub(" ", hay)) if len(w) >= 4}
+    words = {w for w in _WORD.findall(CJK.sub(" ", hay)) if len(w) >= 4}
 
     def found(u: str) -> bool:
-        return u in hay or (len(u) >= 5 and not u.isdigit() and not _CJK.match(u)
+        return u in hay or (len(u) >= 5 and not u.isdigit() and not CJK.match(u)
                             and any(_same_stem(u, w) for w in words))
     if sum(1 for u in units if found(u)) / len(units) < GROUND_SHARE:
         return False
-    run = [c for c in str(text).lower() if _CJK.match(c)]
+    run = [c for c in str(text).lower() if CJK.match(c)]
     pairs = {a + b for a, b in pairwise(run)}
     if pairs and not any(p in hay for p in pairs):
         return False
     # A clause added to their line (a salary after "I work in Beijing"): NEW_RUN pairs in a row none of which they
     # wrote, read on across punctuation. [own choice]
-    new = "".join("n" if r[i:i + 2] not in hay else "." for r in _CJK_RUN.findall(str(text).lower())
+    new = "".join("n" if r[i:i + 2] not in hay else "." for r in CJK_RUN.findall(str(text).lower())
                   for i in range(len(r) - 1))
     return "n" * NEW_RUN not in new
 
@@ -276,8 +274,8 @@ def holds(line: str, quote: str) -> bool:
                 return False
             at = i + 1
             # A piece starts and ends on a word's edge, unless it is CJK, which has no spaces.
-            if ((i == 0 or hay[i - 1] == " " or _CJK.match(piece[0]))
-                    and (i + len(piece) == len(hay) or hay[i + len(piece)] == " " or _CJK.match(piece[-1]))):
+            if ((i == 0 or hay[i - 1] == " " or CJK.match(piece[0]))
+                    and (i + len(piece) == len(hay) or hay[i + len(piece)] == " " or CJK.match(piece[-1]))):
                 at = i + len(piece)
                 break
     return True
@@ -321,12 +319,12 @@ def said_part(text: str, ok: Callable[[str], bool]) -> str:
     """`text` when `ok`; else its clauses that are ("lives in Xuhui, works at a coffee shop" from "moved to Xuhui": lives in Xuhui), "" for none."""
     if not text or ok(text):
         return text
-    return ("，" if _CJK.search(text) else ", ").join(p for p in re.split(r"\s*[，,；;]\s*", text) if p and ok(p))
+    return ("，" if CJK.search(text) else ", ").join(p for p in re.split(r"\s*[，,；;]\s*", text) if p and ok(p))
 
 
 # What parts the pieces of a text that repeats a reply: punctuation, a line's end, and a space beside CJK text, which
 # has none between its words.
-_PIECE = re.compile(rf"[，,、；;:：。\n]+|(?<={_CJK.pattern})\s+|\s+(?={_CJK.pattern})")
+_PIECE = re.compile(rf"[，,、；;:：。\n]+|(?<={CJK.pattern})\s+|\s+(?={CJK.pattern})")
 
 
 def repeats(text: str, own: str, ok: Callable[[str], bool]) -> bool:
@@ -340,22 +338,17 @@ def repeats(text: str, own: str, ok: Callable[[str], bool]) -> bool:
 def _every_unit(text: str) -> set[str]:
     """Every CJK character and every word of `text`, none left out as too common."""
     text = str(text or "").lower()
-    return set(_CJK.findall(text)) | set(re.findall(r"[^\W_]+", _CJK.sub(" ", text)))
+    return set(CJK.findall(text)) | set(re.findall(r"[^\W_]+", CJK.sub(" ", text)))
 
 
 def _tokens(text: str) -> set[str]:
-    return _focus_tokens(str(text or ""), "zh")
+    return focus_tokens(str(text or ""), "zh")
 
 
 def _share(a: str, b: str) -> float:
     """The part of `a`'s tokens that `b` carries."""
     ta = _tokens(a)
     return len(ta & _tokens(b)) / len(ta) if ta else 0.0
-
-
-def _clip(text) -> str:
-    """One line with single spaces, whole: what is too long was refused before it got here (TEXT_MAX)."""
-    return " ".join(str(text or "").split())
 
 
 def _day(t: float, tz) -> date:
@@ -676,9 +669,9 @@ class Person:
         `name`: in a slot of NAME_SLOTS, the name alone, as the model gave it; their kind is the model's too."""
         kind = kind if kind in KINDS else "other"
         typed = typed_fields(kind, fields or {})
-        slot, text = slot_key(slot), _clip(text)
+        slot, text = slot_key(slot), one_line(text)
         if name and slot in NAME_SLOTS:
-            self._set_name(slot, _clip(name))
+            self._set_name(slot, one_line(name))
         facts = [f for f in self.held() if f is not revises]
         # The same words, or fewer of them in the same slot ("second-year master student" beside "second-year master student at ECNU"): nothing new. Said again,
         # a background fact is front.
@@ -769,7 +762,7 @@ class Person:
         front = any(f.get("status", "active") == "active" for f in rows)
         typed = _merged_fields(last.get("kind", "other"), rows)
         row = {"id": memstore.new_id("f", self._ids()), "kind": last.get("kind", "other"),
-               "slot": last.get("slot", ""), "text": _clip(text), "at": _num(last.get("at")),
+               "slot": last.get("slot", ""), "text": one_line(text), "at": _num(last.get("at")),
                "born": min(_num(f.get("born") or f.get("at")) for f in rows), "src": "fold",
                "imp": max(f.get("imp", 3) for f in rows), "conv": last.get("conv", ""),
                "refs": list(last.get("refs") or ()), "times": sum(map(times, rows)), **typed,
@@ -786,7 +779,7 @@ class Person:
         counted it from their words; `yearly` when it comes round every year (a birthday), the model's too, as is
         `kind`, kept when it is "health" (`tellable`). One already open that says the same thing gets the new day and
         words instead."""
-        text = _clip(_without_days(text, due, until)) or _clip(text)
+        text = one_line(_without_days(text, due, until)) or one_line(text)
         typed = {"kind": kind} if health(kind) else {}
         # Said again on the same day: some words in common beyond the day's own.
         same = next((p for p in self.plans("open", "asked")
@@ -1055,7 +1048,7 @@ class Person:
         and the words before go to the trash. Other words keep none of the typed fields a model read the old ones as
         (TYPED): nothing typed is told of them until a model reads them. (the row, the row as it was)."""
         row = self.get(item_id)
-        text = _clip(text)
+        text = one_line(text)
         if row is None or not text:
             return None
         before = dict(row)
@@ -1215,7 +1208,7 @@ def forget_hit(words: Iterable[str], texts: Iterable[str] = ()) -> Callable[[str
     words = [w.strip() for w in words if w and w.strip()]
     pats = []
     for w in words:
-        if _CJK.search(w):
+        if CJK.search(w):
             if len(w) >= 2:
                 pats.append(re.compile(re.escape(w)))
         elif len(w) >= 3:

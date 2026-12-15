@@ -1,11 +1,9 @@
-"""What the app keeps on disk survives (mibo/storage.py, mibo/paths.py): one running copy per home, no torn
-or lost row when several processes write, whole replacements readable only by the person, bad rows set
-aside, nothing written outside the home, and state that a power cut damaged started over."""
+"""What the app keeps on disk survives (mibo/storage.py, mibo/paths.py): one running copy per home, whole
+replacements readable only by the person, nothing written outside the home, and state that a power cut damaged
+started over."""
 from __future__ import annotations
 
-import json
 import logging
-import multiprocessing
 import os
 import stat
 from pathlib import Path
@@ -15,13 +13,10 @@ import pytest
 from mibo import paths, storage
 
 
-def _append_worker(path: str, worker: int, count: int) -> None:
-    for index in range(count):
-        storage.append_jsonl(Path(path), {"worker": worker, "index": index})
-
-
 def test_a_second_running_copy_is_refused_by_the_home_lock(tmp_path: Path) -> None:
-    first, second = storage.RuntimeInstanceLock(tmp_path), storage.RuntimeInstanceLock(tmp_path)
+    # As welcome.py holds one copy per home.
+    lock = tmp_path / "welcome.lock"
+    first, second = storage.FileLock(lock, timeout=0), storage.FileLock(lock, timeout=0)
     first.acquire()
     try:
         with pytest.raises(storage.LockUnavailable):
@@ -33,22 +28,6 @@ def test_a_second_running_copy_is_refused_by_the_home_lock(tmp_path: Path) -> No
     second.release()
 
 
-def test_appends_from_several_processes_lose_and_tear_no_row(tmp_path: Path) -> None:
-    path = tmp_path / "events.jsonl"
-    workers, per_worker = 4, 40
-    processes = [multiprocessing.Process(target=_append_worker, args=(str(path), worker, per_worker))
-                 for worker in range(workers)]
-    for process in processes:
-        process.start()
-    for process in processes:
-        process.join(20)
-    assert [process.exitcode for process in processes] == [0] * workers
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert len(rows) == workers * per_worker
-    assert {(row["worker"], row["index"]) for row in rows} == {
-        (worker, index) for worker in range(workers) for index in range(per_worker)}
-
-
 def test_a_replacement_is_whole_leaves_no_temporary_file_and_is_private(tmp_path: Path) -> None:
     path = tmp_path / "state.json"
     storage.atomic_write_text(path, '{"version":1}\n')
@@ -57,25 +36,6 @@ def test_a_replacement_is_whole_leaves_no_temporary_file_and_is_private(tmp_path
     assert list(tmp_path.glob(f".{path.name}.*.tmp")) == []
     if os.name != "nt":
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
-
-
-def test_bad_rows_are_set_aside_without_rewriting_the_file(tmp_path: Path) -> None:
-    path = tmp_path / "records.jsonl"
-    path.write_text('{"schema":1,"value":"ok"}\n'
-                    'not json\n'
-                    '{"schema":99,"value":"future"}\n'
-                    '["not","an","object"]\n', encoding="utf-8")
-
-    def validate(row: dict) -> str | None:
-        if row.get("schema") != 1:
-            return "unsupported schema"
-        return None if isinstance(row.get("value"), str) else "value must be a string"
-
-    result = storage.read_validated_jsonl(path, validate)
-    assert result.rows == [{"schema": 1, "value": "ok"}]
-    assert sorted(item.reason for item in result.quarantined) == [
-        "invalid json", "row is not an object", "unsupported schema"]
-    assert len(path.read_text(encoding="utf-8").splitlines()) == 4
 
 
 def test_the_runtime_folder_never_leaves_the_home(tmp_path: Path, monkeypatch) -> None:
@@ -94,17 +54,6 @@ def test_the_runtime_folder_never_leaves_the_home(tmp_path: Path, monkeypatch) -
         paths.resolve_runtime_state_file("../../outside.json")
     monkeypatch.delenv("AGENT_RUNTIME_DIR")
     assert paths.runtime_dir() == (tmp_path / "runtime").resolve()
-
-
-def test_appended_rows_are_byte_exact_with_lf_endings(tmp_path: Path) -> None:
-    """Read as bytes: splitlines would take a CRLF for a line break and hide the very fault."""
-    path = tmp_path / "rows.jsonl"
-    written = storage.append_jsonl(path, {"x": 1})
-    raw = path.read_bytes()
-    assert raw == b'{"x":1}\n'
-    assert written == len(raw)
-    storage.append_jsonl(path, {"y": 2})
-    assert path.read_bytes() == b'{"x":1}\n{"y":2}\n'
 
 
 def test_a_rebuildable_file_loads_or_is_moved_aside(tmp_path: Path, caplog) -> None:

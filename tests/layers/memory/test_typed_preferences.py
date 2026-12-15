@@ -14,9 +14,9 @@ import pytest
 
 from mibo import dm, memory, memtool, paths, person, profile
 from mibo.agent import Agent
+from mibo.clock import env_tz
 from mibo.loop import ChatLookups
 from mibo.settings import AgentSettings
-from mibo.textproc import _env_tz
 
 CONV = dm.chat_key("c1")[1]
 DAY = 86400
@@ -44,12 +44,12 @@ async def _filed(folder: Path, words: str, kind: str, text: str = "", **typed) -
 
 
 def _today() -> date:
-    return datetime.fromtimestamp(time.time(), _env_tz()).date()
+    return datetime.fromtimestamp(time.time(), env_tz()).date()
 
 
 def _day_end(day: date) -> float:
     """When the local day `day` ends, in the zone the prompt and the fold count days in."""
-    return datetime.combine(day + timedelta(days=1), datetime.min.time(), _env_tz()).timestamp()
+    return datetime.combine(day + timedelta(days=1), datetime.min.time(), env_tz()).timestamp()
 
 
 @pytest.mark.parametrize(("typed", "form"), [

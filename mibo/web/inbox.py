@@ -28,9 +28,10 @@ import time
 from pathlib import Path
 
 from .. import browsed, guards, paths, turnctx
+from ..answer import first_object
 from ..llm import purpose
 from ..storage import atomic_write_text
-from ..textproc import salvage_json_object, strip_json_fences
+from ..textproc import one_line, strip_json_fences
 from . import signin
 
 logger = logging.getLogger("agent")
@@ -200,7 +201,7 @@ async def _sum_up(agent, reads: list[dict], lang: str) -> dict | None:
     except Exception as e:
         logger.warning("[Agent] read_messages: the summing up failed: %s", type(e).__name__)
         return None
-    plan = salvage_json_object(strip_json_fences(raw))
+    plan = first_object(strip_json_fences(raw))
     rows = plan.get("sites") if isinstance(plan, dict) else None
     if not isinstance(rows, list):
         return None
@@ -215,10 +216,6 @@ async def _sum_up(agent, reads: list[dict], lang: str) -> dict | None:
             "items": [item for item in row.get("items") or [] if isinstance(item, dict)][:ITEMS_MAX],
             "open": [int(x) for x in map(str, opened) if x.isdigit() and 0 < int(x) <= len(read["links"])]}
     return out
-
-
-def _clip(value, limit: int) -> str:
-    return " ".join(str(value or "").split())[:limit]
 
 
 def _lines(read: dict, items: list | None) -> list[str]:
@@ -241,9 +238,9 @@ def _lines(read: dict, items: list | None) -> list[str]:
         return [f"{head}: something changed on its pages, but nothing new is addressed to them"]
     first = " (the first read here: what is there now)" if read["first"] else ""
     return [f"{head}: {len(items)} new{first}"] + [
-        "- " + " · ".join(part for part in (_clip(item.get("from"), 60), _clip(item.get("about"), 140),
+        "- " + " · ".join(part for part in (one_line(item.get("from"))[:60], one_line(item.get("about"))[:140],
                                             "wants an answer" if item.get("answer") is True else "",
-                                            _clip(item.get("when"), 30)) if part)
+                                            one_line(item.get("when"))[:30]) if part)
         for item in items]
 
 
@@ -257,7 +254,7 @@ async def use(agent, args: dict, lookups) -> str:
     if not browsed.shared(desktop):
         return "(they turned off letting you use the app's browser; say so)"
     places = signin.connected(desktop, lang)
-    said = _clip(args.get("site"), 100)
+    said = one_line(args.get("site"))[:100]
     if said:
         row = signin.find(said)
         site = row.get("site") or (signin.key(said) if "." in said and " " not in said else "")

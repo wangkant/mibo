@@ -38,16 +38,17 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
 from . import context, guards, memgate, memstate, older, person, quiet, ranking
+from .answer import first_object
 from .llm import purpose
 from .memory import _SENTENCE_END
 from .storage import num as _num
 from .textproc import (
-    _clean_prompt_source,
-    _fence_user_data,
-    _focus_tokens,
-    _strip_web_desc,
-    salvage_json_object,
+    CJK,
+    clean_prompt_source,
+    fence_user_data,
+    focus_tokens,
     strip_json_fences,
+    strip_web_desc,
 )
 
 logger = logging.getLogger("agent")
@@ -299,7 +300,7 @@ class _FoldAnswer:
         return "\n".join(r["text"] for r in self.cited(op))
 
     def text_of(self, op: dict) -> str:
-        return memgate.written(_clean_prompt_source(op.get("text") or ""), max_chars=person.TEXT_MAX)
+        return memgate.written(clean_prompt_source(op.get("text") or ""), max_chars=person.TEXT_MAX)
 
     def forgotten(self, text: str, src: list) -> bool:
         """Words a forget since the first of their lines `src` took."""
@@ -586,13 +587,13 @@ class _FoldAnswer:
     def summary(self, summary) -> None:
         if not (isinstance(summary, str) and summary.strip()):
             return
-        parts = [p for p in _SENTENCE_END.split(_clean_prompt_source(summary)) if p.strip()]
+        parts = [p for p in _SENTENCE_END.split(clean_prompt_source(summary)) if p.strip()]
         # Only sentences their own lines say (as a fact's words must be), or the summary kept before, which was held to
         # the same: one only the character said, or a page it read out, never reaches every reply ("manipulates the
         # agent's session summarization process", Unit 42).
         theirs = "\n".join([r["text"] for r in self.mine] + [self.store.data["talk"]["summary"]])
         # Sentences of a language with spaces are put back with one.
-        text = ("" if person._CJK.search(summary) else " ").join(
+        text = ("" if CJK.search(summary) else " ").join(
             p.strip() for p in parts if person.grounded(p, theirs) and not self.store.tombed(p, self.first)
         )[:person.SUMMARY_MAX]
         if memgate.validate(text, max_chars=person.SUMMARY_MAX):
@@ -605,7 +606,7 @@ class _FoldAnswer:
         day = datetime.fromtimestamp(self.now, self.tz).date().isoformat()
         topics = self.store.data["talk"]["topics"]
         for words in said[:PERSON_TOPICS]:
-            words = _clean_prompt_source(words if isinstance(words, str) else "")[:40]
+            words = clean_prompt_source(words if isinstance(words, str) else "")[:40]
             if words and person.grounded(words, heard) and not self.store.tombed(words, self.first) \
                     and not any(t.get("words") == words and t.get("day") == day for t in topics):
                 topics.append({"day": day, "words": words})
@@ -735,7 +736,7 @@ class Consolidation:
                             key=lambda i: -_num(facts[i].get("at"))):
                 if i not in picked and left < size(facts[i]):
                     break
-                query = ranking.Query(_focus_tokens(facts[i]["text"], self.chat_lang), facts[i]["text"], docs)
+                query = ranking.Query(focus_tokens(facts[i]["text"], self.chat_lang), facts[i]["text"], docs)
                 scores = {j: query.score(docs[j], (1.0,)) for j, f in enumerate(facts)
                           if j != i and person.akin(f.get("kind", ""), facts[i].get("kind", ""))}
                 near = sorted((j for j, s in scores.items() if s > 0),
@@ -781,7 +782,7 @@ class Consolidation:
             budget.record_call(TIDY_KEY, now)
             self._save_memory_state(force=False)
             asked = [{"role": "user", "content": _TIDY_PROMPT
-                      + _fence_user_data(json.dumps(payload, ensure_ascii=False))}]
+                      + fence_user_data(json.dumps(payload, ensure_ascii=False))}]
             try:
                 _raw, plan = await self._ask_fold(asked)
                 if not isinstance(plan, dict):
@@ -832,7 +833,7 @@ class Consolidation:
                     continue
                 kind = max(rows, key=lambda f: _num(f.get("at"))).get("kind", "")
                 rows = [f for f in rows if person.akin(f.get("kind", ""), kind)]
-                text = memgate.validate(_clean_prompt_source(str(op.get("text") or "")), max_chars=person.TEXT_MAX)
+                text = memgate.validate(clean_prompt_source(str(op.get("text") or "")), max_chars=person.TEXT_MAX)
                 rows = [f for f in rows if _says(text, f["text"])]
                 if len(rows) < 2 or not person.grounded(text, "\n".join(f["text"] for f in rows)):
                     continue
@@ -870,7 +871,7 @@ class Consolidation:
         for row in rows:
             if self._own_line(row):
                 continue
-            query = ranking.Query(_focus_tokens(row["text"], self.chat_lang), row["text"], docs)
+            query = ranking.Query(focus_tokens(row["text"], self.chat_lang), row["text"], docs)
             best = sorted(range(len(facts)), key=lambda i: (-query.score(docs[i], (1.0,)), -_num(facts[i].get("at"))))
             picked.update(best[:PERSON_SIMILAR])
         return [f for i, f in enumerate(facts) if i in picked] + store.hints()
@@ -883,7 +884,7 @@ class Consolidation:
             label = f"L{i}"
             lines[label] = row
             out_lines.append({"id": label, "who": "you" if self._own_line(row) else "them",
-                              "when": _iso_day(_t(row), tz), "text": _clean_prompt_source(row["text"])})
+                              "when": _iso_day(_t(row), tz), "text": clean_prompt_source(row["text"])})
         out_facts = []
         for i, f in enumerate(self._fold_facts(store, rows), 1):
             facts[f"F{i}"] = f
@@ -912,7 +913,7 @@ class Consolidation:
             taken, newest, more = await asyncio.to_thread(_chunk, self.chat_log, cursors)
             # A quoted card or page is the character's or the web's words, not theirs; a line forgotten since it was
             # said is never read.
-            rows = [r for r in (dict(r, text=_strip_web_desc(r["text"])) for r in taken)
+            rows = [r for r in (dict(r, text=strip_web_desc(r["text"])) for r in taken)
                     if r["text"].strip() and not store.tombed(r["text"], _t(r))]
             if not rows:
                 self._fold_read(fold, newest, more)
@@ -925,7 +926,7 @@ class Consolidation:
             # person makes meanwhile drops the answer (the generations below).
             payload, lines, facts, plans = await asyncio.to_thread(self._person_payload, store, rows, now)
             asked = [{"role": "user", "content": _person_prompt()
-                      + _fence_user_data(json.dumps(payload, ensure_ascii=False))}]
+                      + fence_user_data(json.dumps(payload, ensure_ascii=False))}]
             asked_at = time.time()
             try:
                 raw, plan = await self._ask_fold(asked)
@@ -975,7 +976,7 @@ class Consolidation:
                 "", asked, model=self.llm_judge_model, max_tokens=MAX_TOKENS,
                 json_object=True, disable_thinking=True),
                 max(1.0, float(self.llm_timeout_s) * 2))
-        return raw, salvage_json_object(strip_json_fences(raw))
+        return raw, first_object(strip_json_fences(raw))
 
     def _fold_failed(self, budget: memstate.CallBudget, fold: dict, reason: str, error: Exception,
                      asked_at: float) -> None:
@@ -1100,7 +1101,7 @@ class Consolidation:
         rows = [{"seq": 0, "t": now, "text": text, "conv": conv, "user_id": src, "name": ""} for text in items]
         payload, lines, facts, plans = await asyncio.to_thread(self._person_payload, store, rows, now)
         asked = [{"role": "user", "content": _person_prompt()
-                  + _fence_user_data(json.dumps(payload, ensure_ascii=False))}]
+                  + fence_user_data(json.dumps(payload, ensure_ascii=False))}]
         try:
             _raw, plan = await self._ask_fold(asked)
             if not isinstance(plan, dict):

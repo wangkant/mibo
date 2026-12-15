@@ -10,6 +10,7 @@ from collections import Counter
 from collections.abc import Iterable
 
 from . import secretwords
+from .textproc import CJK, CJK_RUN
 
 # Secrets in outgoing text: refused. Here the keys of services by their prefixes and a bearer token; a password, a
 # PIN, a code, a key or a card number after its word is secretwords.said_secret's, by the words of
@@ -183,7 +184,7 @@ def carries_secret(text: str) -> bool:
     return False
 
 
-# What the app keeps of the person (acting.kept) found in outgoing text: a pair of CJK characters in a row (person._CJK,
+# What the app keeps of the person (acting.kept) found in outgoing text: a pair of CJK characters in a row (textproc.CJK,
 # as Lucene's CJKBigramFilter takes them), a word of three letters or more, a run of three digits or more, each
 # standing in a kept line. A pair or word their own chat lines make common gives no one away (`common_terms`).
 KEPT_WORD = re.compile(r"[^\W\d_]{3,}")
@@ -213,9 +214,8 @@ class Kept(list):
 
 def _kept_terms(line: str) -> tuple[set[str], set[str]]:
     """The pairs of CJK characters in a row and the words of a folded line."""
-    from .person import _CJK, _CJK_RUN
-    pairs = {run[i:i + 2] for run in _CJK_RUN.findall(line) for i in range(len(run) - 1)}
-    return pairs, set(KEPT_WORD.findall(_CJK.sub(" ", line)))
+    pairs = {run[i:i + 2] for run in CJK_RUN.findall(line) for i in range(len(run) - 1)}
+    return pairs, set(KEPT_WORD.findall(CJK.sub(" ", line)))
 
 
 def common_terms(lines: Iterable[str]) -> frozenset[str]:
@@ -233,7 +233,6 @@ def kept_in(text: str, kept) -> list[str]:
     of a kept line that touch. A pair or word common in their chat (`Kept.common`) counts only in a line made of such
     alone (a name they use all the time), and only when `text` holds all of it, as the common terms query requires
     every term of a query made of high-frequency terms alone."""
-    from .person import _CJK
     common = getattr(kept, "common", frozenset())
     sent = _fold(text)
     said_pairs, said_words = _kept_terms(sent)
@@ -252,7 +251,7 @@ def kept_in(text: str, kept) -> list[str]:
         if sent[i:i + 2] in pairs:
             hit[i] = hit[i + 1] = True
     # Each CJK character is blanked on its own, so a word keeps its place in the text.
-    found = [m for m in KEPT_WORD.finditer(_CJK.sub(" ", sent)) if m.group() in words]
+    found = [m for m in KEPT_WORD.finditer(CJK.sub(" ", sent)) if m.group() in words]
     found += [m for m in re.finditer(r"\d+", sent)
               if m.group() in digits or any(len(d) >= 5 and d in m.group() for d in digits)]
     for m in found:

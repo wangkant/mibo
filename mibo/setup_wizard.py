@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextlib
 import functools
 import json
-import locale
 import os
 import re
 import secrets
@@ -27,45 +26,6 @@ from mibo.storage import replace as _replace
 
 LANGS = langs.CODES
 DEFAULT_NAMES = langs.DEFAULT_NAMES
-
-
-# ---------------------------------------------------------------------------
-# Language
-# ---------------------------------------------------------------------------
-
-_TRADITIONAL_WORDS = ("traditional", "taiwan", "hong kong", "macao", "macau")
-# The primary language in the low byte of a Windows LANGID, and the LANGIDs of
-# traditional Chinese.
-_WINDOWS_LANGS = {0x04: "zh", 0x11: "ja", 0x12: "ko", 0x0A: "es", 0x0C: "fr",
-                  0x07: "de", 0x16: "pt-BR", 0x19: "ru"}
-_WINDOWS_TRADITIONAL = (0x0404, 0x0C04, 0x1404)
-
-
-def _lang_of(tag: str) -> str:
-    """A language code for a locale name such as zh_CN.UTF-8 or 'Chinese (Simplified)_China'."""
-    tag = (tag or "").strip().lower().split(".")[0]
-    if not tag or tag in ("c", "posix"):
-        return ""
-    if "chinese" in tag:
-        return "zh-TW" if any(word in tag for word in _TRADITIONAL_WORDS) else "zh"
-    return langs.normalize(tag) or "en"
-
-
-def detect_lang() -> str:
-    """The system's language, en when mibo does not have it."""
-    for var in ("LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"):
-        found = _lang_of(os.environ.get(var, "").split(":")[0])
-        if found:
-            return found
-    if os.name == "nt":
-        import ctypes
-
-        langid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
-        if langid in _WINDOWS_TRADITIONAL:
-            return "zh-TW"
-        if langid & 0xFF in _WINDOWS_LANGS:
-            return _WINDOWS_LANGS[langid & 0xFF]
-    return _lang_of(locale.getlocale()[0] or "") or "en"
 
 
 # ---------------------------------------------------------------------------

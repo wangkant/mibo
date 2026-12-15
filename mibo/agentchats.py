@@ -17,10 +17,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import channels, kepthelpers
-from .textproc import _fence_user_data
+from .textproc import fence_user_data
 
 # [own choice: wording] After the system prompt in an agent's chat. Its name and instructions are the person's own
-# words, fenced as their messages are (textproc._OWN_CHAT_INPUT_RULES).
+# words, fenced as their messages are (textproc.OWN_CHAT_INPUT_RULES).
 INSTRUCTIONS = ("\n\n<agent>\nIn this chat you work as {name}, an agent they set up in the app. Their standing "
                 "instructions for it:\n{task}\nFollow them in every reply here, under every rule above.{reads}\n"
                 "</agent>")
@@ -38,7 +38,7 @@ def instructions(agent: dict | None) -> str:
     """What follows the system prompt in the agent's chat; nothing in any other."""
     if agent is None:
         return ""
-    return INSTRUCTIONS.format(name=_fence_user_data(agent["name"]), task=_fence_user_data(agent["task"]),
+    return INSTRUCTIONS.format(name=fence_user_data(agent["name"]), task=fence_user_data(agent["task"]),
                                reads=READS if agent.get("reads_only") else "")
 
 

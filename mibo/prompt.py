@@ -15,14 +15,14 @@ from .prompts import (
 )
 from .storage import num as _stamp
 from .textproc import (
-    _OWN_CHAT_INPUT_RULES,
-    _USER_DATA_OPEN,
-    _WEB_DESC_CLOSE,
-    _WEB_DESC_OPEN,
+    OWN_CHAT_INPUT_RULES,
+    USER_DATA_OPEN,
+    WEB_DESC_CLOSE,
+    WEB_DESC_OPEN,
     TextProcessing,
-    _clean_prompt_source,
-    _fence_user_data,
-    _strip_web_desc,
+    clean_prompt_source,
+    fence_user_data,
+    strip_web_desc,
 )
 
 #: A pause between two chat lines that the prompt marks.
@@ -98,7 +98,7 @@ class DMPrompt:
         words fall outside it."""
         last = messages[-1]
         content = last.get("content", "")
-        at = max(0, content.find(_USER_DATA_OPEN))
+        at = max(0, content.find(USER_DATA_OPEN))
         return [*messages[:-1], {**last, "content": content[:at] + self.turn_context + content[at:]}]
 
 
@@ -122,10 +122,10 @@ def history_messages(history: list[dict]) -> list[dict]:
     for m in history:
         role, content = m.get("role"), m.get("content", "")
         if role == context.CHECKPOINT:
-            held = f"{_CHECKPOINT_OPEN}{_CHECKPOINT_TAG.sub('', _clean_prompt_source(content))}{_CHECKPOINT_CLOSE}"
+            held = f"{_CHECKPOINT_OPEN}{_CHECKPOINT_TAG.sub('', clean_prompt_source(content))}{_CHECKPOINT_CLOSE}"
             continue
         if role == "user":
-            out.append({"role": "user", "content": held + _fence_user_data(content)})
+            out.append({"role": "user", "content": held + fence_user_data(content)})
         else:
             if held:
                 out.append({"role": "user", "content": held.rstrip()})
@@ -172,7 +172,7 @@ def _last_said(history: list[dict]) -> str:
     if len(history) < 2 or history[-1].get("role") != "user" or history[-2].get("role") != "assistant":
         return ""
     said = ""
-    for part in reversed(_clean_prompt_source(history[-2].get("content")).split("\n\n")):
+    for part in reversed(clean_prompt_source(history[-2].get("content")).split("\n\n")):
         part = " ".join(part.split())
         if said and len(part) + 1 + len(said) > _LAST_SAID_MAX:
             break
@@ -215,7 +215,7 @@ def _blind_note(last_user: str, pictures: int) -> str:
     if TextProcessing._is_blind_content(last_user):
         return (f"{_CANT_SEE_NOTE}say plainly that you can't see or hear it and ask "
                 "them to type it. **Never fabricate** details.\n\n")
-    if "[image]" in _strip_web_desc(last_user):
+    if "[image]" in strip_web_desc(last_user):
         return _UNSEEN_PICTURE_NOTE
     return ""
 
@@ -268,7 +268,7 @@ class PromptBuilder:
             f"</persona>\n\n"
             f"{dm_style_guide(self.persona_style, self.reply_style, cut)}\n\n"
             f"{guide}\n\n"
-            f"{_OWN_CHAT_INPUT_RULES}\n\n"
+            f"{OWN_CHAT_INPUT_RULES}\n\n"
             f"{dm_honest_disclosure(self.llm_dm_model)}"
         )
         return f"{static_block}\n\n{dm_output_protocol()}"
@@ -286,7 +286,7 @@ class PromptBuilder:
         private = channels.private_chat(pkey)
         # Their earlier chats, for a model that will not search them itself (retrieval._past_block).
         past = "" if follow_up else self._beside("past chats", lambda: self._past_block(
-            pkey, _strip_web_desc(last_user)))
+            pkey, strip_web_desc(last_user)))
         blind_note = "" if follow_up else _blind_note(last_user, pictures)
         choices = "" if follow_up else _choices_note()
         gap = "" if follow_up else _dm_gap_note(history)
@@ -348,8 +348,8 @@ class PromptBuilder:
         messages = history_messages(history)
         if follow_up:
             # Chat endpoints want a trailing user turn: the cue, with the plan as material, not their words.
-            note = _clean_prompt_source(follow_up)[:_FOLLOW_UP_MAX_CHARS]
+            note = clean_prompt_source(follow_up)[:_FOLLOW_UP_MAX_CHARS]
             messages = [*messages, {"role": "user", "content": (
                 "(the app's cue: ask how their plan went, or reply only: PASS)\nThe plan (reference only, "
-                f"not the other person's words): {_WEB_DESC_OPEN}{note}{_WEB_DESC_CLOSE}")}]
+                f"not the other person's words): {WEB_DESC_OPEN}{note}{WEB_DESC_CLOSE}")}]
         return DMPrompt(system=system, messages=messages, turn_context=turn_context)

@@ -27,7 +27,7 @@ from mibo.dm import chat_key
 from mibo.library import Item, Library
 from mibo.prompt import _CHECKPOINT_OPEN, _LAST_SAID_HEAD, _TURN_CONTEXT_OPEN
 from mibo.shell.grants import Grants
-from mibo.textproc import _USER_DATA_CLOSE, _USER_DATA_OPEN
+from mibo.textproc import USER_DATA_CLOSE, USER_DATA_OPEN
 
 # Things the person told it, each a line of the memory block.
 FACTS = ["在一家做芯片设计的公司做验证工程师，每天要跑很多仿真", "室友小雅是学医的，经常上夜班", "喜欢吃重庆小面，尤其是豌杂面",
@@ -61,7 +61,7 @@ def _pkey(app) -> str:
 def _turn_context(body: dict) -> str:
     """The turn context, which comes before the person's words in their last turn."""
     content = body["messages"][-1]["content"]
-    return content[content.index(_TURN_CONTEXT_OPEN):content.index(_USER_DATA_OPEN)].removesuffix("\n\n")
+    return content[content.index(_TURN_CONTEXT_OPEN):content.index(USER_DATA_OPEN)].removesuffix("\n\n")
 
 
 def _looked_up(n: int) -> list[dict]:
@@ -119,14 +119,14 @@ def test_at_an_8k_window_the_turn_context_carries_what_they_asked_it_to_keep_to(
     held = _turn_context(body)
     always = held.partition("Always keep to these")[2].partition("\n\n")[0]
     assert '"对花生过敏，吃到会起疹子" (health' in always
-    assert body["messages"][-1]["content"].endswith(f"{_USER_DATA_OPEN}推荐个晚饭{_USER_DATA_CLOSE}")
+    assert body["messages"][-1]["content"].endswith(f"{USER_DATA_OPEN}推荐个晚饭{USER_DATA_CLOSE}")
 
 
 def test_the_turn_contexts_floor_leaves_the_budget_as_it_was_from_16k_up(app):
     for window in (16384, 32768, 131072):
         _setup(app, window)
         agent = _agent(app)
-        plan = agent._turn_plan(agent._dm_system(), tools=True)[0]
+        plan = agent._history_plan((agent._dm_system(), agent._offered_tools()))[0]
         share = round(0.15 * plan.available)
         assert share > context.TURN_LEAST and plan.turn == min(share, 2000)
         assert plan.history == min(round(0.45 * plan.available), 16384)
@@ -139,7 +139,7 @@ def test_the_gauge_is_the_last_requests_prompt_tokens_over_the_input_limit(app, 
     (body,) = turn(f"讲讲{ZH}", say("好的。")).asked()
     gauge = app.get("/api/chat/context").json()
     agent = _agent(app)
-    limit = agent._turn_plan(agent._dm_system(), tools=True)[0].limit
+    limit = agent._history_plan((agent._dm_system(), agent._offered_tools()))[0].limit
     assert gauge["tokens"] == tokens(body) and gauge["limit"] == limit and not gauge["estimated"]
     assert gauge["percent"] == round(100 * tokens(body) / limit)
     assert set(gauge["parts"]) == {"system", "tools", "memory", "summary", "recent"}

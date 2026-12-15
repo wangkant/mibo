@@ -7,14 +7,13 @@ from __future__ import annotations
 
 import html
 import io
-import ipaddress
 import json
 import re
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 from . import i18n, platforms, players
-from .ingestion import _RESERVED_LOCAL_NAMES, MAX_IMAGE_PIXELS, _is_internal_ip, _resolve_public_target
+from .ingestion import MAX_IMAGE_PIXELS, internal_host, resolve_public_target
 from .library import PICTURE_MAX_BYTES, TEXT_MAX
 from .players import player_for
 from .web import read as reading
@@ -36,29 +35,24 @@ _POST_TYPES = {"SocialMediaPosting", "DiscussionForumPosting"}
 _ISO_DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?")
 # A person's own page on a site, where a breadcrumb's step before the page names who posted it.
 _PERSON_PATH = re.compile(r"/(?:user|users|u|people|profile|channel)/[^/]+/?|/@[^/]+/?")
+_SCHEMED = re.compile(r"[a-z][a-z0-9+.-]*://", re.I)
 
 # ---------------------------------------------------------------- addresses
 
 def host_ok(host: str) -> bool:
     """False for a name or literal address that is this computer or its network."""
-    host = (host or "").strip("[]").rstrip(".").lower()
-    if not host or host in _RESERVED_LOCAL_NAMES or host.endswith(".localhost"):
-        return False
-    try:
-        ipaddress.ip_address(host.split("%", 1)[0])
-    except ValueError:
-        return True
-    return not _is_internal_ip(host)
+    return not internal_host(host)
 
 
 async def public_address(url: str) -> bool:
     """http(s) to a name whose every address is public."""
-    return await _resolve_public_target(url) is not None
+    return await resolve_public_target(url) is not None
 
 
-def host_of(url: str) -> str:
+def host_of(address: str) -> str:
+    """The lower-cased host of an address, with or without its scheme; "" for none."""
     try:
-        return (urlsplit(url).hostname or "").lower()
+        return (urlsplit(address if _SCHEMED.match(address) else "//" + address).hostname or "").lower()
     except ValueError:
         return ""
 

@@ -38,6 +38,7 @@ import zlib
 from pathlib import Path
 
 from . import modelcatalog
+from .answer import answer_text, written_reasoning
 from .endpoints import chat_completions_url
 from .storage import FileLock, atomic_write_text
 
@@ -255,8 +256,7 @@ def reasoning_of(message: dict) -> str:
         text = "".join(str(t.get("text") or "") for p in content if isinstance(p, dict) and p.get("type") == "thinking"
                        for t in p.get("thinking") or [] if isinstance(t, dict))
     if not text and isinstance(content, str):
-        found = re.match(r"^\s*<think>(.*?)</think>", content, re.S)
-        text = found.group(1) if found else ""
+        text = written_reasoning(content)
     return str(text).strip()
 
 
@@ -320,7 +320,7 @@ def _png() -> str:
     return "data:image/png;base64," + base64.b64encode(raw).decode()
 
 
-_RED = re.compile(r"bredb")
+_RED = re.compile(r"\bred\b")
 
 
 def _reasoned(body: dict) -> bool:
@@ -337,7 +337,6 @@ def _unshown(url: str) -> bool:
 
 
 def _answer(body: dict) -> str:
-    from .llm import answer_text
     return answer_text(((body.get("choices") or [{}])[0] or {}).get("message") or {})
 
 

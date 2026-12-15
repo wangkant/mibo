@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import abilities, context, dialects, llmstream, modelcatalog, schedule_tool, spend, transport, turns
+from .answer import answer_text
 from .endpoints import (
     PROBLEMS,
     adapt_rejected_payload,
@@ -124,21 +125,6 @@ def thinking_off(payload: dict, url: str, takes_thinking, lowest: str = "") -> d
     if lowest and not router:
         payload["reasoning_effort"] = lowest
     return payload
-
-
-# Reasoning a model writes into its answer (MiniMax without reasoning_split,
-# DeepSeek-R1 and Qwen3 on a local server without a reasoning parser).
-_THINK_RE = re.compile(r"^\s*<think>.*?</think>\s*", re.S)
-
-
-def answer_text(message: dict) -> str:
-    """The answer's words: a content list (Mistral's reasoning models send
-    thinking and text parts) read for its text, a leading <think> block dropped."""
-    content = message.get("content") or ""
-    if isinstance(content, list):
-        content = "".join(str(p.get("text") or "") for p in content
-                          if isinstance(p, dict) and p.get("type") == "text")
-    return _THINK_RE.sub("", str(content)).strip()
 
 
 def _picked(body: dict) -> tuple[str, str]:

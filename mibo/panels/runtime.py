@@ -9,13 +9,12 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from .. import __version__, notices, updates, usage
+from ..ownpage import WINDOW_HEADER
 from ..window import ACTIONS
 
 # Error codes this panel raises as ValueError, which the page may show.
 ERRORS: frozenset[str] = frozenset({"background_unavailable", "window_unavailable", "update_unsupported",
                                     "update_gone", "update_running"})
-# The key the app window's own page sends to draw and use the window's bar.
-WINDOW_HEADER = "X-Mibo-Window"
 
 
 def mount(app, workspace, body) -> None:

@@ -47,6 +47,8 @@ from .. import guards as guardrails
 from .. import i18n, tooltrace
 from ..cardwait import Card
 from ..crossing import downloaded
+from ..ownpage import own_page
+from ..welcome import error_response
 from . import checkpoint, confine, filejob, files, guards, library, made, netguard, office, scratch, words
 from . import read as reading
 from . import run as running
@@ -379,10 +381,6 @@ def _merged(ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
         else:
             out.append((first, last))
     return out
-
-
-def _error(code: str, status: int = 400) -> JSONResponse:
-    return JSONResponse({"error": code}, status_code=status)
 
 
 class Shell:
@@ -1434,8 +1432,6 @@ class Shell:
 
 
 def mount(app, workspace, body) -> None:
-    from ..panels.runtime import WINDOW_HEADER
-
     def shell() -> Shell:
         if getattr(app.state, "shell", None) is None:
             app.state.shell = Shell(app, workspace)
@@ -1450,13 +1446,6 @@ def mount(app, workspace, body) -> None:
     async def shell_view():
         return await asyncio.to_thread(shell().view)
 
-    def own_page(request: Request) -> bool:
-        """The app window's own page on this computer, the only place what the character may do is widened from (a
-        yes typed in its chat, a choice in Settings, the settings tool past its gate), never the service or another
-        tab; with no window (a page in a browser on this computer), the page there."""
-        window = getattr(app.state, "window", None)
-        return window is None or window.is_own_page(request.headers.get(WINDOW_HEADER, ""))
-
     @app.post("/api/shell")
     async def shell_change(request: Request):
         """Settings › Privacy & security: the one acting mode (off, read only, automatic review), a folder granted (a
@@ -1469,7 +1458,7 @@ def mount(app, workspace, body) -> None:
         if payload.get("mode") in MODES:
             mode = payload["mode"]
             if MODES.index(mode) > MODES.index(shell().mode()) and not own_page(request):
-                return _error("local_only", 403)
+                return error_response("local_only", 403)
             await asyncio.to_thread(Modes(shell().desktop).set, mode)
             desk = getattr(app.state, "desk", None)
             if mode == "off" and desk is not None:
@@ -1483,22 +1472,22 @@ def mount(app, workspace, body) -> None:
             place, read_only = os.path.expandvars(payload["add"].strip().strip('"')), payload.get("read_only") is True
             # A folder granted, or made sortable, is a rule that lets it do more: the app's own page alone (rulespage.py).
             if await asyncio.to_thread(grants.decision, norm(place), not read_only) != "allow" and not own_page(request):
-                return _error("local_only", 403)
+                return error_response("local_only", 403)
             why = await asyncio.to_thread(grants.add, place, read_only)
             if why:
-                return _error(f"folder_{why}")
+                return error_response(f"folder_{why}", 400)
             await asyncio.to_thread(grants.log, {"granted": payload["add"].strip(), "outcome": "granted_in_settings"})
         elif isinstance(payload.get("remove"), str):
             await asyncio.to_thread(grants.remove, payload["remove"])
         elif payload.get("limits") in LIMITS and sys.platform == "win32":
             level, now = payload["limits"], await asyncio.to_thread(shell().limits)
             if LIMITS.index(level) < LIMITS.index(now["level"]) and not own_page(request):
-                return _error("local_only", 403)
+                return error_response("local_only", 403)
             failed = await asyncio.to_thread(set_limits, shell().home, shell().desktop, level, now)
             if failed:
-                return _error(f"hardening_{failed}")
+                return error_response(f"hardening_{failed}", 400)
         else:
-            return _error("generic")
+            raise ValueError("generic")
         return await asyncio.to_thread(shell().view)
 
     @app.post("/api/shell/pick")
@@ -1507,12 +1496,12 @@ def mount(app, workspace, body) -> None:
         folder picked granted. What the person picks there is their choice; cancelled, nothing changes."""
         window = getattr(app.state, "window", None)
         if window is None:
-            return _error("no_window")
+            return error_response("no_window", 400)
         picked = await asyncio.to_thread(window.pick_folder)
         if picked:
             why = await asyncio.to_thread(shell().grants.add, picked)
             if why:
-                return _error(f"folder_{why}")
+                return error_response(f"folder_{why}", 400)
             await asyncio.to_thread(shell().grants.log, {"granted": picked, "outcome": "granted_in_settings"})
         return await asyncio.to_thread(shell().view)
 
@@ -1523,7 +1512,7 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/shell/log")
     async def shell_log_clear(request: Request):
         if (await body(request)).get("clear") is not True:
-            return _error("generic")
+            raise ValueError("generic")
         await asyncio.to_thread(shell().grants.clear_log)
         return {"rows": []}
 
@@ -1534,7 +1523,7 @@ def mount(app, workspace, body) -> None:
         payload = await body(request)
         command = payload.get("command")
         if not isinstance(command, str) or not command.strip():
-            return _error("generic")
+            raise ValueError("generic")
         if shell().mode() != "off":
             await asyncio.to_thread(running.SPARE.warm)
         place = shell().cwd_for(str(payload.get("folder") or ""), str(payload.get("conversation") or ""))[0]
@@ -1551,7 +1540,7 @@ def mount(app, workspace, body) -> None:
         payload = await body(request)
         conversation = payload.get("conversation")
         if not isinstance(conversation, str):
-            return _error("generic")
+            raise ValueError("generic")
         return await shell().enable(str(payload.get("folder") or "").strip(), conversation)
 
     @app.post("/api/shell/do")
@@ -1561,7 +1550,7 @@ def mount(app, workspace, body) -> None:
         command, conversation, turn = payload.get("command"), payload.get("conversation"), payload.get("turn")
         if not isinstance(command, str) or not command.strip() or not isinstance(conversation, str) or \
                 not isinstance(turn, str) or not TURN.fullmatch(turn):
-            return _error("generic")
+            raise ValueError("generic")
         limit = payload.get("limit")
         limit_s = float(limit) if isinstance(limit, (int, float)) and not isinstance(limit, bool) else running.TIME_LIMIT_S
         return await shell().do(command.strip(), conversation, str(payload.get("folder") or ""),
@@ -1576,7 +1565,7 @@ def mount(app, workspace, body) -> None:
         op, args, conversation, turn = payload.get("op"), payload.get("args"), payload.get("conversation"), payload.get("turn")
         if not isinstance(op, str) or not isinstance(args, dict) or not isinstance(conversation, str) or \
                 not isinstance(turn, str) or not TURN.fullmatch(turn):
-            return _error("generic")
+            raise ValueError("generic")
         return await shell().file(op, args, conversation, str(payload.get("folder") or ""), turn,
                                   payload.get("said_no") is True, payload.get("from_outside") is True,
                                   payload.get("skill_first") is True, payload.get("look") is not False, _batch(payload))
@@ -1588,7 +1577,7 @@ def mount(app, workspace, body) -> None:
         paths, conversation, turn = payload.get("paths"), payload.get("conversation"), payload.get("turn")
         if not isinstance(paths, list) or not all(isinstance(x, str) and x.strip() for x in paths) or not paths or \
                 not isinstance(conversation, str) or not isinstance(turn, str) or not TURN.fullmatch(turn):
-            return _error("generic")
+            raise ValueError("generic")
         return await asyncio.to_thread(shell().present, [x.strip() for x in paths], conversation,
                                        str(payload.get("folder") or ""), turn)
 
@@ -1596,7 +1585,7 @@ def mount(app, workspace, body) -> None:
     async def shell_changes(turn: str = ""):
         """A turn's changes to files, for the fold “Changes in this reply” under its reply (activity.js)."""
         if not TURN.fullmatch(turn) or not shell().checkpoints.has(turn):
-            return _error("generic", 404)
+            return error_response("generic", 404)
         return await asyncio.to_thread(lambda: shell().checkpoints.turn(turn).view())
 
     @app.post("/api/shell/undo")
@@ -1604,13 +1593,13 @@ def mount(app, workspace, body) -> None:
         """“Undo these changes”: the person's press on the app's own page puts the turn's files back, never the service's.
         Not while a command or a file tool is at work."""
         if not own_page(request):
-            return _error("local_only", 403)
+            return error_response("local_only", 403)
         turn = (await body(request)).get("turn")
         if not isinstance(turn, str) or not TURN.fullmatch(turn) or not shell().checkpoints.has(turn):
-            return _error("generic")
+            raise ValueError("generic")
         kept = shell().checkpoints.turn(turn)
         if kept.state["undone"] or kept.state.get("expired"):
-            return _error("generic")
+            raise ValueError("generic")
         async with shell().busy:
             done = await asyncio.to_thread(kept.undo)
         await asyncio.to_thread(shell().grants.log, {"outcome": "undone", "turn": turn, **done})
@@ -1622,18 +1611,18 @@ def mount(app, workspace, body) -> None:
     async def shell_reveal(request: Request):
         """A changed file shown in its folder in File Explorer, from the fold; the person's own click."""
         if not own_page(request):
-            return _error("local_only", 403)
+            return error_response("local_only", 403)
         payload = await body(request)
         turn, n = payload.get("turn"), payload.get("n")
         if not isinstance(turn, str) or not TURN.fullmatch(turn) or not shell().checkpoints.has(turn) or \
                 not isinstance(n, int) or isinstance(n, bool):
-            return _error("generic")
+            raise ValueError("generic")
         items = shell().checkpoints.turn(turn).state["items"]
         if not 0 <= n < len(items) or items[n]["op"] in ("deleted", "removed"):
-            return _error("generic")
+            raise ValueError("generic")
         place = items[n].get("dest") or items[n]["path"]
         if not os.path.lexists(place):
-            return _error("gone", 404)
+            return error_response("gone", 404)
         if not os.environ.get("SHELL_OPEN_DRY"):
             subprocess.Popen(["explorer.exe", "/select,", os.path.normpath(place)])
         return {"ok": True}
@@ -1651,11 +1640,11 @@ def mount(app, workspace, body) -> None:
         """The row a press in the panel names, (turn, n), and its file now, from the app's own page; the refusal
         otherwise."""
         if not own_page(request):
-            return _error("local_only", 403)
+            return error_response("local_only", 403)
         payload = await body(request)
         row = (payload.get("turn"), payload.get("n"))
         found = await asyncio.to_thread(made_place, *row)
-        return (row, found) if found else _error("gone", 404)
+        return (row, found) if found else error_response("gone", 404)
 
     @app.get("/api/shell/made/list")
     async def shell_made_list(turn: str = ""):
@@ -1669,9 +1658,9 @@ def mount(app, workspace, body) -> None:
         """One of them for the panel beside the chat: its kind and size, and its text or whether its picture shows."""
         found = await asyncio.to_thread(made_place, turn, n)
         try:
-            return await asyncio.to_thread(made.view, found[0], found[1], found[2]) if found else _error("gone", 404)
+            return await asyncio.to_thread(made.view, found[0], found[1], found[2]) if found else error_response("gone", 404)
         except OSError:
-            return _error("gone", 404)
+            return error_response("gone", 404)
 
     @app.post("/api/shell/made/reveal")
     async def shell_made_reveal(request: Request):
@@ -1682,7 +1671,7 @@ def mount(app, workspace, body) -> None:
             return pressed
         real, _, kept = pressed[1]
         if kept:
-            return _error("generic", 403)
+            return error_response("generic", 403)
         if not os.environ.get("SHELL_OPEN_DRY"):
             subprocess.Popen(["explorer.exe", "/select,", os.path.normpath(real)])
         return {"ok": True}
@@ -1695,7 +1684,7 @@ def mount(app, workspace, body) -> None:
             shown = found and await asyncio.to_thread(made.picture, found[0])
         except OSError:
             shown = None
-        return Response(shown[0], media_type=shown[1]) if shown else _error("gone", 404)
+        return Response(shown[0], media_type=shown[1]) if shown else error_response("gone", 404)
 
     @app.post("/api/shell/made/save")
     async def shell_made_save(request: Request):
@@ -1708,17 +1697,17 @@ def mount(app, workspace, body) -> None:
         row, (_, name, _) = pressed
         window = getattr(app.state, "window", None)
         if window is None:
-            return _error("no_window")
+            return error_response("no_window", 400)
         target = await asyncio.to_thread(window.pick_save, name)
         if not target:
             return {"saved": False}
         found = await asyncio.to_thread(made_place, *row)
         if not found:
-            return _error("gone", 404)
+            return error_response("gone", 404)
         try:
             await asyncio.to_thread(made.save_copy, found[0], target)
         except OSError:
-            return _error("generic")
+            raise ValueError("generic") from None
         return {"saved": True}
 
     @app.post("/api/shell/made/open")
@@ -1729,21 +1718,21 @@ def mount(app, workspace, body) -> None:
             return pressed
         _, (real, name, _) = pressed
         if not made.opens(name):
-            return _error("generic", 403)
+            return error_response("generic", 403)
         if not os.environ.get("SHELL_OPEN_DRY"):
             from ..panels.desk import open_path
             try:
                 await asyncio.to_thread(open_path, Path(real))
             except OSError:
                 # No program is set to open this kind of file.
-                return _error("generic")
+                raise ValueError("generic") from None
         return {"ok": True}
 
     @app.post("/api/shell/made/copy")
     async def shell_made_copy(request: Request):
         """“Copy file”: the file on the clipboard as a file, to be pasted into a mail or another chat (Windows)."""
         if sys.platform != "win32":
-            return _error("generic", 404)
+            return error_response("generic", 404)
         pressed = await made_pressed(request)
         if isinstance(pressed, JSONResponse):
             return pressed
@@ -1752,7 +1741,7 @@ def mount(app, workspace, body) -> None:
                 await asyncio.to_thread(made.to_clipboard, pressed[1][0])
             except OSError:
                 # Another program holds the clipboard.
-                return _error("generic")
+                raise ValueError("generic") from None
         return {"copied": True}
 
     @app.get("/api/shell/running")

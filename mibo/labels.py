@@ -19,9 +19,10 @@ import time
 from pathlib import Path
 
 from . import browsed, foryou, profile, situation, subjects
+from .answer import first_object
 from .library import BROWSED, Item, Library
 from .roam import fence_pages
-from .textproc import _UNTRUSTED_INPUT_RULES, _fence_user_data, salvage_json_object, strip_json_fences
+from .textproc import UNTRUSTED_INPUT_RULES, fence_user_data, strip_json_fences
 
 logger = logging.getLogger("mibo.labels")
 
@@ -77,15 +78,15 @@ def prompt(picked: list[Item], words: list[str]) -> tuple[str, str]:
     rows = [f"{n}. [{item.kind}] {item.title}\nsite: {item.site}\n"
             + " ".join((item.description or item.text).split())[:EXCERPT] for n, item in enumerate(picked, 1)]
     user = "The things:\n" + (fence_pages("\n\n".join(rows)) if rows else "(none)")
-    user += "\n\nThe words:\n" + ("\n".join(f"{n}. {_fence_user_data(w)}" for n, w in enumerate(words, 1))
+    user += "\n\nThe words:\n" + ("\n".join(f"{n}. {fence_user_data(w)}" for n, w in enumerate(words, 1))
                                  if words else "(none)")
-    return _SYSTEM.format(listing=subjects.listing()) + _UNTRUSTED_INPUT_RULES, user
+    return _SYSTEM.format(listing=subjects.listing()) + UNTRUSTED_INPUT_RULES, user
 
 
 def parse(answer, things_n: int, words_n: int) -> tuple[dict[int, list], dict[int, list]] | None:
     """{index: keys} of the things and of the words the answer files, each answered once; None when the answer
     is not the asked JSON."""
-    value = salvage_json_object(strip_json_fences(str(answer or "")))
+    value = first_object(strip_json_fences(str(answer or "")))
     if not isinstance(value, dict):
         return None
 

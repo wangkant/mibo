@@ -16,9 +16,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import Request
-from fastapi.responses import JSONResponse
 
+from .ownpage import own_page
 from .rules import DECISIONS, Rules, fold
+from .welcome import error_response
 
 # The longest key the page sends: a path, a site or a word.
 KEY_MAX = 400
@@ -166,19 +167,12 @@ def _same(a: dict, b: dict) -> bool:
 
 
 def mount(app, workspace, body) -> None:
-    from .panels.runtime import WINDOW_HEADER
     page: list[Page] = []
 
     def table() -> Page:
         if not page:
             page.append(Page(Path(workspace.home)))
         return page[0]
-
-    def own_page(request: Request) -> bool:
-        """The app window's own page on this computer, the only place a rule that lets the character do more comes
-        from; with no window (a page in a browser on this computer), the page there."""
-        window = getattr(app.state, "window", None)
-        return window is None or window.is_own_page(request.headers.get(WINDOW_HEADER, ""))
 
     @app.get("/api/guardset")
     async def guardset_view():
@@ -193,10 +187,10 @@ def mount(app, workspace, body) -> None:
         from . import acting, guards
         choice = (await body(request)).get("choice")
         if choice not in guards.CHOICES:
-            return JSONResponse({"error": "generic"}, status_code=400)
+            raise ValueError("generic")
         now = await asyncio.to_thread(acting.guardrails, workspace)
         if choice == guards.BY_MODEL and now["choice"] != guards.BY_MODEL and not own_page(request):
-            return JSONResponse({"error": "local_only"}, status_code=403)
+            return error_response("local_only", 403)
         await asyncio.to_thread(acting.choose_guardrails, workspace, choice)
         return await asyncio.to_thread(acting.guardrails, workspace)
 
@@ -219,5 +213,5 @@ def mount(app, workspace, body) -> None:
             error = "rules_invalid"
         if error:
             status = 403 if error == "local_only" else 404 if error == "rules_gone" else 400
-            return JSONResponse({"error": error}, status_code=status)
+            return error_response(error, status)
         return {"rows": await asyncio.to_thread(table().rows)}

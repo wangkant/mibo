@@ -22,11 +22,11 @@ import hashlib
 import json
 import logging
 import os
-import re
 import threading
 from pathlib import Path
 
-from ..review import ASK_MODEL, TIMEOUT_S, one_object
+from ..answer import one_object
+from ..review import ASK_MODEL, TIMEOUT_S
 from ..rules import DESK
 from ..storage import atomic_write_text
 
@@ -101,9 +101,9 @@ def request(exe: str, facts: dict, start: str = "") -> str:
 
 
 def read(answer: str, key: str = "kind", allowed: tuple[str, ...] = KINDS) -> str:
-    """The answer an answer names, or "" when it names none: its one JSON object (review.one_object), whose `key` is
+    """The answer an answer names, or "" when it names none: its one JSON object (answer.one_object), whose `key` is
     one of `allowed`, after any reasoning in <think> tags."""
-    value = one_object(re.sub(r"<think>.*?</think>", "", str(answer or ""), flags=re.S))
+    value = one_object(answer)
     named = value.get(key) if value is not None else None
     named = named.strip().lower() if isinstance(named, str) else ""
     return named if named in allowed else ""

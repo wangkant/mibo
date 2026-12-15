@@ -25,6 +25,7 @@ from mibo import review as _review
 from mibo import settingsfile as _settingsfile
 from mibo import today as _today
 from mibo import transport as _transport
+from mibo.answer import exact_object
 from mibo.shell import grants as _shell_grants
 from mibo.shell import run as _shell_run
 from mibo.shell import scratch as _scratch
@@ -132,11 +133,8 @@ def _in_the_lean_shape(review):
     the lean policy's shape: its four checks as the one `asked`, true when all four are. An answer that leaves a check
     out, or is no object, is passed on as it is, so what a floor says of a broken answer holds in both sets."""
     def lean(answer):
-        try:
-            value = json.loads(answer, object_pairs_hook=_review._no_repeats)
-        except (TypeError, ValueError):
-            return answer
-        if not isinstance(value, dict) or not set(_review.CHECKS) <= set(value):
+        value = exact_object(answer) if isinstance(answer, str) else None
+        if value is None or not set(_review.CHECKS) <= set(value):
             return answer
         checks = [value.pop(check) for check in _review.CHECKS]
         # A check that is no boolean stays one that is not, so the answer is as broken in this shape.

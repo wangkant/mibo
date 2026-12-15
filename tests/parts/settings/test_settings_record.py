@@ -6,7 +6,8 @@ import dataclasses
 import re
 
 from mibo.config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL, env_int, vision_endpoint_from_env
-from mibo.settings import AgentSettings, normalize_lang
+from mibo.langs import agent_lang
+from mibo.settings import AgentSettings
 from mibo.settingsfile import Settings
 
 # Settings with every setting these tests read set to something distinctive.
@@ -96,7 +97,7 @@ def test_one_source_of_defaults(monkeypatch) -> None:
 def test_agent_lang_spellings_are_normalised() -> None:
     for raw, want in (("zh-CN", "zh"), ("zh_cn", "zh"), ("cn", "zh"), ("Chinese", "zh"), (" ZH ", "zh"),
                       ("en-US", "en"), ("english", "en"), ("", "en"), ("ja", "ja")):
-        assert normalize_lang(raw) == want, raw
+        assert agent_lang(raw) == want, raw
     assert AgentSettings.from_env(env={"LLM_API_KEY": "k", "AGENT_LANG": "zh_CN"}).agent_lang == "zh"
     assert AgentSettings(api_key="k", lang="en-GB").agent_lang == "en"
 

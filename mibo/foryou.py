@@ -37,10 +37,11 @@ from pathlib import Path
 
 from . import browsed, channels, db, life, person, profile, recommend, taste, today
 from . import setup_wizard as sw
+from .answer import first_object
 from .library import BROWSED, DISMISSED, Item, Library
 from .roam import fence_pages
 from .storage import atomic_write_text
-from .textproc import _UNTRUSTED_INPUT_RULES, _fence_user_data, salvage_json_object, strip_json_fences
+from .textproc import UNTRUSTED_INPUT_RULES, clip, fence_user_data, strip_json_fences
 
 logger = logging.getLogger("mibo.foryou")
 
@@ -84,11 +85,6 @@ def _finder(term: str) -> re.Pattern:
     word = re.escape(term.casefold())
     letter = f"[^\\W\\d_{_RUNS}]"
     return re.compile(word if _RUN.match(term) else f"(?<!{letter}){word}(?!{letter})")
-
-
-def _clip(title: str) -> str:
-    title = " ".join(title.split())
-    return title if len(title) <= TITLE_MAX else title[:TITLE_MAX - 1] + "…"
 
 
 def _span(text: str, words) -> list[int] | None:
@@ -228,12 +224,12 @@ class Record:
     def _took(self, item: Item, own: str) -> Iterator[tuple]:
         for at, ident, title in self.taken.get(own, ()):
             if ident != item.id:
-                yield f"item:{ident}", at, _clip(title)
+                yield f"item:{ident}", at, clip(title, TITLE_MAX)
 
     def _read(self, item: Item, own: str) -> Iterator[tuple]:
         for at, ident, title in self.pages.get(own, ()):
             if ident != item.id:
-                yield f"item:{ident}", at, _clip(title)
+                yield f"item:{ident}", at, clip(title, TITLE_MAX)
 
     def fact(self, item: Item, judged: dict | None) -> dict | None:
         """The first fact about the person that bears this find out, as the store keeps it: the walk it came
@@ -330,15 +326,15 @@ def ask_prompt(finds: list[Item], entries: dict) -> tuple[str, str, dict[str, st
         for n, ref in enumerate(refs, 1):
             ids[f"{letter}{n}"] = ref
             text = " ".join(entries[ref][2].split())[:ENTRY_MAX]
-            rows.append(f"{letter}{n} ({said[kind]}): {_fence_user_data(text)}")
+            rows.append(f"{letter}{n} ({said[kind]}): {fence_user_data(text)}")
     things = "\n\n".join(f"{n}. [{item.kind}] {item.title}\nsite: {item.site}\n"
                          + " ".join((item.description or item.text).split())[:EXCERPT] for n, item in enumerate(finds, 1))
-    return _ASK + _UNTRUSTED_INPUT_RULES, "On record:\n" + "\n".join(rows) + "\n\nThe finds:\n" + fence_pages(things), ids
+    return _ASK + UNTRUSTED_INPUT_RULES, "On record:\n" + "\n".join(rows) + "\n\nThe finds:\n" + fence_pages(things), ids
 
 
 def judged(answer, finds: list[Item], entries: dict, ids: dict[str, str]) -> dict[str, dict]:
     """{find id: fact} of the answer's rows that name an entry and copy words that are that entry's own."""
-    value = salvage_json_object(strip_json_fences(str(answer or "")))
+    value = first_object(strip_json_fences(str(answer or "")))
     rows = value.get("finds") if isinstance(value, dict) else None
     found = {}
     for row in rows if isinstance(rows, list) else ():

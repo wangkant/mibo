@@ -49,6 +49,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import guards, i18n, reviewfloor
+from .answer import exact_object, one_object, strip_think
 from .langs import normalize
 
 # What callers read here, kept under its old names: the detectors live in reviewfloor.py and shell/cmdwords.py.
@@ -600,44 +601,15 @@ def messages(request, action: dict, lang: str = "en", now: float | None = None, 
     return out
 
 
-def _no_repeats(pairs: list) -> dict:
-    keys = [k for k, _ in pairs]
-    if len(keys) != len(set(keys)):
-        raise ValueError("a repeated key")
-    return dict(pairs)
-
-
-def one_object(text: str) -> dict | None:
-    """The one JSON object a model's answer holds: from its first "{" to its last "}", prose or a fence around it
-    left out, as Instructor's MD_JSON mode cuts the object out of an answer (instructor.utils
-    extract_json_from_codeblock), parsed whole with each name once at every depth (I-JSON, RFC 7493 2.3). None when
-    that span is not exactly one object: two objects, one cut short, a name given twice. Which of two answers, or of
-    a name's two values, is meant would be a guess."""
-    start, end = text.find("{"), text.rfind("}")
-    if start == -1 or end < start:
-        return None
-    try:
-        value = json.loads(text[start:end + 1], object_pairs_hook=_no_repeats)
-    except (ValueError, RecursionError):
-        return None
-    return value if isinstance(value, dict) else None
-
-
 def parse(answer: str) -> dict | None:
     """The reviewer's answer, or None. Reasoning in <think> tags may come first, and one ```json fence may wrap
     the object; otherwise exactly one object with exactly KEYS: a short string for what the act does, one of COSTS,
     booleans for the checks, one of DECISIONS, a short string reason, and "go" only with all four checks true and
     nothing costly."""
-    text = re.sub(r"^\s*<think>.*?</think>", "", str(answer or ""), flags=re.S).strip()
+    text = strip_think(answer)
     fenced = re.fullmatch(r"```(?:json)?\s*(\{.*\})\s*```", text, flags=re.S)
-    text = fenced.group(1) if fenced else text
-    if not (text.startswith("{") and text.endswith("}")):
-        return None
-    try:
-        value = json.loads(text, object_pairs_hook=_no_repeats)
-    except (ValueError, RecursionError):
-        return None
-    if not isinstance(value, dict) or set(value) != set(keys()):
+    value = exact_object(fenced.group(1) if fenced else text)
+    if value is None or set(value) != set(keys()):
         return None
     if any(not isinstance(value[k], bool) for k in checks()) or value["decision"] not in DECISIONS:
         return None
@@ -658,7 +630,7 @@ def lenient(answer: str) -> dict | None:
     true and a cost of "" reads as "ask". `complete` says whether the object held exactly KEYS, each of its type and
     a known value: only then is its cost of "" a reading of none. None when there is no such object or it has no
     decision."""
-    value = one_object(re.sub(r"<think>.*?</think>", "", str(answer or ""), flags=re.S))
+    value = one_object(answer)
     decision = str(value.get("decision") or "").strip().lower() if value is not None else ""
     if decision not in DECISIONS:
         return None

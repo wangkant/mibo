@@ -47,6 +47,7 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .. import situation
 from ..langs import content
 from ..storage import atomic_write_text
 
@@ -499,7 +500,7 @@ def forget_wall(desktop: Path, url: str) -> None:
     from .. import browsed
     pace = browsed.Pace(desktop)
     walls = pace.walls()
-    site = browsed.site_of(urlsplit(url).hostname or "")
+    site = situation.site_of(url)
     if walls.pop(site, None) is not None:
         atomic_write_text(pace.path, json.dumps(walls))
 

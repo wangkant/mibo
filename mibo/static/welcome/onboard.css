@@ -129,19 +129,6 @@
 .onboard-dot-done + .onboard-dot::before {
   background: var(--pa-accent);
 }
-.onboard-leave {
-  flex: none;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: var(--pa-r-sm);
-  background: transparent;
-  color: var(--pa-muted);
-  font-size: 13px;
-}
-.onboard-leave:hover {
-  background: var(--pa-sunken);
-  color: var(--pa-ink);
-}
 
 /* ---- The character, and what it is saying */
 .onboard-talk {
@@ -155,20 +142,6 @@
   width: 92px;
   height: 109px;
   overflow: hidden;
-}
-.onboard-drawing {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: 50% 100%;
-}
-/* Four frames side by side; the box shows the first. */
-.onboard-sheet {
-  display: block;
-  width: 400%;
-  max-width: none;
-  height: 100%;
 }
 .onboard-figure img {
   animation: onboard-breathe 3.2s ease-in-out infinite;
@@ -239,11 +212,6 @@
   color: var(--pa-muted);
   font-size: 13.5px;
 }
-.onboard-free {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .onboard-count {
   flex: none;
   color: var(--pa-accent-ink);
@@ -260,9 +228,6 @@
   stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.onboard-free .onboard-icon {
-  color: var(--pa-accent);
 }
 .onboard-loading {
   height: 220px;
@@ -424,10 +389,6 @@
   max-width: 420px;
   margin-top: 16px;
 }
-.onboard-add-wide {
-  max-width: none;
-  margin: 4px 0 8px;
-}
 .onboard-field {
   flex: 1;
   min-width: 0;
@@ -469,113 +430,6 @@
 .onboard-add-button:disabled {
   opacity: 0.6;
 }
-
-/* Groups of places */
-.onboard-groups {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-lg);
-  overflow: hidden;
-}
-.onboard-group + .onboard-group {
-  border-top: 1px solid var(--pa-line);
-}
-.onboard-group-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-right: 14px;
-}
-.onboard-group-toggle {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 6px 12px 14px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-}
-.onboard-group-toggle:hover .onboard-group-name {
-  color: var(--pa-accent-ink);
-}
-.onboard-chevron {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: var(--pa-faint);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform 0.2s;
-}
-.onboard-group-open .onboard-chevron {
-  transform: rotate(90deg);
-}
-.onboard-group-label {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-.onboard-group-name {
-  flex: none;
-  color: var(--pa-ink);
-  font-weight: 600;
-}
-.onboard-group-glance {
-  overflow: hidden;
-  color: var(--pa-faint);
-  font-size: 12.5px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.onboard-group-open .onboard-group-glance {
-  visibility: hidden;
-}
-.onboard-group-count {
-  flex: none;
-  color: var(--pa-faint);
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-}
-.onboard-group-some .onboard-group-count {
-  color: var(--pa-accent-ink);
-}
-.onboard-tick-all {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 0 4px 10px;
-  border-left: 1px solid var(--pa-line);
-  color: var(--pa-muted);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.onboard-rows {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 2px 12px;
-  padding: 0 10px 12px 38px;
-  animation: onboard-fade 0.2s ease-out;
-}
-.onboard-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 7px 8px;
-  border-radius: var(--pa-r-sm);
-  cursor: pointer;
-}
-.onboard-row:hover {
-  background: var(--pa-canvas);
-}
 .onboard-row-words {
   min-width: 0;
   display: flex;
@@ -591,83 +445,6 @@
   font-size: 12.5px;
   line-height: 1.4;
   text-overflow: ellipsis;
-}
-
-/* A tick box, drawn so it matches the rest */
-.onboard-check {
-  flex: none;
-  appearance: none;
-  width: 18px;
-  height: 18px;
-  margin: 2px 0 0;
-  border: 1.5px solid var(--pa-n300);
-  border-radius: 5px;
-  background: var(--pa-surface) center / 14px no-repeat;
-  cursor: pointer;
-  transition:
-    background-color 0.12s,
-    border-color 0.12s;
-}
-.onboard-tick-all .onboard-check {
-  margin: 0;
-}
-.onboard-check:checked {
-  border-color: var(--pa-accent);
-  background-color: var(--pa-accent);
-  background-image: var(--onboard-check);
-}
-.onboard-check:indeterminate {
-  border-color: var(--pa-accent);
-  background-color: var(--pa-accent);
-  background-image: var(--onboard-dash);
-}
-
-/* What was found at an address */
-.onboard-found {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 14px;
-}
-.onboard-feed {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--pa-line-strong);
-  border-radius: var(--pa-r-md);
-  background: var(--pa-surface);
-  color: inherit;
-  text-align: left;
-}
-.onboard-feed:hover:not(:disabled) {
-  border-color: var(--pa-accent);
-}
-.onboard-feed .onboard-row-words {
-  flex: 1;
-}
-.onboard-feed .onboard-row-about {
-  white-space: nowrap;
-}
-.onboard-feed-mark {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 12px;
-  border-radius: 14px;
-  background: var(--pa-ink);
-  color: var(--pa-surface);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.onboard-feed-added {
-  border-color: var(--pa-accent);
-  background: var(--pa-accent-soft);
-}
-.onboard-feed-added .onboard-feed-mark {
-  background: var(--pa-accent);
 }
 .onboard-error {
   margin: 0;
@@ -793,19 +570,6 @@
 .onboard-characters {
   margin-top: 12px;
 }
-
-/* ---- Step three: the model, a short form */
-.onboard-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  max-width: 460px;
-}
-.onboard-form-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
 .onboard-form-label {
   display: flex;
   align-items: baseline;
@@ -813,44 +577,6 @@
   color: var(--pa-ink);
   font-size: 13.5px;
   font-weight: var(--pa-fw-label);
-}
-.onboard-form .onboard-field {
-  flex: none;
-  height: 40px;
-}
-.onboard-select {
-  appearance: none;
-  padding-right: 36px;
-  background: var(--pa-surface)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5' fill='none' stroke='%237b7872' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    no-repeat right 12px center / 16px;
-  cursor: pointer;
-}
-.onboard-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--pa-accent);
-  font-size: 13px;
-  font-weight: var(--pa-fw-label);
-  text-decoration: none;
-}
-.onboard-link:hover {
-  color: var(--pa-accent-hover);
-  text-decoration: underline;
-}
-.onboard-link .onboard-icon {
-  width: 13px;
-  height: 13px;
-}
-.onboard-connect {
-  align-self: flex-start;
-  height: 42px;
-  min-width: 112px;
-  justify-content: center;
-}
-.onboard-form .onboard-quiet {
-  margin-top: 6px;
 }
 .onboard-connected {
   display: flex;
@@ -1038,9 +764,6 @@
   }
 }
 @media (max-width: 560px) {
-  .onboard-figures {
-    grid-template-columns: repeat(2, 1fr);
-  }
   .onboard-root {
     padding: 0;
   }
@@ -1080,13 +803,6 @@
     flex-direction: column;
     gap: 4px;
   }
-  .onboard-group-glance {
-    display: none;
-  }
-  .onboard-rows {
-    grid-template-columns: 1fr;
-    padding-left: 22px;
-  }
   .onboard-foot {
     padding: 12px 16px 14px;
     border-radius: 0;
@@ -1094,49 +810,6 @@
   .onboard-next {
     min-width: 0;
   }
-}
-
-/* ---- The sources step: one search over the list, or an address of one's own */
-.onboard-search {
-  position: relative;
-  margin-bottom: 12px;
-}
-.onboard-search-icon {
-  position: absolute;
-  top: 50%;
-  left: 13px;
-  width: 17px;
-  height: 17px;
-  margin-top: -8.5px;
-  fill: none;
-  stroke: var(--pa-faint);
-  stroke-width: 2;
-  stroke-linecap: round;
-  pointer-events: none;
-}
-.onboard-search .onboard-search-field {
-  width: 100%;
-  height: 42px;
-  padding-left: 38px;
-  border-radius: var(--pa-r-md);
-}
-.onboard-search + .onboard-found:not(:empty) {
-  margin-bottom: 14px;
-}
-.onboard-none {
-  padding: 16px 18px;
-  border-radius: var(--pa-r-lg);
-}
-.onboard-none-title {
-  margin: 0 0 4px;
-  color: var(--pa-ink);
-  font-weight: 600;
-}
-.onboard-look .onboard-icon {
-  color: var(--pa-accent);
-}
-.onboard-look-box > .onboard-found:not(:empty) {
-  margin-top: 8px;
 }
 
 /* ---- Step four, then: a few finds to mark */

@@ -28,7 +28,8 @@ import report  # noqa: E402
 from llm import Model  # noqa: E402
 
 from mibo import recommend  # noqa: E402
-from mibo.textproc import salvage_json_object, strip_json_fences  # noqa: E402
+from mibo.answer import first_object  # noqa: E402
+from mibo.textproc import strip_json_fences  # noqa: E402
 
 
 def load(folder: Path) -> dict:
@@ -54,7 +55,7 @@ def _paired(a: list, b: list) -> list:
 async def ask(model: Model, limit: asyncio.Semaphore, moment: dict) -> dict:
     async with limit:
         answer = await model.ask(moment["system"], moment["user"], max_tokens=recommend.MAX_TOKENS)
-    value = salvage_json_object(strip_json_fences(answer or ""))
+    value = first_object(strip_json_fences(answer or ""))
     value = value if isinstance(value, dict) else {}
     # As the app reads it: the tie is kept only when what it rests on is in the moment's grounds.
     picked = recommend.parse(answer, [({"id": i}, None) for i in moment["ids"]], "zh", moment.get("found"))

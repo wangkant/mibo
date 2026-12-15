@@ -150,11 +150,15 @@ def page(lang: str, error: str) -> str:
     def say(key: str) -> str:
         return html.escape(i18n.t(f"setup_model.errors.{key}" if key in PAGE_ERRORS else f"signin.page.{key}", code))
 
-    title = say("titleFailed" if error else "titleOk")
     # A link that finished nothing changed nothing in Mibo either.
     tail = f"<p>{say('close')}</p>" if error not in ("signin_link_invalid", "signin_denied") else ""
     body = f"<p>{say(error if error in PAGE_ERRORS else 'verify')}</p>{tail}" if error else f"<p>{say('ok')}</p>"
-    mark = "signin-mark signin-mark-failed" if error else "signin-mark"
+    return result_page(code, say("titleFailed" if error else "titleOk"), body, bool(error))
+
+
+def result_page(code: str, title: str, body: str, failed: bool) -> str:
+    """The tab a sign-in's browser lands on, OpenRouter's or a connector's; `title` and `body` are escaped HTML."""
+    mark = "signin-mark signin-mark-failed" if failed else "signin-mark"
     # Tagged as the app's own pages tag it (static/welcome/i18n.js).
     tag = "zh-CN" if code == "zh" else code
     return ("<!doctype html>\n"

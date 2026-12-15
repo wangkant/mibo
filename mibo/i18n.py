@@ -96,12 +96,11 @@ def lang(values: dict | None = None) -> str:
     home's settings; without them this process's environment over the home's settings, as a start reads them."""
     from . import settingsfile
     from .home import find_home
-    from .langs import normalize
-    from .setup_wizard import detect_lang
+    from .langs import detect, normalize
 
     if values is None:
         values = {**settingsfile.values(find_home(), keys=False), **os.environ}
-    return normalize(values.get("UI_LANG")) or normalize(values.get("AGENT_LANG")) or detect_lang()
+    return normalize(values.get("UI_LANG")) or normalize(values.get("AGENT_LANG")) or detect()
 
 
 def step_lang(home) -> str:

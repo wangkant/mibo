@@ -85,6 +85,7 @@ from .cardwait import RULE, UNREAD, Card, risk_of
 from .chatlangs import CODES
 from .mcp_client import Connection, KeptTokens, McpError, describe, find_program, oauth_client, program_env, revoke
 from .mcp_floor import asks_each_time, cut, free_form, free_text, group_of, hard
+from .storage import file_stamp
 from .textproc import scrub_third_party_text
 
 logger = logging.getLogger("agent.tools")
@@ -234,15 +235,8 @@ class Hub:
             runners, self.runners = list(self.runners.values()), {}
             await asyncio.gather(*(self._stop(r) for r in runners), return_exceptions=True)
 
-    def _file_stamp(self):
-        try:
-            stat = mt.config_path(self.home).stat()
-            return stat.st_mtime_ns, stat.st_size
-        except OSError:
-            return None
-
     def reconcile(self, force: bool = False) -> None:
-        stamp = self._file_stamp()
+        stamp = file_stamp(mt.config_path(self.home))
         if stamp == self._stamp and not force:
             return
         self._stamp = stamp

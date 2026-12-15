@@ -41,8 +41,8 @@ VENDOR = ("three/three.module.js", "three/three.core.js", "three/loaders/GLTFLoa
           "ansi_up/ansi_up.js")
 # Settings' sections, each a script of its own under ASSETS/setup (setup.js is their shell), and the scripts they
 # draw on (the model chooser, the zip of a chosen folder).
-SETUP_PARTS = ("character", "model", "connect", "language", "privacy", "device", "about",
-               "shell", "programs", "skills", "tools", "modelpick", "zip")
+SETUP_PARTS = ("character", "model", "connect", "language", "privacy", "device", "about", "skills", "tools",
+               "modelpick", "zip")
 FIGURE_TYPES = {"svg": "image/svg+xml", "webp": "image/webp", "pet.webp": "image/webp", "pet.json": "application/json"}
 
 

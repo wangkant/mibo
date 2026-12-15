@@ -59,6 +59,8 @@ from urllib.parse import quote, unquote, urlsplit
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from .pagefacts import host_of
+
 FILE = "given.json"
 MOST, MOST_CHATS = 2000, 32
 # The tools whose results hand the model addresses it may open.
@@ -152,12 +154,6 @@ def form(address: str) -> str:
             f"{'?' + query if query else ''}")
 
 
-def host_of(address: str) -> str:
-    """The host of an address or of a normal form, as `form` writes it."""
-    shaped = form(address)
-    return urlsplit("//" + shaped).hostname or "" if shaped else ""
-
-
 def digest(shaped: str) -> str:
     """What is kept of a normal form or a host: the first 16 hex digits of its SHA-256."""
     return hashlib.sha256(shaped.encode("utf-8")).hexdigest()[:16]
@@ -236,7 +232,7 @@ def hosts() -> frozenset[str]:
     seeds = json.loads(PLACES.with_name("seeds.json").read_text(encoding="utf-8"))["hosts"]
     pages += [p for row in seeds.values() for p in (row.get("home"), row.get("search"), *(row.get("hot") or []))]
     return frozenset([*PLATFORMS, *seeds, *(row["site"] for row in signin.hints()),
-                      *(host_of(p) for p in pages if p)])
+                      *(host_of(form(p)) for p in pages if p)])
 
 
 # The other hosts a known site runs itself: its mobile pages, Wikipedia's languages, Hacker News. Any other
@@ -263,14 +259,14 @@ def given(address: str, kept: set[str], words: list[str]) -> bool:
         return True
     near = hosts() | {host_of(a) for a in said}
     return site_host(host_of(own)) in near and all(
-        digest(form(a)) in kept or form(a) in said or site_host(host_of(a)) in near for a in carried(address))
+        digest(form(a)) in kept or form(a) in said or site_host(host_of(form(a))) in near for a in carried(address))
 
 
 def host_given(host: str, kept: set[str], words: list[str]) -> bool:
     """Whether `host` is the host of a given address, one the app knows, or one they typed."""
     host = host.lower().removeprefix("www.")
     return (digest("host " + host) in kept or host in hosts()
-            or any(host_of(a) == host for w in words for a in found(w)))
+            or any(host_of(form(a)) == host for w in words for a in found(w)))
 
 
 class Given:
@@ -443,7 +439,7 @@ async def opens(agent, url: str, lookups) -> str:
     from .browsed import _ask
     from .crossing import steered
     from .schedule_tool import run_of
-    from .textproc import _strip_web_desc
+    from .textproc import strip_web_desc
     from .turns import current_turn
     store = lookups.given
     if store is None or urlsplit(url).scheme not in ("http", "https") or not form(url):
@@ -455,7 +451,7 @@ async def opens(agent, url: str, lookups) -> str:
                     json={"url": url, "conversation": lookups.conversation, "run": run["words"] if run else None,
                           "review": review})
     answer = None
-    if credentials(url) != [] and not typed(url, [_strip_web_desc(lookups.said), *([run["words"]] if run else [])]):
+    if credentials(url) != [] and not typed(url, [strip_web_desc(lookups.said), *([run["words"]] if run else [])]):
         # Not in this turn's message (what a page or a file added to it aside): the chat's own record of what they
         # typed decides.
         answer = await asyncio.to_thread(asked)

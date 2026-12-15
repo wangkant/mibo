@@ -43,7 +43,7 @@ from .llm import ANSWERED, FROM_BUDGET, home_only, purpose
 from .shell import written as _written
 from .skills import tool as skill_tool
 from .storage import atomic_write_text
-from .textproc import _fence_search_results
+from .textproc import fence_search_results
 
 logger = logging.getLogger("agent")
 
@@ -311,7 +311,7 @@ def _event_tool(module, name: str) -> str:
 
 
 def _timeout_result(limit: float) -> str:
-    return _fence_search_results(f"(no result within {limit:g} seconds; try other words or another page)")
+    return fence_search_results(f"(no result within {limit:g} seconds; try other words or another page)")
 
 
 class ChatLookups:

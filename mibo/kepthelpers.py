@@ -19,7 +19,7 @@ from pathlib import Path
 
 from . import crossing, guards, i18n
 from .storage import atomic_write_text
-from .textproc import _strip_web_desc
+from .textproc import strip_web_desc
 
 FILE = "helpers.json"
 NAME = "keep_subagent"
@@ -245,7 +245,7 @@ async def use(agent, args: dict, lookups) -> str:
         before and before.get("reads_only") and (args.get("reads_only") is not False or older.access_fixed()))
     # A plain question in the full set; in the lean one a card of its own, in a turn that read outside material too.
     yes = await ask(lookups.conversation, _card(name, task, reads, lookups), older.helper_risk() or "agent")
-    now, asked = time.time(), " ".join(_strip_web_desc(lookups.said).split())
+    now, asked = time.time(), " ".join(strip_web_desc(lookups.said).split())
     data = load(runtime)
     if yes is not True:
         vars(lookups.parent or lookups)[DECLINED] = True

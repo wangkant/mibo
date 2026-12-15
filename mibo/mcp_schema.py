@@ -11,7 +11,7 @@ import itertools
 import json
 import re
 
-from .textproc import _WEB_DESC_CLOSE, _WEB_DESC_OPEN, _clean_prompt_source, scrub_third_party_text
+from .textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source, scrub_third_party_text
 
 #: A server tool's description and a parameter's, as offered up front. [own choice] for small windows, bound by the
 #: up-front tool budget (Claude Code: 4,096 characters up front).
@@ -42,8 +42,8 @@ def check_arguments(schema, value) -> str:
 
 def fence(label: str, text: str) -> str:
     """Third-party text as external material its content cannot close."""
-    cleaned = html.escape(_clean_prompt_source(scrub_third_party_text(text)), quote=False)
-    return f"{_WEB_DESC_OPEN}[{label}]\n{cleaned}\n[/{label}]{_WEB_DESC_CLOSE}"
+    cleaned = html.escape(clean_prompt_source(scrub_third_party_text(text)), quote=False)
+    return f"{WEB_DESC_OPEN}[{label}]\n{cleaned}\n[/{label}]{WEB_DESC_CLOSE}"
 
 
 def _one_type(schema: dict) -> str:
@@ -95,8 +95,8 @@ def offer_schema(schema, depth: int = 0, defs: dict | None = None) -> dict | Non
     out: dict = {"type": kind}
     if isinstance(schema.get("description"), str) and schema["description"].strip():
         # A third party's words: framed as external material, without a label, to stay short.
-        text = html.escape(_clean_prompt_source(scrub_third_party_text(schema["description"])).strip(), quote=False)
-        out["description"] = f"{_WEB_DESC_OPEN}{text[:PROPERTY_DESCRIPTION_CHARS]}{_WEB_DESC_CLOSE}"
+        text = html.escape(clean_prompt_source(scrub_third_party_text(schema["description"])).strip(), quote=False)
+        out["description"] = f"{WEB_DESC_OPEN}{text[:PROPERTY_DESCRIPTION_CHARS]}{WEB_DESC_CLOSE}"
     enum = schema.get("enum")
     if kind == "string" and isinstance(enum, list) and enum and all(isinstance(e, str) for e in enum):
         out["enum"] = [scrub_third_party_text(e)[:100] for e in enum[:50]]

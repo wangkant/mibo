@@ -30,6 +30,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import browsed
+from .situation import site_of
 from .webview2 import CDP_S, call_devtools, make_view
 
 # A page is looked at this long after it loads: soon (a person with a filled form signs in fast), then
@@ -278,14 +279,14 @@ class Profile:
     def sign_out(self, site: str) -> int:
         """The site's cookies and storage go (every host of it seen in the cookies, and its home); how many
         cookies went."""
-        bare = browsed.site_of(urlsplit(f"//{site}").hostname or site)
+        bare = site_of(site)
         with self.page() as (cdp, _):
             cookies = cdp("Storage.getCookies", {}).get("cookies") or []
             hosts = {bare, f"www.{bare}"}
             gone = 0
             for cookie in cookies:
                 domain = str(cookie.get("domain") or "")
-                if browsed.site_of(domain.lstrip(".")) != bare:
+                if site_of(domain.lstrip(".")) != bare:
                     continue
                 cdp("Network.deleteCookies", {"name": cookie.get("name"), "domain": domain,
                                               "path": cookie.get("path") or "/"})

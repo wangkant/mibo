@@ -17,6 +17,7 @@ import json
 from collections.abc import Callable
 
 from . import abilities
+from .answer import THINK_CLOSE, THINK_OPEN
 
 # What a request asks beside its own fields: `include_usage` has the last chunk carry the usage, which a stream
 # otherwise leaves out (developers.openai.com chat reference, `stream_options`).
@@ -25,19 +26,18 @@ ASK = {"stream": True, "stream_options": {"include_usage": True}}
 _PIECES = ("content", "reasoning_content", "reasoning", "refusal", "encrypted_content")
 # The fields of one of OpenRouter's `reasoning_details` that come in pieces.
 _DETAIL_PIECES = ("text", "summary", "data")
-_OPEN, _CLOSE = "<think>", "</think>"
 
 
 def so_far(message: dict) -> tuple[str, bool]:
     """The reasoning an answer holds so far, and whether the model has moved on to its words or its calls. A model
-    that writes its reasoning into its answer (llm._THINK_RE) is reasoning until the block closes."""
+    that writes its reasoning into its answer (answer.strip_think) is reasoning until the block closes."""
     content = message.get("content")
     if isinstance(content, str) and not message.get("reasoning_content") and not message.get("reasoning"):
         written = content.lstrip()
-        if written.startswith(_OPEN):
-            inner, closed, _ = written[len(_OPEN):].partition(_CLOSE)
+        if written.startswith(THINK_OPEN):
+            inner, closed, _ = written[len(THINK_OPEN):].partition(THINK_CLOSE)
             return inner.strip(), bool(closed or message.get("tool_calls"))
-        if _OPEN.startswith(written):
+        if THINK_OPEN.startswith(written):
             content = ""
     words = content if isinstance(content, str) else "".join(
         str(p.get("text") or "") for p in content or [] if isinstance(p, dict) and p.get("type") == "text")

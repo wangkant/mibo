@@ -15,15 +15,13 @@ import httpx
 from keyring.errors import KeyringError
 
 from . import lookup_need, mcp_offer, paths, schedule_tool, secretstore, today
-from .textproc import _fence_search_results
+from .textproc import CJK, fence_search_results
 
 # Connecting a site they name: its sign-in in the app's browser, as the Connections page's “Sign in” (web/connect.py).
 from .web import connect as _connect
 
 logger = logging.getLogger("agent")
 
-# Letters of the scripts Chinese, Japanese and Korean are written in (Unicode blocks: kana, CJK ideographs, Hangul).
-_CJK = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
 # The engines ddgs asks, in turn: the ones ddgs 9.16 has on (google, bing and yandex are off).
 # Its "auto" draws a few at random, and half the draws found nothing (measured
 # 2026-11-19: 3 of 6 queries, against 4 of 6 for these).
@@ -263,7 +261,7 @@ def ddg_region(country: str, lang: str, query: str) -> str:
     from .langs import NAMES
     from .situation import primary
     # The language's script from its own name (langs.NAMES), not from a list of languages.
-    if not (country and lang) or (_CJK.search(NAMES.get(lang, "")) and not _CJK.search(query)):
+    if not (country and lang) or (CJK.search(NAMES.get(lang, "")) and not CJK.search(query)):
         return "wt-wt"
     return f"{country.lower()}-{primary(lang)}"
 
@@ -331,7 +329,7 @@ class WebSearch:
         if name == "web_search":
             query = " ".join(str(args.get("query") or "").split())[:200]
             if not query:
-                return _fence_search_results("(no query given)")
+                return fence_search_results("(no query given)")
             lookups.doing("search", query)
             # Nothing found: the note below has the model search again in other words of its own choosing, as
             # a ReAct loop reformulates a query, rather than the app cutting words from it.
@@ -339,7 +337,7 @@ class WebSearch:
             logger.info("[Agent] web_search (%d-char query) -> %d results", len(query), len(rows))
             for row in rows[:2]:
                 lookups.source(row["title"], row["url"], read=False)
-            return _fence_search_results(
+            return fence_search_results(
                 f"Results for: {query}\n" + ("\n".join(f"- {r['title']} ({r['url']})\n  {r['snippet']}"
                                                          for r in rows) or "(nothing found)")) + lookup_need.after_search(
                 bool(rows), [query]) + ("" if rows else mcp_offer.elsewhere("Nothing was found on the web."))

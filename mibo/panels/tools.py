@@ -19,13 +19,16 @@ import asyncio
 import html
 
 from fastapi import Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse
 
 from .. import i18n, mcp_market, runtimes, secretstore
 from .. import mcp_tools as mt
 from ..langs import normalize
 from ..mcp_hub import Hub
+from ..ownpage import own_page
 from ..rules import wider
+from ..welcome import error_response
+from .signin import admitted, result_page
 
 # Where a consent page sends the browser back.
 CALLBACK_PATH = "/signin/mcp"
@@ -41,33 +44,16 @@ ERRORS: frozenset[str] = frozenset({
 MAX_TEXT = 200_000
 
 
-def _error(code: str, status: int = 400) -> JSONResponse:
-    return JSONResponse({"error": code}, status_code=status)
-
-
 def return_page(lang: str, error: str) -> str:
-    """What the browser shows once the consent page sent it back, in `lang` (a code of the interface's languages,
-    which is a BCP 47 tag for `<html lang>`)."""
+    """What the browser shows once the consent page sent it back, in `lang`, a code of the interface's languages."""
     def say(key: str) -> str:
         return html.escape(i18n.t(f"connectors.signin.{key}", lang))
 
-    title = say("title_failed" if error else "title_ok")
     text = say((error if error in SIGNIN_SAID else "failed") if error else "ok")
-    mark = "signin-mark signin-mark-failed" if error else "signin-mark"
-    return ("<!doctype html>\n"
-            f'<html lang="{lang}"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            f"<title>{title} - Mibo</title>"
-            '<link rel="stylesheet" href="/assets/welcome.css">'
-            '<link rel="stylesheet" href="/assets/panels/signin.css"></head>'
-            f'<body class="signin-page"><main class="signin-result"><span class="{mark}" aria-hidden="true"></span>'
-            f"<h1>{title}</h1><p>{text}</p></main></body></html>")
+    return result_page(lang, say("title_failed" if error else "title_ok"), f"<p>{text}</p>", bool(error))
 
 
 def mount(app, workspace, body) -> None:
-    from .runtime import WINDOW_HEADER
-    from .signin import admitted
-
     app.state.mcp = hub = Hub(workspace)
     hub.cards.window = lambda: getattr(app.state, "window", None)
 
@@ -81,11 +67,6 @@ def mount(app, workspace, body) -> None:
             secretstore.put_many(workspace.home, values)
             kept.update(name for name, value in values.items() if value)
         return keep, kept
-
-    def own_page(request: Request) -> bool:
-        """A press only the app's own page on this computer can give, never the service or another device."""
-        window = getattr(app.state, "window", None)
-        return window is None or window.is_own_page(request.headers.get(WINDOW_HEADER, ""))
 
     def looking_up() -> None:
         """The latest versions of pinned packages, asked in the background at most once a day (mcp_market)."""
@@ -136,7 +117,7 @@ def mount(app, workspace, body) -> None:
         elif isinstance(payload.get("modelscope"), str):
             added = await mcp_market.sync_modelscope(home, payload["modelscope"][:500], keep)
         else:
-            return _error("generic")
+            raise ValueError("generic")
         if kept:
             await asyncio.to_thread(hub.bind, added, kept)
         hub.reconcile()
@@ -153,7 +134,7 @@ def mount(app, workspace, body) -> None:
         keep, kept = keeping()
         if isinstance(payload.get("add"), str):
             if len(payload["add"]) > MAX_TEXT:
-                return _error("tools_bad_snippet")
+                raise ValueError("tools_bad_snippet")
             servers = mt.parse_snippet(payload["add"], str(payload.get("name") or ""))
             written = await asyncio.to_thread(mt.write_servers, home, servers, keep)
         elif isinstance(payload.get("remove"), str):
@@ -169,46 +150,46 @@ def mount(app, workspace, body) -> None:
         elif payload.get("runtime") in runtimes.RELEASES and runtimes.offer(payload["runtime"]):
             # Downloads a program onto this computer: a press on the app's own page only.
             if not own_page(request):
-                return _error("local_only", 403)
+                return error_response("local_only", 403)
             hub.fetch_runtime(payload["runtime"])
         elif isinstance(payload.get("signin"), str):
             # Opens a browser on this computer: a press on the app's own page only.
             if not own_page(request):
-                return _error("local_only", 403)
+                return error_response("local_only", 403)
             port = (request.scope.get("server") or ("", 0))[1]
             hub.sign_in(payload["signin"], f"http://localhost:{port}{CALLBACK_PATH}", str(payload.get("lang") or ""))
         elif isinstance(payload.get("signin_cancel"), str):
             hub.cancel_sign_in(payload["signin_cancel"])
         elif isinstance(payload.get("signout"), str):
             if not own_page(request):
-                return _error("local_only", 403)
+                return error_response("local_only", 403)
             revoked = await hub.sign_out(payload["signout"])
             return {**await asyncio.to_thread(seen), "revoked": revoked}
         elif isinstance(payload.get("start"), str) and payload.get("answer") in ("once", "always", "no"):
             if not own_page(request):
-                return _error("local_only", 403)
+                return error_response("local_only", 403)
             hub.answer_start(payload["start"], payload["answer"])
         elif isinstance(payload.get("tool"), dict):
             row = payload["tool"]
             runner = hub.runners.get(str(row.get("server") or ""))
             tool = next((t for t in (runner.tools if runner else []) if t["name"] == row.get("tool")), None)
             if tool is None or row.get("mode") not in mt.MODES:
-                return _error("tools_unknown_tool")
+                raise ValueError("tools_unknown_tool")
             # A rule that lets a tool do more is the person's click on the app's own page (rules.py).
             now = (await asyncio.to_thread(hub.grants.mode, runner.name, tool))[0]
             if wider(mt.DECISION_OF.get(row["mode"], ""), mt.DECISION_OF.get(now, "")) and not own_page(request):
-                return _error("local_only", 403)
+                return error_response("local_only", 403)
             await asyncio.to_thread(hub.grants.set_mode, runner.name, tool, row["mode"])
         elif isinstance(payload.get("group"), dict):
             # One mode for a server's tools that write and delete, set at once: auto, ask or never, never always.
             row = payload["group"]
             runner = hub.runners.get(str(row.get("server") or ""))
             if runner is None or row.get("group") != "write" or row.get("mode") not in (mt.AUTO, mt.ASK, mt.NEVER):
-                return _error("generic")
+                raise ValueError("generic")
             # Its tools' own Never allow or Ask every time give way to it too: that lets them do more.
             held = await asyncio.to_thread(hub.grants.group_held, runner.name, runner.tools)
             if any(wider(mt.DECISION_OF.get(row["mode"], ""), d) for d in held) and not own_page(request):
-                return _error("local_only", 403)
+                return error_response("local_only", 403)
             await asyncio.to_thread(hub.grants.set_group, runner.name, row["mode"], runner.tools)
         elif isinstance(payload.get("value"), dict):
             row = payload["value"]
@@ -216,7 +197,7 @@ def mount(app, workspace, body) -> None:
             await asyncio.to_thread(mt.set_value, home, written[0], str(row.get("kind") or ""),
                                     str(row.get("name") or ""), str(row.get("value") or ""), keep)
         else:
-            return _error("generic")
+            raise ValueError("generic")
         if kept:
             await asyncio.to_thread(hub.bind, written, kept)
         hub.reconcile()
@@ -241,7 +222,7 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/mcp/log")
     async def mcp_log_clear(request: Request):
         if (await body(request)).get("clear") is not True:
-            return _error("generic")
+            raise ValueError("generic")
         await asyncio.to_thread(hub.grants.clear_log)
         return {"rows": []}
 
@@ -271,11 +252,11 @@ def mount(app, workspace, body) -> None:
         """A server's form, filled in and sent or not, from the app's own page; every other question is answered
         by the person's yes typed in the chat (/api/confirm)."""
         if not own_page(request):
-            return _error("local_only", 403)
+            return error_response("local_only", 403)
         payload = await body(request)
         ident, answer = payload.get("id"), payload.get("answer")
         if not isinstance(ident, str) or answer not in ("once", "no"):
-            return _error("generic")
+            raise ValueError("generic")
         # A server's form comes with what the person filled in; a value that does not fit keeps the card up.
         pressed = hub.press(ident, answer, payload.get("values"))
         return {"ok": pressed == "ok", **({"problem": pressed} if pressed not in ("ok", "gone") else {})}

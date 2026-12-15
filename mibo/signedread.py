@@ -9,10 +9,10 @@ import time
 import traceback
 from collections.abc import Callable
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from . import browsed
 from .panereading import page_of
+from .situation import site_of
 from .webview2 import CDP_S, call_devtools, make_view, seal
 
 # Reading out of sight: how long a page may take.
@@ -178,7 +178,7 @@ class _Hidden:
 
     def __init__(self, reader: Reader, url: str):
         self.reader = reader
-        self.site = browsed.site_of(urlsplit(url).hostname or "")
+        self.site = site_of(url)
         self.view = self.core = None
         self.made = threading.Event()
         self.loaded = threading.Event()
@@ -228,7 +228,7 @@ class _Hidden:
         request = args.Request
         address = str(request.Uri)
         if (str(request.Method).upper() != "GET" or not browsed.web(address)
-                or browsed.site_of(urlsplit(address).hostname or "") != self.site):
+                or site_of(address) != self.site):
             args.Response = sender.Environment.CreateWebResourceResponse(None, 403, "Blocked", "")
 
     def _starting(self, sender, args) -> None:
@@ -236,7 +236,7 @@ class _Hidden:
         if not browsed.web(address):
             args.Cancel = True
             return
-        if browsed.site_of(urlsplit(address).hostname or "") != self.site or browsed.secret(address):
+        if site_of(address) != self.site or browsed.secret(address):
             self.left = address
             args.Cancel = True
             self.loaded.set()
@@ -260,7 +260,7 @@ class _Hidden:
         """Go to `url` of this site and wait for it; the address where it ended (the other site's when the
         read was sent away)."""
         from .web.tabs import TabError
-        if browsed.site_of(urlsplit(url).hostname or "") != self.site:
+        if site_of(url) != self.site:
             raise TabError("another site than the one this read is for")
         self.loaded.clear()
         self.reader.ui(lambda: self.core.Navigate(url))

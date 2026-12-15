@@ -17,9 +17,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 
-from .review import ASK_MODEL, TIMEOUT_S, one_object
+from .answer import one_object
+from .review import ASK_MODEL, TIMEOUT_S
 
 SYSTEM = """You read one reply a person typed in a chat with their assistant app. Before doing one step for them, \
 the app asked them a question, and the reply came under it. Decide whether the reply is a yes: they want that step \
@@ -45,10 +45,10 @@ LONGEST_S = TRIES * TIMEOUT_S
 
 def parse(answer: str) -> bool | None:
     """The reading in the model's answer: its one JSON object, after any <think> reasoning and with a fence or words
-    around it left out (review.one_object), holding exactly "yes" as true or false; None for anything else. Two
+    around it left out (answer.one_object), holding exactly "yes" as true or false; None for anything else. Two
     objects, a "yes" given twice or one nested in another object is no reading: which one the model meant would be a
     guess, and only a reading is ever a yes."""
-    value = one_object(re.sub(r"<think>.*?</think>", "", str(answer or ""), flags=re.S))
+    value = one_object(answer)
     if value is not None and set(value) == {"yes"} and isinstance(value["yes"], bool):
         return value["yes"]
     return None

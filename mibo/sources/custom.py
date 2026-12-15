@@ -17,7 +17,7 @@ from xml.etree import ElementTree
 
 import httpx
 
-from ..ingestion import _PinnedAsyncHTTPTransport, _resolve_public_target
+from ..ingestion import PinnedAsyncHTTPTransport, resolve_public_target
 from ..pagefacts import public_address, site_name
 from ..players import youtube_id
 from .base import PER_SOURCE, Find, Source, feed_document, feed_finds, plain
@@ -54,11 +54,11 @@ async def _read(http: httpx.AsyncClient, url: str) -> httpx.Response:
     a public page nor a name that answers 127.0.0.1 on the second lookup (DNS
     rebinding) can send the request into this network. `http` lends its timeouts and headers."""
     for _ in range(HOPS):
-        target = await _resolve_public_target(url)
+        target = await resolve_public_target(url)
         if target is None:
             raise ValueError(f"not a public address: {url}")
         host, ip, _port = target
-        async with httpx.AsyncClient(transport=_PinnedAsyncHTTPTransport(host, ip),
+        async with httpx.AsyncClient(transport=PinnedAsyncHTTPTransport(host, ip),
                                      timeout=http.timeout, headers=http.headers) as pinned, \
                 pinned.stream("GET", url, follow_redirects=False) as answer:
             if answer.is_redirect:

@@ -12,7 +12,7 @@ thought of it, the topics the person picked and those they said they like or
 do not want in the chat (profile.py), whose priors are set by what they said.
 
 Every feed event keeps a snapshot of these as they were at that moment
-(see `Reader.snapshot`), so the model and the replay (taste_replay.py) learn
+(see `Reader.snapshot`), so the model learns
 from what the feed knew then, and survive the library dropping old things. The
 fit runs in a worker thread at most once a minute and writes
 `<runtime>/taste_model.json`; ranking only reads it.

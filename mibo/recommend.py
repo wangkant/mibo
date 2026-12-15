@@ -34,9 +34,10 @@ from collections import Counter
 from functools import cached_property
 
 from . import drafting, i18n, life, profile, subjects
+from .answer import first_object
 from .library import DISMISSED, Item, Library
 from .roam import fence_pages, knowing, manner
-from .textproc import _UNTRUSTED_INPUT_RULES, _fence_user_data, salvage_json_object, strip_json_fences
+from .textproc import UNTRUSTED_INPUT_RULES, fence_user_data, strip_json_fences
 
 logger = logging.getLogger("mibo.recommend")
 
@@ -179,7 +180,7 @@ def prompt(runtime, name: str, persona: str, lang: str, topics: list[str], rows:
     # How they asked to be treated goes after the format: their words are theirs, braces and all.
     system = (_SYSTEM.format(name=name, persona=persona[:1500], limit=limit(lang),
                              language=drafting.LANGUAGE_NAMES.get(lang, "English"))
-              + manner(runtime) + _UNTRUSTED_INPUT_RULES)
+              + manner(runtime) + UNTRUSTED_INPUT_RULES)
     # In another order each time: a model leans to the first of a list (Hou et al. 2024).
     mixed = random.Random(int(now)).sample(rows, len(rows))
     things = "\n\n".join(
@@ -191,7 +192,7 @@ def prompt(runtime, name: str, persona: str, lang: str, topics: list[str], rows:
     user = "\n\n".join([
         knowing(runtime, now),
         "Topics they ticked when they set you up (ticked once, not said):\n"
-        + (_fence_user_data(", ".join(topics)) if topics else "(none)"),
+        + (fence_user_data(", ".join(topics)) if topics else "(none)"),
         # Titles and summaries are the pages' own words.
         "What they did with the last things you brought, newest first:\n"
         + (fence_pages(brought) if brought else "(nothing brought yet)"),
@@ -231,7 +232,7 @@ def backed(source, chosen: str, found: dict) -> bool:
 def parse(answer: str, rows: list, lang: str, found: dict | None = None) -> tuple[dict, Item, str] | None:
     """The candidate the answer named, with its sentence; None when the answer is not that. The tie is
     kept when `found` (`grounds`) backs what it says it rests on and both fit the line's length."""
-    value = salvage_json_object(strip_json_fences(str(answer or "")))
+    value = first_object(strip_json_fences(str(answer or "")))
     if not isinstance(value, dict):
         return None
     chosen = next((row for row in rows if row[0]["id"] == str(value.get("id") or "")), None)
@@ -527,7 +528,7 @@ def say_prompt(runtime, name: str, persona: str, lang: str, rows: list[dict]) ->
     """The call that words a sentence for each of `rows` (`say_rows`)."""
     system = (_SAY.format(name=name, persona=persona[:1500], limit=limit(lang),
                           language=drafting.LANGUAGE_NAMES.get(lang, "English"))
-              + manner(runtime) + _UNTRUSTED_INPUT_RULES)
+              + manner(runtime) + UNTRUSTED_INPUT_RULES)
     things = "\n\n".join(
         f"id: {row['id']}\ntitle: {row['title']}\nsite: {row['site']}\nfact: {row['fact']}\nword: {row['word']}"
         + (f"\nsummary: {row['text']}" if row["text"] else "") for row in rows)
@@ -538,7 +539,7 @@ def checked(answer: str, rows: list[dict], lang: str, held: list) -> dict[str, s
     """The answer's sentences that say only what is true, by id. One is kept when it is for a thing asked
     about, carries that thing's word (spaces aside: "mechanical keyboard switch type" is said as one word), names nothing else
     on record of the person (`held`: Record.held) that the thing's own words do not have."""
-    value = salvage_json_object(strip_json_fences(str(answer or "")))
+    value = first_object(strip_json_fences(str(answer or "")))
     lines = value.get("lines") if isinstance(value, dict) else None
     asked = {row["id"]: row for row in rows}
     kept = {}
@@ -714,7 +715,7 @@ def matching(runtime, wish: str, avoid: list[dict], kind: str, length: str, now:
     from . import ranking, taste
     from .library import CHAT
     from .panels import feed
-    from .textproc import _focus_tokens
+    from .textproc import focus_tokens
     events, topics = feed.events(runtime), feed.load_topics(runtime)
     library = Library(runtime)
     veins = feed.Veins(runtime, topics)
@@ -747,7 +748,7 @@ def matching(runtime, wish: str, avoid: list[dict], kind: str, length: str, now:
                 + (bool(length) and taste._length(i, s) not in (length, "mid" if length == "short" else length)))
 
     found = []
-    terms = ranking.plain_terms(_focus_tokens(wish, "zh"))
+    terms = ranking.plain_terms(focus_tokens(wish, "zh"))
     if terms and rows:
         docs = [(s["title"].lower(), f"{i.description} {s['text']}".lower(), s["site"].lower()) for s, i in rows]
         lexicon = ranking.Lexicon(terms, docs)

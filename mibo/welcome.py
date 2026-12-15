@@ -84,7 +84,8 @@ LOOPBACK = ("localhost", "127.0.0.1", "::1")
 FORWARDED = ("x-forwarded-host", "forwarded", "x-forwarded-for")
 
 
-def _refuse(code: str = "forbidden", status: int = 403) -> JSONResponse:
+def error_response(code: str, status: int) -> JSONResponse:
+    """An error answer other than the 400 a raised ValueError(code) gets (bad_value)."""
     return JSONResponse({"error": code}, status_code=status)
 
 
@@ -94,17 +95,17 @@ def _judge(request: Request, token: str) -> JSONResponse | None:
     try:
         host = urlsplit("//" + request.headers.get("host", "")).hostname
     except ValueError:
-        return _refuse()
+        return error_response("forbidden", 403)
     if host not in LOOPBACK:
-        return _refuse()
+        return error_response("forbidden", 403)
     if request.url.path.startswith("/api/"):
         if not secrets.compare_digest(request.headers.get(TOKEN_HEADER, "").encode(), token.encode()):
-            return _refuse()
+            return error_response("forbidden", 403)
         origin = request.headers.get("origin")
         if origin and origin.rstrip("/") != str(request.base_url).rstrip("/"):
-            return _refuse()
+            return error_response("forbidden", 403)
         if any(request.headers.get(key) for key in FORWARDED):
-            return _refuse()
+            return error_response("forbidden", 403)
     return None
 
 
@@ -491,8 +492,8 @@ def main(argv: list[str] | None = None, prog: str = "mibo start") -> int:
 
 
 def _start(args: argparse.Namespace, home: Path, refuse: Callable[[str], int], log=None) -> int:
-    from .textproc import DESKTOP_ENV
-    # The desktop app keeps this computer's clock (textproc.default_tz_offset).
+    from .clock import DESKTOP_ENV
+    # The desktop app keeps this computer's clock (clock.default_tz_offset).
     os.environ[DESKTOP_ENV] = "1"
     info = home / "runtime" / "desktop" / "welcome.json"
     lang = i18n.lang()

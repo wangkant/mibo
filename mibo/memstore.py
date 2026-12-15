@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .storage import atomic_write_text
-from .textproc import _focus_tokens
+from .textproc import focus_tokens
 
 logger = logging.getLogger("agent")
 
@@ -53,7 +53,7 @@ def new_id(prefix: str, taken: Iterable[str] = ()) -> str:
 def token_hashes(text: str) -> list[str]:
     """What a tombstone keeps of a forgotten text: hashes of its focus tokens."""
     return sorted({hashlib.sha256(tok.encode("utf-8")).hexdigest()[:16]
-                   for tok in _focus_tokens(str(text or ""), "zh")})
+                   for tok in focus_tokens(str(text or ""), "zh")})
 
 
 def _read_strict(path: Path, shape: Callable[[object], bool]):

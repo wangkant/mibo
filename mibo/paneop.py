@@ -12,10 +12,10 @@ import re
 import time
 from collections.abc import Callable
 from ctypes import wintypes
-from urllib.parse import urlsplit
 
 from . import browsed
 from .panereading import last_input_tick
+from .situation import site_of
 from .webview2 import CDP_S, call_devtools
 
 # While the character operates, how often the person's own input in the pane is looked for, and how long a page may
@@ -132,8 +132,8 @@ class OperatedPane:
         """The pane open and in front with a page loaded: on `address` when it is given and the page open is
         on another site, or none is open. False when no page came up in time."""
         current = self.address()
-        if address and (not browsed.web(current) or browsed.site_of(urlsplit(address).hostname or "")
-                        != browsed.site_of(urlsplit(current).hostname or "")):
+        if address and (not browsed.web(current) or site_of(address)
+                        != site_of(current)):
             self.open(address)
         elif not browsed.web(current):
             return False

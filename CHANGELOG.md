@@ -16,6 +16,12 @@ It is kept in English; the README describes the app in all ten interface languag
 - A reply, its retry and every other model call made for it ask for no more output than the model's own output limit, as the bundled model catalog states it, so a model with a small output limit no longer refuses a request for asking too much; the room this frees goes to the conversation.
 - What each model needs in a request (whether its thinking can be turned off, how a forced tool call is sent, its words for effort levels, passing back its reasoning, and thought signatures) is kept per model with the provider documentation it comes from. A model name with a trailing date or written in capitals now gets the same handling as its model.
 - Gemini models from version 5 on are no longer taken to always think or to need thought signatures, since Google's page states this for Gemini 3 and 4 only; a newer generation is handled as such once its own entry is added.
+- Two addresses are the same site only when the public suffix list says so. Pages of different owners under a shared domain (alice.github.io and bob.github.io) are now separate sites: a signed-in read of one cannot open the other, signing out of one keeps the other's cookies, and each has its own read pace and daily count. Names under a second level the list does not hold as a suffix (alice.co.ch and bob.co.ch), which an earlier guess kept apart, are one site, as they are to a browser. A platform's other domains (youtu.be, b23.tv) count as that platform, so signing out of youtube.com also clears youtu.be.
+
+### Fixed
+
+- The page shown after signing in to a connector is now styled; it linked stylesheets the app does not serve.
+- The check of whether a model takes pictures reads the model's answer again: a slip in its pattern had left the result undecided for a model that named the colour correctly.
 
 ## [0.5.0] - 2026-12-14
 

@@ -198,7 +198,7 @@ async def turn(agent, case: dict, window: int) -> tuple[str, list, list]:
     history = [{**line, "t": now - 600 + n, "seq": n + 1} for n, line in enumerate(given.get("history", []))]
     history.append({"role": "user", "content": said, "name": "you", "t": now, "seq": len(history) + 1})
     system = agent._dm_system()
-    plan, ratio = agent._turn_plan(system, tools=True)
+    plan, ratio = agent._history_plan((system, agent._offered_tools()))
     prompt = agent._build_dm_prompt(history, room=plan.turn / ratio, window=plan.window,
                                     pkey=dm.chat_key(conversation)[1], cut=agent._setup().cut)
     library.drop(lambda item: item.id in held)

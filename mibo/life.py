@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 from . import memstore, person, players
 from .library import DISMISSED, KEPT, KINDS, Item, Library
+from .textproc import clip
 
 # Replaced in tests: every "now" here comes from this.
 clock = time.time
@@ -27,7 +28,6 @@ TELL_DAYS = 7
 # What the page's frame-src lists: the official players (players.py), on their paths where it can.
 PLAYER_HOSTS = players.frame_sources()
 _PICTURE = re.compile(r"/api/library/picture/[0-9a-f]{16}")
-_TEXT_MAX = 300
 
 
 # ------------------------------------------------------------------ sources --
@@ -98,11 +98,6 @@ def home(src: Sources, *, answering: bool = False, now: float | None = None) -> 
 
 # --------------------------------------------------------------------- days --
 
-def _clip(text, limit: int = _TEXT_MAX) -> str:
-    value = " ".join(str(text or "").split())
-    return value if len(value) <= limit else value[:limit - 1] + "…"
-
-
 def mark(library: Library, ident: str, action: str, kept: bool = True) -> Item | None:
     """The owner's choice about one thing it saw: keep (or un-keep), or not for me."""
     item = library.get(ident)
@@ -145,13 +140,13 @@ def clean_card(card) -> dict | None:
     length = card.get("length")
     picture = str(card.get("picture") or "")
     return {"kind": card.get("kind") if card.get("kind") in KINDS else "page",
-            "title": _clip(card.get("title"), 300), "site": _clip(card.get("site"), 80),
-            "author": _clip(card.get("author"), 120),
+            "title": clip(card.get("title"), 300), "site": clip(card.get("site"), 80),
+            "author": clip(card.get("author"), 120),
             "length": int(length) if isinstance(length, (int, float)) and not isinstance(length, bool)
             and 0 <= length < 10 ** 7 else None,
             "picture": picture if _PICTURE.fullmatch(picture) else "",
             "embed": _https_player(str(card.get("embed") or "")[:2000]), "url": url,
-            "excerpt": _clip(card.get("excerpt"), 400), "readable": card.get("readable") is True}
+            "excerpt": clip(card.get("excerpt"), 400), "readable": card.get("readable") is True}
 
 
 def said(item: Item) -> dict:
@@ -161,5 +156,5 @@ def said(item: Item) -> dict:
     if card:
         card.update(id=item.id, source=item.source, liked=item.state == KEPT,
                     at=datetime.fromtimestamp(item.seen_at).astimezone().isoformat(timespec="seconds"))
-    text = " ".join(item.why.split()) or _clip(item.title, 80) or item.url
+    text = " ".join(item.why.split()) or clip(item.title, 80) or item.url
     return {"role": "assistant", "text": text, **({"card": card} if card else {})}

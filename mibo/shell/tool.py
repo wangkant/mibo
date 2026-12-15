@@ -24,7 +24,7 @@ from .. import crossing, guards, i18n, review
 from ..browsed import NO_ANSWER, READ_NO_ANSWER, SENT_NO_ANSWER
 from ..cardwait import WAIT_S
 from ..skills import tool as skill_tool
-from ..textproc import _WEB_DESC_CLOSE, _WEB_DESC_OPEN, _clean_prompt_source, neutralize_markup_tags
+from ..textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source, neutralize_markup_tags
 
 logger = logging.getLogger("mibo.shell")
 
@@ -183,9 +183,9 @@ _OUTPUT_MARKS = re.compile("|".join(re.escape(mark) for mark in (_OUTPUT_OPEN, _
 def _fence(text: str) -> str:
     """A program's output or a file's text as data its words cannot close or turn into instructions. Only tags and
     the fence's own marks are escaped: what the model writes or matches from `a < b` must be the file's own text."""
-    cleaned = neutralize_markup_tags(_clean_prompt_source(text), in_code=True)
+    cleaned = neutralize_markup_tags(clean_prompt_source(text), in_code=True)
     cleaned = _OUTPUT_MARKS.sub(lambda m: "&#91;" + m.group()[1:-1] + "&#93;", cleaned)
-    return f"{_WEB_DESC_OPEN}{_OUTPUT_OPEN}\n{cleaned}\n{_OUTPUT_CLOSE}{_WEB_DESC_CLOSE}"
+    return f"{WEB_DESC_OPEN}{_OUTPUT_OPEN}\n{cleaned}\n{_OUTPUT_CLOSE}{WEB_DESC_CLOSE}"
 
 
 # ---------------------------------------------------------------- the plan

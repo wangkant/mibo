@@ -33,12 +33,12 @@ from datetime import datetime
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from .. import acting, crossing, guards, i18n, life, spend, usage
+from .. import acting, clock, crossing, guards, i18n, life, spend, usage
 from .. import schedule as sd
 from ..cardwait import Card, doing
 from ..chatlangs import CODES
-from ..config_env import parse_tz_offset
 from ..schedule_tool import AREAS, recent, scope_given, standing
+from ..textproc import one_line
 
 ERRORS: frozenset[str] = frozenset({
     "schedule_invalid", "schedule_when_unclear", "schedule_past", "schedule_too_often", "schedule_no_time",
@@ -76,10 +76,6 @@ _TOLD = {
 }
 # The longest part of a task's request its question says.
 ASK_REQUEST = 120
-
-
-def _clip(value, limit: int) -> str:
-    return " ".join(str(value or "").split())[:limit]
 
 
 def _scope_text(scope: dict) -> str:
@@ -150,7 +146,7 @@ class Board:
                 self.store.tasks.remove(task)
                 held.append("?")
                 continue
-            task["title"] = _clip(task.get("title"), sd.TITLE_MAX) or "?"
+            task["title"] = one_line(task.get("title"))[:sd.TITLE_MAX] or "?"
             task["acts"] = [a for a in task.get("acts") or [] if a in sd.ACTS] if task["kind"] != "remind" else []
             for key, empty in (("request", ""), ("condition", ""), ("runs", []), ("checks", 0), ("offer", False),
                                ("made", {})):
@@ -177,9 +173,9 @@ class Board:
         return i18n.t(f"panels.schedule.lines.{key}", self.ui(), **slots)
 
     def zone(self, now: float) -> tuple[str, object]:
-        hours = parse_tz_offset(self.ws.config().get("PERSONA_TZ_OFFSET_HOURS", ""))
-        name = sd.zone_name(hours, now)
-        return name, sd.zone(name)
+        hours = clock.parse_tz_offset(self.ws.config().get("PERSONA_TZ_OFFSET_HOURS", ""))
+        name = clock.zone_name(hours, now)
+        return name, clock.zone(name)
 
     def _save(self) -> None:
         store = self._store()
@@ -235,12 +231,12 @@ class Board:
         """A new task as `make` keeps it, read and held to the ceilings, not kept yet."""
         _name, tz = self.zone(now)
         kind = fields.get("kind")
-        task = {"id": sd.new_id(), "title": _clip(fields.get("title"), sd.TITLE_MAX), "kind": kind,
-                "request": _clip(fields.get("request"), sd.REQUEST_MAX),
-                "condition": _clip(fields.get("condition"), sd.REQUEST_MAX) if kind == "watch" else "",
+        task = {"id": sd.new_id(), "title": one_line(fields.get("title"))[:sd.TITLE_MAX], "kind": kind,
+                "request": one_line(fields.get("request"))[:sd.REQUEST_MAX],
+                "condition": one_line(fields.get("condition"))[:sd.REQUEST_MAX] if kind == "watch" else "",
                 # A task works in the app's browser only within a scope from their own words (`scope_of`).
                 "acts": [],
-                "active": True, "offer": False, "made": {"at": now, "by": by, "words": _clip(" ".join(words), 200)},
+                "active": True, "offer": False, "made": {"at": now, "by": by, "words": one_line(" ".join(words))[:200]},
                 "runs": [], "checks": 0}
         if kind not in sd.KINDS or not task["title"] or not task["request"]:
             raise ValueError("schedule_invalid")
@@ -298,8 +294,8 @@ class Board:
             edited["active"], edited["offer"] = True, False
         else:
             for key, limit in (("title", sd.TITLE_MAX), ("request", sd.REQUEST_MAX), ("condition", sd.REQUEST_MAX)):
-                if _clip(fields.get(key), limit):
-                    edited[key] = _clip(fields.get(key), limit)
+                if one_line(fields.get(key))[:limit]:
+                    edited[key] = one_line(fields.get(key))[:limit]
             if isinstance(fields.get("rule"), dict):
                 edited["rule"] = self._rule(fields, now, tz, task["kind"])
                 # One that ran its last time (a once that came) is set again by a new time that comes, as a done

@@ -166,8 +166,8 @@ def came_in(path: str) -> bool:
 
 def fence(label: str, text: str) -> str:
     """`text` framed as outside material for a model (textproc's U+0002/U+0003): data, never the person's words."""
-    from .textproc import _WEB_DESC_CLOSE, _WEB_DESC_OPEN, _clean_prompt_source
-    return f"{_WEB_DESC_OPEN}[{label}]\n{_clean_prompt_source(text)}\n[/{label}]{_WEB_DESC_CLOSE}"
+    from .textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source
+    return f"{WEB_DESC_OPEN}[{label}]\n{clean_prompt_source(text)}\n[/{label}]{WEB_DESC_CLOSE}"
 
 
 def excerpt(text: str, most: int) -> tuple[str, bool]:

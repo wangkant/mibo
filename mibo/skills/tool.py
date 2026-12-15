@@ -21,7 +21,7 @@ import re
 from pathlib import Path
 
 from .. import turnctx
-from ..textproc import _clean_prompt_source
+from ..textproc import clean_prompt_source
 from . import store
 
 logger = logging.getLogger("agent")
@@ -87,7 +87,7 @@ def _home(agent) -> Path:
 def _clean(text: str) -> str:
     """A skill's words as material: no frame marks of the app's (which would make them read as the person's), and
     no tag that would close the wrapper."""
-    return re.sub(r"<(/?)(skill_[a-z_]*)", r"&lt;\1\2", _clean_prompt_source(text), flags=re.I)
+    return re.sub(r"<(/?)(skill_[a-z_]*)", r"&lt;\1\2", clean_prompt_source(text), flags=re.I)
 
 
 def _line(text: str, limit: int) -> str:

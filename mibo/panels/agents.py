@@ -10,25 +10,16 @@ from __future__ import annotations
 import time
 
 from fastapi import Request
-from fastapi.responses import JSONResponse
 
 from .. import kepthelpers
-from .runtime import WINDOW_HEADER
+from ..ownpage import own_page
+from ..welcome import error_response
 
 ERRORS: frozenset[str] = frozenset({"agent_name_required", "agent_name_long", "agent_name_taken",
                                     "agent_task_required", "agent_task_long", "agent_too_many", "agent_gone"})
 
 
 def mount(app, workspace, body) -> None:
-    def own_page(request: Request) -> bool:
-        """A press only the app's own page on this computer gives: the window's own page, or a browser tab where
-        there is no window."""
-        window = getattr(app.state, "window", None)
-        return window is None or window.is_own_page(request.headers.get(WINDOW_HEADER, ""))
-
-    def refused() -> JSONResponse:
-        return JSONResponse({"error": "local_only"}, status_code=403)
-
     def view() -> dict:
         """The agents, and the lengths the form's fields take."""
         return {"agents": workspace.list_agents(),
@@ -46,7 +37,7 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/agents")
     async def make(request: Request):
         if not own_page(request):
-            return refused()
+            return error_response("local_only", 403)
         payload = await body(request)
         made = kepthelpers.make(workspace.helpers_folder(), str(payload.get("name") or ""),
                                 str(payload.get("task") or ""), payload.get("readsOnly") is True, time.time())
@@ -55,7 +46,7 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/agents/edit")
     async def edit(request: Request):
         if not own_page(request):
-            return refused()
+            return error_response("local_only", 403)
         payload = await body(request)
         # What the form sent changes; what it left out stays.
         given = {key: value for key, value in payload.items() if key in ("name", "task") and isinstance(value, str)}
@@ -67,7 +58,7 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/agents/delete")
     async def delete(request: Request):
         if not own_page(request):
-            return refused()
+            return error_response("local_only", 403)
         ident = str((await body(request)).get("id") or "")
         gone(ident)
         # Its chat first, as a chat is deleted (workspace.delete_chat): an agent left without one gets a new one.
@@ -81,7 +72,7 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/agents/stop")
     async def stop(request: Request):
         if not own_page(request):
-            return refused()
+            return error_response("local_only", 403)
         payload = await body(request)
         return {"stopped": await workspace.stop_assignment(str(payload.get("id") or ""),
                                                            str(payload.get("runId") or ""))}

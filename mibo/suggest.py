@@ -14,9 +14,10 @@ import logging
 from pathlib import Path
 
 from . import guards, older, secretwords
+from .answer import first_object
 from .llm import purpose
 from .storage import atomic_write_text
-from .textproc import salvage_json_object, strip_json_fences
+from .textproc import strip_json_fences
 
 logger = logging.getLogger("agent")
 
@@ -87,7 +88,7 @@ async def guess(agent, said: list[dict]) -> str:
     except Exception as error:
         logger.info("[Agent] no suggestion: %s", type(error).__name__)
         return ""
-    answer = salvage_json_object(strip_json_fences(raw)) or {}
+    answer = first_object(strip_json_fences(raw)) or {}
     text = " ".join(str(answer.get("message") or "").split())
     # The full set hides a guess that would agree to or ask for an act; in the lean set the person still sends it
     # themselves, and every act it leads to meets its own gate.

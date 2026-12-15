@@ -356,7 +356,7 @@ def errand(url: str) -> bool:
     parts = urlsplit(url)
     query = [key for key, _ in parse_qsl(parts.query) if not key.lower().startswith(TRACKING)]
     return ((parts.path.strip("/").lower() in ("", "index.html", "index.htm", "index.php") and not query)
-            or browsed.secret(url) or browsed.site_of(parts.hostname or "").split(".")[0] in ERRAND_SITES)
+            or browsed.secret(url) or situation.site_of(url).split(".")[0] in ERRAND_SITES)
 
 
 def presentable(shaped: dict, video: bool = False) -> bool:

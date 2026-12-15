@@ -127,8 +127,8 @@ def run_of() -> dict | None:
 
 def _own(said: str) -> str:
     # Only their own words: attached files, pages and quotes are cut out.
-    from .textproc import _strip_web_desc
-    return _strip_web_desc(str(said or ""))
+    from .textproc import strip_web_desc
+    return strip_web_desc(str(said or ""))
 
 
 def recent(messages: list[dict], now: float, used: dict | None = None) -> list[str]:

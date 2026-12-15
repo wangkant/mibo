@@ -14,7 +14,7 @@ from .. import foryou, profile, quiet, situation
 from ..library import Item, Library
 from ..roam import LOW_QUALITY, ROW_FORM, WHY_RULE, Choice, knowing, manner, page_rows, parse_choice
 from ..storage import atomic_write_text
-from ..textproc import _UNTRUSTED_INPUT_RULES
+from ..textproc import UNTRUSTED_INPUT_RULES
 
 logger = logging.getLogger("mibo.roam")
 
@@ -85,7 +85,7 @@ def judge_prompt(runtime: Path, home: Path, values: dict, picked: list[Item], no
         f"one sentence in {NAMES.get(lang, lang)}, in your own voice, on what you make of it. " + LOW_QUALITY + " "
         + WHY_RULE
         + ' Answer with JSON only, one row per thing: {"items": [' + ROW_FORM + "]}.\n\n" + manner(runtime)
-        + _UNTRUSTED_INPUT_RULES)
+        + UNTRUSTED_INPUT_RULES)
     return system, knowing(runtime, now) + "\n\nThe things:\n" + page_rows(picked, JUDGE_EXCERPT)
 
 

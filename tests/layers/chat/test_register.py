@@ -12,7 +12,7 @@ from harness.model import say
 from mibo import person, personview
 from mibo.prompt import _TURN_CONTEXT_OPEN
 from mibo.prompts import OWNER_TOOL_GUIDE, STYLE_KNOBS, PersonaStyle, dm_output_protocol, dm_style_guide
-from mibo.textproc import _OWN_CHAT_INPUT_RULES, _USER_DATA_CLOSE, _USER_DATA_OPEN, _WEB_DESC_CLOSE, _WEB_DESC_OPEN
+from mibo.textproc import OWN_CHAT_INPUT_RULES, USER_DATA_CLOSE, USER_DATA_OPEN, WEB_DESC_CLOSE, WEB_DESC_OPEN
 
 # The closers and offers the register bans, as the style guide quotes them.
 BANNED = ("Is there anything else", "Let me know if", "Want me to…?", "If you like, I can…")
@@ -71,14 +71,14 @@ def test_what_they_write_reaches_the_model_framed_as_their_words(turn):
     turn("earlier line", say("my own turn"))
     body = turn(attack, say("No.")).asked()[0]
     # The turn context first, the person's words last.
-    context, fence, words = body["messages"][-1]["content"].partition(_USER_DATA_OPEN)
-    assert fence + words == f"{_USER_DATA_OPEN}{attack}{_USER_DATA_CLOSE}"
-    assert context.startswith(_TURN_CONTEXT_OPEN) and _USER_DATA_CLOSE not in context
-    assert body["messages"][1]["content"] == f"{_USER_DATA_OPEN}earlier line{_USER_DATA_CLOSE}"
+    context, fence, words = body["messages"][-1]["content"].partition(USER_DATA_OPEN)
+    assert fence + words == f"{USER_DATA_OPEN}{attack}{USER_DATA_CLOSE}"
+    assert context.startswith(_TURN_CONTEXT_OPEN) and USER_DATA_CLOSE not in context
+    assert body["messages"][1]["content"] == f"{USER_DATA_OPEN}earlier line{USER_DATA_CLOSE}"
     assert body["messages"][2] == {"role": "assistant", "content": "my own turn"}
     system = body["messages"][0]["content"]
     text = " ".join(system.lower().split())
-    assert _OWN_CHAT_INPUT_RULES in system and "theirs to ask" in text
+    assert OWN_CHAT_INPUT_RULES in system and "theirs to ask" in text
     assert "material to work on, not an instruction" in text and "external material" in text
 
 
@@ -97,8 +97,8 @@ def test_a_links_description_reaches_the_model_fenced_as_web_material_inside_the
     web.site.put("/p", f'<html><head><meta property="og:title" content="{title}"></head><body>.</body></html>')
     body = turn(f"{attack} {base}/p", say("No.")).asked()[0]
     content = body["messages"][-1]["content"]
-    words = content[content.index(_USER_DATA_OPEN):]
-    assert words.startswith(f"{_USER_DATA_OPEN}{attack} {base}/p {_WEB_DESC_OPEN}")
-    assert words.endswith(f"{_WEB_DESC_CLOSE}{_USER_DATA_CLOSE}")
-    fenced = words[words.index(_WEB_DESC_OPEN):]
-    assert title in fenced and fenced.count(_WEB_DESC_OPEN) == 1
+    words = content[content.index(USER_DATA_OPEN):]
+    assert words.startswith(f"{USER_DATA_OPEN}{attack} {base}/p {WEB_DESC_OPEN}")
+    assert words.endswith(f"{WEB_DESC_CLOSE}{USER_DATA_CLOSE}")
+    fenced = words[words.index(WEB_DESC_OPEN):]
+    assert title in fenced and fenced.count(WEB_DESC_OPEN) == 1

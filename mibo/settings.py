@@ -16,7 +16,6 @@ warning.
 """
 from __future__ import annotations
 
-import logging
 import re
 from dataclasses import dataclass, field, fields
 
@@ -31,10 +30,6 @@ from .config_env import (
     vision_endpoint_from_env,
 )
 
-logger = logging.getLogger("agent")
-
-_warned_langs: set[str] = set()
-
 
 def _env(read):
     """A field whose default is ``read(None)`` (os.environ); ``from_env(env=...)``
@@ -46,27 +41,6 @@ def walk_time(value: str) -> str:
     """`value` as "HH:MM" when it is a time of day, else ""."""
     match = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", value or "")
     return f"{int(match[1]):02d}:{match[2]}" if match else ""
-
-
-def normalize_lang(value: object) -> str:
-    """AGENT_LANG as one of the language codes: "zh" for zh-CN and cn, "zh-TW"
-    for zh_hk, "en" for en-US and blank. Anything else is kept (lowercased) with
-    a warning, since it names data files and ledgers that may already exist."""
-    raw = str(value or "").strip().lower().replace("_", "-")
-    if not raw:
-        return "en"
-    lang = langs.normalize(raw)
-    if lang:
-        return lang
-    if raw not in _warned_langs:
-        _warned_langs.add(raw)
-        logger.warning("AGENT_LANG=%r is not one of %s", value, ", ".join(langs.CODES))
-    return raw
-
-
-def content_lang(value: object) -> str:
-    """The language of the prompts, bundled data and ledgers AGENT_LANG reads."""
-    return langs.content(normalize_lang(value))
 
 
 @dataclass
@@ -186,7 +160,7 @@ class AgentSettings:
         self.embedding_api_key = self.embedding_api_key.strip()
         if not self.agent_lang:
             self.agent_lang = self.lang or env_str("AGENT_LANG", "")
-        self.agent_lang = normalize_lang(self.agent_lang)
+        self.agent_lang = langs.agent_lang(self.agent_lang)
         # Empty-model fallbacks, in dependency order: a blank model name 400s.
         self.llm_fallback_model = self.llm_fallback_model or self.model
         self.llm_judge_model = (
@@ -236,7 +210,7 @@ class AgentSettings:
             "embedding_model": _str("EMBEDDING_MODEL"),
             "embedding_base_url": _str("EMBEDDING_BASE_URL"),
             "embedding_api_key": _str("EMBEDDING_API_KEY"),
-            "lang": normalize_lang(_str("AGENT_LANG", "en", strip=True)),
+            "lang": langs.agent_lang(_str("AGENT_LANG", "en", strip=True)),
         }
         # The operational knobs' field defaults read os.environ; apply ``env`` to them too.
         if env is not None:

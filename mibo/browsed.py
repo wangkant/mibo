@@ -30,6 +30,7 @@ from urllib.parse import urlsplit
 
 from . import db, guards
 from .library import BROWSED, Item, Library, item_id
+from .situation import site_of
 from .storage import atomic_write_text
 
 WALLS_FILE = "browser-walls.json"
@@ -86,15 +87,6 @@ def secret(address: str) -> bool:
     if host.split(".")[0] in _SECRET_LABELS:
         return True
     return bool(_SECRET_PATH.search(parts.path or "/"))
-
-
-def site_of(host: str) -> str:
-    """The site a host belongs to, near enough: its last two labels, three under a two-letter country's
-    second level (bbc.co.uk, sina.com.cn)."""
-    labels = [label for label in (host or "").lower().strip(".").split(".") if label]
-    if len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in ("co", "com", "net", "org", "gov", "edu", "ac"):
-        return ".".join(labels[-3:])
-    return ".".join(labels[-2:])
 
 
 def shared(desktop: Path) -> bool:
@@ -260,7 +252,7 @@ class Pace:
 
     @contextlib.contextmanager
     def slot(self, url: str):
-        site = site_of(urlsplit(url).hostname or "")
+        site = site_of(url)
         with self.lock:
             one = self.sites.setdefault(site, threading.Lock())
         with one, self.room:
@@ -277,8 +269,9 @@ class Pace:
 
     def refuse(self, url: str) -> str:
         """Why `url` may not be read now ("" when it may)."""
-        site = site_of(urlsplit(url).hostname or "")
-        if not web(url) or not site:
+        site = site_of(url)
+        # "https:example.com" has a web scheme and no host: its site would be the scheme's name.
+        if not web(url) or not urlsplit(url).hostname or not site:
             return "not_web"
         if secret(url):
             return "sign_in_page"
@@ -292,12 +285,12 @@ class Pace:
         return ""
 
     def wait(self, url: str) -> None:
-        gap = self.last.get(site_of(urlsplit(url).hostname or ""), 0.0) + READ_GAP_S - self.clock()
+        gap = self.last.get(site_of(url), 0.0) + READ_GAP_S - self.clock()
         if gap > 0:
             time.sleep(gap)
 
     def done(self, url: str, wall: str = "") -> None:
-        site = site_of(urlsplit(url).hostname or "")
+        site = site_of(url)
         day = (time.strftime("%Y-%m-%d"), site)
         with self.lock:
             self.last[site] = self.clock()

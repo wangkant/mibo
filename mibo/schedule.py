@@ -18,11 +18,9 @@ import json
 import math
 import re
 import uuid
-from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import datetime, timedelta, tzinfo
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-import tzlocal
 from dateutil import rrule as du
 
 from . import i18n, life
@@ -52,33 +50,6 @@ RUNS_KEPT = 20
 TITLE_MAX = 40
 REQUEST_MAX = 600
 REPEATS = ("once", "daily", "weekdays", "weekly", "monthly", "every", "rrule")
-
-
-# ---- zones ---------------------------------------------------------------------
-
-def zone_name(offset_hours: float | None, now: float) -> str:
-    """The person's zone: this computer's named zone, daylight saving kept; a fixed offset when
-    PERSONA_TZ_OFFSET_HOURS names another one than this computer's now."""
-    name = tzlocal.get_localzone_name() or "UTC"
-    if offset_hours is None:
-        return name
-    # Either of this zone's offsets in the year (-8 for Los Angeles is its winter one): the named zone, so
-    # its summer time still counts.
-    year = datetime.fromtimestamp(now, timezone.utc).year
-    offsets = {datetime(year, month, 15, 12, tzinfo=ZoneInfo(name)).utcoffset().total_seconds() / 3600
-               for month in (1, 7)}
-    if any(abs(here - offset_hours) < 0.01 for here in offsets):
-        return name
-    minutes = round(offset_hours * 60)
-    return f"UTC{'+' if minutes >= 0 else '-'}{abs(minutes) // 60:02d}:{abs(minutes) % 60:02d}"
-
-
-def zone(name: str) -> tzinfo:
-    fixed = re.fullmatch(r"UTC([+-])(\d\d):(\d\d)", name or "")
-    if fixed:
-        sign = 1 if fixed.group(1) == "+" else -1
-        return timezone(sign * timedelta(hours=int(fixed.group(2)), minutes=int(fixed.group(3))))
-    return ZoneInfo(name or "UTC")
 
 
 def _epoch(wall: datetime, tz: tzinfo) -> float:

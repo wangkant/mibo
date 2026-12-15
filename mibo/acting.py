@@ -120,7 +120,7 @@ def kept(workspace) -> list[str]:
     outgoing text that carries any of it past their words asks (reviewfloor.kept_in), with what the newest lines they typed
     make common (reviewfloor.Kept). From the character's own store while it runs, else from the file."""
     from . import channels, db, person, personview, reviewfloor
-    from .textproc import _strip_web_desc
+    from .textproc import strip_web_desc
     agent = workspace.character.agent
     runtime = workspace._runtime()
     store = agent.person_store if agent is not None else person.Person(runtime / person.FILE)
@@ -133,7 +133,7 @@ def kept(workspace) -> list[str]:
     # Only what they typed: the fenced rest of their line (cards of the character's quoted in, links, files,
     # pictures read) is outside material too.
     return reviewfloor.Kept([workspace.config().get("ADMIN_NAME", ""), *personview.private(store)],
-                       (_strip_web_desc(text) for (text,) in chat))
+                       (strip_web_desc(text) for (text,) in chat))
 
 
 def guardrails(workspace) -> dict:

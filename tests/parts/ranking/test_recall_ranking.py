@@ -5,7 +5,7 @@ used."""
 from __future__ import annotations
 
 from mibo import embeddings, personview, ranking
-from mibo.textproc import _focus_tokens
+from mibo.textproc import focus_tokens
 
 DAY = 86400.0
 
@@ -25,7 +25,7 @@ def test_the_lexical_signal_is_bm25_over_the_pool() -> None:
     assert ranking.Lexicon(set(), docs).score(docs[0], (1.0, 0.3)) == 0.0
 
     zh_docs = [("服务器又挂了",), ("今天吃什么",)]
-    zh = ranking.Lexicon(_focus_tokens("服务器挂了怎么办", "zh"), zh_docs)
+    zh = ranking.Lexicon(focus_tokens("服务器挂了怎么办", "zh"), zh_docs)
     assert zh.score(zh_docs[0], (1.0,)) > 0 == zh.score(zh_docs[1], (1.0,))
 
 

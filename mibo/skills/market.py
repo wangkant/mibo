@@ -30,6 +30,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from .. import context, reach
+from ..answer import first_object
 from ..storage import atomic_write_text
 from . import store
 
@@ -270,8 +271,8 @@ def _parts(files: dict[str, bytes]) -> list[str]:
 
 def _verdict(answer: str) -> tuple[str, ...] | None:
     """The note codes a usable answer names (none when both fields are false), or None when it is not one."""
-    from ..textproc import salvage_json_object, strip_json_fences
-    data = salvage_json_object(strip_json_fences(answer or ""))
+    from ..textproc import strip_json_fences
+    data = first_object(strip_json_fences(answer or ""))
     if not isinstance(data, dict) or not all(isinstance(data.get(field), bool) for field in FOUND):
         return None
     found = tuple(code for field, code in FOUND.items() if data[field])

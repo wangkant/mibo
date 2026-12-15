@@ -14,7 +14,7 @@ from datetime import time as day_time
 from pathlib import Path
 
 from . import channels, db, personview, ranking, secretwords
-from .textproc import _focus_tokens
+from .textproc import focus_tokens
 
 NAME = "search_past_chats"
 TOOL = {"type": "function", "function": {
@@ -90,7 +90,7 @@ def search(at: dict, query: str, since: str = "", until: str = "", hits: int = H
     store only."""
     log, tz, lang, store = at["log"], at["tz"], at["lang"], at["store"]
     now = time.time()
-    words = " ".join(ranking.plain_terms(_focus_tokens(query, lang)))
+    words = " ".join(ranking.plain_terms(focus_tokens(query, lang)))
     span = _span(since, until, tz)
     if store is not None and not words and span is None:
         # Everything is no lookup of particular items: none is listed under the reply ([own choice]).

@@ -36,15 +36,16 @@ from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
 from fastapi import Request
-from fastapi.responses import JSONResponse
 
 from .. import guards as guardrails
 from .. import i18n
 from ..cardwait import UNREAD, Card
 from ..crossing import downloaded
 from ..langs import normalize
+from ..ownpage import own_page
 from ..shell.pstables import EXE_INSTALL, EXE_NET, EXE_NEVER, INTERPRETERS, OPEN_RISKY
 from ..shell.tool import NAME as SHELL_TOOL
+from ..welcome import error_response
 from . import grants as g
 from .kind import NEVER, Kinds, never_key
 from .operate import UNANSWERED
@@ -59,10 +60,6 @@ PARTS = 3
 # Discord or Slack): their file names read as an installer's, so the entry is judged by its own name, and the window
 # that comes up by its program's (Hands._grant).
 LAUNCHERS = frozenset({"0install-win.exe", "0install.exe", "update.exe"})
-
-
-def _error(code: str, status: int = 400) -> JSONResponse:
-    return JSONResponse({"error": code}, status_code=status)
 
 
 def _has(key: str) -> bool:
@@ -635,8 +632,6 @@ class Desk:
 
 
 def mount(app, workspace, body) -> None:
-    from ..panels.runtime import WINDOW_HEADER
-
     def desk() -> Desk:
         if getattr(app.state, "desk", None) is None:
             app.state.desk = Desk(app, workspace)
@@ -645,12 +640,6 @@ def mount(app, workspace, body) -> None:
     # The window in front, as quiet.py's watch follows it: what "the window in front of them" means.
     from .. import quiet
     quiet.on_front(lambda: desk().fronted())
-
-    def own_page(request: Request) -> bool:
-        """The app window's own page on this computer: the only place a permission is given (a yes typed in its
-        chat, the switch turned on, a grant raised), never the service or another tab."""
-        window = getattr(app.state, "window", None)
-        return window is None or window.is_own_page(request.headers.get(WINDOW_HEADER, ""))
 
     @app.get("/api/programs")
     async def desk_view():
@@ -668,12 +657,12 @@ def mount(app, workspace, body) -> None:
         if (payload.get("pictures") is True or "unblock" in payload
                 or (payload.get("tier") or {}).get("tier") in ("full", "click")
                 or state.grants.narrowed(str(payload.get("revoke") or ""))) and not own_page(request):
-            return _error("local_only", 403)
+            return error_response("local_only", 403)
         if isinstance(payload.get("tier"), dict):
             # A tier above the program's category is refused from any page: tiers are lowered, never raised past it.
             if payload["tier"].get("tier") not in g.TIERS or not await asyncio.to_thread(
                     state.grants.set_tier, str(payload["tier"].get("key") or ""), payload["tier"]["tier"]):
-                return _error("generic")
+                raise ValueError("generic")
             return await asyncio.to_thread(state.view)
         if isinstance(payload.get("block"), str) or isinstance(payload.get("unblock"), str):
             word = payload.get("block") if isinstance(payload.get("block"), str) else payload["unblock"]
@@ -686,7 +675,7 @@ def mount(app, workspace, body) -> None:
         elif isinstance(payload.get("revoke"), str):
             await asyncio.to_thread(state.grants.revoke, payload["revoke"])
         else:
-            return _error("generic")
+            raise ValueError("generic")
         return await asyncio.to_thread(state.view)
 
     @app.get("/api/programs/log")
@@ -697,7 +686,7 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/programs/log")
     async def desk_log_clear(request: Request):
         if (await body(request)).get("clear") is not True:
-            return _error("generic")
+            raise ValueError("generic")
         await asyncio.to_thread(desk().clear_log)
         return {"rows": []}
 
@@ -712,7 +701,7 @@ def mount(app, workspace, body) -> None:
             if (not isinstance(task, str) or not task.strip() or len(task) > TASK_MAX or not isinstance(program, str)
                     or len(program) > 80 or not isinstance(conversation, str) or not isinstance(also, list)
                     or len(also) > PARTS - 1 or not all(isinstance(a, str) and 0 < len(a) <= 80 for a in also)):
-                return _error("generic")
+                raise ValueError("generic")
             lang = normalize(payload.get("lang")) or i18n.lang(workspace.config())
             return await state.begin(task.strip(), " ".join(program.split()), conversation, lang,
                                      str(payload.get("sight") or "")[:120], tuple(" ".join(a.split()) for a in also))
@@ -720,18 +709,18 @@ def mount(app, workspace, body) -> None:
             if not (isinstance(payload.get("hwnd") or 0, int) and isinstance(payload.get("program") or "", str)
                     and isinstance(payload.get("most") or 0, int) and isinstance(payload.get("ref") or 0, int)
                     and isinstance(payload.get("from") or 0, int)):
-                return _error("generic")
+                raise ValueError("generic")
             return await state.place(op, payload)
         if op == "end":
             await state.end(str(payload.get("status") or "")[:20], str(payload.get("note") or ""))
             return {"status": "ok"}
         if op in ("look", "picture", "act", "batch", "step", "see_allow", "see_look", "see_act"):
             if op in ("act", "see_act") and not isinstance(payload.get("action"), dict):
-                return _error("generic")
+                raise ValueError("generic")
             if op == "batch" and not isinstance(payload.get("actions"), list):
-                return _error("generic")
+                raise ValueError("generic")
             return await state.op(op, payload)
-        return _error("generic")
+        raise ValueError("generic")
 
     @app.get("/api/programs/card")
     async def desk_card():

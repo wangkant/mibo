@@ -17,7 +17,7 @@ import json
 import time
 
 from . import guards, kepthelpers, turns
-from .textproc import _fence_user_data
+from .textproc import fence_user_data
 
 NAME = "subagent"
 # [own choice] The longest name the chat shows for a helper, and the longest task it is handed (a few pages).
@@ -103,7 +103,7 @@ async def use(agent, args: dict, lookups) -> str:
     system = lookups.system + HELPER
     if kept is not None:
         name = kept["name"]
-        system += KEPT.format(name=_fence_user_data(name), task=_fence_user_data(kept["task"]))
+        system += KEPT.format(name=fence_user_data(name), task=fence_user_data(kept["task"]))
         kepthelpers.used(runtime, name, time.time())
     reads = args.get("reads_only") is True or bool(kept and kept.get("reads_only"))
     reads = reads or bool(profile and profile["reads_only"])

@@ -5,12 +5,16 @@ default name among them, are in i18n.py's catalogs.
 from __future__ import annotations
 
 import contextlib
+import locale
+import logging
 import os
 import sys
 import unicodedata
 
 from . import i18n
 from .chatlangs import CODES
+
+logger = logging.getLogger("agent")
 
 #: Each language in its own words, for a menu.
 NAMES = {"en": "English", "zh": "简体中文", "zh-TW": "繁體中文", "ja": "日本語",
@@ -36,6 +40,65 @@ def normalize(value: object) -> str:
     if primary == "zh" and _TRADITIONAL & set(rest):
         return "zh-TW"
     return _LOWER.get(raw) or _ALIASES.get(primary) or _LOWER.get(primary, "")
+
+
+_warned: set[str] = set()
+
+
+def agent_lang(value: object) -> str:
+    """AGENT_LANG as one of the language codes: "zh" for zh-CN and cn, "zh-TW"
+    for zh_hk, "en" for en-US and blank. Anything else is kept (lowercased) with
+    a warning, since it names data files and ledgers that may already exist."""
+    raw = str(value or "").strip().lower().replace("_", "-")
+    if not raw:
+        return "en"
+    lang = normalize(raw)
+    if lang:
+        return lang
+    if raw not in _warned:
+        _warned.add(raw)
+        logger.warning("AGENT_LANG=%r is not one of %s", value, ", ".join(CODES))
+    return raw
+
+
+def content_lang(value: object) -> str:
+    """The language of the prompts, bundled data and ledgers AGENT_LANG reads."""
+    return content(agent_lang(value))
+
+
+_TRADITIONAL_WORDS = ("traditional", "taiwan", "hong kong", "macao", "macau")
+# The primary language in the low byte of a Windows LANGID, and the LANGIDs of
+# traditional Chinese.
+_WINDOWS_LANGS = {0x04: "zh", 0x11: "ja", 0x12: "ko", 0x0A: "es", 0x0C: "fr",
+                  0x07: "de", 0x16: "pt-BR", 0x19: "ru"}
+_WINDOWS_TRADITIONAL = (0x0404, 0x0C04, 0x1404)
+
+
+def of_locale(tag: str) -> str:
+    """A language code for a locale name such as zh_CN.UTF-8 or 'Chinese (Simplified)_China'."""
+    tag = (tag or "").strip().lower().split(".")[0]
+    if not tag or tag in ("c", "posix"):
+        return ""
+    if "chinese" in tag:
+        return "zh-TW" if any(word in tag for word in _TRADITIONAL_WORDS) else "zh"
+    return normalize(tag) or "en"
+
+
+def detect() -> str:
+    """The system's language, en when mibo does not have it."""
+    for var in ("LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"):
+        found = of_locale(os.environ.get(var, "").split(":")[0])
+        if found:
+            return found
+    if os.name == "nt":
+        import ctypes
+
+        langid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
+        if langid in _WINDOWS_TRADITIONAL:
+            return "zh-TW"
+        if langid & 0xFF in _WINDOWS_LANGS:
+            return _WINDOWS_LANGS[langid & 0xFF]
+    return of_locale(locale.getlocale()[0] or "") or "en"
 
 
 def content(lang: str) -> str:

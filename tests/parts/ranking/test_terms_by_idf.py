@@ -5,19 +5,19 @@ from __future__ import annotations
 import json
 
 from mibo import ranking, recommend
-from mibo.textproc import _focus_tokens
+from mibo.textproc import focus_tokens
 
 FIELDS = (1.0,)
 
 
 def _order(query: str, lang: str, rows: list[str]) -> list[int]:
     docs = [(row.lower(),) for row in rows]
-    ask = ranking.Query(_focus_tokens(query, lang), query, docs)
+    ask = ranking.Query(focus_tokens(query, lang), query, docs)
     return sorted(range(len(rows)), key=lambda n: -ask.score(docs[n], FIELDS))
 
 
 def test_every_term_and_character_is_kept():
-    tokens = _focus_tokens("我最近在练钢琴", "zh")
+    tokens = focus_tokens("我最近在练钢琴", "zh")
     assert ranking.plain_terms(tokens) == set(tokens)
     assert ranking.han_chars("我最近在练钢琴, ok") == set("我最近在练钢琴")
 

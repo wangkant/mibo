@@ -47,7 +47,7 @@ from datetime import date, datetime
 
 from . import channels, crossing, guards, memgate, person, personview
 from .schedule_tool import run_of
-from .textproc import _clean_prompt_source, _strip_web_desc
+from .textproc import clean_prompt_source, strip_web_desc
 
 NAME = "memory"
 #: The last lines of the chat's record a write may quote from, both sides counted: what one fold reads at a time
@@ -153,7 +153,7 @@ def _typed(agent, conv: str, lookups, strict: bool = True) -> list[dict]:
     if now is not None and not now.get("run") and all(r["seq"] != now.get("seq") for r in rows):
         rows.append({"seq": now.get("seq"), "t": now.get("t"), "text": str(now.get("content") or ""), "self": False,
                      "user_id": channels.dm_user(conv), "conv": conv})
-    rows = [dict(r, text=_strip_web_desc(r["text"]).strip()) for r in rows]
+    rows = [dict(r, text=strip_web_desc(r["text"]).strip()) for r in rows]
     return [r for r in rows if r["text"] and not store.tombed(r["text"], float(r.get("t") or 0.0))]
 
 
@@ -317,7 +317,7 @@ async def _ask(agent, row: dict, words: str, conv: str, lookups) -> str:
     in the chat and made on their yes alone; what the model reads of it."""
     from .memory import _kept_card
     store = agent.person_store
-    text = memgate.written(_clean_prompt_source(words), max_chars=person.TEXT_MAX) if words else ""
+    text = memgate.written(clean_prompt_source(words), max_chars=person.TEXT_MAX) if words else ""
     # Asked first in the full set; in the lean set made on the model's reading, shown under the reply with its undo.
     asks = bool(guards.older("mind").change_asked())
     why = ("own" if person.own(row) else "outside" if crossing.steered(lookups.crossing.summary())

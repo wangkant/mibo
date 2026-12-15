@@ -40,7 +40,8 @@ SOURCES = ("setting", "host", "catalogue", "error", "assumed")
 CJK_TOKENS, OTHER_TOKENS, MESSAGE_TOKENS = 0.6, 0.245, 4
 # A picture until the endpoint's count of one is known.
 PICTURE_TOKENS = 1500
-_CJK = re.compile(r"[⺀-鿿가-힯豈-﫿＀-￯]")
+# Counted at CJK density: textproc.CJK plus radicals, CJK punctuation, compatibility ideographs and fullwidth forms.
+_CJK_DENSE = re.compile(r"[⺀-鿿가-힯豈-﫿＀-￯]")
 # The ratio of reported to estimated tokens: before any call, its bounds, and the weight of each new request.
 RATIO_FIRST, RATIO_LOW, RATIO_HIGH, RATIO_WEIGHT = 1.25, 0.5, 2.0, 0.2
 # An overflow error's own statement of the window ("maximum context length is 8192 tokens").
@@ -162,7 +163,7 @@ def budget(window: int, level: str = "", fixed: int = 0, output: int = 0) -> Bud
 def text_tokens(text: str) -> float:
     """Estimated tokens of `text`: CJK characters at CJK_TOKENS each, the rest at OTHER_TOKENS."""
     # Counted as what removing them takes away: no list of one-character strings is built for a long result.
-    cjk = len(text) - len(_CJK.sub("", text))
+    cjk = len(text) - len(_CJK_DENSE.sub("", text))
     return cjk * CJK_TOKENS + (len(text) - cjk) * OTHER_TOKENS
 
 
@@ -265,7 +266,7 @@ def _within(text: str, tokens: float) -> int:
     """How many characters from the start of `text` its estimate keeps within `tokens`."""
     spent = 0.0
     for n, ch in enumerate(text):
-        spent += CJK_TOKENS if _CJK.match(ch) else OTHER_TOKENS
+        spent += CJK_TOKENS if _CJK_DENSE.match(ch) else OTHER_TOKENS
         if spent > tokens:
             return n
     return len(text)

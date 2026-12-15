@@ -17,7 +17,7 @@ from harness.turn import run_turn
 from mibo import abilities, decision, dm, loop, pastchats, prompt, schedule_tool, toolcounts, turnctx, turns
 from mibo.endpoints import chat_completions_url
 from mibo.prompts import PersonaStyle, dm_style_guide
-from mibo.textproc import _USER_DATA_CLOSE, _USER_DATA_OPEN, ReplyStyle
+from mibo.textproc import USER_DATA_CLOSE, USER_DATA_OPEN, ReplyStyle
 
 DAY = 86400.0
 
@@ -82,11 +82,11 @@ def test_their_words_follow_the_end_of_its_last_reply_and_each_step_says_how_lon
     short = turn("哪一个", say("银杏那条。")).asked()[0]  # copy: voice
     # Back after two hours: the pause, then the end of its last reply, just before their words.
     assert _context(back).endswith(f"[Pause] The message before this one came 2 hours earlier.\n\n"
-                                   f"{prompt._LAST_SAID_HEAD}找到了两条：银杏和小面。\n\n{_USER_DATA_OPEN}你好{_USER_DATA_CLOSE}")
+                                   f"{prompt._LAST_SAID_HEAD}找到了两条：银杏和小面。\n\n{USER_DATA_OPEN}你好{USER_DATA_CLOSE}")
     # A short answer comes right after the question it answers, past the steps and the lists of the context; the
     # steps of two hours back say so.
     assert _context(short).endswith(f"\n\n{prompt._LAST_SAID_HEAD}你好。 这么晚还醒着——刚才说的银杏那条看了吗？\n\n"
-                                    f"{_USER_DATA_OPEN}哪一个{_USER_DATA_CLOSE}")
+                                    f"{USER_DATA_OPEN}哪一个{USER_DATA_CLOSE}")
     assert "\n- 2 hours ago: chats 公园\n" in _context(short) and "[Pause]" not in _context(short)
     # The turns before theirs are sent as the turn before sent them, byte for byte: the cached prefix holds.
     assert short["messages"][:len(back["messages"]) - 1] == back["messages"][:-1]
@@ -209,7 +209,7 @@ def test_a_line_a_module_adds_reaches_the_turn_context(turn, monkeypatch):
     done = turn("hi", say("hi"))
     # Last in the turn context, just before the person's words.
     assert _context(done.asked()[0]).endswith("[Weather] Rain all day where they are (2 characters said).\n\n"
-                                              f"{_USER_DATA_OPEN}hi{_USER_DATA_CLOSE}")
+                                              f"{USER_DATA_OPEN}hi{USER_DATA_CLOSE}")
 
 
 @pytest.mark.parametrize("raw,is_pass", [

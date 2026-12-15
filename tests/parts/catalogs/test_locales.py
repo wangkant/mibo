@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from mibo import i18n, langs, settingsfile
-from mibo import setup_wizard as sw
 from tools import locale_gaps
 
 
@@ -33,9 +32,9 @@ def test_the_system_language_picks_the_first_language(monkeypatch) -> None:
     for name in ("LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("LANG", "zh_CN.UTF-8")
-    assert sw.detect_lang() == "zh"
+    assert langs.detect() == "zh"
     monkeypatch.setenv("LANG", "en_US.UTF-8")
-    assert sw.detect_lang() == "en"
+    assert langs.detect() == "en"
     # Windows' own name for a locale, and one that names no language.
-    assert sw._lang_of("Chinese (Simplified)_China") == "zh"
-    assert sw._lang_of("C.UTF-8") == ""
+    assert langs.of_locale("Chinese (Simplified)_China") == "zh"
+    assert langs.of_locale("C.UTF-8") == ""

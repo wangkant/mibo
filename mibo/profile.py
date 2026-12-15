@@ -36,7 +36,7 @@ from . import drafting, langs, person, situation
 from . import setup_wizard as sw
 from .llm import _call_purpose, purpose
 from .storage import atomic_write_text
-from .textproc import _UNTRUSTED_INPUT_RULES, _fence_user_data, strip_json_fences
+from .textproc import CJK, UNTRUSTED_INPUT_RULES, fence_user_data, one_line, strip_json_fences
 from .usage import UsageBook
 
 logger = logging.getLogger("mibo.profile")
@@ -178,18 +178,13 @@ def class_applied(name: str) -> str:
 
 # ------------------------------------------------- what the person said in chat --
 
-_CJK = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
 ABOUT = ("topic", "source", "kind", "length")
 #: The media a form wish names.
 MEDIA = person.MEDIA
 
 
-def _clip(text, limit: int = SAID_LEN) -> str:
-    return " ".join(str(text or "").split())[:limit]
-
-
 def _walk_len(word: str) -> int:
-    return WALK_LEN if _CJK.search(word) else WALK_LEN_LATIN
+    return WALK_LEN if CJK.search(word) else WALK_LEN_LATIN
 
 
 def _said(runtime: Path, state: dict, now: float) -> None:
@@ -207,7 +202,7 @@ def like(runtime: Path, what: str, now: float, *, words: str = "", until: float 
     their mind. Said for now ("I want to see more F1 this week"), it is a wish that runs out at `until` (the end of
     the last day the model gave for it), takes no walk word and leaves a lasting like of the same topic as it is."""
     passing = until is not None
-    topic = _clip(what, WORD_LEN)
+    topic = one_line(what)[:WORD_LEN]
     if not topic:
         return
     key = topic.casefold()
@@ -216,7 +211,7 @@ def like(runtime: Path, what: str, now: float, *, words: str = "", until: float 
     if passing and any(str(x.get("topic")).casefold() == key and not x.get("until") for x in rows):
         return
     likes = [x for x in rows if str(x.get("topic")).casefold() != key]
-    said = {"topic": topic, "words": _clip(words), "at": now, **({"until": until} if passing else {})}
+    said = {"topic": topic, "words": one_line(words)[:SAID_LEN], "at": now, **({"until": until} if passing else {})}
     state["likes"] = [*likes, said][-LIKES_MAX:]
     state["rules"] = [r for r in state.get("rules") or []
                       if not (r.get("kind") == "topic" and str(r.get("topic")).casefold() == key)]
@@ -233,7 +228,7 @@ def dislike(runtime: Path, what: str, about: str, now: float, *, words: str = ""
     none has it; a kind (`media`: the one they do not want) or a length (`short`: whether it is the short things
     they do not want) is a wish for the other (`form`). A like of the same topic goes, and so does any walk word
     holding it."""
-    what = _clip(what, WORD_LEN)
+    what = one_line(what)[:WORD_LEN]
     if not what:
         return
     if about == "kind" and media in MEDIA:
@@ -244,7 +239,7 @@ def dislike(runtime: Path, what: str, about: str, now: float, *, words: str = ""
         form(runtime, not short, None, now, words=words or what)
         return
     key = what.casefold()
-    said = {"by": "chat", "words": _clip(words), "at": now}
+    said = {"by": "chat", "words": one_line(words)[:SAID_LEN], "at": now}
     new = []
     if about == "source":
         new = [{"kind": "hide_source", "key": k, **said} for k, source in readable_sources(runtime).items()
@@ -266,7 +261,7 @@ def dislike_sources(runtime: Path, name: str, now: float, *, words: str = "") ->
     its own with their words, apart from a named source and a topic: the ranking reads it at once on every source the
     kind marks (`hidden_sources`), and on none for one the catalogue cannot tell. A topic rule an earlier version
     made of the same words stays as it was."""
-    rule = {"kind": "source_class", "key": name, "by": "chat", "words": _clip(words), "at": now}
+    rule = {"kind": "source_class", "key": name, "by": "chat", "words": one_line(words)[:SAID_LEN], "at": now}
     state = _state(runtime)
     # The same words under another kind before: the kind is replaced, not added to.
     state["rules"] = ([r for r in state.get("rules") or [] if not (
@@ -282,7 +277,7 @@ def form(runtime: Path, short: bool | None, kind: str | None, now: float, *, wor
     was = state.get("form") if isinstance(state.get("form"), dict) else {}
     state["form"] = {"short": was.get("short") if short is None else bool(short),
                      "kind": kind if kind in MEDIA else was.get("kind"),
-                     "words": _clip(words) or str(was.get("words") or ""), "at": now}
+                     "words": one_line(words)[:SAID_LEN] or str(was.get("words") or ""), "at": now}
     _said(runtime, state, now)
 
 
@@ -291,7 +286,7 @@ def manner(runtime: Path, text: str, now: float, *, fewer: bool = False) -> None
     line every prompt that speaks to them reads (`manner_lines`). One asking for fewer messages (`fewer`, the
     model's typed field) sets the pace to "less", as Settings would: the remarks come half as often
     (`load()["fewer"]`)."""
-    line = _clip(text, LINE_MAX)
+    line = one_line(text)[:LINE_MAX]
     if not line:
         return
     state = _state(runtime)
@@ -307,11 +302,11 @@ def manner(runtime: Path, text: str, now: float, *, fewer: bool = False) -> None
 def unsay(runtime: Path, words: list[str]) -> None:
     """Take out what the person's words `words` put here (a like, a rule, the form wish, a manner line) once the
     fact they were kept as is past: a later word replaced it, or they took it back."""
-    said = {_clip(w) for w in words}
+    said = {one_line(w)[:SAID_LEN] for w in words}
     state = _state(runtime)
 
     def theirs(row, field: str) -> bool:
-        return isinstance(row, dict) and _clip(row.get(field)) in said
+        return isinstance(row, dict) and one_line(row.get(field))[:SAID_LEN] in said
     gone = [row for row in state.get("likes") or [] if theirs(row, "words")] + [
         row for row in state.get("rules") or [] if theirs(row, "words")] + [
         row for row in state.get("pinned") or [] if theirs(row, "text") and row.get("field") == "manner"]
@@ -331,7 +326,7 @@ def keep_in_step(runtime: Path, facts: list[dict]) -> list[dict]:
     replaced. Lines set without words (a card's chip, an earlier Settings page) stay. What went, as {"kind", "text"}
     with what the line asked for as a fact's typed fields (person.typed_fields; a like for now with `until`, the
     moment it runs out), so a fact made of it tells the profile the same again."""
-    held = {(f.get("kind"), _clip(f["text"])) for f in facts}
+    held = {(f.get("kind"), one_line(f["text"])[:SAID_LEN]) for f in facts}
     state = _state(runtime)
     gone: list[dict] = []
 
@@ -343,7 +338,7 @@ def keep_in_step(runtime: Path, facts: list[dict]) -> list[dict]:
 
     def kept(row, key: str, kinds: tuple[str, ...]) -> bool:
         words = " ".join(str(row.get(key) or "").split()) if isinstance(row, dict) else ""
-        if not words or any((k, _clip(words)) in held for k in kinds):
+        if not words or any((k, one_line(words)[:SAID_LEN]) in held for k in kinds):
             return True
         gone.append({"kind": kinds[0], "text": words, **{k: v for k, v in typed(row).items() if v is not None}})
         return False
@@ -383,7 +378,7 @@ def manner_rule(runtime: Path) -> str:
         return ""
     return ("How your person asked to be treated, in their own words (a later line wins over an earlier one). "
             "Follow it exactly: it comes before your persona's habits, such as what you call them.\n"
-            + _fence_user_data("\n".join(f"- {line}" for line in lines)))
+            + fence_user_data("\n".join(f"- {line}" for line in lines)))
 
 
 def liked(runtime: Path) -> list[str]:
@@ -516,7 +511,7 @@ def forget(runtime: Path, tokens: list[str], texts: Iterable[str] = ()) -> list[
         for line in str(text).splitlines():
             parts = [part.strip() for part in _SENTENCE.split(line) if part.strip()]
             gone.extend(part for part in parts if hit(part))
-            lines.append(("" if _CJK.search(line) else " ").join(part for part in parts if not hit(part)))
+            lines.append(("" if CJK.search(line) else " ").join(part for part in parts if not hit(part)))
         return "\n".join(line for line in lines if line)
 
     state["likes"] = kept(state.get("likes") or [], "topic", "words")
@@ -699,7 +694,7 @@ _INSTRUCTION = (
     "- avoid_sources and avoid_topics: only what the owner wrote or said themselves that they do not want; "
     "never inferred from what they skipped. Empty lists are fine.\n"
     "- What they told you in the chat is theirs to say: follow it over anything older.\n\n"
-    + _UNTRUSTED_INPUT_RULES)
+    + UNTRUSTED_INPUT_RULES)
 
 
 def _prompt(runtime: Path, home: Path, values: dict, state: dict, now: float) -> tuple[str, str]:
@@ -710,7 +705,7 @@ def _prompt(runtime: Path, home: Path, values: dict, state: dict, now: float) ->
     sources = readable_sources(runtime)
     own_words = [p["text"] for p in current["pinned"]] + ([state["free_text"]] if state.get("free_text") else [])
 
-    def block(title: str, lines: list[str], fence=_fence_user_data) -> str:
+    def block(title: str, lines: list[str], fence=fence_user_data) -> str:
         return f"{title}:\n" + (fence("\n".join(f"- {x}" for x in lines)) if lines else "(none)")
 
     user = "\n\n".join([
@@ -879,7 +874,7 @@ def _edit_tastes(runtime: Path, state: dict, current: dict, payload: dict, now: 
         # A like already there keeps the words it was said in.
         before = {str(x["topic"]).casefold(): x for x in current["likes"]}
         state["likes"] = [before.get(t.casefold()) or {"topic": t, "words": "", "at": now}
-                          for t in dict.fromkeys(_clip(x, WORD_LEN) for x in likes) if t][-LIKES_MAX:]
+                          for t in dict.fromkeys(one_line(x)[:WORD_LEN] for x in likes) if t][-LIKES_MAX:]
     if "form" in payload:
         shape = payload["form"]
         if shape is None:

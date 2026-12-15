@@ -26,7 +26,7 @@ from httpcore._backends.auto import AutoBackend
 
 from .bilibili import BilibiliLinks, cap_cache, format_line
 from .config_env import env_int
-from .textproc import _detect_image_mime
+from .textproc import detect_image_mime
 
 logger = logging.getLogger("agent")
 
@@ -85,6 +85,18 @@ def _is_internal_ip(value: str) -> bool:
     return _ip_obj_is_internal(ip)
 
 
+def internal_host(host: str) -> bool:
+    """A host name or literal address that is this computer or its network, judged without a lookup."""
+    host = (host or "").strip("[]").rstrip(".").lower()
+    if not host or host in _RESERVED_LOCAL_NAMES or host.endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host.split("%", 1)[0])
+    except ValueError:
+        return False
+    return _ip_obj_is_internal(ip)
+
+
 def _url_for_log(url: str) -> str:
     """`scheme://host[:port]/…` of a fetched URL, for a log line: the path can
     carry a token (Telegram file URLs do)."""
@@ -105,7 +117,7 @@ def _url_for_log(url: str) -> str:
     return f"{scheme}://{host}{f':{port}' if port else ''}/…"
 
 
-async def _resolve_public_target(url: str) -> tuple[str, str, int] | None:
+async def resolve_public_target(url: str) -> tuple[str, str, int] | None:
     """Resolve once and return (hostname, pinned public IP, port), or None.
     Fails closed unless every returned address is public."""
     try:
@@ -143,6 +155,10 @@ async def _resolve_public_target(url: str) -> tuple[str, str, int] | None:
         if _is_internal_ip(address):
             return None
         return host, address, port
+
+
+# Floor tests patch this name, so the guarded fetch calls through it.
+_resolve_public_target = resolve_public_target
 
 
 class _PinnedNetworkBackend(httpcore.AsyncNetworkBackend):
@@ -190,7 +206,7 @@ def _default_ssl_context() -> ssl.SSLContext:
     return ssl.create_default_context()
 
 
-class _PinnedAsyncHTTPTransport(httpx.AsyncHTTPTransport):
+class PinnedAsyncHTTPTransport(httpx.AsyncHTTPTransport):
     """httpx transport that pins TCP while retaining the original Host/SNI."""
 
     def __init__(self, hostname: str, pinned_ip: str) -> None:
@@ -213,6 +229,10 @@ class _PinnedAsyncHTTPTransport(httpx.AsyncHTTPTransport):
             network_backend=backend,
         )
         self.pinned_ip = pinned_ip
+
+
+# The update tests' harness patches this name, so the guarded fetch builds through it.
+_PinnedAsyncHTTPTransport = PinnedAsyncHTTPTransport
 
 
 def _decode_body(
@@ -400,7 +420,7 @@ class ContentIngestion(BilibiliLinks):
         except Exception as e:
             logger.debug("[Agent] base64 image decode failed: %s", e)
             return None
-        if len(data) > VISION_MAX_IMAGE_BYTES or not _detect_image_mime(data):
+        if len(data) > VISION_MAX_IMAGE_BYTES or not detect_image_mime(data):
             return None
         return data
 
@@ -426,22 +446,13 @@ class ContentIngestion(BilibiliLinks):
     def _host_is_internal(cls, url: str) -> bool:
         """Network-free SSRF pre-filter: an internal IP literal or reserved name.
 
-        A fast reject, not the boundary (`_resolve_public_target` pins each
+        A fast reject, not the boundary (`resolve_public_target` pins each
         connection). It never resolves: getaddrinfo would block the event loop,
         and a name resolved here says nothing about the address connected later."""
         try:
-            host = (urlsplit(url).hostname or "").strip("[]").rstrip(".")
+            return internal_host(urlsplit(url).hostname or "")
         except Exception:
             return True
-        if not host:
-            return True
-        try:
-            return _ip_obj_is_internal(ipaddress.ip_address(host))
-        except ValueError:
-            pass  # not an IP literal
-        # Internal by definition; anything else is left to _resolve_public_target.
-        low = host.lower()
-        return low in _RESERVED_LOCAL_NAMES or low.endswith(".localhost")
 
     async def _safe_get(self, url: str, *, timeout: float,
                         headers: dict | None = None,
@@ -699,7 +710,7 @@ class ContentIngestion(BilibiliLinks):
             if len(img_bytes) < 200:
                 logger.debug("[Agent] vision: image too small (%d bytes), skipping", len(img_bytes))
                 return ""
-            mime = _detect_image_mime(img_bytes)
+            mime = detect_image_mime(img_bytes)
             # Vision endpoints commonly reject these.
             if mime in ("image/heic", "image/avif"):
                 logger.info("[Agent] vision: skip %s", mime)

@@ -26,8 +26,9 @@ from . import (
     tooltrace,
     turnctx,
 )
+from .answer import answer_text
 from .decision import PASS, SEND
-from .llm import FROM_BUDGET, ProviderError, answer_text, purpose
+from .llm import FROM_BUDGET, ProviderError, purpose
 from .loop import ANSWER_NOW, ChatLookups, stopped_reply
 from .messages import UNTYPED_PARTS, turn_pictures
 from .pastchats import NAME as PAST_CHATS
@@ -35,9 +36,9 @@ from .prompt import SHRINK, history_messages
 from .schedule_tool import run_of
 from .textproc import (
     TextProcessing,
-    _detect_image_mime,
-    _strip_web_desc,
+    detect_image_mime,
     scrub_third_party_text,
+    strip_web_desc,
 )
 from .turns import OutOfTime, Turn, current_turn
 
@@ -287,7 +288,7 @@ class DirectMessages:
         if not text:
             return
         # Without what was fetched or attached: what they typed.
-        typed = _strip_web_desc(text)
+        typed = strip_web_desc(text)
         self.last_dm_activity_at[user_id] = time.time()
         self._wake(pkey)
         self.__dict__.setdefault("_dm_heard_at", {})[user_id] = time.time()
@@ -300,7 +301,7 @@ class DirectMessages:
                 # “Send again” (workspace.chat `retry`): these words take the place of their copy still waiting, so the
                 # model reads them once. Told apart by what they typed: what was read of a link or a picture may
                 # come out differently the second time.
-                waiting[:] = [words for words in waiting if _strip_web_desc(words) != typed]
+                waiting[:] = [words for words in waiting if strip_web_desc(words) != typed]
             waiting.append(text)
         if pictures:
             self.__dict__.setdefault("_dm_pictures", {}).setdefault(user_id, []).extend(pictures)
@@ -805,7 +806,7 @@ class DirectMessages:
                 left_out = told(most)
                 pictures = [pictures[len(pictures) * n // most] for n in range(most)]
             # Image parts after the words; an endpoint that refuses them gets the words alone (endpoints.py).
-            urls = [await self._vision_data_url(data, _detect_image_mime(data)) for data in pictures]
+            urls = [await self._vision_data_url(data, detect_image_mime(data)) for data in pictures]
             last = messages[-1]
             messages = [*messages[:-1], {**last, "content": [
                 {"type": "text", "text": last["content"] + left_out},
@@ -817,11 +818,6 @@ class DirectMessages:
             with purpose("reply"):
                 return await self._call_llm(system, messages, self.llm_dm_model, max_tokens=FROM_BUDGET)
         return await self._reply(system, messages, self.llm_dm_model, lookups, said=self._last_user_text(history))
-
-    def _turn_plan(self, system: str, tools: bool) -> tuple[context.Budget, float]:
-        """`_history_plan` of a turn with the chat's system prompt `system`, and with the tools the model's window
-        is offered when `tools`."""
-        return self._history_plan((system, self._offered_tools() if tools else None))
 
     def _offered_tools(self) -> list:
         """The tool definitions the reply model's window is offered up front (catalog.offered, at the set-up's)."""

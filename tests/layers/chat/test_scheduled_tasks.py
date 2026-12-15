@@ -17,7 +17,7 @@ from harness.clock import Clock
 from harness.model import call, fail, say
 from harness.page import measured
 
-from mibo import life, mcp_offer
+from mibo import clock, life, mcp_offer
 from mibo import schedule as sd
 from mibo.panels.schedule import Board
 
@@ -219,7 +219,7 @@ def test_with_strong_models_a_task_keeps_the_rhythm_they_ask_for_and_its_runs_a_
 
 # -- catching up after the app was closed ---------------------------------------------------------------------
 
-NEW_YORK = sd.zone("America/New_York")
+NEW_YORK = clock.zone("America/New_York")
 
 
 def _chain(rule: dict, due: float, now: float, tz) -> tuple[float, int]:

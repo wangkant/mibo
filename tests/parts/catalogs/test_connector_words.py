@@ -87,7 +87,7 @@ async def test_an_address_a_browser_reads_another_way_than_this_app_is_declined_
 @pytest.mark.parametrize("lang", CODES)
 def test_the_page_after_a_servers_sign_in_speaks_the_language_it_was_started_in(lang):
     done, refused = tools.return_page(lang, ""), tools.return_page(lang, "denied")
-    assert f'<html lang="{lang}">' in done
+    assert f'<html lang="{"zh-CN" if lang == "zh" else lang}">' in done
     assert f"<h1>{html.escape(i18n.t('connectors.signin.title_ok', lang))}</h1>" in done
     assert html.escape(i18n.t("connectors.signin.denied", lang)) in refused
     # A way to end that has no words of its own is said as a failure.

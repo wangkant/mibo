@@ -4,6 +4,7 @@ the app's own page may give."""
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -107,3 +108,13 @@ def test_every_error_code_is_named_in_the_connectors_words():
     assert set(tools.ERRORS) <= set(i18n.catalog("en")["setup_tools"]["errors"])
     page = (welcome.ASSETS / "app.html").read_text(encoding="utf-8")
     assert "/assets/setup/tools.js" in page and "/assets/toolcard.js" in page
+
+
+def test_both_sign_in_result_pages_link_only_stylesheets_the_app_serves(client):
+    """A connector's sign-in page once linked two stylesheets no route served and showed unstyled."""
+    from mibo.panels import signin, tools
+
+    for page in (tools.return_page("zh", ""), tools.return_page("en", "denied"), signin.page("en", "signin_timeout")):
+        links = re.findall(r'<link rel="stylesheet" href="([^"]+)"', page)
+        assert links and all(client.get(link).status_code == 200 for link in links)
+    assert '<html lang="zh-CN">' in tools.return_page("zh", "")

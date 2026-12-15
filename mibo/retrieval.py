@@ -7,8 +7,9 @@ import time
 from datetime import tzinfo
 
 from . import channels, embeddings, ranking, transport
+from .clock import env_tz
 from .endpoints import embedding_endpoint
-from .textproc import _focus_tokens
+from .textproc import focus_tokens
 
 logger = logging.getLogger("agent")
 
@@ -28,7 +29,7 @@ def turn_before(turns: list, text: str, lang: str) -> tuple[str, float]:
             if isinstance(m, dict)]
     if not any(t.strip() for _, t in said):
         return "", 0.0
-    leans = len(ranking.plain_terms(_focus_tokens(text, lang))) <= _FEW_TERMS
+    leans = len(ranking.plain_terms(focus_tokens(text, lang))) <= _FEW_TERMS
     return "\n".join(t for _, t in said), _LEANS if leans else _FOLLOWS
 
 
@@ -140,9 +141,8 @@ class Retrieval:
     def _prompt_tz() -> tzinfo:
         """The zone of the prompt's "Current local time", so a date and a
         time word mean the same day the model is told it is; with the zone's
-        own rules for an instant in another season (textproc._env_tz)."""
-        from .textproc import _env_tz
-        return _env_tz()
+        own rules for an instant in another season (clock.env_tz)."""
+        return env_tz()
 
     def _looked_up(self, ids: list[str]) -> list[dict]:
         """The kept items a turn's searches handed the model, as the row under the reply lists them ({id, text}, the

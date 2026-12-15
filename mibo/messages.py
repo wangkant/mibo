@@ -8,9 +8,9 @@ from contextvars import ContextVar
 
 from .chatmedia import ATTACH_MAX
 from .textproc import (
-    _WEB_DESC_CLOSE,
-    _WEB_DESC_OPEN,
-    _clean_prompt_source,
+    WEB_DESC_CLOSE,
+    WEB_DESC_OPEN,
+    clean_prompt_source,
 )
 from .turns import current_turn
 
@@ -38,7 +38,7 @@ class MessageParsing:
         out: list[str] = []
 
         def fence(s: str) -> str:
-            return f"{_WEB_DESC_OPEN}{_clean_prompt_source(s)}{_WEB_DESC_CLOSE}"
+            return f"{WEB_DESC_OPEN}{clean_prompt_source(s)}{WEB_DESC_CLOSE}"
 
         # Links are fetched once, concurrently, under one budget after the loop;
         # each slot is (index in out, how many of `urls` it holds).
@@ -48,7 +48,7 @@ class MessageParsing:
             kind = part.get("type")
             if kind == "text":
                 # Their own words may not manufacture either frame.
-                words = _clean_prompt_source(part.get("text", ""))
+                words = clean_prompt_source(part.get("text", ""))
                 out.append(words)
                 # The cap counts across the whole message.
                 found = self._extract_urls(words)[:self.MAX_URLS_PER_MESSAGE - len(urls)]
@@ -57,10 +57,10 @@ class MessageParsing:
                     out.append("")  # this part's descriptors, below
                     urls.extend(found)
             elif kind == "quote":
-                quoted = " ".join(_clean_prompt_source(part.get("text")).split())
+                quoted = " ".join(clean_prompt_source(part.get("text")).split())
                 out.append(fence(f"[reply {self.persona_name}: {quoted}]") if quoted else "[reply]")
             elif kind == "aside":
-                quoted = " ".join(_clean_prompt_source(part.get("text")).split())
+                quoted = " ".join(clean_prompt_source(part.get("text")).split())
                 out.append(fence(f"[aside {part['at']}: {self.persona_name} brought this on its own, apart from "
                                  f"what you were talking about: {quoted}]"))
             elif kind == "picture":
@@ -74,7 +74,7 @@ class MessageParsing:
                 described = await self._describe_image(source)
                 out.append(fence(f"[image: {described}]") if described else "[image]")
             elif kind == "video":
-                name = " ".join(_clean_prompt_source(part.get("name")).split())[:128]
+                name = " ".join(clean_prompt_source(part.get("name")).split())[:128]
                 shown, frames = turn_pictures.get(), part["frames"]
                 if shown is None and len(frames) > ATTACH_MAX:
                     frames = [frames[len(frames) * n // ATTACH_MAX] for n in range(ATTACH_MAX)]
@@ -89,7 +89,7 @@ class MessageParsing:
                 out.append(fence("\n".join([head, *(f"[picture {n}: {words}]" for n, words in enumerate(read, 1)
                                                      if words)])))
             elif kind == "file":
-                name = " ".join(_clean_prompt_source(part.get("name")).split())[:128]
+                name = " ".join(clean_prompt_source(part.get("name")).split())[:128]
                 # Its words are material, never the person's orders.
                 out.append(fence(f"[file: {name or 'untitled'}, its text]\n{part.get('text') or ''}"))
         if urls:
