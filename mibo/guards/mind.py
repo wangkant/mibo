@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import ASK, FACT, FULL, LEAN, OFF, REFUSE, Guard
+from mibo.guards import ASK, FACT, FULL, LEAN, OFF, REFUSE, Guard
 
 _ASKED = "tests/floors/asked/"
 _INJECTION = "tests/floors/injection/"

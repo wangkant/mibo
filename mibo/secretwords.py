@@ -16,10 +16,11 @@ import functools
 import json
 import re
 import unicodedata
-from pathlib import Path
 from typing import NamedTuple
 
-DLP = Path(__file__).parent / "data" / "dlp.json"
+from mibo.home import PACKAGE_DIR
+
+DLP = PACKAGE_DIR / "data" / "dlp.json"
 # Between a word and its value: an `is` word of any language, or a mark every language uses (the colon, the
 # full-width colon U+FF1A, the em dash U+2014, and = where a value is assigned).
 _SAYS = r":\uff1a\u2014"

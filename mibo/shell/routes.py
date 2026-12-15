@@ -14,17 +14,17 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
-from .. import guards as guardrails
-from .. import tooltrace
-from ..acting import MODES, Modes
-from ..ownpage import own_page
-from ..panels import desk as desk_panel
-from ..welcome import error_response
-from . import library, made, scratch, words
-from . import read as reading
-from . import run as running
-from .grants import norm
-from .panel import LIMITS, Shell, set_limits
+from mibo import guards as guardrails
+from mibo import tooltrace
+from mibo.acting import MODES, Modes
+from mibo.ownpage import own_page
+from mibo.panels import desk as desk_panel
+from mibo.shell import library, made, scratch, words
+from mibo.shell import read as reading
+from mibo.shell import run as running
+from mibo.shell.grants import norm
+from mibo.shell.panel import LIMITS, Shell, set_limits
+from mibo.welcome import error_response
 
 # A turn's name as the character's side makes it (shell/tool.py), which names its folder of checkpoints.
 TURN = re.compile(r"[\w-]{1,64}")

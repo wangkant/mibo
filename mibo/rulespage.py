@@ -17,9 +17,9 @@ from urllib.parse import urlsplit
 
 from fastapi import Request
 
-from .ownpage import own_page
-from .rules import DECISIONS, Rules, fold
-from .welcome import error_response
+from mibo.ownpage import own_page
+from mibo.rules import DECISIONS, Rules, fold
+from mibo.welcome import error_response
 
 # The longest key the page sends: a path, a site or a word.
 KEY_MAX = 400
@@ -36,7 +36,7 @@ def _rank(decision: str) -> int:
 
 def _site(text: str) -> str:
     """A site as the rows name it (web/gate.site_of), or "" for text that names none."""
-    from .web.gate import site_of
+    from mibo.web.gate import site_of
     url = text.strip() if "://" in text else f"https://{text.strip()}"
     host = urlsplit(url).hostname or ""
     try:
@@ -51,18 +51,18 @@ class Page:
     """The table as the page shows it and changes it, over the shell's grants (folders, programs run as commands)."""
 
     def __init__(self, home: Path):
-        from .shell.grants import Grants
+        from mibo.shell.grants import Grants
         self.desktop = Path(home) / "runtime" / "desktop"
         self.grants = Grants(self.desktop, Path(home))
         self.table = Rules(self.desktop)
 
     def own(self) -> set[str]:
-        from .shell.grants import own_folders
+        from mibo.shell.grants import own_folders
         return {fold(p) for p in own_folders()}
 
     def rows(self) -> list[dict]:
         """Every row, folders first with the person's own as default rows where no row names them."""
-        from .shell.grants import own_folders
+        from mibo.shell.grants import own_folders
         rows = self.table.rows()
         named = {fold(row["key"]) for row in rows if row["kind"] == "folder"}
         own = self.own()
@@ -75,7 +75,7 @@ class Page:
     def _opens(self, key: str, row: dict | None) -> bool:
         """Whether the folder `key` may be viewed or changed with fewer questions once its row is `row` (None: no
         row) than now, by what the gate says of it with every row above and the person's own folders counted."""
-        from .shell.grants import norm
+        from mibo.shell.grants import norm
         now = self.table.rows("folder")
         then = [r for r in now if norm(r["key"]) != norm(key)] + ([row] if row else [])
         before, after = self.grants._folders(now), self.grants._folders(then)
@@ -120,7 +120,7 @@ class Page:
         elif decision == "allow":
             return "program_allow"
         elif os.path.isabs(key) and key.lower().endswith(".exe"):
-            from .shell.grants import norm
+            from mibo.shell.grants import norm
             row.update(key=norm(key), match="path", shown=os.path.basename(key))
         elif len(key) <= WORD_MAX and not any(c in key for c in "\\/"):
             row.update(key=" ".join(key.split()), match="name")
@@ -177,14 +177,14 @@ def mount(app, workspace, body) -> None:
     @app.get("/api/guardset")
     async def guardset_view():
         """The guardrail set the person's models give and why (acting.guardrails), for Settings."""
-        from . import acting
+        from mibo import acting
         return await asyncio.to_thread(acting.guardrails, workspace)
 
     @app.post("/api/guardset")
     async def guardset_change(request: Request):
         """{"choice": "model" | "full"} -> the view. The full set for every model is taken from this computer; back
         to "by model" lets the character do more, so only the app's own page gives it, as a rule that allows."""
-        from . import acting, guards
+        from mibo import acting, guards
         choice = (await body(request)).get("choice")
         if choice not in guards.CHOICES:
             raise ValueError("generic")

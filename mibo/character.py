@@ -14,10 +14,10 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from . import abilities, life, paths, person, personview, quiet, settingsfile, suggest
-from .dm import chat_key
-from .library import KEPT, Library
-from .memstore import MemoryFileDamaged
+from mibo import abilities, life, paths, person, personview, quiet, settingsfile, suggest
+from mibo.dm import chat_key
+from mibo.library import KEPT, Library
+from mibo.memstore import MemoryFileDamaged
 
 logger = logging.getLogger("agent")
 
@@ -82,9 +82,9 @@ class Character:
         self._stale = True
 
     def _build(self) -> None:
-        from .agent import Agent
-        from .roam import Roam
-        from .settings import AgentSettings
+        from mibo.agent import Agent
+        from mibo.roam import Roam
+        from mibo.settings import AgentSettings
 
         self._stale = False
         self.problem = ""
@@ -220,7 +220,7 @@ class Character:
         """What it knows of the one person (GET /api/person)."""
         if self.agent is not None:
             return self.agent._person_page()
-        from . import profile
+        from mibo import profile
         return personview.page_view(person.Person(self._runtime() / person.FILE),
                                      profile.load(self._runtime(), False)["owner"])
 

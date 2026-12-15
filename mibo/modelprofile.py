@@ -11,10 +11,11 @@ import json
 import logging
 from pathlib import Path
 
-from .guards import fits
+from mibo.guards import fits
+from mibo.home import PACKAGE_DIR
 
 logger = logging.getLogger("agent")
-PATH = Path(__file__).resolve().parent / "data" / "modelprofiles.json"
+PATH = PACKAGE_DIR / "data" / "modelprofiles.json"
 
 
 @functools.cache

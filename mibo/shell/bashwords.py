@@ -5,7 +5,7 @@ import functools
 import re
 from dataclasses import dataclass
 
-from .bashtables import NUMERIC_VALUES
+from mibo.shell.bashtables import NUMERIC_VALUES
 
 
 @functools.lru_cache(maxsize=1)

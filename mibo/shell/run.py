@@ -40,9 +40,9 @@ import time
 import typing
 from pathlib import Path
 
-from .. import guards as guardrails
-from . import confine, guards, scratch
-from .grants import SECRET_NAMES, SECRET_STARTS, SECRET_SUFFIXES
+from mibo import guards as guardrails
+from mibo.shell import confine, guards, scratch
+from mibo.shell.grants import SECRET_NAMES, SECRET_STARTS, SECRET_SUFFIXES
 
 
 def _windows() -> str:

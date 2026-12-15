@@ -17,8 +17,9 @@ import sys
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
 from urllib.parse import urlsplit
+
+from mibo.home import PACKAGE_DIR
 
 # A score from here on is a match; two this near, neither named exactly, go back to the model.
 FOUND = 0.6
@@ -29,7 +30,7 @@ NEAR = ("desktop", "downloads", "documents", "pictures", "music", "videos")
 # What reads as a site: localhost, an IP, or dotted names ending in letters, a port and a path after it.
 _SITE = re.compile(r"(localhost|(\d{1,3}\.){3}\d{1,3}|([^\W_]([\w-]*[^\W_])?\.)+([^\W\d_]{2,63}|xn--[a-z0-9-]+))"
                    r"(:\d{1,5})?(/\S*)?", re.IGNORECASE)
-PLACES = Path(__file__).with_name("web") / "places.json"
+PLACES = PACKAGE_DIR / "web" / "places.json"
 
 
 def plain(text: str) -> str:
@@ -93,8 +94,8 @@ def address(text: str) -> str:
 def known_site(name: str) -> tuple[str, str]:
     """(home page, name) of a site the app knows by its name alone (Douyin, Bilibili, Gmail, YouTube); the name in
     the interface language, else in English."""
-    from . import i18n
-    from .web import signin
+    from mibo import i18n
+    from mibo.web import signin
     row = signin.find(name)
     if row:
         return row["home"], row["name"].get(i18n.lang()) or row["name"]["en"]
@@ -193,7 +194,7 @@ def pick(name: str, near: str = "", as_: str = "", *, tabs: list[dict] = (),
 
 def profile_folders() -> dict:
     """The profile folders by key (desktop, downloads, …), where this computer has them."""
-    from .shell.grants import known_folders
+    from mibo.shell.grants import known_folders
     return {row["key"]: row["path"] for row in known_folders()}
 
 
@@ -202,7 +203,7 @@ def program(name: str) -> Program:
     system without other programs' windows to work in."""
     if sys.platform != "win32":
         return Program()
-    from .desk import names
+    from mibo.desk import names
     found = names.find(name)
     return Program(found.hwnd, found.app.name if found.app else "", found.names, found.several)
 

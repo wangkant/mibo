@@ -16,9 +16,9 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import Response
 
-from ..answer import first_object
-from ..welcome import error_response
-from . import market, store
+from mibo.answer import first_object
+from mibo.skills import market, store
+from mibo.welcome import error_response
 
 logger = logging.getLogger("mibo.skills")
 
@@ -56,9 +56,9 @@ def _row(skill: store.Skill, sources: dict) -> dict:
 async def _title(home: Path, values: dict, names: list[str]) -> None:
     """A Chinese title and description for skills just added, one model call each; a skill without them is shown
     by its own name and description."""
-    from ..drafting import page_client
-    from ..llm import purpose
-    from ..textproc import strip_json_fences
+    from mibo.drafting import page_client
+    from mibo.llm import purpose
+    from mibo.textproc import strip_json_fences
     if not values.get("LLM_API_KEY") or not values.get("LLM_BASE_URL") or not values.get("LLM_MODEL"):
         return
     client = page_client(home, values)
@@ -80,8 +80,8 @@ async def _title(home: Path, values: dict, names: list[str]) -> None:
 
 
 def mount(app, workspace, body) -> None:
-    from .. import acting
-    from ..panels.desk import open_path
+    from mibo import acting
+    from mibo.panels.desk import open_path
     home = Path(workspace.home)
 
     def ask(system: str, messages: list[dict]):
@@ -161,7 +161,7 @@ def mount(app, workspace, body) -> None:
     async def skills_fetch(request: Request):
         """A skill, or a repository of them, by its address on GitHub, GitLab, Codeberg or Gitee: the host's
         archive, through the guarded fetch (public addresses only, every redirect checked, the size capped)."""
-        from ..ingestion import safe_fetch_url
+        from mibo.ingestion import safe_fetch_url
         address = str((await body(request)).get("address") or "").strip()
         try:
             url, inner, ref = store.archive_for(address)

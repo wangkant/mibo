@@ -584,7 +584,7 @@ def shortcuts() -> list[tuple[str, str, str]]:
     Desktop, and every .lnk in Start's Programs folders that starts no program (a script, a folder). As (name,
     the file, what it opens): the name is the file's without its extension; a shortcut's target is read through
     the shell's own object, as Explorer reads it ("" when it names none)."""
-    from ..shell.grants import KNOWN, known_folder
+    from mibo.shell.grants import KNOWN, known_folder
     target = link_reader()
     out = []
     for folder in (known_folder(KNOWN[2][1]), known_folder(PUBLIC_DESKTOP)):
@@ -596,7 +596,7 @@ def shortcuts() -> list[tuple[str, str, str]]:
 
 def start_links(target=None) -> list[tuple[str, str, str]]:
     """Every .lnk in Start's Programs folders, the person's own and everyone's, as (name, the file, what it opens)."""
-    from ..shell.grants import known_folder
+    from mibo.shell.grants import known_folder
     target = target or link_reader()
     out = []
     for folder in filter(None, map(known_folder, PROGRAMS)):

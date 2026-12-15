@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import acting, guards, i18n
+from mibo import acting, guards, i18n
 
 logger = logging.getLogger("agent.tools")
 
@@ -106,7 +106,7 @@ def _codes(text: str) -> list[str]:
 
 
 def _feed(text: str) -> dict:
-    from .web import sites
+    from mibo.web import sites
     site, _, said = text.strip().rpartition(" ")
     if not site.strip() or said.lower() not in ("on", "off"):
         raise ValueError("a site and on or off, as douyin.com off")
@@ -114,7 +114,7 @@ def _feed(text: str) -> dict:
 
 
 def _platforms(text: str) -> list[str]:
-    from . import platforms
+    from mibo import platforms
     keys = [k for k in re.split(r"[\s,，、]+", text.strip().lower()) if k]
     if keys == ["none"]:
         return []
@@ -124,7 +124,7 @@ def _platforms(text: str) -> list[str]:
 
 
 def _rule(text: str) -> dict:
-    from .standing import LONGEST
+    from mibo.standing import LONGEST
     verb, _, rest = text.strip().partition(" ")
     if verb == "remove" and rest.strip().isdigit():
         return {"remove": int(rest)}
@@ -255,7 +255,7 @@ def _feed_on(value: dict, was: Any) -> bool:
 
 def _signin_new(value: list[str], was: Any) -> list[str]:
     # The platforms read only signed in that are newly chosen: read from their own feed once they agreed (feed.read_chosen).
-    from . import platforms
+    from mibo import platforms
     return [key for key in value
             if platforms.PLATFORMS[key].reach == platforms.SIGNIN and not (isinstance(was, list) and key in was)]
 
@@ -265,14 +265,14 @@ def _signin_added(value: list[str], was: Any) -> bool:
 
 
 def _signin_names(value: list[str], was: Any) -> list[str]:
-    from . import platforms
+    from mibo import platforms
     return [name for key in _signin_new(value, was)
             for name in (key, *{platforms.PLATFORMS[key].name(lang) for lang in ("zh", "en", "zh-TW")})]
 
 
 async def _model(here: Here) -> str:
-    from . import secretstore
-    from .config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL
+    from mibo import secretstore
+    from mibo.config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL
     values = await asyncio.to_thread(here.workspace.config)
     keyed = await asyncio.to_thread(secretstore.get, here.workspace.home, "LLM_API_KEY")
     if not keyed and not values.get("LLM_BASE_URL"):
@@ -531,9 +531,9 @@ def _found(row: dict) -> str:
 
 async def use(agent, args: dict, lookups) -> str:
     """One call of `settings`: the list, Settings opened at an item, or a change, as the page answers it."""
-    from . import today
-    from .browsed import _ask, unanswered
-    from .cardwait import WAIT_S
+    from mibo import today
+    from mibo.browsed import _ask, unanswered
+    from mibo.cardwait import WAIT_S
     home = today.runtime_of(agent).parent
     do, item = args.get("do"), " ".join(str(args.get("item") or "").split())[:80]
     lookups.doing(NAME, item)

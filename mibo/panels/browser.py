@@ -35,8 +35,8 @@ from urllib.parse import quote_plus, urlsplit
 
 from fastapi import Request
 
-from .. import i18n
-from ..asked import amount_of
+from mibo import i18n
+from mibo.asked import amount_of
 
 ERRORS: frozenset[str] = frozenset({"invalid_links", "browse_invalid", "browse_window", "browse_none", "browse_busy"})
 CHOICES = ("app", "system")
@@ -104,8 +104,8 @@ def switch_feed(runtime, key: str, on: bool, home: str, chosen: bool = False) ->
     character, or with `chosen` turned on for a platform they chose (feed.read_chosen). Read at the address it has,
     else where the site's hint says its feed reads as a list, else `home`. The platform's row keeps whether its
     choice turned it on (feed_platforms.fed), so the person's own switch takes it over."""
-    from .. import db
-    from ..web import signin, sites
+    from mibo import db
+    from mibo.web import signin, sites
 
     def switch(card: dict) -> None:
         feed = card.setdefault("feed", {})
@@ -123,8 +123,8 @@ class Operating:
     page shows a card, so the tab a card is about comes to the middle for it, and the work goes on there in view."""
 
     def __init__(self, window, desktop, workspace):
-        from ..acting import Modes
-        from ..web import gate
+        from mibo.acting import Modes
+        from mibo.web import gate
         self.window = window
         self.workspace = workspace
         self.allowed = gate.Allowed(desktop)
@@ -162,8 +162,8 @@ class Operating:
             del self.turns[older]
 
     def _page(self, ident: int):
-        from ..web.pageops import Page
-        from ..web.tabs import PaneTab
+        from mibo.web.pageops import Page
+        from mibo.web.tabs import PaneTab
         page = self.pages.get(ident)
         if page is None:
             page = self.pages[ident] = Page(PaneTab(self.window.pane, ident))
@@ -174,9 +174,9 @@ class Operating:
         or the part `payload` asks for (ref, filter, find, from), and a picture when asked; what it notices with the
         page judge on the person's model unless `noticed` is false. A page still being made is waited for in the
         call (webview2.call_devtools); one whose tab closed meanwhile raises PageClosed at once."""
-        from .. import browsed
-        from ..web.operate import look_at
-        from ..web.tabs import PageClosed
+        from mibo import browsed
+        from mibo.web.operate import look_at
+        from mibo.web.tabs import PageClosed
         pane = self.window.pane
         page = self._page(tab["id"])
         began = time.monotonic()
@@ -208,7 +208,7 @@ class Operating:
         """The run's model for the page judge of a look (operate.wall_seen): the person's own model as the app's
         settings name it, as the sign-in wait asks it (panels/signins.py); None while none is set, so a look asks
         none, and in the lean set, where the main model reads the page (web/older.py)."""
-        from .. import acting, guards, profile
+        from mibo import acting, guards, profile
         if not profile.configured(self.workspace.config()):
             return None
         return guards.older("web").judge(lambda system, messages: acting.reviewer(self.workspace)(system, messages))
@@ -226,8 +226,8 @@ class Operating:
     async def place_act(self, tab: dict, steps: list, lang: str, what: str) -> dict:
         """One act call on tab `tab`: its steps (the act tool's verbs, operate.action_of) through the tab's Hands,
         every one through the gate; what Hands.steps gives."""
-        from .. import acting, langs
-        from ..web.operate import Hands, action_of, shut
+        from mibo import acting, langs
+        from mibo.web.operate import Hands, action_of, shut
         pane = self.window.pane
         if self.modes.mode() == "off":
             return {"status": "acting_off", "lines": ["[off] the person turned acting in the app's browser off"]}
@@ -292,15 +292,15 @@ class Operating:
     async def review(self, action: dict):
         """The reviewer on one action: the person's own messages of the turn under way, never the page. In a scheduled
         run of a standing request, its stored scope decides in the reviewer's place (schedule_tool.standing)."""
-        from .. import acting, review, standing
-        from ..crossing import turn_read
+        from mibo import acting, review, standing
+        from mibo.crossing import turn_read
         board = self.workspace.schedule
         kept = await asyncio.to_thread(acting.kept, self.workspace)
         if board is not None and board.running:
             verdict = await board.standing(action, self.lang, acting.reviewer(self.workspace), kept)
             if verdict is not None:
                 return verdict
-        from ..cardwait import turn_of
+        from mibo.cardwait import turn_of
         request = await asyncio.to_thread(acting.asked, self.workspace)
         return await review.decide("browser", request, action, ask=acting.reviewer(self.workspace),
                                    attended=self.window.attended(), lang=self.lang, read=turn_read(self.workspace),
@@ -314,8 +314,8 @@ class Operating:
         no question. A tab worked on out of sight comes to the middle for it. Time up with the question still up:
         {"waiting": the act}, and it stays (`left`). An upload with no file named opens the system's Open dialog
         on their yes: the files they choose there are the answer."""
-        from ..cardwait import CROSS, RULE, UNREAD, asking, risk_of, turn_of
-        from ..web.operate import CARD_S
+        from mibo.cardwait import CROSS, RULE, UNREAD, asking, risk_of, turn_of
+        from mibo.web.operate import CARD_S
         pane = self.window.pane
         everyone, turn = asking(self.workspace), turn_of(self.workspace)
         # A file of this computer handed to a page is asked for that site; a costly act every time, and one the
@@ -386,7 +386,7 @@ class Operating:
         """The person's answer to the question a turn ended waiting on, from their next message in the chat beside
         the page (a yes as answered.py read it, or a no), kept for its act. A yes to a costly act is marked so: it is
         spent on the next try of that act alone, and any later one is asked again (cardwait.reaches); a no stands."""
-        from ..cardwait import costly
+        from mibo.cardwait import costly
         left = self.left
         if left is None:
             return False
@@ -400,10 +400,10 @@ class Operating:
 
 
 def mount(app, workspace, body) -> None:
-    from .. import browsed
-    from ..browser import ACTIONS
-    from ..welcome import app_settings, save_app_settings
-    from .runtime import WINDOW_HEADER
+    from mibo import browsed
+    from mibo.browser import ACTIONS
+    from mibo.panels.runtime import WINDOW_HEADER
+    from mibo.welcome import app_settings, save_app_settings
 
     desktop = workspace.home / "runtime" / "desktop"
 
@@ -493,7 +493,7 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/browser/permissions")
     async def browser_permission_off(request: Request):
         """One taken back ({origin, kind}): the site is asked again next time."""
-        from ..paneasks import ASKED, origin_of
+        from mibo.paneasks import ASKED, origin_of
         payload = await body(request)
         origin, kind = payload.get("origin"), payload.get("kind")
         if not (isinstance(origin, str) and browsed.web(origin) and origin_of(origin) == origin
@@ -539,11 +539,11 @@ def mount(app, workspace, body) -> None:
         return app.state.operating
 
     def lang() -> str:
-        from .. import langs
+        from mibo import langs
         return langs.normalize(workspace.config().get("AGENT_LANG")) or "en"
 
     def region() -> str:
-        from .. import situation
+        from mibo import situation
         return situation.value(desktop.parent, "region")
 
     def typed(text) -> str:
@@ -582,7 +582,7 @@ def mount(app, workspace, body) -> None:
                 raise ValueError("browse_invalid")
             if left is None:
                 return {"status": "none"}
-            from .. import acting, answered
+            from mibo import acting, answered
             yes = await answered.read(left["question"], text, ask=acting.reviewer(workspace)) is True
             # A new question asked meanwhile stands in its place, and this answer is not its.
             return {"status": "ok", "said": left["said"]} if run.left is left and run.keep(yes) else {"status": "none"}
@@ -617,7 +617,7 @@ def mount(app, workspace, body) -> None:
         works in (for the turn's box in the chat), a look at one, an act in one. None of them brings the pane up.
         A tab that closed under a look or an act is {"status": "gone"}, a look the page did not answer
         {"status": "failed", "why"}: results the model reads, never a fault of the route."""
-        from ..web.tabs import PageClosed
+        from mibo.web.tabs import PageClosed
         pane = window_or_none().pane
         if pane is None:
             return {"status": "no_app"}
@@ -648,7 +648,7 @@ def mount(app, workspace, body) -> None:
             except RuntimeError as fault:
                 # The page did not answer in time, or refused a call: a look changed nothing.
                 return {"status": "failed", "why": " ".join(str(fault).split())[:200]}
-        from ..web.operate import STEPS_MAX
+        from mibo.web.operate import STEPS_MAX
         steps = payload.get("steps")
         if not (isinstance(steps, list) and 0 < len(steps) <= STEPS_MAX and all(isinstance(x, dict) for x in steps)):
             raise ValueError("browse_invalid")
@@ -703,14 +703,14 @@ def mount(app, workspace, body) -> None:
 
     @app.get("/api/browser/acting")
     async def browser_acting():
-        from ..acting import Modes
+        from mibo.acting import Modes
         return {"modes": {"browser": await asyncio.to_thread(Modes(desktop).mode)}}
 
     @app.post("/api/browser/acting")
     async def browser_acting_set(request: Request):
         """The person's one acting mode (acting.py), from the app window's own page alone: it holds from the run's
         next step in every place the character acts."""
-        from ..acting import MODES, Modes
+        from mibo.acting import MODES, Modes
         own_window(request)
         payload = await body(request)
         if payload.get("mode") not in MODES:
@@ -719,13 +719,13 @@ def mount(app, workspace, body) -> None:
 
     @app.get("/api/browser/allowed")
     async def browser_allowed():
-        from ..web import gate
+        from mibo.web import gate
         return {"sites": await asyncio.to_thread(gate.Allowed(desktop).all)}
 
     @app.post("/api/browser/allowed")
     async def browser_allow_off(request: Request):
         """Settings takes a site's always-allow back; letting a site through is only ever done from a card."""
-        from ..web import gate
+        from mibo.web import gate
         payload = await body(request)
         site = payload.get("site")
         if not isinstance(site, str) or payload.get("on") is not False:
@@ -738,7 +738,7 @@ def mount(app, workspace, body) -> None:
         """Per site, what Settings shows: the kinds let through, its feed read in the background (its own switch,
         else the general one: signin.background); the sites read lately come first, so a feed can be turned on for
         one of them."""
-        from ..web import gate, signin, sites
+        from mibo.web import gate, signin, sites
         runtime = desktop.parent
         cards = sites.load(runtime)
         allowed: dict[str, list] = {}
@@ -759,7 +759,7 @@ def mount(app, workspace, body) -> None:
         return rows
 
     def change_site(key: str, payload: dict) -> list[dict]:
-        from ..web import gate, sites
+        from mibo.web import gate, sites
         runtime = desktop.parent
         if "feed" in payload:
             on = payload["feed"]

@@ -15,9 +15,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import abilities, context, dialects, llmstream, spend, transport, turns
-from .answer import answer_text
-from .endpoints import (
+from mibo import abilities, context, dialects, llmstream, spend, transport, turns
+from mibo.answer import answer_text
+from mibo.endpoints import (
     PROBLEMS,
     adapt_rejected_payload,
     chat_completions_url,
@@ -25,8 +25,8 @@ from .endpoints import (
     model_problem,
     without_pictures,
 )
-from .modelfacts import Facts
-from .usage import UsageBook
+from mibo.modelfacts import Facts
+from mibo.usage import UsageBook
 
 logger = logging.getLogger("agent")
 

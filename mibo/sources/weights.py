@@ -23,7 +23,7 @@ from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
-from .. import db
+from mibo import db
 
 # Sources read in one round besides the person's own feeds, and the share of it kept for exploring.
 ROUND = 16

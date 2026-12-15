@@ -8,7 +8,7 @@ lower case (grants.parts_of), so they are tested on any system.
 """
 from __future__ import annotations
 
-from .bashtables import SECRET_PATTERNS, SECRET_PLACES, SYSTEM_PLACES
+from mibo.shell.bashtables import SECRET_PATTERNS, SECRET_PLACES, SYSTEM_PLACES
 
 # Where volumes other than the system's own are mounted, the other drives of these systems: /Volumes (Apple, File
 # System Programming Guide, "macOS Standard Directories"), /media and /mnt (Filesystem Hierarchy Standard 3.0, 3.11

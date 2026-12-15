@@ -21,9 +21,9 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from ..resolve import CLOSE, FOUND, plain, score
-from . import grants as g
-from . import win32
+from mibo.desk import grants as g
+from mibo.desk import win32
+from mibo.resolve import CLOSE, FOUND, plain, score
 
 # The model may give a program's other name after a slash (Weixin/WeChat).
 SEVERAL = re.compile(r"[/|、，,]")
@@ -189,7 +189,7 @@ def open_windows() -> list[Window]:
 def own_link(asked: str) -> App | None:
     """A shortcut (.lnk, .url) given by its full path on the person's Desktop (the known folder the file tools
     use): that shortcut, as the Desktop's own are listed. None for any other path or name."""
-    from ..resolve import on_desktop, profile_folders
+    from mibo.resolve import on_desktop, profile_folders
     path = os.path.normpath(asked.strip().strip('"'))
     if not (os.path.isabs(path) and path.lower().endswith((".lnk", ".url")) and os.path.isfile(path)):
         return None

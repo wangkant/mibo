@@ -39,10 +39,10 @@ from xml.etree import ElementTree
 
 from protego import Protego
 
-from .. import __version__, situation
-from ..storage import atomic_write_text
-from . import read as reading
-from .tabs import Tab, TabError
+from mibo import __version__, situation
+from mibo.storage import atomic_write_text
+from mibo.web import read as reading
+from mibo.web.tabs import Tab, TabError
 
 logger = logging.getLogger("mibo.web")
 
@@ -408,7 +408,7 @@ async def read_entry(runtime: Path, tab: Tab, entry: dict, words: str = "", *, s
         text = await tab.evaluate(_XML) if answer.status < 400 else ""
     except Exception as exc:
         return reading.Page(url, wall="error", evidence=" ".join(str(exc).split())[:EVIDENCE_MAX])
-    from ..sources.base import parse_feed
+    from mibo.sources.base import parse_feed
     try:
         # The tab has decoded the document already, whatever encoding it declares.
         finds = await asyncio.to_thread(parse_feed, str(text or "").encode(), url,
@@ -587,7 +587,7 @@ async def _hot_rungs(runtime: Path, tab: Tab, key: str, home: reading.Page, foun
         return {"url": home.url, "how": "home", "kind": "page", "rows": len(rows),
                 "shape": item_shape([r["link"] for r in rows], key)}
     origin = _origin(home.url)
-    from ..sources.custom import USUAL_PATHS
+    from mibo.sources.custom import USUAL_PATHS
     for url in [origin + path for path in USUAL_PATHS[:3]]:
         if url == failed:
             continue

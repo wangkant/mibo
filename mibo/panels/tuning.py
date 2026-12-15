@@ -8,9 +8,9 @@ from urllib.parse import urlsplit
 
 from fastapi import Request
 
-from .. import abilities, context, drafting, settingsfile
-from .. import setup_wizard as sw
-from ..endpoints import chat_completions_url
+from mibo import abilities, context, drafting, settingsfile
+from mibo import setup_wizard as sw
+from mibo.endpoints import chat_completions_url
 
 
 @dataclass(frozen=True)

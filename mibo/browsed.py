@@ -28,10 +28,10 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import db, guards
-from .library import BROWSED, Item, Library, item_id
-from .situation import site_of
-from .storage import atomic_write_text
+from mibo import db, guards
+from mibo.library import BROWSED, Item, Library, item_id
+from mibo.situation import site_of
+from mibo.storage import atomic_write_text
 
 WALLS_FILE = "browser-walls.json"
 SHARE_KEY = "browsing_shared"
@@ -164,7 +164,7 @@ def keep_item(runtime: Path, row: dict, facts: dict) -> str:
     url = str(row.get("url") or "")
     if not web(url) or secret(url) or float(row.get("s") or 0) < ITEM_S:
         return ""
-    from .pagefacts import site_name
+    from mibo.pagefacts import site_name
     library = Library(runtime)
     ident = item_id(url)
     if library.get(ident) is None:
@@ -229,7 +229,7 @@ def _drop(desktop: Path, gone) -> None:
     runtime = Path(desktop).parent
     dropped = Library(runtime).drop(lambda item: item.id in ids and item.via == BROWSED)
     if dropped:
-        from .panels import feed
+        from mibo.panels import feed
         feed.forget_items(runtime, set(dropped))
 
 
@@ -327,8 +327,8 @@ def _ask(home: Path, method: str, path: str, timeout: float = 60, **sent) -> dic
     {"status": NO_ANSWER} when it was sent and no answer came, or the page's route failed (a 5xx)."""
     import httpx
 
-    from . import guards
-    from .welcome import TOKEN_HEADER
+    from mibo import guards
+    from mibo.welcome import TOKEN_HEADER
     try:
         url = json.loads((Path(home) / "runtime" / "desktop" / "welcome.json").read_text(encoding="utf-8"))["url"]
     except (OSError, ValueError, KeyError, TypeError):

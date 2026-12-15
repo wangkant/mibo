@@ -8,12 +8,12 @@ import time
 from datetime import datetime, tzinfo
 from pathlib import Path
 
-from . import context, db, dialects, secretwords
-from .answer import answer_text
-from .llm import ModelClient, ProviderError, purpose
-from .pastchats import NAME as PAST_CHATS
-from .prompt import history_messages
-from .textproc import scrub_third_party_text
+from mibo import context, db, dialects, secretwords
+from mibo.answer import answer_text
+from mibo.llm import ModelClient, ProviderError, purpose
+from mibo.pastchats import NAME as PAST_CHATS
+from mibo.prompt import history_messages
+from mibo.textproc import scrub_third_party_text
 
 logger = logging.getLogger("agent")
 

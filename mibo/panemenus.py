@@ -19,7 +19,7 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import browsed
+from mibo import browsed
 
 # The menu's items this part answers.
 MENU = ("fit", "menu", "dl_open", "dl_folder", "find", "print", "zoom_in", "zoom_out", "zoom_reset")
@@ -142,7 +142,7 @@ class MenuPane:
         browser's new window, and “Open link in the system browser”. The rest is the browser's own."""
         from Microsoft.Web.WebView2.Core import CoreWebView2ContextMenuItemKind as Kind
 
-        from . import i18n
+        from mibo import i18n
         target, items, lang = args.ContextMenuTarget, args.MenuItems, i18n.lang()
 
         def item(key: str, act: str = "", value: str = ""):

@@ -11,8 +11,8 @@ import time
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import crossing, findtool, given, guards, subagent
-from .storage import atomic_write_text
+from mibo import crossing, findtool, given, guards, subagent
+from mibo.storage import atomic_write_text
 
 logger = logging.getLogger("agent")
 
@@ -203,7 +203,7 @@ class ChatLookups:
         self._write(self._step)
 
     def _write(self, step: dict) -> None:
-        from .schedule_tool import run_of
+        from mibo.schedule_tool import run_of
         self._step = step
         if self.path is None:
             return
@@ -229,7 +229,7 @@ class ChatLookups:
             logger.debug("[Agent] chat status not written: %s", e)
 
     def source(self, title: str, url: str, *, read: bool) -> None:
-        from .pagefacts import site_name
+        from mibo.pagefacts import site_name
         if url.startswith(("http://", "https://")):
             (self._read if read else self._found).append(
                 {"title": title[:200], "url": url, "site": site_name(url)})

@@ -32,8 +32,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import guards
-from .cardwait import COSTLY, doing
+from mibo import guards
+from mibo.cardwait import COSTLY, doing
 
 MODES = ("off", "read", "auto")
 DEFAULT = "auto"
@@ -48,7 +48,7 @@ def sensitive_window(kind: str, password: bool = False, titled: str = "none") ->
     kind could not be read, one whose title a model reads as showing anything but "none" or could not read
     (`titled`, kind.Kinds.titled: a title only adds a question), or, whatever the kind, one holding a password field
     (UI Automation IsPassword)."""
-    from .desk.kind import SENSITIVE
+    from mibo.desk.kind import SENSITIVE
     return password or not kind or kind in SENSITIVE or titled != "none"
 
 
@@ -57,7 +57,7 @@ def decide(mode: str, kind: str, area: str = "browser") -> str:
     known), "review" (a kind the reviewer reads) or "ask" (the person's: a costly kind code's structure already
     names, or one the reviewer does not read). A gate's structural sort of a press that sends is judged as the one
     kind "outward" (review.judged)."""
-    from .review import REVIEWABLE, judged
+    from mibo.review import REVIEWABLE, judged
     if mode != "auto":
         return "refuse"
     if kind not in guards.costly() and judged(area, kind) in REVIEWABLE[area]:
@@ -81,7 +81,7 @@ class Modes:
         return kept if kept in MODES else DEFAULT
 
     def set(self, mode: str) -> str:
-        from .storage import atomic_write_text
+        from mibo.storage import atomic_write_text
         with self.lock:
             self.desktop.mkdir(parents=True, exist_ok=True)
             atomic_write_text(self.path, json.dumps({"mode": mode}, ensure_ascii=False))
@@ -119,8 +119,8 @@ def kept(workspace) -> list[str]:
     """What the app keeps of the person (personview.private) and the name its settings give them, for code's floor:
     outgoing text that carries any of it past their words asks (reviewfloor.kept_in), with what the newest lines they typed
     make common (reviewfloor.Kept). From the character's own store while it runs, else from the file."""
-    from . import channels, db, person, personview, reviewfloor
-    from .textproc import strip_web_desc
+    from mibo import channels, db, person, personview, reviewfloor
+    from mibo.textproc import strip_web_desc
     agent = workspace.character.agent
     runtime = workspace._runtime()
     store = agent.person_store if agent is not None else person.Person(runtime / person.FILE)
@@ -159,7 +159,7 @@ def guardrails(workspace) -> dict:
 def choose_guardrails(workspace, choice: str) -> None:
     """The person's choice of guardrail set (guards.CHOICES), kept in the desktop folder's guardset.json, which each
     round reads (loop.py)."""
-    from .storage import atomic_write_text
+    from mibo.storage import atomic_write_text
     desktop = workspace._runtime() / "desktop"
     desktop.mkdir(parents=True, exist_ok=True)
     atomic_write_text(desktop / guards.CHOICE_FILE, json.dumps({"choice": choice}))
@@ -168,9 +168,9 @@ def choose_guardrails(workspace, choice: str) -> None:
 def reviewer(workspace):
     """The reviewer's one model call, on the person's own model service as the app's settings name it; in JSON
     mode where the app's check measured the model keeps to it; counted in the page's tally."""
-    from . import abilities, drafting
-    from .endpoints import chat_completions_url
-    from .review import endpoint
+    from mibo import abilities, drafting
+    from mibo.endpoints import chat_completions_url
+    from mibo.review import endpoint
     values = workspace.config()
     base, model = values.get("LLM_BASE_URL", ""), values.get("LLM_MODEL", "")
     json_mode = abilities.can(workspace.home / "runtime", chat_completions_url(base), model, "json") == "yes"

@@ -7,11 +7,11 @@ import re
 import shutil
 import sys
 
-from .. import i18n
-from . import office, scratch
-from .acts import CODE_SIGNS, NEVER_KINDS, Act, Reading
-from .grants import known_folders, norm
-from .read import Verdict
+from mibo import i18n
+from mibo.shell import office, scratch
+from mibo.shell.acts import CODE_SIGNS, NEVER_KINDS, Act, Reading
+from mibo.shell.grants import known_folders, norm
+from mibo.shell.read import Verdict
 
 _NAMES: dict = {}
 # Characters that turn text around or hide in it ("photo<RLO>gpj.exe" shows as "photoexe.jpg"): shown by code.
@@ -125,7 +125,7 @@ def program_name(act: Act) -> str:
 def known_as(path: str) -> str:
     """The name in a program file's version resource, "" for a file with none."""
     if path and sys.platform == "win32" and os.path.isfile(path):
-        from ..desk.win32 import file_facts
+        from mibo.desk.win32 import file_facts
         facts = file_facts(path)
         return facts.get("FileDescription") or facts.get("ProductName") or ""
     return ""

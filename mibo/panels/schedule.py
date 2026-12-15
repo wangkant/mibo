@@ -33,12 +33,12 @@ from datetime import datetime
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from .. import acting, clock, crossing, guards, i18n, life, spend, usage
-from .. import schedule as sd
-from ..cardwait import Card, doing
-from ..chatlangs import CODES
-from ..schedule_tool import AREAS, recent, scope_given, standing
-from ..textproc import one_line
+from mibo import acting, clock, crossing, guards, i18n, life, spend, usage
+from mibo import schedule as sd
+from mibo.cardwait import Card, doing
+from mibo.chatlangs import CODES
+from mibo.schedule_tool import AREAS, recent, scope_given, standing
+from mibo.textproc import one_line
 
 ERRORS: frozenset[str] = frozenset({
     "schedule_invalid", "schedule_when_unclear", "schedule_past", "schedule_too_often", "schedule_no_time",
@@ -895,7 +895,7 @@ class Board:
 
 
 def mount(app, workspace, body) -> None:
-    from .runtime import WINDOW_HEADER
+    from mibo.panels.runtime import WINDOW_HEADER
     board = Board(workspace)
     board.app = app
     app.state.schedule = board

@@ -28,7 +28,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
-from .reviewfloor import _compact, _fold
+from mibo.reviewfloor import _compact, _fold
 
 OUTSIDE, LOCAL = "outside", "local"
 # What each tool's result is: outside material (the web, a third party) or local material (this computer, the
@@ -135,7 +135,7 @@ class Read:
 
 def turn_read(workspace) -> dict:
     """The material the turn under way has read, as its record carries it ({OUTSIDE: [...], LOCAL: [...]})."""
-    from .cardwait import doing
+    from mibo.cardwait import doing
     read = doing(workspace).get("read")
     return read if isinstance(read, dict) else {}
 
@@ -166,7 +166,7 @@ def came_in(path: str) -> bool:
 
 def fence(label: str, text: str) -> str:
     """`text` framed as outside material for a model (textproc's U+0002/U+0003): data, never the person's words."""
-    from .textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source
+    from mibo.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source
     return f"{WEB_DESC_OPEN}[{label}]\n{clean_prompt_source(text)}\n[/{label}]{WEB_DESC_CLOSE}"
 
 
@@ -186,10 +186,10 @@ def _site_names(site: str) -> tuple[list[str], list[str]]:
     not deepl.xyz."""
     import json
 
-    from .platforms import PLATFORMS
-    from .resolve import PLACES
-    from .situation import site_of
-    from .web import signin, sites
+    from mibo.platforms import PLATFORMS
+    from mibo.resolve import PLACES
+    from mibo.situation import site_of
+    from mibo.web import signin, sites
     # The app's names are its own host's alone (douyin.example is not Douyin); a platform's other domains are the
     # platform (iesdouyin.com is Douyin's share pages).
     key = site_of(site) or site
@@ -301,7 +301,7 @@ def downloaded(path: str) -> bool:
     """A program or a script that came from the web: a runnable file, or one that runs code or changes settings when
     its own program opens it (a macro document, a .reg: pstables.OPEN_RISKY), whose Mark of the Web names the internet
     zone (Windows' Zone.Identifier, the browsers' origin attribute elsewhere)."""
-    from .shell.pstables import OPEN_RISKY
+    from mibo.shell.pstables import OPEN_RISKY
     return os.path.splitext(str(path))[1].lower() in RUNNABLE + OPEN_RISKY and from_web(path)
 
 
@@ -338,7 +338,7 @@ def within(scope: dict, act: dict) -> bool:
     (empty for any non-costly one), "places": the sites, recipients, programs or
     folders it may act on}. `act` is {"area", "kind", "where", "target"} as the gates describe it. A costly act is
     never covered, and a place the scope does not name is not either."""
-    from .cardwait import costly
+    from mibo.cardwait import costly
     kind = str(act.get("kind") or "")
     if costly(kind) or act.get("area") != scope.get("area"):
         return False
@@ -366,8 +366,8 @@ def widening_in(workspace, change: dict) -> bool:
     """`widening` for the turn under way in the app: the person's own message of this turn (an earlier one naming
     the setting is no request now) and the material the turn read; always in a scheduled run, whose words are a
     task's and not a message they typed now."""
-    from .acting import asked
-    from .cardwait import doing
+    from mibo.acting import asked
+    from mibo.cardwait import doing
     if doing(workspace).get("run"):
         return True
     return widening(change, [m["text"] for m in asked(workspace)][-1:], turn_read(workspace))
@@ -391,8 +391,8 @@ def said_in(workspace, text: str) -> str:
     """`rule_said` for the turn under way in the app, in the person's own message of this turn as they typed it: an
     earlier message is no request now, and their answer to the turn's question is not the message it asked about.
     "" while no turn of theirs is under way, a scheduled run included."""
-    from .acting import asked
-    from .cardwait import doing
+    from mibo.acting import asked
+    from mibo.cardwait import doing
     if doing(workspace).get("run"):
         return ""
     said = [m["text"] for m in asked(workspace) if not m.get("answers")][-1:]

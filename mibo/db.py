@@ -217,7 +217,7 @@ def take_back(runtime: Path, archived: Path | None) -> None:
 # ---- the one-time move of a home's files from before the database ----------------------------------------
 
 def _log_rows(path: Path) -> list[dict]:
-    from .chatlog import clean_row
+    from mibo.chatlog import clean_row
 
     by_seq = {row["seq"]: row for row in map(clean_row, _lines(path)) if row is not None}
     return [by_seq[s] for s in sorted(by_seq)]
@@ -234,7 +234,7 @@ def _read_old(runtime: Path, moving: dict[Path, Path]) -> tuple[tuple[dict, list
     that could not be placed (a chat file that does not parse, a record of no known chat): those are kept."""
     import hashlib
 
-    from .embeddings import blob_of
+    from mibo.embeddings import blob_of
 
     records, chats, stored, unplaced = {}, [], {}, set()
     for path, now in moving.items():
@@ -309,7 +309,7 @@ def _move(db: Db, key: str, old: list[Path], read: Callable, write: Callable) ->
 
 
 def _write_chats(conn: sqlite3.Connection, held: tuple) -> None:
-    from .chatlog import row_args
+    from mibo.chatlog import row_args
 
     records, chats, stored = held
     for conv, rows in records.items():
@@ -359,8 +359,8 @@ def _read_finds(runtime: Path, moving: dict[Path, Path]) -> tuple[dict[str, list
     not read as one."""
     from dataclasses import fields
 
-    from . import library
-    from .sources import weights
+    from mibo import library
+    from mibo.sources import weights
 
     rows: dict[str, list[tuple]] = {}
     unplaced = set()
@@ -426,7 +426,7 @@ def _sources_rows(saved: dict) -> dict[str, list[tuple]]:
 
 
 def _situation_rows(saved: dict) -> dict[str, list[tuple]]:
-    from . import situation
+    from mibo import situation
 
     factors = saved.get("factors") if isinstance(saved.get("factors"), dict) else {}
     rows = [(name, json.dumps(row, ensure_ascii=False, sort_keys=True)) for name, row in factors.items()

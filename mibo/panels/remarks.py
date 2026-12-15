@@ -17,8 +17,8 @@ from datetime import datetime
 
 from fastapi import Request
 
-from .. import activity, life, profile, quiet, remarks
-from ..library import Library
+from mibo import activity, life, profile, quiet, remarks
+from mibo.library import Library
 
 ERRORS: frozenset[str] = frozenset({"remarks_invalid"})
 # A line the pet has not taken by then is about a moment gone.

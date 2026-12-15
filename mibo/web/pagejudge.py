@@ -23,8 +23,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from .. import i18n
-from ..drafting import LANGUAGE_NAMES
+from mibo import i18n
+from mibo.drafting import LANGUAGE_NAMES
 
 ASK = Callable[[str, list], Awaitable[str]]
 ASKS = ("readable", "account", "check", "box")

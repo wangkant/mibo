@@ -11,9 +11,9 @@ import time
 from collections.abc import Callable
 from urllib.parse import urlsplit, urlunsplit
 
-from .. import petchat, petoff, petshot, quiet
-from . import native, petmenu, winforms
-from .native import (
+from mibo import petchat, petoff, petshot, quiet
+from mibo.window import native, petmenu, winforms
+from mibo.window.native import (
     GWL_EXSTYLE,
     GWLP_HWNDPARENT,
     HWND_NOTOPMOST,
@@ -258,7 +258,7 @@ class PetWindow:
         # Hidden behind the pet from the start, the app window's page rests once it came up.
         self._away(True)
         self._pet.events.shown.wait(within)
-        from ..desk import win32
+        from mibo.desk import win32
         self._user32 = win32.user32
         self._place_pet()
         self._on_ui(self._watch_window)
@@ -643,7 +643,7 @@ class PetWindow:
         import ctypes
         from ctypes import byref, wintypes
 
-        from ..desk import win32
+        from mibo.desk import win32
 
         user32, kernel32 = self._user32, ctypes.windll.kernel32
         kernel32.GetTickCount.restype = wintypes.DWORD

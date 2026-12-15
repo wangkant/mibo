@@ -20,9 +20,9 @@ import logging
 import time
 from pathlib import Path
 
-from . import modelcatalog, transport, usage
-from .endpoints import chat_completions_url
-from .storage import FileLock, atomic_write_text
+from mibo import modelcatalog, transport, usage
+from mibo.endpoints import chat_completions_url
+from mibo.storage import FileLock, atomic_write_text
 
 logger = logging.getLogger("agent")
 
@@ -235,7 +235,7 @@ CONSOLE = {
 
 
 def service_of(base: str):
-    from . import setup_wizard as sw
+    from mibo import setup_wizard as sw
     known = sw.provider_for_base(base)
     if known is None and "moonshot.ai" in base:
         known = sw.provider_named("moonshot")
@@ -350,7 +350,7 @@ def paused(runtime) -> bool:
 def paused_for(caller, label: str) -> bool:
     """Before a model call: the work that spends unasked waits while the limit is reached.
     The caller answers as it does without a model ("" or None)."""
-    from .abilities import runtime_of
+    from mibo.abilities import runtime_of
     if usage.purpose_of(label) not in UNASKED:
         return False
     runtime = runtime_of(caller)
@@ -366,7 +366,7 @@ def paused_for(caller, label: str) -> bool:
 def _spent(home: Path, values: dict) -> tuple[dict, dict | None]:
     """This month's use and the limit's state, read from the tallies on disk; the prices of the models used are kept
     for the limit's check in the service process."""
-    from . import drafting
+    from mibo import drafting
     runtime = drafting.usage_path(Path(home), values).parent
     days = usage.merged(usage.load(runtime / usage.USAGE_FILE), usage.load(runtime / usage.PAGE_USAGE_FILE))
     used_models = {m for models in days.values() for m in models}

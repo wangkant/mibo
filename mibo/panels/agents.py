@@ -11,9 +11,9 @@ import time
 
 from fastapi import Request
 
-from .. import kepthelpers
-from ..ownpage import own_page
-from ..welcome import error_response
+from mibo import kepthelpers
+from mibo.ownpage import own_page
+from mibo.welcome import error_response
 
 ERRORS: frozenset[str] = frozenset({"agent_name_required", "agent_name_long", "agent_name_taken",
                                     "agent_task_required", "agent_task_long", "agent_too_many", "agent_gone"})

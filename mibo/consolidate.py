@@ -37,12 +37,12 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
-from . import context, guards, memgate, memstate, older, person, quiet, ranking
-from .answer import first_object
-from .llm import purpose
-from .memory import _SENTENCE_END
-from .storage import num as _num
-from .textproc import (
+from mibo import context, guards, memgate, memstate, older, person, quiet, ranking
+from mibo.answer import first_object
+from mibo.llm import purpose
+from mibo.memory import _SENTENCE_END
+from mibo.storage import num as _num
+from mibo.textproc import (
     CJK,
     clean_prompt_source,
     fence_user_data,
@@ -1040,7 +1040,7 @@ class Consolidation:
     def _judged(self):
         """The guardrail set of what the judge model writes outside a turn (a fold's answer, the memory page's items
         filed): by that model's place on the list and the reviewer's, as a round's (older.written_by)."""
-        from . import today
+        from mibo import today
         return older.written_by(self.llm_judge_model, self.model, today.runtime_of(self))
 
     def _facts_ended(self, answer: _FoldAnswer, held: list[dict]) -> None:

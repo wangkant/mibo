@@ -12,8 +12,8 @@ import sys
 import unicodedata
 from collections.abc import Iterator, Mapping
 
-from . import i18n
-from .chatlangs import CODES
+from mibo import i18n
+from mibo.chatlangs import CODES
 
 logger = logging.getLogger("agent")
 

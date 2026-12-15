@@ -16,8 +16,8 @@ import asyncio
 import json
 import time
 
-from . import guards, kepthelpers, turns
-from .textproc import fence_user_data
+from mibo import guards, kepthelpers, turns
+from mibo.textproc import fence_user_data
 
 NAME = "subagent"
 # [own choice] The longest name the chat shows for a helper, and the longest task it is handed (a few pages).

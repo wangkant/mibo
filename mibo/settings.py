@@ -19,8 +19,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, fields
 
-from . import langs
-from .config_env import (
+from mibo import langs
+from mibo.config_env import (
     KEY_ONLY_BASE_URL,
     KEY_ONLY_MODEL,
     env_bool,

@@ -25,10 +25,10 @@ import os
 import threading
 from pathlib import Path
 
-from ..answer import one_object
-from ..review import ASK_MODEL, TIMEOUT_S
-from ..rules import DESK
-from ..storage import atomic_write_text
+from mibo.answer import one_object
+from mibo.review import ASK_MODEL, TIMEOUT_S
+from mibo.rules import DESK
+from mibo.storage import atomic_write_text
 
 logger = logging.getLogger("mibo.desk.kind")
 
@@ -130,8 +130,8 @@ def mark(exe: str, st: os.stat_result) -> str:
     it. Worked out again only when its path, size, time or file id change, as grants.identify keeps it."""
     key = (os.path.normcase(exe), st.st_size, st.st_mtime_ns, st.st_ino)
     if key not in _marks:
-        from . import win32
-        from .grants import protected
+        from mibo.desk import win32
+        from mibo.desk.grants import protected
         signer = win32.signer(exe)
         if signer or protected(exe):
             _marks[key] = signer
@@ -215,7 +215,7 @@ class Kinds:
         return await asyncio.wait_for(self.ask(system, messages), TIMEOUT_S)
 
     async def _asked(self, exe: str, start: str = "") -> str:
-        from . import win32
+        from mibo.desk import win32
         facts = win32.file_facts(exe)
         if start and _plain(start) in (_plain(facts.get("ProductName")), _plain(facts.get("FileDescription"))):
             # The name the file gives itself, already read: it adds nothing.

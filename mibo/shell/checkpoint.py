@@ -21,10 +21,10 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import files, office
-from .grants import under
-from .library import NAME_SURROGATE
-from .paths import _matches
+from mibo.shell import files, office
+from mibo.shell.grants import under
+from mibo.shell.library import NAME_SURROGATE
+from mibo.shell.paths import _matches
 
 # A file larger than this is listed but not copied, so it cannot be put back [own choice: no mature source found].
 KEEP_MAX = 20 * 1024 * 1024

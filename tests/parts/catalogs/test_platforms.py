@@ -4,12 +4,12 @@ source or a walkable hot list reads it, and a reader's own platforms offered fir
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 from mibo import platforms, situation
+from mibo.home import PACKAGE_DIR
 from mibo.sources import catalog
 
-WEB = Path(platforms.__file__).with_name("web")
+WEB = PACKAGE_DIR / "web"
 SEEDS = json.loads((WEB / "seeds.json").read_text(encoding="utf-8"))["hosts"]
 HINTS = json.loads((WEB / "signin_sites.json").read_text(encoding="utf-8"))["sites"]
 

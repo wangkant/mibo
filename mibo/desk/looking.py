@@ -17,9 +17,9 @@ import os
 import time
 from collections.abc import Callable
 
-from ..web.pageprint import STATE_MAX
-from ..web.pagewords import SECRET_LABEL, clip, quote, well_formed
-from . import shape, uia, win32
+from mibo.desk import shape, uia, win32
+from mibo.web.pageprint import STATE_MAX
+from mibo.web.pagewords import SECRET_LABEL, clip, quote, well_formed
 
 # Fewer controls than this and the picture carries a grid of numbered points to click.
 FEW = 3

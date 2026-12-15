@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import window
+from mibo import window
 
 WINDOWS = os.name == "nt"
 LINK = "Mibo.lnk"

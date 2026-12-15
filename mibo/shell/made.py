@@ -15,10 +15,10 @@ import shutil
 import struct
 import sys
 
-from .. import chatmedia, secretwords
-from . import files, office
-from .grants import norm
-from .pstables import OPEN_RISKY
+from mibo import chatmedia, secretwords
+from mibo.shell import files, office
+from mibo.shell.grants import norm
+from mibo.shell.pstables import OPEN_RISKY
 
 logger = logging.getLogger("agent")
 
@@ -87,7 +87,7 @@ def _preview(shows: str, real: str, text: str = "") -> dict:
     if shows not in ("deck", "pages", "sheets"):
         return {}
     # The preview libraries cost half a second to import: loaded only for a file drawn as it looks.
-    from .office import preview_deck, preview_doc, preview_sheet
+    from mibo.shell.office import preview_deck, preview_doc, preview_sheet
     try:
         if shows == "sheets" and not real.lower().endswith(".xlsx"):
             return {"preview": _masked(preview_sheet.table(text))}
@@ -161,6 +161,6 @@ def file_drop(path: str) -> bytes:
 
 def to_clipboard(path: str) -> None:
     """The file on the clipboard, to be pasted as a file: into a mail, a chat or a folder, which copies it there."""
-    from ..desk import win32
+    from mibo.desk import win32
     effect = win32.user32.RegisterClipboardFormatW("Preferred DropEffect")
     win32.clipboard_put([(CF_HDROP, file_drop(path)), (effect, struct.pack("<I", DROPEFFECT_COPY))])

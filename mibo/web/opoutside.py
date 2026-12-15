@@ -11,10 +11,10 @@ import secrets
 import time
 from collections.abc import Awaitable, Callable
 
-from .. import guards
-from . import gate
-from .opcarry import shape, squeeze
-from .pagewords import clip, fold
+from mibo import guards
+from mibo.web import gate
+from mibo.web.opcarry import shape, squeeze
+from mibo.web.pagewords import clip, fold
 
 logger = logging.getLogger("mibo.web")
 
@@ -48,7 +48,7 @@ def item(facts: dict) -> str:
 def strictness(judged: dict) -> int:
     """How strictly a press is held, for the strictest of what it is a press on to decide: a floor kind (order,
     delete, account, grant), then a press in another site's frame, then outward, watch and free."""
-    from .. import guards
+    from mibo import guards
     kind = judged["kind"]
     if kind in guards.costly():
         return 4
@@ -88,7 +88,7 @@ class Outside:
 
     def _field(self, name: str, value: str) -> str:
         """A field and what it holds as the card shows them, in the interface's language: Visit date: 2026-12-05."""
-        from .. import i18n
+        from mibo import i18n
         return i18n.t("browser.field", self.lang, name=name, value=value)
 
     def _fields(self, facts: dict) -> str:
@@ -174,7 +174,7 @@ class Outside:
         """An action with an effect outside: the person's press on a card first (unless they let this kind
         through on this site, at the app, or the reviewer passed it), then exactly one press, then a look
         for its result. In read only nothing is pressed."""
-        from .. import acting
+        from mibo import acting
         said = str(facts.get("said") or "")
         if acting.decide(self.mode(), kind) == "refuse":
             return {"status": "failed", "kind": kind,

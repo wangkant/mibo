@@ -13,10 +13,10 @@ import time
 from collections.abc import Callable
 from ctypes import wintypes
 
-from . import browsed
-from .panereading import last_input_tick
-from .situation import site_of
-from .webview2 import CDP_S, call_devtools
+from mibo import browsed
+from mibo.panereading import last_input_tick
+from mibo.situation import site_of
+from mibo.webview2 import CDP_S, call_devtools
 
 # While the character operates, how often the person's own input in the pane is looked for, and how long a page may
 # take to come up for it.
@@ -160,8 +160,8 @@ class OperatedPane:
         """A mark of the character's hand over the page of tab `tab` (web/pageops.Page.cue: a click's point and
         box, a field typed into, the page read), in the page's CSS px. Shown only while the run goes on in the tab
         in front; from a thread other than the form's, and nothing waits for it."""
-        from .cues.layer import Layer
-        from .cues.plan import within
+        from mibo.cues.layer import Layer
+        from mibo.cues.plan import within
         seen: list = []
 
         def read() -> None:

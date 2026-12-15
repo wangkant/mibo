@@ -16,8 +16,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import channels, kepthelpers
-from .textproc import fence_user_data
+from mibo import channels, kepthelpers
+from mibo.textproc import fence_user_data
 
 # [own choice: wording] After the system prompt in an agent's chat. Its name and instructions are the person's own
 # words, fenced as their messages are (textproc.OWN_CHAT_INPUT_RULES).

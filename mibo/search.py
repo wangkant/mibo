@@ -16,11 +16,11 @@ from urllib.parse import quote, urlsplit
 import httpx
 from keyring.errors import KeyringError
 
-from . import lookup_need, mcp_offer, paths, schedule_tool, secretstore, today
-from .textproc import CJK, fence_search_results
+from mibo import lookup_need, mcp_offer, paths, schedule_tool, secretstore, today
+from mibo.textproc import CJK, fence_search_results
 
 # Connecting a site they name: its sign-in in the app's browser, as the Connections page's “Sign in” (web/connect.py).
-from .web import connect as _connect
+from mibo.web import connect as _connect
 
 logger = logging.getLogger("agent")
 
@@ -174,7 +174,7 @@ def _page_words(page: dict, question: str, room: int, args: dict) -> str:
     """A page from the app's browser as the model reads it: title, address, then its rows, or its text through
     web/pagetext.py (whole when it fits `room` tokens, else the section `args` names or the outline and the lines
     that match `question` and `args`' look_for), with a note of what was given."""
-    from .web import pagetext
+    from mibo.web import pagetext
     rows = page.get("rows") or []
     listed = "\n".join(f"{n}. " + " | ".join(str(row.get(k)) for k in ("title", "author", "time") if row.get(k))
                        + (f" ({row['link']})" if row.get("link") else "")
@@ -207,7 +207,7 @@ def platform(runtime, said: str) -> dict:
     """The site they named ("Douyin", "Bilibili", "YouTube", "douyin.com", a full address) as find_on_site goes to it:
     {"key", "name", "search": its search address with {q} for the words ("" when the app knows none), "list": the
     page that shows what is on it now}; {} for words that name no site the app knows and no address."""
-    from .web import signin, sites
+    from mibo.web import signin, sites
     said = " ".join(str(said or "").split())[:200]
     hinted = signin.find(said)
     key = hinted.get("site") or next(
@@ -227,7 +227,7 @@ def platform(runtime, said: str) -> dict:
 def _site_rows(rows: list, key: str, origin: str) -> list[dict]:
     """A list's rows that are things on the site `key`: {"title", "link", "author", "text", "origin"}, each with a
     title and an address on the site other than its front page."""
-    from .web import sites
+    from mibo.web import sites
     found = []
     for row in rows:
         link, title = str(row.get("link") or "").strip(), " ".join(str(row.get("title") or "").split())
@@ -260,8 +260,8 @@ def ddg_region(country: str, lang: str, query: str) -> str:
     """DuckDuckGo's region (kl, duckduckgo.com/duckduckgo-help-pages/settings/params): "<country>-<chat language>" in
     ISO codes, as ddgs's engines split it; "wt-wt" (no region) without either, or for a query in none of the CJK
     scripts its chat language is written in [own choice: no region, not one country's]."""
-    from .langs import NAMES
-    from .situation import primary
+    from mibo.langs import NAMES
+    from mibo.situation import primary
     # The language's script from its own name (langs.NAMES), not from a list of languages.
     if not (country and lang) or (CJK.search(NAMES.get(lang, "")) and not CJK.search(query)):
         return "wt-wt"
@@ -311,7 +311,7 @@ class WebSearch:
         """DuckDuckGo's (ddgs) results, or [] on any failure. Its engines often answer nothing at random
         (measured 2026-11-19: 8 of 15 queries at the first try, 15 of 15 within three tries), so an empty
         answer is asked again: the engines in the other order, then ddgs's own pick in no region."""
-        from . import situation
+        from mibo import situation
         DDGS = _ddgs()
         country = await asyncio.to_thread(situation.value, self._runtime(), "region")
         region = ddg_region(country, self._lang(), query)
@@ -333,9 +333,9 @@ class WebSearch:
 
 async def web_tool(agent, name: str, args: dict, lookups) -> str:
     """One call of a web tool; what it found, fenced as external material."""
-    from .pagefacts import site_name
-    from .roam import fence_pages
-    from .sources import live
+    from mibo.pagefacts import site_name
+    from mibo.roam import fence_pages
+    from mibo.sources import live
     if name == "web_search":
         query = " ".join(str(args.get("query") or "").split())[:200]
         if not query:
@@ -373,7 +373,7 @@ async def web_tool(agent, name: str, args: dict, lookups) -> str:
         # The page's links are given as its words are (given.py), though the model reads only its words.
         lookups.took("\n".join(links))
         today.read_in_chat(agent, final, title, text, time.time())
-        from .web import pagetext
+        from mibo.web import pagetext
         given, note = pagetext.give(text, lookups.said, page_room(agent) - pagetext.tokens(f"{title}\n{final}"),
                                     *_part(args))
         return fence_pages(f"{title}\n{final}\n\n{given}\n\n({note})")
@@ -388,10 +388,10 @@ async def web_tool(agent, name: str, args: dict, lookups) -> str:
 async def _browser_tool(agent, name: str, args: dict, lookups) -> str:
     """The app's own browser: a page read signed in, the pages read lately, or a site's sign-in. Page words come
     back fenced as external material."""
-    from . import browsed
-    from .pagefacts import site_name
-    from .roam import fence_pages
-    from .web import signin
+    from mibo import browsed
+    from mibo.pagefacts import site_name
+    from mibo.roam import fence_pages
+    from mibo.web import signin
     home = today.runtime_of(agent).parent
     if name == "read_with_their_session":
         url = str(args.get("url") or "").strip()
@@ -425,7 +425,7 @@ async def _browser_tool(agent, name: str, args: dict, lookups) -> str:
     place = _connect.place(str(args.get("site") or ""))
     if place and not signin.find(str(args.get("site") or "")):
         # An address it wrote, not a site the app knows by name: opened in the pane as any address it writes.
-        from . import given
+        from mibo import given
         refusal = await given.opens(agent, place["url"], lookups)
         if refusal:
             return refusal
@@ -437,8 +437,8 @@ async def _read_signed(agent, home, url: str) -> dict:
     structure to tell comes with its words ("suspect", signedread.Reader.read): the turn's model reads them
     (web/pagejudge.py), and a sign-in or a check it sees there is the read's error; the site is then left
     alone for a while, as after a wall the read itself met (browsed.Pace)."""
-    from . import browsed
-    from .web import read as reading
+    from mibo import browsed
+    from mibo.web import read as reading
     page = await asyncio.to_thread(browsed.read_signed_in, home, url)
     seen = page.get("suspect")
     wall = await reading.judged(seen, reading.asker(agent)) if seen else ""
@@ -454,8 +454,8 @@ async def _find_on_site(agent, home, args: dict, lookups) -> str:
     search within the site for the words; each item is a source of the reply, which bring_find url can make
     the card. A sign-in or a check the site shows is never gone round: the note says why and has the model
     offer to open the site."""
-    from .roam import fence_pages
-    from .web import signin
+    from mibo.roam import fence_pages
+    from mibo.web import signin
     place = platform(home / "runtime", args.get("site"))
     if not place:
         return "Error: site takes the site as they named it (TikTok, YouTube) or its web address (youtube.com)"
@@ -498,8 +498,8 @@ def page_room(agent) -> int:
     per estimated one, as context.Fit divides them, less the note and the fence a result puts round the page.
     So a long page comes as its outline and the lines that match rather than cut blind, and a page given
     whole is not cut again where the turn is fitted."""
-    from . import context
-    from .web import pagetext
+    from mibo import context
+    from mibo.web import pagetext
     url = agent.models.endpoint_for(agent.llm_dm_model)[0]
     plan = agent.models.budget(url, agent.llm_dm_model)
     return int(min(pagetext.room(plan), plan.result) / context.ratio(agent.models, url, agent.llm_dm_model)) - pagetext.FRAME
@@ -508,7 +508,7 @@ def page_room(agent) -> int:
 async def _read_for_chat(agent, url: str) -> tuple[str, str, str, list[str]] | None:
     """(title, readable text, final address, its links) of a public page (web/fetch.py): fetched plainly, and
     read again rendered in the visitor browser when the fetch is thin; None when it cannot or may not be read."""
-    from .web import fetch
+    from mibo.web import fetch
     if len(url) > 4096 or urlsplit(url).scheme not in ("http", "https"):
         return None
     return await fetch.for_chat(agent, url)

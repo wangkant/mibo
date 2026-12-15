@@ -23,8 +23,8 @@ from pathlib import Path
 
 from dateutil import rrule as du
 
-from . import i18n, life
-from .storage import atomic_write_text
+from mibo import i18n, life
+from mibo.storage import atomic_write_text
 
 FILE = "schedule.json"
 KINDS = ("remind", "task", "watch")

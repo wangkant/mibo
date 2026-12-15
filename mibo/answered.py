@@ -18,8 +18,8 @@ from __future__ import annotations
 import asyncio
 import json
 
-from .answer import one_object
-from .review import ASK_MODEL, TIMEOUT_S
+from mibo.answer import one_object
+from mibo.review import ASK_MODEL, TIMEOUT_S
 
 SYSTEM = """You read one reply a person typed in a chat with their assistant app. Before doing one step for them, \
 the app asked them a question, and the reply came under it. Decide whether the reply is a yes: they want that step \

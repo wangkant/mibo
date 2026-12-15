@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote
 
-from . import __version__, secretstore
+from mibo import __version__, secretstore
 
 logger = logging.getLogger("agent.tools")
 
@@ -122,7 +122,7 @@ def program_env(own: dict | None = None) -> dict:
     """What a server program starts with: what a program needs to run and find
     its tools here, never this app's own settings or anything named like a
     secret, plus the server's own `env`."""
-    from .settingsfile import FROM_SETTINGS
+    from mibo.settingsfile import FROM_SETTINGS
 
     out = {}
     for name, value in os.environ.items():
@@ -300,7 +300,7 @@ async def held_client(line: str, cwd: str, env: dict, errlog):
     import mcp_types as types
     from mcp.shared.message import SessionMessage
 
-    from .shell import confine
+    from mibo.shell import confine
 
     loop = asyncio.get_running_loop()
     starting = loop.run_in_executor(None, functools.partial(confine.start, line, cwd, env, "change", server=True,

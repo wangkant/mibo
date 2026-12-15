@@ -2,7 +2,7 @@
 import re
 from urllib.parse import SplitResult, urlsplit, urlunsplit
 
-from . import dialects
+from mibo import dialects
 
 
 def endpoint_for(model: str, *, primary_model: str, fallback_model: str,

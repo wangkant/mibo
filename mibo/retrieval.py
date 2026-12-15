@@ -4,9 +4,9 @@ from __future__ import annotations
 import time
 from datetime import tzinfo
 
-from . import channels, embeddings, ranking
-from .clock import env_tz
-from .textproc import focus_tokens
+from mibo import channels, embeddings, ranking
+from mibo.clock import env_tz
+from mibo.textproc import focus_tokens
 
 #: Lines of their past chats a message brings, for a model that does not search them itself ([own choice]).
 _LOG_LINES = 3
@@ -51,8 +51,8 @@ class Retrieval:
         """What the vectors backfill (embeddings.Vectors), by text key: what the character read, for the day's
         block (today.py), and the kept facts, for the person's block."""
         wanted: dict[str, str] = {}
-        from . import today
-        from .library import Library
+        from mibo import today
+        from mibo.library import Library
         for item in today._items(Library(today.runtime_of(self))):
             text = today.vector_text(item)
             wanted[embeddings.text_key(text)] = text
@@ -76,13 +76,13 @@ class Retrieval:
         ones still kept): what the turn looked up, as Claude Code says "Recalled 2 memories"
         (code.claude.com/docs/en/memory) and ChatGPT lists sources below a response (help.openai.com, Memory FAQ),
         never a guess from the reply's words."""
-        from . import personview
+        from mibo import personview
         rows = [self.person_store.get(ident) for ident in dict.fromkeys(ids)]
         return [{"id": row["id"], "text": personview.shown(row)} for row in rows if row is not None]
 
     def _searches_itself(self) -> bool:
         """Whether the reply model is measured to call a tool by itself (abilities.py)."""
-        from . import abilities, today
+        from mibo import abilities, today
         model = self.llm_dm_model
         return (abilities.record(today.runtime_of(self), self.models.endpoint_for(model)[0], model) or {}).get("tools") == "yes"
 
@@ -90,7 +90,7 @@ class Retrieval:
         """What a page chat's prompt knows of its one person (person.py), within `budget` estimated tokens: the
         same block in every chat of theirs, the facts ranked by `focus_text`; `search`: the model searches the rest
         itself, and `read`: it is offered the memory tool for the facts left out (personview.recall_block)."""
-        from . import personview, profile, today
+        from mibo import personview, profile, today
         # With an embedding model, a kept fact is also found by its meaning ("I moved to Shanghai" and "lives in Hangzhou"), as mem0 fuses
         # semantic search with BM25 (github.com/mem0ai/mem0); without one, by its words alone.
         query = self.vectors.query(focus_text)
@@ -106,8 +106,8 @@ class Retrieval:
         (pastchats.py), as ChatGPT's reference chat history brings what is relevant to every message, the kept items
         it names listed under the reply as the tool's are. "" when it finds nothing, for any other model, in a “Temporary chat”,
         and while “Reference chat history” is off."""
-        from . import pastchats
-        from .dm import chat_lookups
+        from mibo import pastchats
+        from mibo.dm import chat_lookups
         if channels.private_chat(conv) or not self.person_store.chats or self._searches_itself():
             return ""
         at = pastchats.scope(self, conv)

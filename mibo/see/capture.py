@@ -29,9 +29,9 @@ import os
 
 from PIL import Image
 
-from ..desk import win32
-from ..web.pagewords import SECRET_LABEL, SECRET_SELECTOR
-from .frame import LONG_EDGE, Frame, fit, paint_over
+from mibo.desk import win32
+from mibo.see.frame import LONG_EDGE, Frame, fit, paint_over
+from mibo.web.pagewords import SECRET_LABEL, SECRET_SELECTOR
 
 user32 = win32.user32
 GW_HWNDPREV = 3
@@ -134,7 +134,7 @@ def covering(hwnd: int, pids: set[int], own: set[int]) -> tuple[list[int], str]:
 
 def secret_boxes(hwnd: int) -> list[tuple]:
     """Physical boxes of the window's password fields, as UI Automation knows them (call inside aware())."""
-    from ..desk import uia
+    from mibo.desk import uia
     A = uia.automation()
     el = uia.element(hwnd)
     found = []

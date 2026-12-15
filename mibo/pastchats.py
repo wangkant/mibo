@@ -13,8 +13,8 @@ from datetime import date, datetime, timedelta
 from datetime import time as day_time
 from pathlib import Path
 
-from . import channels, db, personview, ranking, secretwords
-from .textproc import focus_tokens
+from mibo import channels, db, personview, ranking, secretwords
+from mibo.textproc import focus_tokens
 
 NAME = "search_past_chats"
 TOOL = {"type": "function", "function": {

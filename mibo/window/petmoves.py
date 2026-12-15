@@ -6,9 +6,9 @@ import json
 import threading
 import time
 
-from . import native
-from .native import MOVE_ONLY, SW_HIDE, SW_SHOWNOACTIVATE
-from .pet import PET_SIZE
+from mibo.window import native
+from mibo.window.native import MOVE_ONLY, SW_HIDE, SW_SHOWNOACTIVATE
+from mibo.window.pet import PET_SIZE
 
 # A pet let go this near a side of the screen, its middle in CSS px, tucks in there.
 TUCK_PX = 70

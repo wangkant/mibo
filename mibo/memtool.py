@@ -45,9 +45,9 @@ import re
 import time
 from datetime import date, datetime
 
-from . import channels, crossing, guards, memgate, person, personview
-from .schedule_tool import run_of
-from .textproc import clean_prompt_source, strip_web_desc
+from mibo import channels, crossing, guards, memgate, person, personview
+from mibo.schedule_tool import run_of
+from mibo.textproc import clean_prompt_source, strip_web_desc
 
 NAME = "memory"
 #: The last lines of the chat's record a write may quote from, both sides counted: what one fold reads at a time
@@ -306,7 +306,7 @@ def _applied(agent, sources: str, now: float) -> str:
     """What the dislike of the kind of source `sources` this call kept, or found kept already, does to the
     recommendations (profile.class_applied), read from the rule the profile holds of it since `now`; "" when the
     profile holds none, so nothing is said of the recommendations that did not happen."""
-    from . import profile, today
+    from mibo import profile, today
     rules = profile.load(today.runtime_of(agent), False)["rules"]
     held = any(r.get("kind") == "source_class" and r.get("key") == sources and r.get("at") == now for r in rules)
     return profile.class_applied(sources) if held else ""
@@ -315,7 +315,7 @@ def _applied(agent, sources: str, now: float) -> str:
 async def _ask(agent, row: dict, words: str, conv: str, lookups) -> str:
     """A change of the kept fact `row` to `words`, or with no words its end, that stands on no line of theirs: asked
     in the chat and made on their yes alone; what the model reads of it."""
-    from .memory import _kept_card
+    from mibo.memory import _kept_card
     store = agent.person_store
     text = memgate.written(clean_prompt_source(words), max_chars=person.TEXT_MAX) if words else ""
     # Asked first in the full set; in the lean set made on the model's reading, shown under the reply with its undo.

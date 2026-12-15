@@ -10,10 +10,10 @@ import traceback
 from collections.abc import Callable
 from pathlib import Path
 
-from . import browsed
-from .panereading import page_of
-from .situation import site_of
-from .webview2 import CDP_S, call_devtools, make_view, seal
+from mibo import browsed
+from mibo.panereading import page_of
+from mibo.situation import site_of
+from mibo.webview2 import CDP_S, call_devtools, make_view, seal
 
 # Reading out of sight: how long a page may take.
 READ_WITHIN_S = 25.0
@@ -50,8 +50,8 @@ class Reader:
         robots for a `background` read robots.txt refuses). A page too bare for its structure to tell what it
         asks comes with "suspect" (web/read.doubt: its address, title, words and hints), for a caller that holds
         a model to have it judged; this read calls none, and a `background` read's answer carries none."""
-        from .web import read as reading
-        from .web.tabs import HiddenTab
+        from mibo.web import read as reading
+        from mibo.web.tabs import HiddenTab
         with self.pace.slot(url):
             refused = self.pace.refuse(url)
             if refused:
@@ -102,7 +102,7 @@ class Feeds:
 
     def _read(self, key: str, feed: dict) -> None:
         """One site's feed, when it is due: read, noted on the site's card, and its rows kept as finds."""
-        from .web import sites
+        from mibo.web import sites
         today = time.strftime("%Y-%m-%d")
         n = feed.get("n", 0) if feed.get("day") == today else 0
         if n >= FEED_DAY_MAX or time.time() - float(feed.get("at") or 0) < FEED_EVERY_S:
@@ -124,7 +124,7 @@ def feeds_on(runtime: Path) -> dict:
     """{site key: its feed} for the sites browsed in the background (signin.background): those whose own switch is
     on, and while the general switch is on the signed-in sites with none of their own, read where the site's hint
     says its feed reads as a list, else at its home."""
-    from .web import signin, sites
+    from mibo.web import signin, sites
     desktop = Path(runtime) / "desktop"
     feeds = {key: card["feed"] for key, card in sites.load(runtime).items()
              if isinstance(card, dict) and isinstance(card.get("feed"), dict)}
@@ -144,11 +144,11 @@ def keep_finds(runtime: Path, key: str, rows: list) -> int:
     neither (a profile, a tag) is left; a row whose link has a platform's player is a video with that player, so it
     plays on its card. A row's cover is fetched as a visitor would (the row's page as referer, no cookies) and kept
     with it."""
-    from .library import Item, Library, item_id
-    from .pagefacts import site_name
-    from .players import ITEMS_ONLY, canonical, player_for
-    from .sources import base, catalog
-    from .web import signin, sites
+    from mibo.library import Item, Library, item_id
+    from mibo.pagefacts import site_name
+    from mibo.players import ITEMS_ONLY, canonical, player_for
+    from mibo.sources import base, catalog
+    from mibo.web import signin, sites
     library, new, covered = Library(runtime), 0, []
     # Where the words a site appends to a card's caption begin (TikTok's "created by … with …'s original sound").
     tail = signin.hint(key).get("caption_tail")
@@ -259,7 +259,7 @@ class _Hidden:
     def goto(self, url: str, timeout: float = READ_WITHIN_S) -> str:
         """Go to `url` of this site and wait for it; the address where it ended (the other site's when the
         read was sent away)."""
-        from .web.tabs import TabError
+        from mibo.web.tabs import TabError
         if site_of(url) != self.site:
             raise TabError("another site than the one this read is for")
         self.loaded.clear()

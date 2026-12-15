@@ -44,8 +44,8 @@ from __future__ import annotations
 import os
 import re
 
-from ..cardwait import UNREAD, reviewed_risk
-from ..web.opoutside import costly_read
+from mibo.cardwait import UNREAD, reviewed_risk
+from mibo.web.opoutside import costly_read
 
 KINDS = ("send", "delete", "recycle", "file", "open", "order", "account", "grant", "bind", "setting", "print",
          "submit", "press")
@@ -227,10 +227,10 @@ def _dialog_button(node, ids: frozenset) -> bool:
 
 
 def _common_dialog(hwnd: int) -> bool:
-    from . import win32
+    from mibo.desk import win32
     return win32.class_of(hwnd) == "#32770"
 
 
 def _multiline(hwnd: int) -> bool:
-    from . import win32
+    from mibo.desk import win32
     return win32.multiline(hwnd)

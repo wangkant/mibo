@@ -16,8 +16,8 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 
-from . import abilities
-from .answer import THINK_CLOSE, THINK_OPEN
+from mibo import abilities
+from mibo.answer import THINK_CLOSE, THINK_OPEN
 
 # What a request asks beside its own fields: `include_usage` has the last chunk carry the usage, which a stream
 # otherwise leaves out (developers.openai.com chat reference, `stream_options`).

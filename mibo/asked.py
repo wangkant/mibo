@@ -14,8 +14,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from . import i18n
-from .chatlangs import CODES
+from mibo import i18n
+from mibo.chatlangs import CODES
 
 # What a fold may show beside the question: the step's own facts as the gate read them. The sentence names a few
 # of them too (a page's recipient, button and amount, a window's program, a server's tool, a command's folder),
@@ -80,7 +80,7 @@ def _said(card: dict, kind: str, lang: str) -> tuple[str, str, dict]:
         return lang, _sentence(i18n.t("ask.mcpStart", lang, server=card["server"]), lang), {}
     if kind == "mcp_ask":
         return lang, _sentence(i18n.t("ask.mcpLink", lang, server=card["server"]), lang, card.get("host") or ""), {}
-    from .panels.browser import act_of
+    from mibo.panels.browser import act_of
     return lang, _sentence(act_of(card, lang), lang, str(card.get("site") or "")), {}
 
 
@@ -111,7 +111,7 @@ def question(card: dict, risk: str, lang: str) -> dict:
     """The question for `card` asked as `risk`, in `lang` (the interface's language): {"text", "kind", "tier",
     "detail"}, "act" and "decline" for a card, and "always" (the reply's words) for a connector tool's question that
     offers it."""
-    from .cardwait import tier
+    from mibo.cardwait import tier
     kind = str(card.get("type") or "page")
     code, text, own = _said(card, kind, lang)
     # A window's sentence is the question itself; any other text is what the step types or sends.

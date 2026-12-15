@@ -8,11 +8,11 @@ from pathlib import Path
 
 from fastapi import Request
 
-from .. import abilities, drafting, settingsfile, spend
-from .. import setup_wizard as sw
-from ..endpoints import chat_completions_url, model_problem
-from ..modelfacts import Facts
-from . import models as listing
+from mibo import abilities, drafting, settingsfile, spend
+from mibo import setup_wizard as sw
+from mibo.endpoints import chat_completions_url, model_problem
+from mibo.modelfacts import Facts
+from mibo.panels import models as listing
 
 ERRORS: frozenset[str] = frozenset({"invalid_limit", "invalid_told"})
 TOLD = ("near", "reached", "confirmed")

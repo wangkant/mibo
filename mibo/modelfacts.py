@@ -28,7 +28,7 @@ from __future__ import annotations
 from functools import cached_property
 from pathlib import Path
 
-from . import abilities, dialects, modelcatalog
+from mibo import abilities, dialects, modelcatalog
 
 
 class Facts:

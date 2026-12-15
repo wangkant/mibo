@@ -25,10 +25,10 @@ import httpcore
 import httpx
 from httpcore._backends.auto import AutoBackend
 
-from . import bilibili
-from .bilibili import cap_cache, format_line
-from .config_env import env_int
-from .textproc import detect_image_mime
+from mibo import bilibili
+from mibo.bilibili import cap_cache, format_line
+from mibo.config_env import env_int
+from mibo.textproc import detect_image_mime
 
 logger = logging.getLogger("agent")
 
@@ -479,7 +479,7 @@ async def _fetch_oembed_youtube(url: str) -> str:
 
 async def _fetch_og_meta(url: str) -> str:
     """`[site] "title" description` from the page's own head (web/fetch.head), or "" when it names neither."""
-    from .web import fetch
+    from mibo.web import fetch
     headers = {
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
         "Accept": "text/html,application/xhtml+xml",

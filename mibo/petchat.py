@@ -78,7 +78,7 @@ class Compact:
     def _make(self) -> None:
         import webview
 
-        from . import window as w
+        from mibo import window as w
 
         owner = self.owner
         address = urlsplit(owner.url)
@@ -122,7 +122,7 @@ class Compact:
         and which way it slid in from (1 from the left, -1 from the right)."""
         from System.Windows.Forms import Screen
 
-        from . import window as w
+        from mibo import window as w
 
         owner = self.owner
         box, scale = wintypes.RECT(), owner._pet_scale
@@ -143,7 +143,7 @@ class Compact:
         return x, y, wide, high, side
 
     def show(self) -> None:
-        from . import window as w
+        from mibo import window as w
 
         owner = self.owner
         if owner._pet is None or owner._attached or owner._hushed:
@@ -226,7 +226,7 @@ class Compact:
 def _rest(form) -> None:
     """On the pet's thread: out of sight, its page rests (winforms.rest) and its window hides. Hidden, it still
     holds its scroll place and its draft, and wakes as it comes out (show)."""
-    from .window import winforms
+    from mibo.window import winforms
     winforms.rest(form.browser.webview)
     form.Hide()
 

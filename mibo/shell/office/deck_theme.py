@@ -166,7 +166,7 @@ def designed(design: dict) -> tuple[Theme, list[str]]:
     and every pair of PAIRS brought to WCAG AA by moving a colour's lightness, never its hue, and no further than
     needed: the page first, then the ink on it, then the accents. Returns the theme and what was changed from what
     was given."""
-    from . import design as made
+    from mibo.shell.office import design as made
     base = theme_named(design.get("theme", ""))
     slots = dict(base.slots)
     given = {GIVEN[key]: design[key] for key in GIVEN if key in design}

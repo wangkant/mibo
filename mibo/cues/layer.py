@@ -24,7 +24,7 @@ import threading
 import time
 from collections.abc import Callable
 
-from .plan import Scene, Sprite
+from mibo.cues.plan import Scene, Sprite
 
 logger = logging.getLogger("mibo.cues")
 
@@ -119,7 +119,7 @@ class Screen:
     """Windows itself, as Stage asks for it. Used on the layer's thread only."""
 
     def __init__(self):
-        from . import paint
+        from mibo.cues import paint
         self.paint = paint
         self.user32 = user32 = ctypes.WinDLL("user32", use_last_error=True)
         self.kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -236,7 +236,7 @@ class Layer:
             logger.debug("the marks could not be drawn", exc_info=True)
 
     def _loop(self) -> None:
-        from ..desk import win32
+        from mibo.desk import win32
         win32.dpi_aware()
         screen = Screen()
         user32 = screen.user32

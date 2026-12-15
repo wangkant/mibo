@@ -28,7 +28,7 @@ from urllib.parse import urlsplit
 
 from fastapi import Request
 
-from .. import i18n, settingsfile
+from mibo import i18n, settingsfile
 
 ERRORS: frozenset[str] = frozenset({"signin_invalid", "signin_window", "signin_none"})
 # Settings' sign-in waits this long for the person before the column lets go.
@@ -68,7 +68,7 @@ class Waiting:
         """The column waits: its sentence (the judgment's, else the site's name in a plain one), and where its
         “Sign in” button goes: the page's own sign-in link, else the site's sign-in as the hints know it, else its
         front page; none on a page that is a sign-in itself or for a check."""
-        from ..web import signin
+        from mibo.web import signin
         url = pane.address()
         host = urlsplit(url).hostname or ""
         page = signin.page(pane.cdp)
@@ -87,7 +87,7 @@ class Waiting:
     def _asks(self, pane, url: str, found: dict) -> str:
         """What the page asks of the person now, "readable", "account", "check" or "box": the model's judgment of
         the page as it is, none asked on a page that plainly has content or within JUDGE_GAP_S of the last."""
-        from ..web import pagejudge, signin
+        from mibo.web import pagejudge, signin
         state, page = self.state, signin.page(pane.cdp)
         if not page:
             return state["judged"] or "account"
@@ -104,8 +104,8 @@ class Waiting:
     def poll(self, pane, within: float) -> dict:
         """Look at the page until it is past the wall or `within` seconds went: {"status": "ok"|"waiting"|
         "stopped"|"skipped"}, "ok" with "signed": False when a run's page went on without an account."""
-        from .. import signwatch
-        from ..web import signin
+        from mibo import signwatch
+        from mibo.web import signin
         state, until = self.state, time.monotonic() + within
         while True:
             op = pane.op
@@ -168,7 +168,7 @@ class Waiting:
     def _filled(self, pane, url: str, button: dict) -> None:
         """The browser filled a saved password: the site's own button is pressed when the person allows it for
         the site (asked once on the card), never more than once on a page."""
-        from ..web import signin
+        from mibo.web import signin
         state, op = self.state, pane.op
         allowed = signin.auto(self.desktop, url)
         if allowed == "always" or state["once"]:
@@ -190,7 +190,7 @@ class Waiting:
     def answer(self, pane, ident: str, said: str) -> bool:
         """The person's press on the “Sign in automatically” card: "once", "always" or "no" ("always" and "no" kept for the
         site, changeable in Settings)."""
-        from ..web import signin
+        from mibo.web import signin
         state = self.state
         if state is None or pane.op is None or state["card"] != ident:
             return False
@@ -211,10 +211,10 @@ class Waiting:
 
 
 def mount(app, workspace, body) -> None:
-    from .. import acting, browsed, signwatch
-    from ..web import gate, signin, sites
-    from .browser import switch_feed
-    from .runtime import WINDOW_HEADER
+    from mibo import acting, browsed, signwatch
+    from mibo.panels.browser import switch_feed
+    from mibo.panels.runtime import WINDOW_HEADER
+    from mibo.web import gate, signin, sites
     desktop = workspace.home / "runtime" / "desktop"
     runtime = desktop.parent
     # The judgment on the person's own model, as the app's settings name it when it is asked.
@@ -224,8 +224,8 @@ def mount(app, workspace, body) -> None:
         """A find opened in the pane (no run there): when the model judges its page a sign-in or a check, the
         recommender hears it (feed.walled) and the chat says so in one sentence. A page plainly with content is
         not judged."""
-        from ..web import pagejudge
-        from . import feed
+        from mibo.panels import feed
+        from mibo.web import pagejudge
         ident = (pane._reading or {}).get("id")
         if not ident or pane.op is not None:
             return
@@ -255,7 +255,7 @@ def mount(app, workspace, body) -> None:
 
     def names(window) -> dict | None:
         """{site: cookie names} the profile holds; None when it could not be opened."""
-        from ..signwatch import Profile
+        from mibo.signwatch import Profile
         try:
             return Profile(window.pane).names() if window is not None else None
         except RuntimeError:
@@ -298,7 +298,7 @@ def mount(app, workspace, body) -> None:
 
     def start_sign_in(window, name: str, home: str, url: str) -> dict:
         """Settings' “Sign in” or the chat's: a site already signed in just opens; else its sign-in waits in the pane."""
-        from ..signwatch import check
+        from mibo.signwatch import check
         site = signin.key(home)
         if state_of(window, site) == "in" and window.pane.op is None:
             # The cookies say signed in; the site's sign-in page says whether the site still agrees (it lets a
@@ -391,7 +391,7 @@ def mount(app, workspace, body) -> None:
         """The sites signed in to (or that the app cannot tell of) and those signed out with a saved password, each
         with its choices as they hold now and which of them are its own; the general switches; the well-known sites
         to sign in to; and how many other sites the profile holds cookies for."""
-        from ..signwatch import icon_path
+        from mibo.signwatch import icon_path
         lang = ui_lang(workspace.home)
         held = names(window)
         saved = signin.load(desktop)
@@ -458,7 +458,7 @@ def mount(app, workspace, body) -> None:
         """Settings: sign in to a site (a well-known one or any address), a choice of its own for one or back to
         the general switch, sign out of one, mark its first sign-in told, clear every session or every saved
         password."""
-        from ..signwatch import Profile
+        from mibo.signwatch import Profile
         window = own_window(request)
         payload = await body(request)
         op, site = payload.get("op"), payload.get("site")

@@ -9,8 +9,8 @@ import unicodedata
 from collections import Counter
 from collections.abc import Iterable
 
-from . import secretwords
-from .textproc import CJK, CJK_RUN
+from mibo import secretwords
+from mibo.textproc import CJK, CJK_RUN
 
 # Secrets in outgoing text: refused. Here the keys of services by their prefixes and a bearer token; a password, a
 # PIN, a code, a key or a card number after its word is secretwords.said_secret's, by the words of
@@ -276,7 +276,7 @@ def floor(action: dict, kind: str, words: list[str], kept=()):
     and the person's words: a coded verdict (ask or refuse), or None. Each finding is settled by its row
     (guards/mind.py): a verdict where the set under way has code decide, else a fact left on the action for the
     reviewer. A command's own words are shell/cmdwords.py's."""
-    from . import guards
+    from mibo import guards
 
     def found(name: str, **fill):
         return guards.settle(guards.Finding(f"mind.{name}", fill), action)

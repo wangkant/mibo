@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
-from .paths import Paths, _local_host
-from .psnodes import _bound, _items
-from .pstables import (
+from mibo.shell.paths import Paths, _local_host
+from mibo.shell.psnodes import _bound, _items
+from mibo.shell.pstables import (
     FILE_READ_METHODS,
     FILE_TYPES,
     GENERIC_COLLECTIONS,

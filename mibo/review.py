@@ -48,21 +48,33 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import guards, i18n, reviewfloor
-from .answer import exact_object, one_object, strip_think
-from .langs import normalize
+from mibo import guards, i18n, reviewfloor
+from mibo.answer import exact_object, one_object, strip_think
+from mibo.langs import normalize
 
 # What callers read here, kept under its old names: the detectors live in reviewfloor.py and shell/cmdwords.py.
-from .reviewfloor import CLIMB, EFFECTS_OUT, INVISIBLE, SENDS_TEXT, _name, _site, _targets, alike, kept_in, seen, unsaid
-from .reviewfloor import Kept as Kept
-from .reviewfloor import _fold as _fold
-from .reviewfloor import carries_secret as carries_secret
-from .reviewfloor import common_terms as common_terms
-from .shell import cmdwords
-from .shell.cmdwords import CMD_BLOCKED as CMD_BLOCKED
-from .shell.cmdwords import CMD_PERSON as CMD_PERSON
-from .shell.cmdwords import CMD_UNSORTED, EXCLUDED, WILD_WORD, _narrowed
-from .shell.cmdwords import costly_command as costly_command
+from mibo.reviewfloor import (
+    CLIMB,
+    EFFECTS_OUT,
+    INVISIBLE,
+    SENDS_TEXT,
+    _name,
+    _site,
+    _targets,
+    alike,
+    kept_in,
+    seen,
+    unsaid,
+)
+from mibo.reviewfloor import Kept as Kept
+from mibo.reviewfloor import _fold as _fold
+from mibo.reviewfloor import carries_secret as carries_secret
+from mibo.reviewfloor import common_terms as common_terms
+from mibo.shell import cmdwords
+from mibo.shell.cmdwords import CMD_BLOCKED as CMD_BLOCKED
+from mibo.shell.cmdwords import CMD_PERSON as CMD_PERSON
+from mibo.shell.cmdwords import CMD_UNSORTED, EXCLUDED, WILD_WORD, _narrowed
+from mibo.shell.cmdwords import costly_command as costly_command
 
 # The kinds code lets the reviewer see, per area; every other kind is the person's. "outward" is a press, an Enter
 # or a form that sends something out of the page or window, whatever its words say; "upload" a file the person
@@ -550,7 +562,7 @@ def messages(request, action: dict, lang: str = "en", now: float | None = None, 
     caching), the action last, every field of it labelled as data, with what code noticed. Rules count for no check
     of code's: they are the reviewer's to read, as Claude Code's auto mode gives its classifier the person's prose
     allow rules."""
-    from .drafting import LANGUAGE_NAMES
+    from mibo.drafting import LANGUAGE_NAMES
     words = fresh(request, now)
     asked = _fold(" ".join(words))
     targets = _targets(action)
@@ -727,7 +739,7 @@ async def decide(area: str, request, action: dict, *, ask: ASK_MODEL, attended: 
     time in it that the reviewer cannot be reached, the verdict's `down` is "again" (not done, and the model calls it
     once more); after that, "ask". An outage is neither a pass nor a refusal: the refusals in a row stand as they
     were."""
-    from .crossing import held, kinds_read
+    from mibo.crossing import held, kinds_read
     action = {**action, "area": area}
     read = read or {}
     crossed = held(area, action, fresh(request, now), read)
@@ -787,8 +799,8 @@ def endpoint(base_url: str, api_key: str, model: str, *, usage: dict | None = No
     other short judging calls ask (a reasoning model left on spent the whole answer budget thinking and gave no
     verdict, so every card came back), a field the endpoint refuses changed as every call does, and a busy service
     asked once more. Spending goes to the tally at `usage_path` (the page's), or into `usage` (calls, tokens, cost)."""
-    from . import drafting
-    from .llm import purpose
+    from mibo import drafting
+    from mibo.llm import purpose
 
     def spent(model: str, body: dict) -> None:
         got = body.get("usage") or {}

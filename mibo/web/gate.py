@@ -37,8 +37,8 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
-from .. import guards
-from ..rules import SITES, Rules
+from mibo import guards
+from mibo.rules import SITES, Rules
 
 # Where earlier versions kept the sites let through, read once into the rule table (rules.py).
 ALLOW_FILE = SITES
@@ -152,7 +152,7 @@ def _sent(form: dict) -> str:
 def site_of(url: str) -> str:
     """The site as the card and the allow list name it: its registrable host (an address stays whole), and a
     port other than the scheme's."""
-    from .sites import key_of
+    from mibo.web.sites import key_of
     parts = urlsplit(url)
     return key_of(url) + (f":{parts.port}" if parts.port else "")
 

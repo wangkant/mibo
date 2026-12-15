@@ -30,7 +30,7 @@ from openpyxl.utils import column_index_from_string, get_column_letter, quote_sh
 from openpyxl.utils.datetime import to_excel
 from openpyxl.utils.formulas import FORMULAE
 
-from . import design, text_width
+from mibo.shell.office import design, text_width
 
 _HEADER_FILL = PatternFill("solid", fgColor="DDEBF7")
 _TOTAL_FILL = PatternFill("solid", fgColor="F2F2F2")

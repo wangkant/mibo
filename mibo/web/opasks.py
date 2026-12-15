@@ -8,11 +8,11 @@ import asyncio
 import secrets
 from pathlib import Path
 
-from .. import guards
-from . import gate
-from .opoutside import HEAR_S, costly_read
-from .opsaid import SAID
-from .pagewords import clip, quote
+from mibo import guards
+from mibo.web import gate
+from mibo.web.opoutside import HEAR_S, costly_read
+from mibo.web.opsaid import SAID
+from mibo.web.pagewords import clip, quote
 
 
 def file_size(n: int) -> str:

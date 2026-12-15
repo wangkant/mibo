@@ -39,7 +39,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from . import db
+from mibo import db
+from mibo.home import PACKAGE_DIR
 
 ORIGINS = ("default", "os", "observed", "user")
 # feed_model is the person's switch for the taste model (off: the feed's old point sum ranks).
@@ -73,7 +74,7 @@ _SAME = {"youtube-nocookie.com": "youtube.com", "youtu.be": "youtube.com", "b23.
          "iesdouyin.com": "douyin.com"}
 # The Public Suffix List (publicsuffix.org, MPL 2.0: NOTICE), its private section too: a host under a shared
 # domain (alice.github.io, a vercel.app or pages.dev deployment) is a site of its own.
-SUFFIXES = Path(__file__).with_name("web") / "public_suffix_list.dat"
+SUFFIXES = PACKAGE_DIR / "web" / "public_suffix_list.dat"
 # The person's accounts that say which catalogue sources and walk sites are theirs.
 PLATFORMS = {"youtube": (("youtube-",), "YouTube"), "bilibili": (("bili-", "bilibili-"), "Bilibili"),
              "zhihu": (("zhihu-",), ""), "weibo": (("weibo-",), ""), "github": (("gh-", "github-"), "")}
@@ -327,7 +328,7 @@ def gate(runtime: Path, key: str | None = None, host: str | None = None) -> bool
     if host is not None and not _up(_host(db.at(runtime), site_of(host))):
         return False
     if key is not None:
-        from .sources import weights
+        from mibo.sources import weights
         return weights.open_to(weights.row(runtime, key), time.time(), retry_s(runtime))
     return True
 
@@ -541,9 +542,9 @@ def script_lang(text: str) -> str:
 
 def _opened_languages(runtime: Path) -> set[str]:
     """Languages of at least OPENS_FOR_LANG things the person opened or liked."""
-    from .library import Library
-    from .panels import feed
-    from .sources import catalog
+    from mibo.library import Library
+    from mibo.panels import feed
+    from mibo.sources import catalog
     wanted = {e[1] for e in feed.events(runtime) if e[2] in ("open", "like", "play")}
     if not wanted:
         return set()
@@ -633,7 +634,7 @@ def unreadable(runtime: Path) -> set[str]:
 
 def supplier(runtime: Path) -> Callable[[Any], float]:
     """`supply` for many sources at once: the table and the profile read once."""
-    from . import profile
+    from mibo import profile
     region, home = value(runtime, "region"), value(runtime, "home")
     lean = profile.load(runtime)["source_lean"]
     prefixes = tuple(p for key in value(runtime, "accounts") if key in PLATFORMS for p in PLATFORMS[key][0])

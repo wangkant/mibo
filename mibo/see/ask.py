@@ -15,8 +15,8 @@ import re
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .frame import Frame, png_part
-from .profile import Profile
+from mibo.see.frame import Frame, png_part
+from mibo.see.profile import Profile
 
 ACTIONS_A_REPLY = 4
 TEXT_MAX = 500

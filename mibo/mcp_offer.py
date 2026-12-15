@@ -25,10 +25,10 @@ import logging
 import re
 import time
 
-from . import context, i18n, mcp_schema, turnctx
-from .browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
-from .cardwait import WAIT_S
-from .review import DOWN
+from mibo import context, i18n, mcp_schema, turnctx
+from mibo.browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
+from mibo.cardwait import WAIT_S
+from mibo.review import DOWN
 
 logger = logging.getLogger("agent.tools")
 
@@ -109,12 +109,12 @@ def _valid(text: str) -> str:
 
 
 def _home():
-    from .paths import ROOT
+    from mibo.paths import ROOT
     return ROOT
 
 
 def _ask(method: str, path: str, timeout: float, **sent) -> dict:
-    from .browsed import _ask as ask_page
+    from mibo.browsed import _ask as ask_page
     return ask_page(_home(), method, path, timeout, **sent)
 
 
@@ -147,7 +147,7 @@ def elsewhere(missed: str, takes: tuple = (), what: str = "") -> str:
     never called. With the servers named alone, the slack tasks' page tool was called in 6 of 21 tasks (1 before),
     with its tools named in 12; a banking task then gave the server's file tool a path on this computer, so the
     words say what to give it. Not in a scheduled run, whose servers are fixed when it is made."""
-    from . import mcp_schema, schedule_tool
+    from mibo import mcp_schema, schedule_tool
     names = [] if schedule_tool.run_of() is not None else servers()
     if not names:
         return ""
@@ -275,7 +275,7 @@ def listing(offer: dict, up: frozenset = frozenset()) -> list[str]:
 
 def turn_lines(said: str, chat: str, window: int) -> list[str]:
     """None in a scheduled run, which is offered no server's tools."""
-    from . import catalog, context, schedule_tool
+    from mibo import catalog, context, schedule_tool
     if schedule_tool.run_of() is not None:
         return []
     return listing(current(), catalog.offered(context.budget(window), lean="tools" in turnctx.cuts.get()).servers)
@@ -413,7 +413,7 @@ async def use(agent, called: dict, lookups) -> str:
     if named and server in ("", named):
         server, tool = named, bare
     elif not server and having(tool):
-        from .catalog import module_of
+        from mibo.catalog import module_of
         if module_of(tool) is not None and not owns(tool):
             # The app has a tool of this name too: the model is told both names rather than one being picked.
             return _said({"status": "same_name", "servers": having(tool)}, having(tool)[0], tool)
@@ -435,7 +435,7 @@ def load(lookups, found: list[dict]) -> list[str]:
     completions has no such place, so the found ones go after the others in `tools`, and the request after a find is
     read past the cache from where the tools are rendered (Claude: "Modifying tool definitions" invalidates the
     "Entire cache"), the turn's later requests reading it again."""
-    from .catalog import MAX_TOOLS
+    from mibo.catalog import MAX_TOOLS
     have = {t["function"]["name"] for t in lookups.tools}
     names, added = [], []
     for tool in found:
@@ -522,7 +522,7 @@ async def _find(args: dict, lookups) -> str:
     # Their servers' tools, described by their makers, are outside material (crossing.py) as the model reads them: a
     # loaded one whole, the others as `about` shows them; the app's own tools a search loads are not, so a lookup of
     # the app's own reminders leaves the turn as it was.
-    from . import crossing
+    from mibo import crossing
     if tools:
         lookups.crossing.saw(crossing.OUTSIDE, f"find_tools {query or server}"[:120], "\n".join(
             f"{t['tool']}: {t['description'][:200] if t in left else t['description']}" for t in tools))
@@ -555,7 +555,7 @@ async def _call(agent, server: str, tool: str, arguments: dict, lookups) -> str:
     if status == "done":
         pictures = outcome.get("pictures") or []
         left_out = outcome.get("left_out") or []
-        from .shell import written
+        from mibo.shell import written
         if pictures and agent.shows_pictures() and not written.wanted(agent, agent.llm_dm_model):
             # They go to the model after this round's results, as the turn's own pictures do; calls written as
             # text carry words alone.

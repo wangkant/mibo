@@ -8,12 +8,12 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from .acts import Act
-from .paths import Paths, _base, _copy_overwrites, _listed, _local_host, _some, _unzip_overwrites
-from .psmethods import Methods
-from .psnodes import _bound, _items, _named, _switch
-from .psprograms import Programs
-from .pstables import (
+from mibo.shell.acts import Act
+from mibo.shell.paths import Paths, _base, _copy_overwrites, _listed, _local_host, _some, _unzip_overwrites
+from mibo.shell.psmethods import Methods
+from mibo.shell.psnodes import _bound, _items, _named, _switch
+from mibo.shell.psprograms import Programs
+from mibo.shell.pstables import (
     CHANGES,
     CODE_ENV,
     DISK_CLASSES,

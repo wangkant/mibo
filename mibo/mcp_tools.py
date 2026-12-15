@@ -46,10 +46,10 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .mcp_floor import asks_each_time, group_of, hard
-from .rules import Rules, strongest
-from .storage import atomic_write_text
-from .textproc import scrub_third_party_text
+from mibo.mcp_floor import asks_each_time, group_of, hard
+from mibo.rules import Rules, strongest
+from mibo.storage import atomic_write_text
+from mibo.textproc import scrub_third_party_text
 
 CONFIG_FILE = "mcp.json"
 GRANTS_FILE = "mcp-grants.json"

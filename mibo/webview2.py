@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from .web.tabs import PageClosed
+from mibo.web.tabs import PageClosed
 
 # A DevTools call to the page: how long it may take, a page still being made waited for within it.
 CDP_S = 20.0
@@ -29,7 +29,7 @@ BROWSER_ARGS = ("--disable-background-timer-throttling --disable-renderer-backgr
 def language() -> str:
     """The language of the browser's own prompts (Save password?): the app's as the browser first starts, not the
     system's. Every WebView2 on the pane's folder asks for this same one, or the later ones fail to start."""
-    from . import i18n
+    from mibo import i18n
     code = i18n.lang()
     return {"zh": "zh-CN"}.get(code, code)
 

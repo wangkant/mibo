@@ -7,8 +7,8 @@ import json
 import time
 from pathlib import Path
 
-from .storage import atomic_write_text, load_rebuildable_json
-from .storage import num as _num
+from mibo.storage import atomic_write_text, load_rebuildable_json
+from mibo.storage import num as _num
 
 FORMAT = 1
 KEEP_HOURS = 72.0

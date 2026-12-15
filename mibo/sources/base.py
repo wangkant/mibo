@@ -20,9 +20,9 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-from ..library import Item
-from ..pagefacts import site_name
-from ..players import player_for
+from mibo.library import Item
+from mibo.pagefacts import site_name
+from mibo.players import player_for
 
 if TYPE_CHECKING:
     import feedparser

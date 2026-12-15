@@ -5,10 +5,10 @@ import ctypes
 import sys
 from typing import TYPE_CHECKING
 
-from .. import petshot
+from mibo import petshot
 
 if TYPE_CHECKING:
-    from . import AppWindow
+    from mibo.window import AppWindow
 
 # The menu's colours in a light and a dark system theme (back, ink, hover, rule,
 # edge), and how round its hover and its corners are (px).

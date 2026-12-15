@@ -25,8 +25,8 @@ import warnings
 from html.parser import HTMLParser
 from typing import Any, NamedTuple
 
-from ..ingestion import safe_fetch_url
-from . import read as reading
+from mibo.ingestion import safe_fetch_url
+from mibo.web import read as reading
 
 logger = logging.getLogger("mibo.web")
 
@@ -122,7 +122,7 @@ def decoded(content: bytes, content_type: str = "") -> str:
 def head(html: str, url: str) -> tuple[dict, list[str]]:
     """pagefacts.facts_from's fields from a fetched page's head (title, site, description, picture, player, kind),
     and the icons it names."""
-    from ..pagefacts import facts_from
+    from mibo.pagefacts import facts_from
     found = _Head()
     found.feed(html[:HEAD_MAX])
     facts = facts_from({"meta": found.meta, "ld": found.ld, "canonical": found.canonical,
@@ -176,8 +176,8 @@ class Fetched(NamedTuple):
 async def plain(agent: Any, url: str, wide: bool = False) -> Fetched | None:
     """A plain fetch's status, page, title, main text and final address; None when it failed or may not be made
     (every redirect hop is checked to be public). `wide` takes more of the page, for a list."""
-    from ..sources.base import HEADERS
-    from .sites import TOKEN
+    from mibo.sources.base import HEADERS
+    from mibo.web.sites import TOKEN
     result = await safe_fetch_url(
         url, timeout=FETCH_S, max_wire_bytes=FETCH_MAX, max_decoded_bytes=2 * FETCH_MAX,
         headers={**HEADERS, "User-Agent": f"{HEADERS['User-Agent']} {TOKEN}",
@@ -215,7 +215,7 @@ async def rendered(roam: Any, url: str, wants_list: bool) -> tuple[str, str, str
     """(title, text, final address, its rows' links) of `url` read in the visitor browser by RENDER_S; None for a
     wall, a private address or nothing read. A list asked for that shows few rows is scrolled a screen. A page
     the reader cannot tell is judged by the model of the agent the browser belongs to (read.read's `judge`)."""
-    from ..pagefacts import facts_from
+    from mibo.pagefacts import facts_from
     if not await roam.public(url):
         return None
     until = asyncio.get_running_loop().time() + RENDER_S - 2

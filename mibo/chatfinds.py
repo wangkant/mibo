@@ -7,8 +7,8 @@ import asyncio
 import re
 from pathlib import Path
 
-from . import foryou, life, profile, quiet
-from .library import Library
+from mibo import foryou, life, profile, quiet
+from mibo.library import Library
 
 # A thing the character saw, as the library names it.
 ITEM_ID = re.compile(r"[0-9a-f]{16}")
@@ -22,7 +22,7 @@ class ChatFinds:
         """What a reply did with finds: one it brought is seen in the feed and told, so nothing brings it
         again, and what the person said of one is kept as their reaction from the chat (feed.remember).
         `answered`: the find this message of theirs answers, which is a reaction to it by itself."""
-        from .panels import feed
+        from mibo.panels import feed
         runtime = self.runtime()
         item = self.library().get(answered["id"]) if answered else None
         if item is not None:
@@ -42,7 +42,7 @@ class ChatFinds:
 
     async def _reaction(self, runtime: Path, item: life.Item, said: dict) -> None:
         """What the person said in the chat of one find, kept as their reaction to it."""
-        from .panels import feed
+        from mibo.panels import feed
         liked = said.get("liked") is True
         # "Not this source" is the feed's "less like this source".
         action = "like" if liked else "hide_source" if said.get("about") == "source" and item.source else "skip"
@@ -97,7 +97,7 @@ class ChatFinds:
         character's line, said as the message, the ranking's slot, and "kept" as its surface for one kept for
         the person (its showing keeps the fact it waited on); its rank is its
         place in the batch. Without it, a find the pet's card showed keeps what the card was handed."""
-        from .panels import feed
+        from mibo.panels import feed
 
         served = (feed.on_card if served is None else served) or {}
         since = self._main.seq

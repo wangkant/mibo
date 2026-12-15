@@ -20,7 +20,7 @@ from pathlib import Path
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-from . import home
+from mibo import home
 
 # What the freeze installs (packaging/windows/build.ps1, .github/workflows/release.yml).
 FROZEN = "mibo[app,web]"

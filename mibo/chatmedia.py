@@ -11,8 +11,8 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .pagechat import TITLE_MAX, stored_names
-from .setup_wizard import own_avatar_kind
+from mibo.pagechat import TITLE_MAX, stored_names
+from mibo.setup_wizard import own_avatar_kind
 
 # A picture the character sent, stored by its content hash; nothing else is served.
 PICTURE_NAME = re.compile(r"[0-9a-f]{40}\.(png|jpg|gif|webp)")

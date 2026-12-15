@@ -19,9 +19,9 @@ import ctypes.wintypes as w
 import threading
 import time
 
-from .. import i18n
-from . import win32
-from .win32 import HOOKPROC, KBDLLHOOKSTRUCT, MSLLHOOKSTRUCT, PAINTSTRUCT, WNDCLASSEXW, WNDPROC
+from mibo import i18n
+from mibo.desk import win32
+from mibo.desk.win32 import HOOKPROC, KBDLLHOOKSTRUCT, MSLLHOOKSTRUCT, PAINTSTRUCT, WNDCLASSEXW, WNDPROC
 
 user32, kernel32, gdi32, shcore = win32.user32, win32.kernel32, win32.gdi32, win32.shcore
 

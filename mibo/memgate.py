@@ -18,8 +18,8 @@ import logging
 import re
 import unicodedata
 
-from . import guards
-from .secretwords import secret
+from mibo import guards
+from mibo.secretwords import secret
 
 logger = logging.getLogger("agent")
 

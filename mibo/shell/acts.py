@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .. import guards
+from mibo import guards
 
 # Kinds of act, mildest first. The never kinds are refused whatever was granted when they are what is never done
 # (`never`); the rest of them is asked every time as a costly system step (read.judge).

@@ -7,9 +7,9 @@ import asyncio
 
 from fastapi import Request
 
-from .. import activity, foryou, langs, life, profile, situation
-from .. import taste as model
-from . import feed
+from mibo import activity, foryou, langs, life, profile, situation
+from mibo import taste as model
+from mibo.panels import feed
 
 ERRORS: frozenset[str] = frozenset({"feed_action", "feed_topics", "feed_platforms", "feed_no_source",
                                     "situation_invalid", "feed_format"})
@@ -30,7 +30,7 @@ class Feed:
         """The finds kept for the person that wait, oldest kept first, each (its row, what the catalog says of
         the fact it was kept on, the character's own sentence or None, whether that can still be asked for, its
         topic)."""
-        from .. import recommend
+        from mibo import recommend
         runtime, values = self.ws.runtime(), self.ws.config()
         name, _, lang = profile.character(self.ws.home, values)
         why = recommend.Why(runtime, feed.load_topics(runtime), self._events(), life.clock(), lang)
@@ -48,7 +48,7 @@ class Feed:
         under the sentence that says the fact about them it was kept on, the character's own where one is
         written. A press is a look: the sentences still to be written are asked for meanwhile
         (recommend.Teller), for the finds after this one. Its showing on the card takes it off the list (react)."""
-        from .. import recommend
+        from mibo import recommend
         waiting = await asyncio.to_thread(self._waiting) if foryou.on(self.ws.desktop) else []
         if not waiting:
             return {"item": None}
@@ -239,7 +239,7 @@ def mount(app, workspace, body) -> None:
 
     @app.post("/api/foryou")
     async def foryou_choose(request: Request):
-        from ..welcome import save_app_settings
+        from mibo.welcome import save_app_settings
         on = (await body(request)).get("on")
         if not isinstance(on, bool):
             raise ValueError("feed_format")

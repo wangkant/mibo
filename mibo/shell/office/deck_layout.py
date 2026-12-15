@@ -27,8 +27,8 @@ from dataclasses import dataclass, field
 
 from pptx.util import Emu, Inches
 
-from . import design as designs
-from . import text_width
+from mibo.shell.office import design as designs
+from mibo.shell.office import text_width
 
 # Where the body sits, in inches: left, top, width, height.
 BODY = (0.7, 1.8, 11.933, 4.95)

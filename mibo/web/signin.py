@@ -47,9 +47,9 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .. import situation
-from ..langs import content
-from ..storage import atomic_write_text
+from mibo import situation
+from mibo.langs import content
+from mibo.storage import atomic_write_text
 
 FILE = "signins.json"
 # Walls the character waits behind for the person; the rest end a run as before.
@@ -213,7 +213,7 @@ def page(cdp: Callable[..., dict]) -> dict:
 
 def key(url: str) -> str:
     """The site an address belongs to, as the gate's allow list names it (a port kept)."""
-    from .gate import site_of
+    from mibo.web.gate import site_of
     return site_of(url if "://" in url else f"https://{url}")
 
 
@@ -368,7 +368,7 @@ def guarded(site: str, entry: dict) -> bool:
     content platforms the app knows (platforms.py: video, social, communities, reading and listening), and among
     those one a mailbox's hint shares (QQ Mail's qq.com, 163 Mail's 163.com). A bank, a payment service or a mailbox
     is no platform of that catalogue, so it is guarded too."""
-    from ..platforms import known
+    from mibo.platforms import known
     return not known(bare(site)) or any(row.get("mail") for row in hints() if row["site"] == bare(site))
 
 
@@ -395,7 +395,7 @@ def auto(desktop: Path, url: str) -> str:
 def background(desktop: Path, url: str) -> bool:
     """Whether the site of `url` has its own feed browsed in the background: its card's own switch (web/sites.py;
     a wall's stop is an off), else, while it is signed in, the general switch, unless it is guarded."""
-    from . import sites
+    from mibo.web import sites
     feed = (sites.load(Path(desktop).parent).get(sites.key_of(url)) or {}).get("feed")
     if isinstance(feed, dict) and "on" in feed:
         return bool(feed["on"])
@@ -473,7 +473,7 @@ def became(desktop: Path, url: str, how: str, marks: list[str] | None = None, hi
     change(desktop, key(url), edit)
     forget_wall(desktop, url)
     if fresh:
-        from ..panels import feed
+        from mibo.panels import feed
         feed.read_chosen(Path(desktop).parent, bare(key(url)))
 
 
@@ -497,7 +497,7 @@ def note_flow(desktop: Path, url: str) -> None:
 
 
 def forget_wall(desktop: Path, url: str) -> None:
-    from .. import browsed
+    from mibo import browsed
     pace = browsed.Pace(desktop)
     walls = pace.walls()
     site = situation.site_of(url)
@@ -518,7 +518,7 @@ def signed_out(desktop: Path, site: str) -> None:
 
 def asker(home: Path) -> Callable[..., dict]:
     """`ask(op, timeout, **fields)` to /api/browser/signin in the running app."""
-    from ..browsed import _ask
+    from mibo.browsed import _ask
 
     def ask(op: str, timeout: float, **fields) -> dict:
         return _ask(home, "POST", "/api/browser/signin", json={"op": op, **fields}, timeout=timeout) or {
@@ -556,7 +556,7 @@ async def wait(ask: Callable[..., dict], wall: str, first: dict | None = None, s
 async def read_after(home: Path, url: str, said: str, page: dict) -> dict:
     """A read with the session that met a sign-in: the page comes to the pane, they sign in, and it is read once
     more; `page` as it was when they did not."""
-    from .. import browsed
+    from mibo import browsed
     ask = asker(home)
     wall = page["error"] if page["error"] in WAITED else "sign_in"
     first = await asyncio.to_thread(ask, "read", 40, url=url, task=said or url, wall=wall)

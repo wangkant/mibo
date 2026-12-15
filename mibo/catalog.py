@@ -15,7 +15,7 @@ import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from . import (
+from mibo import (
     appmap,
     context,
     findtool,
@@ -28,10 +28,10 @@ from . import (
     subagent,
     surface,
 )
-from .desk import tool as desk_tool
-from .shell import tool as shell_tool
-from .skills import tool as skill_tool
-from .web import connect, inbox
+from mibo.desk import tool as desk_tool
+from mibo.shell import tool as shell_tool
+from mibo.skills import tool as skill_tool
+from mibo.web import connect, inbox
 
 # The share of the window the up-front definitions may take, Claude Code's tool search threshold, which measures the
 # deferrable tools alone ("Tools that would otherwise be deferred load upfront while their definitions total under
@@ -220,8 +220,8 @@ def _size(tools: list) -> float:
 def _read_up_front(servers: set, tools: list) -> None:
     """Servers' tools up front are their makers' words the model reads (crossing.OUTSIDE), as find_tools records
     those it loads: the turn under way reads them, once however often its offer is sized."""
-    from . import crossing
-    from .dm import chat_lookups
+    from mibo import crossing
+    from mibo.dm import chat_lookups
     lookups = chat_lookups.get()
     where = "up-front tools of " + ", ".join(sorted(servers))
     if lookups is None or where in lookups.crossing.outside:

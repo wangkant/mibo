@@ -29,12 +29,12 @@ from urllib.parse import quote, urljoin
 
 import httpx
 
-from .. import db, labels, platforms, profile, quiet, roam, situation, subjects
-from ..library import Library, item_id
-from ..pagefacts import PICTURE_FETCH_MAX, host_of, public_address, small_picture
-from ..panels import feed as feed_panel
-from . import base, judge, weights
-from .base import Find, Source
+from mibo import db, labels, platforms, profile, quiet, roam, situation, subjects
+from mibo.library import Library, item_id
+from mibo.pagefacts import PICTURE_FETCH_MAX, host_of, public_address, small_picture
+from mibo.panels import feed as feed_panel
+from mibo.sources import base, judge, weights
+from mibo.sources.base import Find, Source
 
 logger = logging.getLogger("agent.sources")
 
@@ -153,7 +153,7 @@ def weighed(runtime: Path, lang: str, sources: dict[str, Source], rng: random.Ra
     the languages they read (the character's own first, the others less), the defaults of the character's
     language, the platforms the person chose, the situation's supply term, and the taste model's sampled
     coefficient for each source while the model is on."""
-    from .. import taste
+    from mibo import taste
     runtime = Path(runtime)
     chosen = set(feed_panel.load_platforms(runtime))
     public = [s for s in sources.values() if s.group != "own"]
@@ -277,7 +277,7 @@ async def _page_picture(http: httpx.AsyncClient, address: str) -> str:
                 if len(data) >= HEAD_READ_MAX:
                     break
             types = answer.headers.get("content-type", "")
-        from ..web import fetch
+        from mibo.web import fetch
         return fetch.head(fetch.decoded(bytes(data), types), address)[0]["picture"]
     return ""
 

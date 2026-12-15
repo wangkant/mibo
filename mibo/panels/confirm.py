@@ -4,8 +4,8 @@ from __future__ import annotations
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from ..cardwait import asking
-from ..ownpage import WINDOW_HEADER
+from mibo.cardwait import asking
+from mibo.ownpage import WINDOW_HEADER
 
 
 def mount(app, workspace, body) -> None:

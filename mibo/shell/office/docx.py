@@ -36,8 +36,8 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor, Twips
 from docx.text.run import Run
 
-from . import design as designs
-from . import text_width
+from mibo.shell.office import design as designs
+from mibo.shell.office import text_width
 
 # Fonts: (Latin, East Asian); the East Asian face is the language's (look_of), none for a text without East Asian
 # characters.

@@ -19,8 +19,8 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
-from . import ask
-from .capture import Refused
+from mibo.see import ask
+from mibo.see.capture import Refused
 
 logger = logging.getLogger("mibo.see")
 

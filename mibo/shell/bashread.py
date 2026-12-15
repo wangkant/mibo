@@ -20,10 +20,10 @@ import os
 import posixpath
 import re
 
-from .acts import COMMAND_MAX, NEVER_KINDS, Act, Reading, download_run
-from .bashfiles import Files
-from .bashprograms import Programs
-from .bashtables import (
+from mibo.shell.acts import COMMAND_MAX, NEVER_KINDS, Act, Reading, download_run
+from mibo.shell.bashfiles import Files
+from mibo.shell.bashprograms import Programs
+from mibo.shell.bashtables import (
     ARCHIVERS,
     BIN_DIRS,
     BRACES,
@@ -49,10 +49,10 @@ from .bashtables import (
     TEMP_PLACES,
     WRAPPERS,
 )
-from .bashwords import Word, _descendants, _numeric, _short, _text, _texts, _tree
-from .code import scripts
-from .grants import SECRET_NAMES, SECRET_STARTS, SECRET_SUFFIXES
-from .paths import _local_host
+from mibo.shell.bashwords import Word, _descendants, _numeric, _short, _text, _texts, _tree
+from mibo.shell.code import scripts
+from mibo.shell.grants import SECRET_NAMES, SECRET_STARTS, SECRET_SUFFIXES
+from mibo.shell.paths import _local_host
 
 
 def _reaches(p: list[str], root: list[str], deep: bool) -> bool:

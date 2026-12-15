@@ -12,7 +12,7 @@ from __future__ import annotations
 import ctypes
 import ctypes.wintypes as w
 
-from .plan import GLOW, LINE, OUTLINE_OUT, OUTLINE_PAD, POINTER, POINTER_TIP, Sprite
+from mibo.cues.plan import GLOW, LINE, OUTLINE_OUT, OUTLINE_PAD, POINTER, POINTER_TIP, Sprite
 
 gdi32 = ctypes.WinDLL("gdi32")
 gdiplus = ctypes.WinDLL("gdiplus")

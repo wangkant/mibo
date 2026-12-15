@@ -29,9 +29,9 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import browsed
-from .situation import site_of
-from .webview2 import CDP_S, call_devtools, make_view
+from mibo import browsed
+from mibo.situation import site_of
+from mibo.webview2 import CDP_S, call_devtools, make_view
 
 # A page is looked at this long after it loads: soon (a person with a filled form signs in fast), then
 # again (a sign-in layer comes up late). A site's icon is kept at most this big.
@@ -81,7 +81,7 @@ def ready(pane, core, private: bool) -> None:
 def check(cdp: Callable[..., dict], url: str = "") -> dict:
     """CHECK_JS on the page `cdp` reaches, with the site's hints: {kind, evidence, password, filled, button, form,
     prompt, account}; {} when it did not answer."""
-    from .web import signin
+    from mibo.web import signin
     marks = (signin.hint(signin.key(url)).get("marks") or {}) if url else {}
     with contextlib.suppress(RuntimeError):
         answer = cdp("Runtime.evaluate", {"expression": f"({signin.CHECK_JS})({json.dumps(marks)})",
@@ -106,7 +106,7 @@ def jar(cdp: Callable[..., dict], url: str) -> tuple[set, dict] | None:
 def observe(pane, url: str, found: dict, sent: bool = False) -> str:
     """What one look at a page of the site says of its account, kept: "in", "out" or "unsure" after it. `sent`:
     the site sent the page asked for to this one."""
-    from .web import signin
+    from mibo.web import signin
     desktop = pane.folder.parent
     site, now = signin.key(url), time.time()
     held = jar(pane.cdp, url)
@@ -152,7 +152,7 @@ def observe(pane, url: str, found: dict, sent: bool = False) -> str:
 
 
 def _look(pane, core, at: float, state: dict) -> None:
-    from .web import signin
+    from mibo.web import signin
     found: dict = {}
     for n, after in enumerate(LOOKS_S):
         time.sleep(max(0.0, at + after - time.monotonic()))
@@ -182,7 +182,7 @@ def _keep_icon(pane, core) -> None:
     from System.IO import MemoryStream, Stream
     from System.Threading.Tasks import Task, TaskScheduler
 
-    from .web import signin
+    from mibo.web import signin
     url = str(core.Source)
     if not browsed.web(url):
         return
@@ -266,7 +266,7 @@ class Profile:
 
     def names(self) -> dict[str, set]:
         """{site: the names of its cookies} for every site with any (values dropped at once)."""
-        from .web import signin
+        from mibo.web import signin
         with self.page() as (cdp, _):
             cookies = cdp("Storage.getCookies", {}).get("cookies") or []
         held: dict[str, set] = {}

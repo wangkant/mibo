@@ -28,11 +28,12 @@ import threading
 import time
 from pathlib import Path
 
-from .. import guards, spill
-from ..rules import SHELL, Rules, program_holds, strongest
-from ..storage import atomic_write_text
-from . import posixplaces, scratch
-from .pstables import OPEN_RISKY
+from mibo import guards, spill
+from mibo.home import PACKAGE_DIR
+from mibo.rules import SHELL, Rules, program_holds, strongest
+from mibo.shell import posixplaces, scratch
+from mibo.shell.pstables import OPEN_RISKY
+from mibo.storage import atomic_write_text
 
 WINDOWS = sys.platform == "win32"
 
@@ -183,7 +184,7 @@ def appdata_secret(rest: list[str]) -> bool:
     """A place under AppData (`rest`: the parts after it) that is one of its named secret places: browsers' profiles,
     password managers, wallets and chat apps (guards.SECRETS), network tools' sign-ins (guards.KEYS_ROAMING) and
     Windows' own (WINDOWS_SECRETS)."""
-    from .guards import KEYS_ROAMING, SECRETS
+    from mibo.shell.guards import KEYS_ROAMING, SECRETS
     named = [*((where, tuple(parts_of(place))) for where, place in SECRETS),
              *(("roaming", tuple(parts_of(place))) for place in KEYS_ROAMING), *WINDOWS_SECRETS]
     return any(rest[:1] == [where] and tuple(rest[1:1 + len(place)]) == place for where, place in named)
@@ -327,7 +328,7 @@ class Places:
         temp = env.get("TEMP") or env.get("TMP") or ""
         system_root = env.get("SystemRoot") or r"C:\Windows"
         self.home = norm(home)
-        self.package = norm(Path(__file__).resolve().parents[1])
+        self.package = norm(PACKAGE_DIR)
         self.python = norm(sys.prefix)
         self.profile = norm(profile)
         self.appdata = norm(os.path.join(profile, "AppData" if WINDOWS else "Library"))

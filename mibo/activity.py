@@ -200,7 +200,7 @@ def _call_on() -> bool:
 def _windows_idle() -> float:
     import ctypes
 
-    from .desk import win32
+    from mibo.desk import win32
 
     last = win32.LASTINPUTINFO(cbSize=ctypes.sizeof(win32.LASTINPUTINFO))
     win32.user32.GetLastInputInfo(ctypes.byref(last))
@@ -213,7 +213,7 @@ def _windows(ignore) -> Sample:
     time: the one thing read here."""
     import threading
 
-    from . import quiet
+    from mibo import quiet
 
     if not _call["watched"]:
         _call["watched"] = True
@@ -246,7 +246,7 @@ def _mac_idle() -> float:
 
 
 def _mac(ignore) -> Sample:
-    from . import quiet
+    from mibo import quiet
 
     idle = _mac_idle()
     info = _run("lsappinfo", "info", _run("lsappinfo", "front").strip())

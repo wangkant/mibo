@@ -17,10 +17,10 @@ from pathlib import Path
 
 from fastapi import Request
 
-from .. import langs, situation
-from ..library import item_id
-from ..pagefacts import public_address, site_name
-from ..sources import base, catalog
+from mibo import langs, situation
+from mibo.library import item_id
+from mibo.pagefacts import public_address, site_name
+from mibo.sources import base, catalog
 
 logger = logging.getLogger("agent.sources")
 

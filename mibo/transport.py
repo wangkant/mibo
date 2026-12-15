@@ -21,7 +21,7 @@ from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 import httpx2
 
-from .endpoints import model_problem
+from mibo.endpoints import model_problem
 
 if TYPE_CHECKING:
     import openai

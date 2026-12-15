@@ -21,14 +21,14 @@ import html
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 
-from .. import i18n, mcp_market, runtimes, secretstore
-from .. import mcp_tools as mt
-from ..langs import normalize
-from ..mcp_hub import Hub
-from ..ownpage import own_page
-from ..rules import wider
-from ..welcome import error_response
-from .signin import admitted, result_page
+from mibo import i18n, mcp_market, runtimes, secretstore
+from mibo import mcp_tools as mt
+from mibo.langs import normalize
+from mibo.mcp_hub import Hub
+from mibo.ownpage import own_page
+from mibo.panels.signin import admitted, result_page
+from mibo.rules import wider
+from mibo.welcome import error_response
 
 # Where a consent page sends the browser back.
 CALLBACK_PATH = "/signin/mcp"

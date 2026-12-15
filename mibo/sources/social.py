@@ -14,7 +14,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-from .base import PER_SOURCE, Find, Source, find, get_json, get_text, plain
+from mibo.sources.base import PER_SOURCE, Find, Source, find, get_json, get_text, plain
 
 
 def _bare(url: str) -> str:

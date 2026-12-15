@@ -32,11 +32,11 @@ from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
 
-from . import drafting, langs, person, situation
-from . import setup_wizard as sw
-from .llm import purpose
-from .storage import atomic_write_text
-from .textproc import CJK, UNTRUSTED_INPUT_RULES, fence_user_data, one_line, strip_json_fences
+from mibo import drafting, langs, person, situation
+from mibo import setup_wizard as sw
+from mibo.llm import purpose
+from mibo.storage import atomic_write_text
+from mibo.textproc import CJK, UNTRUSTED_INPUT_RULES, fence_user_data, one_line, strip_json_fences
 
 logger = logging.getLogger("mibo.profile")
 
@@ -95,7 +95,7 @@ def _save(runtime: Path, state: dict) -> None:
 
 def _seed(runtime: Path, state: dict) -> str:
     """The owner text before any rewrite: the picked topics and the free-text answer."""
-    from .panels import feed
+    from mibo.panels import feed
     topics = feed.load_topics(runtime)
     lines = (["Picked topics: " + ", ".join(topics)] if topics else []) + (
         [str(state["free_text"])] if state.get("free_text") else [])
@@ -106,7 +106,7 @@ def load(runtime: Path, seed: bool = True) -> dict:
     """{owner, character_learned, source_lean, walk_words, pinned, rules, likes, form, leans, pace, fewer,
     reset_at}; `likes` holds the wishes for now that have not run out (each with its `until`).
     Without `seed`, an owner text not written yet stays empty (the ranking's readers need only the rest)."""
-    from .life import clock
+    from mibo.life import clock
     state = _state(runtime)
     lean = state.get("source_lean") if isinstance(state.get("source_lean"), dict) else {}
     now = clock()
@@ -159,7 +159,7 @@ def in_class(name) -> set[str]:
     test = IN_CLASS.get(name)
     if test is None:
         return set()
-    from .sources import catalog
+    from mibo.sources import catalog
     return {key for key, source in catalog.all_sources([]).items() if test(source)}
 
 
@@ -189,7 +189,7 @@ def _walk_len(word: str) -> int:
 def _said(runtime: Path, state: dict, now: float) -> None:
     """Keep a change the person made in the chat: the ranking refits on it at once, and the rewrite follows
     within SAID_GAP_S."""
-    from . import taste
+    from mibo import taste
     state["said_at"] = now
     _save(runtime, state)
     taste.fit(runtime, soon=True)
@@ -447,8 +447,8 @@ def said_words(runtime: Path) -> list[str]:
     """The person's own words for what they like or do not want, as subjects.plain spells them: the topics they
     typed on the first run, the likes and the topics they said no to in the chat, the walk words; none that is a
     subject's own name. What the model reads into subjects (labels.py)."""
-    from . import subjects
-    from .panels import feed
+    from mibo import subjects
+    from mibo.panels import feed
     known = load(runtime, False)
     words = [*feed.load_topics(runtime), *(x["topic"] for x in known["likes"]),
              *(r.get("topic") for r in known["rules"] if r.get("kind") == "topic"), *known["walk_words"]]
@@ -464,7 +464,7 @@ def said_subjects(runtime: Path) -> dict[str, list[str]]:
 
 def read_words(runtime: Path, found: dict[str, list[str]]) -> None:
     """Keep what the model read words as, beside the words: those no longer held to go with it."""
-    from . import subjects
+    from mibo import subjects
     state = _state(runtime)
     words = set(said_words(runtime))
     known = {**said_subjects(runtime), **found}
@@ -485,7 +485,7 @@ class _Matcher:
 
 
 def _matcher(tokens: list[str], texts: Iterable[str] = ()) -> _Matcher | None:
-    from .panels import feed
+    from mibo.panels import feed
     words = {w for w in (" ".join(str(t or "").split()).casefold() for t in tokens) if len(w) >= 2}
     texts = [t.casefold() for t in texts if len(person._tokens(t)) >= 2]
     if not words and not texts:
@@ -504,8 +504,8 @@ def forget(runtime: Path, tokens: list[str], texts: Iterable[str] = ()) -> list[
     sentences of the owner text and of the free-text answer, the character's lines; and beyond this file,
     the person's words about finds in the feed and the search words a chat raised. What went, as it read,
     for the answer that names it."""
-    from . import taste, today
-    from .panels import feed
+    from mibo import taste, today
+    from mibo.panels import feed
     match = _matcher(tokens, texts)
     if match is None:
         return []
@@ -558,7 +558,7 @@ def forget(runtime: Path, tokens: list[str], texts: Iterable[str] = ()) -> list[
 # ------------------------------------------------------------------- the model --
 
 def values_of(home: Path) -> dict:
-    from .settingsfile import values
+    from mibo.settingsfile import values
 
     return values(home)
 
@@ -622,7 +622,7 @@ async def ask(runtime: Path, home: Path, values: dict, kind: str, system: str, u
 # ------------------------------------------------------------- what it reads --
 
 def _owner_notes(runtime: Path) -> list[str]:
-    from . import life
+    from mibo import life
     rows = life.owner_notes(life.Sources.from_files(Path(runtime)))
     rows.sort(key=life._note_time, reverse=True)
     return [" ".join(str(r.get("text")).split()) for r in rows][:NOTES]
@@ -630,21 +630,21 @@ def _owner_notes(runtime: Path) -> list[str]:
 
 def readable_sources(runtime: Path) -> dict:
     """The public catalogue sources the owner can read and reach, by key."""
-    from .sources import catalog
+    from mibo.sources import catalog
     readable = situation.readable(runtime)
     return {s.key: s for s in catalog.all_sources(catalog.load_choice(runtime)["own"]).values()
             if s.group != "own" and s.lang in readable and situation.gate(runtime, key=s.key)}
 
 
 def _reactions(runtime: Path) -> list:
-    from .panels import feed
+    from mibo.panels import feed
     return [e for e in feed.events(runtime) if e[2] != "seen"]
 
 
 def _history(runtime: Path) -> tuple[list[str], list[str], list[str]]:
     """Titles liked or opened, skipped or hidden (newest first), and where the character's judgement disagreed."""
-    from .library import Library
-    from .panels import feed
+    from mibo.library import Library
+    from mibo.panels import feed
     # Nothing from before the person started their taste over.
     since = load(runtime, False)["reset_at"]
     events = feed.events(runtime, since)
@@ -701,7 +701,7 @@ _INSTRUCTION = (
 
 
 def _prompt(runtime: Path, home: Path, values: dict, state: dict, now: float) -> tuple[str, str]:
-    from .roam import fence_pages
+    from mibo.roam import fence_pages
     name, persona, lang = character(home, values)
     current = load(runtime)
     liked, disliked, disagreed = _history(runtime)
@@ -945,6 +945,6 @@ def edit(runtime: Path, payload: dict, now: float | None = None) -> bool:
                                           "pinned", "likes", "form", "leans") if f in payload]
     _save(runtime, state)
     if {"rules", "likes", "form", "leans"} & set(payload):
-        from . import taste
+        from mibo import taste
         taste.fit(runtime, soon=True)
     return changed

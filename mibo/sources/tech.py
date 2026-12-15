@@ -7,7 +7,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
-from .base import PER_SOURCE, Find, Source, find, get_json, local_to, plain, read_feed, written_in
+from mibo.sources.base import PER_SOURCE, Find, Source, find, get_json, local_to, plain, read_feed, written_in
 
 # A post that opens with its own <style> block reads as CSS once the tags are gone.
 _CSS = re.compile(r"^(?:/\*|[.#]?[A-Za-z][\w-]*(?:[.#:\[][^{}\s]*)?(?:\s+[.#]?[A-Za-z][^{}\s]*)*\s*\{)")

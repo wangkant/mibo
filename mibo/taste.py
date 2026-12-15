@@ -30,10 +30,10 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import db, life, situation, subjects
-from .library import Item, Library
-from .sources import weights
-from .storage import atomic_write_text
+from mibo import db, life, situation, subjects
+from mibo.library import Item, Library
+from mibo.sources import weights
+from mibo.storage import atomic_write_text
 
 logger = logging.getLogger("agent.taste")
 
@@ -116,7 +116,7 @@ _SCRIPTS = (("ja", re.compile(r"[぀-ヿ]")), ("ko", re.compile(r"[가-힯ᄀ-�
 
 def _feed():
     # The feed imports this module; this one reads the feed's events and cards.
-    from .panels import feed
+    from mibo.panels import feed
     return feed
 
 
@@ -178,8 +178,8 @@ class Reader:
 
     def __init__(self, runtime: Path, topics: list[str] | None = None, events: list | None = None,
                  now: float | None = None):
-        from . import profile
-        from .sources import catalog
+        from mibo import profile
+        from mibo.sources import catalog
         feed = _feed()
         self.runtime = Path(runtime)
         topics = feed.load_topics(self.runtime) if topics is None else topics
@@ -275,7 +275,7 @@ class Priors:
     it cannot tell when each was said."""
 
     def __init__(self, runtime: Path, hidden: set[str] | None = None, rules: bool = True):
-        from . import profile
+        from mibo import profile
         self.table = dict(PRIORS)
         if hidden is None:
             hidden = {key for key, row in weights.load(runtime).items() if row["hides"]}
@@ -533,7 +533,7 @@ def train(runtime: Path, now: float | None = None) -> dict:
     """Fit on every reaction so far and write the model; what was written."""
     runtime = Path(runtime)
     now = life.clock() if now is None else now
-    from . import profile
+    from mibo import profile
     feed = _feed()
     events = feed.events(runtime)
     # Reactions from before the person started their taste over teach nothing.
@@ -818,8 +818,8 @@ def taught(runtime: Path, lang: str = "en") -> dict:
     is in the profile; what a subject taught is forgotten with feed.forget_said, or held at 0 by a lean.
     Weights that always come together are told together: a subject with the picked or said topics whose word
     stands for it (one they picked and open is not news, so it is left out), a form against the other forms."""
-    from . import profile
-    from .sources import catalog
+    from mibo import profile
+    from mibo.sources import catalog
     model = load(runtime)
     sources = catalog.all_sources(catalog.load_choice(Path(runtime))["own"])
     said = profile.said_subjects(runtime)

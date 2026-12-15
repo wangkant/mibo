@@ -18,8 +18,8 @@ import shutil
 import stat
 from pathlib import Path
 
-from ..storage import atomic_write_text
-from .grants import norm, under
+from mibo.shell.grants import norm, under
+from mibo.storage import atomic_write_text
 
 # The bit of a reparse tag that marks it as another name for a file or folder (winnt.h IsReparseTagNameSurrogate).
 NAME_SURROGATE = 0x20000000
@@ -119,7 +119,7 @@ def listed(home, turn: str, places) -> list[dict]:
 
 def forget(home, chat: str) -> None:
     """A deleted chat's files go with it: each turn's list of it, and the copies."""
-    from .files import destroy
+    from mibo.shell.files import destroy
     for record in (root(home) / "turns").glob("*.json"):
         try:
             data = json.loads(record.read_text(encoding="utf-8"))

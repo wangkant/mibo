@@ -8,9 +8,9 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from .. import __version__, notices, updates, usage
-from ..ownpage import WINDOW_HEADER
-from ..window import ACTIONS
+from mibo import __version__, notices, updates, usage
+from mibo.ownpage import WINDOW_HEADER
+from mibo.window import ACTIONS
 
 # Error codes this panel raises as ValueError, which the page may show.
 ERRORS: frozenset[str] = frozenset({"background_unavailable", "window_unavailable", "update_unsupported",
@@ -18,7 +18,7 @@ ERRORS: frozenset[str] = frozenset({"background_unavailable", "window_unavailabl
 
 
 def mount(app, workspace, body) -> None:
-    from ..welcome import app_settings, pet_figure, save_app_settings
+    from mibo.welcome import app_settings, pet_figure, save_app_settings
 
     desktop = workspace.home / "runtime" / "desktop"
 

@@ -88,7 +88,7 @@ def made(home, conversation: str) -> str:
     except FileNotFoundError:
         place.mkdir(parents=True)
         if sys.platform == "win32":
-            from . import confine
+            from mibo.shell import confine
             confine.label(str(place), confine.LOW_LABEL)
         info = os.lstat(place)
     if _reparse(info) or not stat.S_ISDIR(info.st_mode):
@@ -152,7 +152,7 @@ def unlabel(path: str) -> None:
     integrity changes it there; a folder's items with it. A link is left as it is."""
     if sys.platform != "win32":
         return
-    from . import confine
+    from mibo.shell import confine
     with contextlib.suppress(OSError):
         if not _reparse(os.lstat(path)):
             confine.label(path, "S:", confine.UNPROTECTED_SACL_SECURITY_INFORMATION)
@@ -166,7 +166,7 @@ def offline(env: dict) -> dict:
 
 def remove(place) -> None:
     """A scratch folder removed for good, a link inside as itself, never what it points to (files.destroy)."""
-    from .files import destroy
+    from mibo.shell.files import destroy
     destroy([str(place)])
 
 

@@ -79,14 +79,14 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import idna
 
-from . import i18n, mcp_schema, runtimes, secretstore
-from . import mcp_tools as mt
-from .cardwait import RULE, UNREAD, Card, risk_of
-from .chatlangs import CODES
-from .mcp_client import Connection, KeptTokens, McpError, describe, find_program, oauth_client, program_env, revoke
-from .mcp_floor import asks_each_time, cut, free_form, free_text, group_of, hard
-from .storage import file_stamp
-from .textproc import scrub_third_party_text
+from mibo import i18n, mcp_schema, runtimes, secretstore
+from mibo import mcp_tools as mt
+from mibo.cardwait import RULE, UNREAD, Card, risk_of
+from mibo.chatlangs import CODES
+from mibo.mcp_client import Connection, KeptTokens, McpError, describe, find_program, oauth_client, program_env, revoke
+from mibo.mcp_floor import asks_each_time, cut, free_form, free_text, group_of, hard
+from mibo.storage import file_stamp
+from mibo.textproc import scrub_third_party_text
 
 logger = logging.getLogger("agent.tools")
 
@@ -359,7 +359,7 @@ class Hub:
             self._set(runner, "failed", "missing_value", ", ".join(missing))
             return None
         if runner.local:
-            from .shell.run import elevated
+            from mibo.shell.run import elevated
             if elevated():
                 self._set(runner, "failed", "elevated")
                 return None
@@ -375,7 +375,7 @@ class Hub:
         (confine.lend): its own working folder to change, each runtime Mibo fetched (runtimes.folder) to read and
         run, and where runtimes.env keeps what they download in turn to change. McpError "unconfined" when any of it
         cannot be done, a guard on sign-ins or secrets too: the program is then not started."""
-        from .shell import confine, guards
+        from mibo.shell import confine, guards
         folder = mt.server_folder(self.home, name)
         fetched = [runtimes.folder(self.home, runtime) for runtime in runtimes.RELEASES
                    if runtimes.ready(self.home, runtime)]
@@ -668,7 +668,7 @@ class Hub:
         if mode == mt.NEVER:
             self._log(server, tool_name, arguments, "never")
             return "", {"status": "never"}
-        from .reviewfloor import carries_secret
+        from mibo.reviewfloor import carries_secret
         if carries_secret(json.dumps(arguments, ensure_ascii=False)):
             # A password, code, key or card number is never typed by the character, whatever the tool.
             self._log(server, tool_name, arguments, "secret")
@@ -810,9 +810,9 @@ class Hub:
         words of the turn count for it however long the turn has run (what a call costs does not change with their
         age), and it is counted on a tally of its own, so that these readings do not use up the day's passes of the
         tools that write."""
-        from . import acting, review, standing
-        from .cardwait import turn_of
-        from .crossing import turn_read
+        from mibo import acting, review, standing
+        from mibo.cardwait import turn_of
+        from mibo.crossing import turn_read
         if self.readings is None:
             self.readings = review.Tally()
         sent = json.dumps(arguments, ensure_ascii=False)
@@ -950,7 +950,7 @@ class Hub:
     # ------------------------------------------------------------ settings --
 
     def view(self) -> dict:
-        from .shell.run import elevated
+        from mibo.shell.run import elevated
         servers = []
         for name, runner in list(self.runners.items()):
             spec = runner.spec

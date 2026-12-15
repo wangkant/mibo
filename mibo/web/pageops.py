@@ -47,8 +47,8 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from .pageact import Acting
-from .pagejs import (
+from mibo.web.pageact import Acting
+from mibo.web.pagejs import (
     ACTIVE_JS,
     AGAIN_JS,
     BOX_JS,
@@ -64,9 +64,9 @@ from .pagejs import (
     VALUE_JS,
     VISIBLE_JS,
 )
-from .pageprint import VALUE_MAX, Looking, for_person
-from .pageread import Reading
-from .pagewords import (
+from mibo.web.pageprint import VALUE_MAX, Looking, for_person
+from mibo.web.pageread import Reading
+from mibo.web.pagewords import (
     CDP_TIMEOUT_MS,
     FRAME_IDS,
     SECRET_AUTOCOMPLETE,

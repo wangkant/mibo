@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-from .. import i18n
-from ..chatlangs import CODES
+from mibo import i18n
+from mibo.chatlangs import CODES
 
 # Why a step did not work, as the column beside the page tells the person; the first pattern found in the line.
 WHY = [("covered", r"covered by another element"), ("hidden", r"Target hidden|outside viewport"),

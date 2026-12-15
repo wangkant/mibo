@@ -6,8 +6,8 @@ import posixpath
 import re
 from urllib.parse import urlsplit
 
-from .acts import Act
-from .bashtables import (
+from mibo.shell.acts import Act
+from mibo.shell.bashtables import (
     BUILD_WORDS,
     CURL_VALUES,
     DANGEROUS_VARS,
@@ -32,9 +32,9 @@ from .bashtables import (
     WGET_VALUES,
     WRAPPERS,
 )
-from .bashwords import Word, _bundles, _short, _texts, _tree
-from .paths import _local_host
-from .pstables import GIT_NET
+from mibo.shell.bashwords import Word, _bundles, _short, _texts, _tree
+from mibo.shell.paths import _local_host
+from mibo.shell.pstables import GIT_NET
 
 # How deep `bash -c` inside `bash -c` is read before it counts as hidden.
 DEPTH_MAX = 4

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from .pstables import EXE_INSTALL, INSTALLERS, INTERPRETERS, OPEN_RISKY, RUNNABLE
+from mibo.shell.pstables import EXE_INSTALL, INSTALLERS, INTERPRETERS, OPEN_RISKY, RUNNABLE
 
 # The name a process substitution's pipe gets in an argument.
 PIPE = "/dev/fd/63"

@@ -22,9 +22,9 @@ from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from . import channels, guards, secretwords
-from .storage import atomic_write_text
-from .turns import current_turn
+from mibo import channels, guards, secretwords
+from mibo.storage import atomic_write_text
+from mibo.turns import current_turn
 
 FILE = "tool-trace.jsonl"
 # [own choice] Two megabytes a file and two older files: some thousands of turns.
@@ -191,7 +191,7 @@ def forget(runtime: Path, conversations: Iterable[str]) -> None:
 def scrub(runtime: Path, hit: Callable[[str], bool], code: str) -> None:
     """A forget's words leave the reasoning kept, each sentence holding them put as the forgotten mark in `code`'s
     language, as they leave the chats (person.scrub)."""
-    from . import person
+    from mibo import person
 
     def change(record: dict) -> dict:
         for entry in record["rounds"]:

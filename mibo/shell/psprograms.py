@@ -7,14 +7,14 @@ import posixpath
 import re
 from urllib.parse import urlsplit
 
-from .. import guards
-from ..crossing import from_web
-from .bashprograms import _fetch_options, fetch_outs
-from .code import python
-from .code import words as code_acts
-from .paths import _base, _local_host
-from .psnodes import _bound, _items, _plain_args
-from .pstables import (
+from mibo import guards
+from mibo.crossing import from_web
+from mibo.shell.bashprograms import _fetch_options, fetch_outs
+from mibo.shell.code import python
+from mibo.shell.code import words as code_acts
+from mibo.shell.paths import _base, _local_host
+from mibo.shell.psnodes import _bound, _items, _plain_args
+from mibo.shell.pstables import (
     EXE_INSTALL,
     EXE_NET,
     EXE_NEVER,
@@ -149,7 +149,7 @@ class Programs:
     def unwrapped(self, base: str, args: list[str]) -> bool:
         """A plain wrapper's command read and sorted as if it were typed (`wrapped`), in the lean set; the full set
         keeps it hidden (shell/older.py). False when it is not one the reader follows, for `sort_program` to sort."""
-        from .read import PARSER
+        from mibo.shell.read import PARSER
         command = "" if self.inner else wrapped(base, args, self.paths.cwd)
         if not command or guards.older("shell").wrapper():
             return False

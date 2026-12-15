@@ -26,8 +26,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import secretstore
-from .storage import FileLock, atomic_write_text
+from mibo import secretstore
+from mibo.storage import FileLock, atomic_write_text
 
 logger = logging.getLogger("agent")
 
@@ -169,7 +169,7 @@ def write(home, changes: dict) -> None:
     home = Path(home)
     if not path(home).exists():
         # The first settings make the folder a home: it is narrowed to its user then.
-        from .setup_wizard import secure_home
+        from mibo.setup_wizard import secure_home
         secure_home(home)
     with _lock(home):
         move_in(home)

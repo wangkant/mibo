@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from mibo import consoles, i18n, langs, pagefiles, settingsfile, welcome
 from mibo import setup_wizard as sw
+from mibo.home import CHECKOUT
 
 
 @pytest.fixture
@@ -97,7 +98,7 @@ def test_importing_langs_opens_no_catalog():
     probe = ("import sys\nopened = []\n"
              "sys.addaudithook(lambda event, args: opened.append(args[0]) if event == 'open' and 'locales' in "
              "str(args[0]) else None)\nimport mibo.langs\nprint(len(opened))\n")
-    root = Path(langs.__file__).parents[1]
+    root = CHECKOUT
     done = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, cwd=root, check=True,
                           env={**os.environ, "PYTHONPATH": str(root)}, creationflags=consoles.NO_WINDOW)
     assert done.stdout.strip() == "0"

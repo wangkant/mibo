@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import re
 
-from .. import secretwords
-from ..reviewfloor import _compact, _fold
+from mibo import secretwords
+from mibo.reviewfloor import _compact, _fold
 
 # Commands: the block list (refused: the never list of shell/acts.py, read on the text) and the always-ask list.
 CMD_BLOCKED = (
@@ -91,8 +91,8 @@ def _narrowed(pattern: str, asked: str) -> bool:
 def _settled(guard: str, what: str, hit: str, action: dict):
     """The list's row in the set under way (guards/local.py): a coded verdict naming the list alone, or None after
     the words found join the reviewer's facts."""
-    from .. import guards
-    from ..review import coded
+    from mibo import guards
+    from mibo.review import coded
     verdict = guards.settle(guards.Finding(guard, {"what": what, "words": hit}), action)
     return verdict and coded(verdict.decision, verdict.key, guard=verdict.guard, what=what)
 

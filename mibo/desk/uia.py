@@ -12,9 +12,9 @@ import re
 import time
 from collections.abc import Callable
 
-from ..web.pagewords import clip
-from ..web.pagewords import norm as _norm
-from . import win32
+from mibo.desk import win32
+from mibo.web.pagewords import clip
+from mibo.web.pagewords import norm as _norm
 
 ASSEMBLY = ", Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35"
 # At most this many elements are read of one look; a value is cut at these lengths.

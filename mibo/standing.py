@@ -34,7 +34,7 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from .rules import STANDING, Rules
+from mibo.rules import STANDING, Rules
 
 # Where earlier versions kept the rules, read once into the rule table (rules.py).
 FILE = STANDING
@@ -74,7 +74,7 @@ def asked_before(workspace) -> list[str]:
     """The app's own questions in the chat between the person's message before this turn's and this turn's, as the
     chat record holds them (cardwait.Asking.put), the latest last: what a rule said about "this" stands for. A
     message of theirs that answered a question is part of that turn."""
-    from .cardwait import doing
+    from mibo.cardwait import doing
     conversation = doing(workspace).get("conversation")
     room = next((chat for chat in [workspace._main, *workspace._chats.values()]
                  if chat.conversation == conversation), None)
@@ -96,8 +96,8 @@ def remove(workspace, ident: int) -> list[dict] | None:
 
 
 def mount(app, workspace, body) -> None:
-    from .cardwait import doing
-    from .crossing import said_in
+    from mibo.cardwait import doing
+    from mibo.crossing import said_in
 
     @app.get("/api/standing")
     async def standing_list():

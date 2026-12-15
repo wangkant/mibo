@@ -26,7 +26,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..storage import file_stamp
+from mibo.storage import file_stamp
 
 LEAN, FULL = "lean", "full"
 SETS = (LEAN, FULL)
@@ -114,7 +114,7 @@ class Finding:
 def bare(model: str) -> str:
     """A model id as the list matches it: lower case, no vendor/ prefix, no :suffix, no trailing date
     (modelcatalog's own reduction)."""
-    from .. import modelcatalog
+    from mibo import modelcatalog
     return modelcatalog.undated(modelcatalog.bare(model).split(":")[0])
 
 
@@ -187,7 +187,7 @@ def turn() -> dict:
 def _record(workspace) -> dict:
     """cardwait.doing, read again only when the file's stamp moved or was too fresh to trust; the stamp is taken
     before the read, so what is kept is never older than the stamp it is kept under."""
-    from ..cardwait import doing
+    from mibo.cardwait import doing
     path = Path(workspace.home) / "runtime" / "desktop" / "chat-doing.json"
     stamp = file_stamp(path)
     kept = _RECORDS.get(path)
@@ -247,7 +247,7 @@ def settle(finding: Finding, action: dict):
     guard = declared()[finding.id]
     cell = guard.cell(now())
     if cell in (ASK, REFUSE):
-        from ..review import coded
+        from mibo.review import coded
         mark(guard.id, "asked" if cell == ASK else "refused")
         return coded(cell, guard.said, guard=guard.id, **finding.fill)
     if cell == FACT:

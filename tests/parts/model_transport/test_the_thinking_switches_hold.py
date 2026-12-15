@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from mibo import abilities, dialects, modelcatalog
+from mibo.home import PACKAGE_DIR
 from mibo.llm import thinking_off
 
 RECORD = Path(__file__).resolve().parents[2] / "data" / "thinking_switches.json"
@@ -34,8 +35,7 @@ NAMES = ("m", "acme-9", "any-name", "gpt-6-luna", "o3", "claude-sonnet-5-5", "cl
 def _pairs() -> list[tuple[str, str]]:
     # The bundled catalogue, not the suite's stand-in.
     data = json.loads(Path(modelcatalog.__file__).with_name("modelcatalog.json").read_text(encoding="utf-8"))
-    rows = json.loads(Path(dialects.__file__).with_name("data").joinpath("modelprofiles.json").read_text(
-        encoding="utf-8"))["rows"]
+    rows = json.loads((PACKAGE_DIR / "data" / "modelprofiles.json").read_text(encoding="utf-8"))["rows"]
     names = {*NAMES, *(row["match"].replace("*", "x") for row in rows)}
     listed = {(provider["api"], name) for provider in data["providers"].values() for name in provider["models"]}
     return sorted(listed | {(url, name) for url in HOSTS for name in names})

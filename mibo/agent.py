@@ -11,34 +11,34 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from . import channels, langs, mcp_offer, places, today, turnctx
-from . import recent as recent_mod
-from .compaction import Compaction
-from .consolidate import Consolidation
-from .contextgauge import ContextGauge
-from .dm import _THEM, DirectMessages
-from .embeddings import Vectors
-from .followup import FollowUp
-from .ingestion import ContentIngestion
-from .llm import ModelClient, UsageTally
-from .loop import ToolLoop
-from .memory import Memory
-from .messages import MessageParsing
-from .paths import (
+from mibo import channels, langs, mcp_offer, places, today, turnctx
+from mibo import recent as recent_mod
+from mibo.compaction import Compaction
+from mibo.consolidate import Consolidation
+from mibo.contextgauge import ContextGauge
+from mibo.dm import _THEM, DirectMessages
+from mibo.embeddings import Vectors
+from mibo.followup import FollowUp
+from mibo.ingestion import ContentIngestion
+from mibo.llm import ModelClient, UsageTally
+from mibo.loop import ToolLoop
+from mibo.memory import Memory
+from mibo.messages import MessageParsing
+from mibo.paths import (
     ROOT,
     resolve_runtime_state_file,
     resolve_seed_lang_file,
 )
-from .prompt import PromptBuilder
-from .prompts import parse_persona_style, render_persona_template
-from .retrieval import Retrieval
-from .search import WebSearch
-from .settings import AgentSettings
-from .skills import tool as skill_tool
-from .textproc import ReplyStyle
-from .usage import USAGE_FILE
-from .views import OutputFilter
-from .web import inbox
+from mibo.prompt import PromptBuilder
+from mibo.prompts import parse_persona_style, render_persona_template
+from mibo.retrieval import Retrieval
+from mibo.search import WebSearch
+from mibo.settings import AgentSettings
+from mibo.skills import tool as skill_tool
+from mibo.textproc import ReplyStyle
+from mibo.usage import USAGE_FILE
+from mibo.views import OutputFilter
+from mibo.web import inbox
 
 logger = logging.getLogger("agent")
 
@@ -83,7 +83,7 @@ def _load_persona() -> str:
 def _first_character(s: AgentSettings, lang: str) -> str:
     """The shipped character a home with no persona of its own runs on, as
     the setup writes it: the first of the list, Mibo."""
-    from . import setup_wizard as sw
+    from mibo import setup_wizard as sw
     first = sw.CHARACTERS[0]
     _note_persona_source(f"the shipped character {first.key} (no persona text of its own)")
     return sw.persona_text(first.key, name=s.persona_name or first.stem, lang=lang,

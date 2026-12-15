@@ -32,8 +32,8 @@ from __future__ import annotations
 
 import re
 
-from . import text_width
-from .deck_layout import (
+from mibo.shell.office import text_width
+from mibo.shell.office.deck_layout import (
     BODY,
     GUTTER,
     INSET,
@@ -53,8 +53,8 @@ from .deck_layout import (
     row_lines,
     rows_height,
 )
-from .deck_theme import MUTED
-from .design import MONEY
+from mibo.shell.office.deck_theme import MUTED
+from mibo.shell.office.design import MONEY
 
 LEFT, TOP, WIDTH, HEIGHT = BODY
 # A card: its coloured rule along the top, its inner margins, and its corner's radius [own choice: the approved

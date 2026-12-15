@@ -11,9 +11,9 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 
-from ..browsed import secret as secret_address
-from .pagelayout import STYLES, empty, layout
-from .pagewords import (
+from mibo.browsed import secret as secret_address
+from mibo.web.pagelayout import STYLES, empty, layout
+from mibo.web.pagewords import (
     CONTROLS,
     FRAME_IDS,
     SECRET_LABEL,

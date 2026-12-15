@@ -15,7 +15,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from . import (
+from mibo import (
     __version__,
     agentchats,
     channels,
@@ -33,13 +33,13 @@ from . import (
     turns,
     updates,
 )
-from . import setup_wizard as sw
-from .character import PERSON_ACTIONS, Character, NotReady
-from .chatfinds import ChatFinds
-from .chatmedia import ChatMedia, read_attachments
-from .dm import OWN_FAULTS
-from .pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
-from .shell import checkpoint, library, scratch
+from mibo import setup_wizard as sw
+from mibo.character import PERSON_ACTIONS, Character, NotReady
+from mibo.chatfinds import ChatFinds
+from mibo.chatmedia import ChatMedia, read_attachments
+from mibo.dm import OWN_FAULTS
+from mibo.pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
+from mibo.shell import checkpoint, library, scratch
 
 # Another assistant's memory list's items kept at most in one POST /api/person/import.
 PERSON_IMPORT_MAX = 200
@@ -91,7 +91,7 @@ def chat_failure(error: BaseException) -> str:
     # The model's service or its answer; a stop (no Exception) is told as before. Anything else failed in the app.
     import openai
 
-    from .llm import ProviderError
+    from mibo.llm import ProviderError
     return "chat_failed" if isinstance(error, (openai.APIError, ProviderError, Unanswered, ConnectionError)) or not isinstance(
         error, Exception) else "app_failed"
 
@@ -797,7 +797,7 @@ class Workspace(ChatFinds):
         person chose under "+" for this message (turns.TURN_CHOICES), which the turn honours.
         `answering` names the person's message that was a no to a question (answer_said): its own
         words, where they stand in the chat, are the message answered now, once; `text` is not read."""
-        from .turns import TURN_CHOICES
+        from mibo.turns import TURN_CHOICES
         picked = [c for c in TURN_CHOICES if c in (choices if isinstance(choices, list) else [])]
         if not self.config().get("LLM_API_KEY"):
             raise ValueError("key_required")
@@ -961,8 +961,8 @@ class Workspace(ChatFinds):
     def turn_s(self) -> float:
         """The seconds the page process waits for a reply, the time it waits on the person aside: the turn's own
         budget and a margin. The page's own timer starts from it (chat.js)."""
-        from . import acting
-        from .settings import AgentSettings
+        from mibo import acting
+        from mibo.settings import AgentSettings
         agent = self.character.agent
         # The running character's own; before one is built (or with a home it cannot be built for), the settings'.
         timeout = agent.llm_timeout_s if agent is not None else AgentSettings.from_env().llm_timeout_s
@@ -1002,7 +1002,7 @@ class Workspace(ChatFinds):
         if any(item.get("reason") == "excuse" for item in items):
             # An account out of balance is named, with its console, and a window too small for the chat's
             # setup with its sentence (abilities.note_problem).
-            from . import abilities
+            from mibo import abilities
             problem = abilities.problem_since(self.runtime(), asked_at)
             if problem in PROBLEM_CODES:
                 self._unanswered(said, PROBLEM_CODES[problem], room)
@@ -1033,7 +1033,7 @@ class Workspace(ChatFinds):
         in this one; a turn not to keep goes from this chat whole. The messages
         `keep` names stay. Every chat that changed is written in one transaction,
         and the database keeps no older copy of the words. How many changed."""
-        from . import person
+        from mibo import person
         lines = {" ".join(part.split()) for x in scrub.get("lines") or [] for part in [str(x), *str(x).split("\n")]}
         lines.discard("")
         said = person.forget_hit(scrub.get("words") or [], scrub.get("texts") or [])

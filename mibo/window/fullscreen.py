@@ -3,8 +3,8 @@ covers its whole monitor with only that WebView in it, then stands again as it w
 methods from `FullScreen`."""
 from __future__ import annotations
 
-from .. import quiet
-from .native import (
+from mibo import quiet
+from mibo.window.native import (
     FRAME_CHANGED,
     FULL_POS,
     GWL_STYLE,

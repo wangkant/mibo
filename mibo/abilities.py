@@ -42,10 +42,10 @@ import time
 import zlib
 from pathlib import Path
 
-from . import modelcatalog
-from .answer import answer_text, written_reasoning
-from .endpoints import chat_completions_url
-from .storage import FileLock, atomic_write_text
+from mibo import modelcatalog
+from mibo.answer import answer_text, written_reasoning
+from mibo.endpoints import chat_completions_url
+from mibo.storage import FileLock, atomic_write_text
 
 logger = logging.getLogger("agent")
 
@@ -266,7 +266,7 @@ def note_reasoning(text: str, seconds: float) -> None:
     """The reply's reasoning, kept with the turn for the block above the reply (dm.py puts it on the reply as
     `thinking`). One read as it came counts the seconds the model spent on it rather than the whole call's. A
     helper's reasoning is not the reply's (turns.reasoning_shown)."""
-    from .turns import current_turn, reasoning_shown
+    from mibo.turns import current_turn, reasoning_shown
     turn = current_turn.get()
     if turn is None or not reasoning_shown.get():
         return
@@ -280,7 +280,7 @@ def note_reasoning(text: str, seconds: float) -> None:
 def thinking_on(payload: dict, url: str, level: str, param: str) -> int:
     """Ask for thinking at `level` in the spelling `param` the model took; any
     off switch goes. Returns the thinking budget, which the caller adds to max_tokens."""
-    from . import dialects
+    from mibo import dialects
     word, budget = LEVELS[level]
     word = dialects.effort(str(payload.get("model") or ""), word)
     for name in (*PARAMS, "thinking_budget"):
@@ -322,7 +322,7 @@ def _reasoned(body: dict) -> bool:
 
 
 def _unshown(url: str) -> bool:
-    from . import dialects
+    from mibo import dialects
     row = dialects.host(url)
     return row is not None and row.name == dialects.ANTHROPIC
 
@@ -348,7 +348,7 @@ async def _post(caller, url: str, key: str, payload: dict) -> dict | None:
 
 def _params_for(caller, url: str, model: str) -> tuple[str, ...]:
     """The spellings of thinking on to try, the host's own first (dialects.py)."""
-    from . import dialects
+    from mibo import dialects
     row = dialects.host(url)
     if row is not None and row.on:
         return row.on
@@ -365,7 +365,7 @@ async def _context(url: str, key: str, model: str) -> int:
     """The model's context window in tokens as the host's own model list states it; 0 when it does not."""
     import openai
 
-    from . import transport
+    from mibo import transport
     try:
         rows = [r.to_dict() for r in (await transport.client(url, key).models.list(timeout=20)).data]
     except openai.APIError:
@@ -429,7 +429,7 @@ async def _measure_pictures(caller, url: str, key: str, model: str) -> str:
 
 async def _measure_pointing(caller, url: str, key: str, model: str):
     """How the model points at a drawn picture (see/profile.py's self-test)."""
-    from .see import profile
+    from mibo.see import profile
 
     async def ask(system: str, messages: list[dict]) -> str | None:
         body = await _plain(caller, url, key, {"model": model, "max_tokens": 80,
@@ -494,8 +494,8 @@ async def _measure(caller, url: str, key: str, model: str) -> dict:
 async def check(home: Path, values: dict) -> dict:
     """Measure the saved model through the app's own call path and keep the
     result with the refusals it taught. Costs a few hundred tokens."""
-    from . import drafting
-    from .llm import purpose
+    from mibo import drafting
+    from mibo.llm import purpose
 
     caller = drafting.page_client(Path(home), values, timeout_s=45.0, fixed="check")
     runtime = caller.runtime
@@ -514,7 +514,7 @@ async def check(home: Path, values: dict) -> dict:
         rec["context_error"] = stated
     if not any(found.get(n) for n in NAMES):
         # Nothing answered: kept as unmeasured, with why, so the page can say so and offer the check again.
-        from .endpoints import model_problem
+        from mibo.endpoints import model_problem
         rec["error"] = model_problem(*(caller.check_refusal or (None, ""))) or "unreachable"
 
     def edit(data):
@@ -555,8 +555,8 @@ async def start_up(caller) -> None:
     small question, so a wrong key or address shows now rather than in the outage a fallback is for. An endpoint of
     unknown dialect is asked about `thinking` in it, before the first gate call; the call path remembers the
     answer. The abilities themselves are measured beside it (start_check), through a caller that assumes nothing."""
-    from . import dialects
-    from .llm import classify_error, purpose
+    from mibo import dialects
+    from mibo.llm import classify_error, purpose
     if not caller.enabled:
         return
     models = caller.models

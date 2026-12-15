@@ -25,7 +25,7 @@ import zipfile
 import zlib
 from xml.etree import ElementTree
 
-from .design import front_matter
+from mibo.shell.office.design import front_matter
 
 KINDS = (".docx", ".xlsx", ".pptx")
 # The formats before 2007, which these libraries do not write, and the one each became.

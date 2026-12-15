@@ -17,8 +17,8 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from . import db, transport
-from .endpoints import embedding_endpoint
+from mibo import db, transport
+from mibo.endpoints import embedding_endpoint
 
 logger = logging.getLogger("agent")
 

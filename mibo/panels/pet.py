@@ -5,7 +5,7 @@ import asyncio
 
 from fastapi import Request
 
-from .. import petoff
+from mibo import petoff
 
 ERRORS: frozenset[str] = frozenset({"pet_unavailable"})
 

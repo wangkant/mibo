@@ -139,7 +139,7 @@ def budget(window: int, level: str = "", fixed: int = 0, output: int = 0) -> Bud
     """The shares of one request for a window of `window` tokens, replies thinking at `level` (abilities.LEVELS,
     "" for off), with `fixed` tokens of system prompt and tool definitions, for a model whose output limit is
     `output` tokens (0 when not stated)."""
-    from .abilities import LEVELS
+    from mibo.abilities import LEVELS
     answer = min(32768, max(1024, window // 8))
     if level:
         answer += min(LEVELS[level][1], window // 8)
@@ -193,7 +193,7 @@ def anchor(caller, url: str, model: str) -> tuple[int, float] | None:
 
 def ratio(caller, url: str, model: str) -> float:
     """The endpoint's reported tokens per estimated one: learned in this process, else recorded, else RATIO_FIRST."""
-    from . import abilities
+    from mibo import abilities
     mine = caller.learned.get((url, model)) or {}
     rec = abilities.record(abilities.runtime_of(caller), url, model) or {}
     return float(mine.get("token_ratio") or rec.get("token_ratio") or RATIO_FIRST)
@@ -202,7 +202,7 @@ def ratio(caller, url: str, model: str) -> float:
 def measured(caller, url: str, model: str, payload: dict, usage: dict | None) -> None:
     """A reply request answered: its reported prompt_tokens become the anchor, and the ratio moves toward
     reported over estimated (a request with pictures moves only the anchor, its pictures being a guess)."""
-    from . import abilities
+    from mibo import abilities
     reported = int((usage or {}).get("prompt_tokens") or 0)
     if not reported:
         return
@@ -232,7 +232,7 @@ def count(caller, url: str, model: str, payload: dict) -> int:
 
 def overflowed(caller, url: str, model: str, text: str) -> None:
     """An overflow error that states the window: kept as the model's W from now on."""
-    from . import abilities
+    from mibo import abilities
     stated = stated_window(text)
     if stated:
         caller.learned.setdefault((url, model), {})["context_error"] = stated
@@ -249,7 +249,7 @@ def refused(caller, url: str, model: str, payload: dict, least: int) -> None:
 
 def known_window(caller, url: str, model: str, setting: int = 0) -> tuple[int, str]:
     """`window` for a model as this caller knows it: its record, with what this process learned over it."""
-    from . import abilities
+    from mibo import abilities
     rec = dict(abilities.record(abilities.runtime_of(caller), url, model) or {})
     rec.update((k, v) for k, v in (caller.learned.get((url, model)) or {}).items() if k == "context_error")
     return window(rec, setting)
@@ -257,7 +257,7 @@ def known_window(caller, url: str, model: str, setting: int = 0) -> tuple[int, s
 
 def known_output(caller, url: str, model: str) -> int:
     """The model's output limit as the catalogue states it, 0 when it states none."""
-    from . import abilities
+    from mibo import abilities
     return int((abilities.record(abilities.runtime_of(caller), url, model) or {}).get("output_catalogue") or 0)
 
 

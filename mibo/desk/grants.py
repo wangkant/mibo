@@ -47,10 +47,10 @@ import threading
 import time
 from pathlib import Path
 
-from .. import guards
-from ..rules import DESK, Rules, program_holds, strongest
-from . import win32
-from .kind import Kinds, never_key
+from mibo import guards
+from mibo.desk import win32
+from mibo.desk.kind import Kinds, never_key
+from mibo.rules import DESK, Rules, program_holds, strongest
 
 # Where earlier versions kept the grants and the never words, read once into the rule table (rules.py); the kinds of
 # programs read since (kind.py) are kept there too.
@@ -356,7 +356,7 @@ class Grants:
                 f.write(line + "\n")
             if self.log_path.stat().st_size > LOG_KEPT * 600:
                 lines = self.log_path.read_text(encoding="utf-8").splitlines()[-LOG_KEPT:]
-                from ..storage import atomic_write_text
+                from mibo.storage import atomic_write_text
                 atomic_write_text(self.log_path, "\n".join(lines) + "\n")
 
     def recent(self, n: int = 200) -> list[dict]:

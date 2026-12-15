@@ -35,13 +35,13 @@ from collections.abc import Iterator
 from functools import cached_property
 from pathlib import Path
 
-from . import browsed, channels, db, life, person, profile, recommend, taste, today
-from . import setup_wizard as sw
-from .answer import first_object
-from .library import BROWSED, DISMISSED, Item, Library
-from .roam import fence_pages
-from .storage import atomic_write_text
-from .textproc import UNTRUSTED_INPUT_RULES, clip, fence_user_data, strip_json_fences
+from mibo import browsed, channels, db, life, person, profile, recommend, taste, today
+from mibo import setup_wizard as sw
+from mibo.answer import first_object
+from mibo.library import BROWSED, DISMISSED, Item, Library
+from mibo.roam import fence_pages
+from mibo.storage import atomic_write_text
+from mibo.textproc import UNTRUSTED_INPUT_RULES, clip, fence_user_data, strip_json_fences
 
 logger = logging.getLogger("mibo.foryou")
 
@@ -103,12 +103,12 @@ class Record:
 
     @cached_property
     def events(self) -> list:
-        from .panels import feed
+        from mibo.panels import feed
         return feed.events(self.runtime)
 
     @cached_property
     def topics(self) -> list[str]:
-        from .panels import feed
+        from mibo.panels import feed
         return feed.load_topics(self.runtime)
 
     @cached_property
@@ -157,7 +157,7 @@ class Record:
         return found
 
     def _subject(self, item: Item) -> tuple[str, str]:
-        from .panels import feed
+        from mibo.panels import feed
         shaped = feed.shape(item, {})
         return (recommend.own_subject(item), shaped["title"]) if shaped else ("", "")
 
@@ -211,7 +211,7 @@ class Record:
 
     def touched(self, ident: str) -> bool:
         """Whether a surface showed the find or the person did anything with it."""
-        from .panels import feed
+        from mibo.panels import feed
         return bool(feed.of(self.runtime, ident))
 
     # Each kind yields (ref, when, the word the fact rests on), newest first.
@@ -277,7 +277,7 @@ def _save(runtime: Path, saved: dict) -> None:
 def _waiting(saved: dict, record: Record) -> list[dict]:
     """The kept finds that still hold, oldest kept first, each with its find and the word its fact rests on;
     `saved` loses the rest, and a find whose fact is gone is not kept again."""
-    from .panels import feed
+    from mibo.panels import feed
     since = record.now - life.TELL_DAYS * 86400
     saved["dropped"] = {ident: at for ident, at in saved["dropped"].items() if at >= since}
     saved["read"] = {ident: at for ident, at in saved["read"].items() if at >= since}
@@ -354,7 +354,7 @@ def keep(runtime: Path, now: float, lang: str, here: frozenset[str] = frozenset(
     until KEEP_MAX wait, none from the source or on a topic of another kept one, none of those in `here`
     (the main chat already shows them). `read`: what the model read finds as about ({id: fact}), `asked` the finds
     it was asked about, not asked again. How many were kept."""
-    from .panels import feed
+    from mibo.panels import feed
     record = Record(runtime, now, lang)
     with _lock:
         saved = _load(runtime)

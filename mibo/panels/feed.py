@@ -29,12 +29,12 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
-from .. import browsed, db, life, platforms, profile, situation, subjects
-from .. import taste as model
-from ..library import DISMISSED, KEPT, Item, Library
-from ..sources import weights
-from ..storage import atomic_write_text
-from ..web import signin, sites
+from mibo import browsed, db, life, platforms, profile, situation, subjects
+from mibo import taste as model
+from mibo.library import DISMISSED, KEPT, Item, Library
+from mibo.sources import weights
+from mibo.storage import atomic_write_text
+from mibo.web import signin, sites
 
 # "hide_source" is "less like this source": the thing is skipped and its source read and ranked far less.
 # "play" carries the seconds the app's own player ran, sent when it stops or the card closes; "read" the
@@ -460,7 +460,7 @@ def first_round(library: Library, events: list, now: float, topics: list[str], c
     of one asked giving way. FIRST_PER_SOURCE from one site (a site counts as one however many of its lists
     brought things) unless too few sites have something, never one site twice running, and a site with more
     left than all the others goes first so that the round does not stop short."""
-    from ..sources import catalog
+    from mibo.sources import catalog
     runtime = library.root.parent
     carried = {key: source.platform for key, source in catalog.all_sources([]).items()}
     hidden = {key for key, row in _by_source(_marks(events, now)[0], library.sources()).items() if row["hides"]}
@@ -560,7 +560,7 @@ def remember(runtime: Path, item: Item, action: str, now: float | None = None, *
         if done or (mark and mark["walled"]):
             return False
         if action == "seen":
-            from .. import foryou, recommend
+            from mibo import foryou, recommend
             extra["why"] = recommend.facts(item, extra["f"], slot, surface, there.get("t", ""), line,
                                            model.history(events(runtime)),
                                            foryou.fact_of(runtime, item.id) if surface == "kept" else None)
@@ -697,7 +697,7 @@ def read_chosen(runtime: Path, site: str = "") -> None:
     that platform alone (a sign-in just seen)."""
     if not agreed(runtime):
         return
-    from .browser import switch_feed
+    from mibo.panels.browser import switch_feed
     saved, cards = signin.load(Path(runtime) / "desktop"), sites.load(runtime)
     for key in load_platforms(runtime):
         card = cards.get(key) if isinstance(cards.get(key), dict) else {}

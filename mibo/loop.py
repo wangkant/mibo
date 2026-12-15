@@ -16,7 +16,7 @@ import threading
 import time
 from typing import TYPE_CHECKING
 
-from . import (
+from mibo import (
     abilities,
     cardwait,
     catalog,
@@ -36,13 +36,18 @@ from . import (
     toolcounts,
     tooltrace,
 )
-from .endpoints import model_problem
-from .llm import ANSWERED, FROM_BUDGET, home_only, purpose
-from .lookups import UNBOUNDED_S, WITHIN_S, ChatLookups, within_s  # noqa: F401 - floors and turns.py read these here
-from .shell import written as _written
-from .skills import tool as skill_tool
-from .textproc import fence_search_results
-from .turns import turn_choices
+from mibo.endpoints import model_problem
+from mibo.llm import ANSWERED, FROM_BUDGET, home_only, purpose
+from mibo.lookups import (  # noqa: F401 - floors and turns.py read these here
+    UNBOUNDED_S,
+    WITHIN_S,
+    ChatLookups,
+    within_s,
+)
+from mibo.shell import written as _written
+from mibo.skills import tool as skill_tool
+from mibo.textproc import fence_search_results
+from mibo.turns import turn_choices
 
 if TYPE_CHECKING:
     import openai
@@ -873,7 +878,7 @@ class ToolLoop:
     async def _run(self, module, called: dict, args: dict, lookups: ChatLookups) -> str:
         name = called["name"]
         # A scheduled run uses only what it may (schedule_tool.py).
-        from . import schedule_tool
+        from mibo import schedule_tool
         refusal = schedule_tool.refused(name)
         if refusal:
             return refusal
@@ -881,7 +886,7 @@ class ToolLoop:
             # Its area switched off: the call asks to turn it on, and goes on once they do. Reads run side by
             # side, so the check and the card take one lock: one card at a time, and once acting is on the
             # calls waiting behind it skip the card.
-            from . import turnon
+            from mibo import turnon
             async with self._turning_on:
                 if module.switch in await asyncio.to_thread(turnon.off, today.runtime_of(self).parent):
                     refusal = await turnon.use(self, module.switch, str(args.get("folder") or ""), lookups)
@@ -931,7 +936,7 @@ class ToolLoop:
         """What they typed beside the page, when the last turn left a question waiting there: the page reads their
         own message alone against that question (answered.py) and keeps it as the answer, a yes only when read as
         one. Waited for, so the turn's acts find the answer kept."""
-        from .answered import LONGEST_S
+        from mibo.answered import LONGEST_S
         home = today.runtime_of(self).parent
         # The page's own ten seconds beside the longest reading.
         await asyncio.to_thread(surface._ask, home, "/api/browser/op", LONGEST_S + 10,

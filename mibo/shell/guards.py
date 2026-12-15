@@ -37,10 +37,22 @@ import threading
 import time
 from pathlib import Path
 
-from ..storage import atomic_write_text
-from . import confine
-from .acts import CODE_SIGNS
-from .confine import COMMANDS_SID, DWORD, GUARD_SID, KEYS_SID, LPWSTR, OFFLINE_SID, Unconfined, _api, _done, _ok
+from mibo.home import PACKAGE_DIR
+from mibo.shell import confine
+from mibo.shell.acts import CODE_SIGNS
+from mibo.shell.confine import (
+    COMMANDS_SID,
+    DWORD,
+    GUARD_SID,
+    KEYS_SID,
+    LPWSTR,
+    OFFLINE_SID,
+    Unconfined,
+    _api,
+    _done,
+    _ok,
+)
+from mibo.storage import atomic_write_text
 
 RECORD = ("runtime", "desktop", "guards.json")
 # A stand-in for every place found here (tests and the measuring scripts): a folder laid out as a profile
@@ -161,7 +173,7 @@ def _up_to(path: str, top: str) -> list[str]:
 
 def places(home: Path) -> list[Place]:
     """Every guard of this computer and this app, the home's first."""
-    from .grants import KNOWN, known_folder
+    from mibo.shell.grants import KNOWN, known_folder
     home_path = os.path.realpath(home)
     found = [Place(home_path, "app", COMMANDS_SID, FILE_ALL, skip=os.path.join(home_path, confine.SKILLS))]
     given = _stand_in()
@@ -179,7 +191,7 @@ def places(home: Path) -> list[Place]:
         roaming = os.environ.get("APPDATA") or os.path.join(profile, "AppData", "Roaming")
         local = os.environ.get("LOCALAPPDATA") or os.path.join(profile, "AppData", "Local")
         documents = known_folder(KNOWN[1][1]) or os.path.join(profile, "Documents")
-        package, python = str(Path(__file__).resolve().parents[1]), sys.prefix
+        package, python = str(PACKAGE_DIR), sys.prefix
     # The app's own code and Python: read and run, never changed (a frozen app's package is inside its Python).
     for path in dict.fromkeys(os.path.realpath(p) for p in (python, package)):
         if not any(path.lower().startswith(f.path.lower() + os.sep) or path.lower() == f.path.lower()
@@ -720,7 +732,7 @@ def main(argv: list[str], prog: str) -> int:
     guard, the home's too (the uninstaller runs this)."""
     import argparse
 
-    from .. import home as home_mod
+    from mibo import home as home_mod
     p = argparse.ArgumentParser(prog=prog)
     p.add_argument("what", nargs="?", choices=("show", "on", "off", "remove"), default="show")
     args = p.parse_args(argv)

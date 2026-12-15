@@ -20,7 +20,7 @@ from pathlib import Path
 import keyring
 from keyring.errors import NoKeyringError
 
-from .storage import atomic_write_text
+from mibo.storage import atomic_write_text
 
 #: Characters per entry, inside Windows' limit.
 PART = 1200

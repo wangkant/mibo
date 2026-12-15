@@ -33,9 +33,9 @@ import os
 import time
 from urllib.parse import urlsplit
 
-from . import given, places, resolve, search, today
-from .browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
-from .llm import purpose
+from mibo import given, places, resolve, search, today
+from mibo.browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
+from mibo.llm import purpose
 
 # What a read step's reader may answer in, in tokens.
 READ_ANSWER = 2000
@@ -122,7 +122,7 @@ TOOLS = [OPEN, LOOK, ACT]
 def _in_window(home, where: str, key: str) -> dict:
     """A step done in a window (`key`: opened or looked), "where: what was done", for the step log in the page's
     language (i18n.step_lang), and as `told` in English where that differs, which the model reads (dm.py)."""
-    from . import i18n
+    from mibo import i18n
     page = i18n.step_lang(home)
 
     def said(code: str) -> str:
@@ -133,7 +133,7 @@ def _in_window(home, where: str, key: str) -> dict:
 
 
 def _ask(home, path: str, timeout: float, fields: dict) -> dict:
-    from .browsed import _ask as ask
+    from mibo.browsed import _ask as ask
     return ask(home, "POST", path, json=fields, timeout=timeout) or {"status": "no_app"}
 
 
@@ -156,7 +156,7 @@ async def run(agent, called: dict, args: dict, lookups) -> str:
 async def _programs_on(agent, home, lookups) -> str:
     """"" when other programs' windows may be read (turnon.py's programs switch, its question asked here), else the
     Error line the call answers with."""
-    from . import turnon
+    from mibo import turnon
     if "programs" not in await asyncio.to_thread(turnon.off, home):
         return ""
     return await turnon.use(agent, "programs", "", lookups)
@@ -197,7 +197,7 @@ async def _open_page(agent, home, found: resolve.Resolved, show: bool, lookups) 
     """A page in a tab out of sight, the tab in front and the window left as they are, with show true too: the pane
     comes up only by the person's press on the turn's box in the chat (`_worked`), as Manus says "Manus is using
     Browser" in the conversation and shows its computer when that line is clicked."""
-    from .web import signin
+    from mibo.web import signin
     if found.kind == "tab":
         tabs = (await _browser(home, "tabs", 30)).get("tabs") or []
         tab = next((t for t in tabs if t["id"] == found.target), None)
@@ -234,12 +234,12 @@ async def _worked(home, lookups, place: places.Place) -> None:
 
 
 async def _open_window(agent, home, found: resolve.Resolved, show: bool, lookups) -> str:
-    from .desk import operate
+    from mibo.desk import operate
     if not show:
         refusal = await _programs_on(agent, home, lookups)
         if refusal:
             return refusal
-    from . import i18n
+    from mibo import i18n
     # The app's questions in the interface's language.
     lang = i18n.step_lang(home)
     target = {"hwnd": found.target} if found.kind == "window" else {"program": found.target}
@@ -269,7 +269,7 @@ async def _open_window(agent, home, found: resolve.Resolved, show: bool, lookups
 
 
 async def _open_file(agent, found: resolve.Resolved, show: bool, lookups) -> str:
-    from .shell import tool as shell_tool
+    from mibo.shell import tool as shell_tool
     path = str(found.target)
     place = places.add(lookups.conversation, found.kind, path, found.title, os.path.dirname(path), shown=show)
     if not show:
@@ -292,14 +292,14 @@ async def _open_file(agent, found: resolve.Resolved, show: bool, lookups) -> str
 
 def _in_scratch(home, conversation: str, path: str) -> bool:
     """Whether `path` is in the chat's scratch folder (shell/scratch.py)."""
-    from .shell import scratch
-    from .shell.grants import norm
+    from mibo.shell import scratch
+    from mibo.shell.grants import norm
     return bool(conversation) and scratch.inside(norm(path), norm(scratch.folder(home, conversation)), True)
 
 
 def _made_now(home, turn: str, path: str) -> bool:
     """Whether the turn `turn` made, changed or moved the file at `path` (its checkpoints, shell/checkpoint.py)."""
-    from .shell.checkpoint import Checkpoints
+    from mibo.shell.checkpoint import Checkpoints
     kept = Checkpoints(home)
     if not turn or not kept.has(turn):
         return False
@@ -313,7 +313,7 @@ def _made_now(home, turn: str, path: str) -> bool:
 def _most(agent) -> int:
     """Characters one look may carry: twice the tokens of page the reply model's measured window leaves a result
     (search.py's page room), between the least able model's part and the most a print gives."""
-    from .web.pageprint import STATE_MAX, STATE_MOST
+    from mibo.web.pageprint import STATE_MAX, STATE_MOST
     return max(STATE_MAX, min(STATE_MOST, 2 * int(search.page_room(agent))))
 
 
@@ -324,7 +324,7 @@ def _part(args: dict) -> dict:
 
 def _pictures(agent, args: dict) -> bool:
     """A picture goes along only when asked and the reply model was measured to take pictures (abilities.py)."""
-    from . import abilities
+    from mibo import abilities
     if args.get("picture") is not True or not agent.shows_pictures():
         return False
     url, _ = agent.models.endpoint_for(agent.llm_dm_model)
@@ -376,14 +376,14 @@ async def look(agent, args: dict, lookups) -> str:
     if place.kind == "window":
         refusal = await _programs_on(agent, home, lookups)
         return refusal or await _look_window(agent, home, place, args, lookups)
-    from .shell import tool as shell_tool
+    from mibo.shell import tool as shell_tool
     return await shell_tool.use_file(agent, "list_files" if place.kind == "folder" else "read_file",
                                      {"path": str(place.handle)}, lookups)
 
 
 async def _look_page(agent, home, place: places.Place, args: dict, lookups) -> str:
-    from .roam import fence_pages
-    from .web import signin
+    from mibo.roam import fence_pages
+    from mibo.web import signin
     picture = _pictures(agent, args)
     lookups.doing("look", place.title[:80] or place.where)
     out = await _browser(home, "place_look", 120, tab=place.handle, most=_most(agent), picture=picture, **_part(args))
@@ -411,8 +411,8 @@ async def _look_page(agent, home, place: places.Place, args: dict, lookups) -> s
 
 
 async def _look_window(agent, home, place: places.Place, args: dict, lookups) -> str:
-    from . import i18n
-    from .desk import operate
+    from mibo import i18n
+    from mibo.desk import operate
     picture = _pictures(agent, args)
     step = _in_window(home, place.where, "looked")
     lookups.doing("desk", step["what"])
@@ -485,7 +485,7 @@ def _groups(steps: list[dict]) -> list[list[dict]]:
 
 async def _read_step(agent, home, place: places.Place, step: dict, lang: str) -> tuple[str, str]:
     """A read step, the page's whole text read for its question by the reply model: its status and line."""
-    from .web import operate
+    from mibo.web import operate
 
     async def ask_model(system: str, messages: list[dict]) -> str:
         # The reader of a read step (web/pagetext.py): one JSON answer a call.
@@ -505,7 +505,7 @@ async def _do_steps(agent, home, place: places.Place, steps: list[dict], what: s
                     lookups) -> tuple[str, str, list[str], list[str]] | str:
     """The steps done in the page, until one does not end ok: (status, the address after, the step lines, what the
     app noticed), or the line the call answers with when the tab or the browser is gone."""
-    from . import i18n
+    from mibo import i18n
     # The column beside the page and the app's questions in the interface's language.
     lang = i18n.step_lang(home)
     lines: list[str] = []
@@ -585,7 +585,7 @@ async def act(agent, args: dict, lookups) -> str:
     if status in ("ok", "failed") and steps[-1].get("do") != "read":
         # The page as the steps left it, as Playwright MCP answers each action with its snapshot: the next act
         # takes its refs from here with no look between.
-        from .roam import fence_pages
+        from mibo.roam import fence_pages
         # Only its print is read: no page judge is asked for what it notices.
         now = await _browser(home, "place_look", 120, tab=place.handle, most=_most(agent), noticed=False)
         if now.get("status") == "ok":

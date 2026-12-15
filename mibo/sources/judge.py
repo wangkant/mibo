@@ -10,11 +10,11 @@ import random
 import time
 from pathlib import Path
 
-from .. import foryou, profile, quiet, situation
-from ..library import Item, Library
-from ..roam import LOW_QUALITY, ROW_FORM, WHY_RULE, Choice, knowing, manner, page_rows, parse_choice
-from ..storage import atomic_write_text
-from ..textproc import UNTRUSTED_INPUT_RULES
+from mibo import foryou, profile, quiet, situation
+from mibo.library import Item, Library
+from mibo.roam import LOW_QUALITY, ROW_FORM, WHY_RULE, Choice, knowing, manner, page_rows, parse_choice
+from mibo.storage import atomic_write_text
+from mibo.textproc import UNTRUSTED_INPUT_RULES
 
 logger = logging.getLogger("mibo.roam")
 
@@ -63,7 +63,7 @@ def _claim(runtime: Path, now: float, spent: int = 1) -> None:
 def candidates(runtime: Path, now: float, rng: random.Random) -> list[Item]:
     """What to judge: JUDGE_TOP of the ranking's best unseen, unjudged things of the last JUDGE_DAYS,
     JUDGE_RANDOM of the rest at random, in one shuffle; [] when fewer than JUDGE_MIN wait."""
-    from ..panels import feed
+    from mibo.panels import feed
     waiting = [item for shaped, item in feed.ranked(Library(runtime), feed.events(runtime), now, feed.load_topics(runtime))
                if not shaped["seen"] and not item.judged
                and item.seen_at >= now - JUDGE_DAYS * 86400]
@@ -76,7 +76,7 @@ def candidates(runtime: Path, now: float, rng: random.Random) -> list[Item]:
 
 
 def judge_prompt(runtime: Path, home: Path, values: dict, picked: list[Item], now: float) -> tuple[str, str]:
-    from ..langs import NAMES
+    from mibo.langs import NAMES
     name, persona, lang = profile.character(home, values)
     system = (
         f"You are {name}.\n{persona[:1500]}\n\n"

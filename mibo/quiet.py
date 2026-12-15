@@ -32,7 +32,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from .storage import atomic_write_text
+from mibo.storage import atomic_write_text
 
 logger = logging.getLogger("agent.quiet")
 
@@ -310,7 +310,7 @@ if sys.platform == "win32":
     import ctypes
     from ctypes import wintypes
 
-    from .desk import win32
+    from mibo.desk import win32
 
     # shellapi.h QUERY_USER_NOTIFICATION_STATE
     _QUNS_BUSY, _QUNS_D3D, _QUNS_PRESENTATION = 2, 3, 4

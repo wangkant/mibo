@@ -10,8 +10,8 @@ import json
 import threading
 import time
 
-from . import browsed
-from .webview2 import run_script, script_answer
+from mibo import browsed
+from mibo.webview2 import run_script, script_answer
 
 # Reading: no input for this long and the time stops counting.
 IDLE_S = 60
@@ -49,7 +49,7 @@ def _idle_s() -> float:
 
 def facts_script() -> str:
     """The generic reader (web/reader.js) over the page as it is: its rows, its content, its own facts."""
-    from .web.read import reader
+    from mibo.web.read import reader
     return f"({reader()})({{}})"
 
 
@@ -59,7 +59,7 @@ def page_of(url: str, data, rows: list | None = None, start: int = 0, most: int 
     (title, link, author, time, counts, and with `pictures` the cover's address, for a feed read to keep), and the
     site's own navigation links ("nav", reader.js) for where to go next. The text is the `most` characters from
     `start`."""
-    from .pagefacts import facts_from
+    from mibo.pagefacts import facts_from
     data = data if isinstance(data, dict) else {}
     facts = facts_from(data, url)
     nav = [{"href": str(link["href"])[:2000], "text": str(link.get("text") or "")[:40]}

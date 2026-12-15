@@ -16,8 +16,8 @@ import io
 from docx import Document
 from lxml import etree
 
-from .preview_deck import auto_number
-from .preview_kit import NS, PRESET, Pictures, css, modified, theme_colors, theme_fonts
+from mibo.shell.office.preview_deck import auto_number
+from mibo.shell.office.preview_kit import NS, PRESET, Pictures, css, modified, theme_colors, theme_fonts
 
 W_ = "{" + NS["w"] + "}"
 R_ = "{" + NS["r"] + "}"

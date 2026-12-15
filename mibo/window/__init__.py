@@ -22,12 +22,12 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .. import browsed
-from . import native, winforms
-from .fullscreen import FullScreen
-from .native import KEEP_ORDER
-from .pet import PetWindow
-from .petmoves import PetMoves
+from mibo import browsed
+from mibo.window import native, winforms
+from mibo.window.fullscreen import FullScreen
+from mibo.window.native import KEEP_ORDER
+from mibo.window.pet import PetWindow
+from mibo.window.petmoves import PetMoves
 
 TITLE = "Mibo"
 ICON = Path(__file__).parents[1] / "static" / "app"
@@ -395,7 +395,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         """The history from `since` on (all of it with 0): its rows and the library items they made (browsed.clear),
         what the pane keeps of it (Pane.forget), and the profile's own history, download history and cache of that
         time. Sign-ins and saved passwords stay: Settings › Connections has them."""
-        from ..signwatch import Profile
+        from mibo.signwatch import Profile
         if self._browser is not None:
             # On the form's thread in this order, so the page open now is read as from now before the rows go.
             self._browser.forget(zoom=not since)
@@ -414,7 +414,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
     def _make_pane(self) -> None:
         """The browser pane in the app window, the reader that reads with its session, and the feeds it reads.
         Without it, as without the tray, links go to the system browser."""
-        from .. import browser, signedread
+        from mibo import browser, signedread
         desktop = self.storage.parent
         self._browser = browser.Pane(
             desktop / "browser", self._window.native, ui=self._on_ui, find=self.find,
@@ -428,7 +428,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         """A find read in the app's browser, told to the recommender as the page tells it a reaction."""
         import httpx
 
-        from ..welcome import TOKEN_HEADER
+        from mibo.welcome import TOKEN_HEADER
 
         address = urlsplit(self.url)
         httpx.post(f"{address.scheme}://{address.netloc}/api/feed/react", timeout=5, trust_env=False,
@@ -439,8 +439,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         """A page read in the app's browser: its row kept; read long enough and shared, an Item of the
         person's reading; a find's or such an Item's time told to the recommender."""
         desktop = self.storage.parent
-        from ..panereading import READ_MIN_S
-        from ..web import signin
+        from mibo.panereading import READ_MIN_S
+        from mibo.web import signin
         # A signed-in site's pages are the person's own: kept only where they let it be browsed in the background.
         if signin.kept_out(desktop, row["url"]):
             return

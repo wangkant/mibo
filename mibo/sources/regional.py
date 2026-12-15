@@ -15,7 +15,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
-from .base import PER_SOURCE, Find, Source, find, read_feed
+from mibo.sources.base import PER_SOURCE, Find, Source, find, read_feed
 
 # Query parameters that only tell the publisher where a click came from (utm_ on Habr and
 # Qiita, at_ on the BBC); dropped so the same story from two places is one item.

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .paths import Paths
+    from mibo.shell.paths import Paths
 
 
 def _items(value) -> list:

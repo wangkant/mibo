@@ -11,7 +11,7 @@ import itertools
 import json
 import re
 
-from .textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source, scrub_third_party_text
+from mibo.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source, scrub_third_party_text
 
 #: A server tool's description and a parameter's, as offered up front. [own choice] for small windows, bound by the
 #: up-front tool budget (Claude Code: 4,096 characters up front).

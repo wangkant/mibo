@@ -11,8 +11,8 @@ from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 
-from .storage import atomic_write_text
-from .textproc import focus_tokens
+from mibo.storage import atomic_write_text
+from mibo.textproc import focus_tokens
 
 logger = logging.getLogger("agent")
 

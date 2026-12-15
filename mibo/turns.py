@@ -6,7 +6,7 @@ import asyncio
 import contextvars
 import time
 
-from . import i18n
+from mibo import i18n
 
 # A turn's model time for its answer, in LLM_TIMEOUT_S: one full-length call
 # and half of another, however many calls, retries and models it goes through.
@@ -122,8 +122,8 @@ async def within_turn_budget(model_work, timeout_s: float):
     """Await a turn's model work (`_chat_dm`) under its one time budget, in calls of `timeout_s` (LLM_TIMEOUT_S);
     past it the work is abandoned and OutOfTime raised."""
     answer = timeout_s * _TURN_BUDGET_CALLS
-    from .dm import chat_lookups
-    from .loop import within_s
+    from mibo.dm import chat_lookups
+    from mibo.loop import within_s
     lookups = chat_lookups.get()
     loop = asyncio.get_running_loop()
     began = loop.time()
@@ -146,7 +146,7 @@ def budget_s(llm_timeout_s: float, which: str = "full") -> float:
     """The most a turn of the chat takes under the guardrail set `which`, the time it waits on the person aside: its
     tool loop's (loop.within_s) and its answer's (`within_turn_budget`), then the one last call that says what was
     done once those ran out (dm.py, `done`)."""
-    from .loop import within_s
+    from mibo.loop import within_s
     return llm_timeout_s * (_TURN_BUDGET_CALLS + 1) + within_s({which})
 
 

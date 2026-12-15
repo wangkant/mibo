@@ -7,8 +7,8 @@ import asyncio
 
 from fastapi import Request
 
-from .. import suggest
-from ..pagechat import MAIN_CHAT
+from mibo import suggest
+from mibo.pagechat import MAIN_CHAT
 
 ERRORS: frozenset[str] = frozenset({"suggest_invalid"})
 

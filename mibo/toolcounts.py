@@ -11,8 +11,8 @@ import sys
 import threading
 from pathlib import Path
 
-from .storage import atomic_write_text
-from .usage import KEEP_DAYS, day_of, load
+from mibo.storage import atomic_write_text
+from mibo.usage import KEEP_DAYS, day_of, load
 
 FILE = "tool_counts.json"
 FIELDS = ("calls", "errors", "invalid", "unknown", "repeated", "seconds", "chars")
@@ -64,6 +64,6 @@ def table(days: dict, last: int = KEEP_DAYS) -> str:
 
 
 if __name__ == "__main__":
-    from .paths import runtime_dir
+    from mibo.paths import runtime_dir
     folder = Path(sys.argv[1]) if len(sys.argv) > 1 else runtime_dir()
     print(table(load(folder / FILE), int(sys.argv[2]) if len(sys.argv) > 2 else KEEP_DAYS))

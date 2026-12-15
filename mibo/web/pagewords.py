@@ -7,8 +7,9 @@ from __future__ import annotations
 import json
 import re
 import time
-from pathlib import Path
 from typing import Any
+
+from mibo.home import PACKAGE_DIR
 
 # The roles of controls the model acts on.
 CONTROLS = {"button", "link", "textbox", "searchbox", "combobox", "listbox", "option", "checkbox", "radio", "switch",
@@ -20,7 +21,7 @@ CONTEXT_LOSS = re.compile(r"Execution context was destroyed|Cannot find context|
                           r"context|Inspected target navigated|Target closed|No frame")
 CDP_TIMEOUT_MS = 15_000
 SURROGATE = re.compile("[\ud800-\udfff]")
-SECRET_FIELDS = Path(__file__).parents[1] / "data" / "secret_fields.json"
+SECRET_FIELDS = PACKAGE_DIR / "data" / "secret_fields.json"
 
 
 def _secret_label() -> re.Pattern:

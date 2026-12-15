@@ -5,8 +5,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from .llm import ModelClient, call_purpose
-from .usage import PAGE_USAGE_FILE, UsageBook
+from mibo.llm import ModelClient, call_purpose
+from mibo.usage import PAGE_USAGE_FILE, UsageBook
 
 LANGUAGE_NAMES = {"en": "English", "zh": "Simplified Chinese", "zh-TW": "Traditional Chinese",
                   "ja": "Japanese", "ko": "Korean", "es": "Spanish", "fr": "French", "de": "German",

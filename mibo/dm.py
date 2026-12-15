@@ -9,7 +9,7 @@ import re
 import time
 from dataclasses import dataclass
 
-from . import (
+from mibo import (
     abilities,
     agentchats,
     catalog,
@@ -21,15 +21,15 @@ from . import (
     tooltrace,
     turnctx,
 )
-from .compaction import foldable, page_turns
-from .decision import PASS, SEND, final_reply
-from .llm import FROM_BUDGET, classify_error, purpose
-from .loop import ANSWER_NOW, ChatLookups, stopped_reply
-from .messages import UNTYPED_PARTS, turn_pictures
-from .prompt import SHRINK, history_messages
-from .schedule_tool import run_of
-from .textproc import TextProcessing, detect_image_mime, strip_web_desc
-from .turns import OutOfTime, Turn, current_turn, failure_excuse, within_turn_budget
+from mibo.compaction import foldable, page_turns
+from mibo.decision import PASS, SEND, final_reply
+from mibo.llm import FROM_BUDGET, classify_error, purpose
+from mibo.loop import ANSWER_NOW, ChatLookups, stopped_reply
+from mibo.messages import UNTYPED_PARTS, turn_pictures
+from mibo.prompt import SHRINK, history_messages
+from mibo.schedule_tool import run_of
+from mibo.textproc import TextProcessing, detect_image_mime, strip_web_desc
+from mibo.turns import OutOfTime, Turn, current_turn, failure_excuse, within_turn_budget
 
 logger = logging.getLogger("agent")
 
@@ -523,7 +523,7 @@ class DirectMessages:
         if texts:
             if (answered and not run_of() and not lookups.unsaid and not lookups.cut_short
                     and lookups.outputs and not lookups.presenting):
-                from .shell import tool as shell_tool
+                from mibo.shell import tool as shell_tool
                 await shell_tool.show_output(self, lookups, reply)
             self._show_work(texts[-1], lookups)
         return reply, texts
@@ -540,7 +540,7 @@ class DirectMessages:
         # conversation as the page shows it (cardwait.exchange). A no or no answer is followed by the
         # reply, and the words of a no are the next turn's own. A row of the character's after another
         # joins it, so two never sit in a row.
-        from .cardwait import exchange
+        from mibo.cardwait import exchange
         rows = []
         for one in exchange(lookups.conversation, lookups.turn):
             rows += [("assistant", one["question"])] + ([("user", one["answer"])] if one["answer"] else [])
@@ -617,8 +617,8 @@ class DirectMessages:
             said["feedback"] = lookups.feedback
         if lookups.bring:
             # The find it brought, as a card under the reply, the way the main chat posts one.
-            from . import life
-            from .library import Library
+            from mibo import life
+            from mibo.library import Library
             item = Library(today.runtime_of(self)).get(lookups.bring)
             card = life.said(item).get("card") if item is not None else None
             if card:

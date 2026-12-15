@@ -20,9 +20,9 @@ import os
 import re
 from pathlib import Path
 
-from .. import turnctx
-from ..textproc import clean_prompt_source
-from . import store
+from mibo import turnctx
+from mibo.skills import store
+from mibo.textproc import clean_prompt_source
 
 logger = logging.getLogger("agent")
 
@@ -80,7 +80,7 @@ _FIRST = ("Not written: a new {kind} is made with the skill {name}, which was no
 
 
 def _home(agent) -> Path:
-    from .. import today
+    from mibo import today
     return today.runtime_of(agent).parent
 
 
@@ -102,7 +102,7 @@ def offered_to_model(home: Path) -> list:
 
 def any_on() -> bool:
     """Whether the model may load any skill now: use_skill then goes up front (catalog.py)."""
-    from ..paths import ROOT
+    from mibo.paths import ROOT
     return bool(offered_to_model(ROOT))
 
 
@@ -133,9 +133,9 @@ def gestured(said: str, home: Path):
 def turn_lines(said: str, chat: str, window: int) -> list[str]:
     """The turn's skills: the list, and a skill the person started with /name. None in a scheduled run, which is
     not offered use_skill."""
-    from .. import schedule_tool
-    from ..dm import chat_lookups
-    from ..paths import ROOT
+    from mibo import schedule_tool
+    from mibo.dm import chat_lookups
+    from mibo.paths import ROOT
     if schedule_tool.run_of() is not None:
         return []
     shown = offered_to_model(ROOT)
@@ -197,7 +197,7 @@ _KINDS = (
 def _their_tools(body: str) -> str:
     """For a skill written for another agent: one line naming the tools it mentions and this app's tools that do the
     same, as offered this turn. A name counts only where it reads as a tool (`Read`, the Read tool, Read(...))."""
-    from ..catalog import definitions
+    from mibo.catalog import definitions
     here = {t["function"]["name"] for t in definitions()}
     pairs = []
     for names, ours in _KINDS:
@@ -260,7 +260,7 @@ def _file(skill, name: str, part: int, loaded: set) -> str:
 
 def _used(lookups, home: Path, skill, how: str) -> None:
     """The step under the reply and one more use in the skill's count (`listing`), once a skill a turn."""
-    from ..i18n import lang, t
+    from mibo.i18n import lang, t
     lookups.skills_used = getattr(lookups, "skills_used", None) or []
     if skill.name not in lookups.skills_used:
         lookups.skills_used.append(skill.name)

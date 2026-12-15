@@ -28,8 +28,8 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
-from .. import i18n
-from ..storage import atomic_write_text
+from mibo import i18n
+from mibo.storage import atomic_write_text
 
 SKILL_FILE = "SKILL.md"
 BUILTIN = Path(__file__).with_name("builtin")
@@ -108,7 +108,7 @@ def skills_dir(home: Path) -> Path:
 
 
 def _records_path(home: Path) -> Path:
-    from ..paths import runtime_dir_for
+    from mibo.paths import runtime_dir_for
     return runtime_dir_for(Path(home), os.getenv("AGENT_RUNTIME_DIR", "")) / RECORDS
 
 
@@ -454,7 +454,7 @@ def _scanned(incoming: dict[str, Path], ask) -> None:
     """A skill from a zip, a folder, an address, another app or the market gets one check (market.rated_high: the
     signatures, and the reviewer `ask` reading its text): one it rates high is not added, one whose check cannot
     complete waits, and nothing of the add is kept either way."""
-    from . import market
+    from mibo.skills import market
 
     async def any_high() -> bool:
         for place in incoming.values():

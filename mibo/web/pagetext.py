@@ -33,8 +33,8 @@ import unicodedata
 from collections import Counter
 from collections.abc import Awaitable, Callable
 
-from .. import context
-from ..textproc import CJK_LETTERS, CJK_RUN
+from mibo import context
+from mibo.textproc import CJK_LETTERS, CJK_RUN
 
 # The part of the model's input limit (context.Budget.limit) the instructions and the question around a page take,
 # and the share of the rest a page read may take; one call never carries more than PAGE_MOST tokens of page
@@ -303,7 +303,7 @@ def give(text: str, question: str, budget: int, part: int = -1, look_for: str = 
 
 
 def _field(answer: str, key: str) -> str | int:
-    from ..textproc import strip_json_fences
+    from mibo.textproc import strip_json_fences
     try:
         value = json.loads(strip_json_fences(str(answer or "")))
     except ValueError:
@@ -332,7 +332,7 @@ class _Reading:
         self.ended = ""
 
     async def ask(self, system: str, words: str) -> str:
-        from ..roam import fence_pages
+        from mibo.roam import fence_pages
         self.calls += 1
         self.shown.append(words)
         return await self.ask_model(system, [{"role": "user", "content": f"Question: {self.question}\n"

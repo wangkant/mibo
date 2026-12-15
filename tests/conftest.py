@@ -34,7 +34,7 @@ from mibo.shell.office import look as _look
 
 SUITE = Path(__file__).resolve().parent
 # The shared harness's fixtures (model, app, turn) for every folder.
-pytest_plugins = ("harness.fixtures",)
+pytest_plugins = ("harness.moved", "harness.fixtures")
 # This system's name, read before any test stands in another.
 SYSTEM = os.name
 LOOPBACK_NAMES = {"localhost"}

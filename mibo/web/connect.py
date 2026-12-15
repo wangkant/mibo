@@ -13,8 +13,8 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ..browsed import NO_ANSWER, unanswered
-from . import signin
+from mibo.browsed import NO_ANSWER, unanswered
+from mibo.web import signin
 
 NAME = "sign_in_to_site"
 TOOL = {"type": "function", "function": {

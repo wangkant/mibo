@@ -18,11 +18,11 @@ import logging
 import time
 from pathlib import Path
 
-from . import browsed, foryou, profile, situation, subjects
-from .answer import first_object
-from .library import BROWSED, Item, Library
-from .roam import fence_pages
-from .textproc import UNTRUSTED_INPUT_RULES, fence_user_data, strip_json_fences
+from mibo import browsed, foryou, profile, situation, subjects
+from mibo.answer import first_object
+from mibo.library import BROWSED, Item, Library
+from mibo.roam import fence_pages
+from mibo.textproc import UNTRUSTED_INPUT_RULES, fence_user_data, strip_json_fences
 
 logger = logging.getLogger("mibo.labels")
 
@@ -53,7 +53,7 @@ def _calls(runtime: Path) -> dict:
 
 def _claim(runtime: Path, now: float) -> None:
     """The call's time, kept before it is made, so two never run in one gap."""
-    from .storage import atomic_write_text
+    from mibo.storage import atomic_write_text
     saved = _calls(runtime)
     saved["label"] = {"at": now}
     Path(runtime).mkdir(parents=True, exist_ok=True)
@@ -63,7 +63,7 @@ def _claim(runtime: Path, now: float) -> None:
 def things(runtime: Path, now: float) -> list[Item]:
     """What to label: the ranking's best unseen finds of the last LABEL_DAYS not labelled yet, then the pages the
     person read in the app's browser while that is shared with the character; LABEL_MAX at most."""
-    from .panels import feed
+    from mibo.panels import feed
     since = now - LABEL_DAYS * 86400
     library = Library(runtime)
     found = [item for shaped, item in feed.ranked(library, feed.events(runtime), now, feed.load_topics(runtime),

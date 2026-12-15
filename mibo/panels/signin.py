@@ -15,9 +15,9 @@ import webbrowser
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 
-from .. import i18n, langs
-from .. import openrouter_signin as osr
-from .. import setup_wizard as sw
+from mibo import i18n, langs
+from mibo import openrouter_signin as osr
+from mibo import setup_wizard as sw
 
 ERRORS: frozenset[str] = frozenset({"signin_provider"})
 # Where OpenRouter sends the browser back; outside /api/, as a navigation carries no token.

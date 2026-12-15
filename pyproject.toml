@@ -158,7 +158,7 @@ line-length = 120
 target-version = "py310"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PERF", "PIE", "RET", "RUF"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PERF", "PIE", "RET", "RUF", "TID252"]
 ignore = [
     # Line length is not enforced: a long string or comment stays as written.
     "E501",
@@ -169,6 +169,14 @@ ignore = [
     # A loop that survives one bad item needs its try inside.
     "PERF203",
 ]
+
+[tool.ruff.lint.flake8-tidy-imports]
+# Modules move between packages by a script that rewrites absolute paths only.
+ban-relative-imports = "all"
+
+[tool.ruff.lint.isort]
+# A path that moved into a package has no file left, so ruff would sort it as third-party.
+known-first-party = ["mibo"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

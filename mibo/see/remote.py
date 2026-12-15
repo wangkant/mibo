@@ -13,9 +13,9 @@ import asyncio
 from collections.abc import Callable
 from types import SimpleNamespace
 
-from . import act, capture
-from . import frame as fr
-from .profile import Profile
+from mibo.see import act, capture
+from mibo.see import frame as fr
+from mibo.see.profile import Profile
 
 
 async def serve(sight: act.Sight, op: str, fields: dict) -> dict:

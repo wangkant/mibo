@@ -17,7 +17,7 @@ import os
 import time
 from pathlib import Path
 
-from . import preview_deck, preview_doc
+from mibo.shell.office import preview_deck, preview_doc
 
 logger = logging.getLogger("mibo.shell")
 
@@ -95,7 +95,7 @@ def preview(path: str) -> tuple[str, dict] | None:
 
 
 async def _draw(home: Path, kind: str, html: str) -> list[str]:
-    from ... import installed_browser
+    from mibo import installed_browser
     browser = installed_browser.Browser(home / "runtime" / "render", headless=True)
     context = await browser.start()
     try:

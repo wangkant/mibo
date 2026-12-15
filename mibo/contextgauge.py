@@ -2,8 +2,8 @@
 against the turns the chat holds now."""
 from __future__ import annotations
 
-from . import context
-from .llm import ModelClient, purpose
+from mibo import context
+from mibo.llm import ModelClient, purpose
 
 
 class ContextGauge:

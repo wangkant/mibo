@@ -277,7 +277,7 @@ CHARACTERS: tuple[Character, ...] = (
 )
 PERSONA_KEYS = tuple(c.key for c in CHARACTERS)
 # The local page's portrait sprites, <key>.webp.
-PORTRAITS = Path(__file__).with_name("static") / "characters"
+PORTRAITS = homes.PACKAGE_DIR / "static" / "characters"
 
 
 def character_for(key: str) -> Character:

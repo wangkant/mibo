@@ -56,7 +56,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from .pagefacts import host_of
+from mibo.pagefacts import host_of
 
 FILE = "given.json"
 MOST, MOST_CHATS = 2000, 32
@@ -119,7 +119,7 @@ def found(text: str) -> list[str]:
         rest += [text[at:a], " "]
         at = b
     rest = "".join(rest) + text[at:]
-    from .situation import _suffixes
+    from mibo.situation import _suffixes
     rules = _suffixes()[0]
     out += [rest[a:b].rstrip(_CLOSING) for a, b in _spans(BARE, rest)
             if BARE.match(rest, a).group(1).rsplit(".", 1)[-1].lower() in rules]
@@ -186,7 +186,7 @@ def credentials(url: str) -> list[str] | None:
     (review.SECRET_NAMES, by the name's last word) that could be one (review.CREDENTIAL). None when the address
     carries one that is no single part's value (a card number, a code in the next segment): then only the whole
     address counts."""
-    from .reviewfloor import CREDENTIAL, NOT_SECRET, SECRET_NAMES, SECRET_TEXT, _field_words, carries_secret
+    from mibo.reviewfloor import CREDENTIAL, NOT_SECRET, SECRET_NAMES, SECRET_TEXT, _field_words, carries_secret
     text = unquote(str(url or ""))
     held, rest = [], []
     for part in re.split(r"([/?&#;])", text):
@@ -220,9 +220,9 @@ def typed(url: str, words: list[str]) -> bool:
 def hosts() -> frozenset[str]:
     """The hosts the app knows for its sites, as `form` writes them: each platform's registrable host, and the hosts
     of the pages the sign-in hints and the places opened by name name."""
-    from .platforms import PLATFORMS
-    from .resolve import PLACES
-    from .web import signin
+    from mibo.platforms import PLATFORMS
+    from mibo.resolve import PLACES
+    from mibo.web import signin
     pages = [row.get(key) for row in signin.hints() for key in ("home", "signin")]
     pages += [m["url"] for row in signin.hints() for m in row.get("messages") or []]
     pages += [row.get(key) for row in json.loads(PLACES.read_text(encoding="utf-8")) for key in ("home", "signin")]
@@ -281,12 +281,12 @@ class Given:
         self.private: dict = {}
 
     def _row(self, conversation: str) -> dict:
-        from .channels import private_chat
+        from mibo.channels import private_chat
         rows = self.private if private_chat(conversation) else self.chats
         return rows.setdefault(conversation, {"at": time.time(), "outside": False, "given": []})
 
     def _save(self) -> None:
-        from .storage import atomic_write_text
+        from mibo.storage import atomic_write_text
         for gone in sorted(self.chats, key=lambda c: self.chats[c]["at"])[:max(0, len(self.chats) - MOST_CHATS)]:
             del self.chats[gone]
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -355,9 +355,9 @@ def shown(workspace, chat: str, address: str = "", host: str = "") -> bool:
     sources, a find's card), and the chat read no outside material and took in nothing the person did not type, or
     the address, or an address on the host, is given there; in the lean set the turn read no material of any kind. The record and the given addresses are the app's own, so
     a caller naming a chat reaches only what that chat holds."""
-    from . import guards
-    from .cardwait import doing
-    from .crossing import steered, turn_read
+    from mibo import guards
+    from mibo.cardwait import doing
+    from mibo.crossing import steered, turn_read
     room = workspace.room(chat)
     texts = [str(text or "") for m in room.history
              for text in (m.get("text"), (m.get("card") or {}).get("url"), *(s.get("url") for s in m.get("sources") or []))]
@@ -377,10 +377,10 @@ async def composed(workspace, url: str, run: bool) -> dict:
     """An address the model composed, not given, after the turn read outside material (design 3.3 #2): in the full set
     not opened ({}); in the lean set the reviewer's to read, told it was composed and what the turn read, as an act in
     the browser ("leave"): {"passed": true} on its pass, else {"passed": false, "line": what the model is told}."""
-    from . import acting, guards, i18n, review, standing
-    from .cardwait import turn_of
-    from .crossing import turn_read
-    from .web.opcarry import leaving
+    from mibo import acting, guards, i18n, review, standing
+    from mibo.cardwait import turn_of
+    from mibo.crossing import turn_read
+    from mibo.web.opcarry import leaving
     action = {"kind": "leave", "where": urlsplit(url).hostname or "", **leaving(url)}
     if guards.settle(guards.Finding("web.composed"), action) is not None:
         return {}
@@ -409,12 +409,12 @@ async def opens(agent, url: str, lookups) -> str:
     when it carries a credential the person's own messages do not hold (`credentials`), steered or not. Else opened
     while the conversation is not steered (and kept as given then; in the lean set while the turn is not), or when
     the address is given, or in the lean set when the reviewer passes it (`composed`); the person is never asked."""
-    from . import guards, today
-    from .browsed import _ask
-    from .crossing import steered
-    from .schedule_tool import run_of
-    from .textproc import strip_web_desc
-    from .turns import current_turn
+    from mibo import guards, today
+    from mibo.browsed import _ask
+    from mibo.crossing import steered
+    from mibo.schedule_tool import run_of
+    from mibo.textproc import strip_web_desc
+    from mibo.turns import current_turn
     store = lookups.given
     if store is None or urlsplit(url).scheme not in ("http", "https") or not form(url):
         return ""

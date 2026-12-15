@@ -22,10 +22,10 @@ from collections import deque
 from datetime import datetime
 from pathlib import Path
 
-from . import drafting, langs
-from . import setup_wizard as sw
-from .llm import purpose
-from .storage import atomic_write_text
+from mibo import drafting, langs
+from mibo import setup_wizard as sw
+from mibo.llm import purpose
+from mibo.storage import atomic_write_text
 
 FILE = "remarks.json"
 # Seconds.

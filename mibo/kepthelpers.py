@@ -17,9 +17,9 @@ import secrets
 import time
 from pathlib import Path
 
-from . import crossing, guards, i18n
-from .storage import atomic_write_text
-from .textproc import strip_web_desc
+from mibo import crossing, guards, i18n
+from mibo.storage import atomic_write_text
+from mibo.textproc import strip_web_desc
 
 FILE = "helpers.json"
 NAME = "keep_subagent"
@@ -170,7 +170,7 @@ def _read(lookups, code: str) -> list[str]:
 def _card(name: str, task: str, reads: bool, lookups) -> dict:
     """The question before a helper is kept (asked.py, kind "helper") in every interface language: its access, then
     its instructions."""
-    from . import chatlangs
+    from mibo import chatlangs
     return {"type": "helper", **{code: {"title": i18n.t("ask.keepHelper", code, name=name), "lines": [
         *_read(lookups, code), i18n.t("agents.readsOnly" if reads else "agents.normalAccess", code), task]}
         for code in chatlangs.CODES}}
@@ -178,7 +178,7 @@ def _card(name: str, task: str, reads: bool, lookups) -> dict:
 
 def _forget_card(name: str, lookups) -> dict:
     """The lean set's question before a helper is forgotten in a turn that read outside material."""
-    from . import chatlangs
+    from mibo import chatlangs
     return {"type": "helper", **{code: {"title": i18n.t("ask.forgetHelper", code, name=name),
                                         "lines": _read(lookups, code)} for code in chatlangs.CODES}}
 
@@ -192,14 +192,14 @@ PENDING = "Error: this agent already has a pending assignment. Do not queue it a
 def _steered(lookups) -> bool:
     """Whether outside material may have written this call: what the turn read (crossing.steered), or the page of a
     link in their message, which the app read ahead into it (messages.py)."""
-    from .turns import current_turn
+    from mibo.turns import current_turn
     turn = current_turn.get()
     return crossing.steered(lookups.crossing.summary()) or bool(turn and turn.linked)
 
 
 async def use(agent, args: dict, lookups) -> str:
     """keep_subagent: a helper kept on their yes, or forgotten; what the model reads of it."""
-    from . import channels
+    from mibo import channels
     runtime = agent.memory_file.parent
     name = " ".join(str(args.get("name") or "").split())[:NAME_MAX]
     if not name:
@@ -264,7 +264,7 @@ async def use(agent, args: dict, lookups) -> str:
 
 async def _launch(agent, args: dict, lookups, runtime: Path) -> str:
     """Only the approved assignment enters a separate persistent chat. Never promote a helper's own output."""
-    from . import channels, chatlangs, schedule_tool
+    from mibo import channels, chatlangs, schedule_tool
 
     older = guards.older("mind")
     if (lookups.parent is not None or channels.agent_of(lookups.conversation)

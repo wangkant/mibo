@@ -2,7 +2,7 @@
 returns None at the same point."""
 from __future__ import annotations
 
-from .. import guards
+from mibo import guards
 
 
 class Older:
@@ -13,8 +13,8 @@ class Older:
         client's, one whose kind could not be read, one holding a password field, any while Settings' switch is off,
         and an everyday one whose title a model reads as mail, money or passwords, or cannot read (kind.Kinds.titled):
         read only where nothing else asks, so a title can add a question and never take one away."""
-        from ..acting import sensitive_window
-        from . import win32
+        from mibo.acting import sensitive_window
+        from mibo.desk import win32
         asks = not switched or sensitive_window(sort, password)
         if not asks and view is not None:
             asks = sensitive_window(sort, password, kinds.titled(win32.title_of(view.hwnd)))

@@ -13,17 +13,17 @@ from collections import Counter
 from collections.abc import Awaitable, Callable
 from urllib.parse import urlsplit
 
-from .. import guards, i18n
-from ..crossing import named
-from . import gate
-from .opcarry import leaving, words_carried
-from .opheld import FOLLOW_S, TYPED_WATCHED
-from .opoutside import DRAWN, HEAR_S, PRESS_TAIL_S, costly_read, strictness
-from .opsaid import SAID
-from .pageact import Refused
-from .pageinput import chord
-from .pagewords import clip, fold, quote
-from .tabs import PageClosed
+from mibo import guards, i18n
+from mibo.crossing import named
+from mibo.web import gate
+from mibo.web.opcarry import leaving, words_carried
+from mibo.web.opheld import FOLLOW_S, TYPED_WATCHED
+from mibo.web.opoutside import DRAWN, HEAR_S, PRESS_TAIL_S, costly_read, strictness
+from mibo.web.opsaid import SAID
+from mibo.web.pageact import Refused
+from mibo.web.pageinput import chord
+from mibo.web.pagewords import clip, fold, quote
+from mibo.web.tabs import PageClosed
 
 # Presses of one control in one click (`times`): a stepper's +, a calendar's next-month arrow.
 TIMES_MAX = 24
@@ -596,7 +596,7 @@ class Steps:
         name (crossing.named: DeepL for deepl.com), holding no identity number (gate.hands_over): the page may take
         it to that site as the field's own content with no card while nothing is pressed (Holding._carries). A
         request a press or a choice sends is judged whatever it holds."""
-        from .. import crossing
+        from mibo import crossing
         said = self.said()
         return (bool(site) and not gate.hands_over(text)
                 and crossing.own_words(text, said) and crossing.named(site, said, site=True))

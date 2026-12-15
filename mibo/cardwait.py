@@ -59,7 +59,7 @@ import json
 import secrets
 from pathlib import Path
 
-from . import guards, i18n
+from mibo import guards, i18n
 
 # How long a question waits before its step ends unanswered [own choice]; a step's wait on it is left out of the
 # reply's limits (lookups.ChatLookups.away).
@@ -147,7 +147,7 @@ class Asking:
         """Question `ident` said in the chat: the character's message of the reply under way, in the app's words for
         `card`, kept for the turn's record, and waiting for `settle`. Its words, which a typed answer is read
         against (answered.py)."""
-        from .asked import question
+        from mibo.asked import question
         asked = question(card, risk, lang)
         text = asked.pop("text")
         workspace.question_said(conversation, {"role": "assistant", "text": text,
@@ -192,7 +192,7 @@ class Asking:
         # a question.
         del self.open[ident]
         if choice is None:
-            from . import acting, answered
+            from mibo import acting, answered
             yes = await answered.read(waiting["told"]["question"], text,
                                       ask=acting.reviewer(waiting["workspace"])) is True
         else:

@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from .home import find_home, resource
+from mibo.home import find_home, resource
 
 ROOT = find_home()
 
@@ -78,6 +78,6 @@ def use_home(home: Path) -> None:
     builds its character (character.py)."""
     global ROOT
     # agent.py binds its own ROOT, which locates the persona text and card.
-    from . import agent as agent_module
+    from mibo import agent as agent_module
 
     ROOT = agent_module.ROOT = Path(home)

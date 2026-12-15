@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta
 
-from . import (
+from mibo import (
     channels,
     chatlog,
     db,
@@ -25,9 +25,9 @@ from . import (
     secretwords,
     tooltrace,
 )
-from .channels import PAGE_PLATFORM
-from .context import CHECKPOINT
-from .storage import num as _num
+from mibo.channels import PAGE_PLATFORM
+from mibo.context import CHECKPOINT
+from mibo.storage import num as _num
 
 logger = logging.getLogger("agent")
 
@@ -45,7 +45,7 @@ def _without_sentences(text: str, hit: Callable[[str], bool]) -> str:
 
 def today_runtime(agent):
     """The runtime folder the profile lives in."""
-    from . import today
+    from mibo import today
     return today.runtime_of(agent)
 
 
@@ -62,7 +62,7 @@ FORGET_NAMED = 3
 def _kept_card(old: str, new: str) -> dict:
     """The question before a kept fact is changed to `new`, or with no `new` ended, on no words of theirs (asked.py,
     kind "memory") in every interface language: the app's words, with the old words and the new quoted."""
-    from . import i18n
+    from mibo import i18n
     return {"type": "memory", **{code: {"title": i18n.t("ask.memoryChange", code, old=old, new=new) if new
                                         else i18n.t("ask.memoryEnd", code, old=old)} for code in i18n.CODES}}
 
@@ -70,7 +70,7 @@ def _kept_card(old: str, new: str) -> dict:
 def _forget_all_card(count: int) -> dict:
     """The question before everything kept is forgotten (asked.py, kind "forget") in every interface language: how
     many items go, and that the chats stay."""
-    from . import i18n
+    from mibo import i18n
     return {"type": "forget", **{code: {"title": i18n.t("ask.forgetAll", code),
                                         "lines": [i18n.t("ask.forgetAllKept", code, count=count),
                                                   i18n.t("ask.forgetAllChats", code)]} for code in i18n.CODES}}
@@ -79,7 +79,7 @@ def _forget_all_card(count: int) -> dict:
 def _forget_card(query: str, rows: list[dict], said: int, chats: int) -> dict:
     """The question before a forget (asked.py, kind "forget") in every interface language: the thing, the kept items
     it takes with the first FORGET_NAMED named, and how many sentences of how many chats."""
-    from . import i18n
+    from mibo import i18n
     rows = sorted(rows, key=lambda r: r.get("status", "active") not in ("active", person.BACKGROUND, "open", "asked"))
     card: dict = {"type": "forget"}
     for code in i18n.CODES:
@@ -334,7 +334,7 @@ class Memory:
         """Forget the lines of the chat `conversation`, with nothing kept to
         restore, and with it every chat the page no longer lists; the chats in
         `keep` stay. How many chats held lines."""
-        from .dm import chat_key
+        from mibo.dm import chat_key
         conv = chat_key(conversation)[1]
         kept = {chat_key(c)[1] for c in keep}
         count = 0
@@ -386,7 +386,7 @@ class Memory:
     def _tell_profile(self, rows: list[dict], now: float) -> None:
         """What the person said they like, do not want (a kind of source among it), or how they want to be
         treated also goes to the profile the finds are ranked by."""
-        from . import profile
+        from mibo import profile
         runtime = today_runtime(self)
         for row in rows:
             kind = row.get("kind")
@@ -405,7 +405,7 @@ class Memory:
 
     def _untell_profile(self, rows: list[dict]) -> None:
         """Preferences that are past leave the profile too: a replaced manner line no longer reaches a reply."""
-        from . import profile
+        from mibo import profile
         try:
             profile.unsay(today_runtime(self), [row["text"] for row in rows])
         except (OSError, ValueError) as e:
@@ -554,7 +554,7 @@ class Memory:
             person.refresh_copies(store.path, lambda copy: copy.forget(hit, now, ids))
         except OSError as e:
             logger.warning("[Agent] person.json copies not refreshed: %s", e)
-        from . import profile
+        from mibo import profile
         # The thing each named too, written first (its first clause), so the same thing said elsewhere with another
         # verb goes.
         tokens = list(words) + [t for r in gone for t in (person.topic_of(r["text"]), r["text"])]
@@ -683,7 +683,7 @@ class Memory:
         same pass each preference line of profile.json that no fact holds taken out once (design 5.3: the copies edits
         left before they untold the words they replaced); what it brought back or took out is kept as one update, told
         in the main chat when the page is there (`_tell_migrated`)."""
-        from . import profile
+        from mibo import profile
         store = self.person_store
         if store.data["format"] >= person.FORMAT:
             return
@@ -758,7 +758,7 @@ class Memory:
     def _person_forget_all(self) -> int:
         """Everything the store knows of the person goes, and from the profile
         too; what they said in the chats stays until those are forgotten."""
-        from . import profile
+        from mibo import profile
         store = self.person_store
         texts = [r["text"] for r in store.facts(active=False) + store.plans()]
         now = time.time()
@@ -781,5 +781,5 @@ class Memory:
     def _person_page(self) -> dict:
         """What GET /api/person answers (personview.page_view), with the character's notes about them
         (profile.owner)."""
-        from . import profile
+        from mibo import profile
         return personview.page_view(self.person_store, profile.load(today_runtime(self), False)["owner"])

@@ -11,11 +11,11 @@ from pathlib import Path
 
 from fastapi import Request
 
-from .. import i18n, langs, settingsfile
-from .. import setup_wizard as sw
-from ..storage import atomic_write_text
-from . import vrm
-from .modelbar import probe_error
+from mibo import i18n, langs, settingsfile
+from mibo import setup_wizard as sw
+from mibo.panels import vrm
+from mibo.panels.modelbar import probe_error
+from mibo.storage import atomic_write_text
 
 ERRORS: frozenset[str] = frozenset({"invalid_figure", "invalid_lang", "custom_name", "custom_about",
                                     "custom_empty"})
@@ -64,7 +64,7 @@ def _theirs(own: dict, lang: str) -> bool:
 def own_character(workspace, values: dict, now: str) -> dict | None:
     """The person's own character: as the home is now when it is the one in use,
     else as kept when another was chosen; None before there is one."""
-    from ..welcome import app_settings
+    from mibo.welcome import app_settings
 
     kept = app_settings(_desktop(workspace)).get("custom") or {}
     if now == CUSTOM:
@@ -81,7 +81,7 @@ def own_character(workspace, values: dict, now: str) -> dict | None:
 
 def characters(workspace, lang: str = "") -> dict:
     """The five as the pickers show them, the one in use, its name and its figure."""
-    from ..welcome import PERSONA_LIMIT, pet_figure
+    from mibo.welcome import PERSONA_LIMIT, pet_figure
 
     values = workspace.config()
     lang = langs.normalize(lang) or _lang(values)
@@ -112,7 +112,7 @@ def choose(workspace, payload: dict) -> dict:
     """Make the home one of the characters: persona.txt, its name, its picture and
     the pet's figure in one step. The person's own ("custom") takes the name and
     words given, else those it had, and is kept aside while another is in use."""
-    from ..welcome import PERSONA_LIMIT, save_app_settings
+    from mibo.welcome import PERSONA_LIMIT, save_app_settings
 
     key = str(payload.get("key") or "")
     if key not in (*BUILT_IN, CUSTOM):
@@ -180,7 +180,7 @@ def choose_figure(workspace, key: str) -> None:
 
 
 def mount(app, workspace, body) -> None:
-    from ..welcome import PERSONA_LIMIT, app_settings, pet_figure, save_app_settings
+    from mibo.welcome import PERSONA_LIMIT, app_settings, pet_figure, save_app_settings
 
     desktop = workspace.home / "runtime" / "desktop"
 

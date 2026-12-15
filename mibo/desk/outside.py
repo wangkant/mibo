@@ -12,13 +12,13 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from .. import guards
-from ..cardwait import RULE
-from ..crossing import excerpt
-from ..review import DOWN
-from ..web.pagewords import clip, quote
-from . import gate, uia, win32
-from .operate import UNANSWERED
+from mibo import guards
+from mibo.cardwait import RULE
+from mibo.crossing import excerpt
+from mibo.desk import gate, uia, win32
+from mibo.desk.operate import UNANSWERED
+from mibo.review import DOWN
+from mibo.web.pagewords import clip, quote
 
 # How long a program is given to show what a confirmed action did, before the line says it does not show yet
 # [own choice].
@@ -59,8 +59,8 @@ class Outward:
         """The person's press on a card first, each time (in auto mode the reviewer may pass what acting.decide
         sends it, and a cost it reads makes the card that cost's: gate.read_onto); then the action exactly once;
         then a look again. `source` is the field the text comes from, when it is not the target itself."""
-        from .. import acting
-        from ..crossing import SENDS
+        from mibo import acting
+        from mibo.crossing import SENDS
         v = view
         name = node.name if node is not None else ""
         # The lean set operates finance programs, other agents and installers (the lead's Q5, review F10): there a
@@ -289,7 +289,7 @@ class Folders:
 
     def _places(self):
         if self.places is None:
-            from ..shell.grants import Places
+            from mibo.shell.grants import Places
             self.places = Places(Path(self.desktop).parents[1])
         return self.places
 
@@ -307,7 +307,7 @@ class Folders:
         """The places a text typed into an address bar or a file name box stands for, read as Explorer and the
         dialogs read it: environment variables written in, a shell name (shell:AppData) as the shell parses it,
         quoted names each, a relative one in each folder the window shows. "\\\\?\\..." for a device path."""
-        from ..shell.paths import Paths
+        from mibo.shell.paths import Paths
         text = os.path.expandvars(text.strip())
         names = re.findall(r'"([^"]+)"', text) or [text.strip('"')]
         out = []
@@ -327,7 +327,7 @@ class Folders:
     def _protected(self, place: str) -> str:
         """Why a place File Explorer or a file dialog shows or is given is never reached, as the shell refuses it
         (Places.blocked, a listing of it): "app", "secrets", "device"; "" for any other, or for no place on disk."""
-        from ..shell.grants import norm
+        from mibo.shell.grants import norm
         if place.startswith("\\\\?\\"):
             return "device"
         if not re.match(r"[A-Za-z]:[\\/]|\\\\", place):

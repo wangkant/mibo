@@ -42,9 +42,9 @@ from pptx.oxml.ns import nsdecls, qn
 from pptx.text.text import _Run
 from pptx.util import Emu, Inches, Pt
 
-from . import deck_media
-from . import design as designs
-from .deck_layout import (
+from mibo.shell.office import deck_media
+from mibo.shell.office import design as designs
+from mibo.shell.office.deck_layout import (
     BODY,
     BODY_SIZES,
     CELL,
@@ -75,8 +75,8 @@ from .deck_layout import (
     theme_of,
     title_size,
 )
-from .deck_looks import PICTURE_AREA, PICTURE_TEXT, PICTURE_TITLE, RADIUS, RULE, slides
-from .deck_theme import DEFAULT, GIVEN, MUTED, THEMES, Theme, designed, resolve
+from mibo.shell.office.deck_looks import PICTURE_AREA, PICTURE_TEXT, PICTURE_TITLE, RADIUS, RULE, slides
+from mibo.shell.office.deck_theme import DEFAULT, GIVEN, MUTED, THEMES, Theme, designed, resolve
 
 # ---------------------------------------------------------------- the theme
 

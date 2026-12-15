@@ -30,17 +30,17 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import __version__, guards, i18n, langs, life, quiet, settingsfile, updates
-from . import home as homes
-from . import setup_wizard as sw
-from . import window as appwindow
-from .library import item_id
-from .panels import modelbar
-from .see import when
-from .storage import FileLock, LockUnavailable, atomic_write_text
-from .workspace import Workspace
+from mibo import __version__, guards, i18n, langs, life, quiet, settingsfile, updates
+from mibo import home as homes
+from mibo import setup_wizard as sw
+from mibo import window as appwindow
+from mibo.library import item_id
+from mibo.panels import modelbar
+from mibo.see import when
+from mibo.storage import FileLock, LockUnavailable, atomic_write_text
+from mibo.workspace import Workspace
 
-ASSETS = Path(__file__).with_name("static") / "welcome"
+ASSETS = homes.PACKAGE_DIR / "static" / "welcome"
 # Parts of the page beyond its four first views. Each is a module in
 # mibo/panels with `mount(app, workspace, body)`, drawn by the app
 # page's own files (setup.js and its sections, chat.js).
@@ -201,10 +201,10 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
 
 
 def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -> None:
-    from . import chatroutes, mcp_offer, pagefiles, rulespage, standing, turnon
-    from .panels import addressgiven, appsettings, confirm
-    from .shell import routes as shell_routes
-    from .skills import panel as skills_panel
+    from mibo import chatroutes, mcp_offer, pagefiles, rulespage, standing, turnon
+    from mibo.panels import addressgiven, appsettings, confirm
+    from mibo.shell import routes as shell_routes
+    from mibo.skills import panel as skills_panel
     pagefiles.mount(app, workspace)
     _mount_setup(app, workspace)
     chatroutes.mount(app, workspace, _body)
@@ -231,7 +231,7 @@ def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -
     skills_panel.mount(app, workspace, _body)
     # Other programs' windows, on Windows: their questions, their part of Settings and the log (desk/panel.py).
     if os.name == "nt":
-        from .desk import panel as desk_panel
+        from mibo.desk import panel as desk_panel
         desk_panel.mount(app, workspace, _body)
 
 
@@ -348,7 +348,7 @@ def save_app_settings(desktop: Path, **changes) -> dict:
 def settle_keeping(desktop: Path) -> None:
     """Whether finds are kept for the person (foryou.SWITCH), set once: on in a home whose first run was done
     before the switch existed, where finds came by themselves; off on a new install."""
-    from . import foryou
+    from mibo import foryou
     settings = app_settings(desktop)
     if foryou.SWITCH not in settings:
         save_app_settings(desktop, **{foryou.SWITCH: bool(settings.get("toured"))})
@@ -358,7 +358,7 @@ def pet_figure(desktop: Path, config: dict) -> str:
     """Which figure the pet is: the one chosen from its menu, else the character's own, else the first.
     One's own character's 3D model while it is kept (panels/vrm.py), which the pet shows as Mibo where it cannot
     be drawn (petmodel.js); without it, the first."""
-    from .panels import vrm
+    from mibo.panels import vrm
     settings = app_settings(desktop)
     if settings.get("pet") in PET_FIGURES:
         return settings["pet"]
@@ -377,12 +377,12 @@ def _app_window(app: FastAPI, url: str, desktop: Path, hidden: bool) -> appwindo
         return i18n.words("tray", i18n.lang(workspace.config()))
 
     def figures() -> list[tuple[str, str]]:
-        from .panels import look
+        from mibo.panels import look
         return [(row["key"], row["name"]) for row in look.names(workspace, "")]
 
     def choose(key: str) -> None:
         # The pet's menu chooses a whole character, as the app's pickers do.
-        from .panels import look
+        from mibo.panels import look
         look.choose_figure(workspace, key)
 
     window = appwindow.AppWindow(
@@ -493,7 +493,7 @@ def main(argv: list[str] | None = None, prog: str = "mibo start") -> int:
 
 
 def _start(args: argparse.Namespace, home: Path, refuse: Callable[[str], int], log=None) -> int:
-    from .clock import DESKTOP_ENV
+    from mibo.clock import DESKTOP_ENV
     # The desktop app keeps this computer's clock (clock.default_tz_offset).
     os.environ[DESKTOP_ENV] = "1"
     info = home / "runtime" / "desktop" / "welcome.json"
@@ -511,7 +511,7 @@ def _start(args: argparse.Namespace, home: Path, refuse: Callable[[str], int], l
         port = args.port or _page_port(home)
         if port is None:
             return refuse(i18n.t("start.pagePortBad", lang))
-        from .panels import desk
+        from mibo.panels import desk
         desk.apply_pending(home)
         try:
             sockets = [_listen(port)]
@@ -569,7 +569,7 @@ def _serve(args: argparse.Namespace, home: Path, sockets: list[socket.socket], i
 
 def relaunch(home: Path, args: argparse.Namespace) -> None:
     """Start the app again as it was started, to take the home over once this one has closed."""
-    from . import autostart
+    from mibo import autostart
     command = [sys.executable, "start"] if autostart.frozen() else [sys.executable, "-m", "mibo", "start"]
     command += ["--home", str(home), "--restart"]
     if args.port:

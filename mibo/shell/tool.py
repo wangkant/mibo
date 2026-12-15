@@ -20,11 +20,11 @@ import re
 import sys
 import time
 
-from .. import crossing, guards, i18n, review
-from ..browsed import NO_ANSWER, READ_NO_ANSWER, SENT_NO_ANSWER
-from ..cardwait import WAIT_S
-from ..skills import tool as skill_tool
-from ..textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source, neutralize_markup_tags
+from mibo import crossing, guards, i18n, review
+from mibo.browsed import NO_ANSWER, READ_NO_ANSWER, SENT_NO_ANSWER
+from mibo.cardwait import WAIT_S
+from mibo.skills import tool as skill_tool
+from mibo.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source, neutralize_markup_tags
 
 logger = logging.getLogger("mibo.shell")
 
@@ -169,8 +169,8 @@ _STATUS = {
 def _elsewhere(op: str, out: str) -> str:
     """After a read, a listing or a search that found nothing: the person's MCP servers, which may be what holds
     it (mcp_offer.elsewhere)."""
-    from .. import mcp_offer
-    from . import files
+    from mibo import mcp_offer
+    from mibo.shell import files
     if op not in ("read", "list", "search") or not files.nothing(out):
         return ""
     return mcp_offer.elsewhere("Nothing by that name was found on this computer.", mcp_offer.PATH, "a path")
@@ -228,7 +228,7 @@ async def _away(lookups, work):
 async def _progress(home, lookups, ing: str) -> None:
     """While a command runs, the waiting row is told how long it has run and the last line it printed; the page
     counts the seconds between two tellings itself."""
-    from ..browsed import _ask
+    from mibo.browsed import _ask
     while True:
         await asyncio.sleep(PROGRESS_S)
         now = await asyncio.to_thread(_ask, home, "GET", "/api/shell/running", 5) or {}
@@ -242,7 +242,7 @@ def _trace(lookups, what: str, said: str, cmd: str, shown: str, status: str, cod
     read (dm.py) and which is kept as `told` where the page's differ. `view` is what the code view draws beside
     them (codeview.js), each text with its marks shown as the rest is, and what a program printed or a file holds
     as a console would leave it (words.printed)."""
-    from .words import printed, visible
+    from mibo.shell.words import printed, visible
     told = said or visible(cmd[:80])
     seen = {k: (printed if k in ("log", "err", "text", "diff") else visible)(v) if isinstance(v, str) else v
             for k, v in (view or {}).items() if v not in ("", None)}
@@ -298,7 +298,7 @@ COMPUTED = "arguments computed as it runs"
 
 def _ui(home) -> str:
     """The interface's language (Settings › Language), in which a result names a button of the page."""
-    from .. import settingsfile
+    from mibo import settingsfile
     return i18n.lang({**os.environ, **settingsfile.values(home, keys=False)})
 
 
@@ -417,9 +417,9 @@ def _past_bin(past: dict | None) -> str:
 
 async def use(agent, args: dict, lookups) -> str:
     """One command from the model, through the app's page; what came of it, for the reply."""
-    from .. import today
-    from ..browsed import _ask
-    from .words import visible
+    from mibo import today
+    from mibo.browsed import _ask
+    from mibo.shell.words import visible
     args = _canon(args)
     command = str(args.get("command") or "").strip()
     folder = str(args.get("folder") or "").strip()
@@ -510,9 +510,9 @@ async def call(agent, name: str, args: dict, lookups) -> str:
 async def present(agent, args: dict, lookups) -> str:
     """present_files: the files the model gives the person, through the app's page (Shell.present, library.py); the
     reply keeps one entry naming the turn, by which its cards are drawn (madefiles.js)."""
-    from .. import today
-    from ..browsed import _ask
-    from . import library
+    from mibo import today
+    from mibo.browsed import _ask
+    from mibo.shell import library
     given = args.get("paths")
     paths = [p.strip() for p in given if isinstance(p, str) and p.strip()] if isinstance(given, list) else []
     if not paths:
@@ -520,7 +520,7 @@ async def present(agent, args: dict, lookups) -> str:
     args = _canon(args)
     folder = str(args.get("folder") or "").strip()
     home = today.runtime_of(agent).parent
-    from . import scratch
+    from mibo.shell import scratch
     here = scratch.folder(home, lookups.conversation)
 
     def placed(p: str) -> str:
@@ -628,7 +628,7 @@ SLOW_S = 30
 
 def _sees(agent) -> bool:
     """The reply model is shown pictures itself: it was measured to take them and no vision model reads for it."""
-    from .. import abilities
+    from mibo import abilities
     url, _ = agent.models.endpoint_for(agent.llm_dm_model)
     return agent.shows_pictures() and (abilities.record(agent.models.runtime, url, agent.llm_dm_model)
                                         or {}).get("pictures") == "yes"
@@ -649,8 +649,8 @@ async def _shown(agent, pictures: list[str], lookups) -> str:
     see them: the reply model when it was measured to take pictures (after the round's results, as a window's
     picture goes), as many as its window has room for, taken evenly; else read out by the vision model when one is
     set; what the result says of it."""
-    from .. import context
-    from ..chatmedia import ATTACH_MAX
+    from mibo import context
+    from mibo.chatmedia import ATTACH_MAX
     url, _ = agent.models.endpoint_for(agent.llm_dm_model)
 
     def evenly(most: int) -> list[str]:
@@ -687,7 +687,7 @@ async def _shown(agent, pictures: list[str], lookups) -> str:
 
 
 def _desktop() -> str:
-    from . import grants
+    from mibo.shell import grants
     return grants.known_folder(dict(grants.KNOWN)["desktop"])
 
 
@@ -695,7 +695,7 @@ def _canon(args: dict) -> dict:
     """A call whose `folder` names one of the person's own folders some other way than by its key, by that key: in
     an interface language (its `folders.<key>` name), or by the place under their profile where Windows keeps it no more
     (a Desktop moved into OneDrive). A folder that is there under the name given is left as it is."""
-    from . import grants, words
+    from mibo.shell import grants, words
     folder = str(args.get("folder") or "").strip().strip('"')
     if not folder or folder.casefold() in dict(grants.KNOWN):
         return args
@@ -714,7 +714,7 @@ def _canon(args: dict) -> dict:
 def _in_chat(op: str, args: dict, lookups, home) -> dict:
     """A change that names no folder and only files by their bare names, each one in this chat's own folder: made
     there, as write_file made them there (`_output`). Anything else is left to say its place in full."""
-    from . import scratch
+    from mibo.shell import scratch
     here = scratch.folder(home, lookups.conversation)
     moves = [m for m in args.get("moves") or [] if isinstance(m, dict)]
     sources = [str(m.get("from") or "") for m in moves] if op == "move" else _named(op, args)
@@ -780,8 +780,8 @@ def _root(lookups):
 def _desktop_named(lookups) -> tuple[int, bool]:
     """How often the person's message of this turn names the Desktop, and whether one of the few before it did. Only
     their own words count: nothing a tool returned and nothing the model writes can name a destination."""
-    from ..loop import _own_words
-    from . import words
+    from mibo.loop import _own_words
+    from mibo.shell import words
     owner = _root(lookups)
     labels = {_squashed(value) for value in [*words.in_each("folders.desktop").values(), *_DESKTOP_FORMS] if value}
 
@@ -824,7 +824,7 @@ def _unasked(op: str, name: str, args: dict, lookups, home) -> str:
     onto it, or the whole Desktop listed or searched for a document's material. "" otherwise."""
     folder = str(args.get("folder") or "").strip()
     if op == "move":
-        from . import scratch
+        from mibo.shell import scratch
         here = str(scratch.folder(home, lookups.conversation))
         mine = _norm(here) + os.sep
         if folder.casefold() == "scratch":
@@ -848,8 +848,8 @@ def _unasked(op: str, name: str, args: dict, lookups, home) -> str:
 
 async def use_file(agent, name: str, args: dict, lookups) -> str:
     """One file tool from the model, through the app's page and its gate; what came of it, for the reply."""
-    from .. import today
-    from ..browsed import _ask
+    from mibo import today
+    from mibo.browsed import _ask
     op = OPS.get(name, name)
     if getattr(lookups, "shell_held", "") and op not in ("read", "list", "search"):
         return f"(no more changes this turn: {lookups.shell_held}. Tell them how it stands.)"
@@ -866,7 +866,7 @@ async def use_file(agent, name: str, args: dict, lookups) -> str:
         if unasked:
             return unasked
     page = i18n.step_lang(home)
-    from .words import file_doing
+    from mibo.shell.words import file_doing
     lookups.doing("shell", file_doing(op, args, page) if page else "")
     folder = str(args.get("folder") or "").strip()
     path = str(args.get("path") or "")
@@ -926,7 +926,7 @@ async def use_file(agent, name: str, args: dict, lookups) -> str:
     if op in ("write", "edit") and place:
         if op == "write":
             lookups.files.append(place)
-        from . import scratch
+        from mibo.shell import scratch
         mine = _norm(str(scratch.folder(home, lookups.conversation)))
         if _norm(place).startswith(mine + os.sep):
             # A file made or changed in this chat's own folder is the chat's output, by its name and by its path there.

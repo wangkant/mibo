@@ -13,8 +13,8 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
-from . import china, tech
-from .base import client
+from mibo.sources import china, tech
+from mibo.sources.base import client
 
 logger = logging.getLogger("mibo.sources")
 

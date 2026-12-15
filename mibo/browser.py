@@ -39,14 +39,14 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import browsed, signwatch
-from .paneasks import AskingPane
-from .panemenus import MENU, MenuPane
-from .paneop import OperatedPane
-from .paneplace import PlacedPane
-from .panereading import TICK_MS, ReadingPane
-from .storage import atomic_write_text
-from .webview2 import MAKING, make_view, seal
+from mibo import browsed, signwatch
+from mibo.paneasks import AskingPane
+from mibo.panemenus import MENU, MenuPane
+from mibo.paneop import OperatedPane
+from mibo.paneplace import PlacedPane
+from mibo.panereading import TICK_MS, ReadingPane
+from mibo.storage import atomic_write_text
+from mibo.webview2 import MAKING, make_view, seal
 
 logger = logging.getLogger("mibo.browser")
 

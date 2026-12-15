@@ -20,8 +20,8 @@ import os
 import re
 import threading
 
-from .acts import COMMAND_MAX, Act
-from .pstables import BATCH_DELETES, CODE_NET, CODE_PIECES, CODE_RUN, CODE_RUNS_FILE, CODE_STARTS
+from mibo.shell.acts import COMMAND_MAX, Act
+from mibo.shell.pstables import BATCH_DELETES, CODE_NET, CODE_PIECES, CODE_RUN, CODE_RUNS_FILE, CODE_STARTS
 
 # Modules whose code opens nothing on the network by design: the standard library's file, text and number work, and
 # the libraries scripts for documents, tables and charts use. os and subprocess are here because what their calls
@@ -381,7 +381,7 @@ def places(code: str, where: str) -> list[str] | None:
 
 
 def _blocking() -> bool:
-    from .netguard import blocking
+    from mibo.shell.netguard import blocking
     return blocking()
 
 
@@ -392,7 +392,7 @@ def _command(command: str, cwd: str, most: int = COMMAND_MAX) -> list[Act]:
         return [Act("unknown", "started", "its code starts a program too deep to read first")]
     if len(command) > most:
         return words(command)
-    from .read import read
+    from mibo.shell.read import read
     _depth.n = depth + 1
     try:
         reading = read(command, cwd, most)

@@ -156,7 +156,7 @@ def only_reads(request: dict, carried: list[dict], ping: bool) -> bool:
     """What code is certain only reads, let through with no card and no reviewer: a beacon or ping, or in the full
     set a GraphQL query (web/older.py), that carries nothing typed in this run. Every other request a press sends is
     the reviewer's, whatever its address is called."""
-    from .. import guards
+    from mibo import guards
     return not carried and (ping or bool(guards.older("web").asks_only(request)))
 
 

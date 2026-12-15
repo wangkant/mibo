@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import ASK, FACT, FULL, LEAN, OFF, REFUSE, Guard
+from mibo.guards import ASK, FACT, FULL, LEAN, OFF, REFUSE, Guard
 
 _FLOORS = "tests/floors"
 _GOES = f"{_FLOORS}/able/test_lean_web_goes_ahead.py"

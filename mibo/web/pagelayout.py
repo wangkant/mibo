@@ -12,7 +12,7 @@ from collections import deque
 from itertools import pairwise
 from urllib.parse import urlsplit
 
-from .pagewords import CONTROLS, SET_BY_VALUE, norm
+from mibo.web.pagewords import CONTROLS, SET_BY_VALUE, norm
 
 # The computed styles a snapshot is asked for, in the order `layout` reads them.
 STYLES = ["cursor", "overflow-y", "visibility", "content", "background-image", "background-color", "fill", "stroke"]

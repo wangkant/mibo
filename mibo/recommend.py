@@ -33,11 +33,11 @@ import re
 from collections import Counter
 from functools import cached_property
 
-from . import drafting, i18n, life, profile, subjects
-from .answer import first_object
-from .library import DISMISSED, Item, Library
-from .roam import fence_pages, knowing, manner
-from .textproc import UNTRUSTED_INPUT_RULES, fence_user_data, strip_json_fences
+from mibo import drafting, i18n, life, profile, subjects
+from mibo.answer import first_object
+from mibo.library import DISMISSED, Item, Library
+from mibo.roam import fence_pages, knowing, manner
+from mibo.textproc import UNTRUSTED_INPUT_RULES, fence_user_data, strip_json_fences
 
 logger = logging.getLogger("mibo.recommend")
 
@@ -78,7 +78,7 @@ def limit(lang: str) -> int:
 def _settled(runtime) -> bool:
     """The person said which form they want, or their reactions have shown it beyond doubt: the other
     form need not be among the candidates."""
-    from . import taste
+    from mibo import taste
     if profile.load(runtime, False)["form"].get("kind"):
         return True
     model = taste.load(runtime)
@@ -93,7 +93,7 @@ def _settled(runtime) -> bool:
 def pool(library, events: list, now: float, topics: list[str], here: set[str]) -> list:
     """The ranking's best POOL unseen things from the last week, not told and not in the main chat already,
     as (shaped, item), best first."""
-    from .panels import feed
+    from mibo.panels import feed
     rows = []
     since = now - life.TELL_DAYS * 86400
     for shaped, item in feed.ranked(library, events, now, topics, seed=int(now * 1000), since=since):
@@ -108,7 +108,7 @@ def candidates(library, events: list, now: float, topics: list[str], here: set[s
     """The best CANDIDATES of the `pool`. None shares a source or a topic with the last thing brought where
     others are left; failing that, a source. With text and video both there, both are among them until the
     person has said or shown which they take to."""
-    from .panels import feed
+    from mibo.panels import feed
     best = pool(library, events, now, topics, here)
     veins = feed.Veins(library.root.parent, topics)
     last = veins.last(library, events)
@@ -130,7 +130,7 @@ _ENDED = {"open": "opened", "like": "liked", "quick": "closed at once", "close":
 def _lately(runtime, now: float) -> list[tuple]:
     """(what they did, title, site, kind, how long ago) of the last LATELY things the card or the chat
     brought, newest first."""
-    from .panels import feed
+    from mibo.panels import feed
     events = feed.events(runtime)
     marks = feed._marks(events)[0]
     library = Library(runtime)
@@ -162,7 +162,7 @@ def grounds(runtime, topics: list[str], rows: list, now: float, lang: str) -> di
     """What a sentence may say of the person: per candidate id, the ticked topics (by their names in `lang`)
     and said likes the ranking matched that thing to (a subject only guessed from its source is good enough
     to rank by, not to tell the person); under "", the titles of the earlier things they opened or liked."""
-    from . import taste
+    from mibo import taste
     reader = taste.Reader(runtime, topics)
     spelled = {t.casefold(): t for t in topics}
     found = {"": [title for did, title, *_ in _lately(runtime, now) if did in ("opened", "liked")]}
@@ -280,7 +280,7 @@ class Why:
     """What a card may say of why it is here, for one moment's events and profile."""
 
     def __init__(self, runtime, topics: list[str], events: list, now: float, lang: str):
-        from . import taste
+        from mibo import taste
         self.reader = taste.Reader(runtime, topics, events)
         self.runtime, self.now, self.lang = runtime, now, lang
         self.words = i18n.words("reasons", lang)["chip"]
@@ -297,11 +297,11 @@ class Why:
     @cached_property
     def record(self):
         """What is on record of the person, for the facts finds are kept on (foryou.Record)."""
-        from . import foryou
+        from mibo import foryou
         return foryou.Record(self.runtime, self.now, self.lang)
 
     def _topic(self, word: str) -> str:
-        from . import taste
+        from mibo import taste
         # A topic of their own that an earlier showing or ranking named and they have since taken off: as kept.
         return taste._topic_name(word, self.lang) if word in subjects.OFFERED else self.topics.get(word, word)
 
@@ -570,7 +570,7 @@ class Teller:
         return self._lines.get((ident, ref))
 
     def _look(self) -> dict:
-        from . import foryou
+        from mibo import foryou
         runtime, values = self.ws.runtime(), self.ws.config()
         name, persona, lang = profile.character(self.ws.home, values)
         now = life.clock()
@@ -624,7 +624,7 @@ def _ago(seconds: float) -> str:
 
 def size(item: Item, shaped: dict) -> str:
     """A find's length as the reply model reads it: a video's minutes, a text's size."""
-    from . import taste
+    from mibo import taste
     length = taste._length(item, shaped)
     if shaped["kind"] == "video" and item.length:
         return f"{round(item.length / 60)} min" + (f" ({length})" if length else "")
@@ -646,8 +646,8 @@ def chat_shown(runtime, conversation: str, now: float) -> list[tuple[str, list]]
     CHAT_FINDS_MAX, as (id, the feed's events for it): a card counts once its showing in a chat is on record."""
     import json
 
-    from . import db
-    from .panels import feed
+    from mibo import db
+    from mibo.panels import feed
     bodies = db.at(runtime).read(
         "SELECT m.body FROM page_messages m JOIN page_chats c ON c.id = m.chat "
         "WHERE c.conversation = ? AND m.kind = 'message' ORDER BY m.seq DESC", (conversation,))
@@ -670,7 +670,7 @@ def chat_finds(runtime, conversation: str, now: float, lang: str, name: str) -> 
     """The finds this chat showed lately (`chat_shown`), each with what the person did with it and why it was shown
     (the reason its showing kept, in `lang`; `name` is the character's): what a card they answer or a find brought
     as an aside is to the reply model, and its answer to "why this one". "" when there are none."""
-    from .panels import feed
+    from mibo.panels import feed
     shown = chat_shown(runtime, conversation, now)
     if not shown:
         return ""
@@ -712,10 +712,10 @@ def matching(runtime, wish: str, avoid: list[dict], kind: str, length: str, now:
     "about"}). The BY_WISH best by BM25 of the wish's words over title, description and site, then the BY_TASTE
     best by the ranking, those of the `kind` ("video", "text") and `length` ("short", "long") asked for first;
     each once, as (shaped, item, on the wish's words)."""
-    from . import ranking, taste
-    from .library import CHAT
-    from .panels import feed
-    from .textproc import focus_tokens
+    from mibo import ranking, taste
+    from mibo.library import CHAT
+    from mibo.panels import feed
+    from mibo.textproc import focus_tokens
     events, topics = feed.events(runtime), feed.load_topics(runtime)
     library = Library(runtime)
     veins = feed.Veins(runtime, topics)
@@ -775,7 +775,7 @@ class Chooser:
         return {m["card"]["id"] for m in self.ws.main_chat.shared()}
 
     def _unshown(self, choice: dict) -> bool:
-        from .panels import feed
+        from mibo.panels import feed
         if life.clock() - choice["at"] > STALE_S:
             return False
         item = self.ws.library().get(choice["item"].id)
@@ -785,7 +785,7 @@ class Chooser:
 
     def _look(self) -> dict:
         """The candidates now, with what dressing the first of them needs."""
-        from .panels import feed
+        from mibo.panels import feed
         runtime, values = self.ws.runtime(), self.ws.config()
         now = life.clock()
         topics, events = feed.load_topics(runtime), feed.events(runtime)
@@ -806,7 +806,7 @@ class Chooser:
         """A thing whose source gave no picture is shown with its page's own, as a link preview would; the
         person is waiting for it, so the page gets little time to answer."""
         if not item.picture:
-            from .sources import catalog
+            from mibo.sources import catalog
             item.picture = await catalog.cover_shown(seen["runtime"], item, catalog.ASKED_COVER_S)
             shaped["picture"] = item.card()["picture"]
 
@@ -870,7 +870,7 @@ class Chooser:
             picked = parse(answer, rows, lang, found)
             if picked:
                 shaped, item, line = picked
-                from . import taste
+                from mibo import taste
                 # Where the model's choice stood in the ranking's order, for the shown table.
                 taste.served.get(item.id, {})["six"] = [row[1].id for row in rows].index(item.id)
         return shaped, item, line

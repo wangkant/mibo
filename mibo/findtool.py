@@ -78,8 +78,8 @@ async def use(agent, called: dict, args: dict, lookups) -> str:
 async def bring(agent, args: dict, lookups) -> str:
     """bring_find: a list of finds for the wish, a pick of one of them (or none) for the card, a page read this
     turn as the card, or the wish kept for a walk."""
-    from . import today
-    from .library import Library, item_id
+    from mibo import today
+    from mibo.library import Library, item_id
     runtime = today.runtime_of(agent)
     wish = " ".join(str(args.get("wish") or "").split())[:80]
     pick = str(args.get("pick") or "").strip()
@@ -91,7 +91,7 @@ async def bring(agent, args: dict, lookups) -> str:
     if args.get("later") is True:
         if "web_search" in lookups.off:
             # A walk searches the web for the wish, which they turned off for this message.
-            from .loop import OFF
+            from mibo.loop import OFF
             return OFF.format(name=f"{NAME} later")
         return await _later(runtime, wish, lookups)
     if url:
@@ -123,7 +123,7 @@ async def bring(agent, args: dict, lookups) -> str:
     if not listed:
         return "You have no finds to bring now. " + LOOK
     lookups.offered.update({ident: chip for ident, chip, _, _ in listed})
-    from .roam import fence_pages
+    from mibo.roam import fence_pages
     on_words = [line for _, _, line, words in listed if words]
     by_taste = [line for _, _, line, words in listed if not words]
     lines: list[str] = []
@@ -139,8 +139,8 @@ async def bring(agent, args: dict, lookups) -> str:
 
 def _list(agent, runtime, wish: str, avoid: list, kind: str, length: str) -> list[tuple[str, str, str, bool]]:
     """The finds recommend.matching gives, as (id, Why chip, the line the model reads, on the wish's words)."""
-    from . import i18n, recommend
-    from .panels import feed
+    from mibo import i18n, recommend
+    from mibo.panels import feed
     now = time.time()
     rows = recommend.matching(runtime, wish, avoid, kind, length, now)
     why = recommend.Why(runtime, feed.load_topics(runtime), feed.events(runtime), now,
@@ -156,8 +156,8 @@ def _list(agent, runtime, wish: str, avoid: list, kind: str, length: str) -> lis
 
 def _found(source: dict):
     """An item find_on_site gave (search._find_on_site), as the library keeps it once it is the card."""
-    from .library import CHAT, Item
-    from .players import player_for
+    from mibo.library import CHAT, Item
+    from mibo.players import player_for
     embed = player_for(source["url"])
     return Item(url=source["url"], site=source["site"], kind="video" if embed else "page", title=source["title"],
                 embed=embed, via=CHAT)
@@ -165,9 +165,9 @@ def _found(source: dict):
 
 def _picked(item, chip: str) -> str:
     """What the reply model writes about once a find is the card."""
-    from . import recommend
-    from .panels import feed
-    from .roam import fence_pages
+    from mibo import recommend
+    from mibo.panels import feed
+    from mibo.roam import fence_pages
     shaped = feed.shape(item, {}) or {"kind": item.kind, "site": item.site}
     facts = " | ".join(v for v in (f"title: {item.title}", shaped["site"], shaped["kind"],
                                    recommend.size(item, shaped) if "title" in shaped else "", chip) if v)
@@ -178,7 +178,7 @@ def _picked(item, chip: str) -> str:
 
 async def _later(runtime, wish: str, lookups) -> str:
     """The wish kept for a walk (the chat's "+" asks the same, panels/compose.py), and how that walk stands."""
-    from .browsed import _ask, unanswered
+    from mibo.browsed import _ask, unanswered
     if not wish:
         return "Error: later needs the wish"
     sent = await asyncio.to_thread(_ask, runtime.parent, "POST", "/api/compose/wonder", 30, json={"words": wish})
@@ -196,7 +196,7 @@ async def _later(runtime, wish: str, lookups) -> str:
 def react(agent, args: dict, lookups) -> str:
     """react: what the person said of a find this chat showed, kept with the turn; the page records it in the feed
     (chatfinds.ChatFinds._chat_finds)."""
-    from . import recommend, today
+    from mibo import recommend, today
     ident = str(args.get("id") or "").strip()
     shown = recommend.chat_shown(today.runtime_of(agent), lookups.conversation, time.time())
     if all(ident != got for got, _ in shown):

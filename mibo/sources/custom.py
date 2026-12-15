@@ -17,10 +17,10 @@ from xml.etree import ElementTree
 
 import httpx
 
-from ..ingestion import PinnedAsyncHTTPTransport, resolve_public_target
-from ..pagefacts import public_address, site_name
-from ..players import youtube_id
-from .base import PER_SOURCE, Find, Source, feed_document, feed_finds, plain
+from mibo.ingestion import PinnedAsyncHTTPTransport, resolve_public_target
+from mibo.pagefacts import public_address, site_name
+from mibo.players import youtube_id
+from mibo.sources.base import PER_SOURCE, Find, Source, feed_document, feed_finds, plain
 
 if TYPE_CHECKING:
     import feedparser

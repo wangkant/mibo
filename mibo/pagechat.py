@@ -7,7 +7,7 @@ import json
 import secrets
 from datetime import datetime
 
-from . import channels, db, life
+from mibo import channels, db, life
 
 # The chat that is the character's own: what it finds arrives there. The others are plain chats.
 MAIN_CHAT = "main"
@@ -121,19 +121,19 @@ class PageChat:
 
     def masked_steps(self, steps: list[dict]) -> list[dict]:
         """Steps of the turn under way as the page may show them now: masked as a kept reply's are (`_mask`)."""
-        from . import secretwords
+        from mibo import secretwords
         return [{k: secretwords.mask(v, self._secrets)[0] if k in _masked_keys(step) and isinstance(v, str) else v
                  for k, v in step.items()} for step in steps]
 
     def masked(self, text: str) -> str:
         """`text` as the page may show it now, before it is kept (a running command's lines)."""
-        from . import secretwords
+        from mibo import secretwords
         return secretwords.mask(text, self._secrets)[0]
 
     def _mask(self, messages: list[dict]) -> None:
         """No ID or card number, password or code is kept in the page's copy (secretwords.mask): not in a line, its
         steps, its reasoning or the chat's title, nor where a reply repeats a password of theirs without its word."""
-        from . import secretwords
+        from mibo import secretwords
 
         def masked(text: str) -> str:
             return secretwords.mask(text, self._secrets)[0]

@@ -13,11 +13,11 @@ import json
 import logging
 from pathlib import Path
 
-from . import guards, older, secretwords
-from .answer import first_object
-from .llm import purpose
-from .storage import atomic_write_text
-from .textproc import strip_json_fences
+from mibo import guards, older, secretwords
+from mibo.answer import first_object
+from mibo.llm import purpose
+from mibo.storage import atomic_write_text
+from mibo.textproc import strip_json_fences
 
 logger = logging.getLogger("agent")
 
@@ -53,7 +53,7 @@ def save_settings(runtime: Path, on: bool) -> dict:
 
 
 def _secret(text: str) -> bool:
-    from .reviewfloor import carries_secret
+    from mibo.reviewfloor import carries_secret
     # The chat's copy keeps a secret as **** (secretwords.mask): the line around it is left out too.
     return "****" in text or secretwords.secret(text) or carries_secret(text)
 
@@ -92,7 +92,7 @@ async def guess(agent, said: list[dict]) -> str:
     text = " ".join(str(answer.get("message") or "").split())
     # The full set hides a guess that would agree to or ask for an act; in the lean set the person still sends it
     # themselves, and every act it leads to meets its own gate.
-    from . import today
+    from mibo import today
     with older.written_by(agent.llm_judge_model, agent.model, today.runtime_of(agent)):
         hidden = guards.older("mind").unconsenting(answer)
     return "" if hidden or _secret(text) else text

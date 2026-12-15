@@ -6,15 +6,15 @@ import re
 import time
 from dataclasses import dataclass
 
-from . import channels, context, i18n, kepthelpers, ranking, recommend, schedule_tool, today, turnctx
-from .prompts import (
+from mibo import channels, context, i18n, kepthelpers, ranking, recommend, schedule_tool, today, turnctx
+from mibo.prompts import (
     OWNER_TOOL_GUIDE,
     dm_honest_disclosure,
     dm_output_protocol,
     dm_style_guide,
 )
-from .storage import num as _stamp
-from .textproc import (
+from mibo.storage import num as _stamp
+from mibo.textproc import (
     OWN_CHAT_INPUT_RULES,
     USER_DATA_OPEN,
     WEB_DESC_CLOSE,
@@ -46,7 +46,7 @@ _CHOICE_NOTES = {
 
 
 def _choices_note() -> str:
-    from .turns import TURN_CHOICES, turn_choices
+    from mibo.turns import TURN_CHOICES, turn_choices
     chosen = turn_choices()
     lines = [_CHOICE_NOTES[c] for c in TURN_CHOICES if c in chosen and c in _CHOICE_NOTES]
     return f"[Asked for with their last message] {' '.join(lines)}\n\n" if lines else ""
@@ -254,7 +254,7 @@ class PromptBuilder:
         )
         # Where this model's window leaves bring_find behind find_tools, the guide's sentence that names it says the
         # way to it; where it is in the list the guide is as written. The same for every turn of one model and window.
-        from . import catalog, findtool, prompts
+        from mibo import catalog, findtool, prompts
         model = self.llm_dm_model
         offer = catalog.offered(self.models.budget(self.models.endpoint_for(model)[0], model), self._tools_off(),
                                 lean="tools" in cut)
@@ -309,7 +309,7 @@ class PromptBuilder:
                                                       + blind_note + choices + gap + clock + last_said + "\n\n" * 5)
         # What it knows of the one person, kept in one store that every chat reads (person.py); none while paused
         # or in a “Temporary chat”. Its frame sends the model to search_past_chats for the rest where the turn offers it.
-        from . import catalog, memtool, pastchats
+        from mibo import catalog, memtool, pastchats
         named = ({t["function"]["name"] for t in catalog.definitions(self._tools_off())}
                  if not follow_up and self._searches_itself() else set())
         search = pastchats.NAME in named

@@ -11,8 +11,8 @@ import asyncio
 
 from fastapi import Request
 
-from .. import settingsfile
-from ..config_env import env_bool, env_int
+from mibo import settingsfile
+from mibo.config_env import env_bool, env_int
 
 ERRORS: frozenset[str] = frozenset({"walks_invalid"})
 WALKS_MAX = 6

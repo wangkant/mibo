@@ -8,7 +8,7 @@ import asyncio
 
 from fastapi import Request
 
-from .. import quiet
+from mibo import quiet
 
 ERRORS: frozenset[str] = frozenset({"quiet_invalid"})
 

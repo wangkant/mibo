@@ -10,9 +10,9 @@ import re
 import socket
 import zipfile
 
-from . import run as running
-from .psnodes import _items
-from .pstables import LOOPBACK
+from mibo.shell import run as running
+from mibo.shell.psnodes import _items
+from mibo.shell.pstables import LOOPBACK
 
 # More items than this are not listed first: what they are is known only as the command runs.
 LIST_MOST = 5000

@@ -7,9 +7,9 @@ import logging
 import time
 from datetime import date, datetime
 
-from .decision import SEND, final_reply
-from .dm import chat_key
-from .turns import within_turn_budget
+from mibo.decision import SEND, final_reply
+from mibo.dm import chat_key
+from mibo.turns import within_turn_budget
 
 logger = logging.getLogger("agent")
 

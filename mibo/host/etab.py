@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from ..web.tabs import AUTO_ATTACH, OPEN_S, Answer, TabError, _BlockingTab
+from mibo.web.tabs import AUTO_ATTACH, OPEN_S, Answer, TabError, _BlockingTab
 
 
 class ElectronTab(_BlockingTab):

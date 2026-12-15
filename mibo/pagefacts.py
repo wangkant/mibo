@@ -12,11 +12,11 @@ import re
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
-from . import i18n, platforms, players
-from .ingestion import MAX_IMAGE_PIXELS, internal_host, resolve_public_target
-from .library import PICTURE_MAX_BYTES, TEXT_MAX
-from .players import player_for
-from .web import read as reading
+from mibo import i18n, platforms, players
+from mibo.ingestion import MAX_IMAGE_PIXELS, internal_host, resolve_public_target
+from mibo.library import PICTURE_MAX_BYTES, TEXT_MAX
+from mibo.players import player_for
+from mibo.web import read as reading
 
 PICTURE_SIDE = 480
 PICTURE_FETCH_MAX = 8_000_000

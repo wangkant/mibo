@@ -11,10 +11,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import installed_browser as web
-from .pagefacts import host_ok, public_address
-from .web import sites
-from .web.tabs import PlaywrightTab
+from mibo import installed_browser as web
+from mibo.pagefacts import host_ok, public_address
+from mibo.web import sites
+from mibo.web.tabs import PlaywrightTab
 
 logger = logging.getLogger("mibo.roam")
 

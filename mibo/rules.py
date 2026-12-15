@@ -21,7 +21,7 @@ import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from .storage import atomic_write_text
+from mibo.storage import atomic_write_text
 
 logger = logging.getLogger("mibo.rules")
 

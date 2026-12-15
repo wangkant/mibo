@@ -46,9 +46,9 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from . import __version__, ed25519
-from .config_env import env_bool
-from .storage import atomic_write_text
+from mibo import __version__, ed25519
+from mibo.config_env import env_bool
+from mibo.storage import atomic_write_text
 
 # The newest release on the release page, through GitHub's API.
 API = "https://api.github.com/repos/wangkant/mibo"
@@ -105,7 +105,7 @@ def newer(latest: str, current: str = __version__) -> bool:
 
 
 def enabled(home: Path) -> bool:
-    from . import settingsfile
+    from mibo import settingsfile
 
     try:
         stamp = settingsfile.path(home).stat().st_mtime_ns
@@ -196,7 +196,7 @@ def notice(home: Path, latest: str | None = None, *, always: bool = False) -> di
 
 def way() -> str:
     """How this copy runs, read from the copy itself: "installer", "zip", "macos", "pip", "checkout" or "other"."""
-    from . import home as homes
+    from mibo import home as homes
     program = Path(sys.executable)
     if not getattr(sys, "frozen", False):
         return "checkout" if homes.is_checkout() else "pip"
@@ -211,7 +211,7 @@ def way() -> str:
 
 def command(how: str) -> str:
     """What updates a copy the app does not update itself: pip in this Python, git in the checkout."""
-    from . import home as homes
+    from mibo import home as homes
     if how == "pip":
         python = f'"{sys.executable}"' if " " in sys.executable else sys.executable
         return f"{python} -m pip install -U mibo"
@@ -371,7 +371,7 @@ def _undo(home: Path, path: Path) -> None:
 async def _reach(url: str, hosts: frozenset[str]) -> tuple[str, str, int] | None:
     """Where one hop may connect, or None: https on its usual port to a host of `hosts`, the project's own
     release downloads on github.com, and every address of the name public (ingestion's guard, which pins one)."""
-    from . import ingestion
+    from mibo import ingestion
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
     if (parts.scheme != "https" or host not in hosts or parts.port not in (None, 443) or parts.username
@@ -387,7 +387,7 @@ async def _fetch(url: str, hosts: frozenset[str], cap: int, out=None, seen: Call
     bytes. The body, or with `out` written there and its length."""
     import httpx
 
-    from . import ingestion
+    from mibo import ingestion
     headers = {"User-Agent": f"mibo/{__version__}", "Accept-Encoding": "identity",
                "Accept": "application/vnd.github+json" if url.startswith(API) else "application/octet-stream"}
     for _ in range(HOPS + 1):

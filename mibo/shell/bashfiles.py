@@ -7,10 +7,10 @@ import posixpath
 import re
 import tarfile
 
-from .bashtables import NOT_FILES, READS, SEARCHERS
-from .bashwords import Word, _bundles, _texts
-from .paths import _some, _unzip_overwrites
-from .pstables import VERBED
+from mibo.shell.bashtables import NOT_FILES, READS, SEARCHERS
+from mibo.shell.bashwords import Word, _bundles, _texts
+from mibo.shell.paths import _some, _unzip_overwrites
+from mibo.shell.pstables import VERBED
 
 
 class Files:

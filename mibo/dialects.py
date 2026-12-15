@@ -36,12 +36,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import modelprofile
+from mibo import modelprofile
+from mibo.home import PACKAGE_DIR
 
 # The families code names: DeepSeek's needs hold on any host, OpenRouter's `provider` rule, Gemini's signatures and
 # Anthropic's unshown reasoning (abilities.py).
 DEEPSEEK, OPENROUTER, GEMINI, ANTHROPIC = "deepseek", "openrouter", "gemini", "anthropic"
-PATH = Path(__file__).resolve().parent / "data" / "dialects.json"
+PATH = PACKAGE_DIR / "data" / "dialects.json"
 # What a row says of where its facts are stated: not part of the rule.
 _ABOUT = frozenset({"source", "says", "checked"})
 # [own choice] The off switch a gateway in front of a router is sent (llm.thinking_off): any reasoning object

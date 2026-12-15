@@ -22,10 +22,10 @@ from datetime import date, datetime, timedelta, tzinfo
 from itertools import pairwise
 from pathlib import Path
 
-from . import i18n, memstore, ranking
-from .chatlog import REFS_MAX
-from .storage import num as _num
-from .textproc import CJK, CJK_RUN, focus_tokens, one_line
+from mibo import i18n, memstore, ranking
+from mibo.chatlog import REFS_MAX
+from mibo.storage import num as _num
+from mibo.textproc import CJK, CJK_RUN, focus_tokens, one_line
 
 FILE = "person.json"
 #: 2: a fact with no day no longer lapses by time (`migrate`).

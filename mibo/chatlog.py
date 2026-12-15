@@ -14,8 +14,8 @@ from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 
-from . import channels, db, ranking
-from .textproc import focus_tokens
+from mibo import channels, db, ranking
+from mibo.textproc import focus_tokens
 
 __all__ = ["ChatLog", "clean_row", "merge_refs", "quote", "refs_of", "row_args"]
 

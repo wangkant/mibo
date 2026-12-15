@@ -7,14 +7,14 @@ import itertools
 import re
 from contextvars import ContextVar
 
-from .chatmedia import ATTACH_MAX
-from .ingestion import fetch_image_bytes
-from .textproc import (
+from mibo.chatmedia import ATTACH_MAX
+from mibo.ingestion import fetch_image_bytes
+from mibo.textproc import (
     WEB_DESC_CLOSE,
     WEB_DESC_OPEN,
     clean_prompt_source,
 )
-from .turns import current_turn
+from mibo.turns import current_turn
 
 # Set by a turn whose model is shown pictures itself: an attached picture is
 # kept here, not captioned, and goes to the reply call (dm.py).

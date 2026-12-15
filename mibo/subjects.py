@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import re
 
-from . import i18n
-from .chatlangs import CODES
+from mibo import i18n
+from mibo.chatlangs import CODES
 
 # key: (the offered topic it sits under or "",).
 SUBJECTS = {

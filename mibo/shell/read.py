@@ -24,15 +24,15 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..crossing import downloaded
-from . import run as running
-from .acts import ASK_KINDS, COMMAND_MAX, NEVER_KINDS, UNREAD_RUNS, Act, Reading, download_run, never
-from .code import scripts
-from .grants import PROJECT_FILES, RUNS_LATER, Grants, known_folders, norm, under
-from .paths import LIST_MOST, _base, _matches, _walk, _wild
-from .psnodes import _items
-from .pssort import Sorter
-from .pstables import CONTENT_READS
+from mibo.crossing import downloaded
+from mibo.shell import run as running
+from mibo.shell.acts import ASK_KINDS, COMMAND_MAX, NEVER_KINDS, UNREAD_RUNS, Act, Reading, download_run, never
+from mibo.shell.code import scripts
+from mibo.shell.grants import PROJECT_FILES, RUNS_LATER, Grants, known_folders, norm, under
+from mibo.shell.paths import LIST_MOST, _base, _matches, _walk, _wild
+from mibo.shell.psnodes import _items
+from mibo.shell.pssort import Sorter
+from mibo.shell.pstables import CONTENT_READS
 
 READ_TIMEOUT_S = 20
 # What Places.blocked says is never touched; its "system" is asked every time instead.

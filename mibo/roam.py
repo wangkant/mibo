@@ -25,12 +25,12 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
-from . import installed_browser as web
-from . import profile, quiet, situation, subjects
-from .answer import first_object
-from .library import TEXT_MAX, Item, Library, item_id
-from .llm import purpose
-from .pagefacts import (
+from mibo import installed_browser as web
+from mibo import profile, quiet, situation, subjects
+from mibo.answer import first_object
+from mibo.library import TEXT_MAX, Item, Library, item_id
+from mibo.llm import purpose
+from mibo.pagefacts import (
     DESCRIPTION_MAX,
     PICTURE_FETCH_MAX,
     facts_from,
@@ -41,9 +41,9 @@ from .pagefacts import (
     small_picture,
     wall_of,
 )
-from .panels.feed import load_platforms, site_taste
-from .storage import atomic_write_text
-from .textproc import (
+from mibo.panels.feed import load_platforms, site_taste
+from mibo.storage import atomic_write_text
+from mibo.textproc import (
     UNTRUSTED_INPUT_RULES,
     WEB_DESC_CLOSE,
     WEB_DESC_OPEN,
@@ -51,10 +51,10 @@ from .textproc import (
     fence_user_data,
     strip_json_fences,
 )
-from .visitor import IDLE_S, Visitor
-from .web import read as reading
-from .web import sites
-from .web.read import Found
+from mibo.visitor import IDLE_S, Visitor
+from mibo.web import read as reading
+from mibo.web import sites
+from mibo.web.read import Found
 
 logger = logging.getLogger("mibo.roam")
 
@@ -190,7 +190,7 @@ class Roam:
 
     def _wanted(self, now: float) -> bool:
         """Words wait to be looked up (today.wonder) and a walk may leave for them now, the gap aside."""
-        from . import today
+        from mibo import today
         return today.waiting(self.library.root.parent) and not self._held(now, wonder=True)
 
     def request(self) -> str:
@@ -364,8 +364,8 @@ class Roam:
     def _curiosity(self, theirs: bool = False) -> str:
         """A couple of tags of something the person opened or liked lately, else (unless `theirs`) of
         something the character itself loved lately, as search words; "" when none."""
-        from .library import ENGAGED
-        from .panels import feed
+        from mibo.library import ENGAGED
+        from mibo.panels import feed
         events = feed.events(self.library.root.parent)
         taken = list(dict.fromkeys(e[1] for e in reversed(events) if e[2] in ENGAGED))[:40]
         items = {item.id: item for item in self.library.items() if item.tags}
@@ -386,7 +386,7 @@ class Roam:
         character's own curiosity, each searched on the web and with two hosts' own search; with none, one
         or two hosts' hot lists, a host's search for one of the subjects offered on the first run, named in the
         reader's language, and the web's."""
-        from . import today
+        from mibo import today
         runtime = self.library.root.parent
         queued = today.take_wonder(runtime)
         wonder = queued.get("w", "")
@@ -413,7 +413,7 @@ class Roam:
         """The cards a walk may read `intent` from (web/sites.py), in a language the person reads, best first:
         where the person is, then what they do with each site's finds (the taste model's sampled coefficient,
         or the feed's points while the model is off), the platforms they chose, and a little chance."""
-        from . import taste
+        from mibo import taste
         runtime = self.library.root.parent
         chosen = set(load_platforms(runtime))
         langs = situation.readable(runtime) | situation.expand({self._ui_lang()})
@@ -557,7 +557,7 @@ class Roam:
         runtime = self.library.root.parent
         self.library.returned(len(trip.kept), trip.places, now=self.clock())
         if plan.wonder:
-            from . import today
+            from mibo import today
             today.wondered(runtime, plan.wonder, trip.kept, self.clock(), asked=plan.asked, typed=plan.typed,
                            read=len(trip.read), missed=trip.missed)
 
@@ -593,7 +593,7 @@ class Roam:
         return chosen
 
     def _prompt(self, read: list[_Read]) -> tuple[str, str]:
-        from .langs import NAMES
+        from mibo.langs import NAMES
         lang = str(self.agent.chat_lang or self.agent.agent_lang)
         name = str(self.agent.persona_name or "")
         persona = str(self.agent.persona or "")[:1500]
@@ -646,7 +646,7 @@ SUPPLY_DAYS = 2
 def interests(runtime: Path) -> list[str]:
     """What the person is interested in, as they put it: the topics they ticked or typed on the first run,
     then those they said they like in the chat and the profile's walk words; none they said they do not want."""
-    from .panels import feed
+    from mibo.panels import feed
     ticked = feed.load_topics(runtime)
     return [t for t in dict.fromkeys(ticked + profile.walk_topics(runtime)) if not profile.unwanted(runtime, t)]
 
@@ -655,7 +655,7 @@ def supply(runtime: Path, topics: list[str], now: float, unread: frozenset = fro
     """For each topic, how many things on it came into the library in the last SUPPLY_DAYS and were not shown
     yet: what the ranking can still bring of it. Things from the sources in `unread` (in a language the
     person does not read) do not count."""
-    from .panels import feed
+    from mibo.panels import feed
     shown = feed._marks(feed.events(runtime))[0]
     said = profile.said_subjects(runtime)
     held = dict.fromkeys(topics, 0)

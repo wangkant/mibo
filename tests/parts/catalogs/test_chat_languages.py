@@ -9,12 +9,13 @@ import pytest
 
 from mibo import chatlangs, i18n, turns
 from mibo.agent import Agent
+from mibo.home import PACKAGE_DIR
 from mibo.settings import AgentSettings
 
 
 def test_every_chat_language_has_its_locale() -> None:
     assert len(set(chatlangs.CODES)) == 10
-    assert all((Path(i18n.__file__).parent / "locales" / f"{code}.json").is_file() for code in chatlangs.CODES)
+    assert all((PACKAGE_DIR / "locales" / f"{code}.json").is_file() for code in chatlangs.CODES)
 
 
 @pytest.mark.parametrize("code", chatlangs.CODES)

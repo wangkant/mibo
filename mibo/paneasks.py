@@ -11,11 +11,11 @@ import threading
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from .signwatch import Profile
-from .webview2 import CDP_S
+from mibo.signwatch import Profile
+from mibo.webview2 import CDP_S
 
 if TYPE_CHECKING:
-    from .browser import _Tab
+    from mibo.browser import _Tab
 
 # The permissions the strip asks for, by WebView2's name. The rest (notifications, sensors, autoplay, kinds not
 # known) are refused without a word.

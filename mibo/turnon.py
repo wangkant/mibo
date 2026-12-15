@@ -17,9 +17,9 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from . import i18n
-from .cardwait import WAIT_S, Card
-from .chatlangs import CODES
+from mibo import i18n
+from mibo.cardwait import WAIT_S, Card
+from mibo.chatlangs import CODES
 
 # What the waiting row and the step under the reply call the question (chat.js shows it on this name).
 NAME = "turn_on"
@@ -38,7 +38,7 @@ def _who() -> str:
 
 def off(home: Path) -> list[str]:
     """The abilities switched off in this home, as FEATURES keys: all of them while the one mode is off."""
-    from .acting import Modes
+    from mibo.acting import Modes
     return list(FEATURES) if Modes(Path(home) / "runtime" / "desktop").mode() == "off" else []
 
 
@@ -52,7 +52,7 @@ def card_of(feature: str) -> dict:
 
 def switch(home: Path) -> None:
     """The same as the switch in Settings: the one mode set to automatic review."""
-    from .acting import Modes
+    from mibo.acting import Modes
     Modes(Path(home) / "runtime" / "desktop").set("auto")
 
 
@@ -95,8 +95,8 @@ async def use(agent, feature: str, folder: str, lookups) -> str:
     """The question for `feature` inside the call that needs it: "" once it is on, so the call goes on; else the
     Error line the call answers with. Commands and files turn on with the folder the call names, on the shell's
     own question (shell/panel.py enable)."""
-    from . import today
-    from .browsed import _ask
+    from mibo import today
+    from mibo.browsed import _ask
     home = today.runtime_of(agent).parent
     ui = i18n.lang()
     computer = feature == "computer"

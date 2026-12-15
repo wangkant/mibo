@@ -6,9 +6,9 @@ from __future__ import annotations
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import langs
-from . import setup_wizard as sw
-from .endpoints import model_problem
+from mibo import langs
+from mibo import setup_wizard as sw
+from mibo.endpoints import model_problem
 
 # What a failed key probe means, as the page names it; anything else is model_unreachable.
 PROBLEMS = {"key": "key_rejected", "limited": "model_limited", "no_balance": "model_no_balance",
@@ -46,7 +46,7 @@ def _key(payload: dict, old: dict, provider: sw.Provider, base: str, same: bool)
     taken = str(payload.get("apiKeyFrom") or "")
     if not key and taken:
         # A key the page found in the environment and never saw.
-        from .panels import detect
+        from mibo.panels import detect
         # Only to that service's own address: a key must not follow a typed one.
         home_of_key = sw.provider_for_base(base)
         if (detect.ENV_KEYS.get(taken) == provider.key

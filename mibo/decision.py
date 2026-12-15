@@ -5,7 +5,7 @@ import logging
 import re
 from dataclasses import dataclass
 
-from .textproc import TextProcessing
+from mibo.textproc import TextProcessing
 
 logger = logging.getLogger("agent")
 

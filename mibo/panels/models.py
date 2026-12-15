@@ -10,7 +10,7 @@ import time
 
 import httpx
 
-from .. import setup_wizard as sw
+from mibo import setup_wizard as sw
 
 CACHE_S = 300
 # A service that did not answer is asked again sooner.

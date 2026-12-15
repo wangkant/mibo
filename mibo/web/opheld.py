@@ -12,9 +12,9 @@ import secrets
 import time
 from urllib.parse import urlsplit
 
-from .. import guards
-from . import gate
-from .opcarry import (
+from mibo import guards
+from mibo.web import gate
+from mibo.web.opcarry import (
     bears,
     digest,
     leaves_of,
@@ -25,9 +25,9 @@ from .opcarry import (
     summary_of,
     texts_of,
 )
-from .opoutside import HEAR_S, RESTORE_JS, costly_read
-from .opsaid import SAID
-from .pagewords import clip
+from mibo.web.opoutside import HEAR_S, RESTORE_JS, costly_read
+from mibo.web.opsaid import SAID
+from mibo.web.pagewords import clip
 
 logger = logging.getLogger("mibo.web")
 
@@ -384,7 +384,7 @@ class Holding:
 
     def _asked_for(self, pressed: dict) -> bool:
         """The person's own words name this press or choice and its site: what it sends is asked, not dropped."""
-        from ..crossing import named
+        from mibo.crossing import named
         said = self.said()
         sites = pressed.get("sites") or {pressed.get("site")}
         return named(pressed.get("button") or pressed.get("field") or "", said) and any(
