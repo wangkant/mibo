@@ -36,7 +36,7 @@ def test_the_tail_never_reaches_past_the_checkpoint():
 
 
 def test_a_refused_request_counts_at_least_what_the_window_left_from_then_on():
-    caller = SimpleNamespace(runtime=None)
+    caller = SimpleNamespace(runtime=None, learned={})
     asked = {"messages": [{"role": "user", "content": "你好" * 100}]}
     context.refused(caller, URL, MODEL, asked, 9000)
     assert context.count(caller, URL, MODEL, asked) == 9000

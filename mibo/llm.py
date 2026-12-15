@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import abilities, context, dialects, llmstream, modelcatalog, spend, transport, turns
+from . import abilities, context, dialects, llmstream, spend, transport, turns
 from .answer import answer_text
 from .endpoints import (
     PROBLEMS,
@@ -321,6 +321,17 @@ class ModelClient:
         self.unreachable = False
         # When an answer last came empty at every budget: what the background memory's health line reads.
         self.starved_at = 0.0
+        # What the count learned per (url, model) in this process (context.py): the anchor, the ratio, an overflow's
+        # window.
+        self.learned: dict[tuple[str, str], dict] = {}
+        # Measured afresh (abilities.check): refusals are neither folded in from the record nor kept to it.
+        self.fresh = False
+        # The stamp of the record whose refusals were last folded into `quirks` (abilities.seed).
+        self.seeded: int | None = None
+        # The first refusal (status, text) an ability check's call met (abilities._post).
+        self.check_refusal: tuple[int, str] | None = None
+        # The spending limit's pause already logged (spend.paused_for).
+        self.paused_said = False
 
     def _retry_wait(self, e: BaseException, failed: int) -> float | None:
         """The seconds to wait before asking the same model again after `e`, its `failed`-th failure in a row, on
@@ -365,31 +376,29 @@ class ModelClient:
         model = str(payload.get("model") or "")
         return thinking_off(payload, url, self.thinking_verdict(url, model), Facts(url, model).lowest_effort())
 
-    def _apply_quirks(self, url: str, payload: dict) -> None:
-        """Spell `payload` the way `url` has shown it accepts."""
-        quirks = self.quirks
+    def _apply_quirks(self, facts: Facts, payload: dict) -> None:
+        """Spell `payload` the way its service has shown it accepts."""
         # What the abilities check and the other process learned (abilities.py).
-        abilities.seed(self, quirks)
-        model = str(payload.get("model") or "")
-        if quirks.get(("thinking", url, model)) is False:
+        abilities.seed(self)
+        if facts.refused("thinking"):
             payload.pop("thinking", None)
-        if ("max_tokens", url, model) in quirks and "max_tokens" in payload:
+        if facts.refused("max_tokens") and "max_tokens" in payload:
             payload["max_completion_tokens"] = payload.pop("max_tokens")
-        if ("temperature", url, model) in quirks or modelcatalog.fixed_temperature(url, model):
+        if facts.fixed_temperature():
             payload.pop("temperature", None)
-        if ("reasoning", url, model) in quirks and dialects.reasoning_off(payload.get("reasoning")):
+        if facts.refused("reasoning") and dialects.reasoning_off(payload.get("reasoning")):
             payload["reasoning"] = {"effort": "minimal"}
-        if ("reasoning_switch", url, model) in quirks and dialects.reasoning_off(payload.get("reasoning")):
+        if facts.refused("reasoning_switch") and dialects.reasoning_off(payload.get("reasoning")):
             payload.pop("reasoning")
-        if ("images", url, model) in quirks:
+        if facts.refused("images"):
             without_pictures(payload)
-        if ("response_format", url, model) in quirks:
+        if facts.refused("response_format"):
             payload.pop("response_format", None)
-        if ("enable_thinking", url, model) in quirks:
+        if facts.refused("enable_thinking"):
             payload.pop("enable_thinking", None)
-        if ("reasoning_effort_none", url, model) in quirks and payload.get("reasoning_effort") == "none":
+        if facts.refused("reasoning_effort_none") and payload.get("reasoning_effort") == "none":
             payload["reasoning_effort"] = "low"
-        if ("reasoning_effort", url, model) in quirks:
+        if facts.refused("reasoning_effort"):
             payload.pop("reasoning_effort", None)
 
     def reply_effort(self, url: str, model: str):
@@ -433,10 +442,10 @@ class ModelClient:
             return None
         return turn
 
-    def _reasons(self, url: str, model: str, payload: dict, off_honoured: bool | None) -> bool:
+    @staticmethod
+    def _reasons(facts: Facts, payload: dict) -> bool:
         """Whether the request goes to a model known to reason and asks it with thinking on."""
-        return ((abilities.can(self.runtime, url, model, "thinking") == "yes"
-                 or dialects.always_thinks(model, url)) and dialects.thinks(payload, off_honoured))
+        return facts.reasons() and dialects.thinks(payload, facts.off_honoured)
 
     async def post(self, url: str, key: str, payload: dict, *,
                    timeout: float, retries: int = 0, shown: bool = False) -> dict:
@@ -449,11 +458,11 @@ class ModelClient:
         too, and raised as it first came when the whole request is refused as well."""
         import openai
 
-        self._apply_quirks(url, payload)
         model = str(payload.get("model") or "")
+        facts = Facts(url, model, self.runtime, self.quirks)
+        self._apply_quirks(facts, payload)
         # Whether the check saw this address honour the off switch (abilities._measure_json); None before a check.
-        off_honoured = ((abilities.measured(self.runtime, url, model) or {}).get(
-            "thinking_detail") or {}).get("off")
+        off_honoured = facts.off_honoured
         asking = ("thinking" in payload
                   and self.thinking_verdict(url, model) is None)
         refused: list[str] = []
@@ -467,7 +476,7 @@ class ModelClient:
         streaming = shown and call_purpose.get() == "reply" and ("stream", url, model) not in self.quirks
         # A reply whose reasoning is shown has any unnamed refusal read as the stream's; every other stream is taken
         # to be refused where the service says so, and is otherwise tried whole once (`unnamed`).
-        guessed = turn is not None and self._reasons(url, model, payload, off_honoured)
+        guessed = turn is not None and self._reasons(facts, payload)
         # The stream was refused, and nothing else of the request was changed since.
         whole_only = False
         # A streamed request's 400 that named nothing, while the same request is tried whole: the stream may be what

@@ -73,7 +73,6 @@ class Looking:
         self.grid: dict[str, tuple[int, int]] = {}
         self.interactive = 0
         self.words: dict[int, list[str]] = {}
-        self.forwarded = False
         self.serial = 0
         self.shown: dict[str, tuple] = {}
         # The last look's lines uncut, each id's own line and the lines under it, and what the print left out.
@@ -84,8 +83,6 @@ class Looking:
         self.seen: tuple = ()
         self.named = 0
         self.drawn = 0.0
-        self.snap: tuple[float, dict] | None = None
-        self.own: set[int] | None = None
         # The menus `menu` opened, each with the control it was opened on, read with the window while they show.
         self.menus: dict[int, uia.Node] = {}
         # Chromium page windows already asked for their tree, and whether the last look had one that gave nothing.
@@ -303,7 +300,7 @@ class Looking:
             return str(n.el.GetCurrentPropertyValue(A.ValuePattern.ValueProperty) or "")
         return n.name
 
-    def _plain(self, ident: int) -> str:
+    def plain(self, ident: int) -> str:
         """`text_of` with Windows' line breaks as plain ones."""
         return self.text_of(ident).replace("\r\n", "\n").replace("\r", "\n")
 
@@ -380,7 +377,7 @@ class Looking:
             if not n.secret and (n.role == "combobox" or ({"value", "text"} & set(n.patterns) and n.role in (
                     "textbox", "document", "spinbutton", "slider"))):
                 try:
-                    held[ident] = self._plain(ident) if n.role != "combobox" else self._value(n)
+                    held[ident] = self.plain(ident) if n.role != "combobox" else self._value(n)
                 except Exception:
                     continue
         return {"windows": {h: win32.title_of(h) for h in self.windows()}, "shown": shown, "held": held,

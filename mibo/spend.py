@@ -356,8 +356,8 @@ def paused_for(caller, label: str) -> bool:
     runtime = runtime_of(caller)
     if runtime is None or not paused(runtime):
         return False
-    if not caller.__dict__.get("_paused_said"):
-        caller.__dict__["_paused_said"] = True
+    if not caller.paused_said:
+        caller.paused_said = True
         logger.info("[Agent] the monthly limit set in Settings is reached; walks, memory folds and "
                     "remarks of its own wait until next month or a higher limit")
     return True

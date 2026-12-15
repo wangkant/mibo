@@ -103,14 +103,14 @@ def test_what_the_service_answered_beats_the_check_which_beats_the_catalogue_whi
 
 def test_the_window_comes_from_the_host_then_the_catalogue_and_an_overflow_beats_both(tmp_path):
     runtime = tmp_path / "runtime"
-    caller = SimpleNamespace(runtime=runtime)
+    caller = SimpleNamespace(runtime=runtime, learned={}, fresh=False)
     assert context.known_window(caller, DEEPSEEK, "deepseek-flash") == (1048576, "catalogue")
     assert context.known_window(caller, DEEPSEEK, "unlisted-model") == (context.ASSUMED, "assumed")
     _record(runtime, DEEPSEEK, "deepseek-flash", context=131072)
     assert context.known_window(caller, DEEPSEEK, "deepseek-flash") == (131072, "host")
     _record(runtime, DEEPSEEK, "deepseek-flash")
     context.overflowed(caller, DEEPSEEK, "deepseek-flash", "This model's maximum context length is 65536 tokens.")
-    again = SimpleNamespace(runtime=runtime)
+    again = SimpleNamespace(runtime=runtime, learned={}, fresh=False)
     assert context.known_window(again, DEEPSEEK, "deepseek-flash") == (65536, "error")
     assert context.known_window(again, DEEPSEEK, "deepseek-flash", setting=40000) == (40000, "setting")
 

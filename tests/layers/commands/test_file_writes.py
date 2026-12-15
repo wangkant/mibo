@@ -10,10 +10,12 @@ import json
 import os
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from harness.model import call, say
 
+from mibo import lookups
 from mibo.shell import checkpoint, filejob, files, panel, scratch
 from mibo.shell.grants import Grants
 
@@ -254,6 +256,16 @@ def test_a_turn_names_its_chat_and_saves_a_path_with_a_lone_surrogate(tmp_path):
     assert state["chat"] == "c1" and state["items"][0]["path"] == "a\ud800.txt"
     # Opened again by its name alone (the undo and changes routes), it stays the chat's.
     assert checkpoint.Checkpoints(tmp_path).turn("t1").state["chat"] == "c1"
+
+
+def test_a_turn_whose_token_reads_like_a_card_number_still_finds_its_changes(app, turn, folder, monkeypatch):
+    # A random token is all digits about once in 2000 turns, which the page's masking took for a card number.
+    monkeypatch.setattr(lookups, "secrets", SimpleNamespace(token_hex=lambda n: "2992598120889745"))
+    done = turn("Write a.txt", call("write_file", path="a.txt", content="a\n", folder=str(folder)), say("Done."))
+    name = next(s["what"] for s in done.trace if s.get("tool") == "changes")
+    assert name == "2992598120889745"
+    shown = app.get(f"/api/shell/changes?turn={name}").json()
+    assert [(i["op"], os.path.basename(i["path"])) for i in shown["items"]] == [("created", "a.txt")]
 
 
 def test_a_deleted_chat_takes_its_checkpoints_with_it(app, turn, folder):

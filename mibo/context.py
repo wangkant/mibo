@@ -10,6 +10,7 @@ changed since) (MIT, NOTICE).
     estimate(payload)               tokens of a chat request by characters, before any calibration
     measured(caller, url, model, payload, usage)
                                     a reply request's reported prompt_tokens: the anchor, and the model's ratio
+    anchor(caller, url, model)      that anchor, (reported, estimated), kept on the caller (llm.ModelClient.learned)
     count(caller, url, model, payload)
                                     tokens of the next request: the anchor plus the ratio times what changed since
     Fit(plan, count, ratio, pictures)
@@ -185,15 +186,15 @@ def estimate(payload: dict) -> float:
             + (text_tokens(json.dumps(tools, ensure_ascii=False)) if tools else 0))
 
 
-def _learned(caller) -> dict:
-    """What this process learned per (url, model): the anchor, the ratio and an overflow's window."""
-    return caller.__dict__.setdefault("_context_learned", {})
+def anchor(caller, url: str, model: str) -> tuple[int, float] | None:
+    """The last reply request's (reported prompt tokens, estimate) for a model, None before one in this process."""
+    return (caller.learned.get((url, model)) or {}).get("anchor")
 
 
 def ratio(caller, url: str, model: str) -> float:
     """The endpoint's reported tokens per estimated one: learned in this process, else recorded, else RATIO_FIRST."""
     from . import abilities
-    mine = _learned(caller).get((url, model)) or {}
+    mine = caller.learned.get((url, model)) or {}
     rec = abilities.record(abilities.runtime_of(caller), url, model) or {}
     return float(mine.get("token_ratio") or rec.get("token_ratio") or RATIO_FIRST)
 
@@ -206,7 +207,7 @@ def measured(caller, url: str, model: str, payload: dict, usage: dict | None) ->
     if not reported:
         return
     guess = estimate(payload)
-    mine = _learned(caller).setdefault((url, model), {})
+    mine = caller.learned.setdefault((url, model), {})
     mine["anchor"] = (reported, guess)
     if any(isinstance(m.get("content"), list) for m in payload.get("messages") or []):
         return
@@ -222,11 +223,11 @@ def measured(caller, url: str, model: str, payload: dict, usage: dict | None) ->
 def count(caller, url: str, model: str, payload: dict) -> int:
     """Tokens of `payload` as the endpoint will count them: the last reply request's reported figure plus the
     ratio times the estimate of what changed since; the ratio times the whole estimate before any."""
-    anchor = (_learned(caller).get((url, model)) or {}).get("anchor")
+    last = anchor(caller, url, model)
     r = ratio(caller, url, model)
-    if anchor is None:
+    if last is None:
         return round(r * estimate(payload))
-    return round(anchor[0] + r * (estimate(payload) - anchor[1]))
+    return round(last[0] + r * (estimate(payload) - last[1]))
 
 
 def overflowed(caller, url: str, model: str, text: str) -> None:
@@ -234,7 +235,7 @@ def overflowed(caller, url: str, model: str, text: str) -> None:
     from . import abilities
     stated = stated_window(text)
     if stated:
-        _learned(caller).setdefault((url, model), {})["context_error"] = stated
+        caller.learned.setdefault((url, model), {})["context_error"] = stated
         abilities.note_learned(caller, url, model, context_error=stated)
 
 
@@ -243,14 +244,14 @@ def refused(caller, url: str, model: str, payload: dict, least: int) -> None:
     the window left beside the answer's room it asked for), so the anchor is raised to that and the next fit of it
     cuts what it must."""
     seen = max(count(caller, url, model, payload), least)
-    _learned(caller).setdefault((url, model), {})["anchor"] = (seen, estimate(payload))
+    caller.learned.setdefault((url, model), {})["anchor"] = (seen, estimate(payload))
 
 
 def known_window(caller, url: str, model: str, setting: int = 0) -> tuple[int, str]:
     """`window` for a model as this caller knows it: its record, with what this process learned over it."""
     from . import abilities
     rec = dict(abilities.record(abilities.runtime_of(caller), url, model) or {})
-    rec.update((k, v) for k, v in (_learned(caller).get((url, model)) or {}).items() if k == "context_error")
+    rec.update((k, v) for k, v in (caller.learned.get((url, model)) or {}).items() if k == "context_error")
     return window(rec, setting)
 
 

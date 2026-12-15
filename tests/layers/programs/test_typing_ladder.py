@@ -13,7 +13,7 @@ import pytest
 if sys.platform != "win32":
     pytest.skip("the app operates other programs on Windows only", allow_module_level=True)
 
-from mibo.desk import hands, uia, win32
+from mibo.desk import hands, uia, win32, writing
 from mibo.desk.view import View
 
 PLACEHOLDER = "Message or run a task, / commands, @ files or sessions"
@@ -157,9 +157,9 @@ def electron(monkeypatch):
         v.live = lambda i: i
         v.text_of = lambda i: box.read()
         v.forward = lambda: setattr(v, "forwarded", True)
-        v._focused_ok = lambda typing: None
-        v._type = box.type
-        v._act = lambda op, ident, body, wait=0: f"[ok] {op} {v.describe(ident)}{body()}"
+        v.focused_ok = lambda typing: None
+        monkeypatch.setattr(writing, "type_keys", lambda view, text: box.type(text))
+        v.act = lambda op, ident, body, wait=0: f"[ok] {op} {v.describe(ident)}{body()}"
 
         def focus_on(node, click):
             if click and node.role not in uia.FIELDS:
@@ -169,7 +169,7 @@ def electron(monkeypatch):
             if click:
                 v.clicks.append(46)
             box.focused = True
-        v._focus_on = focus_on
+        v.focus_on = focus_on
         monkeypatch.setattr(win32, "chord", box.chord)
         monkeypatch.setattr(win32, "clipboard_save", lambda: list(box.clipboard))
         monkeypatch.setattr(win32, "clipboard_text", lambda text: [("text", text)])

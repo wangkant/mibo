@@ -87,7 +87,9 @@ KEPT = frozenset(k for row in _ROWS for k in row.keeps)
 
 def reasoning_off(value) -> bool:
     """Whether `reasoning` is one of the off switches the app writes."""
-    return value == GATEWAY_OFF or any(row.off is not None and row.off.get("reasoning") == value for row in _ROWS)
+    # A request with no `reasoning` at all carries no switch: a row whose off form has no such field is not a match.
+    return value is not None and (
+        value == GATEWAY_OFF or any(row.off is not None and row.off.get("reasoning") == value for row in _ROWS))
 
 
 def switch_off(payload: dict, row: Dialect) -> None:

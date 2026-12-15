@@ -5,6 +5,8 @@
                              URL), found by the service's own address and the model id; None when it has none
     named(model)             the line for `model` by its name alone, for a service the catalogue does not list it
                              at (a relay): the same id without any vendor/ prefix, else without a trailing date
+    bare(model), undated(name)
+                             those two reductions of an id (guards matches its list by them too)
     abilities(url, model)    the line at that service, else by name, as an ability record (abilities.py): the seed
                              a first message works from, which the app's own check then confirms and overrides where
                              it differs; a name match gives the window and abilities only, never a price or anything
@@ -62,9 +64,14 @@ def entry(url: str, model: str) -> dict | None:
     return None
 
 
-def _bare(model: str) -> str:
+def bare(model: str) -> str:
     """A model id without any vendor/ prefix a router or relay puts before it, in lower case."""
     return str(model or "").rsplit("/", 1)[-1].lower()
+
+
+def undated(name: str) -> str:
+    """`name` without a trailing snapshot date (`_DATED`)."""
+    return _DATED.sub("", name)
 
 
 @functools.cache
@@ -73,7 +80,7 @@ def _by_name(path: Path) -> dict[str, list[dict]]:
     found: dict[str, list[dict]] = {}
     for _, _, models in _load(path):
         for name, line in models.items():
-            found.setdefault(_bare(name), []).append(line)
+            found.setdefault(bare(name), []).append(line)
     return found
 
 
@@ -82,7 +89,7 @@ def named(model: str) -> dict | None:
     Of the services that list it, the smallest window: a larger one would be refused, a smaller only costs room
     [own choice]."""
     lines = _by_name(PATH)
-    for name in dict.fromkeys((_bare(model), _DATED.sub("", _bare(model)))):
+    for name in dict.fromkeys((bare(model), undated(bare(model)))):
         if name and lines.get(name):
             return min(lines[name], key=lambda line: int(line.get("context") or 0) or float("inf"))
     return None

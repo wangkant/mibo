@@ -115,7 +115,7 @@ def bare(model: str) -> str:
     """A model id as the list matches it: lower case, no vendor/ prefix, no :suffix, no trailing date
     (modelcatalog's own reduction)."""
     from .. import modelcatalog
-    return modelcatalog._DATED.sub("", modelcatalog._bare(model).split(":")[0])
+    return modelcatalog.undated(modelcatalog.bare(model).split(":")[0])
 
 
 def _parts(name: str) -> set[str]:

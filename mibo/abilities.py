@@ -68,8 +68,6 @@ _TOOL = {"type": "function", "function": {
 _cache: dict[Path, tuple[float, dict]] = {}
 # The checks running now, by (url, model); kept so a task is not collected mid-run.
 checks: dict[tuple[str, str], asyncio.Task] = {}
-# Per process: which runtime file's quirks were last folded into which caller.
-_seeded: dict[int, float] = {}
 
 
 def key_of(url: str, model: str) -> str:
@@ -180,19 +178,19 @@ def add_recent(runtime, base: str, model: str) -> None:
 
 # --------------------------------------------------- what calls write back --
 
-def seed(caller, quirks: dict) -> None:
+def seed(caller) -> None:
     """Fold the refusals kept on disk into a caller's quirks, once per change of
     the file; what the process learned itself stays."""
-    runtime = runtime_of(caller)
-    if runtime is None or caller.__dict__.get("_abilities_fresh"):
+    runtime, quirks = runtime_of(caller), caller.quirks
+    if runtime is None or caller.fresh:
         return
     try:
         stamp = _path(runtime).stat().st_mtime_ns
     except OSError:
         return
-    if _seeded.get(id(quirks)) == stamp:
+    if caller.seeded == stamp:
         return
-    _seeded[id(quirks)] = stamp
+    caller.seeded = stamp
     for rec in (_read(runtime).get("models") or {}).values():
         if not isinstance(rec, dict):
             continue
@@ -203,7 +201,7 @@ def seed(caller, quirks: dict) -> None:
 def note_quirk(caller, url: str, model: str, field: str, value) -> None:
     """Keep a refusal learned during ordinary calls with the model's record."""
     runtime = runtime_of(caller)
-    if runtime is None or caller.__dict__.get("_abilities_fresh") or not measured(runtime, url, model):
+    if runtime is None or caller.fresh or not measured(runtime, url, model):
         return
 
     def edit(data):
@@ -220,7 +218,7 @@ def note_learned(caller, url: str, model: str, **found) -> None:
     """Keep what ordinary calls measured (context.py: `token_ratio`, `context_error`) with the model's record;
     a check measures the ratio afresh and keeps the window an overflow stated."""
     runtime = runtime_of(caller)
-    if runtime is None or caller.__dict__.get("_abilities_fresh") or not measured(runtime, url, model):
+    if runtime is None or caller.fresh or not measured(runtime, url, model):
         return
 
     def edit(data):
@@ -339,8 +337,8 @@ async def _post(caller, url: str, key: str, payload: dict) -> dict | None:
     try:
         body = await caller.post(url, key, payload, timeout=45)
     except openai.APIStatusError as e:
-        caller.__dict__.setdefault("_check_status", e.status_code)
-        caller.__dict__.setdefault("_check_text", e.response.text[:400])
+        if caller.check_refusal is None:
+            caller.check_refusal = (e.status_code, e.response.text[:400])
         return None
     except openai.APIError as e:
         logger.info("[Agent] ability check call failed: %s", type(e).__name__)
@@ -502,7 +500,7 @@ async def check(home: Path, values: dict) -> dict:
     caller = drafting.page_client(Path(home), values, timeout_s=45.0, fixed="check")
     runtime = caller.runtime
     # Measured afresh: nothing learned before is assumed.
-    caller.__dict__["_abilities_fresh"] = True
+    caller.fresh = True
     url = chat_completions_url(caller.base_url)
     model = caller.model
     add_recent(runtime, caller.base_url, model)
@@ -517,7 +515,7 @@ async def check(home: Path, values: dict) -> dict:
     if not any(found.get(n) for n in NAMES):
         # Nothing answered: kept as unmeasured, with why, so the page can say so and offer the check again.
         from .endpoints import model_problem
-        rec["error"] = model_problem(caller.__dict__.get("_check_status"), caller.__dict__.get("_check_text", "")) or "unreachable"
+        rec["error"] = model_problem(*(caller.check_refusal or (None, ""))) or "unreachable"
 
     def edit(data):
         models = dict(data.get("models") or {})

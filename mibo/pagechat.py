@@ -13,6 +13,13 @@ from . import channels, db, life
 MAIN_CHAT = "main"
 # A step's texts that are masked in the page's copy: its words, and what the code view draws of it (workspace._trace).
 MASKED_STEP = ("what", "out", "task", "cmd", "log", "err", "text", "diff")
+# Steps whose "what" is the turn's random token (shell/tool.py), which names its checkpoints and cards: one of all
+# digits read as a card number once masked, and the fold and the cards lost their turn.
+TOKEN_STEPS = frozenset({"changes", "presented"})
+
+
+def _masked_keys(step: dict) -> tuple:
+    return tuple(k for k in MASKED_STEP if k != "what") if step.get("tool") in TOKEN_STEPS else MASKED_STEP
 # A plain chat is named by the first message sent in it, cut to TITLE_FIRST; a name given may be longer.
 TITLE_FIRST, TITLE_MAX = 40, 60
 
@@ -115,7 +122,7 @@ class PageChat:
     def masked_steps(self, steps: list[dict]) -> list[dict]:
         """Steps of the turn under way as the page may show them now: masked as a kept reply's are (`_mask`)."""
         from . import secretwords
-        return [{k: secretwords.mask(v, self._secrets)[0] if k in MASKED_STEP and isinstance(v, str) else v
+        return [{k: secretwords.mask(v, self._secrets)[0] if k in _masked_keys(step) and isinstance(v, str) else v
                  for k, v in step.items()} for step in steps]
 
     def masked(self, text: str) -> str:
@@ -139,7 +146,7 @@ class PageChat:
             if isinstance(m.get("text"), str):
                 m["text"] = masked(m["text"])
             for step in m.get("trace") or []:
-                step.update((key, masked(step[key])) for key in MASKED_STEP if isinstance(step.get(key), str))
+                step.update((key, masked(step[key])) for key in _masked_keys(step) if isinstance(step.get(key), str))
                 if isinstance(step.get("program"), list):
                     step["program"] = [masked(str(p)) for p in step["program"]]
             thought = m.get("thinking") or {}

@@ -773,7 +773,7 @@ class DirectMessages:
         this turn's tool rounds), with the turns it held."""
         model = self.llm_dm_model
         url = self.models.endpoint_for(model)[0]
-        anchor = (context._learned(self.models).get((url, model)) or {}).get("anchor")
+        anchor = context.anchor(self.models, url, model)
         if anchor is None:
             return
         system, tools = sent

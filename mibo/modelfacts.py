@@ -12,17 +12,23 @@ on the call path itself (dialects.prepare) and are not repeated here.
         .line               the catalogue's line at this service, or None
         .measured           the check's own record, or None before a check
         .record             the abilities: measured over the catalogue's, or None for neither
+        .off_honoured       whether the check saw the off switch honoured; None before a check
+        refused(field)      whether the service refused `field` (for `thinking`: answered that it has no switch)
+        fixed_temperature() whether the service refused a temperature or the catalogue says the model takes none
+        reasons()           whether the model is known to reason: measured or documented, or by its profile always
         thinking_switch(default=None)
                             whether DeepSeek's `thinking` switch is taken: the service's answer, else the
                             catalogue's (a switch for a model with one), else `default`
         lowest_effort()     the effort that lowers a catalogued model with no switch, else ""
+
+Precedence is per property: thinking_switch skips the measured tier, as the call path always has.
 """
 from __future__ import annotations
 
 from functools import cached_property
 from pathlib import Path
 
-from . import abilities, modelcatalog
+from . import abilities, dialects, modelcatalog
 
 
 class Facts:
@@ -41,6 +47,21 @@ class Facts:
     @cached_property
     def record(self) -> dict | None:
         return abilities.record(self.runtime, self.url, self.model)
+
+    @property
+    def off_honoured(self) -> bool | None:
+        return ((self.measured or {}).get("thinking_detail") or {}).get("off")
+
+    def refused(self, field: str) -> bool:
+        key = (field, self.url, self.model)
+        # `thinking` is remembered as an answer either way; False is the refusal.
+        return self._seen.get(key) is False if field == "thinking" else key in self._seen
+
+    def fixed_temperature(self) -> bool:
+        return self.refused("temperature") or modelcatalog.fixed_temperature(self.url, self.model)
+
+    def reasons(self) -> bool:
+        return (self.record or {}).get("thinking") == "yes" or dialects.always_thinks(self.model, self.url)
 
     def thinking_switch(self, default=None):
         verdict = self._seen.get(("thinking", self.url, self.model))

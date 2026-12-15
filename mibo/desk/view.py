@@ -19,9 +19,8 @@ from collections.abc import Callable
 
 from ..cues.plan import within
 from ..web.pagewords import SECRET_LABEL, clip, quote, well_formed
-from . import uia, win32
+from . import uia, win32, writing
 from .looking import Looking
-from .writing import Writing
 
 PRESS_S = 0.3
 OPENS_S = 1.5
@@ -36,11 +35,19 @@ POINTED = ("click", "press", "toggle", "select", "expand", "collapse", "menu", "
 WRITTEN = ("set", "append", "type", "paste")
 
 
-class View(Writing, Looking):
+class View(Looking):
     """One granted program's target window: `look()` prints it, the actions act by the ids of the last look."""
 
     # Where the marks of its hand are shown (cues.layer.Layer); None shows none.
     cues = None
+
+    def __init__(self, hwnd: int, pid: int, **window) -> None:
+        super().__init__(hwnd, pid, **window)
+        # Whether the action under way brought the window in front, the snapshot the last action left, and the
+        # app's own processes (read on the first action).
+        self.forwarded = False
+        self.snap: tuple[float, dict] | None = None
+        self.own: set[int] | None = None
 
     # --- around every action
 
@@ -91,7 +98,8 @@ class View(Writing, Looking):
         else:
             self.cues.click(x + wide / 2, y + high / 2, box, scale)
 
-    def _act(self, op: str, ident, body: Callable[[], str], wait: float = uia.SETTLE_S) -> str:
+    def act(self, op: str, ident, body: Callable[[], str], wait: float = uia.SETTLE_S) -> str:
+        """`body` done as one action: its line, with what the window then shows changed."""
         if self.halted():
             raise uia.Refused(f"[{self.halted()}]")
         before = self._before()
@@ -154,7 +162,7 @@ class View(Writing, Looking):
                                   f"typed or clicked")
             time.sleep(0.1)
 
-    def _focused_ok(self, typing: bool) -> None:
+    def focused_ok(self, typing: bool) -> None:
         """Real keys go where the focus is: it must be in this program, and never in a password field."""
         A = uia.automation()
         f = A.AutomationElement.FocusedElement
@@ -165,7 +173,7 @@ class View(Writing, Looking):
                                     and f.Current.ControlType.ProgrammaticName.endswith("Edit")):
             raise uia.Refused("[refused] the focus is in a password field: that is for the person to type")
 
-    def _focus_on(self, n: uia.Node, click: bool) -> None:
+    def focus_on(self, n: uia.Node, click: bool) -> None:
         """The keyboard focus put in `n` with its window in front: by UI Automation, or with `click` by a real
         click at its clickable point (a Chromium page's editable box takes no focus from UI Automation). Missed,
         with why, unless the focus is then in `n`; refused where a password field has it."""
@@ -190,7 +198,7 @@ class View(Writing, Looking):
                     f"{uia.role_of(f.Current.ControlType)} {quote(clip(uia.norm(f.Current.Name), 40))}")
                 raise uia.Missed(f"the focus went to {where}, not to it")
             time.sleep(uia.POLL_S)
-        self._focused_ok(True)
+        self.focused_ok(True)
 
     def _has_focus(self, n: uia.Node) -> bool:
         """Whether the keyboard focus is on `n` or inside it, or on the edit box `n` sits in (a Chromium editable
@@ -223,7 +231,7 @@ class View(Writing, Looking):
         missed = []
         for click in (False, True):
             try:
-                self._focus_on(n, click)
+                self.focus_on(n, click)
                 return " (after a click on it)" if click else ""
             except uia.Missed as e:
                 missed.append(str(e))
@@ -275,7 +283,7 @@ class View(Writing, Looking):
                 self.forward()
                 win32.click_at(x, y)
                 return f" at {x},{y}"
-            return self._act("click", ident, at)
+            return self.act("click", ident, at)
         ident = self.live(ident)
         n = self.node(ident)
         A = uia.automation()
@@ -326,7 +334,7 @@ class View(Writing, Looking):
         # A control that unfolds, or whose name ends in an ellipsis, opens a menu or a dialog: that is given
         # longer to show (the wait ends as soon as it does).
         opens = "expand" in n.patterns or n.name.rstrip().endswith(("...", "…"))
-        line = self._act("press", ident, body, wait=OPENS_S if opens else PRESS_S)
+        line = self.act("press", ident, body, wait=OPENS_S if opens else PRESS_S)
         if "expand" in n.patterns and line.endswith("no change yet") and str(
                 n.el.GetCurrentPropertyValue(A.ExpandCollapsePattern.ExpandCollapseStateProperty)) == "Collapsed":
             # Pressed, and what it should unfold did not show: unfolded by its own pattern.
@@ -363,7 +371,7 @@ class View(Writing, Looking):
             if want is not None and now != want:
                 raise uia.Refused(f"[failed] {self.describe(ident)} did not become {'checked' if on else 'unchecked'}")
             return f", read back and it is {'checked' if now == 'On' else 'unchecked'}"
-        return self._act("toggle", ident, body, wait=0)
+        return self.act("toggle", ident, body, wait=0)
 
     def select(self, ident: int, option: str = "") -> str:
         """Select an item; for a list or a combo box, the item named `option` under it (also one scrolled out
@@ -409,12 +417,12 @@ class View(Writing, Looking):
                 raise uia.Refused(f"[failed] {quote(uia.norm(hits[0].Current.Name))} does not show as selected in "
                                   f"{self.describe(ident)}")
             return f" = {quote(uia.norm(hits[0].Current.Name))}, read back and it is selected"
-        return self._act("select", ident, body, wait=0)
+        return self.act("select", ident, body, wait=0)
 
     def expand(self, ident: int, open_: bool | None = None) -> str:
         ident = self.live(ident)
         n = self.node(ident)
-        return self._act("expand" if open_ is not False else "collapse", ident, lambda: self._expand(n, open_))
+        return self.act("expand" if open_ is not False else "collapse", ident, lambda: self._expand(n, open_))
 
     def _expand(self, n: uia.Node, open_: bool | None) -> str:
         A = uia.automation()
@@ -452,11 +460,11 @@ class View(Writing, Looking):
                 x, y = (left + right) // 2, (top + bottom) // 2
             win32.wheel_at(x, y, -5 if down else 5)
             return (" down" if down else " up") + " (wheel)"
-        return self._act("scroll", ident, body, wait=0)
+        return self.act("scroll", ident, body, wait=0)
 
     def focus(self, ident: int) -> str:
         n = self.node(ident)
-        return self._act("focus", ident, lambda: n.el.SetFocus() or "")
+        return self.act("focus", ident, lambda: n.el.SetFocus() or "")
 
     def menu(self, ident: int) -> str:
         """Open the element's right-click menu as the keyboard does: selected and focused, then Shift+F10, or the
@@ -470,7 +478,7 @@ class View(Writing, Looking):
             if "select" in n.patterns and not n.el.GetCurrentPropertyValue(A.SelectionItemPattern.IsSelectedProperty):
                 n.el.GetCurrentPattern(A.SelectionItemPattern.Pattern).Select()
             n.el.SetFocus()
-            self._focused_ok(False)
+            self.focused_ok(False)
             for keys in ([win32.VK["Shift"], win32.VK["F10"]], [win32.VK["Apps"]]):
                 before = set(win32.top_windows())
                 win32.chord(keys)
@@ -479,7 +487,7 @@ class View(Writing, Looking):
                     self.menus[popup] = n
                     return " (its menu opened)"
             raise uia.Refused(f"[failed] {self.describe(ident)} opened no menu; nothing else was done")
-        return self._act("menu", ident, body, wait=OPENS_S)
+        return self.act("menu", ident, body, wait=OPENS_S)
 
     def _popup(self, before: set[int]) -> int:
         """A menu or pop-up of the program that came up after `before`, waited for OPENS_S at most, or 0."""
@@ -502,7 +510,7 @@ class View(Writing, Looking):
             x, y = self._point(n)
             win32.click_at(x, y, double=True)
             return f" (double-clicked at {x},{y})"
-        return self._act("double", ident, body, wait=OPENS_S)
+        return self.act("double", ident, body, wait=OPENS_S)
 
     def key(self, keys: str, ident: int | None = None) -> str:
         """One keystroke with its modifiers, e.g. "Enter", "Ctrl+A", "Shift+Tab", "F2", "Ctrl+Shift+S": where the
@@ -514,17 +522,17 @@ class View(Writing, Looking):
         def body() -> str:
             self.forward()
             how = self._focus(n) if n is not None else ""
-            self._focused_ok(False)
+            self.focused_ok(False)
             win32.chord(vks)
             return f" {keys}{how}"
-        return self._act("key", ident, body)
+        return self.act("key", ident, body)
 
     def wait(self, seconds: float, until: str = "") -> str:
         """Wait for the program: until it shows the words `until`, or until anything in it changes, `seconds`
         at most."""
         seconds = min(max(float(seconds), 0.2), 8.0)  # [own choice]
         if not until:
-            return self._act("wait", None, lambda: f" up to {seconds:g}s", wait=seconds)
+            return self.act("wait", None, lambda: f" up to {seconds:g}s", wait=seconds)
         want = uia.norm(until).lower()
 
         def body() -> str:
@@ -536,4 +544,15 @@ class View(Writing, Looking):
                     break
                 time.sleep(0.3)
             raise uia.Refused(f"[failed] waited {seconds:g}s and the window does not show {quote(clip(until, 40))}")
-        return self._act("wait", None, body, wait=0)
+        return self.act("wait", None, body, wait=0)
+
+    # --- writing into a field (writing.py)
+
+    def set_value(self, ident: int, text: str, append: bool = False) -> str:
+        return writing.set_value(self, ident, text, append)
+
+    def type(self, ident: int | None, text: str) -> str:
+        return writing.type_into(self, ident, text)
+
+    def paste(self, ident: int | None, text: str) -> str:
+        return writing.paste_into(self, ident, text)

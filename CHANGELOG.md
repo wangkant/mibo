@@ -25,6 +25,12 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ### Fixed
 
+- A model service that had refused the switch that turns thinking off no longer fails every later request that
+  carries no thinking setting; the page had shown the model as unreachable.
+- Short calls beside the chat (the reviewer, remarks, the profile) no longer send again a setting the service is
+  already known to refuse, which cost a refused request each time.
+- "Changes in this reply", its undo and the cards of files a reply made no longer go missing for the rare turn
+  whose internal name read like a card number and was masked with the rest of the chat.
 - The page shown after signing in to a connector is now styled; it linked stylesheets the app does not serve.
 - The window opens in the middle of its screen and no larger than it. On a screen whose scaled size is lower than the window's own (1920 × 1080 at 150%), its lower edge, with the chat's box, lay under the taskbar.
 - The check of whether a model takes pictures reads the model's answer again: a slip in its pattern had left the result undecided for a model that named the colour correctly.

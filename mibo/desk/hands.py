@@ -52,6 +52,66 @@ REFUSED_BY = {"money": "local.desk_money", "agents": "local.desk_agent", "instal
               "unread": "local.desk_unread"}
 
 
+def brief(a: dict) -> str:
+    return " ".join(str(v)[:40] for v in (a.get("do"), a.get("name") or a.get("id") or a.get("key") or "") if v)
+
+
+def find(v, a: dict):
+    """The id of the control an action means. It is named by the name the look printed, by its id, or
+    both: both must be one line of the look, a name must be one control's, and anything else is refused
+    with what the look does hold, so nothing is pressed on a guess."""
+    ident = a.get("id")
+    if isinstance(ident, str) and ident.isdigit():
+        ident = int(ident)
+    if isinstance(ident, str):
+        return ident
+    name = " ".join(str(a.get("name") or "").split())
+    role = str(a.get("role") or "").lower()
+
+    def same(n) -> bool:
+        return " ".join(n.name.split()).lower() == name.lower()
+
+    def shown(i: int) -> str:
+        return v.describe(i) + (f" in {quote(clip(v.nodes[i].where, 30))}" if v.nodes[i].where else "")
+    if isinstance(ident, int) and ident in v.nodes:
+        # A control with no name is meant by its id: whatever words come with it can only describe it.
+        if not name or same(v.nodes[ident]) or not v.nodes[ident].name:
+            return ident
+        others = [i for i, n in v.nodes.items() if same(n)]
+        raise uia.Refused(
+            f"[failed] {v.describe(ident)} is not named {quote(clip(name, 40))}"
+            + (f"; that name is on {', '.join(shown(i) for i in others[:3])}" if others else
+               "; no control of the look has that name")
+            + ". Nothing was done: give the name and the id of one line of the look")
+    if not name:
+        if ident is not None:
+            raise uia.Refused(f"[failed] [{ident}] is not in the latest look; nothing was done")
+        return None
+    hits = [i for i, n in v.nodes.items() if same(n)]
+    hits = [i for i in hits if v.nodes[i].role == role] or hits
+    hits = [i for i in hits if v.nodes[i].role in uia.CONTROLS] or hits
+    if len(hits) > 1 and a.get("do") in ("set", "append", "type"):
+        # Text goes into the field of that name, when one field and something else share it.
+        hits = [i for i in hits if v.nodes[i].role in ("textbox", "document")] or hits
+    if len(hits) == 1:
+        return hits[0]
+    if hits:
+        raise uia.Refused(f"[failed] {len(hits)} controls are named {quote(clip(name, 40))}: "
+                          f"{', '.join(shown(i) for i in hits[:6])}. Nothing was done: add the id of the one meant")
+    if any(" ".join(w.split()).lower() == name.lower() for words in v.words.values() for w in words):
+        raise uia.Refused(f"[failed] {quote(clip(name, 40))} is text the window shows, not a control: there is "
+                          "nothing to press or fill there. It is what the window shows now: when it is what you "
+                          "meant to open, that is open; go on with the task")
+    names = sorted({n.name for n in v.nodes.values() if n.name})
+    near = [n for n in names if name.lower() in n.lower() or n.lower() in name.lower()][:3] or \
+        difflib.get_close_matches(name, names, 3, 0.6)
+    raise uia.Refused(f"[failed] no control is named {quote(clip(name, 40))} in the latest look"
+                      + (f" (nearest: {', '.join(quote(clip(n, 40)) for n in near)})" if near else "")
+                      + "; nothing was done. Use a name exactly as the look prints it"
+                      + (". These controls have no name and may be it, by how they look and where they are: "
+                         + "; ".join(v.unnamed[:4]) + "; name one by its id" if v.unnamed else ""))
+
+
 class Hands:
     def __init__(self, desktop: Path, *, ask: Callable[[dict], dict | None], lang: str, who: str = "Mibo",
                  review: Callable[[dict], object] | None = None, kinds: Kinds | None = None):
@@ -60,7 +120,8 @@ class Hands:
         # What kind each program is (kind.py); with no model to read it, only what code knows is operated.
         self.kinds = kinds if kinds is not None else Kinds(desktop)
         self.modes = Modes(desktop)
-        # The readers are looked up on each call: they are where a stand-in for UI Automation replaces them.
+        # The readers are looked up on each call: they are where a stand-in for UI Automation replaces them. `ask`
+        # and `lang` are kept there only, so every card of the task goes through the same ones.
         self.outward = Outward(grants=self.grants, modes=self.modes, review=review, ask=ask, held=self.held, lang=lang,
                                said=lambda node: self._said(node))
         self.folders = Folders(self.grants.desktop, said=lambda node: self._said(node),
@@ -69,9 +130,7 @@ class Hands:
         self.typed_tops: set[int] = set()
         # Every field this task typed into (gate.field_of): Enter there may send it.
         self.typed_fields: set[tuple] = set()
-        self.ask = ask
         self.who = who
-        self.lang = lang
         self.task = ""
         self.target = None
         self.target_id = 0
@@ -184,7 +243,7 @@ class Hands:
         if key in self.kinds.allowed:
             return True
         guards.mark("local.desk_unread", "asked")
-        answer = self.ask({"id": secrets.token_urlsafe(8), "type": "desk_action", "kind": "use",
+        answer = self.outward.ask({"id": secrets.token_urlsafe(8), "type": "desk_action", "kind": "use",
                            "program": prog["name"], "exe": prog["exe"], "window": clip(win32.title_of(hwnd), 120),
                            "target": "", "text": "", "files": [], "task": self.task, "picture": "", "risk": RULE,
                            "why": "what kind of program it is could not be read, so it is asked before it is used"})
@@ -217,7 +276,7 @@ class Hands:
         self.sight = None
         self.cues.clear()
         self.view.cues, self.scanned = self.cues, False
-        self.strip = Strip(hwnd, prog["name"], lang=self.lang, who=self.who, windows=self.view.windows,
+        self.strip = Strip(hwnd, prog["name"], lang=self.outward.lang, who=self.who, windows=self.view.windows,
                            on_halt=self.cues.clear)
         self.program = prog
         key = g.key_of(prog)
@@ -304,11 +363,11 @@ class Hands:
         why = ""
         for a in actions:
             if why:
-                results.append({"status": "skipped", "line": f"[not done] {self._brief(a)}: {why}"})
+                results.append({"status": "skipped", "line": f"[not done] {brief(a)}: {why}"})
                 continue
             r = self.act(a)
             if r["status"] == "paused" and self._resumed():
-                r = {"status": "skipped", "line": f"[not done] {self._brief(a)}: {r['line']}; then the person "
+                r = {"status": "skipped", "line": f"[not done] {brief(a)}: {r['line']}; then the person "
                                                   f"pressed Continue: plan again from the window below"}
             elif r["status"] == "paused":
                 # Stopped or taken over while paused, or no Continue in time.
@@ -339,10 +398,6 @@ class Hands:
         while self.strip.halted == "paused" and time.monotonic() < end:
             time.sleep(0.1)
         return not self.strip.halted
-
-    @staticmethod
-    def _brief(a: dict) -> str:
-        return " ".join(str(v)[:40] for v in (a.get("do"), a.get("name") or a.get("id") or a.get("key") or "") if v)
 
     def act(self, action: dict) -> dict:
         """One action: {"status", "line"}, plus "kind" and "outside" for one the person confirmed, "target"
@@ -415,62 +470,6 @@ class Hands:
                     f"was done; ask_person to do it")
         return ""
 
-    def _find(self, a: dict):
-        """The id of the control an action means. It is named by the name the look printed, by its id, or
-        both: both must be one line of the look, a name must be one control's, and anything else is refused
-        with what the look does hold, so nothing is pressed on a guess."""
-        v = self.view
-        ident = a.get("id")
-        if isinstance(ident, str) and ident.isdigit():
-            ident = int(ident)
-        if isinstance(ident, str):
-            return ident
-        name = " ".join(str(a.get("name") or "").split())
-        role = str(a.get("role") or "").lower()
-
-        def same(n) -> bool:
-            return " ".join(n.name.split()).lower() == name.lower()
-
-        def shown(i: int) -> str:
-            return v.describe(i) + (f" in {quote(clip(v.nodes[i].where, 30))}" if v.nodes[i].where else "")
-        if isinstance(ident, int) and ident in v.nodes:
-            # A control with no name is meant by its id: whatever words come with it can only describe it.
-            if not name or same(v.nodes[ident]) or not v.nodes[ident].name:
-                return ident
-            others = [i for i, n in v.nodes.items() if same(n)]
-            raise uia.Refused(
-                f"[failed] {v.describe(ident)} is not named {quote(clip(name, 40))}"
-                + (f"; that name is on {', '.join(shown(i) for i in others[:3])}" if others else
-                   "; no control of the look has that name")
-                + ". Nothing was done: give the name and the id of one line of the look")
-        if not name:
-            if ident is not None:
-                raise uia.Refused(f"[failed] [{ident}] is not in the latest look; nothing was done")
-            return None
-        hits = [i for i, n in v.nodes.items() if same(n)]
-        hits = [i for i in hits if v.nodes[i].role == role] or hits
-        hits = [i for i in hits if v.nodes[i].role in uia.CONTROLS] or hits
-        if len(hits) > 1 and a.get("do") in ("set", "append", "type"):
-            # Text goes into the field of that name, when one field and something else share it.
-            hits = [i for i in hits if v.nodes[i].role in ("textbox", "document")] or hits
-        if len(hits) == 1:
-            return hits[0]
-        if hits:
-            raise uia.Refused(f"[failed] {len(hits)} controls are named {quote(clip(name, 40))}: "
-                              f"{', '.join(shown(i) for i in hits[:6])}. Nothing was done: add the id of the one meant")
-        if any(" ".join(w.split()).lower() == name.lower() for words in v.words.values() for w in words):
-            raise uia.Refused(f"[failed] {quote(clip(name, 40))} is text the window shows, not a control: there is "
-                              "nothing to press or fill there. It is what the window shows now: when it is what you "
-                              "meant to open, that is open; go on with the task")
-        names = sorted({n.name for n in v.nodes.values() if n.name})
-        near = [n for n in names if name.lower() in n.lower() or n.lower() in name.lower()][:3] or \
-            difflib.get_close_matches(name, names, 3, 0.6)
-        raise uia.Refused(f"[failed] no control is named {quote(clip(name, 40))} in the latest look"
-                          + (f" (nearest: {', '.join(quote(clip(n, 40)) for n in near)})" if near else "")
-                          + "; nothing was done. Use a name exactly as the look prints it"
-                          + (". These controls have no name and may be it, by how they look and where they are: "
-                             + "; ".join(v.unnamed[:4]) + "; name one by its id" if v.unnamed else ""))
-
     def _act(self, do: str, a: dict) -> dict:
         v = self.view
         if do == "look":
@@ -480,7 +479,7 @@ class Hands:
         if do == "switch":
             return self._switch(" ".join(str(a.get("program") or a.get("name") or "").split()))
         # A key may name the field it is for: the focus is put there first.
-        ident = self._find(a)
+        ident = find(v, a)
         if isinstance(ident, int):
             # The element is read again before anything is done with it: still the control the look printed.
             ident = v.live(ident)
@@ -772,9 +771,9 @@ class Hands:
             return {"status": "failed", "line": limit}
         if self.sight is None:
             self.sight = see_act.Sight(
-                self._surface(), profile.profile(self.sees), task=self.task, lang=self.lang, who=self.who,
+                self._surface(), profile.profile(self.sees), task=self.task, lang=self.outward.lang, who=self.who,
                 held=self.held, review=self._by_sight,
-                ask=lambda card: self.ask({"program": self.program["name"], "exe": self.program["exe"], **card}))
+                ask=lambda card: self.outward.ask({"program": self.program["name"], "exe": self.program["exe"], **card}))
         result = asyncio.run(remote.serve(self.sight, op, fields))
         if result.get("status") == "paused" or (op == "see_look" and self.held() == "paused"):
             # The person used the computer: the run waits for their Continue on the strip, as a batch does.

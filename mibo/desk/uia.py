@@ -2,7 +2,7 @@
 (System.Windows.Automation through pythonnet, which pywebview already loads on Windows): the library, an element's
 cached properties, the roles a look prints, the ladder a write climbs, and the keys that may be sent.
 
-The window itself is a `view.View`: `looking.Looking` reads it, `writing.Writing` writes into its fields, and
+The window itself is a `view.View`: `looking.Looking` reads it, `writing`'s functions write into its fields, and
 `view.View` presses, picks and types keys. Those reach `automation`, `element` and the timings here through this
 module, so tests can put stand-ins in their place.
 """
