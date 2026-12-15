@@ -32,6 +32,8 @@ LOGGERS = frozenset({
     "mibo.skills", "mibo.sources", "mibo.web",
 })
 ORDERS = ("old first", "new first")
+# Some modules the floors read import on Windows alone (other programs' windows); the Windows job reads every one.
+WHERE_ALL_IMPORT = pytest.mark.skipif(sys.platform != "win32", reason="some recorded modules import on Windows only")
 DOTTED = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+")
 
 # A toy package moved the way mibo's modules move: a module row and a package row.
@@ -206,6 +208,7 @@ def test_a_toy_package_reads_the_same_through_its_moved_paths(first, tmp_path):
     assert done.stdout.strip() == "held"
 
 
+@WHERE_ALL_IMPORT
 @pytest.mark.parametrize("first", ORDERS)
 def test_every_moved_path_the_floors_import_is_the_module_at_its_new_path(first):
     if not moved.MOVED:
@@ -216,6 +219,7 @@ def test_every_moved_path_the_floors_import_is_the_module_at_its_new_path(first)
     assert done.stdout.strip() == "held"
 
 
+@WHERE_ALL_IMPORT
 def test_every_name_a_floor_reads_or_patches_is_there_through_the_path_the_floor_names():
     missing = [f"{module}.{name}" for module, names in FLOOR_NAMES.items()
                for name in names if not hasattr(importlib.import_module(module), name)]
@@ -224,9 +228,6 @@ def test_every_name_a_floor_reads_or_patches_is_there_through_the_path_the_floor
 
 def test_the_recorded_floor_names_are_a_fresh_scan_of_the_floor_files():
     assert floorfiles.scan(moved.MOVED) == FLOOR_NAMES, "record again: python tests/harness/floorfiles.py"
-    missing = [f"{new}.{name}" for old, new in moved.MOVED.items() for name in FLOOR_NAMES.get(old, ())
-               if not hasattr(importlib.import_module(new), name)]
-    assert missing == []
 
 
 def test_the_floor_files_are_the_floors_folder_and_every_test_file_the_manifest_names():
