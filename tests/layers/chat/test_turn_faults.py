@@ -212,7 +212,7 @@ def test_a_follow_up_that_failed_is_tried_once_more_that_day_and_one_that_was_as
             enabled=True, person_store=store, _prompt_tz=lambda: timezone.utc, turn_locks=defaultdict(aio.Lock),
             _follow_up_plan=lambda today, evening=True: {"due": "2026-12-03", "text": "an interview"},
             last_dm_activity_at={}, _save_person=lambda: None, _wake=lambda pkey: None, dm_history={},
-            llm_timeout_s=60.0, _chat_dm=chat, _next_seq=lambda pkey: 1,
+            llm_timeout_s=60.0, _chat_dm=chat, _next_seq=lambda pkey: 1, _follow_failed=None,
             output_filter=SimpleNamespace(apply=lambda reply: reply),
             _commit_dm_history=lambda user_id, pkey, rows: None)
 

@@ -83,7 +83,7 @@ def main() -> None:
         # come last in it and are not charged to the share.
         held = users[-1][users[-1].index(_TURN_CONTEXT_OPEN):users[-1].index(USER_DATA_OPEN)].removesuffix(
             "\n\n").removesuffix("".join(f"\n\n{line}" for line in turnctx.lines("", pkey, plan.window, setup.cut)))
-        ratio = agent._chat_requests[pkey]["ratio"]
+        ratio = agent.gauge.last(pkey)["ratio"]
         sent = "".join(str(m.get("content") or "") for m in row["body"]["messages"])
         print(json.dumps({
             "step": step, "reported": row["usage"].get("prompt_tokens"), "gauge": gauge.get("tokens"),

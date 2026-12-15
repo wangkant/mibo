@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import base64
 import itertools
+import re
 from contextvars import ContextVar
 
 from .chatmedia import ATTACH_MAX
+from .ingestion import fetch_image_bytes
 from .textproc import (
     WEB_DESC_CLOSE,
     WEB_DESC_OPEN,
@@ -21,8 +23,42 @@ turn_pictures: ContextVar[list | None] = ContextVar("turn_pictures", default=Non
 # the app's.
 UNTYPED_PARTS = ("quote", "aside", "picture", "video", "file")
 
+# Punctuation that ends a sentence around a link, not the link.
+_URL_TAIL = re.compile(r"[).,;:!?。，；：！？)』」\]>]+$")
+
 
 class MessageParsing:
+    # Ends at whitespace, CJK punctuation/ideographs/full-width, or brackets.
+    URL_PATTERN = re.compile(
+        r'https?://[^\s　-〿一-鿿＀-￯<>{}|`\[\]]+'
+    )
+    #: Links described per message, message-wide: each is an outbound fetch
+    #: before the message is buffered, so uncapped, one message of
+    #: cache-busted URLs could stall intake.
+    MAX_URLS_PER_MESSAGE = 3
+
+    @classmethod
+    def _extract_urls(cls, text: str) -> list[str]:
+        """Pull http(s) URLs out of text, deduped, order preserved, capped at
+        ``MAX_URLS_PER_MESSAGE``."""
+        if not text:
+            return []
+        urls = []
+        seen = set()
+        for u in cls.URL_PATTERN.findall(text):
+            u = _URL_TAIL.sub("", u)
+            if u in seen:
+                continue
+            seen.add(u)
+            urls.append(u)
+            if len(urls) >= cls.MAX_URLS_PER_MESSAGE:
+                break
+        return urls
+
+    async def _describe_urls(self, urls: list[str]) -> list[str]:
+        # A floor patches this on the instance, so the reading of links goes through here.
+        return await self.reading.describe_urls(urls)
+
     async def _read_message(self, parts: list[dict]) -> str:
         """One message as the text the model reads. `parts`, in order:
         {"type": "text", "text"}: their own words;
@@ -66,12 +102,12 @@ class MessageParsing:
             elif kind == "picture":
                 source = "base64://" + str(part.get("b64") or "")
                 shown = turn_pictures.get()
-                data = await self._fetch_image_bytes(source) if shown is not None else None
+                data = fetch_image_bytes(source) if shown is not None else None
                 if data:
                     shown.append(data)
                     out.append("[image]")
                     continue
-                described = await self._describe_image(source)
+                described = await self.reading.describe_image(source)
                 out.append(fence(f"[image: {described}]") if described else "[image]")
             elif kind == "video":
                 name = " ".join(clean_prompt_source(part.get("name")).split())[:128]
@@ -85,7 +121,7 @@ class MessageParsing:
                     shown.extend(base64.b64decode(frame) for frame in frames)
                     out.append(fence(head))
                     continue
-                read = [await self._describe_image("base64://" + frame) for frame in frames]
+                read = [await self.reading.describe_image("base64://" + frame) for frame in frames]
                 out.append(fence("\n".join([head, *(f"[picture {n}: {words}]" for n, words in enumerate(read, 1)
                                                      if words)])))
             elif kind == "file":

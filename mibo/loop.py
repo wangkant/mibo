@@ -882,7 +882,7 @@ class ToolLoop:
             # side, so the check and the card take one lock: one card at a time, and once acting is on the
             # calls waiting behind it skip the card.
             from . import turnon
-            async with vars(self).setdefault("_turning_on", asyncio.Lock()):
+            async with self._turning_on:
                 if module.switch in await asyncio.to_thread(turnon.off, today.runtime_of(self).parent):
                     refusal = await turnon.use(self, module.switch, str(args.get("folder") or ""), lookups)
             if refusal:

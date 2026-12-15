@@ -623,7 +623,7 @@ class Consolidation:
     def _maybe_consolidate(self, conv: str, reason: str) -> str | None:
         """After a turn: the fold starts when due, and the memory loop looks
         each minute until it has run."""
-        self.__dict__["_person_heard"] = True
+        self._person_heard = True
         return self._maybe_fold_person()
 
     # ---- the one person of the page chats (person.py) ----------------------------
@@ -676,7 +676,7 @@ class Consolidation:
         cursors = self._person_cursors(store)
         unread = self.chat_log.unread(cursors)
         if not unread["lines"]:
-            self.__dict__["_person_heard"] = False
+            self._person_heard = False
             store.data["fold"].pop("more", None)
         due = self._person_fold_due(store, unread, now)
         if not due:
@@ -693,7 +693,7 @@ class Consolidation:
         except RuntimeError:
             return None
         self._folding.add(PERSON_KEY)
-        self.__dict__["_person_heard"] = False
+        self._person_heard = False
         self._spawn(self._fold_person(cursors, due))
         return due
 
@@ -967,7 +967,7 @@ class Consolidation:
             upto[conv] = max(int(upto.get(conv) or 0), seq)
         fold["more"] = more
         if more:
-            self.__dict__["_person_heard"] = True
+            self._person_heard = True
 
     async def _ask_fold(self, asked: list[dict]) -> tuple[str, object]:
         """The judge model's answer to `asked`, as written and as the JSON object read from it."""
@@ -1163,7 +1163,7 @@ class Consolidation:
                 now = time.time()
                 self._maybe_flush_recent()
                 # No idle folds (LLM calls) during a game; the flush above goes on.
-                if (tick % SCAN_EVERY == 0 or self.__dict__.get("_person_heard")) \
+                if (tick % SCAN_EVERY == 0 or self._person_heard) \
                         and self._fold_on() and not quiet.active():
                     self._maybe_fold_person(now)
                 if self.memory_state._dirty:

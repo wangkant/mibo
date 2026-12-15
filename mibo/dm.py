@@ -8,7 +8,6 @@ import logging
 import re
 import time
 from dataclasses import dataclass
-from functools import cached_property
 
 from . import (
     abilities,
@@ -22,7 +21,7 @@ from . import (
     tooltrace,
     turnctx,
 )
-from .compaction import Compaction, foldable, page_turns
+from .compaction import foldable, page_turns
 from .decision import PASS, SEND, final_reply
 from .llm import FROM_BUDGET, classify_error, purpose
 from .loop import ANSWER_NOW, ChatLookups, stopped_reply
@@ -155,11 +154,6 @@ def chat_key(conversation: str) -> tuple[str, str]:
 
 
 class DirectMessages:
-    @cached_property
-    def compaction(self) -> Compaction:
-        """The checkpoints of the chats (compaction.py), on this agent's model client and runtime folder."""
-        return Compaction(self.models, self.memory_file.parent)
-
     async def answer(self, conversation: str, parts: list[dict], *, choices=(),
                      run: dict | None = None) -> list[dict]:
         """One message of the person's in the chat `conversation`, answered by a
@@ -175,7 +169,7 @@ class DirectMessages:
             # One turn of a chat at a time; the follow-up of a plan waits its turn too.
             async with self.turn_locks[pkey]:
                 # The turn being answered in each chat, for the reasoning the page shows as it comes.
-                answering = vars(self).setdefault("_answering", {})
+                answering = self._answering
                 answering[conversation] = turn
                 try:
                     await self._answer(user_id, pkey, parts)
@@ -206,7 +200,7 @@ class DirectMessages:
         typed = strip_web_desc(text)
         self.last_dm_activity_at[user_id] = time.time()
         self._wake(pkey)
-        self.__dict__.setdefault("_dm_heard_at", {})[user_id] = time.time()
+        self._dm_heard_at[user_id] = time.time()
         self._recent_dirty.add(pkey)
         # Kept until a reply to them is committed: a turn that failed leaves its words for the next. Never a scheduled
         # run's frame: a PASS or a failed run would leave it there for their next message to take as theirs.
@@ -219,7 +213,7 @@ class DirectMessages:
                 waiting[:] = [words for words in waiting if strip_web_desc(words) != typed]
             waiting.append(text)
         if pictures:
-            self.__dict__.setdefault("_dm_pictures", {}).setdefault(user_id, []).extend(pictures)
+            self._dm_pictures.setdefault(user_id, []).extend(pictures)
         # What came with their words that they did not type: a card quoted, an aside, a picture or a file.
         untyped = [str(part["type"]) for part in parts if part.get("type") in UNTYPED_PARTS and not part.get("task")]
         await self._dm_turn(user_id, pkey, text, untyped)
@@ -236,7 +230,7 @@ class DirectMessages:
         """Keep `history` as the reader's turns, and give the chat's record what it lacks of them now: a compaction
         then never drops a turn the record does not have (the record is what the fold and past-chat search read)."""
         self.dm_history[user_id] = history
-        vars(self).get("_dm_heard_at", {}).pop(user_id, None)
+        self._dm_heard_at.pop(user_id, None)
         self._log_chat(pkey)
         self._recent_dirty.add(pkey)
         self._maybe_flush_recent()
@@ -250,7 +244,7 @@ class DirectMessages:
         self._wake(pkey)
         if user_id in self.dm_history:
             return
-        done = self.__dict__.setdefault("_page_rehydrated", set())
+        done = self._page_rehydrated
         if pkey in done:
             return
         done.add(pkey)
@@ -363,7 +357,7 @@ class DirectMessages:
         lookups = self._turn_lookups(conversation, untyped)
         token = chat_lookups.set(lookups)
         # Where the stop button finds this turn (`stop_turn`).
-        vars(self).setdefault("_page_turns", {})[conversation] = lookups
+        self._page_turns[conversation] = lookups
         try:
             async with self.locks[pkey]:
                 held, history, said, pictures = self._turn_rows(user_id, pkey, text)
@@ -419,7 +413,8 @@ class DirectMessages:
                 committed = True
                 self._after_commit(pkey, asked, reply, unsaid, texts, lookups, unfinished=unfinished)
             if lookups.sent is not None:
-                _after_reply("the context gauge", lambda: self._note_request(user_id, pkey, lookups.sent))
+                _after_reply("the context gauge", lambda: self.gauge.note(
+                    pkey, self.llm_dm_model, self.dm_history.get(user_id) or [], lookups.sent))
                 self._spawn(self._compact_after(user_id, pkey, lookups.sent))
             # Never the words: what they say may be forgotten later.
             logger.info("[Agent] reply (chat=%s, %d chars)", conversation, len(reply))
@@ -431,7 +426,7 @@ class DirectMessages:
         message (`untyped`)."""
         lookups = ChatLookups(self.memory_file.parent / "desktop" / CHAT_DOING_FILE, conversation)
         # Outside material an earlier turn of the chat read still counts for code (crossing.code_outside).
-        lookups.crossing.earlier = conversation in vars(self).setdefault("_read_outside", set())
+        lookups.crossing.earlier = conversation in self._read_outside
         lookups.crossing.untyped += untyped
         if current_turn.get().linked:
             # A page of a link in their message, read ahead, steers the addresses the model writes (given.py).
@@ -449,8 +444,8 @@ class DirectMessages:
         # person's words waiting stay theirs.
         said = [text] if run_of() else list(self._dm_unanswered.get(user_id) or [text])
         # Shown with this turn only: later turns read their place as [image].
-        pictures = vars(self).get("_dm_pictures", {}).pop(user_id, [])
-        heard = vars(self).get("_dm_heard_at", {}).get(user_id)
+        pictures = self._dm_pictures.pop(user_id, [])
+        heard = self._dm_heard_at.get(user_id)
         # A scheduled run's request is the app's frame, not words they typed: it is marked so the chat's
         # record never takes it as a line of theirs (memory._log_rows).
         history.append({"role": "user",
@@ -572,7 +567,7 @@ class DirectMessages:
             # request is not something they said now, and a “Temporary chat” keeps nothing.
             _after_reply("the person's store", lambda: self._person_turn(pkey, asked, reply, unsaid))
         # What a forget took out of every chat (memtool.py): the page drops it from its own copies.
-        scrub = vars(self).get("_page_scrub", {}).pop(pkey, None)
+        scrub = self._page_scrub.pop(pkey, None)
         if scrub and scrub.get("words"):
             _after_reply("the forget in this turn", lambda: self._forget_in_turn(pkey, scrub))
         if unsaid:
@@ -601,12 +596,12 @@ class DirectMessages:
             self.memory_file.parent, conversation, lookups, self.llm_dm_model, answered, turn=lookups.turn,
             sets=lookups.sets, reviewer=self.model, stopped=lookups.stopped))
         if lookups.crossing.outside or lookups.crossing.came_in:
-            vars(self)["_read_outside"].add(conversation)
+            self._read_outside.add(conversation)
         if crossing.steered(lookups.crossing.summary()):
             # Kept with the chat's given addresses, so its link cards and a restart still know (given.py).
             lookups.given.mark(conversation)
         lookups.done()
-        if vars(self).get("_page_turns", {}).get(conversation) is lookups:
+        if self._page_turns.get(conversation) is lookups:
             del self._page_turns[conversation]
 
     def _show_work(self, said: dict, lookups: ChatLookups) -> None:
@@ -632,25 +627,25 @@ class DirectMessages:
     def live_thinking(self, conversation: str) -> dict | None:
         """The reasoning so far of the reply under way in `conversation` (turns.Turn.live_thinking); None with
         none under way."""
-        turn = vars(self).get("_answering", {}).get(conversation)
+        turn = self._answering.get(conversation)
         return turn.live_thinking() if turn is not None else None
 
     def turn_ran_out(self, conversation: str) -> None:
         """The page gave up waiting on the reply under way in `conversation`: once stopped, its reply says so, not
         that they stopped it (loop.stopped_reply)."""
-        lookups = vars(self).get("_page_turns", {}).get(conversation)
+        lookups = self._page_turns.get(conversation)
         if lookups is not None:
             lookups.timed_out = True
 
     def turn_away(self, conversation: str) -> float:
         """The seconds the reply under way in `conversation` has spent waiting on the person; 0 with none."""
-        lookups = vars(self).get("_page_turns", {}).get(conversation)
+        lookups = self._page_turns.get(conversation)
         return lookups.away() if lookups is not None else 0.0
 
     def stop_turn(self, conversation: str) -> bool:
         """Cancel the reply under way in the chat `conversation`: its model
         and tool calls stop, and what it said and did so far is the reply."""
-        lookups = vars(self).get("_page_turns", {}).get(conversation)
+        lookups = self._page_turns.get(conversation)
         if lookups is None or lookups.work is None:
             return False
         lookups.stopped = True
@@ -676,7 +671,7 @@ class DirectMessages:
         prompt = self._build_dm_prompt(history, room=plan.turn / ratio, window=plan.window, pkey=pkey,
                                        follow_up=follow_up, pictures=len(pictures), cut=setup.cut)
         # The turn context's size, for the gauge's parts (`chat_context`).
-        self.__dict__.setdefault("_turn_sizes", {})[pkey] = context.text_tokens(prompt.turn_context)
+        self.gauge.turn_context(pkey, context.text_tokens(prompt.turn_context))
         # A turn of the person's: the reply model looks things up itself (loop.py).
         lookups = None if follow_up else chat_lookups.get()
         if lookups is not None:
@@ -720,7 +715,7 @@ class DirectMessages:
         if len(pictures) > most:
             left_out = told(most)
             pictures = [pictures[len(pictures) * n // most] for n in range(most)]
-        urls = [await self._vision_data_url(data, detect_image_mime(data)) for data in pictures]
+        urls = [await self.reading.vision_data_url(data, detect_image_mime(data)) for data in pictures]
         last = messages[-1]
         return [*messages[:-1], {**last, "content": [
             {"type": "text", "text": last["content"] + left_out},
@@ -767,56 +762,16 @@ class DirectMessages:
 
     # ---- what the person sees of the context and can do with it (context design, stage S5) ----------
 
-    def _note_request(self, user_id: str, pkey: str, sent: tuple) -> None:
-        """The chat's last reply request, for its gauge: the prompt tokens the endpoint reported for it, the input
-        limit, and the estimated size of each part (system prompt, tools, turn context, checkpoint, the turns and
-        this turn's tool rounds), with the turns it held."""
-        model = self.llm_dm_model
-        url = self.models.endpoint_for(model)[0]
-        anchor = context.anchor(self.models, url, model)
-        if anchor is None:
-            return
-        system, tools = sent
-        rows = self.dm_history.get(user_id) or []
-        held = rows[:-1] if rows and rows[-1].get("role") == "assistant" else rows
-        summary = context.rows_tokens(held[:1]) if held and held[0].get("role") == context.CHECKPOINT else 0.0
-        parts = {"system": context.estimate({"messages": [{"role": "system", "content": system}]}),
-                 "tools": context.estimate({"tools": tools}) if tools else 0.0,
-                 "memory": vars(self).get("_turn_sizes", {}).get(pkey, 0.0), "summary": summary}
-        parts["recent"] = max(0.0, anchor[1] - sum(parts.values()))
-        with purpose("reply"):
-            limit = self.models.budget(url, model, self.models.reply_effort(url, model)).limit
-        self.__dict__.setdefault("_chat_requests", {})[pkey] = {
-            "prompt": anchor[0], "parts": parts, "limit": limit, "rows": rows,
-            "held": context.rows_tokens(held), "summary": summary, "ratio": context.ratio(self.models, url, model),
-            "sent": sent}
-
     def chat_context(self, conversation: str) -> dict:
-        """The chat's gauge and what can be done with its context: the last reply request's prompt tokens over the
-        input limit (once a compaction or a clear changed the turns since, that figure moved by what they changed,
-        and marked estimated) with its parts in tokens; whether there are older turns to condense, and any turns
-        held at all. {"known": False, ...} before the chat's first reply request in this run."""
+        """The chat's gauge (contextgauge.ContextGauge.view) and what can be done with its context: whether there
+        are older turns to condense, and any turns held at all. {"known": False, ...} before the chat's first reply
+        request in this run."""
         user_id, pkey = chat_key(conversation)
         self._rehydrate_page(user_id, pkey)
         rows = self.dm_history.get(user_id) or []
-        first = 1 if rows and rows[0].get("role") == context.CHECKPOINT else 0
         out = {"known": False, "compactable": foldable(rows, context.tail_from(rows, 0)), "held": bool(rows)}
-        seen = vars(self).get("_chat_requests", {}).get(pkey)
-        if not seen:
-            return out
-        parts, ratio, prompt = dict(seen["parts"]), seen["ratio"], seen["prompt"]
-        estimated = rows is not seen["rows"]
-        if estimated:
-            # The turns changed under the gauge: the checkpoint and the turns as they are now.
-            summary = context.rows_tokens(rows[:1]) if first else 0.0
-            moved = context.rows_tokens(rows) - seen["held"]
-            parts["recent"] = max(0.0, parts["recent"] + moved - (summary - seen["summary"]))
-            parts["summary"] = summary
-            prompt = max(0, round(prompt + ratio * moved))
-        scale = prompt / max(1.0, sum(parts.values()))
-        return {**out, "known": True, "tokens": prompt, "limit": seen["limit"], "estimated": estimated,
-                "percent": min(100, round(100 * prompt / seen["limit"])),
-                "parts": {name: round(scale * value) for name, value in parts.items()}}
+        shown = self.gauge.view(pkey, rows)
+        return {**out, **shown} if shown else out
 
     async def compact_now(self, conversation: str) -> dict:
         """“Summarize now”: the chat's turns before its newest exchange made one checkpoint now, on the prefix of its last
@@ -830,7 +785,7 @@ class DirectMessages:
             start = context.tail_from(rows, 0)
             if not foldable(rows, start):
                 return {"compacted": False}
-            seen = vars(self).get("_chat_requests", {}).get(pkey)
+            seen = self.gauge.last(pkey)
             sent = seen["sent"] if seen else (self._dm_system(), self._offered_tools())
             done = await self._compacted(user_id, rows, start, sent, self._history_plan(sent)[0], now=False)
             if done is None:

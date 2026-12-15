@@ -71,10 +71,10 @@ class FollowUp:
                 logger.warning("[Agent] follow-up of a plan failed: %s", e)
                 # The day is spent once it was asked or the model chose to say nothing; a failed try gets one more
                 # at a later tick, and the second failure of a day spends it.
-                if self.__dict__.get("_follow_failed") == today:
+                if self._follow_failed == today:
                     store.data["followed_day"] = today.isoformat()
                     self._save_person()
-                self.__dict__["_follow_failed"] = today
+                self._follow_failed = today
                 return None
             store.data["followed_day"] = today.isoformat()
             self._save_person()

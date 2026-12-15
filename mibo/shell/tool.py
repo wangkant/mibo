@@ -638,7 +638,7 @@ def _can_look(agent) -> bool:
     """Somebody can look at pictures of a file: the reply model, or the vision model for it. With neither, none are
     drawn (Shell.file `look_at`)."""
     try:
-        return agent._vision_configured() or _sees(agent)
+        return agent.reading.vision_configured() or _sees(agent)
     except AttributeError:
         # Not a whole character (a measuring script's stand-in): drawn as before.
         return True
@@ -665,7 +665,7 @@ async def _shown(agent, pictures: list[str], lookups) -> str:
             return " You are shown it after these results."
         return (f" You are shown {len(sent)} of them after these results"
                 + (", taken evenly: your window holds no more." if len(sent) < len(pictures) else "."))
-    tasks = [asyncio.ensure_future(agent._describe_image("base64://" + picture)) for picture in evenly(ATTACH_MAX)]
+    tasks = [asyncio.ensure_future(agent.reading.describe_image("base64://" + picture)) for picture in evenly(ATTACH_MAX)]
     try:
         await asyncio.wait(tasks, timeout=LOOK_READ_S)
     finally:

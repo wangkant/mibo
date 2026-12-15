@@ -13,7 +13,9 @@ from pathlib import Path
 
 from . import channels, langs, mcp_offer, places, today, turnctx
 from . import recent as recent_mod
+from .compaction import Compaction
 from .consolidate import Consolidation
+from .contextgauge import ContextGauge
 from .dm import _THEM, DirectMessages
 from .embeddings import Vectors
 from .followup import FollowUp
@@ -103,8 +105,7 @@ def _loop_time() -> float:
 
 
 class Agent(DirectMessages, MessageParsing, PromptBuilder,
-            Retrieval, ToolLoop, FollowUp, Consolidation, Memory,
-            ContentIngestion):
+            Retrieval, ToolLoop, FollowUp, Consolidation, Memory):
     def __init__(self, settings: AgentSettings | None = None, **overrides):
         """Wire one agent from one settings record: ``Agent(settings)``, or
         the settings fields as keywords (``Agent(api_key=..., ...)``)."""
@@ -122,6 +123,15 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
         if not self.enabled:
             logger.warning("[Agent] LLM_API_KEY is not set, so the agent answers "
                            "nothing; the app's model settings set it")
+
+        # Set by character.py once the agent is built: the walks, and the page's hooks for a fold's changes, a
+        # question in the chat, an agent of theirs launched or still pending, and the main chat's key.
+        self.roam = None
+        self.saved_told = None
+        self.ask_in_chat = None
+        self.launch_agent = None
+        self.agent_pending = None
+        self.main_conv = None
 
     def _apply_settings(self, s: AgentSettings) -> None:
         """Copy the configuration onto the agent, one field per attribute, and build
@@ -166,9 +176,7 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
             context_window=s.context_window, runtime=self.memory_file.parent,
             count=self.usage_tally)
 
-        self.vision_model = s.vision_model
-        self.vision_api_key = s.vision_api_key
-        self.vision_base_url = s.vision_base_url
+        self.reading = ContentIngestion(self.models, s.vision_model, s.vision_api_key, s.vision_base_url)
         self.vectors = Vectors(self.models, s.embedding_model, s.embedding_base_url, s.embedding_api_key,
                                folder=lambda: self.memory_file.parent, spawn=self._spawn, wanted=self._vector_texts)
 
@@ -191,13 +199,13 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
     def shows_pictures(self) -> bool:
         """Whether a turn's pictures go to the reply model itself: not while a
         vision model captions them (VISION_*), nor to one that refused them."""
-        if self._vision_configured():
+        if self.reading.vision_configured():
             return False
         url, _ = self.models.endpoint_for(self.llm_dm_model)
         return ("images", url, self.llm_dm_model) not in self.models.quirks
 
     def _init_runtime_state(self) -> None:
-        """The empty per-process state: locks, the chats' recent turns, caches."""
+        """The empty per-process state: locks and the chats' recent turns."""
         # Strong refs: asyncio only weak-refs running tasks.
         self._bg_tasks: set[asyncio.Task] = set()
 
@@ -206,18 +214,18 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
         self._recent = recent_mod.RecentStore(self.memory_file.with_name("recent.json"))
         self._recent_dirty: set[str] = set()
         self._recent_flushed_at: float | None = None
+        self._recent_timer: asyncio.TimerHandle | None = None
+        # Memory's (memory.py), before recent.json is read through the chats' log: that log, made on first use; the
+        # forgets of each chat; what a forget left for the page to drop from its copy of each chat.
+        self._chat_log = None
+        self._forget_gens: dict[str, int] = {}
+        self._page_scrub: dict[str, dict] = {}
         self.window_seq: dict[str, int] = {}
         # A chat's state is read and written under its lock.
         self.locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         # One turn of a chat at a time: an answer, or the follow-up of a plan (dm.py, followup.py).
         self.turn_locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
-        self.image_caption_cache: dict[str, str] = {}
-        self.bili_info_cache: dict[str, dict] = {}
-        # url -> rendered descriptor, a bounded FIFO.
-        self.url_info_cache: dict[str, str] = {}
-        self._wbi_keys: tuple[str, str] = ("", "")
-        self._wbi_keys_ts: float = 0.0
         self.dm_history: dict[str, list[dict]] = {}
         # The person's messages taken in and not answered yet, merged into
         # their next turn (_dm_turn).
@@ -340,7 +348,7 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
     def _flush_recent_later(self) -> None:
         """The last line of a turn has no later line to carry its write: a
         timer does, so a stop a few seconds on loses nothing."""
-        if self.__dict__.get("_recent_timer") is not None:
+        if self._recent_timer is not None:
             return
         try:
             loop = asyncio.get_running_loop()
@@ -354,10 +362,28 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
         self._recent_timer = loop.call_later(_RECENT_FLUSH_S, fire)
 
     def _init_stores(self) -> None:
-        """Open memory and the filters; after _apply_settings, since all of it
-        hangs off the settings."""
+        """Open memory, the filters and the chats' state; after _apply_settings,
+        since all of it hangs off the settings."""
         # The person fold, while it runs (consolidate.py).
         self._folding: set[str] = set()
+        # A turn came in since the fold last looked (consolidate.py).
+        self._person_heard = False
+        # The day a follow-up of a plan last failed (followup.py).
+        self._follow_failed = None
+        # One card at a time to turn an area on (loop.py).
+        self._turning_on = asyncio.Lock()
+        # The chats' checkpoints and their context gauge (dm.py).
+        self.compaction = Compaction(self.models, self.memory_file.parent)
+        self.gauge = ContextGauge(self.models)
+        # By chat (dm.py): the turn being answered and its lookups, for the page and the stop button; when their
+        # waiting words came and the pictures with them; the page chats read back once; those an earlier turn read
+        # outside material in.
+        self._answering: dict = {}
+        self._page_turns: dict = {}
+        self._dm_heard_at: dict[str, float] = {}
+        self._dm_pictures: dict[str, list] = {}
+        self._page_rehydrated: set[str] = set()
+        self._read_outside: set[str] = set()
 
         # Pre-send regex filter.
         self.output_filter = OutputFilter(resolve_seed_lang_file("output_filter", "json", self.agent_lang))
@@ -396,7 +422,7 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
 
     async def aclose(self) -> None:
         """Stop owned work, then persist final state."""
-        timer = self.__dict__.pop("_recent_timer", None)
+        timer, self._recent_timer = self._recent_timer, None
         if timer is not None:
             timer.cancel()
         tasks = [task for task in self._bg_tasks

@@ -318,6 +318,6 @@ def test_a_picture_the_vision_model_never_reads_does_not_hold_the_step(monkeypat
                 left.append(picture)
         return "a chart"
     agent = SimpleNamespace(models=SimpleNamespace(endpoint_for=lambda model: ("", "")), llm_dm_model="m",
-                            _describe_image=read)
+                            reading=SimpleNamespace(describe_image=read))
     said = asyncio.run(shell_tool._shown(agent, ["quick", "slow"], SimpleNamespace()))
     assert "read out 1 of them" in said and "[picture 1: a chart]" in said and left == ["base64://slow"]

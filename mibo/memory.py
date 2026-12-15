@@ -106,9 +106,9 @@ class Memory:
         s = getattr(self, "settings", None)
         on = bool(getattr(s, "memory_log", True) and getattr(s, "memory_keep_recent", True))
         runtime = self.memory_file.parent
-        log = self.__dict__.get("_chat_log")
+        log = self._chat_log
         if log is None or log.runtime != runtime:
-            log = self.__dict__["_chat_log"] = chatlog.ChatLog(runtime, on)
+            log = self._chat_log = chatlog.ChatLog(runtime, on)
         log.on = on
         return log
 
@@ -147,12 +147,12 @@ class Memory:
     def _memory_gen(self, conv: str) -> int:
         """How many forgets this chat has had since the start; for "", how many changes the person made to what is
         kept."""
-        return self.__dict__.get("_forget_gens", {}).get(conv, 0)
+        return self._forget_gens.get(conv, 0)
 
     def _forgot(self, conv: str) -> None:
         """A fold already under way now keeps nothing ([own choice]): something was forgotten in the chat `conv`, or
         for "" the person added, rewrote, restored or forgot an item themselves, which its answer must not undo."""
-        gens = self.__dict__.setdefault("_forget_gens", {})
+        gens = self._forget_gens
         gens[conv] = gens.get(conv, 0) + 1
 
     def _final_copies(self) -> None:
@@ -488,7 +488,7 @@ class Memory:
             if await self.ask_in_chat(conversation, _forget_all_card(count), "delete") is not True:
                 return "(they did not say yes: nothing was forgotten. Do not ask again)"
             self._person_forget_all()
-            self.__dict__.setdefault("_page_scrub", {})[conv] = {"all": True}
+            self._page_scrub[conv] = {"all": True}
             return "(everything kept about them is forgotten; their chats stay. Tell them it is done)"
         # Its words as written, and a line or a sentence that carries most of them (person.forget_hit).
         hit = person.forget_hit([query], [query])
@@ -586,7 +586,7 @@ class Memory:
         page = {"ids": [r["id"] for r in gone], "items": sorted({t for r in gone for t in (r["text"], personview.shown(r))})}
         if chats:
             page.update(words=list(words), texts=list(texts), lines=replies, mark=code)
-        self.__dict__.setdefault("_page_scrub", {})[conv] = page
+        self._page_scrub[conv] = page
         logger.info("[Agent] forgotten: %d rows, %d chat lines", len(gone), lines)
         return gone, lines
 
@@ -739,7 +739,7 @@ class Memory:
             refs = set(row["refs"])
             texts += [str(r.get("text") or "") for r in self.chat_log.read(row["conv"]) if r.get("seq") in refs]
         self._forget_everywhere(conv, texts, texts, time.time(), chats=chats)
-        return self.__dict__.get("_page_scrub", {}).pop(conv, {})
+        return self._page_scrub.pop(conv, {})
 
     def _person_edit(self, item_id: str, text: str) -> dict | None:
         """The person's own words for one fact or plan; the old ones go to the trash, to be put back. Its kind stays,

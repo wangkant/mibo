@@ -15,6 +15,7 @@ import logging
 import re
 import socket
 import ssl
+import time
 import warnings
 import zlib
 from dataclasses import dataclass
@@ -24,7 +25,8 @@ import httpcore
 import httpx
 from httpcore._backends.auto import AutoBackend
 
-from .bilibili import BilibiliLinks, cap_cache, format_line
+from . import bilibili
+from .bilibili import cap_cache, format_line
 from .config_env import env_int
 from .textproc import detect_image_mime
 
@@ -43,9 +45,6 @@ MAX_HTML_WIRE_BYTES = 128 * 1024
 MAX_HTML_DECODED_BYTES = 128 * 1024
 MAX_IMAGE_PIXELS = 16_000_000
 MAX_IMAGE_DIMENSION = 8192
-
-# Punctuation that ends a sentence around a link, not the link.
-_URL_TAIL = re.compile(r"[).,;:!?。，；：！？)』」\]>]+$")
 
 # Internal by definition (RFC 6761/2606), so rejected without a lookup.
 _RESERVED_LOCAL_NAMES = frozenset({
@@ -380,24 +379,191 @@ async def safe_fetch_url(
     return None
 
 
-class ContentIngestion(BilibiliLinks):
-    """Mixed into Agent; see agent.py."""
+_URL_SKIP_EXT = (".zip", ".rar", ".7z", ".tar", ".gz", ".exe", ".msi", ".dmg",
+                 ".apk", ".pdf", ".mp4", ".mp3", ".mov", ".avi", ".mkv",
+                 ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
 
-    # ============ Generic URL understanding ============
-    # Ends at whitespace, CJK punctuation/ideographs/full-width, or brackets.
-    URL_PATTERN = re.compile(
-        r'https?://[^\s　-〿一-鿿＀-￯<>{}|`\[\]]+'
+
+def fetch_image_bytes(url: str) -> bytes | None:
+    """The bytes of a picture the person attached, from its base64:// form; None when they are not a
+    picture within VISION_MAX_IMAGE_BYTES."""
+    encoded = url.removeprefix("base64://")
+    if len(encoded) > ((VISION_MAX_IMAGE_BYTES + 2) // 3) * 4 + 4:
+        logger.warning("[Agent] base64 image exceeds size limit")
+        return None
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except Exception as e:
+        logger.debug("[Agent] base64 image decode failed: %s", e)
+        return None
+    if len(data) > VISION_MAX_IMAGE_BYTES or not detect_image_mime(data):
+        return None
+    return data
+
+
+def _host_is_internal(url: str) -> bool:
+    """Network-free SSRF pre-filter: an internal IP literal or reserved name.
+
+    A fast reject, not the boundary (`resolve_public_target` pins each
+    connection). It never resolves: getaddrinfo would block the event loop,
+    and a name resolved here says nothing about the address connected later."""
+    try:
+        return internal_host(urlsplit(url).hostname or "")
+    except Exception:
+        return True
+
+
+async def _safe_get(url: str, *, timeout: float,
+                    headers: dict | None = None,
+                    max_redirects: int = 5) -> httpx.Response | None:
+    """GET with every redirect hop re-resolved, re-validated and pinned; None
+    if a hop is internal or the redirect cap is exceeded."""
+    result = await safe_fetch_url(
+        url,
+        timeout=timeout,
+        max_wire_bytes=MAX_HTML_WIRE_BYTES,
+        max_decoded_bytes=MAX_HTML_DECODED_BYTES,
+        headers=headers,
+        allowed_content_types=("text/html", "application/xhtml+xml"),
+        require_content_type=True,
+        max_redirects=max_redirects,
     )
-    #: Links described per message, message-wide: each is an outbound fetch
-    #: before the message is buffered, so uncapped, one message of
-    #: cache-busted URLs could stall intake.
-    MAX_URLS_PER_MESSAGE = 3
+    if result is None:
+        return None
+    request = httpx.Request("GET", result.url)
+    # The body is already decoded, so drop the framing headers, or httpx
+    # re-runs gzip over plaintext and every gzip-served link degrades.
+    headers = {
+        k: v for k, v in (result.headers or {}).items()
+        if k.lower() not in ("content-encoding", "content-length",
+                             "transfer-encoding")
+    }
+    return httpx.Response(
+        result.status_code,
+        headers=headers,
+        content=result.content,
+        request=request,
+    )
+
+
+def _should_skip_url(url: str) -> bool:
+    u = url.lower()
+    if any(u.split('?')[0].endswith(ext) for ext in _URL_SKIP_EXT):
+        return True
+    return _host_is_internal(url)
+
+
+async def _fetch_oembed_youtube(url: str) -> str:
+    """YouTube exposes a public oEmbed endpoint with no API key needed."""
+    try:
+        async with httpx.AsyncClient(timeout=5, follow_redirects=True, max_redirects=5) as c:
+            r = await c.get(
+                "https://www.youtube.com/oembed",
+                params={"url": url, "format": "json"},
+                headers={"User-Agent": "Mozilla/5.0"},
+            )
+            if r.status_code != 200:
+                return ""
+            data = r.json()
+            title = (data.get("title") or "").strip()
+            author = (data.get("author_name") or "").strip()
+            if title:
+                line = f'[YouTube] "{title}"'
+                if author:
+                    line += f" — {author}"
+                return line
+    except Exception as e:
+        logger.debug("[Agent] youtube oembed failed (%s): %s", url, e)
+    return ""
+
+
+async def _fetch_og_meta(url: str) -> str:
+    """`[site] "title" description` from the page's own head (web/fetch.head), or "" when it names neither."""
+    from .web import fetch
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+    }
+    # _safe_get: redirects re-checked per hop (SSRF via 302 blocked)
+    r = await _safe_get(url, timeout=5, headers=headers)
+    if r is None or r.status_code != 200:
+        return ""
+    facts = fetch.head(fetch.decoded(r.content, r.headers.get("content-type", "")), str(r.url))[0]
+    title, desc = facts["title"][:80], " ".join(facts["description"].split())[:120]
+    if not title and not desc:
+        return ""
+    return f"[{facts['site']}]" + (f' "{title}"' if title else "") + (f" {desc}" if desc else "")
+
+
+def _url_cache_key(url: str) -> str:
+    """Fixed-size key: URLs may contain credentials or megabytes of text."""
+    return "url:" + hashlib.sha256(url.encode("utf-8", errors="replace")).hexdigest()
+
+
+def _image_cache_key(url: str) -> str:
+    """Caption-cache key, hashed: base64:// pseudo-URLs can be megabytes."""
+    prefix = "b64:" if url.startswith("base64://") else "url:"
+    return prefix + hashlib.sha256(
+        url.encode("utf-8", errors="replace"),
+    ).hexdigest()
+
+
+def _gif_first_frame_png(gif_bytes: bytes) -> bytes:
+    """A GIF's first frame as PNG, or b"" so the caller falls back to OCR."""
+    class _BoundedBuffer(io.BytesIO):
+        def write(self, data) -> int:
+            if self.tell() + len(data) > VISION_MAX_IMAGE_BYTES:
+                raise ValueError("converted image exceeds byte limit")
+            return super().write(data)
+
+    im = None
+    try:
+        from PIL import Image
+        Image.MAX_IMAGE_PIXELS = min(
+            Image.MAX_IMAGE_PIXELS or MAX_IMAGE_PIXELS,
+            MAX_IMAGE_PIXELS,
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            im = Image.open(io.BytesIO(gif_bytes))
+            width, height = im.size
+            if (
+                width <= 0
+                or height <= 0
+                or width > MAX_IMAGE_DIMENSION
+                or height > MAX_IMAGE_DIMENSION
+                or width * height > MAX_IMAGE_PIXELS
+            ):
+                return b""
+            im.seek(0)
+            out = _BoundedBuffer()
+            converted = im.convert("RGB")
+            try:
+                converted.save(out, format="PNG")
+            finally:
+                if converted is not im:
+                    converted.close()
+            return out.getvalue()
+    except Exception as e:
+        logger.debug("[Agent] GIF→PNG failed: %s: %s", type(e).__name__, e)
+        return b""
+
+    finally:
+        if im is not None:
+            im.close()
+
+
+def _vision_text(body: dict) -> str:
+    return (body.get("choices") or [{}])[0].get("message", {}).get("content", "") or ""
+
+
+class ContentIngestion:
+    """What the links and pictures in the person's messages say, cached for the agent's life (agent.reading)."""
+
     #: Wall clock for describing one message's links, which run concurrently:
     #: a slow or tarpit host costs its own descriptor, never the turn.
     LINK_ENRICHMENT_BUDGET_SEC = 10.0
-    _URL_SKIP_EXT = (".zip", ".rar", ".7z", ".tar", ".gz", ".exe", ".msi", ".dmg",
-                     ".apk", ".pdf", ".mp4", ".mp3", ".mov", ".avi", ".mkv",
-                     ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
 
     # A picture the person sent in their own chat: the reply model answers from this alone.
     VISION_READ_PROMPT = (
@@ -408,101 +574,28 @@ class ContentIngestion(BilibiliLinks):
         "3. If you can't make it out, reply \"can't see\". Never invent anything."
     )
 
-    async def _fetch_image_bytes(self, url: str) -> bytes | None:
-        """The bytes of a picture the person attached, from its base64:// form; None when they are not a
-        picture within VISION_MAX_IMAGE_BYTES."""
-        encoded = url.removeprefix("base64://")
-        if len(encoded) > ((VISION_MAX_IMAGE_BYTES + 2) // 3) * 4 + 4:
-            logger.warning("[Agent] base64 image exceeds size limit")
-            return None
-        try:
-            data = base64.b64decode(encoded, validate=True)
-        except Exception as e:
-            logger.debug("[Agent] base64 image decode failed: %s", e)
-            return None
-        if len(data) > VISION_MAX_IMAGE_BYTES or not detect_image_mime(data):
-            return None
-        return data
-
-    @classmethod
-    def _extract_urls(cls, text: str) -> list[str]:
-        """Pull http(s) URLs out of text, deduped, order preserved, capped at
-        ``MAX_URLS_PER_MESSAGE``."""
-        if not text:
-            return []
-        urls = []
-        seen = set()
-        for u in cls.URL_PATTERN.findall(text):
-            u = _URL_TAIL.sub("", u)
-            if u in seen:
-                continue
-            seen.add(u)
-            urls.append(u)
-            if len(urls) >= cls.MAX_URLS_PER_MESSAGE:
-                break
-        return urls
-
-    @classmethod
-    def _host_is_internal(cls, url: str) -> bool:
-        """Network-free SSRF pre-filter: an internal IP literal or reserved name.
-
-        A fast reject, not the boundary (`resolve_public_target` pins each
-        connection). It never resolves: getaddrinfo would block the event loop,
-        and a name resolved here says nothing about the address connected later."""
-        try:
-            return internal_host(urlsplit(url).hostname or "")
-        except Exception:
-            return True
-
-    async def _safe_get(self, url: str, *, timeout: float,
-                        headers: dict | None = None,
-                        max_redirects: int = 5) -> httpx.Response | None:
-        """GET with every redirect hop re-resolved, re-validated and pinned; None
-        if a hop is internal or the redirect cap is exceeded."""
-        result = await safe_fetch_url(
-            url,
-            timeout=timeout,
-            max_wire_bytes=MAX_HTML_WIRE_BYTES,
-            max_decoded_bytes=MAX_HTML_DECODED_BYTES,
-            headers=headers,
-            allowed_content_types=("text/html", "application/xhtml+xml"),
-            require_content_type=True,
-            max_redirects=max_redirects,
-        )
-        if result is None:
-            return None
-        request = httpx.Request("GET", result.url)
-        # The body is already decoded, so drop the framing headers, or httpx
-        # re-runs gzip over plaintext and every gzip-served link degrades.
-        headers = {
-            k: v for k, v in (result.headers or {}).items()
-            if k.lower() not in ("content-encoding", "content-length",
-                                 "transfer-encoding")
-        }
-        return httpx.Response(
-            result.status_code,
-            headers=headers,
-            content=result.content,
-            request=request,
-        )
-
-    @classmethod
-    def _should_skip_url(cls, url: str) -> bool:
-        u = url.lower()
-        if any(u.split('?')[0].endswith(ext) for ext in cls._URL_SKIP_EXT):
-            return True
-        return cls._host_is_internal(url)
+    def __init__(self, models, vision_model: str, vision_api_key: str, vision_base_url: str) -> None:
+        self._models = models
+        self._vision_model = vision_model
+        self._vision_api_key = vision_api_key
+        self._vision_base_url = vision_base_url
+        self._image_captions: dict[str, str] = {}
+        self._bili_info: dict[str, dict] = {}
+        # url -> rendered descriptor, a bounded FIFO.
+        self._url_info: dict[str, str] = {}
+        self._wbi_keys: tuple[str, str] = ("", "")
+        self._wbi_keys_ts: float = 0.0
 
     async def _describe_url(self, url: str) -> str:
         """A descriptor for one URL: Bilibili API, YouTube oEmbed, or the page's
         OG tags. Cached; "[link]" on failure, so the model knows a URL was there."""
-        if not url or len(url) > MAX_URL_LENGTH or self._should_skip_url(url):
+        if not url or len(url) > MAX_URL_LENGTH or _should_skip_url(url):
             return ""
-        cache_key = self._url_cache_key(url)
-        if cache_key in self.url_info_cache:
-            return self.url_info_cache[cache_key]
-        if len(self.url_info_cache) >= 200:
-            self.url_info_cache.pop(next(iter(self.url_info_cache)))
+        cache_key = _url_cache_key(url)
+        if cache_key in self._url_info:
+            return self._url_info[cache_key]
+        if len(self._url_info) >= 200:
+            self._url_info.pop(next(iter(self._url_info)))
 
         result = ""
         host = url.split('//', 1)[-1].split('/', 1)[0].lower()
@@ -511,16 +604,16 @@ class ContentIngestion(BilibiliLinks):
             if info:
                 result = format_line(info)
         elif "youtube.com" in host or "youtu.be" in host:
-            result = await self._fetch_oembed_youtube(url)
+            result = await _fetch_oembed_youtube(url)
         else:
-            result = await self._fetch_og_meta(url)
+            result = await _fetch_og_meta(url)
 
         if not result:
             result = "[link]"
-        self.url_info_cache[cache_key] = result
+        self._url_info[cache_key] = result
         return result
 
-    async def _describe_urls(self, urls: list[str]) -> list[str]:
+    async def describe_urls(self, urls: list[str]) -> list[str]:
         """One descriptor per URL, aligned with `urls` ("" for a failure or a
         link still loading at ``LINK_ENRICHMENT_BUDGET_SEC``). Concurrent, so a
         straggler costs only its own descriptor."""
@@ -545,125 +638,76 @@ class ContentIngestion(BilibiliLinks):
             out.append(desc if desc and desc != "[link]" else "")
         return out
 
-    async def _fetch_oembed_youtube(self, url: str) -> str:
-        """YouTube exposes a public oEmbed endpoint with no API key needed."""
-        try:
-            async with httpx.AsyncClient(timeout=5, follow_redirects=True, max_redirects=5) as c:
-                r = await c.get(
-                    "https://www.youtube.com/oembed",
-                    params={"url": url, "format": "json"},
-                    headers={"User-Agent": "Mozilla/5.0"},
-                )
-                if r.status_code != 200:
-                    return ""
-                data = r.json()
-                title = (data.get("title") or "").strip()
-                author = (data.get("author_name") or "").strip()
-                if title:
-                    line = f'[YouTube] "{title}"'
-                    if author:
-                        line += f" — {author}"
-                    return line
-        except Exception as e:
-            logger.debug("[Agent] youtube oembed failed (%s): %s", url, e)
-        return ""
+    async def _fetch_bili_info(self, url: str) -> dict:
+        """Bilibili title/uploader/desc (and AI summary) for a share URL, via
+        b23.tv and the web view API; {} on any failure. `_describe_url` has checked the URL's length."""
+        cache_key = _url_cache_key(url)
+        if cache_key in self._bili_info:
+            return self._bili_info[cache_key]
+        real_url = url
+        if "b23.tv" in url:
+            # "contains b23.tv" is not "is a shortlink": never fetch internal hosts.
+            if _host_is_internal(url):
+                logger.warning("[Agent] refusing internal-address b23 url: %s", url)
+                self._bili_info[cache_key] = {}
+                return {}
+            # _safe_get re-checks every redirect hop.
+            r = await _safe_get(url, timeout=5, headers=bilibili.HEADERS)
+            if r is not None:
+                real_url = str(r.url)
+        m = re.search(r"BV[a-zA-Z0-9]{10}", real_url)
+        if not m:
+            self._bili_info[cache_key] = {}
+            return {}
+        bvid = m.group(0)
+        info, cid, up_mid = await bilibili.view(bvid)
+        if info and cid and up_mid:
+            summary = await self._fetch_bili_summary(bvid, cid, up_mid)
+            if summary:
+                info["summary"] = summary
+        self._bili_info[cache_key] = info
+        cap_cache(self._bili_info)
+        logger.info("[Agent] bili view %s: %s", bvid, (info.get("title") or "(empty)")[:60])
+        return info
 
-    async def _fetch_og_meta(self, url: str) -> str:
-        """`[site] "title" description` from the page's own head (web/fetch.head), or "" when it names neither."""
-        from .web import fetch
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
-            "Accept": "text/html,application/xhtml+xml",
-            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-        }
-        # _safe_get: redirects re-checked per hop (SSRF via 302 blocked)
-        r = await self._safe_get(url, timeout=5, headers=headers)
-        if r is None or r.status_code != 200:
+    async def _fetch_wbi_keys(self) -> tuple[str, str]:
+        """(img_key, sub_key) for WBI signing, cached 24h; ('', '') on failure."""
+        now = time.time()
+        if self._wbi_keys[0] and now - self._wbi_keys_ts < 86400:
+            return self._wbi_keys
+        keys = await bilibili.wbi_keys()
+        if keys[0]:
+            self._wbi_keys, self._wbi_keys_ts = keys, now
+        return keys
+
+    async def _fetch_bili_summary(self, bvid: str, cid: int, up_mid: int) -> str:
+        """Bilibili AI summary via view/conclusion/get, or ""."""
+        img_key, sub_key = await self._fetch_wbi_keys()
+        if not img_key or not sub_key:
             return ""
-        facts = fetch.head(fetch.decoded(r.content, r.headers.get("content-type", "")), str(r.url))[0]
-        title, desc = facts["title"][:80], " ".join(facts["description"].split())[:120]
-        if not title and not desc:
-            return ""
-        return f"[{facts['site']}]" + (f' "{title}"' if title else "") + (f" {desc}" if desc else "")
-
-    @staticmethod
-    def _url_cache_key(url: str) -> str:
-        """Fixed-size key: URLs may contain credentials or megabytes of text."""
-        return "url:" + hashlib.sha256(url.encode("utf-8", errors="replace")).hexdigest()
-
-    @staticmethod
-    def _image_cache_key(url: str) -> str:
-        """Caption-cache key, hashed: base64:// pseudo-URLs can be megabytes."""
-        prefix = "b64:" if url.startswith("base64://") else "url:"
-        return prefix + hashlib.sha256(
-            url.encode("utf-8", errors="replace"),
-        ).hexdigest()
+        return await bilibili.summary(bvid, cid, up_mid, img_key, sub_key)
 
     def _accept_vision_caption(self, url: str, text: str) -> str:
         """The reading of a picture, kept whole as the model wrote it; "" for one too short to say anything."""
         text = (text or "").strip()
         if len(text) >= 4:
-            self.image_caption_cache[self._image_cache_key(url)] = text
-            self._gc_image_cache()
+            self._image_captions[_image_cache_key(url)] = text
+            cap_cache(self._image_captions)
             logger.info("[Agent] vision (%s): %s", _url_for_log(url), text[:60])
             return text
         logger.info("[Agent] vision gave too little (%s): %r", _url_for_log(url), text)
         return ""
 
-    @staticmethod
-    def _gif_first_frame_png(gif_bytes: bytes) -> bytes:
-        """A GIF's first frame as PNG, or b"" so the caller falls back to OCR."""
-        class _BoundedBuffer(io.BytesIO):
-            def write(self, data) -> int:
-                if self.tell() + len(data) > VISION_MAX_IMAGE_BYTES:
-                    raise ValueError("converted image exceeds byte limit")
-                return super().write(data)
-
-        im = None
-        try:
-            from PIL import Image
-            Image.MAX_IMAGE_PIXELS = min(
-                Image.MAX_IMAGE_PIXELS or MAX_IMAGE_PIXELS,
-                MAX_IMAGE_PIXELS,
-            )
-            with warnings.catch_warnings():
-                warnings.simplefilter("error", Image.DecompressionBombWarning)
-                im = Image.open(io.BytesIO(gif_bytes))
-                width, height = im.size
-                if (
-                    width <= 0
-                    or height <= 0
-                    or width > MAX_IMAGE_DIMENSION
-                    or height > MAX_IMAGE_DIMENSION
-                    or width * height > MAX_IMAGE_PIXELS
-                ):
-                    return b""
-                im.seek(0)
-                out = _BoundedBuffer()
-                converted = im.convert("RGB")
-                try:
-                    converted.save(out, format="PNG")
-                finally:
-                    if converted is not im:
-                        converted.close()
-                return out.getvalue()
-        except Exception as e:
-            logger.debug("[Agent] GIF→PNG failed: %s: %s", type(e).__name__, e)
-            return b""
-
-        finally:
-            if im is not None:
-                im.close()
-
-    def _vision_configured(self) -> bool:
+    def vision_configured(self) -> bool:
         """Model, key and base URL all set, so no image is uploaded by default."""
-        return bool(self.vision_model and self.vision_api_key and self.vision_base_url)
+        return bool(self._vision_model and self._vision_api_key and self._vision_base_url)
 
-    async def _vision_data_url(self, img_bytes: bytes, mime: str) -> str:
+    @staticmethod
+    async def vision_data_url(img_bytes: bytes, mime: str) -> str:
         """Base64 data URL for the vision endpoint (raw URLs trip some providers);
         a GIF goes as its first frame, decoded off the loop, or "" if that fails."""
         if mime == "image/gif":
-            img_bytes = await asyncio.to_thread(self._gif_first_frame_png, img_bytes)
+            img_bytes = await asyncio.to_thread(_gif_first_frame_png, img_bytes)
             if not img_bytes:
                 return ""
             mime = "image/png"
@@ -675,7 +719,7 @@ class ContentIngestion(BilibiliLinks):
         `ModelClient.post` remembers as it does for a reply. The answer's body; None when the endpoint refused the
         picture itself, since what it said without it is no reading of it."""
         payload = {
-            "model": self.vision_model,
+            "model": self._vision_model,
             "messages": [{
                 "role": "user",
                 "content": [
@@ -686,13 +730,9 @@ class ContentIngestion(BilibiliLinks):
             "max_tokens": VISION_READ_TOKENS,
             "temperature": 0.3,
         }
-        self.models.thinking_off(payload, url)
-        body = await self.models.post(url, self.vision_api_key, payload, timeout=30, retries=VISION_RETRIES)
+        self._models.thinking_off(payload, url)
+        body = await self._models.post(url, self._vision_api_key, payload, timeout=30, retries=VISION_RETRIES)
         return body if isinstance(payload["messages"][0]["content"], list) else None
-
-    @staticmethod
-    def _vision_text(body: dict) -> str:
-        return (body.get("choices") or [{}])[0].get("message", {}).get("content", "") or ""
 
     async def _describe_image_vision(self, url: str) -> str | None:
         """A picture read out by the OpenAI-compatible vision endpoint. None means the call failed and may
@@ -700,11 +740,11 @@ class ContentIngestion(BilibiliLinks):
         import openai
 
         try:
-            endpoint = f"{self.vision_base_url}/chat/completions"
-            if ("images", endpoint, self.vision_model) in self.models.quirks:
+            endpoint = f"{self._vision_base_url}/chat/completions"
+            if ("images", endpoint, self._vision_model) in self._models.quirks:
                 # This model has said it takes no pictures.
                 return ""
-            img_bytes = await self._fetch_image_bytes(url)
+            img_bytes = fetch_image_bytes(url)
             if not img_bytes:
                 return None
             if len(img_bytes) < 200:
@@ -715,7 +755,7 @@ class ContentIngestion(BilibiliLinks):
             if mime in ("image/heic", "image/avif"):
                 logger.info("[Agent] vision: skip %s", mime)
                 return ""
-            data_url = await self._vision_data_url(img_bytes, mime)
+            data_url = await self.vision_data_url(img_bytes, mime)
             if not data_url:
                 logger.info("[Agent] vision: skip GIF (first-frame extract failed)")
                 return ""
@@ -726,22 +766,19 @@ class ContentIngestion(BilibiliLinks):
                 return None
             if body is None:
                 return None
-            return self._accept_vision_caption(url, self._vision_text(body))
+            return self._accept_vision_caption(url, _vision_text(body))
         except Exception as e:
             logger.debug("[Agent] vision failed: %s: %s",
                          type(e).__name__, e)
             return None
 
-    async def _describe_image(self, url: str) -> str:
+    async def describe_image(self, url: str) -> str:
         """A picture in words, from the vision model; "" without one or when it could not tell."""
         if not url:
             return ""
-        cache_key = self._image_cache_key(url)
-        if cache_key in self.image_caption_cache:
-            return self.image_caption_cache[cache_key]
-        if not self._vision_configured():
+        cache_key = _image_cache_key(url)
+        if cache_key in self._image_captions:
+            return self._image_captions[cache_key]
+        if not self.vision_configured():
             return ""
         return await self._describe_image_vision(url) or ""
-
-    def _gc_image_cache(self) -> None:
-        cap_cache(self.image_caption_cache)

@@ -175,7 +175,7 @@ async def test_forgetting_everything_asks_with_the_count_and_a_yes_takes_every_k
     assert said.startswith("(they did not say yes") and _record(tmp_path) == before
     said, _asked = await _forget(agent, tmp_path, True, "*")
     assert said.startswith("(everything kept about them is forgotten")
-    assert agent.__dict__["_page_scrub"][dm.chat_key(CHATS[0])[1]] == {"all": True}
+    assert agent._page_scrub[dm.chat_key(CHATS[0])[1]] == {"all": True}
     assert agent.person_store.facts() == [] and KEPT not in (tmp_path / "person.json").read_text(encoding="utf-8")
     # The chats stay until they are forgotten themselves.
     assert len(db.at(tmp_path).read("SELECT seq FROM chatlog")) == 9
