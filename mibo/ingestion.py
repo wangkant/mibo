@@ -672,7 +672,7 @@ class ContentIngestion(BilibiliLinks):
     async def _vision_post(self, url: str, data_url: str) -> dict | None:
         """Ask the vision model at `url` to read one picture; asked again (VISION_RETRIES) while it is busy or the
         connection fails. A 400 refusing a field is resent at once in the spelling the endpoint takes, which
-        `_post_chat` remembers as it does for a reply. The answer's body; None when the endpoint refused the
+        `ModelClient.post` remembers as it does for a reply. The answer's body; None when the endpoint refused the
         picture itself, since what it said without it is no reading of it."""
         payload = {
             "model": self.vision_model,
@@ -686,8 +686,8 @@ class ContentIngestion(BilibiliLinks):
             "max_tokens": VISION_READ_TOKENS,
             "temperature": 0.3,
         }
-        self._thinking_off(payload, url)
-        body = await self._post_chat(url, self.vision_api_key, payload, timeout=30, retries=VISION_RETRIES)
+        self.models.thinking_off(payload, url)
+        body = await self.models.post(url, self.vision_api_key, payload, timeout=30, retries=VISION_RETRIES)
         return body if isinstance(payload["messages"][0]["content"], list) else None
 
     @staticmethod
@@ -701,7 +701,7 @@ class ContentIngestion(BilibiliLinks):
 
         try:
             endpoint = f"{self.vision_base_url}/chat/completions"
-            if ("images", endpoint, self.vision_model) in self._api_quirks:
+            if ("images", endpoint, self.vision_model) in self.models.quirks:
                 # This model has said it takes no pictures.
                 return ""
             img_bytes = await self._fetch_image_bytes(url)

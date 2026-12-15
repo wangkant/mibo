@@ -486,9 +486,9 @@ class WebSearch:
         whole is not cut again where the turn is fitted."""
         from . import context
         from .web import pagetext
-        url = self._endpoint_for(self.llm_dm_model)[0]
-        plan = self._budget(url, self.llm_dm_model)
-        return int(min(pagetext.room(plan), plan.result) / context.ratio(self, url, self.llm_dm_model)) - pagetext.FRAME
+        url = self.models.endpoint_for(self.llm_dm_model)[0]
+        plan = self.models.budget(url, self.llm_dm_model)
+        return int(min(pagetext.room(plan), plan.result) / context.ratio(self.models, url, self.llm_dm_model)) - pagetext.FRAME
 
     async def _read_for_chat(self, url: str) -> tuple[str, str, str, list[str]] | None:
         """(title, readable text, final address, its links) of a public page (web/fetch.py): fetched plainly, and

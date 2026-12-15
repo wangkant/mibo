@@ -441,7 +441,7 @@ def _reset(home: Path) -> None:
 def apply_pending(home: Path) -> None:
     """The restore or reset the page asked for, before this start opens anything of the home."""
     pending = home.joinpath(*PENDING)
-    asked = sw._read_json(pending)
+    asked = sw.read_json(pending)
     if not asked:
         return
     pending.unlink()
@@ -495,7 +495,7 @@ class Desk:
 
     def data(self) -> dict:
         restored = self.home.joinpath(*RESTORED)
-        told = sw._read_json(restored)
+        told = sw.read_json(restored)
         restored.unlink(missing_ok=True)
         return {"targets": [{"id": name, "path": str(path)} for name in TARGETS
                             if (path := self.target(name)) is not None],

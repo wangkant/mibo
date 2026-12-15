@@ -42,7 +42,7 @@ def opened(model, monkeypatch):
 
 @pytest.fixture
 def no_backoff(monkeypatch) -> None:
-    """No wait before asking again where the service named none (llm._retry_wait), for a test that does not
+    """No wait before asking again where the service named none (ModelClient._retry_wait), for a test that does not
     measure it; a wait the service names is kept."""
     monkeypatch.setattr(llm, "_RETRY_FIRST_S", 0.0)
 
@@ -57,7 +57,7 @@ def clock(monkeypatch) -> list[float]:
 
 def stay(app, model: str = "scripted") -> float:
     """The seconds `model` is still kept out for; 0 or less when it is not."""
-    return app.workspace.character.agent._unreachable_until.get(model, 0.0) - llm._now()
+    return app.workspace.character.agent.models.unreachable_until.get(model, 0.0) - llm._now()
 
 
 def replies(done) -> list[str]:
@@ -260,7 +260,7 @@ def test_a_400_whose_plain_text_echoes_account_words_is_still_the_requests_fault
     app = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
     run_turn(app, "hi", say("Hi."))
     refused = fail(400, "invalid request: my bank balance is low")
-    # Refused read as it comes and whole (llm._post_chat): then the backup's.
+    # Refused read as it comes and whole (ModelClient.post): then the backup's.
     done = run_turn(app, "my bank balance is low", refused, refused, say("From the backup."))
     assert replies(done) == ["scripted", "scripted", "backup"]
 
@@ -313,7 +313,7 @@ def test_a_request_with_a_window_picture_is_not_handed_to_a_backup_served_elsewh
     async def ask(home: bool) -> None:
         llm.home_only.set(home)
         with pytest.raises(TimeoutError):
-            await agent._recovered(call, "scripted")
+            await agent.models.recovered(call, "scripted")
     asyncio.run(ask(True))
     assert asked == ["scripted"]
     asyncio.run(ask(False))

@@ -45,7 +45,7 @@ class Turn:
         self.run = run
         # The reply's reasoning where the model returned it (abilities.note_reasoning).
         self.thinking: dict | None = None
-        # The reasoning of the reply's call under way as it is written (llm._post_chat), "" once the call is over,
+        # The reasoning of the reply's call under way as it is written (ModelClient.post), "" once the call is over,
         # and when that call was sent and the model moved on from reasoning (monotonic; 0 while it has not).
         self._coming = ""
         self._sent = self._moved = 0.0
@@ -98,7 +98,7 @@ def turn_choices() -> frozenset[str]:
 
 
 def spend(model: str, usage) -> None:
-    """A scheduled run's model use, kept on its run for the page's run record (llm._count_usage, dm.py)."""
+    """A scheduled run's model use, kept on its run for the page's run record (llm.UsageTally, dm.py)."""
     turn = current_turn.get()
     if turn is None or turn.run is None or not isinstance(usage, dict):
         return
@@ -133,7 +133,7 @@ class Turns:
             # waiting on the person, ahead of the answer's own time.
             return answer + (within_s(lookups.sets) + lookups.away() if lookups is not None else 0.0)
 
-        # The work's task copies the context here, so its model calls see what is left (llm._retry_wait).
+        # The work's task copies the context here, so its model calls see what is left (ModelClient._retry_wait).
         token = _time_left.set(lambda: began + budget() - loop.time())
         try:
             work = asyncio.ensure_future(model_work)

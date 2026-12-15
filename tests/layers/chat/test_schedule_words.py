@@ -32,7 +32,7 @@ def board(tmp_path, settings: dict) -> Board:
     (place / "chat-doing.json").write_text(json.dumps({"conversation": "c1", "turn": "t1"}), encoding="utf-8")
     main = SimpleNamespace(conversation="main", history=[])
     main.append = main.history.extend
-    made = Board(SimpleNamespace(home=tmp_path, _runtime=lambda: tmp_path, config=lambda: settings, _closed=True,
+    made = Board(SimpleNamespace(home=tmp_path, _runtime=lambda: tmp_path, config=lambda: settings, closed=True,
                                  _chat_lock=asyncio.Lock(), _main=main, _save_chat=lambda chat: None, said=[],
                                  question_said=lambda conversation, entry: None,
                                  answer_said=lambda ident, state, line="", pending=False: None))

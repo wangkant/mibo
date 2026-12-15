@@ -19,7 +19,7 @@ from .decision import ReplyDecision
 from .dm import _THEM, DirectMessages
 from .followup import FollowUp
 from .ingestion import ContentIngestion
-from .llm import ModelCalls
+from .llm import ModelCalls, ModelClient, UsageTally
 from .loop import ToolLoop
 from .memory import Memory
 from .messages import MessageParsing
@@ -36,6 +36,7 @@ from .settings import AgentSettings
 from .skills import tool as skill_tool
 from .textproc import ReplyStyle
 from .turns import Turns
+from .usage import USAGE_FILE
 from .views import DataViews
 from .web import inbox
 
@@ -124,26 +125,14 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
                            "nothing; the app's model settings set it")
 
     def _apply_settings(self, s: AgentSettings) -> None:
-        """Copy the configuration onto the agent, one field per attribute, so
-        callers can read and reassign `self.model` and the rest directly."""
-        self.api_key = s.api_key
-        self.base_url = s.base_url
-        self.model = s.model
+        """Copy the configuration onto the agent, one field per attribute, and build
+        its model client from the model service's part of it."""
         # The validator, data files, ledgers and lexicons read `agent_lang`, en or
         # zh; what the agent says itself reads `chat_lang`, the configured language.
         self.agent_lang = langs.content(s.agent_lang)
         self.chat_lang = s.agent_lang
-        self.llm_fallback_model = s.llm_fallback_model
-        self.llm_fallback_base_url = s.llm_fallback_base_url
-        self.llm_fallback_api_key = s.llm_fallback_api_key
-        self.llm_fallback_thinking = s.llm_fallback_thinking
         self.llm_judge_model = s.llm_judge_model
         self.llm_dm_model = s.llm_dm_model
-        self.api_max_retries = s.api_max_retries
-        self.llm_timeout_s = s.llm_timeout_s
-        self.context_window = s.context_window
-        self.llm_fallback_duration_s = s.llm_fallback_duration_s
-        self.llm_rate_limit_cooldown_s = s.llm_rate_limit_cooldown_s
 
         self.persona_name = s.persona_name
         self.admin_name = s.admin_name
@@ -169,6 +158,14 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
         self.reply_style = ReplyStyle.from_card(card)
 
         self.memory_file = resolve_runtime_state_file(s.memory_file)
+        self.usage_tally = UsageTally(self.memory_file.with_name(USAGE_FILE))
+        self.models = ModelClient(
+            s.base_url, s.api_key, s.model, fallback_model=s.llm_fallback_model,
+            fallback_base_url=s.llm_fallback_base_url, fallback_api_key=s.llm_fallback_api_key,
+            fallback_thinking=s.llm_fallback_thinking, timeout_s=s.llm_timeout_s, max_retries=s.api_max_retries,
+            rate_limit_cooldown_s=s.llm_rate_limit_cooldown_s, fallback_duration_s=s.llm_fallback_duration_s,
+            context_window=s.context_window, runtime=self.memory_file.parent,
+            count=self.usage_tally)
 
         self.vision_model = s.vision_model
         self.vision_api_key = s.vision_api_key
@@ -177,10 +174,32 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
         self.embedding_base_url = s.embedding_base_url
         self.embedding_api_key = s.embedding_api_key
 
+    @property
+    def model(self) -> str:
+        return self.models.model
+
+    @property
+    def base_url(self) -> str:
+        return self.models.base_url
+
+    @property
+    def api_key(self) -> str:
+        return self.models.api_key
+
+    @property
+    def llm_timeout_s(self) -> float:
+        return self.models.timeout_s
+
+    def shows_pictures(self) -> bool:
+        """Whether a turn's pictures go to the reply model itself: not while a
+        vision model captions them (VISION_*), nor to one that refused them."""
+        if self._vision_configured():
+            return False
+        url, _ = self.models.endpoint_for(self.llm_dm_model)
+        return ("images", url, self.llm_dm_model) not in self.models.quirks
+
     def _init_runtime_state(self) -> None:
         """The empty per-process state: locks, the chats' recent turns, caches."""
-        # Error-driven fallback, per model name: armed only by throttling and outages, never by one refused request.
-        self._unreachable_until: dict[str, float] = {}
         # Strong refs: asyncio only weak-refs running tasks.
         self._bg_tasks: set[asyncio.Task] = set()
 
@@ -387,9 +406,7 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
         self._maybe_flush_recent(force=True)
         if self.memory_state._dirty:
             self._save_memory_state(force=True)
-        book = self.__dict__.get("_usage_book")
-        if book is not None:
-            book.flush(time.time())
+        self.usage_tally.flush()
 
     async def aclose(self) -> None:
         """Stop owned work, then persist final state."""

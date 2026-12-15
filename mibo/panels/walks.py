@@ -35,7 +35,7 @@ def mount(app, workspace, body) -> None:
             raise ValueError("walks_invalid")
         changes = {**({"ROAM_ENABLED": "true" if on else "false"} if on is not None else {}),
                    **({"ROAM_WALKS_A_DAY": str(walks)} if walks is not None else {})}
-        with workspace._lock:
+        with workspace.setup_lock:
             settingsfile.write(workspace.home, changes)
         if roam:
             # The walk loop reads its settings as it goes: the change holds from its next look.

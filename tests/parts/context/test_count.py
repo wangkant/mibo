@@ -16,13 +16,13 @@ def _request(*said: str) -> dict:
 
 
 def test_before_any_reply_the_estimate_is_counted_high():
-    caller = SimpleNamespace()
+    caller = SimpleNamespace(runtime=None)
     asked = _request("今天有点累，想聊聊天。")
     assert context.count(caller, URL, MODEL, asked) == round(context.RATIO_FIRST * context.estimate(asked))
 
 
 def test_the_reported_count_is_the_truth_and_only_what_changed_since_is_estimated():
-    caller = SimpleNamespace()
+    caller = SimpleNamespace(runtime=None)
     first = _request("hello")
     context.measured(caller, URL, MODEL, first, {"prompt_tokens": 1000})
     assert context.count(caller, URL, MODEL, first) == 1000
@@ -35,7 +35,7 @@ def test_the_reported_count_is_the_truth_and_only_what_changed_since_is_estimate
 
 
 def test_the_ratio_follows_the_endpoint_within_its_bounds():
-    caller = SimpleNamespace()
+    caller = SimpleNamespace(runtime=None)
     asked = _request("hello there, how was your day? " * 40)
     guess = context.estimate(asked)
     context.measured(caller, URL, MODEL, asked, {"prompt_tokens": round(guess * 1.1)})
@@ -52,7 +52,7 @@ def test_the_ratio_follows_the_endpoint_within_its_bounds():
 
 
 def test_a_request_with_a_picture_moves_the_anchor_and_not_the_ratio():
-    caller = SimpleNamespace()
+    caller = SimpleNamespace(runtime=None)
     pictured = {"messages": [{"role": "user", "content": [{"type": "text", "text": "what is this?"},
                                                           {"type": "image_url", "image_url": {"url": "data:,"}}]}]}
     context.measured(caller, URL, MODEL, pictured, {"prompt_tokens": 90})
@@ -65,12 +65,12 @@ def test_the_ratio_and_an_overflows_window_are_kept_with_the_models_record(tmp_p
     runtime.mkdir()
     (runtime / abilities.FILE).write_text(json.dumps({"models": {abilities.key_of(URL, MODEL): {
         "url": URL, "model": MODEL, "context": 65536}}}), encoding="utf-8")
-    caller = SimpleNamespace(memory_file=runtime / "memory.json")
+    caller = SimpleNamespace(runtime=runtime)
     asked = _request("hello there " * 100)
     context.measured(caller, URL, MODEL, asked, {"prompt_tokens": round(context.estimate(asked) * 1.3)})
     context.overflowed(caller, URL, MODEL, "This model's maximum context length is 16384 tokens.")
     # Another process, or this one after a restart, reads both from the record.
-    again = SimpleNamespace(memory_file=runtime / "memory.json")
+    again = SimpleNamespace(runtime=runtime)
     assert abs(context.ratio(again, URL, MODEL) - 1.3) < 0.01
     assert context.known_window(again, URL, MODEL) == (16384, "error")
     assert context.known_window(again, URL, MODEL, setting=40000) == (40000, "setting")

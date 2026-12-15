@@ -343,7 +343,7 @@ def kept(desktop: Path) -> Given:
 def chat_record(workspace, conversation: str) -> tuple[set[str], list[str]]:
     """What the chat `conversation` itself holds: the hashes of the finds it shows, and the person's own messages as
     they typed them."""
-    room = next((chat for chat in workspace._all_chats() if chat.conversation == conversation), None)
+    room = workspace.room_of(conversation)
     history = room.history if room is not None else []
     return (set(digests(m["card"]["url"] for m in history if (m.get("card") or {}).get("url"))),
             [str(m.get("text") or "") for m in history if m.get("role") == "user"])
@@ -358,13 +358,13 @@ def shown(workspace, chat: str, address: str = "", host: str = "") -> bool:
     from . import guards
     from .cardwait import doing
     from .crossing import steered, turn_read
-    room = workspace._chat(chat)
+    room = workspace.room(chat)
     texts = [str(text or "") for m in room.history
              for text in (m.get("text"), (m.get("card") or {}).get("url"), *(s.get("url") for s in m.get("sources") or []))]
     if not (form(address) in {form(a) for text in texts for a in found(text)} if address
             else any(host in text for text in texts)):
         return False
-    store = kept(workspace._desktop)
+    store = kept(workspace.desktop)
     read = turn_read(workspace) if doing(workspace).get("conversation") == room.conversation else {}
     if not (store.steered(room.conversation) or steered(read) or (guards.now() == guards.LEAN and any(read.values()))):
         return True

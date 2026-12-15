@@ -153,8 +153,8 @@ async def test_a_settings_change_and_a_task_with_no_answer_are_of_unknown_outcom
 @pytest.mark.skipif(sys.platform != "win32", reason="a task in another program runs on Windows alone (desk/win32.py)")
 async def test_a_task_in_a_program_with_no_answer_is_of_unknown_outcome(monkeypatch):
     Page(monkeypatch, {("/api/programs/op", "begin"): [httpx.ReadTimeout]})
-    agent = SimpleNamespace(llm_dm_model="scripted", _endpoint_for=lambda model: ("http://127.0.0.1:9/v1", ""),
-                            _shows_pictures=lambda: False)
+    agent = SimpleNamespace(llm_dm_model="scripted", shows_pictures=lambda: False, models=SimpleNamespace(
+        endpoint_for=lambda model: ("http://127.0.0.1:9/v1", ""), runtime=None))
     said = await desk_tool.use(agent, {"task": "type hello", "program": "Notepad"}, _lookups())
     assert said.startswith(f"Task in Notepad: {ACTED}")
 
@@ -170,7 +170,7 @@ async def test_act_keeps_the_lines_of_the_steps_done_before_the_steps_that_got_n
         {"status": "ok", "lines": ["click [3] Mine: the list shows 3 replies"], "url": "https://board.test/mine"},
         {"status": "ok", "lines": [], "texts": [{"text": "3 replies", "goes_on": False}]},
         httpx.ReadTimeout]})
-    agent = SimpleNamespace(_call_llm=reader, llm_dm_model="scripted", _page_room=lambda: 3000)
+    agent = SimpleNamespace(models=SimpleNamespace(ask=reader), llm_dm_model="scripted", _page_room=lambda: 3000)
     said = await surface.act(agent, {"steps": [{"do": "click", "ref": 3, "what": "open mine"},
                                                {"do": "read", "what": "count", "question": "how many replies?"},
                                                {"do": "click", "ref": 7, "what": "send"}]}, _lookups())

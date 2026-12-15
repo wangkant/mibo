@@ -127,14 +127,13 @@ def test_a_two_turn_chat_with_tools_goes_through_in_each_familys_spelling(opened
 def test_a_forced_call_is_asked_as_the_family_takes_it(model, monkeypatch, tmp_path, family, model_name, refused):
     model.dialect = family
     monkeypatch.setattr(dialects, "HOSTS", {"127.0.0.1": family})
-    caller = drafting._Client({"LLM_BASE_URL": model.url, "LLM_API_KEY": "k", "LLM_MODEL": model_name},
-                              tmp_path / "usage.json")
+    caller = drafting.client(model.url, "k", model_name, drafting.PageTally(tmp_path / "usage.json"), tmp_path)
     model.script(call("get_time"))
 
     async def run():
         with purpose("other"):
-            return await caller._tool_round("You help.", [{"role": "user", "content": "Call get_time."}],
-                                            model_name, [abilities._TOOL], timeout=30, choice=refused)
+            return await caller.tool_round("You help.", [{"role": "user", "content": "Call get_time."}],
+                                           model_name, [abilities._TOOL], timeout=30, choice=refused)
     message = asyncio.run(run())
     assert message["tool_calls"][0]["function"]["name"] == "get_time"
     (sent,) = model.asked()

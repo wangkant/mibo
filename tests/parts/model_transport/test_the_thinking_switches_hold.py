@@ -57,7 +57,7 @@ def _row(url: str, model: str) -> list[str]:
             payload = json.loads(json.dumps(stale))
             budget = abilities.thinking_on(payload, url, level, param)
             out.append(f"{budget} {_sent(payload)}")
-    out.extend(" ".join(abilities._params_for(SimpleNamespace(_thinking_verdict=lambda u, m, v=verdict: v), url, model))
+    out.extend(" ".join(abilities._params_for(SimpleNamespace(thinking_verdict=lambda u, m, v=verdict: v), url, model))
                for verdict in (None, True, False))
     row = dialects.host(url)
     out.append(str(row is None or row.off is None))

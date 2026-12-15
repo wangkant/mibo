@@ -234,7 +234,7 @@ def mount(app, workspace, body) -> None:
             return
         lang = ui_lang(workspace.home)
         verdict = asyncio.run(pagejudge.judge(page, {**found, "flow": signin.in_flow(url)}, waiting.ask, lang))
-        item = workspace._library().get(ident)
+        item = workspace.library().get(ident)
         if verdict.asks in ("account", "check") and item is not None and feed.walled(runtime, item):
             key = "walledCheck" if verdict.asks == "check" else "walledAccount"
             asyncio.run(workspace.remark(col(key, lang, host=urlsplit(url).hostname)))

@@ -1,4 +1,4 @@
-"""Calling the models: clients, endpoints, retries, fallback and probes."""
+"""Calling the models: clients, endpoints, retries and fallback."""
 from __future__ import annotations
 
 import asyncio
@@ -25,19 +25,20 @@ from .endpoints import (
     model_problem,
     without_pictures,
 )
-from .usage import USAGE_FILE, UsageBook
+from .modelfacts import Facts
+from .usage import UsageBook
 
 logger = logging.getLogger("agent")
 
-# max_tokens for `_call_llm` that means the answer's room in the model's budget (context.budget), thinking included.
+# max_tokens for `ModelClient.ask` that means the answer's room in the model's budget (context.budget), thinking included.
 FROM_BUDGET = 0
 
 # What the calls in this task are for, as counted in the usage tally
-# (usage.PURPOSES); a context, so no fake `_call_llm` needs a new argument.
+# (usage.PURPOSES); a context, so no caller of `ModelClient.ask` needs a new argument.
 # Set while a request carries a picture of a window on their screen: the question that allowed it named the model
 # service it goes to (desk/panel.Desk.service), so the request is never moved to a fallback served elsewhere.
 home_only: contextvars.ContextVar[bool] = contextvars.ContextVar("model_call_home_only", default=False)
-_call_purpose: contextvars.ContextVar[str] = contextvars.ContextVar(
+call_purpose: contextvars.ContextVar[str] = contextvars.ContextVar(
     "model_call_purpose", default="other")
 # Where a call notes the model that answered it, the fallback when it took over: a round's guardrails are that
 # model's (loop.py, guards.resolve). A dict, so a call run in a task of its own (asyncio.wait_for) still reaches it.
@@ -47,11 +48,11 @@ ANSWERED: contextvars.ContextVar[dict | None] = contextvars.ContextVar("model_an
 @contextmanager
 def purpose(label: str) -> Iterator[None]:
     """The model calls made inside are counted under `label`."""
-    token = _call_purpose.set(label)
+    token = call_purpose.set(label)
     try:
         yield
     finally:
-        _call_purpose.reset(token)
+        call_purpose.reset(token)
 
 
 # A failed call is asked again on the same model on the OpenAI Python SDK's schedule (src/openai/_constants.py and
@@ -91,7 +92,7 @@ def thinking_off(payload: dict, url: str, takes_thinking, lowest: str = "") -> d
     """Ask the model behind `url` to skip hidden reasoning, in the spellings
     that endpoint accepts. `takes_thinking` is what is known of it and
     DeepSeek's `thinking` switch; None sends the switch to find out, so only
-    a caller that survives its refusal (`_post_chat`) passes None. `lowest` is
+    a caller that survives its refusal (`ModelClient.post`) passes None. `lowest` is
     the effort that lowers a model with no switch (modelcatalog.lowest_effort). A model with no off switch is sent
     none (dialects.always_thinks); a host with a row (dialects.py) gets its own switch."""
     model = str(payload.get("model") or "")
@@ -215,15 +216,117 @@ class ProviderError(Exception):
                          else f"provider error: {message}")
 
 
-class ModelCalls:
-    # The context window the person set (CONTEXT_WINDOW); 0 when they did not.
-    context_window = 0
+def classify_error(e: BaseException) -> str:
+    """Pick a recovery strategy for one failed call.
+
+    Returns:
+      rate_limit    — throttle/overload: cooldown, and the fallback model now
+      transient     — network/timeout/5xx (the SDK has retried it): the fallback model now
+      fatal_auth    — auth/billing: neither retry nor model swap helps; re-raise
+      fatal_request — 4xx request-level: no retry, but a fallback model may work
+    Unknown errors are treated as transient.
+    """
+    # The status the SDK's error or ProviderError carries; a connection error has none.
+    status = getattr(e, "status_code", None)
+    msg = _error_text(e)
+    # Before the 429 check: OpenAI, Kimi and Zhipu answer an exhausted
+    # quota with a 429; a wrong Gemini key is a 400.
+    if status == 402 or model_problem(status, msg) in ("no_balance", "key") or any(k in msg for k in (
+            "payment required", "insufficient_quota", "insufficient balance",
+            "exceeded your current quota")):
+        return "fatal_auth"
+    if status in (429, 529) or any(k in msg for k in (
+            "rate limit", "rate_limit", "too many requests", "overloaded")):
+        return "rate_limit"
+    if status in (401, 403) or any(k in msg for k in (
+            "invalid api key", "authentication", "insufficient",
+            "balance", "quota", "billing")):
+        return "fatal_auth"
+    if status in (400, 404, 422) or any(k in msg for k in (
+            "model not found", "bad request", "invalid request", "unprocessable")):
+        return "fatal_request"
+    return "transient"
+
+
+class UsageTally:
+    """The service's per-model tally the page shows (usage.py), opened at the first answer and written soon after
+    each; a tally that cannot be kept never costs the call."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.book: UsageBook | None = None
+        self._flush: asyncio.TimerHandle | None = None
+
+    def __call__(self, model: str, body: dict) -> None:
+        if self.book is None:
+            self.book = UsageBook(self.path)
+        book = self.book
+        now = time.time()
+        book.add(model, body.get("usage"), now, call_purpose.get())
+        # A scheduled run's own tally, for its record.
+        turns.spend(model, body.get("usage"))
+        wait = book.due(now)
+        try:
+            if not wait:
+                book.flush_soon(now)
+            elif not self._flush:
+                def later() -> None:
+                    self._flush = None
+                    try:
+                        book.flush_soon(time.time())
+                    except (OSError, RuntimeError) as e:
+                        logger.debug("[Agent] model use tally not written: %s", e)
+                self._flush = asyncio.get_running_loop().call_later(wait, later)
+        except (OSError, RuntimeError) as e:
+            logger.debug("[Agent] model use tally not written: %s", e)
+
+    def flush(self) -> None:
+        if self.book is not None:
+            self.book.flush(time.time())
+
+
+class ModelClient:
+    """Asks the models of one configured service: the primary model's endpoint and a fallback's, the same model asked
+    again on the SDK's schedule, then the fallback; what each endpoint refuses learned and kept; each answered request
+    handed to `count` (model, body) for its tally; records read from and kept in the `runtime` folder (abilities.py,
+    context.py, spend.py), None for none."""
+
+    def __init__(self, base_url: str, api_key: str, model: str, *, fallback_model: str, fallback_base_url: str,
+                 fallback_api_key: str, fallback_thinking: bool, timeout_s: float, max_retries: int,
+                 rate_limit_cooldown_s: float, fallback_duration_s: float, context_window: int,
+                 runtime: Path | None, count) -> None:
+        self.base_url, self.api_key, self.model = base_url, api_key, model
+        self.fallback_model = fallback_model
+        self.fallback_base_url = fallback_base_url
+        self.fallback_api_key = fallback_api_key
+        self.fallback_thinking = fallback_thinking
+        self.timeout_s = timeout_s
+        self.max_retries = max_retries
+        self.rate_limit_cooldown_s = rate_limit_cooldown_s
+        self.fallback_duration_s = fallback_duration_s
+        # The context window the person set (CONTEXT_WINDOW); 0 when they did not.
+        self.context_window = context_window
+        self.runtime = runtime
+        self.count = count
+        # What each endpoint has shown it refuses or takes, learned per process: ("thinking", url, model) -> bool,
+        # and (field, url, model) -> True for a `max_tokens` or `temperature` it refused.
+        self.quirks: dict = {}
+        # Error-driven fallback, per model name: armed only by throttling and outages, never by one refused request.
+        self.unreachable_until: dict[str, float] = {}
+        # The last stay out per model since it last answered (`_PARK_MULTIPLIER`).
+        self._stays: dict[str, float] = {}
+        # The (host, "billing" or "auth") problems already said once (`report_fatal`).
+        self._fatal_reported: set = set()
+        # The primary model failed to answer, until it answers again: what the page's status shows.
+        self.unreachable = False
+        # When an answer last came empty at every budget: what the background memory's health line reads.
+        self.starved_at = 0.0
 
     def _retry_wait(self, e: BaseException, failed: int) -> float | None:
         """The seconds to wait before asking the same model again after `e`, its `failed`-th failure in a row, on
         the SDK's schedule (`_RETRY_FIRST_S`); None when it is not asked again: its retries are spent, the
         answer asks for a longer wait than the SDK keeps, or the turn could no longer wait out a whole answer."""
-        if failed > self.api_max_retries:
+        if failed > self.max_retries:
             return None
         stated = _retry_after(e)
         if stated is not None and stated > _RETRY_AFTER_MAX_S:
@@ -233,53 +336,38 @@ class ModelCalls:
         left = turns.time_left()
         # [own choice] Another try is worth its wait only with a whole answer's time (LLM_TIMEOUT_S) left in the
         # turn after it; else the fallback, or the failure line, comes now rather than when the turn runs out.
-        if left is not None and left - wait < self.llm_timeout_s:
+        if left is not None and left - wait < self.timeout_s:
             return None
         return wait
 
-    def _endpoint_for(self, model: str) -> tuple[str, str]:
-        """(chat-completions URL, API key) for one model name; the fallback may
-        have its own endpoint. Read per call, since callers reassign them."""
+    def endpoint_for(self, model: str) -> tuple[str, str]:
+        """(chat-completions URL, API key) for one model name; the fallback may have its own endpoint."""
         base, key = endpoint_for(
-            model, primary_model=self.model, fallback_model=self.llm_fallback_model,
+            model, primary_model=self.model, fallback_model=self.fallback_model,
             base_url=self.base_url, api_key=self.api_key,
-            fallback_base_url=self.llm_fallback_base_url,
-            fallback_api_key=self.llm_fallback_api_key)
+            fallback_base_url=self.fallback_base_url,
+            fallback_api_key=self.fallback_api_key)
         return chat_completions_url(base), key
 
-    @property
-    def _api_quirks(self) -> dict:
-        """What each endpoint has shown it refuses or takes, learned per
-        process: ("thinking", url, model) -> bool, and (field, url, model) ->
-        True for a `max_tokens` or `temperature` it refused."""
-        return self.__dict__.setdefault("_api_quirks_map", {})
-
-    def _thinking_verdict(self, url: str, model: str):
+    def thinking_verdict(self, url: str, model: str):
         """Whether `model` at `url` takes DeepSeek's `thinking` switch: True,
         False, or None when unknown (others 400 it rather than ignore it). What
         the endpoint answered wins; then the catalogue: a switch for a model with
         one, none for a model that does not reason or is lowered by effort."""
-        verdict = self._api_quirks.get(("thinking", url, model))
-        if verdict is not None:
-            return verdict
-        line = modelcatalog.entry(url, model)
-        if line is not None:
-            return modelcatalog.toggles(line)
-        if (self.llm_fallback_thinking
-                and _host(url) == _host(self.llm_fallback_base_url or self.base_url)):
-            return True
-        return None
+        # The person's LLM_FALLBACK_THINKING is the default, for the fallback's host alone.
+        default = True if (self.fallback_thinking
+                           and _host(url) == _host(self.fallback_base_url or self.base_url)) else None
+        return Facts(url, model, seen=self.quirks).thinking_switch(default)
 
-    def _thinking_off(self, payload: dict, url: str) -> dict:
+    def thinking_off(self, payload: dict, url: str) -> dict:
         """`thinking_off` with what this endpoint has shown so far; an unknown
-        one is sent `thinking`, and `_post_chat` remembers its answer."""
+        one is sent `thinking`, and `post` remembers its answer."""
         model = str(payload.get("model") or "")
-        return thinking_off(payload, url, self._thinking_verdict(url, model),
-                            modelcatalog.lowest_effort(modelcatalog.entry(url, model)))
+        return thinking_off(payload, url, self.thinking_verdict(url, model), Facts(url, model).lowest_effort())
 
     def _apply_quirks(self, url: str, payload: dict) -> None:
         """Spell `payload` the way `url` has shown it accepts."""
-        quirks = self._api_quirks
+        quirks = self.quirks
         # What the abilities check and the other process learned (abilities.py).
         abilities.seed(self, quirks)
         model = str(payload.get("model") or "")
@@ -304,36 +392,28 @@ class ModelCalls:
         if ("reasoning_effort", url, model) in quirks:
             payload.pop("reasoning_effort", None)
 
-    def _reply_effort(self, url: str, model: str):
+    def reply_effort(self, url: str, model: str):
         """(level, parameter) when this reply call should think at the level chosen
         in the composer (abilities.py); None leaves thinking as the call asks."""
-        if _call_purpose.get() != "reply":
+        if call_purpose.get() != "reply":
             return None
-        return abilities.reply_effort(abilities.runtime_of(self), url, model)
+        return abilities.reply_effort(self.runtime, url, model)
 
     def _setting(self, model: str) -> int:
         """The person's CONTEXT_WINDOW as `model`'s window: every model's but a fallback served apart
         (endpoints.endpoint_for)."""
-        return 0 if model == self.llm_fallback_model and model != self.model else self.context_window
+        return 0 if model == self.fallback_model and model != self.model else self.context_window
 
-    def _budget(self, url: str, model: str, effort=None, fixed: int = 0) -> context.Budget:
+    def budget(self, url: str, model: str, effort=None, fixed: int = 0) -> context.Budget:
         """The request budget of `model` at `url` (context.py), replies thinking at `effort`'s level, with `fixed`
         tokens of system prompt and tool definitions."""
         window, _ = context.known_window(self, url, model, self._setting(model))
         return context.budget(window, effort[0] if effort else "", fixed, context.known_output(self, url, model))
 
-    def _shows_pictures(self) -> bool:
-        """Whether a turn's pictures go to the reply model itself: not while a
-        vision model captions them (VISION_*), nor to one that refused them."""
-        if self._vision_configured():
-            return False
-        url, _ = self._endpoint_for(self.llm_dm_model)
-        return ("images", url, self.llm_dm_model) not in self._api_quirks
-
-    def _remember_refusal(self, url: str, model: str, field: str) -> None:
+    def remember_refusal(self, url: str, model: str, field: str) -> None:
         # A refused `thinking` is learned as False (no switch); every other field as True (refused).
-        self._api_quirks[(field, url, model)] = field != "thinking"
-        abilities.note_quirk(self, url, model, field, self._api_quirks[(field, url, model)])
+        self.quirks[(field, url, model)] = field != "thinking"
+        abilities.note_quirk(self, url, model, field, self.quirks[(field, url, model)])
         instead = {"max_tokens": "sending max_completion_tokens instead",
                    "reasoning": "asking for the lowest effort instead",
                    "images": "sending the words alone",
@@ -344,21 +424,22 @@ class ModelCalls:
         logger.info("[Agent] %s does not take `%s` for model %s; %s from now on",
                     _host(url) or url, field, model, instead)
 
-    def _reply_turn(self) -> turns.Turn | None:
+    @staticmethod
+    def _reply_turn() -> turns.Turn | None:
         """The turn whose reply the model call made now is, or None: a message of the person's (not a scheduled
         task's run), in the reply's own call and not a helper's."""
         turn = turns.current_turn.get()
-        if turn is None or turn.run is not None or _call_purpose.get() != "reply" or not turns.reasoning_shown.get():
+        if turn is None or turn.run is not None or call_purpose.get() != "reply" or not turns.reasoning_shown.get():
             return None
         return turn
 
     def _reasons(self, url: str, model: str, payload: dict, off_honoured: bool | None) -> bool:
         """Whether the request goes to a model known to reason and asks it with thinking on."""
-        return ((abilities.can(abilities.runtime_of(self), url, model, "thinking") == "yes"
+        return ((abilities.can(self.runtime, url, model, "thinking") == "yes"
                  or dialects.always_thinks(model, url)) and dialects.thinks(payload, off_honoured))
 
-    async def _post_chat(self, url: str, key: str, payload: dict, *,
-                         timeout: float, retries: int = 0, shown: bool = False) -> dict:
+    async def post(self, url: str, key: str, payload: dict, *,
+                   timeout: float, retries: int = 0, shown: bool = False) -> dict:
         """One chat completion through the SDK: the answer's body as a dict, or the SDK's APIStatusError. A 400
         refusing a field (`thinking`, `max_tokens`, `temperature`, or `reasoning` off) is resent without it, and
         the endpoint's answer remembered; `retries` is the SDK's own (transport.client). The model's family shapes
@@ -371,10 +452,10 @@ class ModelCalls:
         self._apply_quirks(url, payload)
         model = str(payload.get("model") or "")
         # Whether the check saw this address honour the off switch (abilities._measure_json); None before a check.
-        off_honoured = ((abilities.measured(abilities.runtime_of(self), url, model) or {}).get(
+        off_honoured = ((abilities.measured(self.runtime, url, model) or {}).get(
             "thinking_detail") or {}).get("off")
         asking = ("thinking" in payload
-                  and self._thinking_verdict(url, model) is None)
+                  and self.thinking_verdict(url, model) is None)
         refused: list[str] = []
         # OpenRouter answers 404 ("no endpoints found that support image input") for pictures to a model without eyes.
         pictured = any(isinstance(m.get("content"), list) for m in payload.get("messages") or [])
@@ -383,7 +464,7 @@ class ModelCalls:
         # then timed between pieces, and a long answer (a file written in one call) is not cut at the read timeout
         # and asked for again. Only the person's own reply is heard by its turn.
         turn = self._reply_turn() if shown else None
-        streaming = shown and _call_purpose.get() == "reply" and ("stream", url, model) not in self._api_quirks
+        streaming = shown and call_purpose.get() == "reply" and ("stream", url, model) not in self.quirks
         # A reply whose reasoning is shown has any unnamed refusal read as the stream's; every other stream is taken
         # to be refused where the service says so, and is otherwise tried whole once (`unnamed`).
         guessed = turn is not None and self._reasons(url, model, payload, off_honoured)
@@ -392,7 +473,7 @@ class ModelCalls:
         # A streamed request's 400 that named nothing, while the same request is tried whole: the stream may be what
         # was refused in words of the service's own (before every reply was read as it comes, such a call was sent
         # whole and answered). The request's own fault when that is refused too, and raised as it first came. A
-        # refusal that speaks of tools is the round's to read (`_tool_round`), and is not tried whole.
+        # refusal that speaks of tools is the round's to read (`tool_round`), and is not tried whole.
         unnamed: openai.APIStatusError | None = None
         for tries_left in range(3, -1, -1):
             # Again on each try: a resend without a refused switch may now run with thinking on.
@@ -415,7 +496,7 @@ class ModelCalls:
                 field = adapt_rejected_payload(payload, e.response.text)
                 if field:
                     # The service named the field it refuses: known from now on, to a call made beside this one too.
-                    self._remember_refusal(url, model, field)
+                    self.remember_refusal(url, model, field)
                 elif (streaming and tries_left and not model_problem(e.status_code, e.response.text)
                       and (guessed or _STREAM_WORDS.search(e.response.text))):
                     # No field named and nothing known of the failure: the stream may be what is refused.
@@ -440,53 +521,53 @@ class ModelCalls:
                 # The refusal was of the field, so the stream is asked again on the next call.
                 whole_only, unnamed = False, None
         body = dialects.normalise(body, url, model)
-        self._count_usage(model, body)
+        self.count(model, body)
         if whole_only:
             refused.append("stream")
         for field in refused:
-            self._remember_refusal(url, model, field)
+            self.remember_refusal(url, model, field)
         if asking and "thinking" in payload:
-            self._api_quirks[("thinking", url, model)] = True
+            self.quirks[("thinking", url, model)] = True
         # Working again, so a later failure is worth a line again.
-        reported, host = self._fatal_reported_hosts(), _host(url)
-        reported.difference_update([k for k in reported if k[0] == host])
-        if model == getattr(self, "model", None):
-            self.__dict__["model_unreachable"] = False
+        host = _host(url)
+        self._fatal_reported.difference_update([k for k in self._fatal_reported if k[0] == host])
+        if model == self.model:
+            self.unreachable = False
         return body
 
-    async def _tool_round(self, system: str, messages: list[dict], model: str,
-                          tools: list[dict], *, timeout: float, choice: str = "auto") -> dict | None:
+    async def tool_round(self, system: str, messages: list[dict], model: str,
+                         tools: list[dict], *, timeout: float, choice: str = "auto") -> dict | None:
         """One reply-model call that may call `tools`, with no response_format (with it, models stop calling tools),
         thinking at the person's effort where the model was measured to think (abilities.reply_effort), and room for
         the answer from the model's budget (context.budget): the answer's message. A reply's reported prompt tokens
         feed the count (context.measured). A call that fails is retried and moved to the fallback model as every
-        model call is (`_recovered`), and raises when that fails too. None when the endpoint takes no tool calls
+        model call is (`recovered`), and raises when that fails too. None when the endpoint takes no tool calls
         (`_refuses_tools`) or model spending is paused.
         `choice` "required": a call must be made, where the endpoint takes it; "none": no call may be, and an
         endpoint that refuses it is asked without tools."""
         import openai
 
-        if spend.paused_for(self, _call_purpose.get()):
+        if spend.paused_for(self, call_purpose.get()):
             return None
         began = time.monotonic()
 
         async def ask(mdl: str, room: int = 0) -> dict | None:
-            url, key = self._endpoint_for(mdl)
-            if ("tools", url, mdl) in self._api_quirks:
+            url, key = self.endpoint_for(mdl)
+            if ("tools", url, mdl) in self.quirks:
                 return None
-            effort = self._reply_effort(url, mdl)
-            payload = {"model": mdl, "max_tokens": room or self._budget(url, mdl, effort).answer, "tools": tools,
-                       "tool_choice": "auto" if ("tool_choice", url, mdl) in self._api_quirks else choice,
+            effort = self.reply_effort(url, mdl)
+            payload = {"model": mdl, "max_tokens": room or self.budget(url, mdl, effort).answer, "tools": tools,
+                       "tool_choice": "auto" if ("tool_choice", url, mdl) in self.quirks else choice,
                        "messages": ([{"role": "system", "content": system}] if system else []) + list(messages)}
             if effort:
                 abilities.thinking_on(payload, url, *effort)
             else:
-                self._thinking_off(payload, url)
+                self.thinking_off(payload, url)
 
             async def post() -> tuple[dict | None, openai.APIStatusError | None]:
                 # The body, or the refusal of this request (400, 404, 422) to look at.
                 try:
-                    return await self._post_chat(url, key, payload, timeout=timeout, shown=True), None
+                    return await self.post(url, key, payload, timeout=timeout, shown=True), None
                 except openai.APIStatusError as e:
                     if e.status_code not in (400, 404, 422):
                         raise
@@ -505,20 +586,20 @@ class ModelCalls:
                 payload["tool_choice"] = "auto"
                 body, refusal = await post()
                 if body is not None:
-                    self._remember_refusal(url, mdl, "tool_choice")
+                    self.remember_refusal(url, mdl, "tool_choice")
             if refusal:
                 if (_TOOL_WORDS.search(refusal.response.text[:300])
                         and await self._refuses_tools(url, key, mdl, timeout)):
-                    self._remember_refusal(url, mdl, "tools")
+                    self.remember_refusal(url, mdl, "tools")
                     return None
                 raise refusal
             return self._answered(url, mdl, payload, body)
 
-        body, used = await self._recovered(ask, model)
+        body, used = await self.recovered(ask, model)
         if body is not None and body["choices"][0].get("finish_reason") == "length":
             # Cut off at the token cap: asked once more with four times the room, within what the window leaves.
-            url = self._endpoint_for(used)[0]
-            plan = self._budget(url, used, self._reply_effort(url, used))
+            url = self.endpoint_for(used)[0]
+            plan = self.budget(url, used, self.reply_effort(url, used))
             room = plan.retry(int((body.get("usage") or {}).get("prompt_tokens") or 0))
             try:
                 body = (await ask(used, room) if room > plan.answer else None) or body
@@ -530,7 +611,7 @@ class ModelCalls:
         if body is None:
             return None
         message = body["choices"][0].get("message") or {}
-        if _call_purpose.get() == "reply":
+        if call_purpose.get() == "reply":
             abilities.note_reasoning(abilities.reasoning_of(message), time.monotonic() - began)
         # `cut`: still at its length limit after the larger room, so a call in it may end mid-argument (loop._call).
         return {**message, "content": answer_text(message),
@@ -546,7 +627,7 @@ class ModelCalls:
         payload = {"model": model, "max_tokens": 16, "tools": [abilities._TOOL], "tool_choice": "auto",
                    "messages": [{"role": "user", "content": "hi"}]}
         try:
-            await self._post_chat(url, key, payload, timeout=timeout)
+            await self.post(url, key, payload, timeout=timeout)
         except openai.APIStatusError as e:
             return e.status_code in (400, 404, 422) and bool(_TOOL_WORDS.search(e.response.text[:300]))
         return False
@@ -561,58 +642,24 @@ class ModelCalls:
         stopped = dialects.failed_choice(body) or dialects.cut_short(body) or dialects.withheld(body)
         if stopped:
             raise ProviderError(stopped)
-        if _call_purpose.get() == "reply":
+        if call_purpose.get() == "reply":
             context.measured(self, url, model, payload, body.get("usage"))
         return body
 
-    def _count_usage(self, model: str, body: dict) -> None:
-        """Add one answered request to the per-model tally the page shows; a
-        tally that cannot be kept never costs the call."""
-        memory_file = getattr(self, "memory_file", None)
-        if not memory_file:
-            return
-        book = self.__dict__.get("_usage_book")
-        if book is None:
-            book = self.__dict__["_usage_book"] = UsageBook(
-                Path(memory_file).with_name(USAGE_FILE))
-        now = time.time()
-        book.add(model, body.get("usage"), now, _call_purpose.get())
-        # A scheduled run's own tally, for its record.
-        turns.spend(model, body.get("usage"))
-        wait = book.due(now)
-        try:
-            if not wait:
-                book.flush_soon(now)
-            elif not self.__dict__.get("_usage_flush"):
-                def later() -> None:
-                    self.__dict__["_usage_flush"] = None
-                    try:
-                        book.flush_soon(time.time())
-                    except (OSError, RuntimeError) as e:
-                        logger.debug("[Agent] model use tally not written: %s", e)
-                self.__dict__["_usage_flush"] = asyncio.get_running_loop().call_later(wait, later)
-        except (OSError, RuntimeError) as e:
-            logger.debug("[Agent] model use tally not written: %s", e)
-
-    def _fatal_reported_hosts(self) -> set:
-        """The (host, "billing" or "auth") problems already said once (`_report_fatal`)."""
-        return self.__dict__.setdefault("_fatal_reported", set())
-
-    def _report_fatal(self, e: BaseException, model: str) -> None:
+    def report_fatal(self, e: BaseException, model: str) -> None:
         """One operator line per provider when the key or the account is the
         problem, naming the settings that fix it."""
-        url, _key = self._endpoint_for(model)
+        url, _key = self.endpoint_for(model)
         host = _host(url) or url
         status = getattr(e, "status_code", None)
         text = _error_text(e)
         billing = model_problem(status, text) == "no_balance"
         kind = "billing" if billing else "auth"
-        reported = self._fatal_reported_hosts()
-        if (host, kind) in reported:
+        if (host, kind) in self._fatal_reported:
             return
-        reported.add((host, kind))
-        on_fallback = (model == self.llm_fallback_model and model != self.model
-                       and bool(self.llm_fallback_base_url or self.llm_fallback_api_key))
+        self._fatal_reported.add((host, kind))
+        on_fallback = (model == self.fallback_model and model != self.model
+                       and bool(self.fallback_base_url or self.fallback_api_key))
         key_name, url_name = (("LLM_FALLBACK_API_KEY", "LLM_FALLBACK_BASE_URL")
                               if on_fallback else ("LLM_API_KEY", "LLM_BASE_URL"))
         if billing:
@@ -627,39 +674,7 @@ class ModelCalls:
                 "%s). Check %s, and that %s is that provider's address.",
                 host, status or "?", key_name, url_name)
 
-    @staticmethod
-    def _classify_api_error(e: BaseException) -> str:
-        """Pick a recovery strategy for one failed call.
-
-        Returns:
-          rate_limit    — throttle/overload: cooldown, and the fallback model now
-          transient     — network/timeout/5xx (the SDK has retried it): the fallback model now
-          fatal_auth    — auth/billing: neither retry nor model swap helps; re-raise
-          fatal_request — 4xx request-level: no retry, but a fallback model may work
-        Unknown errors are treated as transient.
-        """
-        # The status the SDK's error or ProviderError carries; a connection error has none.
-        status = getattr(e, "status_code", None)
-        msg = _error_text(e)
-        # Before the 429 check: OpenAI, Kimi and Zhipu answer an exhausted
-        # quota with a 429; a wrong Gemini key is a 400.
-        if status == 402 or model_problem(status, msg) in ("no_balance", "key") or any(k in msg for k in (
-                "payment required", "insufficient_quota", "insufficient balance",
-                "exceeded your current quota")):
-            return "fatal_auth"
-        if status in (429, 529) or any(k in msg for k in (
-                "rate limit", "rate_limit", "too many requests", "overloaded")):
-            return "rate_limit"
-        if status in (401, 403) or any(k in msg for k in (
-                "invalid api key", "authentication", "insufficient",
-                "balance", "quota", "billing")):
-            return "fatal_auth"
-        if status in (400, 404, 422) or any(k in msg for k in (
-                "model not found", "bad request", "invalid request", "unprocessable")):
-            return "fatal_request"
-        return "transient"
-
-    async def _recovered(self, call, model: str):
+    async def recovered(self, call, model: str):
         """Await `call(model)` with the recovery every model call gets: throttling, an outage, a dropped
         connection or a timeout is asked again on the same model (`_retry_wait`), then arms a short cooldown and
         moves to a distinct fallback; a refused request gets one last try there; a key or account problem is said
@@ -672,14 +687,13 @@ class ModelCalls:
         # retries each turn. One refused request does not count.
         skipped, last_try = "", False
         # A request that stays with its service (`home_only`) has no fallback but one served at the same place.
-        elsewhere = bool(self.llm_fallback_model) and home_only.get() and _host(
-            self._endpoint_for(self.llm_fallback_model)[0]) != _host(self._endpoint_for(model)[0])
-        if (self.llm_fallback_model and cur_model != self.llm_fallback_model and not elsewhere
-                and self._unreachable_until.get(cur_model, 0.0) > _now()):
-            skipped, cur_model = cur_model, self.llm_fallback_model
+        elsewhere = bool(self.fallback_model) and home_only.get() and _host(
+            self.endpoint_for(self.fallback_model)[0]) != _host(self.endpoint_for(model)[0])
+        if (self.fallback_model and cur_model != self.fallback_model and not elsewhere
+                and self.unreachable_until.get(cur_model, 0.0) > _now()):
+            skipped, cur_model = cur_model, self.fallback_model
         failed = 0
-        # The last stay out per model since it last answered (`_PARK_MULTIPLIER`).
-        stays: dict[str, float] = self.__dict__.setdefault("_park_stays", {})
+        stays = self._stays
         began = _now()
         while True:
             try:
@@ -689,7 +703,7 @@ class ModelCalls:
                     ANSWERED.get()["model"] = cur_model
                 return answer, cur_model
             except Exception as e:
-                kind = self._classify_api_error(e)
+                kind = classify_error(e)
                 failed += 1
                 wait = self._retry_wait(e, failed) if kind in ("transient", "rate_limit") else None
                 if wait is not None:
@@ -698,37 +712,37 @@ class ModelCalls:
                     await asyncio.sleep(wait)
                     continue
                 failed = 0
-                if kind in ("transient", "rate_limit") and self.llm_fallback_model:
+                if kind in ("transient", "rate_limit") and self.fallback_model:
                     # A 429 keeps the model out as long as it asked; else `_PARK_MULTIPLIER`'s stay.
                     stated = _retry_after(e) if kind == "rate_limit" else None
                     if stated is not None and stated > 0:
                         stay = min(stated, _PARK_MAX_S)
                     else:
                         took = max(_now() - began, 0.0)
-                        stay = max(self.llm_rate_limit_cooldown_s if kind == "rate_limit"
-                                   else self.llm_fallback_duration_s, took)
+                        stay = max(self.rate_limit_cooldown_s if kind == "rate_limit"
+                                   else self.fallback_duration_s, took)
                         if cur_model in stays:
                             stay = max(min(stays[cur_model] * _PARK_MULTIPLIER, _PARK_BACKOFF_MAX_S), stay)
                         stays[cur_model] = stay
-                    self._unreachable_until[cur_model] = _now() + stay
+                    self.unreachable_until[cur_model] = _now() + stay
                 began = _now()
                 # The fallback it started on failed too: the model that was
                 # cooling down gets its one try after all.
                 if skipped and kind != "fatal_auth":
                     cur_model, skipped, last_try = skipped, "", True
-                    self._unreachable_until.pop(cur_model, None)
+                    self.unreachable_until.pop(cur_model, None)
                     continue
                 # Anything but the key or the account: the fallback next, with retries of its own.
-                if (kind != "fatal_auth" and self.llm_fallback_model and not elsewhere
-                        and cur_model != self.llm_fallback_model and not last_try):
+                if (kind != "fatal_auth" and self.fallback_model and not elsewhere
+                        and cur_model != self.fallback_model and not last_try):
                     logger.warning("[Agent] model=%s failed (%s); asking fallback=%s: %s",
-                                   cur_model, kind, self.llm_fallback_model, e)
-                    cur_model = self.llm_fallback_model
+                                   cur_model, kind, self.fallback_model, e)
+                    cur_model = self.fallback_model
                     continue
                 if kind == "fatal_auth":
-                    self._report_fatal(e, cur_model)
+                    self.report_fatal(e, cur_model)
                 if kind == "transient" and cur_model == self.model:
-                    self.__dict__["model_unreachable"] = True
+                    self.unreachable = True
                 # A 429's body says which limit it was; the SDK's message gives only its `message`.
                 logger.warning("[Agent] LLM call failed (model=%s, %s): %s %s",
                                cur_model, kind, e,
@@ -737,15 +751,15 @@ class ModelCalls:
                 problem = model_problem(getattr(e, "status_code", None), _error_text(e))
                 if problem:
                     # For the page to name in the chat (abilities.problem_since).
-                    abilities.note_problem(self, problem, self._endpoint_for(cur_model)[0])
+                    abilities.note_problem(self, problem, self.endpoint_for(cur_model)[0])
                 if problem == "context":
                     # The window the error states is the model's from now on.
-                    context.overflowed(self, self._endpoint_for(cur_model)[0], cur_model, _provider_message(e))
+                    context.overflowed(self, self.endpoint_for(cur_model)[0], cur_model, _provider_message(e))
                 if problem in ("not_found", "context", "refused"):
                     logger.warning("[Agent] %s", PROBLEMS[problem])
                 raise
 
-    async def _call_llm(
+    async def ask(
         self,
         system: str,
         messages: list[dict],
@@ -762,16 +776,16 @@ class ModelCalls:
         if not (self.base_url and self.api_key):
             logger.warning("[Agent] missing base_url/api_key; cannot call LLM")
             return ""
-        if spend.paused_for(self, _call_purpose.get()):
+        if spend.paused_for(self, call_purpose.get()):
             return ""
         began = time.monotonic()
         sent = {"room": max_tokens}
 
         async def _do_call(mtok: int, mdl: str, force_disable_thinking: bool = False, total: int = 0):
             # Per call: `mdl` changes across the rungs, and the endpoint with it. `total`: max_tokens as it is.
-            _url, _key = self._endpoint_for(mdl)
-            effort = None if force_disable_thinking else self._reply_effort(_url, mdl)
-            plan = self._budget(_url, mdl, effort)
+            _url, _key = self.endpoint_for(mdl)
+            effort = None if force_disable_thinking else self.reply_effort(_url, mdl)
+            plan = self.budget(_url, mdl, effort)
             payload = {"model": mdl, "max_tokens": total or mtok or plan.answer, "messages": _oai_messages}
             if temperature is not None:
                 payload["temperature"] = temperature
@@ -782,23 +796,23 @@ class ModelCalls:
                 if mtok and not total:
                     payload["max_tokens"] = mtok + thought
             elif disable_thinking or force_disable_thinking:
-                self._thinking_off(payload, _url)
+                self.thinking_off(payload, _url)
             payload["max_tokens"] = plan.capped(payload["max_tokens"])
             sent["room"] = payload["max_tokens"]
-            body = await self._post_chat(_url, _key, payload, timeout=self.llm_timeout_s, shown=True)
+            body = await self.post(_url, _key, payload, timeout=self.timeout_s, shown=True)
             return self._answered(_url, mdl, payload, body)
 
         # OpenAI endpoint uses a single system message; provider auto prefix-caches.
         _oai_messages = ([{"role": "system", "content": system}] if system else []) + list(messages)
 
-        data, used_model = await self._recovered(lambda mdl: _do_call(max_tokens, mdl), model)
+        data, used_model = await self.recovered(lambda mdl: _do_call(max_tokens, mdl), model)
         try:
             text, finish = _picked(data)
             reasoning = _hidden_reasoning(data)
         except Exception as e:
             logger.warning("[Agent] failed to parse LLM response: %s; data=%.300s", e, str(data))
             return ""
-        if _call_purpose.get() == "reply":
+        if call_purpose.get() == "reply":
             # The reply's reasoning, where the service returns it, for the page's activity line.
             abilities.note_reasoning(abilities.reasoning_of((data.get("choices") or [{}])[0].get("message") or {}),
                                      time.monotonic() - began)
@@ -829,8 +843,8 @@ class ModelCalls:
             # A reasoning model can spend the whole budget thinking: retry once
             # with four times the room, within what the window leaves, then say
             # plainly what happened.
-            used_url = self._endpoint_for(used_model)[0]
-            plan = self._budget(used_url, used_model)
+            used_url = self.endpoint_for(used_model)[0]
+            plan = self.budget(used_url, used_model)
             retry_tokens = plan.capped(min(4 * sent["room"],
                                            plan.window - int((data.get("usage") or {}).get("prompt_tokens") or 0)))
             logger.warning(
@@ -845,8 +859,7 @@ class ModelCalls:
             if again is not None:
                 text, finish = again
             if not text:
-                # What the background memory's health line reads (health.py).
-                self.__dict__["_starved_at"] = time.time()
+                self.starved_at = time.time()
                 logger.warning(
                     "[Agent] still empty at max_tokens=%d (model=%s). This model "
                     "cannot answer within the budget — switch to a non-reasoning "
@@ -872,46 +885,9 @@ class ModelCalls:
         _log_cache(data.get("usage") or {}, used_model)
         return text
 
-    async def probe_models(self) -> None:
-        """Lightweight probe at startup to confirm what each endpoint actually returns."""
-        if not self.enabled:
-            return
-        gate = self.llm_judge_model
-        logger.info("[Agent] models: replies %s, reply gate %s%s", self.model, gate,
-                    " (the reply model; LLM_JUDGE_MODEL can name a cheaper one)"
-                    if gate == self.model else "")
 
-        # DM shares the primary endpoint, so the group probe covers it. The
-        # fallback is probed only on its own endpoint, so a typo there shows
-        # now rather than during the outage it exists for.
-        probes = [("group", self.model)]
-        if self._endpoint_for(self.llm_fallback_model) != self._endpoint_for(self.model):
-            probes.append(("fallback", self.llm_fallback_model))
-        for label, model in probes:
-            url, key = self._endpoint_for(model)
-            payload = {"model": model,
-                       "messages": [{"role": "user", "content": "hi"}],
-                       "max_tokens": 1}
-            # A host of unknown dialect is asked about `thinking` here, before
-            # the first gate call; _post_chat remembers the answer. A host whose
-            # row spells its own off switch (dialects.py) is not asked.
-            row = dialects.host(url)
-            if self._thinking_verdict(url, model) is None and (row is None or row.off is None):
-                payload["thinking"] = {"type": "disabled"}
-            try:
-                with purpose("check"):
-                    body = await self._post_chat(url, key, payload, timeout=15)
-                actual = body.get("model", "?")
-                logger.info("[Agent] %s model probe OK: configured=%s actual=%s",
-                            label, model, actual)
-            except Exception as e:
-                if self._classify_api_error(e) == "fatal_auth":
-                    self._report_fatal(e, model)
-                logger.warning("[Agent] %s model probe failed: %s", label, e)
-                # What the page's status shows, until an answer from the model clears it.
-                if label == "group":
-                    self.__dict__["model_unreachable"] = True
-        await self._probe_embeddings()
+class ModelCalls:
+    """The Agent's start-up probe of its embeddings."""
 
     async def _probe_embeddings(self) -> None:
         """Say at startup whether a configured embedding endpoint answers, and

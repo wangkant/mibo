@@ -1,6 +1,6 @@
 """What the saved model can do, measured rather than looked up by name.
 
-A handful of tiny calls go through the app's own call path (llm.ModelCalls), so a
+A handful of tiny calls go through the app's own call path (llm.ModelClient), so a
 refusal is learned the usual way: one tool round with one small tool, a 16 px
 picture, JSON mode with thinking off, and a short question with thinking on.
 A model that takes pictures also points at one drawn picture (see/profile.py's
@@ -23,6 +23,8 @@ the check's answers win where they differ.
     await check(home, values)         run the calls, keep the result, return it
     start_check(home, values, url, model)  the check run beside the app, one at a time for a model
     await checked(url, model, within) back once that check has ended, or after `within` seconds
+    await start_up(caller)            a character's start: each endpoint it calls asked one small question, then
+                                      its embeddings; the one start-up check beside start_check's measure
 
 `url` is always the chat-completions URL (endpoints.chat_completions_url), as llm keys its quirks.
 A missing ability means another route (the call path already has one for each refusal)
@@ -110,13 +112,10 @@ def _change(runtime, edit) -> dict:
 
 
 def runtime_of(caller) -> Path | None:
-    """The runtime folder of a model caller: beside the service's memory file,
-    or the page's usage file."""
-    memory = getattr(caller, "memory_file", None)
-    if memory:
-        return Path(memory).parent
-    usage = getattr(caller, "_usage_path", None)
-    return Path(usage).parent if usage else None
+    """The runtime folder of a model caller (llm.ModelClient.runtime)."""
+    # Read plainly: an object that is no ModelClient must fail here, not pass for a caller without a folder
+    # (which would skip the spending-limit pause).
+    return caller.runtime
 
 
 # ------------------------------------------------------------------ reading --
@@ -338,7 +337,7 @@ async def _post(caller, url: str, key: str, payload: dict) -> dict | None:
     """One call through the app's path; the body of a 200, else None."""
     import openai
     try:
-        body = await caller._post_chat(url, key, payload, timeout=45)
+        body = await caller.post(url, key, payload, timeout=45)
     except openai.APIStatusError as e:
         caller.__dict__.setdefault("_check_status", e.status_code)
         caller.__dict__.setdefault("_check_text", e.response.text[:400])
@@ -355,7 +354,7 @@ def _params_for(caller, url: str, model: str) -> tuple[str, ...]:
     row = dialects.host(url)
     if row is not None and row.on:
         return row.on
-    if caller._thinking_verdict(url, model):
+    if caller.thinking_verdict(url, model):
         return ("thinking", "reasoning_effort")
     return ("reasoning_effort", "thinking")
 
@@ -385,7 +384,7 @@ def _called(message: dict | None) -> bool:
 
 async def _plain(caller, url: str, key: str, payload: dict) -> dict | None:
     """One call with thinking off; the body of a 200, else None."""
-    caller._thinking_off(payload, url)
+    caller.thinking_off(payload, url)
     return await _post(caller, url, key, payload)
 
 
@@ -394,20 +393,20 @@ async def _measure_tools(caller, url: str, model: str) -> str:
     async def tool_round(said: str, **how) -> dict | None:
         """One round with one small tool, as the reply's rounds call them; None when the call failed."""
         try:
-            return await caller._tool_round("", [{"role": "user", "content": said}], model, [_TOOL], timeout=45, **how)
+            return await caller.tool_round("", [{"role": "user", "content": said}], model, [_TOOL], timeout=45, **how)
         except Exception as e:
             logger.info("[Agent] ability check call failed: %s", type(e).__name__)
             return None
 
     message = await tool_round("Call get_time now. Do not answer in words.")
-    if ("tools", url, model) in caller._api_quirks:
+    if ("tools", url, model) in caller.quirks:
         return "no"
     if _called(message):
         return "yes"
     if message is None:
         return ""
     again = await tool_round("Call get_time.", choice="required")
-    return "unstable" if _called(again) else ("no" if ("tools", url, model) in caller._api_quirks else "unstable")
+    return "unstable" if _called(again) else ("no" if ("tools", url, model) in caller.quirks else "unstable")
 
 
 async def _measure_pictures(caller, url: str, key: str, model: str) -> str:
@@ -415,7 +414,7 @@ async def _measure_pictures(caller, url: str, key: str, model: str) -> str:
     body = await _plain(caller, url, key, {"model": model, "max_tokens": 60, "messages": [{"role": "user", "content": [
         {"type": "text", "text": "What colour is this square? Answer with exactly one word from: red, green, blue, none."},
         {"type": "image_url", "image_url": {"url": _png()}}]}]})
-    if ("images", url, model) in caller._api_quirks:
+    if ("images", url, model) in caller.quirks:
         return "no"
     if body is None:
         return ""
@@ -424,7 +423,7 @@ async def _measure_pictures(caller, url: str, key: str, model: str) -> str:
         return "yes"
     if said.strip().lower().strip(".!\"' ") == "none":
         # Took the picture and could not see it: the words alone from now on.
-        caller._remember_refusal(url, model, "images")
+        caller.remember_refusal(url, model, "images")
         return "no"
     # No words at all (a model still thinking at 60 tokens says nothing): unknown, not blind.
     return "unstable" if said else ""
@@ -449,9 +448,9 @@ async def _measure_json(caller, url: str, key: str, model: str) -> tuple[str, bo
         "messages": [{"role": "system", "content": "Answer with one JSON object and nothing else."},
                      {"role": "user", "content": 'Return {"ok": true} as JSON.'}]})
     if body is None:
-        return ("no" if ("response_format", url, model) in caller._api_quirks else ""), None
+        return ("no" if ("response_format", url, model) in caller.quirks else ""), None
     quiet = not _reasoned(body)
-    if ("response_format", url, model) in caller._api_quirks:
+    if ("response_format", url, model) in caller.quirks:
         return "no", quiet
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", _answer(body).strip())
     try:
@@ -499,30 +498,17 @@ async def check(home: Path, values: dict) -> dict:
     result with the refusals it taught. Costs a few hundred tokens."""
     from . import drafting
     from .llm import purpose
-    from .usage import UsageBook
 
-    class Checker(drafting._Client):
-        def _count_usage(self, model: str, body: dict) -> None:
-            try:
-                book = UsageBook(self._usage_path)
-                book.add(model, body.get("usage") if isinstance(body, dict) else None, time.time(), "check")
-                book.flush(time.time())
-            except Exception:
-                pass
-
-    path = drafting.usage_path(Path(home), values)
-    runtime = path.parent
-    caller = Checker(values, path)
-    caller.llm_timeout_s = 45.0
+    caller = drafting.page_client(Path(home), values, timeout_s=45.0, fixed="check")
+    runtime = caller.runtime
     # Measured afresh: nothing learned before is assumed.
     caller.__dict__["_abilities_fresh"] = True
-    caller.__dict__["_api_quirks_map"] = {}
     url = chat_completions_url(caller.base_url)
     model = caller.model
     add_recent(runtime, caller.base_url, model)
     with purpose("check"):
         found = await _measure(caller, url, caller.api_key, model)
-    learned = [[f, v] for (f, u, m), v in caller._api_quirks.items() if u == url and m == model]
+    learned = [[f, v] for (f, u, m), v in caller.quirks.items() if u == url and m == model]
     rec = {"url": url, "model": model, "at": time.time(), **found, "quirks": learned}
     # The window a server refused at stays, whatever the catalogue or the host's list says.
     stated = (measured(runtime, url, model) or {}).get("context_error")
@@ -564,3 +550,41 @@ async def checked(url: str, model: str, within: float) -> None:
         if task is None or task.done():
             return
         await asyncio.sleep(0.25)
+
+
+async def start_up(caller) -> None:
+    """A character's models at its start: the reply model, and a fallback on an endpoint of its own, each asked one
+    small question, so a wrong key or address shows now rather than in the outage a fallback is for. An endpoint of
+    unknown dialect is asked about `thinking` in it, before the first gate call; the call path remembers the
+    answer. The abilities themselves are measured beside it (start_check), through a caller that assumes nothing."""
+    from . import dialects
+    from .llm import classify_error, purpose
+    if not caller.enabled:
+        return
+    models = caller.models
+    gate = caller.llm_judge_model
+    logger.info("[Agent] models: replies %s, reply gate %s%s", caller.model, gate,
+                " (the reply model; LLM_JUDGE_MODEL can name a cheaper one)" if gate == caller.model else "")
+    asked = [caller.model]
+    if models.endpoint_for(models.fallback_model) != models.endpoint_for(caller.model):
+        asked.append(models.fallback_model)
+    for n, model in enumerate(asked):
+        label = ("reply", "fallback")[n]
+        url, key = models.endpoint_for(model)
+        payload = {"model": model, "messages": [{"role": "user", "content": "hi"}], "max_tokens": 1}
+        # A host whose row spells its own off switch (dialects.py) is not asked.
+        row = dialects.host(url)
+        if models.thinking_verdict(url, model) is None and (row is None or row.off is None):
+            payload["thinking"] = {"type": "disabled"}
+        try:
+            with purpose("check"):
+                body = await models.post(url, key, payload, timeout=15)
+            logger.info("[Agent] %s model probe OK: configured=%s actual=%s", label, model, body.get("model", "?"))
+        except Exception as e:
+            if classify_error(e) == "fatal_auth":
+                models.report_fatal(e, model)
+            logger.warning("[Agent] %s model probe failed: %s", label, e)
+            # What the page's status shows, until an answer from the model clears it.
+            if not n:
+                models.unreachable = True
+    await caller._probe_embeddings()

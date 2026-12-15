@@ -296,12 +296,12 @@ if _ctl:
             agent, loop = _find()
         import openai
         from mibo import llm
-        real_count = agent._count_usage
+        real_count = agent.models.count
         def count(model, body):
-            _write("calls.jsonl", {"t": _time.time(), "purpose": llm._call_purpose.get(), "model": model,
+            _write("calls.jsonl", {"t": _time.time(), "purpose": llm.call_purpose.get(), "model": model,
                                    "usage": body.get("usage")})
             return real_count(model, body)
-        agent._count_usage = count
+        agent.models.count = count
         # The recording to answer from: (tag, purpose) -> answers in their order.
         book = {}
         source = os.environ.get("MEMREC_FROM")
@@ -312,9 +312,9 @@ if _ctl:
                 if row.get("status") == 200:
                     book.setdefault((row["tag"], row["purpose"]), []).append(row["body"])
         used = {}
-        real_post = agent._post_chat
-        async def post(url, key, payload, *, timeout, retries=0):
-            tag, why = _tag(), llm._call_purpose.get()
+        real_post = agent.models.post
+        async def post(url, key, payload, *, timeout, retries=0, shown=False):
+            tag, why = _tag(), llm.call_purpose.get()
             asked = payload.get("messages") or []
             last = next((m.get("content") for m in reversed(asked) if m.get("role") == "user"), "")
             row = {"tag": tag, "purpose": why, "model": payload.get("model"), "tools": bool(payload.get("tools")),
@@ -330,13 +330,13 @@ if _ctl:
                 _write("rec.jsonl", dict(row, status=200, body=body, replayed=True))
                 return body
             try:
-                body = await real_post(url, key, payload, timeout=timeout, retries=retries)
+                body = await real_post(url, key, payload, timeout=timeout, retries=retries, shown=shown)
             except openai.APIStatusError as error:
                 _write("rec.jsonl", dict(row, status=error.status_code, body=None))
                 raise
             _write("rec.jsonl", dict(row, status=200, body=body))
             return body
-        agent._post_chat = post
+        agent.models.post = post
         real_apply = agent._apply_person_fold
         def apply(store, plan, lines, facts, plans, now):
             asked = json.loads(json.dumps(plan, ensure_ascii=False, default=str))

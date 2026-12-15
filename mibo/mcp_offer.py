@@ -556,7 +556,7 @@ async def _call(agent, server: str, tool: str, arguments: dict, lookups) -> str:
         pictures = outcome.get("pictures") or []
         left_out = outcome.get("left_out") or []
         from .shell import written
-        if pictures and agent._shows_pictures() and not written.wanted(agent, agent.llm_dm_model):
+        if pictures and agent.shows_pictures() and not written.wanted(agent, agent.llm_dm_model):
             # They go to the model after this round's results, as the turn's own pictures do; calls written as
             # text carry words alone.
             lookups.pictures += pictures

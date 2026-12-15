@@ -23,7 +23,7 @@ def mount(app, workspace, body) -> None:
             return JSONResponse({"error": "generic"}, status_code=400)
         cards, words = chat_record(workspace, conversation)
         words += [run] if run else []
-        found = {"given": given(url, kept(workspace._desktop).hashes(conversation) | cards, words),
+        found = {"given": given(url, kept(workspace.desktop).hashes(conversation) | cards, words),
                  "typed": typed(url, words)}
         if found["given"] or payload.get("review") is not True:
             return found

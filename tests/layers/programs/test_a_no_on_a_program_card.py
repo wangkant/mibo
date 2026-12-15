@@ -27,6 +27,10 @@ class Lookups(SimpleNamespace):
         return 0.0
 
 
+def _models(runtime, ask=None) -> SimpleNamespace:
+    return SimpleNamespace(endpoint_for=lambda model: ("http://127.0.0.1:9/v1", None), runtime=runtime, ask=ask)
+
+
 def test_a_no_on_a_program_card_holds_that_task_alone(monkeypatch, tmp_path):
     started: list[str] = []
 
@@ -36,7 +40,7 @@ def test_a_no_on_a_program_card_holds_that_task_alone(monkeypatch, tmp_path):
 
     monkeypatch.setattr(operate, "run", run)
     agent = SimpleNamespace(roam=None, llm_dm_model="stand-in", memory_file=str(tmp_path / "memory.json"),
-                            _endpoint_for=lambda model: ("http://127.0.0.1:9/v1", None), _shows_pictures=lambda: False)
+                            models=_models(tmp_path), shows_pictures=lambda: False)
     lookups = Lookups(conversation="main", trace=[], pictures=[], away_s=0.0, away_since=None)
 
     def use(task: str) -> str:
@@ -64,7 +68,7 @@ def test_a_program_card_nobody_answered_holds_the_rest_of_the_turn(monkeypatch, 
 
     monkeypatch.setattr(operate, "run", run)
     agent = SimpleNamespace(roam=None, llm_dm_model="stand-in", memory_file=str(tmp_path / "memory.json"),
-                            _endpoint_for=lambda model: ("http://127.0.0.1:9/v1", None), _shows_pictures=lambda: False)
+                            models=_models(tmp_path), shows_pictures=lambda: False)
     lookups = Lookups(conversation="main", trace=[], pictures=[], away_s=0.0, away_since=None)
     told = asyncio.run(desk_tool.use(agent, {"task": "给妈妈发 你好", "program": "微信/WeChat"}, lookups))  # copy: voice
     assert "nobody answered" in told and "said no" not in told
@@ -82,7 +86,7 @@ def test_a_long_task_reaches_the_program_whole_and_one_past_the_limit_is_sent_ba
 
     monkeypatch.setattr(operate, "run", run)
     agent = SimpleNamespace(roam=None, llm_dm_model="stand-in", memory_file=str(tmp_path / "memory.json"),
-                            _endpoint_for=lambda model: ("http://127.0.0.1:9/v1", None), _shows_pictures=lambda: False)
+                            models=_models(tmp_path), shows_pictures=lambda: False)
     lookups = Lookups(conversation="main", trace=[], pictures=[], away_s=0.0, away_since=None)
     long = "type this into Notepad: " + "word " * 180 + "and save it as notes.txt"
     asyncio.run(desk_tool.use(agent, {"task": long, "program": "Notepad"}, lookups))
@@ -107,8 +111,7 @@ def test_the_models_own_time_in_a_task_is_the_turns_and_only_the_apps_steps_are_
 
     monkeypatch.setattr(operate, "run", run)
     agent = SimpleNamespace(roam=None, llm_dm_model="stand-in", memory_file=str(tmp_path / "memory.json"),
-                            _call_llm=slow_model, _endpoint_for=lambda model: ("http://127.0.0.1:9/v1", None),
-                            _shows_pictures=lambda: False)
+                            models=_models(tmp_path, ask=slow_model), shows_pictures=lambda: False)
     lookups = loop.ChatLookups(None, "main")
     told = asyncio.run(desk_tool.use(agent, {"task": "type hello", "program": "Notepad"}, lookups))
     assert told.startswith("Task in Notepad: done")

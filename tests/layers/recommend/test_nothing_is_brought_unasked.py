@@ -25,7 +25,7 @@ def waiting(app, monkeypatch):
     second: an event is kept to the millisecond, and one rounded up past a clock that stands still would count
     as not yet made."""
     clock = Clock(monkeypatch, int(time.time()))
-    welcome.save_app_settings(app.workspace._desktop, toured=True)
+    welcome.save_app_settings(app.workspace.desktop, toured=True)
     shelf = Shelf(app.home / "runtime", clock, monkeypatch)
     shelf.finds = [shelf.add("Riding the high passes", site="video.example", kind="video", length=1200),
                    shelf.add("A field guide to moss", site="moss.example")]

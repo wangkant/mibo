@@ -226,7 +226,7 @@ def _acl_protected(path: Path) -> bool:
     return bool(control.value & 0x1000)  # SE_DACL_PROTECTED
 
 
-def _read_json(path: Path) -> dict:
+def read_json(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):

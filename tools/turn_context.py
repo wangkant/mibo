@@ -78,11 +78,11 @@ def main() -> None:
     if a.heavy:
         _heavy(agent, turns)
     history = [*turns, {"role": "user", "content": a.say, "name": "you", "t": time.time(), "seq": 99999}]
-    url = agent._endpoint_for(MODEL)[0]
-    ratio = context.ratio(agent, url, MODEL)
+    url = agent.models.endpoint_for(MODEL)[0]
+    ratio = context.ratio(agent.models, url, MODEL)
     rows = []
     for window in WINDOWS:
-        agent.context_window = window
+        agent.models.context_window = window
         # As a turn of the chat builds it (dm._chat_dm).
         setup = agent._setup()
         plan = setup.plan

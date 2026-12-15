@@ -629,8 +629,8 @@ SLOW_S = 30
 def _sees(agent) -> bool:
     """The reply model is shown pictures itself: it was measured to take them and no vision model reads for it."""
     from .. import abilities
-    url, _ = agent._endpoint_for(agent.llm_dm_model)
-    return agent._shows_pictures() and (abilities.record(abilities.runtime_of(agent), url, agent.llm_dm_model)
+    url, _ = agent.models.endpoint_for(agent.llm_dm_model)
+    return agent.shows_pictures() and (abilities.record(agent.models.runtime, url, agent.llm_dm_model)
                                         or {}).get("pictures") == "yes"
 
 
@@ -651,14 +651,14 @@ async def _shown(agent, pictures: list[str], lookups) -> str:
     set; what the result says of it."""
     from .. import context
     from ..chatmedia import ATTACH_MAX
-    url, _ = agent._endpoint_for(agent.llm_dm_model)
+    url, _ = agent.models.endpoint_for(agent.llm_dm_model)
 
     def evenly(most: int) -> list[str]:
         most = min(most, len(pictures))
         return [pictures[len(pictures) * n // most] for n in range(most)]
 
     if _sees(agent):
-        room = agent._budget(url, agent.llm_dm_model).available * PICTURES_SHARE
+        room = agent.models.budget(url, agent.llm_dm_model).available * PICTURES_SHARE
         sent = evenly(max(1, int(room // context.PICTURE_TOKENS)))
         lookups.pictures += [f"data:image/jpeg;base64,{picture}" for picture in sent]
         if len(pictures) == 1:

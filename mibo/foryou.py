@@ -76,7 +76,7 @@ _ASK = (
 
 
 def on(desktop: Path) -> bool:
-    return sw._read_json(Path(desktop) / "app.json").get(SWITCH) is True
+    return sw.read_json(Path(desktop) / "app.json").get(SWITCH) is True
 
 
 def _finder(term: str) -> re.Pattern:

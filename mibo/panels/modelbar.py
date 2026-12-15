@@ -11,6 +11,7 @@ from fastapi import Request
 from .. import abilities, drafting, settingsfile, spend
 from .. import setup_wizard as sw
 from ..endpoints import chat_completions_url, model_problem
+from ..modelfacts import Facts
 from . import models as listing
 
 ERRORS: frozenset[str] = frozenset({"invalid_limit", "invalid_told"})
@@ -52,10 +53,9 @@ def state(workspace) -> dict:
     if not (base and model and values.get("LLM_API_KEY")):
         return {"configured": False}
     url = chat_completions_url(base)
-    runtime = _runtime(workspace)
-    rec = abilities.record(runtime, url, model)
+    facts = Facts(url, model, _runtime(workspace))
     task = abilities.checks.get((url, model))
-    kept = abilities.measured(runtime, url, model)
+    kept = facts.measured
     again = bool(kept and kept.get("error")) and (url, model) not in _again
     if task is None and (kept is None or again):
         # Saved or switched elsewhere, or a first start with nothing kept for it: measured once. A check that got
@@ -64,7 +64,7 @@ def state(workspace) -> dict:
         task = abilities.start_check(workspace.home, values, url, model)
     known = sw.provider_for_base(base)
     return {"configured": True, "model": model, "short": _short(model), "baseUrl": base,
-            "provider": known.key if known else "other", "abilities": _view(rec),
+            "provider": known.key if known else "other", "abilities": _view(facts.record),
             "checking": bool(task and not task.done()),
             "console": spend.console_of(base)}
 
@@ -95,7 +95,7 @@ def switch(workspace, model: str) -> None:
     model = str(model or "").strip()
     if not model or len(model) > 256:
         raise ValueError("model_required")
-    with workspace._lock:
+    with workspace.setup_lock:
         values = workspace.config()
         base, key = values.get("LLM_BASE_URL", "").strip(), values.get("LLM_API_KEY", "")
         if not base or not key:

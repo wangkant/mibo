@@ -24,14 +24,14 @@ class Feed:
         self.ws = workspace
 
     def _events(self) -> list:
-        return feed.events(self.ws._runtime())
+        return feed.events(self.ws.runtime())
 
     def _waiting(self) -> list[tuple]:
         """The finds kept for the person that wait, oldest kept first, each (its row, what the catalog says of
         the fact it was kept on, the character's own sentence or None, whether that can still be asked for, its
         topic)."""
         from .. import recommend
-        runtime, values = self.ws._runtime(), self.ws.config()
+        runtime, values = self.ws.runtime(), self.ws.config()
         name, _, lang = profile.character(self.ws.home, values)
         why = recommend.Why(runtime, feed.load_topics(runtime), self._events(), life.clock(), lang)
         writes = profile.configured(values)
@@ -49,13 +49,13 @@ class Feed:
         written. A press is a look: the sentences still to be written are asked for meanwhile
         (recommend.Teller), for the finds after this one. Its showing on the card takes it off the list (react)."""
         from .. import recommend
-        waiting = await asyncio.to_thread(self._waiting) if foryou.on(self.ws._desktop) else []
+        waiting = await asyncio.to_thread(self._waiting) if foryou.on(self.ws.desktop) else []
         if not waiting:
             return {"item": None}
         row, told, line, _, topic = waiting[0]
         card = dict(row["shaped"], line=line or told["reason"], more=False, why=told["why"], topic=topic, rank=0,
                     slot="", surface="kept")
-        await recommend.Chooser._cover({"runtime": self.ws._runtime()}, card, row["item"])
+        await recommend.Chooser._cover({"runtime": self.ws.runtime()}, card, row["item"])
         feed.on_card[card["id"]] = card
         if any(more for _, _, _, more, _ in waiting[1:]):
             self._telling = asyncio.create_task(self.ws.teller.lines())
@@ -77,24 +77,24 @@ class Feed:
         return {"item": chosen[0]}
 
     def situation(self) -> dict:
-        return situation.view(self.ws._runtime())
+        return situation.view(self.ws.runtime())
 
     def set_situation(self, payload: dict) -> dict:
         name = payload.get("name")
         if not isinstance(name, str):
             raise ValueError("situation_invalid")
-        situation.set_value(self.ws._runtime(), name, payload.get("value"))
+        situation.set_value(self.ws.runtime(), name, payload.get("value"))
         return self.situation()
 
     def first(self) -> dict:
-        runtime = self.ws._runtime()
-        return {"items": feed.first_round(self.ws._library(), self._events(), life.clock(), feed.load_topics(runtime),
+        runtime = self.ws.runtime()
+        return {"items": feed.first_round(self.ws.library(), self._events(), life.clock(), feed.load_topics(runtime),
                                           feed.load_platforms(runtime))}
 
     def interests(self, lang: str) -> dict:
         """The topics and platforms chosen, those offered in `lang` (platformsOffered: feed.offered_platforms), and
         whether the person agreed that a chosen platform read only signed in is read (feed.agreed)."""
-        runtime = self.ws._runtime()
+        runtime = self.ws.runtime()
         lang = langs.normalize(lang) or langs.normalize(self.ws.config().get("AGENT_LANG")) or "en"
         return {"topics": feed.load_topics(runtime), "suggested": feed.suggested(lang),
                 "platforms": feed.load_platforms(runtime), "platformsOffered": feed.offered_platforms(runtime, lang),
@@ -103,7 +103,7 @@ class Feed:
     def choose(self, payload: dict) -> dict:
         """The topics, and the platforms when the page sent them (none sent leaves those chosen before); "agree":
         true is the person's yes on the page's notice, kept once."""
-        runtime = self.ws._runtime()
+        runtime = self.ws.runtime()
         topics = feed.clean_topics(payload.get("topics"))
         chosen = feed.clean_platforms(payload["platforms"]) if "platforms" in payload else None
         agree = payload.get("agree") is True
@@ -118,7 +118,7 @@ class Feed:
         action = payload.get("action")
         if action not in feed.ACTIONS:
             raise ValueError("feed_action")
-        item = self.ws._item(payload)
+        item = self.ws.item_of(payload)
         if action == "hide_source" and not item.source:
             raise ValueError("feed_no_source")
         surface, rank, slot = payload.get("surface") or "", payload.get("rank"), payload.get("slot") or ""
@@ -138,7 +138,7 @@ class Feed:
             said = {"about": said["about"], "words": ""}
             if key:
                 # What the lean was before, for an undo to put back.
-                was = await asyncio.to_thread(lambda: profile.load(self.ws._runtime(), False)["leans"].get(key))
+                was = await asyncio.to_thread(lambda: profile.load(self.ws.runtime(), False)["leans"].get(key))
                 said.update(key=key, was=was)
         if ((surface not in model.SURFACES and surface != "") or slot not in ("", "model", "explore", "character")
                 or (rank is not None and (not isinstance(rank, int) or isinstance(rank, bool) or rank < 0))
@@ -149,14 +149,14 @@ class Feed:
         if surface == "kept" and action != "seen":
             # In the list of what was kept for them a find is shown by the first thing they do with it: that
             # showing keeps the fact it waited on (recommend.facts), and the find then leaves the list.
-            await asyncio.to_thread(feed.remember, self.ws._runtime(), item, "seen", surface=surface, rank=rank)
+            await asyncio.to_thread(feed.remember, self.ws.runtime(), item, "seen", surface=surface, rank=rank)
         if end == "close" and seconds < feed.QUICK_S:
             end = "quick"
         elif end == "timeout" and await asyncio.to_thread(activity.idle) >= seconds:
             # No key or mouse input the whole time it was out: the person was away, and it says nothing.
             end = "away"
         played = 0.0 if action == "end" else float(seconds)
-        kept = await asyncio.to_thread(feed.remember, self.ws._runtime(), item, action, surface=surface, rank=rank,
+        kept = await asyncio.to_thread(feed.remember, self.ws.runtime(), item, action, surface=surface, rank=rank,
                                        play_s=played, slot=slot, end=end, shown_s=float(seconds) - played,
                                        said=said, line=feed.on_card.get(item.id, {}).get("line", ""))
         if action == "seen" and surface == "card":
@@ -169,7 +169,7 @@ class Feed:
             # The chat's card stays folded to the line that says which no it was.
             self.ws.fold_card(item.id, "topic" if topical else action)
             if kept and topical:
-                await asyncio.to_thread(profile.edit, self.ws._runtime(), {"leans": {said["key"]: -1}})
+                await asyncio.to_thread(profile.edit, self.ws.runtime(), {"leans": {said["key"]: -1}})
             if kept and (topical or action == "hide_source"):
                 self.ws.chooser.again()
         elif end == "known":
@@ -179,8 +179,8 @@ class Feed:
     async def undo(self, payload: dict) -> dict:
         """Take back a no said on a card (the pet's, within a few seconds; the chat's folded line): the thing
         is as it was before it, and a card of it in the chat unfolds."""
-        item = self.ws._item(payload)
-        await asyncio.to_thread(feed.take_back, self.ws._runtime(), item)
+        item = self.ws.item_of(payload)
+        await asyncio.to_thread(feed.take_back, self.ws.runtime(), item)
         self.ws.fold_card(item.id, "")
         self.ws.chooser.again()
         return {"ok": True}
@@ -188,7 +188,7 @@ class Feed:
     async def lean(self, payload: dict) -> dict:
         """More or less of what a card's reason names, from the chip under its site: the lean on that
         feature (profile "leans", as Settings sets it), `to` 1, -1, or None for neither."""
-        await asyncio.to_thread(profile.edit, self.ws._runtime(), {"leans": {payload.get("key"): payload.get("to")}})
+        await asyncio.to_thread(profile.edit, self.ws.runtime(), {"leans": {payload.get("key"): payload.get("to")}})
         self.ws.chooser.again()
         return {"ok": True}
 
@@ -243,7 +243,7 @@ def mount(app, workspace, body) -> None:
         on = (await body(request)).get("on")
         if not isinstance(on, bool):
             raise ValueError("feed_format")
-        await asyncio.to_thread(save_app_settings, workspace._desktop, **{foryou.SWITCH: on})
+        await asyncio.to_thread(save_app_settings, workspace.desktop, **{foryou.SWITCH: on})
         await workspace.keep()
         return await asyncio.to_thread(workspace.kept)
 

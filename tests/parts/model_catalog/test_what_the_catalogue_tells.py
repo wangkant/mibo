@@ -21,6 +21,7 @@ from harness.turn import run_turn
 
 from mibo import abilities, context, guards, loop, modelcatalog, spend, usage
 from mibo.endpoints import chat_completions_url
+from mibo.modelfacts import Facts
 from mibo.panels import modelbar
 
 DEEPSEEK = chat_completions_url("https://api.deepseek.com")
@@ -85,16 +86,31 @@ def test_what_the_check_finds_wins_over_the_catalogue(tmp_path):
     assert abilities.record(runtime, DEEPSEEK, "unlisted-model") is None
 
 
+def test_what_the_service_answered_beats_the_check_which_beats_the_catalogue_which_beats_the_default(tmp_path):
+    runtime = tmp_path / "runtime"
+    listed = Facts(DEEPSEEK, "deepseek-flash", runtime)
+    assert listed.thinking_switch() is True and listed.lowest_effort() == "" and listed.measured is None
+    refused = Facts(DEEPSEEK, "deepseek-flash", seen={("thinking", DEEPSEEK, "deepseek-flash"): False})
+    assert refused.thinking_switch(default=True) is False
+    assert Facts(DEEPSEEK, "unlisted-model").thinking_switch() is None
+    assert Facts(DEEPSEEK, "unlisted-model").thinking_switch(default=True) is True
+    assert Facts(chat_completions_url("https://api.openai.com/v1"), "gpt-luna").lowest_effort() == "none"
+    _record(runtime, DEEPSEEK, "deepseek-flash", tools="no", pictures="")
+    found = Facts(DEEPSEEK, "deepseek-flash", runtime)
+    assert found.measured["tools"] == "no" and found.line["tool_call"] is True
+    assert (found.record["tools"], found.record["pictures"]) == ("no", "yes")
+
+
 def test_the_window_comes_from_the_host_then_the_catalogue_and_an_overflow_beats_both(tmp_path):
     runtime = tmp_path / "runtime"
-    caller = SimpleNamespace(memory_file=runtime / "memory.json")
+    caller = SimpleNamespace(runtime=runtime)
     assert context.known_window(caller, DEEPSEEK, "deepseek-flash") == (1048576, "catalogue")
     assert context.known_window(caller, DEEPSEEK, "unlisted-model") == (context.ASSUMED, "assumed")
     _record(runtime, DEEPSEEK, "deepseek-flash", context=131072)
     assert context.known_window(caller, DEEPSEEK, "deepseek-flash") == (131072, "host")
     _record(runtime, DEEPSEEK, "deepseek-flash")
     context.overflowed(caller, DEEPSEEK, "deepseek-flash", "This model's maximum context length is 65536 tokens.")
-    again = SimpleNamespace(memory_file=runtime / "memory.json")
+    again = SimpleNamespace(runtime=runtime)
     assert context.known_window(again, DEEPSEEK, "deepseek-flash") == (65536, "error")
     assert context.known_window(again, DEEPSEEK, "deepseek-flash", setting=40000) == (40000, "setting")
 
@@ -151,12 +167,11 @@ def test_reasoning_is_switched_off_the_way_the_catalogue_says(served, model, mon
 def test_a_model_that_sets_its_own_temperature_is_sent_none(model, monkeypatch, tmp_path):
     from mibo import drafting
     _listed(monkeypatch, tmp_path, model.url, temperature=False)
-    caller = drafting._Client({"LLM_BASE_URL": model.url, "LLM_API_KEY": KEY, "LLM_MODEL": MODEL},
-                              tmp_path / "runtime" / usage.PAGE_USAGE_FILE)
+    caller = drafting.page_client(tmp_path, {"LLM_BASE_URL": model.url, "LLM_API_KEY": KEY, "LLM_MODEL": MODEL})
     model.script(say("ok"))
-    asyncio.run(caller._post_chat(chat_completions_url(model.url), KEY,
-                                  {"model": MODEL, "temperature": 0.3, "messages": [{"role": "user", "content": "hi"}]},
-                                  timeout=10))
+    asyncio.run(caller.post(chat_completions_url(model.url), KEY,
+                            {"model": MODEL, "temperature": 0.3, "messages": [{"role": "user", "content": "hi"}]},
+                            timeout=10))
     assert "temperature" not in model.asked()[0]["body"]
 
 
@@ -166,10 +181,9 @@ def test_a_reply_and_an_inner_call_ask_no_more_than_the_model_s_output_limit(ser
     _listed(monkeypatch, tmp_path, model.url, output=2000)
     done = run_turn(served(), "hello", say("Hello."))
     assert done.reply == "Hello." and done.asked()[0]["max_tokens"] == 2000
-    caller = drafting._Client({"LLM_BASE_URL": model.url, "LLM_API_KEY": KEY, "LLM_MODEL": MODEL},
-                              tmp_path / "runtime" / usage.PAGE_USAGE_FILE)
+    caller = drafting.page_client(tmp_path, {"LLM_BASE_URL": model.url, "LLM_API_KEY": KEY, "LLM_MODEL": MODEL})
     model.script(say("ok"))
-    asyncio.run(caller._call_llm("", [{"role": "user", "content": "hi"}], MODEL, max_tokens=4096))
+    asyncio.run(caller.ask("", [{"role": "user", "content": "hi"}], MODEL, max_tokens=4096))
     assert model.asked()[-1]["body"]["max_tokens"] == 2000
 
 

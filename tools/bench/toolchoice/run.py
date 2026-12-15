@@ -41,7 +41,7 @@ batch: the conversations that made calls, each with its turn so far and the resu
 conversation ends at its reply or after --rounds rounds. `score` writes the finished conversations as a run's file,
 the same lines as `run` writes.
 
-At an endpoint. Each round goes out through the app's own `_tool_round`, so the request's fields, the thinking
+At an endpoint. Each round goes out through the app's own `ModelClient.tool_round`, so the request's fields, the thinking
 switch and the retries are the app's. `run` skips the cases already in --out, so a stopped run goes on; a case whose
 request failed is not written. The model's address and key come from --keys (LLM_BASE_URL and LLM_API_KEY lines) or
 the environment; the key is never printed.
@@ -129,7 +129,7 @@ def start(url: str, key: str, model: str, thinking: str = ""):
     agent.persona = PERSONA
     record = {"tools": "yes", **({"thinking": "yes", "thinking_detail": {"param": thinking}} if thinking else {})}
     (home / "runtime" / abilities.FILE).write_text(json.dumps(
-        {"models": {abilities.key_of(agent._endpoint_for(model)[0], model): record}}), encoding="utf-8")
+        {"models": {abilities.key_of(agent.models.endpoint_for(model)[0], model): record}}), encoding="utf-8")
     return agent, folder
 
 
@@ -164,7 +164,7 @@ async def turn(agent, case: dict, window: int) -> tuple[str, list, list]:
     given = case.get("context") or {}
     runtime, conversation, now = today.runtime_of(agent), case["id"], time.time()
     desktop = runtime / "desktop"
-    agent.context_window = window
+    agent.models.context_window = window
     agent.person_store.data.update(facts=[], plans=[])
     for kind, text in given.get("memory", []):
         agent.person_store.put_fact(kind, "", text, now - 86400, src="page")
@@ -276,8 +276,8 @@ async def play(agent, case: dict, built: tuple, window: int, rounds: int) -> dic
     count, played, reply, ended = Counter(), [], "", "rounds"
     for _ in range(rounds):
         with purpose("reply"):
-            message = await agent._tool_round(system, convo, agent.llm_dm_model, tools.tools,
-                                              timeout=agent.llm_timeout_s)
+            message = await agent.models.tool_round(system, convo, agent.llm_dm_model, tools.tools,
+                                                    timeout=agent.llm_timeout_s)
         if message is None:
             raise RuntimeError("the endpoint takes no tool calls")
         reply, calls = loop._calls_in(message, set(tools.schemas))

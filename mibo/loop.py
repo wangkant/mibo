@@ -354,7 +354,7 @@ class ChatLookups:
         self.unfinished = 0
         # The model's rounds of calls so far, by which the page tells calls written together (shell/panel.py judged).
         self.batch = 0
-        # The round being run came cut off at its length limit (llm._tool_round), until one call has been told so.
+        # The round being run came cut off at its length limit (ModelClient.tool_round), until one call has been told so.
         self.cut = False
         # Seconds spent working in the app's browser, waiting on the person's press among them: the
         # turn's time does not count them; `away_since` while one runs.
@@ -641,7 +641,7 @@ class ToolLoop:
             # Typed beside the page (the column's input, panels/browser.py): it answers the question the last turn
             # left waiting, a yes when read as one and anything else as a no; then the turn goes on as any other.
             await self._beside_page(said)
-        url = self._endpoint_for(model)[0]
+        url = self.models.endpoint_for(model)[0]
         await abilities.checked(url, model, MEASURE_WAIT_S)
         started = lookups.began = time.monotonic()
         lookups.system = system
@@ -654,7 +654,7 @@ class ToolLoop:
         # For the turn only: a later turn's request carries the turns before it as their words alone
         # (prompt.history_messages), so the search is not in it, and each turn starts on the same list, the cached
         # head of its requests. The found definitions take at most the same share of the window as those up front.
-        budget = self._budget(url, model)
+        budget = self.models.budget(url, model)
         without = self._tools_off() | lookups.without
         # Offered under the set the turn's model gives: no round has answered yet, and what a scheduled run may use
         # differs by set (schedule_tool.offered).
@@ -672,13 +672,13 @@ class ToolLoop:
         schemas = lookups.schemas
         # Every request fitted to the reply's budget, the system prompt and the tools being its fixed part.
         lead = [{"role": "system", "content": system}]
-        ratio = context.ratio(self, url, model)
+        ratio = context.ratio(self.models, url, model)
 
         def planned() -> context.Budget:
             with purpose("reply"):
-                return self._budget(url, model, self._reply_effort(url, model),
+                return self.models.budget(url, model, self.models.reply_effort(url, model),
                                     fixed=round(ratio * context.estimate({"messages": lead, "tools": lookups.tools})))
-        fit = context.Fit(planned(), lambda c: context.count(self, url, model,
+        fit = context.Fit(planned(), lambda c: context.count(self.models, url, model,
                                                              {"messages": lead + c, "tools": lookups.tools}),
                           ratio, TOOL_PICTURES, lambda text: spill.save(today.runtime_of(self).parent, text),
                           helpers=subagent.NAME in offer.schemas)
@@ -700,11 +700,11 @@ class ToolLoop:
 
         async def refitted(e: openai.APIStatusError) -> bool:
             # Past the window: the request counted what the error states, or at least what the window left, the
-            # window is the one the error stated (llm._recovered learned it), and the request is fitted again to be
+            # window is the one the error stated (ModelClient.recovered learned it), and the request is fitted again to be
             # sent once more (dsh compaction-basic's overflow retry).
             room = fit.plan.answer
             fit.plan = planned()
-            context.refused(self, url, model, {"messages": lead + convo, "tools": lookups.tools},
+            context.refused(self.models, url, model, {"messages": lead + convo, "tools": lookups.tools},
                             max(fit.plan.window - room + 1, context.stated_input(e.response.text)))
             return await fitted()
 
@@ -716,8 +716,8 @@ class ToolLoop:
             with purpose("reply"):
                 if not in_writing and not _written.wanted(self, model):
                     lookups.sent = (system, tools)
-                    message = await self._tool_round(system, convo, model, tools,
-                                                     timeout=min(self.llm_timeout_s, left))
+                    message = await self.models.tool_round(system, convo, model, tools,
+                                                           timeout=min(self.llm_timeout_s, left))
                     if message is not None:
                         return message
                     # The model that answered, this one or its backup, has just refused tool calls
@@ -1101,7 +1101,7 @@ class ToolLoop:
         logger.info("[Agent] turn at a ceiling: answered from what was done")
         asked = [*convo, {"role": "user", "content": ANSWER_NOW}]
         with purpose("reply"):
-            message = await self._tool_round(system, asked, model, tools, timeout=self.llm_timeout_s, choice="none")
+            message = await self.models.tool_round(system, asked, model, tools, timeout=self.llm_timeout_s, choice="none")
         content = str(message.get("content") or "").strip() if message is not None else ""
         # No tools at this endpoint, or no words (another call, where tool_choice none is not taken): without tools.
         return content or await self._plain_reply(system, asked, model)
@@ -1109,7 +1109,7 @@ class ToolLoop:
     async def _plain_reply(self, system: str, convo: list, model: str) -> str:
         """The reply without tools, for an endpoint that takes none (or after the last call's refusal)."""
         with purpose("reply"):
-            return await self._call_llm(system, _flat(convo), model, max_tokens=FROM_BUDGET)
+            return await self.models.ask(system, _flat(convo), model, max_tokens=FROM_BUDGET)
 
     async def _page_in_front(self, convo: list[dict], lookups: ChatLookups) -> bool:
         """The page in front of them looked at now and put in `convo` as a look call the app made; whether one

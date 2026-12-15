@@ -28,7 +28,7 @@ from . import (
 )
 from .answer import answer_text
 from .decision import PASS, SEND
-from .llm import FROM_BUDGET, ProviderError, purpose
+from .llm import FROM_BUDGET, ProviderError, classify_error, purpose
 from .loop import ANSWER_NOW, ChatLookups, stopped_reply
 from .messages import UNTYPED_PARTS, turn_pictures
 from .pastchats import NAME as PAST_CHATS
@@ -279,7 +279,7 @@ class DirectMessages:
     async def _answer(self, user_id: str, pkey: str, parts: list[dict]) -> None:
         # A reply model that is shown pictures gets theirs itself; a vision model reads them
         # out whole for one that is not.
-        pictures = [] if self._shows_pictures() else None
+        pictures = [] if self.shows_pictures() else None
         shown = turn_pictures.set(pictures)
         try:
             text = await self._read_message(parts)
@@ -343,8 +343,8 @@ class DirectMessages:
         head = turns[:1] if turns and turns[0]["role"] == context.CHECKPOINT else []
         rest = turns[len(head):]
         model = self.llm_dm_model
-        url = self._endpoint_for(model)[0]
-        rest = rest[context.tail_from(rest, self._budget(url, model).history / context.ratio(self, url, model)):]
+        url = self.models.endpoint_for(model)[0]
+        rest = rest[context.tail_from(rest, self.models.budget(url, model).history / context.ratio(self.models, url, model)):]
         for turn in head:
             turn["seq"] = 0
         for turn in rest:
@@ -359,13 +359,13 @@ class DirectMessages:
         """(the reply model's budget, its tokens per estimated one) with `sent`, the (system prompt, tools) of the
         chat's last request, as the fixed part."""
         model = self.llm_dm_model
-        url = self._endpoint_for(model)[0]
-        ratio = context.ratio(self, url, model)
+        url = self.models.endpoint_for(model)[0]
+        ratio = context.ratio(self.models, url, model)
         system, tools = sent
         fixed = round(ratio * context.estimate({"messages": [{"role": "system", "content": system}],
                                                 "tools": tools}))
         with purpose("reply"):
-            return self._budget(url, model, self._reply_effort(url, model), fixed), ratio
+            return self.models.budget(url, model, self.models.reply_effort(url, model), fixed), ratio
 
     async def _compact_after(self, user_id: str, pkey: str, sent: tuple) -> None:
         """After a committed reply: once the checkpoint and the verbatim turns pass the history's share, the older
@@ -455,11 +455,11 @@ class DirectMessages:
             {"role": "user", "content": context.instruction(plan.checkpoint, self.chat_lang, steps)}]
 
         async def ask(model: str) -> dict:
-            url, key = self._endpoint_for(model)
+            url, key = self.models.endpoint_for(model)
             payload = {"model": model, "max_tokens": plan.capped(_SUMMARY_ROOM * plan.checkpoint), "messages": messages,
                        **({"tools": tools} if tools else {})}
-            self._thinking_off(payload, url)
-            body = await self._post_chat(url, key, payload, timeout=self.llm_timeout_s)
+            self.models.thinking_off(payload, url)
+            body = await self.models.post(url, key, payload, timeout=self.llm_timeout_s)
             if body.get("error") or not body.get("choices"):
                 raise ProviderError(body)
             failed = dialects.failed_choice(body)
@@ -469,7 +469,7 @@ class DirectMessages:
 
         try:
             with purpose("reply"):
-                body, _ = await self._recovered(ask, self.llm_dm_model)
+                body, _ = await self.models.recovered(ask, self.llm_dm_model)
         except Exception as e:
             logger.warning("[Agent] the chat's checkpoint was not written: %s", type(e).__name__)
             return None
@@ -571,7 +571,7 @@ class DirectMessages:
                     except Exception as e:
                         # The same one call after a failure once work was under way, unless the key or the account
                         # is what failed: no call can help that, and one could cost them.
-                        if not _answered_from_work(lookups) or self._classify_api_error(e) == "fatal_auth":
+                        if not _answered_from_work(lookups) or classify_error(e) == "fatal_auth":
                             raise
                         logger.warning("[Agent] the answer failed after the turn's calls; asked once more for what "
                                        "was done: %r", e, exc_info=True)
@@ -771,7 +771,7 @@ class DirectMessages:
         setup = self._setup(tools=not follow_up)
         if setup.share > _REFUSE_SHARE:
             # Not even the smallest set-up leaves the chat its room: no request is sent, and the page names why.
-            abilities.note_problem(self, "window_small", self._endpoint_for(self.llm_dm_model)[0])
+            abilities.note_problem(self.models, "window_small", self.models.endpoint_for(self.llm_dm_model)[0])
             raise ValueError("the model's window cannot hold the chat's system prompt and tools")
         system, plan, ratio = setup.system, setup.plan, setup.ratio
         # In the chat of an agent of theirs, its standing instructions after the system prompt (agentchats.py).
@@ -816,7 +816,7 @@ class DirectMessages:
                 messages = _with_found(messages, done + "\n" + ANSWER_NOW)
                 lookups.sent = (system, None)
             with purpose("reply"):
-                return await self._call_llm(system, messages, self.llm_dm_model, max_tokens=FROM_BUDGET)
+                return await self.models.ask(system, messages, self.llm_dm_model, max_tokens=FROM_BUDGET)
         return await self._reply(system, messages, self.llm_dm_model, lookups, said=self._last_user_text(history))
 
     def _offered_tools(self) -> list:
@@ -839,7 +839,7 @@ class DirectMessages:
     def _setup_at(self, cut: frozenset, tools: bool = True) -> Setup:
         """The chat's set-up at this model's window with the steps `cut` of SHRINK taken (see `_setup`)."""
         model = self.llm_dm_model
-        budget = self._budget(self._endpoint_for(model)[0], model)
+        budget = self.models.budget(self.models.endpoint_for(model)[0], model)
         system = self._dm_system(cut)
         offered = catalog.offered(budget, self._tools_off(), lean="tools" in cut).tools if tools else None
         lines = "".join(f"\n\n{line}" for line in turnctx.lines("", "", budget.window, cut))
@@ -865,8 +865,8 @@ class DirectMessages:
         limit, and the estimated size of each part (system prompt, tools, turn context, checkpoint, the turns and
         this turn's tool rounds), with the turns it held."""
         model = self.llm_dm_model
-        url = self._endpoint_for(model)[0]
-        anchor = (context._learned(self).get((url, model)) or {}).get("anchor")
+        url = self.models.endpoint_for(model)[0]
+        anchor = (context._learned(self.models).get((url, model)) or {}).get("anchor")
         if anchor is None:
             return
         system, tools = sent
@@ -878,10 +878,10 @@ class DirectMessages:
                  "memory": vars(self).get("_turn_sizes", {}).get(pkey, 0.0), "summary": summary}
         parts["recent"] = max(0.0, anchor[1] - sum(parts.values()))
         with purpose("reply"):
-            limit = self._budget(url, model, self._reply_effort(url, model)).limit
+            limit = self.models.budget(url, model, self.models.reply_effort(url, model)).limit
         self.__dict__.setdefault("_chat_requests", {})[pkey] = {
             "prompt": anchor[0], "parts": parts, "limit": limit, "rows": rows,
-            "held": context.rows_tokens(held), "summary": summary, "ratio": context.ratio(self, url, model),
+            "held": context.rows_tokens(held), "summary": summary, "ratio": context.ratio(self.models, url, model),
             "sent": sent}
 
     def chat_context(self, conversation: str) -> dict:

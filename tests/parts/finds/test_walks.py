@@ -51,12 +51,14 @@ class FakeAgent:
         self.persona_name = "Mira"
         self.persona = "A curious character who likes the sea."
         self.answer = answer
+        # Its own model client.
+        self.models = self
 
     async def _search_rows(self, query, max_results=6):
         # The walk's web search leg: no search engine here.
         return []
 
-    async def _call_llm(self, system, messages, model, **options):
+    async def ask(self, system, messages, model, **options):
         if isinstance(self.answer, Exception):
             raise self.answer
         return self.answer

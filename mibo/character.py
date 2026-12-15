@@ -14,7 +14,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from . import life, paths, person, personview, quiet, settingsfile, suggest
+from . import abilities, life, paths, person, personview, quiet, settingsfile, suggest
 from .dm import chat_key
 from .library import KEPT, Library
 from .memstore import MemoryFileDamaged
@@ -98,7 +98,7 @@ class Character:
             self.problem = str(error)
             logger.error("%s", self.problem)
             return
-        agent._spawn(agent.probe_models())
+        agent._spawn(abilities.start_up(agent))
         agent.roam = Roam(agent, home=self.home, runtime=paths.runtime_dir())
         agent._spawn(agent.roam.loop())     # stays home without ROAM_ENABLED, a browser or a model
         agent._spawn(agent.loop_memory())   # folds self-guard on MEMORY_CALLS_PER_DAY
@@ -205,7 +205,7 @@ class Character:
     def model_unreachable(self) -> bool:
         """Whether the character found its model unreachable (the start-up
         probe, the last answer or failure); never a call of its own."""
-        return bool(self.agent is not None and self.agent.__dict__.get("model_unreachable"))
+        return bool(self.agent is not None and self.agent.models.unreachable)
 
     # ---- what it remembers ----------------------------------------------------
 

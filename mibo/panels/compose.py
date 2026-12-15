@@ -195,15 +195,10 @@ def mount(app, workspace, body) -> None:
     async def tell(row: dict) -> None:
         """A lookup's walk is back: its line in the main chat, then what it brought as cards (no errands)."""
         from . import feed
-        library = workspace._library()
+        library = workspace.library()
         items = [item for item in (library.get(ident) for ident in row["ids"])
                  if item is not None and not feed.errand(item.url)]
-        async with workspace._chat_lock:
-            workspace._append([{"role": "assistant", "text": report(row, i18n.lang(workspace.config())),
-                                "remark": True}])
-            workspace._save_chat()
-            if items:
-                await workspace._say(items, {})
+        await workspace.tell_finds(lambda: report(row, i18n.lang(workspace.config())), items)
 
     def back(row: dict) -> None:
         task = asyncio.get_running_loop().create_task(tell(row))
@@ -293,14 +288,14 @@ def mount(app, workspace, body) -> None:
         one passes its check, written now if it was not), else the ranking's first, said with its sentence."""
         from .feedpage import Feed
         await body(request)
-        async with workspace._chat_lock:
+        async with workspace.chat_lock:
             await workspace.teller.lines()
             kept = (await Feed(workspace).kept_next())["item"]
             if kept:
-                item = await asyncio.to_thread(workspace._library().get, kept["id"])
-                return await workspace._say([item], {item.id: kept})
+                item = await asyncio.to_thread(workspace.library().get, kept["id"])
+                return await workspace.share([item], {item.id: kept})
             chosen = await workspace.chooser.take(written=True)
             if chosen is None:
                 return {"count": 0}
             shaped, item = chosen
-            return await workspace._say([item], {item.id: shaped})
+            return await workspace.share([item], {item.id: shaped})

@@ -132,12 +132,12 @@ def _lifespan(workspace: Workspace):
         await workspace.character.start()
         # The saved model measured once when nothing is kept for it, before the first reply (loop.py waits for it).
         modelbar.check_at_start(workspace)
-        settle_keeping(workspace._desktop)
+        settle_keeping(workspace.desktop)
         later = [asyncio.create_task(loop) for loop in (
             # What the last run found is gone through once for what to keep for the person (foryou.py).
             workspace.keep(),
             # Games and fullscreen in front: the background loops wait and the pet hides (quiet.py).
-            quiet.watch(workspace._runtime),
+            quiet.watch(workspace.runtime),
             # The public sources need no model: they are read whenever the page runs.
             app.state.sources.loop(),
             # The person's MCP servers run with the page and stop with it (mcp_hub.py).
@@ -203,7 +203,7 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
 def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -> None:
     from . import chatroutes, mcp_offer, pagefiles, rulespage, standing, turnon
     from .panels import addressgiven, appsettings, confirm
-    from .shell import panel as shell_panel
+    from .shell import routes as shell_routes
     from .skills import panel as skills_panel
     pagefiles.mount(app, workspace)
     _mount_setup(app, workspace)
@@ -213,8 +213,8 @@ def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -
         panel.mount(app, workspace, _body)
     # A turn's MCP tools come from the hub the tools panel made (mcp_offer.py).
     mcp_offer.offer_source = app.state.mcp.offer
-    # Commands on this computer: their questions, Settings' section and the log (shell/panel.py).
-    shell_panel.mount(app, workspace, _body)
+    # Commands on this computer: their questions, Settings' section and the log (shell/routes.py).
+    shell_routes.mount(app, workspace, _body)
     # The question that turns a switched-off ability on from the chat (turnon.py).
     turnon.mount(app, workspace, _body)
     # Whether an address the character composed after reading outside material is given (panels/addressgiven.py).
@@ -336,7 +336,7 @@ def _raise_window(url: str) -> bool:
 
 def app_settings(desktop: Path) -> dict:
     """What the person chose about the app itself, not about the character."""
-    return sw._read_json(desktop / "app.json")
+    return sw.read_json(desktop / "app.json")
 
 
 def save_app_settings(desktop: Path, **changes) -> dict:
@@ -395,8 +395,8 @@ def _app_window(app: FastAPI, url: str, desktop: Path, hidden: bool) -> appwindo
         # Links open in the browser inside the app window unless the person chose the system's
         # (panels/browser.py), where a find's reading is timed: the library knows a find by its address.
         links=lambda: app_settings(desktop).get("links", "app"),
-        find=lambda address: getattr(workspace._library().get(item_id(address)), "id", ""),
-        address=lambda ident: getattr(workspace._library().get(ident), "url", ""))
+        find=lambda address: getattr(workspace.library().get(item_id(address)), "id", ""),
+        address=lambda ident: getattr(workspace.library().get(ident), "url", ""))
     # The window's pages are told of a chat or a figure that changed, or of something found, and need not keep asking.
     workspace.chat_changed = lambda: window.chats_changed()
     workspace.figure_changed = lambda: window.refigure()
@@ -529,7 +529,7 @@ def _start(args: argparse.Namespace, home: Path, refuse: Callable[[str], int], l
 
 def _show_running(args: argparse.Namespace, info: Path, refuse: Callable[[str], int], lang: str) -> int:
     """Another start holds the home: its window comes to the front, or its page opens in the browser."""
-    url = sw._read_json(info).get("url", "")
+    url = sw.read_json(info).get("url", "")
     if not url:
         return refuse(i18n.t("start.starting", lang))
     print(url, flush=True)

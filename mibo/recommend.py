@@ -571,11 +571,11 @@ class Teller:
 
     def _look(self) -> dict:
         from . import foryou
-        runtime, values = self.ws._runtime(), self.ws.config()
+        runtime, values = self.ws.runtime(), self.ws.config()
         name, persona, lang = profile.character(self.ws.home, values)
         now = life.clock()
         record = foryou.Record(runtime, now, lang)
-        waiting = foryou.waiting(runtime, now, lang, record) if foryou.on(self.ws._desktop) else []
+        waiting = foryou.waiting(runtime, now, lang, record) if foryou.on(self.ws.desktop) else []
         rows = say_rows(record, waiting)
         asked = [row for row in rows if (row["id"], row["ref"]) not in self._lines]
         writes = bool(asked) and profile.configured(values)
@@ -772,27 +772,27 @@ class Chooser:
         self._writing: asyncio.Task | None = None
 
     def _here(self) -> set[str]:
-        return {m["card"]["id"] for m in self.ws._main.shared()}
+        return {m["card"]["id"] for m in self.ws.main_chat.shared()}
 
     def _unshown(self, choice: dict) -> bool:
         from .panels import feed
         if life.clock() - choice["at"] > STALE_S:
             return False
-        item = self.ws._library().get(choice["item"].id)
-        mark = feed._marks(feed.of(self.ws._runtime(), choice["item"].id))[0].get(choice["item"].id, {})
+        item = self.ws.library().get(choice["item"].id)
+        mark = feed._marks(feed.of(self.ws.runtime(), choice["item"].id))[0].get(choice["item"].id, {})
         return (item is not None and item.state != DISMISSED and not item.told and not mark.get("seen")
                 and item.id not in self._here())
 
     def _look(self) -> dict:
         """The candidates now, with what dressing the first of them needs."""
         from .panels import feed
-        runtime, values = self.ws._runtime(), self.ws.config()
+        runtime, values = self.ws.runtime(), self.ws.config()
         now = life.clock()
         topics, events = feed.load_topics(runtime), feed.events(runtime)
         name, persona, lang = profile.character(self.ws.home, values)
         return {"runtime": runtime, "values": values, "now": now, "topics": topics, "events": events, "name": name,
                 "persona": persona, "lang": lang,
-                "rows": candidates(self.ws._library(), events, now, topics, self._here())}
+                "rows": candidates(self.ws.library(), events, now, topics, self._here())}
 
     @staticmethod
     def _dress(seen: dict, shaped: dict, item: Item, line: str, more: bool = False) -> dict:

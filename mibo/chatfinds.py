@@ -23,20 +23,20 @@ class ChatFinds:
         again, and what the person said of one is kept as their reaction from the chat (feed.remember).
         `answered`: the find this message of theirs answers, which is a reaction to it by itself."""
         from .panels import feed
-        runtime = self._runtime()
-        item = self._library().get(answered["id"]) if answered else None
+        runtime = self.runtime()
+        item = self.library().get(answered["id"]) if answered else None
         if item is not None:
             await asyncio.to_thread(feed.remember, runtime, item, "talk", surface="chat")
         for entry in entries:
             ident = (entry.get("card") or {}).get("id")
-            item = self._library().get(ident) if ident else None
+            item = self.library().get(ident) if ident else None
             if item is not None:
                 # Why it was shown is what the reply said of it.
                 await asyncio.to_thread(feed.remember, runtime, item, "seen", surface="chat", rank=0,
                                         line=str(entry.get("text") or ""))
                 await self.mark_item(item.id, "told")
         for said in (f for i in items for f in i.get("feedback") or [] if isinstance(f, dict)):
-            item = self._library().get(str(said.get("id") or ""))
+            item = self.library().get(str(said.get("id") or ""))
             if item is not None:
                 await self._reaction(runtime, item, said)
 
@@ -53,12 +53,12 @@ class ChatFinds:
         else:
             self.fold_card(item.id, action)
 
-    def _library(self) -> Library:
-        return Library(self._runtime())
+    def library(self) -> Library:
+        return Library(self.runtime())
 
-    def _item(self, payload) -> life.Item:
+    def item_of(self, payload) -> life.Item:
         ident = str((payload or {}).get("id") or "")
-        item = self._library().get(ident) if ITEM_ID.fullmatch(ident) else None
+        item = self.library().get(ident) if ITEM_ID.fullmatch(ident) else None
         if item is None:
             raise ValueError("item_gone")
         return item
@@ -90,7 +90,7 @@ class ChatFinds:
         if cards:
             self._save_chat()
 
-    async def _say(self, items: list, served: dict | None = None) -> dict:
+    async def share(self, items: list, served: dict | None = None) -> dict:
         """Bring things it saw into the main chat as its own messages, each with
         its card; each is then seen in the feed and told, so neither the pet's
         card nor this chat brings it again. `served`: the choice's fields by id: the
@@ -115,7 +115,7 @@ class ChatFinds:
             self._save_chat()
             for rank, item in enumerate(items):
                 shaped = served.get(item.id, {})
-                await asyncio.to_thread(feed.remember, self._runtime(), item, "seen",
+                await asyncio.to_thread(feed.remember, self.runtime(), item, "seen",
                                         surface="kept" if shaped.get("surface") == "kept" else "chat", rank=rank,
                                         slot=shaped.get("slot", ""), line=shaped.get("line", ""))
                 await self.mark_item(item.id, "told")
@@ -130,20 +130,20 @@ class ChatFinds:
     async def keep(self) -> None:
         """One round of keeping finds for the person (foryou.look) while they have it on: not while a reply or
         a scheduled run is under way or a game or full screen is in front; the next round takes it up."""
-        if (not foryou.on(self._desktop) or self._chat_lock.locked() or quiet.active()
+        if (not foryou.on(self.desktop) or self._chat_lock.locked() or quiet.active()
                 or (self.schedule is not None and self.schedule.running)):
             return
         values = self.config()
         lang = profile.character(self.home, values)[2]
         here = frozenset(m["card"]["id"] for m in self._main.shared())
-        await foryou.look(self._runtime(), self.home, values, life.clock(), lang, here)
+        await foryou.look(self.runtime(), self.home, values, life.clock(), lang, here)
 
     def kept(self) -> dict:
         """{"on", "count"}: whether finds are kept for the person, and how many wait."""
-        if not foryou.on(self._desktop):
+        if not foryou.on(self.desktop):
             return {"on": False, "count": 0}
         lang = profile.character(self.home, self.config())[2]
-        return {"on": True, "count": len(foryou.waiting(self._runtime(), life.clock(), lang))}
+        return {"on": True, "count": len(foryou.waiting(self.runtime(), life.clock(), lang))}
 
     def news(self) -> None:
         """The window app replaces this to have the pet look at once (window.py)."""
@@ -151,13 +151,13 @@ class ChatFinds:
     async def bring(self, payload: dict) -> dict:
         """One thing into the main chat (the pet's card opens it there): the message
         that already carries it, else the character shares it now."""
-        item = self._item(payload)
+        item = self.item_of(payload)
         async with self._chat_lock:
             here = [m for m in self._main.shared() if m["card"]["id"] == item.id]
             if not here:
-                await self._say([item])
+                await self.share([item])
                 here = [m for m in self._main.shared() if m["card"]["id"] == item.id]
             return {"seq": here[-1]["seq"]}
 
     def library_picture(self, ident: str) -> Path | None:
-        return self._library().picture_path(ident) if ITEM_ID.fullmatch(str(ident or "")) else None
+        return self.library().picture_path(ident) if ITEM_ID.fullmatch(str(ident or "")) else None

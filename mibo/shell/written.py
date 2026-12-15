@@ -28,8 +28,8 @@ def wanted(agent, model: str) -> bool:
     """The endpoint refused tool calls (remembered by llm.py), or TOOL_CALLS=written asks for writing."""
     if os.environ.get("TOOL_CALLS", "").strip().lower() == "written":
         return True
-    url, _ = agent._endpoint_for(model)
-    return ("tools", url, model) in agent._api_quirks
+    url, _ = agent.models.endpoint_for(model)
+    return ("tools", url, model) in agent.models.quirks
 
 
 def describe(tools: list[dict]) -> str:
@@ -74,8 +74,8 @@ def system_of(system: str, tools: list[dict]) -> str:
 async def ask(agent, system: str, messages: list[dict], model: str, tools: list[dict], *,
                 timeout: float) -> dict | None:
     """One reply-model call with the tools described in writing: {"content"}, or None when it failed."""
-    url = agent._endpoint_for(model)[0]
-    room = agent._budget(url, model).answer
+    url = agent.models.endpoint_for(model)[0]
+    room = agent.models.budget(url, model).answer
     began = time.monotonic()
     # An answer that timed out or came empty is asked for once more within the time left, before the turn goes on
     # without tools.
@@ -84,7 +84,7 @@ async def ask(agent, system: str, messages: list[dict], model: str, tools: list[
         if left <= 0:
             break
         try:
-            text = await asyncio.wait_for(agent._call_llm(
+            text = await asyncio.wait_for(agent.models.ask(
                 system_of(system, tools), _flat(messages), model, max_tokens=room, disable_thinking=True), left)
         except asyncio.TimeoutError:
             continue

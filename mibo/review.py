@@ -783,31 +783,28 @@ async def decide(area: str, request, action: dict, *, ask: ASK_MODEL, attended: 
 def endpoint(base_url: str, api_key: str, model: str, *, usage: dict | None = None, json_mode: bool = False,
              max_tokens: int = 1500, usage_path: Path | None = None) -> ASK_MODEL:
     """An ask function on the person's model service, for a process without the agent (the app window's, a
-    script), through the app's own call path (llm.ModelCalls): temperature 0 and hidden reasoning off, as the app's
+    script), through the app's own call path (llm.ModelClient): temperature 0 and hidden reasoning off, as the app's
     other short judging calls ask (a reasoning model left on spent the whole answer budget thinking and gave no
     verdict, so every card came back), a field the endpoint refuses changed as every call does, and a busy service
     asked once more. Spending goes to the tally at `usage_path` (the page's), or into `usage` (calls, tokens, cost)."""
     from . import drafting
     from .llm import purpose
 
-    class Reviewer(drafting._Client):
-        def _count_usage(self, model: str, body: dict) -> None:
-            if usage is None:
-                super()._count_usage(model, body)
-                return
-            got = body.get("usage") or {}
-            usage["calls"] = usage.get("calls", 0) + 1
-            usage["prompt_tokens"] = usage.get("prompt_tokens", 0) + int(got.get("prompt_tokens") or 0)
-            usage["completion_tokens"] = usage.get("completion_tokens", 0) + int(got.get("completion_tokens") or 0)
-            # What the provider says the call cost, where it says (OpenRouter does).
-            usage["cost"] = usage.get("cost", 0.0) + float(got.get("cost") or 0)
+    def spent(model: str, body: dict) -> None:
+        got = body.get("usage") or {}
+        usage["calls"] = usage.get("calls", 0) + 1
+        usage["prompt_tokens"] = usage.get("prompt_tokens", 0) + int(got.get("prompt_tokens") or 0)
+        usage["completion_tokens"] = usage.get("completion_tokens", 0) + int(got.get("completion_tokens") or 0)
+        # What the provider says the call cost, where it says (OpenRouter does).
+        usage["cost"] = usage.get("cost", 0.0) + float(got.get("cost") or 0)
 
-    caller = Reviewer({"LLM_BASE_URL": base_url, "LLM_API_KEY": api_key, "LLM_MODEL": model}, usage_path)
-    caller.llm_timeout_s = TIMEOUT_S
+    caller = drafting.client(base_url.strip(), api_key.strip(), model.strip(),
+                             drafting.PageTally(usage_path) if usage is None else spent,
+                             usage_path.parent if usage_path else None, TIMEOUT_S)
 
     async def ask(system: str, msgs: list[dict]) -> str:
         with purpose("operate"):
-            return await caller._call_llm(system, msgs, model, max_tokens, disable_thinking=True, temperature=0,
-                                          json_object=json_mode)
+            return await caller.ask(system, msgs, model, max_tokens, disable_thinking=True, temperature=0,
+                                    json_object=json_mode)
 
     return ask

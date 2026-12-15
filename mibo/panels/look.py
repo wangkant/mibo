@@ -101,7 +101,7 @@ def characters(workspace, lang: str = "") -> dict:
         own["figure"] = vrm.KEY if model["face"] else OWN_FIGURE
     return {"chosen": now, "set": (workspace.home / "persona.txt").is_file(), "name": name,
             "figure": pet_figure(_desktop(workspace), values), "characters": rows, "custom": own,
-            "picture": workspace._own_avatar_version(sw.own_avatar(workspace.home)),
+            "picture": workspace.own_avatar_version(),
             # A 3D model of its own (panels/vrm.py): kept, its face drawn yet, what its meta says.
             "model": model,
             "limits": {"name": NAME_MAX, "about": PERSONA_LIMIT, "picture": sw.MAX_OWN_AVATAR,
@@ -118,7 +118,7 @@ def choose(workspace, payload: dict) -> dict:
     if key not in (*BUILT_IN, CUSTOM):
         raise ValueError("invalid_character")
     desktop = _desktop(workspace)
-    with workspace._lock:
+    with workspace.setup_lock:
         values = workspace.config()
         lang = _lang(values)
         now = chosen(workspace, values)

@@ -76,9 +76,9 @@ SCRIPTED = '''
 import pathlib
 from mibo import llm
 book = pathlib.Path(%r)
-real = agent._post_chat
-async def post(url, key, payload, *, timeout, retries=0):
-    if llm._call_purpose.get() == "reply":
+real = agent.models.post
+async def post(url, key, payload, *, timeout, retries=0, shown=False):
+    if llm.call_purpose.get() == "reply":
         try:
             s = json.loads(book.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -90,8 +90,8 @@ async def post(url, key, payload, *, timeout, retries=0):
                     "choices": [{"index": 0, "finish_reason": "stop",
                                  "message": {"role": "assistant", "content": s["reply"]}}],
                     "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cost": 0}}
-    return await real(url, key, payload, timeout=timeout, retries=retries)
-agent._post_chat = post
+    return await real(url, key, payload, timeout=timeout, retries=retries, shown=shown)
+agent.models.post = post
 return "scripted"
 '''
 

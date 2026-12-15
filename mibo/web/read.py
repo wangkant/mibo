@@ -228,8 +228,8 @@ def asker(agent) -> Callable[[str, list], Awaitable[str]]:
 
     async def ask(system: str, messages: list) -> str:
         with purpose("tools"):
-            return await agent._call_llm(system, messages, agent.llm_judge_model, max_tokens=MAX_TOKENS,
-                                         disable_thinking=True, temperature=0, json_object=True)
+            return await agent.models.ask(system, messages, agent.llm_judge_model, max_tokens=MAX_TOKENS,
+                                          disable_thinking=True, temperature=0, json_object=True)
     return ask
 
 

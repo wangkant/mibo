@@ -972,7 +972,7 @@ class Consolidation:
     async def _ask_fold(self, asked: list[dict]) -> tuple[str, object]:
         """The judge model's answer to `asked`, as written and as the JSON object read from it."""
         with purpose("memory"):
-            raw = await asyncio.wait_for(self._call_llm(
+            raw = await asyncio.wait_for(self.models.ask(
                 "", asked, model=self.llm_judge_model, max_tokens=MAX_TOKENS,
                 json_object=True, disable_thinking=True),
                 max(1.0, float(self.llm_timeout_s) * 2))
@@ -981,7 +981,7 @@ class Consolidation:
     def _fold_failed(self, budget: memstate.CallBudget, fold: dict, reason: str, error: Exception,
                      asked_at: float) -> None:
         """A fold whose answer did not come or could not be read: counted, and tried again after the budget's wait."""
-        starved = float(self.__dict__.get("_starved_at") or 0.0) >= asked_at
+        starved = self.models.starved_at >= asked_at
         fold["failed"] = int(fold.get("failed") or 0) + 1
         fold["why"] = "length" if starved else type(error).__name__
         self._save_person()

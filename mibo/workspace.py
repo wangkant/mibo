@@ -11,6 +11,7 @@ import secrets
 import sqlite3
 import threading
 import time
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
@@ -198,13 +199,13 @@ class Workspace(ChatFinds):
     def __init__(self, home: Path):
         self.home = home.resolve()
         # The character this page talks to, started and stopped with the page (create_app's lifespan).
-        self.character = Character(self.home, runtime=self._runtime, said=self.take_said,
+        self.character = Character(self.home, runtime=self.runtime, said=self.take_said,
                                    chats=lambda: [c.conversation for c in self._all_chats() if not c.private])
         self.character.launch_agent = self.launch_agent
         self.character.agent_pending = self.agent_pending
         self.agent_runs: dict[str, str] = {}
         self._assignments: dict[str, tuple[str, asyncio.Task]] = {}
-        self._lock = threading.RLock()
+        self.setup_lock = threading.RLock()
         self._chat_lock = asyncio.Lock()
         # (chat, message, ended) while a reply to it is on its way: what the stop button stops.
         self._replying: tuple | None = None
@@ -219,12 +220,12 @@ class Workspace(ChatFinds):
         # The scheduled tasks, set when their panel is mounted (panels/schedule.py).
         self.schedule = None
         self._forgetting = False
-        self._closed = False
-        self._desktop = self.home / "runtime" / "desktop"
-        self.media = ChatMedia(self._desktop, self._messages)
+        self.closed = False
+        self.desktop = self.home / "runtime" / "desktop"
+        self.media = ChatMedia(self.desktop, self._messages)
         # The chats, from the runtime database: the main chat, where what the character finds arrives too,
         # and the plain chats.
-        self.db = db.at(self._runtime())
+        self.db = db.at(self.runtime())
         messages: dict[str, list] = {}
         for chat, seq, body in self.db.read(
                 "SELECT chat, seq, body FROM page_messages WHERE kind = 'message' ORDER BY chat, seq"):
@@ -244,7 +245,7 @@ class Workspace(ChatFinds):
     def _messages(self):
         return (m for chat in self._all_chats() for m in chat.history)
 
-    def _chat(self, ident) -> PageChat:
+    def room(self, ident) -> PageChat:
         """The chat an id names: "main" or nothing for the main chat."""
         ident = str(ident or MAIN_CHAT)
         if ident == MAIN_CHAT:
@@ -253,15 +254,28 @@ class Workspace(ChatFinds):
             raise ValueError("invalid_chat")
         return self._chats[ident]
 
+    def room_of(self, conversation: str) -> PageChat | None:
+        """The chat whose conversation is `conversation`, None for one the page does not hold."""
+        return next((chat for chat in self._all_chats() if chat.conversation == conversation), None)
+
+    # Read-only views: floors read and stand in for the private fields, and patch _chat_lock on the instance.
+    @property
+    def main_chat(self) -> PageChat:
+        return self._main
+
+    @property
+    def chat_lock(self) -> asyncio.Lock:
+        """Held while a turn or a line of the app's own goes into a chat."""
+        return self._chat_lock
+
     def page_text(self, conversation: str, text: str) -> str:
         """`text` of a turn under way as its chat's page may show it: masked as the chat's kept steps are."""
-        room = next((r for r in (self._main, *self._chats.values()) if r.conversation == conversation), self._main)
-        return room.masked(text)
+        return (self.room_of(conversation) or self._main).masked(text)
 
     def config(self) -> dict:
         return settingsfile.values(self.home)
 
-    def _runtime(self) -> Path:
+    def runtime(self) -> Path:
         # Where the character keeps its state: the home's settings over this
         # process's environment, else <home>/runtime.
         configured = settingsfile.values(self.home, keys=False).get("AGENT_RUNTIME_DIR")
@@ -269,6 +283,9 @@ class Workspace(ChatFinds):
             configured = os.environ.get("AGENT_RUNTIME_DIR", "")
         runtime = Path(configured.strip() or "runtime").expanduser()
         return runtime if runtime.is_absolute() else self.home / runtime
+
+    # Floors call it, and their stand-ins give acting and schedule only this name.
+    _runtime = runtime
 
     # -- the home's setup
 
@@ -278,7 +295,7 @@ class Workspace(ChatFinds):
         return sw.shipped_persona(card.read_text(encoding="utf-8")) if card.is_file() else None
 
     def summary(self) -> dict:
-        with self._lock:
+        with self.setup_lock:
             values = self.config()
             known = sw.provider_for_base(values.get("LLM_BASE_URL", ""))
             origin = self._origin()
@@ -314,9 +331,13 @@ class Workspace(ChatFinds):
         except OSError:
             return ""
 
+    def own_avatar_version(self) -> str:
+        """Changes with the character's own picture file, so the page fetches a replaced one again."""
+        return self._own_avatar_version(sw.own_avatar(self.home))
+
     def save(self, payload: dict) -> dict:
         """The setup form's choice written, once its key answered (setupform.chosen); the summary after it."""
-        with self._lock:
+        with self.setup_lock:
             old = self.config()
             values, character = setupform.chosen(self.home, old, payload)
             settingsfile.write(self.home, values)
@@ -333,7 +354,7 @@ class Workspace(ChatFinds):
     def persona(self) -> dict:
         """The persona the agent runs on: persona.txt, else the first shipped
         character, Mibo, as the agent takes it."""
-        with self._lock:
+        with self.setup_lock:
             path = self.home / "persona.txt"
             if path.is_file():
                 return {"text": path.read_text(encoding="utf-8").strip()}
@@ -350,7 +371,7 @@ class Workspace(ChatFinds):
             raise ValueError("avatar_too_large")
         if not sw.own_avatar_kind(data):
             raise ValueError("avatar_type")
-        with self._lock:
+        with self.setup_lock:
             sw.write_own_avatar(self.home, data)
             settingsfile.write(self.home, {"PERSONA_AVATAR": sw.OWN_AVATAR})
             self.figure_changed()
@@ -358,7 +379,7 @@ class Workspace(ChatFinds):
 
     def remove_own_avatar(self) -> dict:
         """Delete the picture; the character goes back to its portrait or initial."""
-        with self._lock:
+        with self.setup_lock:
             for kind in sw.OWN_AVATAR_TYPES:
                 path = self.home / f"avatar.{kind}"
                 if path.is_file() and not path.is_symlink():
@@ -372,11 +393,11 @@ class Workspace(ChatFinds):
     # -- the chats
 
     def history(self, after: int | None = None, chat: str = MAIN_CHAT) -> dict:
-        room = self._chat(chat)
+        room = self.room(chat)
         view = room.view(after)
         # While a reply is on its way: the step it is on (loop.ChatLookups.doing).
         if self._chat_lock.locked():
-            doing = sw._read_json(self._runtime() / "desktop" / "chat-doing.json")
+            doing = sw.read_json(self.runtime() / "desktop" / "chat-doing.json")
             tool = doing.get("tool")
             now, at = time.time(), _seconds(doing.get("at"))
             # A step written since this chat's reply began stays for as long as the reply does: a round in which
@@ -415,8 +436,8 @@ class Workspace(ChatFinds):
         a reply has come; "" while suggestions are off, a reply is on its way there or a question there waits on the
         person, in an agent's own chat (the model writes its assignments), or when the guess gave none. A message sent
         there, a second ask or the page's stop (stop_suggesting) cancels the call."""
-        room = self._chat(chat)
-        if (not suggest.settings(self._runtime())["on"] or channels.agent_of(room.conversation)
+        room = self.room(chat)
+        if (not suggest.settings(self.runtime())["on"] or channels.agent_of(room.conversation)
                 or (self._replying is not None and self._replying[0] is room)
                 or any(asked is room for asked, _ in self._asked.values())):
             return {"text": ""}
@@ -439,7 +460,7 @@ class Workspace(ChatFinds):
             guessing.cancel()
 
     def reset_chat(self) -> None:
-        given.kept(self._desktop).forget(self._main.conversation)
+        given.kept(self.desktop).forget(self._main.conversation)
         self._main.reset()
         self._save_chat()
         self.db.scrubbed()
@@ -451,7 +472,7 @@ class Workspace(ChatFinds):
         """Where the kept helpers are, the agents of the sidebar (kepthelpers.py): beside the character's memory file,
         in the runtime folder before the character is running."""
         agent = self.character.agent
-        return agent.memory_file.parent if agent is not None else self._runtime()
+        return agent.memory_file.parent if agent is not None else self.runtime()
 
     def chats(self) -> dict:
         """The main chat, the plain chats, the latest first, and the agents with their own chats (agentchats.py)."""
@@ -501,7 +522,7 @@ class Workspace(ChatFinds):
                     self._assignments.pop(ident)
                     if ident in self.agent_runs:
                         self.agent_runs[ident] = state
-                    if not self._closed:
+                    if not self.closed:
                         self.chat_changed()
 
         token = secrets.token_hex(8)
@@ -564,7 +585,7 @@ class Workspace(ChatFinds):
         if not title or len(title) > TITLE_MAX:
             raise ValueError("invalid_title")
         async with self._chat_lock:
-            chat = self._chat(payload.get("id"))
+            chat = self.room(payload.get("id"))
             if chat is self._main:
                 raise ValueError("invalid_chat")
             chat.title = title
@@ -573,19 +594,19 @@ class Workspace(ChatFinds):
 
     async def delete_chat(self, payload: dict) -> dict:
         async with self._chat_lock:
-            chat = self._chat(payload.get("id"))
+            chat = self.room(payload.get("id"))
             if chat is self._main:
                 raise ValueError("invalid_chat")
             del self._chats[chat.id]
             self.media.prune(chat.delete())
-            given.kept(self._desktop).forget(chat.conversation)
+            given.kept(self.desktop).forget(chat.conversation)
             # Its scratch folder goes with it (shell/scratch.py), and the files it gave the person (library.py).
             await asyncio.to_thread(scratch.forget, self.home, chat.conversation)
             await asyncio.to_thread(library.forget, self.home, chat.conversation)
             # Its checkpoints too, the copies of their files that its turns' undo keeps (shell/checkpoint.py).
             await asyncio.to_thread(checkpoint.forget, self.home, chat.conversation)
             # And the developers' record of its turns' tool calls.
-            await asyncio.to_thread(tooltrace.forget, self._runtime(), [chat.conversation])
+            await asyncio.to_thread(tooltrace.forget, self.runtime(), [chat.conversation])
             # Its chat record goes with it (what was kept about them stays), so no search of past chats finds it.
             with contextlib.suppress(NotReady):
                 await self.character.forget_chat(chat.conversation, [c.conversation for c in self._all_chats()])
@@ -609,7 +630,7 @@ class Workspace(ChatFinds):
     def _text_entry(self, item: dict) -> dict:
         card = life.clean_card(item.get("card"))
         # A find of the library's, brought by the reply: its card as the share step makes it.
-        found = self._library().get(str(item["card"].get("id") or "")) if card else None
+        found = self.library().get(str(item["card"].get("id") or "")) if card else None
         if found is not None:
             card = life.said(found).get("card") or card
         # What the character looked up for this reply: its sources, links the page shows, and the calls.
@@ -631,7 +652,7 @@ class Workspace(ChatFinds):
                 **({"activity": activity} if activity else {}),
                 **({"thinking": thinking} if thinking else {}), **({"memory": {"used": used}} if used else {})}
 
-    def _entries(self, items: list) -> list[dict]:
+    def chat_entries(self, items: list) -> list[dict]:
         return [entry for entry in map(self._entry, items) if entry]
 
     def _save_chat(self, chat: PageChat | None = None) -> None:
@@ -652,11 +673,11 @@ class Workspace(ChatFinds):
 
     def take_said(self, conversation: str, items: list) -> None:
         """What the character said on its own (the follow-up of a plan) joins the chat it is for."""
-        chat = next((c for c in self._all_chats() if c.conversation == conversation), None)
+        chat = self.room_of(conversation)
         # A chat replaced or deleted since, or one being forgotten: nothing is shown for it.
         if chat is None or self._forgetting:
             return
-        entries = self._entries(items)
+        entries = self.chat_entries(items)
         if entries:
             chat.append(entries)
             self._save_chat(chat)
@@ -670,7 +691,7 @@ class Workspace(ChatFinds):
         waited = time.monotonic() + STOP_AWAITS_S
         while self._replying is None and time.monotonic() < waited:
             await asyncio.sleep(0.05)
-        if self._replying is None or self._replying[0] is not self._chat(chat):
+        if self._replying is None or self._replying[0] is not self.room(chat):
             return {"stopped": False}
         room, said, ended = self._replying
         said["stopping"] = why if why in ("stopped", "timeout") else "stopped"
@@ -699,7 +720,7 @@ class Workspace(ChatFinds):
         it). The way chat services send a reply's reasoning, as deltas of one stream (DeepSeek `reasoning_content`
         deltas, Anthropic `thinking_delta`). A chat that is not there is refused before anything is streamed; a request
         that arrives before its message's reply has begun waits for it, as a stop does."""
-        room = self._chat(chat)
+        room = self.room(chat)
 
         async def events():
             waited = time.monotonic() + STOP_AWAITS_S
@@ -739,20 +760,20 @@ class Workspace(ChatFinds):
     # -- what the model reads of a chat (context design, stage S5): the gauge, “Summarize now” and “Clear context”
 
     def chat_context(self, chat: str = MAIN_CHAT) -> dict:
-        return self.character.context(self._chat(chat).conversation)
+        return self.character.context(self.room(chat).conversation)
 
     async def compact_chat(self, chat: str = MAIN_CHAT) -> dict:
         """The chat's older turns condensed now, between replies: {"compacted", "failed"}."""
         async with self._chat_lock:
             try:
-                return await self.character.compact(self._chat(chat).conversation)
+                return await self.character.compact(self.room(chat).conversation)
             except NotReady:
                 raise ValueError("activity_unavailable") from None
 
     async def clear_context(self, chat: str = MAIN_CHAT) -> dict:
         """The model no longer reads the chat's turns before now; the page keeps every message."""
         async with self._chat_lock:
-            room = self._chat(chat)
+            room = self.room(chat)
             try:
                 mark = await self.character.clear_context(room.conversation)
             except NotReady:
@@ -790,7 +811,7 @@ class Workspace(ChatFinds):
         # A suggestion still being guessed there is for the chat before this message.
         self.stop_suggesting(chat)
         async with self._chat_lock:
-            room = self._chat(chat)
+            room = self.room(chat)
             if approved_agent is not None:
                 ident = channels.agent_of(room.conversation)
                 # Its name, instructions and access as approved; a use of it by name since changes none of them.
@@ -982,7 +1003,7 @@ class Workspace(ChatFinds):
             # An account out of balance is named, with its console, and a window too small for the chat's
             # setup with its sentence (abilities.note_problem).
             from . import abilities
-            problem = abilities.problem_since(self._runtime(), asked_at)
+            problem = abilities.problem_since(self.runtime(), asked_at)
             if problem in PROBLEM_CODES:
                 self._unanswered(said, PROBLEM_CODES[problem], room)
                 raise ValueError(PROBLEM_CODES[problem])
@@ -995,7 +1016,7 @@ class Workspace(ChatFinds):
 
     def _reply_entries(self, items: list, began: float) -> list[dict]:
         """The reply as chat messages."""
-        entries = self._entries(items)
+        entries = self.chat_entries(items)
         if self.schedule is not None:
             # What the reply did to scheduled tasks, under it (panels/schedule.py).
             self.schedule.attach(entries)
@@ -1070,7 +1091,7 @@ class Workspace(ChatFinds):
             self.db.scrubbed()
         if mark:
             # The reasoning in the developers' record loses the words too.
-            tooltrace.scrub(self._runtime(), said, mark)
+            tooltrace.scrub(self.runtime(), said, mark)
         return changed
 
     def _unanswered(self, said: dict, code: str, room: PageChat) -> None:
@@ -1129,7 +1150,16 @@ class Workspace(ChatFinds):
             self._save_chat()
         return True
 
+    async def tell_finds(self, line: Callable[[], str], items: list) -> None:
+        """A line of the app's own into the main chat, then the finds it brought as cards; waits for a turn under
+        way. `line` is worded once the lock is held, in the language set by then."""
+        async with self._chat_lock:
+            self._append([{"role": "assistant", "text": line(), "remark": True}])
+            self._save_chat()
+            if items:
+                await self.share(items, {})
+
     def close(self) -> None:
-        with self._lock:
-            self._closed = True
-        taste.settle(self._runtime())
+        with self.setup_lock:
+            self.closed = True
+        taste.settle(self.runtime())

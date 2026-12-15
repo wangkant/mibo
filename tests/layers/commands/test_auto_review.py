@@ -29,7 +29,7 @@ def verdict(decision: str, reason: str) -> dict:
 
 
 # The reviewer's service failing on both of review.review's tries: the call itself asks a 5xx once more
-# (llm.ModelCalls._retry_wait, api_max_retries 1), so four failures are one outage.
+# (llm.ModelClient._retry_wait, max_retries 1), so four failures are one outage.
 OUTAGE = (fail(500),) * 4
 
 

@@ -112,7 +112,7 @@ def test_claudes_compatible_endpoint_is_measured_to_think_by_the_field_it_took(m
         return {"choices": [{"message": {"role": "assistant", "content": "No."}}],
                 "usage": {"completion_tokens": 3, "completion_tokens_details": {}}}
     monkeypatch.setattr(abilities, "_post", post)
-    caller = SimpleNamespace(_thinking_verdict=lambda url, model: None)
+    caller = SimpleNamespace(thinking_verdict=lambda url, model: None)
     found = asyncio.run(abilities._measure_thinking(
         caller, "https://api.anthropic.com/v1/chat/completions", KEY, "claude-sonnet-5-5", None))
     assert found == {"reasons": True, "off": True, "param": "thinking"}

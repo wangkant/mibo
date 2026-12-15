@@ -22,7 +22,7 @@ import openai
 
 # This checkout's mibo, not the one the environment has installed.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mibo import drafting
+from mibo import drafting, llm
 from mibo.endpoints import chat_completions_url
 
 MODEL = "deepseek/deepseek-v4.1-flash"
@@ -48,17 +48,6 @@ def picture() -> str:
     return "data:image/png;base64," + base64.b64encode(raw).decode()
 
 
-class Caller(drafting._Client):
-    """The app's call path, keeping each answer's body instead of writing a tally."""
-
-    def __init__(self, values: dict) -> None:
-        super().__init__(values, Path(tempfile.gettempdir()) / "transport_check_usage.json")
-        self.bodies: list[dict] = []
-
-    def _count_usage(self, model: str, body: dict) -> None:
-        self.bodies.append(body)
-
-
 def shape(body: dict, began: float) -> dict:
     message = body["choices"][0]["message"]
     usage = body.get("usage") or {}
@@ -70,21 +59,24 @@ def shape(body: dict, began: float) -> dict:
 
 async def main(folder: Path, model: str) -> dict:
     env = read_env(folder)
-    caller = Caller({**env, "LLM_MODEL": model})
+    # The app's call path, keeping each answer's body instead of writing a tally.
+    bodies: list[dict] = []
+    caller = drafting.client(env.get("LLM_BASE_URL", "").strip(), env.get("LLM_API_KEY", "").strip(), model.strip(),
+                             lambda model, body: bodies.append(body), Path(tempfile.gettempdir()))
     url, key = chat_completions_url(env["LLM_BASE_URL"]), env["LLM_API_KEY"]
     ask = [{"role": "user", "content": "In one word: what colour is the sky on a clear day?"}]
     out: dict = {"sdk": openai.__version__, "model": model}
 
     for label, off in (("thinking off", True), ("thinking on", False)):
         began = time.monotonic()
-        await caller._call_llm("Answer briefly.", ask, model, 1500, disable_thinking=off)
-        out[label] = shape(caller.bodies[-1], began)
+        await caller.ask("Answer briefly.", ask, model, 1500, disable_thinking=off)
+        out[label] = shape(bodies[-1], began)
 
     tool = {"type": "function", "function": {"name": "get_time", "description": "The current time in a city.",
                                              "parameters": {"type": "object", "properties": {
                                                  "city": {"type": "string"}}, "required": ["city"]}}}
     began = time.monotonic()
-    body = await caller._post_chat(url, key, {
+    body = await caller.post(url, key, {
         "model": model, "max_tokens": 300, "tools": [tool], "tool_choice": "required",
         "reasoning": {"enabled": False}, "messages": [{"role": "user", "content": "What time is it in Paris?"}]},
         timeout=60)
@@ -93,17 +85,17 @@ async def main(folder: Path, model: str) -> dict:
         for c in body["choices"][0]["message"].get("tool_calls") or []]}
 
     began = time.monotonic()
-    body = await caller._post_chat(url, key, {
+    body = await caller.post(url, key, {
         "model": model, "max_tokens": 100, "reasoning": {"enabled": False}, "messages": [{"role": "user", "content": [
             {"type": "text", "text": "What colour is this square? One word."},
             {"type": "image_url", "image_url": {"url": picture()}}]}]}, timeout=60)
     out["picture"] = shape(body, began)
 
     try:
-        await caller._post_chat(url, key, {"model": "no-such/model-x", "messages": ask, "max_tokens": 5}, timeout=60)
+        await caller.post(url, key, {"model": "no-such/model-x", "messages": ask, "max_tokens": 5}, timeout=60)
     except openai.APIStatusError as e:
-        out["unknown model"] = {"status": e.status_code, "class": caller._classify_api_error(e)}
-    out["spent usd"] = round(sum(float((b.get("usage") or {}).get("cost") or 0) for b in caller.bodies), 6)
+        out["unknown model"] = {"status": e.status_code, "class": llm.classify_error(e)}
+    out["spent usd"] = round(sum(float((b.get("usage") or {}).get("cost") or 0) for b in bodies), 6)
     return out
 
 

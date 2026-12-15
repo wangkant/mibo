@@ -17,7 +17,7 @@ from harness.app import KEY, App, quiet_start
 from harness.model import call, say
 from harness.turn import run_turn
 
-from mibo import abilities, context, dialects, drafting, loop, modelcatalog
+from mibo import abilities, context, dialects, drafting, llm, loop, modelcatalog
 from mibo.endpoints import chat_completions_url
 from mibo.llm import purpose
 
@@ -71,15 +71,15 @@ def test_a_second_turn_with_tools_carries_every_earlier_answers_reasoning(opened
     assert _carried(again)[-1] == "Thought it over." and all(_carried(again))
 
 
-def _caller(model, tmp_path: Path) -> drafting._Client:
-    return drafting._Client({"LLM_BASE_URL": model.url, "LLM_API_KEY": KEY, "LLM_MODEL": NAME},
-                            tmp_path / "runtime" / "usage.json")
+def _caller(model, tmp_path: Path) -> llm.ModelClient:
+    return drafting.client(model.url, KEY, NAME, drafting.PageTally(tmp_path / "runtime" / "usage.json"),
+                           tmp_path / "runtime")
 
 
 def _exchange(caller, convo: list, *, reply: bool = True, choice: str = "auto") -> dict | None:
     async def run():
         with purpose("reply" if reply else "other"):
-            return await caller._tool_round("You help.", convo, NAME, [abilities._TOOL], timeout=30, choice=choice)
+            return await caller.tool_round("You help.", convo, NAME, [abilities._TOOL], timeout=30, choice=choice)
     return asyncio.run(run())
 
 
@@ -167,7 +167,7 @@ def test_a_relays_dated_model_gets_the_window_of_its_catalogued_name_and_nothing
         rec = abilities.record(None, RELAY, name)
         # Of the services that list it, the smaller window.
         assert context.window(rec) == (1_000_000, "catalogue"), name
-    # Not its prices, nor what the host lookup feeds the request's spelling (llm._thinking_verdict, temperature).
+    # Not its prices, nor what the host lookup feeds the request's spelling (ModelClient.thinking_verdict, temperature).
     assert modelcatalog.price(RELAY, NAME) is None and modelcatalog.entry(RELAY, NAME) is None
     assert not modelcatalog.fixed_temperature(RELAY, NAME)
 

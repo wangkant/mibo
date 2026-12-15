@@ -140,7 +140,7 @@ def test_a_walled_find_is_remarked_in_the_interface_language(asks: str, key: str
     monkeypatch.setattr(signin, "page", lambda cdp: {"chars": 40, "password": False})
     monkeypatch.setattr(pagejudge, "judge", judge)
     monkeypatch.setattr(feed, "walled", lambda runtime, item: True)
-    monkeypatch.setattr(workspace, "_library", lambda: {"find": object()})
+    monkeypatch.setattr(workspace, "library", lambda: {"find": object()})
     monkeypatch.setattr(workspace, "remark", remark)
     signwatch.heard(SimpleNamespace(_reading={"id": "find"}, op=None, cdp=None), PAGE, {})
     assert told == [i18n.t(f"signin.col.{key}", "es", host="www.zhihu.com")]

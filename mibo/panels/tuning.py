@@ -125,7 +125,7 @@ class Tuning:
         values = payload.get("values") or {}
         if not isinstance(values, dict) or any(k not in BY_KEY for k in values):
             raise ValueError("tuning_unknown")
-        with self.ws._lock:
+        with self.ws.setup_lock:
             old = self.ws.config()
             if not old.get("LLM_API_KEY"):
                 raise ValueError("tuning_not_configured")

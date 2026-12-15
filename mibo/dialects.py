@@ -1,5 +1,5 @@
 """What each vendor's API needs beyond plain OpenAI chat completions, applied to every request and answer on the
-app's one call path (llm.ModelCalls). Two kinds of rule, both data with the vendor page each comes from; the
+app's one call path (llm.ModelClient). Two kinds of rule, both data with the vendor page each comes from; the
 mechanics stay here:
 
 - A host's spelling (mibo/data/dialects.json, by the endpoint's host): its thinking switch on and off, its
@@ -115,7 +115,7 @@ PLACEHOLDER = " "
 UNSIGNED = "skip_thought_signature_validator"
 # Finish reasons that mean the service stopped the answer itself: DeepSeek's when its inference system runs short
 # (https://api-docs.deepseek.com/api/create-chat-completion). Read as an outage (HTTP 503), so the call is handed on
-# as any other transient failure is; its words avoid the account words llm._classify_api_error reads.
+# as any other transient failure is; its words avoid the account words llm.classify_error reads.
 _CUT_SHORT = {"insufficient_system_resource": "the service ran out of capacity mid-answer"}
 
 
@@ -178,7 +178,7 @@ def _choose(payload: dict, rule: str, thinking: bool) -> None:
     choice = payload.get("tool_choice")
     while_thinking = thinking and rule in ("thinking", "required+thinking")
     if rule == "auto" and choice == "none":
-        # A request that may call no tool, asked as the same request without tools (as llm._tool_round does when
+        # A request that may call no tool, asked as the same request without tools (as ModelClient.tool_round does when
         # `none` is refused).
         payload.pop("tool_choice")
         payload.pop("tools", None)

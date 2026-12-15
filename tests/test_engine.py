@@ -17,8 +17,8 @@ def test_a_rejected_key_is_one_operator_line(tmp: Path, caplog) -> None:
         "401", request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"),
         response=httpx.Response(401, json={"error": {"message": "Incorrect API key"}}))
     with caplog.at_level(logging.ERROR, logger="agent"):
-        agent._report_fatal(error, agent.model)
-        agent._report_fatal(error, agent.model)
+        agent.models.report_fatal(error, agent.model)
+        agent.models.report_fatal(error, agent.model)
     lines = [r.getMessage() for r in caplog.records if "model provider" in r.getMessage()]
     check("one line naming the host and the settings to check",
           len(lines) == 1 and "api.openai.com" in lines[0] and "API key" in lines[0]

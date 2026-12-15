@@ -18,16 +18,14 @@ from __future__ import annotations
 
 import json
 import re
-import time
 from collections import deque
 from datetime import datetime
 from pathlib import Path
 
 from . import drafting, langs
 from . import setup_wizard as sw
-from .llm import _call_purpose, purpose
+from .llm import purpose
 from .storage import atomic_write_text
-from .usage import UsageBook
 
 FILE = "remarks.json"
 # Seconds.
@@ -241,32 +239,20 @@ def character(home: Path, values: dict) -> tuple[str, str, str]:
     return name, text.strip(), lang
 
 
-class _Model(drafting._Client):
-    """The person's model outside the service, its tokens tallied under the call's purpose."""
-
-    def _count_usage(self, model: str, body: dict) -> None:
-        try:
-            book = UsageBook(self._usage_path)
-            book.add(model, body.get("usage") if isinstance(body, dict) else None, time.time(), _call_purpose.get())
-            book.flush(time.time())
-        except Exception:
-            pass
-
-
 async def write(home: Path, values: dict, due: dict, now: float, manner: str = "") -> str:
     """The line from the person's model; "" without a model or on any error, and then nothing is said. `manner`
     as `prompt` takes it."""
     name, persona, lang = character(home, values)
     if not all(values.get(k) for k in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL")):
         return ""
-    client = _Model(values, drafting.usage_path(Path(home), values))
-    client.llm_timeout_s = 30.0
+    # The person's model outside the service, its tokens tallied under the call's purpose.
+    client = drafting.page_client(Path(home), values, timeout_s=30.0, unnamed="other")
     system, user = prompt(name, persona, lang, due, now, manner)
     try:
         with purpose("proactive"):
-            text = await client._call_llm(system, [{"role": "user", "content": user}], client.model,
-                                          max_tokens=200, disable_thinking=True,
-                                          temperature=0.9)
+            text = await client.ask(system, [{"role": "user", "content": user}], client.model,
+                                    max_tokens=200, disable_thinking=True,
+                                    temperature=0.9)
     except Exception:
         text = ""
     return _clean(text, name)

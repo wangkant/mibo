@@ -40,7 +40,7 @@ class Remarks:
 
     def _state(self) -> dict:
         if self.state is None:
-            self.state = remarks.load(self.ws._runtime())
+            self.state = remarks.load(self.ws.runtime())
         return self.state
 
     def settings(self) -> dict:
@@ -48,7 +48,7 @@ class Remarks:
         for fewer messages in the chat sets (profile.manner), so that it can be taken back here."""
         state = self._state()
         return {"on": state["on"], "ignore": state["ignore"],
-                "fewer": profile.load(self.ws._runtime(), False)["fewer"]}
+                "fewer": profile.load(self.ws.runtime(), False)["fewer"]}
 
     def set_settings(self, payload: dict) -> dict:
         state = self._state()
@@ -58,8 +58,8 @@ class Remarks:
                 or not isinstance(fewer, (bool, type(None)))):
             raise ValueError("remarks_invalid")
         if fewer is not None:
-            profile.edit(self.ws._runtime(), {"pace": "less" if fewer else "normal"})
-        self.state = remarks.save(self.ws._runtime(), on=on, ignore=remarks.clean_ignore(ignore))
+            profile.edit(self.ws.runtime(), {"pace": "less" if fewer else "normal"})
+        self.state = remarks.save(self.ws.runtime(), on=on, ignore=remarks.clean_ignore(ignore))
         if not on:
             self.pace = self.pending = None
         return self.settings()
@@ -70,10 +70,10 @@ class Remarks:
 
     def _quiet(self) -> bool:
         """The character is out walking."""
-        return Library(self.ws._runtime()).outing().state == "out"
+        return Library(self.ws.runtime()).outing().state == "out"
 
     async def step(self, now: float) -> None:
-        runtime = self.ws._runtime()
+        runtime = self.ws.runtime()
         state = self.state or await asyncio.to_thread(self._state)
         if not state["on"]:
             self.pace = None
@@ -108,7 +108,7 @@ class Remarks:
         self.said()
 
     async def loop(self) -> None:
-        while not self.ws._closed:
+        while not self.ws.closed:
             await asyncio.sleep(remarks.EVERY_S)
             await quiet.wait()
             try:

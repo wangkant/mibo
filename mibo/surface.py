@@ -325,10 +325,10 @@ def _part(args: dict) -> dict:
 def _pictures(agent, args: dict) -> bool:
     """A picture goes along only when asked and the reply model was measured to take pictures (abilities.py)."""
     from . import abilities
-    if args.get("picture") is not True or not agent._shows_pictures():
+    if args.get("picture") is not True or not agent.shows_pictures():
         return False
-    url, _ = agent._endpoint_for(agent.llm_dm_model)
-    return (abilities.record(abilities.runtime_of(agent), url, agent.llm_dm_model) or {}).get("pictures") == "yes"
+    url, _ = agent.models.endpoint_for(agent.llm_dm_model)
+    return (abilities.record(agent.models.runtime, url, agent.llm_dm_model) or {}).get("pictures") == "yes"
 
 
 def _closing(out: dict, args: dict, picture: bool) -> str:
@@ -490,8 +490,8 @@ async def _read_step(agent, home, place: places.Place, step: dict, lang: str) ->
     async def ask_model(system: str, messages: list[dict]) -> str:
         # The reader of a read step (web/pagetext.py): one JSON answer a call.
         with purpose("operate"):
-            return await agent._call_llm(system, messages, agent.llm_dm_model, max_tokens=READ_ANSWER,
-                                         disable_thinking=True, temperature=0.2, json_object=True)
+            return await agent.models.ask(system, messages, agent.llm_dm_model, max_tokens=READ_ANSWER,
+                                          disable_thinking=True, temperature=0.2, json_object=True)
     reading = await operate.read_page(ask_model, _Reading(home, place.handle, lang), step,
                                       str(step.get("question") or ""), agent._page_room())
     status = str(reading.get("status") or "failed")

@@ -579,9 +579,9 @@ class Roam:
         try:
             system, user = self._prompt(read)
             with purpose("roam"):
-                answer = await self.agent._call_llm(system, [{"role": "user", "content": user}], self.agent.model,
-                                                    max_tokens=900, disable_thinking=True,
-                                                    temperature=0.4, json_object=True)
+                answer = await self.agent.models.ask(system, [{"role": "user", "content": user}], self.agent.model,
+                                                     max_tokens=900, disable_thinking=True,
+                                                     temperature=0.4, json_object=True)
             chosen = parse_choice(answer, len(read), KEEP_MAX)
         except Exception as exc:
             logger.warning("roam: the model did not choose (%s)", type(exc).__name__)

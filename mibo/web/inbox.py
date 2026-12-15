@@ -195,8 +195,8 @@ async def _sum_up(agent, reads: list[dict], lang: str) -> dict | None:
     asked = [{"role": "user", "content": f"Write in {NAMES.get(lang, lang)}.\n\n" + "\n\n".join(map(_block, reads))}]
     try:
         with purpose("tools"):
-            raw = await asyncio.wait_for(agent._call_llm(DIGEST, asked, agent.llm_judge_model, max_tokens=1500,
-                                                         disable_thinking=True, json_object=True),
+            raw = await asyncio.wait_for(agent.models.ask(DIGEST, asked, agent.llm_judge_model, max_tokens=1500,
+                                                          disable_thinking=True, json_object=True),
                                          max(30.0, float(agent.llm_timeout_s)))
     except Exception as e:
         logger.warning("[Agent] read_messages: the summing up failed: %s", type(e).__name__)

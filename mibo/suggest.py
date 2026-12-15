@@ -83,8 +83,8 @@ async def guess(agent, said: list[dict]) -> str:
     try:
         # Spent unasked beside the chat: counted with the chat and paused at the monthly limit (spend.UNASKED).
         with purpose("proactive"):
-            raw = await asyncio.wait_for(agent._call_llm(SYSTEM, asked, agent.llm_judge_model, max_tokens=MAX_TOKENS,
-                                                         disable_thinking=True, json_object=True), TIMEOUT_S)
+            raw = await asyncio.wait_for(agent.models.ask(SYSTEM, asked, agent.llm_judge_model, max_tokens=MAX_TOKENS,
+                                                          disable_thinking=True, json_object=True), TIMEOUT_S)
     except Exception as error:
         logger.info("[Agent] no suggestion: %s", type(error).__name__)
         return ""

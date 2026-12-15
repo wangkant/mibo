@@ -829,7 +829,7 @@ class Board:
                     missed: dict) -> None:
         """A run's reply into the main chat, marked with its task, and then into its record. Called with the chat's
         lock held."""
-        entries = self.ws._entries(items)
+        entries = self.ws.chat_entries(items)
         proposals = []
         for entry in entries:
             proposals += [s["what"] for s in entry.get("trace") or [] if s.get("tool") == "propose"]
@@ -876,7 +876,7 @@ class Board:
                 self._deliver(task, run, [{"role": "assistant", "text": line,
                                            "task": self._mark(task, run["due"], False, {}, failed=True)}])
             self._tell(line)
-        while not self.ws._closed:
+        while not self.ws.closed:
             try:
                 now = life.clock()
                 self._reclock(now)

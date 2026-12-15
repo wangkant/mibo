@@ -15,7 +15,7 @@ from harness.app import KEY, App, quiet_start
 from harness.model import MODEL, call, fail, say
 from harness.turn import run_turn
 
-from mibo import drafting, llm, usage
+from mibo import drafting, llm
 from mibo.endpoints import chat_completions_url
 from mibo.shell.grants import Grants
 
@@ -83,16 +83,15 @@ def test_a_400_that_names_nothing_and_is_refused_whole_too_is_the_requests_own_f
 
 
 def test_a_request_refused_whole_too_fails_with_the_words_it_was_first_refused_in(model, tmp_path):
-    caller = drafting._Client({"LLM_BASE_URL": model.url, "LLM_API_KEY": KEY, "LLM_MODEL": MODEL},
-                              tmp_path / "runtime" / usage.PAGE_USAGE_FILE)
+    caller = drafting.page_client(tmp_path, {"LLM_BASE_URL": model.url, "LLM_API_KEY": KEY, "LLM_MODEL": MODEL})
     url = chat_completions_url(model.url)
     model.script(fail(400, {"error": {"message": "the first refusal"}}),
                  fail(400, {"error": {"message": "the second refusal"}}))
     with llm.purpose("reply"), pytest.raises(openai.APIStatusError, match="the first refusal"):
-        asyncio.run(caller._post_chat(url, KEY, {"model": MODEL, "messages": [{"role": "user", "content": "hi"}]},
-                                      timeout=10, shown=True))
+        asyncio.run(caller.post(url, KEY, {"model": MODEL, "messages": [{"role": "user", "content": "hi"}]},
+                                timeout=10, shown=True))
     assert [one["body"].get("stream") for one in model.asked()] == [True, None]
-    assert ("stream", url, MODEL) not in caller._api_quirks
+    assert ("stream", url, MODEL) not in caller.quirks
 
 
 def test_a_failure_that_is_no_400_is_not_asked_again_whole(backed):

@@ -26,11 +26,11 @@ def mount(app, workspace, body) -> None:
 
     @app.get("/api/suggest/settings")
     async def suggest_settings():
-        return await asyncio.to_thread(suggest.settings, workspace._runtime())
+        return await asyncio.to_thread(suggest.settings, workspace.runtime())
 
     @app.post("/api/suggest/settings")
     async def suggest_save(request: Request):
         on = (await body(request)).get("on")
         if not isinstance(on, bool):
             raise ValueError("suggest_invalid")
-        return await asyncio.to_thread(suggest.save_settings, workspace._runtime(), on)
+        return await asyncio.to_thread(suggest.save_settings, workspace.runtime(), on)

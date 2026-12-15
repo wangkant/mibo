@@ -49,7 +49,7 @@ class Sources:
         self.rounds = catalog.Rounds(self.runtime, self.lang, home=lambda: self.ws.home)
 
     def runtime(self) -> Path:
-        return self.ws._runtime()
+        return self.ws.runtime()
 
     def lang(self) -> str:
         return langs.normalize(self.ws.config().get("AGENT_LANG")) or self.page_lang or "en"

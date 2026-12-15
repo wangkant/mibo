@@ -90,9 +90,9 @@ def _eyes(agent, model: str) -> tuple[str, str]:
     them when the model service was connected (abilities.py)."""
     from .. import abilities
     from ..see import profile
-    url, _ = agent._endpoint_for(model)
-    rec = abilities.record(abilities.runtime_of(agent), url, model) or {}
-    pictures = rec.get("pictures", "") if agent._shows_pictures() else "no"
+    url, _ = agent.models.endpoint_for(model)
+    rec = abilities.record(agent.models.runtime, url, model) or {}
+    pictures = rec.get("pictures", "") if agent.shows_pictures() else "no"
     pointing = rec.get("pointing", "")
     return profile.reach(pictures, pointing), pointing
 
@@ -164,8 +164,8 @@ async def use(agent, args: dict, lookups) -> str:
         lookups.away_s, lookups.away_since = lookups.away(), None
         try:
             with purpose("operate"):
-                return await agent._call_llm(system, messages, agent.llm_dm_model, max_tokens=900,
-                                             disable_thinking=True, temperature=0.2, json_object=True)
+                return await agent.models.ask(system, messages, agent.llm_dm_model, max_tokens=900,
+                                              disable_thinking=True, temperature=0.2, json_object=True)
         finally:
             lookups.away_since = time.monotonic()
 

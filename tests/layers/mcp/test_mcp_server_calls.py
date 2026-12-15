@@ -117,7 +117,7 @@ def test_a_tool_not_marked_read_only_goes_to_the_reviewer_and_then_the_card(app,
 
 
 def test_a_reviewer_that_cannot_be_reached_calls_nothing_and_a_second_outage_in_the_turn_asks(app, turn, tmp_path):
-    # Each of review.review's two tries fails twice: the call itself asks a 5xx once more (api_max_retries 1).
+    # Each of review.review's two tries fails twice: the call itself asks a 5xx once more (max_retries 1).
     outage = (fail(500),) * 4
     log = add_server(app, tmp_path, always=True)
     connected(app, "notes")

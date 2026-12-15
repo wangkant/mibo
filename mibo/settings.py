@@ -66,7 +66,7 @@ class AgentSettings:
     llm_fallback_base_url: str = ""
     llm_fallback_api_key: str = ""
     #: Send DeepSeek's ``thinking`` field to the fallback's host unasked. Off:
-    #: an unlisted host is probed first (``llm.ModelCalls._thinking_verdict``).
+    #: an unlisted host is probed first (``llm.ModelClient.thinking_verdict``).
     llm_fallback_thinking: bool = False
     #: The cheap model for the short calls beside a reply (memory folds, a
     #: page's summary). Blank = the fallback model.
@@ -123,7 +123,7 @@ class AgentSettings:
     embedding_api_key: str = ""
 
     # ---- model-error fallback ---------------------------------------------
-    #: A model that still failed after its retries (llm._retry_wait) is skipped
+    #: A model that still failed after its retries (llm.ModelClient._retry_wait) is skipped
     #: for this long while the fallback answers, then tried again: LiteLLM's
     #: router cooldown, DEFAULT_COOLDOWN_TIME_SECONDS = 5 in litellm/constants.py
     #: (github.com/BerriAI/litellm, read 2026-12-04).

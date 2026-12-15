@@ -55,8 +55,8 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
         # was put away). Nothing shared.
         view = workspace.history(1 << 30 if after is None else after)
         said = [m.get("text") for m in view.get("messages") or [] if m.get("role") != "user" and m.get("text")]
-        main = workspace._main.conversation
-        return {"busy": workspace._chat_lock.locked(), "doing": view.get("doing"),
+        main = workspace.main_chat.conversation
+        return {"busy": workspace.chat_lock.locked(), "doing": view.get("doing"),
                 "asked": any(w["turn"][0] == main for w in asking(workspace).open.values()),
                 "last": view["last"], "said": said[-1] if after is not None and said else ""}
 
@@ -73,7 +73,7 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
     @app.post("/api/chat/reset")
     async def reset(request: Request):
         await body(request)
-        async with workspace._chat_lock:
+        async with workspace.chat_lock:
             workspace.reset_chat()
         return {"ok": True}
 

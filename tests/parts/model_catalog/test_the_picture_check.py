@@ -17,5 +17,5 @@ def test_the_colour_a_model_names_decides_whether_it_sees(monkeypatch, said, mea
         return {"choices": [{"message": {"content": said}}]}
 
     monkeypatch.setattr(abilities, "_plain", plain)
-    caller = SimpleNamespace(_api_quirks=set(), _remember_refusal=lambda *told: None)
+    caller = SimpleNamespace(quirks=set(), remember_refusal=lambda *told: None)
     assert asyncio.run(abilities._measure_pictures(caller, "https://api.here.example/v1", "k", "m")) == measured

@@ -22,7 +22,7 @@ class Profile:
         self.ws = workspace
 
     def view(self) -> dict:
-        runtime = self.ws._runtime()
+        runtime = self.ws.runtime()
         return {**profile.load(runtime),
                 "sources": [{"key": s.key, "name": s.name, "about": s.about}
                             for s in profile.readable_sources(runtime).values()],
@@ -31,12 +31,12 @@ class Profile:
     async def edit(self, payload: dict) -> dict:
         if not isinstance(payload, dict):
             raise ValueError("profile_invalid")
-        changed = await asyncio.to_thread(profile.edit, self.ws._runtime(), payload)
-        rewritten = changed and await profile.rewrite(self.ws._runtime(), self.ws.home)
+        changed = await asyncio.to_thread(profile.edit, self.ws.runtime(), payload)
+        rewritten = changed and await profile.rewrite(self.ws.runtime(), self.ws.home)
         return {**await asyncio.to_thread(self.view), "rewritten": rewritten}
 
     async def answer(self, payload: dict) -> dict:
-        rewritten = await profile.answer(self.ws._runtime(), self.ws.home, (payload or {}).get("text"))
+        rewritten = await profile.answer(self.ws.runtime(), self.ws.home, (payload or {}).get("text"))
         return {**await asyncio.to_thread(self.view), "rewritten": rewritten}
 
 

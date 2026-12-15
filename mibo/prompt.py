@@ -256,7 +256,7 @@ class PromptBuilder:
         # way to it; where it is in the list the guide is as written. The same for every turn of one model and window.
         from . import catalog, findtool, prompts
         model = self.llm_dm_model
-        offer = catalog.offered(self._budget(self._endpoint_for(model)[0], model), self._tools_off(),
+        offer = catalog.offered(self.models.budget(self.models.endpoint_for(model)[0], model), self._tools_off(),
                                 lean="tools" in cut)
         guide = (OWNER_TOOL_GUIDE.replace(prompts.RECOMMEND, prompts.RECOMMEND_FOUND)
                  if findtool.NAME in {t["function"]["name"] for t in offer.deferred} else OWNER_TOOL_GUIDE)

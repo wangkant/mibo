@@ -56,21 +56,21 @@ def _row(skill: store.Skill, sources: dict) -> dict:
 async def _title(home: Path, values: dict, names: list[str]) -> None:
     """A Chinese title and description for skills just added, one model call each; a skill without them is shown
     by its own name and description."""
-    from ..drafting import _Client, usage_path
+    from ..drafting import page_client
     from ..llm import purpose
     from ..textproc import strip_json_fences
     if not values.get("LLM_API_KEY") or not values.get("LLM_BASE_URL") or not values.get("LLM_MODEL"):
         return
-    client = _Client(values, usage_path(home, values))
+    client = page_client(home, values)
     for skill in store.all_skills(home):
         if skill.name not in names or skill.problems or skill.builtin:
             continue
         asked = json.dumps({"name": skill.name, "description": skill.description}, ensure_ascii=False)
         try:
             with purpose("tools"):
-                raw = await client._call_llm(_TITLES, [{"role": "user", "content": asked}], client.model,
-                                             max_tokens=600, disable_thinking=True,
-                                             json_object=True)
+                raw = await client.ask(_TITLES, [{"role": "user", "content": asked}], client.model,
+                                       max_tokens=600, disable_thinking=True,
+                                       json_object=True)
         except Exception as error:
             logger.info("[Skills] no Chinese title for %s: %s", skill.name, type(error).__name__)
             continue

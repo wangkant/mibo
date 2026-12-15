@@ -582,8 +582,10 @@ class _Agent:
 
     def __init__(self, answer: str | None):
         self.answer, self.asked = answer, []
+        # Its own model client.
+        self.models = self
 
-    async def _call_llm(self, system, messages, model, **how):
+    async def ask(self, system, messages, model, **how):
         self.asked.append({"model": model, **how})
         if self.answer is None:
             await asyncio.Event().wait()

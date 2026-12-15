@@ -34,10 +34,9 @@ from pathlib import Path
 
 from . import drafting, langs, person, situation
 from . import setup_wizard as sw
-from .llm import _call_purpose, purpose
+from .llm import purpose
 from .storage import atomic_write_text
 from .textproc import CJK, UNTRUSTED_INPUT_RULES, fence_user_data, one_line, strip_json_fences
-from .usage import UsageBook
 
 logger = logging.getLogger("mibo.profile")
 
@@ -538,23 +537,6 @@ def forget(runtime: Path, tokens: list[str], texts: Iterable[str] = ()) -> list[
 
 # ------------------------------------------------------------------- the model --
 
-class _Model(drafting._Client):
-    """The configured model, outside the service; keeps the usage the last answer reported."""
-
-    def __init__(self, values: dict, usage_path: Path) -> None:
-        super().__init__(values, usage_path)
-        self.usage: dict = {}
-
-    def _count_usage(self, model: str, body: dict) -> None:
-        try:
-            self.usage = body["usage"] if isinstance(body, dict) and isinstance(body.get("usage"), dict) else {}
-            book = UsageBook(self._usage_path)
-            book.add(model, self.usage, time.time(), _call_purpose.get())
-            book.flush(time.time())
-        except Exception:
-            pass
-
-
 def values_of(home: Path) -> dict:
     from .settingsfile import values
 
@@ -605,12 +587,13 @@ def calls(runtime: Path) -> dict:
 async def ask(runtime: Path, home: Path, values: dict, kind: str, system: str, user: str, *,
               max_tokens: int, now: float) -> str:
     """One JSON call to the configured model, counted; tokens as reported, else characters / 4."""
-    client = _Model(values, drafting.usage_path(Path(home), values))
+    # The configured model, outside the service; its tally keeps the usage the last answer reported.
+    client = drafting.page_client(Path(home), values, unnamed="other")
     with purpose("recommend" if kind in ("pick", "say") else "other"):
-        answer = await client._call_llm(system, [{"role": "user", "content": user}], client.model,
-                                        max_tokens=max_tokens, disable_thinking=True,
-                                        temperature=0.4, json_object=True)
-    usage = client.usage
+        answer = await client.ask(system, [{"role": "user", "content": user}], client.model,
+                                  max_tokens=max_tokens, disable_thinking=True,
+                                  temperature=0.4, json_object=True)
+    usage = client.count.last
     count(runtime, kind, usage.get("prompt_tokens") or (len(system) + len(user)) // 4,
           usage.get("completion_tokens") or len(answer or "") // 4, now)
     return answer

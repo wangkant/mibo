@@ -31,7 +31,7 @@ sys.path.insert(0, str(ROOT))
 
 from mibo import abilities, context  # noqa: E402
 from mibo.endpoints import chat_completions_url  # noqa: E402
-from mibo.llm import FROM_BUDGET, ModelCalls, purpose  # noqa: E402
+from mibo.llm import FROM_BUDGET, ModelClient, purpose  # noqa: E402
 
 
 def _serve(handler) -> ThreadingHTTPServer:
@@ -60,17 +60,6 @@ async def room() -> list[dict]:
     base = f"http://127.0.0.1:{server.server_address[1]}/v1"
     url = chat_completions_url(base)
 
-    class Caller(ModelCalls):
-        def __init__(self, runtime: Path):
-            self.base_url, self.api_key, self.model = base, "k", "standin"
-            self.llm_dm_model = self.llm_fallback_model = "standin"
-            self.llm_fallback_base_url = self.llm_fallback_api_key = ""
-            self.llm_fallback_thinking = False
-            self.llm_timeout_s, self.api_max_retries = 30.0, 0
-            self.llm_rate_limit_cooldown_s = self.llm_fallback_duration_s = 60
-            self._unreachable_until = {}
-            self.memory_file = runtime / "memory.json"
-
     rows = []
     with tempfile.TemporaryDirectory() as scratch:
         for window in (16384, 65536, 0):
@@ -80,13 +69,16 @@ async def room() -> list[dict]:
                        "thinking": "yes" if thinks else "no",
                        "thinking_detail": {"reasons": thinks, "off": True, "param": "reasoning_effort" if thinks else ""}}
                 (runtime / abilities.FILE).write_text(json.dumps({"models": {abilities.key_of(url, "standin"): rec}}))
-                caller = Caller(runtime)
+                caller = ModelClient(base, "k", "standin", fallback_model="standin", fallback_base_url="",
+                                     fallback_api_key="", fallback_thinking=False, timeout_s=30.0, max_retries=0,
+                                     rate_limit_cooldown_s=60, fallback_duration_s=60, context_window=0,
+                                     runtime=runtime, count=lambda model, body: None)
                 sent.clear()
                 with purpose("reply"):
-                    await caller._tool_round("system", [{"role": "user", "content": "你好"}], "standin",
-                                             [abilities._TOOL], timeout=30)
-                    await caller._call_llm("system", [{"role": "user", "content": "你好"}], "standin",
-                                           max_tokens=FROM_BUDGET)
+                    await caller.tool_round("system", [{"role": "user", "content": "你好"}], "standin",
+                                            [abilities._TOOL], timeout=30)
+                    await caller.ask("system", [{"role": "user", "content": "你好"}], "standin",
+                                     max_tokens=FROM_BUDGET)
                 rows.append({"window": window or "unknown", "thinking": thinks,
                              "tool_round": sent[0]["max_tokens"], "plain": sent[1]["max_tokens"]})
     server.shutdown()

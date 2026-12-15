@@ -157,7 +157,7 @@ class Retrieval:
         """Whether the reply model is measured to call a tool by itself (abilities.py)."""
         from . import abilities, today
         model = self.llm_dm_model
-        return (abilities.record(today.runtime_of(self), self._endpoint_for(model)[0], model) or {}).get("tools") == "yes"
+        return (abilities.record(today.runtime_of(self), self.models.endpoint_for(model)[0], model) or {}).get("tools") == "yes"
 
     def _person_block(self, focus_text: str, budget: float, search: bool, read: bool = False) -> str:
         """What a page chat's prompt knows of its one person (person.py), within `budget` estimated tokens: the
