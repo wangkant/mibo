@@ -5,11 +5,27 @@ While the pane is in front the window is as wide as a site and the chat beside i
 from __future__ import annotations
 
 import ctypes
+import math
 
-# The share of its screen's width the window grows to by itself when a page comes to the front, and the shape
-# (width over height) it then takes: a window widened for a page is made taller with it.
-ROOM_SHARE = 0.75
+# [own choice] The share of its screen's width the window grows to by itself when a page comes to the front (the
+# desktop stays in sight at its sides, as beside a browser window that is not maximized), and the shape (width over
+# height) it then takes: a window widened for a page is made taller with it.
+ROOM_SHARE = 0.9
 ROOM_SHAPE = 1.6
+
+
+def roomed(form: tuple[int, int], wide: int, least: int, area: tuple[int, int],
+           kept: tuple[int, int] | None) -> tuple[int, int]:
+    """The size a window of size `form` takes for a page on a screen whose work area is `area`, all in form px.
+    `wide` is what the page asks for (the sidebar, the chat, a site at the width a desktop layout wants) and
+    `least` what keeps the chat beside the page at all: by itself the window takes ROOM_SHARE of the screen, more
+    where the three columns need it, and once widened a page's shape. `kept`, the size the person gave it with a
+    site in front, is used instead of the page's, but no narrower than `least`: a size kept while the sidebar still
+    folded for a page would put the chat away. Never smaller than it is, never past the screen by growing."""
+    width = max(kept[0], least) if kept else min(wide, max(round(area[0] * ROOM_SHARE), least))
+    width = max(form[0], min(width, area[0]))
+    high = kept[1] if kept else round(width / ROOM_SHAPE) if width > form[0] else form[1]
+    return width, max(form[1], min(high, area[1]))
 
 
 class PlacedPane:
@@ -19,8 +35,8 @@ class PlacedPane:
     def place(self, box: list, scale: float, cuts: list) -> None:
         self.ui(lambda: self._place(box, scale, cuts))
 
-    def room(self, wide: float, scale: float) -> None:
-        self.ui(lambda: self._room(wide, scale))
+    def room(self, wide: float, least: float, scale: float) -> None:
+        self.ui(lambda: self._room(wide, least, scale))
 
     def rescale(self, factor: float) -> None:
         """On the form's thread: the window came onto a monitor of another scale (`factor` times the
@@ -64,12 +80,12 @@ class PlacedPane:
         else:
             self._view.Region = None
 
-    def _room(self, wide: float, scale: float) -> None:
-        """The pane came to the front and its page asks for a window `wide` of its CSS px wide (the sidebar, a site
-        at the width a desktop layout wants, the chat beside it); with 0 the pane left the front. The window grows
-        to that once, taller too so it keeps a page's shape, within its monitor's work area, and never gets smaller;
-        the size the person gave it while a site was in front (KEPT) is used instead of the page's. When the pane
-        leaves the front the window takes back the size it had for the chat. Not while maximized or in full screen."""
+    def _room(self, wide: float, least: float, scale: float) -> None:
+        """The pane came to the front and its page asks for a window `wide` of its CSS px wide, and no narrower
+        than `least` where the screen holds that (`roomed`); with 0 the pane left the front. The window grows once
+        and never gets smaller; the size the person gave it while a site was in front (KEPT) is used instead of the
+        page's. When the pane leaves the front the window takes back the size it had for the chat. Not while
+        maximized or in full screen."""
         from System.Drawing import Point, Rectangle, Size
         from System.Windows.Forms import FormWindowState, Screen
         form, unit = self.form, self.form._scale
@@ -86,13 +102,11 @@ class PlacedPane:
         if self._roomed is not None:
             return
         area = Screen.FromControl(form).WorkingArea
-        kept = self._kept["size"] or [(form.Width - form.ClientSize.Width + wide * scale) / unit, 0]
-        # By itself it takes at most ROOM_SHARE of the screen's width; a size the person gave it may be the whole of it.
-        most = area.Width if self._kept["size"] else max(form.Width, round(area.Width * ROOM_SHARE))
-        width = min(max(form.Width, round(kept[0] * unit)), most)
-        # Widened by itself it is made as tall as a page's shape asks, within the screen.
-        high = kept[1] * unit if self._kept["size"] else width / ROOM_SHAPE
-        size = Size(width, min(max(form.Height, round(high)), area.Height))
+        # The page counts its own CSS px inside the window; the frame around them is the form's.
+        frame = form.Width - form.ClientSize.Width
+        kept = self._kept["size"]
+        size = Size(*roomed((form.Width, form.Height), math.ceil(frame + wide * scale), math.ceil(frame + least * scale),
+                            (area.Width, area.Height), (round(kept[0] * unit), round(kept[1] * unit)) if kept else None))
         # It grows to the right and down; a window that stood on its screen is moved back only as far as keeps it there.
         left = min(form.Left, max(area.Left, area.Right - size.Width)) if form.Right <= area.Right else form.Left
         top = min(form.Top, max(area.Top, area.Bottom - size.Height)) if form.Bottom <= area.Bottom else form.Top

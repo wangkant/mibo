@@ -1,7 +1,7 @@
 /* The browser inside the app window (browse.js): one bar in the window's title bar, and the space under it where
    the site's own WebView lies, at the right of the conversation, which keeps a column between the sidebar and it. */
 body {
-  /* How wide the chat is beside the page. */
+  /* How wide the chat is beside the page, at the least: browse.js widens it with the window. */
   --pa-beside: 380px;
 }
 .browse {
@@ -33,14 +33,15 @@ body {
 .browse-bar[hidden] {
   display: none;
 }
-body.beside:not(.beside-over) .browse-bar {
+body.beside:not(.beside-over):not(.beside-tight) .browse-bar {
   margin-left: var(--pa-beside);
 }
-/* Over a page the title bar holds the bar alone; with the chat beside the page, the chat's title over the chat. */
+/* Over a page the title bar holds the bar alone; with the chat beside the page, the chat's title over the chat,
+   where the bar keeps room enough over the page (browse.js): else the bar lies over both. */
 .titlebar:has(> .browse-bar:not([hidden])) .titlebar-page {
   display: none;
 }
-body.beside:not(.beside-over) .titlebar .titlebar-page:not(:empty) {
+body.beside:not(.beside-over):not(.beside-tight) .titlebar .titlebar-page:not(:empty) {
   display: flex;
   left: 0;
   right: auto;

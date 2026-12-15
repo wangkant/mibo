@@ -492,6 +492,8 @@
   function renderSideState() {
     const rail = railed();
     document.body.classList.toggle("side-rail", rail);
+    // The person's own fold, which a wider window keeps (browse.js counts the sidebar a window will have).
+    document.body.classList.toggle("side-folded", collapsed);
     if (!rail) document.body.classList.remove("side-open");
     const shown = !rail || document.body.classList.contains("side-open");
     const toggle = $("side-toggle");

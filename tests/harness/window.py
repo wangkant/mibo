@@ -8,7 +8,7 @@ import time
 import types
 
 from mibo import welcome
-from mibo.window import winforms
+from mibo.window import native, winforms
 
 
 class Event:
@@ -105,8 +105,9 @@ def stand_in_webview(monkeypatch) -> types.ModuleType:
     module.start = start
     module.settings = {}
     monkeypatch.setitem(sys.modules, "webview", module)
-    # WebView2's own events, which the stand-in has none of.
+    # WebView2's own events, which the stand-in has none of, and a form on a screen.
     monkeypatch.setattr(winforms, "own_pages", lambda shown, origin, open_link: None)
+    monkeypatch.setattr(native, "fit_screen", lambda shown: None)
     return module
 
 

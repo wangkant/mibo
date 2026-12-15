@@ -42,13 +42,18 @@
   const stage = document.querySelector(".stage");
   const chatView = document.getElementById("chat-view");
   if (!frameKey || !stage) return;
-  // The chat beside the page, CSS px (browse.css); what a site laid out for a desktop wants, which the window
-  // grows to give it (browser.py); and the least a page keeps beside the chat before the chat lies over it instead:
-  // what a 1280 px window leaves beside the whole sidebar and the chat (the pane zooms a site out to fit,
-  // panemenus.py).
+  // The widths the chat and the page share, CSS px. A site laid out for a desktop wants PAGE_WIDE, which the window
+  // grows to give it (paneplace.py). The chat beside it is BESIDE wide (browse.css) until the page has that, then
+  // takes what is left up to BESIDE_MOST, where its lines are long enough, and the page has the rest. PAGE_LEAST is
+  // the least a page keeps beside the chat before the chat lies over it instead: what a 1280 px window leaves
+  // beside the whole sidebar and the chat (the pane zooms a site out to fit, panemenus.py). BAR_LEAST is the least
+  // the page's bar keeps over the page alone: under it the bar lies over the chat too.
   const BESIDE = parseFloat(getComputedStyle(document.body).getPropertyValue("--pa-beside"));
+  const BESIDE_MOST = 480;
   const PAGE_WIDE = 1024;
   const PAGE_LEAST = 600;
+  const BAR_LEAST = 480;
+  const besideIn = (space) => Math.min(Math.max(space - PAGE_WIDE, BESIDE), BESIDE_MOST);
 
   const HEADERS = { "Content-Type": "application/json", "X-Mibo-Setup-Token": token,
     "X-Mibo-Window": frameKey };
@@ -378,8 +383,14 @@
     narrow = stage.clientWidth - BESIDE < PAGE_LEAST;
     const was = beside;
     beside = !pane.hidden && Boolean(chatNow()) && (wanted ?? !narrow);
+    const chatWide = narrow ? BESIDE : besideIn(stage.clientWidth);
+    document.body.style.setProperty("--pa-beside", `${chatWide}px`);
     document.body.classList.toggle("beside", beside);
     document.body.classList.toggle("beside-over", beside && narrow);
+    // The bar ends where the title bar keeps its right end for the pet and the window's buttons.
+    const pageLeft = stage.getBoundingClientRect().left + stage.clientLeft + chatWide;
+    const barRoom = bar.getBoundingClientRect().right - pageLeft;
+    document.body.classList.toggle("beside-tight", beside && barRoom < BAR_LEAST);
     buttons.beside.classList.toggle("on", beside);
     buttons.beside.setAttribute("aria-pressed", String(beside));
     buttons.beside.title = say(beside ? "besideOn" : "beside");
@@ -532,12 +543,18 @@
   }
   new ResizeObserver(layout).observe(stage);
   new ResizeObserver(place).observe(area);
-  // The window as wide as the site and the chat beside it want, where the screen allows (browser.py grows it
-  // once, and keeps the size the person gives it after); 0 when the page leaves the front.
+  // The window as wide as the site and the chat beside it want, and the least that keeps the two side by side,
+  // where the screen allows (paneplace.py grows it once, and keeps the size the person gives it after); 0 when the
+  // page leaves the front. A person who put the chat away is asked for the site's width alone.
   function room(on) {
-    const besideIt = beside && !narrow;
-    const wide = innerWidth - area.clientWidth + PAGE_WIDE + (besideIt || choice === "closed" ? 0 : BESIDE);
-    post("browser/room", { wide: on ? wide : 0, scale: devicePixelRatio });
+    // A window too narrow for the whole sidebar gets it back as it grows, unless the person folded it.
+    const lent = document.body.matches(".side-rail:not(.side-folded)");
+    const side = (name) => parseFloat(getComputedStyle(document.body).getPropertyValue(name));
+    const around = innerWidth - stage.clientWidth + (lent ? side("--pa-side-width") - side("--pa-rail") : 0);
+    const both = beside || choice !== "closed";
+    const wide = around + PAGE_WIDE + (both ? BESIDE_MOST : 0);
+    const least = both ? around + BESIDE + PAGE_LEAST : 0;
+    post("browser/room", { wide: on ? wide : 0, least: on ? least : 0, scale: devicePixelRatio });
   }
 
   function shut() {

@@ -523,13 +523,14 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/browser/room")
     async def browser_room(request: Request):
         """The pane came to the front and its page says how wide a window the site and the chat beside it want,
-        in its CSS px; 0 when the pane left the front. From the app window's own page alone."""
+        and the least that keeps the two side by side, in its CSS px; 0 when the pane left the front. From the app
+        window's own page alone."""
         window = own_window(request)
         payload = await body(request)
-        wide, scale = payload.get("wide"), payload.get("scale")
-        if not (_pixels(wide) and _scale(scale)):
+        wide, least, scale = payload.get("wide"), payload.get("least"), payload.get("scale")
+        if not (_pixels(wide) and _pixels(least) and _scale(scale)):
             raise ValueError("browse_invalid")
-        return {"ok": window.browse_room(float(wide), float(scale))}
+        return {"ok": window.browse_room(float(wide), float(least), float(scale))}
 
     def operating() -> Operating:
         window = window_or_none()

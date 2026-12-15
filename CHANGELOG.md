@@ -15,6 +15,9 @@ It is kept in English; the README describes the app in all ten interface languag
 
 - With a web page open, the chat keeps the middle of the window and the page comes at its right, with its bar over it; before, the page was at the left and the chat in a column at the window's right edge. In a window too narrow for both, the chat lies over the page's left side.
 - The sidebar no longer collapses by itself when a web page opens, and the switch for it in Settings › This computer is gone; its own button still folds it.
+- When a web page opens, the window grows to hold the sidebar, the chat and the page side by side: up to nine tenths of the screen's width, and more where the three need it. Before, it stopped at three quarters, which on a laptop screen left the page alone with the chat put away.
+- The chat beside a web page is no longer one width: once the page has the 1024 px a desktop layout wants, the chat widens from 380 up to 480 px, and the page takes the rest.
+- Where the page alone leaves its bar too little room, the bar lies over the chat as well, so the address stays readable in a small window.
 - A reply, its retry and every other model call made for it ask for no more output than the model's own output limit, as the bundled model catalog states it, so a model with a small output limit no longer refuses a request for asking too much; the room this frees goes to the conversation.
 - What each model needs in a request (whether its thinking can be turned off, how a forced tool call is sent, its words for effort levels, passing back its reasoning, and thought signatures) is kept per model with the provider documentation it comes from. A model name with a trailing date or written in capitals now gets the same handling as its model.
 - Gemini models from version 5 on are no longer taken to always think or to need thought signatures, since Google's page states this for Gemini 3 and 4 only; a newer generation is handled as such once its own entry is added.
@@ -23,6 +26,7 @@ It is kept in English; the README describes the app in all ten interface languag
 ### Fixed
 
 - The page shown after signing in to a connector is now styled; it linked stylesheets the app does not serve.
+- The window opens in the middle of its screen and no larger than it. On a screen whose scaled size is lower than the window's own (1920 × 1080 at 150%), its lower edge, with the chat's box, lay under the taskbar.
 - The check of whether a model takes pictures reads the model's answer again: a slip in its pattern had left the result undecided for a model that named the colour correctly.
 
 ## [0.5.0] - 2026-12-14

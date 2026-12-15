@@ -78,15 +78,115 @@ def test_the_chat_keeps_the_middle_and_the_page_comes_at_its_right(app, browser)
     p.locator(".chat-empty .chat-input:visible").wait_for()
     told = _places(p)
     p.evaluate("paBrowse({ open: true, url: 'https://example.org/', title: 'Example' })")
-    p.wait_for_function("document.body.classList.contains('beside')")
+    p.wait_for_function("() => document.body.classList.contains('beside')")
     at = p.evaluate(RECTS)
     stage, chat, area = at[".stage"], at["#chat-view"], at[".browse-area"]
-    assert chat[0] == stage[0] and chat[1] - chat[0] == 380, "the chat stands next to the sidebar"
+    assert chat[0] == stage[0] and chat[1] - chat[0] == 480, "the chat stands next to the sidebar, at its widest"
     assert area == [chat[1], stage[1]], "the page has the rest, to the window's right edge"
     assert abs(at[".browse-bar"][0] - chat[1]) <= 1, "the page's bar is over the page"
     assert at["#page-title"][1] <= chat[1]
     p.wait_for_timeout(300)
     assert told and told[-1]["box"][0] == area[0] and told[-1]["cuts"] == []
+    assert page.errors == []
+
+
+def _page_at(app, browser, width, *, frameless=False, before=""):
+    """The app's page in a window `width` px wide, past the first run; `frameless`: as the app's own window has it,
+    the title bar's right end kept for the pet and the window's buttons."""
+    app.post("/api/look/toured")
+    measured(app)
+    page = browser.open(app, width=width)
+    p = page.page
+    if frameless:
+        p.route("**/api/window", lambda route: route.fulfill(json={
+            "frameless": True, "maximized": False, "figure": "mibo", "goto": ""}) if route.request.method == "GET"
+            else route.fallback())
+    p.evaluate(f"sessionStorage.setItem('mibo-frame', 'stand-in'); {before}")
+    page.reload()
+    p.locator(".chat-empty .chat-input:visible").wait_for()
+    return page
+
+
+OPEN = "paBrowse({ open: true, url: 'https://example.org/', title: 'Example' })"
+
+
+# The page has a desktop layout's 1024 px before the chat takes more than its least, and the rest past the chat's most.
+@pytest.mark.parametrize("width, chat", [(1280, 380), (1500, 380), (1700, 411), (1760, 471), (1800, 480), (2560, 480)])
+def test_the_chat_beside_a_page_widens_once_the_page_has_a_desktop_s_width(app, browser, width, chat):
+    page = _page_at(app, browser, width)
+    p = page.page
+    p.evaluate(OPEN)
+    p.wait_for_function("() => document.body.classList.contains('beside')")
+    at = p.evaluate(RECTS)
+    wide = at[".browse-area"][1] - at[".browse-area"][0]
+    assert at["#chat-view"][1] - at["#chat-view"][0] == chat
+    assert at[".browse-area"] == [at["#chat-view"][1], at[".stage"][1]]
+    assert wide >= 600 and (wide >= 1024 or chat == 380), "the page keeps its least, and comes first"
+    # The bar over the page, or over the chat too where the page alone leaves it too little.
+    tight = p.evaluate("document.body.classList.contains('beside-tight')")
+    assert abs(at[".browse-bar"][0] - (at[".stage"][0] if tight else at["#chat-view"][1])) <= 1
+    assert tight == (at[".browse-bar"][1] - at["#chat-view"][1] < 480)
+    assert page.errors == []
+
+
+def _asked(p, act) -> dict:
+    """What the page asks of the window (/api/browser/room) when `act` is done."""
+    with p.expect_request("**/api/browser/room") as asked:
+        p.evaluate(act)
+    return asked.value.post_data_json
+
+
+def test_a_page_in_front_asks_for_a_window_that_holds_the_chat_beside_it(app, browser):
+    page = _page_at(app, browser, 1200)
+    p = page.page
+    room = _asked(p, OPEN)
+    assert not p.evaluate("document.body.classList.contains('beside')"), "1200 px hold no chat beside the page"
+    # In a window as wide as it asks, the site has a desktop layout's width and the chat its most.
+    p.set_viewport_size({"width": room["wide"], "height": 820})
+    p.wait_for_function("() => document.body.classList.contains('beside')")
+    at = p.evaluate(RECTS)
+    assert at[".browse-area"][1] - at[".browse-area"][0] == 1024 and at["#chat-view"][1] - at["#chat-view"][0] == 480
+    # The least it asks is the narrowest window with the two side by side.
+    p.set_viewport_size({"width": room["least"], "height": 820})
+    p.wait_for_function("() => getComputedStyle(document.body).getPropertyValue('--pa-beside') === '380px'")
+    at = p.evaluate(RECTS)
+    assert p.evaluate("document.body.matches('.beside:not(.beside-over)')")
+    assert at[".browse-area"][1] - at[".browse-area"][0] == 600
+    p.set_viewport_size({"width": room["least"] - 1, "height": 820})
+    p.wait_for_function("() => !document.body.classList.contains('beside')")
+    assert _asked(p, "paBrowse({ open: false })") == {"wide": 0, "least": 0, "scale": 1}
+    assert page.errors == []
+
+
+def test_the_room_asked_counts_the_sidebar_the_grown_window_will_have(app, browser):
+    whole = _asked(_page_at(app, browser, 1200).page, OPEN)
+    # Under 1000 px the sidebar is a rail only for want of room: a wider window has all of it again.
+    assert _asked(_page_at(app, browser, 900).page, OPEN) == whole
+    # Folded by the person, it stays folded.
+    folded = _asked(_page_at(app, browser, 1200, before="localStorage.setItem('mibo-side', 'collapsed')").page, OPEN)
+    assert (folded["wide"], folded["least"]) == (whole["wide"] - 204, whole["least"] - 204)
+    # The person put the chat away: the site's width alone, and no least.
+    alone = _asked(_page_at(app, browser, 1200, before="localStorage.setItem('mibo-beside', 'closed')").page, OPEN)
+    assert alone == {"wide": whole["wide"] - 480, "least": 0, "scale": 1}
+
+
+def test_the_page_s_bar_lies_over_the_chat_too_where_the_page_alone_leaves_it_no_room(app, browser):
+    # The app's own window keeps the title bar's right end for the pet and its buttons: at the least width that holds
+    # the chat beside the page, the bar over the page alone had 223 px for 320 px of buttons.
+    page = _page_at(app, browser, 1245, frameless=True)
+    p = page.page
+    p.evaluate(OPEN)
+    p.wait_for_function("() => document.body.classList.contains('beside-tight')")
+    at = p.evaluate(RECTS)
+    assert at[".browse-area"][0] == at["#chat-view"][1], "the chat is still beside the page"
+    assert abs(at[".browse-bar"][0] - at[".stage"][0]) <= 1, "the bar starts over the chat"
+    assert p.evaluate("(() => { const b = document.querySelector('.browse-bar'); return b.scrollWidth <= b.clientWidth; })()")
+    assert p.locator(".browse-bar .browse-address, .browse-bar input").first.bounding_box()["width"] >= 200
+    # With room over the page, the bar is over the page and the chat's title over the chat.
+    p.set_viewport_size({"width": 1800, "height": 820})
+    p.wait_for_function("() => !document.body.classList.contains('beside-tight')")
+    at = p.evaluate(RECTS)
+    assert abs(at[".browse-bar"][0] - at["#chat-view"][1]) <= 1
     assert page.errors == []
 
 
@@ -103,7 +203,7 @@ def test_in_a_narrow_window_the_chat_lies_over_the_page_s_left_side(app, browser
     p.locator("section.browse").wait_for(state="visible")
     assert not p.evaluate("document.body.classList.contains('beside')"), "no room for both: the page alone"
     p.locator(".browse-beside").click()
-    p.wait_for_function("document.body.classList.contains('beside-over')")
+    p.wait_for_function("() => document.body.classList.contains('beside-over')")
     at = p.evaluate(RECTS)
     stage, chat, area = at[".stage"], at["#chat-view"], at[".browse-area"]
     assert area == stage and chat == [stage[0], stage[0] + 380]
@@ -185,7 +285,7 @@ def test_the_chat_goes_to_its_newest_message_when_a_page_opens_beside_it(app, mo
         .scrollIntoView({ block: 'center' })""")
     p.wait_for_function(f"() => {GAP} > 80")
     p.evaluate("paBrowse({ open: true, url: 'https://example.org/', title: 'Example' })")
-    p.wait_for_function("document.body.classList.contains('beside')")
+    p.wait_for_function("() => document.body.classList.contains('beside')")
     p.wait_for_timeout(400)
     assert p.evaluate(GAP) < 80
     # Something in the thread that grows after it was drawn (a picture, a card) keeps the newest message in sight.

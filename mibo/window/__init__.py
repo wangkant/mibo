@@ -369,12 +369,13 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         self._browser.place(box, scale, cuts)
         return True
 
-    def browse_room(self, wide: float, scale: float) -> bool:
-        """The pane came to the front and its page asks for a window `wide` of its CSS px wide, or with 0 it left
-        the front and the window takes its own size back (browser.Pane._room); False with no pane."""
+    def browse_room(self, wide: float, least: float, scale: float) -> bool:
+        """The pane came to the front and its page asks for a window `wide` of its CSS px wide and no narrower
+        than `least`, or with 0 it left the front and the window takes its own size back (browser.Pane._room);
+        False with no pane."""
         if self._browser is None:
             return False
-        self._browser.room(wide, scale)
+        self._browser.room(wide, least, scale)
         return True
 
     def browse_do(self, action: str, tab: int = 0) -> bool:
@@ -589,6 +590,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         with contextlib.suppress(Exception):
             self._frame = native.strip_title_bar(self._window)
             self.frameless = self._frame is not None
+        native.fit_screen(self._window)
 
     @property
     def page_url(self) -> str:

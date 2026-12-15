@@ -79,6 +79,25 @@ def _leave_hidden_taskbar(hwnd, rect) -> None:
             setattr(rect, side, getattr(rect, side) + step * _HIDDEN_TASKBAR_GAP)
 
 
+def fitted(size: tuple[int, int], area: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    """(left, top, wide, high) of a window asked at `size` on a screen whose work area is `area` (left, top, wide,
+    high): no larger than the area, in its middle."""
+    wide, high = min(size[0], area[2]), min(size[1], area[3])
+    return area[0] + (area[2] - wide) // 2, area[1] + (area[3] - high) // 2, wide, high
+
+
+def fit_screen(window) -> None:
+    """Before it shows: the window goes to the middle of its screen's work area, no larger than it. pywebview asks
+    WinForms to centre the form after its handle is made, which is too late: it would open where Windows puts a new
+    window, at the size asked, and on a screen smaller than that (1920 x 1080 at 150% is 1280 x 672 of the
+    window's px) its lower edge, where the chat's box is, would lie under the taskbar."""
+    from System.Drawing import Rectangle
+    from System.Windows.Forms import Screen
+    form = window.native
+    area = Screen.FromHandle(form.Handle).WorkingArea
+    form.Bounds = Rectangle(*fitted((form.Width, form.Height), (area.Left, area.Top, area.Width, area.Height)))
+
+
 def strip_title_bar(window):
     """Take the title bar off a Windows window and leave everything else the
     system gives one: the resize borders at the sides and the bottom, the
