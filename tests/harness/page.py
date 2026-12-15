@@ -17,7 +17,7 @@ import pytest
 from harness.app import TOKEN
 from harness.model import MODEL
 from harness.skips import CANNOT_DRAW
-from mibo import abilities, i18n, installed_browser, welcome
+from mibo import abilities, i18n, installed_browser, pagefiles, welcome
 from mibo.endpoints import chat_completions_url
 from mibo.storage import atomic_write_text
 
@@ -195,7 +195,7 @@ class Browser:
         context = self._browser.new_context(viewport={"width": width, "height": height}, service_workers="block")
         page = Page(context, app, bridge, before)
         if lang:
-            script = f"paI18n.load(...{json.dumps([lang, i18n.catalog(lang), i18n.catalog('en')], ensure_ascii=False)});"
+            script = pagefiles.locale_script(lang)
             context.route(f"{app.url}/locale.js", lambda route: route.fulfill(
                 body=script, content_type="text/javascript; charset=utf-8"))
         page.goto(path, settle)

@@ -13,7 +13,7 @@ class _List(Tab):
     url = "https://videos.example/feed"
 
     async def evaluate(self, script, arg=None):
-        if script is read.READER:
+        if script is read.reader():
             return {"kind": "list", "url": self.url, "text": "one two three " * 40,
                     "rows": [{"url": "https://videos.example/v/1", "title": "one"}]}
         return 0

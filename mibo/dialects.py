@@ -1,15 +1,19 @@
 """What each vendor's API needs beyond plain OpenAI chat completions, applied to every request and answer on the
-app's one call path (llm.ModelCalls). Two kinds of rule, each from the vendor's own API page or the LiteLLM file
-named beside it, read 2026-12-04:
+app's one call path (llm.ModelCalls). Two kinds of rule, both data with the vendor page each comes from; the
+mechanics stay here:
 
-- A host's spelling (`HOSTS`, by the endpoint's host): its thinking switch on and off, its output-length field, the
-  tool choices it takes, and what a tool round's answer carries that must go back to it. An address no row names
-  keeps the generic rule, learned from what the service refuses (endpoints.adapt_rejected_payload).
+- A host's spelling (mibo/data/dialects.json, by the endpoint's host): its thinking switch on and off, its
+  output-length field, the tool choices it takes, and what a tool round's answer carries that must go back to it.
+  An address no row names keeps the generic rule, learned from what the service refuses
+  (endpoints.adapt_rejected_payload).
 - A model's needs on any host (a relay, a router or a gateway serves it as its maker does), which models have
   which need being data (mibo/data/modelprofiles.json, read by modelprofile.py): reasoning on every assistant
-  message, no off switch, a forced tool call refused, its own effort words, signed calls. The mechanics stay here.
+  message, no off switch, a forced tool call refused, its own effort words, signed calls.
 
     host(url)                         the host's row, or None
+    switch_off(payload, row)          the row's off switch, in place
+    switch_on(payload, url, word, budget)
+                                      thinking on in the `thinking` spelling, in place
     model_profile(url, model)         the model's profile with the rows of the endpoint's host
     family(url, model)                "deepseek", or "" for any other
     effort(model, word)               the effort word as the model spells it
@@ -26,110 +30,82 @@ named beside it, read 2026-12-04:
 seen although it was sent off is False), None before a check."""
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass, field
+import copy
+import json
+from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import modelprofile
 
-DEEPSEEK = "deepseek"
-OPENAI, ANTHROPIC, GEMINI, QWEN, SILICONFLOW = "openai", "anthropic", "gemini", "qwen", "siliconflow"
-OPENROUTER, KIMI, GLM, MINIMAX, DOUBAO = "openrouter", "kimi", "glm", "minimax", "doubao"
-# OpenRouter's off switch: `"effort": "none"` "Disables reasoning entirely"
-# (https://openrouter.ai/docs/use-cases/reasoning-tokens).
-ROUTER_OFF = {"effort": "none"}
-# The off switch a gateway in front of a router is sent (llm.thinking_off); any reasoning object turning it off.
+# The families code names: DeepSeek's needs hold on any host, OpenRouter's `provider` rule, Gemini's signatures and
+# Anthropic's unshown reasoning (abilities.py).
+DEEPSEEK, OPENROUTER, GEMINI, ANTHROPIC = "deepseek", "openrouter", "gemini", "anthropic"
+PATH = Path(__file__).resolve().parent / "data" / "dialects.json"
+# What a row says of where its facts are stated: not part of the rule.
+_ABOUT = frozenset({"source", "says", "checked"})
+# [own choice] The off switch a gateway in front of a router is sent (llm.thinking_off): any reasoning object
+# turning it off.
 GATEWAY_OFF = {"enabled": False}
-
-
-def reasoning_off(value) -> bool:
-    """Whether `reasoning` is one of the off switches the app writes."""
-    return value in (ROUTER_OFF, GATEWAY_OFF)
-
-
-def _disabled(payload: dict, model: str) -> None:
-    payload["thinking"] = {"type": "disabled"}
-
-
-def _effort_none(payload: dict, model: str) -> None:
-    payload["reasoning_effort"] = "none"
 
 
 @dataclass(frozen=True)
 class Dialect:
+    """One row of data/dialects.json (its "about" says what each field means)."""
     name: str
     hosts: tuple[str, ...]
-    # Writes the host's off switch; None keeps the generic rule (llm.thinking_off).
-    off: Callable[[dict, str], None] | None = None
-    # The spellings of thinking on the ability check tries, the host's own first; () keeps the generic order.
-    on: tuple[str, ...] = ()
-    # "max_completion_tokens" where the host's page retires `max_tokens`; "" sends `max_tokens`.
-    length: str = ""
-    # Which tool choices are asked as `auto` instead: "" none; "required" `required`; "thinking" `required` and a
-    # named function while thinking; "required+thinking" `required`, and a named function while thinking; "forced"
-    # `required` and a named function; "auto" all but `auto`, with `none` asked as a request without tools.
-    forced: str = ""
-    # Fields of a tool round's answer that go back with it to this host and to no other.
-    keeps: tuple[str, ...] = ()
-    # Fields every request to this host carries.
-    always: dict = field(default_factory=dict)
+    off: dict | None
+    on: tuple[str, ...]
+    switch: dict
+    switch_effort: bool
+    switch_budget: bool
+    length: str
+    forced: str
+    keeps: tuple[str, ...]
+    always: dict
 
 
-# By host. Rows only for what each page states; a page silent on a point leaves the generic rule for it.
-_ROWS = (
-    # https://api-docs.deepseek.com/guides/thinking_mode: `thinking` {"type": "enabled" | "disabled"}.
-    Dialect(DEEPSEEK, ("deepseek.com",), off=_disabled, forced="thinking"),
-    # https://developers.openai.com/api/reference/resources/chat: `max_tokens` "is now deprecated in favor of
-    # `max_completion_tokens`" and not compatible with o-series models; thinking is `reasoning_effort` alone, and
-    # off is the model's lowest effort (modelcatalog.lowest_effort, added by llm.thinking_off).
-    Dialect(OPENAI, ("api.openai.com",), off=lambda payload, model: None, on=("reasoning_effort",),
-            length="max_completion_tokens"),
-    # https://platform.claude.com/docs/en/api/openai-sdk: thinking on is `thinking` {"type": "enabled",
-    # "budget_tokens"} (abilities.thinking_on); `reasoning_effort` "Ignored"; both length fields "Fully supported".
-    # The page names no off switch: the generic rule.
-    Dialect(ANTHROPIC, ("anthropic.com",), on=("thinking",)),
-    # https://ai.google.dev/gemini-api/docs/openai: `reasoning_effort` "none" turns thinking off on 2.5 models;
-    # "Reasoning cannot be turned off for Gemini 3 or Gemini 4 models" (always_thinks).
-    Dialect(GEMINI, ("generativelanguage.googleapis.com",), off=_effort_none, on=("reasoning_effort",)),
-    # https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions: `enable_thinking`;
-    # `max_tokens` "will be deprecated. For new integrations, use `max_completion_tokens`"; "Qwen series models do
-    # not currently support `required`" and "Models in thinking mode do not support forcing a specific tool".
-    Dialect(QWEN, ("aliyuncs.com",), off=lambda payload, model: payload.update(enable_thinking=False),
-            on=("enable_thinking",), length="max_completion_tokens", forced="required+thinking"),
-    # https://docs.siliconflow.cn/en/api-reference/chat-completions/chat-completions: `enable_thinking`, "applies to most
-    # reasoning models"; `max_tokens`.
-    Dialect(SILICONFLOW, ("siliconflow.cn", "siliconflow.com"),
-            off=lambda payload, model: payload.update(enable_thinking=False), on=("enable_thinking",)),
-    # https://openrouter.ai/docs/use-cases/reasoning-tokens: `reasoning` {"effort"}, "none" disabling it; a tool
-    # round goes back "unmodified (including reasoning_details)". Its `provider` object: `prepare`.
-    Dialect(OPENROUTER, ("openrouter.ai",), off=lambda payload, model: payload.update(reasoning=dict(ROUTER_OFF)),
-            on=("reasoning",), keeps=("reasoning_details",)),
-    # https://platform.kimi.ai/docs/api/chat: `thinking` {"type": "enabled" | "disabled"} (kimi-k2.6), the K3 series
-    # on `reasoning_effort` instead; `max_tokens` "Deprecated, please refer to max_completion_tokens". K3 asks for
-    # every earlier answer back "as-is, including `reasoning_content`" (docs/guide/use-thinking-models.md) but states
-    # no refusal without it, so earlier turns go back without theirs (only the round's own) and no placeholder.
-    Dialect(KIMI, ("moonshot.cn", "moonshot.ai"), off=_disabled, on=("thinking", "reasoning_effort"),
-            length="max_completion_tokens"),
-    # https://docs.z.ai/api-reference/llm/chat-completion and https://docs.bigmodel.cn: `thinking` {"type":
-    # "enabled" | "disabled"}, default enabled; `tool_choice` "The default value is auto, and only auto is
-    # supported"; `max_tokens`.
-    Dialect(GLM, ("bigmodel.cn", "z.ai"), off=_disabled, on=("thinking",), forced="auto"),
-    # https://platform.minimax.io/docs/api-reference/text-openai-api: `thinking` {"type": "disabled" | "adaptive"},
-    # on when omitted; `reasoning_split` true puts the thinking in `reasoning_content` rather than in `content`;
-    # `max_tokens` "Legacy", `max_completion_tokens` "use this field for new integrations".
-    Dialect(MINIMAX, ("minimax.io", "minimax.cn", "minimaxi.com"), off=_disabled, on=("thinking",),
-            length="max_completion_tokens", always={"reasoning_split": True}),
-    # https://docs.volcengine.com/docs/82379/1449737: `thinking` {"type": "enabled" | "disabled"}; "in multi-turn tool-calling scenarios
-    # (such as agent scenarios), the encrypted original thinking content must be passed back unchanged" (`encrypted_content`).
-    Dialect(DOUBAO, ("volces.com",), off=_disabled, on=("thinking", "reasoning_effort"),
-            keeps=("encrypted_content",)),
-)
+def _rows(path: Path) -> tuple[Dialect, tuple[Dialect, ...]]:
+    """(the generic rule as a row, the hosts' rows)."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    def one(row: dict) -> Dialect:
+        # A misspelt field must not pass for the default: Dialect refuses a name it does not have.
+        merged = {**data["default"], **{k: v for k, v in row.items() if k not in _ABOUT}}
+        return Dialect(**{**merged, "hosts": tuple(merged["hosts"]), "on": tuple(merged["on"]),
+                          "keeps": tuple(merged["keeps"])})
+    return one({"name": "", "hosts": []}), tuple(one(row) for row in data["rows"])
+
+
+_GENERIC, _ROWS = _rows(PATH)
 # Host suffix -> family name; a test points a family at its stand-in's address here.
 HOSTS: dict[str, str] = {h: row.name for row in _ROWS for h in row.hosts}
 _BY_NAME = {row.name: row for row in _ROWS}
 # Every field some host keeps (`Dialect.keeps`): kept on a tool round's message (loop._round), taken off a request
 # to any other host.
 KEPT = frozenset(k for row in _ROWS for k in row.keeps)
+
+
+def reasoning_off(value) -> bool:
+    """Whether `reasoning` is one of the off switches the app writes."""
+    return value == GATEWAY_OFF or any(row.off is not None and row.off.get("reasoning") == value for row in _ROWS)
+
+
+def switch_off(payload: dict, row: Dialect) -> None:
+    """The row's off switch, in place."""
+    payload.update(copy.deepcopy(row.off))
+
+
+def switch_on(payload: dict, url: str, word: str, budget: int) -> None:
+    """Thinking on in the `thinking` spelling as the host's row has it, at effort `word` and `budget` tokens, in
+    place."""
+    row = host(url) or _GENERIC
+    payload["thinking"] = dict(row.switch)
+    if row.switch_effort:
+        payload["reasoning_effort"] = word
+    if row.switch_budget:
+        payload["thinking"]["budget_tokens"] = budget
+        payload.pop("temperature", None)
+
 
 # What LiteLLM gives an assistant message that has no reasoning of its own: one space (litellm/llms/deepseek/chat/
 # transformation.py, DeepSeekChatConfig._fill_reasoning_content).

@@ -15,8 +15,6 @@ from __future__ import annotations
 import threading
 from dataclasses import dataclass
 
-from . import turnctx
-
 KINDS = ("page", "window", "file", "folder")
 # Places one chat keeps at most: the oldest goes first.
 KEPT = 12
@@ -83,11 +81,9 @@ def listing(conversation: str) -> list[str]:
     return ["<open_places>\n" +"\n".join(p.line() for p in places) + "\n</open_places>"] if places else []
 
 
-def _provider(said: str, chat: str, window: int) -> list[str]:
+def turn_lines(said: str, chat: str, window: int) -> list[str]:
     """The open places of the chat whose key `chat` is (prompt.py passes the routing key, dm.chat_key)."""
     from .dm import chat_key
     conversation = next((c for c in list(_places) if chat_key(c)[1] == chat), "")
     return listing(conversation) if conversation else []
 
-
-turnctx.register(_provider)

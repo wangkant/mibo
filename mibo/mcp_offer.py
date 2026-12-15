@@ -273,15 +273,13 @@ def listing(offer: dict, up: frozenset = frozenset()) -> list[str]:
             + "\n</their_servers>"]
 
 
-def _provider(said: str, chat: str, window: int) -> list[str]:
+def turn_lines(said: str, chat: str, window: int) -> list[str]:
     """None in a scheduled run, which is offered no server's tools."""
     from . import catalog, context, schedule_tool
     if schedule_tool.run_of() is not None:
         return []
     return listing(current(), catalog.offered(context.budget(window), lean="tools" in turnctx.cuts.get()).servers)
 
-
-turnctx.register(_provider)
 
 
 def _line(tool: dict) -> str:

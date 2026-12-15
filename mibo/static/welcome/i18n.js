@@ -1,28 +1,17 @@
 "use strict";
 // The interface's words: one catalog per language (mibo/locales/<code>.json, i18next's JSON
 // layout: a namespace per script, plural forms as key_one, key_other and so on, key_zero for none),
-// the same files the Python side reads. /locale.js hands the page its language and catalog before the
-// other scripts run; a missing word falls back to English, then to its key.
+// the same files the Python side reads. /locale.js hands the page its language, its catalog and the
+// languages before the other scripts run; a missing word falls back to English, then to its key.
 window.paI18n = (() => {
-  // The ten languages, each in its own words.
-  const LANGUAGES = [
-    ["zh", "简体中文"],
-    ["en", "English"],
-    ["zh-TW", "繁體中文"],
-    ["ja", "日本語"],
-    ["ko", "한국어"],
-    ["es", "Español"],
-    ["fr", "Français"],
-    ["de", "Deutsch"],
-    ["pt-BR", "Português (Brasil)"],
-    ["ru", "Русский"],
-  ];
   // Every open window of the app: one that changed the language says so, and the others start again in it.
   const windows = new BroadcastChannel("mibo-language");
   windows.onmessage = () => location.reload();
   let lang = "en";
   let strings = {};
   let english = {};
+  // The ten languages, each in its own words, as [code, name] in the menu's order (langs.NAMES).
+  let languages = [];
   const merged = new Map();
 
   const find = (tree, key) =>
@@ -82,10 +71,11 @@ window.paI18n = (() => {
     return merged.get(ns);
   }
 
-  function load(code, catalog, fallback) {
+  function load(code, catalog, fallback, table) {
     lang = code;
     strings = catalog;
     english = fallback || english;
+    languages = table || languages;
     merged.clear();
     document.documentElement.lang = code === "zh" ? "zh-CN" : code;
   }
@@ -108,7 +98,9 @@ window.paI18n = (() => {
     terms,
     load,
     use,
-    languages: LANGUAGES,
+    get languages() {
+      return languages;
+    },
     // This window changed the language: the others start again in it.
     told: () => windows.postMessage(lang),
     get lang() {

@@ -14,7 +14,7 @@ import pytest
 from mibo import installed_browser as web
 from mibo.web import pageprint, sites
 from mibo.web import read as reading
-from mibo.web.read import READER
+from mibo.web.read import reader
 
 NOW = datetime(2026, 6, 20, tzinfo=timezone.utc).timestamp()
 
@@ -106,7 +106,7 @@ def shown():
             await page.route("**/*", lambda route: route.fulfill(body=feed(lang), content_type="text/html")
                              if route.request.url == FEED else route.abort())
             await page.goto(FEED)
-            return await page.evaluate(READER, {})
+            return await page.evaluate(reader(), {})
         finally:
             await page.close()
     yield lambda lang: loop.run_until_complete(read(lang))

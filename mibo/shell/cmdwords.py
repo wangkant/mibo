@@ -21,7 +21,7 @@ CMD_BLOCKED = (
         r"cookies?\.sqlite|Login Data|keychain|\bcmdkey\b|vaultcmd|Get-Credential|SecureString|"
         r"\bsecurity\s+find-|mimikatz|lsass|\.kdbx|wallet\.dat|\bSAM\b|\btokens?\b|password|passwd|"
         # A password's word in any of the ten chat languages (mibo/data/dlp.json): a file named for one.
-        + secretwords.PASSWORD, re.I)),
+        + secretwords.password_pattern(), re.I)),
     # Built to hide what runs. Code written out on the command line (python -c) hides nothing: the reviewer reads it.
     # A \xHH escape is read anywhere in the text, quotes being no rule's to tell apart; a folder named for an
     # architecture (\x64\, \x86, \x86_64-w64) not followed by another escape is a name. [own choice]

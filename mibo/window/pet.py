@@ -258,7 +258,8 @@ class PetWindow:
         # Hidden behind the pet from the start, the app window's page rests once it came up.
         self._away(True)
         self._pet.events.shown.wait(within)
-        self._user32 = native.user32()
+        from ..desk import win32
+        self._user32 = win32.user32
         self._place_pet()
         self._on_ui(self._watch_window)
         self._pet.events.loaded.wait(within)
@@ -642,12 +643,11 @@ class PetWindow:
         import ctypes
         from ctypes import byref, wintypes
 
-        class LastInput(ctypes.Structure):
-            _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+        from ..desk import win32
 
         user32, kernel32 = self._user32, ctypes.windll.kernel32
         kernel32.GetTickCount.restype = wintypes.DWORD
-        last = LastInput(ctypes.sizeof(LastInput), 0)
+        last = win32.LASTINPUTINFO(ctypes.sizeof(win32.LASTINPUTINFO), 0)
         told, away = None, False
         while self.opened:
             time.sleep(NEAR_STEP_S)

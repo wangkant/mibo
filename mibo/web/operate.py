@@ -73,7 +73,7 @@ from .opsteps import Steps
 from .pageops import Page
 from .pageprint import STATE_MAX, STATE_MOST, view_of
 from .pagewords import clip, quote
-from .read import JUDGED, READER
+from .read import JUDGED, reader
 from .tabs import PageClosed
 
 logger = logging.getLogger("mibo.web")
@@ -549,7 +549,7 @@ async def wall_seen(page: Page, judge: ASK | None, lang: str, before: str | None
     if judge is None or judged.get("kind") or judged.get("chars", 0) >= SUSPECT_CHARS:
         return judged
     from . import pagejudge
-    data = await page._evaluate(READER) or {}
+    data = await page._evaluate(reader()) or {}
     seen = data.get("wall") or {}
     if not seen.get("suspect"):
         return judged

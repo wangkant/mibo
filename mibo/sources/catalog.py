@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import importlib
 import json
 import logging
@@ -98,15 +99,18 @@ def all_sources(own_entries: list[dict]) -> dict[str, Source]:
     return found
 
 
-# What each catalogue source brings, by its key: subject keys of subjects.py, the main one first, filed once by a
-# model from the source's name and line about itself (tools/source_subjects.py), as a feed directory files its feeds.
-_FILED = json.loads(Path(__file__).with_name("subjects.json").read_text(encoding="utf-8"))
+@functools.cache
+def _filed() -> dict:
+    """What each catalogue source brings, by its key: subject keys of subjects.py, the main one first, filed once by
+    a model from the source's name and line about itself (tools/source_subjects.py), as a feed directory files its
+    feeds."""
+    return json.loads(Path(__file__).with_name("subjects.json").read_text(encoding="utf-8"))
 
 
 def brings(runtime: Path, sources: dict[str, Source]) -> dict[str, tuple]:
     """What each of `sources` brings, by key: a catalogue source's as the catalogue files it, a feed of the
     person's own the subject its labelled finds are most often filed under first (labels.py); () for none yet."""
-    found = {key: tuple(_FILED.get(key, ())) for key, source in sources.items() if source.group != "own"}
+    found = {key: tuple(_filed().get(key, ())) for key, source in sources.items() if source.group != "own"}
     own = [key for key, source in sources.items() if source.group == "own"]
     firsts: dict[str, Counter] = {key: Counter() for key in own}
     if own:

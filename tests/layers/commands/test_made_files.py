@@ -26,6 +26,7 @@ from mibo import welcome
 from mibo.shell import checkpoint, files, guards, library, made, office, paths, scratch
 from mibo.shell import read as reading
 from mibo.shell.grants import Grants, norm
+from mibo.shell.office import preview_deck
 from mibo.window import AppWindow
 
 TOKEN = "test-local-capability"
@@ -338,7 +339,7 @@ def test_a_document_that_cannot_be_drawn_is_still_shown_as_its_words(client, wor
     def broken(data):
         raise RuntimeError("cannot draw")
 
-    monkeypatch.setattr(made.preview_deck, "deck", broken)
+    monkeypatch.setattr(preview_deck, "deck", broken)
     _turn(workspace, "t1", (tmp_path / "a.pptx", office.make(".pptx", "# 甲\n- 一\n")))
     view = _shown(client, "t1", 0)
     assert view["kind"] == "document" and "shows" not in view and "preview" not in view and "甲" in view["lines"]

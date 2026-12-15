@@ -4,25 +4,20 @@ service, and what the calls spent with the account's balance (spend.py)."""
 from __future__ import annotations
 
 import asyncio
-import logging
 from pathlib import Path
 
 from fastapi import Request
 
-from .. import abilities, drafting, modelcatalog, settingsfile, spend
+from .. import abilities, drafting, settingsfile, spend
 from .. import setup_wizard as sw
 from ..endpoints import chat_completions_url, model_problem
 from . import models as listing
-
-logger = logging.getLogger("agent")
 
 ERRORS: frozenset[str] = frozenset({"invalid_limit", "invalid_told"})
 TOLD = ("near", "reached", "confirmed")
 # endpoints.model_problem's kinds as the save's error codes.
 PROBE_ERRORS = {"key": "key_rejected", "limited": "model_limited", "no_balance": "model_no_balance",
                 "not_found": "model_not_found"}
-# The checks running now, by (url, model); kept so a task is not collected mid-run.
-_checks: dict[tuple[str, str], asyncio.Task] = {}
 
 
 def _runtime(workspace) -> Path:
@@ -42,32 +37,9 @@ def _view(rec: dict | None) -> dict | None:
             "efforts": abilities.efforts(rec)}
 
 
-def _start_check(workspace, url: str, model: str) -> asyncio.Task:
-    slot = (url, model)
-    task = _checks.get(slot)
-    if task is None or task.done():
-        task = asyncio.create_task(abilities.check(workspace.home, workspace.config()))
-        task.add_done_callback(lambda t: t.cancelled() or (t.exception() and logger.warning(
-            "[Agent] ability check failed: %s", type(t.exception()).__name__)))
-        _checks[slot] = task
-    return task
-
-
 def check_at_start(workspace) -> None:
     """At the app's start: the saved model measured once when nothing is kept for it (`state` starts it)."""
     state(workspace)
-
-
-async def measured(url: str, model: str, within: float) -> None:
-    """Back when the model's check under way has ended, or after `within` seconds; at once when none runs or the
-    catalogue lists the model, whose check then goes on beside the reply."""
-    if modelcatalog.entry(url, model):
-        return
-    task = _checks.get((url, model))
-    for _ in range(int(within / 0.25)):
-        if task is None or task.done():
-            return
-        await asyncio.sleep(0.25)
 
 
 # The models whose check was started in this run, so one that got no answer is tried again once and not at every look.
@@ -82,14 +54,14 @@ def state(workspace) -> dict:
     url = chat_completions_url(base)
     runtime = _runtime(workspace)
     rec = abilities.record(runtime, url, model)
-    task = _checks.get((url, model))
+    task = abilities.checks.get((url, model))
     kept = abilities.measured(runtime, url, model)
     again = bool(kept and kept.get("error")) and (url, model) not in _again
     if task is None and (kept is None or again):
         # Saved or switched elsewhere, or a first start with nothing kept for it: measured once. A check that got
         # no answer at all (kept with its `error`) is run once more in each run of the app.
         _again.add((url, model))
-        task = _start_check(workspace, url, model)
+        task = abilities.start_check(workspace.home, values, url, model)
     known = sw.provider_for_base(base)
     return {"configured": True, "model": model, "short": _short(model), "baseUrl": base,
             "provider": known.key if known else "other", "abilities": _view(rec),
@@ -161,10 +133,10 @@ def mount(app, workspace, body) -> None:
         if not values.get("LLM_API_KEY"):
             raise ValueError("key_required")
         url, model = chat_completions_url(values.get("LLM_BASE_URL", "")), values.get("LLM_MODEL", "").strip()
-        task = _checks.get((url, model))
+        task = abilities.checks.get((url, model))
         if task is not None and task.done():
-            _checks.pop((url, model))
-        await asyncio.shield(_start_check(workspace, url, model))
+            abilities.checks.pop((url, model))
+        await asyncio.shield(abilities.start_check(workspace.home, values, url, model))
         return state(workspace)
 
     @app.get("/api/usage")

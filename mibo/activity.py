@@ -199,16 +199,12 @@ def _call_on() -> bool:
 
 def _windows_idle() -> float:
     import ctypes
-    from ctypes import wintypes
 
-    from . import quiet
+    from .desk import win32
 
-    class LASTINPUTINFO(ctypes.Structure):
-        _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
-
-    last = LASTINPUTINFO(ctypes.sizeof(LASTINPUTINFO), 0)
-    quiet._user32.GetLastInputInfo(ctypes.byref(last))
-    return ((quiet._kernel32.GetTickCount() - last.dwTime) & 0xFFFFFFFF) / 1000
+    last = win32.LASTINPUTINFO(cbSize=ctypes.sizeof(win32.LASTINPUTINFO))
+    win32.user32.GetLastInputInfo(ctypes.byref(last))
+    return ((win32.kernel32.GetTickCount() - last.dwTime) & 0xFFFFFFFF) / 1000
 
 
 def _windows(ignore) -> Sample:

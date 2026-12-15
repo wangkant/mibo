@@ -19,6 +19,8 @@ from mibo.endpoints import chat_completions_url
 from mibo.llm import purpose
 
 STEPS = [{"step": "pick a beach", "status": "in_progress"}]
+# OpenRouter's off switch, as its row has it.
+ROUTER_OFF = dialects.host("https://openrouter.ai/api/v1").off["reasoning"]
 # family: (a model of that vendor's, the spelling of thinking on the check found it takes)
 FAMILIES = {
     "openai": ("gpt-6-luna", "reasoning_effort"),
@@ -99,7 +101,7 @@ def test_a_two_turn_chat_with_tools_goes_through_in_each_familys_spelling(opened
         if thinking:
             assert all(r["reasoning_details"][0]["signature"] == "sig-1" for r in _rounds(sent))
         else:
-            assert all(b["reasoning"] == dialects.ROUTER_OFF for b in sent)
+            assert all(b["reasoning"] == ROUTER_OFF for b in sent)
             assert not any("reasoning_details" in r for r in _rounds(sent))
     elif family == "kimi":
         # The K3 series always reasons and takes no `thinking`; its reasoning goes back with its round.
@@ -153,7 +155,7 @@ def test_kept_reasoning_fields_go_to_their_own_host_alone():
 
 
 def test_a_router_request_without_tools_and_with_thinking_off_names_no_provider_rule():
-    payload = {"model": "m", "messages": [], "reasoning": dict(dialects.ROUTER_OFF)}
+    payload = {"model": "m", "messages": [], "reasoning": dict(ROUTER_OFF)}
     dialects.prepare(payload, "https://openrouter.ai/api/v1", None)
     assert "provider" not in payload
     payload = {"model": "m", "messages": [], "reasoning": {"effort": "medium"}}
@@ -191,7 +193,7 @@ def test_a_router_with_no_upstream_for_the_off_switch_is_asked_again_without_it_
     sent = _chat(app)
     assert all(b["tools"] for b in sent)
     # The first request alone carried the switch, and was the one refused.
-    assert [b.get("reasoning") for b in sent] == [dialects.ROUTER_OFF] + [None] * (len(sent) - 1) and len(sent) == 5
+    assert [b.get("reasoning") for b in sent] == [ROUTER_OFF] + [None] * (len(sent) - 1) and len(sent) == 5
 
 
 @pytest.mark.parametrize("thinking", [True, False], ids=["thinking", "not thinking"])

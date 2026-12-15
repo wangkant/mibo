@@ -130,7 +130,7 @@ def gestured(said: str, home: Path):
     return hit if hit is not None and hit[0].user_invocable else None
 
 
-def _provider(said: str, chat: str, window: int) -> list[str]:
+def turn_lines(said: str, chat: str, window: int) -> list[str]:
     """The turn's skills: the list, and a skill the person started with /name. None in a scheduled run, which is
     not offered use_skill."""
     from .. import schedule_tool
@@ -149,8 +149,6 @@ def _provider(said: str, chat: str, window: int) -> list[str]:
         lines.append(_GESTURED.format(name=skill.name) + "\n" + instructions(skill, body))
     return lines
 
-
-turnctx.register(_provider)
 
 
 def _pieces(text: str, size: int) -> list[str]:

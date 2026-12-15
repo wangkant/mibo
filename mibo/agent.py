@@ -11,7 +11,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from . import channels, langs
+from . import channels, langs, mcp_offer, places, turnctx
 from . import embeddings as embeddings_mod
 from . import recent as recent_mod
 from .consolidate import Consolidation
@@ -33,11 +33,22 @@ from .prompts import parse_persona_style, render_persona_template
 from .retrieval import Retrieval
 from .search import WebSearch
 from .settings import AgentSettings
+from .skills import tool as skill_tool
 from .textproc import ReplyStyle
 from .turns import Turns
 from .views import DataViews
+from .web import inbox
 
 logger = logging.getLogger("agent")
+
+# What a turn's context adds after the prompt's own, in this order (turnctx.py).
+TURN_LINES = (mcp_offer.turn_lines, places.turn_lines, skill_tool.turn_lines, inbox.turn_lines)
+
+
+def add_turn_lines() -> None:
+    """TURN_LINES registered, once, whichever of their modules was imported first."""
+    for provider in TURN_LINES:
+        turnctx.register(provider)
 
 
 def _load_persona_card() -> dict | None:
@@ -102,6 +113,7 @@ class Agent(Turns, DirectMessages, MessageParsing, ReplyDecision, PromptBuilder,
             settings = AgentSettings(**overrides)
         #: As configured; the attributes below are the live values.
         self.settings = settings
+        add_turn_lines()
         self._apply_settings(settings)
         self._init_runtime_state()
         self._init_stores()

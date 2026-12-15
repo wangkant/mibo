@@ -1,0 +1,144 @@
+{
+  "about": "What each host's API needs beyond plain OpenAI chat completions, by the endpoint's host, read by mibo/dialects.py. Rows only for what each page states; a page silent on a point leaves the generic rule for it, and an address no row names keeps the generic rule, learned from what the service refuses (endpoints.adapt_rejected_payload). Each row: name (the family), hosts (host suffixes), the fields it sets, source (https), says (what the source states), checked (the day it was read). Fields: off (the fields that turn thinking off; null keeps the generic rule of llm.thinking_off, {} sends nothing but the model's lowest effort); on (the spellings of thinking on the ability check tries, the host's own first; [] keeps the generic order); switch (the `thinking` object that turns thinking on); switch_effort (the effort word goes with the `thinking` switch); switch_budget (the `thinking` switch carries budget_tokens, and temperature is left out); length (max_completion_tokens where the host retires max_tokens, else empty); forced (which tool choices are asked as auto: empty none; required; thinking, required and a named function while thinking; required+thinking, required, and a named function while thinking; forced, required and a named function; auto, all but auto, with none asked as a request without tools); keeps (fields of a tool round's answer that go back with it to this host and no other); always (fields every request to this host carries).",
+  "default": {
+    "off": null,
+    "on": [],
+    "switch": {"type": "enabled"},
+    "switch_effort": false,
+    "switch_budget": false,
+    "length": "",
+    "forced": "",
+    "keeps": [],
+    "always": {}
+  },
+  "rows": [
+    {
+      "name": "deepseek",
+      "hosts": ["deepseek.com"],
+      "off": {"thinking": {"type": "disabled"}},
+      "forced": "thinking",
+      "source": "https://api-docs.deepseek.com/guides/thinking_mode",
+      "says": "`thinking` {\"type\": \"enabled\" | \"disabled\"}.",
+      "checked": "2026-12-04"
+    },
+    {
+      "name": "openai",
+      "hosts": ["api.openai.com"],
+      "off": {},
+      "on": ["reasoning_effort"],
+      "length": "max_completion_tokens",
+      "source": "https://developers.openai.com/api/reference/resources/chat",
+      "says": "`max_tokens` \"is now deprecated in favor of `max_completion_tokens`\" and not compatible with o-series models; thinking is `reasoning_effort` alone, and off is the model's lowest effort (modelcatalog.lowest_effort).",
+      "checked": "2026-12-04"
+    },
+    {
+      "name": "anthropic",
+      "hosts": ["anthropic.com"],
+      "on": ["thinking"],
+      "switch_budget": true,
+      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
+      "says": "Thinking on is `thinking` {\"type\": \"enabled\", \"budget_tokens\"}, the budget below max_tokens; `reasoning_effort` \"Ignored\"; both length fields \"Fully supported\". The page names no off switch.",
+      "checked": "2026-12-04"
+    },
+    {
+      "name": "gemini",
+      "hosts": ["generativelanguage.googleapis.com"],
+      "off": {"reasoning_effort": "none"},
+      "on": ["reasoning_effort"],
+      "source": "https://ai.google.dev/gemini-api/docs/openai",
+      "says": "`reasoning_effort` \"none\" turns thinking off on 2.5 models; \"Reasoning cannot be turned off for Gemini 3 or Gemini 4 models\" (modelprofiles.json always_thinks).",
+      "checked": "2026-12-04"
+    },
+    {
+      "name": "qwen",
+      "hosts": ["aliyuncs.com"],
+      "off": {"enable_thinking": false},
+      "on": ["enable_thinking"],
+      "length": "max_completion_tokens",
+      "forced": "required+thinking",
+      "source": "https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions",
+      "says": "`enable_thinking`; `max_tokens` \"will be deprecated. For new integrations, use `max_completion_tokens`\"; \"Qwen series models do not currently support `required`\" and \"Models in thinking mode do not support forcing a specific tool\".",
+      "checked": "2026-12-04"
+    },
+    {
+      "name": "siliconflow",
+      "hosts": ["siliconflow.cn", "siliconflow.com"],
+      "off": {"enable_thinking": false},
+      "on": ["enable_thinking"],
+      "source": "https://docs.siliconflow.cn/en/api-reference/chat-completions/chat-completions",
+      "says": "`enable_thinking`, \"applies to most reasoning models\"; `max_tokens`.",
+      "checked": "2026-12-04"
+    },
+    {
+      "name": "openrouter",
+      "hosts": ["openrouter.ai"],
+      "off": {"reasoning": {"effort": "none"}},
+      "on": ["reasoning"],
+      "keeps": ["reasoning_details"],
+      "source": "https://openrouter.ai/docs/use-cases/reasoning-tokens",
+      "says": "`reasoning` {\"effort\"}, `\"effort\": \"none\"` \"Disables reasoning entirely\"; a tool round goes back \"unmodified (including reasoning_details)\".",
+      "checked": "2026-12-04"
+    },
+    {
+      "name": "kimi",
+      "hosts": ["moonshot.cn", "moonshot.ai"],
+      "off": {"thinking": {"type": "disabled"}},
+      "on": ["thinking", "reasoning_effort"],
+      "length": "max_completion_tokens",
+      "source": "https://platform.kimi.ai/docs/api/chat",
+      "says": "`thinking` {\"type\": \"enabled\" | \"disabled\"} (kimi-k2.6), the K3 series on `reasoning_effort` instead; `max_tokens` \"Deprecated, please refer to max_completion_tokens\". K3 asks for every earlier answer back \"as-is, including `reasoning_content`\" (docs/guide/use-thinking-models.md) but states no refusal without it, so earlier turns go back without theirs.",
+      "checked": "2026-12-04"
+    },
+    {
+      "name": "glm",
+      "hosts": ["bigmodel.cn", "z.ai"],
+      "off": {"thinking": {"type": "disabled"}},
+      "on": ["thinking"],
+      "forced": "auto",
+      "source": "https://docs.z.ai/api-reference/llm/chat-completion",
+      "says": "`thinking` {\"type\": \"enabled\" | \"disabled\"}, default enabled; `tool_choice` \"The default value is auto, and only auto is supported\"; `max_tokens`. The same at https://docs.bigmodel.cn.",
+      "checked": "2026-12-04"
+    },
+    {
+      "name": "minimax",
+      "hosts": ["minimax.io", "minimax.cn", "minimaxi.com"],
+      "off": {"thinking": {"type": "disabled"}},
+      "on": ["thinking"],
+      "switch": {"type": "adaptive"},
+      "switch_effort": true,
+      "length": "max_completion_tokens",
+      "always": {"reasoning_split": true},
+      "source": "https://platform.minimax.io/docs/api-reference/text-openai-api",
+      "says": "`thinking` \"`type` accepts `disabled` or `adaptive`\", on when omitted; M4 and M3.1-Flash \"both default to `max` when omitted\" for the effort, and its example sends the two together; `reasoning_split` true puts the thinking in `reasoning_content`; `max_tokens` \"Legacy\", `max_completion_tokens` \"use this field for new integrations\".",
+      "checked": "2026-12-04"
+    },
+    {
+      "name": "doubao",
+      "hosts": ["volces.com"],
+      "off": {"thinking": {"type": "disabled"}},
+      "on": ["thinking", "reasoning_effort"],
+      "keeps": ["encrypted_content"],
+      "source": "https://docs.volcengine.com/docs/82379/1449737",
+      "says": "`thinking` {\"type\": \"enabled\" | \"disabled\"}; \"in multi-turn tool-calling scenarios (such as agent scenarios), the encrypted original thinking content must be passed back unchanged\" (`encrypted_content`).",
+      "checked": "2026-12-04"
+    },
+    {
+      "name": "qianfan",
+      "hosts": ["baidubce.com"],
+      "off": {"enable_thinking": false},
+      "on": ["enable_thinking"],
+      "source": "https://cloud.baidu.com/doc/qianfan-docs/s/Wm95lyynv",
+      "says": "At https://qianfan.baidubce.com/v2/chat/completions, `enable_thinking` turns deep thinking on for some hybrid reasoning models, \"默认为false\".",
+      "checked": "2026-12-15"
+    },
+    {
+      "name": "tokenhub",
+      "hosts": ["tencentmaas.com", "tencentcloudmaas.com"],
+      "off": {"enable_thinking": false},
+      "on": ["enable_thinking"],
+      "source": "https://cloud.tencent.com/document/product/1823/132247",
+      "says": "At https://tokenhub.tencentmaas.com/v1, \"通过 `enable_thinking` 参数即可控制是否启用思考能力\", a top-level boolean.",
+      "checked": "2026-12-15"
+    }
+  ]
+}

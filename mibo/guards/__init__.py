@@ -22,8 +22,11 @@ import importlib
 import inspect
 import json
 import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from ..storage import file_stamp
 
 LEAN, FULL = "lean", "full"
 SETS = (LEAN, FULL)
@@ -70,6 +73,14 @@ FACTS = {
 ROUND: contextvars.ContextVar[str | None] = contextvars.ContextVar("guard_set", default=None)
 # The tool record's event of the call under way in the agent (loop.ToolLoop._call).
 EVENT: contextvars.ContextVar[dict | None] = contextvars.ContextVar("guard_event", default=None)
+# [own choice] A file written this close to its read may be written again under the same stamp, file times moving on
+# a coarse clock: its stamp is trusted only once older than this, after Git's racy-git rule
+# (Documentation/technical/racy-git.adoc). Git takes that age on the file system's own clock and this takes it on
+# the computer's, so a stamp in whole seconds (FAT, some shares: where a clock running late could hide a rewrite) is
+# never trusted.
+_RACY_NS = 2_000_000_000
+# Each turn record read, by path: (its stamp, what it said).
+_RECORDS: dict[Path, tuple] = {}
 # A page request: the workspace whose turn record names the set, and the marks to send back (welcome.py).
 _PLACE: contextvars.ContextVar = contextvars.ContextVar("guard_place", default=None)
 _MARKS: contextvars.ContextVar[list | None] = contextvars.ContextVar("guard_marks", default=None)
@@ -128,7 +139,12 @@ def rows(path: Path) -> tuple[dict, ...]:
 
 
 def placed(model: str) -> bool:
-    return bool(model) and any(matches(row["match"], model) for row in rows(PATH))
+    return _placed(PATH, model)
+
+
+@functools.cache
+def _placed(path: Path, model: str) -> bool:
+    return bool(model) and any(matches(row["match"], model) for row in rows(path))
 
 
 def resolve(acting: str, reviewer: str, choice: str = BY_MODEL) -> str:
@@ -157,8 +173,7 @@ def now(workspace=None) -> str:
     place = workspace if workspace is not None else _PLACE.get()
     if place is None:
         return FULL
-    from ..cardwait import doing
-    recorded = doing(place).get("set")
+    recorded = _record(place).get("set")
     return recorded if recorded in SETS else FULL
 
 
@@ -166,10 +181,24 @@ def turn() -> dict:
     """The turn record of the page request being served (cardwait.doing: the conversation, what the turn read, whether
     it is a scheduled run); {} outside one."""
     place = _PLACE.get()
-    if place is None:
-        return {}
+    return {} if place is None else _record(place)
+
+
+def _record(workspace) -> dict:
+    """cardwait.doing, read again only when the file's stamp moved or was too fresh to trust; the stamp is taken
+    before the read, so what is kept is never older than the stamp it is kept under."""
     from ..cardwait import doing
-    return doing(place)
+    path = Path(workspace.home) / "runtime" / "desktop" / "chat-doing.json"
+    stamp = file_stamp(path)
+    kept = _RECORDS.get(path)
+    if stamp is not None and kept is not None and kept[0] == stamp:
+        return kept[1]
+    record = doing(workspace)
+    if stamp is not None and stamp[1] % 1_000_000_000 and time.time_ns() - stamp[1] > _RACY_NS:
+        _RECORDS[path] = (stamp, record)
+    else:
+        _RECORDS.pop(path, None)
+    return record
 
 
 @contextlib.contextmanager

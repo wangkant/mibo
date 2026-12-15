@@ -3,6 +3,7 @@ characters' portraits, each served by name from the page's folder (`mount`, call
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 
 from fastapi import FastAPI, HTTPException
@@ -13,37 +14,53 @@ from . import setup_wizard as sw
 from .welcome import ASSETS, PET_FIGURES
 from .workspace import Workspace
 
-# The page's own files, served by name.
-PAGE_ASSETS = ("i18n.js", "app.js", "app.css", "chat.js", "chat.css", "signin.css",
-               "onboard.js", "onboard.css", "setup.js", "setup.css", "faces.js", "sidechats.js", "sideagents.js",
-               "agents.css", "browserun.js",
-               "pet.js", "petclips.js", "petwalk.js", "petpaint.js", "petlife.js", "petbring.js", "pethand.js",
-               "petpointer.js", "pet.css", "card.js", "card.css", "characters.js", "characters.css",
-               "browse.js", "browsetabs.js", "browsemenu.js", "browsestrip.js", "browse.css", "plus.js", "plus.css",
-               "activity.js", "activity.css", "codeview.js", "codeview.css",
-               "linkcard.js", "linkcard.css", "modelbar.js", "modelbar.css", "providermarks.js", "sites.js", "sites.css",
-               "toolcard.js", "petux.css", "petbox.js", "petline.js", "petedge.js", "petdial.js",
-               "petclick.js", "petoff.js", "compact.js", "compact.css", "schedulechat.js", "schedulechat.css",
-               "replypanel.js", "replypanel.css", "madefiles.js", "madefiles.css", "fileview.js",
-               "fileview.css", "browsechip.js",
-               "markdown-it.umd.min.js",
-               "chatkit.js", "chattext.js", "findform.js", "findcard.js", "attach.js", "chatthread.js", "suggest.js",
-               "petmodel.js",
-               "vrmview.js")
-# The languages the code view has a grammar for (highlight.js; codeview.js names the same).
-CODE_GRAMMARS = ("powershell", "bash", "python", "javascript", "typescript", "json", "xml", "css", "yaml", "sql", "ini",
-                 "dos", "markdown")
-# The vendored scripts a 3D model is drawn with (NOTICE), each at the path its own imports expect.
-VENDOR = ("three/three.module.js", "three/three.core.js", "three/loaders/GLTFLoader.js",
-          "three/utils/BufferGeometryUtils.js", "three/utils/SkeletonUtils.js", "three-vrm/three-vrm.module.min.js",
-          # What the code view colours code and a program's output with (codeview.js).
-          "highlight/core.min.js", *(f"highlight/languages/{name}.min.js" for name in CODE_GRAMMARS),
-          "ansi_up/ansi_up.js")
-# Settings' sections, each a script of its own under ASSETS/setup (setup.js is their shell), and the scripts they
-# draw on (the model chooser, the zip of a chosen folder).
-SETUP_PARTS = ("character", "model", "connect", "language", "privacy", "device", "about", "skills", "tools",
-               "modelpick", "zip")
 FIGURE_TYPES = {"svg": "image/svg+xml", "webp": "image/webp", "pet.webp": "image/webp", "pet.json": "application/json"}
+# Each /locale.js answer as last built, with the catalog files' stamps it was built from.
+_locale_scripts: dict[str, tuple[tuple, bytes]] = {}
+
+
+@functools.cache
+def served(folder: str, pattern: str) -> frozenset[str]:
+    """The files under ASSETS/`folder` matching `pattern`: a requested name is matched against this set, never joined
+    into a path unchecked."""
+    root = (ASSETS / folder).resolve()
+    # A link or a junction in the folder serves nothing from outside it.
+    return frozenset(path.relative_to(root).as_posix() for path in root.glob(pattern)
+                     if path.is_file() and path.resolve().is_relative_to(root) and not path.is_symlink())
+
+
+def page_assets() -> frozenset[str]:
+    """The page's own scripts and styles: the .js and .css files beside app.html."""
+    return served(".", "*.js") | served(".", "*.css")
+
+
+def setup_parts() -> frozenset[str]:
+    """Settings' sections and the scripts they draw on, each a file of its own under ASSETS/setup (setup.js is their
+    shell)."""
+    return served("setup", "*.js") | served("setup", "*.css")
+
+
+def vendored() -> frozenset[str]:
+    """The vendored scripts (NOTICE), each at the path its own imports expect: the 3D model's, and what the code view
+    colours code and a program's output with (codeview.js)."""
+    return served("vendor", "**/*.js")
+
+
+def _stamp(lang: str) -> tuple[int, int]:
+    found = (i18n.LOCALES / f"{lang}.json").stat()
+    return found.st_mtime_ns, found.st_size
+
+
+def locale_script(lang: str) -> bytes:
+    """/locale.js for `lang`: its catalog, English's and the language menu (langs.NAMES), built again only when a
+    catalog file changes, so a developer's edit shows on reload."""
+    stamp = (_stamp(lang), _stamp("en"))
+    kept = _locale_scripts.get(lang)
+    if kept is None or kept[0] != stamp:
+        data = json.dumps([lang, i18n.read_catalog(lang), i18n.read_catalog("en"), list(langs.NAMES.items())],
+                          ensure_ascii=False)
+        kept = _locale_scripts[lang] = stamp, f"paI18n.load(...{data});\n".encode()
+    return kept[1]
 
 
 def mount(app: FastAPI, workspace: Workspace) -> None:
@@ -68,12 +85,10 @@ def _mount_pages(app: FastAPI, workspace: Workspace) -> None:
         return FileResponse(ASSETS / "app.html")
 
     @app.get("/locale.js")
-    async def locale_script():
-        # The interface's language and its catalog, English beside it, for the page's other scripts (i18n.js).
-        code = i18n.lang(await asyncio.to_thread(workspace.config))
-        data = json.dumps([code, i18n.catalog(code), i18n.catalog("en")], ensure_ascii=False)
-        return Response(f"paI18n.load(...{data});\n", media_type="text/javascript; charset=utf-8",
-                        headers={"Cache-Control": "no-store"})
+    async def page_locale():
+        # The interface's language, its catalog, English's and the language table, for the page's scripts (i18n.js).
+        script = await asyncio.to_thread(lambda: locale_script(i18n.lang(workspace.config())))
+        return Response(script, media_type="text/javascript; charset=utf-8", headers={"Cache-Control": "no-store"})
 
     @app.get("/assets/locales/{name}")
     async def locale_file(name: str):
@@ -91,13 +106,13 @@ def _mount_pages(app: FastAPI, workspace: Workspace) -> None:
 def _mount_assets(app: FastAPI, workspace: Workspace) -> None:
     @app.get("/assets/{name}")
     async def asset(name: str):
-        if name not in PAGE_ASSETS:
+        if name not in page_assets():
             raise HTTPException(404)
         return FileResponse(ASSETS / name)
 
     @app.get("/assets/vendor/{path:path}")
-    async def vendored(path: str):
-        if path not in VENDOR:
+    async def vendor_file(path: str):
+        if path not in vendored():
             raise HTTPException(404)
         # As released and never changed while the app runs: kept a day, as the portraits are.
         return FileResponse(ASSETS / "vendor" / path, media_type="text/javascript",
@@ -116,9 +131,8 @@ def _mount_assets(app: FastAPI, workspace: Workspace) -> None:
 
     @app.get("/assets/setup/{name}")
     async def setup_part(name: str):
-        stem, _, kind = name.rpartition(".")
         # A section's script, and the styles of the one that has its own (skills.css).
-        if stem not in SETUP_PARTS or kind not in ("js", "css") or not (ASSETS / "setup" / name).is_file():
+        if name not in setup_parts():
             raise HTTPException(404)
         return FileResponse(ASSETS / "setup" / name)
 

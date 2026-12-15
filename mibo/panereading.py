@@ -49,8 +49,8 @@ def _idle_s() -> float:
 
 def facts_script() -> str:
     """The generic reader (web/reader.js) over the page as it is: its rows, its content, its own facts."""
-    from .web.read import READER
-    return f"({READER})({{}})"
+    from .web.read import reader
+    return f"({reader()})({{}})"
 
 
 def page_of(url: str, data, rows: list | None = None, start: int = 0, most: int = TEXT_MAX,

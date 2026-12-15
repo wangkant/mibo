@@ -56,9 +56,6 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from fastapi import Request
-from fastapi.responses import JSONResponse
-
 from .pagefacts import host_of
 
 FILE = "given.json"
@@ -343,7 +340,7 @@ def kept(desktop: Path) -> Given:
 
 # ------------------------------------------------------------ the page's side
 
-def _record(workspace, conversation: str) -> tuple[set[str], list[str]]:
+def chat_record(workspace, conversation: str) -> tuple[set[str], list[str]]:
     """What the chat `conversation` itself holds: the hashes of the finds it shows, and the person's own messages as
     they typed them."""
     room = next((chat for chat in workspace._all_chats() if chat.conversation == conversation), None)
@@ -371,32 +368,9 @@ def shown(workspace, chat: str, address: str = "", host: str = "") -> bool:
     read = turn_read(workspace) if doing(workspace).get("conversation") == room.conversation else {}
     if not (store.steered(room.conversation) or steered(read) or (guards.now() == guards.LEAN and any(read.values()))):
         return True
-    cards, words = _record(workspace, room.conversation)
+    cards, words = chat_record(workspace, room.conversation)
     known = store.hashes(room.conversation) | cards
     return given(address, known, words) if address else host_given(host, known, words)
-
-
-def mount(app, workspace, body) -> None:
-    @app.post("/api/address/given")
-    async def address_given(request: Request):
-        """From the character's turn, for an address it wrote after the conversation read outside material:
-        {"given": true} when it is given by the chat's record, what the conversation was handed, or the stored request
-        of the scheduled task being run (`run`); and for an address that carries a credential, {"typed": true} when
-        the person's own messages there, or that stored request, hold it (`typed`). With `review`, an address that is
-        not given is read by the reviewer in the lean set (`composed`): {"passed": true} on its pass, else the
-        "line" the model is told."""
-        payload = await body(request)
-        url, conversation, run = payload.get("url"), payload.get("conversation"), payload.get("run")
-        if not (isinstance(url, str) and form(url) and isinstance(conversation, str)
-                and (run is None or isinstance(run, str))):
-            return JSONResponse({"error": "generic"}, status_code=400)
-        cards, words = _record(workspace, conversation)
-        words += [run] if run else []
-        found = {"given": given(url, kept(workspace._desktop).hashes(conversation) | cards, words),
-                 "typed": typed(url, words)}
-        if found["given"] or payload.get("review") is not True:
-            return found
-        return {**found, **await composed(workspace, url, bool(run))}
 
 
 async def composed(workspace, url: str, run: bool) -> dict:

@@ -209,7 +209,7 @@ def platform(runtime, said: str) -> dict:
     said = " ".join(str(said or "").split())[:200]
     hinted = signin.find(said)
     key = hinted.get("site") or next(
-        (k for k, seed in sites.SEEDS.items() if seed["name"].casefold() == said.casefold()), "")
+        (k for k, seed in sites.seeds().items() if seed["name"].casefold() == said.casefold()), "")
     if not key and _ADDRESS.fullmatch(said):
         key = sites.key_of(said)
     if not key:

@@ -21,50 +21,9 @@ import time
 
 from .. import i18n
 from . import win32
+from .win32 import HOOKPROC, KBDLLHOOKSTRUCT, MSLLHOOKSTRUCT, PAINTSTRUCT, WNDCLASSEXW, WNDPROC
 
 user32, kernel32, gdi32, shcore = win32.user32, win32.kernel32, win32.gdi32, win32.shcore
-
-LRESULT = ctypes.c_ssize_t
-WNDPROC = ctypes.WINFUNCTYPE(LRESULT, w.HWND, ctypes.c_uint, w.WPARAM, w.LPARAM)
-HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, w.WPARAM, w.LPARAM)
-
-user32.DefWindowProcW.argtypes = [w.HWND, ctypes.c_uint, w.WPARAM, w.LPARAM]
-user32.DefWindowProcW.restype = LRESULT
-user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, w.HINSTANCE, w.DWORD]
-user32.SetWindowsHookExW.restype = w.HHOOK
-user32.CallNextHookEx.argtypes = [w.HHOOK, ctypes.c_int, w.WPARAM, w.LPARAM]
-user32.CallNextHookEx.restype = LRESULT
-user32.UnhookWindowsHookEx.argtypes = [w.HHOOK]
-user32.SetLayeredWindowAttributes.argtypes = [w.HWND, w.COLORREF, ctypes.c_ubyte, w.DWORD]
-user32.SetWindowTextW.argtypes = [w.HWND, w.LPCWSTR]
-user32.SendMessageW.argtypes = [w.HWND, ctypes.c_uint, w.WPARAM, w.LPARAM]
-user32.SendMessageW.restype = LRESULT
-user32.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
-user32.BeginPaint.argtypes = [w.HWND, ctypes.c_void_p]
-user32.BeginPaint.restype = w.HDC
-user32.EndPaint.argtypes = [w.HWND, ctypes.c_void_p]
-user32.FillRect.argtypes = [w.HDC, ctypes.POINTER(w.RECT), w.HBRUSH]
-user32.GetClientRect.argtypes = [w.HWND, ctypes.POINTER(w.RECT)]
-user32.SetTimer.argtypes = [w.HWND, ctypes.c_size_t, ctypes.c_uint, ctypes.c_void_p]
-user32.InvalidateRect.argtypes = [w.HWND, ctypes.c_void_p, w.BOOL]
-user32.GetMessageW.argtypes = [ctypes.POINTER(w.MSG), w.HWND, ctypes.c_uint, ctypes.c_uint]
-user32.TranslateMessage.argtypes = [ctypes.POINTER(w.MSG)]
-user32.DispatchMessageW.argtypes = [ctypes.POINTER(w.MSG)]
-user32.PostThreadMessageW.argtypes = [w.DWORD, ctypes.c_uint, w.WPARAM, w.LPARAM]
-user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
-user32.GetAsyncKeyState.restype = ctypes.c_short
-user32.LoadCursorW.argtypes = [w.HINSTANCE, ctypes.c_void_p]
-user32.LoadCursorW.restype = ctypes.c_void_p
-gdi32.CreateSolidBrush.argtypes = [w.COLORREF]
-gdi32.CreateSolidBrush.restype = w.HBRUSH
-gdi32.CreateFontW.argtypes = [ctypes.c_int] * 5 + [w.DWORD] * 8 + [w.LPCWSTR]
-gdi32.CreateFontW.restype = w.HFONT
-gdi32.SetBkColor.argtypes = [w.HDC, w.COLORREF]
-gdi32.SetTextColor.argtypes = [w.HDC, w.COLORREF]
-gdi32.GetTextExtentPoint32W.argtypes = [w.HDC, w.LPCWSTR, ctypes.c_int, ctypes.POINTER(w.SIZE)]
-kernel32.GetModuleHandleW.argtypes = [w.LPCWSTR]
-kernel32.GetModuleHandleW.restype = w.HMODULE
-kernel32.GetCurrentThreadId.restype = w.DWORD
 
 # Why a run waits for Continue when the person kept using the computer, not this window.
 BUSY = "the person kept using the computer"
@@ -78,31 +37,6 @@ LLKHF_INJECTED, LLMHF_INJECTED = 0x10, 0x01
 WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP = 0x0100, 0x0101, 0x0104, 0x0105
 VK_ESCAPE, VK_M = 0x1B, 0x4D
 MODIFIERS = {0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C, 0x14, 0x90}
-
-
-class KBDLLHOOKSTRUCT(ctypes.Structure):
-    _fields_ = [("vkCode", w.DWORD), ("scanCode", w.DWORD), ("flags", w.DWORD), ("time", w.DWORD),
-                ("dwExtraInfo", ctypes.c_size_t)]
-
-
-class MSLLHOOKSTRUCT(ctypes.Structure):
-    _fields_ = [("pt", w.POINT), ("mouseData", w.DWORD), ("flags", w.DWORD), ("time", w.DWORD),
-                ("dwExtraInfo", ctypes.c_size_t)]
-
-
-class WNDCLASSEXW(ctypes.Structure):
-    _fields_ = [("cbSize", ctypes.c_uint), ("style", ctypes.c_uint), ("lpfnWndProc", WNDPROC),
-                ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int), ("hInstance", w.HINSTANCE),
-                ("hIcon", w.HICON), ("hCursor", w.HANDLE), ("hbrBackground", w.HBRUSH),
-                ("lpszMenuName", w.LPCWSTR), ("lpszClassName", w.LPCWSTR), ("hIconSm", w.HICON)]
-
-
-class PAINTSTRUCT(ctypes.Structure):
-    _fields_ = [("hdc", w.HDC), ("fErase", w.BOOL), ("rcPaint", w.RECT), ("fRestore", w.BOOL),
-                ("fIncUpdate", w.BOOL), ("rgbReserved", ctypes.c_byte * 32)]
-
-
-user32.RegisterClassExW.argtypes = [ctypes.POINTER(WNDCLASSEXW)]
 
 
 class Strip:

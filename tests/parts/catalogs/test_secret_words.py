@@ -64,7 +64,7 @@ def test_the_sources_are_cited_and_chromiums_revision_is_the_one_the_field_label
 def test_a_word_that_also_names_something_else_is_never_read_alone(said):
     held = [row["pattern"] for _, row in ROWS if "also" in row and re.search(row["pattern"], said, re.IGNORECASE)]
     assert held, "the case holds a row marked `also`"
-    assert not secretwords.names_secret(said) and not re.search(secretwords.PASSWORD, said, re.IGNORECASE)
+    assert not secretwords.names_secret(said) and not re.search(secretwords.password_pattern(), said, re.IGNORECASE)
     assert not dict(review.CMD_BLOCKED)["credentials"].search(said)
 
 

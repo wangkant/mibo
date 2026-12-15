@@ -10,19 +10,35 @@ import logging
 import os
 import sys
 import unicodedata
+from collections.abc import Iterator, Mapping
 
 from . import i18n
 from .chatlangs import CODES
 
 logger = logging.getLogger("agent")
 
-#: Each language in its own words, for a menu.
-NAMES = {"en": "English", "zh": "简体中文", "zh-TW": "繁體中文", "ja": "日本語",
+#: Each language in its own words, in the page's menu order (/locale.js hands the page this table).
+NAMES = {"zh": "简体中文", "en": "English", "zh-TW": "繁體中文", "ja": "日本語",
          "ko": "한국어", "es": "Español", "fr": "Français", "de": "Deutsch",
          "pt-BR": "Português (Brasil)", "ru": "Русский"}
 
+
+class _DefaultNames(Mapping):
+    # Read from the catalogs on first use, so importing this module opens no file.
+    def __getitem__(self, code: str) -> str:
+        if code not in CODES:
+            raise KeyError(code)
+        return i18n.t("names.default", code)
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(CODES)
+
+    def __len__(self) -> int:
+        return len(CODES)
+
+
 #: What the character is called until someone names it, as each language's catalog gives it.
-DEFAULT_NAMES = {code: i18n.t("names.default", code) for code in CODES}
+DEFAULT_NAMES = _DefaultNames()
 
 _ALIASES = {"cn": "zh", "chinese": "zh", "中文": "zh", "english": "en",
             "japanese": "ja", "korean": "ko", "spanish": "es", "french": "fr",

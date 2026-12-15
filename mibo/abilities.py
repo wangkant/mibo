@@ -21,6 +21,8 @@ the check's answers win where they differ.
     thinking_on(payload, url, level, parameter)
                                       spell thinking on for that parameter; returns the token budget
     await check(home, values)         run the calls, keep the result, return it
+    start_check(home, values, url, model)  the check run beside the app, one at a time for a model
+    await checked(url, model, within) back once that check has ended, or after `within` seconds
 
 `url` is always the chat-completions URL (endpoints.chat_completions_url), as llm keys its quirks.
 A missing ability means another route (the call path already has one for each refusal)
@@ -28,6 +30,7 @@ or one plain sentence on the Settings page; never a hang or an empty reply.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -61,6 +64,8 @@ _TOOL = {"type": "function", "function": {
     "parameters": {"type": "object", "properties": {}, "required": []}}}
 
 _cache: dict[Path, tuple[float, dict]] = {}
+# The checks running now, by (url, model); kept so a task is not collected mid-run.
+checks: dict[tuple[str, str], asyncio.Task] = {}
 # Per process: which runtime file's quirks were last folded into which caller.
 _seeded: dict[int, float] = {}
 
@@ -292,18 +297,7 @@ def thinking_on(payload: dict, url: str, level: str, param: str) -> int:
         if dialects.model_profile(url, str(payload.get("model") or ""))["thinking_budget"]:
             payload["thinking_budget"] = budget
     elif param == "thinking":
-        row = dialects.host(url)
-        # MiniMax spells on as "adaptive": "`type` accepts `disabled` or `adaptive`" (platform.minimax.io
-        # text-openai-api).
-        payload["thinking"] = {"type": "adaptive" if row is not None and row.name == dialects.MINIMAX else "enabled"}
-        # The same page: M4 and M3.1-Flash "both default to `max` when omitted", so the level goes with the switch,
-        # as its own example sends the two together; M3 "ignores this field".
-        if row is not None and row.name == dialects.MINIMAX:
-            payload["reasoning_effort"] = word
-        # Claude's compatible endpoint wants a budget below max_tokens.
-        if row is not None and row.name == dialects.ANTHROPIC:
-            payload["thinking"]["budget_tokens"] = budget
-            payload.pop("temperature", None)
+        dialects.switch_on(payload, url, word, budget)
     return budget
 
 
@@ -357,12 +351,10 @@ async def _post(caller, url: str, key: str, payload: dict) -> dict | None:
 
 def _params_for(caller, url: str, model: str) -> tuple[str, ...]:
     """The spellings of thinking on to try, the host's own first (dialects.py)."""
-    from . import dialects, llm
+    from . import dialects
     row = dialects.host(url)
     if row is not None and row.on:
         return row.on
-    if llm._on_host(llm._host(url), llm._ENABLE_THINKING_HOSTS):
-        return ("enable_thinking",)
     if caller._thinking_verdict(url, model):
         return ("thinking", "reasoning_effort")
     return ("reasoning_effort", "thinking")
@@ -549,3 +541,26 @@ async def check(home: Path, values: dict) -> dict:
     logger.info("[Agent] model %s measured: %s", model,
                 ", ".join(f"{n}={found.get(n) or '?'}" for n in NAMES))
     return rec
+
+
+def start_check(home: Path, values: dict, url: str, model: str) -> asyncio.Task:
+    slot = (url, model)
+    task = checks.get(slot)
+    if task is None or task.done():
+        task = asyncio.create_task(check(home, values))
+        task.add_done_callback(lambda t: t.cancelled() or (t.exception() and logger.warning(
+            "[Agent] ability check failed: %s", type(t.exception()).__name__)))
+        checks[slot] = task
+    return task
+
+
+async def checked(url: str, model: str, within: float) -> None:
+    """Back when the model's check under way has ended, or after `within` seconds; at once when none runs or the
+    catalogue lists the model, whose check then goes on beside the reply."""
+    if modelcatalog.entry(url, model):
+        return
+    task = checks.get((url, model))
+    for _ in range(int(within / 0.25)):
+        if task is None or task.done():
+            return
+        await asyncio.sleep(0.25)

@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import abilities, context, dialects, llmstream, modelcatalog, schedule_tool, spend, transport, turns
+from . import abilities, context, dialects, llmstream, modelcatalog, spend, transport, turns
 from .answer import answer_text
 from .endpoints import (
     PROBLEMS,
@@ -54,12 +54,6 @@ def purpose(label: str) -> Iterator[None]:
         _call_purpose.reset(token)
 
 
-# Whether a model reasons and how far it can be lowered is the catalogue's (modelcatalog.py) or learned; the
-# spelling of the switch is not in the catalogue but in the host's row (dialects.py). These hosts, with no row,
-# spell it as Qwen's `enable_thinking` too (Qianfan, Tencent TokenHub): a host that ignores DeepSeek's `thinking`
-# looks to the check as if it took it, so this spelling cannot be learned from an answer.
-_ENABLE_THINKING_HOSTS = ("baidubce.com", "tencentmaas.com", "tencentcloudmaas.com")
-
 # A failed call is asked again on the same model on the OpenAI Python SDK's schedule (src/openai/_constants.py and
 # `_calculate_retry_timeout` in src/openai/_base_client.py, github.com/openai/openai-python, read 2026-12-04):
 # DEFAULT_MAX_RETRIES = 2 tries more (LLM_MAX_RETRIES, settings.py), INITIAL_RETRY_DELAY = 0.5 s doubled for each
@@ -93,10 +87,6 @@ def _host(url: str) -> str:
     return (urlsplit(url or "").hostname or "").lower()
 
 
-def _on_host(host: str, domains: tuple) -> bool:
-    return any(host == d or host.endswith("." + d) for d in domains)
-
-
 def thinking_off(payload: dict, url: str, takes_thinking, lowest: str = "") -> dict:
     """Ask the model behind `url` to skip hidden reasoning, in the spellings
     that endpoint accepts. `takes_thinking` is what is known of it and
@@ -110,16 +100,13 @@ def thinking_off(payload: dict, url: str, takes_thinking, lowest: str = "") -> d
     row = dialects.host(url)
     router = row is not None and row.name == dialects.OPENROUTER
     if row is not None and row.off is not None:
-        row.off(payload, model)
+        dialects.switch_off(payload, row)
     else:
-        qwen_host = _on_host(_host(url), _ENABLE_THINKING_HOSTS)
-        if qwen_host:
-            payload["enable_thinking"] = False
-        elif takes_thinking is not False:
+        if takes_thinking is not False:
             payload["thinking"] = {"type": "disabled"}
         # A vendor/model name on an address with no row is most often a gateway in front of a router (LiteLLM, a
         # local pass-through to OpenRouter), which ignores `thinking`: it gets the router's switch as well.
-        if not qwen_host and "/" in model:
+        if "/" in model:
             # The exclude/max_tokens form is 400-rejected by some upstreams.
             payload["reasoning"] = dict(dialects.GATEWAY_OFF)
     if lowest and not router:
@@ -590,8 +577,8 @@ class ModelCalls:
                 Path(memory_file).with_name(USAGE_FILE))
         now = time.time()
         book.add(model, body.get("usage"), now, _call_purpose.get())
-        # A scheduled run's own tally, for its record (schedule_tool.py).
-        schedule_tool.count(model, body.get("usage"))
+        # A scheduled run's own tally, for its record.
+        turns.spend(model, body.get("usage"))
         wait = book.due(now)
         try:
             if not wait:

@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import base64
 import contextlib
-import ctypes
 import io
 import os
 
@@ -35,8 +34,6 @@ from ..web.pagewords import SECRET_LABEL, SECRET_SELECTOR
 from .frame import LONG_EDGE, Frame, fit, paint_over
 
 user32 = win32.user32
-user32.GetDpiForWindow.argtypes = [win32.HWND]
-user32.GetDpiForWindow.restype = ctypes.c_uint
 GW_HWNDPREV = 3
 # Never counted as covering: drop shadows, the input method's windows, click-through overlays (below).
 NOT_COVERING = {"SysShadow", "IME", "MSCTFIME UI", "tooltips_class32", "Progman", "WorkerW"}

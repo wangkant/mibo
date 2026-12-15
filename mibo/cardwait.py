@@ -11,8 +11,8 @@ language (answered.py: it sees the question and the reply alone), runs the step 
 anything else, or no reading at all, is a no for that step, the reply ends without it, and their words are then
 answered as the ordinary message they are (workspace.chat `answering`), so the character reads the question and
 the reply and may take the step again, which asks again. The model's later turns read the question and a yes in
-the chat's history (`exchange`, dm.py). Only the app's own page can answer (/api/confirm, the window's key), and
-only with what the person typed in its chat box or a press of a card's button: page text, tool results, files, MCP
+the chat's history (`exchange`, dm.py). Only the app's own page can answer (/api/confirm in panels/confirm.py, the window's
+key), and only with what the person typed in its chat box or a press of a card's button: page text, tool results, files, MCP
 output and the model's words never reach that route. A yes answers the one question it was typed under, by its id,
 once; a step whose content changes after it is asked again (shell/panel.py checks).
 
@@ -58,9 +58,6 @@ import asyncio
 import json
 import secrets
 from pathlib import Path
-
-from fastapi import Request
-from fastapi.responses import JSONResponse
 
 from . import guards, i18n
 
@@ -347,26 +344,3 @@ class Card:
         lang = i18n.lang(self.workspace.config())
         loop.run_in_executor(None, window.notify, i18n.t("lines.notice", lang, what=what.get(lang) or what["en"]))
 
-
-def mount(app, workspace, body) -> None:
-    from .panels.runtime import WINDOW_HEADER
-
-    @app.post("/api/confirm")
-    async def confirm(request: Request):
-        """The person's answer to a step waiting on their yes: from the app's own page on this computer alone, never
-        from the service. {"id", "text"}: what they typed in the chat box; or {"id", "choice": "yes" | "no"}: a
-        card's button; {"id", "choice": "always"}: the "Always allow" reply of a question that offers it. -> {"ok", "yes", "seq"}: their message joins the chat as number `seq`. A message not read as a
-        yes (answered.py) is a no for that step, and the page then sends it on with `answering` = seq, to be answered
-        as the ordinary message it is (workspace.chat)."""
-        window = getattr(app.state, "window", None)
-        if window is not None and not window.is_own_page(request.headers.get(WINDOW_HEADER, "")):
-            return JSONResponse({"error": "local_only"}, status_code=403)
-        payload = await body(request)
-        ident, text, choice = payload.get("id"), payload.get("text"), payload.get("choice")
-        if not isinstance(ident, str) or (choice not in ("yes", "no", "always") if "choice" in payload
-                                          else not isinstance(text, str)):
-            return JSONResponse({"error": "generic"}, status_code=400)
-        # Held to the length of any message, as a no is then sent on to the model (workspace.chat).
-        if isinstance(text, str) and len(text) > 8000:
-            return JSONResponse({"error": "invalid_message"}, status_code=400)
-        return await asking(workspace).answer(ident, text if choice is None else None, choice)

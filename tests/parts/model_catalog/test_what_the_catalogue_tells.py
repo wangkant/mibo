@@ -62,7 +62,7 @@ def test_a_listed_model_answers_its_first_message_without_waiting_for_its_check(
     monkeypatch.setattr(loop, "MEASURE_WAIT_S", 3.0)
     app = served()
     # The check of the saved model still under way, as at a first start.
-    monkeypatch.setitem(modelbar._checks, (chat_completions_url(model.url), MODEL), SimpleNamespace(done=lambda: False))
+    monkeypatch.setitem(abilities.checks, (chat_completions_url(model.url), MODEL), SimpleNamespace(done=lambda: False))
     began = time.monotonic()
     done = run_turn(app, "hello", say("Hello."))
     took = time.monotonic() - began
@@ -228,8 +228,8 @@ def test_the_bundled_snapshot_names_its_source_and_every_service_its_address():
 
 def test_a_check_that_got_no_answer_is_run_once_more_in_a_run_and_one_that_measured_is_not(monkeypatch, tmp_path):
     started: list[tuple] = []
-    monkeypatch.setattr(modelbar, "_start_check", lambda workspace, url, name: started.append((url, name)))
-    monkeypatch.setattr(modelbar, "_checks", {})
+    monkeypatch.setattr(abilities, "start_check", lambda home, values, url, name: started.append((url, name)))
+    monkeypatch.setattr(abilities, "checks", {})
     monkeypatch.setattr(modelbar, "_again", set())
     kept = {"error": "unreachable"}
     monkeypatch.setattr(abilities, "measured", lambda runtime, url, name: kept)

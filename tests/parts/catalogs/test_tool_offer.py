@@ -259,4 +259,4 @@ def test_a_long_list_of_a_servers_tools_is_cut_and_counted():
 
 def test_with_no_server_a_turns_context_says_nothing_of_servers(monkeypatch):
     monkeypatch.setattr(mcp_offer, "offer_source", None)
-    assert mcp_offer._provider("", "", 32768) == []
+    assert mcp_offer.turn_lines("", "", 32768) == []

@@ -20,7 +20,7 @@ SECRET_PREFIXES = re.compile(
     r"\bgithub_pat_\w{20,}|\bAKIA[0-9A-Z]{16}\b|\bxox[abpr]-[A-Za-z0-9-]{10,}|\bAIza[0-9A-Za-z_-]{30,}|"
     r"\bBearer\s+[A-Za-z0-9._~+/=-]{12,}", re.I)
 # Both as one pattern, whose match ends with the value: given.credentials reads it off a part of an address.
-SECRET_TEXT = re.compile(f"{SECRET_PREFIXES.pattern}|{secretwords.SAID.pattern}", re.I)
+SECRET_TEXT = re.compile(f"{SECRET_PREFIXES.pattern}|{secretwords.said_pattern().pattern}", re.I)
 # A field of JSON (or JSON written inside a string, its quotes escaped) and its value: secret by the field's name.
 FIELD = re.compile(r"\\*\"([^\"\\]{1,60})\\*\"\s*:\s*(?:\\*\"([^\"\\]{3,})|(\d[\d ]{11,22}\d)\b)")
 # A field name's last word that holds a secret, whatever its case and separators: token, clientSecret, x-api-key,

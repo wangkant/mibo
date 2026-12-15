@@ -18,7 +18,6 @@ import sys
 from .. import chatmedia, secretwords
 from . import files, office
 from .grants import norm
-from .office import preview_deck, preview_doc, preview_sheet
 from .pstables import OPEN_RISKY
 
 logger = logging.getLogger("agent")
@@ -85,14 +84,17 @@ def _preview(shows: str, real: str, text: str = "") -> dict:
     """What the panel draws a file as: a deck's slides, a document's pages, a sheet's tables (a CSV file's from its
     `text`); {} for a kind drawn from its lines, and for a file that cannot be read as its kind, which is then shown
     as its words."""
+    if shows not in ("deck", "pages", "sheets"):
+        return {}
+    # The preview libraries cost half a second to import: loaded only for a file drawn as it looks.
+    from .office import preview_deck, preview_doc, preview_sheet
     try:
         if shows == "sheets" and not real.lower().endswith(".xlsx"):
             return {"preview": _masked(preview_sheet.table(text))}
-        if shows in ("deck", "pages", "sheets"):
-            with open(real, "rb") as f:
-                data = f.read()
-            read = {"deck": preview_deck.deck, "pages": preview_doc.document, "sheets": preview_sheet.workbook}[shows]
-            return {"preview": _masked(read(data))}
+        with open(real, "rb") as f:
+            data = f.read()
+        read = {"deck": preview_deck.deck, "pages": preview_doc.document, "sheets": preview_sheet.workbook}[shows]
+        return {"preview": _masked(read(data))}
     except Exception as error:  # a file of any make: one that cannot be drawn is shown as its words
         logger.warning("preview of %s failed: %s", os.path.basename(real), error)
     return {}

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable
-from types import SimpleNamespace
 
 from . import winforms
 
@@ -58,77 +57,25 @@ def own_process() -> None:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
 
 
-def _comctl32():
-    """comctl32 with the argument types a window subclass needs, and the type of its handler: a library of our own,
-    as pywebview calls the shared one with other types."""
-    import ctypes
-    from ctypes import wintypes
-
-    comctl32 = ctypes.WinDLL("comctl32")
-    result_t = ctypes.c_ssize_t
-    proc_t = ctypes.WINFUNCTYPE(result_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM,
-                                wintypes.LPARAM, ctypes.c_size_t, ctypes.c_size_t)
-    comctl32.DefSubclassProc.restype = result_t
-    comctl32.DefSubclassProc.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-    comctl32.SetWindowSubclass.restype = wintypes.BOOL
-    comctl32.SetWindowSubclass.argtypes = [wintypes.HWND, proc_t, ctypes.c_size_t, ctypes.c_size_t]
-    comctl32.RemoveWindowSubclass.argtypes = [wintypes.HWND, proc_t, ctypes.c_size_t]
-    return comctl32, proc_t
+def _frame_height(hwnd) -> int:
+    from ..desk import win32
+    dpi = win32.user32.GetDpiForWindow(hwnd) or 96
+    return (win32.user32.GetSystemMetricsForDpi(_SM_CYSIZEFRAME, dpi)
+            + win32.user32.GetSystemMetricsForDpi(_SM_CXPADDEDBORDER, dpi))
 
 
-def _frame_libs() -> SimpleNamespace:
-    """user32, shell32 and comctl32 with the argument types the frameless window's calls need, and the
-    structures they take."""
-    import ctypes
-    from ctypes import wintypes
-
-    class MonitorInfo(ctypes.Structure):
-        _fields_ = [("size", wintypes.DWORD), ("monitor", wintypes.RECT), ("work", wintypes.RECT),
-                    ("flags", wintypes.DWORD)]
-
-    class AppBar(ctypes.Structure):
-        _fields_ = [("size", wintypes.DWORD), ("hwnd", wintypes.HWND), ("message", wintypes.UINT),
-                    ("edge", wintypes.UINT), ("rect", wintypes.RECT), ("lparam", wintypes.LPARAM)]
-
-    class WindowPos(ctypes.Structure):
-        _fields_ = [("hwnd", wintypes.HWND), ("after", wintypes.HWND), ("x", ctypes.c_int), ("y", ctypes.c_int),
-                    ("cx", ctypes.c_int), ("cy", ctypes.c_int), ("flags", wintypes.UINT)]
-
-    # Libraries of our own: pywebview calls the shared ones with other argument types.
-    user32, shell32 = ctypes.WinDLL("user32"), ctypes.WinDLL("shell32")
-    comctl32, proc_t = _comctl32()
-    user32.IsZoomed.argtypes = [wintypes.HWND]
-    user32.GetDpiForWindow.argtypes = [wintypes.HWND]
-    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
-                                    ctypes.c_int, ctypes.c_int, wintypes.UINT]
-    user32.MonitorFromWindow.restype = wintypes.HANDLE
-    user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
-    user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MonitorInfo)]
-    shell32.SHAppBarMessage.restype = ctypes.c_size_t
-    shell32.SHAppBarMessage.argtypes = [wintypes.DWORD, ctypes.POINTER(AppBar)]
-    return SimpleNamespace(user32=user32, shell32=shell32, comctl32=comctl32, proc_t=proc_t,
-                           MonitorInfo=MonitorInfo, AppBar=AppBar, WindowPos=WindowPos)
-
-
-def _frame_height(lib: SimpleNamespace, hwnd) -> int:
-    dpi = lib.user32.GetDpiForWindow(hwnd) or 96
-    return (lib.user32.GetSystemMetricsForDpi(_SM_CYSIZEFRAME, dpi)
-            + lib.user32.GetSystemMetricsForDpi(_SM_CXPADDEDBORDER, dpi))
-
-
-def _leave_hidden_taskbar(lib: SimpleNamespace, hwnd, rect) -> None:
+def _leave_hidden_taskbar(hwnd, rect) -> None:
     """A page that covers the whole screen counts as full screen, and a
     taskbar set to hide itself would never come back: stop short of its edge."""
     import ctypes
 
-    info = lib.MonitorInfo()
-    info.size = ctypes.sizeof(lib.MonitorInfo)
-    if not lib.user32.GetMonitorInfoW(lib.user32.MonitorFromWindow(hwnd, 2), ctypes.byref(info)):
+    from ..desk import win32
+    info = win32.MONITORINFO(cbSize=ctypes.sizeof(win32.MONITORINFO))
+    if not win32.user32.GetMonitorInfoW(win32.user32.MonitorFromWindow(hwnd, 2), ctypes.byref(info)):
         return
     for edge, side, step in ((0, "left", 1), (1, "top", 1), (2, "right", -1), (3, "bottom", -1)):
-        bar = lib.AppBar()
-        bar.size, bar.edge, bar.rect = ctypes.sizeof(lib.AppBar), edge, info.monitor
-        if lib.shell32.SHAppBarMessage(_ABM_GETAUTOHIDEBAREX, ctypes.byref(bar)):
+        bar = win32.APPBARDATA(cbSize=ctypes.sizeof(win32.APPBARDATA), uEdge=edge, rc=info.rcMonitor)
+        if win32.shell32.SHAppBarMessage(_ABM_GETAUTOHIDEBAREX, ctypes.byref(bar)):
             setattr(rect, side, getattr(rect, side) + step * _HIDDEN_TASKBAR_GAP)
 
 
@@ -142,9 +89,9 @@ def strip_title_bar(window):
     import ctypes
     from ctypes import wintypes
 
+    from ..desk import win32
     form = window.native
-    lib = _frame_libs()
-    user32, comctl32 = lib.user32, lib.comctl32
+    user32, comctl32 = win32.user32, win32.comctl32()
     # Back from the taskbar or from maximized, WinForms sizes the window once
     # more from its page as if it had a title bar: a bar's height taller each
     # time (and, on a monitor scaled unlike the main one, with that one's frame,
@@ -162,7 +109,7 @@ def strip_title_bar(window):
                     user32.GetWindowRect(hwnd, ctypes.byref(rect))
                     back["size"] = (rect.right - rect.left, rect.bottom - rect.top)
         elif message == _WM_WINDOWPOSCHANGING and back["size"]:
-            pos = ctypes.cast(ctypes.c_void_p(lparam), ctypes.POINTER(lib.WindowPos))[0]
+            pos = ctypes.cast(ctypes.c_void_p(lparam), ctypes.POINTER(win32.WINDOWPOS))[0]
             (wide, high), back["size"] = back["size"], None
             if not pos.flags & _SWP_NOSIZE and (pos.cx, pos.cy) != (wide, high):
                 pos.cx, pos.cy = wide, high
@@ -176,15 +123,15 @@ def strip_title_bar(window):
             if result == 0:
                 with contextlib.suppress(Exception):
                     zoomed = bool(user32.IsZoomed(hwnd))
-                    rect[0].top = top + (_frame_height(lib, hwnd) if zoomed else 0)
+                    rect[0].top = top + (_frame_height(hwnd) if zoomed else 0)
                     if zoomed:
-                        _leave_hidden_taskbar(lib, hwnd, rect[0])
+                        _leave_hidden_taskbar(hwnd, rect[0])
             return result
         if message == _WM_NCDESTROY:
             comctl32.RemoveWindowSubclass(hwnd, callback, _FRAME_ID)
         return comctl32.DefSubclassProc(hwnd, message, wparam, lparam)
 
-    callback = lib.proc_t(proc)
+    callback = win32.SUBCLASSPROC(proc)
 
     def undo() -> None:
         """Give the window its title bar back."""
@@ -205,7 +152,8 @@ def strip_title_bar(window):
 def _subclass(hwnd: int, ident: int, heard: Callable[[int, int, int], None]):
     """Hand `heard(message, wparam, lparam)` each message the window gets, once the window has handled it.
     Called on the window's own thread; returns what must stay referenced while the window lives."""
-    comctl32, proc_t = _comctl32()
+    from ..desk import win32
+    comctl32 = win32.comctl32()
 
     def proc(hwnd, message, wparam, lparam, _subclass, _data):
         result = comctl32.DefSubclassProc(hwnd, message, wparam, lparam)
@@ -215,7 +163,7 @@ def _subclass(hwnd: int, ident: int, heard: Callable[[int, int, int], None]):
             heard(message, wparam, lparam)
         return result
 
-    callback = proc_t(proc)
+    callback = win32.SUBCLASSPROC(proc)
     comctl32.SetWindowSubclass(hwnd, callback, ident, 0)
     return callback
 
@@ -249,36 +197,6 @@ def watch_scale(hwnd: int, changed: Callable[[float, tuple[int, int, int, int]],
     return _subclass(hwnd, _SCALE_ID, heard)
 
 
-def user32():
-    """user32 with the argument types the pet's calls need: a library of our
-    own, as pywebview calls the shared one with other types."""
-    import ctypes
-    from ctypes import wintypes
-
-    user32 = ctypes.WinDLL("user32")
-    hwnd = wintypes.HWND
-    user32.GetWindowRect.argtypes = user32.GetClientRect.argtypes = [hwnd, ctypes.POINTER(wintypes.RECT)]
-    user32.ClientToScreen.argtypes = [hwnd, ctypes.POINTER(wintypes.POINT)]
-    user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
-    user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
-    user32.GetAsyncKeyState.restype = ctypes.c_short
-    user32.IsWindowVisible.argtypes = user32.IsIconic.argtypes = [hwnd]
-    user32.ShowWindow.argtypes = [hwnd, ctypes.c_int]
-    user32.SetWindowPos.argtypes = [hwnd, hwnd, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-                                    wintypes.UINT]
-    user32.GetWindowLongW.argtypes = [hwnd, ctypes.c_int]
-    user32.SetWindowLongW.argtypes = [hwnd, ctypes.c_int, wintypes.LONG]
-    user32.SetWindowLongPtrW.argtypes = [hwnd, ctypes.c_int, ctypes.c_ssize_t]
-    user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
-    user32.SetForegroundWindow.argtypes = [hwnd]
-    user32.SetWindowRgn.argtypes = [hwnd, wintypes.HANDLE, wintypes.BOOL]
-    user32.MonitorFromRect.argtypes = [ctypes.POINTER(wintypes.RECT), wintypes.DWORD]
-    user32.MonitorFromRect.restype = user32.MonitorFromWindow.restype = wintypes.HANDLE
-    user32.MonitorFromWindow.argtypes = [hwnd, wintypes.DWORD]
-    user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
-    return user32
-
-
 def primary_button(user32) -> int:
     """The virtual key of the primary mouse button, swapped or not."""
     return _VK_RBUTTON if user32.GetSystemMetrics(_SM_SWAPBUTTON) else _VK_LBUTTON
@@ -291,19 +209,16 @@ def monitor(user32, box: tuple[int, int, int, int] | int) -> tuple[tuple[int, in
     import ctypes
     from ctypes import wintypes
 
-    class MonitorInfo(ctypes.Structure):
-        _fields_ = [("size", wintypes.DWORD), ("monitor", wintypes.RECT), ("work", wintypes.RECT),
-                    ("flags", wintypes.DWORD)]
+    from ..desk import win32
 
     # MONITOR_DEFAULTTONEAREST.
     handle = (user32.MonitorFromWindow(box, 2) if isinstance(box, int)
               else user32.MonitorFromRect(ctypes.byref(wintypes.RECT(*box)), 2))
-    info, dpi = MonitorInfo(), wintypes.UINT()
-    info.size = ctypes.sizeof(MonitorInfo)
+    info, dpi = win32.MONITORINFO(cbSize=ctypes.sizeof(win32.MONITORINFO)), wintypes.UINT()
     user32.GetMonitorInfoW(handle, ctypes.byref(info))
     # MDT_EFFECTIVE_DPI.
-    ctypes.windll.shcore.GetDpiForMonitor(wintypes.HANDLE(handle), 0, ctypes.byref(dpi), ctypes.byref(dpi))
-    m = info.monitor
+    win32.shcore.GetDpiForMonitor(handle, 0, ctypes.byref(dpi), ctypes.byref(dpi))
+    m = info.rcMonitor
     return (m.left, m.top, m.right, m.bottom), dpi.value / 96
 
 

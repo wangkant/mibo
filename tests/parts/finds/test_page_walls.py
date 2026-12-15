@@ -89,7 +89,7 @@ def served():
     def look(text: str, url: str = HOME, hint: dict | None = None) -> Looked:
         async def scripts(page) -> Looked:
             await page.goto(url)
-            return Looked(await page.evaluate(reading.READER, {}), await page.evaluate(signin.CHECK_JS, hint or {}),
+            return Looked(await page.evaluate(reading.reader(), {}), await page.evaluate(signin.CHECK_JS, hint or {}),
                           await page.evaluate(operate.WALL_JS), await page.evaluate(signin.PAGE_JS))
         return loop.run_until_complete(opened(text, url, 200, scripts))
 
@@ -373,7 +373,7 @@ class _Tab(Tab):
         return Answer(url, self.status, "text/html")
 
     async def evaluate(self, script, arg=None):
-        return self.data if script is reading.READER else 1000
+        return self.data if script is reading.reader() else 1000
 
     async def scroll(self, screens=1.0):
         pass
@@ -475,7 +475,7 @@ class _Looked:
     """A page as a run's look reads it: what WALL_JS, CHECK_JS and reader.js answer, and the scripts it ran."""
 
     def __init__(self, wall: dict, data: dict, layer: dict = NO_LAYER):
-        self.answers = {operate.WALL_JS: wall, signin.CHECK_JS: layer, reading.READER: data}
+        self.answers = {operate.WALL_JS: wall, signin.CHECK_JS: layer, reading.reader(): data}
         self.ran: list[str] = []
 
     async def _evaluate(self, script):
@@ -513,10 +513,10 @@ def test_a_look_runs_no_reader_and_asks_no_judge_without_a_model_on_a_told_page_
                         ({**OPEN, "chars": operate.SUSPECT_CHARS}, judge)):
         page = _Looked(wall, BARE)
         asyncio.run(operate.wall_seen(page, given, "en"))
-        assert reading.READER not in page.ran
+        assert reading.reader() not in page.ran
     # A short page reader.js finds no doubt in is read, and not asked about.
     page = _Looked(OPEN, {**SHORT, "wall": {"kind": "", "evidence": ""}})
-    assert asyncio.run(operate.wall_seen(page, judge, "en"))["kind"] == "" and reading.READER in page.ran
+    assert asyncio.run(operate.wall_seen(page, judge, "en"))["kind"] == "" and reading.reader() in page.ran
     assert judge.asked == []
 
 

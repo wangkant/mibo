@@ -45,11 +45,12 @@ def num(value, kind=float):
         return kind(0)
 
 
-def file_stamp(path: str | Path) -> tuple[int, int] | None:
-    """(size, mtime_ns) of ``path``; None when it cannot be stat'ed."""
+def file_stamp(path: str | Path) -> tuple[int, int, int] | None:
+    """(size, mtime_ns, file id) of ``path``, the id telling a file put in its place from the one before; None when
+    it cannot be stat'ed."""
     try:
         stat = Path(path).stat()
-        return stat.st_size, stat.st_mtime_ns
+        return stat.st_size, stat.st_mtime_ns, stat.st_ino
     except OSError:
         return None
 

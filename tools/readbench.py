@@ -136,7 +136,7 @@ async def _page(context, url: str) -> dict:
         rows: dict = {}
         data = {}
         for _ in range(3):
-            data = await asyncio.wait_for(page.evaluate(reading.READER, {}), 30)
+            data = await asyncio.wait_for(page.evaluate(reading.reader(), {}), 30)
             reading.merge(rows, data.get("rows") or [])
             await page.mouse.wheel(0, 1600)
             await page.wait_for_timeout(1200)

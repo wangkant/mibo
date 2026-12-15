@@ -310,34 +310,7 @@ if sys.platform == "win32":
     import ctypes
     from ctypes import wintypes
 
-    _user32 = ctypes.WinDLL("user32", use_last_error=True)
-    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    _shell32 = ctypes.WinDLL("shell32")
-    _user32.GetForegroundWindow.restype = wintypes.HWND
-    _user32.MonitorFromWindow.restype = wintypes.HANDLE
-    _user32.MonitorFromWindow.argtypes = (wintypes.HWND, wintypes.DWORD)
-    _user32.GetWindowLongW.restype = wintypes.LONG
-    _user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
-    _user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
-    _user32.GetClassNameW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
-    _user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
-    _user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
-    for _fn in (_user32.IsIconic, _user32.IsZoomed, _user32.IsWindowVisible):
-        _fn.argtypes = (wintypes.HWND,)
-    _kernel32.OpenProcess.restype = wintypes.HANDLE
-    _kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
-    _kernel32.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
-                                                     ctypes.POINTER(wintypes.DWORD))
-    _kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
-    _kernel32.GetCurrentProcess.restype = wintypes.HANDLE
-    _kernel32.GetPriorityClass.argtypes = (wintypes.HANDLE,)
-    _kernel32.SetPriorityClass.argtypes = (wintypes.HANDLE, wintypes.DWORD)
-
-    class _MonitorInfo(ctypes.Structure):
-        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT),
-                    ("dwFlags", wintypes.DWORD)]
-
-    _user32.GetMonitorInfoW.argtypes = (wintypes.HANDLE, ctypes.POINTER(_MonitorInfo))
+    from .desk import win32
 
     # shellapi.h QUERY_USER_NOTIFICATION_STATE
     _QUNS_BUSY, _QUNS_D3D, _QUNS_PRESENTATION = 2, 3, 4
@@ -359,19 +332,6 @@ if sys.platform == "win32":
     _EVENT_FOREGROUND, _EVENT_DESKTOP, _EVENT_LOCATION, _EVENT_NAME = 0x0003, 0x0020, 0x800B, 0x800C
     _OBJID_CARET = -8
     _QS_ALLINPUT, _PM_REMOVE, _WM_QUIT, _WM_APP, _INFINITE = 0x04FF, 1, 0x0012, 0x8000, 0xFFFFFFFF
-    _EventProc = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG,
-                                    wintypes.LONG, wintypes.DWORD, wintypes.DWORD)
-    _user32.SetWinEventHook.restype = wintypes.HANDLE
-    _user32.SetWinEventHook.argtypes = (wintypes.DWORD, wintypes.DWORD, wintypes.HMODULE, _EventProc,
-                                        wintypes.DWORD, wintypes.DWORD, wintypes.DWORD)
-    _user32.UnhookWinEvent.argtypes = (wintypes.HANDLE,)
-    _user32.MsgWaitForMultipleObjects.argtypes = (wintypes.DWORD, ctypes.c_void_p, wintypes.BOOL, wintypes.DWORD,
-                                                  wintypes.DWORD)
-    _user32.PeekMessageW.argtypes = (ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT,
-                                     wintypes.UINT)
-    _user32.DispatchMessageW.argtypes = (ctypes.POINTER(wintypes.MSG),)
-    _user32.PostThreadMessageW.argtypes = (wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
-    _user32.GetWindowTextLengthW.argtypes = (wintypes.HWND,)
 
 
 class _Hook(threading.Thread):
@@ -391,7 +351,7 @@ class _Hook(threading.Thread):
         self.setting, self.tell, self.moved = setting, tell, moved
         # The window and title in front at the last look, to tell `moved` of a change.
         self.shown = (0, "")
-        self.callback = _EventProc(self._event)
+        self.callback = win32.WINEVENTPROC(self._event)
         self.tid, self.ready = 0, threading.Event()
         # The process followed for moves and titles, and its hook.
         self.pid, self.followed = 0, None
@@ -404,19 +364,19 @@ class _Hook(threading.Thread):
 
     def poke(self) -> None:
         if self.ready.is_set():
-            _user32.PostThreadMessageW(self.tid, _WM_APP, 0, 0)
+            win32.user32.PostThreadMessageW(self.tid, _WM_APP, 0, 0)
 
     def stop(self) -> None:
         self.ready.wait()
-        _user32.PostThreadMessageW(self.tid, _WM_QUIT, 0, 0)
+        win32.user32.PostThreadMessageW(self.tid, _WM_QUIT, 0, 0)
 
     def later(self, seconds: float) -> None:
         at = time.monotonic() + seconds
         self.next = at if self.next is None else min(self.next, at)
 
     def run(self) -> None:
-        self.tid = _kernel32.GetCurrentThreadId()
-        hooks = [_user32.SetWinEventHook(event, event, None, self.callback, 0, 0, 0)
+        self.tid = win32.kernel32.GetCurrentThreadId()
+        hooks = [win32.user32.SetWinEventHook(event, event, None, self.callback, 0, 0, 0)
                  for event in (_EVENT_FOREGROUND, _EVENT_DESKTOP)]
         self.ready.set()
         msg = wintypes.MSG()
@@ -424,20 +384,20 @@ class _Hook(threading.Thread):
             self.look()
             while True:
                 wait = _INFINITE if self.next is None else max(0, int((self.next - time.monotonic()) * 1000))
-                _user32.MsgWaitForMultipleObjects(0, None, False, wait, _QS_ALLINPUT)
-                while _user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, _PM_REMOVE):
+                win32.user32.MsgWaitForMultipleObjects(0, None, False, wait, _QS_ALLINPUT)
+                while win32.user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, _PM_REMOVE):
                     if msg.message == _WM_QUIT:
                         return
                     if msg.message == _WM_APP and not msg.hWnd:
                         self.later(0)
-                    _user32.DispatchMessageW(ctypes.byref(msg))
+                    win32.user32.DispatchMessageW(ctypes.byref(msg))
                 if self.next is not None and time.monotonic() >= self.next:
                     self.look()
         finally:
             for hook in hooks:
-                _user32.UnhookWinEvent(hook)
+                win32.user32.UnhookWinEvent(hook)
             if self.followed:
-                _user32.UnhookWinEvent(self.followed)
+                win32.user32.UnhookWinEvent(self.followed)
 
     def _event(self, _hook, event, _hwnd, object_id, *_about) -> None:
         global _typed
@@ -459,9 +419,9 @@ class _Hook(threading.Thread):
         if pid == self.pid:
             return
         if self.followed:
-            _user32.UnhookWinEvent(self.followed)
+            win32.user32.UnhookWinEvent(self.followed)
         self.pid = pid
-        self.followed = (_user32.SetWinEventHook(_EVENT_LOCATION, _EVENT_NAME, None, self.callback, pid, 0, 0)
+        self.followed = (win32.user32.SetWinEventHook(_EVENT_LOCATION, _EVENT_NAME, None, self.callback, pid, 0, 0)
                          if pid and pid != _OWN else None)
 
     def look(self) -> None:
@@ -507,15 +467,15 @@ class _Hook(threading.Thread):
 
 
 def _image(pid: int) -> str:
-    handle = _kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    handle = win32.kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
     if not handle:
         return ""
     try:
         size = wintypes.DWORD(1024)
         buf = ctypes.create_unicode_buffer(size.value)
-        return buf.value if _kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)) else ""
+        return buf.value if win32.kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)) else ""
     finally:
-        _kernel32.CloseHandle(handle)
+        win32.kernel32.CloseHandle(handle)
 
 
 _pid_path = (0, "")
@@ -524,17 +484,17 @@ _pid_path = (0, "")
 def _sense_windows() -> tuple[str, bool]:
     """The look: what is in front, kept in `_front`, and quiet's signal for it."""
     global _front, _pid_path
-    hwnd = _user32.GetForegroundWindow()
+    hwnd = win32.user32.GetForegroundWindow()
     pid = wintypes.DWORD()
     if hwnd:
-        _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        win32.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     if pid.value != _pid_path[0]:
         # The program is read once per process brought to the front, not on every look.
         _pid_path = (pid.value, _image(pid.value) if pid.value else "")
     path = _pid_path[1]
-    title = ctypes.create_unicode_buffer(_user32.GetWindowTextLengthW(hwnd) + 1 if hwnd else 1)
+    title = ctypes.create_unicode_buffer(win32.user32.GetWindowTextLengthW(hwnd) + 1 if hwnd else 1)
     if hwnd:
-        _user32.GetWindowTextW(hwnd, title, len(title))
+        win32.user32.GetWindowTextW(hwnd, title, len(title))
     signal, video = _judge(hwnd, pid.value, path, title.value) if hwnd else ("", False)
     _front = {"hwnd": hwnd or 0, "pid": pid.value, "path": path, "title": title.value, "signal": signal}
     return signal, video
@@ -544,7 +504,7 @@ def _judge(hwnd, pid: int, path: str, title: str) -> tuple[str, bool]:
     if pid == _OWN:
         return ("fullscreen", True) if _own_full else ("", False)
     cls = ctypes.create_unicode_buffer(256)
-    _user32.GetClassNameW(hwnd, cls, 256)
+    win32.user32.GetClassNameW(hwnd, cls, 256)
     if cls.value in _SHELL:
         return "", False
     name = path.replace("/", "\\").rsplit("\\", 1)[-1].lower()
@@ -554,13 +514,13 @@ def _judge(hwnd, pid: int, path: str, title: str) -> tuple[str, bool]:
     if path and game_path(path):
         return "game", video
     notice = ctypes.c_int()
-    if _shell32.SHQueryUserNotificationState(ctypes.byref(notice)) == 0:
+    if win32.shell32.SHQueryUserNotificationState(ctypes.byref(notice)) == 0:
         if notice.value == _QUNS_D3D:
             return "game", video
         if notice.value == _QUNS_PRESENTATION or cls.value in _PRESENTING:
             return "presentation", video
-    if _covers_monitor(hwnd) or (notice.value == _QUNS_BUSY and not _user32.IsIconic(hwnd)
-                                 and not _user32.IsZoomed(hwnd)):
+    if _covers_monitor(hwnd) or (notice.value == _QUNS_BUSY and not win32.user32.IsIconic(hwnd)
+                                 and not win32.user32.IsZoomed(hwnd)):
         return "fullscreen", video
     return "", video
 
@@ -570,19 +530,19 @@ def _covers_monitor(hwnd) -> bool:
     maximized frameless app (WeChat, Discord) fills it too where the monitor
     has no taskbar or it hides, so a maximized window counts only when it also
     covers the taskbar's strip (a window maximized first, then made fullscreen)."""
-    if _user32.IsIconic(hwnd) or not _user32.IsWindowVisible(hwnd):
+    if win32.user32.IsIconic(hwnd) or not win32.user32.IsWindowVisible(hwnd):
         return False
-    if _user32.GetWindowLongW(hwnd, -16) & _WS_CAPTION == _WS_CAPTION:   # GWL_STYLE
+    if win32.user32.GetWindowLongW(hwnd, -16) & _WS_CAPTION == _WS_CAPTION:   # GWL_STYLE
         return False
-    rect, info = wintypes.RECT(), _MonitorInfo()
-    info.cbSize = ctypes.sizeof(_MonitorInfo)
-    if not _user32.GetWindowRect(hwnd, ctypes.byref(rect)) or \
-            not _user32.GetMonitorInfoW(_user32.MonitorFromWindow(hwnd, 2), ctypes.byref(info)):
+    rect, info = wintypes.RECT(), win32.MONITORINFO()
+    info.cbSize = ctypes.sizeof(win32.MONITORINFO)
+    if not win32.user32.GetWindowRect(hwnd, ctypes.byref(rect)) or \
+            not win32.user32.GetMonitorInfoW(win32.user32.MonitorFromWindow(hwnd, 2), ctypes.byref(info)):
         return False
     mon, work = info.rcMonitor, info.rcWork
     if not (rect.left <= mon.left and rect.top <= mon.top and rect.right >= mon.right and rect.bottom >= mon.bottom):
         return False
-    return not _user32.IsZoomed(hwnd) or \
+    return not win32.user32.IsZoomed(hwnd) or \
         (work.left, work.top, work.right, work.bottom) != (mon.left, mon.top, mon.right, mon.bottom)
 
 
@@ -592,12 +552,12 @@ def _lower(quiet: bool) -> None:
     if sys.platform != "win32":
         # macOS lets a process lower its priority but not raise it back.
         return
-    me = _kernel32.GetCurrentProcess()
+    me = win32.kernel32.GetCurrentProcess()
     if quiet:
-        _priority = _kernel32.GetPriorityClass(me)
-        _kernel32.SetPriorityClass(me, _BELOW_NORMAL)
+        _priority = win32.kernel32.GetPriorityClass(me)
+        win32.kernel32.SetPriorityClass(me, _BELOW_NORMAL)
     elif _priority:
-        _kernel32.SetPriorityClass(me, _priority)
+        win32.kernel32.SetPriorityClass(me, _priority)
 
 
 # -------------------------------------------------------------------- macOS --

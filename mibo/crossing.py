@@ -197,7 +197,7 @@ def _site_names(site: str) -> tuple[list[str], list[str]]:
     for row in signin.hints():
         if row["site"] == key:
             names += [row["name"].get("zh", ""), row["name"].get("en", ""), *row.get("also", [])]
-    names += [seed["name"] for host, seed in sites.SEEDS.items() if host == key]
+    names += [seed["name"] for host, seed in sites.seeds().items() if host == key]
     names += [row["name"] for row in json.loads(PLACES.read_text(encoding="utf-8")) if site_of(row["home"]) == key]
     names += [p.zh for p in PLATFORMS.values() if p.key == key] + [p.en for p in PLATFORMS.values() if p.key == key]
     # A place given by a name (Weibo in a standing request's scope) is that name.

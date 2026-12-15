@@ -8,7 +8,7 @@
 window.paCode = (() => {
   const { el, svg, button, fill } = window.paKit;
   const VENDOR = "/assets/vendor";
-  // The grammars vendored (pagefiles.py VENDOR), each with the names a fence or a file's ending gives it.
+  // The grammars vendored (vendor/highlight/languages), each with the names a fence or a file's ending gives it.
   const GRAMMARS = {
     powershell: ["powershell", "pwsh", "ps", "ps1", "psm1", "psd1"],
     bash: ["bash", "sh", "shell", "zsh", "console"],

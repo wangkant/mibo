@@ -13,7 +13,7 @@ answer, when), and only that report goes back, outside material like any page (c
 a page can at most choose another of that site's own pages to read. What is new is told by a marker per site on
 this computer (browsed.SEEN_FILE): short hashes of what was seen, never its words.
 
-The turn's context names the sites signed in whenever there is one (`_provider`), as connected tools are always
+The turn's context names the sites signed in whenever there is one (`turn_lines`), as connected tools are always
 listed.
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ import threading
 import time
 from pathlib import Path
 
-from .. import browsed, guards, paths, turnctx
+from .. import browsed, guards, paths
 from ..answer import first_object
 from ..llm import purpose
 from ..storage import atomic_write_text
@@ -300,7 +300,7 @@ async def use(agent, args: dict, lookups) -> str:
     return fence_pages("\n".join(lines)) + NOTE
 
 
-def _provider(said: str, chat: str, window: int) -> list[str]:
+def turn_lines(said: str, chat: str, window: int) -> list[str]:
     """The sites signed in, named in the interface's language, whenever there is one [own choice: as connected
     tools are listed in every request]."""
     from .. import i18n
@@ -310,5 +310,3 @@ def _provider(said: str, chat: str, window: int) -> list[str]:
     return [f"<signed_in_sites>Signed in in the app's browser: {', '.join(p['name'] for p in places[:12])}; "
             f"read_messages reads what is new there.</signed_in_sites>"]
 
-
-turnctx.register(_provider)

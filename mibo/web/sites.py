@@ -23,6 +23,7 @@ with Protego for the group of AGENT before the one for every robot.
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import logging
 import random
@@ -46,7 +47,6 @@ from .tabs import Tab, TabError
 logger = logging.getLogger("mibo.web")
 
 FILE = "sites.json"
-SEEDS: dict = json.loads((Path(__file__).with_name("seeds.json")).read_text(encoding="utf-8"))["hosts"]
 # A check passes with this many rows shaped like items; a hot list is kept with HOT_ROWS.
 MIN_ROWS = 5
 HOT_ROWS = 10
@@ -87,6 +87,12 @@ _WORDS_SLOT = re.compile(r"\{(searchTerms|search_term_string|search_term|query|q
 
 # ---------------------------------------------------------------- the store
 
+@functools.cache
+def seeds() -> dict:
+    """The hosts the app ships (seeds.json), read on first use."""
+    return json.loads(Path(__file__).with_name("seeds.json").read_text(encoding="utf-8"))["hosts"]
+
+
 def key_of(address: str) -> str:
     """The card's key: the registrable host of an address or host name."""
     return situation.site_of(address)
@@ -116,7 +122,7 @@ def _change(runtime: Path, key: str, edit: Callable[[dict], None]) -> dict:
 
 
 def seed(key: str) -> dict:
-    return SEEDS.get(key) or {}
+    return seeds().get(key) or {}
 
 
 def _kind(address_: str) -> str:
@@ -612,7 +618,7 @@ def walk_hosts(runtime: Path, intent: str, now: float | None = None, keys: list 
     robots.txt."""
     now = time.time() if now is None else now
     out = []
-    for key in keys or list(dict.fromkeys(list(SEEDS) + list(load(runtime)))):
+    for key in keys or list(dict.fromkeys(list(seeds()) + list(load(runtime)))):
         found = card(runtime, key)
         if not found["walk"] or rested(runtime, key, now) or not situation.walkable(runtime, key, now):
             continue

@@ -20,10 +20,15 @@ LOCALES = Path(__file__).with_name("locales")
 _SLOT = re.compile(r"\{(\w+)\}")
 
 
-@functools.cache
-def catalog(lang: str) -> dict:
+def read_catalog(lang: str) -> dict:
+    """`lang`'s catalog as its file holds it now; `catalog` keeps the first read."""
     path = LOCALES / f"{lang}.json"
     return json.loads(path.read_text(encoding="utf-8")) if lang in CODES and path.is_file() else {}
+
+
+@functools.cache
+def catalog(lang: str) -> dict:
+    return read_catalog(lang)
 
 
 def plural(lang: str, count: float) -> str:

@@ -44,24 +44,16 @@ WHY_SHOWN, PLACES_SHOWN = 3, 3
 
 def _own_windows() -> list[int]:
     """This process's visible top-level windows: the app window, the pet, the browser pane."""
-    user32 = ctypes.windll.user32
-    found: list[int] = []
-    pid = ctypes.c_ulong()
-    enum = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
-
-    def each(hwnd, _):
-        user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
-        if pid.value == os.getpid() and user32.IsWindowVisible(ctypes.c_void_p(hwnd)):
-            found.append(hwnd)
-        return True
-    user32.EnumWindows(enum(each), 0)
-    return found
+    from ..desk import win32
+    return [hwnd for hwnd in win32.top_windows()
+            if win32.pid_of(hwnd) == os.getpid() and win32.user32.IsWindowVisible(hwnd)]
 
 
 def _cloak(windows: list[int], on: bool) -> None:
+    from ..desk import win32
     flag = ctypes.c_int(1 if on else 0)
     for hwnd in windows:
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), DWMWA_CLOAK, ctypes.byref(flag), 4)
+        win32.dwmapi.DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, ctypes.byref(flag), 4)
 
 
 _ready: dict = {"snip": None}
@@ -80,9 +72,9 @@ def warm() -> None:
 
 def snip(lang: str) -> bytes | None:
     """The person's screenshot as PNG, with the app's own windows out of the way meanwhile; None when cancelled."""
-    user32 = ctypes.windll.user32
-    user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
-    old = user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    from ..desk import win32
+    user32 = win32.user32
+    old = user32.SetThreadDpiAwarenessContext(win32.PER_MONITOR_V2)
     box = [user32.GetSystemMetrics(n) for n in (76, 77, 78, 79)]
     user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(old))
     own = _own_windows()
@@ -104,7 +96,7 @@ def snip(lang: str) -> bytes | None:
     finally:
         _cloak(own, False)
         if own:
-            user32.SetForegroundWindow(ctypes.c_void_p(own[0]))
+            user32.SetForegroundWindow(own[0])
         with contextlib.suppress(OSError):
             out.unlink()
             os.rmdir(folder)
@@ -112,17 +104,16 @@ def snip(lang: str) -> bytes | None:
 
 def clipboard_kind() -> str:
     """"text", "picture" or "" for what the clipboard holds, without reading it."""
-    user32 = ctypes.windll.user32
+    from ..desk import win32
+    user32 = win32.user32
     if user32.IsClipboardFormatAvailable(13):
         return "text"
     return "picture" if user32.IsClipboardFormatAvailable(8) or user32.IsClipboardFormatAvailable(2) else ""
 
 
 def clipboard_text() -> str:
-    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
-    user32.GetClipboardData.restype = ctypes.c_void_p
-    kernel32.GlobalLock.restype = ctypes.c_void_p
-    kernel32.GlobalLock.argtypes = kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+    from ..desk import win32
+    user32, kernel32 = win32.user32, win32.kernel32
     if not user32.OpenClipboard(None):
         return ""
     try:

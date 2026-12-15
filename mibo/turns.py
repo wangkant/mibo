@@ -97,6 +97,21 @@ def turn_choices() -> frozenset[str]:
     return turn.choices if turn is not None else frozenset()
 
 
+def spend(model: str, usage) -> None:
+    """A scheduled run's model use, kept on its run for the page's run record (llm._count_usage, dm.py)."""
+    turn = current_turn.get()
+    if turn is None or turn.run is None or not isinstance(usage, dict):
+        return
+    row = turn.run.setdefault("spent", {}).setdefault(model or "?", {})
+    row["calls"] = row.get("calls", 0) + 1
+    for name in ("prompt_tokens", "completion_tokens"):
+        row[name] = row.get(name, 0) + int(usage.get(name) or 0)
+    cost = usage.get("cost")
+    if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost >= 0:
+        row["cost"] = row.get("cost", 0) + cost
+        row["costed"] = row.get("costed", 0) + 1
+
+
 class Turns:
     def _model_failure_excuse(self) -> str:
         """The app's line for when the model call failed, in the chat's language: no model wrote it, so it is the

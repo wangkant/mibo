@@ -23,6 +23,7 @@ clicked, a layer never closed.
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import time
 from collections.abc import Awaitable, Callable
@@ -36,9 +37,16 @@ from .tabs import Tab, TabError
 logger = logging.getLogger("mibo.web")
 
 _HERE = Path(__file__).parent
-# reader.js with Mozilla's Readability 0.6.0 (Readability.js, vendored unchanged) in scope: one function of opts.
-READER = ("(opts) => {\n" + (_HERE / "Readability.js").read_text(encoding="utf-8")
-          + "\nreturn (" + (_HERE / "reader.js").read_text(encoding="utf-8") + ")(opts, Readability);\n}")
+
+
+@functools.cache
+def reader() -> str:
+    """reader.js with Mozilla's Readability 0.6.0 (Readability.js, vendored unchanged) in scope: one function of
+    opts, read on first use."""
+    return ("(opts) => {\n" + (_HERE / "Readability.js").read_text(encoding="utf-8")
+            + "\nreturn (" + (_HERE / "reader.js").read_text(encoding="utf-8") + ")(opts, Readability);\n}")
+
+
 # A list is settled when the element count and the text length are unchanged for STILL looks POLL_S apart,
 # at most SETTLE_S; an item when nothing in the document changed for QUIET_MS, at most ITEM_S (Jina Reader's
 # mutation idle; waiting for requests too added 0.4 s a page and never ended on pages that keep beaconing).
@@ -155,7 +163,7 @@ async def run_reader(tab: Tab, opts: dict | None = None) -> dict:
     """reader.js's answer for the page as it is now."""
     for attempt in range(TRIES):
         try:
-            data = await tab.evaluate(READER, opts or {})
+            data = await tab.evaluate(reader(), opts or {})
             return data if isinstance(data, dict) else {}
         except Exception as exc:
             # A document replaced mid-call (a redirect to a language's address) is read again once settled.

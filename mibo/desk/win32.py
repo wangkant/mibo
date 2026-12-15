@@ -1,12 +1,16 @@
-"""The few Win32 calls the desk layer needs, through ctypes: windows and the
-process behind each, who signed a program, the real input a control without
-an automation pattern needs, and a window's picture.
+"""The app's Win32 bindings, through ctypes: windows and the process behind
+each, who signed a program, the real input a control without an automation
+pattern needs, and a window's picture, for the desk layer; and the calls quiet,
+the app window and the pet, the chat's "+" and the screenshot make. Each
+function is declared here once, on libraries of this module's own, as pywebview
+calls the shared ctypes.windll with other types.
 """
 from __future__ import annotations
 
 import base64
 import ctypes
 import ctypes.wintypes as w
+import functools
 import io
 import os
 import re
@@ -86,6 +90,123 @@ version.GetFileVersionInfoSizeW.argtypes = [w.LPCWSTR, ctypes.POINTER(DWORD)]
 version.GetFileVersionInfoW.argtypes = [w.LPCWSTR, DWORD, DWORD, ctypes.c_void_p]
 version.VerQueryValueW.argtypes = [ctypes.c_void_p, w.LPCWSTR, ctypes.POINTER(ctypes.c_void_p),
                                    ctypes.POINTER(ctypes.c_uint)]
+user32.IsZoomed.argtypes = [HWND]
+user32.GetWindowLongW.argtypes = [HWND, ctypes.c_int]
+user32.GetWindowLongW.restype = w.LONG
+user32.SetWindowLongW.argtypes = [HWND, ctypes.c_int, w.LONG]
+user32.SetWindowLongPtrW.argtypes = [HWND, ctypes.c_int, ctypes.c_ssize_t]
+user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+user32.SetWindowRgn.argtypes = [HWND, w.HANDLE, BOOL]
+user32.ShowWindow.argtypes = [HWND, ctypes.c_int]
+user32.GetClientRect.argtypes = [HWND, ctypes.POINTER(w.RECT)]
+user32.GetCursorPos.argtypes = [ctypes.POINTER(w.POINT)]
+user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+user32.GetAsyncKeyState.restype = ctypes.c_short
+user32.MonitorFromRect.argtypes = [ctypes.POINTER(w.RECT), DWORD]
+user32.MonitorFromRect.restype = w.HMONITOR
+user32.MonitorFromPoint.restype = w.HMONITOR
+user32.AttachThreadInput.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_int]
+user32.BringWindowToTop.argtypes = [HWND]
+kernel32.GetCurrentThreadId.restype = DWORD
+kernel32.GetCurrentProcess.restype = w.HANDLE
+kernel32.GetPriorityClass.argtypes = [w.HANDLE]
+kernel32.SetPriorityClass.argtypes = [w.HANDLE, DWORD]
+kernel32.GetModuleHandleW.argtypes = [w.LPCWSTR]
+kernel32.GetModuleHandleW.restype = w.HMODULE
+dwmapi.DwmSetWindowAttribute.argtypes = [HWND, DWORD, ctypes.c_void_p, DWORD]
+
+# --- window classes, hooks, message loops and window events (desk/strip, quiet, the app's frame)
+
+LRESULT = ctypes.c_ssize_t
+WNDPROC = ctypes.WINFUNCTYPE(LRESULT, HWND, ctypes.c_uint, w.WPARAM, w.LPARAM)
+HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, w.WPARAM, w.LPARAM)
+WINEVENTPROC = ctypes.WINFUNCTYPE(None, w.HANDLE, DWORD, HWND, w.LONG, w.LONG, DWORD, DWORD)
+SUBCLASSPROC = ctypes.WINFUNCTYPE(LRESULT, HWND, w.UINT, w.WPARAM, w.LPARAM, ctypes.c_size_t, ctypes.c_size_t)
+
+
+class KBDLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [("vkCode", DWORD), ("scanCode", DWORD), ("flags", DWORD), ("time", DWORD),
+                ("dwExtraInfo", ctypes.c_size_t)]
+
+
+class MSLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [("pt", w.POINT), ("mouseData", DWORD), ("flags", DWORD), ("time", DWORD),
+                ("dwExtraInfo", ctypes.c_size_t)]
+
+
+class WNDCLASSEXW(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint), ("style", ctypes.c_uint), ("lpfnWndProc", WNDPROC),
+                ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int), ("hInstance", w.HINSTANCE),
+                ("hIcon", w.HICON), ("hCursor", w.HANDLE), ("hbrBackground", w.HBRUSH),
+                ("lpszMenuName", w.LPCWSTR), ("lpszClassName", w.LPCWSTR), ("hIconSm", w.HICON)]
+
+
+class PAINTSTRUCT(ctypes.Structure):
+    _fields_ = [("hdc", w.HDC), ("fErase", BOOL), ("rcPaint", w.RECT), ("fRestore", BOOL),
+                ("fIncUpdate", BOOL), ("rgbReserved", ctypes.c_byte * 32)]
+
+
+class APPBARDATA(ctypes.Structure):
+    _fields_ = [("cbSize", DWORD), ("hWnd", HWND), ("uCallbackMessage", w.UINT), ("uEdge", w.UINT),
+                ("rc", w.RECT), ("lParam", LPARAM)]
+
+
+class WINDOWPOS(ctypes.Structure):
+    _fields_ = [("hwnd", HWND), ("hwndInsertAfter", HWND), ("x", ctypes.c_int), ("y", ctypes.c_int),
+                ("cx", ctypes.c_int), ("cy", ctypes.c_int), ("flags", w.UINT)]
+
+
+user32.DefWindowProcW.argtypes = [HWND, ctypes.c_uint, w.WPARAM, w.LPARAM]
+user32.DefWindowProcW.restype = LRESULT
+user32.RegisterClassExW.argtypes = [ctypes.POINTER(WNDCLASSEXW)]
+user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, w.HINSTANCE, DWORD]
+user32.SetWindowsHookExW.restype = w.HHOOK
+user32.CallNextHookEx.argtypes = [w.HHOOK, ctypes.c_int, w.WPARAM, w.LPARAM]
+user32.CallNextHookEx.restype = LRESULT
+user32.UnhookWindowsHookEx.argtypes = [w.HHOOK]
+user32.SetLayeredWindowAttributes.argtypes = [HWND, w.COLORREF, ctypes.c_ubyte, DWORD]
+user32.SetWindowTextW.argtypes = [HWND, w.LPCWSTR]
+user32.SendMessageW.argtypes = [HWND, ctypes.c_uint, w.WPARAM, w.LPARAM]
+user32.SendMessageW.restype = LRESULT
+user32.BeginPaint.argtypes = [HWND, ctypes.c_void_p]
+user32.BeginPaint.restype = w.HDC
+user32.EndPaint.argtypes = [HWND, ctypes.c_void_p]
+user32.FillRect.argtypes = [w.HDC, ctypes.POINTER(w.RECT), w.HBRUSH]
+user32.SetTimer.argtypes = [HWND, ctypes.c_size_t, ctypes.c_uint, ctypes.c_void_p]
+user32.InvalidateRect.argtypes = [HWND, ctypes.c_void_p, BOOL]
+user32.GetMessageW.argtypes = [ctypes.POINTER(w.MSG), HWND, ctypes.c_uint, ctypes.c_uint]
+user32.PeekMessageW.argtypes = [ctypes.POINTER(w.MSG), HWND, w.UINT, w.UINT, w.UINT]
+user32.TranslateMessage.argtypes = [ctypes.POINTER(w.MSG)]
+user32.DispatchMessageW.argtypes = [ctypes.POINTER(w.MSG)]
+user32.PostThreadMessageW.argtypes = [DWORD, ctypes.c_uint, w.WPARAM, w.LPARAM]
+user32.MsgWaitForMultipleObjects.argtypes = [DWORD, ctypes.c_void_p, BOOL, DWORD, DWORD]
+user32.SetWinEventHook.argtypes = [DWORD, DWORD, w.HMODULE, WINEVENTPROC, DWORD, DWORD, DWORD]
+user32.SetWinEventHook.restype = w.HANDLE
+user32.UnhookWinEvent.argtypes = [w.HANDLE]
+user32.LoadCursorW.argtypes = [w.HINSTANCE, ctypes.c_void_p]
+user32.LoadCursorW.restype = ctypes.c_void_p
+gdi32.CreateSolidBrush.argtypes = [w.COLORREF]
+gdi32.CreateSolidBrush.restype = w.HBRUSH
+gdi32.CreateFontW.argtypes = [ctypes.c_int] * 5 + [DWORD] * 8 + [w.LPCWSTR]
+gdi32.CreateFontW.restype = w.HFONT
+gdi32.SetBkColor.argtypes = [w.HDC, w.COLORREF]
+gdi32.SetTextColor.argtypes = [w.HDC, w.COLORREF]
+gdi32.GetTextExtentPoint32W.argtypes = [w.HDC, w.LPCWSTR, ctypes.c_int, ctypes.POINTER(w.SIZE)]
+shell32.SHAppBarMessage.argtypes = [DWORD, ctypes.POINTER(APPBARDATA)]
+shell32.SHAppBarMessage.restype = ctypes.c_size_t
+
+
+@functools.cache
+def comctl32() -> ctypes.WinDLL:
+    """comctl32 for window subclasses, loaded when a window first asks: by then the window's own version of it
+    is the one loaded."""
+    dll = ctypes.WinDLL("comctl32")
+    dll.DefSubclassProc.argtypes = [HWND, w.UINT, w.WPARAM, w.LPARAM]
+    dll.DefSubclassProc.restype = LRESULT
+    dll.SetWindowSubclass.argtypes = [HWND, SUBCLASSPROC, ctypes.c_size_t, ctypes.c_size_t]
+    dll.SetWindowSubclass.restype = BOOL
+    dll.RemoveWindowSubclass.argtypes = [HWND, SUBCLASSPROC, ctypes.c_size_t]
+    return dll
 
 PER_MONITOR_V2 = ctypes.c_void_p(-4)
 GW_OWNER, GA_ROOT, GA_ROOTOWNER = 4, 2, 3
@@ -256,6 +377,7 @@ def probe_page(hwnd: int) -> None:
 user32.MonitorFromWindow.argtypes = [HWND, DWORD]
 user32.MonitorFromWindow.restype = w.HMONITOR
 user32.GetDpiForWindow.argtypes = [HWND]
+user32.GetDpiForWindow.restype = ctypes.c_uint
 user32.ClientToScreen.argtypes = [HWND, ctypes.POINTER(w.POINT)]
 shcore = ctypes.WinDLL("shcore")
 shcore.GetDpiForMonitor.argtypes = [w.HMONITOR, ctypes.c_int, ctypes.POINTER(w.UINT), ctypes.POINTER(w.UINT)]
@@ -409,10 +531,13 @@ class MONITORINFO(ctypes.Structure):
     _fields_ = [("cbSize", DWORD), ("rcMonitor", w.RECT), ("rcWork", w.RECT), ("dwFlags", DWORD)]
 
 
+MONITORENUMPROC = ctypes.WINFUNCTYPE(BOOL, w.HMONITOR, w.HDC, ctypes.POINTER(w.RECT), LPARAM)
+user32.GetMonitorInfoW.argtypes = [w.HANDLE, ctypes.POINTER(MONITORINFO)]
+
+
 def monitors() -> list[dict]:
     """Each monitor's work area, the primary first."""
     out: list[dict] = []
-    proc = ctypes.WINFUNCTYPE(BOOL, w.HMONITOR, w.HDC, ctypes.POINTER(w.RECT), LPARAM)
 
     def each(handle, _dc, _rect, _data):
         info = MONITORINFO(cbSize=ctypes.sizeof(MONITORINFO))
@@ -421,7 +546,7 @@ def monitors() -> list[dict]:
         out.append({"left": r.left, "top": r.top, "right": r.right, "bottom": r.bottom,
                     "primary": bool(info.dwFlags & 1)})
         return True
-    user32.EnumDisplayMonitors(None, None, proc(each), 0)
+    user32.EnumDisplayMonitors(None, None, MONITORENUMPROC(each), 0)
     return sorted(out, key=lambda m: not m["primary"])
 
 

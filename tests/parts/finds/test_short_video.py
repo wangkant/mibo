@@ -18,7 +18,7 @@ from mibo.pagefacts import facts_from
 from mibo.web import gate, operate, pagejudge, signin, sites
 from mibo.web import read as reading
 from mibo.web.pageops import Page
-from mibo.web.read import READER
+from mibo.web.read import reader
 from mibo.web.tabs import PlaywrightTab
 
 SAMPLES = Path(__file__).parent / "samples" / "shortvideo"
@@ -148,7 +148,7 @@ def saved():
 
     def look(name: str, judge=None) -> Looked:
         async def scripts(page) -> Looked:
-            return Looked(await page.evaluate(READER, {}), await page.evaluate(signin.CHECK_JS, {}),
+            return Looked(await page.evaluate(reader(), {}), await page.evaluate(signin.CHECK_JS, {}),
                           await page.evaluate(operate.WALL_JS),
                           await operate.wall_seen(Page(PlaywrightTab(page)), judge, "en"))
         return loop.run_until_complete(opened(name, scripts))

@@ -24,12 +24,10 @@ WAIT_S = 120
 
 def windows() -> list[tuple[int, int, int, int]]:
     """The visible titled top-level windows, front first, as (left, top, right, bottom)."""
-    user32, dwm = ctypes.windll.user32, ctypes.windll.dwmapi
-    found: list[int] = []
-    enum = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
-    user32.EnumWindows(enum(lambda h, _: found.append(h) or True), 0)
+    from .desk import win32
+    user32, dwm = win32.user32, win32.dwmapi
     boxes = []
-    for hwnd in found:
+    for hwnd in win32.top_windows():
         if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd) or not user32.GetWindowTextLengthW(hwnd):
             continue
         cloaked = w.DWORD()
@@ -46,17 +44,17 @@ def windows() -> list[tuple[int, int, int, int]]:
 
 def scale_at(px: int, py: int) -> float:
     """Device px per px of the monitor at the screen point (px, py): Tk sizes its fonts by the main one's."""
-    user32 = ctypes.windll.user32
-    user32.MonitorFromPoint.restype = ctypes.c_void_p
+    from .desk import win32
     # MONITOR_DEFAULTTONEAREST; MDT_EFFECTIVE_DPI.
-    monitor = user32.MonitorFromPoint(w.POINT(px, py), 2)
+    monitor = win32.user32.MonitorFromPoint(w.POINT(px, py), 2)
     dpi = w.UINT()
-    ctypes.windll.shcore.GetDpiForMonitor(ctypes.c_void_p(monitor), 0, ctypes.byref(dpi), ctypes.byref(dpi))
+    win32.shcore.GetDpiForMonitor(monitor, 0, ctypes.byref(dpi), ctypes.byref(dpi))
     return dpi.value / 96
 
 
 def main(argv: list[str]) -> int:
-    ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    from .desk import win32
+    win32.user32.SetProcessDpiAwarenessContext(win32.PER_MONITOR_V2)
     import tkinter as tk
 
     from PIL import ImageGrab, ImageTk
@@ -135,10 +133,10 @@ def main(argv: list[str]) -> int:
 
     def monitors():
         found = []
-        proc = ctypes.WINFUNCTYPE(w.BOOL, w.HMONITOR, w.HDC, ctypes.POINTER(w.RECT), w.LPARAM)
-        ctypes.windll.user32.EnumDisplayMonitors(
-            None, None, proc(lambda m, d, r, _: found.append((r[0].left - x, r[0].top - y, r[0].right - x,
-                                                               r[0].bottom - y)) or True), 0)
+        win32.user32.EnumDisplayMonitors(
+            None, None, win32.MONITORENUMPROC(lambda m, d, r, _: found.append((r[0].left - x, r[0].top - y,
+                                                                               r[0].right - x, r[0].bottom - y))
+                                              or True), 0)
         return found
 
     def moved(event):
@@ -171,7 +169,7 @@ def main(argv: list[str]) -> int:
     canvas.bind("<ButtonPress-3>", lambda _: root.destroy())
     root.bind("<Escape>", lambda _: root.destroy())
     point = w.POINT()
-    ctypes.windll.user32.GetCursorPos(ctypes.byref(point))
+    win32.user32.GetCursorPos(ctypes.byref(point))
     place_tip(point.x - x)
     show(under(point.x - x, point.y - y))
     root.deiconify()
