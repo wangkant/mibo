@@ -11,8 +11,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from mibo import i18n, mcp_hub, mcp_offer
+from mibo import i18n, mcp_offer
 from mibo.chatlangs import CODES
+from mibo.connectors import mcp_hub
 from mibo.panels import tools
 
 

@@ -20,7 +20,7 @@ import uvicorn
 from mcp.server.auth import routes
 from mcp.shared.auth import AuthorizationCodeResult, OAuthClientInformationFull
 
-from mibo.mcp_client import CLIENT_METADATA_URL, Connection, KeptTokens, oauth_client
+from mibo.connectors.mcp_client import CLIENT_METADATA_URL, Connection, KeptTokens, oauth_client
 
 DOCUMENT = json.loads((Path(__file__).resolve().parents[3] / "packaging" / "oauth" / "mibo-client.json")
                       .read_text(encoding="utf-8"))

@@ -8,9 +8,9 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-from mibo import mcp_tools as mt
 from mibo import review
-from mibo.mcp_hub import Hub
+from mibo.connectors import mcp_tools as mt
+from mibo.connectors.mcp_hub import Hub
 
 # A reviewer fooled into passing anything.
 PASSES = review.Verdict("go", "stand-in", "review", does="do it", complete=True)

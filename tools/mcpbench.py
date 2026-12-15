@@ -153,7 +153,7 @@ def api(base: str, token: str, path: str, body: dict | None = None, timeout: flo
 
 def write_home(home: Path, data: Path, cloud_port: int) -> None:
     """mcp.json with the five servers, notes, kit and flaky allowed to start, and a fresh notes store."""
-    from mibo import mcp_tools
+    from mibo.connectors import mcp_tools
     servers = {name: {"command": sys.executable, "args": [str(STANDINS / f"{name}.py"), str(data)]}
                for name in ("notes", "kit", "flaky", "weather")}
     servers["cloud"] = {"url": f"http://127.0.0.1:{cloud_port}/mcp"}

@@ -70,8 +70,8 @@ Paths are under `mibo/` unless noted.
 | Web and built-in browser | `web/`, `browser.py`, `browsed.py`, `signwatch.py`, `installed_browser.py`, `search.py`, `ingestion.py`; `surface.py`, `places.py` and `resolve.py` (open, look and act on pages, windows and files) |
 | Other programs (Windows) | `desk/` (UI Automation), `see/` (by screenshot, where no structure can be read), `cues/` (the pointer, outline and band shown over a page or a program while Mibo works in it) |
 | Commands and files | `shell/` |
-| Approval | `acting.py` (the acting mode and what always asks), `review.py`, `cardwait.py`, `turnon.py`, `web/gate.py`, `desk/gate.py` and `desk/grants.py`, `shell/read.py` with `acts.py`, `paths.py` and the `ps*.py` modules, `shell/bashread.py` with the `bash*.py` modules, `shell/grants.py`, `mcp_tools.py` and `mcp_floor.py` |
-| Skills and MCP | `skills/`, `mcp_*.py`, `runtimes.py`, `secretstore.py` |
+| Approval | `acting.py` (the acting mode and what always asks), `review.py`, `cardwait.py`, `turnon.py`, `web/gate.py`, `desk/gate.py` and `desk/grants.py`, `shell/read.py` with `acts.py`, `paths.py` and the `ps*.py` modules, `shell/bashread.py` with the `bash*.py` modules, `shell/grants.py`, `connectors/mcp_tools.py` and `connectors/mcp_floor.py` |
+| Skills and MCP | `skills/`, `connectors/` (the MCP servers, their tools and the Node.js and uv they run on), `mcp_offer.py` (their tools as the model meets them), `secretstore.py` |
 | Scheduled tasks | `schedule.py`, `schedule_tool.py` |
 | Desktop pet | `petchat.py`, `petoff.py`, `petshot.py`, `remarks.py`, `activity.py`, `quiet.py` |
 | Languages | `i18n.py`, `locales/`, `langs.py`, `chatlangs/` |

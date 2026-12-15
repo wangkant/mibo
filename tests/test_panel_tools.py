@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from mibo import mcp_tools, settingsfile, welcome
+from mibo import settingsfile, welcome
+from mibo.connectors import mcp_tools
 
 TOKEN = "test-local-capability"
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}

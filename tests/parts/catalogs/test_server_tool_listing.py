@@ -10,7 +10,8 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
-from mibo import loop, mcp_floor, mcp_hub, mcp_offer, mcp_schema, mcp_tools
+from mibo import loop, mcp_offer
+from mibo.connectors import mcp_floor, mcp_hub, mcp_schema, mcp_tools
 
 OBJECT = {"type": "object"}
 

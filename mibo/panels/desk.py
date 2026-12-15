@@ -169,7 +169,8 @@ def _folders(home: Path) -> list[Path]:
 def key_names(home: Path) -> list[str]:
     """Every name the credential store holds for `home`: the model keys, the search API's key, and the values
     and sign-ins of the connectors in mcp.json."""
-    from mibo import mcp_market, mcp_tools, search
+    from mibo import search
+    from mibo.connectors import mcp_market, mcp_tools
 
     servers = mcp_tools.load_config(home)["mcpServers"]
     refs = {found.group(1) for found in mcp_tools.REF_RE.finditer(json.dumps(servers))
@@ -371,7 +372,7 @@ def _take(home: Path, path: Path) -> None:
 def _restore(home: Path, path: Path) -> str:
     """Put the archive back, checked whole before anything of the home changes and the present kept in backups/
     first; '' or what went wrong. A failure midway puts the present back whole and leaves its backup there."""
-    from mibo import mcp_tools
+    from mibo.connectors import mcp_tools
     try:
         try:
             plan, manifest, keys = _inspect(path)

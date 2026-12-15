@@ -10,8 +10,8 @@ from urllib.parse import urlsplit
 
 from mcp.client.auth.utils import is_valid_client_metadata_url
 
-from mibo import mcp_hub
-from mibo.mcp_client import CLIENT_METADATA_URL, KeptTokens, oauth_client
+from mibo.connectors import mcp_hub
+from mibo.connectors.mcp_client import CLIENT_METADATA_URL, KeptTokens, oauth_client
 
 DOCUMENT = Path(__file__).resolve().parents[3] / "packaging" / "oauth" / "mibo-client.json"
 

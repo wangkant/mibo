@@ -46,7 +46,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from mibo.mcp_floor import asks_each_time, group_of, hard
+from mibo.connectors.mcp_floor import asks_each_time, group_of, hard
 from mibo.rules import Rules, strongest
 from mibo.storage import atomic_write_text
 from mibo.textproc import scrub_third_party_text

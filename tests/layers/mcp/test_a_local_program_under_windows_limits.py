@@ -21,8 +21,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from mibo import mcp_client, mcp_hub, mcp_tools, runtimes
-from mibo.mcp_client import Connection, McpError
+from mibo.connectors import mcp_client, mcp_hub, mcp_tools, runtimes
+from mibo.connectors.mcp_client import Connection, McpError
 from mibo.shell import confine, guards
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="these are Windows' own limits on a program")

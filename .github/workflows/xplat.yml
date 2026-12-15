@@ -15,9 +15,8 @@ on:
       - tools/optruth.py
       - mibo/electron/**
       - mibo/host/**
-      - mibo/runtimes.py
+      - mibo/connectors/**
       - mibo/shell/**
-      - mibo/mcp_client.py
       - mibo/web/gate.py
       - mibo/web/operate.py
       - .github/workflows/xplat.yml

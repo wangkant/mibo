@@ -202,7 +202,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Programs Mibo fetches when they are needed, and does not ship
-(`mibo/runtimes.py`): Electron for the app's window (MIT License, with
+(`mibo/connectors/runtimes.py`): Electron for the app's window (MIT License, with
 Chromium's notices in its archive), and Node.js (MIT License) and uv (MIT
 License or Apache License, Version 2.0) for the MCP servers a person starts
 with npx or uvx. Each comes from its maker's release, or a mirror of it, is

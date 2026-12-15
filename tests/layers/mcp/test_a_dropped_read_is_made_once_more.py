@@ -19,8 +19,8 @@ import pytest
 from harness import permit
 from harness.model import call, say, text
 
-from mibo import mcp_hub, mcp_tools
-from mibo.mcp_client import McpError, ToolResult
+from mibo.connectors import mcp_hub, mcp_tools
+from mibo.connectors.mcp_client import McpError, ToolResult
 
 OBJECT = {"type": "object", "properties": {"title": {"type": "string"}}}
 TOOLS = [

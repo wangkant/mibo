@@ -1,6 +1,6 @@
 """Can Cua Driver see and work other programs here? One run against the
 fixture (tools/xplat/cua_fixture.py) or a program the system ships (Notepad,
-TextEdit, gedit), through the app's own MCP client (mibo/mcp_client.py), with
+TextEdit, gedit), through the app's own MCP client (mibo/connectors/mcp_client.py), with
 each step timed and checked against what the program itself holds:
 
     tools, permissions, list apps, launch by name, list windows, the tree as
@@ -32,7 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from mibo import mcp_client  # noqa: E402
+from mibo.connectors import mcp_client  # noqa: E402
 
 SHIPPED = {"win32": "notepad", "darwin": "TextEdit", "linux": "gedit"}
 # What the driver needs from the session besides what mcp_client passes to any server.

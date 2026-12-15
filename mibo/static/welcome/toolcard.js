@@ -1,5 +1,5 @@
 "use strict";
-// A form one of the person's MCP servers asks them to fill in during a call (mcp_hub.py, mcp_schema.ask_fields),
+// A form one of the person's MCP servers asks them to fill in during a call (connectors/mcp_hub.py, mcp_schema.ask_fields),
 // under the typing row while the reply waits on it: what the server asks, a labelled field each, and its two
 // buttons. What they fill in is sent with its button (POST /api/mcp/card), to the server alone. Every other
 // question a server's step waits on is said in the chat and answered there (chat.js, cardwait.py).

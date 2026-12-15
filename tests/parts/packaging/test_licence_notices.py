@@ -19,7 +19,7 @@ import notices
 import pytest
 
 from mibo import notices as reading
-from mibo import runtimes
+from mibo.connectors import runtimes
 
 ROOT = Path(__file__).resolve().parents[3]
 

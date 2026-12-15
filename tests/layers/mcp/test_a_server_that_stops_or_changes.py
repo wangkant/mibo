@@ -11,8 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from mibo import mcp_hub, mcp_tools
-from mibo.mcp_client import McpError
+from mibo.connectors import mcp_hub, mcp_tools
+from mibo.connectors.mcp_client import McpError
 
 REMOTE = {"url": "https://notes.example/mcp"}
 

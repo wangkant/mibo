@@ -26,8 +26,8 @@ import time
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-from mibo import mcp_tools as mt
 from mibo import reach, secretstore
+from mibo.connectors import mcp_tools as mt
 from mibo.storage import atomic_write_text
 
 # The registry's frozen API (v0.1), and where each answer says whether a version is active, deprecated or deleted.

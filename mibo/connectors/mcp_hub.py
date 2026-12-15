@@ -79,12 +79,22 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import idna
 
-from mibo import i18n, mcp_schema, runtimes, secretstore
-from mibo import mcp_tools as mt
+from mibo import i18n, secretstore
 from mibo.cardwait import RULE, UNREAD, Card, risk_of
 from mibo.chatlangs import CODES
-from mibo.mcp_client import Connection, KeptTokens, McpError, describe, find_program, oauth_client, program_env, revoke
-from mibo.mcp_floor import asks_each_time, cut, free_form, free_text, group_of, hard
+from mibo.connectors import mcp_schema, runtimes
+from mibo.connectors import mcp_tools as mt
+from mibo.connectors.mcp_client import (
+    Connection,
+    KeptTokens,
+    McpError,
+    describe,
+    find_program,
+    oauth_client,
+    program_env,
+    revoke,
+)
+from mibo.connectors.mcp_floor import asks_each_time, cut, free_form, free_text, group_of, hard
 from mibo.storage import file_stamp
 from mibo.textproc import scrub_third_party_text
 

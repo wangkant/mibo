@@ -1,8 +1,8 @@
 """Settings › Connectors, the connector market, the asking cards for MCP servers, and what the character service asks.
 
-The market (mcp_market.py) installs a listed entry, updates pinned versions, and brings over the servers other
+The market (connectors/mcp_market.py) installs a listed entry, updates pinned versions, and brings over the servers other
 apps keep, read only on the person's press; what it adds still waits for the same start and tool cards.
-The servers run here, in the page's process (mcp_hub.py): started with the
+The servers run here, in the page's process (connectors/mcp_hub.py): started with the
 page, stopped with it. Settings changes them only on the computer the app runs
 on; starting a local program and allowing a tool take a press on the app's own
 page. The character service asks for its turn's tools and calls through
@@ -21,10 +21,11 @@ import html
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 
-from mibo import i18n, mcp_market, runtimes, secretstore
-from mibo import mcp_tools as mt
+from mibo import i18n, secretstore
+from mibo.connectors import mcp_market, runtimes
+from mibo.connectors import mcp_tools as mt
+from mibo.connectors.mcp_hub import Hub
 from mibo.langs import normalize
-from mibo.mcp_hub import Hub
 from mibo.ownpage import own_page
 from mibo.panels.signin import admitted, result_page
 from mibo.rules import wider

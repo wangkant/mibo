@@ -26,7 +26,7 @@ acts down, and Ask every time asks before each with no reviewer. A press that se
 authorization page is a grant by its shape (`authorizes`), asked every time.
 
 No list of words says what an act is, here or in the gates of other programs (desk/gate.py) and MCP tools
-(mcp_floor.py): what is kept below is notation and shape (an identity number's digits, a count's unit, keys).
+(connectors/mcp_floor.py): what is kept below is notation and shape (an identity number's digits, a count's unit, keys).
 """
 from __future__ import annotations
 

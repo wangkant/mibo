@@ -1,6 +1,6 @@
 """A step that waits for its person's yes in the chat: the one loop behind the asks of commands and files
 (shell/panel.py), turning acting on (turnon.py), settings (appmap.py), other programs (desk/panel.py), MCP servers
-(mcp_hub.py), acts in the app's browser (panels/browser.py), scheduled tasks made on from the chat
+(connectors/mcp_hub.py), acts in the app's browser (panels/browser.py), scheduled tasks made on from the chat
 (panels/schedule.py) and a forget typed in the chat (memory.py, its card mounted by chatroutes.py).
 
 The question and its answer are conversation. The app says in the chat what the step will do, in its own reading
@@ -21,7 +21,7 @@ important step (`ALONE`) raises a card in the chat, its decisive facts in its se
 the act (the app's words, from the step's facts) and one that declines; a press is the answer, with no model call,
 and a typed yes answers it too. A click costs attention, so only these ask for one.
 
-One plain question offers a press as well: a connector tool Settings would let the person always allow (mcp_hub.py
+One plain question offers a press as well: a connector tool Settings would let the person always allow (connectors/mcp_hub.py
 `_may_always`) shows a reply "Always allow {tool}" under its question. Only that press gives it (choice "always" on
 /api/confirm, the window's key); typed words, however they read, answer yes or no for the one call [own choice:
 press only; Claude's "Always allow" is a button of the prompt too].

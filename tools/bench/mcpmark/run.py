@@ -205,7 +205,7 @@ def junction(link: Path, target: Path) -> None:
 def node_ready(work: Path) -> Path:
     """Node.js fetched once by the app's own runtimes.install into a home of its own; each task's home links to it,
     and to one npm cache, so the server's package is fetched once."""
-    from mibo import runtimes
+    from mibo.connectors import runtimes
     shared = work / "node-home"
     if not runtimes.ready(shared, "node"):
         asyncio.run(runtimes.install(shared, "node"))

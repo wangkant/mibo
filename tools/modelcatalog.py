@@ -22,10 +22,11 @@ from urllib.parse import urlsplit
 # This checkout's mibo, not the one the environment has installed.
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from mibo import guards, setup_wizard  # noqa: E402
+from mibo import guards, modelcatalog, setup_wizard  # noqa: E402
 
 SOURCE = "https://models.dev/api.json"
-OUT = ROOT / "mibo" / "modelcatalog.json"
+# Where the app reads it, wherever the module lives.
+OUT = modelcatalog.PATH.resolve()
 # The fields of a model the app reads (mibo/modelcatalog.py).
 FIELDS = ("tool_call", "reasoning", "reasoning_options", "temperature", "structured_output")
 COSTS = ("input", "output", "cache_read")

@@ -25,9 +25,10 @@ import logging
 import re
 import time
 
-from mibo import context, i18n, mcp_schema, turnctx
+from mibo import context, i18n, turnctx
 from mibo.browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
 from mibo.cardwait import WAIT_S
+from mibo.connectors import mcp_schema
 from mibo.review import DOWN
 
 logger = logging.getLogger("agent.tools")
@@ -147,7 +148,8 @@ def elsewhere(missed: str, takes: tuple = (), what: str = "") -> str:
     never called. With the servers named alone, the slack tasks' page tool was called in 6 of 21 tasks (1 before),
     with its tools named in 12; a banking task then gave the server's file tool a path on this computer, so the
     words say what to give it. Not in a scheduled run, whose servers are fixed when it is made."""
-    from mibo import mcp_schema, schedule_tool
+    from mibo import schedule_tool
+    from mibo.connectors import mcp_schema
     names = [] if schedule_tool.run_of() is not None else servers()
     if not names:
         return ""

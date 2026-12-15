@@ -16,8 +16,9 @@ import keyring
 import mcp_standin
 import pytest
 
-from mibo import mcp_hub, mcp_tools, secretstore
-from mibo.mcp_client import KeptTokens
+from mibo import secretstore
+from mibo.connectors import mcp_hub, mcp_tools
+from mibo.connectors.mcp_client import KeptTokens
 
 KEPT = "MIBO_MCP_CLOUD_H_AUTHORIZATION"
 

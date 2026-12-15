@@ -1,8 +1,8 @@
-"""Modules move into packages while tests/floors stays byte-identical, so the floors' module paths live on
-under pytest (harness/moved.py): each is the very module at its new path, in every import form the floors
-use and in either import order, and a patch through one path is seen through the other. Nothing outside the
-floors names a moved path, and the plain strings that look like module paths (the database file, the
-logger names) stay as they are."""
+"""Modules move into packages while the floor files (harness/floorfiles.py) stay byte-identical, so the floors'
+module paths live on under pytest (harness/moved.py): each is the very module at its new path, in every import
+form the floors use and in either import order, and a patch through one path is seen through the other. Nothing
+outside the floor files names a moved path, in code or in a string, and the plain strings that look like module
+paths (the database file, the logger names) stay as they are."""
 from __future__ import annotations
 
 import ast
@@ -10,22 +10,20 @@ import functools
 import importlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from harness import moved
+from harness import floorfiles, moved
 
 from mibo import consoles, db
 
 ROOT = Path(consoles.__file__).parents[1]
 PACKAGE = ROOT / "mibo"
-FLOORS = ROOT / "tests" / "floors"
-# Every (module, name) a floor reads or patches through a mibo module, by a scan that skips a name a
-# function binds itself. Floors never change, so the list never goes stale.
-FLOOR_NAMES: dict[str, list[str]] = json.loads(
-    Path(moved.__file__).with_name("floor_names.json").read_text(encoding="utf-8"))
+# Every (module, name) a floor file reads or patches through a mibo module (floorfiles.scan, recorded).
+FLOOR_NAMES: dict[str, list[str]] = json.loads(floorfiles.NAMES.read_text(encoding="utf-8"))
 # The logger names in mibo/ as they are: names, never paths, so a move leaves every one alone.
 LOGGERS = frozenset({
     "agent", "agent.db", "agent.quiet", "agent.sources", "agent.storage", "agent.taste", "agent.tools",
@@ -34,6 +32,7 @@ LOGGERS = frozenset({
     "mibo.skills", "mibo.sources", "mibo.web",
 })
 ORDERS = ("old first", "new first")
+DOTTED = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+")
 
 # A toy package moved the way mibo's modules move: a module row and a package row.
 TOY = r'''
@@ -114,7 +113,8 @@ for old, new_name in moved.MOVED.items():
         with mock.patch.object(new, name, stand_in):
             assert getattr(sys.modules[old], name) is stand_in, (old, name)
         assert getattr(new, name) is kept, (old, name)
-    assert all(value.__globals__ is vars(new) for value in vars(new).values()
+    # Unwrapped: a decorator's wrapper (contextlib's) keeps the module name but not the globals.
+    assert all(inspect.unwrap(value).__globals__ is vars(new) for value in vars(new).values()
                if inspect.isfunction(value) and value.__module__ == new_name), old
 for old, new_name in moved.MOVED.items():
     assert importlib.reload(importlib.import_module(old)) is sys.modules[new_name], old
@@ -143,8 +143,9 @@ def _sources(folder: Path) -> list[Path]:
 
 
 def _floor_statements() -> list[str]:
-    """Every import statement in the floors that names a moved path, as the floors write it."""
-    found = {ast.unparse(node) for path in _sources(FLOORS) for node in ast.walk(_tree(path))
+    """Every import statement in the floor files that names a moved path, as they write it."""
+    found = {ast.unparse(node) for path in sorted(floorfiles.FILES) if path.suffix == ".py"
+             for node in ast.walk(_tree(path))
              if isinstance(node, ast.ImportFrom) and node.module
              and (_moved(node.module) or any(_moved(f"{node.module}.{alias.name}") for alias in node.names))}
     return sorted(found)
@@ -179,6 +180,25 @@ def named_paths(tree: ast.Module, module: str, table: dict[str, str]) -> list[in
     return sorted(set(lines))
 
 
+def named_strings(tree: ast.Module, table: dict[str, str], kept: frozenset[str]) -> list[tuple[int, str]]:
+    """The (line, token) of every string, docstrings aside, holding a dotted token that is a path of the table
+    or reaches inside one; a token in `kept` is a plain name that only looks like a path."""
+    docs = {id(node.body[0].value) for node in ast.walk(tree)
+            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body
+            and isinstance(node.body[0], ast.Expr) and isinstance(node.body[0].value, ast.Constant)}
+    return sorted({(node.lineno, token) for node in ast.walk(tree)
+                   if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs
+                   for token in DOTTED.findall(node.value) if token not in kept
+                   and any(token == old or token.startswith(f"{old}.") for old in table)})
+
+
+def _outside() -> list[Path]:
+    """The checkout's code and tests outside the floor files, and outside moved.py, which holds the old paths."""
+    return [path for path in (*_sources(PACKAGE), *_sources(ROOT / "tools"), *_sources(ROOT / "packaging"),
+                              *_sources(ROOT / "tests"))
+            if not floorfiles.holds(path) and path != Path(moved.__file__)]
+
+
 @pytest.mark.parametrize("first", ORDERS)
 def test_a_toy_package_reads_the_same_through_its_moved_paths(first, tmp_path):
     done = _run(TOY, str(tmp_path), first)
@@ -202,21 +222,32 @@ def test_every_name_a_floor_reads_or_patches_is_there_through_the_path_the_floor
     assert missing == []
 
 
+def test_the_recorded_floor_names_are_a_fresh_scan_of_the_floor_files():
+    assert floorfiles.scan(moved.MOVED) == FLOOR_NAMES, "record again: python tests/harness/floorfiles.py"
+    missing = [f"{new}.{name}" for old, new in moved.MOVED.items() for name in FLOOR_NAMES.get(old, ())
+               if not hasattr(importlib.import_module(new), name)]
+    assert missing == []
+
+
+def test_the_floor_files_are_the_floors_folder_and_every_test_file_the_manifest_names():
+    files = {path.relative_to(ROOT).as_posix() for path in floorfiles.FILES}
+    assert "tests/floors/manifest.json" in files and "tests/test_mcp_tools.py" in files
+    assert all(path.is_file() for path in floorfiles.FILES), "a node in the manifest names a file that is gone"
+
+
 def test_no_moved_path_is_left_as_a_file_or_folder():
-    left = [old for old in moved.MOVED
-            if ROOT.joinpath(*old.split(".")).with_suffix(".py").exists() or ROOT.joinpath(*old.split(".")).is_dir()]
+    # git leaves an ignored __pycache__ behind when a package folder goes; that folder holds nothing.
+    left = [old for old in moved.MOVED if ROOT.joinpath(*old.split(".")).with_suffix(".py").exists()
+            or any(child.name != "__pycache__" for child in ROOT.joinpath(*old.split(".")).glob("*"))]
     assert left == [], "a package or module at a moved path would take over its children"
 
 
-def test_nothing_outside_the_floors_names_a_moved_path():
+def test_nothing_outside_the_floor_files_names_a_moved_path():
     if not moved.MOVED:
         pytest.skip("no module has moved")
     # Only a file holding a moved path's last part can name it; the AST decides.
     lasts = {old.rpartition(".")[2] for old in moved.MOVED}
-    files = [path for path in (*_sources(PACKAGE), *_sources(ROOT / "tools"), *_sources(ROOT / "packaging"),
-                               *_sources(ROOT / "tests"))
-             if FLOORS not in path.parents and path != Path(moved.__file__)
-             and any(last in path.read_text(encoding="utf-8") for last in lasts)]
+    files = [path for path in _outside() if any(last in path.read_text(encoding="utf-8") for last in lasts)]
     named = [f"{path.relative_to(ROOT).as_posix()}:{line}" for path in files
              for line in named_paths(_tree(path), ".".join(path.relative_to(ROOT).with_suffix("").parts), moved.MOVED)]
     assert named == []
@@ -224,11 +255,33 @@ def test_nothing_outside_the_floors_names_a_moved_path():
     assert unwritten == []
 
 
+def test_no_string_outside_the_floor_files_names_a_moved_path():
+    if not moved.MOVED:
+        pytest.skip("no module has moved")
+    # A string a module path is built from (cli.COMMANDS, import_module) imports under pytest through the finder
+    # alone, and fails in the app.
+    kept = frozenset({db.FILE, *LOGGERS})
+    files = [path for path in _outside() if any(old in path.read_text(encoding="utf-8") for old in moved.MOVED)]
+    named = [f"{path.relative_to(ROOT).as_posix()}:{line}: {token}" for path in files
+             for line, token in named_strings(_tree(path), moved.MOVED, kept)]
+    assert named == []
+
+
 def test_the_scan_reads_imports_and_attribute_chains_and_never_strings():
-    table = {"mibo.cardwait": "mibo.safety.cardwait"}
-    code = ("import mibo\nfrom mibo import cardwait\nfrom . import cardwait as c\nimport mibo.web as w\n"
-            "FILE = 'mibo.cardwait'\nmibo.cardwait.doing\nw.cardwait\nfrom mibo.safety import cardwait\n")
+    table = {"mibo.oldkit": "mibo.area.oldkit"}
+    code = ("import mibo\nfrom mibo import oldkit\nfrom . import oldkit as c\nimport mibo.web as w\n"
+            "FILE = 'mibo.oldkit'\nmibo.oldkit.doing\nw.oldkit\nfrom mibo.area import oldkit\n")
     assert named_paths(ast.parse(code), "mibo.page", table) == [2, 3, 6]
+
+
+def test_the_string_scan_reads_every_string_but_docstrings_and_kept_names():
+    table = {"mibo.oldkit": "mibo.area.oldkit"}
+    code = ('"""mibo.oldkit, in words."""\nCOMMANDS = {"kit": ("mibo.oldkit", "main")}\n'
+            'def f():\n    """mibo.oldkit.run"""\n    return import_module(f"mibo.oldkit.{name}"), "mibo.oldkitten"\n'
+            'patch("mibo.oldkit.FILE")\nLOG = "mibo.oldkit"\n')
+    assert named_strings(ast.parse(code), table, frozenset()) == [
+        (2, "mibo.oldkit"), (5, "mibo.oldkit"), (6, "mibo.oldkit.FILE"), (7, "mibo.oldkit")]
+    assert named_strings(ast.parse(code), table, frozenset({"mibo.oldkit"})) == [(6, "mibo.oldkit.FILE")]
 
 
 def test_every_folder_of_the_package_holding_code_is_a_package():

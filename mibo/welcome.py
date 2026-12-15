@@ -140,7 +140,7 @@ def _lifespan(workspace: Workspace):
             quiet.watch(workspace.runtime),
             # The public sources need no model: they are read whenever the page runs.
             app.state.sources.loop(),
-            # The person's MCP servers run with the page and stop with it (mcp_hub.py).
+            # The person's MCP servers run with the page and stop with it (connectors/mcp_hub.py).
             app.state.mcp.run(),
             # Scheduled tasks run when due, whether or not the window is open (panels/schedule.py).
             app.state.schedule.loop(),

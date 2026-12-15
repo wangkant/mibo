@@ -152,7 +152,7 @@ def line_of(code: str, ns: str) -> str:
 
 async def server_start(home: Path, command: str, args: list, proxy_port: int, fresh: bool) -> dict:
     """Starts one local MCP server as the app would, its downloads going through the stand-in proxy."""
-    from mibo import mcp_client, runtimes
+    from mibo.connectors import mcp_client, runtimes
     cache = home / "runtime" / "cache"
     if fresh:
         shutil.rmtree(cache, ignore_errors=True)
@@ -194,7 +194,7 @@ async def main() -> int:
     hosts = SCENARIOS[args.scenario]
     stand_in(hosts, args.block)
     steps = [s for s in args.steps.split(",") if s]
-    from mibo import mcp_market, mcp_tools, runtimes
+    from mibo.connectors import mcp_market, mcp_tools, runtimes
     from mibo.skills import market
     print(json.dumps({"scenario": args.scenario, "block": args.block, "home": str(home)}), flush=True)
 

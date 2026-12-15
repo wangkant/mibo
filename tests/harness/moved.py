@@ -1,4 +1,4 @@
-"""Old module paths for the floors: tests/floors stays byte-identical while modules move into packages,
+"""Old module paths for the floors: the floor files stay byte-identical while modules move into packages,
 so under pytest each old dotted path imports as the very module at its new path. Loaded as a plugin by
 the root conftest; never shipped, and a subprocess never sees it."""
 from __future__ import annotations
@@ -10,11 +10,22 @@ import sys
 from collections.abc import Mapping
 
 # Old path -> new path. An exact row wins; a package row also maps its children by prefix.
-MOVED: dict[str, str] = {}
+# Only the old paths the floor files (harness/floorfiles.py) import, not every moved module.
+MOVED: dict[str, str] = {
+    "mibo.mcp_client": "mibo.connectors.mcp_client",
+    "mibo.mcp_floor": "mibo.connectors.mcp_floor",
+    "mibo.mcp_hub": "mibo.connectors.mcp_hub",
+    "mibo.mcp_market": "mibo.connectors.mcp_market",
+    "mibo.mcp_schema": "mibo.connectors.mcp_schema",
+    "mibo.mcp_tools": "mibo.connectors.mcp_tools",
+    "mibo.runtimes": "mibo.connectors.runtimes",
+}
 
 # (file, text) string sites move.py rewrote: each file must hold its new text (code strings run in a
 # subprocess, workflow filters).
-SITES: tuple[tuple[str, str], ...] = ()
+SITES: tuple[tuple[str, str], ...] = (
+    (".github/workflows/xplat.yml", "- mibo/connectors/**"),
+)
 
 
 def target(name: str, table: Mapping[str, str]) -> str | None:

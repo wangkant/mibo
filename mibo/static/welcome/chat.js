@@ -28,7 +28,7 @@ window.paChat = (() => {
   const IDEA_ICONS = { main: [I.file, I.calendar, I.compass], plain: [I.talk, I.calendar, I.help] };
   // Steps that may wait on the person's answer, the reply's own limit drawn out meanwhile: the browser (web/gate.py),
   // a command (shell/panel.py), turning a switched-off ability on (turnon.py), a task in another program
-  // (desk/panel.py), one of their MCP servers (mcp_hub.py) and a setting (appmap.py).
+  // (desk/panel.py), one of their MCP servers (connectors/mcp_hub.py) and a setting (appmap.py).
   const ASKING_TOOLS = new Set(["operate", "shell", "turn_on", "desk", "mcp", "settings"]);
 
   function create(id, ctx, hooks) {

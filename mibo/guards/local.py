@@ -1,5 +1,5 @@
 """This computer's guardrails, both sets side by side: commands and files (mibo/shell), other programs' windows
-(mibo/desk) and connectors (mcp_floor.py, mcp_hub.py, mcp_offer.py, mcp_tools.py). Each row is a Guard: its id
+(mibo/desk) and connectors (connectors/mcp_floor.py, connectors/mcp_hub.py, mcp_offer.py, connectors/mcp_tools.py). Each row is a Guard: its id
 "local.<name>", its lean and full cells, the floor tests that hold it and why. A row whose lean cell is OFF is a
 behaviour of the full set alone, kept in shell/older.py or desk/older.py."""
 from __future__ import annotations

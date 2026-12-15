@@ -19,7 +19,7 @@
     },
     "secretwords": "The words mibo/secretwords.py masked before it read this file (mem-trial 4ebc109).",
     "review": "The words mibo/review.py refused in outgoing text before it read this file (SECRET_TEXT, CARD_SAID, CMD_BLOCKED at mem-trial 4ebc109).",
-    "gate": "The words mibo/web/gate.py held for a tool named for a secret before mibo/mcp_floor.py read this file (SECRET_WORDS at mem-trial 4ebc109).",
+    "gate": "The words mibo/web/gate.py held for a tool named for a secret before mibo/connectors/mcp_floor.py read this file (SECRET_WORDS at mem-trial 4ebc109).",
     "pagewords": "The words mibo/data/secret_fields.json keeps for a field's label (its `kept` rows).",
     "iso9564": "ISO 9564-1:2017, Financial services - Personal Identification Number (PIN) management and security - Part 1: a PIN is not less than four and not more than twelve characters long.",
     "own": "[own choice] Added here: the same kind of word in a language that had none, or another spelling of a word already held."
@@ -32,7 +32,7 @@
     "one-time-code": "The word of a code sent to sign in or confirm. A value follows it as a password's does; in outgoing text also as three digits or more.",
     "card-verification-code": "The word of the code on a card. Read as a one-time code's word.",
     "key": "The word of a key of a service. A value shaped like a key follows it: 16 or more letters, digits, - and _, a letter and a digit among them.",
-    "credential": "A word for sign-in details as a whole. Read only as what a tool is named for (mibo/mcp_floor.py).",
+    "credential": "A word for sign-in details as a whole. Read only as what a tool is named for (mibo/connectors/mcp_floor.py).",
     "card-number": "A card's word. In outgoing text 13 to 19 digits that pass the Luhn test follow it; where text is kept such digits are masked with no word."
   },
   "also": "A row with `also` holds a word that names something else as well, or stands inside another word: it is read with a value after it, never alone as what a tool or a command names.",

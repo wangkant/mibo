@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mibo import mcp_client
-from mibo.mcp_client import Connection
+from mibo.connectors import mcp_client
+from mibo.connectors.mcp_client import Connection
 
 
 def _whole(text: str) -> str:

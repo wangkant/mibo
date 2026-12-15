@@ -7,7 +7,8 @@ from __future__ import annotations
 import pytest
 from harness.page import measured
 
-from mibo import langs, mcp_market
+from mibo import langs
+from mibo.connectors import mcp_market
 from mibo.skills import market
 
 pytestmark = pytest.mark.browser

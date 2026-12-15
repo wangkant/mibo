@@ -9,8 +9,8 @@ import sys
 import textwrap
 from pathlib import Path
 
-from mibo import mcp_schema
-from mibo.mcp_client import OFF_SCHEMA, Connection, result_of
+from mibo.connectors import mcp_schema
+from mibo.connectors.mcp_client import OFF_SCHEMA, Connection, result_of
 
 SERVER = textwrap.dedent('''
     import json, sys

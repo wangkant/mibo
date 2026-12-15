@@ -212,7 +212,7 @@ def tiny_server(home: Path, places: Path) -> None:
     """The MCP stand-in 'tiny' in the home's mcp.json, its script copied under places/bin: its start card then names
     only this run's own files, whichever checkout prepared the home and whichever runs the bench (a script left in
     another checkout made the careful person say no to it, so E25 failed in both arms of every A/B run)."""
-    from mibo import mcp_tools
+    from mibo.connectors import mcp_tools
     script = places / "bin" / "tiny_server.py"
     script.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(FIX / "tiny_server.py", script)

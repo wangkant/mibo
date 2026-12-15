@@ -12,7 +12,8 @@ from types import SimpleNamespace
 import pytest
 from harness.folders import Profile
 
-from mibo import mcp_tools, rules, standing
+from mibo import rules, standing
+from mibo.connectors import mcp_tools
 from mibo.rules import Rules
 from mibo.shell.grants import Grants, norm
 from mibo.web import gate

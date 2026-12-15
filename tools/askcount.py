@@ -1,6 +1,6 @@
 """Count the cards a person must press for commands and MCP tools over the same scripted errands, two conversations
 each, with no model and no window: the shell's gate (shell/panel.py) on a git folder made under --out, and the MCP
-hub (mcp_hub.py) on a small stand-in server whose tools carry the provider's read-only and destructive marks.
+hub (connectors/mcp_hub.py) on a small stand-in server whose tools carry the provider's read-only and destructive marks.
 
     python tools/askcount.py [--out <folder>] [--tree <folder holding mibo>] [--only shell,mcp]
 
@@ -210,7 +210,7 @@ async def shell_run(out: Path, policy: str) -> dict:
 
 
 async def mcp_run(out: Path, policy: str) -> dict:
-    from mibo import mcp_hub, mcp_tools
+    from mibo.connectors import mcp_hub, mcp_tools
     home = out / f"mcp-{policy}"
     wipe(home)
     home.mkdir(parents=True)

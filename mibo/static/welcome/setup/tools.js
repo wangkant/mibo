@@ -1,6 +1,6 @@
 "use strict";
-// Settings › Skills and connectors › Connectors: the person's MCP servers (/api/mcp, mcp_hub.py) and the connector
-// market (/api/mcp/market, mcp_market.py), in two views like Skills. Installed: each server's state said plainly with
+// Settings › Skills and connectors › Connectors: the person's MCP servers (/api/mcp, connectors/mcp_hub.py) and the connector
+// market (/api/mcp/market, connectors/mcp_market.py), in two views like Skills. Installed: each server's state said plainly with
 // what to do next, its pinned version and updates, its values (names only: a saved value never comes back),
 // its tools each asking, always allowed or never, servers brought over from other apps, and pasting a
 // configuration for one the market does not have. Market: a short list chosen for the app, searched here, the
@@ -253,7 +253,7 @@
         add("setup-button-secondary", t.signinCancel, () => change({ signin_cancel: row.name }, line));
       }
       if (row.state === "connected" && row.signed_in) add("setup-button-ghost", t.signout, () => signOut(row, line));
-      // A missing npx or uvx: one press downloads Node.js or uv (runtimes.py), and the server goes on by itself.
+      // A missing npx or uvx: one press downloads Node.js or uv (connectors/runtimes.py), and the server goes on by itself.
       if (row.need) {
         if (runtime(row).state !== "fetching")
           add("setup-button-primary", kit.fill(t.runtimeGet, runtime(row)), () => change({ runtime: row.need }, line, true));

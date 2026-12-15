@@ -34,7 +34,7 @@ lookups find none of the person's windows, what it shows is never seen, and its 
 legacy Windows sandboxes do the same (learn.chatgpt.com/docs/windows/windows-sandbox: "By default, both legacy
 sandbox modes also use a private desktop for stronger UI isolation"). A program opened for the person stays on theirs.
 
-A local connector program (an MCP server the person added, mcp_client.py) is started as a change, on the app's
+A local connector program (an MCP server the person added, connectors/mcp_client.py) is started as a change, on the app's
 desktop, and lives until its connection ends: MCP security best practices ask a client to "Execute MCP server
 commands in a sandboxed environment with minimal default privileges". Its token also carries SERVER_SID, which only
 the home's folders lent to such programs allow (`lend`), and KEYS_SID, so that network tools' sign-ins stay closed to

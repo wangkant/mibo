@@ -1,4 +1,4 @@
-"""The connector market's reach into the official MCP Registry (mibo/mcp_market.py): it asks the registry's frozen
+"""The connector market's reach into the official MCP Registry (mibo/connectors/mcp_market.py): it asks the registry's frozen
 API, offers and installs only versions the registry marks active, so a server its publisher deprecated or deleted
 is never offered, and it does not send a search the registry would refuse."""
 from __future__ import annotations
@@ -7,7 +7,8 @@ import json
 
 import pytest
 
-from mibo import ingestion, mcp_market, mcp_tools, reach
+from mibo import ingestion, reach
+from mibo.connectors import mcp_market, mcp_tools
 
 OFFICIAL = "io.modelcontextprotocol.registry/official"
 
