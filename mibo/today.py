@@ -204,7 +204,7 @@ def _doc(item: Item) -> tuple[str, str]:
 
 def _person_turns(agent) -> list:
     """The one-on-one chat that spoke last: the person's."""
-    histories = [turns for turns in (getattr(agent, "dm_history", None) or {}).values() if turns]
+    histories = [turns for turns in agent.dm_history.values() if turns]
     return max(histories, key=lambda turns: float(turns[-1].get("t") or 0), default=[])
 
 
@@ -216,7 +216,7 @@ def bearing(agent, items: list[Item], focus_text: str, now: float, limit: int = 
     focus_text = _LINK.sub(" ", focus_text)
     if not focus_text.strip() or not items:
         return []
-    lang = str(getattr(agent, "agent_lang", "") or "en")
+    lang = str(agent.agent_lang or "en")
     before, weight = turn_before(_person_turns(agent), focus_text, lang)
     docs = [_doc(item) for item in items]
     query = ranking.Query(focus_tokens(focus_text, lang), focus_text, docs,
@@ -423,7 +423,7 @@ class Day:
         runtime = runtime_of(agent)
         items = _items(Library(runtime))
         self.tz = env_tz()
-        self.lang = str(getattr(agent, "agent_lang", "") or "en")
+        self.lang = str(agent.agent_lang or "en")
         start = datetime.fromtimestamp(now, self.tz).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
         self.head, self.lines, self.reactions = _day(runtime, items, now, start, self.tz)
         self.found = bearing(agent, items, focus_text, now)

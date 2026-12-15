@@ -103,7 +103,7 @@ class Memory:
     @property
     def chat_log(self) -> chatlog.ChatLog:
         """The chats' logs; off with MEMORY_LOG=false or MEMORY_KEEP_RECENT=false."""
-        s = getattr(self, "settings", None)
+        s = self.settings
         on = bool(getattr(s, "memory_log", True) and getattr(s, "memory_keep_recent", True))
         runtime = self.memory_file.parent
         log = self._chat_log
@@ -118,7 +118,7 @@ class Memory:
         taken again it would be folded and found twice."""
         reader = channels.dm_user(conv)
         out = []
-        for row in (getattr(self, "dm_history", {}).get(reader) or [] if reader else []):
+        for row in (self.dm_history.get(reader) or [] if reader else []):
             # Nor a scheduled run's request (dm.py marks it `run`): the app's frame, not words they typed, so no
             # fold takes it as theirs.
             if row.get("role") == CHECKPOINT or row.get("paged") or row.get("run"):
@@ -157,9 +157,7 @@ class Memory:
 
     def _final_copies(self) -> None:
         """After a final forget the recent file is written now."""
-        flush = getattr(self, "_maybe_flush_recent", None)
-        if callable(flush) and getattr(self, "_recent", None) is not None:
-            flush(force=True)
+        self._maybe_flush_recent(force=True)
 
     # ---- hooks the turn and recall code fills in ---------------------------
 
@@ -169,7 +167,7 @@ class Memory:
         with its number for “Undo”, as ChatGPT says "Memory updated" (openai.com/index/memory-and-new-controls-for-
         chatgpt/) and keeps prior versions to restore (help.openai.com, Memory FAQ). character.py sets
         `saved_told(conversation, update)`."""
-        told = getattr(self, "saved_told", None)
+        told = self.saved_told
         if told is None:
             return
         rows = personview.told_rows(self.person_store, uid)
@@ -231,16 +229,16 @@ class Memory:
                     out.append({**row, key: cut(row[key])})
             return out
 
-        history = getattr(self, "dm_history", {})
+        history = self.dm_history
         if uid and uid in history:
             history[uid] = filtered(history[uid])
-        unanswered = getattr(self, "_dm_unanswered", {})
+        unanswered = self._dm_unanswered
         if uid and uid in unanswered:
             unanswered[uid] = [t for t in filtered(
                 [{"role": "user", "user_id": uid, "content": t} for t in unanswered[uid]])
                 for t in [t["content"]]]
-        recent = getattr(self, "_recent", None)
-        snap = recent.snapshot(conv) if recent is not None else None
+        recent = self._recent
+        snap = recent.snapshot(conv)
         if snap:
             before = removed
             snap["dm"] = filtered(snap.get("dm", []))
@@ -249,9 +247,7 @@ class Memory:
         removed += self._page_checkpoints(lambda text: _without_sentences(text, hit) if hit(text) else text)
         removed += self._log_forget(conv, lambda row: not keep(row) and (cut(row["text"]) if cut else True))
         if removed:
-            dirty = getattr(self, "_recent_dirty", None)
-            if isinstance(dirty, set):
-                dirty.add(conv)
+            self._recent_dirty.add(conv)
         return removed
 
     def _mask_lines(self, conv: str, values: dict[str, str]) -> int:
@@ -260,7 +256,7 @@ class Memory:
         changed = self._purge_lines(conv, lambda text: secretwords.mask(text, values)[1],
                                     lambda text: secretwords.mask(text, values)[0])
         # A step of the reply (dm.py keeps its words with it) may carry the number too.
-        for row in getattr(self, "dm_history", {}).get(channels.dm_user(conv), []):
+        for row in self.dm_history.get(channels.dm_user(conv), []):
             if row.get("steps"):
                 row["steps"] = [secretwords.mask(step, values)[0] for step in row["steps"]]
         return changed
@@ -283,20 +279,15 @@ class Memory:
         self._save_memory_state()
         uid = channels.dm_user(conv)
         by_reader = {uid, conv} - {""} if uid else set()
-        for name, keys in (("window_seq", {conv}), ("dm_history", by_reader),
-                           ("_dm_unanswered", by_reader)):
-            held = getattr(self, name, None)
-            if isinstance(held, dict):
-                for key in keys:
-                    if key in held:
-                        held.pop(key)
-                        changed = True
-        recent = getattr(self, "_recent", None)
-        if recent is not None and recent.drop(conv):
+        for held, keys in ((self.window_seq, {conv}), (self.dm_history, by_reader),
+                           (self._dm_unanswered, by_reader)):
+            for key in keys:
+                if key in held:
+                    held.pop(key)
+                    changed = True
+        if self._recent.drop(conv):
             changed = True
-            dirty = getattr(self, "_recent_dirty", None)
-            if isinstance(dirty, set):
-                dirty.add(conv)
+            self._recent_dirty.add(conv)
         try:
             changed = self.chat_log.drop(conv) or changed
         except sqlite3.Error as e:
@@ -387,10 +378,8 @@ class Memory:
     def _page_convs(self) -> set[str]:
         """Every page chat the agent holds lines of: in the turns, the recent
         file or a log."""
-        keys = {channels.dm_routing_key(u) for u in getattr(self, "dm_history", {})}
-        recent = getattr(self, "_recent", None)
-        if recent is not None:
-            keys |= set(recent.convs)
+        keys = {channels.dm_routing_key(u) for u in self.dm_history}
+        keys |= set(self._recent.convs)
         keys |= self.chat_log.private_chats(PAGE_PLATFORM)
         return {k for k in keys if self._person_chat(k)}
 
@@ -509,7 +498,7 @@ class Memory:
         each chat's record with what its turns hold that the record does not have yet, and its checkpoint, held in
         its turns and in the page's summary row (dm.py), which `_purge_lines` cuts too."""
         said, chats = 0, 0
-        history, held = getattr(self, "dm_history", {}), set()
+        history, held = self.dm_history, set()
         for room in self._page_convs() | {conv}:
             rows = {r["seq"]: r for r in self.chat_log.read(room)}
             for row in self._log_rows(room):

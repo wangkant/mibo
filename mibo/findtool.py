@@ -144,7 +144,7 @@ def _list(agent, runtime, wish: str, avoid: list, kind: str, length: str) -> lis
     now = time.time()
     rows = recommend.matching(runtime, wish, avoid, kind, length, now)
     why = recommend.Why(runtime, feed.load_topics(runtime), feed.events(runtime), now,
-                        getattr(agent, "chat_lang", "") or i18n.lang())
+                        agent.chat_lang or i18n.lang())
     listed = []
     for shaped, item, words in rows:
         chip = why.of(shaped, item)["why"]["text"]

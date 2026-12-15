@@ -217,7 +217,7 @@ async def use(agent, args: dict, lookups) -> str:
         if len(left) == len(data["kept"]):
             return f"(no helper is kept by the name \"{name}\")"
         if _steered(lookups):
-            ask = getattr(agent, "ask_in_chat", None)
+            ask = agent.ask_in_chat
             if ask is None or await ask(lookups.conversation, _forget_card(name, lookups), "agent") is not True:
                 return "(not forgotten: they did not say yes)"
             data = load(runtime)
@@ -235,7 +235,7 @@ async def use(agent, args: dict, lookups) -> str:
         return "(not kept: this is a temporary chat, which keeps nothing; say so plainly)"
     if vars(lookups.parent or lookups).get(DECLINED) and older.declined():
         return "(not kept: they declined an agent in this turn; do not ask again)"
-    ask = getattr(agent, "ask_in_chat", None)
+    ask = agent.ask_in_chat
     if ask is None:
         return "(not kept: there is no chat to ask them in)"
     # Kept again under its name, it keeps its access: only the app's own page lets an agent do more. In the lean set
@@ -273,8 +273,8 @@ async def _launch(agent, args: dict, lookups, runtime: Path) -> str:
         return "Error: launch only from an ordinary chat before reading outside material."
     if vars(lookups.parent or lookups).get(DECLINED) and older.declined():
         return "Error: they declined an agent in this turn. Do not ask again."
-    launch = getattr(agent, "launch_agent", None)
-    ask = getattr(agent, "ask_in_chat", None)
+    launch = agent.launch_agent
+    ask = agent.ask_in_chat
     if not launch or not ask:
         return "Error: independent agents need the app and an approval in this chat."
     name = " ".join(str(args.get("name") or "").split())
@@ -283,7 +283,7 @@ async def _launch(agent, args: dict, lookups, runtime: Path) -> str:
     if not assignment or len(assignment) > TASK_MAX or len(name) > NAME_MAX:
         return "Error: give a short agent name and a concrete first assignment."
     existing = named(runtime, name)
-    pending = getattr(agent, "agent_pending", None)
+    pending = agent.agent_pending
     if existing and pending and pending(existing["id"]):
         return PENDING
     if existing and task and task != existing["task"]:

@@ -618,7 +618,7 @@ class Consolidation:
 
     def _fold_on(self) -> bool:
         """MEMORY_CALLS_PER_DAY above zero."""
-        return bool(getattr(self, "enabled", False)) and int(self.settings.memory_calls_per_day or 0) > 0
+        return bool(self.enabled) and int(self.settings.memory_calls_per_day or 0) > 0
 
     def _maybe_consolidate(self, conv: str, reason: str) -> str | None:
         """After a turn: the fold starts when due, and the memory loop looks
@@ -801,7 +801,7 @@ class Consolidation:
             fold.pop("untidy", None)
             fold["tidied"] = now
             self._save_person()
-            main = getattr(self, "main_conv", None)
+            main = self.main_conv
             if uid and main is not None:
                 self._tell_saved(uid, [main()] * len(changes))
             logger.info("[Agent] person tidy: %s", dict(Counter(c["op"] for c in changes)) or "nothing to do")

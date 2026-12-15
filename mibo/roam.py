@@ -166,7 +166,7 @@ class Roam:
             return web.NO_DRIVER
         if (self.executable or web.find_browser()) is None:
             return web.NO_BROWSER
-        if not getattr(self.agent, "enabled", False):
+        if not self.agent.enabled:
             return NO_MODEL
         return ""
 
@@ -430,7 +430,7 @@ class Roam:
         return found
 
     def _ui_lang(self) -> str:
-        return str(getattr(self.agent, "chat_lang", "") or getattr(self.agent, "agent_lang", "") or "en")
+        return str(self.agent.chat_lang or self.agent.agent_lang or "en")
 
     async def _search(self, words: str) -> list[Found]:
         """The web search's results for `words` as pages to read; the visitor's guards apply as each is read."""
@@ -594,9 +594,9 @@ class Roam:
 
     def _prompt(self, read: list[_Read]) -> tuple[str, str]:
         from .langs import NAMES
-        lang = str(getattr(self.agent, "chat_lang", "") or getattr(self.agent, "agent_lang", "en"))
-        name = str(getattr(self.agent, "persona_name", "") or "")
-        persona = str(getattr(self.agent, "persona", "") or "")[:1500]
+        lang = str(self.agent.chat_lang or self.agent.agent_lang)
+        name = str(self.agent.persona_name or "")
+        persona = str(self.agent.persona or "")[:1500]
         system = (
             f"You are {name or 'the character described below'}.\n{persona}\n\n"
             "You have just been out on the web as a visitor and read the pages listed below. Choose the 1 to "

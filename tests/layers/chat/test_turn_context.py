@@ -403,7 +403,7 @@ def test_the_day_block_takes_no_more_than_the_tokens_it_is_given_when_its_titles
         library.add(Item(url=f"https://lab.example/notes?a=1&b=2&n={n}", site="lab.example", kind="article",
                          title=f"R&D <b>&</b> Q&A & <notes> {n}", description="A & B <i>&</i> " * 20,
                          picture="cover.jpg", seen_at=int(now - 3600 - n)))
-    day = today.Day(SimpleNamespace(roam=SimpleNamespace(library=library), agent_lang="en",
+    day = today.Day(SimpleNamespace(roam=SimpleNamespace(library=library), agent_lang="en", dm_history={},
                                     vectors=SimpleNamespace(query=lambda text: None)), "R&D Q&A notes", now)
     assert day.found
     for budget in range(int(day.least) + 20, 3000, 37):

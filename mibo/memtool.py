@@ -323,7 +323,7 @@ async def _ask(agent, row: dict, words: str, conv: str, lookups) -> str:
     why = ("own" if person.own(row) else "outside" if crossing.steered(lookups.crossing.summary())
            else "rule" if words and not text else "kept" if text and not store.keeps(row.get("kind", ""))
            else "" if not asks
-           else "asked" if lookups.kept_asked else "nowhere" if getattr(agent, "ask_in_chat", None) is None else "")
+           else "asked" if lookups.kept_asked else "nowhere" if agent.ask_in_chat is None else "")
     if why:
         return f"(nothing changed: {REFUSED[why]})"
     if person._plain(text) == person._plain(row["text"]):
@@ -357,7 +357,7 @@ async def _forget(agent, words: str, lookups, chats: bool = False) -> str:
         return agent._forget_kept(conv, words)
     if lookups.kept_asked:
         return f"(nothing forgotten: {REFUSED['asked']})"
-    if getattr(agent, "ask_in_chat", None) is None:
+    if agent.ask_in_chat is None:
         return f"(nothing forgotten: {REFUSED['nowhere']})"
     lookups.kept_asked = True
     return await agent._forget_asked(conv, words, lookups.conversation)

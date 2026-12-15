@@ -182,8 +182,7 @@ async def plain(agent: Any, url: str, wide: bool = False) -> Fetched | None:
         url, timeout=FETCH_S, max_wire_bytes=FETCH_MAX, max_decoded_bytes=2 * FETCH_MAX,
         headers={**HEADERS, "User-Agent": f"{HEADERS['User-Agent']} {TOKEN}",
                  "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8"},
-        allowed_content_types=("text/html", "application/xhtml+xml"), require_content_type=True,
-        client_factory=agent.__dict__.get("_http"))
+        allowed_content_types=("text/html", "application/xhtml+xml"), require_content_type=True)
     if result is None:
         return None
     html, title, text = await asyncio.to_thread(
@@ -253,7 +252,7 @@ async def for_chat(agent: Any, url: str, wants_list: bool = False) -> tuple[str,
     """(title, readable text, final address, the addresses its links go to) of a public page, or None when it
     cannot or may not be read: the plain fetch, else, when that is thin and a visitor browser is there (started
     while the fetch runs), the rendered read, and the fetch's text when that read is not to be had."""
-    roam = getattr(agent, "roam", None)
+    roam = agent.roam
     usable = roam is not None and not roam.available()
     if usable and roam.visitor.context is None:
         agent._spawn(_warm(roam))

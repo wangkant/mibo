@@ -139,6 +139,6 @@ class MessageParsing:
 
     def _next_seq(self, conv: str) -> int:
         """The next line number of a chat; it outlives a restart (recent.json)."""
-        seqs = self.__dict__.setdefault("window_seq", {})
+        seqs = self.window_seq
         seqs[conv] = int(seqs.get(conv) or 0) + 1
         return seqs[conv]

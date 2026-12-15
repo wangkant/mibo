@@ -190,7 +190,8 @@ def mount(app, workspace, body) -> None:
     reports: set = set()
 
     def roam():
-        return getattr(workspace.character.agent, "roam", None)
+        agent = workspace.character.agent
+        return agent.roam if agent is not None else None
 
     async def tell(row: dict) -> None:
         """A lookup's walk is back: its line in the main chat, then what it brought as cards (no errands)."""

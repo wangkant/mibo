@@ -20,7 +20,8 @@ WALKS_MAX = 6
 
 def mount(app, workspace, body) -> None:
     def walker():
-        return getattr(workspace.character.agent, "roam", None)
+        agent = workspace.character.agent
+        return agent.roam if agent is not None else None
 
     def view() -> dict:
         values = workspace.config()
