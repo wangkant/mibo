@@ -60,7 +60,8 @@ def test_a_shortcut_found_by_its_path_is_judged_for_the_never_list_by_its_own_na
 def test_the_launcher_takes_the_shortcut_resolve_found_by_its_path(desktop, tmp_path, monkeypatch):
     if sys.platform != "win32":
         pytest.skip("the app starts other programs on Windows only")
-    from mibo.desk import names, win32
+    from mibo.desk import names
+    from mibo.system import win32
     monkeypatch.setattr(resolve, "profile_folders", lambda: {"desktop": str(desktop)})
     monkeypatch.setattr(win32, "link_reader", lambda: lambda path: r"C:\stand-in\wscript.exe")
     monkeypatch.setattr(names, "open_windows", list)

@@ -10,8 +10,9 @@ import sys
 
 import pytest
 
-from mibo import catalog, context, mcp_offer, paths
+from mibo import catalog, context, mcp_offer
 from mibo.skills import store
+from mibo.store import paths
 
 
 def _size(tools: list) -> float:

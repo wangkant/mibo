@@ -40,8 +40,8 @@ _clients: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 def _sdk() -> tuple[type, frozenset]:
     """(the client class, what create() takes by name), made at the first call: importing the SDK takes about a
     second, two fifths of the app's start, and nothing needs it before the first request to a model."""
-    import openai
-    from openai.resources.chat.completions import AsyncCompletions
+    import openai  # noqa: PLC0415 heavy
+    from openai.resources.chat.completions import AsyncCompletions  # noqa: PLC0415 heavy
 
     class AsyncOpenAI(openai.AsyncOpenAI):
         """The SDK's client under its own name (which its User-Agent carries), waiting three times its own backoff
@@ -79,7 +79,7 @@ async def _account(response: httpx2.Response) -> None:
 def client(url: str, key: str, retries: int = 0) -> openai.AsyncOpenAI:
     """The client for `url` (a chat-completions or embeddings URL, as endpoints gives them) with `key`. It lives
     as long as its event loop: every caller on the loop shares its connections, so none closes it."""
-    import openai
+    import openai  # noqa: PLC0415 heavy
 
     kept = _clients.setdefault(asyncio.get_running_loop(), {})
     slot = (url, key, retries)

@@ -42,10 +42,11 @@ sys.path.insert(0, str(HERE.parents[1]))
 from people import OFFERED, PEOPLE, Person, top  # noqa: E402
 from people2 import FRESH, Fresh  # noqa: E402
 
-from mibo import db, platforms, situation, subjects, taste  # noqa: E402
-from mibo.library import Item, Library  # noqa: E402
+from mibo import platforms, subjects, taste  # noqa: E402
 from mibo.panels import feed  # noqa: E402
 from mibo.sources import catalog, weights  # noqa: E402
+from mibo.store import db, situation  # noqa: E402
+from mibo.store.library import Item, Library  # noqa: E402
 
 NOW = 1_800_000_000.0
 EVERYONE = PEOPLE + FRESH

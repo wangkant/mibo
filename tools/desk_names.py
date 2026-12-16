@@ -147,7 +147,8 @@ def open_one(name: str, home: Path) -> int:
     """Through panel.Desk, as a chat task would: the card, the start from Start's entry, the grant, a look."""
     from types import SimpleNamespace
 
-    from mibo.desk import panel, win32
+    from mibo.desk import panel
+    from mibo.system import win32
     win32.dpi_aware()
     desk = panel.Desk(None, SimpleNamespace(home=home, config=lambda: {"PERSONA_NAME": "Mibo"}))
     cards = []

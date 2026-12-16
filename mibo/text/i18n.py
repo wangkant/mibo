@@ -13,8 +13,8 @@ import json
 import os
 import re
 
-from mibo.chatlangs import CODES
-from mibo.home import PACKAGE_DIR
+from mibo.home import PACKAGE_DIR, find_home
+from mibo.text.chatlangs import CODES
 
 LOCALES = PACKAGE_DIR / "locales"
 _SLOT = re.compile(r"\{(\w+)\}")
@@ -99,9 +99,8 @@ def words(ns: str, lang: str) -> dict:
 def lang(values: dict | None = None) -> str:
     """The interface's language: UI_LANG, else the character's (AGENT_LANG), else the system's. `values` are the
     home's settings; without them this process's environment over the home's settings, as a start reads them."""
-    from mibo import settingsfile
-    from mibo.home import find_home
-    from mibo.langs import detect, normalize
+    from mibo.store import settingsfile
+    from mibo.text.langs import detect, normalize
 
     if values is None:
         values = {**settingsfile.values(find_home(), keys=False), **os.environ}
@@ -111,5 +110,5 @@ def lang(values: dict | None = None) -> str:
 def step_lang(home) -> str:
     """The language of the app's own words for a step on the page (its waiting row, the line above the reply and its
     steps): the interface's, as /locale.js reads it. What the model reads of a step is English."""
-    from mibo import settingsfile
+    from mibo.store import settingsfile
     return lang({**os.environ, **settingsfile.values(home, keys=False)})

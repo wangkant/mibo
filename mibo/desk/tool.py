@@ -26,6 +26,7 @@ import threading
 import time
 
 from mibo.browsed import NO_ANSWER, SENT_NO_ANSWER
+from mibo.store.paths import runtime_of
 
 logger = logging.getLogger("mibo.desk")
 
@@ -99,7 +100,7 @@ def _eyes(agent, model: str) -> tuple[str, str]:
 
 def _said(status: str, ui: str) -> str:
     """How a task ended, for the model; a strip's button named by its label in `ui`."""
-    from mibo import i18n
+    from mibo.text import i18n
     said = _SAID.get(status, status)
     return said.format(**{key: i18n.t(f"desk.strip.{key}", ui) for key in ("go", "stop", "take")}) if (
         status in _STRIP) else said
@@ -113,21 +114,21 @@ def _names(program: str, also: tuple[str, ...]) -> list[str]:
 
 def _named(names: list[str], code: str) -> str:
     """The programs said in `code`, or the window in front where none is named."""
-    from mibo import i18n
+    from mibo.text import i18n
     return i18n.t("steps.listSep", code).join(names) or i18n.t("steplog.desk.front", code)
 
 
 def _step(names: list[str], task: str, code: str) -> str:
-    from mibo import i18n
+    from mibo.text import i18n
     return i18n.t("steplog.desk.inProgram", code, program=_named(names, code), task=task)
 
 
 async def use(agent, args: dict, lookups) -> str:
     """One task in a program, through the app's page; how it went, for the reply."""
-    from mibo import i18n, today
     from mibo.desk import operate
     from mibo.desk.names import SEVERAL
     from mibo.llm import home_only, purpose
+    from mibo.text import i18n
     # Its lines are kept: text to type may be several.
     task = "\n".join(" ".join(line.split()) for line in str(args.get("task") or "").strip().splitlines())
     program = " ".join(str(args.get("program") or "").split())[:80]
@@ -148,7 +149,7 @@ async def use(agent, args: dict, lookups) -> str:
     if step in lookups.__dict__.setdefault("desk_said_no", set()):
         return ("(not started: they already said no to this same task in this program this turn, so it was "
                 "not asked again. Do not ask for it again this turn; other parts of their request go on as usual.)")
-    home = today.runtime_of(agent).parent
+    home = runtime_of(agent).parent
     page = i18n.step_lang(home)
     # The app's questions and its strip are in the interface's language; what the model reads is English.
     remote = operate.Remote(home, lookups.conversation, page)

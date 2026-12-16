@@ -11,13 +11,14 @@ from types import SimpleNamespace
 import pytest
 from harness.model import call, say, text
 
-from mibo import i18n, settingsfile
 from mibo.shell import words
 from mibo.shell.acts import Act, Reading
 from mibo.shell.grants import Grants
 from mibo.shell.panel import Shell
 from mibo.shell.read import Verdict
 from mibo.skills import store
+from mibo.store import settingsfile
+from mibo.text import i18n
 
 SAID = words.each(lambda lang: "step")
 

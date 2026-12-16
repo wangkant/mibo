@@ -33,12 +33,13 @@ from datetime import datetime
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from mibo import acting, clock, crossing, guards, i18n, life, spend, usage
+from mibo import acting, crossing, guards, life, spend, usage
 from mibo import schedule as sd
 from mibo.cardwait import Card, doing
-from mibo.chatlangs import CODES
 from mibo.schedule_tool import AREAS, recent, scope_given, standing
-from mibo.textproc import one_line
+from mibo.text import clock, i18n
+from mibo.text.chatlangs import CODES
+from mibo.text.textproc import one_line
 
 ERRORS: frozenset[str] = frozenset({
     "schedule_invalid", "schedule_when_unclear", "schedule_past", "schedule_too_often", "schedule_no_time",

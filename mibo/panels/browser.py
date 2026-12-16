@@ -35,8 +35,8 @@ from urllib.parse import quote_plus, urlsplit
 
 from fastapi import Request
 
-from mibo import i18n
 from mibo.asked import amount_of
+from mibo.text import i18n
 
 ERRORS: frozenset[str] = frozenset({"invalid_links", "browse_invalid", "browse_window", "browse_none", "browse_busy"})
 CHOICES = ("app", "system")
@@ -104,7 +104,7 @@ def switch_feed(runtime, key: str, on: bool, home: str, chosen: bool = False) ->
     character, or with `chosen` turned on for a platform they chose (feed.read_chosen). Read at the address it has,
     else where the site's hint says its feed reads as a list, else `home`. The platform's row keeps whether its
     choice turned it on (feed_platforms.fed), so the person's own switch takes it over."""
-    from mibo import db
+    from mibo.store import db
     from mibo.web import signin, sites
 
     def switch(card: dict) -> None:
@@ -226,7 +226,8 @@ class Operating:
     async def place_act(self, tab: dict, steps: list, lang: str, what: str) -> dict:
         """One act call on tab `tab`: its steps (the act tool's verbs, operate.action_of) through the tab's Hands,
         every one through the gate; what Hands.steps gives."""
-        from mibo import acting, langs
+        from mibo import acting
+        from mibo.text import langs
         from mibo.web.operate import Hands, action_of, shut
         pane = self.window.pane
         if self.modes.mode() == "off":
@@ -403,7 +404,7 @@ def mount(app, workspace, body) -> None:
     from mibo import browsed
     from mibo.browser import ACTIONS
     from mibo.panels.runtime import WINDOW_HEADER
-    from mibo.welcome import app_settings, save_app_settings
+    from mibo.store.appfiles import app_settings, save_app_settings
 
     desktop = workspace.home / "runtime" / "desktop"
 
@@ -539,11 +540,11 @@ def mount(app, workspace, body) -> None:
         return app.state.operating
 
     def lang() -> str:
-        from mibo import langs
+        from mibo.text import langs
         return langs.normalize(workspace.config().get("AGENT_LANG")) or "en"
 
     def region() -> str:
-        from mibo import situation
+        from mibo.store import situation
         return situation.value(desktop.parent, "region")
 
     def typed(text) -> str:

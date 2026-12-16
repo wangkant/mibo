@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from mibo import situation
+from mibo.store import situation
 
 
 class Platform(NamedTuple):

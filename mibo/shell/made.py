@@ -1,4 +1,4 @@
-"""The files a turn gave the person (present_files, library.py), shown in the app before they go anywhere
+"""The files a turn gave the person (present_files, shell/library.py), shown in the app before they go anywhere
 (madefiles.js): a card under the reply for each, and a panel beside the chat that shows one and saves a copy, opens
 it, or puts it on the clipboard to be pasted into a mail or another chat.
 
@@ -15,10 +15,11 @@ import shutil
 import struct
 import sys
 
-from mibo import chatmedia, secretwords
 from mibo.shell import files, office
 from mibo.shell.grants import norm
 from mibo.shell.pstables import OPEN_RISKY
+from mibo.store import media
+from mibo.text import secretwords
 
 logger = logging.getLogger("agent")
 
@@ -113,8 +114,8 @@ def view(real: str, name: str, kept: bool = False) -> dict:
     with open(real, "rb") as f:
         head = f.read(16)
     # A picture by what its bytes are, never by its name.
-    if chatmedia.picture_kind(head):
-        return {**shown, "kind": "picture", **({"picture": True} if size <= chatmedia.MAX_PICTURE else {})}
+    if media.picture_kind(head):
+        return {**shown, "kind": "picture", **({"picture": True} if size <= media.MAX_PICTURE else {})}
     # A PDF or a document is read whole to find its words: past files.TEXT_MAX its kind is shown and nothing of it.
     if ext == ".pdf":
         lines = files.pdf_lines(real) if size <= files.TEXT_MAX else None
@@ -140,11 +141,11 @@ def view(real: str, name: str, kept: bool = False) -> dict:
 def picture(real: str) -> tuple[bytes, str] | None:
     """A picture's bytes and media type, told by its bytes; None for anything else or one past MAX_PICTURE."""
     with open(real, "rb") as f:
-        data = f.read(chatmedia.MAX_PICTURE + 1)
-    kind = chatmedia.picture_kind(data)
-    if not kind or len(data) > chatmedia.MAX_PICTURE:
+        data = f.read(media.MAX_PICTURE + 1)
+    kind = media.picture_kind(data)
+    if not kind or len(data) > media.MAX_PICTURE:
         return None
-    return data, chatmedia.PICTURE_TYPES[kind]
+    return data, media.PICTURE_TYPES[kind]
 
 
 def save_copy(real: str, target: str) -> None:
@@ -161,6 +162,6 @@ def file_drop(path: str) -> bytes:
 
 def to_clipboard(path: str) -> None:
     """The file on the clipboard, to be pasted as a file: into a mail, a chat or a folder, which copies it there."""
-    from mibo.desk import win32
+    from mibo.system import win32
     effect = win32.user32.RegisterClipboardFormatW("Preferred DropEffect")
     win32.clipboard_put([(CF_HDROP, file_drop(path)), (effect, struct.pack("<I", DROPEFFECT_COPY))])

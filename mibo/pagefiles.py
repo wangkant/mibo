@@ -9,9 +9,9 @@ import json
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 
-from mibo import i18n, langs
 from mibo import setup_wizard as sw
-from mibo.welcome import ASSETS, PET_FIGURES
+from mibo.store.appfiles import ASSETS, PET_FIGURES
+from mibo.text import i18n, langs
 from mibo.workspace import Workspace
 
 FIGURE_TYPES = {"svg": "image/svg+xml", "webp": "image/webp", "pet.webp": "image/webp", "pet.json": "application/json"}

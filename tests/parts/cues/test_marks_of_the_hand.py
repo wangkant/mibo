@@ -408,7 +408,7 @@ def test_a_point_that_finds_the_view_itself_is_on_the_page() -> None:
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the app operates other programs on Windows only")
 def test_marks_over_a_program_take_the_monitors_scale_not_the_programs(monkeypatch) -> None:
-    from mibo.desk import win32
+    from mibo.system import win32
 
     def monitor_at_150(monitor, kind, x, y) -> int:
         x._obj.value = y._obj.value = 144
@@ -421,8 +421,8 @@ def test_marks_over_a_program_take_the_monitors_scale_not_the_programs(monkeypat
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the app operates other programs on Windows only")
 def test_a_program_is_marked_from_the_last_looks_rectangles(monkeypatch) -> None:
-    from mibo.desk import win32
     from mibo.desk.view import View
+    from mibo.system import win32
     monkeypatch.setattr(win32, "rect", lambda hwnd: (0, 0, 1000, 800))
     view = View.__new__(View)
     view.cues, view.hwnd, view.grid = Marks(), 0, {"C4": (640, 480)}

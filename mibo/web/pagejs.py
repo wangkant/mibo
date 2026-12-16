@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from mibo.web.pagewords import SECRET_LABEL, SET_BY_VALUE
+from mibo.text.pagewords import SECRET_LABEL, SET_BY_VALUE
 
 # URL, title, document identity, a count of DOM changes and form input; same-origin frames count as the page.
 PROBE_JS = r"""() => {

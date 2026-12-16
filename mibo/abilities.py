@@ -45,7 +45,7 @@ from pathlib import Path
 from mibo import modelcatalog
 from mibo.answer import answer_text, written_reasoning
 from mibo.endpoints import chat_completions_url
-from mibo.storage import FileLock, atomic_write_text
+from mibo.store.storage import FileLock, atomic_write_text
 
 logger = logging.getLogger("agent")
 
@@ -333,7 +333,7 @@ def _answer(body: dict) -> str:
 
 async def _post(caller, url: str, key: str, payload: dict) -> dict | None:
     """One call through the app's path; the body of a 200, else None."""
-    import openai
+    import openai  # noqa: PLC0415 heavy
     try:
         body = await caller.post(url, key, payload, timeout=45)
     except openai.APIStatusError as e:
@@ -363,7 +363,7 @@ _CONTEXT_FIELDS = ("context_length", "max_model_len", "context_window", "max_con
 
 async def _context(url: str, key: str, model: str) -> int:
     """The model's context window in tokens as the host's own model list states it; 0 when it does not."""
-    import openai
+    import openai  # noqa: PLC0415 heavy
 
     from mibo import transport
     try:

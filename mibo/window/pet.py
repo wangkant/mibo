@@ -11,7 +11,8 @@ import time
 from collections.abc import Callable
 from urllib.parse import urlsplit, urlunsplit
 
-from mibo import petchat, petoff, petshot, quiet
+from mibo import petchat, petoff, petshot
+from mibo.system import quiet
 from mibo.window import native, petmenu, winforms
 from mibo.window.native import (
     GWL_EXSTYLE,
@@ -182,7 +183,7 @@ class PetWindow:
         self._watch = None
         # Which side of the figure a card is open on: "left", "right", or "" for none.
         self._card = ""
-        # Out of sight while a game or something full screen is in front (quiet.py).
+        # Out of sight while a game or something full screen is in front (system/quiet.py).
         # The tray brings it back, and then it stays until quiet starts again.
         self._hushed = False
         self._by_hand = False
@@ -258,7 +259,7 @@ class PetWindow:
         # Hidden behind the pet from the start, the app window's page rests once it came up.
         self._away(True)
         self._pet.events.shown.wait(within)
-        from mibo.desk import win32
+        from mibo.system import win32
         self._user32 = win32.user32
         self._place_pet()
         self._on_ui(self._watch_window)
@@ -577,7 +578,7 @@ class PetWindow:
     # Out of sight while quiet.
 
     def _quiet_changed(self, state: dict) -> None:
-        """quiet.py, on its own loop: a game or something full screen came to the front, or went."""
+        """system/quiet.py, on its own loop: a game or something full screen came to the front, or went."""
         if state["quiet"]:
             self._by_hand = False
         threading.Thread(target=self._hush_pet if state["quiet"] else self._wake_pet,
@@ -643,7 +644,7 @@ class PetWindow:
         import ctypes
         from ctypes import byref, wintypes
 
-        from mibo.desk import win32
+        from mibo.system import win32
 
         user32, kernel32 = self._user32, ctypes.windll.kernel32
         kernel32.GetTickCount.restype = wintypes.DWORD

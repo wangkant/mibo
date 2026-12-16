@@ -12,11 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from mibo import dm, memory, memtool, paths, person, profile
+from mibo import dm, memory, memtool, person, profile
 from mibo.agent import Agent
-from mibo.clock import env_tz
 from mibo.loop import ChatLookups
 from mibo.settings import AgentSettings
+from mibo.store import paths
+from mibo.text.clock import env_tz
 
 CONV = dm.chat_key("c1")[1]
 DAY = 86400

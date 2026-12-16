@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from mibo import subjects
-from mibo.library import Library
+from mibo.store.library import Library
 from tools.cardcheck.another import App, ask, react
 
 

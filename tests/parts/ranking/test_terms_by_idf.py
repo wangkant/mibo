@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 
-from mibo import ranking, recommend
-from mibo.textproc import focus_tokens
+from mibo import recommend
+from mibo.text import ranking
+from mibo.text.textproc import focus_tokens
 
 FIELDS = (1.0,)
 

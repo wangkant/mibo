@@ -17,7 +17,7 @@ from harness.model import hang, say
 from harness.page import measured
 from playwright.sync_api import Error
 
-from mibo import secretwords
+from mibo.text import secretwords
 
 pytestmark = pytest.mark.browser
 

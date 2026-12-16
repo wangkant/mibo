@@ -2,7 +2,7 @@
 what they do with it.
 
 Every reaction from the pet's card, the chat or the first run is kept as an event in
-the runtime database's `feed_events` table (db.py). Taste is read back from those events: the sites and
+the runtime database's `feed_events` table (store/db.py). Taste is read back from those events: the sites and
 kinds of the things the person opened and liked count for a thing, the ones
 they skipped count against it. The topics the person named on the first run
 are kept beside them (`feed_topics`) and count before there is any behaviour to go on, and so do the platforms
@@ -29,11 +29,12 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
-from mibo import browsed, db, life, platforms, profile, situation, subjects
+from mibo import browsed, life, platforms, profile, subjects
 from mibo import taste as model
-from mibo.library import DISMISSED, KEPT, Item, Library
 from mibo.sources import weights
-from mibo.storage import atomic_write_text
+from mibo.store import db, situation
+from mibo.store.library import DISMISSED, KEPT, Item, Library
+from mibo.store.storage import atomic_write_text
 from mibo.web import signin, sites
 
 # "hide_source" is "less like this source": the thing is skipped and its source read and ranked far less.

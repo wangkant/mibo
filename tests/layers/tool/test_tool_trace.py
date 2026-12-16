@@ -12,11 +12,12 @@ from types import SimpleNamespace
 import pytest
 from harness.model import call, say, think
 
-from mibo import db, tooltrace
+from mibo import tooltrace
 from mibo.loop import ChatLookups
 from mibo.pagechat import PageChat
 from mibo.panels import desk
 from mibo.shell.grants import Grants
+from mibo.store import db
 
 TOOL = Path(__file__).resolve().parents[3] / "tools" / "tool_trace.py"
 PASSWORD = "Qx7mibo2291"

@@ -19,7 +19,7 @@ import stat
 from pathlib import Path
 
 from mibo.shell.grants import norm, under
-from mibo.storage import atomic_write_text
+from mibo.store.storage import atomic_write_text
 
 # The bit of a reparse tag that marks it as another name for a file or folder (winnt.h IsReparseTagNameSurrogate).
 NAME_SURROGATE = 0x20000000

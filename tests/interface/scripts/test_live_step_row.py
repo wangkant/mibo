@@ -12,7 +12,7 @@ import pytest
 from harness.model import call, hang, say
 from harness.page import measured
 
-from mibo import i18n
+from mibo.text import i18n
 
 pytestmark = pytest.mark.browser
 

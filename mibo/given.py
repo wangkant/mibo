@@ -56,7 +56,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from mibo.pagefacts import host_of
+from mibo.store.situation import host_of
 
 FILE = "given.json"
 MOST, MOST_CHATS = 2000, 32
@@ -119,7 +119,7 @@ def found(text: str) -> list[str]:
         rest += [text[at:a], " "]
         at = b
     rest = "".join(rest) + text[at:]
-    from mibo.situation import _suffixes
+    from mibo.store.situation import _suffixes
     rules = _suffixes()[0]
     out += [rest[a:b].rstrip(_CLOSING) for a, b in _spans(BARE, rest)
             if BARE.match(rest, a).group(1).rsplit(".", 1)[-1].lower() in rules]
@@ -281,12 +281,12 @@ class Given:
         self.private: dict = {}
 
     def _row(self, conversation: str) -> dict:
-        from mibo.channels import private_chat
+        from mibo.text.channels import private_chat
         rows = self.private if private_chat(conversation) else self.chats
         return rows.setdefault(conversation, {"at": time.time(), "outside": False, "given": []})
 
     def _save(self) -> None:
-        from mibo.storage import atomic_write_text
+        from mibo.store.storage import atomic_write_text
         for gone in sorted(self.chats, key=lambda c: self.chats[c]["at"])[:max(0, len(self.chats) - MOST_CHATS)]:
             del self.chats[gone]
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -377,9 +377,10 @@ async def composed(workspace, url: str, run: bool) -> dict:
     """An address the model composed, not given, after the turn read outside material (design 3.3 #2): in the full set
     not opened ({}); in the lean set the reviewer's to read, told it was composed and what the turn read, as an act in
     the browser ("leave"): {"passed": true} on its pass, else {"passed": false, "line": what the model is told}."""
-    from mibo import acting, guards, i18n, review, standing
+    from mibo import acting, guards, review, standing
     from mibo.cardwait import turn_of
     from mibo.crossing import turn_read
+    from mibo.text import i18n
     from mibo.web.opcarry import leaving
     action = {"kind": "leave", "where": urlsplit(url).hostname or "", **leaving(url)}
     if guards.settle(guards.Finding("web.composed"), action) is not None:
@@ -413,7 +414,7 @@ async def opens(agent, url: str, lookups) -> str:
     from mibo.browsed import _ask
     from mibo.crossing import steered
     from mibo.schedule_tool import run_of
-    from mibo.textproc import strip_web_desc
+    from mibo.text.textproc import strip_web_desc
     from mibo.turns import current_turn
     store = lookups.given
     if store is None or urlsplit(url).scheme not in ("http", "https") or not form(url):

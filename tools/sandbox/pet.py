@@ -475,7 +475,7 @@ def main() -> int:
 
         Window(suite, home).run(alone)
         return suite.finish()
-    from mibo.welcome import save_app_settings
+    from mibo.store.appfiles import save_app_settings
 
     # The first run walked already: the app window the dial opens shows the app, not the first run.
     desktop = home / "runtime" / "desktop"

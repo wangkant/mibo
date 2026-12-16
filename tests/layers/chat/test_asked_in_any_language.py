@@ -6,8 +6,9 @@ from __future__ import annotations
 
 import pytest
 
-from mibo import asked, i18n
-from mibo.chatlangs import CODES
+from mibo import asked
+from mibo.text import i18n
+from mibo.text.chatlangs import CODES
 
 TEN = {"type": "command", "command": "Set-Content a.txt hi", "cwd": "D:\\work",
        "where": {code: f"work ({code})" for code in CODES},

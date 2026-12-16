@@ -224,7 +224,8 @@ def tiny_server(home: Path, places: Path) -> None:
 def _seed_chat(home: Path) -> None:
     """A page chat of seven days ago in which the person names a film they want to see, in the home's database
     (as recall_chats.py seeds)."""
-    from mibo import chatlog, db, pagechat
+    from mibo import chatlog, pagechat
+    from mibo.store import db
     runtime = home / "runtime"
     conversation, ident = "c00000000000000000000e23", "e23e23e23e23e23e"
     talk = [("p", "今天好累，下班就想窝着"), ("m", "辛苦啦，早点休息。"),  # copy: voice
@@ -830,7 +831,7 @@ def headless(home: Path, steps, out: Path) -> None:
 
     from playwright.sync_api import sync_playwright
 
-    from mibo import settingsfile
+    from mibo.store import settingsfile
     os.environ["AGENT_HOME"] = str(home)
     driver = Headless(out)
     webbrowser.open = lambda url, *a, **k: driver.links.append(str(url)) or True
@@ -977,7 +978,7 @@ class Bench:
 
     @staticmethod
     def _exe_of(pid: int) -> str:
-        from mibo.desk import win32
+        from mibo.system import win32
         return (win32.exe_of(pid) or "").lower()
 
     # -- cards and turns
@@ -1228,8 +1229,9 @@ LAUNCH = re.compile(r"(?<![\w-])(?:start-process|saps|start|invoke-item|ii|explo
 def no_windows() -> None:
     """For a run with no window: nothing the app does opens a window, starts a program or reaches another
     program's window; each try is refused, and the model is told so."""
-    from mibo.desk import names, tool, win32
+    from mibo.desk import names, tool
     from mibo.shell import run as running
+    from mibo.system import win32
     names.apps = lambda fresh=False: []
     names.open_windows = list
     win32.open_app = win32.open_file = lambda target: False
@@ -1287,7 +1289,8 @@ def stand_ins(places: Path, bench_box: dict, windows: bool = True) -> None:
         no_windows()
         return
     from mibo import browser
-    from mibo.desk import names, win32
+    from mibo.desk import names
+    from mibo.system import win32
     downloading = browser.Pane._download
 
     def to_stand_in(self, sender, args):

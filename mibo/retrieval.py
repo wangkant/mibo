@@ -4,9 +4,10 @@ from __future__ import annotations
 import time
 from datetime import tzinfo
 
-from mibo import channels, embeddings, ranking
-from mibo.clock import env_tz
-from mibo.textproc import focus_tokens
+from mibo import embeddings
+from mibo.text import channels, ranking
+from mibo.text.clock import env_tz
+from mibo.text.textproc import focus_tokens
 
 #: Lines of their past chats a message brings, for a model that does not search them itself ([own choice]).
 _LOG_LINES = 3
@@ -52,7 +53,7 @@ class Retrieval:
         block (today.py), and the kept facts, for the person's block."""
         wanted: dict[str, str] = {}
         from mibo import today
-        from mibo.library import Library
+        from mibo.store.library import Library
         for item in today._items(Library(today.runtime_of(self))):
             text = today.vector_text(item)
             wanted[embeddings.text_key(text)] = text

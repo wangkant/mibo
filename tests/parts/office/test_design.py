@@ -284,7 +284,7 @@ def test_the_regions_paper_is_windows_locale_setting_lc_paper_or_the_regions_by_
     import subprocess
     import sys
 
-    from mibo import situation
+    from mibo.store import situation
 
     real = _REGIONAL_PAPER
     if sys.platform == "win32":

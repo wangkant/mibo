@@ -13,8 +13,8 @@ import pytest
 
 from mibo import crossing, platforms, players, signedread
 from mibo import installed_browser as web
-from mibo.library import Library
 from mibo.pagefacts import facts_from
+from mibo.store.library import Library
 from mibo.web import gate, operate, pagejudge, signin, sites
 from mibo.web import read as reading
 from mibo.web.pageops import Page

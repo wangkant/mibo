@@ -8,9 +8,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from mibo.cardwait import Card, asking
-from mibo.chatmedia import ATTACH_ROOM, PICTURE_TYPES
+from mibo.chatmedia import ATTACH_ROOM
 from mibo.memstore import MemoryFileDamaged
 from mibo.pagechat import MAIN_CHAT
+from mibo.store.media import PICTURE_TYPES
 from mibo.welcome import MAX_BODY
 from mibo.workspace import Workspace, chat_failure
 

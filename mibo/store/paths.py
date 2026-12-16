@@ -77,7 +77,16 @@ def use_home(home: Path) -> None:
     import, from AGENT_HOME or the checkout; the app names its home when it
     builds its character (character.py)."""
     global ROOT
-    # agent.py binds its own ROOT, which locates the persona text and card.
-    from mibo import agent as agent_module
+    ROOT = Path(home)
 
-    ROOT = agent_module.ROOT = Path(home)
+
+def runtime_of(agent) -> Path:
+    """The runtime folder the agent's walks keep their library in."""
+    roam = getattr(agent, "roam", None)
+    return roam.library.root.parent if roam is not None else runtime_dir()
+
+
+def spill_folder(home) -> Path:
+    """Where a tool result too long for the model's window is kept whole (spill.py)."""
+    return Path(home) / "runtime" / "spill"
+

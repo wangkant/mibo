@@ -7,9 +7,12 @@ import asyncio
 
 from fastapi import Request
 
-from mibo import activity, foryou, langs, life, profile, situation
+from mibo import foryou, life, profile
 from mibo import taste as model
 from mibo.panels import feed
+from mibo.store import situation
+from mibo.system import activity
+from mibo.text import langs
 
 ERRORS: frozenset[str] = frozenset({"feed_action", "feed_topics", "feed_platforms", "feed_no_source",
                                     "situation_invalid", "feed_format"})
@@ -239,7 +242,7 @@ def mount(app, workspace, body) -> None:
 
     @app.post("/api/foryou")
     async def foryou_choose(request: Request):
-        from mibo.welcome import save_app_settings
+        from mibo.store.appfiles import save_app_settings
         on = (await body(request)).get("on")
         if not isinstance(on, bool):
             raise ValueError("feed_format")

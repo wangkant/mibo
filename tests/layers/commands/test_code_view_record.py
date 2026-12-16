@@ -13,10 +13,11 @@ import time
 import pytest
 from harness.model import call, hang, say
 
-from mibo import secretwords, workspace
+from mibo import workspace
 from mibo.shell import panel, tool, words
 from mibo.shell import run as running
 from mibo.shell.grants import Grants
+from mibo.text import secretwords
 
 SECRET = "password: hunter2-Zq9x"
 

@@ -11,10 +11,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from mibo import i18n, mcp_offer
-from mibo.chatlangs import CODES
+from mibo import mcp_offer
 from mibo.connectors import mcp_hub
 from mibo.panels import tools
+from mibo.text import i18n
+from mibo.text.chatlangs import CODES
 
 
 def _hub(tmp: Path, lang: str) -> mcp_hub.Hub:

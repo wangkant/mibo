@@ -107,10 +107,11 @@ SEARCH = ("web_search", "read_page")
 def seed(home: Path) -> None:
     """The library, the page read in a chat, and the two finds the main chat showed, through the app's own
     functions."""
-    from mibo import db, life, pagechat
-    from mibo.library import CHAT, Item, Library
+    from mibo import life, pagechat
     from mibo.panels import feed
     from mibo.players import player_for
+    from mibo.store import db
+    from mibo.store.library import CHAT, Item, Library
     runtime = home / "runtime"
     library = Library(runtime)
     now = time.time()
@@ -148,8 +149,8 @@ def events(home: Path) -> list:
 def reasons(home: Path, lang: str) -> dict[str, str]:
     """Why each find shown was shown, by id, as its showing kept it and the reply model is told it."""
     from mibo import recommend
-    from mibo.library import Library
     from mibo.panels import feed
+    from mibo.store.library import Library
     runtime = home / "runtime"
     kept, library = feed.events(runtime), Library(runtime)
     why = recommend.Why(runtime, feed.load_topics(runtime), kept, time.time(), lang)
@@ -271,7 +272,7 @@ def _named(title: str, reply: str) -> bool:
 
 def table(rows: list, out: Path, spent: float) -> None:
     cards = [r for r in rows if r["card"]]
-    from mibo.library import item_id
+    from mibo.store.library import item_id
     titles = {item_id(row[0]): row[3] for row in FINDS + SHOWN}
     stated, false = 0, []
     for r in rows:

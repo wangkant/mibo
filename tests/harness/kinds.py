@@ -36,7 +36,7 @@ class Reader:
 def programs(folder: Path, monkeypatch, *descriptions: str) -> dict[str, str]:
     """A program file under `folder` for each description, {description: its path}; Windows' version resource of
     each reads as that description."""
-    from mibo.desk import win32
+    from mibo.system import win32
     made = {}
     for n, description in enumerate(descriptions):
         path = folder / f"app{n}" / f"app{n}.exe"

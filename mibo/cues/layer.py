@@ -236,7 +236,7 @@ class Layer:
             logger.debug("the marks could not be drawn", exc_info=True)
 
     def _loop(self) -> None:
-        from mibo.desk import win32
+        from mibo.system import win32
         win32.dpi_aware()
         screen = Screen()
         user32 = screen.user32

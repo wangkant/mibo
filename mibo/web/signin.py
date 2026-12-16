@@ -47,9 +47,9 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from mibo import situation
-from mibo.langs import content
-from mibo.storage import atomic_write_text
+from mibo.store import situation
+from mibo.store.storage import atomic_write_text
+from mibo.text.langs import content
 
 FILE = "signins.json"
 # Walls the character waits behind for the person; the rest end a run as before.

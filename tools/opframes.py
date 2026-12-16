@@ -202,8 +202,8 @@ def window(args, checks: dict, out: Path, site: str, frames: str) -> list:
     import window_driver
 
     from mibo import window as appwindow
+    from mibo.store.appfiles import save_app_settings
     from mibo.web.tabs import PaneTab
-    from mibo.welcome import save_app_settings
     home = Path(args.window).resolve()
     desktop = home / "runtime" / "desktop"
     desktop.mkdir(parents=True, exist_ok=True)

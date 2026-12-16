@@ -18,7 +18,7 @@ from fastapi import HTTPException
 from fastapi.responses import FileResponse
 
 from mibo import given
-from mibo.storage import atomic_write_text
+from mibo.store.storage import atomic_write_text
 
 ERRORS: frozenset[str] = frozenset()
 PAGE_BYTES = 1_500_000

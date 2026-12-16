@@ -10,12 +10,13 @@ import httpx
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from mibo import crossing, guards, i18n
+from mibo import crossing, guards
 from mibo.appmap import BY_ID, ITEMS, OWN, UNREAD, Here, Item, page_of, selected, shown, value_words, where
 from mibo.cardwait import Card
-from mibo.chatlangs import CODES
 from mibo.ownpage import WINDOW_HEADER
-from mibo.welcome import TOKEN_HEADER
+from mibo.store.appfiles import TOKEN_HEADER
+from mibo.text import i18n
+from mibo.text.chatlangs import CODES
 
 logger = logging.getLogger("agent.tools")
 

@@ -56,10 +56,10 @@ def draws(snaps: list[tuple[dict, dict]], rounds: int) -> None:
     import time
     from dataclasses import fields
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from mibo import situation
-    from mibo.library import Item, Library
     from mibo.panels import feed
     from mibo.sources import base, catalog, weights
+    from mibo.store import situation
+    from mibo.store.library import Item, Library
     items, labels = {}, {}
     for got, said in snaps:
         items.update(got)

@@ -39,8 +39,9 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from mibo import db
 from mibo.home import PACKAGE_DIR
+from mibo.store import db
+from mibo.store.library import Library
 
 ORIGINS = ("default", "os", "observed", "user")
 # feed_model is the person's switch for the taste model (off: the feed's old point sum ranks).
@@ -75,6 +76,7 @@ _SAME = {"youtube-nocookie.com": "youtube.com", "youtu.be": "youtube.com", "b23.
 # The Public Suffix List (publicsuffix.org, MPL 2.0: NOTICE), its private section too: a host under a shared
 # domain (alice.github.io, a vercel.app or pages.dev deployment) is a site of its own.
 SUFFIXES = PACKAGE_DIR / "web" / "public_suffix_list.dat"
+_SCHEMED = re.compile(r"[a-z][a-z0-9+.-]*://", re.I)
 # The person's accounts that say which catalogue sources and walk sites are theirs.
 PLATFORMS = {"youtube": (("youtube-",), "YouTube"), "bilibili": (("bili-", "bilibili-"), "Bilibili"),
              "zhihu": (("zhihu-",), ""), "weibo": (("weibo-",), ""), "github": (("gh-", "github-"), "")}
@@ -238,6 +240,14 @@ def _observe(state: dict, name: str, origin: str, found, now: float) -> None:
 
 
 # ---------------------------------------------------------------- hosts and gates --
+
+def host_of(address: str) -> str:
+    """The lower-cased host of an address, with or without its scheme; "" for none."""
+    try:
+        return (urlsplit(address if _SCHEMED.match(address) else "//" + address).hostname or "").lower()
+    except ValueError:
+        return ""
+
 
 def site_of(address: str) -> str:
     """The platform a host or address belongs to: "www.youtube.com" and "youtu.be" are both "youtube.com". An IPv6
@@ -542,7 +552,6 @@ def script_lang(text: str) -> str:
 
 def _opened_languages(runtime: Path) -> set[str]:
     """Languages of at least OPENS_FOR_LANG things the person opened or liked."""
-    from mibo.library import Library
     from mibo.panels import feed
     from mibo.sources import catalog
     wanted = {e[1] for e in feed.events(runtime) if e[2] in ("open", "like", "play")}

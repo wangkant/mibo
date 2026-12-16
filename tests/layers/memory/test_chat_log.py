@@ -10,7 +10,8 @@ from pathlib import Path
 from harness.model import say
 from harness.turn import run_turn
 
-from mibo import chatlog, db, pagechat, pastchats, workspace
+from mibo import chatlog, pagechat, pastchats, workspace
+from mibo.store import db
 
 CHAT = "private:page:c1"
 OTHER = "private:page:c2"

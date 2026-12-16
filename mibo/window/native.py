@@ -58,7 +58,7 @@ def own_process() -> None:
 
 
 def _frame_height(hwnd) -> int:
-    from mibo.desk import win32
+    from mibo.system import win32
     dpi = win32.user32.GetDpiForWindow(hwnd) or 96
     return (win32.user32.GetSystemMetricsForDpi(_SM_CYSIZEFRAME, dpi)
             + win32.user32.GetSystemMetricsForDpi(_SM_CXPADDEDBORDER, dpi))
@@ -69,7 +69,7 @@ def _leave_hidden_taskbar(hwnd, rect) -> None:
     taskbar set to hide itself would never come back: stop short of its edge."""
     import ctypes
 
-    from mibo.desk import win32
+    from mibo.system import win32
     info = win32.MONITORINFO(cbSize=ctypes.sizeof(win32.MONITORINFO))
     if not win32.user32.GetMonitorInfoW(win32.user32.MonitorFromWindow(hwnd, 2), ctypes.byref(info)):
         return
@@ -108,7 +108,7 @@ def strip_title_bar(window):
     import ctypes
     from ctypes import wintypes
 
-    from mibo.desk import win32
+    from mibo.system import win32
     form = window.native
     user32, comctl32 = win32.user32, win32.comctl32()
     # Back from the taskbar or from maximized, WinForms sizes the window once
@@ -171,7 +171,7 @@ def strip_title_bar(window):
 def _subclass(hwnd: int, ident: int, heard: Callable[[int, int, int], None]):
     """Hand `heard(message, wparam, lparam)` each message the window gets, once the window has handled it.
     Called on the window's own thread; returns what must stay referenced while the window lives."""
-    from mibo.desk import win32
+    from mibo.system import win32
     comctl32 = win32.comctl32()
 
     def proc(hwnd, message, wparam, lparam, _subclass, _data):
@@ -228,7 +228,7 @@ def monitor(user32, box: tuple[int, int, int, int] | int) -> tuple[tuple[int, in
     import ctypes
     from ctypes import wintypes
 
-    from mibo.desk import win32
+    from mibo.system import win32
 
     # MONITOR_DEFAULTTONEAREST.
     handle = (user32.MonitorFromWindow(box, 2) if isinstance(box, int)

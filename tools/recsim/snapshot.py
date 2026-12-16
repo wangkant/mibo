@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from llm import Model  # noqa: E402
 from people import SUBJECTS  # noqa: E402
 
-from mibo.library import Library  # noqa: E402
+from mibo.store.library import Library  # noqa: E402
 
 BATCH = 25
 
@@ -117,9 +117,9 @@ async def census(runtime: Path) -> None:
     (catalog._fetch, then kept as _keep keeps them), whatever the weights would draw: what the catalogue
     can bring at all.
     No model is called. One line per source: how many it brought, or its error."""
-    from mibo import situation
-    from mibo.library import Library, item_id
     from mibo.sources import base, catalog
+    from mibo.store import situation
+    from mibo.store.library import Library, item_id
     sources = [s for s in catalog.all_sources([]).values() if s.group != "own"]
     library = Library(runtime)
     known = {it.id for it in library.items()}

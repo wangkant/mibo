@@ -26,8 +26,9 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from mibo import secretstore
-from mibo.storage import FileLock, atomic_write_text
+from mibo.store import secretstore
+from mibo.store.homeperms import secure_home
+from mibo.store.storage import FileLock, atomic_write_text
 
 logger = logging.getLogger("agent")
 
@@ -169,7 +170,6 @@ def write(home, changes: dict) -> None:
     home = Path(home)
     if not path(home).exists():
         # The first settings make the folder a home: it is narrowed to its user then.
-        from mibo.setup_wizard import secure_home
         secure_home(home)
     with _lock(home):
         move_in(home)
@@ -240,8 +240,8 @@ def move_in(home: Path) -> None:
 
 def _read_old(old: Path) -> tuple[dict, list[str]]:
     """(the settings a .env holds, as the app read them, ${VAR} expanded; the lines it could not read)."""
-    from dotenv import dotenv_values
-    from dotenv.parser import parse_stream
+    from dotenv import dotenv_values  # noqa: PLC0415 start
+    from dotenv.parser import parse_stream  # noqa: PLC0415 start
 
     text = old.read_text(encoding="utf-8-sig")
     unplaced = [binding.original.string for binding in parse_stream(io.StringIO(text)) if binding.error]

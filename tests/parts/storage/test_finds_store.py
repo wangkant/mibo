@@ -1,4 +1,4 @@
-"""The finds in the runtime database (db.py): the library, the feed's reactions and topics, the showings, the pages
+"""The finds in the runtime database (store/db.py): the library, the feed's reactions and topics, the showings, the pages
 read in the app's browser, the sources' state and the situation. A home that kept them in files moves in once,
 the page's threads react at once without losing a reaction, and a backup carries every one of them."""
 from __future__ import annotations
@@ -11,10 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from mibo import browsed, db, situation, taste
-from mibo.library import KEPT, Item, Library, item_id
+from mibo import browsed, taste
 from mibo.panels import feed
 from mibo.sources import catalog, weights
+from mibo.store import db, situation
+from mibo.store.library import KEPT, Item, Library, item_id
 
 NOW = 1_800_000_000.0
 

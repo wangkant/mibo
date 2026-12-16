@@ -10,12 +10,14 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from mibo import i18n, loop, paths, settingsfile
+from mibo import loop
 from mibo.shell import grants, words
 from mibo.shell import tool as shell_tool
 from mibo.shell.acts import Act, Reading
 from mibo.shell.grants import norm
 from mibo.shell.read import Verdict
+from mibo.store import paths, settingsfile
+from mibo.text import i18n
 
 SOURCES = ("words.py", "panel.py", "filejob.py", "grants.py", "tool.py")
 CJK = re.compile("[\u3000-\u9fff\uff00-\uffef]")

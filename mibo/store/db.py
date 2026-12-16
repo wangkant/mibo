@@ -1,6 +1,6 @@
 """The runtime database (runtime/mibo.db): one SQLite file, through Python's own sqlite3, for each chat's record
 (chatlog.py), the page's copy of each chat (pagechat.PageChat), the embedding cache (embeddings.py), the finds
-(library.py), the feed's events, topics and showings (panels/feed.py, taste.py), the pages read in the app's browser
+(store/library.py), the feed's events, topics and showings (panels/feed.py, taste.py), the pages read in the app's browser
 (browsed.py), the sources' state (sources/weights.py, sources/catalog.py) and the situation (situation.py).
 
 One connection per file in this process, shared by the page's threads under one lock; WAL, so a write never
@@ -217,7 +217,7 @@ def take_back(runtime: Path, archived: Path | None) -> None:
 # ---- the one-time move of a home's files from before the database ----------------------------------------
 
 def _log_rows(path: Path) -> list[dict]:
-    from mibo.chatlog import clean_row
+    from mibo.chatlog import clean_row  # noqa: PLC0415 up
 
     by_seq = {row["seq"]: row for row in map(clean_row, _lines(path)) if row is not None}
     return [by_seq[s] for s in sorted(by_seq)]
@@ -234,7 +234,7 @@ def _read_old(runtime: Path, moving: dict[Path, Path]) -> tuple[tuple[dict, list
     that could not be placed (a chat file that does not parse, a record of no known chat): those are kept."""
     import hashlib
 
-    from mibo.embeddings import blob_of
+    from mibo.embeddings import blob_of  # noqa: PLC0415 up
 
     records, chats, stored, unplaced = {}, [], {}, set()
     for path, now in moving.items():
@@ -309,7 +309,7 @@ def _move(db: Db, key: str, old: list[Path], read: Callable, write: Callable) ->
 
 
 def _write_chats(conn: sqlite3.Connection, held: tuple) -> None:
-    from mibo.chatlog import row_args
+    from mibo.chatlog import row_args  # noqa: PLC0415 up
 
     records, chats, stored = held
     for conv, rows in records.items():
@@ -359,8 +359,8 @@ def _read_finds(runtime: Path, moving: dict[Path, Path]) -> tuple[dict[str, list
     not read as one."""
     from dataclasses import fields
 
-    from mibo import library
-    from mibo.sources import weights
+    from mibo.sources import weights  # noqa: PLC0415 up
+    from mibo.store import library  # noqa: PLC0415 cycle
 
     rows: dict[str, list[tuple]] = {}
     unplaced = set()
@@ -426,7 +426,7 @@ def _sources_rows(saved: dict) -> dict[str, list[tuple]]:
 
 
 def _situation_rows(saved: dict) -> dict[str, list[tuple]]:
-    from mibo import situation
+    from mibo.store import situation  # noqa: PLC0415 cycle
 
     factors = saved.get("factors") if isinstance(saved.get("factors"), dict) else {}
     rows = [(name, json.dumps(row, ensure_ascii=False, sort_keys=True)) for name, row in factors.items()

@@ -12,9 +12,10 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from mibo import appmap, browsed, loop, mcp_offer, paths, places, schedule_tool, search, surface, turnon
+from mibo import appmap, browsed, loop, mcp_offer, places, schedule_tool, search, surface, turnon
 from mibo.desk import tool as desk_tool
 from mibo.shell import tool as shell_tool
+from mibo.store import paths
 
 ACTED = browsed.SENT_NO_ANSWER
 READ = browsed.READ_NO_ANSWER
@@ -150,7 +151,7 @@ async def test_a_settings_change_and_a_task_with_no_answer_are_of_unknown_outcom
     assert await schedule_tool.use(agent, {"name": "schedule_list", "arguments": "{}"}, lookups) == READ
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="a task in another program runs on Windows alone (desk/win32.py)")
+@pytest.mark.skipif(sys.platform != "win32", reason="a task in another program runs on Windows alone (system/win32.py)")
 async def test_a_task_in_a_program_with_no_answer_is_of_unknown_outcome(monkeypatch):
     Page(monkeypatch, {("/api/programs/op", "begin"): [httpx.ReadTimeout]})
     agent = SimpleNamespace(llm_dm_model="scripted", shows_pictures=lambda: False, models=SimpleNamespace(

@@ -11,7 +11,7 @@ import itertools
 import json
 import re
 
-from mibo.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source, scrub_third_party_text
+from mibo.text.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source, scrub_third_party_text
 
 #: A server tool's description and a parameter's, as offered up front. [own choice] for small windows, bound by the
 #: up-front tool budget (Claude Code: 4,096 characters up front).
@@ -27,7 +27,7 @@ _FORMATS = ("email", "uri", "date", "date-time")
 
 def check_arguments(schema, value) -> str:
     """Where `value` breaks the tool's input schema, as jsonschema says it; "" when it does not."""
-    import jsonschema
+    import jsonschema  # noqa: PLC0415 heavy
     if not isinstance(value, dict):
         return "arguments: expected an object"
     try:

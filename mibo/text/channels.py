@@ -20,7 +20,7 @@ DM_ROUTING_PREFIX = "private:"
 #: The platform a bare (un-namespaced) key belongs to.
 NATIVE_PLATFORM = "qq"
 
-#: The platform name in the keys of the app's chats (dm.chat_key). Stored in ids, so keep it.
+#: The platform name in the keys of the app's chats (chat_key). Stored in ids, so keep it.
 PAGE_PLATFORM = "browser"
 
 #: How the conversation of a “Temporary chat” of the page starts: a chat that reads no memory and leaves none.
@@ -60,6 +60,12 @@ def platform_of(key: str) -> str:
 def dm_routing_key(user_id: str) -> str:
     """The routing/memory key for a one-to-one conversation with `user_id`."""
     return f"{DM_ROUTING_PREFIX}{user_id}"
+
+
+def chat_key(conversation: str) -> tuple[str, str]:
+    """The names a chat of the page goes by inside: its reader and its key."""
+    user_id = f"{PAGE_PLATFORM}:{conversation}"
+    return user_id, dm_routing_key(user_id)
 
 
 def dm_user(routing_key: str) -> str:

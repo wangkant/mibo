@@ -122,7 +122,7 @@ TOOLS = [OPEN, LOOK, ACT]
 def _in_window(home, where: str, key: str) -> dict:
     """A step done in a window (`key`: opened or looked), "where: what was done", for the step log in the page's
     language (i18n.step_lang), and as `told` in English where that differs, which the model reads (dm.py)."""
-    from mibo import i18n
+    from mibo.text import i18n
     page = i18n.step_lang(home)
 
     def said(code: str) -> str:
@@ -239,7 +239,7 @@ async def _open_window(agent, home, found: resolve.Resolved, show: bool, lookups
         refusal = await _programs_on(agent, home, lookups)
         if refusal:
             return refusal
-    from mibo import i18n
+    from mibo.text import i18n
     # The app's questions in the interface's language.
     lang = i18n.step_lang(home)
     target = {"hwnd": found.target} if found.kind == "window" else {"program": found.target}
@@ -382,7 +382,7 @@ async def look(agent, args: dict, lookups) -> str:
 
 
 async def _look_page(agent, home, place: places.Place, args: dict, lookups) -> str:
-    from mibo.roam import fence_pages
+    from mibo.text.textproc import fence_pages
     from mibo.web import signin
     picture = _pictures(agent, args)
     lookups.doing("look", place.title[:80] or place.where)
@@ -411,8 +411,8 @@ async def _look_page(agent, home, place: places.Place, args: dict, lookups) -> s
 
 
 async def _look_window(agent, home, place: places.Place, args: dict, lookups) -> str:
-    from mibo import i18n
     from mibo.desk import operate
+    from mibo.text import i18n
     picture = _pictures(agent, args)
     step = _in_window(home, place.where, "looked")
     lookups.doing("desk", step["what"])
@@ -505,7 +505,7 @@ async def _do_steps(agent, home, place: places.Place, steps: list[dict], what: s
                     lookups) -> tuple[str, str, list[str], list[str]] | str:
     """The steps done in the page, until one does not end ok: (status, the address after, the step lines, what the
     app noticed), or the line the call answers with when the tab or the browser is gone."""
-    from mibo import i18n
+    from mibo.text import i18n
     # The column beside the page and the app's questions in the interface's language.
     lang = i18n.step_lang(home)
     lines: list[str] = []
@@ -585,7 +585,7 @@ async def act(agent, args: dict, lookups) -> str:
     if status in ("ok", "failed") and steps[-1].get("do") != "read":
         # The page as the steps left it, as Playwright MCP answers each action with its snapshot: the next act
         # takes its refs from here with no look between.
-        from mibo.roam import fence_pages
+        from mibo.text.textproc import fence_pages
         # Only its print is read: no page judge is asked for what it notices.
         now = await _browser(home, "place_look", 120, tab=place.handle, most=_most(agent), noticed=False)
         if now.get("status") == "ok":

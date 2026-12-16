@@ -16,8 +16,9 @@ from urllib.parse import quote, urlsplit
 import httpx
 from keyring.errors import KeyringError
 
-from mibo import lookup_need, mcp_offer, paths, schedule_tool, secretstore, today
-from mibo.textproc import CJK, fence_search_results
+from mibo import lookup_need, mcp_offer, schedule_tool, today
+from mibo.store import paths, secretstore
+from mibo.text.textproc import CJK, fence_search_results
 
 # Connecting a site they name: its sign-in in the app's browser, as the Connections page's “Sign in” (web/connect.py).
 from mibo.web import connect as _connect
@@ -260,8 +261,8 @@ def ddg_region(country: str, lang: str, query: str) -> str:
     """DuckDuckGo's region (kl, duckduckgo.com/duckduckgo-help-pages/settings/params): "<country>-<chat language>" in
     ISO codes, as ddgs's engines split it; "wt-wt" (no region) without either, or for a query in none of the CJK
     scripts its chat language is written in [own choice: no region, not one country's]."""
-    from mibo.langs import NAMES
-    from mibo.situation import primary
+    from mibo.store.situation import primary
+    from mibo.text.langs import NAMES
     # The language's script from its own name (langs.NAMES), not from a list of languages.
     if not (country and lang) or (CJK.search(NAMES.get(lang, "")) and not CJK.search(query)):
         return "wt-wt"
@@ -311,7 +312,7 @@ class WebSearch:
         """DuckDuckGo's (ddgs) results, or [] on any failure. Its engines often answer nothing at random
         (measured 2026-11-19: 8 of 15 queries at the first try, 15 of 15 within three tries), so an empty
         answer is asked again: the engines in the other order, then ddgs's own pick in no region."""
-        from mibo import situation
+        from mibo.store import situation
         DDGS = _ddgs()
         country = await asyncio.to_thread(situation.value, self._runtime(), "region")
         region = ddg_region(country, self._lang(), query)
@@ -334,8 +335,8 @@ class WebSearch:
 async def web_tool(agent, name: str, args: dict, lookups) -> str:
     """One call of a web tool; what it found, fenced as external material."""
     from mibo.pagefacts import site_name
-    from mibo.roam import fence_pages
     from mibo.sources import live
+    from mibo.text.textproc import fence_pages
     if name == "web_search":
         query = " ".join(str(args.get("query") or "").split())[:200]
         if not query:
@@ -390,7 +391,7 @@ async def _browser_tool(agent, name: str, args: dict, lookups) -> str:
     back fenced as external material."""
     from mibo import browsed
     from mibo.pagefacts import site_name
-    from mibo.roam import fence_pages
+    from mibo.text.textproc import fence_pages
     from mibo.web import signin
     home = today.runtime_of(agent).parent
     if name == "read_with_their_session":
@@ -454,7 +455,7 @@ async def _find_on_site(agent, home, args: dict, lookups) -> str:
     search within the site for the words; each item is a source of the reply, which bring_find url can make
     the card. A sign-in or a check the site shows is never gone round: the note says why and has the model
     offer to open the site."""
-    from mibo.roam import fence_pages
+    from mibo.text.textproc import fence_pages
     from mibo.web import signin
     place = platform(home / "runtime", args.get("site"))
     if not place:

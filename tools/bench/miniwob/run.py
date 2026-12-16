@@ -209,8 +209,9 @@ class App:
         import keyring
         from everyday import no_windows
 
-        from mibo import paths, settingsfile, situation, welcome
-        from mibo.storage import atomic_write_text
+        from mibo import welcome
+        from mibo.store import paths, settingsfile, situation
+        from mibo.store.storage import atomic_write_text
         self.home = home
         # The credential store of this run: the key the parent handed over in the environment, nothing written.
         keyring.get_password = lambda service, name: os.environ.get(name) if name == "LLM_API_KEY" else None

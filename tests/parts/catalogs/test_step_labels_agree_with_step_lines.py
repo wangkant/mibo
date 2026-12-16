@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from mibo import i18n
+from mibo.text import i18n
 
 # Russian labels read as nouns, as desk.do's lines do; French uses its avoir construction.
 SHARED = [("ru", key) for key in ("invoke", "type", "focus", "wait", "look", "press")] + [("fr", "focus")]

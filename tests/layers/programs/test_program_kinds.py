@@ -11,8 +11,8 @@ from types import SimpleNamespace
 import pytest
 from harness.skips import WINDOWS_ONLY
 
-from mibo import i18n
 from mibo.desk import kind
+from mibo.text import i18n
 
 windows = pytest.mark.skipif(sys.platform != "win32", reason=WINDOWS_ONLY)
 
@@ -87,7 +87,8 @@ def test_a_programs_kind_is_read_once_per_file_and_again_when_the_file_changes(t
 def test_with_no_model_to_read_kinds_only_what_code_knows_is_operated(tmp_path, monkeypatch):
     from harness.kinds import programs
 
-    from mibo.desk import grants, hands, win32
+    from mibo.desk import grants, hands
+    from mibo.system import win32
     monkeypatch.setattr(win32, "elevated", lambda pid: False)
     monkeypatch.setattr(win32, "own_tree", set)
     exe = programs(tmp_path / "apps", monkeypatch, "Notizen")["Notizen"]
@@ -100,7 +101,8 @@ def test_with_no_model_to_read_kinds_only_what_code_knows_is_operated(tmp_path, 
 def test_a_start_entry_whose_file_is_never_operated_is_not_started(tmp_path, monkeypatch, read, started):
     from harness.kinds import Reader, programs
 
-    from mibo.desk import names, panel, win32
+    from mibo.desk import names, panel
+    from mibo.system import win32
     exe = programs(tmp_path / "apps", monkeypatch, "Kontoauszug")["Kontoauszug"]
     opened = []
     monkeypatch.setattr(win32, "open_file", opened.append)
@@ -122,7 +124,8 @@ def test_a_program_file_that_is_gone_is_read_as_unread_and_never_raises(tmp_path
     from harness.kinds import Reader
 
     from mibo import acting
-    from mibo.desk import grants, names, panel, win32
+    from mibo.desk import grants, names, panel
+    from mibo.system import win32
     monkeypatch.setattr(win32, "elevated", lambda pid: False)
     monkeypatch.setattr(win32, "own_tree", set)
     reader = Reader()
@@ -142,7 +145,7 @@ def test_a_file_put_in_anothers_place_with_its_size_and_time_is_read_again(tmp_p
     the same size and time, a new signer, or a file rewritten in place while the app was closed is read again."""
     from harness.kinds import Reader
 
-    from mibo.desk import win32
+    from mibo.system import win32
     facts = {"FileDescription": "Notizen"}
     monkeypatch.setattr(win32, "file_facts", lambda path: facts)
     exe, other = tmp_path / "apps" / "tool.exe", tmp_path / "apps" / "new.exe"

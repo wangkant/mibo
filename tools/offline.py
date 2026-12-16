@@ -84,7 +84,7 @@ def on() -> None:
     if os.environ.get("BENCH_WEB"):
         _world_web(os.environ["BENCH_WEB"])
     if os.environ.get("BENCH_DAY"):
-        from mibo import textproc
+        from mibo.text import textproc
         _Day.day = date.fromisoformat(os.environ["BENCH_DAY"])
         textproc.datetime = _Day
     # The keyless search's HTTP client (primp) is not Python's sockets, so the guard below does not hold it.

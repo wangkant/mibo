@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from mibo import cardwait, drafting, guards, i18n, langs, review, schedule_tool
+from mibo import cardwait, drafting, guards, review, schedule_tool
+from mibo.text import i18n, langs
 
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 SAID = ("away", "kind", "stale", "cap", "secret", "private", "kept", "hidden", "field", "blocked", "person", "effects",

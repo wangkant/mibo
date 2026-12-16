@@ -6,9 +6,9 @@ import html
 
 import pytest
 
-from mibo import i18n
-from mibo.chatlangs import CODES
 from mibo.panels import signin
+from mibo.text import i18n
+from mibo.text.chatlangs import CODES
 
 
 def _said(key: str, code: str) -> str:

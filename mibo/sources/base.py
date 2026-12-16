@@ -20,9 +20,9 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-from mibo.library import Item
 from mibo.pagefacts import site_name
 from mibo.players import player_for
+from mibo.store.library import Item
 
 if TYPE_CHECKING:
     import feedparser
@@ -162,7 +162,7 @@ def feed_document(body: bytes, base_url: str, content_type: str = "") -> feedpar
     # The answer's type and charset weigh in as RFC 3023 says; its address is the base of relative links.
     # The HTML is never shown, only taken down to text (`plain`), so feedparser need not clean it.
     # Imported here: it costs a fifth of a second, and no feed is read before the page is up.
-    import feedparser
+    import feedparser  # noqa: PLC0415 heavy
     doc = feedparser.parse(io.BytesIO(body), resolve_relative_uris=False, sanitize_html=False,
                            response_headers={"content-location": base_url, "content-type": content_type})
     # An empty answer leaves no version at all, where one that is no feed has an empty one.

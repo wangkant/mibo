@@ -9,13 +9,15 @@ import re
 
 import pytest
 
-from mibo import answered, cardwait, db, i18n, pagefacts, schedule_tool, subjects
+from mibo import answered, cardwait, pagefacts, schedule_tool, subjects
 from mibo import roam as roam_mod
-from mibo.chatlangs import CODES
 from mibo.drafting import LANGUAGE_NAMES
 from mibo.panels import feed
 from mibo.see import words as see
 from mibo.settings import AgentSettings
+from mibo.store import db
+from mibo.text import i18n
+from mibo.text.chatlangs import CODES
 from mibo.web import opsaid, pagejudge
 
 CJK = re.compile("[぀-ヿ㐀-鿿가-힯]")

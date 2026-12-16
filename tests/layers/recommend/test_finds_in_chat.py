@@ -12,8 +12,9 @@ import pytest
 from harness.finds import Shelf
 from harness.model import call, say
 
-from mibo import db, findtool, roam
-from mibo.library import CHAT, Item
+from mibo import findtool, roam
+from mibo.store import db
+from mibo.store.library import CHAT, Item
 
 BREAD = "Sourdough starter in seven days"
 

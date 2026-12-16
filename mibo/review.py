@@ -48,9 +48,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from mibo import guards, i18n, reviewfloor
+from mibo import guards, reviewfloor
 from mibo.answer import exact_object, one_object, strip_think
-from mibo.langs import normalize
 
 # What callers read here, kept under its old names: the detectors live in reviewfloor.py and shell/cmdwords.py.
 from mibo.reviewfloor import (
@@ -75,6 +74,8 @@ from mibo.shell.cmdwords import CMD_BLOCKED as CMD_BLOCKED
 from mibo.shell.cmdwords import CMD_PERSON as CMD_PERSON
 from mibo.shell.cmdwords import CMD_UNSORTED, EXCLUDED, WILD_WORD, _narrowed
 from mibo.shell.cmdwords import costly_command as costly_command
+from mibo.text import i18n
+from mibo.text.langs import normalize
 
 # The kinds code lets the reviewer see, per area; every other kind is the person's. "outward" is a press, an Enter
 # or a form that sends something out of the page or window, whatever its words say; "upload" a file the person

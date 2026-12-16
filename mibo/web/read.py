@@ -210,7 +210,7 @@ async def judged(seen: dict, ask: Callable[[str, list], Awaitable[str]]) -> str:
     """The wall the person's model reads on a page in `doubt` (pagejudge.judge: one call, none for a page judged
     before): "sign_in", "verification", or "" for a page that reads or when the model gave no answer; "" in the lean
     set, where the main model reads the page (web/older.py)."""
-    from mibo import i18n
+    from mibo.text import i18n
     from mibo.web import pagejudge, signin
     ask = guards.older("web").judge(ask)
     if ask is None:

@@ -64,6 +64,7 @@ import logging
 import math
 from collections.abc import Awaitable, Callable
 
+from mibo.text.pagewords import clip, quote
 from mibo.web import gate, pagetext, signin
 from mibo.web.opasks import PageAsks
 from mibo.web.opheld import Holding
@@ -72,7 +73,6 @@ from mibo.web.opsaid import reason
 from mibo.web.opsteps import Steps
 from mibo.web.pageops import Page
 from mibo.web.pageprint import STATE_MAX, STATE_MOST, view_of
-from mibo.web.pagewords import clip, quote
 from mibo.web.read import JUDGED, reader
 from mibo.web.tabs import PageClosed
 

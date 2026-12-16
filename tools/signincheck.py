@@ -253,7 +253,7 @@ class Walk:
     def api(self, path: str, body=None, window: bool = False) -> dict:
         import httpx
 
-        from mibo.welcome import TOKEN_HEADER
+        from mibo.store.appfiles import TOKEN_HEADER
         url = json.loads((self.desktop / "welcome.json").read_text(encoding="utf-8"))["url"]
         base, _, token = url.partition("/#token=")
         headers = {TOKEN_HEADER: token}
@@ -456,7 +456,7 @@ def main() -> int:
         LLM_BASE_URL=f"http://127.0.0.1:{base + 4}/v1", LLM_MODEL="stub"))
 
     from mibo import window as appwindow
-    from mibo.welcome import save_app_settings
+    from mibo.store.appfiles import save_app_settings
     desktop = home / "runtime" / "desktop"
     desktop.mkdir(parents=True, exist_ok=True)
     save_app_settings(desktop, toured=True, pet_shown=False)

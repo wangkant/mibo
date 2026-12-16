@@ -27,8 +27,8 @@ from httpcore._backends.auto import AutoBackend
 
 from mibo import bilibili
 from mibo.bilibili import cap_cache, format_line
-from mibo.config_env import env_int
-from mibo.textproc import detect_image_mime
+from mibo.store.config_env import env_int
+from mibo.text.textproc import detect_image_mime
 
 logger = logging.getLogger("agent")
 
@@ -737,7 +737,7 @@ class ContentIngestion:
     async def _describe_image_vision(self, url: str) -> str | None:
         """A picture read out by the OpenAI-compatible vision endpoint. None means the call failed and may
         succeed later; "" means no usable reading."""
-        import openai
+        import openai  # noqa: PLC0415 heavy
 
         try:
             endpoint = f"{self._vision_base_url}/chat/completions"

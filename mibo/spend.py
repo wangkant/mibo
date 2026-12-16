@@ -22,7 +22,7 @@ from pathlib import Path
 
 from mibo import modelcatalog, transport, usage
 from mibo.endpoints import chat_completions_url
-from mibo.storage import FileLock, atomic_write_text
+from mibo.store.storage import FileLock, atomic_write_text
 
 logger = logging.getLogger("agent")
 
@@ -257,7 +257,7 @@ def console_of(base: str) -> str:
 async def balance(values: dict, *, fresh: bool = False) -> dict | None:
     """The balance from the saved service's own endpoint, at most every BALANCE_EVERY_S;
     None where the service has no such endpoint or it did not answer."""
-    import openai
+    import openai  # noqa: PLC0415 heavy
 
     base, key = values.get("LLM_BASE_URL", "").strip(), values.get("LLM_API_KEY", "")
     known = service_of(base)

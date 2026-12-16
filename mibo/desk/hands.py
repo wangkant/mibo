@@ -19,16 +19,18 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from mibo import guards, i18n
+from mibo import guards
 from mibo.cardwait import RULE, WAIT_S
 from mibo.cues.layer import Layer
-from mibo.desk import gate, names, uia, win32
+from mibo.desk import gate, names
 from mibo.desk import grants as g
 from mibo.desk.kind import Kinds
 from mibo.desk.outside import LEAVE_KEYS, Folders, Outward, address_bar, composer, is_folder, thumbnail
 from mibo.desk.strip import Strip
 from mibo.desk.view import View
-from mibo.web.pagewords import clip, quote
+from mibo.system import uia, win32
+from mibo.text import i18n
+from mibo.text.pagewords import clip, quote
 
 # The ways to press a control, and the state "check" and "uncheck" bring a tick box to.
 PRESSES = {"invoke", "click", "press", "toggle", "check", "uncheck", "select", "expand", "collapse"}

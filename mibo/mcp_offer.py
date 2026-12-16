@@ -25,11 +25,12 @@ import logging
 import re
 import time
 
-from mibo import context, i18n, turnctx
+from mibo import context, turnctx
 from mibo.browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
 from mibo.cardwait import WAIT_S
 from mibo.connectors import mcp_schema
 from mibo.review import DOWN
+from mibo.text import i18n
 
 logger = logging.getLogger("agent.tools")
 
@@ -110,7 +111,7 @@ def _valid(text: str) -> str:
 
 
 def _home():
-    from mibo.paths import ROOT
+    from mibo.store.paths import ROOT
     return ROOT
 
 

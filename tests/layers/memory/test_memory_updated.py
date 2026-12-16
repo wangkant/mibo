@@ -16,9 +16,10 @@ from pathlib import Path
 import pytest
 from harness.model import say, text
 
-from mibo import consolidate, dm, paths, person, profile
+from mibo import consolidate, dm, person, profile
 from mibo.agent import Agent
 from mibo.settings import AgentSettings
+from mibo.store import paths
 
 CHAT = "c1"
 

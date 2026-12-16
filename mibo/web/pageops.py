@@ -47,6 +47,19 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from mibo.text.pagewords import (
+    CDP_TIMEOUT_MS,
+    FRAME_IDS,
+    SECRET_AUTOCOMPLETE,
+    SECRET_LABEL,
+    SECRET_SELECTOR,
+    clip,
+    fold,
+    is_context_loss,
+    norm,
+    now,
+    quote,
+)
 from mibo.web.pageact import Acting
 from mibo.web.pagejs import (
     ACTIVE_JS,
@@ -66,19 +79,6 @@ from mibo.web.pagejs import (
 )
 from mibo.web.pageprint import VALUE_MAX, Looking, for_person
 from mibo.web.pageread import Reading
-from mibo.web.pagewords import (
-    CDP_TIMEOUT_MS,
-    FRAME_IDS,
-    SECRET_AUTOCOMPLETE,
-    SECRET_LABEL,
-    SECRET_SELECTOR,
-    clip,
-    fold,
-    is_context_loss,
-    norm,
-    now,
-    quote,
-)
 
 # Where each field secret by its type or autocomplete is in one document (`this`), in its own view's coordinates;
 # its open shadow roots walked, as a selector reaches into none.

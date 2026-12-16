@@ -12,21 +12,18 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from mibo.pagechat import TITLE_MAX, stored_names
-from mibo.setup_wizard import own_avatar_kind
+from mibo.store.media import ATTACH_MAX, MAX_PICTURE, picture_kind
 
 # A picture the character sent, stored by its content hash; nothing else is served.
 PICTURE_NAME = re.compile(r"[0-9a-f]{40}\.(png|jpg|gif|webp)")
 # A file the person attached, its text stored by its content hash.
 FILE_NAME = re.compile(r"[0-9a-f]{40}\.txt")
-PICTURE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}
-MAX_PICTURE = 8 * 1024 * 1024
-# What the person attaches to a message (chat.js): at most ATTACH_MAX things. A picture
+# What the person attaches to a message (chat.js): at most ATTACH_MAX things (store/media.py). A picture
 # (png, jpg, webp, gif) of at most ATTACH_PICTURE bytes, the page having made a larger one
 # smaller; a text file of at most ATTACH_FILE bytes, read here, of the kinds below, whose text
 # goes to the character cut to ATTACH_TEXT characters. A video goes as pictures the page took from it at even steps
 # (attach.js): one video a message, at most VIDEO_FRAMES of them (the pictures claude.ai takes in one message), each
 # of at most VIDEO_FRAME bytes; its sound does not go.
-ATTACH_MAX = 4
 VIDEO_FRAMES = 20
 VIDEO_FRAME = 300_000
 VIDEO_LONGEST = 24 * 3600
@@ -41,11 +38,6 @@ ATTACH_TEXT_KINDS = frozenset(["txt", "text", "md", "markdown", "rst", "csv", "t
                                "diff", "patch"])
 # Bytes a message's attachments add to its request: pictures go as base64.
 ATTACH_ROOM = (ATTACH_MAX * ATTACH_PICTURE + VIDEO_FRAMES * VIDEO_FRAME) * 4 // 3 + 4096
-
-
-def picture_kind(data: bytes) -> str:
-    """The file extension of an image the page can show, or "": a character's own picture's kinds and GIF."""
-    return "gif" if data[:6] in (b"GIF87a", b"GIF89a") else own_avatar_kind(data)
 
 
 def file_text(data: bytes) -> str | None:

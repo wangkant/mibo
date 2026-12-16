@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import re
 
-from mibo import secretwords
 from mibo.reviewfloor import _compact, _fold
+from mibo.text import secretwords
 
 # Commands: the block list (refused: the never list of shell/acts.py, read on the text) and the always-ask list.
 CMD_BLOCKED = (

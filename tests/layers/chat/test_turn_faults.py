@@ -20,10 +20,11 @@ from harness.app import App
 from harness.model import call, fail, say
 from harness.turn import run_turn
 
-from mibo import i18n, loop, pastchats, schedule_tool, today, turnctx
+from mibo import loop, pastchats, schedule_tool, today, turnctx
 from mibo.memory import Memory
 from mibo.panels.schedule import Board
 from mibo.retrieval import Retrieval
+from mibo.text import i18n
 
 # "tomorrow at 9am", as the model gives its rule.
 TOMORROW_NINE = {"repeat": "once", "at": f"{date.today() + timedelta(days=1)} 09:00"}

@@ -8,8 +8,8 @@ import os
 
 import httpx
 
-from mibo import settingsfile
 from mibo.panels.models import capped
+from mibo.store import settingsfile
 
 ERRORS: frozenset[str] = frozenset()
 # Seconds; a closed local port refuses at once, so this only bounds a hung one.

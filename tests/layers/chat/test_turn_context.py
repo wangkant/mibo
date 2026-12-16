@@ -23,11 +23,11 @@ from harness.page import measured
 from harness.turn import run_turn
 
 from mibo import catalog, context, memtool, pastchats, person, personview, prompts, today, turnctx
-from mibo.dm import chat_key
-from mibo.library import Item, Library
 from mibo.prompt import _CHECKPOINT_OPEN, _LAST_SAID_HEAD, _TURN_CONTEXT_OPEN
 from mibo.shell.grants import Grants
-from mibo.textproc import USER_DATA_CLOSE, USER_DATA_OPEN
+from mibo.store.library import Item, Library
+from mibo.text.channels import chat_key
+from mibo.text.textproc import USER_DATA_CLOSE, USER_DATA_OPEN
 
 # Things the person told it, each a line of the memory block.
 FACTS = ["在一家做芯片设计的公司做验证工程师，每天要跑很多仿真", "室友小雅是学医的，经常上夜班", "喜欢吃重庆小面，尤其是豌杂面",

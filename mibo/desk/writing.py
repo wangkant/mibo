@@ -7,8 +7,8 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
-from mibo.desk import uia, win32
-from mibo.web.pagewords import clip, quote
+from mibo.system import uia, win32
+from mibo.text.pagewords import clip, quote
 
 
 def held_by(el) -> str | None:

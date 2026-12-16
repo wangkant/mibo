@@ -56,10 +56,11 @@ class Run:
         import scratchhome
         from everyday import no_windows
 
-        from mibo import abilities, paths, situation, welcome
+        from mibo import abilities, welcome
         from mibo.endpoints import chat_completions_url
         from mibo.panels import modelbar
-        from mibo.storage import atomic_write_text
+        from mibo.store import paths, situation
+        from mibo.store.storage import atomic_write_text
         self.home = home
         os.environ.update(scratchhome.make(home, key=key, LLM_BASE_URL=base, LLM_MODEL=model, AGENT_LANG="zh"))
         paths.use_home(home)

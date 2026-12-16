@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import re
 
-from mibo import secretwords
+from mibo.text import secretwords
 
 #: Characters of a call's arguments, as JSON, that the reviewer is shown whole (mcp_hub._review): review.messages
 #: keeps 4000 characters of an act's text. A longer call is asked about with no reviewer (`cut`).

@@ -68,7 +68,7 @@ class Switch:
 
 def host_of(values: dict) -> str:
     """The host of the model service the home's settings name."""
-    from mibo.config_env import KEY_ONLY_BASE_URL
+    from mibo.store.config_env import KEY_ONLY_BASE_URL
     return urlsplit(values.get("LLM_BASE_URL") or KEY_ONLY_BASE_URL).hostname or ""
 
 

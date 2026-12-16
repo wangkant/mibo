@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from mibo import i18n, langs, settingsfile
+from mibo.store import settingsfile
+from mibo.text import i18n, langs
 from tools import locale_gaps
 
 

@@ -1,4 +1,4 @@
-"""A program's window as the character reads it (mibo/desk/uia.py): a native text document (an edit control, with
+"""A program's window as the character reads it (mibo/system/uia.py): a native text document (an edit control, with
 its scroll bars) is one control holding its text, and a page drawn by Chromium (a document full of controls) is read
 by its controls. The two are told apart by what UI Automation says of what the document holds, never by a program's
 name. (2026-11-21: classic Notepad's text area read as a heading over a nameless box once its scroll bars' arrow
@@ -12,8 +12,8 @@ import pytest
 if sys.platform != "win32":
     pytest.skip("the app operates other programs on Windows only", allow_module_level=True)
 
-from mibo.desk import uia, win32
 from mibo.desk.view import View
+from mibo.system import uia, win32
 
 WINDOW = 7
 

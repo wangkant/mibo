@@ -14,8 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from mibo import i18n  # noqa: E402
-from mibo.chatlangs import CODES  # noqa: E402
+from mibo.text import i18n  # noqa: E402
+from mibo.text.chatlangs import CODES  # noqa: E402
 
 PLURAL = re.compile(r"_(zero|one|two|few|many|other)$")
 SLOT = re.compile(r"\{\w+\}|%\(\w+\)[sdr]|%[sdr]")

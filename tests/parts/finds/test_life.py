@@ -5,7 +5,7 @@ import pytest
 from harness.clock import Clock
 
 from mibo import life
-from mibo.library import KEPT, Item, Library
+from mibo.store.library import KEPT, Item, Library
 
 NOW = 1_800_000_000
 

@@ -25,8 +25,9 @@ from pathlib import Path
 
 from fastapi import Request
 
-from mibo import browsed, i18n, langs, today
+from mibo import browsed, today
 from mibo.roam import LIMIT, WALKS_OFF, WEB
+from mibo.text import i18n, langs
 
 ERRORS: frozenset[str] = frozenset({"compose_unavailable", "compose_invalid"})
 # The pages offered under "recent", and how long a screenshot may wait for the person's drag or click.
@@ -44,13 +45,13 @@ WHY_SHOWN, PLACES_SHOWN = 3, 3
 
 def _own_windows() -> list[int]:
     """This process's visible top-level windows: the app window, the pet, the browser pane."""
-    from mibo.desk import win32
+    from mibo.system import win32
     return [hwnd for hwnd in win32.top_windows()
             if win32.pid_of(hwnd) == os.getpid() and win32.user32.IsWindowVisible(hwnd)]
 
 
 def _cloak(windows: list[int], on: bool) -> None:
-    from mibo.desk import win32
+    from mibo.system import win32
     flag = ctypes.c_int(1 if on else 0)
     for hwnd in windows:
         win32.dwmapi.DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, ctypes.byref(flag), 4)
@@ -72,7 +73,7 @@ def warm() -> None:
 
 def snip(lang: str) -> bytes | None:
     """The person's screenshot as PNG, with the app's own windows out of the way meanwhile; None when cancelled."""
-    from mibo.desk import win32
+    from mibo.system import win32
     user32 = win32.user32
     old = user32.SetThreadDpiAwarenessContext(win32.PER_MONITOR_V2)
     box = [user32.GetSystemMetrics(n) for n in (76, 77, 78, 79)]
@@ -104,7 +105,7 @@ def snip(lang: str) -> bytes | None:
 
 def clipboard_kind() -> str:
     """"text", "picture" or "" for what the clipboard holds, without reading it."""
-    from mibo.desk import win32
+    from mibo.system import win32
     user32 = win32.user32
     if user32.IsClipboardFormatAvailable(13):
         return "text"
@@ -112,7 +113,7 @@ def clipboard_kind() -> str:
 
 
 def clipboard_text() -> str:
-    from mibo.desk import win32
+    from mibo.system import win32
     user32, kernel32 = win32.user32, win32.kernel32
     if not user32.OpenClipboard(None):
         return ""

@@ -6,7 +6,7 @@ in front (`activity.sense`, on this computer only) and, when `remarks.Pace`
 says a line is due and the character is not out, has the
 person's model write one (none without a model). The pet is told at once, and
 `GET /api/remark/next` gives it the line once, to say in a bubble; the same
-line goes into the main chat through `workspace.remark`. What is in front comes from quiet's hook (activity.py).
+line goes into the main chat through `workspace.remark`. What is in front comes from quiet's hook (system/activity.py).
 `GET/POST /api/remarks/settings` is the switch, the programs never looked at, and whether fewer lines are said.
 """
 from __future__ import annotations
@@ -17,8 +17,9 @@ from datetime import datetime
 
 from fastapi import Request
 
-from mibo import activity, life, profile, quiet, remarks
-from mibo.library import Library
+from mibo import life, profile, remarks
+from mibo.store.library import Library
+from mibo.system import activity, quiet
 
 ERRORS: frozenset[str] = frozenset({"remarks_invalid"})
 # A line the pet has not taken by then is about a moment gone.

@@ -14,8 +14,8 @@ from types import SimpleNamespace
 
 from harness.model import call, say
 
-from mibo import i18n, langs
 from mibo.skills import panel, store
+from mibo.text import i18n, langs
 
 
 def _home() -> Path:

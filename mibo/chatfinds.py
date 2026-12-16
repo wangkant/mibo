@@ -7,8 +7,9 @@ import asyncio
 import re
 from pathlib import Path
 
-from mibo import foryou, life, profile, quiet
-from mibo.library import Library
+from mibo import foryou, life, profile
+from mibo.store.library import Library
+from mibo.system import quiet
 
 # A thing the character saw, as the library names it.
 ITEM_ID = re.compile(r"[0-9a-f]{16}")

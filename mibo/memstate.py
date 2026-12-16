@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from mibo.storage import atomic_write_text, load_rebuildable_json
+from mibo.store.storage import atomic_write_text, load_rebuildable_json
 
 SAVE_EVERY_S = 60.0
 PER_CONV_PER_DAY = 16

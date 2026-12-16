@@ -20,11 +20,13 @@ import re
 import sys
 import time
 
-from mibo import crossing, guards, i18n, review
+from mibo import crossing, guards, review
 from mibo.browsed import NO_ANSWER, READ_NO_ANSWER, SENT_NO_ANSWER
 from mibo.cardwait import WAIT_S
 from mibo.skills import tool as skill_tool
-from mibo.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source, neutralize_markup_tags
+from mibo.store.paths import runtime_of
+from mibo.text import i18n
+from mibo.text.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source, neutralize_markup_tags, typed_part
 
 logger = logging.getLogger("mibo.shell")
 
@@ -298,7 +300,7 @@ COMPUTED = "arguments computed as it runs"
 
 def _ui(home) -> str:
     """The interface's language (Settings › Language), in which a result names a button of the page."""
-    from mibo import settingsfile
+    from mibo.store import settingsfile
     return i18n.lang({**os.environ, **settingsfile.values(home, keys=False)})
 
 
@@ -417,7 +419,6 @@ def _past_bin(past: dict | None) -> str:
 
 async def use(agent, args: dict, lookups) -> str:
     """One command from the model, through the app's page; what came of it, for the reply."""
-    from mibo import today
     from mibo.browsed import _ask
     from mibo.shell.words import visible
     args = _canon(args)
@@ -427,7 +428,7 @@ async def use(agent, args: dict, lookups) -> str:
         return "(give the PowerShell command to run)"
     if getattr(lookups, "shell_held", ""):
         return f"(no more commands this turn: {lookups.shell_held}. Tell them how it stands.)"
-    home = today.runtime_of(agent).parent
+    home = runtime_of(agent).parent
     page = i18n.step_lang(home)
     plain = await asyncio.to_thread(_ask, home, "POST", "/api/shell/read", 30, json={"command": command, "folder": folder,
                                                                         "conversation": lookups.conversation})
@@ -508,9 +509,8 @@ async def call(agent, name: str, args: dict, lookups) -> str:
 
 
 async def present(agent, args: dict, lookups) -> str:
-    """present_files: the files the model gives the person, through the app's page (Shell.present, library.py); the
+    """present_files: the files the model gives the person, through the app's page (Shell.present, shell/library.py); the
     reply keeps one entry naming the turn, by which its cards are drawn (madefiles.js)."""
-    from mibo import today
     from mibo.browsed import _ask
     from mibo.shell import library
     given = args.get("paths")
@@ -519,7 +519,7 @@ async def present(agent, args: dict, lookups) -> str:
         return "present_files: Not done: name the files in `paths`."
     args = _canon(args)
     folder = str(args.get("folder") or "").strip()
-    home = today.runtime_of(agent).parent
+    home = runtime_of(agent).parent
     from mibo.shell import scratch
     here = scratch.folder(home, lookups.conversation)
 
@@ -650,7 +650,7 @@ async def _shown(agent, pictures: list[str], lookups) -> str:
     picture goes), as many as its window has room for, taken evenly; else read out by the vision model when one is
     set; what the result says of it."""
     from mibo import context
-    from mibo.chatmedia import ATTACH_MAX
+    from mibo.store.media import ATTACH_MAX
     url, _ = agent.models.endpoint_for(agent.llm_dm_model)
 
     def evenly(most: int) -> list[str]:
@@ -780,13 +780,12 @@ def _root(lookups):
 def _desktop_named(lookups) -> tuple[int, bool]:
     """How often the person's message of this turn names the Desktop, and whether one of the few before it did. Only
     their own words count: nothing a tool returned and nothing the model writes can name a destination."""
-    from mibo.loop import _own_words
     from mibo.shell import words
     owner = _root(lookups)
     labels = {_squashed(value) for value in [*words.in_each("folders.desktop").values(), *_DESKTOP_FORMS] if value}
 
     def count(text) -> int:
-        text = _squashed(_own_words(text if isinstance(text, str) else " ".join(
+        text = _squashed(typed_part(text if isinstance(text, str) else " ".join(
             part.get("text") or "" for part in text or [] if isinstance(part, dict))))
         return max(text.count(label) for label in labels)
     earlier = [row.get("content") for row in owner.history or [] if row.get("role") == "user"][:-1]
@@ -848,12 +847,11 @@ def _unasked(op: str, name: str, args: dict, lookups, home) -> str:
 
 async def use_file(agent, name: str, args: dict, lookups) -> str:
     """One file tool from the model, through the app's page and its gate; what came of it, for the reply."""
-    from mibo import today
     from mibo.browsed import _ask
     op = OPS.get(name, name)
     if getattr(lookups, "shell_held", "") and op not in ("read", "list", "search"):
         return f"(no more changes this turn: {lookups.shell_held}. Tell them how it stands.)"
-    home = today.runtime_of(agent).parent
+    home = runtime_of(agent).parent
     redirected = False
     args = _canon(args)
     if op in ("edit", "move", "delete") and not str(args.get("folder") or "").strip():

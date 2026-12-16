@@ -16,8 +16,9 @@ if sys.platform != "win32":
     pytest.skip("the app operates other programs on Windows only", allow_module_level=True)
 
 from mibo.desk import grants as g
-from mibo.desk import hands, strip, win32
+from mibo.desk import hands, strip
 from mibo.rules import Rules
+from mibo.system import win32
 
 BROWSER = {"exe": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "name": "Google Chrome",
            "product": ""}

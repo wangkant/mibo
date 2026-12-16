@@ -1,4 +1,4 @@
-"""What the app keeps on disk survives (mibo/storage.py, mibo/paths.py): one running copy per home, whole
+"""What the app keeps on disk survives (mibo/store/storage.py, mibo/store/paths.py): one running copy per home, whole
 replacements readable only by the person, nothing written outside the home, and state that a power cut damaged
 started over."""
 from __future__ import annotations
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from mibo import paths, storage
+from mibo.store import paths, storage
 
 
 def test_a_second_running_copy_is_refused_by_the_home_lock(tmp_path: Path) -> None:

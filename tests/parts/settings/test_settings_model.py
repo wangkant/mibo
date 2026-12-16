@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mibo.settingsfile import Settings
+from mibo.store.settingsfile import Settings
 
 ROOT = Path(__file__).resolve().parents[3]
 READERS = {"env_int", "env_float", "env_bool", "env_str", "env_csv"}

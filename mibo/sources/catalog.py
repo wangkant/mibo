@@ -2,7 +2,7 @@
 
 The catalogue is the area modules' `SOURCES` and one source per feed the
 person added themselves (kept in the runtime database's `own_feeds` table,
-db.py, with how each source's last read went in `source_reads`). Nobody chooses public sources: each round reads
+store/db.py, with how each source's last read went in `source_reads`). Nobody chooses public sources: each round reads
 every own feed and `weights.ROUND` public sources drawn by what was learned
 (see `weights`), keeps what the library has not seen, each thing marked
 with the source that brought it, and the feed ranks it by the person's taste.
@@ -29,12 +29,15 @@ from urllib.parse import quote, urljoin
 
 import httpx
 
-from mibo import db, labels, platforms, profile, quiet, roam, situation, subjects
-from mibo.library import Library, item_id
-from mibo.pagefacts import PICTURE_FETCH_MAX, host_of, public_address, small_picture
+from mibo import labels, platforms, profile, roam, subjects
+from mibo.pagefacts import PICTURE_FETCH_MAX, public_address, small_picture
 from mibo.panels import feed as feed_panel
 from mibo.sources import base, judge, weights
 from mibo.sources.base import Find, Source
+from mibo.store import db, situation
+from mibo.store.library import Library, item_id
+from mibo.store.situation import host_of
+from mibo.system import quiet
 
 logger = logging.getLogger("agent.sources")
 

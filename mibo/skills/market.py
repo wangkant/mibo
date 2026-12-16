@@ -32,7 +32,7 @@ from urllib.parse import quote, urlsplit
 from mibo import context, reach
 from mibo.answer import first_object
 from mibo.skills import store
-from mibo.storage import atomic_write_text
+from mibo.store.storage import atomic_write_text
 
 logger = logging.getLogger("mibo.skills")
 
@@ -271,7 +271,7 @@ def _parts(files: dict[str, bytes]) -> list[str]:
 
 def _verdict(answer: str) -> tuple[str, ...] | None:
     """The note codes a usable answer names (none when both fields are false), or None when it is not one."""
-    from mibo.textproc import strip_json_fences
+    from mibo.text.textproc import strip_json_fences
     data = first_object(strip_json_fences(answer or ""))
     if not isinstance(data, dict) or not all(isinstance(data.get(field), bool) for field in FOUND):
         return None

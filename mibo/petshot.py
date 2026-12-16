@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-from mibo import i18n
+from mibo.text import i18n
 
 
 def label() -> str:

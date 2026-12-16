@@ -17,7 +17,7 @@ from harness.turn import run_turn
 from mibo import abilities, decision, dm, lookups, pastchats, prompt, schedule_tool, toolcounts, turnctx, turns
 from mibo.endpoints import chat_completions_url
 from mibo.prompts import PersonaStyle, dm_style_guide
-from mibo.textproc import USER_DATA_CLOSE, USER_DATA_OPEN, ReplyStyle
+from mibo.text.textproc import USER_DATA_CLOSE, USER_DATA_OPEN, ReplyStyle
 
 DAY = 86400.0
 

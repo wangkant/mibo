@@ -118,7 +118,7 @@ Code taken from other projects, under the licences they were released with:
   on a retry ladder until a timeout) follow Playwright's actionability rules
   (microsoft/playwright, `injectedScript.ts` and `dom.ts`): Apache License,
   Version 2.0 (see LICENSE), Copyright (c) Microsoft Corporation.
-- `mibo/desk/uia.py` follows the drop rule for nameless groups and
+- `mibo/system/uia.py` follows the drop rule for nameless groups and
   the RuntimeId handles of dsh's cua-windows (`AccessibilityText.cs`,
   `Accessibility.cs`): MIT License, Copyright (c) 2026 DeepSeek.
 - `mibo/review.py` adapts the layout of dsh's auto review policy

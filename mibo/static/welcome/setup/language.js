@@ -1,7 +1,7 @@
 "use strict";
 // Settings › Language: the language of the screens, menus and messages (POST /api/look/ui; this window and
 // every other open one start again in it), the one language setting. The languages the person reads are the
-// character's to keep from what they say and open (appmap.py, recs/readable; situation.py infer), as Claude's
+// character's to keep from what they say and open (appmap.py, recs/readable; store/situation.py infer), as Claude's
 // settings hold the interface language and no languages the person reads.
 (() => {
   window.paSetup.part("language", (kit) => {

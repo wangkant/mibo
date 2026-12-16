@@ -3,7 +3,7 @@
 The servers are `<home>/mcp.json` in the shape Claude Desktop, Claude Code and
 Cursor use (`{"mcpServers": {"name": {"command", "args", "env"} | {"url",
 "headers"}}}`, `"disabled": true` to switch one off). Every `env` and `headers`
-value is kept in the system's credential store (secretstore.py) as
+value is kept in the system's credential store (store/secretstore.py) as
 `MIBO_MCP_<SERVER>_<NAME>`, the file holding only `${MIBO_MCP_…}` in its place:
 never shown again, never sent to the model, never passed to another server.
 A `${NAME}` the app does not hold is asked for in Settings, never read from
@@ -48,8 +48,8 @@ from urllib.parse import urlsplit
 
 from mibo.connectors.mcp_floor import asks_each_time, group_of, hard
 from mibo.rules import Rules, strongest
-from mibo.storage import atomic_write_text
-from mibo.textproc import scrub_third_party_text
+from mibo.store.storage import atomic_write_text
+from mibo.text.textproc import scrub_third_party_text
 
 CONFIG_FILE = "mcp.json"
 GRANTS_FILE = "mcp-grants.json"

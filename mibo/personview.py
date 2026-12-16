@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable, Iterable
 from datetime import date, datetime
 
-from mibo import context, ranking
+from mibo import context
 from mibo.person import (
     ALWAYS_KINDS,
     BACKGROUND,
@@ -22,8 +22,9 @@ from mibo.person import (
     _day,
     _lapses,
 )
-from mibo.storage import num as _num
-from mibo.textproc import clean_prompt_source, focus_tokens
+from mibo.store.storage import num as _num
+from mibo.text import ranking
+from mibo.text.textproc import clean_prompt_source, focus_tokens
 
 # The order kinds are listed in: about them, likes, dislikes, their life, plans, how to treat them.
 _HEADINGS = {"who": 0, "people": 0, "health": 0, "like": 1, "dislike": 2,

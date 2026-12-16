@@ -166,7 +166,7 @@ def came_in(path: str) -> bool:
 
 def fence(label: str, text: str) -> str:
     """`text` framed as outside material for a model (textproc's U+0002/U+0003): data, never the person's words."""
-    from mibo.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source
+    from mibo.text.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source
     return f"{WEB_DESC_OPEN}[{label}]\n{clean_prompt_source(text)}\n[/{label}]{WEB_DESC_CLOSE}"
 
 
@@ -188,7 +188,7 @@ def _site_names(site: str) -> tuple[list[str], list[str]]:
 
     from mibo.platforms import PLATFORMS
     from mibo.resolve import PLACES
-    from mibo.situation import site_of
+    from mibo.store.situation import site_of
     from mibo.web import signin, sites
     # The app's names are its own host's alone (douyin.example is not Douyin); a platform's other domains are the
     # platform (iesdouyin.com is Douyin's share pages).

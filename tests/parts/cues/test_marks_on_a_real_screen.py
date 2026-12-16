@@ -16,7 +16,7 @@ if sys.platform != "win32":
     pytest.skip("the layer's windows are Windows'", allow_module_level=True)
 
 from mibo.cues import layer
-from mibo.desk import win32
+from mibo.system import win32
 
 pytestmark = pytest.mark.window
 user32 = win32.user32
@@ -94,8 +94,8 @@ def test_marks_show_over_the_window_take_nothing_from_it_and_leave_no_trace(targ
         assert win32.foreground() == front, "no mark took the front"
         assert win32.window_at(400, 300) == target, "a click there reaches the window, not a mark"
         # UI Automation, which the character finds a control at a point with, sees the window too.
-        from mibo.desk import uia
         from mibo.see.act import _point_type
+        from mibo.system import uia
         found = uia.automation().AutomationElement.FromPoint(_point_type()(400, 300))
         assert win32.top_of(found.Current.NativeWindowHandle) == target
         assert win32.capture(target)[0].tobytes() == plain, "the window's own picture holds none of them"

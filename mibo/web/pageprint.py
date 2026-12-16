@@ -12,8 +12,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from mibo.browsed import secret as secret_address
-from mibo.web.pagelayout import STYLES, empty, layout
-from mibo.web.pagewords import (
+from mibo.text.pagewords import (
     CONTROLS,
     FRAME_IDS,
     SECRET_LABEL,
@@ -26,6 +25,7 @@ from mibo.web.pagewords import (
     quote,
     well_formed,
 )
+from mibo.web.pagelayout import STYLES, empty, layout
 
 # Text inside these is one line; text across them is not joined.
 BLOCKS = {"paragraph", "listitem", "row", "LabelText"}
@@ -82,7 +82,7 @@ def prop(n: dict, name: str) -> Any:
 
 def view_of(lines: list[str], spans: dict, *, ref: int | None = None, interactive: bool = False, find: str = "",
             start: int = 0, most: int = STATE_MAX) -> tuple[str, str]:
-    """A part of a print's uncut lines, a page's or a window's (desk/uia.py prints windows in the same grammar), as
+    """A part of a print's uncut lines, a page's or a window's (system/uia.py prints windows in the same grammar), as
     the snapshot tools give one: `ref` the lines of one id and under it (`spans`), `interactive` only the lines of
     ids, `find` the id lines holding these words (FIND_MAX, as read_page's find), `start` the lines from that one
     (1 for the first). (the lines, what was left out)."""

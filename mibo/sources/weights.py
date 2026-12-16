@@ -6,7 +6,7 @@ the platforms they chose,
 times exp(the situation's supply term + what was learned of the source),
 where what was learned is the taste model's sampled coefficient for it, or
 the reactions to what it brought (the runtime database's `source_state`
-table, db.py) when the model is off. A source whose reads failed at the transport two rounds in a
+table, store/db.py) when the model is off. A source whose reads failed at the transport two rounds in a
 row is left out until a retry is due. Most of a round is drawn by weight; a
 fifth goes to sources read least, so the feed does not narrow to what it
 already knows.
@@ -23,7 +23,7 @@ from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
-from mibo import db
+from mibo.store import db
 
 # Sources read in one round besides the person's own feeds, and the share of it kept for exploring.
 ROUND = 16

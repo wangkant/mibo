@@ -428,7 +428,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         """A find read in the app's browser, told to the recommender as the page tells it a reaction."""
         import httpx
 
-        from mibo.welcome import TOKEN_HEADER
+        from mibo.store.appfiles import TOKEN_HEADER
 
         address = urlsplit(self.url)
         httpx.post(f"{address.scheme}://{address.netloc}/api/feed/react", timeout=5, trust_env=False,

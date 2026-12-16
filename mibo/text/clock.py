@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import tzlocal
 
-from mibo.langs import content_lang
+from mibo.text.langs import content_lang
 
 #: The UTC offsets in use, in hours: PERSONA_TZ_OFFSET_HOURS outside this is
 #: replaced by the default at run time.

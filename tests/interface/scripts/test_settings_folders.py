@@ -11,7 +11,7 @@ import pytest
 from harness.page import measured
 from playwright.sync_api import expect
 
-from mibo import i18n
+from mibo.text import i18n
 
 pytestmark = pytest.mark.browser
 

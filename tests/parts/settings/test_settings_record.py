@@ -5,10 +5,10 @@ from __future__ import annotations
 import dataclasses
 import re
 
-from mibo.config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL, env_int, vision_endpoint_from_env
-from mibo.langs import agent_lang
 from mibo.settings import AgentSettings
-from mibo.settingsfile import Settings
+from mibo.store.config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL, env_int, vision_endpoint_from_env
+from mibo.store.settingsfile import Settings
+from mibo.text.langs import agent_lang
 
 # Settings with every setting these tests read set to something distinctive.
 FULL_ENV = {

@@ -58,7 +58,7 @@ async def _title(home: Path, values: dict, names: list[str]) -> None:
     by its own name and description."""
     from mibo.drafting import page_client
     from mibo.llm import purpose
-    from mibo.textproc import strip_json_fences
+    from mibo.text.textproc import strip_json_fences
     if not values.get("LLM_API_KEY") or not values.get("LLM_BASE_URL") or not values.get("LLM_MODEL"):
         return
     client = page_client(home, values)

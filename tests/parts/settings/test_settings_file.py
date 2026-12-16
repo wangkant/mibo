@@ -1,4 +1,4 @@
-"""The home's settings.json (mibo/settingsfile.py): typed values as the environment spells them, a name it does
+"""The home's settings.json (mibo/store/settingsfile.py): typed values as the environment spells them, a name it does
 not know or a value that does not fit kept in the file and reported rather than dropped, the environment over the
 file, and a .env from before moved in once with what it could not place kept beside."""
 from __future__ import annotations
@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-from mibo import secretstore, settingsfile
+from mibo.store import secretstore, settingsfile
 
 
 @pytest.fixture(autouse=True)

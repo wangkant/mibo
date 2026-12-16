@@ -12,10 +12,12 @@ import re
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
-from mibo import i18n, platforms, players
+from mibo import platforms, players
 from mibo.ingestion import MAX_IMAGE_PIXELS, internal_host, resolve_public_target
-from mibo.library import PICTURE_MAX_BYTES, TEXT_MAX
 from mibo.players import player_for
+from mibo.store.library import PICTURE_MAX_BYTES, TEXT_MAX
+from mibo.store.situation import host_of
+from mibo.text import i18n
 from mibo.web import read as reading
 
 PICTURE_SIDE = 480
@@ -35,7 +37,6 @@ _POST_TYPES = {"SocialMediaPosting", "DiscussionForumPosting"}
 _ISO_DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?")
 # A person's own page on a site, where a breadcrumb's step before the page names who posted it.
 _PERSON_PATH = re.compile(r"/(?:user|users|u|people|profile|channel)/[^/]+/?|/@[^/]+/?")
-_SCHEMED = re.compile(r"[a-z][a-z0-9+.-]*://", re.I)
 
 # ---------------------------------------------------------------- addresses
 
@@ -47,14 +48,6 @@ def host_ok(host: str) -> bool:
 async def public_address(url: str) -> bool:
     """http(s) to a name whose every address is public."""
     return await resolve_public_target(url) is not None
-
-
-def host_of(address: str) -> str:
-    """The lower-cased host of an address, with or without its scheme; "" for none."""
-    try:
-        return (urlsplit(address if _SCHEMED.match(address) else "//" + address).hostname or "").lower()
-    except ValueError:
-        return ""
 
 
 def _on(host: str, domain: str) -> bool:

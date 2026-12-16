@@ -97,8 +97,8 @@ return "scripted"
 
 # A line the character says unasked, kept in the chat's turns as followup.py keeps one.
 UNASKED = '''
-from mibo import db
-from mibo.dm import chat_key
+from mibo.store import db
+from mibo.text.channels import chat_key
 (conv,), = db.at(agent.memory_file.parent).read("SELECT conversation FROM page_chats WHERE id = 'main'")
 user_id, pkey = chat_key(conv)
 async with agent.locks[pkey]:

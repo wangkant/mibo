@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from mibo.web import pagewords
-from mibo.web.pagewords import SECRET_FIELDS, SECRET_LABEL
+from mibo.text import pagewords
+from mibo.text.pagewords import SECRET_FIELDS, SECRET_LABEL
 
 # SECRET_LABEL as mem-trial f48feaf held it, before Chromium's rows: every label it matched stays secret.
 HELD_BEFORE = re.compile(r"password|passcode|passwd|\b(?:card|cc|acct)[\s._-]?(?:number|num|no\b|#)|cvv|cvc|cvn|csc|"

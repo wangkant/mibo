@@ -11,6 +11,7 @@ import math
 import re
 import time
 
+from mibo.text.pagewords import SET_BY_VALUE, clip, fold, norm, now, quote, well_formed
 from mibo.web.pageinput import KEYS, SIGNS, as_value, chord
 from mibo.web.pagejs import (
     CENTER_JS,
@@ -27,7 +28,6 @@ from mibo.web.pagejs import (
     STABLE_JS,
 )
 from mibo.web.pageread import MORE_S
-from mibo.web.pagewords import SET_BY_VALUE, clip, fold, norm, now, quote, well_formed
 
 # How far `scroll ... until` goes, in wheels.
 UNTIL_WHEELS = 30

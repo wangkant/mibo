@@ -9,8 +9,8 @@ import pytest
 from harness.page import measured
 from harness.skips import WINDOWS_ONLY
 
-from mibo import i18n
 from mibo.rules import Rules
+from mibo.text import i18n
 
 pytestmark = [pytest.mark.browser,
               pytest.mark.skipif(sys.platform != "win32", reason=WINDOWS_ONLY)]

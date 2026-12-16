@@ -15,8 +15,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from mibo import memstore, person, players
-from mibo.library import DISMISSED, KEPT, KINDS, Item, Library
-from mibo.textproc import clip
+from mibo.store.library import DISMISSED, KEPT, KINDS, Item, Library
+from mibo.text.textproc import clip
 
 # Replaced in tests: every "now" here comes from this.
 clock = time.time

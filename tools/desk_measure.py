@@ -161,7 +161,8 @@ class Bench:
         self.task: dict = {}
         self.script: dict = json.loads(Path(args.script).read_text(encoding="utf-8")) if args.script else {}
         sys.path.insert(0, str(Path(args.tree).resolve() if args.tree else Path(__file__).resolve().parents[1]))
-        from mibo.desk import grants, hands, operate, panel, uia, win32
+        from mibo.desk import grants, hands, operate, panel
+        from mibo.system import uia, win32
         self.g, self.hands_mod, self.operate, self.panel, self.uia, self.win32 = grants, hands, operate, panel, uia, win32
         win32.dpi_aware()
         self._instrument()

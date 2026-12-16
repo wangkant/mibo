@@ -36,10 +36,11 @@ from llm import env_values  # noqa: E402
 from people import DAY, OFFERED, PEOPLE, WORK, Person, activity, top  # noqa: E402
 from people2 import FRESH, Fresh  # noqa: E402
 
-from mibo import life, pacing, profile, recommend, settingsfile, situation, taste  # noqa: E402
+from mibo import life, pacing, profile, recommend, taste  # noqa: E402
 from mibo import person as person_rows  # noqa: E402
-from mibo.library import Item, Library  # noqa: E402
 from mibo.panels import feed  # noqa: E402
+from mibo.store import settingsfile, situation  # noqa: E402
+from mibo.store.library import Item, Library  # noqa: E402
 
 # The builders' twelve and the twelve written to prove them (people2.py).
 EVERYONE = PEOPLE + FRESH

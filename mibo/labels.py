@@ -18,11 +18,11 @@ import logging
 import time
 from pathlib import Path
 
-from mibo import browsed, foryou, profile, situation, subjects
+from mibo import browsed, foryou, profile, subjects
 from mibo.answer import first_object
-from mibo.library import BROWSED, Item, Library
-from mibo.roam import fence_pages
-from mibo.textproc import UNTRUSTED_INPUT_RULES, fence_user_data, strip_json_fences
+from mibo.store import situation
+from mibo.store.library import BROWSED, Item, Library
+from mibo.text.textproc import UNTRUSTED_INPUT_RULES, fence_pages, fence_user_data, strip_json_fences
 
 logger = logging.getLogger("mibo.labels")
 
@@ -53,7 +53,7 @@ def _calls(runtime: Path) -> dict:
 
 def _claim(runtime: Path, now: float) -> None:
     """The call's time, kept before it is made, so two never run in one gap."""
-    from mibo.storage import atomic_write_text
+    from mibo.store.storage import atomic_write_text
     saved = _calls(runtime)
     saved["label"] = {"at": now}
     Path(runtime).mkdir(parents=True, exist_ok=True)

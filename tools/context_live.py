@@ -40,10 +40,11 @@ def main() -> None:
     os.environ["AGENT_HOME"] = str(home)
     import httpx
 
-    from mibo import context, paths, turnctx, welcome
-    from mibo.dm import chat_key
+    from mibo import context, turnctx, welcome
     from mibo.prompt import _CHECKPOINT_OPEN, _TURN_CONTEXT_OPEN
-    from mibo.textproc import USER_DATA_OPEN
+    from mibo.store import paths
+    from mibo.text.channels import chat_key
+    from mibo.text.textproc import USER_DATA_OPEN
 
     paths.use_home(home)
     token = secrets.token_hex(16)

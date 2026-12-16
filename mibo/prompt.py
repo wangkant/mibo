@@ -6,15 +6,16 @@ import re
 import time
 from dataclasses import dataclass
 
-from mibo import channels, context, i18n, kepthelpers, ranking, recommend, schedule_tool, today, turnctx
+from mibo import context, kepthelpers, recommend, schedule_tool, today, turnctx
 from mibo.prompts import (
     OWNER_TOOL_GUIDE,
     dm_honest_disclosure,
     dm_output_protocol,
     dm_style_guide,
 )
-from mibo.storage import num as _stamp
-from mibo.textproc import (
+from mibo.store.storage import num as _stamp
+from mibo.text import channels, i18n, ranking
+from mibo.text.textproc import (
     OWN_CHAT_INPUT_RULES,
     USER_DATA_OPEN,
     WEB_DESC_CLOSE,

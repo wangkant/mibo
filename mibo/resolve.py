@@ -1,29 +1,27 @@
 """What a name the person said opens: a tab already open, a path, a program or a shortcut Start and the Desktop
 list, a site the app knows, or a web address, in that order (tool-layer-design.json, open). The fuzzy score only
-ranks: when the top two are close, or no match is strong, the candidates go back to the model, which picks.
+ranks (text/fuzzy.py): when the top two are close, or no match is strong, the candidates go back to the model, which picks.
 
-    score(asked, text)                    how well a word names a text, 0 to 1 (desk/names.py ranks with it too)
     pick(name, near, as_, tabs=..., program=..., folders=...)
                                           the Resolved place, over facts it is given (offline, on any system)
     find(name, near, as_, tabs)           the same on this computer
 """
 from __future__ import annotations
 
-import difflib
 import json
 import os
 import re
 import sys
-import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from mibo.home import PACKAGE_DIR
+from mibo.shell import grants
+from mibo.text import i18n
+from mibo.text.fuzzy import CLOSE, FOUND, score
+from mibo.web import signin
 
-# A score from here on is a match; two this near, neither named exactly, go back to the model.
-FOUND = 0.6
-CLOSE = 0.03
 CANDIDATES = 8
 AS = ("program", "file", "page")
 NEAR = ("desktop", "downloads", "documents", "pictures", "music", "videos")
@@ -31,35 +29,6 @@ NEAR = ("desktop", "downloads", "documents", "pictures", "music", "videos")
 _SITE = re.compile(r"(localhost|(\d{1,3}\.){3}\d{1,3}|([^\W_]([\w-]*[^\W_])?\.)+([^\W\d_]{2,63}|xn--[a-z0-9-]+))"
                    r"(:\d{1,5})?(/\S*)?", re.IGNORECASE)
 PLACES = PACKAGE_DIR / "web" / "places.json"
-
-
-def plain(text: str) -> str:
-    return "".join(ch for ch in unicodedata.normalize("NFKC", text).casefold() if ch.isalnum() or ch in "+#")
-
-
-def _words(text: str) -> set[str]:
-    return set(re.findall(r"[a-z0-9]+|[^\W\d_a-z]+", unicodedata.normalize("NFKC", text).casefold()))
-
-
-def score(asked: str, text: str) -> float:
-    """How well the person's word names `text`, 0 to 1: the same name; each word of it (Word for Microsoft
-    Word); its beginning (NetEase Cloud for NetEase Cloud Music); the name with its maker's in front (Tencent QQ for QQ); a part of
-    it (Explorer for File Explorer); or a slip of the hand."""
-    a, t = plain(asked), plain(text)
-    if not a or not t:
-        return 0.0
-    if a == t:
-        return 1.0
-    part = min(1.0, len(a) / len(t))
-    if _words(asked) <= _words(text):
-        return 0.8 + 0.15 * part
-    if len(a) >= 2 and t.startswith(a):
-        return 0.75 + 0.15 * part
-    if len(t) >= 2 and a.endswith(t):
-        return 0.65 + 0.2 * len(t) / len(a)
-    if len(a) >= (3 if a.isascii() else 2) and a in t:
-        return 0.6 + 0.15 * part
-    return difflib.SequenceMatcher(None, a, t).ratio() - 0.25 if len(a) >= 4 else 0.0
 
 
 @dataclass
@@ -94,8 +63,6 @@ def address(text: str) -> str:
 def known_site(name: str) -> tuple[str, str]:
     """(home page, name) of a site the app knows by its name alone (Douyin, Bilibili, Gmail, YouTube); the name in
     the interface language, else in English."""
-    from mibo import i18n
-    from mibo.web import signin
     row = signin.find(name)
     if row:
         return row["home"], row["name"].get(i18n.lang()) or row["name"]["en"]
@@ -194,8 +161,7 @@ def pick(name: str, near: str = "", as_: str = "", *, tabs: list[dict] = (),
 
 def profile_folders() -> dict:
     """The profile folders by key (desktop, downloads, …), where this computer has them."""
-    from mibo.shell.grants import known_folders
-    return {row["key"]: row["path"] for row in known_folders()}
+    return {row["key"]: row["path"] for row in grants.known_folders()}
 
 
 def program(name: str) -> Program:

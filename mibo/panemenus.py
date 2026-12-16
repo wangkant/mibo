@@ -142,7 +142,7 @@ class MenuPane:
         browser's new window, and “Open link in the system browser”. The rest is the browser's own."""
         from Microsoft.Web.WebView2.Core import CoreWebView2ContextMenuItemKind as Kind
 
-        from mibo import i18n
+        from mibo.text import i18n
         target, items, lang = args.ContextMenuTarget, args.MenuItems, i18n.lang()
 
         def item(key: str, act: str = "", value: str = ""):

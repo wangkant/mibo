@@ -29,7 +29,7 @@ from llm import Model  # noqa: E402
 
 from mibo import recommend  # noqa: E402
 from mibo.answer import first_object  # noqa: E402
-from mibo.textproc import strip_json_fences  # noqa: E402
+from mibo.text.textproc import strip_json_fences  # noqa: E402
 
 
 def load(folder: Path) -> dict:

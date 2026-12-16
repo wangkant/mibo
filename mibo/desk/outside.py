@@ -15,10 +15,11 @@ from pathlib import Path
 from mibo import guards
 from mibo.cardwait import RULE
 from mibo.crossing import excerpt
-from mibo.desk import gate, uia, win32
+from mibo.desk import gate
 from mibo.desk.operate import UNANSWERED
 from mibo.review import DOWN
-from mibo.web.pagewords import clip, quote
+from mibo.system import uia, win32
+from mibo.text.pagewords import clip, quote
 
 # How long a program is given to show what a confirmed action did, before the line says it does not show yet
 # [own choice].

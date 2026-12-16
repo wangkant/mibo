@@ -12,6 +12,12 @@ from collections.abc import Mapping
 # Old path -> new path. An exact row wins; a package row also maps its children by prefix.
 # Only the old paths the floor files (harness/floorfiles.py) import, not every moved module.
 MOVED: dict[str, str] = {
+    "mibo.chatlangs": "mibo.text.chatlangs",
+    "mibo.db": "mibo.store.db",
+    "mibo.desk.uia": "mibo.system.uia",
+    "mibo.desk.win32": "mibo.system.win32",
+    "mibo.i18n": "mibo.text.i18n",
+    "mibo.library": "mibo.store.library",
     "mibo.mcp_client": "mibo.connectors.mcp_client",
     "mibo.mcp_floor": "mibo.connectors.mcp_floor",
     "mibo.mcp_hub": "mibo.connectors.mcp_hub",
@@ -19,12 +25,28 @@ MOVED: dict[str, str] = {
     "mibo.mcp_schema": "mibo.connectors.mcp_schema",
     "mibo.mcp_tools": "mibo.connectors.mcp_tools",
     "mibo.runtimes": "mibo.connectors.runtimes",
+    "mibo.secretstore": "mibo.store.secretstore",
+    "mibo.secretwords": "mibo.text.secretwords",
+    "mibo.settingsfile": "mibo.store.settingsfile",
+    "mibo.situation": "mibo.store.situation",
+    "mibo.storage": "mibo.store.storage",
+    "mibo.textproc": "mibo.text.textproc",
 }
 
 # (file, text) string sites move.py rewrote: each file must hold its new text (code strings run in a
 # subprocess, workflow filters).
 SITES: tuple[tuple[str, str], ...] = (
+    (".github/CONTRIBUTING.md", "`home.py`, `store/paths.py`"),
+    (".github/CONTRIBUTING.md", "`system/quiet.py` |"),
     (".github/workflows/xplat.yml", "- mibo/connectors/**"),
+    (".github/workflows/xplat.yml", "beside system/uia.py"),
+    ("mibo/settings.py", ":class:`mibo.store.settingsfile.Settings`"),
+    ("mibo/settings.py", ":mod:`mibo.store.config_env`"),
+    ("tests/layers/tool/test_calls_with_no_answer.py", "alone (system/win32.py)\""),
+    ("tests/test_welcome.py", "\\nimport mibo.text.langs\\n"),
+    ("tools/bench/locomo/replay.py", "UNASKED = '''\nfrom mibo.store import db"),
+    ("tools/bench/toolchoice/run.py", "# mibo.store.paths binds"),
+    ("tools/xplat/cua_check.py", "| system/uia.py\"]"),
 )
 
 

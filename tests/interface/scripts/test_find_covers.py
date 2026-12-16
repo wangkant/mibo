@@ -11,9 +11,9 @@ from harness.clock import Clock
 from harness.page import measured
 from PIL import Image
 
-from mibo import situation
-from mibo.library import KEPT, Item, Library
 from mibo.panels import feed
+from mibo.store import situation
+from mibo.store.library import KEPT, Item, Library
 
 pytestmark = pytest.mark.browser
 

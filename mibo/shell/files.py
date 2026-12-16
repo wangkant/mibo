@@ -430,8 +430,8 @@ def _draws(page) -> bool:
 def pdf_lines(path: str) -> list[str] | str:
     """A PDF's text page by page, each page under a [page n] line, a page that is a picture marked so; or a sentence
     for the model when there is none to give (pages that are pictures, a password, a damaged file)."""
-    from pypdf import PdfReader
-    from pypdf.errors import PyPdfError
+    from pypdf import PdfReader  # noqa: PLC0415 heavy
+    from pypdf.errors import PyPdfError  # noqa: PLC0415 heavy
     name = os.path.basename(path)
     try:
         reader = PdfReader(path)

@@ -13,8 +13,8 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from mibo import db
-from mibo.storage import atomic_write_text
+from mibo.store import db
+from mibo.store.storage import atomic_write_text
 
 KINDS = ("video", "article", "post", "page")
 # What became of an item: the owner's doing, never the character's.

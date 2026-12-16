@@ -33,11 +33,12 @@ import re
 from collections import Counter
 from functools import cached_property
 
-from mibo import drafting, i18n, life, profile, subjects
+from mibo import drafting, life, profile, subjects
 from mibo.answer import first_object
-from mibo.library import DISMISSED, Item, Library
-from mibo.roam import fence_pages, knowing, manner
-from mibo.textproc import UNTRUSTED_INPUT_RULES, fence_user_data, strip_json_fences
+from mibo.roam import knowing, manner
+from mibo.store.library import DISMISSED, Item, Library
+from mibo.text import i18n
+from mibo.text.textproc import UNTRUSTED_INPUT_RULES, fence_pages, fence_user_data, strip_json_fences
 
 logger = logging.getLogger("mibo.recommend")
 
@@ -646,8 +647,8 @@ def chat_shown(runtime, conversation: str, now: float) -> list[tuple[str, list]]
     CHAT_FINDS_MAX, as (id, the feed's events for it): a card counts once its showing in a chat is on record."""
     import json
 
-    from mibo import db
     from mibo.panels import feed
+    from mibo.store import db
     bodies = db.at(runtime).read(
         "SELECT m.body FROM page_messages m JOIN page_chats c ON c.id = m.chat "
         "WHERE c.conversation = ? AND m.kind = 'message' ORDER BY m.seq DESC", (conversation,))
@@ -712,10 +713,11 @@ def matching(runtime, wish: str, avoid: list[dict], kind: str, length: str, now:
     "about"}). The BY_WISH best by BM25 of the wish's words over title, description and site, then the BY_TASTE
     best by the ranking, those of the `kind` ("video", "text") and `length` ("short", "long") asked for first;
     each once, as (shaped, item, on the wish's words)."""
-    from mibo import ranking, taste
-    from mibo.library import CHAT
+    from mibo import taste
     from mibo.panels import feed
-    from mibo.textproc import focus_tokens
+    from mibo.store.library import CHAT
+    from mibo.text import ranking
+    from mibo.text.textproc import focus_tokens
     events, topics = feed.events(runtime), feed.load_topics(runtime)
     library = Library(runtime)
     veins = feed.Veins(runtime, topics)

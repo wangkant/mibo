@@ -170,7 +170,7 @@ def _error_text(e: BaseException) -> str:
     """The error's words, lowercased: the whole body only on a status about the account, the provider's message
     on a refused request (where Gemini says the key is wrong and Claude or DashScope that the balance is gone),
     and nothing of a 5xx body, which describes an outage."""
-    import openai
+    import openai  # noqa: PLC0415 heavy
 
     if not isinstance(e, openai.APIStatusError):
         return str(e).lower()
@@ -456,7 +456,7 @@ class ModelClient:
         is written (llmstream.py), the person's own turn told its reasoning as it comes; a request refused that way
         is asked whole, and the endpoint remembered once that is answered. A 400 naming nothing is asked whole once
         too, and raised as it first came when the whole request is refused as well."""
-        import openai
+        import openai  # noqa: PLC0415 heavy
 
         model = str(payload.get("model") or "")
         facts = Facts(url, model, self.runtime, self.quirks)
@@ -554,7 +554,7 @@ class ModelClient:
         (`_refuses_tools`) or model spending is paused.
         `choice` "required": a call must be made, where the endpoint takes it; "none": no call may be, and an
         endpoint that refuses it is asked without tools."""
-        import openai
+        import openai  # noqa: PLC0415 heavy
 
         if spend.paused_for(self, call_purpose.get()):
             return None
@@ -631,7 +631,7 @@ class ModelClient:
         tool with the choice a turn's request leaves it (auto), no history. A turn's own
         request can be refused for what that turn carries (a malformed tool message),
         which says nothing of the endpoint."""
-        import openai
+        import openai  # noqa: PLC0415 heavy
 
         payload = {"model": model, "max_tokens": 16, "tools": [abilities._TOOL], "tool_choice": "auto",
                    "messages": [{"role": "user", "content": "hi"}]}
@@ -688,7 +688,7 @@ class ModelClient:
         connection or a timeout is asked again on the same model (`_retry_wait`), then arms a short cooldown and
         moves to a distinct fallback; a refused request gets one last try there; a key or account problem is said
         once and raised. Returns (what the call returned, the model that answered)."""
-        import openai
+        import openai  # noqa: PLC0415 heavy
 
         cur_model = model
         # A model that was throttled or unreachable is skipped by every

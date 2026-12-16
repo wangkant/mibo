@@ -7,9 +7,9 @@ import itertools
 import re
 from contextvars import ContextVar
 
-from mibo.chatmedia import ATTACH_MAX
 from mibo.ingestion import fetch_image_bytes
-from mibo.textproc import (
+from mibo.store.media import ATTACH_MAX
+from mibo.text.textproc import (
     WEB_DESC_CLOSE,
     WEB_DESC_OPEN,
     clean_prompt_source,

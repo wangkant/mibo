@@ -145,7 +145,7 @@ def walk(d, home: Path, site: str) -> None:
 
     import httpx
 
-    from mibo.welcome import TOKEN_HEADER
+    from mibo.store.appfiles import TOKEN_HEADER
     url = json.loads((home / "runtime" / "desktop" / "welcome.json").read_text(encoding="utf-8"))["url"]
     base, _, token = url.partition("/#token=")
     window = d.js("sessionStorage.getItem('mibo-frame')") or ""
@@ -199,7 +199,7 @@ def main() -> int:
 
     from mibo import abilities
     from mibo.endpoints import chat_completions_url
-    from mibo.welcome import save_app_settings
+    from mibo.store.appfiles import save_app_settings
     desktop = home / "runtime" / "desktop"
     desktop.mkdir(parents=True, exist_ok=True)
     save_app_settings(desktop, toured=True, pet_shown=False)

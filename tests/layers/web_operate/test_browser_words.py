@@ -10,8 +10,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from mibo import i18n, langs
 from mibo.panels.browser import ACTS, act_of, address_of
+from mibo.text import i18n, langs
 from mibo.web import gate
 from mibo.web.operate import Hands
 

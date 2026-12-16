@@ -12,9 +12,9 @@ import time
 from collections.abc import Awaitable, Callable
 
 from mibo import guards
+from mibo.text.pagewords import clip, fold
 from mibo.web import gate
 from mibo.web.opcarry import shape, squeeze
-from mibo.web.pagewords import clip, fold
 
 logger = logging.getLogger("mibo.web")
 
@@ -88,7 +88,7 @@ class Outside:
 
     def _field(self, name: str, value: str) -> str:
         """A field and what it holds as the card shows them, in the interface's language: Visit date: 2026-12-05."""
-        from mibo import i18n
+        from mibo.text import i18n
         return i18n.t("browser.field", self.lang, name=name, value=value)
 
     def _fields(self, facts: dict) -> str:

@@ -38,17 +38,17 @@ from urllib.request import url2pathname
 from fastapi import Request
 
 from mibo import guards as guardrails
-from mibo import i18n
 from mibo.cardwait import UNREAD, Card
 from mibo.crossing import downloaded
 from mibo.desk import grants as g
 from mibo.desk.kind import NEVER, Kinds, never_key
 from mibo.desk.operate import UNANSWERED
 from mibo.desk.tool import TASK_MAX
-from mibo.langs import normalize
 from mibo.ownpage import own_page
 from mibo.shell.pstables import EXE_INSTALL, EXE_NET, EXE_NEVER, INTERPRETERS, OPEN_RISKY
 from mibo.shell.tool import NAME as SHELL_TOOL
+from mibo.text import i18n
+from mibo.text.langs import normalize
 from mibo.welcome import error_response
 
 # [own choice] How long a program started from Start has to show its window.
@@ -104,7 +104,7 @@ def what_runs(app) -> tuple[list[str], str, str]:
     its program is an interpreter or a system tool given arguments, or Explorer handed an address, which is a
     command, not the program the person named ("" otherwise), and the web address a .url opens ("" otherwise). A
     file URL is read as Windows reads it (url2pathname); one naming another computer is that computer's share."""
-    from mibo.desk import win32
+    from mibo.system import win32
     files, args, web = [f for f in (app.file, app.target) if f], "", ""
     if app.file.lower().endswith(".url"):
         aim = re.search(r"^\s*URL\s*=\s*(.+?)\s*$", Path(app.file).read_text(encoding="utf-8", errors="replace"),
@@ -214,10 +214,10 @@ class Desk:
         return urlsplit(self.workspace.config().get("LLM_BASE_URL", "")).hostname or ""
 
     def fronted(self) -> None:
-        """Told each time the window in front changes (quiet.py's watch of the system's own events): keeps the
+        """Told each time the window in front changes (system/quiet.py's watch of the system's own events): keeps the
         last one that is another program's, which is what the current window means once the person has come to the app
         to ask. The taskbar, Start and the window switcher pass in front on the way and are not it."""
-        from mibo import quiet
+        from mibo.system import quiet
         front = quiet.front()
         base = Path(front["path"]).name.lower()
         if front["hwnd"] and front["pid"] != os.getpid() and base not in quiet._SHELL_EXES and not (
@@ -305,7 +305,8 @@ class Desk:
 
     def _window(self, program: str, conversation: str = "") -> dict:
         """The window a name means: {"hwnd"}, or the result that ends the task before it began."""
-        from mibo.desk import names, win32
+        from mibo.desk import names
+        from mibo.system import win32
         if not program:
             # None named (the tool says "Left out for the window in front"): the window in front of them.
             hwnd = win32.root_owner(self.front) if win32.shown(self.front) else 0
@@ -336,7 +337,8 @@ class Desk:
         off the never lists: {"hwnd"}, or the result that ends the task. A shortcut to something that is not a
         program is opened at once, and that ends the task. What came from the web is refused in the full set and asked
         in the lean set (`_unread_start`), in `conversation` (the task's when "")."""
-        from mibo.desk import names, win32
+        from mibo.desk import names
+        from mibo.system import win32
         launcher = Path(app.target).name.lower() in LAUNCHERS
         reason = never_named(app.name) or (None if launcher else never_named(Path(app.target).name))
         word = "" if reason else self.grants.blocked_by({"name": app.name, "exe": app.target or ""})
@@ -452,8 +454,8 @@ class Desk:
         return await self._on(self._open_place if op == "place_open" else self._peek, payload)
 
     def _open_place(self, payload: dict) -> dict:
-        from mibo.desk import win32
         from mibo.desk.hands import Hands
+        from mibo.system import win32
         if payload.get("hwnd"):
             found = {"hwnd": int(payload["hwnd"])} if win32.alive(int(payload["hwnd"])) else {
                 "status": "unfound", "line": "that window is closed"}
@@ -480,9 +482,9 @@ class Desk:
     def _peek(self, payload: dict) -> dict:
         """A look at a window with Hands that have no task, no strip and no question: its print or a part of it in the
         page grammar (pageprint.view_of), and a picture after the same yes a task's first picture needs."""
-        from mibo.desk import uia, win32
         from mibo.desk.hands import Hands
         from mibo.desk.view import View
+        from mibo.system import uia, win32
         from mibo.web.pageprint import view_of
         hwnd = int(payload.get("hwnd") or 0)
         if not win32.alive(hwnd):
@@ -554,8 +556,8 @@ class Desk:
         one whose title a model reads as showing them, while in the lean set a password manager's is never pictured.
         A window kept out of captures is refused with no question, as see/capture refuses it. `look`: the model only
         looks and tells them, and the question says so."""
-        from mibo.desk import win32
         from mibo.see import when, words
+        from mibo.system import win32
         service = self.service()
         name = hands.program["name"]
         view = hands.view
@@ -637,8 +639,8 @@ def mount(app, workspace, body) -> None:
             app.state.desk = Desk(app, workspace)
         return app.state.desk
 
-    # The window in front, as quiet.py's watch follows it: what "the window in front of them" means.
-    from mibo import quiet
+    # The window in front, as system/quiet.py's watch follows it: what "the window in front of them" means.
+    from mibo.system import quiet
     quiet.on_front(lambda: desk().fronted())
 
     @app.get("/api/programs")

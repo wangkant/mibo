@@ -12,7 +12,7 @@ from harness.model import call, say, text
 from mibo import agentchats, catalog, subagent
 from mibo.shell import files as file_tools
 from mibo.shell.grants import Grants
-from mibo.textproc import USER_DATA_CLOSE, USER_DATA_OPEN, fence_user_data
+from mibo.text.textproc import USER_DATA_CLOSE, USER_DATA_OPEN, fence_user_data
 
 # A reviewer that gives no answer, twice: the step is then asked of the person.
 NO_REVIEW = (text("no decision"), text("no decision"))

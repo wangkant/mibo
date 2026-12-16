@@ -44,8 +44,8 @@ class Site(BaseHTTPRequestHandler):
 def seed(home: Path, now: float) -> str:
     """Five history entries, the library item Gamma made and a read the recommender heard of; its id."""
     from mibo import browsed
-    from mibo.library import BROWSED, Item, Library
     from mibo.panels import feed
+    from mibo.store.library import BROWSED, Item, Library
     desktop, runtime = home / "runtime" / "desktop", home / "runtime"
     rows = [("alpha", now - 600), ("beta", now - 1800), ("gamma", now - 3 * 3600), ("delta", now - 26 * 3600),
             ("alpha", now - 27 * 3600)]
@@ -145,8 +145,8 @@ def walk(d, results: dict, home: Path, ident: str) -> None:
         d.click("#ph-delete")
         time.sleep(2)
         deleted = True
-    from mibo.library import Library
     from mibo.panels import feed
+    from mibo.store.library import Library
     events = feed.events(home / "runtime")
     results["delete_one"] = {"pressed": deleted, "listed_after": count(d),
                              "gamma_rows_left": sum(1 for r in file_rows(home) if r["url"].endswith("/gamma.html")),
@@ -208,7 +208,7 @@ def main() -> int:
     import window_driver
 
     from mibo import window as appwindow
-    from mibo.welcome import save_app_settings
+    from mibo.store.appfiles import save_app_settings
     desktop = home / "runtime" / "desktop"
     desktop.mkdir(parents=True, exist_ok=True)
     save_app_settings(desktop, toured=True, pet_shown=False)

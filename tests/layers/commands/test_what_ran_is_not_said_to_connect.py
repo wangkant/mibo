@@ -3,9 +3,9 @@ when the reading found no address: code that may reach the network is still read
 asked as such, but no connection was seen."""
 from __future__ import annotations
 
-from mibo import i18n
 from mibo.shell import words
 from mibo.shell.acts import Act, Reading
+from mibo.text import i18n
 
 
 def _reading(host: str) -> Reading:

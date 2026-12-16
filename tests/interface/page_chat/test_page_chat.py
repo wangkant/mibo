@@ -8,7 +8,8 @@ import base64
 import pytest
 from harness.app import TOKEN
 
-from mibo import character, chatmedia, settingsfile, welcome
+from mibo import character, chatmedia, welcome
+from mibo.store import settingsfile
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 # The smallest PNG: one transparent pixel.

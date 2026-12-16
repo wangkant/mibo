@@ -46,9 +46,11 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
+import httpx
+
 from mibo import __version__, ed25519
-from mibo.config_env import env_bool
-from mibo.storage import atomic_write_text
+from mibo.store.config_env import env_bool
+from mibo.store.storage import atomic_write_text
 
 # The newest release on the release page, through GitHub's API.
 API = "https://api.github.com/repos/wangkant/mibo"
@@ -105,7 +107,7 @@ def newer(latest: str, current: str = __version__) -> bool:
 
 
 def enabled(home: Path) -> bool:
-    from mibo import settingsfile
+    from mibo.store import settingsfile
 
     try:
         stamp = settingsfile.path(home).stat().st_mtime_ns
@@ -140,8 +142,6 @@ def stale(home: Path) -> bool:
 
 def check(home: Path, timeout: float = TIMEOUT_S) -> str:
     """Ask the release page now and remember the answer; a failure keeps the last one."""
-    import httpx
-
     latest = ""
     try:
         response = httpx.get(LATEST_URL, timeout=timeout, follow_redirects=True,
@@ -228,7 +228,7 @@ def asset(version: str, how: str) -> str:
 # ------------------------------------------------------------------------------------------------- the record
 
 def _folder(home: Path) -> Path:
-    """Inside the home, so it has the home's protections (setup_wizard.secure_home)."""
+    """Inside the home, so it has the home's protections (store/homeperms.py, secure_home)."""
     return home / "runtime" / "updates"
 
 
@@ -385,8 +385,6 @@ async def _reach(url: str, hosts: frozenset[str]) -> tuple[str, str, int] | None
 async def _fetch(url: str, hosts: frozenset[str], cap: int, out=None, seen: Callable[[int], None] | None = None):
     """GET `url` hop by hop, each hop through `_reach` and redirected only within `hosts`; refused past `cap`
     bytes. The body, or with `out` written there and its length."""
-    import httpx
-
     from mibo import ingestion
     headers = {"User-Agent": f"mibo/{__version__}", "Accept-Encoding": "identity",
                "Accept": "application/vnd.github+json" if url.startswith(API) else "application/octet-stream"}

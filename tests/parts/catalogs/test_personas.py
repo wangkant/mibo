@@ -8,12 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from mibo import i18n, paths
 from mibo import setup_wizard as sw
 from mibo.agent import Agent
 from mibo.prompts import _TEMPLATE_RULE_RE, render_persona_template
 from mibo.settings import AgentSettings
-from mibo.textproc import ReplyStyle
+from mibo.store import paths
+from mibo.text import i18n
+from mibo.text.textproc import ReplyStyle
 
 SHIPPED = Path(__file__).resolve().parents[3] / "data" / "personas"
 FAN_MADE = ("chatgpt", "deepseek", "claude")

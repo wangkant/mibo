@@ -12,10 +12,10 @@ from harness.clock import Clock
 from harness.finds import Shelf
 
 from mibo import signedread
-from mibo.library import Library
 from mibo.panels import browser, feed
 from mibo.sources import weights
 from mibo.sources.base import Source
+from mibo.store.library import Library
 from mibo.web import signin, sites
 
 NOW = 1_800_000_000

@@ -12,7 +12,7 @@ from harness.model import say
 from mibo import person, personview
 from mibo.prompt import _TURN_CONTEXT_OPEN
 from mibo.prompts import OWNER_TOOL_GUIDE, STYLE_KNOBS, PersonaStyle, dm_output_protocol, dm_style_guide
-from mibo.textproc import OWN_CHAT_INPUT_RULES, USER_DATA_CLOSE, USER_DATA_OPEN, WEB_DESC_CLOSE, WEB_DESC_OPEN
+from mibo.text.textproc import OWN_CHAT_INPUT_RULES, USER_DATA_CLOSE, USER_DATA_OPEN, WEB_DESC_CLOSE, WEB_DESC_OPEN
 
 # The closers and offers the register bans, as the style guide quotes them.
 BANNED = ("Is there anything else", "Let me know if", "Want me to…?", "If you like, I can…")

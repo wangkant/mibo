@@ -17,9 +17,10 @@ from harness.clock import Clock
 from harness.model import call, fail, say
 from harness.page import measured
 
-from mibo import clock, life, mcp_offer
+from mibo import life, mcp_offer
 from mibo import schedule as sd
 from mibo.panels.schedule import Board
+from mibo.text import clock
 
 # Monday 7 December 2026, 10:00 on this computer's clock.
 NOW = datetime(2026, 12, 7, 10, 0).timestamp()

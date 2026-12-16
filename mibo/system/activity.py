@@ -20,6 +20,8 @@ import subprocess
 import sys
 from typing import NamedTuple
 
+from mibo.system import quiet
+
 
 class Sample(NamedTuple):
     activity: str
@@ -200,7 +202,7 @@ def _call_on() -> bool:
 def _windows_idle() -> float:
     import ctypes
 
-    from mibo.desk import win32
+    from mibo.system import win32
 
     last = win32.LASTINPUTINFO(cbSize=ctypes.sizeof(win32.LASTINPUTINFO))
     win32.user32.GetLastInputInfo(ctypes.byref(last))
@@ -212,8 +214,6 @@ def _windows(ignore) -> Sample:
     front changes), the microphone and the camera as their watcher last read them, and the idle
     time: the one thing read here."""
     import threading
-
-    from mibo import quiet
 
     if not _call["watched"]:
         _call["watched"] = True
@@ -246,8 +246,6 @@ def _mac_idle() -> float:
 
 
 def _mac(ignore) -> Sample:
-    from mibo import quiet
-
     idle = _mac_idle()
     info = _run("lsappinfo", "info", _run("lsappinfo", "front").strip())
     name, pid = re.search(r'^"(.*?)" ASN:', info, re.MULTILINE), re.search(r"\bpid = (\d+)", info)

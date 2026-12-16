@@ -13,8 +13,9 @@ from harness.clock import Clock
 from harness.finds import Shelf
 from harness.reader import MODEL, Reader
 
-from mibo import chatlog, foryou, person, profile, situation, today, welcome
-from mibo.library import BROWSED, Item
+from mibo import chatlog, foryou, person, profile, today, welcome
+from mibo.store import situation
+from mibo.store.library import BROWSED, Item
 
 NOW = 1_800_000_000
 CHAT = "private:browser:main"

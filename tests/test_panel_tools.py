@@ -12,8 +12,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from mibo import settingsfile, welcome
+from mibo import welcome
 from mibo.connectors import mcp_tools
+from mibo.store import settingsfile
 
 TOKEN = "test-local-capability"
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
@@ -67,7 +68,7 @@ def test_a_pasted_block_or_command_adds_servers_and_secrets_stay_home(client, wo
     assert servers["remote"]["values"] == [{"kind": "headers", "name": "Authorization", "set": True}]
     saved = mcp_tools.config_path(workspace.home).read_text(encoding="utf-8")
     assert "env-secret" not in saved and "env-secret" not in settingsfile.path(workspace.home).read_text(encoding="utf-8")
-    from mibo import secretstore
+    from mibo.store import secretstore
     assert secretstore.get(workspace.home, "MIBO_MCP_STAND_API_KEY") == "env-secret"
     assert post(client, {"add": f'"{sys.executable}" "{STANDIN}"', "name": "stand"}).json() == \
         {"error": "tools_name_taken"}
@@ -103,8 +104,8 @@ def test_allowing_the_start_takes_the_apps_own_page(client, workspace):
 
 def test_every_error_code_is_named_in_the_connectors_words():
     """The section's words are the setup_tools namespace; every language has every key (test_locales.py)."""
-    from mibo import i18n
     from mibo.panels import tools
+    from mibo.text import i18n
 
     assert set(tools.ERRORS) <= set(i18n.catalog("en")["setup_tools"]["errors"])
     page = (welcome.ASSETS / "app.html").read_text(encoding="utf-8")

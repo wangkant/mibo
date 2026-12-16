@@ -8,7 +8,7 @@ import pytest
 from harness.page import measured
 from harness.vrmfile import META_ONE, META_ZERO, doc, glb
 
-from mibo import i18n
+from mibo.text import i18n
 
 pytestmark = pytest.mark.browser
 

@@ -9,10 +9,10 @@ import secrets
 from pathlib import Path
 
 from mibo import guards
+from mibo.text.pagewords import clip, quote
 from mibo.web import gate
 from mibo.web.opoutside import HEAR_S, costly_read
 from mibo.web.opsaid import SAID
-from mibo.web.pagewords import clip, quote
 
 
 def file_size(n: int) -> str:

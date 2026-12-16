@@ -14,9 +14,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from mibo import consoles, i18n, langs, pagefiles, settingsfile, welcome
+from mibo import consoles, pagefiles, welcome
 from mibo import setup_wizard as sw
 from mibo.home import CHECKOUT
+from mibo.store import settingsfile
+from mibo.text import i18n, langs
 
 
 @pytest.fixture
@@ -97,7 +99,7 @@ def test_an_edited_catalog_shows_on_the_next_load(workspace, client, tmp_path, m
 def test_importing_langs_opens_no_catalog():
     probe = ("import sys\nopened = []\n"
              "sys.addaudithook(lambda event, args: opened.append(args[0]) if event == 'open' and 'locales' in "
-             "str(args[0]) else None)\nimport mibo.langs\nprint(len(opened))\n")
+             "str(args[0]) else None)\nimport mibo.text.langs\nprint(len(opened))\n")
     root = CHECKOUT
     done = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, cwd=root, check=True,
                           env={**os.environ, "PYTHONPATH": str(root)}, creationflags=consoles.NO_WINDOW)

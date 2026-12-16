@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from mibo.clock import env_tz_offset
+from mibo.text.clock import env_tz_offset
 
 logger = logging.getLogger("agent")
 
@@ -88,6 +88,17 @@ def fence_search_results(value: object) -> str:
     return (f"{WEB_DESC_OPEN}[external_web_search_data]\n"
             f"{cleaned}\n"
             f"[/external_web_search_data]{WEB_DESC_CLOSE}")
+
+
+def fence_pages(text: str) -> str:
+    """Pages' words as external material their content cannot close."""
+    cleaned = html.escape(clean_prompt_source(text), quote=False)
+    return f"{WEB_DESC_OPEN}[external_web_pages]\n{cleaned}\n[/external_web_pages]{WEB_DESC_CLOSE}"
+
+
+def typed_part(said: str) -> str:
+    """The person's message without what the app put ahead of it (up to the last ETX)."""
+    return said.rsplit(chr(3), 1)[-1]
 
 
 # --- Authored text rendered into the system prompt ---------------------------

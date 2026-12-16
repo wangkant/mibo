@@ -25,12 +25,13 @@ from pathlib import Path, PureWindowsPath
 from fastapi import Request
 from keyring.errors import KeyringError
 
-from mibo import __version__, autostart, db, schedule, secretstore, settingsfile, tooltrace
-from mibo import setup_wizard as sw
+from mibo import __version__, autostart, schedule, tooltrace
 
 # The one switch for the person's folders (tests and scratch homes): DIRS_ENV.
 from mibo.shell.grants import DIRS_ENV, KNOWN, known_folder, stand_in  # noqa: F401
-from mibo.storage import atomic_write_text
+from mibo.store import db, secretstore, settingsfile
+from mibo.store.appfiles import read_json
+from mibo.store.storage import atomic_write_text
 
 ERRORS: frozenset[str] = frozenset({
     "desk_unsupported", "desk_shortcut_failed", "desk_invalid_place", "desk_missing",
@@ -442,7 +443,7 @@ def _reset(home: Path) -> None:
 def apply_pending(home: Path) -> None:
     """The restore or reset the page asked for, before this start opens anything of the home."""
     pending = home.joinpath(*PENDING)
-    asked = sw.read_json(pending)
+    asked = read_json(pending)
     if not asked:
         return
     pending.unlink()
@@ -496,7 +497,7 @@ class Desk:
 
     def data(self) -> dict:
         restored = self.home.joinpath(*RESTORED)
-        told = sw.read_json(restored)
+        told = read_json(restored)
         restored.unlink(missing_ok=True)
         return {"targets": [{"id": name, "path": str(path)} for name in TARGETS
                             if (path := self.target(name)) is not None],

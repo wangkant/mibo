@@ -16,8 +16,8 @@ import pytest
 if sys.platform != "win32":
     pytest.skip("the app operates other programs on Windows only", allow_module_level=True)
 
-from mibo import i18n
 from mibo.desk import panel
+from mibo.text import i18n
 
 FIELD = SimpleNamespace(name="Message", role="textbox")
 
@@ -143,7 +143,8 @@ def test_the_strips_buttons_hold_their_words_on_one_line_in_every_language(monke
     """The strip is laid out as on a screen at `dpi`, paused (all three buttons): each button is at least as wide as
     its words in the strip's font plus the button's own frame, the buttons stay inside the strip, and Chinese and
     English keep the width they had."""
-    from mibo.desk import strip, win32
+    from mibo.desk import strip
+    from mibo.system import win32
     placed = {}
     monkeypatch.setattr(strip.user32, "SetWindowPos",
                         lambda hwnd, after, x, y, cx, cy, flags: placed.__setitem__(hwnd, (x, cx)))

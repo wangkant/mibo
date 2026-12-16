@@ -17,7 +17,7 @@ import json
 import time
 
 from mibo import guards, kepthelpers, turns
-from mibo.textproc import fence_user_data
+from mibo.text.textproc import fence_user_data
 
 NAME = "subagent"
 # [own choice] The longest name the chat shows for a helper, and the longest task it is handed (a few pages).

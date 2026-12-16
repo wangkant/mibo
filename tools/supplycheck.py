@@ -71,10 +71,10 @@ def summary(items: list, lang: str, topics: list[str]) -> dict:
 
 
 async def rounds(runtime: Path, lang: str, topics: list[str]) -> dict:
-    from mibo import situation
-    from mibo.library import Library
     from mibo.panels import feed
     from mibo.sources import catalog
+    from mibo.store import situation
+    from mibo.store.library import Library
     runtime.mkdir(parents=True, exist_ok=True)
     feed.keep_topics(runtime, feed.clean_topics(topics))
     probe = asyncio.create_task(situation.probe(runtime, lang))

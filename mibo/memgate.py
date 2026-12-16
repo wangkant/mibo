@@ -2,7 +2,7 @@
 it reads as a control of the character are the model's to say (the reply model's memory tool, memtool.py, and the
 judge's fold, consolidate.py), as ChatGPT's bio tool, Claude's memory tool and mem0's add/update/delete leave them to
 the model. This gate checks only the text's shape: one line, not empty, within its length, no markup that could open
-or close a block of the prompt, and no ID or card number, password or code (secretwords.py, as DLP tools catch them).
+or close a block of the prompt, and no ID or card number, password or code (text/secretwords.py, as DLP tools catch them).
 
 That material from the web or a file never plants a memory that steers the character is held by where a note comes
 from, never by its words (OWASP ASI06: provenance and trust segmentation, genai.owasp.org/agentic-applications-2026/
@@ -19,7 +19,7 @@ import re
 import unicodedata
 
 from mibo import guards
-from mibo.secretwords import secret
+from mibo.text.secretwords import secret
 
 logger = logging.getLogger("agent")
 

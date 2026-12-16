@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from mibo.textproc import TextProcessing as TP
+from mibo.text.textproc import TextProcessing as TP
 
 
 @pytest.mark.parametrize("text", [

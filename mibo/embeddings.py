@@ -17,8 +17,9 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from mibo import db, transport
+from mibo import transport
 from mibo.endpoints import embedding_endpoint
+from mibo.store import db
 
 logger = logging.getLogger("agent")
 
@@ -81,7 +82,7 @@ def blob_of(text: str) -> bytes:
 
 
 class EmbeddingCache:
-    """Unit vectors of one model by text key, kept in memory and in the runtime database (db.py) so a restart
+    """Unit vectors of one model by text key, kept in memory and in the runtime database (store/db.py) so a restart
     does not re-embed. Query vectors are one-off, so they stay in a small in-memory LRU and are never stored."""
 
     def __init__(self, path: Path):

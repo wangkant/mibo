@@ -12,12 +12,14 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from mibo import dm, i18n, loop, paths, places, search, settingsfile, surface
-from mibo.chatlangs import CODES
+from mibo import dm, loop, places, search, surface
 from mibo.desk import operate
 from mibo.desk import tool as desk_tool
 from mibo.shell import tool as shell_tool
 from mibo.shell.words import file_doing
+from mibo.store import paths, settingsfile
+from mibo.text import i18n
+from mibo.text.chatlangs import CODES
 
 # What the app said of a step, per language, as the panels give it (desk/panel.py worded, shell/panel.py).
 READ = {code: f"read a.txt ({code})" for code in CODES}

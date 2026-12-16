@@ -12,22 +12,13 @@ import time
 from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta
 
-from mibo import (
-    channels,
-    chatlog,
-    db,
-    memgate,
-    memstate,
-    memtool,
-    pastchats,
-    person,
-    personview,
-    secretwords,
-    tooltrace,
-)
-from mibo.channels import PAGE_PLATFORM
+from mibo import chatlog, memgate, memstate, memtool, pastchats, person, personview, tooltrace
 from mibo.context import CHECKPOINT
-from mibo.storage import num as _num
+from mibo.store import db
+from mibo.store.paths import runtime_of
+from mibo.store.storage import num as _num
+from mibo.text import channels, secretwords
+from mibo.text.channels import PAGE_PLATFORM
 
 logger = logging.getLogger("agent")
 
@@ -45,8 +36,7 @@ def _without_sentences(text: str, hit: Callable[[str], bool]) -> str:
 
 def today_runtime(agent):
     """The runtime folder the profile lives in."""
-    from mibo import today
-    return today.runtime_of(agent)
+    return runtime_of(agent)
 
 
 # Where a summary may be cut by a forget; "3.5 hours" is one sentence.
@@ -62,7 +52,7 @@ FORGET_NAMED = 3
 def _kept_card(old: str, new: str) -> dict:
     """The question before a kept fact is changed to `new`, or with no `new` ended, on no words of theirs (asked.py,
     kind "memory") in every interface language: the app's words, with the old words and the new quoted."""
-    from mibo import i18n
+    from mibo.text import i18n
     return {"type": "memory", **{code: {"title": i18n.t("ask.memoryChange", code, old=old, new=new) if new
                                         else i18n.t("ask.memoryEnd", code, old=old)} for code in i18n.CODES}}
 
@@ -70,7 +60,7 @@ def _kept_card(old: str, new: str) -> dict:
 def _forget_all_card(count: int) -> dict:
     """The question before everything kept is forgotten (asked.py, kind "forget") in every interface language: how
     many items go, and that the chats stay."""
-    from mibo import i18n
+    from mibo.text import i18n
     return {"type": "forget", **{code: {"title": i18n.t("ask.forgetAll", code),
                                         "lines": [i18n.t("ask.forgetAllKept", code, count=count),
                                                   i18n.t("ask.forgetAllChats", code)]} for code in i18n.CODES}}
@@ -79,7 +69,7 @@ def _forget_all_card(count: int) -> dict:
 def _forget_card(query: str, rows: list[dict], said: int, chats: int) -> dict:
     """The question before a forget (asked.py, kind "forget") in every interface language: the thing, the kept items
     it takes with the first FORGET_NAMED named, and how many sentences of how many chats."""
-    from mibo import i18n
+    from mibo.text import i18n
     rows = sorted(rows, key=lambda r: r.get("status", "active") not in ("active", person.BACKGROUND, "open", "asked"))
     card: dict = {"type": "forget"}
     for code in i18n.CODES:
@@ -334,7 +324,7 @@ class Memory:
         """Forget the lines of the chat `conversation`, with nothing kept to
         restore, and with it every chat the page no longer lists; the chats in
         `keep` stay. How many chats held lines."""
-        from mibo.dm import chat_key
+        from mibo.text.channels import chat_key
         conv = chat_key(conversation)[1]
         kept = {chat_key(c)[1] for c in keep}
         count = 0

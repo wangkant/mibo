@@ -38,8 +38,8 @@ def start(home: Path, variant: str, log: Path, corner: bool = True, chat: str = 
     """The fixture running with `variant` (and `chat` shown), and its window: (process, window handle). `popen`
     starts it (the sandbox starts it as its standard user); `title` names its window (tools/everyday.py calls it
     Lumen, the program its request names)."""
-    from mibo.desk import win32
     from mibo.host import launch
+    from mibo.system import win32
     electron = asyncio.run(launch.fetch(home))
     profile = Path(home) / "chatfixture-profile"
     cmd = [str(electron), str(FIXTURE), f"--variant={variant}", f"--log={log}", f"--profile={profile}",

@@ -59,7 +59,8 @@ import json
 import secrets
 from pathlib import Path
 
-from mibo import guards, i18n
+from mibo import guards
+from mibo.text import i18n
 
 # How long a question waits before its step ends unanswered [own choice]; a step's wait on it is left out of the
 # reply's limits (lookups.ChatLookups.away).

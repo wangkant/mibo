@@ -94,7 +94,7 @@ dependencies = [
     "mcp>=2.3,<3",
     "jsonschema>=4.20,<5",
     # Keeps the model keys and MCP servers' values and sign-in tokens in the system's credential store
-    # (secretstore.py, settingsfile.py).
+    # (store/secretstore.py, store/settingsfile.py).
     "keyring>=25,<26",
     # Scheduled tasks (schedule.py): dateutil's rrule finds the next time of a rhythm; tzlocal names this
     # computer's zone; tzdata is the zone database Windows lacks, for zoneinfo and daylight saving.
@@ -169,6 +169,8 @@ ignore = [
     # A loop that survives one bad item needs its try inside.
     "PERF203",
 ]
+# Late imports carry their reason as `# noqa: PLC0415 <reason>` before the rule is enabled.
+external = ["PLC0415"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 # Modules move between packages by a script that rewrites absolute paths only.

@@ -23,8 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "recsim"))
 
 
 from mibo import recommend, subjects, taste
-from mibo.library import Library
 from mibo.panels import feed
+from mibo.store.library import Library
 
 # The app's subjects mapped onto the simulated people's thirty (tools/recsim/people.py).
 TO = {"ai": "ai", "programming": "programming", "security": "programming", "gadgets": "gadgets", "internet": "gadgets",

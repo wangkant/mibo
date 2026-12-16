@@ -78,7 +78,7 @@ class Bridge:
     `call` waits for an answer; events go to the handlers `listen` and `on` gave."""
 
     def __init__(self) -> None:
-        from websockets.sync.server import serve
+        from websockets.sync.server import serve  # noqa: PLC0415 heavy
         self.token = secrets.token_urlsafe(32)
         self.ws = None
         self.hello = threading.Event()
@@ -97,7 +97,7 @@ class Bridge:
         return None
 
     def _serve(self, ws) -> None:
-        from websockets.exceptions import ConnectionClosed
+        from websockets.exceptions import ConnectionClosed  # noqa: PLC0415 heavy
         try:
             first = json.loads(ws.recv(timeout=10))
         except (TimeoutError, ConnectionClosed, ValueError):

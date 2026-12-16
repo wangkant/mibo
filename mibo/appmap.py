@@ -29,7 +29,8 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from mibo import acting, guards, i18n
+from mibo import acting, guards
+from mibo.text import i18n
 
 logger = logging.getLogger("agent.tools")
 
@@ -271,8 +272,8 @@ def _signin_names(value: list[str], was: Any) -> list[str]:
 
 
 async def _model(here: Here) -> str:
-    from mibo import secretstore
-    from mibo.config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL
+    from mibo.store import secretstore
+    from mibo.store.config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL
     values = await asyncio.to_thread(here.workspace.config)
     keyed = await asyncio.to_thread(secretstore.get, here.workspace.home, "LLM_API_KEY")
     if not keyed and not values.get("LLM_BASE_URL"):

@@ -142,7 +142,8 @@ class Bench:
         self.home = Path(args.home).resolve()
         self.home.mkdir(parents=True, exist_ok=True)
         sys.path.insert(0, str(Path(args.tree).resolve() if args.tree else Path(__file__).resolve().parents[1]))
-        from mibo.desk import grants, hands, operate, panel, strip, win32
+        from mibo.desk import grants, hands, operate, panel, strip
+        from mibo.system import win32
         self.g, self.hands_mod, self.operate, self.panel, self.strip_mod, self.win32 = (
             grants, hands, operate, panel, strip, win32)
         win32.dpi_aware()
@@ -499,7 +500,7 @@ def sight(b: Bench) -> dict:
         out["card"] = {"card size": shown.size, "sent size": small.size, "card black share": black(shown),
                        "sent black share": black(small), "mean difference": diff}
         # A click by picture on “Next” while the person moves the mouse for 4 s, then while they keep on for 14 s.
-        from mibo.desk import uia
+        from mibo.system import uia
         A = uia.automation()
         for name, seconds in (("busy 4s", 4), ("busy 14s", 14)):
             b.on(hands.see, "see_look", {})

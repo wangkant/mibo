@@ -14,14 +14,14 @@ ON_SCREEN = 104
 
 
 def shown(owner) -> bool:
-    from mibo.welcome import app_settings
+    from mibo.store.appfiles import app_settings
     # Off until they turn it on: the app is its window first, the figure on the desktop a choice.
     return app_settings(owner.storage.parent).get("pet_shown") is True
 
 
 def turn(owner, on: bool) -> None:
     """Kept, and done now."""
-    from mibo.welcome import save_app_settings
+    from mibo.store.appfiles import save_app_settings
     save_app_settings(owner.storage.parent, pet_shown=bool(on))
     threading.Thread(target=apply, args=(owner, bool(on)), name="mibo-petoff", daemon=True).start()
 

@@ -47,8 +47,8 @@ async def walks(home: Path, count: int, topics: list[str], out: Path | None) -> 
     from mibo import profile, roam, usage
     from mibo.agent import Agent
     from mibo.panels import feed
-    from mibo.paths import runtime_dir
     from mibo.settings import AgentSettings
+    from mibo.store.paths import runtime_dir
 
     calls: list[dict] = []
     add = usage.UsageBook.add

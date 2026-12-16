@@ -14,10 +14,12 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from mibo import abilities, life, paths, person, personview, quiet, settingsfile, suggest
-from mibo.dm import chat_key
-from mibo.library import KEPT, Library
+from mibo import abilities, life, person, personview, suggest
 from mibo.memstore import MemoryFileDamaged
+from mibo.store import paths, settingsfile
+from mibo.store.library import KEPT, Library
+from mibo.system import quiet
+from mibo.text.channels import chat_key
 
 logger = logging.getLogger("agent")
 

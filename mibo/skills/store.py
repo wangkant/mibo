@@ -28,8 +28,8 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
-from mibo import i18n
-from mibo.storage import atomic_write_text
+from mibo.store.storage import atomic_write_text
+from mibo.text import i18n
 
 SKILL_FILE = "SKILL.md"
 BUILTIN = Path(__file__).with_name("builtin")
@@ -108,7 +108,7 @@ def skills_dir(home: Path) -> Path:
 
 
 def _records_path(home: Path) -> Path:
-    from mibo.paths import runtime_dir_for
+    from mibo.store.paths import runtime_dir_for
     return runtime_dir_for(Path(home), os.getenv("AGENT_RUNTIME_DIR", "")) / RECORDS
 
 

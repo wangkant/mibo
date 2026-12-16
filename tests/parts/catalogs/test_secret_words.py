@@ -1,4 +1,4 @@
-"""The words that find a secret are data (mibo/data/dlp.json), read by mibo/secretwords.py: every chat language has
+"""The words that find a secret are data (mibo/data/dlp.json), read by mibo/text/secretwords.py: every chat language has
 its words for a password, a one-time code, a card's code, a key and a card number; each row names a kind the file
 describes and where it came from; the sources are cited; a word that also names something else is never read alone;
 a PIN going out is four to twelve digits; an identity number is hidden where text is kept and asked about, not
@@ -14,9 +14,10 @@ from pathlib import Path
 
 import pytest
 
-from mibo import review, secretwords
-from mibo.chatlangs import CODES
-from mibo.web import gate, pagewords
+from mibo import review
+from mibo.text import pagewords, secretwords
+from mibo.text.chatlangs import CODES
+from mibo.web import gate
 
 DATA = json.loads(secretwords.DLP.read_text(encoding="utf-8"))
 ROWS = [(code, row) for code, rows in DATA["languages"].items() for row in rows]

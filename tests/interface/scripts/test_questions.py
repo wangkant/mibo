@@ -14,10 +14,10 @@ from harness.folders import Profile
 from harness.model import call, reading, say
 from harness.page import measured
 
-from mibo import i18n
 from mibo.acting import Modes
 from mibo.shell import checkpoint
 from mibo.shell.grants import Grants
+from mibo.text import i18n
 
 pytestmark = pytest.mark.browser
 

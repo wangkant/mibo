@@ -45,7 +45,7 @@ from mibo.panemenus import MENU, MenuPane
 from mibo.paneop import OperatedPane
 from mibo.paneplace import PlacedPane
 from mibo.panereading import TICK_MS, ReadingPane
-from mibo.storage import atomic_write_text
+from mibo.store.storage import atomic_write_text
 from mibo.webview2 import MAKING, make_view, seal
 
 logger = logging.getLogger("mibo.browser")

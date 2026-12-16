@@ -10,8 +10,8 @@
   (``LLM_API_KEY``, ``PERSONA_NAME``, ...), which settingsfile.load put in the
   environment. This is the app.
 
-Both share the defaults :class:`mibo.settingsfile.Settings` documents, and every
-read goes through :mod:`mibo.config_env`: a bad value means the default and a
+Both share the defaults :class:`mibo.store.settingsfile.Settings` documents, and every
+read goes through :mod:`mibo.store.config_env`: a bad value means the default and a
 warning.
 """
 from __future__ import annotations
@@ -19,8 +19,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, fields
 
-from mibo import langs
-from mibo.config_env import (
+from mibo.store.config_env import (
     KEY_ONLY_BASE_URL,
     KEY_ONLY_MODEL,
     env_bool,
@@ -29,6 +28,7 @@ from mibo.config_env import (
     env_str,
     vision_endpoint_from_env,
 )
+from mibo.text import langs
 
 
 def _env(read):

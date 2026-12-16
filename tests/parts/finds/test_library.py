@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import time
 
-from mibo import library as library_module
 from mibo import taste
-from mibo.library import BROWSED, DISMISSED, KEPT, Item, Library, item_id
 from mibo.panels import feed
+from mibo.store import library as library_module
+from mibo.store.library import BROWSED, DISMISSED, KEPT, Item, Library, item_id
 
 NOW = 1_800_000_000
 DAY = 86400

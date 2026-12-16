@@ -1,8 +1,8 @@
 """What the person reads about seeing by picture, in the app's ten languages (the locales' lines.see)."""
 from __future__ import annotations
 
-from mibo import i18n
-from mibo.chatlangs import CODES
+from mibo.text import i18n
+from mibo.text.chatlangs import CODES
 
 SWITCH = "lines.see.switch"  # Settings' "always" for pictures
 ASK = "lines.see.ask"  # the card at the first picture of a task: this once, always, or no

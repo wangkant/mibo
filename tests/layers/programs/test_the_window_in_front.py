@@ -12,8 +12,9 @@ import pytest
 if sys.platform != "win32":
     pytest.skip("the app operates other programs on Windows only", allow_module_level=True)
 
-from mibo.desk import names, win32
+from mibo.desk import names
 from mibo.desk.panel import Desk
+from mibo.system import win32
 
 
 @pytest.mark.parametrize("found", [names.Found(names=["Notepad"]), names.Found(names=["Notepad", "Paint"],

@@ -9,8 +9,8 @@ import unicodedata
 from collections import Counter
 from collections.abc import Iterable
 
-from mibo import secretwords
-from mibo.textproc import CJK, CJK_RUN
+from mibo.text import secretwords
+from mibo.text.textproc import CJK, CJK_RUN
 
 # Secrets in outgoing text: refused. Here the keys of services by their prefixes and a bearer token; a password, a
 # PIN, a code, a key or a card number after its word is secretwords.said_secret's, by the words of

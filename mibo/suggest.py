@@ -13,11 +13,12 @@ import json
 import logging
 from pathlib import Path
 
-from mibo import guards, older, secretwords
+from mibo import guards, older
 from mibo.answer import first_object
 from mibo.llm import purpose
-from mibo.storage import atomic_write_text
-from mibo.textproc import strip_json_fences
+from mibo.store.storage import atomic_write_text
+from mibo.text import secretwords
+from mibo.text.textproc import strip_json_fences
 
 logger = logging.getLogger("agent")
 

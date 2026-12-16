@@ -7,7 +7,7 @@ each step timed and checked against what the program itself holds:
     lines with refs, the chat line read, type text, set text, click a button,
     press a chord, a window picture
 
-On Windows, `--uia` also reads the same Notepad window through mibo/desk/uia.py,
+On Windows, `--uia` also reads the same Notepad window through mibo/system/uia.py,
 the reader the app uses today, and writes both trees side by side.
 
     python tools/xplat/cua_check.py --driver <cua-driver> --out <folder> [--toolkit tk|qt | --program NAME] [--uia]
@@ -118,7 +118,7 @@ def number(text: str, key: str) -> int:
 
 
 def lines_of(elements: list[dict]) -> str:
-    """The driver's elements in the line form pageops and desk/uia.py print: [ref] role "name" = value."""
+    """The driver's elements in the line form pageops and system/uia.py print: [ref] role "name" = value."""
     out = []
     for e in elements:
         pad = "  " * min(int(e.get("depth") or 0), 12)
@@ -342,10 +342,10 @@ async def program(check: Check, name: str, uia: bool) -> None:
 
 
 def beside(check: Check, pid: int, wid: int, cua_lines: str) -> None:
-    """The same window through desk/uia.py, the reader the app uses on Windows today: its look, one act, both
+    """The same window through system/uia.py, the reader the app uses on Windows today: its look, one act, both
     timed, and the two trees written side by side."""
-    from mibo.desk import win32
     from mibo.desk.view import View
+    from mibo.system import win32
     hwnd = wid if win32.pid_of(wid) == pid else next(
         (h for h in win32.top_windows() if win32.pid_of(h) == pid and win32.shown(h)), 0)
     view = View(hwnd, pid)
@@ -369,7 +369,7 @@ def beside(check: Check, pid: int, wid: int, cua_lines: str) -> None:
     (check.out / f"{check.label}-uia.txt").write_text(text, "utf-8")
     width = 70
     left, right = cua_lines.splitlines(), text.splitlines()
-    rows = [f"{'Cua Driver':<{width}} | desk/uia.py"] + [
+    rows = [f"{'Cua Driver':<{width}} | system/uia.py"] + [
         f"{(left[i] if i < len(left) else '')[:width]:<{width}} | {right[i] if i < len(right) else ''}"
         for i in range(max(len(left), len(right)))]
     (check.out / f"{check.label}-beside.txt").write_text("\n".join(rows), "utf-8")

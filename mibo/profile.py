@@ -32,11 +32,13 @@ from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
 
-from mibo import drafting, langs, person, situation
+from mibo import drafting, person
 from mibo import setup_wizard as sw
 from mibo.llm import purpose
-from mibo.storage import atomic_write_text
-from mibo.textproc import CJK, UNTRUSTED_INPUT_RULES, fence_user_data, one_line, strip_json_fences
+from mibo.store import situation
+from mibo.store.storage import atomic_write_text
+from mibo.text import langs
+from mibo.text.textproc import CJK, UNTRUSTED_INPUT_RULES, fence_user_data, one_line, strip_json_fences
 
 logger = logging.getLogger("mibo.profile")
 
@@ -558,7 +560,7 @@ def forget(runtime: Path, tokens: list[str], texts: Iterable[str] = ()) -> list[
 # ------------------------------------------------------------------- the model --
 
 def values_of(home: Path) -> dict:
-    from mibo.settingsfile import values
+    from mibo.store.settingsfile import values
 
     return values(home)
 
@@ -643,8 +645,8 @@ def _reactions(runtime: Path) -> list:
 
 def _history(runtime: Path) -> tuple[list[str], list[str], list[str]]:
     """Titles liked or opened, skipped or hidden (newest first), and where the character's judgement disagreed."""
-    from mibo.library import Library
     from mibo.panels import feed
+    from mibo.store.library import Library
     # Nothing from before the person started their taste over.
     since = load(runtime, False)["reset_at"]
     events = feed.events(runtime, since)
@@ -701,7 +703,7 @@ _INSTRUCTION = (
 
 
 def _prompt(runtime: Path, home: Path, values: dict, state: dict, now: float) -> tuple[str, str]:
-    from mibo.roam import fence_pages
+    from mibo.text.textproc import fence_pages
     name, persona, lang = character(home, values)
     current = load(runtime)
     liked, disliked, disagreed = _history(runtime)

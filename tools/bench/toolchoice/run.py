@@ -115,12 +115,13 @@ def start(url: str, key: str, model: str, thinking: str = ""):
     `thinking` when one is given."""
     folder = Path(tempfile.mkdtemp(prefix="toolchoice-"))
     home = folder / "home"
-    # mibo.paths binds its root at import.
+    # mibo.store.paths binds its root at import.
     os.environ["AGENT_HOME"] = str(home)
     os.environ.update(scratchhome.make(home, key=key, LLM_BASE_URL=url, LLM_MODEL=model, AGENT_LANG="zh",
                                        PERSONA_TZ_OFFSET_HOURS="-8"))
-    from mibo import abilities, paths
+    from mibo import abilities
     from mibo.agent import Agent
+    from mibo.store import paths
     if home.resolve() != paths.ROOT:
         # mibo was imported before this call: its stores would be the checkout's own, not the throwaway home's.
         raise RuntimeError(f"mibo's home is {paths.ROOT}: import mibo only after start()")
@@ -134,7 +135,8 @@ def start(url: str, key: str, model: str, thinking: str = ""):
 
 
 def stop(agent, folder: Path) -> None:
-    from mibo import db, today
+    from mibo import today
+    from mibo.store import db
     db.close(today.runtime_of(agent))
     # Windows may hold a file a moment after it is closed.
     for _ in range(40):
@@ -156,10 +158,11 @@ async def turn(agent, case: dict, window: int) -> tuple[str, list, list]:
     """The system prompt and the messages of the case's turn as the app builds them (dm._chat_dm), and the calls the
     app makes itself before the first round, each (id, name, arguments, result). The home's stores hold this case's
     context alone while the turn is built."""
-    from mibo import db, dm, life, loop, places, today, turns
-    from mibo.library import Item, Library
+    from mibo import dm, life, loop, places, today, turns
     from mibo.pagechat import PageChat
     from mibo.panels import feed
+    from mibo.store import db
+    from mibo.store.library import Item, Library
     from mibo.web import signin
     given = case.get("context") or {}
     runtime, conversation, now = today.runtime_of(agent), case["id"], time.time()
@@ -210,8 +213,8 @@ async def turn(agent, case: dict, window: int) -> tuple[str, list, list]:
 
 def skill(args: dict) -> str:
     """use_skill's result for a skill that ships with the app: its instructions as the app wraps them."""
-    from mibo.paths import ROOT
     from mibo.skills import store, tool
+    from mibo.store.paths import ROOT
     hit = store.get(ROOT, args["name"])
     if hit is None:
         return f"Error: unknown skill {args['name']!r}; skills that are on: {', '.join(s.name for s in store.usable(ROOT))}"

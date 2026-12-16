@@ -26,7 +26,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from mibo.storage import file_stamp
+from mibo.store.storage import file_stamp
 
 LEAN, FULL = "lean", "full"
 SETS = (LEAN, FULL)

@@ -65,21 +65,22 @@ Paths are under `mibo/` unless noted.
 |---|---|
 | App, window and Settings | `cli.py`, `welcome.py` (local page, token, API), `window/`, `static/welcome/`, `panels/` (one module per Settings section) |
 | Character and chat | `agent.py`, `character.py`, `dm.py`, `turns.py`, `prompt.py`, `prompts.py`, `loop.py` (one turn of tool calls), `catalog.py` (the tools offered), `context.py` (the context budget and compaction), `llm.py`, `transport.py` (every model call, on the OpenAI SDK), `endpoints.py`, `abilities.py` (model capabilities, measured by probes), `modelcatalog.py` (what the bundled models.dev snapshot lists for it) |
-| Memory | `person.py`, `consolidate.py`, `memory.py`, `memstore.py`, `chatlog.py`, `pastchats.py`, `retrieval.py`, `ranking.py`, `embeddings.py` |
-| Recommendations and background browsing | `recommend.py`, `taste.py`, `pacing.py`, `roam.py`, `library.py`, `today.py`, `sources/` |
+| Memory | `person.py`, `consolidate.py`, `memory.py`, `memstore.py`, `chatlog.py`, `pastchats.py`, `retrieval.py`, `text/ranking.py`, `embeddings.py` |
+| Recommendations and background browsing | `recommend.py`, `taste.py`, `pacing.py`, `roam.py`, `store/library.py`, `today.py`, `sources/` |
 | Web and built-in browser | `web/`, `browser.py`, `browsed.py`, `signwatch.py`, `installed_browser.py`, `search.py`, `ingestion.py`; `surface.py`, `places.py` and `resolve.py` (open, look and act on pages, windows and files) |
 | Other programs (Windows) | `desk/` (UI Automation), `see/` (by screenshot, where no structure can be read), `cues/` (the pointer, outline and band shown over a page or a program while Mibo works in it) |
 | Commands and files | `shell/` |
-| Approval | `acting.py` (the acting mode and what always asks), `review.py`, `cardwait.py`, `turnon.py`, `web/gate.py`, `desk/gate.py` and `desk/grants.py`, `shell/read.py` with `acts.py`, `paths.py` and the `ps*.py` modules, `shell/bashread.py` with the `bash*.py` modules, `shell/grants.py`, `connectors/mcp_tools.py` and `connectors/mcp_floor.py` |
-| Skills and MCP | `skills/`, `connectors/` (the MCP servers, their tools and the Node.js and uv they run on), `mcp_offer.py` (their tools as the model meets them), `secretstore.py` |
+| Approval | `acting.py` (the acting mode and what always asks), `review.py`, `cardwait.py`, `turnon.py`, `web/gate.py`, `desk/gate.py` and `desk/grants.py`, `shell/read.py` with `shell/acts.py`, `shell/paths.py` and the `shell/ps*.py` modules, `shell/bashread.py` with the `bash*.py` modules, `shell/grants.py`, `connectors/mcp_tools.py` and `connectors/mcp_floor.py` |
+| Skills and MCP | `skills/`, `connectors/` (the MCP servers, their tools and the Node.js and uv they run on), `mcp_offer.py` (their tools as the model meets them), `store/secretstore.py` |
 | Scheduled tasks | `schedule.py`, `schedule_tool.py` |
-| Desktop pet | `petchat.py`, `petoff.py`, `petshot.py`, `remarks.py`, `activity.py`, `quiet.py` |
-| Languages | `i18n.py`, `locales/`, `langs.py`, `chatlangs/` |
-| Home, settings and storage | `home.py`, `paths.py`, `settings.py`, `config_env.py`, `settingsfile.py` (`settings.json`), `secretstore.py` (the credential store), `db.py` (`runtime/mibo.db`), `setup_wizard.py`, `storage.py` |
+| Desktop pet | `petchat.py`, `petoff.py`, `petshot.py`, `remarks.py`, `system/activity.py`, `system/quiet.py` |
+| Languages and text | `text/` (languages, locales and pure text helpers): `text/i18n.py`, `text/langs.py`, `text/chatlangs.py`, `text/textproc.py`, `text/fuzzy.py` (how well a said name matches); `locales/` |
+| This computer | `system/`: `system/win32.py` and `system/uia.py` (Windows), `system/activity.py` and `system/quiet.py` (being busy, games in front) |
+| Home, settings and storage | `home.py`, `store/paths.py` and the rest of `store/` (the home on disk): `store/config_env.py`, `store/settingsfile.py` (`settings.json`), `store/secretstore.py` (the credential store), `store/db.py` (`runtime/mibo.db`), `store/storage.py`, `store/appfiles.py` (the app's own files), `store/media.py`, `store/homeperms.py` (who may open the home); `settings.py`, `setup_wizard.py` |
 | Packaging | `packaging/windows/` (repository root) |
 | Scripts | `tools/` (repository root): measurements and checks, not shipped |
 
-To add a setting, add it to `AgentSettings` in `settings.py`, read it with the `config_env` helpers and declare and describe it on `Settings` in `settingsfile.py`. `tests/parts/settings/test_settings_model.py` fails when a setting the code reads is missing there.
+To add a setting, add it to `AgentSettings` in `settings.py`, read it with the `config_env` helpers and declare and describe it on `Settings` in `store/settingsfile.py`. `tests/parts/settings/test_settings_model.py` fails when a setting the code reads is missing there.
 
 ## Languages
 

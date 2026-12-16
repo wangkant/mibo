@@ -18,7 +18,8 @@ from pathlib import Path
 import pytest
 from harness import floorfiles, moved
 
-from mibo import consoles, db
+from mibo import consoles
+from mibo.store import db
 
 ROOT = Path(consoles.__file__).parents[1]
 PACKAGE = ROOT / "mibo"

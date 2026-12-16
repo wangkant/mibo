@@ -10,11 +10,13 @@ import random
 import time
 from pathlib import Path
 
-from mibo import foryou, profile, quiet, situation
-from mibo.library import Item, Library
+from mibo import foryou, profile
 from mibo.roam import LOW_QUALITY, ROW_FORM, WHY_RULE, Choice, knowing, manner, page_rows, parse_choice
-from mibo.storage import atomic_write_text
-from mibo.textproc import UNTRUSTED_INPUT_RULES
+from mibo.store import situation
+from mibo.store.library import Item, Library
+from mibo.store.storage import atomic_write_text
+from mibo.system import quiet
+from mibo.text.textproc import UNTRUSTED_INPUT_RULES
 
 logger = logging.getLogger("mibo.roam")
 
@@ -76,7 +78,7 @@ def candidates(runtime: Path, now: float, rng: random.Random) -> list[Item]:
 
 
 def judge_prompt(runtime: Path, home: Path, values: dict, picked: list[Item], now: float) -> tuple[str, str]:
-    from mibo.langs import NAMES
+    from mibo.text.langs import NAMES
     name, persona, lang = profile.character(home, values)
     system = (
         f"You are {name}.\n{persona[:1500]}\n\n"

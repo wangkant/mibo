@@ -22,7 +22,8 @@ from pathlib import Path
 
 from mibo import turnctx
 from mibo.skills import store
-from mibo.textproc import clean_prompt_source
+from mibo.store.paths import runtime_of
+from mibo.text.textproc import clean_prompt_source
 
 logger = logging.getLogger("agent")
 
@@ -80,8 +81,7 @@ _FIRST = ("Not written: a new {kind} is made with the skill {name}, which was no
 
 
 def _home(agent) -> Path:
-    from mibo import today
-    return today.runtime_of(agent).parent
+    return runtime_of(agent).parent
 
 
 def _clean(text: str) -> str:
@@ -102,7 +102,7 @@ def offered_to_model(home: Path) -> list:
 
 def any_on() -> bool:
     """Whether the model may load any skill now: use_skill then goes up front (catalog.py)."""
-    from mibo.paths import ROOT
+    from mibo.store.paths import ROOT
     return bool(offered_to_model(ROOT))
 
 
@@ -135,7 +135,7 @@ def turn_lines(said: str, chat: str, window: int) -> list[str]:
     not offered use_skill."""
     from mibo import schedule_tool
     from mibo.dm import chat_lookups
-    from mibo.paths import ROOT
+    from mibo.store.paths import ROOT
     if schedule_tool.run_of() is not None:
         return []
     shown = offered_to_model(ROOT)
@@ -260,7 +260,7 @@ def _file(skill, name: str, part: int, loaded: set) -> str:
 
 def _used(lookups, home: Path, skill, how: str) -> None:
     """The step under the reply and one more use in the skill's count (`listing`), once a skill a turn."""
-    from mibo.i18n import lang, t
+    from mibo.text.i18n import lang, t
     lookups.skills_used = getattr(lookups, "skills_used", None) or []
     if skill.name not in lookups.skills_used:
         lookups.skills_used.append(skill.name)

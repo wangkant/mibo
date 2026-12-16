@@ -30,7 +30,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from mibo import browsed
-from mibo.situation import site_of
+from mibo.store.situation import site_of
 from mibo.webview2 import CDP_S, call_devtools, make_view
 
 # A page is looked at this long after it loads: soon (a person with a filled form signs in fast), then

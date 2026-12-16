@@ -16,13 +16,9 @@ from pathlib import Path
 import pytest
 
 from mibo import cardwait as _cardwait
-from mibo import db as _db
 from mibo import guards as _guards
 from mibo import modelcatalog as _modelcatalog
-from mibo import paths as _paths
-from mibo import quiet as _quiet
 from mibo import review as _review
-from mibo import settingsfile as _settingsfile
 from mibo import today as _today
 from mibo import transport as _transport
 from mibo.answer import exact_object
@@ -31,6 +27,10 @@ from mibo.shell import run as _shell_run
 from mibo.shell import scratch as _scratch
 from mibo.shell.office import design as _office_design
 from mibo.shell.office import look as _look
+from mibo.store import db as _db
+from mibo.store import paths as _paths
+from mibo.store import settingsfile as _settingsfile
+from mibo.system import quiet as _quiet
 
 SUITE = Path(__file__).resolve().parent
 # The shared harness's fixtures (model, app, turn) for every folder.
@@ -283,7 +283,7 @@ def _scratch_in_the_runs_folder(tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def _no_credential_store(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No test writes to this computer's credential store (secretstore.py): a dictionary stands in."""
+    """No test writes to this computer's credential store (store/secretstore.py): a dictionary stands in."""
     import keyring
     held: dict = {}
     monkeypatch.setattr(keyring, "get_password", lambda service, name: held.get((service, name)))

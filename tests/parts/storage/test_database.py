@@ -1,4 +1,4 @@
-"""The runtime database (mibo/db.py), where the chat record, the page's chats and the embedding cache are kept:
+"""The runtime database (mibo/store/db.py), where the chat record, the page's chats and the embedding cache are kept:
 every write whole or not at all, the page's threads and a second process writing at once without losing a row,
 and a home's files from before it moved in once, read back, then gone."""
 from __future__ import annotations
@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from mibo import chatlog, db, embeddings, welcome
+from mibo import chatlog, embeddings, welcome
+from mibo.store import db
 
 CHAT = "private:browser:c1"
 ROOM = "telegram:c9"

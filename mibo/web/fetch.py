@@ -101,7 +101,7 @@ def _trafilatura():
     installed."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        import trafilatura
+        import trafilatura  # noqa: PLC0415 heavy
     return trafilatura
 
 

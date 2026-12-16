@@ -6,9 +6,9 @@ from __future__ import annotations
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from mibo import langs
 from mibo import setup_wizard as sw
 from mibo.endpoints import model_problem
+from mibo.text import langs
 
 # What a failed key probe means, as the page names it; anything else is model_unreachable.
 PROBLEMS = {"key": "key_rejected", "limited": "model_limited", "no_balance": "model_no_balance",

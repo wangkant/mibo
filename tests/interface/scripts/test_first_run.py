@@ -7,9 +7,10 @@ import re
 import pytest
 from harness.page import measured
 
-from mibo import i18n, settingsfile
 from mibo import setup_wizard as sw
 from mibo.panels import feedpage
+from mibo.store import settingsfile
+from mibo.text import i18n
 
 pytestmark = pytest.mark.browser
 

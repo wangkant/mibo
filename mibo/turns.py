@@ -6,7 +6,7 @@ import asyncio
 import contextvars
 import time
 
-from mibo import i18n
+from mibo.text import i18n
 
 # A turn's model time for its answer, in LLM_TIMEOUT_S: one full-length call
 # and half of another, however many calls, retries and models it goes through.

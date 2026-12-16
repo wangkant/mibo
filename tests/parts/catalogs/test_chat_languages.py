@@ -1,4 +1,4 @@
-"""The chat languages (mibo/chatlangs): the ten the interface is written in, each with its locale, and the line a
+"""The chat languages (mibo/text/chatlangs.py): the ten the interface is written in, each with its locale, and the line a
 failed model call answers with, in the chat's language (locales, chat.modelFailed). What they write is read by the
 model in any language; no language's words are matched in code."""
 from __future__ import annotations
@@ -7,10 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from mibo import chatlangs, i18n, turns
+from mibo import turns
 from mibo.agent import Agent
 from mibo.home import PACKAGE_DIR
 from mibo.settings import AgentSettings
+from mibo.text import chatlangs, i18n
 
 
 def test_every_chat_language_has_its_locale() -> None:

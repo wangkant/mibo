@@ -52,7 +52,7 @@ from mibo.shell.confine import (
     _done,
     _ok,
 )
-from mibo.storage import atomic_write_text
+from mibo.store.storage import atomic_write_text
 
 RECORD = ("runtime", "desktop", "guards.json")
 # A stand-in for every place found here (tests and the measuring scripts): a folder laid out as a profile

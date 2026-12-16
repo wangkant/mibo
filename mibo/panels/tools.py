@@ -21,14 +21,15 @@ import html
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 
-from mibo import i18n, secretstore
 from mibo.connectors import mcp_market, runtimes
 from mibo.connectors import mcp_tools as mt
 from mibo.connectors.mcp_hub import Hub
-from mibo.langs import normalize
 from mibo.ownpage import own_page
 from mibo.panels.signin import admitted, result_page
 from mibo.rules import wider
+from mibo.store import secretstore
+from mibo.text import i18n
+from mibo.text.langs import normalize
 from mibo.welcome import error_response
 
 # Where a consent page sends the browser back.

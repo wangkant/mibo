@@ -39,8 +39,9 @@ from xml.etree import ElementTree
 
 from protego import Protego
 
-from mibo import __version__, situation
-from mibo.storage import atomic_write_text
+from mibo import __version__
+from mibo.store import situation
+from mibo.store.storage import atomic_write_text
 from mibo.web import read as reading
 from mibo.web.tabs import Tab, TabError
 

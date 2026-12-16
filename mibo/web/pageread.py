@@ -10,8 +10,8 @@ import json
 import time
 from typing import Any
 
+from mibo.text.pagewords import FRAME_IDS, clip, quote, well_formed
 from mibo.web.pagejs import DRAWN_JS, SCROLL_JS, TEXT_JS
-from mibo.web.pagewords import FRAME_IDS, clip, quote, well_formed
 
 # How long a scroller is waited on at its end for more to load.
 MORE_S = 2.5

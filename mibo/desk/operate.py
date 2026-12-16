@@ -34,7 +34,7 @@ from pathlib import Path
 
 from mibo import guards
 from mibo.cardwait import WAIT_S as CARD_S
-from mibo.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source
+from mibo.text.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source
 
 logger = logging.getLogger("mibo.desk")
 
@@ -144,7 +144,7 @@ def fence(text: str) -> str:
 def parse(answer: str) -> tuple[str, list[dict]]:
     """The model's note and actions, a list of presses spread out one by one; ("", []) when the answer is not
     the JSON asked for. None is cut here: what is over the limit of a reply is told to the model as not done."""
-    from mibo.textproc import strip_json_fences
+    from mibo.text.textproc import strip_json_fences
     text = str(answer or "")
     try:
         value = json.loads(strip_json_fences(text))

@@ -12,7 +12,8 @@ import pytest
 from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
-from mibo import settingsfile, welcome
+from mibo import welcome
+from mibo.store import settingsfile
 
 # A setting, form field or variable that holds a key by its name.
 KEY_NAME = re.compile(r"(?i)(api_?key|token|secret|password)$")

@@ -11,8 +11,9 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from mibo import channels, langs, mcp_offer, places, today, turnctx
+from mibo import mcp_offer, places, today, turnctx
 from mibo import recent as recent_mod
+from mibo import setup_wizard as sw
 from mibo.compaction import Compaction
 from mibo.consolidate import Consolidation
 from mibo.contextgauge import ContextGauge
@@ -24,18 +25,16 @@ from mibo.llm import ModelClient, UsageTally
 from mibo.loop import ToolLoop
 from mibo.memory import Memory
 from mibo.messages import MessageParsing
-from mibo.paths import (
-    ROOT,
-    resolve_runtime_state_file,
-    resolve_seed_lang_file,
-)
 from mibo.prompt import PromptBuilder
 from mibo.prompts import parse_persona_style, render_persona_template
 from mibo.retrieval import Retrieval
 from mibo.search import WebSearch
 from mibo.settings import AgentSettings
 from mibo.skills import tool as skill_tool
-from mibo.textproc import ReplyStyle
+from mibo.store import paths
+from mibo.store.paths import resolve_runtime_state_file, resolve_seed_lang_file
+from mibo.text import channels, langs
+from mibo.text.textproc import ReplyStyle
 from mibo.usage import USAGE_FILE
 from mibo.views import OutputFilter
 from mibo.web import inbox
@@ -55,7 +54,7 @@ def add_turn_lines() -> None:
 def _load_persona_card() -> dict | None:
     """The optional persona card (PERSONA_CARD_FILE) with the `reply_style`
     policy."""
-    card_path = ROOT / os.getenv("PERSONA_CARD_FILE", "persona.card.json")
+    card_path = paths.ROOT / os.getenv("PERSONA_CARD_FILE", "persona.card.json")
     if not card_path.is_file():
         return None
     return json.loads(card_path.read_text(encoding="utf-8"))
@@ -73,7 +72,7 @@ def _note_persona_source(source: str) -> None:
 
 def _load_persona() -> str:
     """The text of PERSONA_FILE (default persona.txt); "" when there is none."""
-    persona_path = ROOT / os.getenv("PERSONA_FILE", "persona.txt")
+    persona_path = paths.ROOT / os.getenv("PERSONA_FILE", "persona.txt")
     if not persona_path.is_file():
         return ""
     _note_persona_source(str(persona_path))
@@ -83,7 +82,6 @@ def _load_persona() -> str:
 def _first_character(s: AgentSettings, lang: str) -> str:
     """The shipped character a home with no persona of its own runs on, as
     the setup writes it: the first of the list, Mibo."""
-    from mibo import setup_wizard as sw
     first = sw.CHARACTERS[0]
     _note_persona_source(f"the shipped character {first.key} (no persona text of its own)")
     return sw.persona_text(first.key, name=s.persona_name or first.stem, lang=lang,

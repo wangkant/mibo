@@ -4,8 +4,8 @@ from __future__ import annotations
 import pytest
 
 from mibo import setup_wizard as sw
-from mibo import situation
-from mibo.config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL
+from mibo.store import situation
+from mibo.store.config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL
 
 
 @pytest.fixture(autouse=True)

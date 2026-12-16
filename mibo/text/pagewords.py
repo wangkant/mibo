@@ -1,7 +1,7 @@
 """The words of a page as a look prints them and the model reads them: one way to space, fold, clip and quote
 text, the patterns that make a field secret, the field types set by value, and the ids of frames from another site.
 Shared by the page modules (pageops and the ones beside it) and by the window reader that prints in the same
-grammar (desk/uia.py)."""
+grammar (system/uia.py)."""
 from __future__ import annotations
 
 import json

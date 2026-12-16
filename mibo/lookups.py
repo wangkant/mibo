@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from mibo import crossing, findtool, given, guards, subagent
-from mibo.storage import atomic_write_text
+from mibo.store.storage import atomic_write_text
 
 logger = logging.getLogger("agent")
 

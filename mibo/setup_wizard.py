@@ -9,7 +9,6 @@ import os
 import re
 import secrets
 import shutil
-import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -18,11 +17,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from mibo import home as homes
-from mibo import i18n, langs
 from mibo.endpoints import chat_completions_url as completions_url
 from mibo.prompts import render_persona_template
-from mibo.storage import atomic_write_text, dated_copy
-from mibo.storage import replace as _replace
+from mibo.store import situation
+from mibo.store.media import own_avatar_kind
+from mibo.store.storage import atomic_write_text, dated_copy
+from mibo.store.storage import replace as _replace
+from mibo.text import i18n, langs
 
 LANGS = langs.CODES
 DEFAULT_NAMES = langs.DEFAULT_NAMES
@@ -134,8 +135,6 @@ _FREE = {"openrouter": True, "gemini": True, "groq": True, "moonshot": True, "zh
 def providers_for(lang: str) -> list[Provider]:
     """PROVIDERS in the order a person on this computer whose interface is in `lang` should see them (the rule
     above)."""
-    from mibo import situation
-
     # A browser's Accept-Language ("zh-TW,zh;q=0.9") counts by its first tag.
     code = langs.normalize(re.split(r"[,;]", lang or "")[0]) or "en"
     # Windows' "Country or region" (GetUserDefaultGeoName,
@@ -180,58 +179,6 @@ def mask_secret(value: str) -> str:
     if len(value) >= 12:
         return f"{value[:3]}…{value[-4:]}"
     return "…"
-
-
-# ---------------------------------------------------------------------------
-# The home
-# ---------------------------------------------------------------------------
-
-def secure_home(home: Path) -> None:
-    """Make `home` if missing and open it, and all it holds, to its user alone.
-    Files the app writes without a mode (covers, logs, the page's token link)
-    take it from here: on POSIX the umask leaves them readable to all, and on
-    Windows a home outside the profile (D:\\...) inherits "Authenticated Users:
-    Modify", where chmod does nothing. Cheap once done, so every start calls
-    it, and homes made by earlier versions are narrowed too."""
-    home.mkdir(parents=True, exist_ok=True)
-    if os.name != "nt":
-        os.chmod(home, 0o700)
-        return
-    if _acl_protected(home):
-        # Narrowed already, here or by its user; redoing it rewrites every file below.
-        return
-    whoami = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True,
-                            errors="replace", stdin=subprocess.DEVNULL)
-    sid = whoami.stdout.strip().rsplit(",", 1)[-1].strip('"')
-    # What a profile folder grants: the user, SYSTEM and Administrators.
-    grants = [f"*{who}:(OI)(CI)F" for who in (sid, "S-1-5-18", "S-1-5-32-544")]
-    # A drive with no permissions to set (FAT, exFAT) refuses; nothing to narrow there.
-    subprocess.run(["icacls", str(home), "/inheritance:r", "/grant:r", *grants],
-                   capture_output=True, stdin=subprocess.DEVNULL)
-
-
-def _acl_protected(path: Path) -> bool:
-    """Whether `path` keeps its own permissions rather than its parent folder's."""
-    import ctypes
-    from ctypes import wintypes
-
-    advapi = ctypes.WinDLL("advapi32")
-    descriptor = ctypes.c_void_p()
-    # SE_FILE_OBJECT, DACL_SECURITY_INFORMATION
-    if advapi.GetNamedSecurityInfoW(str(path), 1, 4, None, None, None, None, ctypes.byref(descriptor)):
-        return False
-    control, revision = wintypes.WORD(), wintypes.DWORD()
-    advapi.GetSecurityDescriptorControl(descriptor, ctypes.byref(control), ctypes.byref(revision))
-    ctypes.WinDLL("kernel32").LocalFree(descriptor)
-    return bool(control.value & 0x1000)  # SE_DACL_PROTECTED
-
-
-def read_json(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
 
 
 # ---------------------------------------------------------------------------
@@ -299,17 +246,6 @@ def avatar_for(key: str) -> str:
 OWN_AVATAR = "own"
 OWN_AVATAR_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
 MAX_OWN_AVATAR = 2 * 1024 * 1024
-
-
-def own_avatar_kind(data: bytes) -> str:
-    """The extension a picture's bytes say it is (PNG, JPEG or WebP), or ""."""
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "png"
-    if data.startswith(b"\xff\xd8\xff"):
-        return "jpg"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "webp"
-    return ""
 
 
 def own_avatar(home: Path) -> Path | None:

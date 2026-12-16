@@ -504,7 +504,7 @@ def remove(desktop: Path) -> None:
 
 def mount(app, workspace, body) -> None:
     from mibo.panels import look
-    from mibo.welcome import save_app_settings
+    from mibo.store.appfiles import save_app_settings
 
     desktop = workspace.home / "runtime" / "desktop"
 

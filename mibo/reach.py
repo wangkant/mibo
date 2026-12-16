@@ -2,7 +2,7 @@
 
 The vendor's own host is always first while it answers. A public mirror comes in only for bytes the app checks
 against a hash it already holds (a skill's files, a runtime's archive), so a mirror can make a download possible
-but never change what arrives. Which host answers is found by a short probe through situation.py's recording
+but never change what arrives. Which host answers is found by a short probe through store/situation.py's recording
 transport, so the same outcome also lands in the situation table; nothing is chosen from the interface language.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from mibo import situation
+from mibo.store import situation
 
 # A probe's answer is used this long before the host is asked again.
 KEEP_S = 600
@@ -24,7 +24,7 @@ _asking: dict[str, asyncio.Task] = {}
 
 
 def runtime_of(home: Path) -> Path:
-    from mibo.paths import runtime_dir_for
+    from mibo.store.paths import runtime_dir_for
     return runtime_dir_for(Path(home), os.getenv("AGENT_RUNTIME_DIR", ""))
 
 

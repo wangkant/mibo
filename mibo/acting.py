@@ -81,7 +81,7 @@ class Modes:
         return kept if kept in MODES else DEFAULT
 
     def set(self, mode: str) -> str:
-        from mibo.storage import atomic_write_text
+        from mibo.store.storage import atomic_write_text
         with self.lock:
             self.desktop.mkdir(parents=True, exist_ok=True)
             atomic_write_text(self.path, json.dumps({"mode": mode}, ensure_ascii=False))
@@ -119,8 +119,10 @@ def kept(workspace) -> list[str]:
     """What the app keeps of the person (personview.private) and the name its settings give them, for code's floor:
     outgoing text that carries any of it past their words asks (reviewfloor.kept_in), with what the newest lines they typed
     make common (reviewfloor.Kept). From the character's own store while it runs, else from the file."""
-    from mibo import channels, db, person, personview, reviewfloor
-    from mibo.textproc import strip_web_desc
+    from mibo import person, personview, reviewfloor
+    from mibo.store import db
+    from mibo.text import channels
+    from mibo.text.textproc import strip_web_desc
     agent = workspace.character.agent
     runtime = workspace._runtime()
     store = agent.person_store if agent is not None else person.Person(runtime / person.FILE)
@@ -159,7 +161,7 @@ def guardrails(workspace) -> dict:
 def choose_guardrails(workspace, choice: str) -> None:
     """The person's choice of guardrail set (guards.CHOICES), kept in the desktop folder's guardset.json, which each
     round reads (loop.py)."""
-    from mibo.storage import atomic_write_text
+    from mibo.store.storage import atomic_write_text
     desktop = workspace._runtime() / "desktop"
     desktop.mkdir(parents=True, exist_ok=True)
     atomic_write_text(desktop / guards.CHOICE_FILE, json.dumps({"choice": choice}))

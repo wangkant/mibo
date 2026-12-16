@@ -35,13 +35,14 @@ from collections.abc import Iterator
 from functools import cached_property
 from pathlib import Path
 
-from mibo import browsed, channels, db, life, person, profile, recommend, taste, today
-from mibo import setup_wizard as sw
+from mibo import browsed, life, person, profile, recommend, taste, today
 from mibo.answer import first_object
-from mibo.library import BROWSED, DISMISSED, Item, Library
-from mibo.roam import fence_pages
-from mibo.storage import atomic_write_text
-from mibo.textproc import UNTRUSTED_INPUT_RULES, clip, fence_user_data, strip_json_fences
+from mibo.store import db
+from mibo.store.appfiles import read_json
+from mibo.store.library import BROWSED, DISMISSED, Item, Library
+from mibo.store.storage import atomic_write_text
+from mibo.text import channels
+from mibo.text.textproc import UNTRUSTED_INPUT_RULES, clip, fence_pages, fence_user_data, strip_json_fences
 
 logger = logging.getLogger("mibo.foryou")
 
@@ -76,7 +77,7 @@ _ASK = (
 
 
 def on(desktop: Path) -> bool:
-    return sw.read_json(Path(desktop) / "app.json").get(SWITCH) is True
+    return read_json(Path(desktop) / "app.json").get(SWITCH) is True
 
 
 def _finder(term: str) -> re.Pattern:

@@ -19,7 +19,7 @@ folder (labelled low here) and its own temporary folder writable, offline, its p
 (`offline`). Anything that reaches outside is judged as it always is.
 
 What a step makes here is the model's working files: what it gives the person it presents (present_files), a card
-under the reply and a copy in their library (library.py) that outlives this folder. A copy or a move out to their
+under the reply and a copy in their library (shell/library.py) that outlives this folder. A copy or a move out to their
 folders is a write outside, judged as one, and an item moved out loses the low label it carried here (`unlabel`).
 
 A folder is removed at the app's start once nothing in it changed for KEPT_S, the oldest first while all of them

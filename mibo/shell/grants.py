@@ -7,7 +7,7 @@ keys' file, the settings and the browser pane's profile). Whether commands run a
 (acting.py). A fresh home is granted the person's own folders (Desktop, Documents, Downloads, Pictures, Music,
 Videos), and the rest of the profile and the other drives are open too (`open`), less the protected places, to reads,
 with a change there the reviewer's first (`outside`); so are the files of tool results the app keeps whole (spill.py)
-and, to the file tools, the library's copies (library.py), to reads, and each chat's scratch folder (scratch.py), to
+and, to the file tools, the library's copies (shell/library.py), to reads, and each chat's scratch folder (scratch.py), to
 reads and changes; folders elsewhere on the system drive are granted from a question in the chat or in Settings.
 Any is set to view only, to be asked every time or never allowed in Settings, the person's own folders too, and that
 holds until they change it; a folder taken back is asked for every time.
@@ -28,12 +28,13 @@ import threading
 import time
 from pathlib import Path
 
-from mibo import guards, spill
+from mibo import guards
 from mibo.home import PACKAGE_DIR
 from mibo.rules import SHELL, Rules, program_holds, strongest
 from mibo.shell import posixplaces, scratch
 from mibo.shell.pstables import OPEN_RISKY
-from mibo.storage import atomic_write_text
+from mibo.store.paths import spill_folder
+from mibo.store.storage import atomic_write_text
 
 WINDOWS = sys.platform == "win32"
 
@@ -355,8 +356,8 @@ class Places:
         # folder), never written (skills/).
         self.skills = [norm(Path(home) / "skills"), norm(Path(self.package) / "skills" / "builtin")]
         # Tool results kept whole for the model to read back (spill.py): its files are read, never written.
-        self.spill = norm(spill.folder(home))
-        # Copies of the files given to the person (library.py), read back in a later chat once scratch is pruned, as
+        self.spill = norm(spill_folder(home))
+        # Copies of the files given to the person (shell/library.py), read back in a later chat once scratch is pruned, as
         # ChatGPT's Library keeps "a presentation you made in an earlier chat": read by the file tools alone
         # (`kept`), never written; a command that reads one is refused as touching the app's own.
         self.library = norm(Path(home) / "library" / "files")

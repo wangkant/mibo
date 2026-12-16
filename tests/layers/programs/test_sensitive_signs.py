@@ -12,7 +12,8 @@ if sys.platform != "win32":
     pytest.skip("the app operates other programs on Windows only", allow_module_level=True)
 
 from mibo import acting
-from mibo.desk import kind, win32
+from mibo.desk import kind
+from mibo.system import win32
 
 
 def test_the_kinds_that_hold_money_passwords_or_mail_ask_and_a_password_field_asks_whatever_the_kind():

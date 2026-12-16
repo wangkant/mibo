@@ -7,9 +7,9 @@ import asyncio
 
 import httpx
 
-from mibo import situation
 from mibo.sources import base, culture, weights, world
 from mibo.sources.base import Source
+from mibo.store import situation
 
 
 def _source(key: str, region: str = "", default: str = "zh") -> Source:

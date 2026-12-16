@@ -18,7 +18,8 @@ ERRORS: frozenset[str] = frozenset({"background_unavailable", "window_unavailabl
 
 
 def mount(app, workspace, body) -> None:
-    from mibo.welcome import app_settings, pet_figure, save_app_settings
+    from mibo.store.appfiles import app_settings, save_app_settings
+    from mibo.welcome import pet_figure
 
     desktop = workspace.home / "runtime" / "desktop"
 

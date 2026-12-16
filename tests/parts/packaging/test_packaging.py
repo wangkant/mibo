@@ -13,7 +13,8 @@ import pytest
 import yaml
 
 import mibo
-from mibo import cli, home, paths
+from mibo import cli, home
+from mibo.store import paths
 
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github" / "workflows"

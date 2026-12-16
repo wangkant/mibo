@@ -13,10 +13,11 @@ import traceback
 
 import httpx
 
-from mibo import installed_browser, paths, roam, settingsfile, situation, welcome
+from mibo import installed_browser, roam, welcome
 from mibo.panels import modelbar
 from mibo.sources import catalog
-from mibo.storage import atomic_write_text
+from mibo.store import paths, settingsfile, situation
+from mibo.store.storage import atomic_write_text
 
 TOKEN = "harness-local-capability"
 KEY = "sk-harness-model-key"

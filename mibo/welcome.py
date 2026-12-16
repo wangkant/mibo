@@ -27,30 +27,41 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
+import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from mibo import __version__, guards, i18n, langs, life, quiet, settingsfile, updates
+from mibo import __version__, autostart, foryou, guards, life, updates
 from mibo import home as homes
 from mibo import setup_wizard as sw
 from mibo import window as appwindow
-from mibo.library import item_id
-from mibo.panels import modelbar
+from mibo.panels import desk, look, modelbar, vrm
 from mibo.see import when
-from mibo.storage import FileLock, LockUnavailable, atomic_write_text
+from mibo.store import settingsfile
+from mibo.store.appfiles import (
+    ASSETS,  # noqa: F401 - re-export: floors read welcome.ASSETS
+    PERSONA_LIMIT,
+    PET_FIGURES,
+    TOKEN_HEADER,
+    app_settings,
+    page_info,
+    read_json,
+    save_app_settings,
+)
+from mibo.store.homeperms import secure_home
+from mibo.store.library import item_id
+from mibo.store.storage import FileLock, LockUnavailable, atomic_write_text
+from mibo.system import quiet
+from mibo.text import i18n, langs
+from mibo.text.clock import DESKTOP_ENV
 from mibo.workspace import Workspace
 
-ASSETS = homes.PACKAGE_DIR / "static" / "welcome"
 # Parts of the page beyond its four first views. Each is a module in
 # mibo/panels with `mount(app, workspace, body)`, drawn by the app
 # page's own files (setup.js and its sections, chat.js).
 PANELS = ("runtime", "desk", "tuning", "detect", "signin", "feedpage", "sources", "look", "profile", "quiet", "remarks",
           "browser", "vrm", "compose", "links", "modelbar", "signins", "tools", "pet", "schedule", "walks",
           "search", "agents", "suggest")
-# The figures the pet can be, <key>.svg under the page's figures folder; the first is the
-# default, and a character of one's own is it too unless it was given a 3D model of its own (panels/vrm.py).
-PET_FIGURES = ("mibo", "chatgpt", "deepseek", "claude")
-TOKEN_HEADER = "x-mibo-setup-token"
 # The import map in pet.html and app.html, byte for byte: where vrmview.js and the vendored three-vrm find the bare
 # `three` their imports name (NOTICE), so the vendored files stay as released. Allowed in the CSP by its hash
 # (CSP Level 3, hash-source), which allows that text and nothing else.
@@ -58,9 +69,6 @@ IMPORT_MAP = '{"imports":{"three":"/assets/vendor/three/three.module.js"}}'
 IMPORT_MAP_HASH = "sha256-" + base64.b64encode(hashlib.sha256(IMPORT_MAP.encode("utf-8")).digest()).decode("ascii")
 # Bytes; a chat message may be 8000 characters, three bytes each in Chinese.
 MAX_BODY = 32_768
-# Characters; the shipped personas are under 800, imported cards often run past 4,000,
-# and the engine itself sets no limit. Every reply sends the whole persona.
-PERSONA_LIMIT = 16_000
 # The error codes a refused request names to the page; any other is "generic". Each panel adds its ERRORS.
 ERRORS = frozenset({
     "busy", "invalid_provider", "key_required", "invalid_url", "https_required", "model_required",
@@ -136,7 +144,7 @@ def _lifespan(workspace: Workspace):
         later = [asyncio.create_task(loop) for loop in (
             # What the last run found is gone through once for what to keep for the person (foryou.py).
             workspace.keep(),
-            # Games and fullscreen in front: the background loops wait and the pet hides (quiet.py).
+            # Games and fullscreen in front: the background loops wait and the pet hides (system/quiet.py).
             quiet.watch(workspace.runtime),
             # The public sources need no model: they are read whenever the page runs.
             app.state.sources.loop(),
@@ -201,10 +209,10 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
 
 
 def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -> None:
-    from mibo import chatroutes, mcp_offer, pagefiles, rulespage, standing, turnon
-    from mibo.panels import addressgiven, appsettings, confirm
-    from mibo.shell import routes as shell_routes
-    from mibo.skills import panel as skills_panel
+    from mibo import chatroutes, mcp_offer, pagefiles, rulespage, standing, turnon  # noqa: PLC0415 cycle
+    from mibo.panels import addressgiven, appsettings, confirm  # noqa: PLC0415 cycle
+    from mibo.shell import routes as shell_routes  # noqa: PLC0415 cycle
+    from mibo.skills import panel as skills_panel  # noqa: PLC0415 cycle
     pagefiles.mount(app, workspace)
     _mount_setup(app, workspace)
     chatroutes.mount(app, workspace, _body)
@@ -231,7 +239,7 @@ def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -
     skills_panel.mount(app, workspace, _body)
     # Other programs' windows, on Windows: their questions, their part of Settings and the log (desk/panel.py).
     if os.name == "nt":
-        from mibo.desk import panel as desk_panel
+        from mibo.desk import panel as desk_panel  # noqa: PLC0415 platform
         desk_panel.mount(app, workspace, _body)
 
 
@@ -321,7 +329,7 @@ def _raise_window(url: str) -> bool:
     """Ask the mibo already running to bring its window to the front."""
     address = urlsplit(url)
     if os.name == "nt":
-        import ctypes
+        import ctypes  # noqa: PLC0415 platform
         # Windows lets a window take the foreground only when the process the
         # person just started says it may.
         ctypes.windll.user32.AllowSetForegroundWindow(-1)
@@ -334,21 +342,9 @@ def _raise_window(url: str) -> bool:
         return False
 
 
-def app_settings(desktop: Path) -> dict:
-    """What the person chose about the app itself, not about the character."""
-    return sw.read_json(desktop / "app.json")
-
-
-def save_app_settings(desktop: Path, **changes) -> dict:
-    values = {**app_settings(desktop), **changes}
-    atomic_write_text(desktop / "app.json", json.dumps(values))
-    return values
-
-
 def settle_keeping(desktop: Path) -> None:
     """Whether finds are kept for the person (foryou.SWITCH), set once: on in a home whose first run was done
     before the switch existed, where finds came by themselves; off on a new install."""
-    from mibo import foryou
     settings = app_settings(desktop)
     if foryou.SWITCH not in settings:
         save_app_settings(desktop, **{foryou.SWITCH: bool(settings.get("toured"))})
@@ -358,7 +354,6 @@ def pet_figure(desktop: Path, config: dict) -> str:
     """Which figure the pet is: the one chosen from its menu, else the character's own, else the first.
     One's own character's 3D model while it is kept (panels/vrm.py), which the pet shows as Mibo where it cannot
     be drawn (petmodel.js); without it, the first."""
-    from mibo.panels import vrm
     settings = app_settings(desktop)
     if settings.get("pet") in PET_FIGURES:
         return settings["pet"]
@@ -377,12 +372,10 @@ def _app_window(app: FastAPI, url: str, desktop: Path, hidden: bool) -> appwindo
         return i18n.words("tray", i18n.lang(workspace.config()))
 
     def figures() -> list[tuple[str, str]]:
-        from mibo.panels import look
         return [(row["key"], row["name"]) for row in look.names(workspace, "")]
 
     def choose(key: str) -> None:
         # The pet's menu chooses a whole character, as the app's pickers do.
-        from mibo.panels import look
         look.choose_figure(workspace, key)
 
     window = appwindow.AppWindow(
@@ -407,7 +400,6 @@ def _app_window(app: FastAPI, url: str, desktop: Path, hidden: bool) -> appwindo
 
 def page_server(app: FastAPI, port: int = 0):
     """The server of the page: this computer's own address, and a stop that ends within STOP_S."""
-    import uvicorn
     return uvicorn.Server(uvicorn.Config(app, host=PAGE_HOST, port=port, log_level="warning",
                                          timeout_graceful_shutdown=STOP_S))
 
@@ -461,7 +453,7 @@ def main(argv: list[str] | None = None, prog: str = "mibo start") -> int:
     args = parser.parse_args(argv)
     home = homes.find_home()
     # Before anything is written in it: app.log and welcome.json hold the page's token link.
-    sw.secure_home(home)
+    secure_home(home)
     desktop = home / "runtime" / "desktop"
     # Started by pythonw, as the shortcut does: no terminal, so sentences go to
     # a log and a refusal to a dialog.
@@ -493,10 +485,9 @@ def main(argv: list[str] | None = None, prog: str = "mibo start") -> int:
 
 
 def _start(args: argparse.Namespace, home: Path, refuse: Callable[[str], int], log=None) -> int:
-    from mibo.clock import DESKTOP_ENV
     # The desktop app keeps this computer's clock (clock.default_tz_offset).
     os.environ[DESKTOP_ENV] = "1"
-    info = home / "runtime" / "desktop" / "welcome.json"
+    info = page_info(home)
     lang = i18n.lang()
     lock = FileLock(info.with_suffix(".lock"), timeout=RESTART_WAIT_S if args.restart else 0)
     try:
@@ -511,7 +502,6 @@ def _start(args: argparse.Namespace, home: Path, refuse: Callable[[str], int], l
         port = args.port or _page_port(home)
         if port is None:
             return refuse(i18n.t("start.pagePortBad", lang))
-        from mibo.panels import desk
         desk.apply_pending(home)
         try:
             sockets = [_listen(port)]
@@ -529,7 +519,7 @@ def _start(args: argparse.Namespace, home: Path, refuse: Callable[[str], int], l
 
 def _show_running(args: argparse.Namespace, info: Path, refuse: Callable[[str], int], lang: str) -> int:
     """Another start holds the home: its window comes to the front, or its page opens in the browser."""
-    url = sw.read_json(info).get("url", "")
+    url = read_json(info).get("url", "")
     if not url:
         return refuse(i18n.t("start.starting", lang))
     print(url, flush=True)
@@ -569,7 +559,6 @@ def _serve(args: argparse.Namespace, home: Path, sockets: list[socket.socket], i
 
 def relaunch(home: Path, args: argparse.Namespace) -> None:
     """Start the app again as it was started, to take the home over once this one has closed."""
-    from mibo import autostart
     command = [sys.executable, "start"] if autostart.frozen() else [sys.executable, "-m", "mibo", "start"]
     command += ["--home", str(home), "--restart"]
     if args.port:

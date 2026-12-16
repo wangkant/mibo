@@ -75,8 +75,9 @@ def make(home, *, key: str = "", pc=None, **settings) -> dict:
     file, so a value the caller's shell holds does not override them). This process's store is `Keys` from here on."""
     import keyring
 
-    from mibo import rules, settingsfile
+    from mibo import rules
     from mibo.shell import grants
+    from mibo.store import settingsfile
     home = Path(home).resolve()
     pc = Path(pc).resolve() if pc else pc_of(home)
     for name in FOLDERS:
@@ -114,8 +115,8 @@ def clear(home) -> None:
 
 def left(home) -> dict:
     """What a run left in and about `home`, read with this computer's own credential store."""
-    from mibo import secretstore, settingsfile
     from mibo.shell.grants import Grants
+    from mibo.store import secretstore, settingsfile
     home = Path(home).resolve()
     try:
         saved = json.loads(settingsfile.path(home).read_text(encoding="utf-8"))

@@ -14,7 +14,7 @@ from harness.finds import Shelf
 from harness.model import say
 
 from mibo import life, welcome
-from mibo.textproc import USER_DATA_OPEN
+from mibo.text.textproc import USER_DATA_OPEN
 
 LINE = "A ride across the high passes, filmed the whole way."
 

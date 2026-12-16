@@ -14,8 +14,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from mibo import i18n
-from mibo.chatlangs import CODES
+from mibo.text import i18n
+from mibo.text.chatlangs import CODES
 
 # What a fold may show beside the question: the step's own facts as the gate read them. The sentence names a few
 # of them too (a page's recipient, button and amount, a window's program, a server's tool, a command's folder),

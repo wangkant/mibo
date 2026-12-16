@@ -8,7 +8,7 @@ from harness.model import fail, say
 from harness.turn import run_turn
 
 from mibo import pastchats
-from mibo.dm import chat_key
+from mibo.text.channels import chat_key
 
 TALK = [("我在读石黑一雄的《克拉拉与太阳》", "好书。"), ("周末想去爬山", "注意安全。")]  # copy: voice
 

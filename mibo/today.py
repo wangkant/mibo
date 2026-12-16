@@ -3,7 +3,7 @@ what it read or watched and what its person did with each thing, what a chat
 sent it looking for, and which of everything it has read bears on what was
 just said.
 
-Read from the library of its walks (library.py), the walk's page counts
+Read from the library of its walks (store/library.py), the walk's page counts
 (roam.json), the feed's record of what the person did (panels/feed.py) and
 the words a chat raised (`wonder`). Nothing here calls a model.
 """
@@ -16,15 +16,16 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from mibo import browsed, context, embeddings, ranking
-from mibo.clock import env_tz
-from mibo.library import BROWSED, CHAT, DISMISSED, KEPT, TEXT_MAX, Item, Library, item_id
+from mibo import browsed, context, embeddings
 from mibo.pagefacts import site_name
-from mibo.paths import runtime_dir
 from mibo.players import player_for
-from mibo.roam import fence_pages
-from mibo.storage import atomic_write_text
-from mibo.textproc import clean_prompt_source, clip, focus_tokens
+from mibo.store.config_env import env_bool
+from mibo.store.library import BROWSED, CHAT, DISMISSED, KEPT, TEXT_MAX, Item, Library, item_id
+from mibo.store.paths import runtime_of
+from mibo.store.storage import atomic_write_text
+from mibo.text import ranking
+from mibo.text.clock import env_tz
+from mibo.text.textproc import clean_prompt_source, clip, fence_pages, focus_tokens
 
 BEARING_MAX = 3
 EXCERPT_MAX = 240
@@ -54,12 +55,6 @@ _wonder_lock = threading.Lock()
 _told: dict = {"tell": None}
 _cache_lock = threading.Lock()
 _cache: dict = {}
-
-
-def runtime_of(agent) -> Path:
-    """The runtime folder the agent's walks keep their library in."""
-    roam = getattr(agent, "roam", None)
-    return roam.library.root.parent if roam is not None else runtime_dir()
 
 
 def _items(library: Library) -> list[Item]:
@@ -107,7 +102,7 @@ def wonder(runtime: Path, words: str, now: float, asked: bool = False, typed: bo
     `typed`: the words are the person's own typing, not the reply model's wording of their wish.
     Words a chat raised on its own are not queued again within DONE_DAYS, nor on a topic the person said
     they do not want. The words queued, "" for none."""
-    from mibo import profile
+    from mibo import profile  # noqa: PLC0415 cycle
     words = _prompt_clip(words, WONDER_LEN)
     if not words or (not asked and profile.unwanted(runtime, words)):
         return ""
@@ -132,7 +127,7 @@ def waiting(runtime: Path) -> bool:
 def take_wonder(runtime: Path) -> dict:
     """The oldest queued row ({"w", "at", "asked", "typed"}), taken off the queue; {} when none wait. Words a chat
     raised on a topic the person has since said they do not want go without a walk."""
-    from mibo import profile
+    from mibo import profile  # noqa: PLC0415 cycle
     with _wonder_lock:
         saved = _wonders(runtime)
         queue = saved["queue"]
@@ -211,7 +206,7 @@ def _person_turns(agent) -> list:
 def bearing(agent, items: list[Item], focus_text: str, now: float, limit: int = BEARING_MAX) -> list[Item]:
     """The things of `items` that bear on `focus_text`, best first: its words and the turn before
     (retrieval.turn_before), stored vectors when the endpoint embeds, a little recency."""
-    from mibo.retrieval import _LEANS, turn_before
+    from mibo.retrieval import _LEANS, turn_before  # noqa: PLC0415 up
     # A link in the message is read with read_page; its words ("wikipedia") say nothing of the topic.
     focus_text = _LINK.sub(" ", focus_text)
     if not focus_text.strip() or not items:
@@ -260,7 +255,7 @@ def excerpt(item: Item, focus_text: str, lang: str, limit: int = EXCERPT_MAX) ->
 
 def _reactions(runtime: Path) -> dict[str, dict]:
     """What the person did with each thing, from the feed's events: where it was shown, what they did, when."""
-    from mibo.panels import feed
+    from mibo.panels import feed  # noqa: PLC0415 up
     found: dict[str, dict] = {}
     for at, ident, action, _site, _kind, extra in feed.events(runtime):
         row = found.setdefault(ident, {"shown": [], "did": [], "at": 0.0})
@@ -347,8 +342,7 @@ def _now_line(library: Library, now: float, start: float, tz) -> str:
 
 def _walks_line(runtime: Path) -> str:
     """Whether walks are on, by the setting's id: a wish to stop or start them is that setting changed."""
-    from mibo import settingsfile
-    from mibo.config_env import env_bool
+    from mibo.store import settingsfile  # noqa: PLC0415 start
     on = env_bool("ROAM_ENABLED", True, env=settingsfile.values(runtime.parent, keys=False))
     return f"Going out by yourself is the setting walks/walks-on, now {'on' if on else 'off'}."
 

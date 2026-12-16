@@ -9,7 +9,7 @@ import pytest
 from harness.model import call, say
 
 from mibo.shell.grants import Grants
-from mibo.textproc import neutralize_markup_tags
+from mibo.text.textproc import neutralize_markup_tags
 
 pytestmark = pytest.mark.usefixtures("kept_powershells")
 

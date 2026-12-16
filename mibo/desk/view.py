@@ -18,9 +18,10 @@ import time
 from collections.abc import Callable
 
 from mibo.cues.plan import within
-from mibo.desk import uia, win32, writing
+from mibo.desk import writing
 from mibo.desk.looking import Looking
-from mibo.web.pagewords import SECRET_LABEL, clip, quote, well_formed
+from mibo.system import uia, win32
+from mibo.text.pagewords import SECRET_LABEL, clip, quote, well_formed
 
 PRESS_S = 0.3
 OPENS_S = 1.5

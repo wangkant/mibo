@@ -9,8 +9,8 @@ import pytest
 from harness.model import say
 from harness.page import measured
 
-from mibo.library import Item, Library
 from mibo.panels import feed
+from mibo.store.library import Item, Library
 
 pytestmark = pytest.mark.browser
 

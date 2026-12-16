@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from mibo import person, personview, profile
-from mibo.clock import env_tz
+from mibo.text.clock import env_tz
 
 SAM = "Call me Sam"
 

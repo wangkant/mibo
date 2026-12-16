@@ -8,7 +8,8 @@ import json
 import pytest
 from harness.page import measured
 
-from mibo import i18n, updates
+from mibo import updates
+from mibo.text import i18n
 
 pytestmark = pytest.mark.browser
 

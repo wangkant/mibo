@@ -24,7 +24,7 @@ WAIT_S = 120
 
 def windows() -> list[tuple[int, int, int, int]]:
     """The visible titled top-level windows, front first, as (left, top, right, bottom)."""
-    from mibo.desk import win32
+    from mibo.system import win32
     user32, dwm = win32.user32, win32.dwmapi
     boxes = []
     for hwnd in win32.top_windows():
@@ -44,7 +44,7 @@ def windows() -> list[tuple[int, int, int, int]]:
 
 def scale_at(px: int, py: int) -> float:
     """Device px per px of the monitor at the screen point (px, py): Tk sizes its fonts by the main one's."""
-    from mibo.desk import win32
+    from mibo.system import win32
     # MONITOR_DEFAULTTONEAREST; MDT_EFFECTIVE_DPI.
     monitor = win32.user32.MonitorFromPoint(w.POINT(px, py), 2)
     dpi = w.UINT()
@@ -53,13 +53,13 @@ def scale_at(px: int, py: int) -> float:
 
 
 def main(argv: list[str]) -> int:
-    from mibo.desk import win32
+    from mibo.system import win32
     win32.user32.SetProcessDpiAwarenessContext(win32.PER_MONITOR_V2)
     import tkinter as tk
 
     from PIL import ImageGrab, ImageTk
 
-    from mibo import i18n
+    from mibo.text import i18n
     # Python and Tk take seconds to start on some machines: done before the person picks it.
     root = tk.Tk()
     root.withdraw()

@@ -145,7 +145,7 @@ async def timed(step: str, work):
 
 
 def line_of(code: str, ns: str) -> str:
-    from mibo import i18n
+    from mibo.text import i18n
     words = i18n.catalog("zh").get(ns, {}).get("errors", {})
     return words.get(code, code)
 

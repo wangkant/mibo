@@ -14,7 +14,7 @@ class Older:
         and an everyday one whose title a model reads as mail, money or passwords, or cannot read (kind.Kinds.titled):
         read only where nothing else asks, so a title can add a question and never take one away."""
         from mibo.acting import sensitive_window
-        from mibo.desk import win32
+        from mibo.system import win32
         asks = not switched or sensitive_window(sort, password)
         if not asks and view is not None:
             asks = sensitive_window(sort, password, kinds.titled(win32.title_of(view.hwnd)))

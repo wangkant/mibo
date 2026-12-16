@@ -6,7 +6,7 @@ import re
 import sys
 import unicodedata
 
-from mibo.web.pagewords import norm
+from mibo.text.pagewords import norm
 
 # Keys a press may name; a chord holds them with modifiers, by Playwright's names and the usual short ones, as
 # CDP's mask (Alt 1, Control 2, Meta 4, Shift 8); one letter, digit or sign is a key too.

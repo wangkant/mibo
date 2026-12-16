@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import json
 
-from mibo import platforms, situation
+from mibo import platforms
 from mibo.home import PACKAGE_DIR
 from mibo.sources import catalog
+from mibo.store import situation
 
 WEB = PACKAGE_DIR / "web"
 SEEDS = json.loads((WEB / "seeds.json").read_text(encoding="utf-8"))["hosts"]

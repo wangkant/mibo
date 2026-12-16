@@ -16,6 +16,8 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 
+import httpx2
+
 from mibo import abilities
 from mibo.answer import THINK_CLOSE, THINK_OPEN
 
@@ -164,8 +166,7 @@ async def completion(completions, args: dict, timeout: float, hear: Callable[[st
     piece. A service that answers whole all the same is read as it is. A failure part way is raised as the same
     failure of a call without a stream is: the SDK's own connection and timeout errors, and an error the service sent
     in the stream as the body that carries it (llm.ProviderError)."""
-    import httpx2
-    import openai
+    import openai  # noqa: PLC0415 heavy
 
     stream = await completions.create(**args, timeout=timeout)
     try:

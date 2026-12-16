@@ -1,7 +1,7 @@
 """What the person read in the app's own browser (browser.py), kept on this computer.
 
 Every page they view there leaves a row in the runtime database's `browsed` table
-(db.py): its address, title, host, when, and the seconds it was really in front.
+(store/db.py): its address, title, host, when, and the seconds it was really in front.
 A page read longer than ITEM_S also becomes a library Item marked as theirs
 (via=BROWSED), so the taste model and the character's day hear of it as of any
 other reading. Never kept: anything while the pane's private switch is on,
@@ -28,10 +28,11 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from mibo import db, guards
-from mibo.library import BROWSED, Item, Library, item_id
-from mibo.situation import site_of
-from mibo.storage import atomic_write_text
+from mibo import guards
+from mibo.store import db
+from mibo.store.library import BROWSED, Item, Library, item_id
+from mibo.store.situation import site_of
+from mibo.store.storage import atomic_write_text
 
 WALLS_FILE = "browser-walls.json"
 SHARE_KEY = "browsing_shared"
@@ -328,7 +329,7 @@ def _ask(home: Path, method: str, path: str, timeout: float = 60, **sent) -> dic
     import httpx
 
     from mibo import guards
-    from mibo.welcome import TOKEN_HEADER
+    from mibo.store.appfiles import TOKEN_HEADER
     try:
         url = json.loads((Path(home) / "runtime" / "desktop" / "welcome.json").read_text(encoding="utf-8"))["url"]
     except (OSError, ValueError, KeyError, TypeError):

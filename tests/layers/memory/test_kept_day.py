@@ -10,8 +10,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 import tzlocal
 
-from mibo import chatlog, clock, person, personview
+from mibo import chatlog, person, personview
 from mibo.retrieval import Retrieval
+from mibo.text import clock
 
 # 00:30 on 18 May in Los Angeles (daylight time, UTC-7), and 23:30 on 3 December (standard time, UTC-8).
 KEPT = datetime(2026, 5, 18, 7, 30, tzinfo=timezone.utc).timestamp()

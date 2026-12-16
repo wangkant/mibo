@@ -8,7 +8,7 @@ import re
 import sys
 from dataclasses import dataclass, replace
 
-from mibo.textproc import MAX_REPLY_CHARS
+from mibo.text.textproc import MAX_REPLY_CHARS
 
 logger = logging.getLogger("agent")
 # Who the persona text speaks of while the character has no name yet, in the character's language.

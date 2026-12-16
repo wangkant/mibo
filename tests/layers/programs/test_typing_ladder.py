@@ -1,4 +1,4 @@
-"""Writing into another program's text field climbs the ladder UI automation tools climb (mibo/desk/uia.py): its
+"""Writing into another program's text field climbs the ladder UI automation tools climb (mibo/system/uia.py): its
 value, then the focus and real keys, then a real click and keys, then a click and a paste, the person's clipboard
 put back; after every rung the field is read back, and that alone decides. Enter and the send button go the same
 way. (2026-11-22: in an Electron chat program the value left the box showing its placeholder, focusing it failed
@@ -13,8 +13,9 @@ import pytest
 if sys.platform != "win32":
     pytest.skip("the app operates other programs on Windows only", allow_module_level=True)
 
-from mibo.desk import hands, uia, win32, writing
+from mibo.desk import hands, writing
 from mibo.desk.view import View
+from mibo.system import uia, win32
 
 PLACEHOLDER = "Message or run a task, / commands, @ files or sessions"
 WANT = "帮我打开桌面上的网易云音乐"  # copy: voice

@@ -10,8 +10,9 @@ import httpx
 import pytest
 from harness.model import call, say
 
-from mibo import search, situation, today
+from mibo import search, today
 from mibo.sources import live
+from mibo.store import situation
 from mibo.web import fetch
 
 HOT = "https://www.zhihu.com/hot"

@@ -127,7 +127,7 @@ def run_of() -> dict | None:
 
 def _own(said: str) -> str:
     # Only their own words: attached files, pages and quotes are cut out.
-    from mibo.textproc import strip_web_desc
+    from mibo.text.textproc import strip_web_desc
     return strip_web_desc(str(said or ""))
 
 
@@ -200,7 +200,7 @@ async def standing(task: dict, action: dict, lang: str, ask, kept=()):
     person."""
     from mibo import guards, review, reviewfloor
     from mibo.crossing import SENDS, within
-    from mibo.i18n import t
+    from mibo.text.i18n import t
     scope = task.get("scope")
     kind = str(action.get("kind") or "")
     if not scope or kind not in SENDS["browser"]:

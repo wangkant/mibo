@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import html
 import importlib.util
 import json
 import logging
@@ -26,31 +25,28 @@ from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 from mibo import installed_browser as web
-from mibo import profile, quiet, situation, subjects
+from mibo import profile, subjects, taste
 from mibo.answer import first_object
-from mibo.library import TEXT_MAX, Item, Library, item_id
 from mibo.llm import purpose
 from mibo.pagefacts import (
     DESCRIPTION_MAX,
     PICTURE_FETCH_MAX,
     facts_from,
-    host_of,
     host_ok,
     public_address,
     site_name,
     small_picture,
     wall_of,
 )
+from mibo.panels import feed
 from mibo.panels.feed import load_platforms, site_taste
-from mibo.storage import atomic_write_text
-from mibo.textproc import (
-    UNTRUSTED_INPUT_RULES,
-    WEB_DESC_CLOSE,
-    WEB_DESC_OPEN,
-    clean_prompt_source,
-    fence_user_data,
-    strip_json_fences,
-)
+from mibo.store import situation
+from mibo.store.library import ENGAGED, TEXT_MAX, Item, Library, item_id
+from mibo.store.situation import host_of
+from mibo.store.storage import atomic_write_text
+from mibo.system import quiet
+from mibo.text.langs import NAMES
+from mibo.text.textproc import UNTRUSTED_INPUT_RULES, fence_pages, fence_user_data, strip_json_fences
 from mibo.visitor import IDLE_S, Visitor
 from mibo.web import read as reading
 from mibo.web import sites
@@ -364,8 +360,6 @@ class Roam:
     def _curiosity(self, theirs: bool = False) -> str:
         """A couple of tags of something the person opened or liked lately, else (unless `theirs`) of
         something the character itself loved lately, as search words; "" when none."""
-        from mibo.library import ENGAGED
-        from mibo.panels import feed
         events = feed.events(self.library.root.parent)
         taken = list(dict.fromkeys(e[1] for e in reversed(events) if e[2] in ENGAGED))[:40]
         items = {item.id: item for item in self.library.items() if item.tags}
@@ -413,7 +407,6 @@ class Roam:
         """The cards a walk may read `intent` from (web/sites.py), in a language the person reads, best first:
         where the person is, then what they do with each site's finds (the taste model's sampled coefficient,
         or the feed's points while the model is off), the platforms they chose, and a little chance."""
-        from mibo import taste
         runtime = self.library.root.parent
         chosen = set(load_platforms(runtime))
         langs = situation.readable(runtime) | situation.expand({self._ui_lang()})
@@ -593,7 +586,6 @@ class Roam:
         return chosen
 
     def _prompt(self, read: list[_Read]) -> tuple[str, str]:
-        from mibo.langs import NAMES
         lang = str(self.agent.chat_lang or self.agent.agent_lang)
         name = str(self.agent.persona_name or "")
         persona = str(self.agent.persona or "")[:1500]
@@ -646,7 +638,6 @@ SUPPLY_DAYS = 2
 def interests(runtime: Path) -> list[str]:
     """What the person is interested in, as they put it: the topics they ticked or typed on the first run,
     then those they said they like in the chat and the profile's walk words; none they said they do not want."""
-    from mibo.panels import feed
     ticked = feed.load_topics(runtime)
     return [t for t in dict.fromkeys(ticked + profile.walk_topics(runtime)) if not profile.unwanted(runtime, t)]
 
@@ -655,7 +646,6 @@ def supply(runtime: Path, topics: list[str], now: float, unread: frozenset = fro
     """For each topic, how many things on it came into the library in the last SUPPLY_DAYS and were not shown
     yet: what the ranking can still bring of it. Things from the sources in `unread` (in a language the
     person does not read) do not count."""
-    from mibo.panels import feed
     shown = feed._marks(feed.events(runtime))[0]
     said = profile.said_subjects(runtime)
     held = dict.fromkeys(topics, 0)
@@ -712,12 +702,6 @@ def page_rows(items: list[Item], excerpt: int) -> str:
         rows.append(f"{number}. [{item.kind}] {item.title}\nsite: {item.site}\nauthor: {item.author or '-'}\n"
                     + (f"{read}\n" if read else "") + words)
     return fence_pages("\n\n".join(rows))
-
-
-def fence_pages(text: str) -> str:
-    """Pages' words as external material their content cannot close."""
-    cleaned = html.escape(clean_prompt_source(text), quote=False)
-    return f"{WEB_DESC_OPEN}[external_web_pages]\n{cleaned}\n[/external_web_pages]{WEB_DESC_CLOSE}"
 
 
 def _whole(value: Any) -> int | None:

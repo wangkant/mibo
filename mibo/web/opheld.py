@@ -13,6 +13,7 @@ import time
 from urllib.parse import urlsplit
 
 from mibo import guards
+from mibo.text.pagewords import clip
 from mibo.web import gate
 from mibo.web.opcarry import (
     bears,
@@ -27,7 +28,6 @@ from mibo.web.opcarry import (
 )
 from mibo.web.opoutside import HEAR_S, RESTORE_JS, costly_read
 from mibo.web.opsaid import SAID
-from mibo.web.pagewords import clip
 
 logger = logging.getLogger("mibo.web")
 

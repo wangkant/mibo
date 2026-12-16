@@ -9,18 +9,7 @@ import re
 import time
 from dataclasses import dataclass
 
-from mibo import (
-    abilities,
-    agentchats,
-    catalog,
-    channels,
-    context,
-    crossing,
-    i18n,
-    today,
-    tooltrace,
-    turnctx,
-)
+from mibo import abilities, agentchats, cardwait, catalog, context, crossing, life, today, tooltrace, turnctx
 from mibo.compaction import foldable, page_turns
 from mibo.decision import PASS, SEND, final_reply
 from mibo.llm import FROM_BUDGET, classify_error, purpose
@@ -28,7 +17,11 @@ from mibo.loop import ANSWER_NOW, ChatLookups, stopped_reply
 from mibo.messages import UNTYPED_PARTS, turn_pictures
 from mibo.prompt import SHRINK, history_messages
 from mibo.schedule_tool import run_of
-from mibo.textproc import TextProcessing, detect_image_mime, strip_web_desc
+from mibo.shell import tool as shell_tool
+from mibo.store.library import Library
+from mibo.text import channels, i18n
+from mibo.text.channels import chat_key
+from mibo.text.textproc import TextProcessing, detect_image_mime, strip_web_desc
 from mibo.turns import OutOfTime, Turn, current_turn, failure_excuse, within_turn_budget
 
 logger = logging.getLogger("agent")
@@ -145,12 +138,6 @@ def _after_reply(what: str, step, none=None):
     except Exception:
         logger.warning("[Agent] after the reply, %s failed", what, exc_info=True)
         return none
-
-
-def chat_key(conversation: str) -> tuple[str, str]:
-    """The names a chat of the page goes by inside: its reader and its key (channels.py)."""
-    user_id = f"{channels.PAGE_PLATFORM}:{conversation}"
-    return user_id, channels.dm_routing_key(user_id)
 
 
 class DirectMessages:
@@ -523,7 +510,6 @@ class DirectMessages:
         if texts:
             if (answered and not run_of() and not lookups.unsaid and not lookups.cut_short
                     and lookups.outputs and not lookups.presenting):
-                from mibo.shell import tool as shell_tool
                 await shell_tool.show_output(self, lookups, reply)
             self._show_work(texts[-1], lookups)
         return reply, texts
@@ -540,9 +526,8 @@ class DirectMessages:
         # conversation as the page shows it (cardwait.exchange). A no or no answer is followed by the
         # reply, and the words of a no are the next turn's own. A row of the character's after another
         # joins it, so two never sit in a row.
-        from mibo.cardwait import exchange
         rows = []
-        for one in exchange(lookups.conversation, lookups.turn):
+        for one in cardwait.exchange(lookups.conversation, lookups.turn):
             rows += [("assistant", one["question"])] + ([("user", one["answer"])] if one["answer"] else [])
         for role, content in [*rows, ("assistant", reply)]:
             if role == history[-1]["role"] == "assistant":
@@ -617,8 +602,6 @@ class DirectMessages:
             said["feedback"] = lookups.feedback
         if lookups.bring:
             # The find it brought, as a card under the reply, the way the main chat posts one.
-            from mibo import life
-            from mibo.library import Library
             item = Library(today.runtime_of(self)).get(lookups.bring)
             card = life.said(item).get("card") if item is not None else None
             if card:

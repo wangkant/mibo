@@ -26,7 +26,7 @@ PASS = json.dumps({"does": "press it", "costly": "", "kind_asked": True, "target
 
 def control(role: str, name: str, *, parent=None, cls: str = "", patterns=("invoke",), auto: str = "",
             top: int = 7, hwnd: int = 0) -> SimpleNamespace:
-    """A stand-in for one control of a program's window (7) or of a dialog it opened (8), as desk/uia.py reads it;
+    """A stand-in for one control of a program's window (7) or of a dialog it opened (8), as system/uia.py reads it;
     `hwnd` is its own window's handle, 0 for an element drawn inside another's."""
     return SimpleNamespace(role=role, name=name, parent=parent, cls=cls, patterns=list(patterns), top=top, auto=auto,
                            hwnd=hwnd)
@@ -305,7 +305,7 @@ class View:
 
 def node(role: str, name: str, top: int = 7, *, auto: str = "", cls: str = "", parent=None, patterns=("invoke",),
          hwnd: int = 0):
-    from mibo.desk import uia
+    from mibo.system import uia
     return uia.Node(role=role, name=name, cls=cls, parent=parent, top=top, patterns=patterns, enabled=True, cells=(),
                     auto=auto, el=None, secret=False, rect=(0, 0, 9, 9), readonly=False, hwnd=hwnd)
 
@@ -314,7 +314,8 @@ def node(role: str, name: str, top: int = 7, *, auto: str = "", cls: str = "", p
 def program(tmp_path, monkeypatch):
     """Hands on a stand-in program: `hand(view, verdict)` gives the hands, the cards asked (answered no) and what
     the reviewer was shown."""
-    from mibo.desk import hands, win32
+    from mibo.desk import hands
+    from mibo.system import win32
     monkeypatch.setattr(win32, "title_of", lambda hwnd: {7: "Untitled - Lumen", DIALOG: "Lumen"}[hwnd])
     monkeypatch.setattr(win32, "class_of", lambda hwnd: "#32770" if hwnd == DIALOG else "")
     monkeypatch.setattr(win32, "band_path", lambda hwnd: "")

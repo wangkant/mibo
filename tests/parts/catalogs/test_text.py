@@ -3,7 +3,7 @@ every script whatever the app's language, and a reply that loses the frame chara
 else."""
 from __future__ import annotations
 
-from mibo.textproc import CJK, TextProcessing, clip, focus_tokens, one_line
+from mibo.text.textproc import CJK, TextProcessing, clip, focus_tokens, one_line
 
 
 def test_a_single_character_counts_and_no_pair_spans_punctuation() -> None:

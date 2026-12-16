@@ -41,7 +41,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mibo import guards as guardrails
-from mibo import i18n
 from mibo.cardwait import Card
 from mibo.crossing import downloaded
 from mibo.shell import checkpoint, confine, filejob, files, guards, library, netguard, office, scratch, words
@@ -52,6 +51,7 @@ from mibo.shell.acts import never as never_act
 from mibo.shell.acts import tier as tier_of
 from mibo.shell.grants import NEVER, RUNS_LATER, Grants, Passed, known_folders, norm, under
 from mibo.shell.office import look
+from mibo.text import i18n
 
 LOG_OUT = 1500
 # Seconds the reading /api/shell/read made stays good for the /api/shell/do that follows it.
@@ -1438,7 +1438,7 @@ class Shell:
                     **({"past_bin": past} if past else {}), **({"scratch": True} if context.get("scratch") else {})}
 
     def present(self, paths: list, conversation: str, folder: str, turn: str) -> dict:
-        """The files the model gives the person (present_files, library.py): each a plain file the character may
+        """The files the model gives the person (present_files, shell/library.py): each a plain file the character may
         read with no question, never a link or a place never touched; one in this chat's scratch folder is copied
         into the library. {"status", "shown": names, "refused": a line each}."""
         base = self.cwd_for(folder, conversation)[0] if folder else ""

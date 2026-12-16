@@ -14,10 +14,11 @@ from harness.model import text
 from harness.page import measured
 from harness.reader import Reader
 
-from mibo import chatlog, person, profile, situation
-from mibo.library import KEPT, Item, Library
+from mibo import chatlog, person, profile
 from mibo.panels import feed
 from mibo.panels.feedpage import Feed
+from mibo.store import situation
+from mibo.store.library import KEPT, Item, Library
 
 pytestmark = pytest.mark.browser
 

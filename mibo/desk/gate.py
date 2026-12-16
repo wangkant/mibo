@@ -227,10 +227,10 @@ def _dialog_button(node, ids: frozenset) -> bool:
 
 
 def _common_dialog(hwnd: int) -> bool:
-    from mibo.desk import win32
+    from mibo.system import win32
     return win32.class_of(hwnd) == "#32770"
 
 
 def _multiline(hwnd: int) -> bool:
-    from mibo.desk import win32
+    from mibo.system import win32
     return win32.multiline(hwnd)

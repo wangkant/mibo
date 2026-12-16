@@ -17,9 +17,9 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from mibo import i18n
 from mibo.cardwait import WAIT_S, Card
-from mibo.chatlangs import CODES
+from mibo.text import i18n
+from mibo.text.chatlangs import CODES
 
 # What the waiting row and the step under the reply call the question (chat.js shows it on this name).
 NAME = "turn_on"

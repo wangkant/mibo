@@ -12,9 +12,9 @@ import pytest
 from PIL import Image, features
 
 from mibo import pagefacts, signedread
-from mibo.library import Library
 from mibo.panereading import page_of
 from mibo.sources import base, catalog
+from mibo.store.library import Library
 
 PAGE = "https://shore.example/story/1"
 

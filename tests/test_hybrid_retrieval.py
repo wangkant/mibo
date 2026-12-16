@@ -16,8 +16,8 @@ from pathlib import Path
 
 from helpers import check, isolated_agent
 
-from mibo import ranking
 from mibo.agent import Agent
+from mibo.text import ranking
 
 # ---------------------------------------------------------------------------
 # Ranking with an embedding

@@ -11,13 +11,10 @@ from __future__ import annotations
 import re
 import secrets
 import time
-from pathlib import Path
+
+from mibo.store.paths import spill_folder as folder
 
 KEPT_S = 7 * 86400
-
-
-def folder(home) -> Path:
-    return Path(home) / "runtime" / "spill"
 
 
 def save(home, text: str, name: str = "result") -> str:

@@ -106,7 +106,7 @@ jobs:
         if: ${{ !cancelled() && steps.cua.outcome == 'success' }}
         continue-on-error: true
         run: python tools/xplat/cua_check.py --driver "$CUA_DRIVER" --out cua-out --toolkit qt
-      - name: Cua Driver on Notepad, beside desk/uia.py
+      - name: Cua Driver on Notepad, beside system/uia.py
         if: ${{ !cancelled() && steps.cua.outcome == 'success' }}
         continue-on-error: true
         run: python tools/xplat/cua_check.py --driver "$CUA_DRIVER" --out cua-out --program notepad --uia

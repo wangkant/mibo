@@ -100,9 +100,10 @@ def _load_app():
     if _app:
         return _app
     sys.path.insert(0, str(ROOT))
-    from mibo import life, recommend, situation, taste
-    from mibo.library import Item, Library
+    from mibo import life, recommend, taste
     from mibo.panels import feed
+    from mibo.store import situation
+    from mibo.store.library import Item, Library
     clock = [T0]
     life.clock = lambda: clock[0]
     # Refit by hand once per card, after its reactions, as the app's minute timer would.

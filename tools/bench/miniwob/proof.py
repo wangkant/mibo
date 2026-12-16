@@ -187,7 +187,7 @@ def app_runs(out: Path, data: Path, ports: int) -> list[dict]:
 
     from mibo import abilities, installed_browser
     from mibo.endpoints import chat_completions_url
-    from mibo.storage import atomic_write_text
+    from mibo.store.storage import atomic_write_text
     home = out / "home"
     home.mkdir(parents=True, exist_ok=True)
     model = StandIn(ports + 3)

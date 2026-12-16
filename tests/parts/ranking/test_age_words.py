@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from mibo import ranking
+from mibo.text import ranking
 
 DAY = 86400
 

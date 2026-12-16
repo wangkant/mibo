@@ -17,9 +17,10 @@ from harness.model import call, fail, held, say, tokens
 from harness.page import measured
 from harness.turn import run_turn
 
-from mibo import chatlog, db, loop, pastchats
-from mibo.dm import chat_key
+from mibo import chatlog, loop, pastchats
 from mibo.prompt import _CHECKPOINT_OPEN
+from mibo.store import db
+from mibo.text.channels import chat_key
 
 WINDOW = 16384
 # About 50 characters of Chinese, a line of an everyday chat.

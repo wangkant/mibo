@@ -86,7 +86,7 @@ def set_login(home: Path, on: bool) -> str:
 
 
 def remember(home: Path) -> None:
-    from mibo.welcome import save_app_settings
+    from mibo.store.appfiles import save_app_settings
     desktop = home / "runtime" / "desktop"
     desktop.mkdir(parents=True, exist_ok=True)
     save_app_settings(desktop, **{CHOSEN: True})
@@ -95,7 +95,7 @@ def remember(home: Path) -> None:
 def first_run(home: Path) -> None:
     """Turn start at sign-in on the first time the app opens for the usual home.
     A --home of its own is left alone: Windows keeps one Startup link for all homes."""
-    from mibo.welcome import app_settings
+    from mibo.store.appfiles import app_settings
     if (not supported() or _own_suffix(home)
             or app_settings(home / "runtime" / "desktop").get(CHOSEN)):
         return

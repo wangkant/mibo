@@ -4,8 +4,9 @@ Agents weighs them, a kept fact's vector when an embedding model is set, and the
 used."""
 from __future__ import annotations
 
-from mibo import embeddings, personview, ranking
-from mibo.textproc import focus_tokens
+from mibo import embeddings, personview
+from mibo.text import ranking
+from mibo.text.textproc import focus_tokens
 
 DAY = 86400.0
 

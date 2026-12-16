@@ -215,7 +215,8 @@ class WindowSurface:
 
     def __init__(self, hwnd: int, pids: set[int], own: set[int] | None = None, program: str = "",
                  idle: Callable[[], None] = lambda: None, cues=None):
-        from mibo.desk import grants, win32
+        from mibo.desk import grants
+        from mibo.system import win32
         self.hwnd = hwnd
         # Where a click is marked on the screen for the person watching (cues.layer.Layer), when anywhere.
         self.cues = cues
@@ -230,7 +231,7 @@ class WindowSurface:
 
     @property
     def name(self) -> str:
-        from mibo.desk import win32
+        from mibo.system import win32
         return self.program or win32.title_of(self.hwnd)[:60] or "the window"
 
     def place(self) -> str:
@@ -241,7 +242,7 @@ class WindowSurface:
 
     def _marks(self) -> list:
         """The named controls of the target window (kept as `tree` for looking up a point), as marks."""
-        from mibo.desk import uia
+        from mibo.system import uia
         A = uia.automation()
         self.tree = []
         with capture.aware():
@@ -260,7 +261,7 @@ class WindowSurface:
         return await _answer(self._marks)
 
     def _at(self, x: float, y: float) -> dict:
-        from mibo.desk import uia, win32
+        from mibo.system import uia, win32
         A = uia.automation()
         Point = _point_type()
         with capture.aware():
@@ -308,7 +309,7 @@ class WindowSurface:
         return gate.press(hit["node"], True, None, "click")
 
     def _focused(self) -> dict:
-        from mibo.desk import uia
+        from mibo.system import uia
         A = uia.automation()
         with capture.aware():
             f = A.AutomationElement.FocusedElement
@@ -320,7 +321,7 @@ class WindowSurface:
                             enabled=True, focused=True, secret=c.IsPassword, rect=(0, 0, 0, 0),
                             hwnd=c.NativeWindowHandle, patterns=[], readonly=False, top=self.hwnd, parent=None,
                             cells=[])
-            from mibo.web.pagewords import SECRET_LABEL
+            from mibo.text.pagewords import SECRET_LABEL
             secret = c.IsPassword or (role == "textbox" and bool(SECRET_LABEL.search(f"{c.Name} {c.AutomationId}")))
             return {"known": role in ("textbox", "document") or bool(c.Name), "secret": secret, "node": node,
                     "role": role, "name": c.Name}
@@ -329,13 +330,14 @@ class WindowSurface:
         return await _answer(self._focused)
 
     async def key_gate(self, keys: str, focus: dict) -> tuple[str, str]:
-        from mibo.desk import gate, win32
+        from mibo.desk import gate
+        from mibo.system import win32
         return gate.key(keys, focus.get("node"), win32.title_of(self.hwnd), True)
 
     def _ready(self, x: float | None, y: float | None) -> str:
         """Real input only into the window in front, and only at a point that lands on it, once the person's hands
         are still: why not, or ""."""
-        from mibo.desk import uia, win32
+        from mibo.system import uia, win32
         try:
             self.idle()
         except uia.Refused as e:
@@ -366,7 +368,7 @@ class WindowSurface:
             body()
 
     async def click(self, x: float, y: float, count: int = 1, right: bool = False) -> None:
-        from mibo.desk import win32
+        from mibo.system import win32
         if self.cues is not None:
             self.cues.click(x, y, None, win32.scale_of(self.hwnd))
         await asyncio.to_thread(self._run, lambda: win32.click_at(round(x), round(y), double=count == 2, right=right))
@@ -383,22 +385,22 @@ class WindowSurface:
         await asyncio.to_thread(self._run, body)
 
     async def scroll(self, x: float, y: float, notches: int) -> None:
-        from mibo.desk import win32
+        from mibo.system import win32
         await asyncio.to_thread(self._run, lambda: win32.wheel_at(round(x), round(y), notches))
 
     async def type(self, text: str) -> None:
-        from mibo.desk import win32
+        from mibo.system import win32
         await asyncio.to_thread(self._run, lambda: win32.type_text(text))
 
     async def key(self, keys: str) -> None:
-        from mibo.desk import uia, win32
+        from mibo.system import uia, win32
         vks = uia.parse_key(keys)
         await asyncio.to_thread(self._run, lambda: win32.chord(vks))
 
 
 def _role(current) -> str:
     """The role of a UI Automation element's Current, as the structure layer names it (desk/uia.ROLES)."""
-    from mibo.desk import uia
+    from mibo.system import uia
     return uia.ROLES.get(current.ControlType.ProgrammaticName.split(".")[-1], "custom")
 
 
@@ -415,7 +417,7 @@ def _activate(hwnd: int) -> None:
     """The window in front when UI Automation's SetFocus did not do it (a program that will not take the
     focus that way while another process holds it): this thread joins the input of the one in front for the
     moment of the switch, as Windows allows the process in front to hand it over."""
-    from mibo.desk import win32
+    from mibo.system import win32
     u = win32.user32
     theirs = win32.thread_of(win32.foreground())
     mine = win32.kernel32.GetCurrentThreadId()
@@ -439,7 +441,7 @@ def _point_type():
 
 def _mouse(flags: int, x: float, y: float) -> None:
     """One absolute mouse event at a physical screen point (inside capture.aware())."""
-    from mibo.desk import win32
+    from mibo.system import win32
     u = win32.user32
     left, top, wide, high = (u.GetSystemMetrics(i) for i in (76, 77, 78, 79))
     nx = int(((round(x) - left) * 65535) / max(wide - 1, 1))

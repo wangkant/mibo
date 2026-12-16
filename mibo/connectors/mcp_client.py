@@ -48,7 +48,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote
 
-from mibo import __version__, secretstore
+import httpx
+
+from mibo import __version__
+from mibo.store import secretstore
 
 logger = logging.getLogger("agent.tools")
 
@@ -122,7 +125,7 @@ def program_env(own: dict | None = None) -> dict:
     """What a server program starts with: what a program needs to run and find
     its tools here, never this app's own settings or anything named like a
     secret, plus the server's own `env`."""
-    from mibo.settingsfile import FROM_SETTINGS
+    from mibo.store.settingsfile import FROM_SETTINGS
 
     out = {}
     for name, value in os.environ.items():
@@ -297,8 +300,8 @@ async def held_client(line: str, cwd: str, env: dict, errlog):
     hold one of the loop's shared threads for good. It ends as the SDK ends a server: no more traffic, its stdin
     closed, STOP_S to exit by itself, then its whole job. McpError "unconfined" when the limits cannot be set up."""
     import anyio
-    import mcp_types as types
-    from mcp.shared.message import SessionMessage
+    import mcp_types as types  # noqa: PLC0415 heavy
+    from mcp.shared.message import SessionMessage  # noqa: PLC0415 heavy
 
     from mibo.shell import confine
 
@@ -433,7 +436,7 @@ class Connection:
     @contextlib.asynccontextmanager
     async def _stdio(self, params):
         """The program's pipes, its stderr kept in the server's folder until it has exited."""
-        from mcp.client.stdio import stdio_client
+        from mcp.client.stdio import stdio_client  # noqa: PLC0415 heavy
         with open(self.stderr_path, "w", encoding="utf-8", errors="replace") as errlog:
             async with stdio_client(params, errlog=errlog) as streams:
                 yield streams
@@ -446,9 +449,9 @@ class Connection:
                 yield streams
 
     def _transport(self, stack: contextlib.AsyncExitStack):
-        from mcp.client.stdio import StdioServerParameters
-        from mcp.client.streamable_http import streamable_http_client
-        from mcp.shared._httpx_utils import create_mcp_http_client
+        from mcp.client.stdio import StdioServerParameters  # noqa: PLC0415 heavy
+        from mcp.client.streamable_http import streamable_http_client  # noqa: PLC0415 heavy
+        from mcp.shared._httpx_utils import create_mcp_http_client  # noqa: PLC0415 heavy
 
         if self.spec.get("command"):
             env = program_env(self.spec.get("env"))
@@ -468,7 +471,7 @@ class Connection:
 
         headers = dict(self.spec.get("headers") or {})
         if self.spec.get("type") == "sse":
-            from mcp.client.sse import sse_client
+            from mcp.client.sse import sse_client  # noqa: PLC0415 heavy
             return sse_client(self.spec["url"], headers=headers, auth=self.auth)
 
         async def note(response) -> None:
@@ -479,14 +482,14 @@ class Connection:
         return streamable_http_client(self.spec["url"], http_client=client)
 
     async def _on_message(self, message) -> None:
-        import mcp_types as types
+        import mcp_types as types  # noqa: PLC0415 heavy
         if isinstance(message, types.ServerNotification) and getattr(message, "method", "") == \
                 "notifications/tools/list_changed":
             self.changed.set()
 
     async def _on_elicit(self, context, params):
         """The server asks the person for something (a form, or a page to open): `elicit` answers."""
-        import mcp_types as types
+        import mcp_types as types  # noqa: PLC0415 heavy
         began, self.asking = time.monotonic(), True
         try:
             answer = await self.elicit(params.model_dump(by_alias=True, mode="json", exclude_none=True))
@@ -506,8 +509,8 @@ class Connection:
             logger.debug("[Tools] the result of %s fails its outputSchema: %s", name, str(e)[:300])
 
     async def _hold(self, ready: asyncio.Future) -> None:
-        from mcp import Client
-        from mcp_types import Implementation
+        from mcp import Client  # noqa: PLC0415 heavy
+        from mcp_types import Implementation  # noqa: PLC0415 heavy
         try:
             async with contextlib.AsyncExitStack() as stack:
                 transport = _watched(self._transport(stack), self.closed)
@@ -557,8 +560,8 @@ class Connection:
         error = _flat(error)
         if isinstance(error, McpError):
             return error
-        from mcp.client.auth import OAuthFlowError, OAuthRegistrationError
-        from mcp.shared.exceptions import MCPError
+        from mcp.client.auth import OAuthFlowError, OAuthRegistrationError  # noqa: PLC0415 heavy
+        from mcp.shared.exceptions import MCPError  # noqa: PLC0415 heavy
         if isinstance(error, OAuthRegistrationError):
             return McpError("oauth", "registration")
         if isinstance(error, OAuthFlowError):
@@ -614,7 +617,7 @@ class Connection:
         except McpError:
             raise
         except Exception as e:
-            from mcp.shared.exceptions import MCPError
+            from mcp.shared.exceptions import MCPError  # noqa: PLC0415 heavy
             if isinstance(_flat(e), MCPError) and not self.closed.is_set():
                 # The server answered the call with an error of its own: the call failed, not the server.
                 return ToolResult(str(_flat(e))[:1000], True)
@@ -670,7 +673,7 @@ class KeptTokens:
         return bool(self.read().get("tokens"))
 
     async def get_tokens(self):
-        from mcp.shared.auth import OAuthToken
+        from mcp.shared.auth import OAuthToken  # noqa: PLC0415 heavy
         tokens = self.read().get("tokens")
         return OAuthToken.model_validate(tokens) if tokens else None
 
@@ -679,7 +682,7 @@ class KeptTokens:
                     expires_at=time.time() + tokens.expires_in if tokens.expires_in else None)
 
     async def get_client_info(self):
-        from mcp.shared.auth import OAuthClientInformationFull
+        from mcp.shared.auth import OAuthClientInformationFull  # noqa: PLC0415 heavy
         client = self.read().get("client")
         # A registration made for another callback address is made again.
         if not client or (self.redirect and self.redirect not in (client.get("redirect_uris") or [])):
@@ -700,8 +703,8 @@ def oauth_client(url: str, storage: KeptTokens, redirect_handler=None, callback_
     """The SDK's OAuth client for `url`. Without handlers, a server that wants a new sign-in fails (the SDK
     refuses an authorization with no handler) instead of opening anything: only a sign-in the person
     started opens a browser."""
-    from mcp.client.auth import OAuthClientProvider
-    from mcp.shared.auth import OAuthClientMetadata
+    from mcp.client.auth import OAuthClientProvider  # noqa: PLC0415 heavy
+    from mcp.shared.auth import OAuthClientMetadata  # noqa: PLC0415 heavy
 
     class Provider(OAuthClientProvider):
         async def _initialize(self) -> None:
@@ -721,7 +724,6 @@ def oauth_client(url: str, storage: KeptTokens, redirect_handler=None, callback_
 
 async def revoke(record: dict) -> bool:
     """Asks the server to end the grant (RFC 7009), the refresh token first; True when it agreed."""
-    import httpx
     url, client, tokens = record.get("revoke"), record.get("client") or {}, record.get("tokens") or {}
     if not url or not tokens:
         return False

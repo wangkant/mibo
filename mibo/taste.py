@@ -30,15 +30,16 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from mibo import db, life, situation, subjects
-from mibo.library import Item, Library
+from mibo import life, subjects
 from mibo.sources import weights
-from mibo.storage import atomic_write_text
+from mibo.store import db, situation
+from mibo.store.library import Item, Library
+from mibo.store.storage import atomic_write_text
 
 logger = logging.getLogger("agent.taste")
 
 MODEL_FILE = "taste_model.json"
-# The showings kept (the `shown` table, db.py); the oldest go past it.
+# The showings kept (the `shown` table, store/db.py); the oldest go past it.
 SHOWN_MAX = 20_000
 DAY = 86400
 # Thompson draws at this share of the posterior's spread: below 1 does better over short runs.

@@ -262,7 +262,7 @@ def window(args) -> int:
     import chat_fixture
 
     from mibo.desk import hands as hands_mod
-    from mibo.desk import win32
+    from mibo.system import win32
     home = Path(args.home)
     model = Real(args.keys) if args.model == "real" else None
     worker = ThreadPoolExecutor(1, thread_name_prefix="desk")

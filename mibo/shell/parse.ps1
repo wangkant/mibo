@@ -33,7 +33,7 @@ function Get-El($e) {
       if (-not ($n.GetType().Name -eq 'VariableExpressionAst' -and (Test-Simple $n.VariablePath.UserPath))) { $simple = $false }
     }
     # `uses`: the variables written in, as they are before the command runs; the sorter knows which of them the
-    # command itself changes (paths.py).
+    # command itself changes (shell/paths.py).
     if ($simple) { return @{ k = 's'; v = $ExecutionContext.InvokeCommand.ExpandString($e.Value); x = 1; uses = @($e.NestedExpressions | ForEach-Object { $_.VariablePath.UserPath }) } }
     return @{ k = 'o'; t = $e.Extent.Text; vars = @($e.NestedExpressions | ForEach-Object { $_.Extent.Text }) }
   }

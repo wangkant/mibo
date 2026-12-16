@@ -79,7 +79,7 @@ async def bring(agent, args: dict, lookups) -> str:
     """bring_find: a list of finds for the wish, a pick of one of them (or none) for the card, a page read this
     turn as the card, or the wish kept for a walk."""
     from mibo import today
-    from mibo.library import Library, item_id
+    from mibo.store.library import Library, item_id
     runtime = today.runtime_of(agent)
     wish = " ".join(str(args.get("wish") or "").split())[:80]
     pick = str(args.get("pick") or "").strip()
@@ -123,7 +123,7 @@ async def bring(agent, args: dict, lookups) -> str:
     if not listed:
         return "You have no finds to bring now. " + LOOK
     lookups.offered.update({ident: chip for ident, chip, _, _ in listed})
-    from mibo.roam import fence_pages
+    from mibo.text.textproc import fence_pages
     on_words = [line for _, _, line, words in listed if words]
     by_taste = [line for _, _, line, words in listed if not words]
     lines: list[str] = []
@@ -139,8 +139,9 @@ async def bring(agent, args: dict, lookups) -> str:
 
 def _list(agent, runtime, wish: str, avoid: list, kind: str, length: str) -> list[tuple[str, str, str, bool]]:
     """The finds recommend.matching gives, as (id, Why chip, the line the model reads, on the wish's words)."""
-    from mibo import i18n, recommend
+    from mibo import recommend
     from mibo.panels import feed
+    from mibo.text import i18n
     now = time.time()
     rows = recommend.matching(runtime, wish, avoid, kind, length, now)
     why = recommend.Why(runtime, feed.load_topics(runtime), feed.events(runtime), now,
@@ -156,8 +157,8 @@ def _list(agent, runtime, wish: str, avoid: list, kind: str, length: str) -> lis
 
 def _found(source: dict):
     """An item find_on_site gave (search._find_on_site), as the library keeps it once it is the card."""
-    from mibo.library import CHAT, Item
     from mibo.players import player_for
+    from mibo.store.library import CHAT, Item
     embed = player_for(source["url"])
     return Item(url=source["url"], site=source["site"], kind="video" if embed else "page", title=source["title"],
                 embed=embed, via=CHAT)
@@ -167,7 +168,7 @@ def _picked(item, chip: str) -> str:
     """What the reply model writes about once a find is the card."""
     from mibo import recommend
     from mibo.panels import feed
-    from mibo.roam import fence_pages
+    from mibo.text.textproc import fence_pages
     shaped = feed.shape(item, {}) or {"kind": item.kind, "site": item.site}
     facts = " | ".join(v for v in (f"title: {item.title}", shaped["site"], shaped["kind"],
                                    recommend.size(item, shaped) if "title" in shaped else "", chip) if v)

@@ -6,9 +6,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mibo import situation, taste
-from mibo.library import Item, Library
+from mibo import taste
 from mibo.panels import feed
+from mibo.store import situation
+from mibo.store.library import Item, Library
 
 # A listed player, so a video find is shown as a video.
 PLAYER = "https://www.youtube-nocookie.com/embed/"

@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from mibo import activity
+from mibo.system import activity
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="GetLastInputInfo")

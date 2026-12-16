@@ -62,8 +62,8 @@ def main() -> None:
     home = args.home.resolve()
     topics = [t for t in args.topics.split(",") if t]
     from mibo import profile
-    from mibo.library import Library
     from mibo.panels import feed
+    from mibo.store.library import Library
 
     def bears(row: dict) -> bool:
         item = Library(home / "runtime").get(row["id"])

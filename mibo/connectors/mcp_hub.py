@@ -18,7 +18,7 @@ needs the person (a missing program or value, a sign-in) wait for the person's
 Retry in Settings.
 A missing npx or uvx is said before any start is asked for, with a download of
 Node.js or uv into the home on the server's row (runtimes.py).
-Values and sign-in tokens live in the system's credential store (secretstore.py),
+Values and sign-in tokens live in the system's credential store (store/secretstore.py),
 and each reaches only the server and destination it was given for
 (mcp_tools.Grants.kept_for): one the file now sends elsewhere is asked for
 again, or signed in again.
@@ -79,9 +79,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import idna
 
-from mibo import i18n, secretstore
 from mibo.cardwait import RULE, UNREAD, Card, risk_of
-from mibo.chatlangs import CODES
 from mibo.connectors import mcp_schema, runtimes
 from mibo.connectors import mcp_tools as mt
 from mibo.connectors.mcp_client import (
@@ -95,8 +93,11 @@ from mibo.connectors.mcp_client import (
     revoke,
 )
 from mibo.connectors.mcp_floor import asks_each_time, cut, free_form, free_text, group_of, hard
-from mibo.storage import file_stamp
-from mibo.textproc import scrub_third_party_text
+from mibo.store import secretstore
+from mibo.store.storage import file_stamp
+from mibo.text import i18n
+from mibo.text.chatlangs import CODES
+from mibo.text.textproc import scrub_third_party_text
 
 logger = logging.getLogger("agent.tools")
 
@@ -531,7 +532,7 @@ class Hub:
     async def returned(self, code: str, state: str, iss: str) -> tuple[str, str]:
         """The browser came back from a consent page: hands the code to the sign-in whose state it carries
         and waits for it to finish. (the sign-in's page language, "" when signed in or else why not)."""
-        from mcp.client.auth import AuthorizationCodeResult
+        from mcp.client.auth import AuthorizationCodeResult  # noqa: PLC0415 heavy
         attempt = next((r.attempt for r in self.runners.values() if r.attempt and r.attempt.state and state
                         and secrets.compare_digest(r.attempt.state.encode(), state.encode())), None)
         if attempt is None or attempt.code.done():

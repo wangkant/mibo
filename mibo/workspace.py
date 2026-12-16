@@ -18,14 +18,10 @@ from pathlib import Path
 from mibo import (
     __version__,
     agentchats,
-    channels,
-    db,
     given,
     kepthelpers,
-    langs,
     life,
     recommend,
-    settingsfile,
     setupform,
     suggest,
     taste,
@@ -40,6 +36,10 @@ from mibo.chatmedia import ChatMedia, read_attachments
 from mibo.dm import OWN_FAULTS
 from mibo.pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
 from mibo.shell import checkpoint, library, scratch
+from mibo.store import db, settingsfile
+from mibo.store.appfiles import read_json
+from mibo.store.media import own_avatar_kind
+from mibo.text import channels, langs
 
 # Another assistant's memory list's items kept at most in one POST /api/person/import.
 PERSON_IMPORT_MAX = 200
@@ -89,7 +89,7 @@ def chat_failure(error: BaseException) -> str:
     if isinstance(error, (asyncio.TimeoutError, TimeoutError)):
         return "timeout"
     # The model's service or its answer; a stop (no Exception) is told as before. Anything else failed in the app.
-    import openai
+    import openai  # noqa: PLC0415 heavy
 
     from mibo.llm import ProviderError
     return "chat_failed" if isinstance(error, (openai.APIError, ProviderError, Unanswered, ConnectionError)) or not isinstance(
@@ -369,7 +369,7 @@ class Workspace(ChatFinds):
         """Keep `data` as the character's picture on this page and show it."""
         if len(data) > sw.MAX_OWN_AVATAR:
             raise ValueError("avatar_too_large")
-        if not sw.own_avatar_kind(data):
+        if not own_avatar_kind(data):
             raise ValueError("avatar_type")
         with self.setup_lock:
             sw.write_own_avatar(self.home, data)
@@ -397,7 +397,7 @@ class Workspace(ChatFinds):
         view = room.view(after)
         # While a reply is on its way: the step it is on (lookups.ChatLookups.doing).
         if self._chat_lock.locked():
-            doing = sw.read_json(self.runtime() / "desktop" / "chat-doing.json")
+            doing = read_json(self.runtime() / "desktop" / "chat-doing.json")
             tool = doing.get("tool")
             now, at = time.time(), _seconds(doing.get("at"))
             # A step written since this chat's reply began stays for as long as the reply does: a round in which
@@ -600,7 +600,7 @@ class Workspace(ChatFinds):
             del self._chats[chat.id]
             self.media.prune(chat.delete())
             given.kept(self.desktop).forget(chat.conversation)
-            # Its scratch folder goes with it (shell/scratch.py), and the files it gave the person (library.py).
+            # Its scratch folder goes with it (shell/scratch.py), and the files it gave the person (shell/library.py).
             await asyncio.to_thread(scratch.forget, self.home, chat.conversation)
             await asyncio.to_thread(library.forget, self.home, chat.conversation)
             # Its checkpoints too, the copies of their files that its turns' undo keeps (shell/checkpoint.py).

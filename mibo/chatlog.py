@@ -1,5 +1,5 @@
 """The chat log: per chat, a record of the lines the character took in and sent, with the recent window's row
-shape and sequence numbers, kept as rows of the runtime database (db.py). The ground truth notes cite and the
+shape and sequence numbers, kept as rows of the runtime database (store/db.py). The ground truth notes cite and the
 review checks them against. Kept as long as the page lists its chat, with no age or length limit: ChatGPT keeps
 "no separate storage limit for what ChatGPT can reference through chat history" (help.openai.com, Memory FAQ) and
 Letta's recall memory "preserves the complete history of interactions" (letta.com/blog/agent-memory); deleting the
@@ -14,8 +14,9 @@ from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 
-from mibo import channels, db, ranking
-from mibo.textproc import focus_tokens
+from mibo.store import db
+from mibo.text import channels, ranking
+from mibo.text.textproc import focus_tokens
 
 __all__ = ["ChatLog", "clean_row", "merge_refs", "quote", "refs_of", "row_args"]
 

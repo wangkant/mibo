@@ -37,7 +37,7 @@ for folder, dirs, files in os.walk(package / "_bundled"):
         datas.append((os.path.join(folder, name), str(Path("mibo") / Path(folder).relative_to(package))))
 # The time zone database zoneinfo reads on Windows, for scheduled tasks (schedule.py).
 datas += collect_data_files("tzdata")
-# keyring finds the credential store through its own entry points (secretstore.py).
+# keyring finds the credential store through its own entry points (store/secretstore.py).
 datas += copy_metadata("keyring")
 # trafilatura reads its settings.cfg on import and jusText its stop-word lists (web/fetch.py).
 datas += collect_data_files("trafilatura") + collect_data_files("justext")

@@ -109,7 +109,7 @@ class UsageBook:
         return json.dumps({"days": self.days}, ensure_ascii=False)
 
     def _write(self, text: str) -> None:
-        from mibo import storage
+        from mibo.store import storage
 
         # Rebuildable tallies: no fsync.
         storage.atomic_write_text(self.path, text, fsync=False)

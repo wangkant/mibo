@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import pytest
 import tzlocal
 
-from mibo import clock, langs
+from mibo.text import clock, langs
 
 NOW = datetime(2026, 12, 4, 7, 30, tzinfo=timezone.utc).timestamp()
 

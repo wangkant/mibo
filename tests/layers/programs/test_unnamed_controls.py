@@ -161,7 +161,7 @@ class View:
     hwnd, seen, serial, menus, unnamed = 7, (), 1, {}, [AVATAR]
 
     def __init__(self):
-        from mibo.desk import uia
+        from mibo.system import uia
 
         def node(role, name):
             return uia.Node(role=role, name=name, cls="", parent=None, top=7, patterns=("invoke",), enabled=True,
@@ -195,7 +195,8 @@ def hand(tmp_path, monkeypatch):
     if sys.platform != "win32":
         pytest.skip("the app operates other programs on Windows only")
     from mibo import review
-    from mibo.desk import hands, win32
+    from mibo.desk import hands
+    from mibo.system import win32
     monkeypatch.setattr(win32, "title_of", lambda hwnd: "Lumen")
     # A press is the reviewer's (desk/gate.py): a stand-in that passes it; the person would answer no.
     one = hands.Hands(tmp_path, ask=lambda card: {"yes": False}, lang="en",

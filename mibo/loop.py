@@ -25,10 +25,10 @@ from mibo import (
     dialects,
     given,
     guards,
-    i18n,
     lookup_need,
     mcp_offer,
     review,
+    schedule_tool,
     spill,
     subagent,
     surface,
@@ -36,6 +36,7 @@ from mibo import (
     toolcounts,
     tooltrace,
 )
+from mibo.answered import LONGEST_S
 from mibo.endpoints import model_problem
 from mibo.llm import ANSWERED, FROM_BUDGET, home_only, purpose
 from mibo.lookups import (  # noqa: F401 - floors and turns.py read these here
@@ -46,7 +47,8 @@ from mibo.lookups import (  # noqa: F401 - floors and turns.py read these here
 )
 from mibo.shell import written as _written
 from mibo.skills import tool as skill_tool
-from mibo.textproc import fence_search_results
+from mibo.text import i18n
+from mibo.text.textproc import fence_search_results, typed_part
 from mibo.turns import turn_choices
 
 if TYPE_CHECKING:
@@ -185,11 +187,6 @@ def _calls_in(message: dict, offered: set) -> tuple[str, list[dict]]:
         # and runs it.
         one["function"]["arguments"] = _whole(_arguments(one["function"].get("arguments")))
     return content, calls
-
-
-def _own_words(said: str) -> str:
-    """The person's message without what the app put ahead of it (up to the last ETX)."""
-    return said.rsplit(chr(3), 1)[-1]
 
 
 def _app_call(convo: list[dict], ident: str, name: str, arguments: str, result: str) -> None:
@@ -521,7 +518,7 @@ class _Rounds:
     async def answered(self, left: float) -> tuple[bool, dict | None]:
         """The round's answer, asked once more after one request past the window is fitted again; (False, None) when
         it cannot be. The round's guardrail set then follows the model that answered."""
-        import openai
+        import openai  # noqa: PLC0415 heavy
 
         answered = {}
         ANSWERED.set(answered)
@@ -878,7 +875,6 @@ class ToolLoop:
     async def _run(self, module, called: dict, args: dict, lookups: ChatLookups) -> str:
         name = called["name"]
         # A scheduled run uses only what it may (schedule_tool.py).
-        from mibo import schedule_tool
         refusal = schedule_tool.refused(name)
         if refusal:
             return refusal
@@ -936,11 +932,10 @@ class ToolLoop:
         """What they typed beside the page, when the last turn left a question waiting there: the page reads their
         own message alone against that question (answered.py) and keeps it as the answer, a yes only when read as
         one. Waited for, so the turn's acts find the answer kept."""
-        from mibo.answered import LONGEST_S
         home = today.runtime_of(self).parent
         # The page's own ten seconds beside the longest reading.
         await asyncio.to_thread(surface._ask, home, "/api/browser/op", LONGEST_S + 10,
-                                {"op": "keep", "text": _own_words(said)})
+                                {"op": "keep", "text": typed_part(said)})
 
 
 def _flat(convo: list[dict]) -> list[dict]:

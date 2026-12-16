@@ -26,9 +26,10 @@ import time
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-from mibo import reach, secretstore
+from mibo import reach
 from mibo.connectors import mcp_tools as mt
-from mibo.storage import atomic_write_text
+from mibo.store import secretstore
+from mibo.store.storage import atomic_write_text
 
 # The registry's frozen API (v0.1), and where each answer says whether a version is active, deprecated or deleted.
 REGISTRY = "https://registry.modelcontextprotocol.io/v0.1/servers"

@@ -13,8 +13,10 @@ from collections import Counter
 from collections.abc import Awaitable, Callable
 from urllib.parse import urlsplit
 
-from mibo import guards, i18n
+from mibo import guards
 from mibo.crossing import named
+from mibo.text import i18n
+from mibo.text.pagewords import clip, fold, quote
 from mibo.web import gate
 from mibo.web.opcarry import leaving, words_carried
 from mibo.web.opheld import FOLLOW_S, TYPED_WATCHED
@@ -22,7 +24,6 @@ from mibo.web.opoutside import DRAWN, HEAR_S, PRESS_TAIL_S, costly_read, strictn
 from mibo.web.opsaid import SAID
 from mibo.web.pageact import Refused
 from mibo.web.pageinput import chord
-from mibo.web.pagewords import clip, fold, quote
 from mibo.web.tabs import PageClosed
 
 # Presses of one control in one click (`times`): a stepper's +, a calendar's next-month arrow.

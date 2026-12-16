@@ -46,7 +46,7 @@ def make(folder: Path) -> Path:
     runtime = home / "runtime"
     (runtime / "library").mkdir(parents=True, exist_ok=True)
     (runtime / "desktop").mkdir(parents=True, exist_ok=True)
-    from mibo import settingsfile
+    from mibo.store import settingsfile
     settingsfile.write(home, {"LLM_MODEL": "stub", "LLM_BASE_URL": "http://127.0.0.1:9/v1", "PERSONA_NAME": "Mibo",
                               "AGENT_LANG": "en", "ROAM_ENABLED": "false", "UPDATE_CHECK_ENABLED": "false"})
     now = time.time()
@@ -139,7 +139,7 @@ def run(fixture: Path, copy: Path) -> dict:
     from fastapi.testclient import TestClient
 
     from mibo import taste, welcome
-    from mibo.library import Library
+    from mibo.store.library import Library
 
     # Nothing refits in the background while the clock runs: the fit is timed on its own below.
     taste.fit = lambda runtime, soon=False: None

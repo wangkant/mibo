@@ -28,7 +28,8 @@ from urllib.parse import urlsplit
 
 from fastapi import Request
 
-from mibo import i18n, settingsfile
+from mibo.store import settingsfile
+from mibo.text import i18n
 
 ERRORS: frozenset[str] = frozenset({"signin_invalid", "signin_window", "signin_none"})
 # Settings' sign-in waits this long for the person before the column lets go.
