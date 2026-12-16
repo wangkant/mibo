@@ -280,8 +280,8 @@ def _open(path: str, home) -> str:
     if _WEB.match(path):
         # A page for them to see: in the app's own browser; their default browser only when the app window is
         # not open.
-        from mibo.web.browsed import _ask  # noqa: PLC0415 patched
-        if _ask(home, "POST", "/api/browser/op", 20, json={"op": "show", "url": path}).get("status") == "ok":
+        from mibo.web import browsed  # noqa: PLC0415 start
+        if browsed._ask(home, "POST", "/api/browser/op", 20, json={"op": "show", "url": path}).get("status") == "ok":
             return f"Opened {path} in the app's browser, in front of them."
         os.startfile(path)
         return f"Opened {path} in their default browser: the app's own browser is not open."

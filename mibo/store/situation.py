@@ -507,7 +507,7 @@ def os_region() -> str:
 
 def _zone() -> str:
     if sys.platform == "win32":
-        import winreg
+        import winreg  # noqa: PLC0415 platform
         try:
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
                                 r"SYSTEM\CurrentControlSet\Control\TimeZoneInformation") as key:

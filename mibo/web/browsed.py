@@ -94,7 +94,7 @@ def secret(address: str) -> bool:
 
 
 def shared(desktop: Path) -> bool:
-    """The privacy switch, in the app's settings (welcome.app_settings): on unless turned off."""
+    """The privacy switch, in the app's settings (appfiles.app_settings): on unless turned off."""
     try:
         settings = json.loads((Path(desktop) / "app.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -168,7 +168,7 @@ def keep_item(runtime: Path, row: dict, facts: dict) -> str:
     url = str(row.get("url") or "")
     if not web(url) or secret(url) or float(row.get("s") or 0) < ITEM_S:
         return ""
-    from mibo.web.pagefacts import site_name  # noqa: PLC0415 start: keeps the fetch stack off window/__init__
+    from mibo.web.pagefacts import site_name  # noqa: PLC0415 start
     library = Library(runtime)
     ident = item_id(url)
     if library.get(ident) is None:

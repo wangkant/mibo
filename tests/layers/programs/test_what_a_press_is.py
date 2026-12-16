@@ -255,8 +255,8 @@ def test_a_press_code_holds_before_the_reviewer_is_reached_is_still_read_for_its
     words, unnamed = "Make the heading bold in Lumen", "Lumen — Quarterly report - Lumen"
     read = {crossing.OUTSIDE: ["https://example.com/how-to"]}
     held, _ = decide("press", unnamed, words, read)
-    assert gate.cost_unread(held) and not gate.cost_unread(None)
-    action = {"kind": gate.reviewed_as("press"), "where": unnamed, "target": ["Jetzt kaufen"],
+    assert cost.cost_unread(held) and not cost.cost_unread(None)
+    action = {"kind": cost.reviewed_as("press"), "where": unnamed, "target": ["Jetzt kaufen"],
               "text": "see https://pay.example.net", "page_says": "Jetzt kaufen"}
     asked = []
 
@@ -264,13 +264,13 @@ def test_a_press_code_holds_before_the_reviewer_is_reached_is_still_read_for_its
         asked.append(json.loads(messages[-1]["content"]))
         return json.dumps({**json.loads(PASS), "decision": "ask", "costly": "order"})
 
-    cost = asyncio.run(review.decide("programs", [{"text": words, "at": time.time()}], gate.cost_action(action),
-                                     ask=ask, attended=True, lang="en", tally=review.Tally(), read=read))
-    assert (cost.by, cost.costly, len(asked)) == ("review", "order", 1) and asked[0]["text"] == ""
+    reading = asyncio.run(review.decide("programs", [{"text": words, "at": time.time()}], cost.cost_action(action),
+                                        ask=ask, attended=True, lang="en", tally=review.Tally(), read=read))
+    assert (reading.by, reading.costly, len(asked)) == ("review", "order", 1) and asked[0]["text"] == ""
     # A verdict the reviewer gave, and a pass the day's cap turned back, need no second reading.
-    for verdict in (cost, review.Verdict("ask", "stand-in", "failed"), review.coded("ask", "cap"),
+    for verdict in (reading, review.Verdict("ask", "stand-in", "failed"), review.coded("ask", "cap"),
                     review.coded("refuse", "secret")):
-        assert not gate.cost_unread(verdict)
+        assert not cost.cost_unread(verdict)
 
 
 class View:
@@ -372,7 +372,7 @@ def test_the_reviewer_reads_the_head_and_the_tail_of_a_long_dialog(program):
 
 @windows_only
 def test_a_cost_only_reading_spends_no_pass_and_counts_in_no_row_of_refusals(monkeypatch):
-    """Desk.review puts a cost-only reading (gate.cost_action) on a tally of its own: a "go" there takes none of the
+    """Desk.review puts a cost-only reading (cost.cost_action) on a tally of its own: a "go" there takes none of the
     day's passes, and its refusals count in no row of refusals."""
     from mibo.desk import panel
     from mibo.safety import cardwait, standing
@@ -522,10 +522,10 @@ class Surface:
 @pytest.mark.parametrize("step, sent, card_type", [({"do": "click", "at": (100, 100)}, "click", "see_action"),
                                                    ({"do": "key", "key": "Enter"}, "Enter", "see_key")],
                          ids=("a click", "Enter"))
-@pytest.mark.parametrize("said, cost", [(json.loads(PASS), ""), ({**json.loads(PASS), "decision": "ask",
-                                                                 "costly": "order"}, "order")],
+@pytest.mark.parametrize("said, costly", [(json.loads(PASS), ""), ({**json.loads(PASS), "decision": "ask",
+                                                                   "costly": "order"}, "order")],
                          ids=("passed", "read as costly"))
-def test_a_named_spot_pressed_by_picture_is_the_reviewers_and_its_cost_makes_the_card(said, cost, step, sent,
+def test_a_named_spot_pressed_by_picture_is_the_reviewers_and_its_cost_makes_the_card(said, costly, step, sent,
                                                                                       card_type):
     from mibo.see import act, profile
     surface, cards, shown = Surface("Zahlungspflichtig bestellen"), [], []
@@ -549,9 +549,9 @@ def test_a_named_spot_pressed_by_picture_is_the_reviewers_and_its_cost_makes_the
         return await seen.act(step)
     done = asyncio.run(go())
     assert [action["kind"] for action in shown] == ["outward"]
-    if not cost:
+    if not costly:
         assert done["status"] == "ok" and surface.sent == [sent] and cards == []
         return
     assert done["status"] == "declined" and surface.sent == []
     ((card,),) = [cards]
-    assert (card["type"], card["kind"], card["risk"], card["skippable"]) == (card_type, cost, cost, False)
+    assert (card["type"], card["kind"], card["risk"], card["skippable"]) == (card_type, costly, costly, False)

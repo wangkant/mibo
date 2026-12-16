@@ -25,10 +25,10 @@ def hush() -> None:
     unless it asked for a console of its own."""
     if not NO_WINDOW:
         return
-    import ctypes
+    import ctypes  # noqa: PLC0415 platform
     if ctypes.windll.kernel32.GetConsoleWindow():
         return
-    import _winapi
+    import _winapi  # noqa: PLC0415 patched
     create = _winapi.CreateProcess
 
     def quiet(application, command, process_attrs, thread_attrs, inherit, flags, *rest):

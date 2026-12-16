@@ -86,7 +86,7 @@ class Older:
 
     def scope(self, fields: dict, words: list[str]) -> tuple:
         """A standing request's scope is kept only where their own recent messages give each part
-        (schedule_tool.scope_of); in the lean set the scope is what the task's card shows them."""
+        (crossing.scope_of); in the lean set the scope is what the task's card shows them."""
         return (scope_of(fields, words),)
 
     def run_reads(self) -> bool:

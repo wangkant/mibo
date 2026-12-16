@@ -12,6 +12,7 @@ import ctypes
 import ctypes.wintypes as w
 import functools
 import io
+import locale
 import os
 import re
 import time
@@ -436,9 +437,9 @@ def explorer_folders(hwnd: int) -> list[str]:
     """The folders File Explorer's window `hwnd` shows, one per tab, as the shell's own objects give them: each of
     Shell.Application's Windows whose HWND it is, by its Document.Folder.Self.Path
     (learn.microsoft.com/windows/win32/shell/shell-windows). A view of no folder on disk gives a name, not a path."""
-    import clr  # noqa: F401  pythonnet, which pywebview has loaded
-    from System import Activator, Int32, Type
-    from System.Reflection import BindingFlags
+    import clr  # noqa: F401, PLC0415 platform  pythonnet, which pywebview has loaded
+    from System import Activator, Int32, Type  # noqa: PLC0415 platform
+    from System.Reflection import BindingFlags  # noqa: PLC0415 platform
     got = BindingFlags.GetProperty
 
     def ask(obj, name: str, *args, how=BindingFlags.InvokeMethod):
@@ -556,9 +557,9 @@ def start_apps() -> list[tuple[str, str, str]]:
     """Every entry of Start's list of apps (shell:AppsFolder, what PowerShell's Get-StartApps reads), through
     the shell's own object: the name Start shows in this Windows' language, the AppUserModelID that starts
     it, and the file it starts ("" for an app from a package)."""
-    import clr  # noqa: F401  pythonnet, which pywebview has loaded
-    from System import Activator, Int32, Type
-    from System.Reflection import BindingFlags
+    import clr  # noqa: F401, PLC0415 platform  pythonnet, which pywebview has loaded
+    from System import Activator, Int32, Type  # noqa: PLC0415 platform
+    from System.Reflection import BindingFlags  # noqa: PLC0415 platform
 
     def ask(obj, name: str, *args, how=BindingFlags.InvokeMethod):
         return obj.GetType().InvokeMember(name, how, None, obj, list(args) or None)
@@ -584,7 +585,7 @@ def shortcuts() -> list[tuple[str, str, str]]:
     Desktop, and every .lnk in Start's Programs folders that starts no program (a script, a folder). As (name,
     the file, what it opens): the name is the file's without its extension; a shortcut's target is read through
     the shell's own object, as Explorer reads it ("" when it names none)."""
-    from mibo.shell.grants import KNOWN, known_folder
+    from mibo.shell.grants import KNOWN, known_folder  # noqa: PLC0415 up
     target = link_reader()
     out = []
     for folder in (known_folder(KNOWN[2][1]), known_folder(PUBLIC_DESKTOP)):
@@ -596,7 +597,7 @@ def shortcuts() -> list[tuple[str, str, str]]:
 
 def start_links(target=None) -> list[tuple[str, str, str]]:
     """Every .lnk in Start's Programs folders, the person's own and everyone's, as (name, the file, what it opens)."""
-    from mibo.shell.grants import known_folder
+    from mibo.shell.grants import known_folder  # noqa: PLC0415 up
     target = target or link_reader()
     out = []
     for folder in filter(None, map(known_folder, PROGRAMS)):
@@ -613,7 +614,7 @@ APP_PATHS = r"Software\Microsoft\Windows\CurrentVersion\App Paths"
 def app_paths() -> list[tuple[str, str]]:
     """The programs registered under App Paths for the person and for everyone: (the name without .exe, the
     file), the ones whose file is there."""
-    import winreg
+    import winreg  # noqa: PLC0415 platform
     out = []
     for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
         try:
@@ -635,9 +636,9 @@ def app_paths() -> list[tuple[str, str]]:
 def link_reader():
     """A reader of what a shortcut (.lnk, .url) opens, through the shell's own object as Explorer reads it ("" when
     it names none); a program file opens itself."""
-    import clr  # noqa: F401  pythonnet, which pywebview has loaded
-    from System import Activator, Type
-    from System.Reflection import BindingFlags
+    import clr  # noqa: F401, PLC0415 platform  pythonnet, which pywebview has loaded
+    from System import Activator, Type  # noqa: PLC0415 platform
+    from System.Reflection import BindingFlags  # noqa: PLC0415 platform
     shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"))
 
     def target(path: str, field: str = "TargetPath") -> str:
@@ -667,7 +668,6 @@ def open_file(path: str) -> bool:
 
 def ui_language() -> str:
     """The language Windows shows its own names in, as a tag (en_US, zh_CN)."""
-    import locale
     return locale.windows_locale.get(kernel32.GetUserDefaultUILanguage(), "")
 
 
@@ -986,7 +986,7 @@ class BITMAPINFOHEADER(ctypes.Structure):
 
 def capture(hwnd: int):
     """The window as a Pillow image, drawn by the window itself (PrintWindow), so nothing covering it shows."""
-    from PIL import Image
+    from PIL import Image  # noqa: PLC0415 heavy
     left, top, right, bottom = rect(hwnd)
     r = w.RECT()
     user32.GetWindowRect(hwnd, ctypes.byref(r))

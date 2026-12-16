@@ -190,9 +190,9 @@ def carried(address: str) -> list[str]:
 
 def credentials(url: str) -> list[str] | None:
     """The credentials an address carries, each as its own text, [] for none. Read part by part of the decoded
-    address (RFC 3986's delimiters between path segments and query pairs): what review.carries_secret's patterns find
+    address (RFC 3986's delimiters between path segments and query pairs): what reviewfloor.carries_secret's patterns find
     in a part (a key by its prefix, a password or a code after its name), and the value of a pair named for a secret
-    (review.SECRET_NAMES, by the name's last word) that could be one (review.CREDENTIAL). None when the address
+    (reviewfloor.SECRET_NAMES, by the name's last word) that could be one (reviewfloor.CREDENTIAL). None when the address
     carries one that is no single part's value (a card number, a code in the next segment): then only the whole
     address counts."""
     text = unquote(str(url or ""))

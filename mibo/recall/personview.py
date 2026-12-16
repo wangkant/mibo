@@ -346,7 +346,7 @@ def kept_listing(store: Person, now: float, tz, listed: int = LISTED) -> str:
 
 
 def private(store: Person) -> list[str]:
-    """What no outgoing text may carry unasked (review.kept_in): their name and what to call them, every fact kept of
+    """What no outgoing text may carry unasked (reviewfloor.kept_in): their name and what to call them, every fact kept of
     them, past ones too, their tastes and how they want to be treated among them ([own choice]: no kind is read as
     safe to send, since a health detail may be filed under any), and their plans."""
     facts = [f["text"] for f in store.facts(active=False) if f.get("status", "active") in ("active", BACKGROUND, "past")]

@@ -10,13 +10,13 @@ from mibo.shell.bashtables import NUMERIC_VALUES
 
 @functools.lru_cache(maxsize=1)
 def _language():
-    import tree_sitter_bash
-    from tree_sitter import Language
+    import tree_sitter_bash  # noqa: PLC0415 heavy
+    from tree_sitter import Language  # noqa: PLC0415 heavy
     return Language(tree_sitter_bash.language())
 
 
 def _tree(text: str):
-    from tree_sitter import Parser
+    from tree_sitter import Parser  # noqa: PLC0415 heavy
     return Parser(_language()).parse(text.encode("utf-8")).root_node
 
 

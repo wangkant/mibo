@@ -59,31 +59,64 @@ The scripts under `tools/` that call a real model (`tools/everyday.py`, `tools/r
 
 ## Code layout
 
-Paths are under `mibo/` unless noted.
+Paths are under `mibo/` unless noted. Each row is a package or a root module, lowest first: a row builds only on the rows above it.
 
-| Area | Where |
-|---|---|
-| App, window and Settings | `cli.py`, `app/welcome.py` (local page, token, API), `app/workspace.py` (what the page works on), `app/chatroutes.py` (chat routes), `app/pagefiles.py` (the page's own files), `window/`, `static/welcome/`, `panels/` (one module per Settings section) |
-| Character and chat | `engine/agent.py`, `engine/character.py`, `engine/dm.py`, `model/turns.py`, `engine/prompt.py`, `config/prompts.py`, `engine/loop.py` (one turn of tool calls), `engine/catalog.py` (the tools offered), `model/context.py` (the context budget and compaction), `model/llm.py`, `model/transport.py` (every model call, on the OpenAI SDK), `model/endpoints.py`, `model/abilities.py` (model capabilities, measured by probes), `model/modelcatalog.py` (what the bundled models.dev snapshot lists for it) |
-| Memory | `recall/` (what is kept of the person and the chats): `recall/person.py`, `recall/consolidate.py` (the fold), `recall/memory.py`, `recall/memtool.py` (the reply model's memory tool), `recall/memstore.py`, `recall/chatlog.py`, `recall/pastchats.py`; `engine/retrieval.py`, `text/ranking.py`, `model/embeddings.py` |
-| Recommendations and background browsing | `feed/recommend.py`, `feed/taste.py`, `feed/roam.py`, `store/library.py`, `feed/today.py`, `feed/sources/` |
-| Web and built-in browser | `web/` (pages read, fetched and acted on, sites and sign-ins): `web/browsed.py` (what the person read), `web/installed_browser.py`, `web/ingestion.py` (links and pictures in a message, through the SSRF guard), `web/reach.py` (which host answers), `web/feeds.py` (RSS and Atom feeds read into finds); `window/browser.py`, `window/signwatch.py`, `engine/search.py`; `engine/surface.py`, `engine/places.py` and `engine/resolve.py` (open, look and act on pages, windows and files) |
-| Other programs (Windows) | `desk/` (UI Automation), `see/` (by screenshot, where no structure can be read), `cues/` (the pointer, outline and band shown over a page or a program while Mibo works in it) |
-| Commands and files | `shell/` |
-| Models | `model/` (every model call and what the app knows of each model): `model/llm.py`, `model/transport.py`, `model/abilities.py`, `model/modelcatalog.py`, `model/context.py`, `model/spend.py` and `model/usage.py` (what the models cost and the monthly limit) |
-| Setup | `config/`: `config/settings.py` (`AgentSettings`), `config/setup_wizard.py` and `config/setupform.py` (the first-run form and its providers), `config/openrouter_signin.py`, `config/prompts.py` |
-| Safety | `safety/` (what asks, what the reviewer reads, the person's answers and standing rules): `safety/review.py` and `safety/reviewfloor.py`, `safety/crossing.py` (outside material), `safety/given.py` (addresses given), `safety/standing.py`; `guards/` (the guardrail sets) |
-| Approval | `safety/acting.py` (the acting mode and what always asks), `safety/review.py`, `safety/cardwait.py`, `engine/turnon.py` with `panels/turnon.py`, `web/gate.py`, `desk/gate.py` and `desk/grants.py`, `shell/read.py` with `shell/acts.py`, `shell/paths.py` and the `shell/ps*.py` modules, `shell/bashread.py` with the `bash*.py` modules, `shell/grants.py`, `connectors/mcp_tools.py` and `connectors/mcp_floor.py` |
-| Skills and MCP | `skills/`, `connectors/` (the MCP servers, their tools and the Node.js and uv they run on), `engine/mcp_offer.py` (their tools as the model meets them), `store/secretstore.py` |
-| Scheduled tasks | `engine/schedule.py`, `engine/schedule_tool.py` |
-| Desktop pet | `window/petchat.py`, `window/petoff.py`, `window/petshot.py`, `feed/remarks.py`, `system/activity.py`, `system/quiet.py` |
-| Languages and text | `text/` (languages, locales and pure text helpers): `text/i18n.py`, `text/langs.py`, `text/chatlangs.py`, `text/textproc.py`, `text/fuzzy.py` (how well a said name matches); `locales/` |
-| This computer | `system/`: `system/win32.py` and `system/uia.py` (Windows), `system/activity.py` and `system/quiet.py` (being busy, games in front) |
-| Home, settings and storage | `home.py`, `store/paths.py` and the rest of `store/` (the home on disk): `store/config_env.py`, `store/settingsfile.py` (`settings.json`), `store/secretstore.py` (the credential store), `store/db.py` (`runtime/mibo.db`), `store/storage.py`, `store/appfiles.py` (the app's own files), `store/media.py`, `store/homeperms.py` (who may open the home); `config/settings.py`, `config/setup_wizard.py` |
-| Packaging | `packaging/windows/` (repository root) |
-| Scripts | `tools/` (repository root): measurements and checks, not shipped |
+| Package | Its job | Open first |
+|---|---|---|
+| `__init__.py` | The package itself: the version, and no console window for what the app starts | |
+| `home.py` | Where the home folder is, decided before any setting is read | |
+| `consoles.py` | No console window for any process the app starts while it runs without one | |
+| `notices.py` | The licences of what a packaged Mibo carries, for Settings › About | |
+| `store/` | The home on disk: its paths, `settings.json`, the credential store, the runtime database, the library, locks and atomic writes | `store/paths.py`, `store/settingsfile.py`, `store/config_env.py`, `store/secretstore.py`, `store/db.py` (`runtime/mibo.db`), `store/storage.py`, `store/appfiles.py` (the app's own files), `store/library.py` |
+| `text/` | Languages, the interface's words and pure text helpers | `text/i18n.py`, `text/langs.py`, `text/chatlangs.py`, `text/textproc.py`, `text/channels.py`, `text/fuzzy.py` (how well a said name matches) |
+| `system/` | This computer: the Win32 and UI Automation bindings, what the person is doing at it, hiding during games | `system/win32.py`, `system/uia.py`, `system/activity.py`, `system/quiet.py` |
+| `cues/` | The pointer, outline and band shown over a page or a program while Mibo works in it | `cues/plan.py`, `cues/layer.py`, `cues/paint.py` |
+| `model/` | Every model call and what the app knows of each model: endpoints, vendor rules, capabilities, the context budget, cost and use | `model/llm.py`, `model/transport.py` (on the OpenAI SDK), `model/endpoints.py`, `model/dialects.py`, `model/abilities.py` (measured by probes), `model/modelcatalog.py` (the bundled models.dev snapshot), `model/context.py`, `model/turns.py`, `model/spend.py`, `model/usage.py` |
+| `toolcounts.py` | How the reply model uses each tool, per day and model, kept on this computer | |
+| `config/` | What the person set up: the settings record, model providers and keys, the first-run form, the persona's prompt blocks | `config/settings.py` (`AgentSettings`), `config/setup_wizard.py`, `config/setupform.py`, `config/openrouter_signin.py`, `config/prompts.py` |
+| `guards/` | Which guardrail set holds for the act under way, and both sets side by side | `guards/__init__.py`, `guards/local.py`, `guards/web.py`, `guards/mind.py` |
+| `safety/` | What the character may do by itself and who must say yes: the acting mode, the reviewer, the questions in the chat, outside material, addresses given, the person's rules | `safety/acting.py`, `safety/review.py`, `safety/reviewfloor.py`, `safety/cardwait.py`, `safety/crossing.py`, `safety/given.py`, `safety/rules.py`, `safety/standing.py` |
+| `web/` | The web: pages fetched, read and acted on, the gate, sign-ins, sites and platforms, what the person read | `web/fetch.py`, `web/ingestion.py` (links and pictures in a message, through the SSRF guard), `web/read.py`, `web/pageops.py`, `web/operate.py`, `web/gate.py`, `web/signin.py`, `web/sites.py`, `web/browsed.py`, `web/feeds.py` |
+| `see/` | Seeing by picture, where no structure can be read | `see/run.py`, `see/act.py`, `see/when.py`, `see/profile.py` |
+| `skills/` | Agent Skills folders: where they live, their market, the tool that loads them | `skills/store.py`, `skills/market.py`, `skills/tool.py` |
+| `shell/` | Commands and files: a command read before it runs, the person's grants, running it, the file tools, Office files | `shell/read.py` with `shell/pssort.py` and the `shell/ps*.py` modules, `shell/bashread.py` with the `shell/bash*.py` modules, `shell/panel.py`, `shell/grants.py`, `shell/run.py`, `shell/files.py`, `shell/tool.py`, `shell/office/` |
+| `desk/` | Other programs' windows on Windows, through UI Automation | `desk/hands.py`, `desk/gate.py`, `desk/grants.py`, `desk/looking.py`, `desk/tool.py` |
+| `recall/` | What is kept of the person and the chats | `recall/person.py`, `recall/consolidate.py` (the fold), `recall/memory.py`, `recall/memtool.py` (the reply model's memory tool), `recall/memstore.py`, `recall/chatlog.py`, `recall/pastchats.py` |
+| `feed/` | What the character finds and brings: its walks, the sources, the person's taste, recommendations, remarks, its day | `feed/recommend.py`, `feed/taste.py`, `feed/roam.py`, `feed/reactions.py`, `feed/today.py`, `feed/remarks.py`, `feed/sources/` |
+| `connectors/` | The person's MCP servers: their configuration, connections, market and floor, and the Node.js and uv they run on | `connectors/mcp_tools.py`, `connectors/mcp_hub.py`, `connectors/mcp_client.py`, `connectors/mcp_floor.py`, `connectors/runtimes.py` |
+| `engine/` | The character's turn: the agent, the chat, the tool loop, the tools offered, the prompt, search, scheduled tasks | `engine/agent.py`, `engine/character.py`, `engine/dm.py`, `engine/loop.py` (one turn of tool calls), `engine/catalog.py` (the tools offered), `engine/prompt.py`, `engine/retrieval.py`, `engine/surface.py`, `engine/search.py`, `engine/schedule.py`, `engine/mcp_offer.py` |
+| `window/` | The app on the desktop: its window, the browser pane, the pet, the shortcut, start at sign-in | `window/__init__.py`, `window/launch.py`, `window/browser.py`, `window/pet.py`, `window/petchat.py`, `window/autostart.py` |
+| `ed25519.py` | The signature check of a release, in plain Python | |
+| `updates.py` | Whether a newer Mibo is out, and the update to it | |
+| `panels/` | The routes of the local page, one module per area of the page and of Settings | `panels/page.py` (what every area's routes share), `panels/rules.py`, `panels/shell.py`, `panels/skills.py`, `panels/feedpage.py`, `panels/modelbar.py`, `panels/tools.py` |
+| `app/` | The local page put together, and what it works on | `app/welcome.py` (local page, token, API), `app/workspace.py` (what the page works on), `app/chatroutes.py` (chat routes), `app/pagefiles.py` (the page's own files) |
+| `cli.py` | The `mibo` command | |
+| `snip.py` | The screenshot the person takes for the chat's "+", run as a process of its own | |
+| `__main__.py` | `python -m mibo` | |
+
+The page's scripts and styles are in `static/welcome/`, the interface's catalogs in `locales/`, the bundled datasets in `data/` and the Electron shell in `electron/`. Where things are on disk starts at `home.py`, `store/paths.py` and `store/appfiles.py`. At the repository root, `packaging/windows/` builds the installers and `tools/` holds measurements and checks that are not shipped.
 
 To add a setting, add it to `AgentSettings` in `config/settings.py`, read it with the `config_env` helpers and declare and describe it on `Settings` in `store/settingsfile.py`. `tests/parts/settings/test_settings_model.py` fails when a setting the code reads is missing there.
+
+### Imports
+
+`tests/parts/suite/test_layers.py` holds these rules:
+
+- At the top of a module, import only from its own row of the table or a row above it; the package itself (`__init__.py`) imports only `consoles.py` there.
+- The imports at the tops of the modules form no cycle.
+- A module reaches a later row only inside a function, marked `up`, and only for the pairs the test pins; the modules `guards.OLDER` names, read through `importlib`, are pinned the same way.
+- An import inside a function carries `# noqa: PLC0415 <word>` on its first line, with the word that says why it waits:
+
+| Word | The import |
+|---|---|
+| `up` | reads a module of a later row, one that builds on this one; every such import carries it |
+| `cycle` | would close an import cycle if it moved to the top |
+| `start` | keeps modules off a start that needs them only on demand (`import mibo`, the `mibo` command, the engine, the window, the screenshot, a second `mibo start`), or off a module that a command, a helper process or a tool loads without the rest of the app |
+| `heavy` | loads a third-party library, or tkinter, that one of those starts does not |
+| `patched` | reads a name a test patches, which only a late read lets the patch reach |
+| `platform` | works on one operating system only, or is of use there only (`winreg`, `msvcrt`, `fcntl`, ctypes' `windll`, pythonnet) |
+
+A standard-library import, or one the module already loads at its top, goes at the top unless that adds a module to one of those starts.
 
 ## Languages
 

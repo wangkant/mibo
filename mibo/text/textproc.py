@@ -320,7 +320,7 @@ def strip_json_fences(raw: str) -> str:
 
 
 # The top of the reply-length setting (panels/tuning.py). A character set shorter is told so in
-# the prompt (prompts.banned_line); a reply is never cut to it.
+# the prompt (prompts.dm_format_lines); a reply is never cut to it.
 MAX_REPLY_CHARS = 800
 
 # What a reply never carries: control characters other than newline and tab (the four frame
@@ -338,7 +338,7 @@ _FULL_STOP_RE = re.compile(r"。+(?!\d)")
 @dataclass(frozen=True)
 class ReplyStyle:
     """What a card's `reply_style` object asks of the replies. The prompt tells the model
-    (prompts.banned_line); nothing is cut or taken out of a reply for it.
+    (prompts.dm_format_lines); nothing is cut or taken out of a reply for it.
 
     allow_emoji  - emoji are part of how this character writes.
     max_chars    - the length its chat lines stay under; MAX_REPLY_CHARS when none is set."""

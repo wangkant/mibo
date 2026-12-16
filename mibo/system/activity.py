@@ -18,6 +18,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from typing import NamedTuple
 
 from mibo.system import quiet
@@ -161,8 +162,8 @@ def _watch_call() -> None:
     """On a thread of its own: read the microphone and the camera again each time Windows writes below the
     consent store that a program started or stopped using a capability, and sleep in between
     (RegNotifyChangeKeyValue blocks until then)."""
-    import ctypes
-    import winreg
+    import ctypes  # noqa: PLC0415 platform
+    import winreg  # noqa: PLC0415 platform
 
     advapi32 = ctypes.WinDLL("advapi32")
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _CONSENT) as key:
@@ -175,7 +176,7 @@ def _watch_call() -> None:
 def _call_on() -> bool:
     """Some program has the microphone or the camera open now: a call, whatever its window says.
     Windows keeps when each program last started and stopped using one; a stop of 0 is still on."""
-    import winreg
+    import winreg  # noqa: PLC0415 platform
 
     def in_use(path: str) -> bool:
         try:
@@ -200,9 +201,9 @@ def _call_on() -> bool:
 
 
 def _windows_idle() -> float:
-    import ctypes
+    import ctypes  # noqa: PLC0415 platform
 
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
 
     last = win32.LASTINPUTINFO(cbSize=ctypes.sizeof(win32.LASTINPUTINFO))
     win32.user32.GetLastInputInfo(ctypes.byref(last))
@@ -213,8 +214,6 @@ def _windows(ignore) -> Sample:
     """The window in front as quiet's hook last saw it (it looks each time the
     front changes), the microphone and the camera as their watcher last read them, and the idle
     time: the one thing read here."""
-    import threading
-
     if not _call["watched"]:
         _call["watched"] = True
         threading.Thread(target=_watch_call, name="mibo-call", daemon=True).start()

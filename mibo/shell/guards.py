@@ -26,6 +26,7 @@ by their SID, and Windows carries the removal down; nothing else in an access li
 """
 from __future__ import annotations
 
+import argparse
 import contextlib
 import ctypes
 import functools
@@ -365,7 +366,7 @@ def _inside(place_path: str, kind: str, skip: str = ""):
     """Everything inside a guarded place, parents before what is in them: (path, is a container). Links are given
     the entry, not followed; `skip` and what is in it are left out."""
     if kind == "key":
-        import winreg
+        import winreg  # noqa: PLC0415 platform
         stack = [place_path[len("HKCU\\"):]]
         while stack:
             sub = stack.pop()
@@ -425,7 +426,7 @@ def carries(place_path: str, kind: str, sid: str) -> bool:
 
 
 def _key_exists(place_path: str) -> bool:
-    import winreg
+    import winreg  # noqa: PLC0415 platform
     try:
         winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, place_path[len("HKCU\\"):]))
         return True
@@ -444,7 +445,7 @@ def _make(place: Place) -> str:
         top = up
         up = os.path.dirname(up) if place.kind == "file" else up.rpartition("\\")[0]
     if place.kind == "key":
-        import winreg
+        import winreg  # noqa: PLC0415 platform
         winreg.CloseKey(winreg.CreateKey(winreg.HKEY_CURRENT_USER, place.path[len("HKCU\\"):]))
     else:
         os.makedirs(place.path, exist_ok=True)
@@ -453,7 +454,7 @@ def _make(place: Place) -> str:
 
 def _unmake(top: str, kind: str) -> bool:
     """What the app made from `top` down, taken away again where nothing was put there since: whether it is gone."""
-    import winreg
+    import winreg  # noqa: PLC0415 platform
     try:
         if kind == "key":
             sub = top[len("HKCU\\"):]
@@ -730,8 +731,6 @@ def refused_line(err: str, tier: str, online: bool, home: Path) -> str:
 def main(argv: list[str], prog: str) -> int:
     """`mibo guards [show|on|off|remove]`: what is guarded; turn the guards of other places on or off; remove every
     guard, the home's too (the uninstaller runs this)."""
-    import argparse
-
     p = argparse.ArgumentParser(prog=prog)
     p.add_argument("what", nargs="?", choices=("show", "on", "off", "remove"), default="show")
     args = p.parse_args(argv)

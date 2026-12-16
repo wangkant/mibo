@@ -35,6 +35,10 @@ It is kept in English; the README describes the app in all ten interface languag
 - The window opens in the middle of its screen and no larger than it. On a screen whose scaled size is lower than the window's own (1920 × 1080 at 150%), its lower edge, with the chat's box, lay under the taskbar.
 - The check of whether a model takes pictures reads the model's answer again: a slip in its pattern had left the result undecided for a model that named the colour correctly.
 
+### Development
+
+- The source is laid out in packages, each with one job, in the order `.github/CONTRIBUTING.md` lists them. Nothing the app shows or does changes.
+
 ## [0.5.0] - 2026-12-14
 
 ### Added

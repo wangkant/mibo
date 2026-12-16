@@ -1,4 +1,4 @@
-"""The step a reply is on, as the page is told it (workspace.history from loop.ChatLookups' status file): a step
+"""The step a reply is on, as the page is told it (workspace.history from lookups.ChatLookups' status file): a step
 written since this chat's reply began stays however long it runs, and one with no clock of its own says how long it
 has run from when it began (`since`); a record nobody's reply wrote, or one an earlier turn left behind, is still
 dropped once it is old. Every kind of step the loop writes is told, a helper's with the helper's name."""

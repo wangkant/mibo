@@ -275,7 +275,7 @@ def small_picture(data: bytes) -> bytes:
     """A JPEG of the picture (as Pillow reads it here: JPEG, PNG, GIF, WebP, AVIF) fitting PICTURE_SIDE and under
     the library's size limit, or b""."""
     try:
-        from PIL import Image
+        from PIL import Image  # noqa: PLC0415 heavy
     except ImportError:
         return b""
     try:

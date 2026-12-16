@@ -11,7 +11,7 @@ def main() -> int:
         sys.argv = args[1:]
         runpy.run_module(args[1], run_name="__main__", alter_sys=True)
         return 0
-    from mibo import cli
+    from mibo import cli  # noqa: PLC0415 start
 
     # Opened from its icon or Finder with no command: the app. Asked its version or its help, it answers that.
     if not any(word in cli.COMMANDS for word in args) and not {"--version", "--help", "-h"} & set(args):

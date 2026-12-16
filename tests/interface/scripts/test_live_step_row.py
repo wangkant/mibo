@@ -27,7 +27,7 @@ def _chat(browser, app, **size):
 
 
 def _under_way(page, app, model, step: dict) -> None:
-    """A reply that never comes, and `step` written as loop.ChatLookups writes the step it is on."""
+    """A reply that never comes, and `step` written as lookups.ChatLookups writes the step it is on."""
     model.script(hang())
     box = page.page.locator(".chat-input:visible")
     box.fill("What is in my folder?")

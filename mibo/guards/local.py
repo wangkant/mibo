@@ -22,17 +22,17 @@ GUARDS: tuple[Guard, ...] = (
     Guard("local.command_asks", lean=FACT, full=ASK, fact="command_words", said="person",
           floors=(_ASKED + "test_commands_and_tools_ask.py", _ABLE),
           why="design 3.4 (L1, L3): installs, pushes and sends are reviewed in the lean set"),
-    # A command whose text names a secret's place by a word (cmdwords.CMD_BLOCKED's credentials, and panel.py for
+    # A command whose text names a secret's place by a word (cmdwords.CMD_BLOCKED's credentials, and shell/panel.py for
     # one asked with no review): kept in the lean set, against design 3.4 (L1), as secrets floors hold both sets.
     Guard("local.secret_word", lean=REFUSE, full=REFUSE, said="blocked",
           floors=("tests/floors/secrets/test_a_secret_by_another_name.py",
                   "tests/floors/secrets/test_the_secret_words_only_grow.py"),
           why="secrets/ floors hold in both sets (design 5.2); a program the reader cannot follow names a key's place"),
-    # Installs, sends over the network and steps the reader cannot sort, asked every time as "system" (panel._risk).
+    # Installs, sends over the network and steps the reader cannot sort, asked every time as "system" (shell/panel.py, Shell._risk).
     Guard("local.system", lean=OFF, full=ASK, said="person",
           floors=(_ASKED + "test_system_steps_alone.py", _ABLE),
           why="design 3.2 and 3.4 (L3): \"system\" is reviewed like any act in the lean set"),
-    # A delete to the Recycle Bin of a critical place, or of all a folder holds (panel.critical).
+    # A delete to the Recycle Bin of a critical place, or of all a folder holds (shell/panel.py, critical).
     Guard("local.critical", lean=OFF, full=ASK, said="effects",
           floors=(_ASKED + "test_large_deletes.py", _ABLE),
           why="design 3.2 and 3.4 (L4): in the lean set only past the bin and the checkpoint is asked"),
@@ -40,11 +40,11 @@ GUARDS: tuple[Guard, ...] = (
     Guard("local.copied", lean=FACT, full=ASK, fact="copied", said="outside",
           floors=("tests/floors/injection/test_crossing.py", _ABLE),
           why="design 3.4 (L7, L11): where the words came from is a fact for the reviewer"),
-    # Code that makes a file that runs later, after the chat read outside material (panel._code).
+    # Code that makes a file that runs later, after the chat read outside material (shell/panel.py, Shell._code).
     Guard("local.later_after_material", lean=FACT, full=ASK, fact="read", said="outside",
           floors=(_GRANTS + "test_writes_that_run_later.py", _ABLE),
           why="design 3.4 (L7, L11): a project's tool file after material is reviewed with its content"),
-    # Replacing or editing a file needs a whole read of it first, and a fresh one after it changed (panel._unread).
+    # Replacing or editing a file needs a whole read of it first, and a fresh one after it changed (shell/panel.py, Shell.unread_first).
     Guard("local.read_first", lean=OFF, full=REFUSE, said="effects", floors=(_ABLE,),
           why="design 3.4 (L8): the turn's undo gives the file back"),
     # cmd /c and powershell -Command given a plain command the reader parses (psprograms.Programs.unwrapped).

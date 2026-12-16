@@ -2,9 +2,9 @@
 the feeds they added themselves.
 
 Nobody picks public sources; each round draws them by what was learned (see
-`sources.weights`). `GET /api/sources` shows each one's weight, for looking
+`feed.sources.weights`). `GET /api/sources` shows each one's weight, for looking
 into that, not for a page to list. The rounds run in the page server (see
-`sources.catalog.Rounds`), so the library fills with no model and no
+`catalog.Rounds`), so the library fills with no model and no
 character service. The lifespan starts `app.state.sources.loop()` and
 cancels it with its other tasks.
 """

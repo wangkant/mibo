@@ -144,7 +144,7 @@ class Board:
 
     def _check(self, now: float) -> list[str]:
         """The store as read at start, which a hand may have edited: a task whose rhythm cannot be read or
-        comes round more often than its kind may (schedule.floor_of) is paused; the titles, to say so."""
+        comes round more often than its kind may (sd.floor_of) is paused; the titles, to say so."""
         _name, tz = self.zone(now)
         held = []
         for task in list(self.store.tasks):
@@ -249,7 +249,7 @@ class Board:
         if kind == "watch" and not task["condition"]:
             task["condition"] = task["request"]
         # An act each time, from the person's own words in the chat: it works in the app's browser within that scope.
-        # In the full set only where their own messages give each part (schedule_tool.scope_of); in the lean set as
+        # In the full set only where their own messages give each part (crossing.scope_of); in the lean set as
         # given, since the card that turns the task on shows it to them (`_question`).
         checked = guards.older("mind").scope(fields, words)
         scope = (checked[0] if checked else scope_given(fields)) if by == "chat" and kind != "remind" else None

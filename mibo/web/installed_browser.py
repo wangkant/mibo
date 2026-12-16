@@ -128,8 +128,8 @@ class Browser:
     async def start(self) -> Any:
         """Start the browser and return its one context."""
         try:
-            from playwright.async_api import Error as DriverError
-            from playwright.async_api import async_playwright
+            from playwright.async_api import Error as DriverError  # noqa: PLC0415 heavy
+            from playwright.async_api import async_playwright  # noqa: PLC0415 heavy
         except ImportError:
             raise RuntimeError(NO_DRIVER) from None
         program = self.executable or find_browser()

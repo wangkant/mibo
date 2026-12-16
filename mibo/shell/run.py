@@ -394,7 +394,7 @@ def elevated() -> bool:
     """This app itself runs as administrator, which a child would inherit."""
     if sys.platform != "win32":
         return False
-    import ctypes
+    import ctypes  # noqa: PLC0415 platform
     return bool(ctypes.windll.shell32.IsUserAnAdmin())
 
 
@@ -598,7 +598,7 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     taken = time.monotonic()
     kind = SPARE.kind(tier, online)
     kept = _Kept()
-    # Read here: the threads below do not carry the set under way (guards.now). The lean set prints key files' names.
+    # Read here: the threads below do not carry the set under way (guardrails.now). The lean set prints key files' names.
     hide = hide_secret_names if guardrails.older("shell").key_names() else str
     err: list[bytes] = []
     native: list[str] = []

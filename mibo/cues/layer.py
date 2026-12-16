@@ -119,7 +119,7 @@ class Screen:
     """Windows itself, as Stage asks for it. Used on the layer's thread only."""
 
     def __init__(self):
-        from mibo.cues import paint
+        from mibo.cues import paint  # noqa: PLC0415 platform
         self.paint = paint
         self.user32 = user32 = ctypes.WinDLL("user32", use_last_error=True)
         self.kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -236,7 +236,7 @@ class Layer:
             logger.debug("the marks could not be drawn", exc_info=True)
 
     def _loop(self) -> None:
-        from mibo.system import win32
+        from mibo.system import win32  # noqa: PLC0415 platform
         win32.dpi_aware()
         screen = Screen()
         user32 = screen.user32

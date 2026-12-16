@@ -327,19 +327,19 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
 
     def pick_folder(self) -> str:
         """The system's folder dialog over the app window (Settings › Privacy & security): the folder picked, or ""."""
-        import webview  # noqa: PLC0415 patched
+        import webview  # noqa: PLC0415 heavy
         picked = self._window.create_file_dialog(webview.FileDialog.FOLDER)
         return picked[0] if picked else ""
 
     def pick_files(self, many: bool) -> list[str]:
         """The system's Open dialog over the app window (a page's upload card): the files picked, or none."""
-        import webview  # noqa: PLC0415 patched
+        import webview  # noqa: PLC0415 heavy
         return list(self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=many) or [])
 
     def pick_save(self, name: str) -> str:
         """The system's Save As dialog over the app window, `name` in it (a file the chat made, its “Save a copy”): the
         place chosen, or "" when cancelled. Windows asks there before a file is replaced."""
-        import webview  # noqa: PLC0415 patched
+        import webview  # noqa: PLC0415 heavy
         picked = self._window.create_file_dialog(webview.FileDialog.SAVE, save_filename=name)
         return picked[0] if picked else ""
 

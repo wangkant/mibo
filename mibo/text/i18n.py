@@ -99,8 +99,8 @@ def words(ns: str, lang: str) -> dict:
 def lang(values: dict | None = None) -> str:
     """The interface's language: UI_LANG, else the character's (AGENT_LANG), else the system's. `values` are the
     home's settings; without them this process's environment over the home's settings, as a start reads them."""
-    from mibo.store import settingsfile
-    from mibo.text.langs import detect, normalize
+    from mibo.store import settingsfile  # noqa: PLC0415 start
+    from mibo.text.langs import detect, normalize  # noqa: PLC0415 cycle
 
     if values is None:
         values = {**settingsfile.values(find_home(), keys=False), **os.environ}
@@ -110,5 +110,5 @@ def lang(values: dict | None = None) -> str:
 def step_lang(home) -> str:
     """The language of the app's own words for a step on the page (its waiting row, the line above the reply and its
     steps): the interface's, as /locale.js reads it. What the model reads of a step is English."""
-    from mibo.store import settingsfile
+    from mibo.store import settingsfile  # noqa: PLC0415 start
     return lang({**os.environ, **settingsfile.values(home, keys=False)})

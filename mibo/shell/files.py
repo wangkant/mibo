@@ -14,6 +14,7 @@ import codecs
 import contextlib
 import difflib
 import fnmatch
+import functools
 import io
 import json
 import locale
@@ -21,15 +22,18 @@ import mimetypes
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import threading
 import time
+import uuid
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
-from mibo import guards
+from mibo import consoles, guards
 from mibo.model import context
 from mibo.shell import office
 from mibo.shell.acts import Act
@@ -108,7 +112,7 @@ def call(job: dict) -> str:
 
 def acts(job: dict, cwd: str) -> list[Act]:
     """What a file tool does, as the acts the judge holds against the grants: the kinds, places and flags a command
-    doing the same is sorted into (read.Sorter), found from the tool's full paths."""
+    doing the same is sorted into (pssort.Sorter), found from the tool's full paths."""
     sorter = Sorter({"nodes": []}, cwd)
 
     def places(raws: list[str], write: bool) -> tuple[list[str], bool]:
@@ -533,7 +537,7 @@ def picture(path: str) -> tuple[str, str] | None:
 def _opened(source) -> tuple[str, int, object] | None:
     """(its format, its frames, the picture upright on white where it was clear) of a picture file or its bytes in a
     stream; None when Pillow cannot open it or it unpacks past Pillow's limit."""
-    from PIL import Image, ImageOps
+    from PIL import Image, ImageOps  # noqa: PLC0415 heavy
     try:
         with Image.open(source) as opened:
             kind, frames = opened.format, getattr(opened, "n_frames", 1)
@@ -554,10 +558,9 @@ def _shown_bytes(data: bytes) -> str | None:
 
 def _ffmpeg(program: str, *args: str) -> bytes | None:
     """What ffmpeg or ffprobe printed for `args`, in no window; None when it failed or took too long."""
-    from mibo.consoles import NO_WINDOW  # noqa: PLC0415 patched
     try:
         done = subprocess.run([program, "-v", "error", *args], stdin=subprocess.DEVNULL,
-                              capture_output=True, timeout=_FFMPEG_S, creationflags=NO_WINDOW)
+                              capture_output=True, timeout=_FFMPEG_S, creationflags=consoles.NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return done.stdout if done.returncode == 0 else None
@@ -1031,7 +1034,6 @@ def recycle(paths: list[str]) -> bool:
     """Moves files and folders to the Recycle Bin, each on its own; True when Windows moved every path to the Recycle
     Bin. An item on a volume without a bin, or larger than its bin holds (`bin_room`), is left where it is, untouched,
     and the others still go."""
-    from concurrent.futures import ThreadPoolExecutor
     full = [os.path.abspath(p) for p in paths]
     fits = []
     for path in full:
@@ -1051,10 +1053,8 @@ def recycle(paths: list[str]) -> bool:
 def _recycle_each(paths: list[str]) -> list[bool]:
     """Electron's MoveItemToTrashWithError for each path in turn, in raw COM through ctypes on this thread: whether
     each went to the bin."""
-    import ctypes
-    import functools
-    import uuid
-    from ctypes import wintypes
+    import ctypes  # noqa: PLC0415 platform
+    from ctypes import wintypes  # noqa: PLC0415 platform
     ole32, shell32 = ctypes.WinDLL("ole32"), ctypes.WinDLL("shell32")
     P, HR = ctypes.c_void_p, ctypes.c_long
     initialize = ctypes.WINFUNCTYPE(HR, P, wintypes.DWORD)(("CoInitializeEx", ole32))
@@ -1141,7 +1141,6 @@ def destroy(paths: list[str], stop=None) -> None:
     after the Recycle Bin could not take it: a link or junction as itself, never what it points to; a folder's items
     first, then the folder; read-only ones too. `stop` set (the turn ended) ends it before the next item. What could
     not be deleted is left."""
-    import stat
 
     def gone(path: str) -> None:
         if stop is not None and stop.is_set():
@@ -1179,8 +1178,8 @@ def bin_room(path: str) -> int:
     """How many bytes the Recycle Bin of `path`'s volume holds; 0 where Windows deletes for good: a policy keeps
     deletes out of the bin, the volume is not a fixed drive of this computer, or its bin is set to delete at once.
     run.py's BIN reads it the same way (Mibo.Room.Of)."""
-    import ctypes
-    import winreg
+    import ctypes  # noqa: PLC0415 platform
+    import winreg  # noqa: PLC0415 platform
     for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
         with contextlib.suppress(OSError), winreg.OpenKey(hive, NO_BIN_POLICY) as key:
             if winreg.QueryValueEx(key, "NoRecycleFiles")[0] == 1:
@@ -1241,7 +1240,6 @@ def bin_keeps(paths: list[str], size: int) -> bool:
 def _larger(path: str, limit: int) -> bool:
     """Whether `path`, with all a folder holds, is larger than `limit` bytes; a link or junction counts as itself,
     never what it points to. It stops once past."""
-    import stat
     reparse = stat.FILE_ATTRIBUTE_REPARSE_POINT
     top = os.stat(path, follow_symlinks=False)
     if top.st_file_attributes & reparse or not stat.S_ISDIR(top.st_mode):

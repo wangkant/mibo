@@ -115,7 +115,7 @@ class Bitmap:
 
     def image(self):
         """The picture for Pillow, RGBA."""
-        from PIL import Image
+        from PIL import Image  # noqa: PLC0415 heavy
         raw = ctypes.string_at(self.bits, self.wide * self.high * 4)
         return Image.frombuffer("RGBa", (self.wide, self.high), raw, "raw", "BGRa", 0, 1).convert("RGBA")
 

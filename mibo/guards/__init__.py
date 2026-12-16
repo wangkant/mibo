@@ -167,7 +167,7 @@ def now(workspace=None) -> str:
 
 
 def turn() -> dict:
-    """The turn record of the page request being served (cardwait.doing: the conversation, what the turn read, whether
+    """The turn record of the page request being served (`doing`: the conversation, what the turn read, whether
     it is a scheduled run); {} outside one."""
     place = _PLACE.get()
     return {} if place is None else _record(place)
@@ -182,7 +182,7 @@ def doing(workspace) -> dict:
 
 
 def _record(workspace) -> dict:
-    """cardwait.doing, read again only when the file's stamp moved or was too fresh to trust; the stamp is taken
+    """`doing`, read again only when the file's stamp moved or was too fresh to trust; the stamp is taken
     before the read, so what is kept is never older than the stamp it is kept under."""
     path = Path(workspace.home) / "runtime" / "desktop" / "chat-doing.json"
     stamp = file_stamp(path)

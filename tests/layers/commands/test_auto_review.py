@@ -133,7 +133,7 @@ def test_a_step_the_reviewer_turned_down_is_not_read_a_second_time_in_the_turn(a
 
 def test_a_reviewer_that_cannot_be_reached_runs_nothing_and_the_same_call_made_again_runs_on_its_pass(app, turn, desktop):
     # An outage is no verdict and no refusal: the step does not run, the model is told to call it once more, and
-    # the turn's acting goes on (a refusal counted would have ended it at the ceiling, loop.ChatLookups.refused).
+    # the turn's acting goes on (a refusal counted would have ended it at the ceiling, lookups.ChatLookups.refused).
     app.model.script(*OUTAGE, verdict("go", "只读查找桌面上的 grok bot。"), purpose="reviewer")
     done = turn(ASKED, listing(desktop), listing(desktop), say("找到了。"), cards="no")
     assert done.cards == [] and done.questions == []

@@ -12,6 +12,8 @@ characters, which is most Chinese words."""
 from __future__ import annotations
 
 import contextlib
+import dataclasses
+import hashlib
 import json
 import logging
 import os
@@ -232,8 +234,6 @@ def _old_files(runtime: Path) -> list[Path]:
 def _read_old(runtime: Path, moving: dict[Path, Path]) -> tuple[tuple[dict, list, dict], set]:
     """What the old files hold: ({chat key: record rows}, the page's chats, {(model, key): vector}), and the files
     that could not be placed (a chat file that does not parse, a record of no known chat): those are kept."""
-    import hashlib
-
     from mibo.model.embeddings import blob_of  # noqa: PLC0415 up
 
     records, chats, stored, unplaced = {}, [], {}, set()
@@ -357,15 +357,13 @@ def _lines(path: Path) -> list[dict]:
 def _read_finds(runtime: Path, moving: dict[Path, Path]) -> tuple[dict[str, list[tuple]], set[Path]]:
     """{table: rows} from the finds' files, and the files that could not be placed: a whole-object file that does
     not read as one."""
-    from dataclasses import fields
-
     from mibo.feed.sources import weights  # noqa: PLC0415 up
     from mibo.store import library  # noqa: PLC0415 cycle
 
     rows: dict[str, list[tuple]] = {}
     unplaced = set()
     by_name = {path.relative_to(runtime).as_posix(): (path, now) for path, now in moving.items()}
-    known = {f.name for f in fields(library.Item)}
+    known = {f.name for f in dataclasses.fields(library.Item)}
 
     def whole(name: str) -> dict | None:
         path, now = by_name[name]

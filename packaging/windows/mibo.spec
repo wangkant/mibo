@@ -61,7 +61,7 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 # Windows: the program draws at each monitor's own scale (per-monitor v2) from before Python
-# starts, as window.py asks too; otherwise a monitor scaled unlike the main one shows it
+# starts, as mibo/window/native.py asks too; otherwise a monitor scaled unlike the main one shows it
 # stretched and blurred. PyInstaller adds the rest it always puts in (common controls, asInvoker).
 MANIFEST = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">

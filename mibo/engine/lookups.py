@@ -82,8 +82,8 @@ class ChatLookups:
         self.away_since: float | None = None
         # How the person ended an act this turn (stopped, took the page, declined): no new one until they ask.
         self.errand_held = ""
-        # The person's message, which the search query is checked against (lookup_need.query_for); the results of
-        # this turn's file finds (an upload gives a page only a file they named or a file tool gave, surface.act).
+        # The person's message, which the pages read this turn are fitted to (engine/search.py); the results of this
+        # turn's file finds (an upload gives a page only a file they named or a file tool gave, surface.act).
         self.said = ""
         self.results: list[str] = []
         # Pictures a tool returned this round (data URLs, mcp_offer.py), shown to the model after its results.

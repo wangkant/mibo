@@ -66,10 +66,10 @@ def automation():
     """System.Windows.Automation, loaded once per process."""
     global _A
     if _A is None:
-        import clr
+        import clr  # noqa: PLC0415 platform
         clr.AddReference("UIAutomationClient" + ASSEMBLY)
         clr.AddReference("UIAutomationTypes" + ASSEMBLY)
-        import System.Windows.Automation as A
+        import System.Windows.Automation as A  # noqa: PLC0415 platform
         _A = A
     return _A
 
@@ -81,7 +81,7 @@ def norm(s) -> str:
 
 def element(hwnd: int):
     """The automation element of a window handle."""
-    from System import IntPtr
+    from System import IntPtr  # noqa: PLC0415 platform
     return automation().AutomationElement.FromHandle(IntPtr(hwnd))
 
 

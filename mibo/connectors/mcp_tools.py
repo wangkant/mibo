@@ -41,6 +41,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shlex
 import threading
 import time
 from pathlib import Path
@@ -255,7 +256,6 @@ def parse_snippet(text: str, name: str = "") -> dict:
         except ValueError:
             continue
     if data is None and "\n" not in text and not text.startswith(("{", "[")) and not re.search(r'"\s*:\s*[{\[]', text):
-        import shlex
         try:
             words = [w[1:-1] if len(w) > 1 and w[0] == w[-1] == '"' else w for w in shlex.split(text, posix=False)]
         except ValueError:

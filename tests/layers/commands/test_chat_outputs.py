@@ -82,6 +82,12 @@ def test_a_desktop_they_asked_for_is_where_the_file_goes(app, turn, desktop, wor
     assert (desktop / "summary.txt").is_file() and not (chat(app) / "summary.txt").exists() and not shown(done)
 
 
+def test_a_desktop_typed_without_its_accent_is_where_the_file_goes(app, turn, desktop):
+    done = turn("Salve o resumo na area de trabalho",
+                call("write_file", folder="desktop", path="summary.txt", content="summary"), say("Pronto."))
+    assert (desktop / "summary.txt").is_file() and not (chat(app) / "summary.txt").exists() and not shown(done)
+
+
 def test_a_desktop_named_as_source_and_as_destination_is_both(app, turn, desktop):
     (desktop / "input.txt").write_text("Quarterly targets", encoding="utf-8")
     done = turn("用桌面上的 input.txt 写一份摘要，放到桌面", call("read_file", folder="desktop", path="input.txt"),

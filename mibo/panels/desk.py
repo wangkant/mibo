@@ -184,7 +184,7 @@ def key_names(home: Path) -> list[str]:
 
 def _opened(source: Path, member: str):
     """(its entry, `source` open to read). On Windows a file the running app is replacing (storage.replace) refuses
-    an open for an instant: waited out as rules.Rules._read does, before anything goes into the archive."""
+    an open for an instant: waited out as safety.rules.Rules._read does, before anything goes into the archive."""
     for _ in range(19):
         try:
             return zipfile.ZipInfo.from_file(source, member), open(source, "rb")

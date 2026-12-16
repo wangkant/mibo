@@ -332,7 +332,7 @@ class Looking:
     def picture(self, width: int = 1024) -> tuple[str, dict]:
         """The target window as a JPEG (base64) with each id of the last look marked at its centre, and, when
         the look had fewer than FEW controls, a grid of numbered points `g1`... the model can click."""
-        from PIL import ImageDraw
+        from PIL import ImageDraw  # noqa: PLC0415 heavy
         image, (left, top) = win32.capture(self.hwnd)
         draw = ImageDraw.Draw(image)
         marks: dict = {}

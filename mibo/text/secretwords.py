@@ -1,7 +1,7 @@
 """What is never kept as said and never sent: a card number, a password, a one-time code or a key, found in any
 text in the ten chat languages, and a Chinese ID number where text is kept. Masked wherever a chat's record, the
 page's copy or a summary holds it (`secret`, `mask`); refused in text the character would send (`said_secret`, read
-by review.carries_secret); and a tool or a command named for one is known by the same words (`names_secret`,
+by reviewfloor.carries_secret); and a tool or a command named for one is known by the same words (`names_secret`,
 `password_pattern`).
 
 The words are data (mibo/data/dlp.json, each with its source), kept as Microsoft Purview keeps a sensitive
@@ -88,7 +88,7 @@ def _words() -> _Words:
     # field. After an `is` word or mark a password's value holds a digit or an ASCII letter, so a sentence about a
     # password written with neither is not one; a code's holds a digit (RFC 4226: a one-time code is decimal
     # digits), so "the code is on its way" is not one; a PIN's is four to twelve digits (ISO 9564-1) and is said,
-    # not assigned with "=", so a flag, a map's pin or a pair of an address named pin is none (review.SECRET_NAMES
+    # not assigned with "=", so a flag, a map's pin or a pair of an address named pin is none (reviewfloor.SECRET_NAMES
     # reads a field of that name). With no such word or mark, a password's word takes four digits or more within
     # six characters, not looked for past a mark, a delimiter of an address (RFC 3986: / ? & # ;) or the quote that
     # closes a field's name, where they are another part's; a code's word takes three digits or more within eight;
@@ -152,7 +152,7 @@ def secret(text: str) -> bool:
 
 def said_secret(text: str) -> bool:
     """A password, a PIN, a code or a key after its word, or a card number (13 to 19 digits, Luhn) after a card's
-    word, in text going out: refused there (review.carries_secret). An identity number is not read here: handing one
+    word, in text going out: refused there (reviewfloor.carries_secret). An identity number is not read here: handing one
     over is asked about (web/gate.hands_over), not refused."""
     def card(run: str) -> bool:
         digits = re.sub(r"\D", "", run)

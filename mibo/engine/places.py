@@ -84,7 +84,7 @@ def listing(conversation: str) -> list[str]:
 
 
 def turn_lines(said: str, chat: str, window: int) -> list[str]:
-    """The open places of the chat whose key `chat` is (prompt.py passes the routing key, dm.chat_key)."""
+    """The open places of the chat whose key `chat` is (prompt.py passes the routing key, channels.chat_key)."""
     conversation = next((c for c in list(_places) if chat_key(c)[1] == chat), "")
     return listing(conversation) if conversation else []
 

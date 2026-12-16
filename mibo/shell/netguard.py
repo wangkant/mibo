@@ -24,10 +24,12 @@ before, from the record).
 """
 from __future__ import annotations
 
+import argparse
 import contextlib
 import ctypes
 import json
 import os
+import subprocess
 import sys
 import time
 import uuid
@@ -247,7 +249,6 @@ class Engine:
 
 
 def _powershell(script: str) -> str:
-    import subprocess
     done = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
                           capture_output=True, text=True, timeout=120)
     if done.returncode:
@@ -383,7 +384,6 @@ SEE_MASK_NOCLOSEPROCESS, ERROR_CANCELLED = 0x40, 1223
 def elevate(on: bool, desktop) -> str:
     """Runs this module as administrator through the system's prompt, for the person's own SID, and waits: "" when
     it is done, "cancelled" when the prompt was declined, "failed" otherwise (its error is in the record's .error)."""
-    import subprocess
     record = os.path.join(desktop, RECORD)
     with contextlib.suppress(OSError):
         os.remove(record + ".error")
@@ -411,7 +411,6 @@ def elevate(on: bool, desktop) -> str:
 
 
 def main(argv: list[str], prog: str = "netguard") -> int:
-    import argparse
     p = argparse.ArgumentParser(prog=prog)
     p.add_argument("what", choices=("on", "off"))
     p.add_argument("record")

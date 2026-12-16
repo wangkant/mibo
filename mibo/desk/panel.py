@@ -41,7 +41,7 @@ from mibo.desk import names
 from mibo.desk.kind import NEVER, Kinds, never_key
 from mibo.desk.names import SEVERAL
 from mibo.desk.operate import UNANSWERED
-from mibo.safety import acting, review, standing
+from mibo.safety import acting, cardwait, crossing, review, standing
 from mibo.safety.acting import Modes
 from mibo.safety.cardwait import UNREAD, Card, risk_of
 from mibo.safety.crossing import downloaded
@@ -521,8 +521,6 @@ class Desk:
     def review(self, action: dict):
         """Auto mode's reviewer on one action, on the worker thread: the person's own messages of the turn under
         way, never the window."""
-        from mibo.safety.cardwait import turn_of  # noqa: PLC0415 patched
-        from mibo.safety.crossing import turn_read  # noqa: PLC0415 patched
         window = getattr(self.app.state, "window", None)
         # A cost-only reading passes nothing (see/cost.cost_action): on a tally of its own, as mcp_hub.Hub.readings.
         cost = action.get(COST_ONLY) is True
@@ -532,8 +530,8 @@ class Desk:
                                          ask=acting.reviewer(self.workspace),
                                          attended=window is not None and window.attended(), lang=self.lang,
                                          tally=self.readings if cost else review.TALLY,
-                                         read=turn_read(self.workspace), rules=standing.rules(self.workspace),
-                                         kept=acting.kept(self.workspace), turn=turn_of(self.workspace)))
+                                         read=crossing.turn_read(self.workspace), rules=standing.rules(self.workspace),
+                                         kept=acting.kept(self.workspace), turn=cardwait.turn_of(self.workspace)))
 
     def _pictures(self, hands, look: bool) -> dict:
         """On the worker thread, before the first picture of a task goes to the model service the person chose: the

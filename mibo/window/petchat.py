@@ -79,7 +79,7 @@ class Compact:
             self.window.evaluate_js(script)
 
     def _make(self) -> None:
-        import webview  # noqa: PLC0415 patched
+        import webview  # noqa: PLC0415 heavy
 
         owner = self.owner
         address = urlsplit(owner.url)

@@ -4,7 +4,7 @@ at the screen's side, a find's card, the line over its head while it works, its 
 
     python tools/sandbox/pet.py --out <folder>
 
-Windows only: the pet is built on Windows' own windows (mibo/window.py, `pet and sys.platform == "win32"`); on Linux
+Windows only: the pet is built on Windows' own windows (mibo/window/__init__.py, `pet and sys.platform == "win32"`); on Linux
 and macOS the suite says so and checks that the app starts as the window alone. Real input (SendInput) goes to the
 runner's screen; the pages are read through the windows' own bridge. Finds, the screenshot and a busy turn are
 stand-ins inside the pet's page, so nothing leaves the runner.

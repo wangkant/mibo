@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 # A turn's model time for its answer, in LLM_TIMEOUT_S: one full-length call
 # and half of another, however many calls, retries and models it goes through.
-# A turn with tools has, before that, the time its tool loop may take (loop.WITHIN_S).
+# A turn with tools has, before that, the time its tool loop may take (lookups.WITHIN_S).
 _TURN_BUDGET_CALLS = 1.5
 
 #: What the person may choose for one message in the chat: no web search this time,
@@ -158,7 +158,7 @@ async def within_turn_budget(model_work, timeout_s: float):
 
 def budget_s(llm_timeout_s: float, which: str = "full") -> float:
     """The most a turn of the chat takes under the guardrail set `which`, the time it waits on the person aside: its
-    tool loop's (loop.within_s) and its answer's (`within_turn_budget`), then the one last call that says what was
+    tool loop's (lookups.within_s) and its answer's (`within_turn_budget`), then the one last call that says what was
     done once those ran out (engine/dm.py, `done`)."""
     from mibo.engine.lookups import within_s  # noqa: PLC0415 up
     return llm_timeout_s * (_TURN_BUDGET_CALLS + 1) + within_s({which})

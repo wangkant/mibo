@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mibo import guards as guardrails
-from mibo.safety import acting, cardwait, review, standing
+from mibo.safety import acting, cardwait, crossing, review, standing
 from mibo.safety.acting import Modes
 from mibo.safety.cardwait import CROSS, Card
 from mibo.safety.cmdwords import CMD_BLOCKED
@@ -223,7 +223,7 @@ def _plain(path: str) -> str:
     no link in it is followed."""
     full = os.path.abspath(path)
     if sys.platform == "win32":
-        import ctypes
+        import ctypes  # noqa: PLC0415 platform
         long_ = ctypes.create_unicode_buffer(32768)
         if ctypes.windll.kernel32.GetLongPathNameW(full, long_, len(long_)):
             full = long_.value
@@ -434,7 +434,7 @@ class Shell:
         # that turn alone ({`norm`ed folder: to change in too}); the row stays as it is (grants.Passed).
         self.passes: dict[str, dict[str, bool]] = {}
         # Per chat, the files it read whole with read_file or wrote itself: {`norm`ed path: (mtime_ns, size)} as they
-        # were then (`_unread`). Kept in memory only, so a restart asks for the reads again.
+        # were then (`unread_first`). Kept in memory only, so a restart asks for the reads again.
         self.seen: dict[str, dict[str, tuple[int, int]]] = {}
         # Per chat, the line ranges read so far of files not yet read whole, with the file as it was then:
         # {`norm`ed path: ((mtime_ns, size), [(first, last)])}; ranges of an earlier version never add up.
@@ -917,8 +917,6 @@ class Shell:
             # A program run, a step outside the granted folders, a delete to the Recycle Bin, a page opened for them
             # or a request that only fetches: the reviewer first, on the person's own words of this turn. A costly
             # step (cardwait.COSTLY) and a command from material the turn read are asked each time.
-            from mibo.safety.cardwait import turn_of  # noqa: PLC0415 patched
-            from mibo.safety.crossing import turn_read  # noqa: PLC0415 patched
             # How many files each delete takes, as dsh's reviewer wants the count authorized with the act
             # (auto-review: "action, target, scope, effect, count or duration"); undo only when nothing in it is a
             # program's, which neither the bin nor the checkpoint keeps (Claude Code: "A file that only Bash commands
@@ -931,8 +929,8 @@ class Shell:
                 "undo": not any(a.kind == "program" for a in verdict.reasons),
                 **({"content": shown} if shown else {}), **j.facts},
                 ask=acting.reviewer(self.workspace), attended=True, lang=i18n.lang(self.workspace.config()),
-                read=turn_read(self.workspace), rules=await asyncio.to_thread(standing.rules, self.workspace),
-                turn=await asyncio.to_thread(turn_of, self.workspace))
+                read=crossing.turn_read(self.workspace), rules=await asyncio.to_thread(standing.rules, self.workspace),
+                turn=await asyncio.to_thread(cardwait.turn_of, self.workspace))
             # The reviewer writes its reason in the interface's language, as the other gates ask it to: the person
             # reads it in the verdict's line (`why`, the card), and the model is told it as it is.
             # The reviewer's decision and reason go with the log row, so a question that came can be read from it.

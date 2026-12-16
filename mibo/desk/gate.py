@@ -44,10 +44,8 @@ from __future__ import annotations
 import os
 import re
 
-from mibo.see.cost import cost_action as cost_action  # re-export: test_what_a_press_is
-from mibo.see.cost import cost_unread as cost_unread  # re-export: test_what_a_press_is
 from mibo.see.cost import read_onto as read_onto  # re-export: floors
-from mibo.see.cost import reviewed_as as reviewed_as  # re-export: floors, test_what_a_press_is
+from mibo.see.cost import reviewed_as as reviewed_as  # re-export: floors
 
 KINDS = ("send", "delete", "recycle", "file", "open", "order", "account", "grant", "bind", "setting", "print",
          "submit", "press")

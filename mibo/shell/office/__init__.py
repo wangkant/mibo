@@ -6,7 +6,7 @@ document, so a document someone asks for is a file and no program's window is dr
 replacement is done inside the document, which keeps its styles, pictures and layout.
 
 Each module has make(text), replaced(data, old, new, every) and summary(data); a deck's make also takes the bytes
-of the pictures it places, which pptx.pictures(text) names and the file tool reads as read_file would (filejob.py),
+of the pictures it places, which pptx.pictures(text) names and the file tool reads as read_file would (shell/filejob.py),
 and pptx.notes(text) and docx.notes(text) say what in it was made otherwise than written.
 
 The model designs a deck or a document: front matter at the top of its Markdown (design.py) names its colours,

@@ -9,7 +9,7 @@ is used for a task asked for in chat, and only its windows are read or touched
 (`grants`). Each program has the tier of its category (full; click for IDEs; view
 for web browsers), which the person may lower but never raise. `view` sees a
 window as numbered lines (`looking`) and acts through UI Automation (`writing`
-for fields), on the building blocks in `uia`; `gate` sorts an action into free or
+for fields), on the building blocks in system/uia.py; `gate` sorts an action into free or
 one with an effect outside, which the person confirms in the chat; `strip` is the
 border, the strip with Stop and "I'll take over", the stop keys and the pause
 when the person uses the window; `hands` puts them together for one task asked

@@ -158,7 +158,7 @@ line-length = 120
 target-version = "py310"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PERF", "PIE", "RET", "RUF", "TID252"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PERF", "PIE", "RET", "RUF", "TID252", "PLC0415"]
 ignore = [
     # Line length is not enforced: a long string or comment stays as written.
     "E501",
@@ -169,8 +169,10 @@ ignore = [
     # A loop that survives one bad item needs its try inside.
     "PERF203",
 ]
-# Late imports carry their reason as `# noqa: PLC0415 <reason>` before the rule is enabled.
-external = ["PLC0415"]
+# Each late import carries its reason word (`# noqa: PLC0415 <word>`); tests/parts/suite/test_layers.py holds them.
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLC0415"]
+"tools/**" = ["PLC0415"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 # Modules move between packages by a script that rewrites absolute paths only.

@@ -355,7 +355,7 @@ def _running(app, model, browser, **emulated):
 
 
 def _step(record, turn: dict, **step) -> None:
-    """The turn's step as loop.ChatLookups writes it."""
+    """The turn's step as lookups.ChatLookups writes it."""
     record.write_text(json.dumps({"conversation": turn["conversation"], "turn": turn["turn"], "at": time.time(),
                                   "entries": [], "read": {}, **step}), encoding="utf-8")
 

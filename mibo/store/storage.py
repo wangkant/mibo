@@ -123,7 +123,7 @@ class FileLock:
     @staticmethod
     def _try_lock(fd: int) -> None:
         if os.name == "nt":
-            import msvcrt
+            import msvcrt  # noqa: PLC0415 platform
 
             if os.fstat(fd).st_size == 0:
                 os.write(fd, b"\0")
@@ -131,19 +131,19 @@ class FileLock:
             os.lseek(fd, 0, os.SEEK_SET)
             msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
         else:
-            import fcntl
+            import fcntl  # noqa: PLC0415 platform
 
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     @staticmethod
     def _unlock(fd: int) -> None:
         if os.name == "nt":
-            import msvcrt
+            import msvcrt  # noqa: PLC0415 platform
 
             os.lseek(fd, 0, os.SEEK_SET)
             msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
         else:
-            import fcntl
+            import fcntl  # noqa: PLC0415 platform
 
             fcntl.flock(fd, fcntl.LOCK_UN)
 

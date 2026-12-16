@@ -14,7 +14,7 @@ import io
 import re
 
 from openpyxl import load_workbook
-from openpyxl.utils import get_column_letter
+from openpyxl.utils import column_index_from_string, get_column_letter
 
 # The most rows and columns of one sheet the panel shows, and the most sheets [own choice: the panel is a glance;
 # the file is opened for more].
@@ -86,7 +86,6 @@ def computed(formula: str, number):
 
     def cell(ref: str):
         found = re.fullmatch(r"\$?([A-Z]{1,3})\$?(\d+)", ref)
-        from openpyxl.utils import column_index_from_string
         return int(found[2]), column_index_from_string(found[1])
 
     def expr(k):

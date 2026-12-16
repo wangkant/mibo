@@ -20,6 +20,7 @@ from __future__ import annotations
 import io
 import re
 
+from lxml import etree
 from pptx import Presentation
 
 from mibo.shell.office.preview_kit import NS, Pictures, css, drawing_color, modified, pt, theme_colors, theme_fonts
@@ -94,7 +95,6 @@ class _Master:
         theme = None
         for rel in master.part.rels.values():
             if rel.reltype.endswith("/theme"):
-                from lxml import etree
                 theme = etree.fromstring(rel.target_part.blob)
         self.scheme = theme_colors(theme)
         self.fonts = theme_fonts(theme)
@@ -424,7 +424,6 @@ def _paragraphs(body, chain: _Chain, ctx: _Context, color: str = "", scale: floa
 
 
 def _scheme(name: str):
-    from lxml import etree
     holder = etree.Element(A + "solidFill")
     etree.SubElement(holder, A + "schemeClr", val=name)
     return holder

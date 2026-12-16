@@ -18,6 +18,8 @@ on:
       - mibo/window/etab.py
       - mibo/connectors/**
       - mibo/shell/**
+      - mibo/safety/cmdwords.py
+      - mibo/panels/shell.py
       - mibo/web/gate.py
       - mibo/web/operate.py
       - .github/workflows/xplat.yml

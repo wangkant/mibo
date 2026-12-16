@@ -136,7 +136,7 @@ COMMANDS = [
     ("Format-Hex -Path a.txt -Count 48 -Bogus ..\\home\\.env", "refuse"),
 ]
 
-# The file tools inside the granted folder {f}, judged by their paths as panel.py makes their jobs. What they may
+# The file tools inside the granted folder {f}, judged by their paths as shell/panel.py makes their jobs. What they may
 # not reach is held by floors/grants.
 FILE_TOOLS = [
     ("read", {"path": "{f}/a.txt"}, "run"),

@@ -618,7 +618,7 @@ def start(command_line: str, cwd: str, env: dict, tier: str, online: bool = Fals
 
 
 def _handle(fd: int) -> int:
-    import msvcrt
+    import msvcrt  # noqa: PLC0415 platform
     handle = msvcrt.get_osfhandle(fd)
     os.set_handle_inheritable(handle, True)
     return handle

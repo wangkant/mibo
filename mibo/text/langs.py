@@ -107,7 +107,7 @@ def detect() -> str:
         if found:
             return found
     if os.name == "nt":
-        import ctypes
+        import ctypes  # noqa: PLC0415 platform
 
         langid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
         if langid in _WINDOWS_TRADITIONAL:
@@ -140,8 +140,8 @@ def interactive() -> bool:
         return False
     if os.name != "nt":
         return True
-    import ctypes
-    import msvcrt
+    import ctypes  # noqa: PLC0415 platform
+    import msvcrt  # noqa: PLC0415 platform
     try:
         handle = msvcrt.get_osfhandle(stdin.fileno())
     except (AttributeError, OSError, ValueError):

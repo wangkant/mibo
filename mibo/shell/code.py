@@ -419,7 +419,7 @@ def _text(path: str) -> str:
 
 def ansi() -> str:
     """Windows' ANSI code page, from GetACP itself: Python's UTF-8 mode makes getpreferredencoding answer utf-8."""
-    import ctypes
+    import ctypes  # noqa: PLC0415 platform
     return f"cp{ctypes.windll.kernel32.GetACP()}"
 
 

@@ -150,8 +150,8 @@ def link_names(path: str) -> list[str]:
             return []
     except OSError:
         return []
-    import ctypes
-    from ctypes import wintypes
+    import ctypes  # noqa: PLC0415 platform
+    from ctypes import wintypes  # noqa: PLC0415 platform
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.FindFirstFileNameW.restype = wintypes.HANDLE
     k32.FindFirstFileNameW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
@@ -282,8 +282,8 @@ def known_folder(guid: str) -> str:
         return given
     if not WINDOWS:
         return user_dir(key) if key else ""
-    import ctypes
-    from ctypes import wintypes
+    import ctypes  # noqa: PLC0415 platform
+    from ctypes import wintypes  # noqa: PLC0415 platform
 
     class GUID(ctypes.Structure):
         _fields_ = [("d1", wintypes.DWORD), ("d2", wintypes.WORD), ("d3", wintypes.WORD), ("d4", ctypes.c_ubyte * 8)]

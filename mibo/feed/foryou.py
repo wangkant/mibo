@@ -51,7 +51,7 @@ from mibo.web import browsed
 logger = logging.getLogger("mibo.foryou")
 
 FILE = "foryou.json"
-# In the app's settings (welcome.app_settings): off on a new install, on in a home that had finds before the
+# In the app's settings (appfiles.app_settings): off on a new install, on in a home that had finds before the
 # switch existed (welcome.settle_keeping).
 SWITCH = "keep_finds"
 # The numbers below are our own; no product or paper sets them.

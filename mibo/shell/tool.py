@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 
 from mibo import guards
 from mibo.model import abilities, context
@@ -763,7 +764,6 @@ _DESKTOP_BACK = 2
 
 def _squashed(text: str) -> str:
     """Text as it is matched for a folder's name: no case, accents or spaces ("바탕화면" is "바탕 화면")."""
-    import unicodedata
     text = unicodedata.normalize("NFKD", text)
     return "".join(c for c in text if not c.isspace() and not unicodedata.combining(c)).casefold()
 
