@@ -17,9 +17,9 @@ from PIL import Image
 if sys.platform != "win32":
     pytest.skip("the app operates other programs on Windows only", allow_module_level=True)
 
-from mibo import acting, review
 from mibo.desk import panel
 from mibo.desk.outside import Outward
+from mibo.safety import acting, review
 from mibo.see import act, frame, profile
 from mibo.system import win32
 

@@ -11,7 +11,7 @@ from harness.model import call, say
 from harness.page import measured
 from PIL import Image
 
-from mibo import context
+from mibo.model import context
 from mibo.shell import files
 
 

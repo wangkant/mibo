@@ -24,7 +24,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from mibo import installed_browser, review
+from mibo import installed_browser
+from mibo.safety import review
 from mibo.web import gate, operate, pageinput, pageprint
 from mibo.web.tabs import PaneTab
 

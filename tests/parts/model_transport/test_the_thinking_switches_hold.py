@@ -10,9 +10,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from mibo import abilities, dialects, modelcatalog
 from mibo.home import PACKAGE_DIR
-from mibo.llm import thinking_off
+from mibo.model import abilities, dialects, modelcatalog
+from mibo.model.llm import thinking_off
 
 RECORD = Path(__file__).resolve().parents[2] / "data" / "thinking_switches.json"
 HOSTS = ("https://api.deepseek.com", "https://api.openai.com/v1", "https://api.anthropic.com/v1",

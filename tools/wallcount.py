@@ -16,7 +16,7 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mibo.review import endpoint
+from mibo.safety.review import endpoint
 from mibo.sources import base, china
 from mibo.web import pagejudge, signin
 

@@ -1,4 +1,4 @@
-"""A limit (standing.py) is a "said" row of the rule table with Ask every time: it is read back as a limit after the
+"""A limit (safety/standing.py) is a "said" row of the rule table with Ask every time: it is read back as a limit after the
 table is read again from its file, Settings' table lists it with its decision, it counts toward MOST, and the
 settings tool files it by the model's word ("limit"), never by reading the sentence (appmap.py)."""
 from __future__ import annotations
@@ -11,8 +11,9 @@ from fastapi.testclient import TestClient
 from harness.app import TOKEN
 from harness.folders import Profile
 
-from mibo import appmap, rules, standing, welcome
-from mibo import setup_wizard as sw
+from mibo import appmap, welcome
+from mibo.config import setup_wizard as sw
+from mibo.safety import rules, standing
 from mibo.shell import guards
 
 

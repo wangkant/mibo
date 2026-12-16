@@ -15,13 +15,13 @@ from pathlib import Path
 
 import pytest
 
-from mibo import cardwait as _cardwait
 from mibo import guards as _guards
-from mibo import modelcatalog as _modelcatalog
-from mibo import review as _review
 from mibo import today as _today
-from mibo import transport as _transport
-from mibo.answer import exact_object
+from mibo.model import modelcatalog as _modelcatalog
+from mibo.model import transport as _transport
+from mibo.model.answer import exact_object
+from mibo.safety import cardwait as _cardwait
+from mibo.safety import review as _review
 from mibo.shell import grants as _shell_grants
 from mibo.shell import run as _shell_run
 from mibo.shell import scratch as _scratch

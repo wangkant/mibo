@@ -8,7 +8,7 @@ import re
 from urllib.parse import urlsplit
 
 from mibo import guards
-from mibo.crossing import from_web
+from mibo.safety.crossing import from_web
 from mibo.shell.bashprograms import _fetch_options, fetch_outs
 from mibo.shell.code import python
 from mibo.shell.code import words as code_acts

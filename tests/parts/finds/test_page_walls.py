@@ -521,8 +521,8 @@ def test_a_look_runs_no_reader_and_asks_no_judge_without_a_model_on_a_told_page_
 
 
 def test_a_run_s_look_has_the_person_s_model_for_the_judge_only_once_one_is_set(tmp_path, monkeypatch):
-    from mibo import acting
     from mibo.panels.browser import Operating
+    from mibo.safety import acting
     values: dict = {}
     run = Operating(SimpleNamespace(pane=None), tmp_path, SimpleNamespace(config=lambda: values))
     assert run.judge() is None

@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from datetime import tzinfo
 
-from mibo import embeddings
+from mibo.model import embeddings
 from mibo.text import channels, ranking
 from mibo.text.clock import env_tz
 from mibo.text.textproc import focus_tokens
@@ -82,8 +82,9 @@ class Retrieval:
         return [{"id": row["id"], "text": personview.shown(row)} for row in rows if row is not None]
 
     def _searches_itself(self) -> bool:
-        """Whether the reply model is measured to call a tool by itself (abilities.py)."""
-        from mibo import abilities, today
+        """Whether the reply model is measured to call a tool by itself (model/abilities.py)."""
+        from mibo import today
+        from mibo.model import abilities
         model = self.llm_dm_model
         return (abilities.record(today.runtime_of(self), self.models.endpoint_for(model)[0], model) or {}).get("tools") == "yes"
 
@@ -108,7 +109,7 @@ class Retrieval:
         it names listed under the reply as the tool's are. "" when it finds nothing, for any other model, in a “Temporary chat”,
         and while “Reference chat history” is off."""
         from mibo import pastchats
-        from mibo.dm import chat_lookups
+        from mibo.model.turns import chat_lookups
         if channels.private_chat(conv) or not self.person_store.chats or self._searches_itself():
             return ""
         at = pastchats.scope(self, conv)

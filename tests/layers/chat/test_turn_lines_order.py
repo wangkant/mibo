@@ -20,7 +20,8 @@ ORDER = ["mibo.mcp_offer.turn_lines", "mibo.places.turn_lines", "mibo.skills.too
 SCRIPT = """
 import importlib, sys
 importlib.import_module(sys.argv[1])
-from mibo import agent, turnctx
+from mibo import agent
+from mibo.model import turnctx
 names = lambda: [f"{p.__module__}.{p.__name__}" for p in turnctx._PROVIDERS]
 imported = names()
 agent.add_turn_lines()

@@ -19,7 +19,7 @@ memory_replace name what they change by its old text and LangMem by id.
 
 A change or an end the model comes to by itself, with no words of theirs (a step showed a kept fact stale), is
 asked in the chat first, as an ordinary message in the app's own words with the old words and the new quoted, and
-made on their plain yes alone (cardwait.py, risk "memory": that yes reaches nothing else): Microsoft 365 Copilot
+made on their plain yes alone (safety/cardwait.py, risk "memory": that yes reaches nothing else): Microsoft 365 Copilot
 asks before it saves what it inferred (support.microsoft.com, Copilot memory). Never after outside material: a
 page or a file that says a kept fact is wrong gets no question put to the person in its name. One question a turn
 [own choice].
@@ -45,8 +45,9 @@ import re
 import time
 from datetime import date, datetime
 
-from mibo import crossing, guards, memgate, person, personview
-from mibo.schedule_tool import run_of
+from mibo import guards, memgate, person, personview
+from mibo.model.turns import run_of
+from mibo.safety import crossing
 from mibo.store.paths import runtime_of
 from mibo.text import channels
 from mibo.text.textproc import clean_prompt_source, strip_web_desc

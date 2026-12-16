@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
 from mibo import platforms, signwatch, welcome
-from mibo import setup_wizard as sw
+from mibo.config import setup_wizard as sw
 from mibo.panels import feed, signins
 from mibo.panels import signin as callback
 from mibo.text import i18n

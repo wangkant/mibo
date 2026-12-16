@@ -14,7 +14,7 @@ import time
 import mcp_standin
 from harness.model import call, fail, say, text
 
-from mibo import review
+from mibo.safety import review
 
 # A stdio MCP server whose tools carry the marks given on its command line; each call it receives goes to its log.
 SERVER = textwrap.dedent('''

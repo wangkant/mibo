@@ -20,9 +20,10 @@ import re
 import sys
 import time
 
-from mibo import crossing, guards, review
+from mibo import guards
 from mibo.browsed import NO_ANSWER, READ_NO_ANSWER, SENT_NO_ANSWER
-from mibo.cardwait import WAIT_S
+from mibo.safety import crossing, review
+from mibo.safety.cardwait import WAIT_S
 from mibo.skills import tool as skill_tool
 from mibo.store.paths import runtime_of
 from mibo.text import i18n
@@ -436,7 +437,7 @@ async def use(agent, args: dict, lookups) -> str:
     lookups.doing("shell", ing)
     seconds = args.get("seconds")
     limit = int(seconds) if isinstance(seconds, int) and not isinstance(seconds, bool) else 60
-    # A command taken from material the turn read, or one that runs a script written from it, is asked (crossing.py).
+    # A command taken from material the turn read, or one that runs a script written from it, is asked (safety/crossing.py).
     from_outside = lookups.crossing.verbatim(command, lookups.said) or lookups.crossing.runs_written(command)
     ticker = asyncio.create_task(_progress(home, lookups, ing))
     try:
@@ -616,7 +617,7 @@ def _named(op: str, args: dict) -> list[str]:
     return [str(args.get("path") or "")]
 
 
-# The share of what the system prompt and tools leave that the pictures of one file may take, at context.py's size
+# The share of what the system prompt and tools leave that the pictures of one file may take, at model/context.py's size
 # of a picture [own choice]; the vision model reads out as many as a message carries pictures.
 PICTURES_SHARE = 0.25
 # How long the vision model has to read out a file's pictures, all at once [own choice]: one slow picture no longer
@@ -628,7 +629,7 @@ SLOW_S = 30
 
 def _sees(agent) -> bool:
     """The reply model is shown pictures itself: it was measured to take them and no vision model reads for it."""
-    from mibo import abilities
+    from mibo.model import abilities
     url, _ = agent.models.endpoint_for(agent.llm_dm_model)
     return agent.shows_pictures() and (abilities.record(agent.models.runtime, url, agent.llm_dm_model)
                                         or {}).get("pictures") == "yes"
@@ -649,7 +650,7 @@ async def _shown(agent, pictures: list[str], lookups) -> str:
     see them: the reply model when it was measured to take pictures (after the round's results, as a window's
     picture goes), as many as its window has room for, taken evenly; else read out by the vision model when one is
     set; what the result says of it."""
-    from mibo import context
+    from mibo.model import context
     from mibo.store.media import ATTACH_MAX
     url, _ = agent.models.endpoint_for(agent.llm_dm_model)
 
@@ -876,7 +877,7 @@ async def use_file(agent, name: str, args: dict, lookups) -> str:
                 "path the names are relative to, or with full paths.")
     skill = None
     if op == "write":
-        # A script written from material the turn read is remembered, so running it later is asked (crossing.py).
+        # A script written from material the turn read is remembered, so running it later is asked (safety/crossing.py).
         lookups.crossing.wrote(path, str(args.get("content") or ""), lookups.said)
         skill = skill_tool.first_for(agent, path, lookups)
     began = time.monotonic()

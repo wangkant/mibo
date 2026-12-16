@@ -19,8 +19,9 @@ from harness.page import measured
 from harness.turn import run_turn
 from PIL import Image
 
-from mibo import acting, character, lookups, loop, pastchats, places, schedule_tool, surface, welcome
-from mibo.review import Verdict
+from mibo import character, lookups, loop, pastchats, places, schedule_tool, surface, welcome
+from mibo.safety import acting
+from mibo.safety.review import Verdict
 from mibo.shell import tool as shell_tool
 from mibo.shell.grants import Grants
 from mibo.text import i18n

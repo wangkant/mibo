@@ -13,15 +13,15 @@ web/operate.py): the service's loop sends each act call to /api/browser/op,
 where `Operating` keeps a Hands for each tab acted in this turn, every step
 through the gate; an action with an effect outside is said in the chat in
 the app's own words and waits for the person's yes typed in the app window's
-chat box (cardwait.py, /api/confirm), never the service's or the page's words;
+chat box (safety/cardwait.py, /api/confirm), never the service's or the page's words;
 the column beside the page shows what waits (/api/browser/confirm). One
 question at a time, and one whose time ran out stays answerable after the
 turn ends waiting on it (`left`): the person's next message beside the page
-answers it, a yes when read as one against its question (answered.py) and
+answers it, a yes when read as one against its question (safety/answered.py) and
 anything else as a no, and the answer is kept for the next turn (`kept`). The
 kinds the person let through per site are listed and revoked at
 /api/browser/allowed, and the person's mode for the pane
-(acting.py) is read and set at /api/browser/acting. What the person types in
+(safety/acting.py) is read and set at /api/browser/acting. What the person types in
 the chat beside the page is a chat message like any other, marked for the page
 by its turn choice (turns.TURN_CHOICES)."""
 from __future__ import annotations
@@ -35,7 +35,7 @@ from urllib.parse import quote_plus, urlsplit
 
 from fastapi import Request
 
-from mibo.asked import amount_of
+from mibo.safety.asked import act_of
 from mibo.text import i18n
 
 ERRORS: frozenset[str] = frozenset({"invalid_links", "browse_invalid", "browse_window", "browse_none", "browse_busy"})
@@ -55,11 +55,6 @@ SITES_LATELY = 8
 TURNS_KEPT = 200
 # A turn's token as the service makes it (lookups.ChatLookups.turn).
 TURN = re.compile(r"[0-9a-f]{16}")
-# The acts a card is about, by the gate's structural kind or the cost the reviewer read: each has its words in the
-# locales (browser.acts.<kind>, and browser.acts.<kind>To with whom or what it goes to), for when the reviewer did
-# not name the act (act_of). The column's own lines are browser.steps.*.
-ACTS = ("outward", "order", "delete", "account", "grant", "bind", "submit", "upload", "download", "dialog", "leave",
-        "press")
 
 
 def address_of(text: str, lang: str, region: str = "") -> tuple[str, bool]:
@@ -71,19 +66,6 @@ def address_of(text: str, lang: str, region: str = "") -> tuple[str, bool]:
     if parts.scheme in ("http", "https") and _SITE.fullmatch(parts.netloc):
         return parts.geturl(), False
     return SEARCH.format(q=quote_plus(text), lang=lang) + (f"&cc={region}" if region else ""), True
-
-
-def act_of(card: dict, lang: str) -> str:
-    """What a card asks about, as a person says it: the reviewer's reading of the act (like this video), else the gate's
-    own words for its kind (Submit “Book an appointment”)."""
-    kind = card.get("kind") if card.get("kind") in ACTS else "submit"
-    to = " ".join(str(card.get("to") or "").split())[:40]
-    button = " ".join(str(card.get("button") or "").split())[:30]
-    said = " ".join(str(card.get("does") or "").split()) or i18n.t(
-        f"browser.acts.{kind}To" if to else f"browser.acts.{kind}", lang, to=to, button=button)
-    # What a payment costs, as the page shows it beside the control, when it reads as an amount.
-    amount = amount_of(card)
-    return i18n.t("browser.acts.withAmount", lang, act=said, amount=amount) if amount else said
 
 
 def _number(value) -> bool:
@@ -123,7 +105,7 @@ class Operating:
     page shows a card, so the tab a card is about comes to the middle for it, and the work goes on there in view."""
 
     def __init__(self, window, desktop, workspace):
-        from mibo.acting import Modes
+        from mibo.safety.acting import Modes
         from mibo.web import gate
         self.window = window
         self.workspace = workspace
@@ -208,7 +190,8 @@ class Operating:
         """The run's model for the page judge of a look (operate.wall_seen): the person's own model as the app's
         settings name it, as the sign-in wait asks it (panels/signins.py); None while none is set, so a look asks
         none, and in the lean set, where the main model reads the page (web/older.py)."""
-        from mibo import acting, guards, profile
+        from mibo import guards, profile
+        from mibo.safety import acting
         if not profile.configured(self.workspace.config()):
             return None
         return guards.older("web").judge(lambda system, messages: acting.reviewer(self.workspace)(system, messages))
@@ -226,7 +209,7 @@ class Operating:
     async def place_act(self, tab: dict, steps: list, lang: str, what: str) -> dict:
         """One act call on tab `tab`: its steps (the act tool's verbs, operate.action_of) through the tab's Hands,
         every one through the gate; what Hands.steps gives."""
-        from mibo import acting
+        from mibo.safety import acting
         from mibo.text import langs
         from mibo.web.operate import Hands, action_of, shut
         pane = self.window.pane
@@ -293,15 +276,15 @@ class Operating:
     async def review(self, action: dict):
         """The reviewer on one action: the person's own messages of the turn under way, never the page. In a scheduled
         run of a standing request, its stored scope decides in the reviewer's place (schedule_tool.standing)."""
-        from mibo import acting, review, standing
-        from mibo.crossing import turn_read
+        from mibo.safety import acting, review, standing
+        from mibo.safety.crossing import turn_read
         board = self.workspace.schedule
         kept = await asyncio.to_thread(acting.kept, self.workspace)
         if board is not None and board.running:
             verdict = await board.standing(action, self.lang, acting.reviewer(self.workspace), kept)
             if verdict is not None:
                 return verdict
-        from mibo.cardwait import turn_of
+        from mibo.safety.cardwait import turn_of
         request = await asyncio.to_thread(acting.asked, self.workspace)
         return await review.decide("browser", request, action, ask=acting.reviewer(self.workspace),
                                    attended=self.window.attended(), lang=self.lang, read=turn_read(self.workspace),
@@ -315,7 +298,7 @@ class Operating:
         no question. A tab worked on out of sight comes to the middle for it. Time up with the question still up:
         {"waiting": the act}, and it stays (`left`). An upload with no file named opens the system's Open dialog
         on their yes: the files they choose there are the answer."""
-        from mibo.cardwait import CROSS, RULE, UNREAD, asking, risk_of, turn_of
+        from mibo.safety.cardwait import CROSS, RULE, UNREAD, asking, risk_of, turn_of
         from mibo.web.operate import CARD_S
         pane = self.window.pane
         everyone, turn = asking(self.workspace), turn_of(self.workspace)
@@ -324,7 +307,7 @@ class Operating:
         risk = CROSS + str(card.get("site") or "") if card.get("kind") == "upload" else UNREAD if card.get(
             "unread") else risk_of(str(card.get("kind") or ""))
         if risk in ("act", UNREAD) and card.get("site") and self.allowed.decision(str(card["site"])) == "ask":
-            # The person's Ask every time for this site (rules.py): asked each time, no earlier yes reaching it.
+            # The person's Ask every time for this site (safety/rules.py): asked each time, no earlier yes reaching it.
             risk = RULE
         if card.get("kind") != "upload" and everyone.carried(turn, risk):
             return {"yes": True}
@@ -385,9 +368,9 @@ class Operating:
 
     def keep(self, yes: bool) -> bool:
         """The person's answer to the question a turn ended waiting on, from their next message in the chat beside
-        the page (a yes as answered.py read it, or a no), kept for its act. A yes to a costly act is marked so: it is
+        the page (a yes as safety/answered.py read it, or a no), kept for its act. A yes to a costly act is marked so: it is
         spent on the next try of that act alone, and any later one is asked again (cardwait.reaches); a no stands."""
-        from mibo.cardwait import costly
+        from mibo.safety.cardwait import costly
         left = self.left
         if left is None:
             return False
@@ -577,13 +560,13 @@ def mount(app, workspace, body) -> None:
         op, run = payload.get("op"), operating()
         if op == "keep":
             # The person's own message in the chat, typed beside the page, answers the question a turn ended waiting
-            # on (loop._beside_page): read against it by the reviewer's model (answered.py), a yes only when read so.
+            # on (loop._beside_page): read against it by the reviewer's model (safety/answered.py), a yes only when read so.
             text, left = payload.get("text"), run.left
             if not isinstance(text, str):
                 raise ValueError("browse_invalid")
             if left is None:
                 return {"status": "none"}
-            from mibo import acting, answered
+            from mibo.safety import acting, answered
             yes = await answered.read(left["question"], text, ask=acting.reviewer(workspace)) is True
             # A new question asked meanwhile stands in its place, and this answer is not its.
             return {"status": "ok", "said": left["said"]} if run.left is left and run.keep(yes) else {"status": "none"}
@@ -704,14 +687,14 @@ def mount(app, workspace, body) -> None:
 
     @app.get("/api/browser/acting")
     async def browser_acting():
-        from mibo.acting import Modes
+        from mibo.safety.acting import Modes
         return {"modes": {"browser": await asyncio.to_thread(Modes(desktop).mode)}}
 
     @app.post("/api/browser/acting")
     async def browser_acting_set(request: Request):
-        """The person's one acting mode (acting.py), from the app window's own page alone: it holds from the run's
+        """The person's one acting mode (safety/acting.py), from the app window's own page alone: it holds from the run's
         next step in every place the character acts."""
-        from mibo.acting import MODES, Modes
+        from mibo.safety.acting import MODES, Modes
         own_window(request)
         payload = await body(request)
         if payload.get("mode") not in MODES:

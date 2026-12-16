@@ -74,7 +74,7 @@ PRICE = (0.0498, 0.000996, 0.1992)
 # answered with the scripted line (no model call); every other call goes on as it was.
 SCRIPTED = '''
 import pathlib
-from mibo import llm
+from mibo.model import llm
 book = pathlib.Path(%r)
 real = agent.models.post
 async def post(url, key, payload, *, timeout, retries=0, shown=False):

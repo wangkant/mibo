@@ -1,11 +1,11 @@
-"""The token count of the next request (mibo/context.py): the last reply request's reported prompt_tokens as the
+"""The token count of the next request (mibo/model/context.py): the last reply request's reported prompt_tokens as the
 truth, the estimate times the model's ratio for what changed since, the ratio kept with the model's record."""
 from __future__ import annotations
 
 import json
 from types import SimpleNamespace
 
-from mibo import abilities, context
+from mibo.model import abilities, context
 
 URL, MODEL = "http://127.0.0.1:1/v1/chat/completions", "m"
 

@@ -10,10 +10,11 @@ import httpx
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from mibo import crossing, guards
+from mibo import guards
 from mibo.appmap import BY_ID, ITEMS, OWN, UNREAD, Here, Item, page_of, selected, shown, value_words, where
-from mibo.cardwait import Card
 from mibo.ownpage import WINDOW_HEADER
+from mibo.safety import crossing
+from mibo.safety.cardwait import Card
 from mibo.store.appfiles import TOKEN_HEADER
 from mibo.text import i18n
 from mibo.text.chatlangs import CODES
@@ -135,5 +136,5 @@ def mount(app, workspace, body, token: str) -> None:
 
     @app.get("/api/settings/card")
     async def settings_card():
-        """The gate's reading of the question waiting, if any (said in the chat as the character's message (cardwait.py); /api/confirm answers it)."""
+        """The gate's reading of the question waiting, if any (said in the chat as the character's message (safety/cardwait.py); /api/confirm answers it)."""
         return {"card": cards.card}

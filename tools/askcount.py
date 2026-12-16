@@ -95,7 +95,7 @@ def workspace_for(home: Path) -> SimpleNamespace:
 
 def stand_in(verdict: str) -> None:
     """acting.reviewer replaced by a stand-in: "go" passes what code sends it, "none" never answers."""
-    from mibo import acting
+    from mibo.safety import acting
 
     def reviewer(workspace):
         async def ask(system: str, messages: list) -> str:
@@ -111,7 +111,7 @@ def stand_in(verdict: str) -> None:
 def fresh_day() -> None:
     """Each run is its own day: the reviewer's passes a day (review.Tally) start from none, as they would for one
     person, instead of adding up across the runs of this process."""
-    from mibo import review
+    from mibo.safety import review
     review.TALLY.passes.clear()
     review.TALLY.refused.clear()
 

@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 
 import httpx
 
+from mibo.config.setupform import ENV_KEYS, env_key
 from mibo.panels.models import capped
-from mibo.store import settingsfile
 
 ERRORS: frozenset[str] = frozenset()
 # Seconds; a closed local port refuses at once, so this only bounds a hung one.
@@ -23,23 +22,6 @@ LOCAL = (
     ("ollama", "Ollama", "ollama", "http://localhost:11434/v1", "http://127.0.0.1:11434/api/tags"),
     ("lmstudio", "LM Studio", "lmstudio", "http://localhost:1234/v1", "http://127.0.0.1:1234/v1/models"),
 )
-#: The variable each service's own documentation names -> the page's provider.
-ENV_KEYS = {
-    "OPENROUTER_API_KEY": "openrouter",
-    "DEEPSEEK_API_KEY": "deepseek",
-    "SILICONFLOW_API_KEY": "siliconflow",
-    "DASHSCOPE_API_KEY": "bailian",
-    "ZHIPUAI_API_KEY": "zhipu",
-    "MOONSHOT_API_KEY": "moonshot",
-    "ARK_API_KEY": "ark",
-    "OPENAI_API_KEY": "openai",
-    "GEMINI_API_KEY": "gemini",
-    "ANTHROPIC_API_KEY": "anthropic",
-    "XAI_API_KEY": "xai",
-    "MISTRAL_API_KEY": "mistral",
-    "GROQ_API_KEY": "groq",
-    "MINIMAX_API_KEY": "minimax",
-}
 
 
 def _names(answer) -> list[str]:
@@ -71,17 +53,6 @@ async def _local(client: httpx.AsyncClient, row: tuple) -> dict | None:
         return None
     # Running with nothing to chat with is no shortcut.
     return {"id": key, "name": name, "provider": provider, "baseUrl": base, "models": models} if models else None
-
-
-def env_key(variable: str) -> str:
-    """The key in an environment variable this panel offers, '' for any other name."""
-    if variable not in ENV_KEYS or variable in settingsfile.FROM_SETTINGS:
-        return ""
-    if variable == "OPENAI_API_KEY" and "api.openai.com" not in os.environ.get("OPENAI_BASE_URL", "api.openai.com"):
-        # A key for whatever else OPENAI_BASE_URL points at.
-        return ""
-    value = os.environ.get(variable, "").strip()
-    return value if value.isascii() and not any(c.isspace() for c in value) else ""
 
 
 async def found() -> dict:

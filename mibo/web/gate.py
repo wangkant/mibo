@@ -16,7 +16,7 @@ sorted by what HTML says it is, never by what it is called (`classify`):
   whose controls the app cannot see (FRAME_WHY, always the person's);
 - a form that holds a password field is the account itself ("account"), the person's every time.
 What a press really does and whether it costs the person something (pays, deletes for good, changes the account,
-grants access or hands over private details, binds them) is the reviewer's reading (review.py: `does`, `costly`),
+grants access or hands over private details, binds them) is the reviewer's reading (safety/review.py: `does`, `costly`),
 as Claude Code's auto mode leaves it to its classifier; a costly act asks every time (cardwait.COSTLY). So are a drag
 from one control onto another and a keyboard shortcut (`chord`), which submit as a form does; a right click only
 opens a menu. A chord that ends in Enter or Space is that key, and one that uses the clipboard is refused. The
@@ -38,9 +38,9 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 from mibo import guards
-from mibo.rules import SITES, Rules
+from mibo.safety.rules import SITES, Rules
 
-# Where earlier versions kept the sites let through, read once into the rule table (rules.py).
+# Where earlier versions kept the sites let through, read once into the rule table (safety/rules.py).
 ALLOW_FILE = SITES
 
 # A value written as a person's identity record, which a form or a page's request hands over: a Chinese resident
@@ -50,7 +50,7 @@ PRIVATE_VALUES = re.compile(r"(?<!\d)\d{17}[\dXx](?![\dXx])|(?<!\d)\d{3}-\d{2}-\
 
 def hands_over(text: str) -> bool:
     """Whether what a form or a request sends holds an identity number: handed over, the person's every time.
-    Any other private detail is the reviewer's reading (review.py `costly`)."""
+    Any other private detail is the reviewer's reading (safety/review.py `costly`)."""
     return bool(PRIVATE_VALUES.search(str(text or "")))
 
 
@@ -158,7 +158,7 @@ def site_of(url: str) -> str:
 
 
 class Allowed:
-    """The person's site rows in the one rule table (rules.py). Always allow is their "do not ask again on this
+    """The person's site rows in the one rule table (safety/rules.py). Always allow is their "do not ask again on this
     site", set only from their tick on a site's question and taken back in Settings: it lets through an act the
     reviewer read whole as costing nothing and would only have asked, in the full set at most Limits.skips_a_day a day
     (guards/web.py); code's floor and

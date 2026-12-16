@@ -1,12 +1,12 @@
 "use strict";
 // Settings › Privacy & security (page key "privacy"): what the character may do on this computer, then what it may
 // read and keep.
-// - Permissions: the one acting mode (/api/shell {mode}: off, read only, automatic review, acting.py) with pictures of
+// - Permissions: the one acting mode (/api/shell {mode}: off, read only, automatic review, safety/acting.py) with pictures of
 //   windows (/api/programs {pictures}, Windows), the one table of permission rules for folders, programs, sites and
 //   connectors with the person's own sentences (/api/rules, rulespage.py; /api/shell/pick; a program's tier at
 //   /api/programs {tier}), what is never done (the never lists), Windows' limits (/api/shell {limits}) and the
 //   record (/api/shell/log, /api/programs/log). Everything about an action is decided by the app (mibo/shell, mibo/desk,
-//   mibo/acting.py), not the model; raising what it may do is taken only from the app window's own page.
+//   mibo/safety/acting.py), not the model; raising what it may do is taken only from the app window's own page.
 // - Privacy: whether the character notices what is in front (/api/remarks/settings), whether it says fewer lines of
 //   its own, and the programs it never looks at; what the app's own browser read (/api/browser {shared}, its history
 //   at /api/browser/history, cleared by a time range at /api/browser/clear), the site permissions decided there
@@ -58,7 +58,7 @@
 
     // ============================================================ what it may do on this computer ==
 
-    // ---- How much it does by itself: the one acting mode, for every place it acts in (acting.py), as Claude Code's
+    // ---- How much it does by itself: the one acting mode, for every place it acts in (safety/acting.py), as Claude Code's
     // one permission mode is chosen in one place (code.claude.com/docs/en/permission-modes). Raising it from off says
     // what that means first.
     function buildMode() {
@@ -247,7 +247,7 @@
         row.id === null ? null : () => changeRules({ remove: row.id }));
     }
 
-    // A sentence of theirs, with its day, its decision when it is a limit (standing.py: ask), and the app's question
+    // A sentence of theirs, with its day, its decision when it is a limit (safety/standing.py: ask), and the app's question
     // it followed (standing.asked_before).
     function saidRow(row) {
       const limit = row.decision === "ask" ? [r.decisions.ask] : [];

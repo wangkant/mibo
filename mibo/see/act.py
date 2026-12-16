@@ -46,7 +46,7 @@ from collections.abc import Callable
 from typing import Any
 
 from mibo.desk.gate import cost_action, cost_unread, read_onto, reviewed_as, risk_read
-from mibo.review import DOWN
+from mibo.safety.review import DOWN
 from mibo.see import capture, words
 from mibo.see.frame import Frame, b64, change, ring
 
@@ -516,7 +516,7 @@ class Sight:
             if decided is not None:
                 return decided
         if do == "type":
-            from mibo.reviewfloor import carries_secret
+            from mibo.safety.reviewfloor import carries_secret
             if carries_secret(a["text"]):
                 return "refused", ("[refused] the text looks like a password, code, key or card number; the person "
                                    "types it themselves")

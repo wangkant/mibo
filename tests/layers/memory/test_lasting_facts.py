@@ -14,7 +14,7 @@ from pathlib import Path
 
 from mibo import consolidate, dm, person, personview
 from mibo.agent import Agent
-from mibo.settings import AgentSettings
+from mibo.config.settings import AgentSettings
 
 CHAT = "c1"
 TZ = timezone(timedelta(hours=8))

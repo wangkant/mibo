@@ -212,7 +212,7 @@ def mount(app, workspace, body) -> None:
         return getattr(app.state, "window", None)
 
     def computer() -> bool:
-        from mibo.acting import Modes
+        from mibo.safety.acting import Modes
         return Modes(desktop).mode() != "off"
 
     def facts(request: Request, walker) -> dict:

@@ -1,4 +1,4 @@
-"""What an address carries that reads as a credential (given.credentials), by review.py's own patterns and secret
+"""What an address carries that reads as a credential (given.credentials), by safety/review.py's own patterns and secret
 names, and when the person's words hold it (given.typed): a key by its prefix, a value under a name for a secret, a
 password or a code after its name; not a listing's page token, a short number or a search's words. A card number,
 which no one part holds, counts only as the whole address."""
@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from mibo import given
+from mibo.safety import given
 
 KEY = "sk-live7Qm2Xc9Lp4Rt8Vw3Zb"
 BASE = "https://reports.example/r"

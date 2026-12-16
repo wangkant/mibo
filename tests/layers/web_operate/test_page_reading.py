@@ -9,7 +9,7 @@ import re
 
 import pytest
 
-from mibo import context
+from mibo.model import context
 from mibo.web import operate, pagetext
 
 # A profile as a short-video site draws it: its numbers in the first screen, a feed of cards below.

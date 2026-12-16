@@ -1,4 +1,4 @@
-"""Refresh the bundled model catalogue (mibo/modelcatalog.json) from models.dev, by a maintainer before a release.
+"""Refresh the bundled model catalogue (mibo/model/modelcatalog.json) from models.dev, by a maintainer before a release.
 
     python tools/modelcatalog.py                 download https://models.dev/api.json and write the snapshot
     python tools/modelcatalog.py --source FILE   trim an api.json already downloaded
@@ -22,12 +22,14 @@ from urllib.parse import urlsplit
 # This checkout's mibo, not the one the environment has installed.
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from mibo import guards, modelcatalog, setup_wizard  # noqa: E402
+from mibo import guards  # noqa: E402
+from mibo.config import setup_wizard  # noqa: E402
+from mibo.model import modelcatalog  # noqa: E402
 
 SOURCE = "https://models.dev/api.json"
 # Where the app reads it, wherever the module lives.
 OUT = modelcatalog.PATH.resolve()
-# The fields of a model the app reads (mibo/modelcatalog.py).
+# The fields of a model the app reads (mibo/model/modelcatalog.py).
 FIELDS = ("tool_call", "reasoning", "reasoning_options", "temperature", "structured_output")
 COSTS = ("input", "output", "cache_read")
 # The snapshot's name for each models.dev field kept when stated: release_date is YYYY-MM-DD or YYYY-MM, status
@@ -80,7 +82,7 @@ def unplaced(providers: dict, today: datetime.date) -> list[str]:
     out: what a refresh should look up on the leaderboard."""
     since = (today - datetime.timedelta(days=RECENT_DAYS)).isoformat()
     # models.dev gives some dates as a month only: the month counts when the window reaches into it.
-    return sorted({guards.bare(mid) for provider in providers.values() for mid, line in provider["models"].items()
+    return sorted({modelcatalog.listed_name(mid) for provider in providers.values() for mid, line in provider["models"].items()
                    if (released := line.get("released", "")) and released >= since[:len(released)]
                    and line.get("status") != "deprecated" and not guards.placed(mid)})
 

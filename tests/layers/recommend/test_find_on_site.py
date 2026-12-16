@@ -8,7 +8,8 @@ from __future__ import annotations
 import pytest
 from harness.model import call, say
 
-from mibo import browsed, catalog, findtool, prompts, search
+from mibo import browsed, catalog, findtool, search
+from mibo.config import prompts
 
 VIDEOS = [("https://www.douyin.com/video/7311111111111111111", "猫咪第一次见到黄瓜"),
           ("https://www.douyin.com/video/7322222222222222222", "柴犬听到下班铃声的反应"),

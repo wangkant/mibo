@@ -52,7 +52,9 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from harness.vendors import FAMILIES
-from mibo import answered, consolidate, context, foryou, ingestion, labels, review, suggest
+from mibo import consolidate, foryou, ingestion, labels, suggest
+from mibo.model import context
+from mibo.safety import answered, review
 from mibo.web import inbox, pagejudge
 
 MODEL = "scripted"
@@ -83,7 +85,7 @@ def text(words: str) -> dict:
 
 
 def reading(yes: bool) -> dict:
-    """The round of the call that reads a typed answer (answered.py): the reply read as a yes, or not."""
+    """The round of the call that reads a typed answer (safety/answered.py): the reply read as a yes, or not."""
     return text(json.dumps({"yes": yes}))
 
 

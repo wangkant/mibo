@@ -13,7 +13,7 @@ import pytest
 
 from mibo import dm, memory, profile
 from mibo.agent import Agent
-from mibo.settings import AgentSettings
+from mibo.config.settings import AgentSettings
 
 CONV = dm.chat_key("c1")[1]
 

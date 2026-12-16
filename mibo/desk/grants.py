@@ -1,6 +1,6 @@
 """Which programs the character may operate, decided here in code.
 
-Whether it operates programs at all is the one acting mode (acting.py). Any
+Whether it operates programs at all is the one acting mode (safety/acting.py). Any
 program that is not on the never list below is used for a task the person asked
 for in chat with no card to grant it, and what it does there goes through the
 gate (gate.py) and the reviewer. A row kept for a program (listed, changed and
@@ -19,7 +19,7 @@ the registry, shells and terminals, other agents and this app itself, banking
 and payment programs, anything running as administrator, and the taskbar,
 desktop, Start and Run box that share File Explorer's process; and any a
 Never allow row of the person's names, by the program or by a word of its name
-(`blocked_by`). The rows are the one rule table's (rules.py). Code knows the
+(`blocked_by`). The rows are the one rule table's (safety/rules.py). Code knows the
 catalogued executables, the window classes, elevation and this app for certain;
 any other program is held back by the kind the reviewer's model reads from its
 file alone (kind.py), and one whose kind could not be read is not operated. In
@@ -49,10 +49,10 @@ from pathlib import Path
 
 from mibo import guards
 from mibo.desk.kind import Kinds, never_key
-from mibo.rules import DESK, Rules, program_holds, strongest
+from mibo.safety.rules import DESK, Rules, program_holds, strongest
 from mibo.system import win32
 
-# Where earlier versions kept the grants and the never words, read once into the rule table (rules.py); the kinds of
+# Where earlier versions kept the grants and the never words, read once into the rule table (safety/rules.py); the kinds of
 # programs read since (kind.py) are kept there too.
 DESK_FILE = DESK
 LOG_FILE = "desk-log.jsonl"
@@ -241,7 +241,7 @@ def key_of(program: dict) -> str:
 
 
 class Grants:
-    """The person's rows for programs' windows in the one rule table (rules.py), and the log, in the desktop folder.
+    """The person's rows for programs' windows in the one rule table (safety/rules.py), and the log, in the desktop folder.
     A row names a program by `key_of` (kept with its signer or hash, which must still match) or by a word in its name
     or file name; Never allow keeps it from being operated, Ask every time asks before each act of it that goes
     further than the window, and Always allow lets it be operated at its tier, each act still judged by the gate and

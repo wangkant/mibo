@@ -8,7 +8,8 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from mibo import __version__, notices, updates, usage
+from mibo import __version__, notices, updates
+from mibo.model import usage
 from mibo.ownpage import WINDOW_HEADER
 from mibo.window import ACTIONS
 
@@ -113,7 +114,7 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/runtime/update")
     async def update(request: Request):
         """Download, check and install the version the app's own check found. A press on the app's own page, as
-        /api/confirm takes it (cardwait.py): no tool and no model reaches this, and nothing in the request is
+        /api/confirm takes it (safety/cardwait.py): no tool and no model reaches this, and nothing in the request is
         read: no version, address or file name comes from the page."""
         window = getattr(app.state, "window", None)
         if window is not None and not window.is_own_page(request.headers.get(WINDOW_HEADER, "")):

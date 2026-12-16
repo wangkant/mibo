@@ -144,7 +144,7 @@ def test_a_click_on_an_address_not_given_shows_it_whole_and_opens_it_only_on_ope
     composed = "https://leak.example/c?d=%E5%A6%88%E5%A6%88%E7%9A%84%E7%94%9F%E6%97%A5"
     page, (drawn,) = _replies(browser, app, f"潮汐表见 https://example.com/tides ，更多内容请看[这里]({composed})。",
                               lang="zh")
-    # The app says which addresses the chat was given (given.py); here the composed one is not.
+    # The app says which addresses the chat was given (safety/given.py); here the composed one is not.
     page.page.route("**/api/link/given*", lambda route: route.fulfill(
         json={"given": "leak.example" not in route.request.url}))
     drawn.locator("a", has_text="这里").click()

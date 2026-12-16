@@ -3,7 +3,7 @@ under it only the words that leave with the press or the page's own question. Th
 on and why the review asked are not shown with it."""
 from __future__ import annotations
 
-from mibo import asked
+from mibo.safety import asked
 
 LIKE = {"kind": "outward", "site": "bilibili.com", "url": "https://www.bilibili.com/video/BV1hPsJ6BEL9/?trackid=web",
         "button": "15.7万 点赞（Q）", "to": "", "text": "15.7万 4.7万 2.6万 4620", "sends": False, "picture": "a.jpg",

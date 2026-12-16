@@ -1,4 +1,4 @@
-"""While an ordinary question waits on the person (chat.js, cardwait.py), the page says so where they look: the
+"""While an ordinary question waits on the person (chat.js, safety/cardwait.py), the page says so where they look: the
 sidebar's line under the character's name reads as waiting for their approval rather than going blank, and the box
 they answer in takes the keys, unless they are typing somewhere else. Once answered, the line says the step again."""
 from __future__ import annotations
@@ -8,7 +8,7 @@ from harness.folders import Profile
 from harness.model import call, reading, say
 from harness.page import measured
 
-from mibo.acting import Modes
+from mibo.safety.acting import Modes
 from mibo.text import i18n
 
 pytestmark = pytest.mark.browser

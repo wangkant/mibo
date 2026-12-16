@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mibo import abilities
+from mibo.model import abilities
 
 
 @pytest.mark.parametrize(("said", "measured"), [("Red.", "yes"), ("The square is red", "yes"), ("none", "no"),

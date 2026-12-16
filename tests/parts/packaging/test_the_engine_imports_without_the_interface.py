@@ -11,7 +11,7 @@ from pathlib import Path
 import mibo
 
 ROOT = Path(mibo.__file__).resolve().parents[1]
-ENGINE = ("mibo.agent", "mibo.llm", "mibo.shell.tool", "mibo.web.operate")
+ENGINE = ("mibo.agent", "mibo.model.llm", "mibo.shell.tool", "mibo.web.operate")
 INTERFACE = ("fastapi", "starlette", "openpyxl", "pptx")
 
 

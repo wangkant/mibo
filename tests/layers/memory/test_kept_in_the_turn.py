@@ -15,11 +15,12 @@ import pytest
 from harness.model import call, fail, say
 from harness.turn import run_turn
 
-from mibo import crossing, dm, memtool, person
+from mibo import dm, memtool, person
 from mibo.agent import Agent
+from mibo.config.settings import AgentSettings
 from mibo.loop import ChatLookups
-from mibo.settings import AgentSettings
-from mibo.turns import Turn, current_turn
+from mibo.model.turns import Turn, current_turn
+from mibo.safety import crossing
 
 CHAT = "c1"
 

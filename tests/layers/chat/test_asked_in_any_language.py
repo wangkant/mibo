@@ -1,4 +1,4 @@
-"""A question a step waits on (asked.py) is asked in the interface's language, any of the ten: a card the gate wrote
+"""A question a step waits on (safety/asked.py) is asked in the interface's language, any of the ten: a card the gate wrote
 in every language is read in it, a card kept by an older version (Chinese and English alone) in English, or in
 Chinese for a Chinese interface; a page's act in the interface's language. An amount names the pay button when it is
 a number with a currency sign (Unicode's Sc category), an ISO 4217 code or CLDR's unit form of yuan, yen or won."""
@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from mibo import asked
+from mibo.safety import asked
 from mibo.text import i18n
 from mibo.text.chatlangs import CODES
 

@@ -26,7 +26,7 @@ from mibo.connectors import mcp_tools as mt
 from mibo.connectors.mcp_hub import Hub
 from mibo.ownpage import own_page
 from mibo.panels.signin import admitted, result_page
-from mibo.rules import wider
+from mibo.safety.rules import wider
 from mibo.store import secretstore
 from mibo.text import i18n
 from mibo.text.langs import normalize
@@ -177,7 +177,7 @@ def mount(app, workspace, body) -> None:
             tool = next((t for t in (runner.tools if runner else []) if t["name"] == row.get("tool")), None)
             if tool is None or row.get("mode") not in mt.MODES:
                 raise ValueError("tools_unknown_tool")
-            # A rule that lets a tool do more is the person's click on the app's own page (rules.py).
+            # A rule that lets a tool do more is the person's click on the app's own page (safety/rules.py).
             now = (await asyncio.to_thread(hub.grants.mode, runner.name, tool))[0]
             if wider(mt.DECISION_OF.get(row["mode"], ""), mt.DECISION_OF.get(now, "")) and not own_page(request):
                 return error_response("local_only", 403)
@@ -246,7 +246,7 @@ def mount(app, workspace, body) -> None:
     @app.get("/api/mcp/card")
     async def mcp_card():
         """The question waiting for the person, if any: a server's form, which toolcard.js draws; any other is said
-        in the chat as the character's message (cardwait.py)."""
+        in the chat as the character's message (safety/cardwait.py)."""
         return {"card": hub.cards.card}
 
     @app.post("/api/mcp/card")

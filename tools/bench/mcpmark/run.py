@@ -214,7 +214,7 @@ def node_ready(work: Path) -> Path:
 
 def make_home(home: Path, shared: Path, model_url: str, model: str, key: str) -> dict:
     """A fresh scratch home, and the environment its app runs with."""
-    from mibo import setup_wizard
+    from mibo.config import setup_wizard
     scratchhome.clear(home)
     env = scratchhome.make(home, key=key, LLM_BASE_URL=model_url, LLM_MODEL=model, PAGE_PORT=PAGE_PORT,
                            AGENT_LANG="zh", PERSONA_TZ_OFFSET_HOURS="-8", PERSONA_NAME="Mibo")
@@ -384,7 +384,7 @@ def one(task: dict, data: Path, work: Path, shared: Path, model_url: str, model:
         "verify": said[-600:],
     }
     # The context window the app worked with, and where it learned it (the host's model list, the catalogue...).
-    from mibo import abilities, context
+    from mibo.model import abilities, context
     found = next(home.rglob(abilities.FILE), None)
     record["window"] = list(context.window(abilities.record(found.parent if found else None,
                                                             f"{model_url}/chat/completions", model)))

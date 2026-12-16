@@ -10,7 +10,7 @@ import sys
 import pytest
 from harness.model import call, say, text
 
-from mibo import standing
+from mibo.safety import standing
 from mibo.shell import files as file_tools
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's parser")

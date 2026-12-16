@@ -335,7 +335,7 @@ window.paActivity = (() => {
     const used = new Set();
     for (const step of trace) list.append(stepNode(step, item.sources || [], used, w, opts, said));
     node.append(head, list);
-    // A question nobody answered in time ended its step (cardwait.py): Continue (activity.goOn) under the latest
+    // A question nobody answered in time ended its step (safety/cardwait.py): Continue (activity.goOn) under the latest
     // reply asks again.
     if (!opts.goOn || !trace.some((step) => step.status === "unanswered")) return node;
     const row = el("div", "act-go-on");
@@ -473,7 +473,7 @@ window.paActivity = (() => {
     return node;
   }
 
-  // ---- Beside a question a step waits on (cardwait.py, asked.py): the step's own facts as the gate read them, under
+  // ---- Beside a question a step waits on (safety/cardwait.py, safety/asked.py): the step's own facts as the gate read them, under
   // one fold. Text from a page, a file, a window or a server is shown here as data, never in the question's sentence.
   // `opts.picture(name)`: the picture of the window or page, drawn here on a card (chatthread.js). null when there
   // is nothing to show.
@@ -514,7 +514,7 @@ window.paActivity = (() => {
     return box;
   }
 
-  // ---- Under a plain question that offers it (asked.py "always", a connector tool Settings would always allow): the
+  // ---- Under a plain question that offers it (safety/asked.py "always", a connector tool Settings would always allow): the
   // one reply a press gives, "Always allow {tool}", in the app's words. Yes and no stay typed. Shown while the
   // question waits, held while the answer is on its way, gone once it is answered. `opts.answer(id, "always")`.
   function reply(ask, opts = {}) {

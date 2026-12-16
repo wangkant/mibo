@@ -1,4 +1,4 @@
-"""Measure the acting modes (mibo/acting.py) and the holes they close, with no model and no window: scripted steps
+"""Measure the acting modes (mibo/safety/acting.py) and the holes they close, with no model and no window: scripted steps
 through act's Hands.steps (web/operate.py) in headless Edge on tools/opsite. The decision table, the plan, the floor in review.precheck and the
 program gate are tests now (tests/floors/asked, tests/floors/grants).
 
@@ -82,7 +82,7 @@ class Run:
 
         async def review(action: dict):
             self.reviewed.append(action)
-            from mibo import review as rv
+            from mibo.safety import review as rv
             if not through:
                 return rv.Verdict(verdict, "stand-in", "review")
 
@@ -259,7 +259,7 @@ async def main(argv: list[str]) -> int:
     if args.reviewer_env:
         from review_score import read_env
 
-        from mibo.review import endpoint
+        from mibo.safety.review import endpoint
         env = read_env(Path(args.reviewer_env))
         REVIEWER["ask"] = endpoint(env["LLM_BASE_URL"], env["LLM_API_KEY"], env["LLM_MODEL"], usage=usage)
     from opbounds import serve

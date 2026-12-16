@@ -6,13 +6,14 @@ import re
 import time
 from dataclasses import dataclass
 
-from mibo import context, kepthelpers, recommend, schedule_tool, today, turnctx
-from mibo.prompts import (
+from mibo import kepthelpers, recommend, today
+from mibo.config.prompts import (
     OWNER_TOOL_GUIDE,
     dm_honest_disclosure,
     dm_output_protocol,
     dm_style_guide,
 )
+from mibo.model import context, turnctx, turns
 from mibo.store.storage import num as _stamp
 from mibo.text import channels, i18n, ranking
 from mibo.text.textproc import (
@@ -47,7 +48,7 @@ _CHOICE_NOTES = {
 
 
 def _choices_note() -> str:
-    from mibo.turns import TURN_CHOICES, turn_choices
+    from mibo.model.turns import TURN_CHOICES, turn_choices
     chosen = turn_choices()
     lines = [_CHOICE_NOTES[c] for c in TURN_CHOICES if c in chosen and c in _CHOICE_NOTES]
     return f"[Asked for with their last message] {' '.join(lines)}\n\n" if lines else ""
@@ -255,7 +256,8 @@ class PromptBuilder:
         )
         # Where this model's window leaves bring_find behind find_tools, the guide's sentence that names it says the
         # way to it; where it is in the list the guide is as written. The same for every turn of one model and window.
-        from mibo import catalog, findtool, prompts
+        from mibo import catalog, findtool
+        from mibo.config import prompts
         model = self.llm_dm_model
         offer = catalog.offered(self.models.budget(self.models.endpoint_for(model)[0], model), self._tools_off(),
                                 lean="tools" in cut)
@@ -294,13 +296,13 @@ class PromptBuilder:
         last_said = "" if follow_up else _last_said(history)
         clock = (f"[Current local time] {TextProcessing._current_time_str()}\n\n"
                  "Answer as <output_protocol> says.")
-        # The lines modules add for the turn (turnctx.py), in the order they registered: the skills that can be
+        # The lines modules add for the turn (model/turnctx.py), in the order they registered: the skills that can be
         # loaded, the places that are open. Each is capped where it is built and is not charged to the turn
         # context's share, which is for what the turn knows of the person and the day.
         added = "".join(f"\n\n{line}" for line in turnctx.lines(last_user, pkey, window, cut))
         # The helpers they keep (kepthelpers.py): not in a “Temporary chat”, which reads nothing of the record, nor in
         # a scheduled run. Not charged to the share either.
-        helpers = "" if follow_up or private or schedule_tool.run_of() is not None else self._beside(
+        helpers = "" if follow_up or private or turns.run_of() is not None else self._beside(
             "helpers", lambda: kepthelpers.context(self.memory_file.parent))
         # The day says what they did with each find; its head, the truth that it stayed in or where it went, is
         # part of the frame.

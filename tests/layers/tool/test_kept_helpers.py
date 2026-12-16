@@ -10,8 +10,8 @@ from harness.model import call, say
 
 from mibo import kepthelpers, subagent
 from mibo.agent import Agent
+from mibo.config.settings import AgentSettings
 from mibo.loop import ChatLookups
-from mibo.settings import AgentSettings
 from mibo.store import paths
 from mibo.text.textproc import fence_user_data
 

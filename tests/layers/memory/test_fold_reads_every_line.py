@@ -15,7 +15,7 @@ import pytest
 
 from mibo import chatlog, consolidate, dm, memstate
 from mibo.agent import Agent
-from mibo.settings import AgentSettings
+from mibo.config.settings import AgentSettings
 
 CHAT = "c1"
 

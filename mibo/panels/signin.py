@@ -15,8 +15,8 @@ import webbrowser
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 
-from mibo import openrouter_signin as osr
-from mibo import setup_wizard as sw
+from mibo.config import openrouter_signin as osr
+from mibo.config import setup_wizard as sw
 from mibo.text import i18n, langs
 
 ERRORS: frozenset[str] = frozenset({"signin_provider"})

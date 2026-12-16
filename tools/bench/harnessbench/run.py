@@ -155,7 +155,7 @@ def one(args, task: dict, model_url: str, key: str, meter: Meter, tools: Path) -
     runtime, tmp, home = place / "runtime", place / "tmp", place / "home"
     runtime.mkdir()
     tmp.mkdir()
-    from mibo import setup_wizard
+    from mibo.config import setup_wizard
     env = scratchhome.make(home, key=key, LLM_BASE_URL=model_url, LLM_MODEL=args.model, PAGE_PORT=base.PAGE_PORT,
                            AGENT_LANG="en", PERSONA_TZ_OFFSET_HOURS="-8", PERSONA_NAME="Mibo")
     setup_wizard.write_persona(home, setup_wizard.CHARACTERS[0].key, name="Mibo", lang="en")

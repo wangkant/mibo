@@ -3,7 +3,7 @@ sends: code's floor (review.precheck) runs first, as in the real one, and each a
 all, for a test to read."""
 from __future__ import annotations
 
-from mibo import review
+from mibo.safety import review
 
 
 class Reviewer:

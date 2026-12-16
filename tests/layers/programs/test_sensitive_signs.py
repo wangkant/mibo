@@ -11,8 +11,8 @@ import pytest
 if sys.platform != "win32":
     pytest.skip("the app operates other programs on Windows only", allow_module_level=True)
 
-from mibo import acting
 from mibo.desk import kind
+from mibo.safety import acting
 from mibo.system import win32
 
 

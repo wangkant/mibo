@@ -16,7 +16,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from mibo import browsed, context, embeddings
+from mibo import browsed
+from mibo.model import context, embeddings
 from mibo.pagefacts import site_name
 from mibo.players import player_for
 from mibo.store.config_env import env_bool

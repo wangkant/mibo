@@ -13,9 +13,7 @@ import time
 from urllib.parse import urlsplit
 
 from mibo import guards
-from mibo.text.pagewords import clip
-from mibo.web import gate
-from mibo.web.opcarry import (
+from mibo.safety.opcarry import (
     bears,
     digest,
     leaves_of,
@@ -26,6 +24,8 @@ from mibo.web.opcarry import (
     summary_of,
     texts_of,
 )
+from mibo.text.pagewords import clip
+from mibo.web import gate
 from mibo.web.opoutside import HEAR_S, RESTORE_JS, costly_read
 from mibo.web.opsaid import SAID
 
@@ -384,7 +384,7 @@ class Holding:
 
     def _asked_for(self, pressed: dict) -> bool:
         """The person's own words name this press or choice and its site: what it sends is asked, not dropped."""
-        from mibo.crossing import named
+        from mibo.safety.crossing import named
         said = self.said()
         sites = pressed.get("sites") or {pressed.get("site")}
         return named(pressed.get("button") or pressed.get("field") or "", said) and any(
@@ -436,7 +436,7 @@ class Holding:
         answer = kept if kept is not None else {"yes": True} if decision == "go" else None
         if answer is None and decision == "ask" and passed:
             # The full set: the reviewer did not pass it, and nothing of theirs is in it: not sent, and nobody asked
-            # (cardwait.py). What the model's own press or choice sends is that act: it did not happen, and the
+            # (safety/cardwait.py). What the model's own press or choice sends is that act: it did not happen, and the
             # person is told (web/older.py).
             cancelled = await guards.older("web").cancelled(self, card, params, carried, top, what)
             if cancelled is not None:

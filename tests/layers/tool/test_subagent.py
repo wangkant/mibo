@@ -13,7 +13,8 @@ import pytest
 from harness.model import call, say, text
 from harness.page import measured
 
-from mibo import context, subagent
+from mibo import subagent
+from mibo.model import context
 from mibo.shell import files as file_tools
 from mibo.shell.grants import Grants
 

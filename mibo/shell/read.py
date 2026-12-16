@@ -24,7 +24,7 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from mibo.crossing import downloaded
+from mibo.safety.crossing import downloaded
 from mibo.shell import run as running
 from mibo.shell.acts import ASK_KINDS, COMMAND_MAX, NEVER_KINDS, UNREAD_RUNS, Act, Reading, download_run, never
 from mibo.shell.code import scripts
@@ -447,7 +447,7 @@ def judge(reading: Reading, grants: Grants) -> Verdict:
             else:
                 refused.append(held)
         asks += _system_places(act, places)
-        # A folder the person's rule never allows (rules.py), after the protected places and before any question.
+        # A folder the person's rule never allows (safety/rules.py), after the protected places and before any question.
         for path in [p for p in [*act.paths, act.dest] if p]:
             denied = grants.denied(norm(path))
             if denied:

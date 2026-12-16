@@ -28,7 +28,7 @@ No list of words reads what a control does, in any display language, as a
 page's press is read since its vocabularies went (web/gate.py). What a press
 really does and what it costs the person is the reviewer's reading, in
 automatic review, of its name, its window's title and, for a dialog, the
-dialog's words (review.py `does`, `costly`; Claude Code's auto mode leaves
+dialog's words (safety/review.py `does`, `costly`; Claude Code's auto mode leaves
 the same to its classifier): a press it reads as paying, deleting for good or
 throwing away unsaved work, changing an account or a setting, granting access
 or binding the person becomes that cost's card (`read_onto`), asked every
@@ -44,7 +44,7 @@ from __future__ import annotations
 import os
 import re
 
-from mibo.cardwait import UNREAD, reviewed_risk
+from mibo.safety.cardwait import UNREAD, reviewed_risk
 from mibo.web.opoutside import costly_read
 
 KINDS = ("send", "delete", "recycle", "file", "open", "order", "account", "grant", "bind", "setting", "print",

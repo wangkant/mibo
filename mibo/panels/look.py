@@ -11,7 +11,7 @@ from pathlib import Path
 
 from fastapi import Request
 
-from mibo import setup_wizard as sw
+from mibo.config import setup_wizard as sw
 from mibo.panels import vrm
 from mibo.panels.modelbar import probe_error
 from mibo.store import settingsfile

@@ -1,10 +1,10 @@
-"""The setup form's refusals name what to fix (setupform.py)."""
+"""The setup form's refusals name what to fix (config/setupform.py)."""
 from __future__ import annotations
 
 from harness.app import TOKEN
 
-from mibo import setup_wizard as sw
 from mibo import welcome
+from mibo.config import setup_wizard as sw
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 

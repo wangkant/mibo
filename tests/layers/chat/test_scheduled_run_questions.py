@@ -1,4 +1,4 @@
-"""A question a step of a scheduled run waits on (cardwait.py, in the full guardrail set) is said in the main chat,
+"""A question a step of a scheduled run waits on (safety/cardwait.py, in the full guardrail set) is said in the main chat,
 where the run works, though no message of the person's is being answered (workspace.question_said): their answer
 there lets the run go on, and one nobody answers is kept as unanswered. A question of any other conversation, with
 no reply under way, joins no chat."""
@@ -9,8 +9,8 @@ import time
 from harness.folders import Profile
 from harness.model import call, reading, say
 
-from mibo import cardwait
-from mibo.acting import Modes
+from mibo.safety import cardwait
+from mibo.safety.acting import Modes
 
 TIDES = {"title": "Tides", "kind": "task", "request": "Read the tide table on my desktop",
          "rule": {"repeat": "daily", "time": "08:00"}}

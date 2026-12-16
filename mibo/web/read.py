@@ -223,7 +223,7 @@ async def judged(seen: dict, ask: Callable[[str, list], Awaitable[str]]) -> str:
 def asker(agent) -> Callable[[str, list], Awaitable[str]]:
     """The page judge's call on the turn's agent: its judging model, one JSON answer, hidden reasoning off, as
     the other short judging calls of a turn ask (inbox.py)."""
-    from mibo.llm import purpose
+    from mibo.model.llm import purpose
     from mibo.web.pagejudge import MAX_TOKENS
 
     async def ask(system: str, messages: list) -> str:

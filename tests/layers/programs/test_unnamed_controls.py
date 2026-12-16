@@ -194,8 +194,8 @@ class View:
 def hand(tmp_path, monkeypatch):
     if sys.platform != "win32":
         pytest.skip("the app operates other programs on Windows only")
-    from mibo import review
     from mibo.desk import hands
+    from mibo.safety import review
     from mibo.system import win32
     monkeypatch.setattr(win32, "title_of", lambda hwnd: "Lumen")
     # A press is the reviewer's (desk/gate.py): a stand-in that passes it; the person would answer no.

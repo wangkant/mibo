@@ -1,4 +1,4 @@
-"""Settings' table of the person's permission rules (rules.py), after Claude Code's /permissions list
+"""Settings' table of the person's permission rules (safety/rules.py), after Claude Code's /permissions list
 (code.claude.com/docs/en/permissions) and Windows' per-agent file access page
 (support.microsoft.com/en-us/windows/ai/ai-features/experimental-agentic-features).
 
@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from fastapi import Request
 
 from mibo.ownpage import own_page
-from mibo.rules import DECISIONS, Rules, fold
+from mibo.safety.rules import DECISIONS, Rules, fold
 from mibo.welcome import error_response
 
 # The longest key the page sends: a path, a site or a word.
@@ -177,14 +177,15 @@ def mount(app, workspace, body) -> None:
     @app.get("/api/guardset")
     async def guardset_view():
         """The guardrail set the person's models give and why (acting.guardrails), for Settings."""
-        from mibo import acting
+        from mibo.safety import acting
         return await asyncio.to_thread(acting.guardrails, workspace)
 
     @app.post("/api/guardset")
     async def guardset_change(request: Request):
         """{"choice": "model" | "full"} -> the view. The full set for every model is taken from this computer; back
         to "by model" lets the character do more, so only the app's own page gives it, as a rule that allows."""
-        from mibo import acting, guards
+        from mibo import guards
+        from mibo.safety import acting
         choice = (await body(request)).get("choice")
         if choice not in guards.CHOICES:
             raise ValueError("generic")

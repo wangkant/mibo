@@ -1,4 +1,4 @@
-"""What acting in the app's browser puts to the person, and when (web/operate.py, panels/browser.py, review.py):
+"""What acting in the app's browser puts to the person, and when (web/operate.py, panels/browser.py, safety/review.py):
 the act is judged, never the page's own traffic; one act is asked about once and its answer kept for the turn; a
 card nobody answered in time leaves the act waiting with the card still answerable, its later answer kept for the
 next turn; a press on the chat laid over the page is no press on the page; and the reviewer's answer is read as a
@@ -19,9 +19,10 @@ from typing import ClassVar
 
 import pytest
 
-from mibo import review
-from mibo.panels.browser import Operating, act_of
+from mibo.panels.browser import Operating
 from mibo.paneop import on_page
+from mibo.safety import review
+from mibo.safety.asked import act_of
 from mibo.web import gate, operate, opheld
 
 PAGE = """<!doctype html><meta charset="utf-8"><title>创作者中心</title>
@@ -309,7 +310,7 @@ def test_a_question_whose_time_runs_out_stays_answerable_and_its_answer_is_kept(
     assert asyncio.run(run.ask(card, 1)) == {"waiting": act_of(card, "zh")}
     assert len(pane.shown) == 1 and pane.told == []
     # The person's next message beside the page answers it (loop.py hands it to the page, which reads it with
-    # answered.py).
+    # safety/answered.py).
     assert run.keep(True)
     assert run.kept == {card["act"]: {"yes": True}} and pane.kept == [True]
     assert not run.keep(True)

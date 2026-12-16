@@ -1,6 +1,6 @@
 """Mibo operating other programs on the computer, for the person, when they ask.
 
-Whether it acts at all is the one acting mode (acting.py). A program is found by
+Whether it acts at all is the one acting mode (safety/acting.py). A program is found by
 the name the person uses for it, the way Start finds one, and opened from Start
 when it is not open (`names`). No program is granted one by one: any program off
 the never list (password managers, system and security settings, installers,

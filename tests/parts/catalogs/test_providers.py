@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from mibo import setup_wizard as sw
+from mibo.config import setup_wizard as sw
 from mibo.store import situation
 from mibo.store.config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL
 

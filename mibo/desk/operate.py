@@ -33,7 +33,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from mibo import guards
-from mibo.cardwait import WAIT_S as CARD_S
+from mibo.safety.cardwait import WAIT_S as CARD_S
 from mibo.text.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source
 
 logger = logging.getLogger("mibo.desk")

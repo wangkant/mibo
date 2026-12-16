@@ -1,12 +1,12 @@
-"""Which field a service's 400 refuses (mibo/endpoints.py adapt_rejected_payload), and how each service is asked to
-skip hidden reasoning (mibo/llm.py thinking_off): a field is dropped or respelled only when the error names the field
+"""Which field a service's 400 refuses (mibo/model/endpoints.py adapt_rejected_payload), and how each service is asked to
+skip hidden reasoning (mibo/model/llm.py thinking_off): a field is dropped or respelled only when the error names the field
 itself, never for its value or a model name that contains it; and the off switch in each service's spelling."""
 from __future__ import annotations
 
 import pytest
 
-from mibo.endpoints import adapt_rejected_payload
-from mibo.llm import thinking_off
+from mibo.model.endpoints import adapt_rejected_payload
+from mibo.model.llm import thinking_off
 
 
 @pytest.mark.parametrize("said, model", [("Model does not exist: Qwen3-235B-Thinking", "Qwen3-235B-Thinking"),

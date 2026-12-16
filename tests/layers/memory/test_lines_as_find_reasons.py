@@ -10,8 +10,8 @@ from pathlib import Path
 
 from mibo import dm, memtool
 from mibo.agent import Agent
+from mibo.config.settings import AgentSettings
 from mibo.loop import ChatLookups
-from mibo.settings import AgentSettings
 
 LINES = ["I finally bought a mechanical keyboard", "my insomnia keeps coming back", "seeing the sleep clinic soon"]
 

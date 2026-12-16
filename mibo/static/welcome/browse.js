@@ -280,7 +280,7 @@
   // The page in the chat's context: a chip in its box, taken out with its cross and put back with the button
   // that stands there then.
   const contextRow = el("div", "browse-context");
-  // How much the character may do in the page by itself (acting.py), beside the chip: read again at each step.
+  // How much the character may do in the page by itself (safety/acting.py), beside the chip: read again at each step.
   const modeSelect = el("select", "pa-select browse-mode");
   for (const value of ["off", "read", "auto"]) modeSelect.append(new Option("", value));
   modeSelect.addEventListener("change", () => post("browser/acting", { area: "browser", mode: modeSelect.value }));

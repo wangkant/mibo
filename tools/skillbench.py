@@ -104,7 +104,7 @@ def prepare(home: Path, places: Path) -> None:
     """The stand-in folders, a photos folder and a docs folder in them, and the home's skills as a run starts."""
     import shutil
 
-    from mibo import setup_wizard
+    from mibo.config import setup_wizard
     ev.make_places(places)
     for n, name in enumerate(("IMG_0001.jpg", "IMG_0002.jpg", "截图.png", "旅行.mp4", "IMG_0001 (1).jpg")):
         ev._put(places / "Pictures" / "photos" / name, b"\xff\xd8\xff" + bytes([n]) * 500, 3 + n)

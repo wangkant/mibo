@@ -2,7 +2,7 @@
 
 No list of words says what a tool does: its name, its description and its arguments are read by the reviewer on
 every call that is not asked outright (mcp_hub._permit), as a page's press is (web/gate.py), and a cost it reads
-(review.py `costly`) is asked every time. Code keeps what a protocol fixes and what guards a secret:
+(safety/review.py `costly`) is asked every time. Code keeps what a protocol fixes and what guards a secret:
 - the server's annotations (MCP `ToolAnnotations`): one marked destructive is a delete and one marked as needing
   the person asks on every call (`hard`, `asks_each_time`); one marked read-only is a read for the person's settings
   (`group_of`) and is reviewed like any other, since the specification says to treat the hints as untrusted; its

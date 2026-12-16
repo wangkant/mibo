@@ -15,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from mibo import consoles, pagefiles, welcome
-from mibo import setup_wizard as sw
+from mibo.config import setup_wizard as sw
 from mibo.home import CHECKOUT
 from mibo.store import settingsfile
 from mibo.text import i18n, langs

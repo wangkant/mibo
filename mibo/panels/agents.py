@@ -2,7 +2,7 @@
 
 `GET /api/agents` lists them with the lengths the form takes. `POST /api/agents` makes one, `POST /api/agents/edit` renames it,
 gives it other instructions or switches it to reading only, and `POST /api/agents/delete` deletes it with its chat:
-each is the person's own act on the app's own page, as an answer to a question is (cardwait.py), so no tool, model or
+each is the person's own act on the app's own page, as an answer to a question is (safety/cardwait.py), so no tool, model or
 other page reaches them and nothing more is asked. `POST /api/agents/chat` opens an agent's chat, made the first time.
 """
 from __future__ import annotations

@@ -8,9 +8,9 @@ import time
 from datetime import datetime, tzinfo
 from pathlib import Path
 
-from mibo import context, dialects
-from mibo.answer import answer_text
-from mibo.llm import ModelClient, ProviderError, purpose
+from mibo.model import context, dialects
+from mibo.model.answer import answer_text
+from mibo.model.llm import ModelClient, ProviderError, purpose
 from mibo.pastchats import NAME as PAST_CHATS
 from mibo.prompt import history_messages
 from mibo.store import db

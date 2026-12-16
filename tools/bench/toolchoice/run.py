@@ -119,8 +119,8 @@ def start(url: str, key: str, model: str, thinking: str = ""):
     os.environ["AGENT_HOME"] = str(home)
     os.environ.update(scratchhome.make(home, key=key, LLM_BASE_URL=url, LLM_MODEL=model, AGENT_LANG="zh",
                                        PERSONA_TZ_OFFSET_HOURS="-8"))
-    from mibo import abilities
     from mibo.agent import Agent
+    from mibo.model import abilities
     from mibo.store import paths
     if home.resolve() != paths.ROOT:
         # mibo was imported before this call: its stores would be the checkout's own, not the throwaway home's.
@@ -158,7 +158,8 @@ async def turn(agent, case: dict, window: int) -> tuple[str, list, list]:
     """The system prompt and the messages of the case's turn as the app builds them (dm._chat_dm), and the calls the
     app makes itself before the first round, each (id, name, arguments, result). The home's stores hold this case's
     context alone while the turn is built."""
-    from mibo import dm, life, loop, places, today, turns
+    from mibo import dm, life, loop, places, today
+    from mibo.model import turns
     from mibo.pagechat import PageChat
     from mibo.panels import feed
     from mibo.store import db
@@ -268,8 +269,9 @@ def record(case: dict, model: str, window: int, sent: str, before: list, played:
 
 async def play(agent, case: dict, built: tuple, window: int, rounds: int) -> dict:
     """The case's turn played for at most `rounds` rounds of calls: the case's record."""
-    from mibo import catalog, context, loop
-    from mibo.llm import purpose
+    from mibo import catalog, loop
+    from mibo.model import context
+    from mibo.model.llm import purpose
     system, messages, before = built
     offer = catalog.offered(context.budget(window))
     tools = held(offer, window)
@@ -395,7 +397,8 @@ async def write_packets(agent, cases: list[dict], folder: Path, window: int, rou
     """The shared file, the first round's packet of each batch, and the key kept apart from them (private/key.json:
     which case each conversation is, and its turn as built now). A packet names no case, group or expectation, and
     the cases are dealt into batches in a fixed shuffled order."""
-    from mibo import catalog, context, loop
+    from mibo import catalog, loop
+    from mibo.model import context
     cases = list(cases)
     random.Random(7).shuffle(cases)
     system, offer = agent._dm_system(), catalog.offered(context.budget(window))
@@ -436,7 +439,8 @@ async def replayed(agent, folder: Path) -> tuple[dict, dict]:
     """The key, and every conversation played as far as the saved answers go (batch-NN.round-K.answers.json):
     {conversation: (turn so far, rounds of calls, how it ended, reply)}, the ending "" while an answer is awaited.
     A call's result enters a turn only here, after the answer that made the call."""
-    from mibo import catalog, context, loop
+    from mibo import catalog, loop
+    from mibo.model import context
     key = json.loads((folder / KEY).read_text(encoding="utf-8"))
     offer = catalog.offered(context.budget(key["window"]))
     cases = {case["id"]: case for case in load(CASES)}
@@ -734,7 +738,8 @@ async def check() -> int:
     stub = Stub()
     agent, folder = start(stub.url, "stub", "stub")
     # Only now: mibo binds its home at import, and `start` names the throwaway one.
-    from mibo import catalog, context
+    from mibo import catalog
+    from mibo.model import context
     cases = {case["id"]: case for case in load(CASES)}
     failed = []
 
@@ -890,7 +895,8 @@ async def offline(args) -> int:
     agent, folder = start("http://127.0.0.1:9/v1", "none", getattr(args, "model", "model"))
     try:
         if args.what == "request":
-            from mibo import catalog, context
+            from mibo import catalog
+            from mibo.model import context
             system, messages, before = await turn(agent, chosen(args.case, "")[0], args.window)
             print(json.dumps({"max_tokens": context.budget(args.window).answer, "tool_choice": "auto",
                               "messages": [{"role": "system", "content": system}, *messages],

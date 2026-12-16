@@ -14,7 +14,7 @@ _ABLE = "tests/floors/able/test_a_folder_they_named.py"
 _HOLDS = "tests/floors/asked/test_the_lean_set_still_asks_on_this_computer.py"
 _DESK = "tests/floors/asked/test_the_lean_set_on_other_programs.py"
 GUARDS: tuple[Guard, ...] = (
-    # Word lists read on a command's text (shell/cmdwords.py): in the lean set what they find is told to the
+    # Word lists read on a command's text (safety/cmdwords.py): in the lean set what they find is told to the
     # reviewer, and what a command really does comes from the parse (read.judge) and the reviewer.
     Guard("local.command_never", lean=FACT, full=REFUSE, fact="command_words", said="blocked",
           floors=(_ASKED + "test_escapes_in_a_command.py", _HOLDS),

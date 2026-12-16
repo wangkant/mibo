@@ -17,8 +17,8 @@ import pytest
 
 from mibo import memtool, person, personview
 from mibo.agent import Agent
+from mibo.config.settings import AgentSettings
 from mibo.loop import ChatLookups
-from mibo.settings import AgentSettings
 
 DAY = 86400.0
 

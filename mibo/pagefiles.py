@@ -9,7 +9,7 @@ import json
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 
-from mibo import setup_wizard as sw
+from mibo.config import setup_wizard as sw
 from mibo.store.appfiles import ASSETS, PET_FIGURES
 from mibo.text import i18n, langs
 from mibo.workspace import Workspace

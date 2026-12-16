@@ -9,7 +9,7 @@ import pytest
 from harness.page import measured
 from harness.skips import WINDOWS_ONLY
 
-from mibo.rules import Rules
+from mibo.safety.rules import Rules
 from mibo.text import i18n
 
 pytestmark = [pytest.mark.browser,

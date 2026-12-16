@@ -1,4 +1,4 @@
-"""A question a step waits on as the measuring scripts find and answer it in the app's page (cardwait.py): the
+"""A question a step waits on as the measuring scripts find and answer it in the app's page (safety/cardwait.py): the
 character's message marked data-ask, answered by words typed in the chat box, or for a very important step by its
 card's buttons. Each is an expression for the page to evaluate."""
 from __future__ import annotations

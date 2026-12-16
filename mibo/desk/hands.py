@@ -20,7 +20,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 from mibo import guards
-from mibo.cardwait import RULE, WAIT_S
 from mibo.cues.layer import Layer
 from mibo.desk import gate, names
 from mibo.desk import grants as g
@@ -28,6 +27,7 @@ from mibo.desk.kind import Kinds
 from mibo.desk.outside import LEAVE_KEYS, Folders, Outward, address_bar, composer, is_folder, thumbnail
 from mibo.desk.strip import Strip
 from mibo.desk.view import View
+from mibo.safety.cardwait import RULE, WAIT_S
 from mibo.system import uia, win32
 from mibo.text import i18n
 from mibo.text.pagewords import clip, quote
@@ -36,7 +36,7 @@ from mibo.text.pagewords import clip, quote
 PRESSES = {"invoke", "click", "press", "toggle", "check", "uncheck", "select", "expand", "collapse"}
 TICKS = {"check": True, "uncheck": False}
 # What a view tier does (Claude's computer use: "See the app in screenshots"; UI Automation reads what is scrolled
-# out of sight), and what read only does besides (acting.py: it looks, reads and scrolls).
+# out of sight), and what read only does besides (safety/acting.py: it looks, reads and scrolls).
 VIEWS = {"look", "wait", "switch"}
 READS = VIEWS | {"scroll", "focus"}
 # What a click tier does not do (Claude's: "Click and scroll, but not type or use keyboard shortcuts"; its click tier
@@ -117,7 +117,7 @@ def find(v, a: dict):
 class Hands:
     def __init__(self, desktop: Path, *, ask: Callable[[dict], dict | None], lang: str, who: str = "Mibo",
                  review: Callable[[dict], object] | None = None, kinds: Kinds | None = None):
-        from mibo.acting import Modes
+        from mibo.safety.acting import Modes
         self.grants = g.Grants(desktop)
         # What kind each program is (kind.py); with no model to read it, only what code knows is operated.
         self.kinds = kinds if kinds is not None else Kinds(desktop)
@@ -793,7 +793,7 @@ class Hands:
     async def _by_sight(self, kind: str, action: dict):
         """The reviewer on an act by picture that acting.decide sends it, off the picture loop's thread; None when
         the kind is the person's (a delete, paying, an account) or nobody reviews."""
-        from mibo import acting
+        from mibo.safety import acting
         review = self.outward.review
         if review is None or acting.decide(self.modes.mode(), kind, "programs") != "review":
             return None

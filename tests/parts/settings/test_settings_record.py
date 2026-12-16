@@ -1,11 +1,11 @@
-"""The one record the app is configured from (mibo/settings.py): what the home's settings set is read, a bad
+"""The one record the app is configured from (mibo/config/settings.py): what the home's settings set is read, a bad
 value falls back to the documented default instead of stopping the start, and the defaults agree everywhere."""
 from __future__ import annotations
 
 import dataclasses
 import re
 
-from mibo.settings import AgentSettings
+from mibo.config.settings import AgentSettings
 from mibo.store.config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL, env_int, vision_endpoint_from_env
 from mibo.store.settingsfile import Settings
 from mibo.text.langs import agent_lang

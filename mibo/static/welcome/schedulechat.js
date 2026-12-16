@@ -3,7 +3,7 @@
 // task's name, and when it came late, when it was due. Under a reply that made or changed tasks: one line each with
 // its rhythm and next time and a button that takes it back, or, for a task kept off as an offer (a change in the chat
 // that made it act or run often, or one an earlier version offered), the card it waits on (POST /api/schedule/offer).
-// A new task that waits for the person is asked in the chat itself (cardwait.py). Under a run's result: what the run
+// A new task that waits for the person is asked in the chat itself (safety/cardwait.py). Under a run's result: what the run
 // did not do because nobody was watching, each with a button that asks for it now in the chat, where the usual
 // questions apply.
 window.paScheduleChat = (() => {

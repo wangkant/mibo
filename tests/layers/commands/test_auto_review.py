@@ -13,7 +13,7 @@ import sys
 import pytest
 from harness.model import call, fail, say, text
 
-from mibo import review
+from mibo.safety import review
 from mibo.shell.grants import LOG_FILE, Grants
 
 pytestmark = [pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's "
@@ -73,7 +73,7 @@ def test_a_listing_through_links_out_of_the_granted_folder_runs_on_the_reviewers
 
 
 def test_a_read_the_reviewer_does_not_pass_is_not_done_and_nothing_is_asked(app, turn, desktop):
-    # A read is not a step asked of the person (cardwait.py): the review's doubt, or its failure, leaves it undone
+    # A read is not a step asked of the person (safety/cardwait.py): the review's doubt, or its failure, leaves it undone
     # and the model is told so, with no question.
     app.model.script(verdict("ask", "需要你确认是否读取桌面外的文件夹。"), purpose="reviewer")
     done = turn(ASKED, listing(desktop), say("没有找。"))

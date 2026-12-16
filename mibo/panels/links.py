@@ -17,7 +17,7 @@ from urllib.parse import urljoin, urlsplit
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
 
-from mibo import given
+from mibo.safety import given
 from mibo.store.storage import atomic_write_text
 
 ERRORS: frozenset[str] = frozenset()

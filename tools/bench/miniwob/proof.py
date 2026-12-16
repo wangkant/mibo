@@ -185,8 +185,9 @@ def app_runs(out: Path, data: Path, ports: int) -> list[dict]:
     """Part 3: run.episode on the app with the stand-in model, behind the same Meter as a real run."""
     from everyday import Meter
 
-    from mibo import abilities, installed_browser
-    from mibo.endpoints import chat_completions_url
+    from mibo import installed_browser
+    from mibo.model import abilities
+    from mibo.model.endpoints import chat_completions_url
     from mibo.store.storage import atomic_write_text
     home = out / "home"
     home.mkdir(parents=True, exist_ok=True)

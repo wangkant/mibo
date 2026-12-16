@@ -1,5 +1,5 @@
 """The runtime database (runtime/mibo.db): one SQLite file, through Python's own sqlite3, for each chat's record
-(chatlog.py), the page's copy of each chat (pagechat.PageChat), the embedding cache (embeddings.py), the finds
+(chatlog.py), the page's copy of each chat (pagechat.PageChat), the embedding cache (model/embeddings.py), the finds
 (store/library.py), the feed's events, topics and showings (panels/feed.py, taste.py), the pages read in the app's browser
 (browsed.py), the sources' state (sources/weights.py, sources/catalog.py) and the situation (situation.py).
 
@@ -234,7 +234,7 @@ def _read_old(runtime: Path, moving: dict[Path, Path]) -> tuple[tuple[dict, list
     that could not be placed (a chat file that does not parse, a record of no known chat): those are kept."""
     import hashlib
 
-    from mibo.embeddings import blob_of  # noqa: PLC0415 up
+    from mibo.model.embeddings import blob_of  # noqa: PLC0415 up
 
     records, chats, stored, unplaced = {}, [], {}, set()
     for path, now in moving.items():

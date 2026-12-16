@@ -16,7 +16,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).res
 
 import scratchhome  # noqa: E402
 
-from mibo import setup_wizard  # noqa: E402
+from mibo.config import setup_wizard  # noqa: E402
 from mibo.connectors import mcp_tools  # noqa: E402
 
 home, name, python, bridge, model_url, model, port = Path(sys.argv[1]), *sys.argv[2:8]

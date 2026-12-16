@@ -14,9 +14,10 @@ from harness.app import App, quiet_start
 from harness.model import call, fail, say, think
 from harness.turn import run_turn
 
-from mibo import abilities, decision, dm, lookups, pastchats, prompt, schedule_tool, toolcounts, turnctx, turns
-from mibo.endpoints import chat_completions_url
-from mibo.prompts import PersonaStyle, dm_style_guide
+from mibo import decision, dm, lookups, pastchats, prompt, schedule_tool, toolcounts
+from mibo.config.prompts import PersonaStyle, dm_style_guide
+from mibo.model import abilities, turnctx, turns
+from mibo.model.endpoints import chat_completions_url
 from mibo.text.textproc import USER_DATA_CLOSE, USER_DATA_OPEN, ReplyStyle
 
 DAY = 86400.0

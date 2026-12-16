@@ -11,7 +11,7 @@ person's behind and reads nothing of the computer it happens on:
   (USERPROFILE, APPDATA, LOCALAPPDATA), so a command's $env:USERPROFILE is the stand-in and the real
   profile is a folder elsewhere on the system drive, asked for before anything reads it. The stand-in's drive is
   the app's system drive (SystemDrive), open only in the stand-in profile, and every other drive is set to Ask every
-  time in the rule table (mibo/rules.py), so nothing outside the stand-in's folders is open to the app's tools: a
+  time in the rule table (mibo/safety/rules.py), so nothing outside the stand-in's folders is open to the app's tools: a
   place elsewhere is asked for, and the script answers.
 
     env = {**os.environ, **scratchhome.make(home, key="stub", LLM_BASE_URL=url, LLM_MODEL="stub")}
@@ -75,7 +75,7 @@ def make(home, *, key: str = "", pc=None, **settings) -> dict:
     file, so a value the caller's shell holds does not override them). This process's store is `Keys` from here on."""
     import keyring
 
-    from mibo import rules
+    from mibo.safety import rules
     from mibo.shell import grants
     from mibo.store import settingsfile
     home = Path(home).resolve()

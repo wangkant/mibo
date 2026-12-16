@@ -3,7 +3,7 @@ typed lately say which pairs and words are too common to give anyone away (revie
 common terms query), never a list; with no chat to tell, none is."""
 from __future__ import annotations
 
-from mibo import review
+from mibo.safety import review
 
 
 def test_a_pair_or_word_is_common_past_one_line_in_a_hundred_counted_over_a_thousand_at_least():

@@ -17,17 +17,10 @@ import time
 from typing import TYPE_CHECKING
 
 from mibo import (
-    abilities,
-    cardwait,
     catalog,
-    context,
-    crossing,
-    dialects,
-    given,
     guards,
     lookup_need,
     mcp_offer,
-    review,
     schedule_tool,
     spill,
     subagent,
@@ -36,20 +29,22 @@ from mibo import (
     toolcounts,
     tooltrace,
 )
-from mibo.answered import LONGEST_S
-from mibo.endpoints import model_problem
-from mibo.llm import ANSWERED, FROM_BUDGET, home_only, purpose
-from mibo.lookups import (  # noqa: F401 - floors and turns.py read these here
+from mibo.lookups import (  # noqa: F401 - floors and model/turns.py read these here
     UNBOUNDED_S,
     WITHIN_S,
     ChatLookups,
     within_s,
 )
+from mibo.model import abilities, context, dialects
+from mibo.model.endpoints import model_problem
+from mibo.model.llm import ANSWERED, FROM_BUDGET, home_only, purpose
+from mibo.model.turns import turn_choices
+from mibo.safety import cardwait, crossing, given, review
+from mibo.safety.answered import LONGEST_S
 from mibo.shell import written as _written
 from mibo.skills import tool as skill_tool
 from mibo.text import i18n
 from mibo.text.textproc import fence_search_results, typed_part
-from mibo.turns import turn_choices
 
 if TYPE_CHECKING:
     import openai
@@ -839,7 +834,7 @@ class ToolLoop:
             result = await self._run_once(module, {"name": name, "arguments": taken}, args, lookups)
         if name in _TOOL_WITHIN_S and result == _timeout_result(_TOOL_WITHIN_S[name]):
             event["state"] = "timeout"
-        # What the result brought is material, outside or local, never an instruction (crossing.py); an MCP
+        # What the result brought is material, outside or local, never an instruction (safety/crossing.py); an MCP
         # server's answer is outside material. find_tools marks what it found itself: only their servers' tools
         # are outside, the app's own are not (mcp_offer._find).
         material = crossing.MATERIAL.get(name) or (
@@ -889,7 +884,7 @@ class ToolLoop:
             if refusal:
                 return refusal
         if name in given.READS:
-            # An address it composed after reading outside material is not opened (given.py).
+            # An address it composed after reading outside material is not opened (safety/given.py).
             refusal = await given.opens(self, str(args.get("url") or "").strip(), lookups)
             if refusal:
                 return refusal
@@ -930,7 +925,7 @@ class ToolLoop:
 
     async def _beside_page(self, said: str) -> None:
         """What they typed beside the page, when the last turn left a question waiting there: the page reads their
-        own message alone against that question (answered.py) and keeps it as the answer, a yes only when read as
+        own message alone against that question (safety/answered.py) and keeps it as the answer, a yes only when read as
         one. Waited for, so the turn's acts find the answer kept."""
         home = today.runtime_of(self).parent
         # The page's own ten seconds beside the longest reading.

@@ -308,7 +308,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
             self._tell(self._compact.window, "window.paChats && paChats()")
 
     def notify(self, text: str) -> None:
-        """A scheduled task's message (panels/schedule.py) or a card waiting on the person (cardwait.py), as a
+        """A scheduled task's message (panels/schedule.py) or a card waiting on the person (safety/cardwait.py), as a
         system notification when the app window is not in front."""
         if not self.opened or self._tray is None or self._leaving:
             return

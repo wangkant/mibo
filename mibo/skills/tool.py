@@ -20,7 +20,7 @@ import os
 import re
 from pathlib import Path
 
-from mibo import turnctx
+from mibo.model import turnctx
 from mibo.skills import store
 from mibo.store.paths import runtime_of
 from mibo.text.textproc import clean_prompt_source
@@ -133,10 +133,10 @@ def gestured(said: str, home: Path):
 def turn_lines(said: str, chat: str, window: int) -> list[str]:
     """The turn's skills: the list, and a skill the person started with /name. None in a scheduled run, which is
     not offered use_skill."""
-    from mibo import schedule_tool
-    from mibo.dm import chat_lookups
+    from mibo.model import turns
+    from mibo.model.turns import chat_lookups
     from mibo.store.paths import ROOT
-    if schedule_tool.run_of() is not None:
+    if turns.run_of() is not None:
         return []
     shown = offered_to_model(ROOT)
     lines = [listing(shown, window, "lines" in turnctx.cuts.get())] if shown else []

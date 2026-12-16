@@ -7,10 +7,10 @@ import asyncio
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
-from mibo.cardwait import Card, asking
 from mibo.chatmedia import ATTACH_ROOM
 from mibo.memstore import MemoryFileDamaged
 from mibo.pagechat import MAIN_CHAT
+from mibo.safety.cardwait import Card, asking
 from mibo.store.media import PICTURE_TYPES
 from mibo.welcome import MAX_BODY
 from mibo.workspace import Workspace, chat_failure
@@ -140,7 +140,7 @@ def _mount_chats(app: FastAPI, workspace: Workspace, body) -> None:
 
 
 def _mount_person(app: FastAPI, workspace: Workspace, body) -> None:
-    # A forget typed in the chat is asked here first (memory.py), as every step that deletes is (cardwait.py).
+    # A forget typed in the chat is asked here first (memory.py), as every step that deletes is (safety/cardwait.py).
     cards = workspace.character.cards = Card(workspace, lambda: getattr(app.state, "window", None))
 
     @app.get("/api/person/card")

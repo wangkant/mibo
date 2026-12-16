@@ -3,7 +3,7 @@
 // ends (petActivity); meanwhile the main chat's step is asked for (GET /api/chat/doing) and, when it is a
 // search, a read, the browser, a program or a command, shown in the chat's own words (activity.js) with
 // its icon. A press on the line opens the compact chat, at its end where the reply is; its Stop ends the
-// turn as the chat's does. A question in the chat waiting on the person's answer (`asked`, cardwait.py) says
+// turn as the chat's does. A question in the chat waiting on the person's answer (`asked`, safety/cardwait.py) says
 // "Needs you" (petline.asked) and opens the chat too. Thinking alone shows nothing. The line gives way to anything beside the pet
 // (the compact chat, a card, the frame, the dial) and to a tucked pet.
 (() => {

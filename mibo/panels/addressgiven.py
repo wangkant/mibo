@@ -1,10 +1,10 @@
-"""Whether an address the character wrote is given (given.py), asked from its turn through the page's process."""
+"""Whether an address the character wrote is given (safety/given.py), asked from its turn through the page's process."""
 from __future__ import annotations
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from mibo.given import chat_record, composed, form, given, kept, typed
+from mibo.safety.given import chat_record, composed, form, given, kept, typed
 
 
 def mount(app, workspace, body) -> None:

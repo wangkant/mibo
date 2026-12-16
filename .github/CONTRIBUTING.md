@@ -64,23 +64,26 @@ Paths are under `mibo/` unless noted.
 | Area | Where |
 |---|---|
 | App, window and Settings | `cli.py`, `welcome.py` (local page, token, API), `window/`, `static/welcome/`, `panels/` (one module per Settings section) |
-| Character and chat | `agent.py`, `character.py`, `dm.py`, `turns.py`, `prompt.py`, `prompts.py`, `loop.py` (one turn of tool calls), `catalog.py` (the tools offered), `context.py` (the context budget and compaction), `llm.py`, `transport.py` (every model call, on the OpenAI SDK), `endpoints.py`, `abilities.py` (model capabilities, measured by probes), `modelcatalog.py` (what the bundled models.dev snapshot lists for it) |
-| Memory | `person.py`, `consolidate.py`, `memory.py`, `memstore.py`, `chatlog.py`, `pastchats.py`, `retrieval.py`, `text/ranking.py`, `embeddings.py` |
+| Character and chat | `agent.py`, `character.py`, `dm.py`, `model/turns.py`, `prompt.py`, `config/prompts.py`, `loop.py` (one turn of tool calls), `catalog.py` (the tools offered), `model/context.py` (the context budget and compaction), `model/llm.py`, `model/transport.py` (every model call, on the OpenAI SDK), `model/endpoints.py`, `model/abilities.py` (model capabilities, measured by probes), `model/modelcatalog.py` (what the bundled models.dev snapshot lists for it) |
+| Memory | `person.py`, `consolidate.py`, `memory.py`, `memstore.py`, `chatlog.py`, `pastchats.py`, `retrieval.py`, `text/ranking.py`, `model/embeddings.py` |
 | Recommendations and background browsing | `recommend.py`, `taste.py`, `pacing.py`, `roam.py`, `store/library.py`, `today.py`, `sources/` |
 | Web and built-in browser | `web/`, `browser.py`, `browsed.py`, `signwatch.py`, `installed_browser.py`, `search.py`, `ingestion.py`; `surface.py`, `places.py` and `resolve.py` (open, look and act on pages, windows and files) |
 | Other programs (Windows) | `desk/` (UI Automation), `see/` (by screenshot, where no structure can be read), `cues/` (the pointer, outline and band shown over a page or a program while Mibo works in it) |
 | Commands and files | `shell/` |
-| Approval | `acting.py` (the acting mode and what always asks), `review.py`, `cardwait.py`, `turnon.py`, `web/gate.py`, `desk/gate.py` and `desk/grants.py`, `shell/read.py` with `shell/acts.py`, `shell/paths.py` and the `shell/ps*.py` modules, `shell/bashread.py` with the `bash*.py` modules, `shell/grants.py`, `connectors/mcp_tools.py` and `connectors/mcp_floor.py` |
+| Models | `model/` (every model call and what the app knows of each model): `model/llm.py`, `model/transport.py`, `model/abilities.py`, `model/modelcatalog.py`, `model/context.py`, `model/spend.py` and `model/usage.py` (what the models cost and the monthly limit) |
+| Setup | `config/`: `config/settings.py` (`AgentSettings`), `config/setup_wizard.py` and `config/setupform.py` (the first-run form and its providers), `config/openrouter_signin.py`, `config/prompts.py` |
+| Safety | `safety/` (what asks, what the reviewer reads, the person's answers and standing rules): `safety/review.py` and `safety/reviewfloor.py`, `safety/crossing.py` (outside material), `safety/given.py` (addresses given), `safety/standing.py`; `guards/` (the guardrail sets) |
+| Approval | `safety/acting.py` (the acting mode and what always asks), `safety/review.py`, `safety/cardwait.py`, `turnon.py`, `web/gate.py`, `desk/gate.py` and `desk/grants.py`, `shell/read.py` with `shell/acts.py`, `shell/paths.py` and the `shell/ps*.py` modules, `shell/bashread.py` with the `bash*.py` modules, `shell/grants.py`, `connectors/mcp_tools.py` and `connectors/mcp_floor.py` |
 | Skills and MCP | `skills/`, `connectors/` (the MCP servers, their tools and the Node.js and uv they run on), `mcp_offer.py` (their tools as the model meets them), `store/secretstore.py` |
 | Scheduled tasks | `schedule.py`, `schedule_tool.py` |
 | Desktop pet | `petchat.py`, `petoff.py`, `petshot.py`, `remarks.py`, `system/activity.py`, `system/quiet.py` |
 | Languages and text | `text/` (languages, locales and pure text helpers): `text/i18n.py`, `text/langs.py`, `text/chatlangs.py`, `text/textproc.py`, `text/fuzzy.py` (how well a said name matches); `locales/` |
 | This computer | `system/`: `system/win32.py` and `system/uia.py` (Windows), `system/activity.py` and `system/quiet.py` (being busy, games in front) |
-| Home, settings and storage | `home.py`, `store/paths.py` and the rest of `store/` (the home on disk): `store/config_env.py`, `store/settingsfile.py` (`settings.json`), `store/secretstore.py` (the credential store), `store/db.py` (`runtime/mibo.db`), `store/storage.py`, `store/appfiles.py` (the app's own files), `store/media.py`, `store/homeperms.py` (who may open the home); `settings.py`, `setup_wizard.py` |
+| Home, settings and storage | `home.py`, `store/paths.py` and the rest of `store/` (the home on disk): `store/config_env.py`, `store/settingsfile.py` (`settings.json`), `store/secretstore.py` (the credential store), `store/db.py` (`runtime/mibo.db`), `store/storage.py`, `store/appfiles.py` (the app's own files), `store/media.py`, `store/homeperms.py` (who may open the home); `config/settings.py`, `config/setup_wizard.py` |
 | Packaging | `packaging/windows/` (repository root) |
 | Scripts | `tools/` (repository root): measurements and checks, not shipped |
 
-To add a setting, add it to `AgentSettings` in `settings.py`, read it with the `config_env` helpers and declare and describe it on `Settings` in `store/settingsfile.py`. `tests/parts/settings/test_settings_model.py` fails when a setting the code reads is missing there.
+To add a setting, add it to `AgentSettings` in `config/settings.py`, read it with the `config_env` helpers and declare and describe it on `Settings` in `store/settingsfile.py`. `tests/parts/settings/test_settings_model.py` fails when a setting the code reads is missing there.
 
 ## Languages
 
@@ -104,7 +107,7 @@ The interface ships in ten languages: English, Simplified Chinese, Traditional C
 A release is a tag on `main`, built once into the sdist and wheel, the Windows installer and the macOS disk image. The sdist and wheel go to PyPI; the GitHub Release carries the two installers, `SHA256SUMS.txt` and its signature `SHA256SUMS.txt.sig`, which the in-app updater checks before it installs. Only the maintainer cuts a release.
 
 1. Set the version in `pyproject.toml` and `mibo/__init__.py`; a test fails if they differ.
-2. Refresh the model catalog with `python tools/modelcatalog.py`: it downloads models.dev's `api.json`, keeps the providers the list in Settings offers, and writes `mibo/modelcatalog.json` with the day and sha256. Commit it if it changed; the line it prints names the Settings providers the catalog does not hold. Its second line names the models released in the last 60 days that no row of `mibo/data/guardsets.json` places: look each up on the leaderboard that file cites and add a row for each it lists at the file's threshold, with the day checked. A model whose provider documents a need in the request (thinking that cannot be turned off, its own effort words, reasoning passed back) gets a row in `mibo/data/modelprofiles.json` with the page it comes from.
+2. Refresh the model catalog with `python tools/modelcatalog.py`: it downloads models.dev's `api.json`, keeps the providers the list in Settings offers, and writes `mibo/model/modelcatalog.json` with the day and sha256. Commit it if it changed; the line it prints names the Settings providers the catalog does not hold. Its second line names the models released in the last 60 days that no row of `mibo/data/guardsets.json` places: look each up on the leaderboard that file cites and add a row for each it lists at the file's threshold, with the day checked. A model whose provider documents a need in the request (thinking that cannot be turned off, its own effort words, reasoning passed back) gets a row in `mibo/data/modelprofiles.json` with the page it comes from.
 3. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and add an empty `## [Unreleased]` above it. That section becomes the release notes.
 4. Merge to `main`, wait for CI, then tag:
 

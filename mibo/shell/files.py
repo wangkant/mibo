@@ -29,7 +29,8 @@ import zipfile
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
-from mibo import context, guards
+from mibo import guards
+from mibo.model import context
 from mibo.shell import office
 from mibo.shell.acts import Act
 from mibo.shell.grants import key_name, norm

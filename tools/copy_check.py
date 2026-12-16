@@ -24,8 +24,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "mibo"
 # Where interface text lives; prompts and persona files are the character's voice.
-PLACES = ("static/welcome", "panels", "web", "desk", "shell", "see", "skills", "review.py", "browsed.py", "browser.py",
-          "window", "endpoints.py", "abilities.py", "spend.py", "snip.py")
+PLACES = ("static/welcome", "panels", "web", "desk", "shell", "see", "skills", "safety/review.py", "browsed.py", "browser.py",
+          "window", "model/endpoints.py", "model/abilities.py", "model/spend.py", "snip.py",
+          "safety/cmdwords.py", "safety/opcarry.py")
 # Not interface text: marks, and the modules whose Chinese is words for the model or patterns that match what a
 # person types. The built-in skills' titles are in the catalog.
 SKIP = ("providermarks.js", "desk/tool.py", "shell/tool.py", "skills/tool.py")

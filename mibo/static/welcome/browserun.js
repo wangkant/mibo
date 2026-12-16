@@ -2,7 +2,7 @@
 // The run while the character operates the page for the person (web/operate.py), as browser.py last told it
 // ({task, held, end, why, note, steps, card}): in the chat's box while it is under way or waits on the person (its
 // state, a sign-in it waits on, the steps, how it ended and what they may press), and in the bar while the chat is
-// out of sight. A step that waits on the person's yes is asked in the chat itself (cardwait.py, chatthread.js);
+// out of sight. A step that waits on the person's yes is asked in the chat itself (safety/cardwait.py, chatthread.js);
 // here the run only says it waits. browse.js mounts it, sets `op` as it is told and draws it with the rest of the
 // pane.
 window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {

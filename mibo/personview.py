@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable, Iterable
 from datetime import date, datetime
 
-from mibo import context
+from mibo.model import context
 from mibo.person import (
     ALWAYS_KINDS,
     BACKGROUND,

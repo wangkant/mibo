@@ -26,6 +26,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from mibo.model.modelcatalog import fits
+from mibo.model.modelcatalog import listed_name as bare
 from mibo.store.storage import file_stamp
 
 LEAN, FULL = "lean", "full"
@@ -44,7 +46,7 @@ DID = ("asked", "refused", "capped", "noted")
 # Parts of an id that name a smaller variant: a pattern reaches one only by spelling it.
 SMALL = frozenset({"mini", "nano", "lite", "flash", "haiku", "air"})
 # Each area's full-set-only behaviours, one class `Older` a module.
-OLDER = {"web": "mibo.web.older", "shell": "mibo.shell.older", "desk": "mibo.desk.older", "mind": "mibo.older"}
+OLDER = {"web": "mibo.web.older", "shell": "mibo.shell.older", "desk": "mibo.desk.older", "mind": "mibo.safety.older"}
 # The header a page request's marks go back in to the agent (browsed._ask), as its other results do.
 HEADER = "X-Mibo-Guards"
 
@@ -111,21 +113,8 @@ class Finding:
 
 # ---------------------------------------------------------------- the list and the set
 
-def bare(model: str) -> str:
-    """A model id as the list matches it: lower case, no vendor/ prefix, no :suffix, no trailing date
-    (modelcatalog's own reduction)."""
-    from mibo import modelcatalog
-    return modelcatalog.undated(modelcatalog.bare(model).split(":")[0])
-
-
 def _parts(name: str) -> set[str]:
     return set(re.split(r"[^a-z0-9]+", name))
-
-
-def fits(pattern: str, model: str) -> bool:
-    """`model` is `pattern`, or starts with it before its one trailing "*" (modelprofile.py matches by this too)."""
-    name, pattern = bare(model), pattern.lower()
-    return name.startswith(pattern[:-1]) if pattern.endswith("*") else name == pattern
 
 
 def matches(pattern: str, model: str) -> bool:
@@ -184,10 +173,17 @@ def turn() -> dict:
     return {} if place is None else _record(place)
 
 
+def doing(workspace) -> dict:
+    """The app's record of the chat turn under way (lookups.ChatLookups): {"conversation", "turn", ...}, or {}."""
+    try:
+        return json.loads((Path(workspace.home) / "runtime" / "desktop" / "chat-doing.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def _record(workspace) -> dict:
     """cardwait.doing, read again only when the file's stamp moved or was too fresh to trust; the stamp is taken
     before the read, so what is kept is never older than the stamp it is kept under."""
-    from mibo.cardwait import doing
     path = Path(workspace.home) / "runtime" / "desktop" / "chat-doing.json"
     stamp = file_stamp(path)
     kept = _RECORDS.get(path)
@@ -247,7 +243,7 @@ def settle(finding: Finding, action: dict):
     guard = declared()[finding.id]
     cell = guard.cell(now())
     if cell in (ASK, REFUSE):
-        from mibo.review import coded
+        from mibo.safety.review import coded  # noqa: PLC0415 up
         mark(guard.id, "asked" if cell == ASK else "refused")
         return coded(cell, guard.said, guard=guard.id, **finding.fill)
     if cell == FACT:

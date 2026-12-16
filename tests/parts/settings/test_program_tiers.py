@@ -11,8 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
-from mibo import setup_wizard as sw
 from mibo import welcome
+from mibo.config import setup_wizard as sw
 from mibo.shell import guards
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="other programs' windows are worked on Windows only")

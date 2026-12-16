@@ -10,9 +10,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from mibo import acting, crossing, life
+from mibo import life
 from mibo import schedule as sd
 from mibo.panels.schedule import Board
+from mibo.safety import acting, crossing
 
 # Monday 7 December 2026, 10:00 on this computer's clock.
 NOW = datetime(2026, 12, 7, 10, 0).timestamp()

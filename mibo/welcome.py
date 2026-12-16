@@ -33,8 +33,8 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from mibo import __version__, autostart, foryou, guards, life, updates
 from mibo import home as homes
-from mibo import setup_wizard as sw
 from mibo import window as appwindow
+from mibo.config import setup_wizard as sw
 from mibo.panels import desk, look, modelbar, vrm
 from mibo.see import when
 from mibo.store import settingsfile
@@ -209,8 +209,8 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
 
 
 def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -> None:
-    from mibo import chatroutes, mcp_offer, pagefiles, rulespage, standing, turnon  # noqa: PLC0415 cycle
-    from mibo.panels import addressgiven, appsettings, confirm  # noqa: PLC0415 cycle
+    from mibo import chatroutes, mcp_offer, pagefiles, rulespage, turnon  # noqa: PLC0415 cycle
+    from mibo.panels import addressgiven, appsettings, confirm, standing  # noqa: PLC0415 cycle
     from mibo.shell import routes as shell_routes  # noqa: PLC0415 cycle
     from mibo.skills import panel as skills_panel  # noqa: PLC0415 cycle
     pagefiles.mount(app, workspace)
@@ -231,7 +231,7 @@ def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -
     confirm.mount(app, workspace, _body)
     # The app's own settings and abilities, looked up, opened and changed by the character (panels/appsettings.py).
     appsettings.mount(app, workspace, _body, token)
-    # The person's standing rules, read by the reviewer, listed and removed in Settings (standing.py).
+    # The person's standing rules, read by the reviewer, listed and removed in Settings (safety/standing.py).
     standing.mount(app, workspace, _body)
     # The one table of the person's permission rules, listed, changed and deleted in Settings (rulespage.py).
     rulespage.mount(app, workspace, _body)

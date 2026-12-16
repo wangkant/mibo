@@ -7,9 +7,9 @@ import json
 
 from harness.model import say
 
-from mibo import abilities, dialects, drafting
-from mibo.endpoints import adapt_rejected_payload
-from mibo.llm import purpose
+from mibo.model import abilities, dialects, drafting
+from mibo.model.endpoints import adapt_rejected_payload
+from mibo.model.llm import purpose
 
 NAME = "m"
 

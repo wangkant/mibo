@@ -13,7 +13,7 @@ import pytest
 from harness.model import call, say, text
 
 from mibo import browsed, catalog, guards, schedule_tool
-from mibo.turns import current_turn
+from mibo.model.turns import current_turn
 from mibo.web import inbox, signin
 
 

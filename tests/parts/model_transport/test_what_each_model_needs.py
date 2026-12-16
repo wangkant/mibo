@@ -1,5 +1,5 @@
-"""Each model's own needs as data (mibo/data/modelprofiles.json, mibo/modelprofile.py): the default, the longest
-prefix row, the exact row and a host's own rows, in that order, and the transport (mibo/dialects.py) reading them."""
+"""Each model's own needs as data (mibo/data/modelprofiles.json, mibo/model/modelprofile.py): the default, the longest
+prefix row, the exact row and a host's own rows, in that order, and the transport (mibo/model/dialects.py) reading them."""
 from __future__ import annotations
 
 import json
@@ -8,7 +8,8 @@ import re
 
 import pytest
 
-from mibo import dialects, guards, modelprofile
+from mibo import guards
+from mibo.model import dialects, modelcatalog, modelprofile
 
 GOOGLE = "https://generativelanguage.googleapis.com/v1beta/openai"
 ALIBABA = "https://dashscope.aliyuncs.com/compatible-mode/v1"
@@ -124,6 +125,6 @@ def test_only_a_model_whose_profile_signs_its_calls_gets_googles_stand_in_signat
 
 def test_the_profile_and_the_guardrail_list_share_one_reduction_of_an_id():
     # The guardrail list alone keeps smaller variants to rows that spell them.
-    assert guards.fits("deepseek-*", "deepseek-ai/DeepSeek-V4-Flash:free")
+    assert modelcatalog.fits("deepseek-*", "deepseek-ai/DeepSeek-V4-Flash:free")
     assert not guards.matches("deepseek-*", "deepseek-ai/DeepSeek-V4-Flash")
     assert guards.matches("deepseek-v4-flash", "deepseek-ai/DeepSeek-V4-Flash-20261201")

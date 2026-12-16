@@ -15,20 +15,9 @@ import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from mibo import (
-    appmap,
-    context,
-    findtool,
-    kepthelpers,
-    mcp_offer,
-    memtool,
-    pastchats,
-    schedule_tool,
-    search,
-    subagent,
-    surface,
-)
+from mibo import appmap, findtool, kepthelpers, mcp_offer, memtool, pastchats, schedule_tool, search, subagent, surface
 from mibo.desk import tool as desk_tool
+from mibo.model import context, turns
 from mibo.shell import tool as shell_tool
 from mibo.skills import tool as skill_tool
 from mibo.web import connect, inbox
@@ -220,8 +209,8 @@ def _size(tools: list) -> float:
 def _read_up_front(servers: set, tools: list) -> None:
     """Servers' tools up front are their makers' words the model reads (crossing.OUTSIDE), as find_tools records
     those it loads: the turn under way reads them, once however often its offer is sized."""
-    from mibo import crossing
-    from mibo.dm import chat_lookups
+    from mibo.model.turns import chat_lookups
+    from mibo.safety import crossing
     lookups = chat_lookups.get()
     where = "up-front tools of " + ", ".join(sorted(servers))
     if lookups is None or where in lookups.crossing.outside:
@@ -255,7 +244,7 @@ def offered(budget: context.Budget, without: frozenset = frozenset(), lean: bool
     (dm._setup): every tool behind find_tools, which names them without their descriptions, and nothing else up
     front; each is still called by its own name and found as at any window."""
     tools = definitions(without)
-    run = schedule_tool.run_of() is not None
+    run = turns.run_of() is not None
     room, up, deferred = (0.0 if lean else SHARE * budget.window), [], []
     kept = [] if lean else [module for module in MODULES[:-1] if module.kept is not None and module.kept()]
     used = sum(_size([t for t in tools if module.owns(t["function"]["name"])]) for module in kept)

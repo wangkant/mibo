@@ -11,7 +11,8 @@ import time
 from pathlib import Path
 from urllib.parse import unquote
 
-from mibo import crossing, findtool, given, guards, subagent
+from mibo import findtool, guards, subagent
+from mibo.safety import crossing, given
 from mibo.store.storage import atomic_write_text
 
 logger = logging.getLogger("agent")
@@ -38,7 +39,7 @@ class ChatLookups:
 
     def __init__(self, path: Path | None = None, conversation: str = "") -> None:
         self.path, self.conversation = path, conversation
-        # The turn's own token, with which a yes typed in the chat reaches the rest of this turn only (cardwait.py).
+        # The turn's own token, with which a yes typed in the chat reaches the rest of this turn only (safety/cardwait.py).
         self.turn = secrets.token_hex(8)
         self.trace: list[dict] = []
         # One entry a call: {"place", "mark", "line", "status": ok | error | stopped, "thumb"}.
@@ -95,14 +96,14 @@ class ChatLookups:
         self.lean = False
         # The tools their choices under "+" turned off for this message (catalog.off): never run, nor found.
         self.off: frozenset = frozenset()
-        # The material this turn read, outside and local (crossing.py); its summary goes with the turn's record to the
+        # The material this turn read, outside and local (safety/crossing.py); its summary goes with the turn's record to the
         # gates in the app's page.
         self.crossing = crossing.Read()
         # The guardrail set of the round under way (guards.resolve), said in the turn record for the gates in the app's
         # page, and every set the turn's rounds were under, for the tool record.
         self.guard_set = guards.FULL
         self.sets: set[str] = set()
-        # The addresses given in this conversation (given.py), and the arguments of the model's calls this turn, whose
+        # The addresses given in this conversation (safety/given.py), and the arguments of the model's calls this turn, whose
         # addresses a result that repeats them does not give.
         self.given = given.kept(path.parent) if path is not None else None
         self.wrote: list[str] = []
@@ -203,7 +204,7 @@ class ChatLookups:
         self._write(self._step)
 
     def _write(self, step: dict) -> None:
-        from mibo.schedule_tool import run_of
+        from mibo.model.turns import run_of
         self._step = step
         if self.path is None:
             return
@@ -235,7 +236,7 @@ class ChatLookups:
                 {"title": title[:200], "url": url, "site": site_name(url)})
 
     def took(self, text: str) -> None:
-        """The addresses `text`, material the app handed the model, gives in this conversation (given.py); never one
+        """The addresses `text`, material the app handed the model, gives in this conversation (safety/given.py); never one
         that stands in a call the model made this turn, which a page or a server only repeated."""
         if self.given is None:
             return

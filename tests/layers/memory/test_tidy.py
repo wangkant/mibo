@@ -13,7 +13,7 @@ from pathlib import Path
 
 from mibo import consolidate, dm, memstate, person, personview
 from mibo.agent import Agent
-from mibo.settings import AgentSettings
+from mibo.config.settings import AgentSettings
 
 DAY = 86400.0
 MAIN = "main"

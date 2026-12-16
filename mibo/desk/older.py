@@ -13,7 +13,7 @@ class Older:
         client's, one whose kind could not be read, one holding a password field, any while Settings' switch is off,
         and an everyday one whose title a model reads as mail, money or passwords, or cannot read (kind.Kinds.titled):
         read only where nothing else asks, so a title can add a question and never take one away."""
-        from mibo.acting import sensitive_window
+        from mibo.safety.acting import sensitive_window
         from mibo.system import win32
         asks = not switched or sensitive_window(sort, password)
         if not asks and view is not None:

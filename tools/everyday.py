@@ -196,7 +196,7 @@ def prepare(home: Path, places: Path) -> None:
     make_places(places)
     import asyncio
 
-    from mibo import setup_wizard
+    from mibo.config import setup_wizard
     from mibo.host import launch
     # The pinned Electron under the places folder, where the app may see the fixture's window as this run's.
     asyncio.run(launch.fetch(places))
@@ -983,7 +983,7 @@ class Bench:
 
     # -- cards and turns
     def questions_up(self) -> list[dict]:
-        """The app's question a step waits on, said in the chat (cardwait.py), the newest not yet answered: [] or
+        """The app's question a step waits on, said in the chat (safety/cardwait.py), the newest not yet answered: [] or
         one."""
         text = self.d.js(chatanswer.TAKE)
         return [{"text": text}] if text else []

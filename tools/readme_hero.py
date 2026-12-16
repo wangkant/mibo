@@ -259,7 +259,7 @@ def app_words(lang):
 
     join = at("steplog.wordJoin")
     act = at("browser.acts.withAmount", act=at("browser.acts.order"), amount=shop["amount"])
-    # The question as mibo/asked.py words a costly page act.
+    # The question as mibo/safety/asked.py words a costly page act.
     question = join.join([at("ask.costly.order"), at("ask.in", what=act, where="shop.example") + at("steplog.fullStop"),
                           at("ask.goOn")])
 

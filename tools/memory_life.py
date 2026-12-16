@@ -295,7 +295,7 @@ if _ctl:
             _real_sleep(0.5) if _clock else _time.sleep(0.5)
             agent, loop = _find()
         import openai
-        from mibo import llm
+        from mibo.model import llm
         real_count = agent.models.count
         def count(model, body):
             _write("calls.jsonl", {"t": _time.time(), "purpose": llm.call_purpose.get(), "model": model,

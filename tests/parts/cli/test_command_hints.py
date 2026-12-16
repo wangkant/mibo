@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mibo import setup_wizard as sw
+from mibo.config import setup_wizard as sw
 
 
 @pytest.fixture

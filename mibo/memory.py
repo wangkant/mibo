@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta
 
 from mibo import chatlog, memgate, memstate, memtool, pastchats, person, personview, tooltrace
-from mibo.context import CHECKPOINT
+from mibo.model.context import CHECKPOINT
 from mibo.store import db
 from mibo.store.paths import runtime_of
 from mibo.store.storage import num as _num
@@ -50,7 +50,7 @@ FORGET_NAMED = 3
 
 
 def _kept_card(old: str, new: str) -> dict:
-    """The question before a kept fact is changed to `new`, or with no `new` ended, on no words of theirs (asked.py,
+    """The question before a kept fact is changed to `new`, or with no `new` ended, on no words of theirs (safety/asked.py,
     kind "memory") in every interface language: the app's words, with the old words and the new quoted."""
     from mibo.text import i18n
     return {"type": "memory", **{code: {"title": i18n.t("ask.memoryChange", code, old=old, new=new) if new
@@ -58,7 +58,7 @@ def _kept_card(old: str, new: str) -> dict:
 
 
 def _forget_all_card(count: int) -> dict:
-    """The question before everything kept is forgotten (asked.py, kind "forget") in every interface language: how
+    """The question before everything kept is forgotten (safety/asked.py, kind "forget") in every interface language: how
     many items go, and that the chats stay."""
     from mibo.text import i18n
     return {"type": "forget", **{code: {"title": i18n.t("ask.forgetAll", code),
@@ -67,7 +67,7 @@ def _forget_all_card(count: int) -> dict:
 
 
 def _forget_card(query: str, rows: list[dict], said: int, chats: int) -> dict:
-    """The question before a forget (asked.py, kind "forget") in every interface language: the thing, the kept items
+    """The question before a forget (safety/asked.py, kind "forget") in every interface language: the thing, the kept items
     it takes with the first FORGET_NAMED named, and how many sentences of how many chats."""
     from mibo.text import i18n
     rows = sorted(rows, key=lambda r: r.get("status", "active") not in ("active", person.BACKGROUND, "open", "asked"))

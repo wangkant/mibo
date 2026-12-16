@@ -11,9 +11,10 @@ from typing import NamedTuple
 
 import pytest
 
-from mibo import crossing, platforms, players, signedread
 from mibo import installed_browser as web
+from mibo import platforms, players, signedread
 from mibo.pagefacts import facts_from
+from mibo.safety import crossing
 from mibo.store.library import Library
 from mibo.web import gate, operate, pagejudge, signin, sites
 from mibo.web import read as reading

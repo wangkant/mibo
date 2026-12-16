@@ -16,7 +16,8 @@ from urllib.parse import quote, urlsplit
 import httpx
 from keyring.errors import KeyringError
 
-from mibo import lookup_need, mcp_offer, schedule_tool, today
+from mibo import lookup_need, mcp_offer, today
+from mibo.model import turns
 from mibo.store import paths, secretstore
 from mibo.text.textproc import CJK, fence_search_results
 
@@ -371,7 +372,7 @@ async def web_tool(agent, name: str, args: dict, lookups) -> str:
         title, text, final, links = page
         logger.info("[Agent] read_page %s -> %d chars", site_name(final), len(text))
         lookups.source(title or site_name(final), final, read=True)
-        # The page's links are given as its words are (given.py), though the model reads only its words.
+        # The page's links are given as its words are (safety/given.py), though the model reads only its words.
         lookups.took("\n".join(links))
         today.read_in_chat(agent, final, title, text, time.time())
         from mibo.web import pagetext
@@ -402,7 +403,7 @@ async def _browser_tool(agent, name: str, args: dict, lookups) -> str:
             return "(they turned off your reading this site on your own; ask them, do not read it another way)"
         lookups.doing("read", site_name(url))
         page = await _read_signed(agent, home, url)
-        if page.get("error") in (*signin.WAITED, "wall") and not schedule_tool.run_of():
+        if page.get("error") in (*signin.WAITED, "wall") and not turns.run_of():
             # A sign-in first: the page comes to the pane, they sign in, and it is read again.
             page = await signin.read_after(home, url, lookups.said, page)
         if page.get("error"):
@@ -426,7 +427,7 @@ async def _browser_tool(agent, name: str, args: dict, lookups) -> str:
     place = _connect.place(str(args.get("site") or ""))
     if place and not signin.find(str(args.get("site") or "")):
         # An address it wrote, not a site the app knows by name: opened in the pane as any address it writes.
-        from mibo import given
+        from mibo.safety import given
         refusal = await given.opens(agent, place["url"], lookups)
         if refusal:
             return refusal
@@ -499,7 +500,7 @@ def page_room(agent) -> int:
     per estimated one, as context.Fit divides them, less the note and the fence a result puts round the page.
     So a long page comes as its outline and the lines that match rather than cut blind, and a page given
     whole is not cut again where the turn is fitted."""
-    from mibo import context
+    from mibo.model import context
     from mibo.web import pagetext
     url = agent.models.endpoint_for(agent.llm_dm_model)[0]
     plan = agent.models.budget(url, agent.llm_dm_model)

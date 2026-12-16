@@ -13,8 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from mibo import acting, crossing, review
 from mibo.desk import gate
+from mibo.safety import acting, crossing, review
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="the app works in other programs on Windows only")
 DIALOG = 8
@@ -373,8 +373,8 @@ def test_the_reviewer_reads_the_head_and_the_tail_of_a_long_dialog(program):
 def test_a_cost_only_reading_spends_no_pass_and_counts_in_no_row_of_refusals(monkeypatch):
     """Desk.review puts a cost-only reading (gate.cost_action) on a tally of its own: a "go" there takes none of the
     day's passes, and its refusals count in no row of refusals."""
-    from mibo import cardwait, standing
     from mibo.desk import panel
+    from mibo.safety import cardwait, standing
     answer = {"decision": "go"}
 
     async def ask(system: str, messages: list) -> str:
@@ -411,7 +411,7 @@ def test_any_mode_but_automatic_refuses():
 def test_a_held_press_is_asked_as_the_cost_the_reviewer_then_reads(program):
     """The whole path (hands.Hands): code's floor asks about a press, the reviewer is shown it once more for its cost
     alone, and the card is that cost's; read as costing nothing it is an ordinary question; unread, asked alone."""
-    from mibo.cardwait import UNREAD
+    from mibo.safety.cardwait import UNREAD
     held = review.coded("ask", "outside")
     for second, kind, risk in (
             (review.Verdict("ask", "s", "review", does="buy it", costly="order", complete=True), "order", "order"),

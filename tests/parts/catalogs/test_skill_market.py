@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from mibo import context
+from mibo.model import context
 from mibo.skills import market, store
 
 SKILL = "---\nname: {name}\ndescription: A test skill that does one thing.\n---\n\nSteps.\n"

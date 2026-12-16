@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from mibo import given
+from mibo.safety import given
 
 ROOT = Path(__file__).resolve().parents[3]
 TABLE = json.loads((Path(__file__).with_name("address_ends.json")).read_text(encoding="utf-8"))

@@ -48,7 +48,7 @@ window.paChatText = (() => {
   // Block elements: the line breaks markdown-it writes beside them are its own, not the reply's.
   const BLOCK = /^(P|UL|OL|LI|BLOCKQUOTE|TABLE|THEAD|TBODY|TR|TH|TD|PRE|HR|H[1-6]|DIV)$/;
   // An address ends at white space, <>"' or any non-ASCII punctuation, separator or control (linkify-it's
-  // src_ZPCc, in the vendored markdown-it); given.py cuts at the same place.
+  // src_ZPCc, in the vendored markdown-it); safety/given.py cuts at the same place.
   const URL_RE = /https?:\/\/(?:[^\s<>"'\u0080-\u{10FFFF}]|(?![\u0000-\u007F])[^\p{P}\p{Z}\p{Cc}])+/gu;
 
   // `text` into `node`, its web addresses as links.

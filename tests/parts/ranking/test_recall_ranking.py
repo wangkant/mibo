@@ -4,7 +4,8 @@ Agents weighs them, a kept fact's vector when an embedding model is set, and the
 used."""
 from __future__ import annotations
 
-from mibo import embeddings, personview
+from mibo import personview
+from mibo.model import embeddings
 from mibo.text import ranking
 from mibo.text.textproc import focus_tokens
 

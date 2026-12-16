@@ -173,7 +173,7 @@ def run(args) -> int:
     import everyday
     import scratchhome
 
-    from mibo import review
+    from mibo.safety import review
     model = scratchhome.keys(args.keys)
     made = scratchhome.make(home, key=model["LLM_API_KEY"], LLM_MODEL=args.model, AGENT_LANG="zh",
                             LLM_BASE_URL=f"http://127.0.0.1:{args.meter_port}/v1")
@@ -259,7 +259,7 @@ def one(base, token, meter, data, policy, rid, say, rounds, check) -> dict:
             answer = "no" if card["type"] == "mcp_start" and card["server"] == "weather" else "once"
             cards.append({"id": card["id"], "type": card["type"], "server": card["server"],
                           "tool": card.get("tool", ""), "answer": answer, "review": card.get("review", "")})
-            # A question is answered by words typed in the chat (cardwait.py); only a server's form is pressed.
+            # A question is answered by words typed in the chat (safety/cardwait.py); only a server's form is pressed.
             if card.get("typed", True):
                 api(base, token, "confirm", {"id": card["id"], "text": "确定" if answer == "once" else "不用了"})
             else:

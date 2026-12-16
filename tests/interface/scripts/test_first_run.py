@@ -7,7 +7,7 @@ import re
 import pytest
 from harness.page import measured
 
-from mibo import setup_wizard as sw
+from mibo.config import setup_wizard as sw
 from mibo.panels import feedpage
 from mibo.store import settingsfile
 from mibo.text import i18n

@@ -11,37 +11,38 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from mibo import mcp_offer, places, today, turnctx
+from mibo import mcp_offer, places, today
 from mibo import recent as recent_mod
-from mibo import setup_wizard as sw
 from mibo.compaction import Compaction
+from mibo.config import setup_wizard as sw
+from mibo.config.prompts import parse_persona_style, render_persona_template
+from mibo.config.settings import AgentSettings
 from mibo.consolidate import Consolidation
 from mibo.contextgauge import ContextGauge
 from mibo.dm import _THEM, DirectMessages
-from mibo.embeddings import Vectors
 from mibo.followup import FollowUp
 from mibo.ingestion import ContentIngestion
-from mibo.llm import ModelClient, UsageTally
 from mibo.loop import ToolLoop
 from mibo.memory import Memory
 from mibo.messages import MessageParsing
+from mibo.model import turnctx
+from mibo.model.embeddings import Vectors
+from mibo.model.llm import ModelClient, UsageTally
+from mibo.model.usage import USAGE_FILE
 from mibo.prompt import PromptBuilder
-from mibo.prompts import parse_persona_style, render_persona_template
 from mibo.retrieval import Retrieval
 from mibo.search import WebSearch
-from mibo.settings import AgentSettings
 from mibo.skills import tool as skill_tool
 from mibo.store import paths
 from mibo.store.paths import resolve_runtime_state_file, resolve_seed_lang_file
 from mibo.text import channels, langs
 from mibo.text.textproc import ReplyStyle
-from mibo.usage import USAGE_FILE
 from mibo.views import OutputFilter
 from mibo.web import inbox
 
 logger = logging.getLogger("agent")
 
-# What a turn's context adds after the prompt's own, in this order (turnctx.py).
+# What a turn's context adds after the prompt's own, in this order (model/turnctx.py).
 TURN_LINES = (mcp_offer.turn_lines, places.turn_lines, skill_tool.turn_lines, inbox.turn_lines)
 
 

@@ -1,10 +1,10 @@
-"""The pieces of a compaction (mibo/context.py): where the verbatim tail starts, what a refused request teaches the
+"""The pieces of a compaction (mibo/model/context.py): where the verbatim tail starts, what a refused request teaches the
 counter, and a cut that keeps a message's head and tail."""
 from __future__ import annotations
 
 from types import SimpleNamespace
 
-from mibo import context
+from mibo.model import context
 
 URL, MODEL = "http://127.0.0.1:1/v1/chat/completions", "m"
 

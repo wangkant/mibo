@@ -22,9 +22,9 @@ from collections import deque
 from datetime import datetime
 from pathlib import Path
 
-from mibo import drafting
-from mibo import setup_wizard as sw
-from mibo.llm import purpose
+from mibo.config import setup_wizard as sw
+from mibo.model import drafting
+from mibo.model.llm import purpose
 from mibo.store.storage import atomic_write_text
 from mibo.text import langs
 

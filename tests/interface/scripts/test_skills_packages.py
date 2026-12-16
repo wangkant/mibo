@@ -10,7 +10,7 @@ import json
 import pytest
 from harness.page import measured
 
-from mibo import acting
+from mibo.safety import acting
 from mibo.skills import market
 
 pytestmark = pytest.mark.browser

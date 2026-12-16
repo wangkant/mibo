@@ -33,7 +33,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Awaitable, Callable
 
-from mibo import context
+from mibo.model import context
 from mibo.text.textproc import CJK_LETTERS, CJK_RUN
 
 # The part of the model's input limit (context.Budget.limit) the instructions and the question around a page take,

@@ -1,6 +1,6 @@
 """The composer's model control and Settings' model page: what the saved model can
-do (abilities.py), the thinking level, a quick switch to another model of the same
-service, and what the calls spent with the account's balance (spend.py)."""
+do (model/abilities.py), the thinking level, a quick switch to another model of the same
+service, and what the calls spent with the account's balance (model/spend.py)."""
 from __future__ import annotations
 
 import asyncio
@@ -8,10 +8,10 @@ from pathlib import Path
 
 from fastapi import Request
 
-from mibo import abilities, drafting, spend
-from mibo import setup_wizard as sw
-from mibo.endpoints import chat_completions_url, model_problem
-from mibo.modelfacts import Facts
+from mibo.config import setup_wizard as sw
+from mibo.model import abilities, spend, usage
+from mibo.model.endpoints import chat_completions_url, model_problem
+from mibo.model.modelfacts import Facts
 from mibo.panels import models as listing
 from mibo.store import settingsfile
 
@@ -23,7 +23,7 @@ PROBE_ERRORS = {"key": "key_rejected", "limited": "model_limited", "no_balance":
 
 
 def _runtime(workspace) -> Path:
-    return drafting.usage_path(workspace.home, workspace.config()).parent
+    return usage.usage_path(workspace.home, workspace.config()).parent
 
 
 def _short(model: str) -> str:

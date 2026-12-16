@@ -1,4 +1,4 @@
-"""The reviewer's own call and what code tells it (mibo/review.py). A reasoning model left to think spends the whole
+"""The reviewer's own call and what code tells it (mibo/safety/review.py). A reasoning model left to think spends the whole
 answer budget and gives no verdict, which turned every reviewable step into a card (2026-11-21, deepseek flash):
 the call asks for no hidden reasoning, and survives an endpoint that refuses the switch. What code notices about a
 command is a hint only where it is true: a step in the folder the person named is not "outside" it, and a wildcard
@@ -11,7 +11,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import ClassVar
 
-from mibo import review
+from mibo.safety import review
 
 PASS = {"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True, "decision": "go",
         "reason": "stand-in"}

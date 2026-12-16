@@ -16,11 +16,13 @@ import pytest
 from harness.model import call, say, text
 from harness.page import measured
 
-from mibo import acting, catalog, context, loop, mcp_offer
+from mibo import catalog, loop, mcp_offer
+from mibo.model import context
+from mibo.model.turns import current_turn
+from mibo.safety import acting
 from mibo.shell import files as file_tools
 from mibo.shell import tool as shell_tool
 from mibo.shell.grants import Grants
-from mibo.turns import current_turn
 
 # A window that leaves the file tools behind find_tools.
 SMALL = 16384

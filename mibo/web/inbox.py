@@ -28,8 +28,8 @@ import time
 from pathlib import Path
 
 from mibo import browsed, guards
-from mibo.answer import first_object
-from mibo.llm import purpose
+from mibo.model.answer import first_object
+from mibo.model.llm import purpose
 from mibo.store import paths
 from mibo.store.storage import atomic_write_text
 from mibo.text.textproc import one_line, strip_json_fences
@@ -247,7 +247,7 @@ def _lines(read: dict, items: list | None) -> list[str]:
 
 async def use(agent, args: dict, lookups) -> str:
     """read_messages: the named site's new messages, or every signed-in site's, summed up with no tools."""
-    from mibo import schedule_tool
+    from mibo.model import turns
     from mibo.text.textproc import fence_pages
     home = paths.runtime_of(agent).parent
     desktop = home / "runtime" / "desktop"
@@ -269,7 +269,7 @@ async def use(agent, args: dict, lookups) -> str:
     lookups.doing("read", ", ".join(place["name"] for place in places)[:80])
     now = time.time()
     marks = _seen(desktop)
-    bring = bool(said) and schedule_tool.run_of() is None
+    bring = bool(said) and turns.run_of() is None
     reads = list(await asyncio.gather(*(_read(home, place, marks.get(place["site"]), now, lookups.said, bring)
                                         for place in places)))
     asked = [read for read in reads if read["new"] or read["links"]]

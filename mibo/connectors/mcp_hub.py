@@ -44,21 +44,21 @@ person asks on every call. Every other call goes to the reviewer on the
 person's own words, shown the tool's own name, its title, its whole
 description and the whole call, a tool its provider marks read-only too (the
 hints are untrusted): what the reviewer reads it to cost (paying, deleting,
-the account, access, a binding submission: review.py `costly`) is asked in the
+the account, access, a binding submission: safety/review.py `costly`) is asked in the
 chat every time, whatever the mode, an always or an earlier yes
 (cardwait.reaches), and one it gave no full reading of is asked on its own. A
 call it does not pass is asked in the chat, unless the person set the tool to
 always (that exact description), which covers everything but a cost it read,
 an unread call included: in Settings, or by the question's own reply "Always allow", which only an ordinary
 question about a tool Settings would take an always for, and that runs nothing it is handed, offers (`_may_always`)
-and only a press gives (cardwait.py). A call of a tool marked read-only that
+and only a press gives (safety/cardwait.py). A call of a tool marked read-only that
 the reviewer read whole as costing nothing and that carries no free text,
 whose connection closed before the answer, is made once more on the server's
 next connection; no other call is ever repeated.
 Arguments holding a password, a code, a key or a card number are never sent.
 Never, for a tool or for a server's tools that write, stops it. A question is
 asked only while the person's own chat turn is under way, waits for them there
-(cardwait.py), and only their own message typed in the app's chat box answers
+(safety/cardwait.py), and only their own message typed in the app's chat box answers
 it. What a server asks of the person during a call (elicitation) is a page they
 choose to open in their browser, asked the same way, or a form they fill in on
 the page, sent to the server and never to the model.
@@ -79,7 +79,6 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import idna
 
-from mibo.cardwait import RULE, UNREAD, Card, risk_of
 from mibo.connectors import mcp_schema, runtimes
 from mibo.connectors import mcp_tools as mt
 from mibo.connectors.mcp_client import (
@@ -93,6 +92,7 @@ from mibo.connectors.mcp_client import (
     revoke,
 )
 from mibo.connectors.mcp_floor import asks_each_time, cut, free_form, free_text, group_of, hard
+from mibo.safety.cardwait import RULE, UNREAD, Card, risk_of
 from mibo.store import secretstore
 from mibo.store.storage import file_stamp
 from mibo.text import i18n
@@ -134,7 +134,7 @@ NEEDS_PERSON = ("not_found", "missing_value", "oauth", "elevated", "http")
 #: Failures of a first connection worth trying again: Claude Code's "a 5xx response, a connection refused, or a
 #: timeout".
 TRANSIENT = ("refused", "timeout")
-#: The words of each card's question (asked.py), and a server's form's title (toolcard.js), for its notification.
+#: The words of each card's question (safety/asked.py), and a server's form's title (toolcard.js), for its notification.
 WHAT = {"mcp_start": "ask.mcpStart", "mcp_tool": "ask.mcpTool", "mcp_ask": "ask.mcpLink", "form": "toolcard.askTitle"}
 #: Characters of an address a server asks the person to open; a longer one is declined, never cut, since the person
 #: must see the whole address (MCP elicitation). [own choice] (Claude Code's cap is about 8,000, set by its command line)
@@ -679,7 +679,7 @@ class Hub:
         if mode == mt.NEVER:
             self._log(server, tool_name, arguments, "never")
             return "", {"status": "never"}
-        from mibo.reviewfloor import carries_secret
+        from mibo.safety.reviewfloor import carries_secret
         if carries_secret(json.dumps(arguments, ensure_ascii=False)):
             # A password, code, key or card number is never typed by the character, whatever the tool.
             self._log(server, tool_name, arguments, "secret")
@@ -692,7 +692,7 @@ class Hub:
         person = mt.needs_person(tool) or runner.stale
         how, passed, read = mode, None, None
         if floor or cut(arguments) or mode == mt.ASK or person:
-            # The floor, the person's Ask every time for this tool or its group (rules.py), and `person`: asked, no
+            # The floor, the person's Ask every time for this tool or its group (safety/rules.py), and `person`: asked, no
             # reviewer.
             how = mt.AUTO
         elif mode in (mt.AUTO, mt.ALWAYS) and tool["hints"].get("destructiveHint") is not True:
@@ -821,9 +821,9 @@ class Hub:
         words of the turn count for it however long the turn has run (what a call costs does not change with their
         age), and it is counted on a tally of its own, so that these readings do not use up the day's passes of the
         tools that write."""
-        from mibo import acting, review, standing
-        from mibo.cardwait import turn_of
-        from mibo.crossing import turn_read
+        from mibo.safety import acting, review, standing
+        from mibo.safety.cardwait import turn_of
+        from mibo.safety.crossing import turn_read
         if self.readings is None:
             self.readings = review.Tally()
         sent = json.dumps(arguments, ensure_ascii=False)

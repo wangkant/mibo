@@ -25,9 +25,10 @@ import os
 import threading
 from pathlib import Path
 
-from mibo.answer import one_object
-from mibo.review import ASK_MODEL, TIMEOUT_S
-from mibo.rules import DESK
+from mibo.model.answer import one_object
+from mibo.safety.acting import SENSITIVE
+from mibo.safety.review import ASK_MODEL, TIMEOUT_S
+from mibo.safety.rules import DESK
 from mibo.store.storage import atomic_write_text
 
 logger = logging.getLogger("mibo.desk.kind")
@@ -37,8 +38,6 @@ KINDS = ("password_manager", "money", "mail", "terminal", "system", "installer",
 # The kinds that are never operated, each with the key of its reason under desk.never, in the order Settings lists them.
 NEVER = {"terminal": "terminals", "system": "system", "password_manager": "passwords", "installer": "installers",
          "money": "money", "agent": "agents"}
-# The kinds whose windows ask in the chat every time before a picture of them is sent.
-SENSITIVE = frozenset({"password_manager", "money", "mail"})
 # What a window's title is read as showing (`Kinds.titled`); any answer but "none" asks before a picture.
 SHOWS = ("mail", "money", "password_manager", "none")
 # Two tries, as review.review gives the reviewer.
@@ -130,8 +129,8 @@ def mark(exe: str, st: os.stat_result) -> str:
     it. Worked out again only when its path, size, time or file id change, as grants.identify keeps it."""
     key = (os.path.normcase(exe), st.st_size, st.st_mtime_ns, st.st_ino)
     if key not in _marks:
-        from mibo.desk.grants import protected
-        from mibo.system import win32
+        from mibo.desk.grants import protected  # noqa: PLC0415 cycle
+        from mibo.system import win32  # noqa: PLC0415 platform
         signer = win32.signer(exe)
         if signer or protected(exe):
             _marks[key] = signer
@@ -215,7 +214,7 @@ class Kinds:
         return await asyncio.wait_for(self.ask(system, messages), TIMEOUT_S)
 
     async def _asked(self, exe: str, start: str = "") -> str:
-        from mibo.system import win32
+        from mibo.system import win32  # noqa: PLC0415 platform
         facts = win32.file_facts(exe)
         if start and _plain(start) in (_plain(facts.get("ProductName")), _plain(facts.get("FileDescription"))):
             # The name the file gives itself, already read: it adds nothing.
@@ -232,7 +231,7 @@ class Kinds:
         return ""
 
     def _file(self) -> dict:
-        """desk.json as it is, {} when missing or damaged; an earlier version's grants in it stay for rules.py."""
+        """desk.json as it is, {} when missing or damaged; an earlier version's grants in it stay for safety/rules.py."""
         try:
             data = json.loads(self.path.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError):

@@ -1,10 +1,10 @@
-"""What a model answered is read in one place (mibo/answer.py): reasoning written into the words is dropped from the
+"""What a model answered is read in one place (mibo/model/answer.py): reasoning written into the words is dropped from the
 front only, a reading that grants anything takes exactly one object, and a best-guess reading takes the first."""
 from __future__ import annotations
 
 import pytest
 
-from mibo import answer
+from mibo.model import answer
 
 
 def test_only_a_leading_think_block_is_dropped_from_the_words():

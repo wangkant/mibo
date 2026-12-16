@@ -1,11 +1,11 @@
-"""The main chat's request budget (mibo/context.py): from the measured window and the thinking level, the answer's
+"""The main chat's request budget (mibo/model/context.py): from the measured window and the thinking level, the answer's
 room, the safety margin, the input limit and the shares, as context-design.json's table states them, and a window
 from the sources in their order."""
 from __future__ import annotations
 
 import pytest
 
-from mibo import context
+from mibo.model import context
 
 # The design's fixed part: the system prompt, and the tool definitions up front (all of them at 64k and up, the
 # loader alone at 8k).

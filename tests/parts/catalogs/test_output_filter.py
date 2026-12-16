@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 from mibo.agent import Agent
-from mibo.settings import AgentSettings
+from mibo.config.settings import AgentSettings
 from mibo.store import paths
 
 STAMP = 1_700_000_000_000_000_000

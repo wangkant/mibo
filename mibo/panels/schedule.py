@@ -14,12 +14,12 @@ time is kept in the store as pending before anything else is done with it, and i
 once what it says is in the main chat: one the app closed on before that is taken up at the next start,
 a reminder said again and a model run run again once, unless a message in the chat already carries that
 task and due time, so nothing is said twice. A run that fails is tried once more RETRY_S later, then
-reported in the chat. Model runs stop at the monthly spending limit (spend.py), said once a month.
+reported in the chat. Model runs stop at the monthly spending limit (model/spend.py), said once a month.
 
 GET /api/schedule lists the tasks and POST /api/schedule makes one or runs one now, with no page of their own;
 POST /api/schedule/offer answers the card of a task kept off as an offer (one a change in the chat made act or run often, or one an earlier version offered); POST
 /api/schedule/undo takes back what a reply did; POST /api/schedule/tool is the character's tools
-(schedule_tool.py), where a new task that waits for the person is asked about in the chat (cardwait.py) and GET
+(schedule_tool.py), where a new task that waits for the person is asked about in the chat (safety/cardwait.py) and GET
 /api/schedule/card is its question.
 """
 from __future__ import annotations
@@ -33,10 +33,13 @@ from datetime import datetime
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from mibo import acting, crossing, guards, life, spend, usage
+from mibo import guards, life
 from mibo import schedule as sd
-from mibo.cardwait import Card, doing
-from mibo.schedule_tool import AREAS, recent, scope_given, standing
+from mibo.model import spend, usage
+from mibo.safety import acting, crossing
+from mibo.safety.cardwait import Card
+from mibo.safety.crossing import AREAS, scope_given
+from mibo.schedule_tool import recent, standing
 from mibo.text import clock, i18n
 from mibo.text.chatlangs import CODES
 from mibo.text.textproc import one_line
@@ -117,7 +120,7 @@ class Board:
         self.waits: list[str] = []
         # What the character's tools did this turn, put under its reply (`attach`).
         self.notes: list[dict] = []
-        # The question a task made in the chat waits on (cardwait.py); mount gives it the window.
+        # The question a task made in the chat waits on (safety/cardwait.py); mount gives it the window.
         self.card = Card(workspace)
         # Before a change made in the chat, to take it back: the task as it was, or None for a new one.
         self.before: dict[str, dict | None] = {}
@@ -201,9 +204,9 @@ class Board:
     def _limits(self):
         """The schedule's numbers in the guardrail set the person's models give (acting.guardrails): what a task
         costs is the same whichever chat or page makes it; the full set's when the round's set is full too, as a
-        weaker model answered it. The lean set leaves the runs a day to the person's spending limit (spend.py), which
+        weaker model answered it. The lean set leaves the runs a day to the person's spending limit (model/spend.py), which
         pauses a run."""
-        full = guards.FULL in (acting.guardrails(self.ws)["set"], doing(self.ws).get("set"))
+        full = guards.FULL in (acting.guardrails(self.ws)["set"], guards.doing(self.ws).get("set"))
         return guards.table("mind").LIMITS[guards.FULL if full else guards.LEAN]
 
     def _fits(self, task: dict, now: float, tz) -> None:
@@ -376,7 +379,7 @@ class Board:
                            "perDay": sd.per_day(task["rule"], now, tz) if task["kind"] != "remind" else 0})
 
     def _question(self, task: dict, now: float) -> dict:
-        """The question that turns `task` on, per language (asked.py), in the app's words from the task's own fields:
+        """The question that turns `task` on, per language (safety/asked.py), in the app's words from the task's own fields:
         its title, rhythm and next time, what each run does, and what a run does by itself (its scope) or that it
         only reads."""
         _name, tz = self.zone(now)
@@ -954,5 +957,5 @@ def mount(app, workspace, body) -> None:
 
     @app.get("/api/schedule/card")
     async def schedule_card():
-        """The gate's reading of the question waiting, if any (said in the chat as the character's message (cardwait.py); /api/confirm answers it)."""
+        """The gate's reading of the question waiting, if any (said in the chat as the character's message (safety/cardwait.py); /api/confirm answers it)."""
         return {"card": board.card.card}

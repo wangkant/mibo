@@ -10,7 +10,8 @@ import sys
 
 import pytest
 
-from mibo import catalog, context, mcp_offer
+from mibo import catalog, mcp_offer
+from mibo.model import context
 from mibo.skills import store
 from mibo.store import paths
 

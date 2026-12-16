@@ -9,12 +9,13 @@ import re
 
 import pytest
 
-from mibo import answered, cardwait, pagefacts, schedule_tool, subjects
+from mibo import pagefacts, schedule_tool, subjects
 from mibo import roam as roam_mod
-from mibo.drafting import LANGUAGE_NAMES
+from mibo.config.settings import AgentSettings
+from mibo.model.drafting import LANGUAGE_NAMES
 from mibo.panels import feed
+from mibo.safety import answered, cardwait
 from mibo.see import words as see
-from mibo.settings import AgentSettings
 from mibo.store import db
 from mibo.text import i18n
 from mibo.text.chatlangs import CODES

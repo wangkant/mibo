@@ -12,6 +12,7 @@ import pytest
 from harness.skips import WINDOWS_ONLY
 
 from mibo.desk import kind
+from mibo.safety import acting
 from mibo.text import i18n
 
 windows = pytest.mark.skipif(sys.platform != "win32", reason=WINDOWS_ONLY)
@@ -58,7 +59,7 @@ def test_of_several_readings_the_strictest_stands():
 
 
 def test_the_never_kinds_and_their_reasons_are_the_settings_list():
-    assert set(kind.NEVER) == set(kind.KINDS) - {"mail", "other"} and kind.SENSITIVE.issubset(kind.KINDS)
+    assert set(kind.NEVER) == set(kind.KINDS) - {"mail", "other"} and acting.SENSITIVE.issubset(kind.KINDS)
     assert all(i18n.t(f"desk.never.{key}", "en") != f"desk.never.{key}" for key in [*kind.NEVER.values(), "unread"])
     assert [kind.never_key(k) for k in ("money", "mail", "other", "")] == ["money", "", "", "unread"]
 
@@ -123,8 +124,8 @@ def test_a_program_file_that_is_gone_is_read_as_unread_and_never_raises(tmp_path
     pictures ask), never an error out of the tool."""
     from harness.kinds import Reader
 
-    from mibo import acting
     from mibo.desk import grants, names, panel
+    from mibo.safety import acting
     from mibo.system import win32
     monkeypatch.setattr(win32, "elevated", lambda pid: False)
     monkeypatch.setattr(win32, "own_tree", set)

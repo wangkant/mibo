@@ -1,4 +1,4 @@
-"""The answer's room a reply asks for (max_tokens) comes from the model's measured window (mibo/context.py), so the
+"""The answer's room a reply asks for (max_tokens) comes from the model's measured window (mibo/model/context.py), so the
 request and the answer together fit it: a hello on a small model is answered, a large one asks as before, the window
 an overflow error states is learned, and the person's CONTEXT_WINDOW setting wins."""
 from __future__ import annotations
@@ -11,8 +11,8 @@ import pytest
 from harness.app import App, quiet_start
 from harness.model import say, tokens
 
-from mibo import abilities, context
-from mibo.endpoints import chat_completions_url
+from mibo.model import abilities, context
+from mibo.model.endpoints import chat_completions_url
 
 THINKS = {"thinking": "yes", "thinking_detail": {"param": "reasoning_effort", "reasons": True}}
 

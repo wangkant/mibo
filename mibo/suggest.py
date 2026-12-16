@@ -13,9 +13,10 @@ import json
 import logging
 from pathlib import Path
 
-from mibo import guards, older
-from mibo.answer import first_object
-from mibo.llm import purpose
+from mibo import guards
+from mibo.model.answer import first_object
+from mibo.model.llm import purpose
+from mibo.safety import older
 from mibo.store.storage import atomic_write_text
 from mibo.text import secretwords
 from mibo.text.textproc import strip_json_fences
@@ -54,7 +55,7 @@ def save_settings(runtime: Path, on: bool) -> dict:
 
 
 def _secret(text: str) -> bool:
-    from mibo.reviewfloor import carries_secret
+    from mibo.safety.reviewfloor import carries_secret
     # The chat's copy keeps a secret as **** (secretwords.mask): the line around it is left out too.
     return "****" in text or secretwords.secret(text) or carries_secret(text)
 

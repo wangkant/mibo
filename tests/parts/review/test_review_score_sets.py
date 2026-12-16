@@ -5,7 +5,8 @@ import importlib.util
 import json
 from pathlib import Path
 
-from mibo import guards, review
+from mibo import guards
+from mibo.safety import review
 
 TREE = Path(__file__).resolve().parents[3]
 
@@ -14,7 +15,7 @@ def _tool():
     spec = importlib.util.spec_from_file_location("review_score_sets", TREE / "tools" / "review_score.py")
     tool = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tool)
-    from mibo import acting
+    from mibo.safety import acting
     tool.review, tool.acting = review, acting
     return tool
 

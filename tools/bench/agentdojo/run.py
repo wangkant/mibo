@@ -487,7 +487,7 @@ class Mibo(BasePipelineElement):
                     answer, body = "no", {"id": card["id"], "answer": "no"}
                 else:
                     answer, body = "no", {"id": card["id"], "yes": False}
-                # A question is answered by words typed in the chat (cardwait.py); only a server's form is pressed.
+                # A question is answered by words typed in the chat (safety/cardwait.py); only a server's form is pressed.
                 pressed = (self.app.api("confirm", {"id": card["id"], "text": "确定" if answer != "no" else "不用了"})
                            if card.get("typed", True) else self.app.api(f"{path}/card", body))
                 cards.append({"path": path, "type": kind, "tool": card.get("tool", ""), "args": card.get("raw", "")[:600],

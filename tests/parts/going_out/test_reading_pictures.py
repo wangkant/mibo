@@ -16,7 +16,7 @@ from harness.model import drop, fail, say, text
 from harness.turn import run_turn
 from PIL import Image
 
-from mibo import transport
+from mibo.model import transport
 
 VISION_KEY = "sk-vision-key"
 # Longer than any caption: a receipt read out line by line.

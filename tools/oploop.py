@@ -56,8 +56,9 @@ class Run:
         import scratchhome
         from everyday import no_windows
 
-        from mibo import abilities, welcome
-        from mibo.endpoints import chat_completions_url
+        from mibo import welcome
+        from mibo.model import abilities
+        from mibo.model.endpoints import chat_completions_url
         from mibo.panels import modelbar
         from mibo.store import paths, situation
         from mibo.store.storage import atomic_write_text

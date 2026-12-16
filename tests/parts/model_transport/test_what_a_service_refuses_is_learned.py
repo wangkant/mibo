@@ -1,4 +1,4 @@
-"""What stays above the SDK because no library does it (mibo/llm.py): a service's 400 for a field is learned and the
+"""What stays above the SDK because no library does it (mibo/model/llm.py): a service's 400 for a field is learned and the
 request resent in the spelling it takes, from then on; an answer cut off at its token cap, or left whole in hidden
 reasoning, is asked again with thinking off and then with more room. Through the page and the reviewer's own call,
 against the scripted model."""
@@ -15,7 +15,8 @@ from harness.app import KEY, App, quiet_start
 from harness.model import MODEL, fail, say, text
 from harness.turn import run_turn
 
-from mibo import abilities, review
+from mibo.model import abilities
+from mibo.safety import review
 
 VERDICT = {"does": "完成这一步", "costly": "", "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True, "decision": "go",
            "reason": "They asked for exactly this."}

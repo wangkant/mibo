@@ -17,8 +17,9 @@ import pytest
 from harness.app import TOKEN
 from harness.model import MODEL
 from harness.skips import CANNOT_DRAW
-from mibo import abilities, installed_browser, pagefiles, welcome
-from mibo.endpoints import chat_completions_url
+from mibo import installed_browser, pagefiles, welcome
+from mibo.model import abilities
+from mibo.model.endpoints import chat_completions_url
 from mibo.store.storage import atomic_write_text
 from mibo.text import i18n
 

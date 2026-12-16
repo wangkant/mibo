@@ -12,8 +12,9 @@ import pytest
 from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
-from mibo import acting, appmap, crossing, standing, turnon, welcome
-from mibo import setup_wizard as sw
+from mibo import appmap, turnon, welcome
+from mibo.config import setup_wizard as sw
+from mibo.safety import acting, crossing, standing
 from mibo.shell import guards, netguard
 from mibo.web import gate
 
@@ -55,7 +56,7 @@ def client(workspace, monkeypatch):
 @pytest.fixture
 def asked(monkeypatch):
     """The questions said in the chat, each answered no."""
-    from mibo import cardwait
+    from mibo.safety import cardwait
     seen = []
 
     async def ask(self, card, conversation, what, ended=None, *, yes=True, no=False, risk="act", typed=True):
@@ -143,7 +144,7 @@ def test_what_lets_programs_or_commands_do_more_is_taken_only_from_the_windows_o
     for route, body in [("/api/shell", {"limits": "strong"}), ("/api/programs", {"tier": {"key": PAINT["key"],
                         "tier": "view"}}), ("/api/programs", {"block": "wallet"})]:
         assert client.post(route, headers=HEADERS, json=body).status_code == 200, body
-    # Paint back at its default tier (rows of the one rule table, rules.py), so taking it back narrows nothing.
+    # Paint back at its default tier (rows of the one rule table, safety/rules.py), so taking it back narrows nothing.
     assert client.post("/api/programs", headers=OWN, json={"tier": {"key": PAINT["key"], "tier": "full"}}).status_code \
         == 200
     assert client.post("/api/programs", headers=HEADERS, json={"revoke": PAINT["key"]}).status_code == 200

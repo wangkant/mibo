@@ -22,9 +22,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from mibo import setup_wizard as sw
-from mibo.endpoints import chat_completions_url, model_problem
-from mibo.panels.detect import ENV_KEYS
+from mibo.config import setup_wizard as sw
+from mibo.config.setupform import ENV_KEYS
+from mibo.model.endpoints import chat_completions_url, model_problem
 
 # Presets without a variable of their own in ENV_KEYS.
 EXTRA_KEYS = {"qianfan": "QIANFAN_API_KEY", "hunyuan": "TOKENHUB_API_KEY"}

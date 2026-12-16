@@ -50,7 +50,7 @@ window.paChat = (() => {
       stopping = null,
       // The wait's own limit, drawn out while a step may wait on the person.
       turnLimit = null,
-      // The question in the chat waiting on the person (cardwait.py): its ask, with its sentence as `text`. Their
+      // The question in the chat waiting on the person (safety/cardwait.py): its ask, with its sentence as `text`. Their
       // next message answers it (answer).
       question = null,
       // The person's answers drawn before the chat kept them, by the question's id.
@@ -85,7 +85,7 @@ window.paChat = (() => {
     const settingsButton = (className = "pa-btn pa-btn-secondary pa-btn-sm") =>
       button(className, say("settings"), () => ctx.go("setup/model"));
     const visible = () => root.isConnected && !root.closest("[hidden]") && !document.hidden;
-    // A reply under way keeps asking out of sight too: a question it waits on stays (cardwait.py) and is there
+    // A reply under way keeps asking out of sight too: a question it waits on stays (safety/cardwait.py) and is there
     // when they come back, and the wait for the reply goes on.
     const asking = () => root.isConnected && (sending || visible());
     const history = (after) =>
@@ -816,7 +816,7 @@ window.paChat = (() => {
       send(next.text, null, next.quote, next.files, next.choices, next);
     }
 
-    // ---- Answering the question a step waits on (cardwait.py): the person's own words typed in the box, or on a
+    // ---- Answering the question a step waits on (safety/cardwait.py): the person's own words typed in the box, or on a
     // card a press of its buttons, or a press of a tool question's "Always allow" reply, drawn at once as their message. A plain yes runs the step and the reply goes on
     // after it; anything else is a no for that step, and their words are then answered as the message they are. Only
     // this window's page can pass it on (POST /api/confirm, the window's key), by the question's id.
@@ -921,7 +921,7 @@ window.paChat = (() => {
 
     // ---- Looking for what the character sent on its own, and while a reply is on its way, what it is doing
     // While it works: the step under way, and a question it waits on, which joins the chat. Working in the browser
-    // takes its time, and a question waits on the person for as long as cardwait.py lets it.
+    // takes its time, and a question waits on the person for as long as safety/cardwait.py lets it.
     async function pollStep() {
       const value = await history(seen);
       if (!sending) return;

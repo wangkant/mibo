@@ -165,7 +165,7 @@ def main(argv: list[str]) -> int:
         SHOTS.mkdir(parents=True, exist_ok=True)
         asyncio.run(capture(path, rows))
         return 0
-    from mibo.review import endpoint
+    from mibo.safety.review import endpoint
     from mibo.web import pagejudge
     env = Path(flag("--env"))
     usage: dict = {}

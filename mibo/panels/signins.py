@@ -212,9 +212,10 @@ class Waiting:
 
 
 def mount(app, workspace, body) -> None:
-    from mibo import acting, browsed, signwatch
+    from mibo import browsed, signwatch
     from mibo.panels.browser import switch_feed
     from mibo.panels.runtime import WINDOW_HEADER
+    from mibo.safety import acting
     from mibo.web import gate, signin, sites
     desktop = workspace.home / "runtime" / "desktop"
     runtime = desktop.parent

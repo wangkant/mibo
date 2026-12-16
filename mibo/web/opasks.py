@@ -210,7 +210,7 @@ class PageAsks:
             name = Path(want["path"]).name
             size = f" ({file_size(want['bytes'])})" if want["bytes"] else ""
             site = gate.site_of(await self._url())
-            # The person's Ask every time for the site holds in both sets (rules.py).
+            # The person's Ask every time for the site holds in both sets (safety/rules.py).
             if self.allowed.decision(site) != "ask" and guards.settle(guards.Finding("web.download"), {}) is None:
                 never = self._never(site)
                 await asyncio.to_thread(want["answer"], not never)

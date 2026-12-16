@@ -1,4 +1,4 @@
-"""What a DeepSeek model needs on the wire, on DeepSeek's own service or behind a relay (mibo/dialects.py), against
+"""What a DeepSeek model needs on the wire, on DeepSeek's own service or behind a relay (mibo/model/dialects.py), against
 the scripted model in its DeepSeek mode, which refuses as DeepSeek documents: a request that thinks, carries tools
 and has an assistant message without `reasoning_content` is answered 400, and so is a forced tool call while
 thinking. Every assistant message of such a request carries reasoning (its own, else LiteLLM's placeholder), a
@@ -17,9 +17,10 @@ from harness.app import KEY, App, quiet_start
 from harness.model import call, say
 from harness.turn import run_turn
 
-from mibo import abilities, context, dialects, drafting, llm, loop, modelcatalog
-from mibo.endpoints import chat_completions_url
-from mibo.llm import purpose
+from mibo import loop
+from mibo.model import abilities, context, dialects, drafting, llm, modelcatalog
+from mibo.model.endpoints import chat_completions_url
+from mibo.model.llm import purpose
 
 # A DeepSeek model under a relay's own name for it, on a host that is not DeepSeek's.
 NAME = "deepseek-v4.1-flash-1017"

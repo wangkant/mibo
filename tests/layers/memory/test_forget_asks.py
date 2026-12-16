@@ -17,9 +17,9 @@ from harness.turn import run_turn
 
 from mibo import dm, memtool
 from mibo.agent import Agent
-from mibo.context import CHECKPOINT
+from mibo.config.settings import AgentSettings
 from mibo.loop import ChatLookups
-from mibo.settings import AgentSettings
+from mibo.model.context import CHECKPOINT
 from mibo.store import db
 
 CHATS = ("c1", "c2", "c3")

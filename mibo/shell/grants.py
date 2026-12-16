@@ -1,10 +1,10 @@
 """The person's permissions for commands: the folder rows, the never list, the log.
 
-The folders and the programs always allowed in one are rows of the one rule table (rules.py: Always allow, Ask every
+The folders and the programs always allowed in one are rows of the one rule table (safety/rules.py: Always allow, Ask every
 time, Never allow; deny beats ask beats allow); the log is shell-log.jsonl beside it, in the desktop folder of the
 app's home, which no command may read or change (`blocked` names the home as the app's own, which holds the model
 keys' file, the settings and the browser pane's profile). Whether commands run at all is the one acting mode
-(acting.py). A fresh home is granted the person's own folders (Desktop, Documents, Downloads, Pictures, Music,
+(safety/acting.py). A fresh home is granted the person's own folders (Desktop, Documents, Downloads, Pictures, Music,
 Videos), and the rest of the profile and the other drives are open too (`open`), less the protected places, to reads,
 with a change there the reviewer's first (`outside`); so are the files of tool results the app keeps whole (spill.py)
 and, to the file tools, the library's copies (shell/library.py), to reads, and each chat's scratch folder (scratch.py), to
@@ -30,7 +30,7 @@ from pathlib import Path
 
 from mibo import guards
 from mibo.home import PACKAGE_DIR
-from mibo.rules import SHELL, Rules, program_holds, strongest
+from mibo.safety.rules import SHELL, Rules, program_holds, strongest
 from mibo.shell import posixplaces, scratch
 from mibo.shell.pstables import OPEN_RISKY
 from mibo.store.paths import spill_folder
@@ -42,7 +42,7 @@ WINDOWS = sys.platform == "win32"
 # program changed.
 RUNS_LATER = (*OPEN_RISKY, ".pth")
 
-# Where earlier versions kept the grants, read once into the rule table (rules.py).
+# Where earlier versions kept the grants, read once into the rule table (safety/rules.py).
 SETTINGS_FILE = SHELL
 LOG_FILE = "shell-log.jsonl"
 # The log file keeps this many commands; Settings shows the newest.
@@ -483,7 +483,7 @@ class Places:
 
 
 class Grants:
-    """The person's folder rows and their rows for programs run as commands, in the one rule table (rules.py), and
+    """The person's folder rows and their rows for programs run as commands, in the one rule table (safety/rules.py), and
     the log beside them in `desktop`."""
 
     def __init__(self, desktop: Path, home: Path):

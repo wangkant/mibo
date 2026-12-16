@@ -12,9 +12,9 @@ import time
 from collections.abc import Awaitable, Callable
 
 from mibo import guards
+from mibo.safety.opcarry import shape, squeeze
 from mibo.text.pagewords import clip, fold
 from mibo.web import gate
-from mibo.web.opcarry import shape, squeeze
 
 logger = logging.getLogger("mibo.web")
 
@@ -174,7 +174,7 @@ class Outside:
         """An action with an effect outside: the person's press on a card first (unless they let this kind
         through on this site, at the app, or the reviewer passed it), then exactly one press, then a look
         for its result. In read only nothing is pressed."""
-        from mibo import acting
+        from mibo.safety import acting
         said = str(facts.get("said") or "")
         if acting.decide(self.mode(), kind) == "refuse":
             return {"status": "failed", "kind": kind,
@@ -304,7 +304,7 @@ class Outside:
         if never:
             return False, "turned", never
         # A yes to a costly act before carries no second one (cardwait.reaches), nor one to an act on a site the
-        # person's rule asks about every time or never allows (rules.py).
+        # person's rule asks about every time or never allows (safety/rules.py).
         if kept and not kept.get("costly") and kind not in guards.costly() and self.allowed.decision(site) not in (
                 "ask", "deny"):
             return False, "kept", ""

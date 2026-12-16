@@ -11,8 +11,9 @@ from harness.app import TOKEN
 from harness.model import call, fail, paused, say, think
 from harness.turn import run_turn
 
-from mibo import abilities, llmstream, welcome
-from mibo.endpoints import chat_completions_url
+from mibo import welcome
+from mibo.model import abilities, llmstream
+from mibo.model.endpoints import chat_completions_url
 
 REASONING = "17 x 23 is 17 x 20 and 17 x 3, so 340 + 51 = 391."
 

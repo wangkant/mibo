@@ -7,7 +7,7 @@ import os
 import time
 from types import SimpleNamespace
 
-from mibo import cardwait, guards
+from mibo import guards
 
 
 def _write(home, record: dict, age_s: float = 0) -> None:
@@ -21,12 +21,12 @@ def _write(home, record: dict, age_s: float = 0) -> None:
 
 def _counted(monkeypatch) -> list:
     reads = []
-    real = cardwait.doing
+    real = guards.doing
 
     def doing(workspace):
         reads.append(workspace)
         return real(workspace)
-    monkeypatch.setattr(cardwait, "doing", doing)
+    monkeypatch.setattr(guards, "doing", doing)
     return reads
 
 

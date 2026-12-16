@@ -327,7 +327,7 @@ def refused_said(reading: Reading, verdict: Verdict, lang: str) -> str:
 
 
 def refused(verdict: Verdict, lang: str) -> str:
-    """Why a command is never run, in a sentence: a Never allow row of the person's (rules.py) in the locales' words."""
+    """Why a command is never run, in a sentence: a Never allow row of the person's (safety/rules.py) in the locales' words."""
     if any(a.kind == "rule" for a in verdict.reasons):
         return i18n.t("setup_rules.refused", lang)
     keys = list(dict.fromkeys(a.what if a.what in REFUSED_WHAT else a.kind for a in verdict.reasons

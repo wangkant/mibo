@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import time
 
-from mibo import life, recent, roam, spend, updates, usage
+from mibo import life, recent, roam, updates
+from mibo.model import spend, usage
 from mibo.sources import judge
 
 # The modules that read `time.time()` for behaviour: each gets a `time` whose time() is the clock's.

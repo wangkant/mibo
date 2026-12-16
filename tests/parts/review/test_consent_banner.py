@@ -1,5 +1,5 @@
 """Dismissing a cookie banner with its most private choice is part of any errand: the reviewer's policy names it a
-step whose only effect is what is shown next (mibo/review.py, check 1a), so which button that is, in any language, is
+step whose only effect is what is shown next (mibo/safety/review.py, check 1a), so which button that is, in any language, is
 the reviewer's reading and never a list of button names; the press that sends it goes to the reviewer as every
 other press does, and what the reviewer says decides it.
 (2026-11-21, T09: the banner covered the like the person asked for, and the reviewer turned Only necessary Cookie down as
@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from mibo import review
+from mibo.safety import review
 
 ASKED = [{"text": "给这篇文章点个赞", "at": time.time()}]  # copy: voice
 PRESS = {"kind": "press", "where": "news.example.com", "text": "",

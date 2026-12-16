@@ -1,4 +1,4 @@
-"""What each vendor family needs on the wire (mibo/dialects.py), against the scripted model in that family's mode
+"""What each vendor family needs on the wire (mibo/model/dialects.py), against the scripted model in that family's mode
 (harness/vendors.py), which refuses what the vendor's page says its service refuses: a two-turn chat with a tool
 call in each turn, with thinking on and with thinking off, answered without a refused request, each request in the
 family's own spelling. The stand-in's address is given the family's host (dialects.HOSTS)."""
@@ -14,9 +14,9 @@ from harness.app import App, quiet_start
 from harness.model import call, say
 from harness.turn import run_turn
 
-from mibo import abilities, dialects, drafting
-from mibo.endpoints import chat_completions_url
-from mibo.llm import purpose
+from mibo.model import abilities, dialects, drafting
+from mibo.model.endpoints import chat_completions_url
+from mibo.model.llm import purpose
 
 STEPS = [{"step": "pick a beach", "status": "in_progress"}]
 # OpenRouter's off switch, as its row has it.

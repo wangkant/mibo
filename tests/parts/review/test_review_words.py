@@ -1,4 +1,4 @@
-"""The reviewer's words and policy (mibo/review.py): what code says is in the locales' `review` namespace in every
+"""The reviewer's words and policy (mibo/safety/review.py): what code says is in the locales' `review` namespace in every
 interface language, a code verdict carries its key and an English reason for the model, the policy and the reviewer's
 input hold no language's examples, the limits a person set are listed apart from their standing rules, the costs
 the reviewer may read include a changed setting, a reason the reviewer left out is said in their language, and the
@@ -16,7 +16,9 @@ from pathlib import Path
 
 import pytest
 
-from mibo import cardwait, drafting, guards, review, schedule_tool
+from mibo import guards, schedule_tool
+from mibo.model import drafting
+from mibo.safety import cardwait, review
 from mibo.text import i18n, langs
 
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")

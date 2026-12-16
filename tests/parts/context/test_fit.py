@@ -1,4 +1,4 @@
-"""The fit of one turn's requests (mibo/context.py Fit, context-design.json's fit ladder): a tool result held to
+"""The fit of one turn's requests (mibo/model/context.py Fit, context-design.json's fit ladder): a tool result held to
 its share when it comes in, older results and the pictures tools returned giving way past the ceiling, the newest
 round never cut below a floor the model can read from, and a request that cannot fit said so."""
 from __future__ import annotations
@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from mibo import context
+from mibo.model import context
 
 PICTURES = "The pictures the tools returned:"
 PLAN = context.budget(65536)

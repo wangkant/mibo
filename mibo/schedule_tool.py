@@ -4,11 +4,11 @@ In the person's chat: schedule_create, schedule_list and schedule_edit, each han
 (panels/schedule.py), which keeps the store. Whether the person asked for a task or a change is the model's reading
 of their message, its call in their own turn, and each one can be undone under the reply. A task made after the
 turn took in what they did not type (outside material, an attachment, a quote, a skill of theirs, a command's output:
-crossing.UNTYPED), and one that may act or runs often, is asked about in the chat first (cardwait.py), in the app's
+crossing.UNTYPED), and one that may act or runs often, is asked about in the chat first (safety/cardwait.py), in the app's
 words from the task's fields, and made on only on their yes to that one task; a change after such material is not
 made. Text from a page, file, quote or tool never asks.
 
-In a run (the page's event carries `schedule`, set on the sink by turns.py) nobody is watching: the
+In a run (the page's event carries `schedule`, set on the sink by model/turns.py) nobody is watching: the
 run reads (search, pages, files in granted folders, signed-in sites and their new messages where
 reading on its own is allowed), uses only the act kinds the task was allowed when it was made, and
 writes anything else into propose_action, which the page shows as a button. A run cannot make or
@@ -27,9 +27,14 @@ import asyncio
 import json
 import time
 
-from mibo.cardwait import WAIT_S
+from mibo import browsed, guards, today
+from mibo.model.turns import run_of
+from mibo.safety import review, reviewfloor
+from mibo.safety.cardwait import WAIT_S
+from mibo.safety.crossing import AREAS, SENDS, within
 from mibo.schedule import REQUEST_MAX
-from mibo.turns import current_turn
+from mibo.text.i18n import t
+from mibo.text.textproc import strip_web_desc
 
 NAMES = ("schedule_create", "schedule_list", "schedule_edit")
 PROPOSE = "propose_action"
@@ -41,9 +46,6 @@ ACT_TOOLS = {"browser": ("open", "look", "act"),
              "commands": ("use_computer", "write_file", "edit_file", "move_files", "delete_files", "present_files",
                           "update_plan"),
              "programs": ("use_program",), "tools": ("find_tools", "use_tool")}
-# Where a scope acts, as the reviewer and the run are told it.
-AREAS = {"browser": "in the app's browser", "commands": "with commands and files on this computer",
-         "programs": "in another program's window", "tools": "through a connector"}
 
 _RULE = {"type": "object", "description": (
     "the time: at \"YYYY-MM-DD HH:MM\" or in (minutes from now) for once, days (0 is Monday) for weekly, day (-1 the "
@@ -118,16 +120,8 @@ RECENT_MESSAGES = 4
 RECENT_S = 30 * 60
 
 
-def run_of() -> dict | None:
-    """The task this turn runs ({"id", "kind", "acts", "words"}: its request and condition), or None for a turn of
-    the person's."""
-    turn = current_turn.get()
-    return turn.run if turn is not None else None
-
-
 def _own(said: str) -> str:
     # Only their own words: attached files, pages and quotes are cut out.
-    from mibo.text.textproc import strip_web_desc
     return strip_web_desc(str(said or ""))
 
 
@@ -146,7 +140,6 @@ def _allowed(run: dict) -> set:
     run whose task keeps a scope the person said yes to on its card has reading and the tools of the scope's area
     (review M9): each act then meets its own gate, the reviewer told nobody is there and what the scope is
     (review.decide), and what would ask them is held as a proposal (cardwait.Card.ask)."""
-    from mibo import guards
     if run.get("scope") and not guards.older("mind").run_reads():
         return set(UNATTENDED).union(ACT_TOOLS.get(run.get("area") or "browser", ()))
     return set(UNATTENDED).union(*(ACT_TOOLS.get(a, ()) for a in run.get("acts") or ()))
@@ -161,34 +154,6 @@ def offered(tools: list) -> list:
     return [t for t in tools if t["function"]["name"] in allowed] + [PROPOSE_TOOL]
 
 
-def scope_given(fields: dict) -> dict | None:
-    """The scope of a standing request as schedule_create gave it, each part on one line and cut to length; None
-    when none was given or it names no act or no place."""
-    given = fields.get("scope")
-    if not isinstance(given, dict):
-        return None
-    scope = {key: " ".join(str(given.get(key) or "").split())[:200] for key in ("site", "act", "to", "text", "about")}
-    if not (scope["act"] and scope["site"]):
-        return None
-    return {**{key: value for key, value in scope.items() if value},
-            "area": given["area"] if given.get("area") in AREAS else "browser"}
-
-
-def scope_of(fields: dict, words: list[str]) -> dict | None:
-    """The scope of a standing request as schedule_create gave it, kept only where the person's own messages `words`
-    give each part code can check: the site and the recipient named there, and a fixed text said word for word in
-    one of them. What the act is stays the reviewer's to judge in each run (`standing`). None when no scope was given
-    or a part is not theirs: the task then keeps no scope, and each run's outward act goes to the person."""
-    from mibo.crossing import _squeeze, named
-    scope = scope_given(fields)
-    if (scope is None or not named(scope["site"], words, site=True)
-            or (scope.get("to") and not named(scope["to"], words))
-            or (scope.get("text") and not any(_squeeze(scope["text"]) in _squeeze(w) for w in words))):
-        return None
-    # The full set's runs act in the app's browser alone.
-    return {key: value for key, value in scope.items() if key != "area"}
-
-
 async def standing(task: dict, action: dict, lang: str, ask, kept=()):
     """In a run of `task`, the verdict on one act in the app's browser in the reviewer's place (review.Verdict, its
     `checks["scope"]` inside or beyond). Code checks what it can of the scope the person stored: the site and the
@@ -198,9 +163,6 @@ async def standing(task: dict, action: dict, lang: str, ask, kept=()):
     costly act; any other verdict is not done, as nobody is there to ask. None when the task keeps no scope or the
     act sends nothing out. A costly reading, code's floor and an outage stand as review.review gives them, for the
     person."""
-    from mibo import guards, review, reviewfloor
-    from mibo.crossing import SENDS, within
-    from mibo.text.i18n import t
     scope = task.get("scope")
     kind = str(action.get("kind") or "")
     if not scope or kind not in SENDS["browser"]:
@@ -239,7 +201,6 @@ def refused(name: str) -> str:
         return ""
     if name in _allowed(run):
         return ""
-    from mibo import guards
     guards.mark("mind.run_tools", "refused")
     return (f"(not done: {name} is not allowed in a scheduled run nobody is watching. Write it into "
             f"propose_action so they can have it done with one press; never say it was done)")
@@ -247,7 +208,6 @@ def refused(name: str) -> str:
 
 async def use(agent, called: dict, lookups) -> str:
     """One call of a schedule tool or propose_action; what to tell the model."""
-    from mibo import browsed, today
     name = str(called.get("name") or "")
     try:
         args = json.loads(called.get("arguments") or "{}")

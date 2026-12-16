@@ -13,11 +13,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 from mibo import guards
-from mibo.cardwait import RULE
-from mibo.crossing import excerpt
 from mibo.desk import gate
 from mibo.desk.operate import UNANSWERED
-from mibo.review import DOWN
+from mibo.safety.cardwait import RULE
+from mibo.safety.crossing import excerpt
+from mibo.safety.review import DOWN
 from mibo.system import uia, win32
 from mibo.text.pagewords import clip, quote
 
@@ -60,8 +60,8 @@ class Outward:
         """The person's press on a card first, each time (in auto mode the reviewer may pass what acting.decide
         sends it, and a cost it reads makes the card that cost's: gate.read_onto); then the action exactly once;
         then a look again. `source` is the field the text comes from, when it is not the target itself."""
-        from mibo import acting
-        from mibo.crossing import SENDS
+        from mibo.safety import acting
+        from mibo.safety.crossing import SENDS
         v = view
         name = node.name if node is not None else ""
         # The lean set operates finance programs, other agents and installers (the lead's Q5, review F10): there a
@@ -82,7 +82,7 @@ class Outward:
         window = clip(win32.title_of(top), 120)
         how, gated = "confirmed by the person", kind
         answer = verdict = read = None
-        # The person's Ask every time for this program (rules.py): put to them each time, with no reviewer.
+        # The person's Ask every time for this program (safety/rules.py): put to them each time, with no reviewer.
         ruled = self.grants.decision(program)[0] == "ask"
         if not ruled and self.review is not None and acting.decide(self.modes.mode(), kind, "programs") == "review":
             # What a press or a key in a dialog confirms is what the dialog says: the reviewer reads its words with

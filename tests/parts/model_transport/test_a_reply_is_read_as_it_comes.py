@@ -15,8 +15,8 @@ from harness.app import KEY, App, quiet_start
 from harness.model import MODEL, call, fail, say
 from harness.turn import run_turn
 
-from mibo import drafting, llm
-from mibo.endpoints import chat_completions_url
+from mibo.model import drafting, llm
+from mibo.model.endpoints import chat_completions_url
 from mibo.shell.grants import Grants
 
 # Longer than one piece of anything: the harness sends a call's arguments in two halves.
@@ -114,7 +114,7 @@ def test_a_400_that_names_the_stream_is_asked_again_whole_and_remembered(backed)
 def test_a_stream_handed_on_under_another_content_type_is_still_read():
     # 2026-12-12: a relay that answered a streamed request with the service's events labelled application/json
     # ended every turn at once, the events read as one JSON body.
-    from mibo import llmstream
+    from mibo.model import llmstream
     events = (b'data: {"id":"c1","choices":[{"index":0,"delta":{"role":"assistant","content":"Hel"}}]}\n\n'
               b'data: {"choices":[{"index":0,"delta":{"content":"lo"},"finish_reason":"stop"}],'
               b'"usage":{"prompt_tokens":3,"completion_tokens":2}}\n\ndata: [DONE]\n\n')

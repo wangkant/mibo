@@ -1,10 +1,10 @@
 """Acting switched off, turned on from inside the call that needs it.
 
-While the one acting mode (acting.py) is off, the tools of commands and files (shell/) and of other programs (desk/)
+While the one acting mode (safety/acting.py) is off, the tools of commands and files (shell/) and of other programs (desk/)
 are still offered (search.py). When the reply model calls one, the call first asks in the chat, in the app's own
 words, whether to turn the ability on and what still waits for the person's yes. Their typed yes sets the mode to
 automatic review, and the call then runs and answers as it would have; any other message leaves it off and the call
-answers with an Error line. Only the person's own message typed in the app's chat box answers it (cardwait.py), and
+answers with an Error line. Only the person's own message typed in the app's chat box answers it (safety/cardwait.py), and
 the question waits only while their own turn is under way.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from mibo.cardwait import WAIT_S, Card
+from mibo.safety.cardwait import WAIT_S, Card
 from mibo.text import i18n
 from mibo.text.chatlangs import CODES
 
@@ -38,12 +38,12 @@ def _who() -> str:
 
 def off(home: Path) -> list[str]:
     """The abilities switched off in this home, as FEATURES keys: all of them while the one mode is off."""
-    from mibo.acting import Modes
+    from mibo.safety.acting import Modes
     return list(FEATURES) if Modes(Path(home) / "runtime" / "desktop").mode() == "off" else []
 
 
 def card_of(feature: str) -> dict:
-    """The question in every language of the interface; asked.py says it in the one the page is in."""
+    """The question in every language of the interface; safety/asked.py says it in the one the page is in."""
     who = _who()
     return {"type": "turn_on", "feature": feature, **{code: {
         "title": i18n.t("panels.turnOn.title", code, name=_named(feature, code)),
@@ -52,7 +52,7 @@ def card_of(feature: str) -> dict:
 
 def switch(home: Path) -> None:
     """The same as the switch in Settings: the one mode set to automatic review."""
-    from mibo.acting import Modes
+    from mibo.safety.acting import Modes
     Modes(Path(home) / "runtime" / "desktop").set("auto")
 
 
@@ -79,7 +79,7 @@ def mount(app, workspace, body) -> None:
 
     @app.get("/api/turnon/card")
     async def turnon_card():
-        """The gate's reading of the question waiting, if any (said in the chat as the character's message (cardwait.py); /api/confirm answers it)."""
+        """The gate's reading of the question waiting, if any (said in the chat as the character's message (safety/cardwait.py); /api/confirm answers it)."""
         return {"card": cards.card}
 
 

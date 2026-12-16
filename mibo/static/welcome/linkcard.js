@@ -4,13 +4,13 @@
 // player card a find uses; links in a row form one stack; an address inside a sentence stays a link named by its
 // site, its card below; a page that cannot be read is still a clean card with its host. Every card opens the
 // way every link in the app opens. The app reads a page or an icon only for an address given in the chat
-// (given.py): one the character composed after the chat read outside material stays its host, with no icon, and a
+// (safety/given.py): one the character composed after the chat read outside material stays its host, with no icon, and a
 // click on it shows the whole address under its line, opened only on Open (`guard`), as a site's ask in the browser
 // strip is answered (browsestrip.js).
 window.paLinks = (() => {
   const { el, anchor, hostOf } = window.paKit;
   // An address ends at white space, <>"' or any non-ASCII punctuation, separator or control (linkify-it's
-  // src_ZPCc, in the vendored markdown-it); given.py cuts at the same place.
+  // src_ZPCc, in the vendored markdown-it); safety/given.py cuts at the same place.
   const URL_RE = /https?:\/\/(?:[^\s<>"'\u0080-\u{10FFFF}]|(?![\u0000-\u007F])[^\p{P}\p{Z}\p{Cc}])+/gu;
   const MARK = /^\s*(?:[-*•]|\d{1,2}[.)])\s+/;
   const MOST = 6;

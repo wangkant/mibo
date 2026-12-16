@@ -14,8 +14,9 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from mibo import abilities, life, person, personview, suggest
+from mibo import life, person, personview, suggest
 from mibo.memstore import MemoryFileDamaged
+from mibo.model import abilities
 from mibo.store import paths, settingsfile
 from mibo.store.library import KEPT, Library
 from mibo.system import quiet
@@ -85,8 +86,8 @@ class Character:
 
     def _build(self) -> None:
         from mibo.agent import Agent
+        from mibo.config.settings import AgentSettings
         from mibo.roam import Roam
-        from mibo.settings import AgentSettings
 
         self._stale = False
         self.problem = ""

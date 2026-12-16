@@ -11,7 +11,7 @@ class Older:
     def system(self, verdict, command: str, job: dict | None) -> str | None:
         """"system", asked every time, for an install, a send over the network, a step the reader cannot sort, or a
         command whose program or switches delete, overwrite or send (cmdwords.costly_command)."""
-        from mibo.shell.cmdwords import costly_command
+        from mibo.safety.cmdwords import costly_command
         from mibo.shell.panel import GRANTS_LATER, system_act
         if any(system_act(a) or (a.kind == "unknown" and a.what in GRANTS_LATER) for a in verdict.reasons) or (
                 not job and costly_command(command)):

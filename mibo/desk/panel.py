@@ -4,7 +4,7 @@ section in Privacy & security reads the pictures switch, the kept tiers, the nev
 The character's turn runs in the service; its loop (operate.py) sends each step here (/api/programs/op). Here one
 `Hands` does it on one worker thread (UI Automation, the input and the per-monitor scale belong to the thread
 that started them). A step that needs the person's yes is said in the chat in the app's own words (the program,
-the window, the control, the exact text or the files) and waits for their typed yes (cardwait.py), which only the
+the window, the control, the exact text or the files) and waits for their typed yes (safety/cardwait.py), which only the
 app's own page passes on, never the service and never the model's words. A step runs only while the person's own
 chat turn is under way in the app: nothing for a turn nobody started, on a timer or in the background. The turn
 stopped in the chat stops the run and closes the strip.
@@ -38,13 +38,13 @@ from urllib.request import url2pathname
 from fastapi import Request
 
 from mibo import guards as guardrails
-from mibo.cardwait import UNREAD, Card
-from mibo.crossing import downloaded
 from mibo.desk import grants as g
 from mibo.desk.kind import NEVER, Kinds, never_key
 from mibo.desk.operate import UNANSWERED
 from mibo.desk.tool import TASK_MAX
 from mibo.ownpage import own_page
+from mibo.safety.cardwait import UNREAD, Card
+from mibo.safety.crossing import downloaded
 from mibo.shell.pstables import EXE_INSTALL, EXE_NET, EXE_NEVER, INTERPRETERS, OPEN_RISKY
 from mibo.shell.tool import NAME as SHELL_TOOL
 from mibo.text import i18n
@@ -229,7 +229,7 @@ class Desk:
 
     async def kind_ask(self, system: str, messages: list[dict]) -> str:
         """The question of a program's kind (kind.py), on the reviewer's model call and settings (acting.reviewer)."""
-        from mibo import acting
+        from mibo.safety import acting
         return await acting.reviewer(self.workspace)(system, messages)
 
     async def _on(self, fn, *args):
@@ -243,7 +243,7 @@ class Desk:
         """Says `card` in the chat of `conversation` (the task's when "") and waits on the worker thread: {"yes": True}
         on the person's typed yes (or a yes earlier in the turn that reaches its kind), {"yes": False} on any other
         message, None when nobody answered, the turn ended or the strip halted the run."""
-        from mibo.cardwait import risk_of
+        from mibo.safety.cardwait import risk_of
         what = in_all("desk.what", program=card.get("program") or "")
         # Sending a window's pictures out is its own risk; a step the reviewer looked at as the gate says
         # (cardwait.reviewed_risk); any other step as its kind is.
@@ -262,7 +262,7 @@ class Desk:
                     also: tuple[str, ...] = ()) -> dict:
         """A task in `program`, and in the programs `also` names when it moves across them (read in one, written
         in another): each found, opened and granted as the first is, before anything is done."""
-        from mibo.acting import Modes
+        from mibo.safety.acting import Modes
         if Modes(self.desktop).mode() == "off":
             return {"status": "off"}
         if not self.turn_on(conversation):
@@ -349,7 +349,7 @@ class Desk:
         if reason:
             return refused(in_all(f"desk.never.{reason}"), NEVER_EN[reason])
         if word:
-            # A Never allow row of the person's (rules.py).
+            # A Never allow row of the person's (safety/rules.py).
             return refused(in_all("setup_rules.never", what=word), i18n.filled(RULE_NEVER_EN, what=word))
         files, command, web = what_runs(app)
         if any(f.startswith(("\\\\", "//")) for f in files):
@@ -364,7 +364,7 @@ class Desk:
                                                  f"what they asked for, open that address in the browser as any link."}
         came = [f for f in files if downloaded(f)]
         if came and guardrails.older("shell").unread_run():
-            # Full set: what came from the web is never started by the character (crossing.py), whatever names it.
+            # Full set: what came from the web is never started by the character (safety/crossing.py), whatever names it.
             self.grants.log({"do": "use", "program": app.name, "exe": app.file or app.target, "status": "refused",
                              "line": "downloaded from the web"})
             return {"status": "refused", "line": f"[refused] {app.name} starts what came from the web, which is never "
@@ -532,10 +532,10 @@ class Desk:
     def review(self, action: dict):
         """Auto mode's reviewer on one action, on the worker thread: the person's own messages of the turn under
         way, never the window."""
-        from mibo import acting, review, standing
-        from mibo.cardwait import turn_of
-        from mibo.crossing import turn_read
         from mibo.desk.gate import COST_ONLY
+        from mibo.safety import acting, review, standing
+        from mibo.safety.cardwait import turn_of
+        from mibo.safety.crossing import turn_read
         window = getattr(self.app.state, "window", None)
         # A cost-only reading passes nothing (gate.cost_action): on a tally of its own, as mcp_hub.Hub.readings.
         cost = action.get(COST_ONLY) is True
@@ -726,5 +726,5 @@ def mount(app, workspace, body) -> None:
 
     @app.get("/api/programs/card")
     async def desk_card():
-        """The gate's reading of the step waiting for the person's yes, if any (said in the chat as the character's message (cardwait.py); /api/confirm answers it)."""
+        """The gate's reading of the step waiting for the person's yes, if any (said in the chat as the character's message (safety/cardwait.py); /api/confirm answers it)."""
         return {"card": desk().cards.card}

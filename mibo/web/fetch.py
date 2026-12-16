@@ -49,7 +49,7 @@ ROWS_SHOWN = 50
 HEAD_MAX = 1_500_000
 _LINK = re.compile(r"<a\b[^>]*>(.*?)</a>", re.S | re.I)
 _HREF = re.compile(r"<a\b[^>]*?\bhref\s*=\s*[\"']?([^\"'\s>]+)", re.I)
-# The links a page read hands on (given.py), at most.
+# The links a page read hands on (safety/given.py), at most.
 LINKS_MOST = 400
 _TAG = re.compile(r"<[^>]+>")
 _HEADING = re.compile(r"^#{1,6} ", re.M)

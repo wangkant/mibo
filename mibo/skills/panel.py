@@ -16,7 +16,7 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import Response
 
-from mibo.answer import first_object
+from mibo.model.answer import first_object
 from mibo.skills import market, store
 from mibo.welcome import error_response
 
@@ -56,8 +56,8 @@ def _row(skill: store.Skill, sources: dict) -> dict:
 async def _title(home: Path, values: dict, names: list[str]) -> None:
     """A Chinese title and description for skills just added, one model call each; a skill without them is shown
     by its own name and description."""
-    from mibo.drafting import page_client
-    from mibo.llm import purpose
+    from mibo.model.drafting import page_client
+    from mibo.model.llm import purpose
     from mibo.text.textproc import strip_json_fences
     if not values.get("LLM_API_KEY") or not values.get("LLM_BASE_URL") or not values.get("LLM_MODEL"):
         return
@@ -80,8 +80,8 @@ async def _title(home: Path, values: dict, names: list[str]) -> None:
 
 
 def mount(app, workspace, body) -> None:
-    from mibo import acting
     from mibo.panels.desk import open_path
+    from mibo.safety import acting
     home = Path(workspace.home)
 
     def ask(system: str, messages: list[dict]):

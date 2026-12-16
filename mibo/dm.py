@@ -9,20 +9,21 @@ import re
 import time
 from dataclasses import dataclass
 
-from mibo import abilities, agentchats, cardwait, catalog, context, crossing, life, today, tooltrace, turnctx
+from mibo import agentchats, catalog, life, today, tooltrace
 from mibo.compaction import foldable, page_turns
 from mibo.decision import PASS, SEND, final_reply
-from mibo.llm import FROM_BUDGET, classify_error, purpose
 from mibo.loop import ANSWER_NOW, ChatLookups, stopped_reply
 from mibo.messages import UNTYPED_PARTS, turn_pictures
+from mibo.model import abilities, context, turnctx
+from mibo.model.llm import FROM_BUDGET, classify_error, purpose
+from mibo.model.turns import OutOfTime, Turn, chat_lookups, current_turn, failure_excuse, run_of, within_turn_budget
 from mibo.prompt import SHRINK, history_messages
-from mibo.schedule_tool import run_of
+from mibo.safety import cardwait, crossing
 from mibo.shell import tool as shell_tool
 from mibo.store.library import Library
 from mibo.text import channels, i18n
 from mibo.text.channels import chat_key
 from mibo.text.textproc import TextProcessing, detect_image_mime, strip_web_desc
-from mibo.turns import OutOfTime, Turn, current_turn, failure_excuse, within_turn_budget
 
 logger = logging.getLogger("agent")
 
@@ -74,10 +75,6 @@ class Setup:
                 "module lines": context.text_tokens(self.lines)}
 
 
-# The owner's turn on the page looks things up itself (loop.py); a
-# context, so no fake `_chat_dm` needs a new argument or return value. None: no tools.
-chat_lookups: contextvars.ContextVar[ChatLookups | None] = contextvars.ContextVar(
-    "chat_lookups", default=None)
 # What a tool is doing in the page's chat, which the page process reads (welcome.py).
 CHAT_DOING_FILE = "chat-doing.json"
 
@@ -416,7 +413,7 @@ class DirectMessages:
         lookups.crossing.earlier = conversation in self._read_outside
         lookups.crossing.untyped += untyped
         if current_turn.get().linked:
-            # A page of a link in their message, read ahead, steers the addresses the model writes (given.py).
+            # A page of a link in their message, read ahead, steers the addresses the model writes (safety/given.py).
             lookups.given.mark(conversation)
         return lookups
 
@@ -583,7 +580,7 @@ class DirectMessages:
         if lookups.crossing.outside or lookups.crossing.came_in:
             self._read_outside.add(conversation)
         if crossing.steered(lookups.crossing.summary()):
-            # Kept with the chat's given addresses, so its link cards and a restart still know (given.py).
+            # Kept with the chat's given addresses, so its link cards and a restart still know (safety/given.py).
             lookups.given.mark(conversation)
         lookups.done()
         if self._page_turns.get(conversation) is lookups:
@@ -685,7 +682,7 @@ class DirectMessages:
                              ratio: float) -> list[dict]:
         """`messages` with as many of the turn's pictures as the request still holds beside its words, taken evenly
         (a video's are many, and a small window holds few), as image parts after the last turn's words; an endpoint
-        that refuses them gets the words alone (endpoints.py)."""
+        that refuses them gets the words alone (model/endpoints.py)."""
         def told(most: int) -> str:
             return (f"\n[{most} of the {len(pictures)} pictures are shown to you, taken evenly: your window holds "
                     "no more]")

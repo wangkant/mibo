@@ -18,8 +18,8 @@ from harness.model import call, fail, say
 
 from mibo import dm, memtool, person
 from mibo.agent import Agent
+from mibo.config.settings import AgentSettings
 from mibo.loop import ChatLookups
-from mibo.settings import AgentSettings
 
 CHAT = "c1"
 SEP = chr(92)

@@ -1,4 +1,4 @@
-"""The rule table (rules.py) reads the files earlier versions kept the same choices in once, each with a fallback:
+"""The rule table (safety/rules.py) reads the files earlier versions kept the same choices in once, each with a fallback:
 folders granted, set to view only and taken back, programs always allowed in a folder, programs' tiers and the
 person's never words, sites let through, connector tools and groups, standing rules. Each file is retired after (the
 connectors' file keeping what is no rule), so a row deleted later never comes back. A missing or damaged file gives
@@ -12,9 +12,9 @@ from types import SimpleNamespace
 import pytest
 from harness.folders import Profile
 
-from mibo import rules, standing
 from mibo.connectors import mcp_tools
-from mibo.rules import Rules
+from mibo.safety import rules, standing
+from mibo.safety.rules import Rules
 from mibo.shell.grants import Grants, norm
 from mibo.web import gate
 

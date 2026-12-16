@@ -13,7 +13,7 @@ that is on this computer is the app's to find (names.py), and a name it cannot p
 programs that are open, for one more try.
 
 A window only a picture can work (WeChat, QQ, a canvas) is worked by picture with any model the app measured to
-take pictures and point (abilities.py, see/profile.py), its pictures going to their model service (asked in
+take pictures and point (model/abilities.py, see/profile.py), its pictures going to their model service (asked in
 the chat for a password manager's, a bank's or a mail client's window). Its picture comes back with the result when it was not done that way, for
 the reply to tell them what it shows and where to click.
 """
@@ -88,8 +88,8 @@ _STRIP = ("paused", "stopped", "handover")
 
 def _eyes(agent, model: str) -> tuple[str, str]:
     """(what the person's model may do with a window's picture, how its self-test pointed), as the app measured
-    them when the model service was connected (abilities.py)."""
-    from mibo import abilities
+    them when the model service was connected (model/abilities.py)."""
+    from mibo.model import abilities
     from mibo.see import profile
     url, _ = agent.models.endpoint_for(model)
     rec = abilities.record(agent.models.runtime, url, model) or {}
@@ -127,7 +127,7 @@ async def use(agent, args: dict, lookups) -> str:
     """One task in a program, through the app's page; how it went, for the reply."""
     from mibo.desk import operate
     from mibo.desk.names import SEVERAL
-    from mibo.llm import home_only, purpose
+    from mibo.model.llm import home_only, purpose
     from mibo.text import i18n
     # Its lines are kept: text to type may be several.
     task = "\n".join(" ".join(line.split()) for line in str(args.get("task") or "").strip().splitlines())

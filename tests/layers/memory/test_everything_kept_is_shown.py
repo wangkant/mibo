@@ -11,7 +11,7 @@ from pathlib import Path
 
 from mibo import dm, memory, profile
 from mibo.agent import Agent
-from mibo.settings import AgentSettings
+from mibo.config.settings import AgentSettings
 
 CHAT = "c1"
 

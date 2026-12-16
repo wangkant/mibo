@@ -197,8 +197,8 @@ def main() -> int:
     os.environ.update(scratchhome.make(home, key="stub", PAGE_PORT=base, AGENT_LANG="en", PERSONA_NAME="Mibo",
                                        LLM_BASE_URL=model_url, LLM_MODEL="stub"))
 
-    from mibo import abilities
-    from mibo.endpoints import chat_completions_url
+    from mibo.model import abilities
+    from mibo.model.endpoints import chat_completions_url
     from mibo.store.appfiles import save_app_settings
     desktop = home / "runtime" / "desktop"
     desktop.mkdir(parents=True, exist_ok=True)

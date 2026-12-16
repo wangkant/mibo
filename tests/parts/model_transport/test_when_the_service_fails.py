@@ -1,5 +1,5 @@
-"""What a failing model service costs the person, through the page against the scripted model (mibo/llm.py on the
-official OpenAI SDK, mibo/transport.py): a rate-limited reply waits as long as the service says and then arrives; a
+"""What a failing model service costs the person, through the page against the scripted model (mibo/model/llm.py on the
+official OpenAI SDK, mibo/model/transport.py): a rate-limited reply waits as long as the service says and then arrives; a
 throttled, failing or erroring service is asked again on the OpenAI SDK's schedule, with or without a backup model,
 and only one that keeps failing hands the reply to the backup, which keeps it a few seconds; a problem with the key or
 the account is not tried on the backup, nor asked again. The error bodies are stand-ins built from each service's
@@ -17,7 +17,8 @@ from harness.app import KEY, App, quiet_start
 from harness.model import content_filter, drop, error_in_200, fail, failed_choice, hang, say
 from harness.turn import run_turn
 
-from mibo import llm, lookups, loop
+from mibo import lookups, loop
+from mibo.model import llm
 from mibo.shell import written
 
 RATE_LIMITED = {"error": {"message": "Rate limit reached for requests", "type": "rate_limit_error"}}

@@ -33,9 +33,10 @@ import os
 import time
 from urllib.parse import urlsplit
 
-from mibo import given, places, resolve, search, today
+from mibo import places, resolve, search, today
 from mibo.browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
-from mibo.llm import purpose
+from mibo.model.llm import purpose
+from mibo.safety import given
 
 # What a read step's reader may answer in, in tokens.
 READ_ANSWER = 2000
@@ -182,7 +183,7 @@ async def open_place(agent, args: dict, lookups) -> str:
                 f"shortcut in Start or on the Desktop, and no site the app knows.{listed} If a website does what they "
                 f"asked, open its address and go on; otherwise ask them where it is.")
     if found.kind == "page" and resolve.address(name):
-        # An address it wrote, not a site the app knows by name (given.py).
+        # An address it wrote, not a site the app knows by name (safety/given.py).
         refused = await given.opens(agent, str(found.target), lookups)
         if refused:
             return refused
@@ -323,8 +324,8 @@ def _part(args: dict) -> dict:
 
 
 def _pictures(agent, args: dict) -> bool:
-    """A picture goes along only when asked and the reply model was measured to take pictures (abilities.py)."""
-    from mibo import abilities
+    """A picture goes along only when asked and the reply model was measured to take pictures (model/abilities.py)."""
+    from mibo.model import abilities
     if args.get("picture") is not True or not agent.shows_pictures():
         return False
     url, _ = agent.models.endpoint_for(agent.llm_dm_model)
@@ -572,7 +573,7 @@ async def act(agent, args: dict, lookups) -> str:
     if isinstance(done, str):
         return done
     status, url, lines, noticed = done
-    # Where the page is now, after its own redirects, is given (given.py); the turn's box names the site it is on.
+    # Where the page is now, after its own redirects, is given (safety/given.py); the turn's box names the site it is on.
     lookups.took(url)
     if host := urlsplit(url).hostname:
         lookups.browsed(host, place.title)

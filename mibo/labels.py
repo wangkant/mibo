@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 from mibo import browsed, foryou, profile, subjects
-from mibo.answer import first_object
+from mibo.model.answer import first_object
 from mibo.store import situation
 from mibo.store.library import BROWSED, Item, Library
 from mibo.text.textproc import UNTRUSTED_INPUT_RULES, fence_pages, fence_user_data, strip_json_fences

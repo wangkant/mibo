@@ -10,7 +10,7 @@ from pathlib import Path
 
 from harness.model import say
 
-from mibo import usage
+from mibo.model import usage
 from mibo.store import storage
 
 NOW = 1_700_000_000.0

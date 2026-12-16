@@ -23,9 +23,9 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from mibo import guards
+from mibo.model.turns import current_turn
 from mibo.store.storage import atomic_write_text
 from mibo.text import channels, secretwords
-from mibo.turns import current_turn
 
 FILE = "tool-trace.jsonl"
 # [own choice] Two megabytes a file and two older files: some thousands of turns.

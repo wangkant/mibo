@@ -20,8 +20,9 @@ from harness.model import MODEL, SYSTEM_OF, Unscripted, call, content_filter, er
 from harness.sites import Site
 from harness.turn import run_turn
 
-from mibo import ingestion, life, review, roam, updates
-from mibo.acting import Modes
+from mibo import ingestion, life, roam, updates
+from mibo.safety import review
+from mibo.safety.acting import Modes
 from mibo.shell import grants
 
 # How a page's words open when they reach the model as external material.

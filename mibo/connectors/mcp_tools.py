@@ -11,7 +11,7 @@ the app's own settings.
 
 The person's choices per tool (auto, always, ask, never) and per server for its
 tools that write or delete (auto, ask or never) are connector rows of the one
-rule table (rules.py); the local programs allowed to start, and where each kept
+rule table (safety/rules.py); the local programs allowed to start, and where each kept
 value and sign-in may go, live in `<home>/runtime/desktop/mcp-grants.json`.
 Both stay on this computer. A value
 is bound to the server it was given for and that server's destination then: a
@@ -47,7 +47,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from mibo.connectors.mcp_floor import asks_each_time, group_of, hard
-from mibo.rules import Rules, strongest
+from mibo.safety.rules import Rules, strongest
 from mibo.store.storage import atomic_write_text
 from mibo.text.textproc import scrub_third_party_text
 
@@ -80,11 +80,11 @@ LOG_KEPT = 500
 #: A server's mark on a tool that needs the person on every call; Claude Code "shows that tool's permission prompt on
 #: every call ... and doesn't offer a "don't ask again" option for it" (code.claude.com/docs/en/mcp).
 PERSON_META = "anthropic/requiresUserInteraction"
-# auto: a tool in the read group (group_of) runs; any other, the reviewer (review.py) looks first and the chat asks
+# auto: a tool in the read group (group_of) runs; any other, the reviewer (safety/review.py) looks first and the chat asks
 # only where it does not pass. always; ask (every call asked, no reviewer: Claude's connectors' "Needs approval"); never.
 AUTO, ALWAYS, ASK, NEVER = "auto", "always", "ask", "never"
 MODES = (AUTO, ALWAYS, ASK, NEVER)
-# A mode as a connector row's decision in the rule table (rules.py), and back.
+# A mode as a connector row's decision in the rule table (safety/rules.py), and back.
 DECISION_OF = {ALWAYS: "allow", ASK: "ask", NEVER: "deny"}
 MODE_OF = {decision: mode for mode, decision in DECISION_OF.items()}
 
@@ -557,7 +557,7 @@ def clean_tools(raw: list) -> list[dict]:
 
 class Grants:
     """The person's choices. Per tool, and per server for its tools that write or delete (Claude's connectors set that
-    group at once the same way), they are connector rows of the one rule table (rules.py): Always allow, Ask every
+    group at once the same way), they are connector rows of the one rule table (safety/rules.py): Always allow, Ask every
     time, Never allow, deny beating ask beating allow, so a group's Never holds over a tool's Always. The local
     programs allowed to start, and the server and destination each kept value and sign-in was given for, stay in the
     desktop folder's mcp-grants.json. A tool its provider marks destructive or as needing the person on every call,

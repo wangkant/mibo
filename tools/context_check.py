@@ -1,4 +1,4 @@
-"""The main chat's context budget and count (mibo/context.py), measured.
+"""The main chat's context budget and count (mibo/model/context.py), measured.
 
     python tools/context_check.py room
     python tools/context_check.py record <port> <upstream base URL file> <out.jsonl> [--budget 0.06]
@@ -29,9 +29,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from mibo import abilities, context  # noqa: E402
-from mibo.endpoints import chat_completions_url  # noqa: E402
-from mibo.llm import FROM_BUDGET, ModelClient, purpose  # noqa: E402
+from mibo.model import abilities, context  # noqa: E402
+from mibo.model.endpoints import chat_completions_url  # noqa: E402
+from mibo.model.llm import FROM_BUDGET, ModelClient, purpose  # noqa: E402
 
 
 def _serve(handler) -> ThreadingHTTPServer:

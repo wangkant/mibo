@@ -32,9 +32,10 @@ from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
 
-from mibo import drafting, person
-from mibo import setup_wizard as sw
-from mibo.llm import purpose
+from mibo import person
+from mibo.config import setup_wizard as sw
+from mibo.model import drafting
+from mibo.model.llm import purpose
 from mibo.store import situation
 from mibo.store.storage import atomic_write_text
 from mibo.text import langs

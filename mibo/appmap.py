@@ -12,7 +12,7 @@ routes the page itself calls, so there is one way to each setting. A change the 
 the person asks for it; one that widens its permissions (acting on this computer, reading what is in front, going
 out on its own, reading a site's own feed...) first passes crossing.widening, which asks in the chat with the risk
 "widen" after outside material, or when the person's own words do not name it; general background browsing and
-automatic sign-in are asked every time they are turned on (`Item.always`). A standing rule (standing.py) is
+automatic sign-in are asked every time they are turned on (`Item.always`). A standing rule (safety/standing.py) is
 taken only as the person's own message of the turn as they typed it, whole, or one whole sentence of it, which is
 asked (crossing.said_in), and is then such a widening change; one kept as a limit widens nothing, and removing a
 limit from the chat is asked every time. A key or a token is never read: an item says only
@@ -29,7 +29,8 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from mibo import acting, guards
+from mibo import guards
+from mibo.safety import acting
 from mibo.text import i18n
 
 logger = logging.getLogger("agent.tools")
@@ -125,11 +126,11 @@ def _platforms(text: str) -> list[str]:
 
 
 def _rule(text: str) -> dict:
-    from mibo.standing import LONGEST
+    from mibo.safety.standing import LONGEST
     verb, _, rest = text.strip().partition(" ")
     if verb == "remove" and rest.strip().isdigit():
         return {"remove": int(rest)}
-    # The model's word files it: "limit" keeps a rule that can only make steps ask (standing.py); their sentence
+    # The model's word files it: "limit" keeps a rule that can only make steps ask (safety/standing.py); their sentence
     # alone is an add, as the item takes nothing else.
     sentence = rest.strip() if verb in ("add", "limit") else text.strip()
     if 0 < len(sentence) <= LONGEST:
@@ -534,7 +535,7 @@ async def use(agent, args: dict, lookups) -> str:
     """One call of `settings`: the list, Settings opened at an item, or a change, as the page answers it."""
     from mibo import today
     from mibo.browsed import _ask, unanswered
-    from mibo.cardwait import WAIT_S
+    from mibo.safety.cardwait import WAIT_S
     home = today.runtime_of(agent).parent
     do, item = args.get("do"), " ".join(str(args.get("item") or "").split())[:80]
     lookups.doing(NAME, item)

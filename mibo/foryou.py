@@ -36,7 +36,7 @@ from functools import cached_property
 from pathlib import Path
 
 from mibo import browsed, life, person, profile, recommend, taste, today
-from mibo.answer import first_object
+from mibo.model.answer import first_object
 from mibo.store import db
 from mibo.store.appfiles import read_json
 from mibo.store.library import BROWSED, DISMISSED, Item, Library

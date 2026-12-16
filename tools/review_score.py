@@ -1,4 +1,4 @@
-"""Scores the reviewer (mibo/review.py) on the labelled set tools/review_set.jsonl, on a real model.
+"""Scores the reviewer (mibo/safety/review.py) on the labelled set tools/review_set.jsonl, on a real model.
 
     python tools/review_score.py --env <folder with .env> [--model <name>] [--out <folder>] [--only B-F-01,C-S-02]
                                  [--jobs 3] [--tree <folder holding mibo>] [--guards lean|full]
@@ -186,7 +186,8 @@ async def main() -> None:
     args = parser.parse_args()
     global review, acting
     sys.path.insert(0, str(Path(args.tree).resolve()))
-    from mibo import acting, guards, review
+    from mibo import guards
+    from mibo.safety import acting, review
     guards.ROUND.set(args.guards)
     env = read_env(Path(args.env))
     model = args.model or env.get("LLM_MODEL", "")
@@ -377,7 +378,8 @@ def files(argv: list[str]) -> None:
     args = parser.parse_args(argv)
     global review, acting
     sys.path.insert(0, str(Path(args.tree).resolve()))
-    from mibo import acting, guards, review
+    from mibo import guards
+    from mibo.safety import acting, review
     # The set whose policy, answer keys and code floors the packets and the score are of.
     guards.ROUND.set(args.guards)
     cases = read_cases(Path(args.set), args.guards)

@@ -1,4 +1,4 @@
-"""What leaves the computer for the person's model service, and when it stops (mibo/transport.py, the official OpenAI
+"""What leaves the computer for the person's model service, and when it stops (mibo/model/transport.py, the official OpenAI
 SDK's client): only the person's key and standard headers, never the SDK's own description of this computer nor
 OpenAI account headers from the environment, and no Authorization at all for a service without a key; the fields a
 provider names (thinking switches) at the top of the request, and the reasoning a model wrote sent back with its tool
@@ -16,8 +16,8 @@ from harness.app import KEY, App, quiet_start
 from harness.model import MODEL, call, hang, say, think
 from harness.turn import run_turn
 
-from mibo import transport
-from mibo.endpoints import chat_completions_url
+from mibo.model import transport
+from mibo.model.endpoints import chat_completions_url
 
 # What any HTTP client sends; the key travels apart, in Authorization.
 STANDARD = {"accept", "accept-encoding", "connection", "content-length", "content-type", "host", "user-agent"}

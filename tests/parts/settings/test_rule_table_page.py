@@ -12,10 +12,10 @@ from fastapi.testclient import TestClient
 from harness.app import TOKEN
 from harness.folders import Profile
 
-from mibo import setup_wizard as sw
 from mibo import welcome
+from mibo.config import setup_wizard as sw
 from mibo.connectors import mcp_tools
-from mibo.rules import Rules, wider
+from mibo.safety.rules import Rules, wider
 from mibo.shell import guards
 
 OWN = {welcome.TOKEN_HEADER: TOKEN, "X-Mibo-Window": "own"}

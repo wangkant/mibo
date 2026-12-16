@@ -11,8 +11,8 @@ import sys
 import threading
 from pathlib import Path
 
+from mibo.model.usage import KEEP_DAYS, day_of, load
 from mibo.store.storage import atomic_write_text
-from mibo.usage import KEEP_DAYS, day_of, load
 
 FILE = "tool_counts.json"
 FIELDS = ("calls", "errors", "invalid", "unknown", "repeated", "seconds", "chars")

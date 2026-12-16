@@ -15,26 +15,16 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from mibo import (
-    __version__,
-    agentchats,
-    given,
-    kepthelpers,
-    life,
-    recommend,
-    setupform,
-    suggest,
-    taste,
-    tooltrace,
-    turns,
-    updates,
-)
-from mibo import setup_wizard as sw
+from mibo import __version__, agentchats, kepthelpers, life, recommend, suggest, taste, tooltrace, updates
 from mibo.character import PERSON_ACTIONS, Character, NotReady
 from mibo.chatfinds import ChatFinds
 from mibo.chatmedia import ChatMedia, read_attachments
+from mibo.config import setup_wizard as sw
+from mibo.config import setupform
 from mibo.dm import OWN_FAULTS
+from mibo.model import turns
 from mibo.pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
+from mibo.safety import given
 from mibo.shell import checkpoint, library, scratch
 from mibo.store import db, settingsfile
 from mibo.store.appfiles import read_json
@@ -91,7 +81,7 @@ def chat_failure(error: BaseException) -> str:
     # The model's service or its answer; a stop (no Exception) is told as before. Anything else failed in the app.
     import openai  # noqa: PLC0415 heavy
 
-    from mibo.llm import ProviderError
+    from mibo.model.llm import ProviderError
     return "chat_failed" if isinstance(error, (openai.APIError, ProviderError, Unanswered, ConnectionError)) or not isinstance(
         error, Exception) else "app_failed"
 
@@ -213,7 +203,7 @@ class Workspace(ChatFinds):
         # are): a step written since the reply under way began is that reply's, however long it has run
         # (`history`).
         self._replying_at = 0.0
-        # The questions said in a chat and not yet decided, by id: (chat, the question's message) (cardwait.py).
+        # The questions said in a chat and not yet decided, by id: (chat, the question's message) (safety/cardwait.py).
         self._asked: dict[str, tuple] = {}
         # The guess of each chat's next message under way, by chat id (`suggest`): a message sent there cancels it.
         self._suggesting: dict[str, asyncio.Task] = {}
@@ -797,7 +787,7 @@ class Workspace(ChatFinds):
         person chose under "+" for this message (turns.TURN_CHOICES), which the turn honours.
         `answering` names the person's message that was a no to a question (answer_said): its own
         words, where they stand in the chat, are the message answered now, once; `text` is not read."""
-        from mibo.turns import TURN_CHOICES
+        from mibo.model.turns import TURN_CHOICES
         picked = [c for c in TURN_CHOICES if c in (choices if isinstance(choices, list) else [])]
         if not self.config().get("LLM_API_KEY"):
             raise ValueError("key_required")
@@ -887,7 +877,7 @@ class Workspace(ChatFinds):
         said["pending"] = True
         return said
 
-    # -- a question of the reply under way, and its answer (cardwait.py)
+    # -- a question of the reply under way, and its answer (safety/cardwait.py)
 
     def question_said(self, conversation: str, entry: dict) -> None:
         """A question a step of the reply under way waits on joins that reply's chat as the character's message,
@@ -961,8 +951,8 @@ class Workspace(ChatFinds):
     def turn_s(self) -> float:
         """The seconds the page process waits for a reply, the time it waits on the person aside: the turn's own
         budget and a margin. The page's own timer starts from it (chat.js)."""
-        from mibo import acting
-        from mibo.settings import AgentSettings
+        from mibo.config.settings import AgentSettings
+        from mibo.safety import acting
         agent = self.character.agent
         # The running character's own; before one is built (or with a home it cannot be built for), the settings'.
         timeout = agent.llm_timeout_s if agent is not None else AgentSettings.from_env().llm_timeout_s
@@ -1002,7 +992,7 @@ class Workspace(ChatFinds):
         if any(item.get("reason") == "excuse" for item in items):
             # An account out of balance is named, with its console, and a window too small for the chat's
             # setup with its sentence (abilities.note_problem).
-            from mibo import abilities
+            from mibo.model import abilities
             problem = abilities.problem_since(self.runtime(), asked_at)
             if problem in PROBLEM_CODES:
                 self._unanswered(said, PROBLEM_CODES[problem], room)

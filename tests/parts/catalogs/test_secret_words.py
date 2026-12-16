@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from mibo import review
+from mibo.safety import review
 from mibo.text import pagewords, secretwords
 from mibo.text.chatlangs import CODES
 from mibo.web import gate

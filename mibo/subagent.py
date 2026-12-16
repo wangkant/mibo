@@ -16,7 +16,8 @@ import asyncio
 import json
 import time
 
-from mibo import guards, kepthelpers, turns
+from mibo import guards, kepthelpers
+from mibo.model import turns
 from mibo.text.textproc import fence_user_data
 
 NAME = "subagent"

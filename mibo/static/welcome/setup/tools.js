@@ -290,7 +290,7 @@
       // Its tools in two groups (Claude's connectors): those marked read-only run without asking, each may be set
       // to ask every time or never; those that write or delete are set at once to auto review, ask every time ("Needs approval") or
       // never, and each also to always, except a tool marked destructive or one that pays, deletes or changes an
-      // account (mcp_floor.hard), which asks every time. Each choice is a row of the permission rules (rules.py).
+      // account (mcp_floor.hard), which asks every time. Each choice is a row of the permission rules (safety/rules.py).
       const modeNames = ["auto", "always", "ask", "never"].map((mode) => [mode, t.mode[mode]]);
       if (row.tools.length) {
         const fold = kit.fold(kit.fill(t.tools, { n: row.tools.length }));

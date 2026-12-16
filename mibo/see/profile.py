@@ -22,7 +22,7 @@ models allowed to see:
   can be, and the provider pinned for deepseek (others returned wrong points
   or nothing for the same model).
 
-`selftest` runs once when the person connects a model service (abilities.py
+`selftest` runs once when the person connects a model service (model/abilities.py
 keeps its reading as `pointing`): one drawn picture asked in the form the
 profile starts from. A model the table does not know takes the form that came
 back. For a known model the measured form stands: on 2026-11-19 qwen3.7 and
@@ -81,7 +81,7 @@ def profile(model: str, measured: str = "") -> Profile:
 
 def reach(pictures: str, pointing: str) -> str:
     """What the person's model may do with a window that only a picture can work, from what the app measured
-    (abilities.py): "act" to work it by picture, "look" to look and tell the person where to click (it takes
+    (model/abilities.py): "act" to work it by picture, "look" to look and tell the person where to click (it takes
     pictures and did not point in the self-test), "" when it takes no pictures."""
     if pictures == "no":
         return ""

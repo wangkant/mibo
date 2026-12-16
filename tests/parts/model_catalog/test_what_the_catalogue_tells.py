@@ -1,4 +1,4 @@
-"""What the bundled public model catalogue (mibo/modelcatalog.py, a models.dev snapshot) gives a model before and
+"""What the bundled public model catalogue (mibo/model/modelcatalog.py, a models.dev snapshot) gives a model before and
 beside the app's own check: a listed model answers its first message without waiting for the check, the check's
 findings win where they differ, the window comes from the host, then the catalogue, and an overflow error's number
 beats both and stays; the usage popover prices a listed model; reasoning is switched off the way the catalogue
@@ -19,9 +19,10 @@ from harness.app import KEY, App, quiet_start
 from harness.model import MODEL, call, say
 from harness.turn import run_turn
 
-from mibo import abilities, context, guards, loop, modelcatalog, spend, usage
-from mibo.endpoints import chat_completions_url
-from mibo.modelfacts import Facts
+from mibo import guards, loop
+from mibo.model import abilities, context, modelcatalog, spend, usage
+from mibo.model.endpoints import chat_completions_url
+from mibo.model.modelfacts import Facts
 from mibo.panels import modelbar
 
 DEEPSEEK = chat_completions_url("https://api.deepseek.com")
@@ -165,7 +166,7 @@ def test_reasoning_is_switched_off_the_way_the_catalogue_says(served, model, mon
 
 
 def test_a_model_that_sets_its_own_temperature_is_sent_none(model, monkeypatch, tmp_path):
-    from mibo import drafting
+    from mibo.model import drafting
     _listed(monkeypatch, tmp_path, model.url, temperature=False)
     caller = drafting.page_client(tmp_path, {"LLM_BASE_URL": model.url, "LLM_API_KEY": KEY, "LLM_MODEL": MODEL})
     model.script(say("ok"))
@@ -176,7 +177,7 @@ def test_a_model_that_sets_its_own_temperature_is_sent_none(model, monkeypatch, 
 
 
 def test_a_reply_and_an_inner_call_ask_no_more_than_the_model_s_output_limit(served, model, monkeypatch, tmp_path):
-    from mibo import drafting
+    from mibo.model import drafting
     # A window whose design answer (25000) is above the limit.
     _listed(monkeypatch, tmp_path, model.url, output=2000)
     done = run_turn(served(), "hello", say("Hello."))

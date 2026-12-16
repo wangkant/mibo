@@ -26,8 +26,8 @@ from urllib.parse import urlsplit
 
 from mibo import installed_browser as web
 from mibo import profile, subjects, taste
-from mibo.answer import first_object
-from mibo.llm import purpose
+from mibo.model.answer import first_object
+from mibo.model.llm import purpose
 from mibo.pagefacts import (
     DESCRIPTION_MAX,
     PICTURE_FETCH_MAX,

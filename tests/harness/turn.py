@@ -26,7 +26,7 @@ POLL_S = 0.05
 @dataclass(frozen=True)
 class Typed:
     """What the person types in the chat box under a question, and how the model that reads it takes it
-    (answered.py): that reading is scripted just before the words are sent."""
+    (safety/answered.py): that reading is scripted just before the words are sent."""
     words: str
     yes: bool
 

@@ -33,8 +33,9 @@ import re
 from collections import Counter
 from functools import cached_property
 
-from mibo import drafting, life, profile, subjects
-from mibo.answer import first_object
+from mibo import life, profile, subjects
+from mibo.model import drafting
+from mibo.model.answer import first_object
 from mibo.roam import knowing, manner
 from mibo.store.library import DISMISSED, Item, Library
 from mibo.text import i18n

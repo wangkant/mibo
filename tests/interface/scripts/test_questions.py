@@ -1,9 +1,9 @@
-"""A question a step waits on, in the chat (chat.js, chatthread.js, cardwait.py): the app's question is the
+"""A question a step waits on, in the chat (chat.js, chatthread.js, safety/cardwait.py): the app's question is the
 character's message and the person's answer is their own message, in order, as the chat keeps them. An ordinary
-question has no card and no button, except a connector tool's "Always allow" reply (cardwait.py): what the person
+question has no card and no button, except a connector tool's "Always allow" reply (safety/cardwait.py): what the person
 types decides it, a plain yes runs the step and anything else is
 a no that is then answered as the ordinary message it is; whether typed words are a yes is a model's reading
-(answered.py), scripted here. A very important step (cardwait.ALONE) is one card in the
+(safety/answered.py), scripted here. A very important step (cardwait.ALONE) is one card in the
 conversation, its act's button named in the app's words; a press or a typed yes answers it, and it stays answered."""
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from harness.folders import Profile
 from harness.model import call, reading, say
 from harness.page import measured
 
-from mibo.acting import Modes
+from mibo.safety.acting import Modes
 from mibo.shell import checkpoint
 from mibo.shell.grants import Grants
 from mibo.text import i18n

@@ -29,8 +29,9 @@ from functools import cache
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-from mibo import context, reach
-from mibo.answer import first_object
+from mibo import reach
+from mibo.model import context
+from mibo.model.answer import first_object
 from mibo.skills import store
 from mibo.store.storage import atomic_write_text
 
@@ -253,7 +254,7 @@ def _prose(files: dict[str, bytes]) -> dict[str, str]:
 def _parts(files: dict[str, bytes]) -> list[str]:
     """The prose as the reviewer reads it: each file fenced as outside material under its path (crossing.fence),
     packed in order into parts of at most about PART_TOKENS estimated tokens; a longer file goes on in the next."""
-    from mibo.crossing import fence
+    from mibo.safety.crossing import fence
     parts, now, room = [], [], float(PART_TOKENS)
     for path, text in _prose(files).items():
         label = path
@@ -290,7 +291,7 @@ async def review_prose(files: dict[str, bytes], ask: ASK) -> list[str]:
     (https://platform.claude.com/docs/en/agents-and-tools/agent-skills/enterprise#skill-content-scanning) and Claude
     Code's auto mode denies what its classifier gives no verdict for (https://code.claude.com/docs/en/permission-modes).
     "skill_too_large" past MAX_PARTS."""
-    from mibo.review import TIMEOUT_S
+    from mibo.safety.review import TIMEOUT_S
     parts = _parts(files)
     if len(parts) > MAX_PARTS:
         raise ValueError("skill_too_large")

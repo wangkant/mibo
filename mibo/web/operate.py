@@ -21,7 +21,7 @@ reads to its other hosts on every click and timer are not anyone's act, so a pre
 never reaches a card or the reviewer. One act asks once: the requests one press holds share one card, and the answer
 is kept (`kept`, shared across the turn's act calls). In automatic review the reviewer sees a held request (its
 method, address and a summary of its body) and judges it. Once something was typed, images, scripts and styles are
-heard too, so none carries it to another site. How much asks is the person's mode (acting.py), read at every step:
+heard too, so none carries it to another site. How much asks is the person's mode (safety/acting.py), read at every step:
 read only presses nothing that sends, automatic review puts sends and presses to the reviewer first, and paying,
 deleting and accounts ask in every mode. Going to another site by an address the model wrote is free when the
 person's words name it; in automatic review any other is the reviewer's first (leave), and an address that carries
@@ -52,7 +52,7 @@ out once on the person's yes is not made again, nor the same words to the same p
 
 Hands is made of parts that share its state (set in Hands.__init__ here): the steps (opsteps.py), a press with an
 effect outside (opoutside.py), the page's own requests held for a card (opheld.py, with what a request carries in
-opcarry.py) and what the page asks for itself (opasks.py); the person's words for the steps are in opsaid.py.
+safety/opcarry.py) and what the page asks for itself (opasks.py); the person's words for the steps are in opsaid.py.
 """
 from __future__ import annotations
 
@@ -142,7 +142,7 @@ class Hands(Holding, PageAsks, Steps, Outside):
     person said no to or stopped, puts back what was typed and never let out, so the page cannot send it later
     by itself.
 
-    `mode()` is the person's mode for the browser (acting.py), read at every action; `review(action)` is the
+    `mode()` is the person's mode for the browser (safety/acting.py), read at every action; `review(action)` is the
     reviewer's verdict (review.decide) for what acting.decide sends it; `said()` is the person's own words of the
     turn under way (an address may carry what they said, never what a page showed); `page` is the tab's Page the
     looks read, so a look's refs are the steps' refs; `judge()` is the run's model for the page judge (wall_seen),
@@ -431,7 +431,7 @@ class Hands(Holding, PageAsks, Steps, Outside):
         return shut(self.allowed, url)
 
     def _never(self, site: str) -> str:
-        """The line that turns an act on `site` down under the person's Never allow row (rules.py), before any
+        """The line that turns an act on `site` down under the person's Never allow row (safety/rules.py), before any
         question, kept answer or reviewer; "" when the site has no such row."""
         if self.allowed.decision(site) != "deny":
             return ""
@@ -445,12 +445,12 @@ class Hands(Holding, PageAsks, Steps, Outside):
         review.COSTS, "by": "review" when the model itself decided, else code's floor or a failure, "complete": its
         answer held every field (only then is a "costly" of "" a reading of none), "unread": it was asked and gave
         no full reading}, empty where nothing read it. The reviewer sees only the kinds acting.decide sends it."""
-        from mibo import acting
-        from mibo.review import DOWN
+        from mibo.safety import acting
+        from mibo.safety.review import DOWN
         decision = acting.decide(self.mode(), kind)
         if decision == "refuse":
             return "read", "", {}
-        # The person's row for the site (rules.py): Never allow turns the act down with no question; Ask every time
+        # The person's row for the site (safety/rules.py): Never allow turns the act down with no question; Ask every time
         # puts it to them with no reviewer. Always allow is read after the reviewer (opoutside._decide_outside).
         never = self._never(site)
         if never:
@@ -479,7 +479,7 @@ class Hands(Holding, PageAsks, Steps, Outside):
 
 def shut(allowed: gate.Allowed, url: str) -> str:
     """Why the site of `url` is not gone to or acted on, however it is reached (an address the model gives, a link
-    pressed, the page's own navigation, a tab already there): the person's Never allow row names it (rules.py), or
+    pressed, the page's own navigation, a tab already there): the person's Never allow row names it (safety/rules.py), or
     they turned off the character opening it by itself (Settings › Connections, signin.chose "task"); "" when it is
     open. As Claude in Chrome's blocklist holds "regardless of user permissions" and Claude Code's deny rules "block
     in every mode"."""

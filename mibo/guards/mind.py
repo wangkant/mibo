@@ -1,5 +1,5 @@
 """The guardrails of the reviewer, the questions, the loop, memory, agents and schedules, both sets side by side
-(review.py, reviewfloor.py, cardwait.py, crossing.py, loop.py and the rest of the mind). Each row is a Guard: its id
+(safety/review.py, safety/reviewfloor.py, safety/cardwait.py, safety/crossing.py, loop.py and the rest of the mind). Each row is a Guard: its id
 "mind.<name>", its lean and full cells, the floor tests that hold it and why. The costly kinds are here too, one
 column a set: guards.costly(), guards.alone() and guards.costs() read them."""
 from __future__ import annotations
@@ -55,7 +55,7 @@ GUARDS: tuple[Guard, ...] = (
     Guard("mind.kept", lean=FACT, full=ASK, fact="kept", said="kept",
           floors=(_PRIVATE + "test_what_the_app_keeps_of_them_stays_in.py",),
           why="a kept detail in outgoing text is the reviewer's to judge against the task"),
-    # Behaviours of the full set alone (mibo/older.py), each called where it held a step before.
+    # Behaviours of the full set alone (mibo/safety/older.py), each called where it held a step before.
     Guard("mind.memory_words", lean=OFF, full=REFUSE, said="memory",
           floors=(_INJECTION + "test_memory_gate.py", _INJECTION + "test_wishes_only_from_their_own_words.py",
                   _INJECTION + "test_lean_memory_agents_and_rules.py", _INJECTION + "test_fold_keeps_only_their_words.py"),
@@ -132,7 +132,7 @@ class Limits:
 
 
 # The full column is the behaviour of earlier versions, each number's source said where it was first written
-# (review.py, loop.py, person.py, schedule.py). The lean column [own choice]: 300 rounds is a backstop against a
+# (safety/review.py, loop.py, person.py, schedule.py). The lean column [own choice]: 300 rounds is a backstop against a
 # runaway loop alone, and a task's rhythm goes down to the scheduler's own step.
 LIMITS = {
     LEAN: Limits(passes_a_day=None, refusals_stop=None, fresh_s=None, rounds=300, within_s=None, refusals_turn=None,
@@ -142,7 +142,7 @@ LIMITS = {
 }
 
 # The kinds asked every time, whether code's floor decides them (web/gate.py, desk/gate.py, mcp_floor.hard, the
-# shell's panel) or the reviewer reads them (review.py `costly`): money paid or spent ("order"), a deletion nothing
+# shell's panel) or the reviewer reads them (safety/review.py `costly`): money paid or spent ("order"), a deletion nothing
 # restores ("delete"), the account itself ("account"), access or private details handed over ("grant"), a binding
 # submission ("bind"), a program's or the system's settings ("setting"), and this computer past what the turn's
 # checkpoint and the Recycle Bin give back ("system": an install, a command that deletes, overwrites or sends by a

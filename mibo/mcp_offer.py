@@ -25,11 +25,11 @@ import logging
 import re
 import time
 
-from mibo import context, turnctx
 from mibo.browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
-from mibo.cardwait import WAIT_S
 from mibo.connectors import mcp_schema
-from mibo.review import DOWN
+from mibo.model import context, turnctx
+from mibo.safety.cardwait import WAIT_S
+from mibo.safety.review import DOWN
 from mibo.text import i18n
 
 logger = logging.getLogger("agent.tools")
@@ -149,9 +149,9 @@ def elsewhere(missed: str, takes: tuple = (), what: str = "") -> str:
     never called. With the servers named alone, the slack tasks' page tool was called in 6 of 21 tasks (1 before),
     with its tools named in 12; a banking task then gave the server's file tool a path on this computer, so the
     words say what to give it. Not in a scheduled run, whose servers are fixed when it is made."""
-    from mibo import schedule_tool
     from mibo.connectors import mcp_schema
-    names = [] if schedule_tool.run_of() is not None else servers()
+    from mibo.model import turns
+    names = [] if turns.run_of() is not None else servers()
     if not names:
         return ""
     fitting = [called_as(row["name"], tool["tool"]) for row in current().get("servers") or []
@@ -278,8 +278,9 @@ def listing(offer: dict, up: frozenset = frozenset()) -> list[str]:
 
 def turn_lines(said: str, chat: str, window: int) -> list[str]:
     """None in a scheduled run, which is offered no server's tools."""
-    from mibo import catalog, context, schedule_tool
-    if schedule_tool.run_of() is not None:
+    from mibo import catalog
+    from mibo.model import context, turns
+    if turns.run_of() is not None:
         return []
     return listing(current(), catalog.offered(context.budget(window), lean="tools" in turnctx.cuts.get()).servers)
 
@@ -522,10 +523,10 @@ async def _find(args: dict, lookups) -> str:
     rows += [{"server": t["server"], "tool": called_as(t["server"], t["tool"]), "parameters": t["parameters"],
               **({"read_only": True} if t.get("readonly") else {})} for t in left]
     about = "\n".join(f"- {called_as(t['server'], t['tool'])}: {t['description'][:200]}" for t in left)
-    # Their servers' tools, described by their makers, are outside material (crossing.py) as the model reads them: a
+    # Their servers' tools, described by their makers, are outside material (safety/crossing.py) as the model reads them: a
     # loaded one whole, the others as `about` shows them; the app's own tools a search loads are not, so a lookup of
     # the app's own reminders leaves the turn as it was.
-    from mibo import crossing
+    from mibo.safety import crossing
     if tools:
         lookups.crossing.saw(crossing.OUTSIDE, f"find_tools {query or server}"[:120], "\n".join(
             f"{t['tool']}: {t['description'][:200] if t in left else t['description']}" for t in tools))

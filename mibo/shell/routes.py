@@ -16,9 +16,9 @@ from fastapi.responses import JSONResponse, Response
 
 from mibo import guards as guardrails
 from mibo import tooltrace
-from mibo.acting import MODES, Modes
 from mibo.ownpage import own_page
 from mibo.panels import desk as desk_panel
+from mibo.safety.acting import MODES, Modes
 from mibo.shell import library, made, scratch, words
 from mibo.shell import read as reading
 from mibo.shell import run as running
@@ -390,5 +390,5 @@ def under_way(app, workspace, shell) -> None:
 
     @app.get("/api/shell/card")
     async def shell_card():
-        """The gate's reading of the step waiting for the person's yes, if any (said in the chat as the character's message (cardwait.py); /api/confirm answers it)."""
+        """The gate's reading of the step waiting for the person's yes, if any (said in the chat as the character's message (safety/cardwait.py); /api/confirm answers it)."""
         return {"card": shell().cards.card}

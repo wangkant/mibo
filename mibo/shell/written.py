@@ -3,7 +3,7 @@
 The model gets the tools described in its instructions and writes each call as a <tool_call> block holding
 {"name": …, "arguments": {…}}, the form Hermes and Qwen models are trained on and the one lookup_need.written_calls
 already reads. The app parses the blocks, runs the calls as if they had been sent as tool calls, and hands the
-results back as a message. Used when the endpoint refused tools (llm.py remembers that), or when TOOL_CALLS=written
+results back as a message. Used when the endpoint refused tools (model/llm.py remembers that), or when TOOL_CALLS=written
 says the endpoint's own tool calling is poor.
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ _BLOCK = re.compile(r"<tool_call>\s*(.*?)\s*(?:</tool_call>|$)", re.DOTALL)
 
 
 def wanted(agent, model: str) -> bool:
-    """The endpoint refused tool calls (remembered by llm.py), or TOOL_CALLS=written asks for writing."""
+    """The endpoint refused tool calls (remembered by model/llm.py), or TOOL_CALLS=written asks for writing."""
     if os.environ.get("TOOL_CALLS", "").strip().lower() == "written":
         return True
     url, _ = agent.models.endpoint_for(model)

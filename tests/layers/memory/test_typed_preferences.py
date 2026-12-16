@@ -14,8 +14,8 @@ import pytest
 
 from mibo import dm, memory, memtool, person, profile
 from mibo.agent import Agent
+from mibo.config.settings import AgentSettings
 from mibo.loop import ChatLookups
-from mibo.settings import AgentSettings
 from mibo.store import paths
 from mibo.text.clock import env_tz
 

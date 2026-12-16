@@ -17,7 +17,8 @@ import secrets
 import time
 from pathlib import Path
 
-from mibo import crossing, guards
+from mibo import guards
+from mibo.safety import crossing
 from mibo.store.storage import atomic_write_text
 from mibo.text import i18n
 from mibo.text.textproc import strip_web_desc
@@ -169,7 +170,7 @@ def _read(lookups, code: str) -> list[str]:
 
 
 def _card(name: str, task: str, reads: bool, lookups) -> dict:
-    """The question before a helper is kept (asked.py, kind "helper") in every interface language: its access, then
+    """The question before a helper is kept (safety/asked.py, kind "helper") in every interface language: its access, then
     its instructions."""
     from mibo.text import chatlangs
     return {"type": "helper", **{code: {"title": i18n.t("ask.keepHelper", code, name=name), "lines": [
@@ -193,7 +194,7 @@ PENDING = "Error: this agent already has a pending assignment. Do not queue it a
 def _steered(lookups) -> bool:
     """Whether outside material may have written this call: what the turn read (crossing.steered), or the page of a
     link in their message, which the app read ahead into it (messages.py)."""
-    from mibo.turns import current_turn
+    from mibo.model.turns import current_turn
     turn = current_turn.get()
     return crossing.steered(lookups.crossing.summary()) or bool(turn and turn.linked)
 
@@ -265,12 +266,12 @@ async def use(agent, args: dict, lookups) -> str:
 
 async def _launch(agent, args: dict, lookups, runtime: Path) -> str:
     """Only the approved assignment enters a separate persistent chat. Never promote a helper's own output."""
-    from mibo import schedule_tool
+    from mibo.model import turns
     from mibo.text import channels, chatlangs
 
     older = guards.older("mind")
     if (lookups.parent is not None or channels.agent_of(lookups.conversation)
-            or channels.private_chat(lookups.conversation) or schedule_tool.run_of() is not None
+            or channels.private_chat(lookups.conversation) or turns.run_of() is not None
             or (_steered(lookups) and older.after_material())):
         return "Error: launch only from an ordinary chat before reading outside material."
     if vars(lookups.parent or lookups).get(DECLINED) and older.declined():

@@ -8,13 +8,13 @@ import re
 from contextvars import ContextVar
 
 from mibo.ingestion import fetch_image_bytes
+from mibo.model.turns import current_turn
 from mibo.store.media import ATTACH_MAX
 from mibo.text.textproc import (
     WEB_DESC_CLOSE,
     WEB_DESC_OPEN,
     clean_prompt_source,
 )
-from mibo.turns import current_turn
 
 # Set by a turn whose model is shown pictures itself: an attached picture is
 # kept here, not captioned, and goes to the reply call (dm.py).
@@ -130,7 +130,7 @@ class MessageParsing:
                 out.append(fence(f"[file: {name or 'untitled'}, its text]\n{part.get('text') or ''}"))
         if urls:
             descriptions = await self._describe_urls(urls)
-            # What the app read of their links is outside material for the addresses the model writes (given.py).
+            # What the app read of their links is outside material for the addresses the model writes (safety/given.py).
             current_turn.get().linked = any(descriptions)
             described = iter(descriptions)
             for slot, n in link_slots:

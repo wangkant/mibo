@@ -37,10 +37,12 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
-from mibo import context, guards, memgate, memstate, older, person
-from mibo.answer import first_object
-from mibo.llm import purpose
+from mibo import guards, memgate, memstate, person
 from mibo.memory import _SENTENCE_END
+from mibo.model import context
+from mibo.model.answer import first_object
+from mibo.model.llm import purpose
+from mibo.safety import older
 from mibo.store.paths import runtime_of
 from mibo.store.storage import num as _num
 from mibo.system import quiet

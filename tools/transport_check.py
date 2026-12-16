@@ -1,4 +1,4 @@
-"""The model transport on a real endpoint, through the app's own call path (mibo/llm.py on mibo/transport.py):
+"""The model transport on a real endpoint, through the app's own call path (mibo/model/llm.py on mibo/model/transport.py):
 hidden reasoning off and on, the reasoning and cost read from the answer, a tool call, a picture, and how an
 unknown model is classed. Prints numbers and shapes only, never the key.
 
@@ -22,8 +22,8 @@ import openai
 
 # This checkout's mibo, not the one the environment has installed.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mibo import drafting, llm
-from mibo.endpoints import chat_completions_url
+from mibo.model import drafting, llm
+from mibo.model.endpoints import chat_completions_url
 
 MODEL = "deepseek/deepseek-v4.1-flash"
 

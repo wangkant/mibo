@@ -8,9 +8,9 @@ from urllib.parse import urlsplit
 
 from fastapi import Request
 
-from mibo import abilities, context, drafting
-from mibo import setup_wizard as sw
-from mibo.endpoints import chat_completions_url
+from mibo.config import setup_wizard as sw
+from mibo.model import abilities, context, usage
+from mibo.model.endpoints import chat_completions_url
 from mibo.store import settingsfile
 
 
@@ -89,7 +89,7 @@ class Tuning:
         """The reply model's window when CONTEXT_WINDOW is left blank, and where it comes from (context.window)."""
         url = chat_completions_url(values.get("LLM_BASE_URL", "")) if values.get("LLM_BASE_URL") else ""
         model = values.get("LLM_DM_MODEL") or values.get("LLM_MODEL", "")
-        runtime = drafting.usage_path(self.ws.home, values).parent
+        runtime = usage.usage_path(self.ws.home, values).parent
         tokens, source = context.window(abilities.record(runtime, url, model))
         return {"tokens": tokens, "from": source}
 
