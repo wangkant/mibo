@@ -28,8 +28,11 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import httpx
+
 from mibo import guards
 from mibo.store import db
+from mibo.store.appfiles import TOKEN_HEADER
 from mibo.store.library import BROWSED, Item, Library, item_id
 from mibo.store.situation import site_of
 from mibo.store.storage import atomic_write_text
@@ -165,7 +168,7 @@ def keep_item(runtime: Path, row: dict, facts: dict) -> str:
     url = str(row.get("url") or "")
     if not web(url) or secret(url) or float(row.get("s") or 0) < ITEM_S:
         return ""
-    from mibo.pagefacts import site_name
+    from mibo.web.pagefacts import site_name  # noqa: PLC0415 start: keeps the fetch stack off window/__init__
     library = Library(runtime)
     ident = item_id(url)
     if library.get(ident) is None:
@@ -230,7 +233,7 @@ def _drop(desktop: Path, gone) -> None:
     runtime = Path(desktop).parent
     dropped = Library(runtime).drop(lambda item: item.id in ids and item.via == BROWSED)
     if dropped:
-        from mibo.panels import feed
+        from mibo.panels import feed  # noqa: PLC0415 up
         feed.forget_items(runtime, set(dropped))
 
 
@@ -326,10 +329,6 @@ def _ask(home: Path, method: str, path: str, timeout: float = 60, **sent) -> dic
     """The app's page (it holds the app window and its browser), over its local API, from a thread
     of its own: the page's address and token are in welcome.json. {} when no page took the request,
     {"status": NO_ANSWER} when it was sent and no answer came, or the page's route failed (a 5xx)."""
-    import httpx
-
-    from mibo import guards
-    from mibo.store.appfiles import TOKEN_HEADER
     try:
         url = json.loads((Path(home) / "runtime" / "desktop" / "welcome.json").read_text(encoding="utf-8"))["url"]
     except (OSError, ValueError, KeyError, TypeError):

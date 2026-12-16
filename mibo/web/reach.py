@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from mibo.store import situation
+from mibo.store.paths import runtime_dir_for
 
 # A probe's answer is used this long before the host is asked again.
 KEEP_S = 600
@@ -24,7 +25,6 @@ _asking: dict[str, asyncio.Task] = {}
 
 
 def runtime_of(home: Path) -> Path:
-    from mibo.store.paths import runtime_dir_for
     return runtime_dir_for(Path(home), os.getenv("AGENT_RUNTIME_DIR", ""))
 
 

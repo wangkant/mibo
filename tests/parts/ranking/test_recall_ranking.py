@@ -1,11 +1,11 @@
-"""How remembered lines are ranked for recall (person.py, chatlog.py): BM25 over the pool, Chinese by
+"""How remembered lines are ranked for recall (recall/person.py, recall/chatlog.py): BM25 over the pool, Chinese by
 two-character pieces, a newer line before an older one, relevance, recency and importance weighed alike as Generative
 Agents weighs them, a kept fact's vector when an embedding model is set, and the embedding cache keeping only what is
 used."""
 from __future__ import annotations
 
-from mibo import personview
 from mibo.model import embeddings
+from mibo.recall import personview
 from mibo.text import ranking
 from mibo.text.textproc import focus_tokens
 

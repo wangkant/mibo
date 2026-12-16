@@ -1,14 +1,14 @@
-"""The platforms the app knows (mibo/platforms.py): one key per platform shared with the walks' seeds and the
+"""The platforms the app knows (mibo/web/platforms.py): one key per platform shared with the walks' seeds and the
 sign-in hints, every source of the catalogue on a known platform, a platform read without signing in only where a
 source or a walkable hot list reads it, and a reader's own platforms offered first."""
 from __future__ import annotations
 
 import json
 
-from mibo import platforms
 from mibo.home import PACKAGE_DIR
 from mibo.sources import catalog
 from mibo.store import situation
+from mibo.web import platforms
 
 WEB = PACKAGE_DIR / "web"
 SEEDS = json.loads((WEB / "seeds.json").read_text(encoding="utf-8"))["hosts"]

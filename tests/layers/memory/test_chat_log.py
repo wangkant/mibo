@@ -1,4 +1,4 @@
-"""The chat record (mibo/chatlog.py): each chat's lines in the runtime database for as long as the page lists the
+"""The chat record (mibo/recall/chatlog.py): each chat's lines in the runtime database for as long as the page lists the
 chat, searched by recall, cited by what memory keeps, and reached by every forget; once, the page's copy of what it
 lacked from before its first line."""
 from __future__ import annotations
@@ -10,7 +10,8 @@ from pathlib import Path
 from harness.model import say
 from harness.turn import run_turn
 
-from mibo import chatlog, pagechat, pastchats, workspace
+from mibo import pagechat, workspace
+from mibo.recall import chatlog, pastchats
 from mibo.store import db
 
 CHAT = "private:page:c1"
@@ -154,7 +155,7 @@ def test_recall_finds_lines_across_chats_by_words_and_by_time(tmp_path: Path) ->
                     row(2, "nice weather today", now - 4 * DAY, mine=True),
                     row(3, "Miso knocked over my plant", now - DAY)])
     log.take(OTHER, [row(1, "我下周去杭州出差", now - 3600)])
-    # As pastchats.py asks: the lines of every chat in one list, each with its chat.
+    # As recall/pastchats.py asks: the lines of every chat in one list, each with its chat.
     rows = [dict(r, conv=conv) for conv in (CHAT, OTHER) for r in log.read(conv)]
     assert [(r["conv"], r["seq"]) for r in log.search("", "Miso the cat", lang="en", rows=rows)][:1] == [(CHAT, 1)]
     assert [(r["conv"], r["seq"]) for r in log.search("", "杭州", lang="zh", rows=rows)] == [(OTHER, 1)]

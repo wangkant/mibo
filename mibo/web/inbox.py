@@ -27,13 +27,16 @@ import threading
 import time
 from pathlib import Path
 
-from mibo import browsed, guards
+from mibo import guards
+from mibo.model import turns
 from mibo.model.answer import first_object
 from mibo.model.llm import purpose
 from mibo.store import paths
 from mibo.store.storage import atomic_write_text
-from mibo.text.textproc import one_line, strip_json_fences
-from mibo.web import signin
+from mibo.text import i18n
+from mibo.text.langs import NAMES
+from mibo.text.textproc import fence_pages, one_line, strip_json_fences
+from mibo.web import browsed, signin
 
 logger = logging.getLogger("agent")
 
@@ -180,7 +183,6 @@ async def _opened(home: Path, read: dict, chosen: list[int], mark: dict | None, 
 
 def _block(read: dict) -> str:
     """One site as the summing up reads it: what is new on its pages, and a front page's own links, numbered."""
-    from mibo.text.textproc import fence_pages
     block = f"<site name=\"{read['place']['name']}\">\n" + fence_pages("\n".join(read["new"])[:CHARS_MAX])
     if read["links"]:
         block += "\n<links>\n" + fence_pages("\n".join(f"{n}. {link.get('text') or ''} {link['href']}"
@@ -192,7 +194,6 @@ async def _sum_up(agent, reads: list[dict], lang: str) -> dict | None:
     """The tool-less call over what is new on each site, and for a site given with its front page's links which of
     them lead to its messages: {site name: {"items": [...], "open": [link numbers]}}, or None when it gave no
     report."""
-    from mibo.text.langs import NAMES
     asked = [{"role": "user", "content": f"Write in {NAMES.get(lang, lang)}.\n\n" + "\n\n".join(map(_block, reads))}]
     try:
         with purpose("tools"):
@@ -247,8 +248,6 @@ def _lines(read: dict, items: list | None) -> list[str]:
 
 async def use(agent, args: dict, lookups) -> str:
     """read_messages: the named site's new messages, or every signed-in site's, summed up with no tools."""
-    from mibo.model import turns
-    from mibo.text.textproc import fence_pages
     home = paths.runtime_of(agent).parent
     desktop = home / "runtime" / "desktop"
     lang = agent.chat_lang
@@ -304,7 +303,6 @@ async def use(agent, args: dict, lookups) -> str:
 def turn_lines(said: str, chat: str, window: int) -> list[str]:
     """The sites signed in, named in the interface's language, whenever there is one [own choice: as connected
     tools are listed in every request]."""
-    from mibo.text import i18n
     places = signin.connected(paths.runtime_dir() / "desktop", i18n.lang())
     if not places:
         return []

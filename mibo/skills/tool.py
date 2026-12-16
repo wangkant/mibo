@@ -20,9 +20,12 @@ import os
 import re
 from pathlib import Path
 
-from mibo.model import turnctx
+from mibo.model import turnctx, turns
+from mibo.model.turns import chat_lookups
 from mibo.skills import store
+from mibo.store import paths
 from mibo.store.paths import runtime_of
+from mibo.text import i18n
 from mibo.text.textproc import clean_prompt_source
 
 logger = logging.getLogger("agent")
@@ -102,8 +105,7 @@ def offered_to_model(home: Path) -> list:
 
 def any_on() -> bool:
     """Whether the model may load any skill now: use_skill then goes up front (catalog.py)."""
-    from mibo.store.paths import ROOT
-    return bool(offered_to_model(ROOT))
+    return bool(offered_to_model(paths.ROOT))
 
 
 def listing(skills: list, window: int, names: bool = False) -> str:
@@ -133,18 +135,15 @@ def gestured(said: str, home: Path):
 def turn_lines(said: str, chat: str, window: int) -> list[str]:
     """The turn's skills: the list, and a skill the person started with /name. None in a scheduled run, which is
     not offered use_skill."""
-    from mibo.model import turns
-    from mibo.model.turns import chat_lookups
-    from mibo.store.paths import ROOT
     if turns.run_of() is not None:
         return []
-    shown = offered_to_model(ROOT)
+    shown = offered_to_model(paths.ROOT)
     lines = [listing(shown, window, "lines" in turnctx.cuts.get())] if shown else []
     lookups = chat_lookups.get()
-    hit = gestured(said, ROOT) if lookups is not None else None
+    hit = gestured(said, paths.ROOT) if lookups is not None else None
     if hit is not None:
         skill, body = hit
-        _used(lookups, ROOT, skill, "typed")
+        _used(lookups, paths.ROOT, skill, "typed")
         lookups.loaded_skills.add(skill.name)
         lines.append(_GESTURED.format(name=skill.name) + "\n" + instructions(skill, body))
     return lines
@@ -197,7 +196,7 @@ _KINDS = (
 def _their_tools(body: str) -> str:
     """For a skill written for another agent: one line naming the tools it mentions and this app's tools that do the
     same, as offered this turn. A name counts only where it reads as a tool (`Read`, the Read tool, Read(...))."""
-    from mibo.catalog import definitions
+    from mibo.catalog import definitions  # noqa: PLC0415 up
     here = {t["function"]["name"] for t in definitions()}
     pairs = []
     for names, ours in _KINDS:
@@ -260,7 +259,6 @@ def _file(skill, name: str, part: int, loaded: set) -> str:
 
 def _used(lookups, home: Path, skill, how: str) -> None:
     """The step under the reply and one more use in the skill's count (`listing`), once a skill a turn."""
-    from mibo.text.i18n import lang, t
     lookups.skills_used = getattr(lookups, "skills_used", None) or []
     if skill.name not in lookups.skills_used:
         lookups.skills_used.append(skill.name)
@@ -268,9 +266,9 @@ def _used(lookups, home: Path, skill, how: str) -> None:
         # Shown to the person by its title in the interface's language: a built-in one's from the locale files, an
         # added one's Chinese title in Chinese, else its name.
         if skill.builtin:
-            shown = t(f"setup_skills.builtins.{skill.name}.title", lang())
+            shown = i18n.t(f"setup_skills.builtins.{skill.name}.title", i18n.lang())
         else:
-            shown = next(s.title_zh for s in store.all_skills(home) if s.name == skill.name) if lang() == "zh" else ""
+            shown = next(s.title_zh for s in store.all_skills(home) if s.name == skill.name) if i18n.lang() == "zh" else ""
         lookups.trace.append({"tool": "skill", "what": shown or skill.name})
         if not skill.builtin:
             # A skill from the market or added by them is a file they did not type (crossing.UNTYPED).

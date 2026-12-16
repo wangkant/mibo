@@ -41,16 +41,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mibo import guards as guardrails
-from mibo.safety.cardwait import Card
-from mibo.safety.crossing import downloaded
+from mibo.safety import acting, cardwait, review, standing
+from mibo.safety.acting import Modes
+from mibo.safety.cardwait import CROSS, Card
+from mibo.safety.cmdwords import CMD_BLOCKED
+from mibo.safety.crossing import came_in, code_outside, downloaded, excerpt, fence, mark_from_web
+from mibo.safety.rules import strongest
 from mibo.shell import checkpoint, confine, filejob, files, guards, library, netguard, office, scratch, words
 from mibo.shell import read as reading
 from mibo.shell import run as running
 from mibo.shell.acts import RUNS_WHEN_STARTED
 from mibo.shell.acts import never as never_act
 from mibo.shell.acts import tier as tier_of
+from mibo.shell.code import file_acts, places, script_text
+from mibo.shell.code import words as code_words
 from mibo.shell.grants import NEVER, RUNS_LATER, Grants, Passed, known_folders, norm, under
 from mibo.shell.office import look
+from mibo.skills.store import FROM_SKILL
 from mibo.text import i18n
 
 LOG_OUT = 1500
@@ -259,7 +266,6 @@ def _shown(job: dict | None) -> tuple[str, bool]:
     """What a file tool writes, as the reviewer reads it: the new text or its difference from the file there
     (filejob.py), fenced as material (crossing.fence), its head and tail when it is longer than SHOWN_CHARS; and
     whether anything was left out."""
-    from mibo.safety.crossing import excerpt, fence
     if not job or not job.get("shown"):
         return "", False
     text, cut = excerpt(job["shown"], SHOWN_CHARS)
@@ -295,8 +301,6 @@ def _script(read_: reading.Reading, cwd: str) -> str:
     """The script a command runs, as the reviewer reads it: fenced as material, its head and tail when it is longer
     than SHOWN_CHARS. What its middle does the reader has read (code.py): a network call, a name built from pieces or
     a delete there is asked whatever the reviewer says."""
-    from mibo.safety.crossing import excerpt, fence
-    from mibo.shell.code import script_text
     for act in read_.acts:
         path = os.path.join(cwd, act.paths[0]) if act.what == "script" and act.paths else ""
         if path and os.path.isfile(path):
@@ -312,7 +316,6 @@ def _script(read_: reading.Reading, cwd: str) -> str:
 def mark_fetched(read_: reading.Reading) -> None:
     """What a command's network act wrote takes the web's mark (crossing.mark_from_web), so a later step that runs it
     is read as running what came from the web, as a fetch piped into a run is (crossing.downloaded)."""
-    from mibo.safety.crossing import mark_from_web
     for act in read_.acts:
         for path in act.paths if act.kind == "network" and act.write else ():
             if os.path.isfile(path):
@@ -323,7 +326,6 @@ def mark_fetched(read_: reading.Reading) -> None:
 
 def _came_in(read_: reading.Reading) -> list[str]:
     """The files a step read that came from the web or a mail (crossing.came_in), for the turn's record."""
-    from mibo.safety.crossing import came_in
     return [p for a in read_.acts if a.kind in ("read", "program") and not a.write for p in a.paths
             if os.path.isfile(p) and came_in(p)][:20]
 
@@ -497,7 +499,6 @@ class Shell:
 
     def mode(self) -> str:
         """The person's one acting mode (safety/acting.py): off, read or auto (automatic review)."""
-        from mibo.safety.acting import Modes
         return Modes(self.desktop).mode()
 
     def _scope(self, read_: reading.Reading, verdict: reading.Verdict, cwd: str, grants=None) -> dict | None:
@@ -542,7 +543,6 @@ class Shell:
         "recycle" for a delete the Recycle Bin gives back, "delete" for one it cannot hold; "act" for the rest, code
         after outside material among it, which the reviewer reads (`_reviewed`). A delete of a critical place is
         raised to "critical" after this (`critical`)."""
-        from mibo.safety.cardwait import CROSS
         overwrites = [p for a in verdict.reasons if a.kind == "overwrite" for p in a.paths] + verdict.overwrites
         if any(os.path.isfile(p) and os.path.getsize(p) > checkpoint.KEEP_MAX for p in overwrites):
             return "delete"
@@ -554,7 +554,6 @@ class Shell:
         if any((a.kind, a.what) == ("unknown", "unread_run") for a in verdict.reasons):
             # Code nobody can read first (the lean set, design 3.3): asked on its own every time, no reviewer, rule or
             # earlier yes passing it.
-            from mibo.safety import cardwait
             guardrails.mark("local.unread_run", "asked")
             return cardwait.UNREAD
         system = guardrails.older("shell").system(verdict, command, job)
@@ -586,7 +585,6 @@ class Shell:
         """What the person's Never allow and Ask every time rows say of the programs this step runs, an interpreter
         given a script or code among them and one sorted by what it does (git push, curl: the network) too ("deny",
         "ask" or "")."""
-        from mibo.safety.rules import strongest
         runs: dict[str, tuple[str, ...]] = {}
         for act in read_.acts:
             if act.program:
@@ -664,7 +662,6 @@ class Shell:
         if not answer:
             return {"status": "declined" if answer is False else "unanswered"}
         if off:
-            from mibo.safety.acting import Modes
             Modes(self.desktop).set("auto")
             self.grants.log({"granted": place, "outcome": "turned_on"})
         if place and not self.grants.add(place, read_only=True, by="question"):
@@ -878,7 +875,6 @@ class Shell:
         reviewer refused earlier this turn, and a program that names a secret's place by a word, end here."""
         command, cwd, read_, verdict, context = j.command, j.cwd, j.read_, j.verdict, j.context
         risk = self._risk(verdict, command, j.job, j.from_outside) if verdict.action == "ask" else "act"
-        from mibo.safety.cardwait import CROSS
         took = critical(verdict, cwd, self.grants.folders(held=True)) if verdict.action == "ask" else None
         if took is not None and (risk in ("act", "recycle") or risk.startswith(CROSS)):
             # Asked every time: no reviewer, rule, mode or earlier yes passes it (cardwait.ALONE).
@@ -901,7 +897,6 @@ class Shell:
                 guardrails.now() == guardrails.FULL or any(a.kind in ("program", "unknown") for a in verdict.reasons)):
             # A program the reader cannot follow (robocopy, tar) naming a secret's place by a word is refused before any
             # reviewer, in both sets: secrets floors hold both (secrets/test_a_secret_by_another_name.py).
-            from mibo.safety.cmdwords import CMD_BLOCKED
             secret = dict(CMD_BLOCKED)["credentials"].search(command)
             if secret:
                 guardrails.mark("local.secret_word", "refused")
@@ -922,9 +917,8 @@ class Shell:
             # A program run, a step outside the granted folders, a delete to the Recycle Bin, a page opened for them
             # or a request that only fetches: the reviewer first, on the person's own words of this turn. A costly
             # step (cardwait.COSTLY) and a command from material the turn read are asked each time.
-            from mibo.safety import acting, review, standing
-            from mibo.safety.cardwait import turn_of
-            from mibo.safety.crossing import turn_read
+            from mibo.safety.cardwait import turn_of  # noqa: PLC0415 patched
+            from mibo.safety.crossing import turn_read  # noqa: PLC0415 patched
             # How many files each delete takes, as dsh's reviewer wants the count authorized with the act
             # (auto-review: "action, target, scope, effect, count or duration"); undo only when nothing in it is a
             # program's, which neither the bin nor the checkpoint keeps (Claude Code: "A file that only Bash commands
@@ -1057,7 +1051,6 @@ class Shell:
         """Code a step in the scratch folder `root` may run there: Python given as text, or a Python or PowerShell file
         inside it run by its own interpreter, whose text names no place outside the folder (code.places; a PowerShell
         script's own steps are read with the command, read.py)."""
-        from mibo.shell.code import places
         if act.what == "inline":
             found = places(act.code, root) if act.code else None
         elif act.what == "script" and len(act.paths) == 1:
@@ -1093,8 +1086,7 @@ class Shell:
         (crossing.code_outside): that, code on the command line or a script the chat's steps wrote is read by the
         reviewer with its text, off the network under a change's limits ("read_outside", `_reviewed`); a file that runs
         later (acts.RUNS_WHEN_STARTED), past this step's limits, is asked every time ("runs_later")."""
-        from mibo.safety.crossing import code_outside, turn_read
-        from mibo.shell.code import file_acts, words
+        from mibo.safety.crossing import turn_read  # noqa: PLC0415 patched
         # What this command writes itself counts, its code being in the command's own text.
         now = {norm(p) for a in read_.acts for p in ([a.dest] if a.dest else []) + (a.paths if a.write else [])}
         wrote = set().union(*self.wrote.values()) - now
@@ -1112,7 +1104,7 @@ class Shell:
             elif path in now:
                 # A file already there counts too: what runs is what this command writes over it.
                 code += [reading.Act("program", "written", f"runs {act.paths[0]}, a script written in this task",
-                                     name=os.path.basename(path), paths=[path]), *words(read_.command)]
+                                     name=os.path.basename(path), paths=[path]), *code_words(read_.command)]
             elif os.path.isdir(path):
                 code += [a for p in sorted(wrote) if under(p, path) and p.endswith(CODE_FILES) and os.path.isfile(p)
                          for a in file_acts(p, False)]
@@ -1161,7 +1153,7 @@ class Shell:
             for lang in i18n.CODES:
                 asked[lang]["review"] = passed.line(lang)
         # A command that names a file in a skill's folder says which skill it comes from (skills/store.py).
-        from mibo.skills.store import FROM_SKILL, skill_in
+        from mibo.skills.store import skill_in  # noqa: PLC0415 patched
         skill = await asyncio.to_thread(skill_in, command, self.home)
         if skill:
             asked["skill"] = skill

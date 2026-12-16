@@ -25,12 +25,12 @@ import logging
 import re
 import time
 
-from mibo.browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
 from mibo.connectors import mcp_schema
 from mibo.model import context, turnctx
 from mibo.safety.cardwait import WAIT_S
 from mibo.safety.review import DOWN
 from mibo.text import i18n
+from mibo.web.browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
 
 logger = logging.getLogger("agent.tools")
 
@@ -116,7 +116,7 @@ def _home():
 
 
 def _ask(method: str, path: str, timeout: float, **sent) -> dict:
-    from mibo.browsed import _ask as ask_page
+    from mibo.web.browsed import _ask as ask_page
     return ask_page(_home(), method, path, timeout, **sent)
 
 

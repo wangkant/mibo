@@ -15,9 +15,9 @@ from typing import NamedTuple
 
 import pytest
 
-from mibo import browsed, search, signedread
-from mibo import installed_browser as web
-from mibo.web import fetch, operate, pagejudge, pageops, signin, tabs
+from mibo import search, signedread
+from mibo.web import browsed, fetch, operate, pagejudge, pageops, signin, tabs
+from mibo.web import installed_browser as web
 from mibo.web import read as reading
 from mibo.web.tabs import Answer, PlaywrightTab, Tab
 

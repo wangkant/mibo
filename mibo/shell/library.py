@@ -119,7 +119,7 @@ def listed(home, turn: str, places) -> list[dict]:
 
 def forget(home, chat: str) -> None:
     """A deleted chat's files go with it: each turn's list of it, and the copies."""
-    from mibo.shell.files import destroy
+    from mibo.shell.files import destroy  # noqa: PLC0415 start
     for record in (root(home) / "turns").glob("*.json"):
         try:
             data = json.loads(record.read_text(encoding="utf-8"))

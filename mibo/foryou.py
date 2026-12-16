@@ -35,14 +35,16 @@ from collections.abc import Iterator
 from functools import cached_property
 from pathlib import Path
 
-from mibo import browsed, life, person, profile, recommend, taste, today
+from mibo import life, profile, recommend, taste, today
 from mibo.model.answer import first_object
+from mibo.recall import person
 from mibo.store import db
 from mibo.store.appfiles import read_json
 from mibo.store.library import BROWSED, DISMISSED, Item, Library
 from mibo.store.storage import atomic_write_text
 from mibo.text import channels
 from mibo.text.textproc import UNTRUSTED_INPUT_RULES, clip, fence_pages, fence_user_data, strip_json_fences
+from mibo.web import browsed
 
 logger = logging.getLogger("mibo.foryou")
 

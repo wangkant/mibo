@@ -11,12 +11,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from mibo import browsed, life, loop, pastchats, turnon
+from mibo import life, loop, turnon
 from mibo import schedule as sd
 from mibo.compaction import cut_without_summary
 from mibo.panels import compose
+from mibo.recall import pastchats
 from mibo.roam import WEB
 from mibo.text.chatlangs import CODES
+from mibo.web import browsed
 
 TZ = ZoneInfo("Asia/Shanghai")
 # Monday 7 December 2026, 10:00 in Shanghai.

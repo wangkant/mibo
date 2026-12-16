@@ -11,10 +11,11 @@ import httpx
 import pytest
 from PIL import Image, features
 
-from mibo import pagefacts, signedread
+from mibo import signedread
 from mibo.panereading import page_of
 from mibo.sources import base, catalog
 from mibo.store.library import Library
+from mibo.web import feeds, pagefacts
 
 PAGE = "https://shore.example/story/1"
 
@@ -48,17 +49,17 @@ def seen(bytes_: bytes) -> tuple[str, tuple[int, int]]:
 # ------------------------------------------------------------- addresses --
 
 def test_a_cover_named_over_http_or_without_a_scheme_is_asked_for_over_https() -> None:
-    assert base.find(PAGE, "t", picture="http://img.shore.example/a.jpg").picture == "https://img.shore.example/a.jpg"
-    assert base.find(PAGE, "t", picture="//img.shore.example/a.jpg").picture == "https://img.shore.example/a.jpg"
-    assert base.find(PAGE, "t", picture="/relative/a.jpg").picture == ""
-    assert base.find(PAGE, "t", picture="data:image/png;base64,AAAA").picture == ""
+    assert feeds.find(PAGE, "t", picture="http://img.shore.example/a.jpg").picture == "https://img.shore.example/a.jpg"
+    assert feeds.find(PAGE, "t", picture="//img.shore.example/a.jpg").picture == "https://img.shore.example/a.jpg"
+    assert feeds.find(PAGE, "t", picture="/relative/a.jpg").picture == ""
+    assert feeds.find(PAGE, "t", picture="data:image/png;base64,AAAA").picture == ""
 
 
 def test_a_wordpress_or_bunny_cover_is_asked_for_at_card_size() -> None:
     wordpress = "https://shore.example/wp-content/uploads/2026/11/boat.jpg"
-    assert base.find(PAGE, "t", picture=wordpress).picture == wordpress + "?w=640"
-    assert base.find(PAGE, "t", picture=wordpress + "?resize=9").picture == wordpress + "?resize=9"
-    assert base.find(PAGE, "t", picture="https://pdr.b-cdn.net/c/a.jpg").picture == "https://pdr.b-cdn.net/c/a.jpg?width=640"
+    assert feeds.find(PAGE, "t", picture=wordpress).picture == wordpress + "?w=640"
+    assert feeds.find(PAGE, "t", picture=wordpress + "?resize=9").picture == wordpress + "?resize=9"
+    assert feeds.find(PAGE, "t", picture="https://pdr.b-cdn.net/c/a.jpg").picture == "https://pdr.b-cdn.net/c/a.jpg?width=640"
 
 
 def test_a_page_names_its_cover_by_the_twitter_or_open_graph_kin_too() -> None:
@@ -164,7 +165,7 @@ def test_one_sites_pages_are_asked_for_their_covers_one_at_a_time(tmp_path, monk
             f'<meta property="og:image" content="https://img.shore.example/{request.url.path.strip("/")}.jpg">').encode())
 
     library = Library(tmp_path)
-    finds = [base.find(f"https://shore.example/{n}", f"story {n}") for n in "abcd"]
+    finds = [feeds.find(f"https://shore.example/{n}", f"story {n}") for n in "abcd"]
     for found in finds:
         library.add(found.item)
 

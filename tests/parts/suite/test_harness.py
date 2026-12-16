@@ -20,10 +20,11 @@ from harness.model import MODEL, SYSTEM_OF, Unscripted, call, content_filter, er
 from harness.sites import Site
 from harness.turn import run_turn
 
-from mibo import ingestion, life, roam, updates
+from mibo import life, roam, updates
 from mibo.safety import review
 from mibo.safety.acting import Modes
 from mibo.shell import grants
+from mibo.web import ingestion
 
 # How a page's words open when they reach the model as external material.
 FENCED = roam.fence_pages("").partition("\n")[0]

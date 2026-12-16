@@ -12,7 +12,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from mibo.sources.base import parse_feed, read_feed
+from mibo.sources.base import read_feed
+from mibo.web.feeds import parse_feed
 
 FEEDS = Path(__file__).resolve().parents[2] / "data" / "feeds"
 BASE = "https://harbour.example/feed.xml"

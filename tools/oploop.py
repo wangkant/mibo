@@ -77,8 +77,9 @@ class Run:
         # rounds or their judging, no sharing, remarks, walks or memory folds; every call counted is the turn's.
         situation.probe = idle
         modelbar.check_at_start = lambda workspace: None
-        from mibo import consolidate, roam
+        from mibo import roam
         from mibo.panels import remarks
+        from mibo.recall import consolidate
         from mibo.sources import catalog as sources
         sources.Rounds.loop = remarks.Remarks.loop = idle
         roam.Roam.loop = consolidate.Consolidation.loop_memory = idle
@@ -174,7 +175,7 @@ def main(argv: list[str]) -> int:
     from everyday import Meter
     from harness.pane import Pane as Standin
 
-    from mibo import installed_browser
+    from mibo.web import installed_browser
 
     class Pane(Standin):
         """The stand-in with the column calls the errand of the code before 2026-11-21 also made, for --tree."""

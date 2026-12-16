@@ -13,9 +13,9 @@ import time
 from collections.abc import Callable
 from ctypes import wintypes
 
-from mibo import browsed
 from mibo.panereading import last_input_tick
 from mibo.store.situation import site_of
+from mibo.web import browsed
 from mibo.webview2 import CDP_S, call_devtools
 
 # While the character operates, how often the person's own input in the pane is looked for, and how long a page may

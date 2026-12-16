@@ -43,9 +43,9 @@ class Site(BaseHTTPRequestHandler):
 
 def seed(home: Path, now: float) -> str:
     """Five history entries, the library item Gamma made and a read the recommender heard of; its id."""
-    from mibo import browsed
     from mibo.panels import feed
     from mibo.store.library import BROWSED, Item, Library
+    from mibo.web import browsed
     desktop, runtime = home / "runtime" / "desktop", home / "runtime"
     rows = [("alpha", now - 600), ("beta", now - 1800), ("gamma", now - 3 * 3600), ("delta", now - 26 * 3600),
             ("alpha", now - 27 * 3600)]
@@ -58,7 +58,7 @@ def seed(home: Path, now: float) -> str:
 
 
 def file_rows(home: Path) -> list[dict]:
-    from mibo import browsed
+    from mibo.web import browsed
     return browsed._rows(home / "runtime" / "desktop")
 
 

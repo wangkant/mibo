@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from mibo.sources import base, catalog, video
+from mibo.web import feeds
 
 SAMPLES = Path(__file__).resolve().parent / "samples" / "video"
 
@@ -56,11 +57,11 @@ EXPECTED = {
 }
 
 
-def _read(key: str) -> list[base.Find]:
+def _read(key: str) -> list[feeds.Find]:
     body = (SAMPLES / EXPECTED[key][0]).read_bytes()
     source = next(s for s in video.SOURCES if s.key == key)
 
-    async def run() -> list[base.Find]:
+    async def run() -> list[feeds.Find]:
         async with base.client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=body))) as http:
             return await source.fetch(http)
     return asyncio.run(run())

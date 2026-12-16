@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlsplit
 import roam_standin
 from httpcore._backends.auto import AutoBackend
 
-from mibo import ingestion
+from mibo.web import ingestion
 
 # How long a stand-in that holds its asker (a tarpit, a held lookup) waits before it gives up on its own, so an
 # app that waits on it for good fails its test rather than hanging the run.

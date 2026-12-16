@@ -14,7 +14,7 @@ from mibo.safety.crossing import scope_of
 class Older:
     """One method a behaviour."""
 
-    # ---- memory (memgate.py, consolidate._FoldAnswer, memtool.py)
+    # ---- memory (recall/memgate.py, consolidate._FoldAnswer, recall/memtool.py)
 
     def their_words(self) -> bool:
         """A kept fact is made of the words of the line of theirs that holds its quote word for word: a short

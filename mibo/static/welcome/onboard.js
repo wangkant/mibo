@@ -49,7 +49,7 @@
   let pickedAtStart = [];
   // The topics as last saved.
   let pickedSaved = [];
-  // The platforms (keys of platforms.py) offered as {key, name, reach, connected}, picked, as the tour opened and
+  // The platforms (keys of web/platforms.py) offered as {key, name, reach, connected}, picked, as the tour opened and
   // as last saved; and whether the rest of them are shown.
   let platformsOffered = [];
   let platformsPicked = [];

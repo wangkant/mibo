@@ -26,10 +26,10 @@ import time
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-from mibo import reach
 from mibo.connectors import mcp_tools as mt
 from mibo.store import secretstore
 from mibo.store.storage import atomic_write_text
+from mibo.web import reach
 
 # The registry's frozen API (v0.1), and where each answer says whether a version is active, deprecated or deleted.
 REGISTRY = "https://registry.modelcontextprotocol.io/v0.1/servers"
@@ -243,7 +243,7 @@ def _latest(home: Path) -> dict:
 
 
 async def _get(url: str, headers: dict | None = None, limit: int = MAX_BODY):
-    from mibo.ingestion import safe_fetch_url
+    from mibo.web.ingestion import safe_fetch_url
     return await safe_fetch_url(url, timeout=20, max_wire_bytes=limit, max_decoded_bytes=limit,
                                 headers={**_UA, **(headers or {})}, max_redirects=3)
 

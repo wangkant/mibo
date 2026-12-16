@@ -161,7 +161,7 @@ def mount(app, workspace, body) -> None:
     async def skills_fetch(request: Request):
         """A skill, or a repository of them, by its address on GitHub, GitLab, Codeberg or Gitee: the host's
         archive, through the guarded fetch (public addresses only, every redirect checked, the size capped)."""
-        from mibo.ingestion import safe_fetch_url
+        from mibo.web.ingestion import safe_fetch_url
         address = str((await body(request)).get("address") or "").strip()
         try:
             url, inner, ref = store.archive_for(address)

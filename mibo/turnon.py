@@ -96,7 +96,7 @@ async def use(agent, feature: str, folder: str, lookups) -> str:
     Error line the call answers with. Commands and files turn on with the folder the call names, on the shell's
     own question (shell/panel.py enable)."""
     from mibo import today
-    from mibo.browsed import _ask
+    from mibo.web.browsed import _ask
     home = today.runtime_of(agent).parent
     ui = i18n.lang()
     computer = feature == "computer"

@@ -339,7 +339,7 @@ def regional_paper() -> str:
         size = dict(re.findall(r"(height|width)=(\d+)", said))
         if (size.get("height"), size.get("width")) in _PAPER_MM:
             return _PAPER_MM[size["height"], size["width"]]
-    from mibo.store import situation
+    from mibo.store import situation  # noqa: PLC0415 start
     return "letter" if situation.os_region() in _LETTER_REGIONS else "a4"
 
 

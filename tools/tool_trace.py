@@ -1,5 +1,5 @@
 """Print the turns where the reply model struggled with its tools, from the developers' record on this computer
-(mibo/tooltrace.py): each failed or repeated call, the next round in that context, and how the turn ended.
+(mibo/recall/tooltrace.py): each failed or repeated call, the next round in that context, and how the turn ended.
 
     python tools/tool_trace.py [<home or record file>] [--all] [--last N]
 
@@ -18,8 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from mibo import tooltrace  # noqa: E402
 from mibo.home import find_home  # noqa: E402
+from mibo.recall import tooltrace  # noqa: E402
 
 SHOWN = 160
 

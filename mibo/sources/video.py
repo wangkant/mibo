@@ -19,8 +19,9 @@ from urllib.parse import quote
 
 import httpx
 
-from mibo.sources.base import PER_SOURCE, Find, Source, find, get_json, get_text, plain
+from mibo.sources.base import PER_SOURCE, Source, get_json, get_text
 from mibo.sources.china import _https
+from mibo.web.feeds import Find, find, plain
 
 _ISO_DURATION = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?")
 

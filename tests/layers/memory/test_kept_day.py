@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 import tzlocal
 
-from mibo import chatlog, person, personview
+from mibo.recall import chatlog, person, personview
 from mibo.retrieval import Retrieval
 from mibo.text import clock
 

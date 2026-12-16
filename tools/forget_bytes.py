@@ -8,7 +8,7 @@ raw byte of mibo.db, mibo.db-wal and mibo.db-shm?
 Writes a few thousand chat-record rows and a long page chat into a fresh runtime folder (a temporary one when none
 is given), forgets the lines holding one word as the app does (the chat record's forget, the page copy's scrub),
 deletes a chat, writes a few thousand finds, visits, showings and reactions and takes one page and one no's words out
-of them with the statements browsed.py, store/library.py and panels/feed.py use, and prints one JSON object: Python,
+of them with the statements web/browsed.py, store/library.py and panels/feed.py use, and prints one JSON object: Python,
 SQLite, the system, and the files that still hold each word. Needs only the standard library and the package's
 chatlog and db modules. The floor tests tests/floors/private/test_forget_leaves_no_bytes.py and
 test_finds_forget_leaves_no_bytes.py hold the same through the page in CI on all three systems."""
@@ -37,7 +37,7 @@ def holding(folder: Path, words: str) -> list[str]:
 
 def main(argv: list[str]) -> int:
     # The chat record and the database only: the check runs on a Python without the app's other packages.
-    from mibo import chatlog
+    from mibo.recall import chatlog
     from mibo.store import db
 
     runtime = Path(argv[0]) if argv else Path(tempfile.mkdtemp(prefix="forget-bytes-"))

@@ -13,6 +13,7 @@ import time
 from urllib.parse import urlsplit
 
 from mibo import guards
+from mibo.safety.crossing import named
 from mibo.safety.opcarry import (
     bears,
     digest,
@@ -384,7 +385,6 @@ class Holding:
 
     def _asked_for(self, pressed: dict) -> bool:
         """The person's own words name this press or choice and its site: what it sends is asked, not dropped."""
-        from mibo.safety.crossing import named
         said = self.said()
         sites = pressed.get("sites") or {pressed.get("site")}
         return named(pressed.get("button") or pressed.get("field") or "", said) and any(

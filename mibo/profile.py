@@ -32,10 +32,11 @@ from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
 
-from mibo import person
 from mibo.config import setup_wizard as sw
 from mibo.model import drafting
 from mibo.model.llm import purpose
+from mibo.recall import person
+from mibo.recall.personview import OWNER_MAX, TEXT_EDIT_MAX
 from mibo.store import situation
 from mibo.store.storage import atomic_write_text
 from mibo.text import langs
@@ -46,9 +47,6 @@ logger = logging.getLogger("mibo.profile")
 FILE = "profile.json"
 CALLS_FILE = "character_calls.json"
 FIELDS = ("owner", "character_learned")
-OWNER_MAX = 1000
-# What one edit of the owner text or the character's lines may send, spaces and line breaks too.
-TEXT_EDIT_MAX = 2 * OWNER_MAX
 LEARNED_LINES = 3
 LINE_MAX = 200
 FREE_MAX = 1000
@@ -146,7 +144,7 @@ def hidden_sources(runtime: Path) -> set[str]:
 
 
 # A kind of source (person.SOURCE_CLASSES) by what the catalogue holds of each source (sources/base.Source): its
-# group, as the catalogue files it, and the platform it reads (platforms.py, "the mainstream platforms the app
+# group, as the catalogue files it, and the platform it reads (web/platforms.py, "the mainstream platforms the app
 # knows"). "other" names none: the catalogue has no size, reach or kind of publisher to tell a class by, so a dislike of
 # small sites or of blogs is kept and acts on nothing ([own choice] the three; the groups tech, science and culture are
 # subjects, which topics hold, and the group video is what a dislike of videos already acts on, `form`).

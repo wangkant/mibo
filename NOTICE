@@ -14,7 +14,7 @@ CC BY-NC-SA 4.0, which does not allow commercial use: see
 The generic page reader (`mibo/web/reader.js`, `read.py`,
 `sites.py`) was written for this project; for an article's text it runs
 Mozilla's Readability, vendored as listed below.
-The official players it lets a card embed (`mibo/players.py`) are
+The official players it lets a card embed (`mibo/web/players.py`) are
 each platform's own and load from that platform under its own terms.
 
 Before it was named Mibo and numbered from 0.1.0, this code was published under

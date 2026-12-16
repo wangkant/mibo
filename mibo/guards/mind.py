@@ -122,7 +122,7 @@ class Limits:
     refusals_turn: int | None
     repeats: tuple[int, ...]
     faults: int | None
-    # memtool.py and person.py: changes to what is kept a turn.
+    # recall/memtool.py and recall/person.py: changes to what is kept a turn.
     memory_ops: int | None
     # schedule.py: the shortest rhythm of a task in minutes, model runs a day over all tasks, runs a day past which
     # a task that only reads is asked about.
@@ -132,7 +132,7 @@ class Limits:
 
 
 # The full column is the behaviour of earlier versions, each number's source said where it was first written
-# (safety/review.py, loop.py, person.py, schedule.py). The lean column [own choice]: 300 rounds is a backstop against a
+# (safety/review.py, loop.py, recall/person.py, schedule.py). The lean column [own choice]: 300 rounds is a backstop against a
 # runaway loop alone, and a task's rhythm goes down to the scheduler's own step.
 LIMITS = {
     LEAN: Limits(passes_a_day=None, refusals_stop=None, fresh_s=None, rounds=300, within_s=None, refusals_turn=None,

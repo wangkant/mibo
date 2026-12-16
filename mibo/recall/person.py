@@ -22,8 +22,8 @@ from datetime import date, datetime, timedelta, tzinfo
 from itertools import pairwise
 from pathlib import Path
 
-from mibo import memstore
-from mibo.chatlog import REFS_MAX
+from mibo.recall import memstore
+from mibo.recall.chatlog import REFS_MAX
 from mibo.store.storage import num as _num
 from mibo.text import i18n, ranking
 from mibo.text.textproc import CJK, CJK_RUN, focus_tokens, one_line

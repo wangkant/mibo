@@ -10,7 +10,7 @@ import pytest
 from harness.model import say, text
 from harness.page import measured
 
-from mibo import consolidate
+from mibo.recall import consolidate
 
 pytestmark = pytest.mark.browser
 

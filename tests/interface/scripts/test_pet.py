@@ -14,9 +14,10 @@ from harness.model import text
 from harness.page import measured
 from harness.reader import Reader
 
-from mibo import chatlog, person, profile
+from mibo import profile
 from mibo.panels import feed
 from mibo.panels.feedpage import Feed
+from mibo.recall import chatlog, person
 from mibo.store import situation
 from mibo.store.library import KEPT, Item, Library
 

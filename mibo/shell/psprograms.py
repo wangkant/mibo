@@ -149,7 +149,7 @@ class Programs:
     def unwrapped(self, base: str, args: list[str]) -> bool:
         """A plain wrapper's command read and sorted as if it were typed (`wrapped`), in the lean set; the full set
         keeps it hidden (shell/older.py). False when it is not one the reader follows, for `sort_program` to sort."""
-        from mibo.shell.read import PARSER
+        from mibo.shell.read import PARSER  # noqa: PLC0415 cycle
         command = "" if self.inner else wrapped(base, args, self.paths.cwd)
         if not command or guards.older("shell").wrapper():
             return False

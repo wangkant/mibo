@@ -11,7 +11,7 @@ dropped, percent-encoding written one way; path and query otherwise exact):
   links and its address after redirects, a list read with their session, a site's finds, the finds brought, the
   pages they read in the app's browser; the finds the chat shows; the address a page in the app's browser is at), and
   no call of the model's this turn holds it: a page or a server that repeats what the model wrote is an echo;
-- its host is one the app knows for a site (`hosts`: platforms.py, web/signin_sites.json's pages, web/places.json's,
+- its host is one the app knows for a site (`hosts`: web/platforms.py, web/signin_sites.json's pages, web/places.json's,
   web/seeds.json's; and a known site's own other hosts, `_OWN`: its mobile pages, Wikipedia's languages)
   or one the person typed; unless it carries another address that is not given, as a redirect or a proxy does
   (`carried`). Another sub-domain of such a site is given only as an exact given address: a user's own host on a
@@ -228,9 +228,9 @@ def typed(url: str, words: list[str]) -> bool:
 def hosts() -> frozenset[str]:
     """The hosts the app knows for its sites, as `form` writes them: each platform's registrable host, and the hosts
     of the pages the sign-in hints and the places opened by name name."""
-    from mibo.platforms import PLATFORMS  # noqa: PLC0415 up
     from mibo.resolve import PLACES  # noqa: PLC0415 up
     from mibo.web import signin  # noqa: PLC0415 up
+    from mibo.web.platforms import PLATFORMS  # noqa: PLC0415 up
     pages = [row.get(key) for row in signin.hints() for key in ("home", "signin")]
     pages += [m["url"] for row in signin.hints() for m in row.get("messages") or []]
     pages += [row.get(key) for row in json.loads(PLACES.read_text(encoding="utf-8")) for key in ("home", "signin")]
@@ -409,7 +409,7 @@ async def opens(agent, url: str, lookups) -> str:
     while the conversation is not steered (and kept as given then; in the lean set while the turn is not), or when
     the address is given, or in the lean set when the reviewer passes it (`composed`); the person is never asked."""
     from mibo import today  # noqa: PLC0415 up
-    from mibo.browsed import _ask  # noqa: PLC0415 up
+    from mibo.web.browsed import _ask  # noqa: PLC0415 up
     store = lookups.given
     if store is None or urlsplit(url).scheme not in ("http", "https") or not form(url):
         return ""

@@ -13,9 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from mibo import chatlog, consolidate, dm, memstate
+from mibo import dm
 from mibo.agent import Agent
 from mibo.config.settings import AgentSettings
+from mibo.recall import chatlog, consolidate, memstate
 
 CHAT = "c1"
 

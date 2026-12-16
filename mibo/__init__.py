@@ -15,7 +15,7 @@ composed from one mixin per concern:
 - prompts    the persona contract (style guide, output protocol)
 - textproc   pure text: tokenising, sanitising, the prompt's data frames
 - ingestion  links, pictures, vision, with the SSRF guard
-- memory     the one person the app is for (person.py), and the chats' turns
+- memory     the one person the app is for (recall/person.py), and the chats' turns
 
 Supporting modules, pure logic with no agent state:
 

@@ -224,7 +224,8 @@ def tiny_server(home: Path, places: Path) -> None:
 def _seed_chat(home: Path) -> None:
     """A page chat of seven days ago in which the person names a film they want to see, in the home's database
     (as recall_chats.py seeds)."""
-    from mibo import chatlog, pagechat
+    from mibo import pagechat
+    from mibo.recall import chatlog
     from mibo.store import db
     runtime = home / "runtime"
     conversation, ident = "c00000000000000000000e23", "e23e23e23e23e23e"

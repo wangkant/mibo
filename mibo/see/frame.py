@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import base64
 import io
+import json
+import re
 from dataclasses import dataclass, field
 
 from PIL import Image, ImageChops, ImageDraw
@@ -126,3 +128,18 @@ def unpack(data: dict) -> Frame:
                  hwnd=int(data.get("hwnd") or 0), rect=tuple(data.get("rect") or ()), dpi=int(data.get("dpi") or 96),
                  url=str(data.get("url") or ""),
                  marks={int(n): (m[0], m[1], m[2], tuple(m[3])) for n, m in (data.get("marks") or {}).items()})
+
+
+def read_json(text: str) -> dict | None:
+    """The one JSON object of an answer (fences and a sentence round it allowed), or None."""
+    text = str(text or "").strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+    try:
+        value = json.loads(text)
+    except ValueError:
+        found = re.search(r"\{.*\}", text, re.DOTALL)
+        try:
+            value = json.loads(found.group()) if found else None
+        except ValueError:
+            value = None
+    return value if isinstance(value, dict) else None

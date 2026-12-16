@@ -81,7 +81,7 @@
   const area = el("div", "browse-area");
   frame.append(area);
   // The address field. What the person types opens there: the site it names, else a search for the words
-  // (panels/browser.py); the pages they read that match are offered as they type (browsed.py). Not focused, it
+  // (panels/browser.py); the pages they read that match are offered as they type (web/browsed.py). Not focused, it
   // shows the site and the page's title, and marks a site reached without encryption.
   const field = el("div", "browse-field");
   const mark = el("span", "browse-mark");

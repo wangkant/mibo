@@ -1,4 +1,4 @@
-"""Which host a download comes from (reach.py): the vendor's own while it answers, a mirror only when it does
+"""Which host a download comes from (web/reach.py): the vendor's own while it answers, a mirror only when it does
 not, nothing when none answers; one probe per host however many downloads ask at once, and its answer kept for
 a while. Hosts stand in at the connection pool, under situation's recording transport, so httpx and the
 recording run as they do for real."""
@@ -9,7 +9,7 @@ import asyncio
 import httpcore
 import pytest
 
-from mibo import reach
+from mibo.web import reach
 
 
 class Hosts:

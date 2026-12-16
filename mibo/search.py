@@ -335,9 +335,9 @@ class WebSearch:
 
 async def web_tool(agent, name: str, args: dict, lookups) -> str:
     """One call of a web tool; what it found, fenced as external material."""
-    from mibo.pagefacts import site_name
     from mibo.sources import live
     from mibo.text.textproc import fence_pages
+    from mibo.web.pagefacts import site_name
     if name == "web_search":
         query = " ".join(str(args.get("query") or "").split())[:200]
         if not query:
@@ -390,10 +390,9 @@ async def web_tool(agent, name: str, args: dict, lookups) -> str:
 async def _browser_tool(agent, name: str, args: dict, lookups) -> str:
     """The app's own browser: a page read signed in, the pages read lately, or a site's sign-in. Page words come
     back fenced as external material."""
-    from mibo import browsed
-    from mibo.pagefacts import site_name
     from mibo.text.textproc import fence_pages
-    from mibo.web import signin
+    from mibo.web import browsed, signin
+    from mibo.web.pagefacts import site_name
     home = today.runtime_of(agent).parent
     if name == "read_with_their_session":
         url = str(args.get("url") or "").strip()
@@ -439,7 +438,7 @@ async def _read_signed(agent, home, url: str) -> dict:
     structure to tell comes with its words ("suspect", signedread.Reader.read): the turn's model reads them
     (web/pagejudge.py), and a sign-in or a check it sees there is the read's error; the site is then left
     alone for a while, as after a wall the read itself met (browsed.Pace)."""
-    from mibo import browsed
+    from mibo.web import browsed
     from mibo.web import read as reading
     page = await asyncio.to_thread(browsed.read_signed_in, home, url)
     seen = page.get("suspect")

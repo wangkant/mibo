@@ -185,7 +185,7 @@ def appdata_secret(rest: list[str]) -> bool:
     """A place under AppData (`rest`: the parts after it) that is one of its named secret places: browsers' profiles,
     password managers, wallets and chat apps (guards.SECRETS), network tools' sign-ins (guards.KEYS_ROAMING) and
     Windows' own (WINDOWS_SECRETS)."""
-    from mibo.shell.guards import KEYS_ROAMING, SECRETS
+    from mibo.shell.guards import KEYS_ROAMING, SECRETS  # noqa: PLC0415 start
     named = [*((where, tuple(parts_of(place))) for where, place in SECRETS),
              *(("roaming", tuple(parts_of(place))) for place in KEYS_ROAMING), *WINDOWS_SECRETS]
     return any(rest[:1] == [where] and tuple(rest[1:1 + len(place)]) == place for where, place in named)

@@ -16,19 +16,7 @@ import threading
 import time
 from typing import TYPE_CHECKING
 
-from mibo import (
-    catalog,
-    guards,
-    lookup_need,
-    mcp_offer,
-    schedule_tool,
-    spill,
-    subagent,
-    surface,
-    today,
-    toolcounts,
-    tooltrace,
-)
+from mibo import catalog, guards, lookup_need, mcp_offer, schedule_tool, spill, subagent, surface, today, toolcounts
 from mibo.lookups import (  # noqa: F401 - floors and model/turns.py read these here
     UNBOUNDED_S,
     WITHIN_S,
@@ -39,6 +27,7 @@ from mibo.model import abilities, context, dialects
 from mibo.model.endpoints import model_problem
 from mibo.model.llm import ANSWERED, FROM_BUDGET, home_only, purpose
 from mibo.model.turns import turn_choices
+from mibo.recall import tooltrace
 from mibo.safety import cardwait, crossing, given, review
 from mibo.safety.answered import LONGEST_S
 from mibo.shell import written as _written
@@ -295,7 +284,7 @@ def _line(name: str, args: dict) -> str:
 
 
 def _event_tool(module, name: str) -> str:
-    """A call's tool as the developers' record names it (tooltrace.py): a built-in name only, as an invented name or a
+    """A call's tool as the developers' record names it (recall/tooltrace.py): a built-in name only, as an invented name or a
     connector's can carry private data."""
     if module is None:
         return "?"
@@ -774,7 +763,7 @@ class ToolLoop:
         an invalid or unknown call counts as a repeat as a call that ran does."""
         name, arguments = mcp_offer.unwrapped(called["function"]["name"], called["function"]["arguments"], schemas)
         module = catalog.module_of(name) if name in schemas else None
-        # Its event in the developers' record (tooltrace.py): interrupted until it returns.
+        # Its event in the developers' record (recall/tooltrace.py): interrupted until it returns.
         event = lookups.events.get(called.get("id"), {})
         event.update(tool=_event_tool(module, name), state="interrupted")
         began = time.monotonic()

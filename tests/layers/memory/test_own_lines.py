@@ -11,7 +11,7 @@ from harness.model import call, say
 from harness.page import measured
 from harness.turn import run_turn
 
-from mibo import pastchats
+from mibo.recall import pastchats
 
 # Two exchanges in the main chat: the person's line, then the character's own.
 TALK = [("How was your weekend?", "I went to the market again and the self-checkout froze on me twice."),

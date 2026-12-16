@@ -14,9 +14,10 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from mibo import life, person, personview, suggest
-from mibo.memstore import MemoryFileDamaged
+from mibo import life, suggest
 from mibo.model import abilities
+from mibo.recall import person, personview
+from mibo.recall.memstore import MemoryFileDamaged
 from mibo.store import paths, settingsfile
 from mibo.store.library import KEPT, Library
 from mibo.system import quiet
@@ -111,7 +112,7 @@ class Character:
         agent.ask_in_chat = self._ask_in_chat
         agent.launch_agent = self.launch_agent
         agent.agent_pending = self.agent_pending
-        # Where the day's tidy tells what it merged or ended: the main chat (consolidate.py).
+        # Where the day's tidy tells what it merged or ended: the main chat (recall/consolidate.py).
         agent.main_conv = (lambda: chat_key(self.chats()[0])[1]) if self.chats else None
         self.agent = agent
         # What the change of person.json's format brought back is told once, in the main chat.
@@ -119,7 +120,7 @@ class Character:
             agent._tell_migrated(chat_key(self.chats()[0])[1])
 
     async def _ask_in_chat(self, conversation: str, card: dict, risk: str):
-        """A question the character's own code asks in the chat (a forget, memory.py), on the page's card: what
+        """A question the character's own code asks in the chat (a forget, recall/memory.py), on the page's card: what
         cardwait.Card.ask answers; None with no page."""
         if self.cards is None:
             return None

@@ -27,7 +27,7 @@ import tarfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from mibo import reach
+from mibo.web import reach
 
 
 def _node(file: str, sha256: str, size: int) -> list[tuple[str, str, int]]:
@@ -266,7 +266,7 @@ def _unpack(data: bytes, url: str, into: Path) -> None:
 
 async def install(home: Path, name: str) -> None:
     """Fetches, checks and unpacks one runtime; ValueError with the page's code when it could not."""
-    from mibo.ingestion import safe_fetch_url
+    from mibo.web.ingestion import safe_fetch_url
     where = {url: (sha256, size) for url, sha256, size in _build(name) or ()}
     got, wrong = None, False
     for url in await reach.order(reach.runtime_of(home), list(where)):

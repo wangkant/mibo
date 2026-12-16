@@ -69,7 +69,7 @@ class PageChat:
         # The secrets said in this chat since the page started, masked wherever a reply repeats them.
         self._secrets: dict = {}
         self.history = [json.loads(body) for body in self._stored.values()]
-        # The tool records a build of 10 December 2026 kept on replies are the developers' alone (tooltrace.py).
+        # The tool records a build of 10 December 2026 kept on replies are the developers' alone (recall/tooltrace.py).
         if [m.pop("diagnostics") for m in self.history if "diagnostics" in m]:
             self.save()
         for message in self.history:

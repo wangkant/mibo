@@ -1,4 +1,4 @@
-"""Memory is never full (person.py): it makes its own room, so nothing tells the chat page (chatthread.js) that it is.
+"""Memory is never full (recall/person.py): it makes its own room, so nothing tells the chat page (chatthread.js) that it is.
 A chat whose record holds a “Memory full” line from before draws nothing for it, and an item that says so is no message."""
 from __future__ import annotations
 

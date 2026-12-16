@@ -10,9 +10,9 @@ import traceback
 from collections.abc import Callable
 from pathlib import Path
 
-from mibo import browsed
 from mibo.panereading import page_of
 from mibo.store.situation import site_of
+from mibo.web import browsed
 from mibo.webview2 import CDP_S, call_devtools, make_view, seal
 
 # Reading out of sight: how long a page may take.
@@ -144,11 +144,11 @@ def keep_finds(runtime: Path, key: str, rows: list) -> int:
     neither (a profile, a tag) is left; a row whose link has a platform's player is a video with that player, so it
     plays on its card. A row's cover is fetched as a visitor would (the row's page as referer, no cookies) and kept
     with it."""
-    from mibo.pagefacts import site_name
-    from mibo.players import ITEMS_ONLY, canonical, player_for
-    from mibo.sources import base, catalog
+    from mibo.sources import catalog
     from mibo.store.library import Item, Library, item_id
-    from mibo.web import signin, sites
+    from mibo.web import feeds, signin, sites
+    from mibo.web.pagefacts import site_name
+    from mibo.web.players import ITEMS_ONLY, canonical, player_for
     library, new, covered = Library(runtime), 0, []
     # Where the words a site appends to a card's caption begin (TikTok's "created by … with …'s original sound").
     tail = signin.hint(key).get("caption_tail")
@@ -165,7 +165,7 @@ def keep_finds(runtime: Path, key: str, rows: list) -> int:
                                     title=title[:300], author=str(row.get("author") or "").lstrip("@")[:200],
                                     source=f"feed {key}"))
             if str(row.get("picture") or "").startswith(("https://", "http://", "//")):
-                covered.append(base.Find(item, base.secure(row["picture"])))
+                covered.append(feeds.Find(item, feeds.secure(row["picture"])))
             new += 1
     if covered:
         asyncio.run(catalog.cover_kept(runtime, covered))

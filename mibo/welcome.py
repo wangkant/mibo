@@ -237,10 +237,10 @@ def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -
     rulespage.mount(app, workspace, _body)
     # Skills: Settings' section, adding and removing them (skills/panel.py).
     skills_panel.mount(app, workspace, _body)
-    # Other programs' windows, on Windows: their questions, their part of Settings and the log (desk/panel.py).
+    # Other programs' windows, on Windows: their questions, their part of Settings and the log (panels/programs.py).
     if os.name == "nt":
-        from mibo.desk import panel as desk_panel  # noqa: PLC0415 platform
-        desk_panel.mount(app, workspace, _body)
+        from mibo.panels import programs  # noqa: PLC0415 platform
+        programs.mount(app, workspace, _body)
 
 
 def _mount_setup(app: FastAPI, workspace: Workspace) -> None:

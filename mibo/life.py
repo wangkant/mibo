@@ -14,9 +14,10 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from mibo import memstore, person, players
+from mibo.recall import memstore, person
 from mibo.store.library import DISMISSED, KEPT, KINDS, Item, Library
 from mibo.text.textproc import clip
+from mibo.web import players
 
 # Replaced in tests: every "now" here comes from this.
 clock = time.time
@@ -25,7 +26,7 @@ clock = time.time
 BACK_S = 600
 # What it kept for the owner and was never asked about stays in the days only after this.
 TELL_DAYS = 7
-# What the page's frame-src lists: the official players (players.py), on their paths where it can.
+# What the page's frame-src lists: the official players (web/players.py), on their paths where it can.
 PLAYER_HOSTS = players.frame_sources()
 _PICTURE = re.compile(r"/api/library/picture/[0-9a-f]{16}")
 

@@ -17,19 +17,18 @@ from mibo.compaction import Compaction
 from mibo.config import setup_wizard as sw
 from mibo.config.prompts import parse_persona_style, render_persona_template
 from mibo.config.settings import AgentSettings
-from mibo.consolidate import Consolidation
 from mibo.contextgauge import ContextGauge
 from mibo.dm import _THEM, DirectMessages
 from mibo.followup import FollowUp
-from mibo.ingestion import ContentIngestion
 from mibo.loop import ToolLoop
-from mibo.memory import Memory
 from mibo.messages import MessageParsing
 from mibo.model import turnctx
 from mibo.model.embeddings import Vectors
 from mibo.model.llm import ModelClient, UsageTally
 from mibo.model.usage import USAGE_FILE
 from mibo.prompt import PromptBuilder
+from mibo.recall.consolidate import Consolidation
+from mibo.recall.memory import Memory
 from mibo.retrieval import Retrieval
 from mibo.search import WebSearch
 from mibo.skills import tool as skill_tool
@@ -39,6 +38,7 @@ from mibo.text import channels, langs
 from mibo.text.textproc import ReplyStyle
 from mibo.views import OutputFilter
 from mibo.web import inbox
+from mibo.web.ingestion import ContentIngestion
 
 logger = logging.getLogger("agent")
 
@@ -214,7 +214,7 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
         self._recent_dirty: set[str] = set()
         self._recent_flushed_at: float | None = None
         self._recent_timer: asyncio.TimerHandle | None = None
-        # Memory's (memory.py), before recent.json is read through the chats' log: that log, made on first use; the
+        # Memory's (recall/memory.py), before recent.json is read through the chats' log: that log, made on first use; the
         # forgets of each chat; what a forget left for the page to drop from its copy of each chat.
         self._chat_log = None
         self._forget_gens: dict[str, int] = {}
@@ -363,9 +363,9 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
     def _init_stores(self) -> None:
         """Open memory, the filters and the chats' state; after _apply_settings,
         since all of it hangs off the settings."""
-        # The person fold, while it runs (consolidate.py).
+        # The person fold, while it runs (recall/consolidate.py).
         self._folding: set[str] = set()
-        # A turn came in since the fold last looked (consolidate.py).
+        # A turn came in since the fold last looked (recall/consolidate.py).
         self._person_heard = False
         # The day a follow-up of a plan last failed (followup.py).
         self._follow_failed = None

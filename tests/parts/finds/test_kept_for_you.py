@@ -13,7 +13,8 @@ from harness.clock import Clock
 from harness.finds import Shelf
 from harness.reader import MODEL, Reader
 
-from mibo import chatlog, foryou, person, profile, today, welcome
+from mibo import foryou, profile, today, welcome
+from mibo.recall import chatlog, person
 from mibo.store import situation
 from mibo.store.library import BROWSED, Item
 

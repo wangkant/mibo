@@ -32,6 +32,7 @@ import sys
 import time
 import uuid
 
+from mibo.shell import confine
 from mibo.shell.confine import GUARD_SID, OFFLINE_SID
 
 # Fixed keys, so that `on` again finds what is there and `off` takes exactly it away.
@@ -356,7 +357,6 @@ def blocking() -> bool:
 
 
 def own_sid() -> str:
-    from mibo.shell import confine
     k32, adv = confine._api()
     token = ctypes.c_void_p()
     confine._ok(adv.OpenProcessToken(k32.GetCurrentProcess(), confine.TOKEN_QUERY, ctypes.byref(token)),

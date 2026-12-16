@@ -14,7 +14,8 @@ import pytest
 from harness.model import call, fail, say, text
 from harness.turn import run_turn
 
-from mibo import loop, memtool, pastchats, person, profile
+from mibo import loop, profile
+from mibo.recall import memtool, pastchats, person
 
 
 def _ahead(days: int) -> str:

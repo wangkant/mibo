@@ -27,7 +27,7 @@ import asyncio
 import json
 import time
 
-from mibo import browsed, guards, today
+from mibo import guards, today
 from mibo.model.turns import run_of
 from mibo.safety import review, reviewfloor
 from mibo.safety.cardwait import WAIT_S
@@ -35,6 +35,7 @@ from mibo.safety.crossing import AREAS, SENDS, within
 from mibo.schedule import REQUEST_MAX
 from mibo.text.i18n import t
 from mibo.text.textproc import strip_web_desc
+from mibo.web import browsed
 
 NAMES = ("schedule_create", "schedule_list", "schedule_edit")
 PROPOSE = "propose_action"

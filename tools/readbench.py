@@ -177,7 +177,7 @@ def score(record: dict) -> None:
 async def main(home: Path, out: Path, only: set, calls: Path | None) -> None:
     from playwright.async_api import async_playwright
 
-    from mibo.installed_browser import find_browser
+    from mibo.web.installed_browser import find_browser
     sys.stdout.reconfigure(encoding="utf-8")
     async with async_playwright() as driver:
         context = await driver.chromium.launch_persistent_context(

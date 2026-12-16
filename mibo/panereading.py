@@ -1,5 +1,5 @@
 """The pane's reading (browser.Pane): every page is timed while the window is in front, shown and in use, and when it
-is left it goes to the pane's `visit` (browsed.py keeps the row; a find's time also goes to the recommender), unless
+is left it goes to the pane's `visit` (web/browsed.py keeps the row; a find's time also goes to the recommender), unless
 its tab is private or the page is a sign-in or payment page. A page read long enough is read off once for its facts
 (`page_of`, which the Reader's reads give too)."""
 from __future__ import annotations
@@ -10,7 +10,7 @@ import json
 import threading
 import time
 
-from mibo import browsed
+from mibo.web import browsed
 from mibo.webview2 import run_script, script_answer
 
 # Reading: no input for this long and the time stops counting.
@@ -59,7 +59,7 @@ def page_of(url: str, data, rows: list | None = None, start: int = 0, most: int 
     (title, link, author, time, counts, and with `pictures` the cover's address, for a feed read to keep), and the
     site's own navigation links ("nav", reader.js) for where to go next. The text is the `most` characters from
     `start`."""
-    from mibo.pagefacts import facts_from
+    from mibo.web.pagefacts import facts_from
     data = data if isinstance(data, dict) else {}
     facts = facts_from(data, url)
     nav = [{"href": str(link["href"])[:2000], "text": str(link.get("text") or "")[:40]}

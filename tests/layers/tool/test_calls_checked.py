@@ -8,7 +8,8 @@ from types import SimpleNamespace
 
 from harness.model import call, fail, say
 
-from mibo import catalog, findtool, loop, mcp_offer, memtool, search, surface
+from mibo import catalog, findtool, loop, mcp_offer, search, surface
+from mibo.recall import memtool
 
 
 def test_a_memory_change_with_no_words_asks_nothing_and_ends_nothing(app, turn):

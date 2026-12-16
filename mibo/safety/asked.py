@@ -5,7 +5,7 @@ sentence and the two buttons' words, built from the step's facts.
 
 The words come from the gate's own card: the per-language title and lines of commands, files, folders, turning
 acting on, settings, scheduled tasks and a forget typed in the chat (shell/words.py, turnon.py, appmap.py,
-panels/schedule.py, memory.py), the act of a page (act_of), the
+panels/schedule.py, recall/memory.py), the act of a page (act_of), the
 sentence of a window worked by sight (see/words.py), a helper kept (kepthelpers.py), and the locale's "ask" words for programs and MCP servers.
 A card is read in the interface's language; one kept by an older version, in Chinese and English alone, in English
 and else in Chinese."""

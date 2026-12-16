@@ -25,8 +25,11 @@ import sys
 import threading
 import time
 
-from mibo.browsed import NO_ANSWER, SENT_NO_ANSWER
+from mibo.model import abilities
+from mibo.model.llm import home_only, purpose
 from mibo.store.paths import runtime_of
+from mibo.text import i18n
+from mibo.web.browsed import NO_ANSWER, SENT_NO_ANSWER
 
 logger = logging.getLogger("mibo.desk")
 
@@ -89,8 +92,7 @@ _STRIP = ("paused", "stopped", "handover")
 def _eyes(agent, model: str) -> tuple[str, str]:
     """(what the person's model may do with a window's picture, how its self-test pointed), as the app measured
     them when the model service was connected (model/abilities.py)."""
-    from mibo.model import abilities
-    from mibo.see import profile
+    from mibo.see import profile  # noqa: PLC0415 start
     url, _ = agent.models.endpoint_for(model)
     rec = abilities.record(agent.models.runtime, url, model) or {}
     pictures = rec.get("pictures", "") if agent.shows_pictures() else "no"
@@ -100,7 +102,6 @@ def _eyes(agent, model: str) -> tuple[str, str]:
 
 def _said(status: str, ui: str) -> str:
     """How a task ended, for the model; a strip's button named by its label in `ui`."""
-    from mibo.text import i18n
     said = _SAID.get(status, status)
     return said.format(**{key: i18n.t(f"desk.strip.{key}", ui) for key in ("go", "stop", "take")}) if (
         status in _STRIP) else said
@@ -108,27 +109,23 @@ def _said(status: str, ui: str) -> str:
 
 def _names(program: str, also: tuple[str, ...]) -> list[str]:
     """The programs a task is in as the model named them, each by its first name: none for the window in front."""
-    from mibo.desk.names import SEVERAL
+    from mibo.desk.names import SEVERAL  # noqa: PLC0415 platform
     return [name for name in (SEVERAL.split(p)[0].strip() for p in (program, *also)) if name]
 
 
 def _named(names: list[str], code: str) -> str:
     """The programs said in `code`, or the window in front where none is named."""
-    from mibo.text import i18n
     return i18n.t("steps.listSep", code).join(names) or i18n.t("steplog.desk.front", code)
 
 
 def _step(names: list[str], task: str, code: str) -> str:
-    from mibo.text import i18n
     return i18n.t("steplog.desk.inProgram", code, program=_named(names, code), task=task)
 
 
 async def use(agent, args: dict, lookups) -> str:
     """One task in a program, through the app's page; how it went, for the reply."""
-    from mibo.desk import operate
-    from mibo.desk.names import SEVERAL
-    from mibo.model.llm import home_only, purpose
-    from mibo.text import i18n
+    from mibo.desk import operate  # noqa: PLC0415 start
+    from mibo.desk.names import SEVERAL  # noqa: PLC0415 platform
     # Its lines are kept: text to type may be several.
     task = "\n".join(" ".join(line.split()) for line in str(args.get("task") or "").strip().splitlines())
     program = " ".join(str(args.get("program") or "").split())[:80]
@@ -225,7 +222,7 @@ async def use(agent, args: dict, lookups) -> str:
 
 def _report(outcome: dict, status: str, named: str, why: str, ui: str) -> str:
     """How the task went, in the words the reply model reads."""
-    from mibo.desk import operate
+    from mibo.desk import operate  # noqa: PLC0415 start
     steps = "\n".join(f"- {line}" for line in outcome.get("steps", [])[-10:] if line)
     # The result and the steps carry words read off the window: fenced as data, as a page's words are.
     # When it asks: what it saw there that has no name, for the question to say.

@@ -1,5 +1,5 @@
 """A forget they ask for in a chat ("forget what happened today") is read by the reply model, which names the thing in their words to
-the memory tool (memtool.py, action forget). Of the kept items alone, in a turn of their own words, it is done at
+the memory tool (recall/memtool.py, action forget). Of the kept items alone, in a turn of their own words, it is done at
 once and their chats keep their words, as ChatGPT's memory deletes a memory on request. With chats it takes every
 sentence of every chat that holds those words too, so it is asked first on the chat's card with what it would take,
 and nothing changes without the person's yes: any other answer, or none, keeps everything ("For dangerous
@@ -15,11 +15,12 @@ from pathlib import Path
 from harness.model import call, say
 from harness.turn import run_turn
 
-from mibo import dm, memtool
+from mibo import dm
 from mibo.agent import Agent
 from mibo.config.settings import AgentSettings
 from mibo.loop import ChatLookups
 from mibo.model.context import CHECKPOINT
+from mibo.recall import memtool
 from mibo.store import db
 
 CHATS = ("c1", "c2", "c3")

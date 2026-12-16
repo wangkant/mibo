@@ -1,4 +1,4 @@
-"""Measure recall of past chats (pastchats.py) on a home, through the page's own API.
+"""Measure recall of past chats (recall/pastchats.py) on a home, through the page's own API.
 
     python tools/recall_chats.py seed <home>      past chats (3 to 25 days old) into a home that is not running
     python tools/recall_chats.py seed <home> old  the same chats 40 to 120 days old, past the record's old 30 days
@@ -49,7 +49,8 @@ PROBES = [("上个月我跟你说我在读的那本书叫什么来着？", "克�
 
 
 def seed(home: Path, old: bool = False) -> None:
-    from mibo import chatlog, pagechat
+    from mibo import pagechat
+    from mibo.recall import chatlog
     from mibo.store import db
     runtime = home / "runtime"
     log, store = chatlog.ChatLog(runtime), db.at(runtime)
@@ -102,7 +103,7 @@ def run(home: Path) -> None:
 def found(home: Path, query: str) -> str:
     """What search_past_chats hands the model now, read from the home's database and person.json as the tool reads
     them."""
-    from mibo import chatlog, pastchats, person
+    from mibo.recall import chatlog, pastchats, person
     log, store = chatlog.ChatLog(home / "runtime"), person.Person(home / "runtime" / person.FILE)
     at = {"log": log, "convs": sorted(log.private_chats("browser")), "here": "", "in_view": set(),
           "tz": timezone(timedelta(hours=-8)), "lang": "zh", "runtime": home / "runtime",
@@ -128,7 +129,7 @@ def answered(call, text: str, answer: str, waiting=lambda: None) -> dict:
 
 
 def forget(home: Path) -> None:
-    from mibo import chatlog
+    from mibo.recall import chatlog
     call, log = api(home), chatlog.ChatLog(home / "runtime")
 
     def held() -> int:

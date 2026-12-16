@@ -18,9 +18,9 @@ import pytest
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.sync.client import connect
 
-from mibo import ingestion, reach
 from mibo.connectors import runtimes
 from mibo.host import launch
+from mibo.web import ingestion, reach
 
 SYSTEMS = [(system, machine) for system in ("windows", "darwin", "linux") for machine in ("x64", "arm64")]
 SHELL_PACKAGE = Path(launch.SHELL)

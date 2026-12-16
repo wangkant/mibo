@@ -1,7 +1,7 @@
 """A step that waits for its person's yes in the chat: the one loop behind the asks of commands and files
 (shell/panel.py), turning acting on (turnon.py), settings (appmap.py), other programs (desk/panel.py), MCP servers
 (connectors/mcp_hub.py), acts in the app's browser (panels/browser.py), scheduled tasks made on from the chat
-(panels/schedule.py) and a forget typed in the chat (memory.py, its card mounted by chatroutes.py).
+(panels/schedule.py) and a forget typed in the chat (recall/memory.py, its card mounted by chatroutes.py).
 
 The question and its answer are conversation. The app says in the chat what the step will do, in its own reading
 of the step (asked.py: what, where and how much, never the model's text), as the character's message of the reply
@@ -78,7 +78,7 @@ ALONE = guards.table("mind").ALONE[guards.FULL]
 # could not be read, one with a field left out): what it costs is not known, so no yes before reaches it.
 UNREAD = "unread"
 # Risks asked each on their own as a plain question: a scheduled task that only reads ("schedule"), a kept fact the
-# character would change or end with no words of theirs for it ("memory", memtool.py), an act of a cost nobody
+# character would change or end with no words of theirs for it ("memory", recall/memtool.py), an act of a cost nobody
 # read (UNREAD), and an act an Ask every time row of the person's holds ("rule", rules.py: Windows' "Ask every time"
 # prompts whenever the agent needs it). No other yes reaches one, and its yes reaches nothing else: it answers that
 # one task, fact or act.

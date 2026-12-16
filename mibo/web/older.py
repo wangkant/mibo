@@ -5,6 +5,9 @@ from __future__ import annotations
 from urllib.parse import urlsplit
 
 from mibo import guards
+from mibo.safety.crossing import EARLIER, own_words
+from mibo.safety.opcarry import asks_only, bears, leaves_of, measuring, says_delete, statistics, texts_of
+from mibo.web import gate
 
 
 class Older:
@@ -22,12 +25,10 @@ class Older:
 
     def asks_only(self, request: dict) -> bool:
         """A GraphQL body that only asks goes by rule, with no reading (opcarry.asks_only)."""
-        from mibo.safety.opcarry import asks_only
         return asks_only(request)
 
     def says_delete(self, request: dict) -> bool:
         """A delete verb in a request's path or its body's action field makes it a DELETE (opcarry.DELETE_VERB)."""
-        from mibo.safety.opcarry import says_delete
         return says_delete(request)
 
     def one_by_one(self) -> bool:
@@ -66,7 +67,6 @@ class Older:
         """Outside material read once marks the whole conversation for composed addresses (given.Given.steered, and
         crossing.EARLIER in the turn's record); in the lean set the turn's material of any kind counts
         (given.opens)."""
-        from mibo.safety.crossing import EARLIER
         return store.steered(conversation) or bool(read.get(EARLIER))
 
 
@@ -75,8 +75,6 @@ def _cancels(hands, card: dict, request: dict, top: bool) -> bool:
     site, from a press or a choice that is not a costly kind, carrying nothing typed in the run (the person's words
     for the site too) and no identity number. Cancelled, a site's statistics cost nothing and a real act does not
     happen."""
-    from mibo.safety.opcarry import bears, leaves_of, measuring, texts_of
-    from mibo.web import gate
     url = str(request.get("url") or "")
     texts = texts_of(request)
     return (not top and card["kind"] not in guards.costly() and card["kind"] != "leave"
@@ -88,8 +86,6 @@ def _cancels(hands, card: dict, request: dict, top: bool) -> bool:
 def _statistics(hands, request: dict, carried: list[dict]) -> bool:
     """A cancelled request that was the site's statistics, by opcarry.statistics: none of what the person said,
     typed or chose in the run in it."""
-    from mibo.safety.crossing import own_words
-    from mibo.safety.opcarry import leaves_of, statistics
     said = hands.said()
     own = [t["text"] for t in hands.typed] + [str(c.get("text") or "") for c in carried] + [
         v for v in leaves_of(request)[2] if own_words(v, said)]

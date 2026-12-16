@@ -77,7 +77,7 @@ class Retrieval:
         ones still kept): what the turn looked up, as Claude Code says "Recalled 2 memories"
         (code.claude.com/docs/en/memory) and ChatGPT lists sources below a response (help.openai.com, Memory FAQ),
         never a guess from the reply's words."""
-        from mibo import personview
+        from mibo.recall import personview
         rows = [self.person_store.get(ident) for ident in dict.fromkeys(ids)]
         return [{"id": row["id"], "text": personview.shown(row)} for row in rows if row is not None]
 
@@ -89,10 +89,11 @@ class Retrieval:
         return (abilities.record(today.runtime_of(self), self.models.endpoint_for(model)[0], model) or {}).get("tools") == "yes"
 
     def _person_block(self, focus_text: str, budget: float, search: bool, read: bool = False) -> str:
-        """What a page chat's prompt knows of its one person (person.py), within `budget` estimated tokens: the
+        """What a page chat's prompt knows of its one person (recall/person.py), within `budget` estimated tokens: the
         same block in every chat of theirs, the facts ranked by `focus_text`; `search`: the model searches the rest
         itself, and `read`: it is offered the memory tool for the facts left out (personview.recall_block)."""
-        from mibo import personview, profile, today
+        from mibo import profile, today
+        from mibo.recall import personview
         # With an embedding model, a kept fact is also found by its meaning ("I moved to Shanghai" and "lives in Hangzhou"), as mem0 fuses
         # semantic search with BM25 (github.com/mem0ai/mem0); without one, by its words alone.
         query = self.vectors.query(focus_text)
@@ -105,11 +106,11 @@ class Retrieval:
     def _past_block(self, conv: str, text: str) -> str:
         """Their earlier page chats and what is kept about them, for a reply model the app has not measured calling a
         tool by itself, which will not call search_past_chats: what that search finds for the message's words
-        (pastchats.py), as ChatGPT's reference chat history brings what is relevant to every message, the kept items
+        (recall/pastchats.py), as ChatGPT's reference chat history brings what is relevant to every message, the kept items
         it names listed under the reply as the tool's are. "" when it finds nothing, for any other model, in a “Temporary chat”,
         and while “Reference chat history” is off."""
-        from mibo import pastchats
         from mibo.model.turns import chat_lookups
+        from mibo.recall import pastchats
         if channels.private_chat(conv) or not self.person_store.chats or self._searches_itself():
             return ""
         at = pastchats.scope(self, conv)

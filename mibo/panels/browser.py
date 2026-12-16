@@ -156,7 +156,7 @@ class Operating:
         or the part `payload` asks for (ref, filter, find, from), and a picture when asked; what it notices with the
         page judge on the person's model unless `noticed` is false. A page still being made is waited for in the
         call (webview2.call_devtools); one whose tab closed meanwhile raises PageClosed at once."""
-        from mibo import browsed
+        from mibo.web import browsed
         from mibo.web.operate import look_at
         from mibo.web.tabs import PageClosed
         pane = self.window.pane
@@ -384,10 +384,10 @@ class Operating:
 
 
 def mount(app, workspace, body) -> None:
-    from mibo import browsed
     from mibo.browser import ACTIONS
     from mibo.panels.runtime import WINDOW_HEADER
     from mibo.store.appfiles import app_settings, save_app_settings
+    from mibo.web import browsed
 
     desktop = workspace.home / "runtime" / "desktop"
 

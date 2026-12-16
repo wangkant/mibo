@@ -10,6 +10,7 @@ import httpx
 from mibo.sources import base, culture, weights, world
 from mibo.sources.base import Source
 from mibo.store import situation
+from mibo.web import feeds, fetch
 
 
 def _source(key: str, region: str = "", default: str = "zh") -> Source:
@@ -56,7 +57,7 @@ def test_the_sources_client_sends_the_persons_languages_with_its_browser_user_ag
 
     asyncio.run(ask())
     assert seen[0]["accept-language"] == "de"
-    assert seen[0]["user-agent"] == base.HEADERS["User-Agent"]
+    assert seen[0]["user-agent"] == fetch.HEADERS["User-Agent"]
 
 
 def _wiki_client(accept: str) -> httpx.AsyncClient:
@@ -91,7 +92,7 @@ def test_steam_is_asked_in_the_readers_language_and_priced_in_the_currency_it_an
         asked.append(request.url)
         return httpx.Response(200, json=shelf)
 
-    async def read(accept: str) -> list[base.Find]:
+    async def read(accept: str) -> list[feeds.Find]:
         async with httpx.AsyncClient(transport=httpx.MockTransport(answer),
                                      headers={"Accept-Language": accept}) as http:
             return await culture._steam("steam-top", "Steam", "", "top_sellers").fetch(http)

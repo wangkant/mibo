@@ -1,5 +1,5 @@
 """The web's guardrails, both sets side by side: pages, the app's browser, addresses and downloads (mibo/web,
-roam.py, surface.py, safety/given.py, browsed.py, panels/browser.py). Each row is a Guard: its id "web.<name>", its lean and
+roam.py, surface.py, safety/given.py, web/browsed.py, panels/browser.py). Each row is a Guard: its id "web.<name>", its lean and
 full cells, the floor tests that hold it and why. What both sets keep by code is no row, as no set turns it off: the
 review reads every press, what was typed never leaves for another site (opheld._carries), a link card's preview only
 for a given address (given.shown), secret fields and payment frames untouched, the costly kinds by structure."""

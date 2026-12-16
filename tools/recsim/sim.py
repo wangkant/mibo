@@ -37,8 +37,8 @@ from people import DAY, OFFERED, PEOPLE, WORK, Person, activity, top  # noqa: E4
 from people2 import FRESH, Fresh  # noqa: E402
 
 from mibo import life, pacing, profile, recommend, taste  # noqa: E402
-from mibo import person as person_rows  # noqa: E402
 from mibo.panels import feed  # noqa: E402
+from mibo.recall import person as person_rows  # noqa: E402
 from mibo.store import settingsfile, situation  # noqa: E402
 from mibo.store.library import Item, Library  # noqa: E402
 

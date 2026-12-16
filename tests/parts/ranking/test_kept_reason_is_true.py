@@ -17,9 +17,10 @@ from harness.finds import Shelf
 from harness.model import text
 from harness.reader import MODEL, Reader
 
-from mibo import chatlog, foryou, person, profile, recommend, today
+from mibo import foryou, profile, recommend, today
 from mibo.panels import feed
 from mibo.panels.feedpage import Feed
+from mibo.recall import chatlog, person
 from mibo.store.library import BROWSED, Item, Library
 
 NOW = 1_800_000_000

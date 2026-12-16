@@ -15,9 +15,10 @@ import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from mibo import appmap, findtool, kepthelpers, mcp_offer, memtool, pastchats, schedule_tool, search, subagent, surface
+from mibo import appmap, findtool, kepthelpers, mcp_offer, schedule_tool, search, subagent, surface
 from mibo.desk import tool as desk_tool
 from mibo.model import context, turns
+from mibo.recall import memtool, pastchats
 from mibo.shell import tool as shell_tool
 from mibo.skills import tool as skill_tool
 from mibo.web import connect, inbox
@@ -126,7 +127,7 @@ MODULES = (
     # settings: the app's own settings and abilities, looked up, opened for the person, changed (appmap.py). Up front
     # wherever it fits, since a standing rule they state is kept only by a call in that same reply.
     Module("settings", lambda: [appmap.TOOL], _settings),
-    # memory: the kept facts the block does not show, read when the turn needs them (memtool.py). Up front with
+    # memory: the kept facts the block does not show, read when the turn needs them (recall/memtool.py). Up front with
     # settings at the window assumed when none is stated (context.ASSUMED), use_skill counted first.
     Module("memory", lambda: [memtool.TOOL], _memory),
     # bring_find and react: the person's finds in the chat (findtool.py). After memory and settings: at the assumed

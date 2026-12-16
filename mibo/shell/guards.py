@@ -37,6 +37,7 @@ import threading
 import time
 from pathlib import Path
 
+from mibo import home as home_mod
 from mibo.home import PACKAGE_DIR
 from mibo.shell import confine
 from mibo.shell.acts import CODE_SIGNS
@@ -173,7 +174,7 @@ def _up_to(path: str, top: str) -> list[str]:
 
 def places(home: Path) -> list[Place]:
     """Every guard of this computer and this app, the home's first."""
-    from mibo.shell.grants import KNOWN, known_folder
+    from mibo.shell.grants import KNOWN, known_folder  # noqa: PLC0415 cycle
     home_path = os.path.realpath(home)
     found = [Place(home_path, "app", COMMANDS_SID, FILE_ALL, skip=os.path.join(home_path, confine.SKILLS))]
     given = _stand_in()
@@ -732,7 +733,6 @@ def main(argv: list[str], prog: str) -> int:
     guard, the home's too (the uninstaller runs this)."""
     import argparse
 
-    from mibo import home as home_mod
     p = argparse.ArgumentParser(prog=prog)
     p.add_argument("what", nargs="?", choices=("show", "on", "off", "remove"), default="show")
     args = p.parse_args(argv)

@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable
 from datetime import date, datetime
 
 from mibo.model import context
-from mibo.person import (
+from mibo.recall.person import (
     ALWAYS_KINDS,
     BACKGROUND,
     MERGED,
@@ -29,6 +29,9 @@ from mibo.text.textproc import clean_prompt_source, focus_tokens
 # The order kinds are listed in: about them, likes, dislikes, their life, plans, how to treat them.
 _HEADINGS = {"who": 0, "people": 0, "health": 0, "like": 1, "dislike": 2,
              "life": 3, "other": 3, "plan": 4, "manner": 5, "form": 5}
+OWNER_MAX = 1000
+# What one edit of the owner text or the character's lines may send, spaces and line breaks too.
+TEXT_EDIT_MAX = 2 * OWNER_MAX
 
 
 # ---- what a turn recalls -------------------------------------------------------
@@ -404,7 +407,6 @@ def page_view(store: Person, notes: str = "") -> dict:
     their words, what can be put back (past facts of the last TRASH_DAYS, the words before a rewrite and facts that
     left memory for room, person.FADED), and the rest kept about them: the talk's summary and topics, the hints and
     the character's notes (`notes`, profile.owner)."""
-    from mibo import profile
     facts = [{"id": f["id"], "kind": f.get("kind", "other"), "text": f["text"],
               "at": _num(f.get("born") or f.get("at")), "said": _has_source(f)}
              for f in store.facts() if f.get("id")]
@@ -442,4 +444,4 @@ def page_view(store: Person, notes: str = "") -> dict:
                       for f in store.hints() if f.get("id")],
             "notes": notes,
             # The characters each field keeps, which the page names when words past them are refused.
-            "limits": {"item": TEXT_MAX, "talk": SUMMARY_MAX, "notes": profile.TEXT_EDIT_MAX}}
+            "limits": {"item": TEXT_MAX, "talk": SUMMARY_MAX, "notes": TEXT_EDIT_MAX}}

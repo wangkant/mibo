@@ -125,7 +125,7 @@ def kept(workspace) -> list[str]:
     """What the app keeps of the person (personview.private) and the name its settings give them, for code's floor:
     outgoing text that carries any of it past their words asks (reviewfloor.kept_in), with what the newest lines they typed
     make common (reviewfloor.Kept). From the character's own store while it runs, else from the file."""
-    from mibo import person, personview  # noqa: PLC0415 up
+    from mibo.recall import person, personview  # noqa: PLC0415 up
     agent = workspace.character.agent
     runtime = workspace._runtime()
     store = agent.person_store if agent is not None else person.Person(runtime / person.FILE)

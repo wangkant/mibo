@@ -15,9 +15,13 @@ from pathlib import Path
 from mibo import guards
 from mibo.desk import gate
 from mibo.desk.operate import UNANSWERED
+from mibo.safety import acting
 from mibo.safety.cardwait import RULE
-from mibo.safety.crossing import excerpt
+from mibo.safety.crossing import SENDS, excerpt
 from mibo.safety.review import DOWN
+from mibo.see import cost
+from mibo.shell.grants import Places, norm
+from mibo.shell.paths import Paths
 from mibo.system import uia, win32
 from mibo.text.pagewords import clip, quote
 
@@ -58,10 +62,8 @@ class Outward:
     def confirm(self, view, program: dict, task: str, kind: str, why: str, node, text: str, files: list[str],
                 run: Callable[[], str], source=None) -> dict:
         """The person's press on a card first, each time (in auto mode the reviewer may pass what acting.decide
-        sends it, and a cost it reads makes the card that cost's: gate.read_onto); then the action exactly once;
+        sends it, and a cost it reads makes the card that cost's: see/cost.read_onto); then the action exactly once;
         then a look again. `source` is the field the text comes from, when it is not the target itself."""
-        from mibo.safety import acting
-        from mibo.safety.crossing import SENDS
         v = view
         name = node.name if node is not None else ""
         # The lean set operates finance programs, other agents and installers (the lead's Q5, review F10): there a
@@ -71,7 +73,7 @@ class Outward:
             program.get("kind", ""))
         installing = program.get("kind") == "installer" and program.get("exe") not in self.installs
         held = ("grant", "local.desk_installer") if installing else held
-        if held and gate.reviewed_as(kind) in SENDS["programs"]:
+        if held and cost.reviewed_as(kind) in SENDS["programs"]:
             guards.mark(held[1], "asked")
             kind, why = held[0], f"{why}; in a {program['kind']} program, so it is asked as {held[0]}" + (
                 " once for this task" if installing else "")
@@ -90,11 +92,11 @@ class Outward:
             asks = node is not None and top != v.hwnd and node.role != "menuitem"
             said = excerpt(" ".join(v.words.get(top, [])) or v.texts(top), DIALOG_CHARS)[0] if asks else ""
             says = f"{clip(name, 40)} ({said})" if said else name
-            action = {"kind": gate.reviewed_as(kind), "where": f"{program['name']} — {window}",
+            action = {"kind": cost.reviewed_as(kind), "where": f"{program['name']} — {window}",
                       "target": files[:50] or ([name] if name else []), "text": text[:2000], "page_says": says}
             verdict = read = self.review(action)
-            if gate.cost_unread(verdict):
-                read = self.review(gate.cost_action(action))
+            if cost.cost_unread(verdict):
+                read = self.review(cost.cost_action(action))
             if verdict.decision == "refuse":
                 return {"status": "declined", "kind": kind,
                         "line": f"[declined] {kind} ({clip(name, 40)}), nothing was done. {verdict.declined()}"
@@ -118,10 +120,10 @@ class Outward:
                     "text": text[:2000], "files": files[:50], "why": why[:200], "task": task, "picture": picture,
                     # Asked as the cost the reviewer read, or on its own when it gave no full reading: no earlier yes
                     # reaches either (cardwait.reaches).
-                    "risk": RULE if ruled and gate.risk_read(kind, read) == "act" else gate.risk_read(kind, read),
+                    "risk": RULE if ruled and cost.risk_read(kind, read) == "act" else cost.risk_read(kind, read),
                     # Why the reviewer did not pass it, in one line.
                     **({"review": verdict.line(self.lang)} if verdict is not None else {})}
-            kind = gate.read_onto(card, read)
+            kind = cost.read_onto(card, read)
             answer = self.ask(card)
         if answer is None:
             return {"status": "declined", "kind": kind,
@@ -290,7 +292,6 @@ class Folders:
 
     def _places(self):
         if self.places is None:
-            from mibo.shell.grants import Places
             self.places = Places(Path(self.desktop).parents[1])
         return self.places
 
@@ -308,7 +309,6 @@ class Folders:
         """The places a text typed into an address bar or a file name box stands for, read as Explorer and the
         dialogs read it: environment variables written in, a shell name (shell:AppData) as the shell parses it,
         quoted names each, a relative one in each folder the window shows. "\\\\?\\..." for a device path."""
-        from mibo.shell.paths import Paths
         text = os.path.expandvars(text.strip())
         names = re.findall(r'"([^"]+)"', text) or [text.strip('"')]
         out = []
@@ -328,7 +328,6 @@ class Folders:
     def _protected(self, place: str) -> str:
         """Why a place File Explorer or a file dialog shows or is given is never reached, as the shell refuses it
         (Places.blocked, a listing of it): "app", "secrets", "device"; "" for any other, or for no place on disk."""
-        from mibo.shell.grants import norm
         if place.startswith("\\\\?\\"):
             return "device"
         if not re.match(r"[A-Za-z]:[\\/]|\\\\", place):

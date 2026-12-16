@@ -212,8 +212,7 @@ box.addEventListener('scroll', draw); draw();
 
 @pytest.mark.browser
 async def test_a_list_that_draws_only_the_rows_in_view_is_read_through_by_a_plain_read(tmp_path) -> None:
-    from mibo import installed_browser
-    from mibo.web import gate
+    from mibo.web import gate, installed_browser
     from mibo.web.tabs import PlaywrightTab
     try:
         from playwright.async_api import async_playwright
@@ -243,7 +242,7 @@ async def test_a_list_that_draws_only_the_rows_in_view_is_read_through_by_a_plai
 
 @pytest.mark.browser
 async def test_the_document_is_read_at_once_with_nothing_scrolled() -> None:
-    from mibo import installed_browser
+    from mibo.web import installed_browser
     from mibo.web.pageops import Page
     from mibo.web.tabs import PlaywrightTab
     try:

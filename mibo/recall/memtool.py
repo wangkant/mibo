@@ -45,11 +45,12 @@ import re
 import time
 from datetime import date, datetime
 
-from mibo import guards, memgate, person, personview
+from mibo import guards
 from mibo.model.turns import run_of
+from mibo.recall import memgate, person, personview
 from mibo.safety import crossing
 from mibo.store.paths import runtime_of
-from mibo.text import channels
+from mibo.text import channels, i18n
 from mibo.text.textproc import clean_prompt_source, strip_web_desc
 
 NAME = "memory"
@@ -309,16 +310,22 @@ def _applied(agent, sources: str, now: float) -> str:
     """What the dislike of the kind of source `sources` this call kept, or found kept already, does to the
     recommendations (profile.class_applied), read from the rule the profile holds of it since `now`; "" when the
     profile holds none, so nothing is said of the recommendations that did not happen."""
-    from mibo import profile
+    from mibo import profile  # noqa: PLC0415 up
     rules = profile.load(runtime_of(agent), False)["rules"]
     held = any(r.get("kind") == "source_class" and r.get("key") == sources and r.get("at") == now for r in rules)
     return profile.class_applied(sources) if held else ""
 
 
+def _kept_card(old: str, new: str) -> dict:
+    """The question before a kept fact is changed to `new`, or with no `new` ended, on no words of theirs (safety/asked.py,
+    kind "memory") in every interface language: the app's words, with the old words and the new quoted."""
+    return {"type": "memory", **{code: {"title": i18n.t("ask.memoryChange", code, old=old, new=new) if new
+                                        else i18n.t("ask.memoryEnd", code, old=old)} for code in i18n.CODES}}
+
+
 async def _ask(agent, row: dict, words: str, conv: str, lookups) -> str:
     """A change of the kept fact `row` to `words`, or with no words its end, that stands on no line of theirs: asked
     in the chat and made on their yes alone; what the model reads of it."""
-    from mibo.memory import _kept_card
     store = agent.person_store
     text = memgate.written(clean_prompt_source(words), max_chars=person.TEXT_MAX) if words else ""
     # Asked first in the full set; in the lean set made on the model's reading, shown under the reply with its undo.

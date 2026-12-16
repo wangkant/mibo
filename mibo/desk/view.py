@@ -20,6 +20,7 @@ from collections.abc import Callable
 from mibo.cues.plan import within
 from mibo.desk import writing
 from mibo.desk.looking import Looking
+from mibo.see.act import _point_type
 from mibo.system import uia, win32
 from mibo.text.pagewords import SECRET_LABEL, clip, quote, well_formed
 
@@ -245,7 +246,6 @@ class View(Looking):
         the columns out of view). Refused when UI Automation finds there neither `n` nor an element inside it, or
         the window there is not the program's (something covers it, or it scrolled away)."""
         A = uia.automation()
-        from mibo.see.act import _point_type
         Point = _point_type()
         r = n.el.Current.BoundingRectangle
         x, y, wide, high = int(r.X), int(r.Y), int(r.Width), int(r.Height)

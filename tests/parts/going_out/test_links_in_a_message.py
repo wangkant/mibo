@@ -9,7 +9,7 @@ import threading
 
 from harness.model import say
 
-from mibo.ingestion import ContentIngestion
+from mibo.web.ingestion import ContentIngestion
 
 
 def page(title: str, summary: str = "") -> str:

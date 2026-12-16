@@ -32,6 +32,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from mibo import guards
+from mibo.model.llm import purpose
+from mibo.text import i18n
+from mibo.web import pagejudge
 from mibo.web.tabs import Tab, TabError
 
 logger = logging.getLogger("mibo.web")
@@ -210,8 +213,7 @@ async def judged(seen: dict, ask: Callable[[str, list], Awaitable[str]]) -> str:
     """The wall the person's model reads on a page in `doubt` (pagejudge.judge: one call, none for a page judged
     before): "sign_in", "verification", or "" for a page that reads or when the model gave no answer; "" in the lean
     set, where the main model reads the page (web/older.py)."""
-    from mibo.text import i18n
-    from mibo.web import pagejudge, signin
+    from mibo.web import signin  # noqa: PLC0415 cycle: signin -> sites -> read
     ask = guards.older("web").judge(ask)
     if ask is None:
         return ""
@@ -223,12 +225,9 @@ async def judged(seen: dict, ask: Callable[[str, list], Awaitable[str]]) -> str:
 def asker(agent) -> Callable[[str, list], Awaitable[str]]:
     """The page judge's call on the turn's agent: its judging model, one JSON answer, hidden reasoning off, as
     the other short judging calls of a turn ask (inbox.py)."""
-    from mibo.model.llm import purpose
-    from mibo.web.pagejudge import MAX_TOKENS
-
     async def ask(system: str, messages: list) -> str:
         with purpose("tools"):
-            return await agent.models.ask(system, messages, agent.llm_judge_model, max_tokens=MAX_TOKENS,
+            return await agent.models.ask(system, messages, agent.llm_judge_model, max_tokens=pagejudge.MAX_TOKENS,
                                           disable_thinking=True, temperature=0, json_object=True)
     return ask
 
@@ -245,7 +244,7 @@ async def read(tab: Tab, url: str, *, screens: int = 0, here: bool = False, runt
     none, a `background` read takes such a page as "empty" with SUSPECT for evidence, but for an `item` page whose
     markup makes it one (reader.js's kind). The page judge is the full set's alone (web/older.py): in the lean set
     the main model reads the page; a background read, outside any turn, is in the full set."""
-    from mibo.web import sites
+    from mibo.web import sites  # noqa: PLC0415 cycle: web.sites imports web.read
     judge = guards.older("web").judge(judge) if judge is not None else None
     if runtime is not None and not here:
         held = sites.held(runtime, url, mode)

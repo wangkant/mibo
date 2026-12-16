@@ -22,7 +22,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from mibo import browsed
+from mibo.web import browsed
 from mibo.window import native, winforms
 from mibo.window.fullscreen import FullScreen
 from mibo.window.native import KEEP_ORDER

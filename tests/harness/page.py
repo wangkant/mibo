@@ -17,11 +17,12 @@ import pytest
 from harness.app import TOKEN
 from harness.model import MODEL
 from harness.skips import CANNOT_DRAW
-from mibo import installed_browser, pagefiles, welcome
+from mibo import pagefiles, welcome
 from mibo.model import abilities
 from mibo.model.endpoints import chat_completions_url
 from mibo.store.storage import atomic_write_text
 from mibo.text import i18n
+from mibo.web import installed_browser
 
 # Anything but the app's own address is refused before it leaves the browser.
 FOREIGN = re.compile(r"^(?!https?://(127\.0\.0\.1|localhost)[:/])[a-z]+://")

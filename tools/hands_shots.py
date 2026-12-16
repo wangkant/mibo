@@ -17,9 +17,9 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from mibo import installed_browser
 from mibo.cues import paint
 from mibo.cues.plan import Scene
+from mibo.web import installed_browser
 
 SCALE = 2.0
 VIEW = (980, 620)

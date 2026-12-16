@@ -25,9 +25,10 @@ from pathlib import Path
 
 from fastapi import Request
 
-from mibo import browsed, today
+from mibo import today
 from mibo.roam import LIMIT, WALKS_OFF, WEB
 from mibo.text import i18n, langs
+from mibo.web import browsed
 
 ERRORS: frozenset[str] = frozenset({"compose_unavailable", "compose_invalid"})
 # The pages offered under "recent", and how long a screenshot may wait for the person's drag or click.

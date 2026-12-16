@@ -18,7 +18,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from mibo import person, personview, profile
+from mibo import profile
+from mibo.recall import person, personview
 
 TZ = timezone(timedelta(hours=-8))
 # Estimated tokens (context.text_tokens): about what the memory block is left at a 64k window (prompt.py).

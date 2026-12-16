@@ -45,7 +45,7 @@ class ChatLookups:
         # One entry a call: {"place", "mark", "line", "status": ok | error | stopped, "thumb"}.
         self.activity: list[dict] = []
         self.specialists: dict[str, dict] = {}
-        # The developers' record of the turn's rounds (tooltrace.py), helpers' included; the events of the round under
+        # The developers' record of the turn's rounds (recall/tooltrace.py), helpers' included; the events of the round under
         # way by call id; how much of the shown reasoning an earlier round took; whether the turn was answered at a
         # ceiling or after its time or answer failed, so not on its own.
         self.rounds: list[dict] = []
@@ -121,14 +121,14 @@ class ChatLookups:
         self.faults: dict[str, int] = {}
         # The ids of the kept items this turn's past-chat searches handed the model, listed under the reply.
         self.recalled: list[str] = []
-        # What each write of the memory tool changed this turn (memtool.py), told under the reply when the turn ends.
+        # What each write of the memory tool changed this turn (recall/memtool.py), told under the reply when the turn ends.
         self.kept: list[list[dict]] = []
         # Whether this turn has asked them about a kept fact: one such question a turn.
         self.kept_asked = False
-        # Whether they asked for their message now not to be kept (memtool.py's forget with no words).
+        # Whether they asked for their message now not to be kept (recall/memtool.py's forget with no words).
         self.unsaid = False
         # The files this turn's own write_file calls wrote, by the full path the app wrote them at: what a kept fact
-        # may point to (memtool.py). The app's record of the call, never what a call returned.
+        # may point to (recall/memtool.py). The app's record of the call, never what a call returned.
         self.files: list[str] = []
         # What the turn made or changed in this chat's own folder, by name and by path there, and the Desktop
         # destinations it was not asked for with where each went instead (shell/tool.py); a helper's are the turn's.
@@ -230,7 +230,7 @@ class ChatLookups:
             logger.debug("[Agent] chat status not written: %s", e)
 
     def source(self, title: str, url: str, *, read: bool) -> None:
-        from mibo.pagefacts import site_name
+        from mibo.web.pagefacts import site_name
         if url.startswith(("http://", "https://")):
             (self._read if read else self._found).append(
                 {"title": title[:200], "url": url, "site": site_name(url)})

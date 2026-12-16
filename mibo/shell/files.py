@@ -38,6 +38,7 @@ from mibo.shell.office import design
 from mibo.shell.paths import _base, _copy_overwrites, _local_host
 from mibo.shell.pssort import Sorter
 from mibo.shell.pstables import EXE_NEVER, EXE_OPEN, INSTALLERS, OPEN_RISKY, POWERSHELL_FILES, VERBED
+from mibo.shell.run import _junction
 
 # Lines a read returns when no limit is given, and the most it may ask for; characters kept of one line (dsh's read:
 # 2000 lines, 2000 characters a line); tokens of one read by context.text_tokens' estimate (Claude Code's tools
@@ -519,7 +520,7 @@ def picture(path: str) -> tuple[str, str] | None:
     if opened is None:
         return None
     kind, frames, flat = opened
-    from mibo.see.frame import b64, fit
+    from mibo.see.frame import b64, fit  # noqa: PLC0415 start
     stat = os.stat(path)
     shown, k = fit(flat, PICTURE_EDGE)
     what = (f"{os.path.basename(path)} is a picture: {kind}, {flat.size[0]} x {flat.size[1]} pixels, "
@@ -546,14 +547,14 @@ def _opened(source) -> tuple[str, int, object] | None:
 
 def _shown_bytes(data: bytes) -> str | None:
     """A picture's bytes as the model is shown a picture file (`picture`): JPEG in base64; None when unreadable."""
-    from mibo.see.frame import b64, fit
+    from mibo.see.frame import b64, fit  # noqa: PLC0415 start
     opened = _opened(io.BytesIO(data))
     return None if opened is None else b64(fit(opened[2], PICTURE_EDGE)[0], "JPEG", quality=80)
 
 
 def _ffmpeg(program: str, *args: str) -> bytes | None:
     """What ffmpeg or ffprobe printed for `args`, in no window; None when it failed or took too long."""
-    from mibo.consoles import NO_WINDOW
+    from mibo.consoles import NO_WINDOW  # noqa: PLC0415 patched
     try:
         done = subprocess.run([program, "-v", "error", *args], stdin=subprocess.DEVNULL,
                               capture_output=True, timeout=_FFMPEG_S, creationflags=NO_WINDOW)
@@ -712,7 +713,6 @@ def _walk(root: str, places, deep: bool, most: int = WALK_MOST, keys: bool = Fal
     """(entry, is a link) under `root`: links and junctions are named but never followed, protected places
     skipped, but for a key file's own entry when `keys` (a name, a size and dates, never its contents); (None, False)
     last when it stopped at `most` entries or, given `until`, when that time (time.monotonic) had passed."""
-    from mibo.shell.run import _junction
     stack, seen = [root], 0
     while stack and seen < most and (until is None or time.monotonic() <= until):
         try:
@@ -1142,8 +1142,6 @@ def destroy(paths: list[str], stop=None) -> None:
     first, then the folder; read-only ones too. `stop` set (the turn ended) ends it before the next item. What could
     not be deleted is left."""
     import stat
-
-    from mibo.shell.run import _junction
 
     def gone(path: str) -> None:
         if stop is not None and stop.is_set():

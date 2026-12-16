@@ -15,7 +15,7 @@ import re
 
 from PIL import Image, ImageDraw, ImageFont
 
-from mibo.see.frame import Frame, png_part
+from mibo.see.frame import Frame, png_part, read_json
 from mibo.see.profile import Profile
 
 ACTIONS_A_REPLY = 4
@@ -130,21 +130,6 @@ def prompt(task: str, steps: list[str], frame: Frame, prof: Profile, program: st
 
 
 # --- reading the answer
-
-def read_json(text: str) -> dict | None:
-    """The one JSON object of an answer (fences and a sentence round it allowed), or None."""
-    text = str(text or "").strip()
-    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
-    try:
-        value = json.loads(text)
-    except ValueError:
-        found = re.search(r"\{.*\}", text, re.DOTALL)
-        try:
-            value = json.loads(found.group()) if found else None
-        except ValueError:
-            value = None
-    return value if isinstance(value, dict) else None
-
 
 def _number(a: dict, key: str, top: float) -> float:
     v = a.get(key)

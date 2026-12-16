@@ -238,8 +238,9 @@ class App:
         # Nothing of the app's own beside the turn: no probe of public sites, no feed rounds or their judging, no
         # sharing, remarks, walks or memory folds. The model's own check at the start stays, unless `measure` is
         # False (a stand-in model whose record the caller writes).
-        from mibo import consolidate, roam
+        from mibo import roam
         from mibo.panels import modelbar, remarks
+        from mibo.recall import consolidate
         from mibo.sources import catalog as sources
         situation.probe = nothing
         sources.Rounds.loop = remarks.Remarks.loop = nothing
@@ -392,7 +393,7 @@ def episode(app: App, pane, site: str, name: str, page_seed: int, meter) -> tupl
 def worker(args) -> int:
     from everyday import Meter
 
-    from mibo import installed_browser
+    from mibo.web import installed_browser
     out = Path(args.out).resolve()
     mine = out / f"w{args.worker}"
     home = mine / "home"

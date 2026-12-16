@@ -15,8 +15,9 @@ from harness.model import call, fail, say
 from harness.page import measured
 from harness.turn import run_turn
 
-from mibo import catalog, dm, findtool, mcp_offer, pastchats, prompt
+from mibo import catalog, dm, findtool, mcp_offer, prompt
 from mibo.config.prompts import _HONEST_ANSWER, PersonaStyle, dm_output_protocol, dm_style_guide
+from mibo.recall import pastchats
 from mibo.text.textproc import OWN_CHAT_INPUT_RULES, USER_DATA_CLOSE, USER_DATA_OPEN
 
 

@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 
 from PIL import Image, ImageDraw
 
-from mibo.see.frame import LONG_EDGE, png_part
+from mibo.see.frame import LONG_EDGE, png_part, read_json
 
 
 @dataclass(frozen=True)
@@ -112,7 +112,6 @@ def selftest_picture() -> Image.Image:
 def read_selftest(answer: str) -> str:
     """"px", "norm", or "none" when the answer is neither reading of the circle (this model and service do not
     point usably)."""
-    from mibo.see.ask import read_json
     value = read_json(answer)
     try:
         x, y = float(value["x"]), float(value["y"])

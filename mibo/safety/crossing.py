@@ -186,12 +186,12 @@ def excerpt(text: str, most: int) -> tuple[str, bool]:
 def _site_names(site: str) -> tuple[list[str], list[str]]:
     """What names a site: its full host and its registrable host, and the names the app knows for it (Bilibili for
     bilibili.com, Weibo for weibo.com, DeepL for deepl.com: web/signin_sites.json, web/seeds.json, web/places.json,
-    platforms.py). Never a bare label of its address: "deepl" names deepl.com because the app knows that name for it,
+    web/platforms.py). Never a bare label of its address: "deepl" names deepl.com because the app knows that name for it,
     not deepl.xyz."""
-    from mibo.platforms import PLATFORMS  # noqa: PLC0415 up
     from mibo.resolve import PLACES  # noqa: PLC0415 up
     from mibo.store.situation import site_of  # noqa: PLC0415 start
     from mibo.web import signin, sites  # noqa: PLC0415 up
+    from mibo.web.platforms import PLATFORMS  # noqa: PLC0415 up
     # The app's names are its own host's alone (douyin.example is not Douyin); a platform's other domains are the
     # platform (iesdouyin.com is Douyin's share pages).
     key = site_of(site) or site

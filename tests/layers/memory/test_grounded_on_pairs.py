@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from mibo import person
+from mibo.recall import person
 
 
 @pytest.mark.parametrize(("fact", "said"), [

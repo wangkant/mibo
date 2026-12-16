@@ -572,7 +572,7 @@ class Pass:
         for child in children:
             self.read(child, top, inside, node, node.where)
         self._more(el, role, name, children)
-        # Its own line and the lines under it, for a look at one part (surface.py's look, ref).
+        # Its own line and the lines under it, for a look at one part (mibo/surface.py's look, ref).
         view.spans[ident] = (start, len(lines))
 
     def _said(self, el, node: uia.Node, value: str, children: list) -> str:

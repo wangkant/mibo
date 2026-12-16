@@ -74,7 +74,7 @@ def test_a_find_nobody_kept_or_took_up_retires_with_its_cover_and_the_rest_stay(
         return library.change(item.id, picture=item.picture)
 
     stale, kept, fresh, opened = find("stale", 40), find("kept", 40), find("fresh", 1), find("opened", 40)
-    # The person's own reading, which has its own keeping (browsed.py).
+    # The person's own reading, which has its own keeping (web/browsed.py).
     find("read", 40, via=BROWSED)
     library.change(kept.id, state=KEPT)
     feed.remember(tmp_path, opened, "open", now - 2 * DAY)

@@ -9,9 +9,10 @@ import json
 import time
 from pathlib import Path
 
-from mibo import dm, memory, profile
+from mibo import dm, profile
 from mibo.agent import Agent
 from mibo.config.settings import AgentSettings
+from mibo.recall import memory
 
 CHAT = "c1"
 

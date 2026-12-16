@@ -6,7 +6,7 @@ import os
 import re
 import time
 
-from mibo.shell import files, office, read, words
+from mibo.shell import checkpoint, files, office, read, words
 from mibo.shell.grants import Grants, norm, under
 from mibo.shell.office import deck_media
 from mibo.shell.run import _junction
@@ -280,7 +280,7 @@ def _open(path: str, home) -> str:
     if _WEB.match(path):
         # A page for them to see: in the app's own browser; their default browser only when the app window is
         # not open.
-        from mibo.browsed import _ask
+        from mibo.web.browsed import _ask  # noqa: PLC0415 patched
         if _ask(home, "POST", "/api/browser/op", 20, json={"op": "show", "url": path}).get("status") == "ok":
             return f"Opened {path} in the app's browser, in front of them."
         os.startfile(path)
@@ -351,7 +351,6 @@ def perform(job: dict, grants: Grants, home) -> str:
         verb = "Copied" if job["copy"] else "Moved"
         return "\n".join(f"{verb} {m['from']} -> {m['to']}" for m in job["moves"])
     if op == "delete":
-        from mibo.shell import checkpoint
         started = time.time()
         if files.recycle(job["paths"]):
             job["recycled"] = list(job["paths"])

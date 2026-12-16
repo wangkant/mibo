@@ -7,8 +7,8 @@ import json
 
 import pytest
 
-from mibo import ingestion, reach
 from mibo.connectors import mcp_market, mcp_tools
+from mibo.web import ingestion, reach
 
 OFFICIAL = "io.modelcontextprotocol.registry/official"
 

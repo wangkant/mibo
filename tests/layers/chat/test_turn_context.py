@@ -22,10 +22,11 @@ from harness.model import call, fail, say, text, tokens
 from harness.page import measured
 from harness.turn import run_turn
 
-from mibo import catalog, memtool, pastchats, person, personview, today
+from mibo import catalog, today
 from mibo.config import prompts
 from mibo.model import context, turnctx
 from mibo.prompt import _CHECKPOINT_OPEN, _LAST_SAID_HEAD, _TURN_CONTEXT_OPEN
+from mibo.recall import memtool, pastchats, person, personview
 from mibo.shell.grants import Grants
 from mibo.store.library import Item, Library
 from mibo.text.channels import chat_key

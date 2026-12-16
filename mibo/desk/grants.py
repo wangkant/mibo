@@ -356,7 +356,7 @@ class Grants:
                 f.write(line + "\n")
             if self.log_path.stat().st_size > LOG_KEPT * 600:
                 lines = self.log_path.read_text(encoding="utf-8").splitlines()[-LOG_KEPT:]
-                from mibo.store.storage import atomic_write_text
+                from mibo.store.storage import atomic_write_text  # noqa: PLC0415 patched
                 atomic_write_text(self.log_path, "\n".join(lines) + "\n")
 
     def recent(self, n: int = 200) -> list[dict]:

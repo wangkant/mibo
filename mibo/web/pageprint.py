@@ -11,7 +11,6 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 
-from mibo.browsed import secret as secret_address
 from mibo.text.pagewords import (
     CONTROLS,
     FRAME_IDS,
@@ -25,6 +24,7 @@ from mibo.text.pagewords import (
     quote,
     well_formed,
 )
+from mibo.web.browsed import secret as secret_address
 from mibo.web.pagelayout import STYLES, empty, layout
 
 # Text inside these is one line; text across them is not joined.

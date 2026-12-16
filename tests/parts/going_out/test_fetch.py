@@ -3,7 +3,7 @@ types its caller takes; and where it stops (the redirect cap, an address too lon
 page that arrives decoded, are floors (floors/boundary/test_safe_fetch.py)."""
 from __future__ import annotations
 
-from mibo.ingestion import MAX_URL_LENGTH, safe_fetch_url
+from mibo.web.ingestion import MAX_URL_LENGTH, safe_fetch_url
 
 PAGE = "<html><head><title>Shore Notes</title></head><body><p>Tide pools at dawn.</p></body></html>"
 

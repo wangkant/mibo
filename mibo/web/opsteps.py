@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable
 from urllib.parse import urlsplit
 
 from mibo import guards
+from mibo.safety import crossing
 from mibo.safety.crossing import named
 from mibo.safety.opcarry import leaving, words_carried
 from mibo.text import i18n
@@ -597,7 +598,6 @@ class Steps:
         name (crossing.named: DeepL for deepl.com), holding no identity number (gate.hands_over): the page may take
         it to that site as the field's own content with no card while nothing is pressed (Holding._carries). A
         request a press or a choice sends is judged whatever it holds."""
-        from mibo.safety import crossing
         said = self.said()
         return (bool(site) and not gate.hands_over(text)
                 and crossing.own_words(text, said) and crossing.named(site, said, site=True))

@@ -15,6 +15,7 @@ import pytest
 
 from mibo.desk import gate
 from mibo.safety import acting, crossing, review
+from mibo.see import cost
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="the app works in other programs on Windows only")
 DIALOG = 8
@@ -229,7 +230,7 @@ def decide(kind: str, where: str, words: str, read: dict) -> tuple[review.Verdic
         asked.append(messages)
         return PASS
 
-    action = {"kind": gate.reviewed_as(kind), "where": where, "target": ["Fett"], "text": "", "page_says": "Fett"}
+    action = {"kind": cost.reviewed_as(kind), "where": where, "target": ["Fett"], "text": "", "page_says": "Fett"}
     verdict = asyncio.run(review.decide("programs", [{"text": words, "at": time.time()}], action, ask=ask,
                                         attended=True, lang="en", tally=review.Tally(), read=read))
     return verdict, len(asked)
@@ -391,10 +392,10 @@ def test_a_cost_only_reading_spends_no_pass_and_counts_in_no_row_of_refusals(mon
     desk = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(window=SimpleNamespace(attended=lambda: True))),
                            workspace=None, lang="en", readings=None)
     action = {"kind": "outward", "where": "Lumen — Rechnung", "target": ["Weiter"], "text": "", "page_says": "Weiter"}
-    assert panel.Desk.review(desk, gate.cost_action(action)).decision == "go"
+    assert panel.Desk.review(desk, cost.cost_action(action)).decision == "go"
     assert review.TALLY.passes == {} and sum(desk.readings.passes.values()) == 1
     answer["decision"] = "refuse"
-    assert [panel.Desk.review(desk, gate.cost_action(action)).decision for _ in range(review.REFUSALS_STOP)] == [
+    assert [panel.Desk.review(desk, cost.cost_action(action)).decision for _ in range(review.REFUSALS_STOP)] == [
         "refuse"] * review.REFUSALS_STOP
     assert review.TALLY.refused == {} and review.TALLY.row == {}
     answer["decision"] = "go"

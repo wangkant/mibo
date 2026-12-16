@@ -381,7 +381,7 @@ def places(code: str, where: str) -> list[str] | None:
 
 
 def _blocking() -> bool:
-    from mibo.shell.netguard import blocking
+    from mibo.shell.netguard import blocking  # noqa: PLC0415 patched
     return blocking()
 
 
@@ -392,7 +392,7 @@ def _command(command: str, cwd: str, most: int = COMMAND_MAX) -> list[Act]:
         return [Act("unknown", "started", "its code starts a program too deep to read first")]
     if len(command) > most:
         return words(command)
-    from mibo.shell.read import read
+    from mibo.shell.read import read  # noqa: PLC0415 cycle
     _depth.n = depth + 1
     try:
         reading = read(command, cwd, most)

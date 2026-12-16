@@ -13,7 +13,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
-from mibo.sources.base import PER_SOURCE, Find, Source, find, get_json, local_to, plain, read_feed, written_in
+from mibo.sources.base import PER_SOURCE, Source, get_json, local_to, read_feed, written_in
+from mibo.web.feeds import Find, find, plain
 
 # Query parameters that only tell the publisher where a click came from; dropped
 # so the same story from two places is one item in the library.

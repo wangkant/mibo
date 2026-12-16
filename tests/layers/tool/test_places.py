@@ -21,8 +21,8 @@ import pytest
 from harness.model import call, say, text
 from harness.pane import Pane
 
-from mibo import catalog, installed_browser, resolve, turnon
-from mibo.web import operate
+from mibo import catalog, resolve, turnon
+from mibo.web import installed_browser, operate
 from mibo.web.pageops import Page
 from mibo.web.pageprint import FIND_MAX, view_of
 from mibo.web.tabs import PageClosed, PaneTab

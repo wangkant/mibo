@@ -59,7 +59,7 @@ dependencies = [
     # Every model call: the official SDK on the person's own endpoint (model/transport.py), whose client is httpx2.
     "openai>=3.57,<4",
     "httpx2>=2.12,<3",
-    # Direct, not transitive: ingestion.py's SSRF guard imports httpcore._backends.auto.
+    # Direct, not transitive: web/ingestion.py's SSRF guard imports httpcore._backends.auto.
     "httpcore>=1.0,<2",
     # Direct, not transitive: connectors/mcp_hub.py reads an elicitation address's host as browsers do (IDNA).
     "idna>=3.7,<4",
@@ -71,7 +71,7 @@ dependencies = [
     "primp>=2,<3",
     # Reads robots.txt as Scrapy does, wildcards and a group for Mibo before the one for all (web/sites.py).
     "protego>=0.7,<1",
-    # Reads RSS and Atom feeds, broken markup, odd dates and declared encodings included (sources/base.py).
+    # Reads RSS and Atom feeds, broken markup, odd dates and declared encodings included (web/feeds.py).
     "feedparser>=6.0.14,<7",
     # A fetched page's main text, tables kept and menus left out, as trafilatura extracts it (web/fetch.py);
     # w3lib decodes the page in the charset its header, then its meta, names, as Scrapy does.

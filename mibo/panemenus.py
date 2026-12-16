@@ -19,7 +19,7 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from mibo import browsed
+from mibo.web import browsed
 
 # The menu's items this part answers.
 MENU = ("fit", "menu", "dl_open", "dl_folder", "find", "print", "zoom_in", "zoom_out", "zoom_reset")

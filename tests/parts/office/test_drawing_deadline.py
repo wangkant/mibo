@@ -11,8 +11,8 @@ import time
 
 import pytest
 
-from mibo import installed_browser
 from mibo.shell.office import look
+from mibo.web import installed_browser
 
 # The drawing itself, taken before every test's stand-in draws nothing (conftest.py).
 DRAW = look.pictures

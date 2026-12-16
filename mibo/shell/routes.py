@@ -15,9 +15,9 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
 from mibo import guards as guardrails
-from mibo import tooltrace
 from mibo.ownpage import own_page
 from mibo.panels import desk as desk_panel
+from mibo.recall import tooltrace
 from mibo.safety.acting import MODES, Modes
 from mibo.shell import library, made, scratch, words
 from mibo.shell import read as reading
@@ -222,7 +222,7 @@ def changes(app, workspace, shell, body) -> None:
         async with shell().busy:
             done = await asyncio.to_thread(kept.undo)
         await asyncio.to_thread(shell().grants.log, {"outcome": "undone", "turn": turn, **done})
-        # The developers' tool record says the turn's changes were taken back (tooltrace.py).
+        # The developers' tool record says the turn's changes were taken back (recall/tooltrace.py).
         await asyncio.to_thread(tooltrace.undone, workspace.runtime(), turn)
         return {**done, **(await asyncio.to_thread(kept.view))}
 

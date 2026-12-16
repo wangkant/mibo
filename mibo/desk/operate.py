@@ -34,7 +34,9 @@ from pathlib import Path
 
 from mibo import guards
 from mibo.safety.cardwait import WAIT_S as CARD_S
-from mibo.text.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source
+from mibo.see import when, words
+from mibo.text.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source, strip_json_fences
+from mibo.web import browsed
 
 logger = logging.getLogger("mibo.desk")
 
@@ -144,7 +146,6 @@ def fence(text: str) -> str:
 def parse(answer: str) -> tuple[str, list[dict]]:
     """The model's note and actions, a list of presses spread out one by one; ("", []) when the answer is not
     the JSON asked for. None is cut here: what is over the limit of a reply is told to the model as not done."""
-    from mibo.text.textproc import strip_json_fences
     text = str(answer or "")
     try:
         value = json.loads(strip_json_fences(text))
@@ -199,12 +200,11 @@ class Remote:
         self.home, self.conversation, self.lang = Path(home), conversation, lang
 
     def _post(self, op: str, timeout: float, **fields) -> dict:
-        from mibo.browsed import _ask, unanswered
-        out = _ask(self.home, "POST", "/api/programs/op", json={"op": op, **fields}, timeout=timeout) or {
+        out = browsed._ask(self.home, "POST", "/api/programs/op", json={"op": op, **fields}, timeout=timeout) or {
             "status": "no_app", "line": "[failed] the app's window is not open"}
         # Sent with no answer, never an ok: a begin, a look or a step with none ends the task with that status
         # (tool.py: its outcome unknown), and the question about pictures with none keeps them home.
-        return {**out, "line": "[no answer] sent to the app, which did not answer"} if unanswered(out) else out
+        return {**out, "line": "[no answer] sent to the app, which did not answer"} if browsed.unanswered(out) else out
 
     async def begin(self, task: str, program: str, sight: str = "", also: tuple[str, ...] = ()) -> dict:
         # Each program may wait for the person's yes.
@@ -280,7 +280,6 @@ class Errand:
 
     async def go(self) -> dict:
         """Looks and replies until the task ends; the outcome."""
-        from mibo.see import when
         look = await self.hands.look()
         while True:
             if look.get("status") != "ok":
@@ -464,8 +463,8 @@ class Errand:
 
     async def by_sight(self, look: dict) -> dict:
         """The window, or its drawn part, by picture; looked at for the reply; or handed back with a sentence."""
-        from mibo.see import capture, profile, remote, when, words
-        from mibo.see import run as see_run
+        from mibo.see import capture, profile, remote  # noqa: PLC0415 platform
+        from mibo.see import run as see_run  # noqa: PLC0415 platform
         lang, program = self.lang, self.program
         route, why = when.decide(named=look.get("named", 0), drawn=look.get("drawn", 0.0), eyes=self.eyes)
         logger.info("[Agent] desk by picture: %s (%s)", route, why)

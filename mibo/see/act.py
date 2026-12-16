@@ -3,7 +3,7 @@
 A surface is where the picture comes from and where input goes:
 - `PaneSurface`: a tab (web/tabs.Tab, the person's pane or the headless
   visitor); input is DevTools' own Input domain, in CSS pixels.
-- `WindowSurface`: one granted window; input is real (SendInput), sent only
+- `WindowSurface` (desk/surface.py): one granted window; input is real (SendInput), sent only
   after the window is checked to be the one in front and the point is checked
   to land on it (WindowFromPoint), on a per-monitor-aware thread.
 
@@ -38,20 +38,21 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import inspect
-import os
 import re
 import secrets
-import time
 from collections.abc import Callable
 from typing import Any
 
-from mibo.desk.gate import cost_action, cost_unread, read_onto, reviewed_as, risk_read
 from mibo.safety.review import DOWN
+from mibo.safety.reviewfloor import carries_secret
 from mibo.see import capture, words
+from mibo.see.cost import cost_action, cost_unread, read_onto, reviewed_as, risk_read
 from mibo.see.frame import Frame, b64, change, ring
+from mibo.web.gate import classify, site_of
+from mibo.web.pagejs import UNRING_JS
+from mibo.web.pageops import Page
 
 SETTLE_S = 0.5
-ANSWER_S = 15.0
 DRAG_STEPS = 12
 # A nameless element covering this share of the window is the drawing, not a control.
 DRAWN_SHARE = 0.15
@@ -96,13 +97,11 @@ class PaneSurface:
     kind = "pane"
 
     def __init__(self, tab, page=None):
-        from mibo.web.pageops import Page
         self.tab = tab
         self.page = page or Page(tab)
 
     @property
     def name(self) -> str:
-        from mibo.web.gate import site_of
         return site_of(self.tab.url) or "the page"
 
     def place(self) -> str:
@@ -111,7 +110,6 @@ class PaneSurface:
 
     async def capture(self, long_edge: int) -> Frame:
         # The ring shown before an action is gone before the picture after it, or it would read as a change.
-        from mibo.web.pagejs import UNRING_JS
         with contextlib.suppress(Exception):
             await self.tab.evaluate(f"() => {{ {UNRING_JS} }}")
         return await capture.pane(self.tab, long_edge)
@@ -144,7 +142,6 @@ class PaneSurface:
                 "what": f"{role} \"{name}\"" if known else f"a drawn area ({tag or 'no element'})"}
 
     async def gate(self, mode: str, hit: dict) -> tuple[str, str]:
-        from mibo.web.gate import classify
         kind, why = classify(mode, hit["name"], hit["role"], hit["facts"], self.tab.url)
         # A point on a picture is pressed without watching its requests: a bare submission, and a button code could
         # not sort, ask first here.
@@ -210,244 +207,12 @@ class PaneSurface:
 
 # --- a window
 
-class WindowSurface:
-    kind = "window"
-
-    def __init__(self, hwnd: int, pids: set[int], own: set[int] | None = None, program: str = "",
-                 idle: Callable[[], None] = lambda: None, cues=None):
-        from mibo.desk import grants
-        from mibo.system import win32
-        self.hwnd = hwnd
-        # Where a click is marked on the screen for the person watching (cues.layer.Layer), when anywhere.
-        self.cues = cues
-        # Waits until the person's keyboard and mouse are still, as the structure layer does before real input
-        # (desk/view.View.idle); raises its Refused when they kept on, and the strip asks them.
-        self.idle = idle
-        # A packaged app's frame belongs to ApplicationFrameHost; the app inside it is another process.
-        self.pids = set(pids) | {win32.pid_of(hwnd)}
-        self.own = win32.own_tree() if own is None else own
-        self.program = program
-        self.exe = os.path.basename(win32.exe_of(grants.program_pid(hwnd))).lower()
-
-    @property
-    def name(self) -> str:
-        from mibo.system import win32
-        return self.program or win32.title_of(self.hwnd)[:60] or "the window"
-
-    def place(self) -> str:
-        return f"window:{self.hwnd}"
-
-    async def capture(self, long_edge: int) -> Frame:
-        return await _answer(capture.window, self.hwnd, self.pids, self.own, long_edge)
-
-    def _marks(self) -> list:
-        """The named controls of the target window (kept as `tree` for looking up a point), as marks."""
-        from mibo.system import uia
-        A = uia.automation()
-        self.tree = []
-        with capture.aware():
-            cond = A.Automation.ControlViewCondition
-            for e in uia.element(self.hwnd).FindAll(A.TreeScope.Descendants, cond):
-                c = e.Current
-                role = _role(c)
-                r = c.BoundingRectangle
-                if role in uia.CONTROLS and c.Name and not c.IsOffscreen and r.Width >= 4 and r.Height >= 4:
-                    self.tree.append(((r.X, r.Y, r.Width, r.Height), role, " ".join(c.Name.split())[:80], e))
-                if len(self.tree) >= uia.NODES_MAX:
-                    break
-        return [(box, f'{role} "{name[:40]}"') for box, role, name, _e in self.tree]
-
-    async def marks(self) -> list:
-        return await _answer(self._marks)
-
-    def _at(self, x: float, y: float) -> dict:
-        from mibo.system import uia, win32
-        A = uia.automation()
-        Point = _point_type()
-        with capture.aware():
-            root = win32.window_at(int(x), int(y))
-            if root != self.hwnd and win32.pid_of(root) not in self.pids:
-                exe = os.path.basename(win32.exe_of(win32.pid_of(root))) or "another window"
-                return {"known": False, "obscured": exe, "what": f"{exe}, not this window"}
-            el = A.AutomationElement.FromPoint(Point(x, y))
-            if el is None or el.Current.ProcessId not in self.pids:
-                return {"known": False, "what": "nothing this window names"}
-            box = win32.rect(self.hwnd)
-            area = max(1, (box[2] - box[0]) * (box[3] - box[1]))
-
-            def sort(e) -> tuple:
-                c = e.Current
-                role = _role(c)
-                r = c.BoundingRectangle
-                name = " ".join(str(c.Name or "").split())[:80]
-                return role, name, role in uia.CONTROLS and bool(name) and r.Width * r.Height / area < DRAWN_SHARE
-            role, name, known = sort(el)
-            if not known:
-                # Some programs (Paint's XAML islands) answer FromPoint with their host pane: the smallest named
-                # control of the last look whose box holds the point is what is there.
-                held = [(b[2] * b[3], e) for b, _role, _name, e in getattr(self, "tree", [])
-                        if b[0] <= x < b[0] + b[2] and b[1] <= y < b[1] + b[3] and b[2] * b[3] / area < DRAWN_SHARE]
-                if held:
-                    el = min(held, key=lambda t: t[0])[1]
-                    role, name, known = sort(el)
-            c = el.Current
-            r = c.BoundingRectangle
-            node = uia.Node(el=el, role=role, name=name, auto=c.AutomationId, cls=c.ClassName, pid=c.ProcessId,
-                            enabled=c.IsEnabled, focused=False, secret=c.IsPassword,
-                            rect=(r.X, r.Y, r.Width, r.Height), hwnd=c.NativeWindowHandle, patterns=[],
-                            readonly=False, top=self.hwnd, parent=None, cells=[])
-            return {"known": known, "role": role, "name": name, "node": node, "size": (r.Width, r.Height),
-                    "what": f'{role} "{name}"' if known else f"a drawn area ({role}{' ' + repr(name) if name else ''})"}
-
-    async def at(self, x: float, y: float) -> dict:
-        return await _answer(self._at, x, y)
-
-    async def gate(self, mode: str, hit: dict) -> tuple[str, str]:
-        from mibo.desk import gate
-        if mode == "drag" and hit["role"] in ("listitem", "treeitem", "row"):
-            return "file", f"dragging {hit['name']!r} can move it"
-        return gate.press(hit["node"], True, None, "click")
-
-    def _focused(self) -> dict:
-        from mibo.system import uia
-        A = uia.automation()
-        with capture.aware():
-            f = A.AutomationElement.FocusedElement
-            if f is None or f.Current.ProcessId not in self.pids:
-                return {"known": False, "secret": False, "elsewhere": True}
-            c = f.Current
-            role = _role(c)
-            node = uia.Node(el=f, role=role, name=c.Name, auto=c.AutomationId, cls=c.ClassName, pid=c.ProcessId,
-                            enabled=True, focused=True, secret=c.IsPassword, rect=(0, 0, 0, 0),
-                            hwnd=c.NativeWindowHandle, patterns=[], readonly=False, top=self.hwnd, parent=None,
-                            cells=[])
-            from mibo.text.pagewords import SECRET_LABEL
-            secret = c.IsPassword or (role == "textbox" and bool(SECRET_LABEL.search(f"{c.Name} {c.AutomationId}")))
-            return {"known": role in ("textbox", "document") or bool(c.Name), "secret": secret, "node": node,
-                    "role": role, "name": c.Name}
-
-    async def focused(self) -> dict:
-        return await _answer(self._focused)
-
-    async def key_gate(self, keys: str, focus: dict) -> tuple[str, str]:
-        from mibo.desk import gate
-        from mibo.system import win32
-        return gate.key(keys, focus.get("node"), win32.title_of(self.hwnd), True)
-
-    def _ready(self, x: float | None, y: float | None) -> str:
-        """Real input only into the window in front, and only at a point that lands on it, once the person's hands
-        are still: why not, or ""."""
-        from mibo.system import uia, win32
-        try:
-            self.idle()
-        except uia.Refused as e:
-            return str(e).split("] ", 1)[-1]
-        with capture.aware():
-            front = win32.top_of(win32.foreground())
-            if front != self.hwnd and win32.pid_of(front) not in self.pids:
-                with contextlib.suppress(Exception):
-                    uia.element(self.hwnd).SetFocus()
-                time.sleep(0.2)
-                front = win32.top_of(win32.foreground())
-            if front != self.hwnd and win32.pid_of(front) not in self.pids:
-                _activate(self.hwnd)
-                front = win32.top_of(win32.foreground())
-            if front != self.hwnd and win32.pid_of(front) not in self.pids:
-                return "the window could not be brought in front; nothing was sent"
-            if x is not None:
-                root = win32.window_at(int(x), int(y))
-                if root != self.hwnd and win32.pid_of(root) not in self.pids:
-                    return "something else is over that point now; nothing was sent"
-        return ""
-
-    async def ready(self, x: float | None, y: float | None) -> str:
-        return await _answer(self._ready, x, y)
-
-    def _run(self, body: Callable[[], None]) -> None:
-        with capture.aware():
-            body()
-
-    async def click(self, x: float, y: float, count: int = 1, right: bool = False) -> None:
-        from mibo.system import win32
-        if self.cues is not None:
-            self.cues.click(x, y, None, win32.scale_of(self.hwnd))
-        await asyncio.to_thread(self._run, lambda: win32.click_at(round(x), round(y), double=count == 2, right=right))
-
-    async def drag(self, x0: float, y0: float, x1: float, y1: float) -> None:
-        def body() -> None:
-            _mouse(0x0001, x0, y0)
-            _mouse(0x0002, x0, y0)
-            for i in range(1, DRAG_STEPS + 1):
-                t = i / DRAG_STEPS
-                time.sleep(0.015)
-                _mouse(0x0001, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)
-            _mouse(0x0004, x1, y1)
-        await asyncio.to_thread(self._run, body)
-
-    async def scroll(self, x: float, y: float, notches: int) -> None:
-        from mibo.system import win32
-        await asyncio.to_thread(self._run, lambda: win32.wheel_at(round(x), round(y), notches))
-
-    async def type(self, text: str) -> None:
-        from mibo.system import win32
-        await asyncio.to_thread(self._run, lambda: win32.type_text(text))
-
-    async def key(self, keys: str) -> None:
-        from mibo.system import uia, win32
-        vks = uia.parse_key(keys)
-        await asyncio.to_thread(self._run, lambda: win32.chord(vks))
-
-
-def _role(current) -> str:
-    """The role of a UI Automation element's Current, as the structure layer names it (desk/uia.ROLES)."""
-    from mibo.system import uia
-    return uia.ROLES.get(current.ControlType.ProgrammaticName.split(".")[-1], "custom")
-
-
-async def _answer(fn: Callable, *args: Any) -> Any:
-    """A UI Automation or window call on a thread of its own, given ANSWER_S: a program that hangs (Paint with
-    a pop-up open stopped answering FromPoint on 2026-11-19) ends the work by sight instead of the loop."""
-    try:
-        return await asyncio.wait_for(asyncio.to_thread(fn, *args), ANSWER_S)
-    except asyncio.TimeoutError:
-        raise capture.Refused(f"[failed] the window did not answer for {ANSWER_S:g} s; nothing more was sent") from None
-
-
-def _activate(hwnd: int) -> None:
-    """The window in front when UI Automation's SetFocus did not do it (a program that will not take the
-    focus that way while another process holds it): this thread joins the input of the one in front for the
-    moment of the switch, as Windows allows the process in front to hand it over."""
-    from mibo.system import win32
-    u = win32.user32
-    theirs = win32.thread_of(win32.foreground())
-    mine = win32.kernel32.GetCurrentThreadId()
-    joined = bool(theirs and theirs != mine and u.AttachThreadInput(mine, theirs, True))
-    try:
-        u.BringWindowToTop(hwnd)
-        u.SetForegroundWindow(hwnd)
-    finally:
-        if joined:
-            u.AttachThreadInput(mine, theirs, False)
-    time.sleep(0.2)
-
-
 def _point_type():
     """System.Windows.Point, from WindowsBase, which UI Automation's assemblies do not load by themselves."""
-    import clr
+    import clr  # noqa: PLC0415 platform
     clr.AddReference("WindowsBase, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35")
-    from System.Windows import Point
+    from System.Windows import Point  # noqa: PLC0415 platform
     return Point
-
-
-def _mouse(flags: int, x: float, y: float) -> None:
-    """One absolute mouse event at a physical screen point (inside capture.aware())."""
-    from mibo.system import win32
-    u = win32.user32
-    left, top, wide, high = (u.GetSystemMetrics(i) for i in (76, 77, 78, 79))
-    nx = int(((round(x) - left) * 65535) / max(wide - 1, 1))
-    ny = int(((round(y) - top) * 65535) / max(high - 1, 1))
-    win32._send([win32.INPUT(type=0, u=win32._INPUTUNION(mi=win32.MOUSEINPUT(
-        dx=nx, dy=ny, dwFlags=flags | 0x8000 | 0x4000, dwExtraInfo=win32.MARK)))])
 
 
 # --- the gate, the cards and the check after
@@ -516,7 +281,6 @@ class Sight:
             if decided is not None:
                 return decided
         if do == "type":
-            from mibo.safety.reviewfloor import carries_secret
             if carries_secret(a["text"]):
                 return "refused", ("[refused] the text looks like a password, code, key or card number; the person "
                                    "types it themselves")
@@ -593,8 +357,8 @@ class Sight:
     async def _reviewed(self, kind: str, action: dict):
         """(The reviewer's verdict on an act of `kind` in this window, its reading of what the act costs): both None
         when the kind is the person's. A press the gate could not read is judged as an outward act
-        (desk/gate.reviewed_as); where code's floor asked before the reviewer was reached, the cost is read apart
-        (desk/gate.cost_unread)."""
+        (see/cost.reviewed_as); where code's floor asked before the reviewer was reached, the cost is read apart
+        (see/cost.cost_unread)."""
         action = {"where": self.surface.name, **action}
         verdict = read = await self.review(reviewed_as(kind), action)
         if cost_unread(verdict):

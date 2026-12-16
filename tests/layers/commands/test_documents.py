@@ -22,13 +22,13 @@ from PIL import Image
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
-from mibo import installed_browser
 from mibo.shell import checkpoint, filejob, office, posixplaces
 from mibo.shell import files as file_tools
 from mibo.shell.grants import DIRS_ENV, Grants
 from mibo.shell.office import look
 from mibo.skills import store
 from mibo.skills import tool as skill_tool
+from mibo.web import installed_browser
 
 # The drawing itself, taken before every test's stand-in draws nothing (conftest.py).
 DRAW = look.pictures

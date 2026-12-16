@@ -17,7 +17,8 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-from mibo.sources.base import PER_SOURCE, Find, Source, find, get_json, get_text, local_to, plain, read_feed, written_in
+from mibo.sources.base import PER_SOURCE, Source, get_json, get_text, local_to, read_feed, written_in
+from mibo.web.feeds import Find, find, plain
 
 # The places below date things in Beijing time.
 _CST = timezone(timedelta(hours=8))

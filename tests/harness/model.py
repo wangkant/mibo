@@ -52,10 +52,11 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from harness.vendors import FAMILIES
-from mibo import consolidate, foryou, ingestion, labels, suggest
+from mibo import foryou, labels, suggest
 from mibo.model import context
+from mibo.recall import consolidate
 from mibo.safety import answered, review
-from mibo.web import inbox, pagejudge
+from mibo.web import inbox, ingestion, pagejudge
 
 MODEL = "scripted"
 # What each purpose's request sends first: the router reads it, in this order.

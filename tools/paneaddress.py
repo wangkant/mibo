@@ -65,7 +65,7 @@ def seed(home: Path, port: int) -> None:
             ("https://www.bilibili.com/video/BV1Ab411c7XY", "城市候鸟纪录片 第一集 - 哔哩哔哩", 5),
             ("https://www.bilibili.com/", "哔哩哔哩 (゜-゜)つロ 干杯~", 9), ("https://news.ycombinator.com/", "Hacker News", 4),
             ("https://zh.wikipedia.org/wiki/候鸟", "候鸟 - 维基百科", 1)]
-    from mibo import browsed
+    from mibo.web import browsed
     for n, (url, title, times) in enumerate(rows):
         for k in range(times):
             browsed.record(desktop, {"url": url, "title": title, "at": round(now - 3600 * (n + 1) - 86400 * k, 1),

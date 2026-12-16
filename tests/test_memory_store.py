@@ -10,7 +10,7 @@ from helpers import check
 
 
 def test_the_call_budget(tmp: Path) -> None:
-    from mibo import memstate
+    from mibo.recall import memstate
 
     state = memstate.MemoryState(tmp / "memory_state.json")
     budget = memstate.CallBudget(state)

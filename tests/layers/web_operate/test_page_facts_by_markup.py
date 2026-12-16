@@ -14,9 +14,8 @@ from urllib.parse import quote
 import pytest
 from harness.pane import Pane
 
-from mibo import installed_browser
 from mibo.safety import asked
-from mibo.web import gate
+from mibo.web import gate, installed_browser
 from mibo.web.pageops import Page
 from mibo.web.tabs import PaneTab
 

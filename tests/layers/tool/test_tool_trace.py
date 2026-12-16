@@ -1,4 +1,4 @@
-"""The developers' record of a turn's tool calls (tooltrace.py) is a file on this computer alone: never on the reply,
+"""The developers' record of a turn's tool calls (recall/tooltrace.py) is a file on this computer alone: never on the reply,
 in the page's copy or any chat API, with no arguments, results or secrets in it; none for a “Temporary chat”; a
 deleted chat takes its records, a forget its words, a backup leaves it out and a reset takes it; it rolls over at
 its size. tools/tool_trace.py prints from it the turns where the model struggled."""
@@ -12,10 +12,10 @@ from types import SimpleNamespace
 import pytest
 from harness.model import call, say, think
 
-from mibo import tooltrace
 from mibo.loop import ChatLookups
 from mibo.pagechat import PageChat
 from mibo.panels import desk
+from mibo.recall import tooltrace
 from mibo.shell.grants import Grants
 from mibo.store import db
 

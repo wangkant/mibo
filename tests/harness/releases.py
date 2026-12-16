@@ -14,7 +14,8 @@ import types
 
 import httpx
 
-from mibo import ingestion, updates
+from mibo import updates
+from mibo.web import ingestion
 
 API_HOST, FILE_HOST, ASSET_HOST = "api.github.com", "github.com", "release-assets.githubusercontent.com"
 # A host outside the release answers publicly too, so only the update's own rules can keep it out.

@@ -116,7 +116,7 @@ def _feed(text: str) -> dict:
 
 
 def _platforms(text: str) -> list[str]:
-    from mibo import platforms
+    from mibo.web import platforms
     keys = [k for k in re.split(r"[\s,，、]+", text.strip().lower()) if k]
     if keys == ["none"]:
         return []
@@ -257,7 +257,7 @@ def _feed_on(value: dict, was: Any) -> bool:
 
 def _signin_new(value: list[str], was: Any) -> list[str]:
     # The platforms read only signed in that are newly chosen: read from their own feed once they agreed (feed.read_chosen).
-    from mibo import platforms
+    from mibo.web import platforms
     return [key for key in value
             if platforms.PLATFORMS[key].reach == platforms.SIGNIN and not (isinstance(was, list) and key in was)]
 
@@ -267,7 +267,7 @@ def _signin_added(value: list[str], was: Any) -> bool:
 
 
 def _signin_names(value: list[str], was: Any) -> list[str]:
-    from mibo import platforms
+    from mibo.web import platforms
     return [name for key in _signin_new(value, was)
             for name in (key, *{platforms.PLATFORMS[key].name(lang) for lang in ("zh", "en", "zh-TW")})]
 
@@ -534,8 +534,8 @@ def _found(row: dict) -> str:
 async def use(agent, args: dict, lookups) -> str:
     """One call of `settings`: the list, Settings opened at an item, or a change, as the page answers it."""
     from mibo import today
-    from mibo.browsed import _ask, unanswered
     from mibo.safety.cardwait import WAIT_S
+    from mibo.web.browsed import _ask, unanswered
     home = today.runtime_of(agent).parent
     do, item = args.get("do"), " ".join(str(args.get("item") or "").split())[:80]
     lookups.doing(NAME, item)

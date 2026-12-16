@@ -20,10 +20,11 @@ from harness.app import App
 from harness.model import call, fail, say
 from harness.turn import run_turn
 
-from mibo import loop, pastchats, schedule_tool, today
-from mibo.memory import Memory
+from mibo import loop, schedule_tool, today
 from mibo.model import turnctx
 from mibo.panels.schedule import Board
+from mibo.recall import pastchats
+from mibo.recall.memory import Memory
 from mibo.retrieval import Retrieval
 from mibo.text import i18n
 

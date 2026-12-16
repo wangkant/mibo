@@ -1,4 +1,4 @@
-"""The fold (consolidate.py) in the person's own language: what they said about themselves is kept in their words
+"""The fold (recall/consolidate.py) in the person's own language: what they said about themselves is kept in their words
 whichever language they write in, as the request asks for the language of their lines (mem0's fact extraction); its
 examples are English alone whatever the chat's language, beside the rule that every text is in theirs; a harmless
 rewording of their line is kept and a fact with a word they never said is not, and an answer that comes back not in
@@ -18,7 +18,7 @@ from harness.app import App
 from harness.model import say, text
 from harness.turn import run_turn
 
-from mibo import consolidate
+from mibo.recall import consolidate
 
 CJK = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
 

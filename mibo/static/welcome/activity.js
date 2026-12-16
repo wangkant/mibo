@@ -217,7 +217,7 @@ window.paActivity = (() => {
     else if ((kind === "desk" || kind === "operate" || step.tool === "plan") && lines.length)
       body.append(more(w, [["", lines.join("\n"), false]]));
     else if (kind === "chats")
-      // The chats the lines came from, a line each ("id\tday\ttitle", pastchats.py), each opening that chat.
+      // The chats the lines came from, a line each ("id\tday\ttitle", recall/pastchats.py), each opening that chat.
       for (const line of lines) {
         const [id, day, name] = line.split("\t");
         const chat = el("a", "act-page");

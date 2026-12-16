@@ -25,10 +25,10 @@ import httpcore
 import httpx
 from httpcore._backends.auto import AutoBackend
 
-from mibo import bilibili
-from mibo.bilibili import cap_cache, format_line
 from mibo.store.config_env import env_int
 from mibo.text.textproc import detect_image_mime
+from mibo.web import bilibili
+from mibo.web.bilibili import cap_cache, format_line
 
 logger = logging.getLogger("agent")
 
@@ -479,7 +479,7 @@ async def _fetch_oembed_youtube(url: str) -> str:
 
 async def _fetch_og_meta(url: str) -> str:
     """`[site] "title" description` from the page's own head (web/fetch.head), or "" when it names neither."""
-    from mibo.web import fetch
+    from mibo.web import fetch  # noqa: PLC0415 cycle: web.fetch imports ingestion
     headers = {
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
         "Accept": "text/html,application/xhtml+xml",
@@ -519,7 +519,7 @@ def _gif_first_frame_png(gif_bytes: bytes) -> bytes:
 
     im = None
     try:
-        from PIL import Image
+        from PIL import Image  # noqa: PLC0415 heavy
         Image.MAX_IMAGE_PIXELS = min(
             Image.MAX_IMAGE_PIXELS or MAX_IMAGE_PIXELS,
             MAX_IMAGE_PIXELS,

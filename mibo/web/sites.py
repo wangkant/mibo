@@ -43,6 +43,7 @@ from mibo import __version__
 from mibo.store import situation
 from mibo.store.storage import atomic_write_text
 from mibo.web import read as reading
+from mibo.web.feeds import parse_feed
 from mibo.web.tabs import Tab, TabError
 
 logger = logging.getLogger("mibo.web")
@@ -69,6 +70,7 @@ HORIZON_S = 14 * DAY
 # How the visitor names itself: the robots.txt group it reads first, and the token on its user agent.
 AGENT = "Mibo"
 TOKEN = f"Mibo/{__version__} (+https://github.com/wangkant/mibo)"
+USUAL_PATHS = ("/feed", "/rss", "/rss.xml", "/atom.xml", "/index.xml", "/feed.xml")
 # The robots.txt lines kept on a card: its groups and rules, at most this many.
 ROBOTS_LINES = 400
 _ROBOTS_KEYS = ("user-agent", "allow", "disallow")
@@ -409,7 +411,6 @@ async def read_entry(runtime: Path, tab: Tab, entry: dict, words: str = "", *, s
         text = await tab.evaluate(_XML) if answer.status < 400 else ""
     except Exception as exc:
         return reading.Page(url, wall="error", evidence=" ".join(str(exc).split())[:EVIDENCE_MAX])
-    from mibo.sources.base import parse_feed
     try:
         # The tab has decoded the document already, whatever encoding it declares.
         finds = await asyncio.to_thread(parse_feed, str(text or "").encode(), url,
@@ -588,7 +589,6 @@ async def _hot_rungs(runtime: Path, tab: Tab, key: str, home: reading.Page, foun
         return {"url": home.url, "how": "home", "kind": "page", "rows": len(rows),
                 "shape": item_shape([r["link"] for r in rows], key)}
     origin = _origin(home.url)
-    from mibo.sources.custom import USUAL_PATHS
     for url in [origin + path for path in USUAL_PATHS[:3]]:
         if url == failed:
             continue

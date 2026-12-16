@@ -109,9 +109,9 @@ def seed(home: Path) -> None:
     functions."""
     from mibo import life, pagechat
     from mibo.panels import feed
-    from mibo.players import player_for
     from mibo.store import db
     from mibo.store.library import CHAT, Item, Library
+    from mibo.web.players import player_for
     runtime = home / "runtime"
     library = Library(runtime)
     now = time.time()

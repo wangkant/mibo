@@ -6,7 +6,7 @@ the runtime database's `feed_events` table (store/db.py). Taste is read back fro
 kinds of the things the person opened and liked count for a thing, the ones
 they skipped count against it. The topics the person named on the first run
 are kept beside them (`feed_topics`) and count before there is any behaviour to go on, and so do the platforms
-they chose (`feed_platforms`, keys of platforms.py). Once they agreed on the page's notice (`agree`), a chosen
+they chose (`feed_platforms`, keys of web/platforms.py). Once they agreed on the page's notice (`agree`), a chosen
 platform read only signed in is read from their own feed there when they are signed in to it (`read_chosen`).
 A thing a public source brought also counts what was learned of that source
 (`sources.weights`, fed from `remember`), and no source fills more than
@@ -29,13 +29,13 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
-from mibo import browsed, life, platforms, profile, subjects
+from mibo import life, profile, subjects
 from mibo import taste as model
 from mibo.sources import weights
 from mibo.store import db, situation
 from mibo.store.library import DISMISSED, KEPT, Item, Library
 from mibo.store.storage import atomic_write_text
-from mibo.web import signin, sites
+from mibo.web import browsed, platforms, signin, sites
 
 # "hide_source" is "less like this source": the thing is skipped and its source read and ranked far less.
 # "play" carries the seconds the app's own player ran, sent when it stops or the card closes; "read" the
@@ -142,7 +142,7 @@ def load_topics(runtime: Path) -> list[str]:
 
 
 def load_platforms(runtime: Path) -> list[str]:
-    """The platforms the person chose, as platforms.py keys; none is no preference."""
+    """The platforms the person chose, as web/platforms.py keys; none is no preference."""
     return [key for key, in db.at(runtime).read("SELECT key FROM feed_platforms ORDER BY n") if platforms.known(key)]
 
 
@@ -263,7 +263,7 @@ def clean_topics(raw) -> list[str]:
 
 
 def clean_platforms(raw) -> list[str]:
-    """The platforms a page sent: every one a key platforms.py knows, or the whole list is refused, since what is
+    """The platforms a page sent: every one a key web/platforms.py knows, or the whole list is refused, since what is
     kept steers what the app reads."""
     if not isinstance(raw, list) or not all(isinstance(key, str) and platforms.known(key) for key in raw):
         raise ValueError("feed_platforms")

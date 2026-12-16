@@ -22,7 +22,7 @@ import re
 
 from pptx import Presentation
 
-from mibo.shell.office.preview_kit import NS, Pictures, drawing_color, pt, theme_colors, theme_fonts
+from mibo.shell.office.preview_kit import NS, Pictures, css, drawing_color, modified, pt, theme_colors, theme_fonts
 from mibo.shell.office.preview_sheet import formatted
 
 A = "{" + NS["a"] + "}"
@@ -489,7 +489,6 @@ def _table(tbl, ctx: _Context) -> dict:
                 if header and r == 0:
                     fill, ink = {"fill": "#" + accent.lower()}, ctx.color(_scheme("lt1"))
                 else:
-                    from mibo.shell.office.preview_kit import css, modified
                     share = 40000 if banded and (r - header) % 2 == 0 else 20000
                     fill = {"fill": css(*modified(accent, [("lumMod", share), ("lumOff", 100000 - share)]))}
             body = tc.find("a:txBody", NS)

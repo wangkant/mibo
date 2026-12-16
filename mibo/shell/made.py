@@ -88,7 +88,7 @@ def _preview(shows: str, real: str, text: str = "") -> dict:
     if shows not in ("deck", "pages", "sheets"):
         return {}
     # The preview libraries cost half a second to import: loaded only for a file drawn as it looks.
-    from mibo.shell.office import preview_deck, preview_doc, preview_sheet
+    from mibo.shell.office import preview_deck, preview_doc, preview_sheet  # noqa: PLC0415 start
     try:
         if shows == "sheets" and not real.lower().endswith(".xlsx"):
             return {"preview": _masked(preview_sheet.table(text))}
@@ -162,6 +162,6 @@ def file_drop(path: str) -> bytes:
 
 def to_clipboard(path: str) -> None:
     """The file on the clipboard, to be pasted as a file: into a mail, a chat or a folder, which copies it there."""
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
     effect = win32.user32.RegisterClipboardFormatW("Preferred DropEffect")
     win32.clipboard_put([(CF_HDROP, file_drop(path)), (effect, struct.pack("<I", DROPEFFECT_COPY))])

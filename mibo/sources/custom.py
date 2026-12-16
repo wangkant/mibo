@@ -17,10 +17,12 @@ from xml.etree import ElementTree
 
 import httpx
 
-from mibo.ingestion import PinnedAsyncHTTPTransport, resolve_public_target
-from mibo.pagefacts import public_address, site_name
-from mibo.players import youtube_id
-from mibo.sources.base import PER_SOURCE, Find, Source, feed_document, feed_finds, plain
+from mibo.sources.base import PER_SOURCE, Source, feed_finds
+from mibo.web.feeds import Find, feed_document, plain
+from mibo.web.ingestion import PinnedAsyncHTTPTransport, resolve_public_target
+from mibo.web.pagefacts import public_address, site_name
+from mibo.web.players import youtube_id
+from mibo.web.sites import USUAL_PATHS
 
 if TYPE_CHECKING:
     import feedparser
@@ -30,7 +32,6 @@ BODY_MAX = 10_000_000
 HOPS = 5
 # How many of a page's own feed links are opened to check them.
 ALTERNATES_MAX = 3
-USUAL_PATHS = ("/feed", "/rss", "/rss.xml", "/atom.xml", "/index.xml", "/feed.xml")
 _FEED_TYPES = ("application/rss+xml", "application/atom+xml", "application/rdf+xml", "application/xml", "text/xml")
 _LINK = re.compile(r"<link\b[^>]*>", re.I)
 _ATTR = re.compile(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""")

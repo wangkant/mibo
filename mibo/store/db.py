@@ -1,7 +1,7 @@
 """The runtime database (runtime/mibo.db): one SQLite file, through Python's own sqlite3, for each chat's record
-(chatlog.py), the page's copy of each chat (pagechat.PageChat), the embedding cache (model/embeddings.py), the finds
+(recall/chatlog.py), the page's copy of each chat (pagechat.PageChat), the embedding cache (model/embeddings.py), the finds
 (store/library.py), the feed's events, topics and showings (panels/feed.py, taste.py), the pages read in the app's browser
-(browsed.py), the sources' state (sources/weights.py, sources/catalog.py) and the situation (situation.py).
+(web/browsed.py), the sources' state (sources/weights.py, sources/catalog.py) and the situation (situation.py).
 
 One connection per file in this process, shared by the page's threads under one lock; WAL, so a write never
 blocks for long and a second process (a restart overlapping the last) waits on the busy timeout; every write one
@@ -217,7 +217,7 @@ def take_back(runtime: Path, archived: Path | None) -> None:
 # ---- the one-time move of a home's files from before the database ----------------------------------------
 
 def _log_rows(path: Path) -> list[dict]:
-    from mibo.chatlog import clean_row  # noqa: PLC0415 up
+    from mibo.recall.chatlog import clean_row  # noqa: PLC0415 up
 
     by_seq = {row["seq"]: row for row in map(clean_row, _lines(path)) if row is not None}
     return [by_seq[s] for s in sorted(by_seq)]
@@ -309,7 +309,7 @@ def _move(db: Db, key: str, old: list[Path], read: Callable, write: Callable) ->
 
 
 def _write_chats(conn: sqlite3.Connection, held: tuple) -> None:
-    from mibo.chatlog import row_args  # noqa: PLC0415 up
+    from mibo.recall.chatlog import row_args  # noqa: PLC0415 up
 
     records, chats, stored = held
     for conv, rows in records.items():

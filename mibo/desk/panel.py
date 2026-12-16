@@ -35,21 +35,23 @@ from types import SimpleNamespace
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
-from fastapi import Request
-
 from mibo import guards as guardrails
 from mibo.desk import grants as g
+from mibo.desk import names
 from mibo.desk.kind import NEVER, Kinds, never_key
+from mibo.desk.names import SEVERAL
 from mibo.desk.operate import UNANSWERED
-from mibo.desk.tool import TASK_MAX
-from mibo.ownpage import own_page
-from mibo.safety.cardwait import UNREAD, Card
+from mibo.safety import acting, review, standing
+from mibo.safety.acting import Modes
+from mibo.safety.cardwait import UNREAD, Card, risk_of
 from mibo.safety.crossing import downloaded
+from mibo.see import when, words
+from mibo.see.cost import COST_ONLY
 from mibo.shell.pstables import EXE_INSTALL, EXE_NET, EXE_NEVER, INTERPRETERS, OPEN_RISKY
 from mibo.shell.tool import NAME as SHELL_TOOL
+from mibo.system import quiet, uia, win32
 from mibo.text import i18n
 from mibo.text.langs import normalize
-from mibo.welcome import error_response
 
 # [own choice] How long a program started from Start has to show its window.
 LAUNCH_S = 15.0
@@ -91,7 +93,6 @@ def never_named(program: str) -> str | None:
     """Why a program named so is never operated, as the key of its reason under desk.never, when the catalogue
     (grants.NEVER_EXE) names its executable, or None. A full path or a shortcut is judged by its file's name, not by
     the folders it sits in. What kind any other program is, is read from its file once it is found (kind.py)."""
-    from mibo.desk.names import SEVERAL
     name = " ".join((Path(program).name if os.path.isabs(program) else program).lower().split())
     return next((g.NEVER_EXE[exe] for exe in (f"{os.path.splitext(part.strip())[0]}.exe"
                                               for part in SEVERAL.split(name)) if g.never_now(g.NEVER_EXE.get(exe, ""))),
@@ -104,7 +105,6 @@ def what_runs(app) -> tuple[list[str], str, str]:
     its program is an interpreter or a system tool given arguments, or Explorer handed an address, which is a
     command, not the program the person named ("" otherwise), and the web address a .url opens ("" otherwise). A
     file URL is read as Windows reads it (url2pathname); one naming another computer is that computer's share."""
-    from mibo.system import win32
     files, args, web = [f for f in (app.file, app.target) if f], "", ""
     if app.file.lower().endswith(".url"):
         aim = re.search(r"^\s*URL\s*=\s*(.+?)\s*$", Path(app.file).read_text(encoding="utf-8", errors="replace"),
@@ -200,7 +200,7 @@ class Desk:
         self.front = 0
         # The Hands of the task whose pictures the person allowed (the yes covers clicking by sight there).
         self.pictured = None
-        # Windows looked at with no task (surface.py's look), each with Hands that only look, by window handle.
+        # Windows looked at with no task (mibo/surface.py's look), each with Hands that only look, by window handle.
         self.peeks: dict[int, object] = {}
         # The reviewer's tally for cost-only readings (`review`).
         self.readings = None
@@ -210,14 +210,12 @@ class Desk:
 
     def service(self) -> str:
         """The model service pictures would go to, by its host name."""
-        from urllib.parse import urlsplit
         return urlsplit(self.workspace.config().get("LLM_BASE_URL", "")).hostname or ""
 
     def fronted(self) -> None:
         """Told each time the window in front changes (system/quiet.py's watch of the system's own events): keeps the
         last one that is another program's, which is what the current window means once the person has come to the app
         to ask. The taskbar, Start and the window switcher pass in front on the way and are not it."""
-        from mibo.system import quiet
         front = quiet.front()
         base = Path(front["path"]).name.lower()
         if front["hwnd"] and front["pid"] != os.getpid() and base not in quiet._SHELL_EXES and not (
@@ -229,7 +227,6 @@ class Desk:
 
     async def kind_ask(self, system: str, messages: list[dict]) -> str:
         """The question of a program's kind (kind.py), on the reviewer's model call and settings (acting.reviewer)."""
-        from mibo.safety import acting
         return await acting.reviewer(self.workspace)(system, messages)
 
     async def _on(self, fn, *args):
@@ -243,7 +240,6 @@ class Desk:
         """Says `card` in the chat of `conversation` (the task's when "") and waits on the worker thread: {"yes": True}
         on the person's typed yes (or a yes earlier in the turn that reaches its kind), {"yes": False} on any other
         message, None when nobody answered, the turn ended or the strip halted the run."""
-        from mibo.safety.cardwait import risk_of
         what = in_all("desk.what", program=card.get("program") or "")
         # Sending a window's pictures out is its own risk; a step the reviewer looked at as the gate says
         # (cardwait.reviewed_risk); any other step as its kind is.
@@ -262,7 +258,6 @@ class Desk:
                     also: tuple[str, ...] = ()) -> dict:
         """A task in `program`, and in the programs `also` names when it moves across them (read in one, written
         in another): each found, opened and granted as the first is, before anything is done."""
-        from mibo.safety.acting import Modes
         if Modes(self.desktop).mode() == "off":
             return {"status": "off"}
         if not self.turn_on(conversation):
@@ -283,7 +278,7 @@ class Desk:
         return result
 
     def _begin(self, task: str, program: str, sight: str = "", also: tuple[str, ...] = ()) -> dict:
-        from mibo.desk.hands import Hands
+        from mibo.desk.hands import Hands  # noqa: PLC0415 start
         hands = Hands(self.desktop, ask=self.ask, who=self.who(), lang=self.lang, review=self.review, kinds=self.kinds)
         hands.begin(task)
         self.hands = hands
@@ -305,8 +300,6 @@ class Desk:
 
     def _window(self, program: str, conversation: str = "") -> dict:
         """The window a name means: {"hwnd"}, or the result that ends the task before it began."""
-        from mibo.desk import names
-        from mibo.system import win32
         if not program:
             # None named (the tool says "Left out for the window in front"): the window in front of them.
             hwnd = win32.root_owner(self.front) if win32.shown(self.front) else 0
@@ -337,8 +330,6 @@ class Desk:
         off the never lists: {"hwnd"}, or the result that ends the task. A shortcut to something that is not a
         program is opened at once, and that ends the task. What came from the web is refused in the full set and asked
         in the lean set (`_unread_start`), in `conversation` (the task's when "")."""
-        from mibo.desk import names
-        from mibo.system import win32
         launcher = Path(app.target).name.lower() in LAUNCHERS
         reason = never_named(app.name) or (None if launcher else never_named(Path(app.target).name))
         word = "" if reason else self.grants.blocked_by({"name": app.name, "exe": app.target or ""})
@@ -445,7 +436,7 @@ class Desk:
         raise ValueError("generic")
 
     async def place(self, op: str, payload: dict) -> dict:
-        """The character's places among other programs' windows (surface.py), with no task under way: a window
+        """The character's places among other programs' windows (mibo/surface.py), with no task under way: a window
         found or opened, raised for the person when they want to see it, and a look at one that never raises,
         restores or presses anything. The never lists hold as for a task; only in a chat turn under way."""
         if not self.turn_on(str(payload.get("conversation") or "")):
@@ -454,8 +445,7 @@ class Desk:
         return await self._on(self._open_place if op == "place_open" else self._peek, payload)
 
     def _open_place(self, payload: dict) -> dict:
-        from mibo.desk.hands import Hands
-        from mibo.system import win32
+        from mibo.desk.hands import Hands  # noqa: PLC0415 start
         if payload.get("hwnd"):
             found = {"hwnd": int(payload["hwnd"])} if win32.alive(int(payload["hwnd"])) else {
                 "status": "unfound", "line": "that window is closed"}
@@ -482,10 +472,9 @@ class Desk:
     def _peek(self, payload: dict) -> dict:
         """A look at a window with Hands that have no task, no strip and no question: its print or a part of it in the
         page grammar (pageprint.view_of), and a picture after the same yes a task's first picture needs."""
-        from mibo.desk.hands import Hands
-        from mibo.desk.view import View
-        from mibo.system import uia, win32
-        from mibo.web.pageprint import view_of
+        from mibo.desk.hands import Hands  # noqa: PLC0415 start
+        from mibo.desk.view import View  # noqa: PLC0415 start
+        from mibo.web.pageprint import view_of  # noqa: PLC0415 start
         hwnd = int(payload.get("hwnd") or 0)
         if not win32.alive(hwnd):
             self.peeks.pop(hwnd, None)
@@ -532,12 +521,10 @@ class Desk:
     def review(self, action: dict):
         """Auto mode's reviewer on one action, on the worker thread: the person's own messages of the turn under
         way, never the window."""
-        from mibo.desk.gate import COST_ONLY
-        from mibo.safety import acting, review, standing
-        from mibo.safety.cardwait import turn_of
-        from mibo.safety.crossing import turn_read
+        from mibo.safety.cardwait import turn_of  # noqa: PLC0415 patched
+        from mibo.safety.crossing import turn_read  # noqa: PLC0415 patched
         window = getattr(self.app.state, "window", None)
-        # A cost-only reading passes nothing (gate.cost_action): on a tally of its own, as mcp_hub.Hub.readings.
+        # A cost-only reading passes nothing (see/cost.cost_action): on a tally of its own, as mcp_hub.Hub.readings.
         cost = action.get(COST_ONLY) is True
         if cost and self.readings is None:
             self.readings = review.Tally()
@@ -556,8 +543,6 @@ class Desk:
         one whose title a model reads as showing them, while in the lean set a password manager's is never pictured.
         A window kept out of captures is refused with no question, as see/capture refuses it. `look`: the model only
         looks and tells them, and the question says so."""
-        from mibo.see import when, words
-        from mibo.system import win32
         service = self.service()
         name = hands.program["name"]
         view = hands.view
@@ -615,7 +600,6 @@ class Desk:
     # --- Settings
 
     def view(self) -> dict:
-        from mibo.see import when
         who, service = self.who(), self.service()
         return {
             "block": self.grants.blocked(),
@@ -631,100 +615,3 @@ class Desk:
 
     def clear_log(self) -> None:
         self.grants.log_path.unlink(missing_ok=True)
-
-
-def mount(app, workspace, body) -> None:
-    def desk() -> Desk:
-        if getattr(app.state, "desk", None) is None:
-            app.state.desk = Desk(app, workspace)
-        return app.state.desk
-
-    # The window in front, as system/quiet.py's watch follows it: what "the window in front of them" means.
-    from mibo.system import quiet
-    quiet.on_front(lambda: desk().fronted())
-
-    @app.get("/api/programs")
-    async def desk_view():
-        return await asyncio.to_thread(desk().view)
-
-    @app.post("/api/programs")
-    async def desk_change(request: Request):
-        """Settings › Privacy & security: pictures of windows, a kept grant's tier or the grant taken back, the
-        person's own never list. The one acting mode is /api/shell's. Only on the computer the app runs on."""
-        payload = await body(request)
-        state = desk()
-        # Turning off and tightening need no more than this computer; loosening needs the app's own page: pictures on,
-        # a word unblocked, a higher tier up to the category's, or a grant taken back that held its program below its
-        # category's tier.
-        if (payload.get("pictures") is True or "unblock" in payload
-                or (payload.get("tier") or {}).get("tier") in ("full", "click")
-                or state.grants.narrowed(str(payload.get("revoke") or ""))) and not own_page(request):
-            return error_response("local_only", 403)
-        if isinstance(payload.get("tier"), dict):
-            # A tier above the program's category is refused from any page: tiers are lowered, never raised past it.
-            if payload["tier"].get("tier") not in g.TIERS or not await asyncio.to_thread(
-                    state.grants.set_tier, str(payload["tier"].get("key") or ""), payload["tier"]["tier"]):
-                raise ValueError("generic")
-            return await asyncio.to_thread(state.view)
-        if isinstance(payload.get("block"), str) or isinstance(payload.get("unblock"), str):
-            word = payload.get("block") if isinstance(payload.get("block"), str) else payload["unblock"]
-            await asyncio.to_thread(state.grants.block, word, "block" in payload)
-            return await asyncio.to_thread(state.view)
-        if isinstance(payload.get("pictures"), bool):
-            from mibo.see import when
-            await asyncio.to_thread(when.Switch(state.desktop).set, payload["pictures"])
-            state.grants.log({"do": "switch", "line": f"pictures turned {'on' if payload['pictures'] else 'off'}"})
-        elif isinstance(payload.get("revoke"), str):
-            await asyncio.to_thread(state.grants.revoke, payload["revoke"])
-        else:
-            raise ValueError("generic")
-        return await asyncio.to_thread(state.view)
-
-    @app.get("/api/programs/log")
-    async def desk_log(n: int = 60):
-        rows = await asyncio.to_thread(desk().grants.recent, max(1, min(n, 300)))
-        return {"rows": rows[::-1]}
-
-    @app.post("/api/programs/log")
-    async def desk_log_clear(request: Request):
-        if (await body(request)).get("clear") is not True:
-            raise ValueError("generic")
-        await asyncio.to_thread(desk().clear_log)
-        return {"rows": []}
-
-    @app.post("/api/programs/op")
-    async def desk_op(request: Request):
-        """One step of the character's task in a program, from the service's loop. Waits for the person's yes."""
-        payload = await body(request)
-        op, state = payload.get("op"), desk()
-        if op == "begin":
-            task, program, conversation = payload.get("task"), payload.get("program"), payload.get("conversation")
-            also = payload.get("also") or []
-            if (not isinstance(task, str) or not task.strip() or len(task) > TASK_MAX or not isinstance(program, str)
-                    or len(program) > 80 or not isinstance(conversation, str) or not isinstance(also, list)
-                    or len(also) > PARTS - 1 or not all(isinstance(a, str) and 0 < len(a) <= 80 for a in also)):
-                raise ValueError("generic")
-            lang = normalize(payload.get("lang")) or i18n.lang(workspace.config())
-            return await state.begin(task.strip(), " ".join(program.split()), conversation, lang,
-                                     str(payload.get("sight") or "")[:120], tuple(" ".join(a.split()) for a in also))
-        if op in ("place_open", "place_look"):
-            if not (isinstance(payload.get("hwnd") or 0, int) and isinstance(payload.get("program") or "", str)
-                    and isinstance(payload.get("most") or 0, int) and isinstance(payload.get("ref") or 0, int)
-                    and isinstance(payload.get("from") or 0, int)):
-                raise ValueError("generic")
-            return await state.place(op, payload)
-        if op == "end":
-            await state.end(str(payload.get("status") or "")[:20], str(payload.get("note") or ""))
-            return {"status": "ok"}
-        if op in ("look", "picture", "act", "batch", "step", "see_allow", "see_look", "see_act"):
-            if op in ("act", "see_act") and not isinstance(payload.get("action"), dict):
-                raise ValueError("generic")
-            if op == "batch" and not isinstance(payload.get("actions"), list):
-                raise ValueError("generic")
-            return await state.op(op, payload)
-        raise ValueError("generic")
-
-    @app.get("/api/programs/card")
-    async def desk_card():
-        """The gate's reading of the step waiting for the person's yes, if any (said in the chat as the character's message (safety/cardwait.py); /api/confirm answers it)."""
-        return {"card": desk().cards.card}

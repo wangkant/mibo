@@ -11,8 +11,8 @@ from pathlib import Path
 from mibo.model import context, dialects
 from mibo.model.answer import answer_text
 from mibo.model.llm import ModelClient, ProviderError, purpose
-from mibo.pastchats import NAME as PAST_CHATS
 from mibo.prompt import history_messages
+from mibo.recall.pastchats import NAME as PAST_CHATS
 from mibo.store import db
 from mibo.text import secretwords
 from mibo.text.textproc import scrub_third_party_text

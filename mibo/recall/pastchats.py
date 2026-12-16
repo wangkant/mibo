@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from datetime import time as day_time
 from pathlib import Path
 
-from mibo import personview
+from mibo.recall import personview
 from mibo.store import db
 from mibo.text import channels, ranking, secretwords
 from mibo.text.textproc import focus_tokens

@@ -1,4 +1,4 @@
-"""Settings › Privacy & security, a kept program's tier (desk/panel.py /api/programs): fixed by the program's category
+"""Settings › Privacy & security, a kept program's tier (panels/programs.py /api/programs): fixed by the program's category
 as Claude's computer use fixes it, so a tier above it is refused from every page, the app window's own included; one
 an earlier version kept above it reads as the category's, and the page is told the most each row may be set to."""
 from __future__ import annotations

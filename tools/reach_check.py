@@ -54,7 +54,7 @@ def stand_in(hosts, mode: str) -> None:
     import httpcore
     from httpcore._backends.auto import AutoBackend
 
-    from mibo import ingestion
+    from mibo.web import ingestion
 
     if mode == "dns":
         real = socket.getaddrinfo

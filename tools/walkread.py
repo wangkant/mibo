@@ -144,10 +144,9 @@ def rejudge(run: Path) -> None:
 
 
 async def run(out: Path, only: set, dump: bool, extras: bool) -> None:
-    from mibo import pagefacts
-    from mibo.visitor import Visitor
+    from mibo.web import pagefacts, sites
     from mibo.web import read as reading
-    from mibo.web import sites
+    from mibo.web.visitor import Visitor
     stamp = int(time.time())
     runtime = out / f"runtime-{stamp}"
     visitor = Visitor(out / "profile")

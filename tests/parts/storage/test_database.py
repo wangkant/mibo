@@ -12,8 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from mibo import chatlog, welcome
+from mibo import welcome
 from mibo.model import embeddings
+from mibo.recall import chatlog
 from mibo.store import db
 
 CHAT = "private:browser:c1"

@@ -9,7 +9,7 @@ import re
 import time
 from dataclasses import dataclass
 
-from mibo import agentchats, catalog, life, today, tooltrace
+from mibo import agentchats, catalog, life, today
 from mibo.compaction import foldable, page_turns
 from mibo.decision import PASS, SEND, final_reply
 from mibo.loop import ANSWER_NOW, ChatLookups, stopped_reply
@@ -18,6 +18,7 @@ from mibo.model import abilities, context, turnctx
 from mibo.model.llm import FROM_BUDGET, classify_error, purpose
 from mibo.model.turns import OutOfTime, Turn, chat_lookups, current_turn, failure_excuse, run_of, within_turn_budget
 from mibo.prompt import SHRINK, history_messages
+from mibo.recall import tooltrace
 from mibo.safety import cardwait, crossing
 from mibo.shell import tool as shell_tool
 from mibo.store.library import Library
@@ -335,7 +336,7 @@ class DirectMessages:
         # The person's words this turn; kept for their next turn unless committed.
         said: list[str] = []
         committed = False
-        # Whether the model gave this turn's answer itself, for the developers' record (tooltrace.py).
+        # Whether the model gave this turn's answer itself, for the developers' record (recall/tooltrace.py).
         answered = False
         conversation = user_id.split(":", 1)[-1]
         lookups = self._turn_lookups(conversation, untyped)
@@ -385,7 +386,7 @@ class DirectMessages:
             reply, texts = spoken
 
             asked = "\n".join(said)
-            # They asked for this message not to be kept: the memory tool's forget with no words (memtool.py).
+            # They asked for this message not to be kept: the memory tool's forget with no words (recall/memtool.py).
             unsaid = lookups.unsaid
             async with self.locks[pkey]:
                 history = self._turn_history(user_id, pkey, held, history, reply, lookups)
@@ -545,10 +546,10 @@ class DirectMessages:
         used and its tidy. From here the reply stands: a step that fails is logged, and the reply is still said."""
         private = channels.private_chat(pkey)
         if not run_of() and not private and not unfinished:
-            # The one person's store, which every chat reads (person.py); a scheduled run's
+            # The one person's store, which every chat reads (recall/person.py); a scheduled run's
             # request is not something they said now, and a “Temporary chat” keeps nothing.
             _after_reply("the person's store", lambda: self._person_turn(pkey, asked, reply, unsaid))
-        # What a forget took out of every chat (memtool.py): the page drops it from its own copies.
+        # What a forget took out of every chat (recall/memtool.py): the page drops it from its own copies.
         scrub = self._page_scrub.pop(pkey, None)
         if scrub and scrub.get("words"):
             _after_reply("the forget in this turn", lambda: self._forget_in_turn(pkey, scrub))

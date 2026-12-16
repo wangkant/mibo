@@ -16,10 +16,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from mibo import browsed
 from mibo.model import context, embeddings
-from mibo.pagefacts import site_name
-from mibo.players import player_for
 from mibo.store.config_env import env_bool
 from mibo.store.library import BROWSED, CHAT, DISMISSED, KEPT, TEXT_MAX, Item, Library, item_id
 from mibo.store.paths import runtime_of
@@ -27,6 +24,9 @@ from mibo.store.storage import atomic_write_text
 from mibo.text import ranking
 from mibo.text.clock import env_tz
 from mibo.text.textproc import clean_prompt_source, clip, fence_pages, focus_tokens
+from mibo.web import browsed
+from mibo.web.pagefacts import site_name
+from mibo.web.players import player_for
 
 BEARING_MAX = 3
 EXCERPT_MAX = 240
@@ -68,7 +68,7 @@ def _items(library: Library) -> list[Item]:
         items = library.items()
         with _cache_lock:
             _cache[library.root] = (key, items)
-    # The person's own browsing, only while they let the character refer to it (browsed.py).
+    # The person's own browsing, only while they let the character refer to it (web/browsed.py).
     if not browsed.shared(library.root.parent / "desktop"):
         items = [item for item in items if item.via != BROWSED]
     return items
@@ -360,7 +360,7 @@ def _day(runtime: Path, items: list[Item], now: float, start: float, tz) -> tupl
 
     today, yesterday = walked(start, now + 1), walked(start - 86400, start)
     chat = [item for item in items if item.via == CHAT and item.seen_at >= start - 86400]
-    # What the person read themselves in the app's browser, as they let the character know (browsed.py).
+    # What the person read themselves in the app's browser, as they let the character know (web/browsed.py).
     theirs = [item for item in items if item.via == BROWSED and item.seen_at >= start][:6]
     shown = [item for item in items if item.source and reactions.get(item.id, {}).get("at", 0) >= start
              and reactions[item.id]["did"]][:3]

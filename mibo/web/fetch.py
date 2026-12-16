@@ -22,11 +22,15 @@ import asyncio
 import logging
 import re
 import warnings
+from html import unescape
 from html.parser import HTMLParser
 from typing import Any, NamedTuple
+from urllib.parse import urljoin
 
-from mibo.ingestion import safe_fetch_url
 from mibo.web import read as reading
+from mibo.web.ingestion import safe_fetch_url
+from mibo.web.pagefacts import facts_from
+from mibo.web.sites import TOKEN
 
 logger = logging.getLogger("mibo.web")
 
@@ -40,6 +44,9 @@ RENDER_S = 12.0
 # timeout, 30 s by default].
 START_S = 30.0
 LIST_SCREENS, LIST_ROWS = 1, 15
+# Sites answer a browser's request more readily than a script's. A round adds the person's Accept-Language.
+HEADERS = {"User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                          "Chrome/126.0 Safari/537.36")}
 # A fetch is thin below SHELL characters of main text (a script's shell gives none or its noscript line; a short
 # Chinese news story runs to 150); a list is lacking with fewer than LIST_LINKS links that carry words.
 SHELL = 100
@@ -108,21 +115,20 @@ def _trafilatura():
 def _sniffed(content: bytes) -> str | None:
     """The charset a page's bytes show when nothing names one: UTF-8 when they are, else charset-normalizer's
     guess (trafilatura's detect_encoding), GB2312 and GBK read as GB18030."""
-    from w3lib.encoding import resolve_encoding
+    from w3lib.encoding import resolve_encoding  # noqa: PLC0415 heavy
     guesses = _trafilatura().utils.detect_encoding(content)
     return resolve_encoding(guesses[0]) if guesses else None
 
 
 def decoded(content: bytes, content_type: str = "") -> str:
     """A fetched page as text, in the charset its header names, else its own meta, else the one its bytes show."""
-    from w3lib.encoding import html_to_unicode
+    from w3lib.encoding import html_to_unicode  # noqa: PLC0415 heavy
     return html_to_unicode(content_type or None, content, auto_detect_fun=_sniffed)[1]
 
 
 def head(html: str, url: str) -> tuple[dict, list[str]]:
     """pagefacts.facts_from's fields from a fetched page's head (title, site, description, picture, player, kind),
     and the icons it names."""
-    from mibo.pagefacts import facts_from
     found = _Head()
     found.feed(html[:HEAD_MAX])
     facts = facts_from({"meta": found.meta, "ld": found.ld, "canonical": found.canonical,
@@ -141,8 +147,6 @@ def main_text(html: str, wide: bool = False) -> str:
 
 def links(html: str, base: str) -> list[str]:
     """The web addresses a page's links go to, made whole against its address."""
-    from html import unescape
-    from urllib.parse import urljoin
     out = [urljoin(base, unescape(href)) for href in _HREF.findall(html)]
     return list(dict.fromkeys(url for url in out if url.startswith(("http://", "https://"))))[:LINKS_MOST]
 
@@ -176,8 +180,6 @@ class Fetched(NamedTuple):
 async def plain(agent: Any, url: str, wide: bool = False) -> Fetched | None:
     """A plain fetch's status, page, title, main text and final address; None when it failed or may not be made
     (every redirect hop is checked to be public). `wide` takes more of the page, for a list."""
-    from mibo.sources.base import HEADERS
-    from mibo.web.sites import TOKEN
     result = await safe_fetch_url(
         url, timeout=FETCH_S, max_wire_bytes=FETCH_MAX, max_decoded_bytes=2 * FETCH_MAX,
         headers={**HEADERS, "User-Agent": f"{HEADERS['User-Agent']} {TOKEN}",
@@ -215,7 +217,6 @@ async def rendered(roam: Any, url: str, wants_list: bool) -> tuple[str, str, str
     """(title, text, final address, its rows' links) of `url` read in the visitor browser by RENDER_S; None for a
     wall, a private address or nothing read. A list asked for that shows few rows is scrolled a screen. A page
     the reader cannot tell is judged by the model of the agent the browser belongs to (read.read's `judge`)."""
-    from mibo.pagefacts import facts_from
     if not await roam.public(url):
         return None
     until = asyncio.get_running_loop().time() + RENDER_S - 2

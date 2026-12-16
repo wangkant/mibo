@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from mibo import installed_browser as web
+from mibo.web import installed_browser as web
 from mibo.web import pageprint, sites
 from mibo.web import read as reading
 from mibo.web.read import reader

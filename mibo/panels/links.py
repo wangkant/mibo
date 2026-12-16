@@ -77,13 +77,13 @@ class Links:
         return name
 
     async def _fetch(self, url: str, limit: int, types: tuple[str, ...]):
-        from mibo.ingestion import safe_fetch_url
+        from mibo.web.ingestion import safe_fetch_url
         async with self.gate:
             return await safe_fetch_url(url, timeout=FETCH_S, max_wire_bytes=limit, max_decoded_bytes=limit * 2,
                                         headers=HEADERS, allowed_content_types=types)
 
     async def _picture(self, url: str) -> str:
-        from mibo.pagefacts import small_picture
+        from mibo.web.pagefacts import small_picture
         got = await self._fetch(url, PICTURE_BYTES, ("image/",)) if url else None
         small = await asyncio.to_thread(small_picture, got.content) if got else b""
         return self._keep_file(small, "jpg") if small else ""
@@ -97,9 +97,9 @@ class Links:
         return ""
 
     async def _read(self, url: str) -> dict:
-        from mibo.pagefacts import site_name
-        from mibo.players import player_for
         from mibo.web import fetch
+        from mibo.web.pagefacts import site_name
+        from mibo.web.players import player_for
         host = (urlsplit(url).hostname or "").lower()
         out = {"url": url, "site": site_name(url), "host": host.removeprefix("www."), "title": "",
                "description": "", "picture": "", "embed": player_for(url), "length": None, "kind": "page"}

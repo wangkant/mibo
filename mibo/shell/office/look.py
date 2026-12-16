@@ -3,7 +3,7 @@ check what it made before giving it to the person, as Anthropic's pptx skill ren
 thumbnails and looks at them (github.com/anthropics/skills, skills/pptx/scripts/thumbnail.py).
 
 No office program is started. The installed browser draws the panel's own viewer, headless, on a profile of its own
-(installed_browser.py) with every request it would make refused, so what the model sees is what the person sees
+(web/installed_browser.py) with every request it would make refused, so what the model sees is what the person sees
 when they open the card. Slides go three to a row, PER_PICTURE to a picture; a document's pages six to a picture.
 Anything that fails leaves no picture: the file was made all the same, and the model is told it was not looked at.
 """
@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from mibo.shell.office import preview_deck, preview_doc
+from mibo.web import installed_browser
 
 logger = logging.getLogger("mibo.shell")
 
@@ -95,7 +96,6 @@ def preview(path: str) -> tuple[str, dict] | None:
 
 
 async def _draw(home: Path, kind: str, html: str) -> list[str]:
-    from mibo import installed_browser
     browser = installed_browser.Browser(home / "runtime" / "render", headless=True)
     context = await browser.start()
     try:

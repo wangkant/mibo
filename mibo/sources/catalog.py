@@ -29,15 +29,17 @@ from urllib.parse import quote, urljoin
 
 import httpx
 
-from mibo import labels, platforms, profile, roam, subjects
-from mibo.pagefacts import PICTURE_FETCH_MAX, public_address, small_picture
+from mibo import labels, profile, roam, subjects
 from mibo.panels import feed as feed_panel
 from mibo.sources import base, judge, weights
-from mibo.sources.base import Find, Source
+from mibo.sources.base import Source
 from mibo.store import db, situation
 from mibo.store.library import Library, item_id
 from mibo.store.situation import host_of
 from mibo.system import quiet
+from mibo.web import feeds, platforms
+from mibo.web.feeds import Find
+from mibo.web.pagefacts import PICTURE_FETCH_MAX, public_address, small_picture
 
 logger = logging.getLogger("agent.sources")
 
@@ -241,7 +243,7 @@ async def _cover(http: httpx.AsyncClient, address: str, referer: str) -> bytes:
     """The cover made small, or b"": only https to public addresses, every redirect checked again."""
     for _ in range(COVER_HOPS):
         # An http picture, or a redirect to one, is asked for over https, as a browser upgrades it.
-        address = base.secure(address)
+        address = feeds.secure(address)
         if not address.startswith("https://") or not await public_address(address):
             return b""
         # A header takes ASCII only: an address with Chinese in its path goes percent-encoded.
@@ -265,7 +267,7 @@ async def _page_picture(http: httpx.AsyncClient, address: str) -> str:
     """The picture a page declares for itself (og:image and its kin), or "": what a link preview shows, for a
     find whose source gave none. Only https to public addresses, every redirect checked again."""
     for _ in range(COVER_HOPS):
-        address = base.secure(address)
+        address = feeds.secure(address)
         if not address.startswith("https://") or not await public_address(address):
             return ""
         async with http.stream("GET", address, follow_redirects=False) as answer:

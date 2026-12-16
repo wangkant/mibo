@@ -321,7 +321,7 @@ window.paThread = (() => {
       }
       if (item.role === "memory") {
         // What memory kept or changed stays in the chat's record, where forgetting an item still removes it, and is
-        // not shown; memory makes its own room and is never full (person.py).
+        // not shown; memory makes its own room and is never full (recall/person.py).
         const unseen = el("div", "chat-unseen");
         unseen.hidden = true;
         messages.append(unseen);

@@ -25,7 +25,8 @@ from pathlib import Path, PureWindowsPath
 from fastapi import Request
 from keyring.errors import KeyringError
 
-from mibo import __version__, autostart, schedule, tooltrace
+from mibo import __version__, autostart, schedule
+from mibo.recall import tooltrace
 
 # The one switch for the person's folders (tests and scratch homes): DIRS_ENV.
 from mibo.shell.grants import DIRS_ENV, KNOWN, known_folder, stand_in  # noqa: F401
@@ -55,7 +56,7 @@ STAGING = ("runtime", "desktop", "restoring")
 # themselves; the app page's own WebView2 storage and the walks' throwaway profile; what means something only
 # to the start that wrote it (its link and token, the restore or reset the next start is to do, what the last
 # one came to, a restore half unpacked, locks, logs, half-written files); the developers' record of tool calls, a log
-# too (tooltrace.py); a .env, which every backup moves into the settings and the credential store first; the values
+# too (recall/tooltrace.py); a .env, which every backup moves into the settings and the credential store first; the values
 # kept on a system with no credential store (KEYS carries the keys).
 NEVER = ("backups", "runtime/desktop/webview", "runtime/visitor", ".env", "/".join(PENDING), "/".join(RESTORED),
          "/".join(STAGING))

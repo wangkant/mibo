@@ -371,7 +371,7 @@ def _undo(home: Path, path: Path) -> None:
 async def _reach(url: str, hosts: frozenset[str]) -> tuple[str, str, int] | None:
     """Where one hop may connect, or None: https on its usual port to a host of `hosts`, the project's own
     release downloads on github.com, and every address of the name public (ingestion's guard, which pins one)."""
-    from mibo import ingestion
+    from mibo.web import ingestion
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
     if (parts.scheme != "https" or host not in hosts or parts.port not in (None, 443) or parts.username
@@ -385,7 +385,7 @@ async def _reach(url: str, hosts: frozenset[str]) -> tuple[str, str, int] | None
 async def _fetch(url: str, hosts: frozenset[str], cap: int, out=None, seen: Callable[[int], None] | None = None):
     """GET `url` hop by hop, each hop through `_reach` and redirected only within `hosts`; refused past `cap`
     bytes. The body, or with `out` written there and its length."""
-    from mibo import ingestion
+    from mibo.web import ingestion
     headers = {"User-Agent": f"mibo/{__version__}", "Accept-Encoding": "identity",
                "Accept": "application/vnd.github+json" if url.startswith(API) else "application/octet-stream"}
     for _ in range(HOPS + 1):

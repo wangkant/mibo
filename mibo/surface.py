@@ -34,9 +34,9 @@ import time
 from urllib.parse import urlsplit
 
 from mibo import places, resolve, search, today
-from mibo.browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
 from mibo.model.llm import purpose
 from mibo.safety import given
+from mibo.web.browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
 
 # What a read step's reader may answer in, in tokens.
 READ_ANSWER = 2000
@@ -134,7 +134,7 @@ def _in_window(home, where: str, key: str) -> dict:
 
 
 def _ask(home, path: str, timeout: float, fields: dict) -> dict:
-    from mibo.browsed import _ask as ask
+    from mibo.web.browsed import _ask as ask
     return ask(home, "POST", path, json=fields, timeout=timeout) or {"status": "no_app"}
 
 

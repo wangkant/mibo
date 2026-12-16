@@ -20,7 +20,7 @@ KINDS = ("video", "article", "post", "page")
 # What became of an item: the owner's doing, never the character's.
 NEW, KEPT, DISMISSED = "", "kept", "dismissed"
 CHAT = "chat"
-# Read by the person themselves in the app's own browser (browsed.py), not by the character.
+# Read by the person themselves in the app's own browser (web/browsed.py), not by the character.
 BROWSED = "browsed"
 TEXT_MAX = 20_000
 EXCERPT_MAX = 400
@@ -206,7 +206,7 @@ class Library:
             shown = {i for i, in conn.execute("SELECT DISTINCT id FROM feed_events")}
             rows = conn.execute("SELECT id, seen_at, state, via FROM library ORDER BY seen_at, id").fetchall()
             old = time.time() - STALE_DAYS * 86400
-            # The person's own reading has its own keeping (browsed.py).
+            # The person's own reading has its own keeping (web/browsed.py).
             stale = [i for i, at, state, via in rows if at < old and state != KEPT and i not in taken and not via]
             retired = set(stale)
             left = [r for r in rows if r[0] not in retired]

@@ -11,13 +11,13 @@ from typing import NamedTuple
 
 import pytest
 
-from mibo import installed_browser as web
-from mibo import platforms, players, signedread
-from mibo.pagefacts import facts_from
+from mibo import signedread
 from mibo.safety import crossing
 from mibo.store.library import Library
-from mibo.web import gate, operate, pagejudge, signin, sites
+from mibo.web import gate, operate, pagejudge, platforms, players, signin, sites
+from mibo.web import installed_browser as web
 from mibo.web import read as reading
+from mibo.web.pagefacts import facts_from
 from mibo.web.pageops import Page
 from mibo.web.read import reader
 from mibo.web.tabs import PlaywrightTab

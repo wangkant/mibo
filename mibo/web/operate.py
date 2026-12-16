@@ -64,8 +64,10 @@ import logging
 import math
 from collections.abc import Awaitable, Callable
 
+from mibo.safety import acting
+from mibo.safety.review import DOWN
 from mibo.text.pagewords import clip, quote
-from mibo.web import gate, pagetext, signin
+from mibo.web import gate, pagejudge, pagetext, signin
 from mibo.web.opasks import PageAsks
 from mibo.web.opheld import Holding
 from mibo.web.opoutside import HEAR_S, Outside
@@ -445,8 +447,6 @@ class Hands(Holding, PageAsks, Steps, Outside):
         review.COSTS, "by": "review" when the model itself decided, else code's floor or a failure, "complete": its
         answer held every field (only then is a "costly" of "" a reading of none), "unread": it was asked and gave
         no full reading}, empty where nothing read it. The reviewer sees only the kinds acting.decide sends it."""
-        from mibo.safety import acting
-        from mibo.safety.review import DOWN
         decision = acting.decide(self.mode(), kind)
         if decision == "refuse":
             return "read", "", {}
@@ -497,7 +497,7 @@ async def picture_of(page: Page) -> dict:
     holds and a payment, sign-in or bot-check frame never reach the model as pixels, as their text never does
     (OpenAI Operator: it "does not collect or screenshot information entered by the user" in takeover; ChatGPT's
     cloud browser: credentials "are not visible to the model")."""
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageDraw  # noqa: PLC0415 heavy
     metrics = await page.cdp("Page.getLayoutMetrics")
     view = metrics.get("cssVisualViewport") or {}
     wide, high = float(view.get("clientWidth") or 1280), float(view.get("clientHeight") or 800)
@@ -548,7 +548,6 @@ async def wall_seen(page: Page, judge: ASK | None, lang: str, before: str | None
     judged = signin.judge(wall, layer, before, clicked)
     if judge is None or judged.get("kind") or judged.get("chars", 0) >= SUSPECT_CHARS:
         return judged
-    from mibo.web import pagejudge
     data = await page._evaluate(reader()) or {}
     seen = data.get("wall") or {}
     if not seen.get("suspect"):

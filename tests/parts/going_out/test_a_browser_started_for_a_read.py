@@ -14,8 +14,8 @@ from types import SimpleNamespace
 import pytest
 from harness.model import call, say
 
-from mibo import installed_browser, roam
-from mibo.web import fetch
+from mibo import roam
+from mibo.web import fetch, installed_browser
 
 PAGES = Path(__file__).resolve().parents[2] / "data" / "pages"
 

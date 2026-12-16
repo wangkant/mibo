@@ -15,7 +15,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from mibo import __version__, agentchats, kepthelpers, life, recommend, suggest, taste, tooltrace, updates
+from mibo import __version__, agentchats, kepthelpers, life, recommend, suggest, taste, updates
 from mibo.character import PERSON_ACTIONS, Character, NotReady
 from mibo.chatfinds import ChatFinds
 from mibo.chatmedia import ChatMedia, read_attachments
@@ -24,6 +24,7 @@ from mibo.config import setupform
 from mibo.dm import OWN_FAULTS
 from mibo.model import turns
 from mibo.pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
+from mibo.recall import tooltrace
 from mibo.safety import given
 from mibo.shell import checkpoint, library, scratch
 from mibo.store import db, settingsfile
@@ -137,7 +138,7 @@ def _trace(item: dict) -> list[dict]:
             | (_code_view(t, n in whole) if t.get("tool") == "shell" else {})
             # Work in the page keeps its steps (search.py); a plan of a computer task keeps its list of steps,
             # each marked ✓ done, → under way or · to do; a search of past chats keeps the chats it found
-            # (pastchats.py); a helper keeps how it ended (subagent.py).
+            # (recall/pastchats.py); a helper keeps how it ended (subagent.py).
             | ({k: str(t.get(k, ""))[:600] for k in ("out", "status")}
                if t.get("tool") in ("operate", "plan", "chats", "helper") else {})
             # The turn that worked in the app's browser keeps its token, by which the chat's box shows and brings the
@@ -1023,7 +1024,7 @@ class Workspace(ChatFinds):
         in this one; a turn not to keep goes from this chat whole. The messages
         `keep` names stay. Every chat that changed is written in one transaction,
         and the database keeps no older copy of the words. How many changed."""
-        from mibo import person
+        from mibo.recall import person
         lines = {" ".join(part.split()) for x in scrub.get("lines") or [] for part in [str(x), *str(x).split("\n")]}
         lines.discard("")
         said = person.forget_hit(scrub.get("words") or [], scrub.get("texts") or [])

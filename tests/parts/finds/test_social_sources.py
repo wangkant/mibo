@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from mibo.sources import base, catalog, social
+from mibo.web import feeds
 
 SAMPLES = Path(__file__).resolve().parent / "samples" / "social"
 
@@ -49,11 +50,11 @@ EXPECTED = {
 }
 
 
-def _read(key: str, sample: str | None = None) -> list[base.Find]:
+def _read(key: str, sample: str | None = None) -> list[feeds.Find]:
     body = (SAMPLES / (sample or EXPECTED[key][0])).read_bytes()
     source = next(s for s in social.SOURCES if s.key == key)
 
-    async def run() -> list[base.Find]:
+    async def run() -> list[feeds.Find]:
         async with base.client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=body))) as http:
             return await source.fetch(http)
     return asyncio.run(run())
@@ -135,7 +136,7 @@ def test_a_lemmy_post_is_linked_on_the_instance_that_was_asked_and_a_marked_one_
     marked = body.replace('"nsfw": false', '"nsfw": true', 1)
     source = next(s for s in social.SOURCES if s.key == "lemmy-hot")
 
-    async def run() -> list[base.Find]:
+    async def run() -> list[feeds.Find]:
         transport = httpx.MockTransport(lambda request: httpx.Response(200, content=marked.encode()))
         async with base.client(transport=transport) as http:
             return await source.fetch(http)

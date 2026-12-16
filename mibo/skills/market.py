@@ -5,7 +5,7 @@ CATALOG_URL through the guarded fetch). It is data from the network: an entry th
 or points anywhere but a public https git host, is dropped, and nothing in it is read as an instruction.
 
 Installing an entry fetches the skill's files at the entry's commit one by one, from its own host or, where that does
-not answer, a public mirror of it (reach.py), checks each against the sha256 the entry lists for it (the list makes
+not answer, a public mirror of it (web/reach.py), checks each against the sha256 the entry lists for it (the list makes
 up the entry's folder hash), scans what arrived and has the reviewer read its text, and writes it through the store's
 add path with the entry recorded, so an update can be told. Nothing in it is run. An entry whose licence does not
 allow it, or that the check rates high, is never installed from here, and one whose check cannot complete waits; a
@@ -29,11 +29,15 @@ from functools import cache
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-from mibo import reach
+from mibo.home import resource
 from mibo.model import context
 from mibo.model.answer import first_object
+from mibo.safety import review
+from mibo.safety.crossing import fence
 from mibo.skills import store
 from mibo.store.storage import atomic_write_text
+from mibo.text.textproc import strip_json_fences
+from mibo.web import ingestion, reach
 
 logger = logging.getLogger("mibo.skills")
 
@@ -254,7 +258,6 @@ def _prose(files: dict[str, bytes]) -> dict[str, str]:
 def _parts(files: dict[str, bytes]) -> list[str]:
     """The prose as the reviewer reads it: each file fenced as outside material under its path (crossing.fence),
     packed in order into parts of at most about PART_TOKENS estimated tokens; a longer file goes on in the next."""
-    from mibo.safety.crossing import fence
     parts, now, room = [], [], float(PART_TOKENS)
     for path, text in _prose(files).items():
         label = path
@@ -272,7 +275,6 @@ def _parts(files: dict[str, bytes]) -> list[str]:
 
 def _verdict(answer: str) -> tuple[str, ...] | None:
     """The note codes a usable answer names (none when both fields are false), or None when it is not one."""
-    from mibo.text.textproc import strip_json_fences
     data = first_object(strip_json_fences(answer or ""))
     if not isinstance(data, dict) or not all(isinstance(data.get(field), bool) for field in FOUND):
         return None
@@ -291,7 +293,6 @@ async def review_prose(files: dict[str, bytes], ask: ASK) -> list[str]:
     (https://platform.claude.com/docs/en/agents-and-tools/agent-skills/enterprise#skill-content-scanning) and Claude
     Code's auto mode denies what its classifier gives no verdict for (https://code.claude.com/docs/en/permission-modes).
     "skill_too_large" past MAX_PARTS."""
-    from mibo.safety.review import TIMEOUT_S
     parts = _parts(files)
     if len(parts) > MAX_PARTS:
         raise ValueError("skill_too_large")
@@ -304,7 +305,7 @@ async def review_prose(files: dict[str, bytes], ask: ASK) -> list[str]:
         async with gate:
             try:
                 answer = await asyncio.wait_for(ask(REVIEW, [{"role": "user", "content": (
-                    f"Part {number} of {len(parts)} of the skill's text files:\n{part}")}]), TIMEOUT_S)
+                    f"Part {number} of {len(parts)} of the skill's text files:\n{part}")}]), review.TIMEOUT_S)
             except Exception as error:
                 logger.info("[Skills] the reviewer gave no answer: %s", type(error).__name__)
                 return None
@@ -470,7 +471,6 @@ def _catalog(data) -> dict | None:
 
 
 def snapshot_path() -> Path:
-    from mibo.home import resource
     return resource("data", "market", "skills.json")
 
 
@@ -517,7 +517,6 @@ def _refresh_state(home: Path) -> dict:
 
 async def refresh(home: Path, force: bool = False) -> bool:
     """Fetches the catalog from CATALOG_URL at most once a day; True when a new one was kept."""
-    from mibo.ingestion import safe_fetch_url
     state = _refresh_state(home)
     if not force and time.time() - float(state.get("tried") or 0) < REFRESH_S:
         return False
@@ -526,7 +525,7 @@ async def refresh(home: Path, force: bool = False) -> bool:
     # The catalog carries the hashes everything else is checked against, so it comes from its own host only.
     result = None
     if await reach.answers(reach.runtime_of(home), urlsplit(CATALOG_URL).hostname):
-        result = await safe_fetch_url(CATALOG_URL, timeout=30, max_wire_bytes=MAX_CATALOG,
+        result = await ingestion.safe_fetch_url(CATALOG_URL, timeout=30, max_wire_bytes=MAX_CATALOG,
                                       max_decoded_bytes=MAX_CATALOG, headers=_UA, max_redirects=3)
     ok = False
     if result is not None:
@@ -611,15 +610,13 @@ def _together(pack: dict, members: list[dict]) -> dict:
 def layout() -> dict[str, list[str]]:
     """The market's categories in the page's order, each with its places inside (data/market/categories.json);
     skills and connectors share them, and the locales name them."""
-    from mibo.home import resource
     return json.loads(resource("data", "market", "categories.json").read_text(encoding="utf-8"))["categories"]
 
 
 # ------------------------------------------------------------------- fetching
 
 async def _get(url: str, limit: int, timeout: float = 60):
-    from mibo.ingestion import safe_fetch_url
-    return await safe_fetch_url(url, timeout=timeout, max_wire_bytes=limit, max_decoded_bytes=limit, headers=_UA,
+    return await ingestion.safe_fetch_url(url, timeout=timeout, max_wire_bytes=limit, max_decoded_bytes=limit, headers=_UA,
                                 max_redirects=5)
 
 

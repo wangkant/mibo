@@ -1,5 +1,5 @@
-"""What the person likes and how they want to be treated, as the store keeps it (person.py) and the fold revises
-it (consolidate.py): a preference seen once waits unseen until it comes up again in another chat, the fold rewrites
+"""What the person likes and how they want to be treated, as the store keeps it (recall/person.py) and the fold revises
+it (recall/consolidate.py): a preference seen once waits unseen until it comes up again in another chat, the fold rewrites
 a kept one in place and folds another into it, never changes or ends one the person wrote, and each preference
 group of Settings › Memory (“Preferences”: likes, form and manner; “Dislikes”) keeps at most PREFERENCES_MAX, the fold's least used
 going first. A replaced manner line leaves what every reply reads too."""
@@ -11,7 +11,8 @@ from pathlib import Path
 
 from harness.model import say, text
 
-from mibo import consolidate, memstate, person, profile
+from mibo import profile
+from mibo.recall import consolidate, memstate, person
 
 NOW = 1_764_000_000.0
 HOUR = 3600.0

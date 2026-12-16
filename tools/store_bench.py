@@ -45,7 +45,7 @@ def _workspace(home: Path):
 
 def _log(runtime: Path, days: float = 30):
     """The chat record, however this copy of the package opens it."""
-    from mibo import chatlog
+    from mibo.recall import chatlog
 
     if hasattr(chatlog, "file_name"):
         return chatlog.ChatLog(runtime / "log", days)

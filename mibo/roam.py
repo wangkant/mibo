@@ -1,8 +1,8 @@
 """The character's walks: it goes out on its own as a signed-out visitor,
 reads pages on any site and brings back what it saw.
 
-The visitor browser (visitor.py) reads a page into a library Item: the facts
-the page declares about itself and its readable text (pagefacts.py). A walk
+The visitor browser (web/visitor.py) reads a page into a library Item: the facts
+the page declares about itself and its readable text (web/pagefacts.py). A walk
 reads a few pages, asks the model once which to keep and why, and keeps those
 in the library. Pages are only read; nothing is signed, posted or got around.
 """
@@ -24,20 +24,9 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
-from mibo import installed_browser as web
 from mibo import profile, subjects, taste
 from mibo.model.answer import first_object
 from mibo.model.llm import purpose
-from mibo.pagefacts import (
-    DESCRIPTION_MAX,
-    PICTURE_FETCH_MAX,
-    facts_from,
-    host_ok,
-    public_address,
-    site_name,
-    small_picture,
-    wall_of,
-)
 from mibo.panels import feed
 from mibo.panels.feed import load_platforms, site_taste
 from mibo.store import situation
@@ -47,10 +36,21 @@ from mibo.store.storage import atomic_write_text
 from mibo.system import quiet
 from mibo.text.langs import NAMES
 from mibo.text.textproc import UNTRUSTED_INPUT_RULES, fence_pages, fence_user_data, strip_json_fences
-from mibo.visitor import IDLE_S, Visitor
+from mibo.web import installed_browser as web
 from mibo.web import read as reading
 from mibo.web import sites
+from mibo.web.pagefacts import (
+    DESCRIPTION_MAX,
+    PICTURE_FETCH_MAX,
+    facts_from,
+    host_ok,
+    public_address,
+    site_name,
+    small_picture,
+    wall_of,
+)
 from mibo.web.read import Found
+from mibo.web.visitor import IDLE_S, Visitor
 
 logger = logging.getLogger("mibo.roam")
 

@@ -8,10 +8,11 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from mibo import dm, memtool
+from mibo import dm
 from mibo.agent import Agent
 from mibo.config.settings import AgentSettings
 from mibo.loop import ChatLookups
+from mibo.recall import memtool
 
 LINES = ["I finally bought a mechanical keyboard", "my insomnia keeps coming back", "seeing the sleep clinic soon"]
 

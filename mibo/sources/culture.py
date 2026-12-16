@@ -15,18 +15,8 @@ from itertools import zip_longest
 
 import httpx
 
-from mibo.sources.base import (
-    PER_SOURCE,
-    Find,
-    Source,
-    feed_source,
-    find,
-    get_json,
-    get_text,
-    local_to,
-    read_feed,
-    written_in,
-)
+from mibo.sources.base import PER_SOURCE, Source, feed_source, get_json, get_text, local_to, read_feed, written_in
+from mibo.web.feeds import Find, find
 
 
 def _https(url: str) -> str:

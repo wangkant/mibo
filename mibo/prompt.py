@@ -310,9 +310,10 @@ class PromptBuilder:
         least = day.least if day else 0
         left = room - least - context.text_tokens(_TURN_CONTEXT_OPEN + follow_up_note + past
                                                       + blind_note + choices + gap + clock + last_said + "\n\n" * 5)
-        # What it knows of the one person, kept in one store that every chat reads (person.py); none while paused
+        # What it knows of the one person, kept in one store that every chat reads (recall/person.py); none while paused
         # or in a “Temporary chat”. Its frame sends the model to search_past_chats for the rest where the turn offers it.
-        from mibo import catalog, memtool, pastchats
+        from mibo import catalog
+        from mibo.recall import memtool, pastchats
         named = ({t["function"]["name"] for t in catalog.definitions(self._tools_off())}
                  if not follow_up and self._searches_itself() else set())
         search = pastchats.NAME in named

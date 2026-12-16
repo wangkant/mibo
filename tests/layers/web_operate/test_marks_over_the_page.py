@@ -12,7 +12,7 @@ import urllib.parse
 
 import pytest
 
-from mibo import installed_browser
+from mibo.web import installed_browser
 from mibo.web.opsteps import Steps
 from mibo.web.pageops import Page
 from mibo.web.tabs import PaneTab

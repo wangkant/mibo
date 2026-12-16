@@ -7,7 +7,6 @@ import itertools
 import re
 from contextvars import ContextVar
 
-from mibo.ingestion import fetch_image_bytes
 from mibo.model.turns import current_turn
 from mibo.store.media import ATTACH_MAX
 from mibo.text.textproc import (
@@ -15,6 +14,7 @@ from mibo.text.textproc import (
     WEB_DESC_OPEN,
     clean_prompt_source,
 )
+from mibo.web.ingestion import fetch_image_bytes
 
 # Set by a turn whose model is shown pictures itself: an attached picture is
 # kept here, not captioned, and goes to the reply call (dm.py).

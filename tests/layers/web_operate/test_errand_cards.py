@@ -101,7 +101,7 @@ class Errand:
 @pytest.fixture
 def creator_page(tmp_path):
     """A page of the stand-in site in the headless browser, and the event loop it runs on."""
-    from mibo import installed_browser
+    from mibo.web import installed_browser
     try:
         from playwright.async_api import async_playwright
     except ImportError as missing:

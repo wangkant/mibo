@@ -26,8 +26,14 @@ from mibo.desk import grants as g
 from mibo.desk.kind import Kinds
 from mibo.desk.outside import LEAVE_KEYS, Folders, Outward, address_bar, composer, is_folder, thumbnail
 from mibo.desk.strip import Strip
+from mibo.desk.surface import WindowSurface
 from mibo.desk.view import View
+from mibo.safety import acting
+from mibo.safety.acting import Modes
 from mibo.safety.cardwait import RULE, WAIT_S
+from mibo.see import act as see_act
+from mibo.see import capture, profile, remote
+from mibo.see.act import _point_type
 from mibo.system import uia, win32
 from mibo.text import i18n
 from mibo.text.pagewords import clip, quote
@@ -117,7 +123,6 @@ def find(v, a: dict):
 class Hands:
     def __init__(self, desktop: Path, *, ask: Callable[[dict], dict | None], lang: str, who: str = "Mibo",
                  review: Callable[[dict], object] | None = None, kinds: Kinds | None = None):
-        from mibo.safety.acting import Modes
         self.grants = g.Grants(desktop)
         # What kind each program is (kind.py); with no model to read it, only what code knows is operated.
         self.kinds = kinds if kinds is not None else Kinds(desktop)
@@ -689,7 +694,6 @@ class Hands:
             return {"status": "failed", "line": f"[failed] {ident} is not a point of the latest picture"}
         x, y = v.grid[ident]
         A = uia.automation()
-        from mibo.see.act import _point_type
         Point = _point_type()
         el = A.AutomationElement.FromPoint(Point(x, y))
         if el is None or el.Current.ProcessId not in v.pids:
@@ -756,8 +760,6 @@ class Hands:
         """One look or one action by picture (see/): only for a model measured to take pictures, which `use` was
         told, once the person allowed the window's pictures (panel.Desk). Its own cards ask before pointing where
         nothing is named."""
-        from mibo.see import act as see_act
-        from mibo.see import profile, remote
         why = self.held()
         if why:
             return {"status": why, "line": f"[{why}] {self.strip.why if self.strip else ''}".strip()}
@@ -793,7 +795,6 @@ class Hands:
     async def _by_sight(self, kind: str, action: dict):
         """The reviewer on an act by picture that acting.decide sends it, off the picture loop's thread; None when
         the kind is the person's (a delete, paying, an account) or nobody reviews."""
-        from mibo.safety import acting
         review = self.outward.review
         if review is None or acting.decide(self.modes.mode(), kind, "programs") != "review":
             return None
@@ -802,15 +803,13 @@ class Hands:
 
     def _surface(self):
         """The window in use as picture mode captures and works it."""
-        from mibo.see import act as see_act
-        return see_act.WindowSurface(self.view.hwnd, self.view.pids, program=self.program["name"], idle=self.view.idle,
-                                     cues=self.cues)
+        return WindowSurface(self.view.hwnd, self.view.pids, program=self.program["name"], idle=self.view.idle,
+                             cues=self.cues)
 
     def sent_picture(self) -> str:
         """The picture a card about pictures shows: taken as the first one to the model service will be, by the same
         surface at the size the person's model gets it (password fields painted over), so the person sees what
         goes; "" when none may be taken now (another program covers the window)."""
-        from mibo.see import capture, profile
         try:
             frame = asyncio.run(self._surface().capture(profile.profile(self.sees).long_edge))
         except capture.Refused:

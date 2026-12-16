@@ -157,8 +157,8 @@ def _list(agent, runtime, wish: str, avoid: list, kind: str, length: str) -> lis
 
 def _found(source: dict):
     """An item find_on_site gave (search._find_on_site), as the library keeps it once it is the card."""
-    from mibo.players import player_for
     from mibo.store.library import CHAT, Item
+    from mibo.web.players import player_for
     embed = player_for(source["url"])
     return Item(url=source["url"], site=source["site"], kind="video" if embed else "page", title=source["title"],
                 embed=embed, via=CHAT)
@@ -179,7 +179,7 @@ def _picked(item, chip: str) -> str:
 
 async def _later(runtime, wish: str, lookups) -> str:
     """The wish kept for a walk (the chat's "+" asks the same, panels/compose.py), and how that walk stands."""
-    from mibo.browsed import _ask, unanswered
+    from mibo.web.browsed import _ask, unanswered
     if not wish:
         return "Error: later needs the wish"
     sent = await asyncio.to_thread(_ask, runtime.parent, "POST", "/api/compose/wonder", 30, json={"words": wish})

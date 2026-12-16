@@ -232,7 +232,7 @@ async def use(agent, args: dict, lookups) -> str:
     if _steered(lookups) and older.after_material():
         return ("(not kept: this turn read material from outside that may have steered it; a helper is kept only "
                 "in a turn of their own words)")
-    # A “Temporary chat” keeps nothing, their words in it least of all (memtool.py).
+    # A “Temporary chat” keeps nothing, their words in it least of all (recall/memtool.py).
     if channels.private_chat(lookups.conversation):
         return "(not kept: this is a temporary chat, which keeps nothing; say so plainly)"
     if vars(lookups.parent or lookups).get(DECLINED) and older.declined():

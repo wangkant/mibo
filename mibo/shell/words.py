@@ -125,7 +125,7 @@ def program_name(act: Act) -> str:
 def known_as(path: str) -> str:
     """The name in a program file's version resource, "" for a file with none."""
     if path and sys.platform == "win32" and os.path.isfile(path):
-        from mibo.system.win32 import file_facts
+        from mibo.system.win32 import file_facts  # noqa: PLC0415 platform
         facts = file_facts(path)
         return facts.get("FileDescription") or facts.get("ProductName") or ""
     return ""

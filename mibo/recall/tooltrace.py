@@ -24,6 +24,7 @@ from pathlib import Path
 
 from mibo import guards
 from mibo.model.turns import current_turn
+from mibo.recall import person
 from mibo.store.storage import atomic_write_text
 from mibo.text import channels, secretwords
 
@@ -192,7 +193,6 @@ def forget(runtime: Path, conversations: Iterable[str]) -> None:
 def scrub(runtime: Path, hit: Callable[[str], bool], code: str) -> None:
     """A forget's words leave the reasoning kept, each sentence holding them put as the forgotten mark in `code`'s
     language, as they leave the chats (person.scrub)."""
-    from mibo import person
 
     def change(record: dict) -> dict:
         for entry in record["rounds"]:
